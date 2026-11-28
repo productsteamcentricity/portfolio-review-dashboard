@@ -942,3 +942,57 @@ describe('contracts-4 C4-2: the tax person key is bound to the statement file', 
     assert.equal(stale(roll)?.count, 1);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 5 S-1 (CHAT-012's Gate B of contracts-4, Q-49): a person-year tax that no lot reaches (coverage 0) is NOT
+// AVAILABLE with the reason, never a present 0; coverage strictly between 0 and 1 stays PARTIAL.
+
+describe('round 5 S-1: no lot in the tax (coverage 0) gives NOT AVAILABLE, never Rs 0', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // KA-21 (b)'s Specified debt lot: bought 1 Apr 2023, sold 15 Apr 2025, gain 1,000 x (116 - 100) = Rs 16,000, slab rate.
+  const debt: KaLot = { scheme: 'Sample Short Duration Fund - Regular Plan - Growth', asset: 'Debt', category: 'Short Duration Funds', buy: [2023, 4, 1], sell: [2025, 4, 15], units: 1000, buyNav: 100, sellNav: 116 };
+  // KA-21 (a)'s domestic fund of funds labelled Equity without the 90/90 flag: tax-class-not-set, gain Rs 20,000.
+  const fof: KaLot = { scheme: 'Sample Equity Fund of Funds - Regular Plan - Growth', asset: 'Equity', category: 'FoFs Domestic', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 120 };
+  const allMissing = (e: EstimateLocal, reason: RegExp, w: string): void => {
+    for (const k of ['tax', 'surcharge', 'cess', 'total'] as const) {
+      const x = e[k];
+      assert.equal(x.kind, 'missing', `${w} ${k}: expected NOT AVAILABLE, got ${JSON.stringify(x)}`);
+      assert.equal(x.kind === 'missing' && x.status, NA, `${w} ${k} status`);
+      assert.match(x.kind === 'missing' ? x.reason : '', reason, `${w} ${k} reason`);
+    }
+    assert.equal(e.beforeSurcharge, false, `${w} beforeSurcharge`);
+    assert.equal(e.surchargeLabel, null, `${w} surchargeLabel`);
+  };
+
+  test('CHAT-012\'s case: a single slab-rate lot with no slab rate (before: tax, cess and total Rs 0 at coverage 0)', () => {
+    const r = run([debt], [A_(2025)]);
+    const p = py(r.roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.partial, true);
+    assert.equal(p.slabTaxableLeftOut, 16000);
+    allMissing(p.estimate, /^no lot of this person-year has a computed tax \(1 lot in a slab bucket, slab rate not set\), so the tax is not available$/, 'person-year');
+    // The family sum of nothing computed follows (before: Rs 0 at coverage 0).
+    allMissing({ ...year(r.roll, 2025).familySum.estimate, surchargeLabel: null }, /slab rate not set/, 'family');
+    assert.ok(p.labels.includes('slab rate not set: the slab buckets are left out'));
+  });
+  test('the same lot fully covered (slab rate 30%) is unchanged: 16,000 x 30% = 4,800.00, cess 192.00, total 4,992.00', () => {
+    const p = py(run([debt], [A_(2025, { slabPct: 30 })]).roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.partial, false);
+    near(v(p.estimate.tax), 4800, 'tax');
+    near(v(p.estimate.cess), 192, 'cess');
+    near(v(p.estimate.total), 4992, 'total');
+    assert.equal(p.estimate.tax.kind === 'value' && p.estimate.tax.coverage, undefined, 'complete');
+  });
+  test('every lot not computed (tax-class-not-set) gives NOT AVAILABLE; with a slab lot beside, both counted', () => {
+    const p = py(run([fof], [A_(2025)]).roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.lotsNotComputed, 1);
+    allMissing(p.estimate, /^no lot of this person-year has a computed tax \(1 lot not computed\), so the tax is not available$/, 'not computed');
+    const q = py(run([fof, debt], [A_(2025)]).roll, 2025, CLIENT_A);
+    allMissing(q.estimate, /\(1 lot not computed; 1 lot in a slab bucket, slab rate not set\)/, 'both');
+  });
+  test('coverage strictly between 0 and 1 stays PARTIAL as built (KA-21 b: Rs 3,250.00 total over the rated lot)', () => {
+    const vr = ka('KA-21').variants![0]!;
+    const p = py(run(vr.lots!, vr.personYear!).roll, 2025, CLIENT_A);
+    near(v(p.estimate.total), 3250, 'KA-21 (b) total');
+    assert.ok(p.estimate.total.kind === 'value' && (p.estimate.total.coverage ?? 1) > 0 && (p.estimate.total.coverage ?? 1) < 1, 'PARTIAL');
+  });
+});

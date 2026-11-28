@@ -305,8 +305,13 @@ function core(items: readonly Item[], ctx: CoreCtx): Core {
   return out;
 }
 
-/** The estimate of a core result (step 5 and 6): tax, surcharge, cess and total, with their labels. */
-function estimateOf(c: Core, ctx: CoreCtx, prov: Provenance, coverage: number | null): EstimateLocal {
+/**
+ * The estimate of a core result (step 5 and 6): tax, surcharge, cess and total, with their labels. Round 5 S-1 (Q-49;
+ * CHAT-012's Gate B of contracts-4): at coverage 0 (every lot left out of the tax: not computed, or in a slab bucket
+ * while the slab rate is not set) the four figures are NOT AVAILABLE with `noneWhy`, never a present 0; a coverage
+ * strictly between 0 and 1 stays PARTIAL.
+ */
+function estimateOf(c: Core, ctx: CoreCtx, prov: Provenance, coverage: number | null, noneWhy = ''): EstimateLocal {
   const extra = coverage !== null && coverage < 1 ? { coverage } : undefined;
   const m = (status: MissingStatus, reason: string): Value<number> => missing(status, reason, prov);
   if (c.dash !== null) {
@@ -314,6 +319,9 @@ function estimateOf(c: Core, ctx: CoreCtx, prov: Provenance, coverage: number | 
   }
   if (c.blocked !== null) {
     return { tax: m(NA, c.blocked), surcharge: m(NA, c.blocked), cess: m(NA, c.blocked), total: m(NA, c.blocked), beforeSurcharge: false, surchargeLabel: null };
+  }
+  if (coverage !== null && coverage <= 0) {
+    return { tax: m(NA, noneWhy), surcharge: m(NA, noneWhy), cess: m(NA, noneWhy), total: m(NA, noneWhy), beforeSurcharge: false, surchargeLabel: null };
   }
   const cessRate = ctx.cess.status === 'ok' ? ctx.cess.rate : 0;
   const before = ctx.surcharge.kind === 'before' ? ctx.surcharge.label : null;
@@ -459,14 +467,20 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   const leftOut = notComputed.length + main.slabLotsLeftOut.length;
   const partial = notComputed.length > 0 || main.slabTaxableLeftOut > EPS;
   const share = lots.length === 0 ? 1 : 1 - leftOut / lots.length;
-  const estimate = estimateOf(main, ctx, prov, partial ? Math.min(share, 1 - 1e-9) : null);
+  // Round 5 S-1: the reason when no lot is in the tax (coverage 0), counts only.
+  const noneWhy = (slabLots: number): string => {
+    const parts = [notComputed.length > 0 ? `${plural(notComputed.length, 'lot', 'lots')} not computed` : null,
+      slabLots > 0 ? `${plural(slabLots, 'lot', 'lots')} in a slab bucket, ${SLAB_NOT_SET}` : null].filter((s): s is string => s !== null);
+    return `no lot of this person-year has a computed tax (${parts.join('; ')}), so the tax is not available`;
+  };
+  const estimate = estimateOf(main, ctx, prov, partial ? Math.min(share, 1 - 1e-9) : null, noneWhy(main.slabLotsLeftOut.length));
 
   // Step 8: the alternatives.
   const run = (alt: Item[], c: CoreCtx = ctx): EstimateLocal => {
     const r = core(alt, c);
     const altPartial = notComputed.length > 0 || r.slabTaxableLeftOut > EPS;
     const altShare = lots.length === 0 ? 1 : 1 - (notComputed.length + r.slabLotsLeftOut.length) / lots.length;
-    return estimateOf(r, c, prov, altPartial ? Math.min(altShare, 1 - 1e-9) : null);
+    return estimateOf(r, c, prov, altPartial ? Math.min(altShare, 1 - 1e-9) : null, noneWhy(r.slabLotsLeftOut.length));
   };
   const byLot = new Map(lots.map((g) => [g.lotIndex, g]));
   let anniversary: EstimateLocal | null = null;
