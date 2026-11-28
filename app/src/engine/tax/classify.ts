@@ -20,6 +20,8 @@
 import type { DayNumber } from '../../model/value.ts';
 import type { Holding } from '../../model/holding.ts';
 import { ymdToDay } from '../dates.ts';
+import type { TaxRuleTable } from './rules.ts';
+import { TAX_RULES_V1 } from './rules.ts';
 import rawI21 from '../../../../data/refdata/TAX_RULES.json' with { type: 'json' };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -196,21 +198,32 @@ export function i21PeriodsMissing(inst: string, asOn: DayNumber): string | null 
  * the new definition to sales from 1 Apr 2025.
  */
 export type I21PeriodsGate = { boughtFrom: DayNumber; saleFrom: DayNumber; source: string };
-/** Round 4 W-1: units bought from this day could be Specified (s.50AA, Finance Act 2023, table v1 NE-50AA-1). */
-const SPECIFIED_BOUGHT_FROM: DayNumber = ymdToDay(2023, 4, 1)!;
-/** Round 4 W-1: the first sale day of the new Specified definition (table v1 NE-50AA-2, data/owner/tax-rules.json line 568). */
-const SPECIFIED_NEW_DEFINITION_FROM: DayNumber = ymdToDay(2025, 4, 1)!;
-const W1_ROWS = 'data/owner/tax-rules.json NE-50AA-1 (sales to 2025-03-31) and NE-50AA-2 (line 568, sales from 2025-04-01)';
-const w1Gate = (fundTypeLine: string): I21PeriodsGate => ({
-  boughtFrom: SPECIFIED_BOUGHT_FROM, saleFrom: SPECIFIED_NEW_DEFINITION_FROM, source: `${fundTypeLine}; ${W1_ROWS}`,
-});
+const W1_ROWS = 'data/owner/tax-rules.json NE-50AA-1 (the purchase window of specified-mf) and NE-50AA-2 (saleFrom)';
+/**
+ * Round 5 (CHAT-012's round 4 low): a class's gate read from table v1's dated rows, never typed here. `boughtFrom` is
+ * the purchase start of the class's fund type's Specified step-2 window (`stepTwoDefault`, taxClass specified-mf) and
+ * `saleFrom` the day after that window's last sale day. Both must equal the rows they repeat: NE-50AA-1's specified-mf
+ * purchase start and NE-50AA-2's `saleFrom` (the new definition). Rows that are missing or disagree stop the module (no
+ * date is guessed).
+ */
+export function w1GateFromTable(table: TaxRuleTable, fundTypeId: string, inst: string): I21PeriodsGate {
+  const fail = (why: string): never => { throw new Error(`W-1 gate of ${inst} (fund type ${fundTypeId}): ${why} in table ${table.version}`); };
+  const win = table.fundTypes.get(fundTypeId)?.stepTwoDefault?.find((w) => w.taxClass === 'specified-mf') ?? fail('no specified-mf step-2 window');
+  const boughtFrom = win.purchaseFrom ?? fail('the Specified window has no purchase start');
+  const saleFrom = win.sale.to === null ? fail('the Specified window has no last sale day') : win.sale.to + 1;
+  const ne1 = table.rules.find((r) => r.id === 'NE-50AA-1')?.purchase['specified-mf']?.from ?? null;
+  const ne2 = table.rules.find((r) => r.id === 'NE-50AA-2')?.saleFrom ?? null;
+  if (ne1 !== boughtFrom) fail('the purchase start differs from NE-50AA-1');
+  if (ne2 !== saleFrom) fail('the first sale day after the window differs from NE-50AA-2');
+  return { boughtFrom, saleFrom, source: `data/owner/tax-rules.json fund type ${fundTypeId} (its specified-mf window); ${W1_ROWS}` };
+}
 /** Round 4 W-1: the gate of each class it covers (the four classes of table v1 whose fund type was Specified from 2023). */
-export const I21_PERIODS_GATES: ReadonlyMap<string, I21PeriodsGate> = new Map<string, I21PeriodsGate>([
-  [INST.commodityEtf, w1Gate('data/owner/tax-rules.json line 704, fund type gold-silver-etf')],
-  [INST.intlEtf, w1Gate('data/owner/tax-rules.json line 707, fund type international-etf')],
-  [INST.commodityMf, w1Gate('data/owner/tax-rules.json line 705, fund type gold-silver-fof')],
-  [INST.global, w1Gate('data/owner/tax-rules.json line 706, fund type international-fof')],
-]);
+export const I21_PERIODS_GATES: ReadonlyMap<string, I21PeriodsGate> = new Map<string, I21PeriodsGate>(([
+  [INST.commodityEtf, 'gold-silver-etf'],
+  [INST.intlEtf, 'international-etf'],
+  [INST.commodityMf, 'gold-silver-fof'],
+  [INST.global, 'international-fof'],
+] as const).map(([inst, ft]) => [inst, w1GateFromTable(TAX_RULES_V1, ft, inst)]));
 
 /** Round 4 W-1: a lot of this class bought on `buy` is deemed short term as on `asOn` (Specified under s.50AA then). */
 export function i21DeemedShort(inst: string, buy: DayNumber, asOn: DayNumber): boolean {
