@@ -631,3 +631,27 @@ describe('round 5 S-1b (CHAT-012\'s Gate B of contracts-4; Q-49): split holdings
     assert.equal(k.noneKnown, null);
   });
 });
+
+describe('round 5 L-1 (CHAT-012\'s Gate B of contracts-4): exemption.used has its own reason in a year with no exemption amount', () => {
+  const specs: PositionSpec[] = [{ client: A, name: 'Sample Fund One', cls: 'equityMf', cmv: 300000, lt: 100000 }];
+  test('FY 2017-18 (s.10(38), whole long-term gain exempt): NOT APPLICABLE in its own words (before: the limit\'s reason)', () => {
+    const h = run(specs, ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } }, { asOn: ymdToDay(2017, 9, 30)! })).clients[0]!;
+    assert.equal(h.fy, 2017);
+    assert.deepEqual([h.exemption.limit.kind, h.exemption.limit.kind === 'missing' && h.exemption.limit.reason],
+      ['missing', 'the year has no annual exemption amount in the rule table']);
+    const u = h.exemption.used;
+    assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_APPLICABLE
+      && u.reason === 'no exemption is used in this year: the whole long-term gain is exempt under s.10(38), with no threshold', JSON.stringify(u));
+  });
+  test('a year whose exemption is to be confirmed (FY 2027-28): NOT AVAILABLE, saying the amount already used is not applied', () => {
+    const h = run(specs, ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } }, { asOn: ymdToDay(2027, 9, 30)! })).clients[0]!;
+    const u = h.exemption.used;
+    assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_AVAILABLE
+      && u.reason === 'the exemption already used is not applied: the annual exemption of the year is to be confirmed', JSON.stringify(u));
+  });
+  test('with a limit, the reason it is not known is kept (Q-52)', () => {
+    const h = run(specs, ctxOf({})).clients[0]!;
+    const u = h.exemption.used;
+    assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_AVAILABLE && /no capital-gains statement and no analyst entry/.test(u.reason), JSON.stringify(u));
+  });
+});

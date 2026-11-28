@@ -510,7 +510,7 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
       limit: limit !== null ? present(limit, 'inr', { ...p, method: `the annual exemption of the year (table v1, design section 10.2)` })
         : missing(STATUS.NOT_AVAILABLE, reason ?? 'the year has no annual exemption amount in the rule table', p),
       used: used !== null ? present(used, 'inr', { ...p, method: `the exemption already used this year (${known.source ?? 'none'}, Q-52)` })
-        : missing(STATUS.NOT_AVAILABLE, reason ?? known.reason ?? 'the exemption already used this year is not known (Q-52)', p),
+        : usedMissing(limit, ex, known.reason, p),
       source: known.source, reason: applied ? null : reason, available: exAvail,
     },
     allSlab: slabOnly, noneKnown,
@@ -537,6 +537,22 @@ function coverageOf(client: ClientTaxSummary, unknown: number, unreconciled = 0)
   const split = splitHoldingsOf(client);
   const base = split + unreconciled;
   return base > 0 ? Math.max(0, Math.min(1, (split - unknown) / base)) : 0;
+}
+
+/**
+ * Round 5 L-1 (CHAT-012's Gate B of contracts-4): why the exemption already used is missing, in its own words. With a
+ * limit, the reason it is not known (Q-52); in a year with no exemption amount, never the limit's reason: NOT
+ * APPLICABLE in a year whose whole long-term gain is exempt (no threshold), NOT AVAILABLE while the year's exemption is
+ * to be confirmed or the year is outside the rule table.
+ */
+function usedMissing(limit: number | null, ex: ReturnType<typeof exemptionFor>, knownReason: string | null, p: Provenance): Value<number> {
+  if (limit !== null) return missing(STATUS.NOT_AVAILABLE, knownReason ?? 'the exemption already used this year is not known (Q-52)', p);
+  if (ex.status === 'ok' && ex.year.kind === 'full') {
+    return missing(STATUS.NOT_APPLICABLE, `no exemption is used in this year: the whole long-term gain is exempt under ${ex.year.section}, with no threshold`, p);
+  }
+  const why = ex.status === 'to-be-confirmed' ? 'the annual exemption of the year is to be confirmed'
+    : ex.status === 'outside-table' ? 'the year is outside the rule table' : 'the year has no annual exemption amount in the rule table';
+  return missing(STATUS.NOT_AVAILABLE, `the exemption already used is not applied: ${why}`, p);
 }
 
 /** Round 4 S-1: "slab-rate gains of N pools not in the tax figures", or null with no slab-rate pool. */
