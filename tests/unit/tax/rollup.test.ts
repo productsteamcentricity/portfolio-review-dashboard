@@ -996,3 +996,37 @@ describe('round 5 S-1: no lot in the tax (coverage 0) gives NOT AVAILABLE, never
     assert.ok(p.estimate.total.kind === 'value' && (p.estimate.total.coverage ?? 1) > 0 && (p.estimate.total.coverage ?? 1) < 1, 'PARTIAL');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 5 N-5 (CHAT-012's Gate B of contracts-4): a client-id entry that carries a statement file id (even the current
+// one) matches no person (only a "person:n" key belongs to a file); it was ignored without a Warning, and is now counted
+// in tax.person-inputs-stale.
+
+describe('round 5 N-5: a client-id entry carrying the current file id is counted in the stale Warning', () => {
+  // Sample Client A without a PAN (its tax person is its client id): an equity gain of Rs 2,00,000 sold 11 Aug 2025.
+  const lot: KaLot = { ...EQ, accountName: `${CLIENT_A} - Held Away`, buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 300 };
+  const entry = (personSource: SourceFileId | null): TaxInputs['personYear'][number] => ({
+    clientId: CLIENT_IDS[CLIENT_A]!, personKey: CLIENT_IDS[CLIENT_A]!, personSource, fy: 2025, slabPct: null, surchargePct: 10,
+    regime: 'new', assesseeMark: null,
+  });
+  const staleCount = (r: RollupResult): number | undefined => r.issues.find((i) => i.ruleId === PERSON_INPUTS_STALE)?.count;
+  test('bound to the current file id: applied to no person, and the Warning counts it (before: ignored, no Warning)', () => {
+    const imp = parseLots([lot], { sourceId: SRC });
+    const { roll } = realiseAndRoll(imp, { ...emptyTaxInputs(), personYear: [entry(SRC)] });
+    const p = py(roll, 2025, CLIENT_A);
+    assert.equal(p.personKey, CLIENT_IDS[CLIENT_A]);
+    assert.equal(p.personSource, null);
+    assert.equal(p.inputSource, null);
+    assert.equal(p.estimate.surchargeLabel, 'before surcharge (rate not set)');
+    assert.equal(staleCount(roll), 1);
+  });
+  test('the well-formed client-id entry (no file id) applies as before, with no Warning: 9,375.00 tax, 937.50 surcharge', () => {
+    const imp = parseLots([lot], { sourceId: SRC });
+    const { roll } = realiseAndRoll(imp, { ...emptyTaxInputs(), personYear: [entry(null)] });
+    const p = py(roll, 2025, CLIENT_A);
+    assert.equal(p.inputSource?.by, 'person');
+    near(v(p.estimate.tax), 9375, 'tax');
+    near(v(p.estimate.surcharge), 937.5, 'surcharge');
+    assert.equal(staleCount(roll), undefined);
+  });
+});
