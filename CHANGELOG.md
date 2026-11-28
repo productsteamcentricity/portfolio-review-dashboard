@@ -4,6 +4,35 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (new build, M7a tax round 5: conditions before wiring; the tax engine not wired into the page yet; `/next/` changes through L-3)
+PLAN-10 (MOD-05, 29 Nov 2026), from CHAT-012's Gate B of contracts-4 (f24aa59) and of tax round 4 (14d4283). The tax
+engine and the new statement loader are imported by no page module. One change reaches the page: L-3 in the base-file
+reader. S-2 (`Bucket.gain` in an INSUFFICIENT EVIDENCE year, a contract delta) comes in a separate change.
+- **S-1 (`engine/tax/rollup.ts`; Q-49):** a person-year whose lots all stay out of the tax (every lot not computed, or in
+  a slab bucket while the slab rate is not set) gave tax, cess and total as a present Rs 0 at coverage 0. They are now
+  NOT AVAILABLE with a counted reason ("no lot of this person-year has a computed tax (...)"), and the family sum of such
+  persons follows. Coverage strictly between 0 and 1 stays PARTIAL; a fully covered person-year is unchanged. Known
+  answer: one Specified debt lot (gain Rs 16,000) with no slab rate, before Rs 0, now NOT AVAILABLE; at slab 30%
+  4,800.00, cess 192.00, total 4,992.00 as before.
+- **S-1b (`engine/tax/harvest.ts`; Q-49):** a client whose split holdings all have an unknown gain got the tax before,
+  tax after and saving as Rs 0 at coverage 0 (D-1's "no harvest worked" covers only no holding split). They are now
+  NOT AVAILABLE with the reason, the plain figures null with them, and the family is NOT AVAILABLE when no split
+  holding of the family has a known gain. A known holding beside keeps the family at Rs 0, PARTIAL at 0.5, as before.
+- **N-4 (`ingest/load-cg.ts`, new; the wiring pin):** the capital-gains statement loader, as `load-irr.ts`: the file id
+  is the SHA-256 of the bytes, so a re-exported or reordered statement is a new id and a saved person-year entry bound
+  to the old id is applied to no person and counted in `tax.person-inputs-stale`. Not wired into the page.
+- **N-5 (`engine/tax/realised.ts`):** a client-id (or "no-person") entry that carries a statement file id, even the
+  current one, matched no person and was ignored silently; it is now counted in `tax.person-inputs-stale`.
+- **L-1 (`engine/tax/harvest.ts`):** in a year with no exemption amount, `exemption.used` no longer borrows the limit's
+  reason: NOT APPLICABLE in a year whose whole long-term gain is exempt (s.10(38)), NOT AVAILABLE "not applied" while
+  the year's exemption is to be confirmed.
+- **Round 4 lows (`engine/tax/classify.ts`, `data/owner/tax-rules.json`):** the W-1 gate dates are read from table v1
+  (each class's fund type window, checked against NE-50AA-1 and NE-50AA-2), no longer typed; the NE-50AA-2 section text
+  reads "w.e.f. AY 2026-27 (sales from 2025-04-01)", as its `saleFrom` says. No figure changes.
+- **L-3 (`ingest/base-file.ts`; an approved cross-lane edit, MOD-05):** a PAN removed from a skipped row's label is now
+  counted in the one `base-file.account-pan-removed` result (no second count). A row is a holding row or a skipped row,
+  never both, so no cell is counted twice. The R-1 case's count goes from 3 to 4.
+
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's
   conditions before wiring met in PR #78 except the contract fields (contracts-4) and the owner questions, and the tax
