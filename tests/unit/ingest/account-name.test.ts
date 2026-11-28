@@ -295,8 +295,38 @@ describe('a PAN in Account Name is removed from what is read (T-9)', () => {
     const b = baseOf([...rows, [null, `Sample Client A - Held Away[PAN: ${p4}]`, null, null, null, 500000]]);
     assert.deepEqual(b.skipped.map((s) => [s.reason, s.label, s.hasMoney]), [['no-instrument-name', 'Sample Client A - Held Away', true]]);
     assert.ok(!JSON.stringify(b).toLowerCase().includes(p4.toLowerCase()));
-    // The count is of holding rows: the skipped row is not a holding, so the result still says 3.
-    assert.equal(b.issues.find((i) => i.ruleId === 'base-file.account-pan-removed')!.count, 3);
+    // Round 5 L-3 (CHAT-012's round 4 low; MOD-05: an approved cross-lane edit by NB-03): the PAN removed from the skipped
+    // row's label is counted in the same result, so it says 4 (before: 3, the label's removal uncounted).
+    assert.equal(b.issues.find((i) => i.ruleId === 'base-file.account-pan-removed')!.count, 4);
+  });
+
+  test('round 5 L-3: the label path counts into the one result, and no cell is counted twice', () => {
+    // A row is a holding row or a skipped row, never both, so the Account Name path (holding rows) and the label path
+    // (skipped rows) never read the same cell. (a) The only PAN is in a skipped row's label: one result, count 1 (before:
+    // no result at all). (b) One holding row and one skipped row each with a PAN: count 2, one result. (c) A holding row
+    // whose Account Name has a PAN, and a skipped row without one: count 1 (the holding row is not read as a label too).
+    const p7 = panToken(7);
+    const p8 = panToken(8);
+    const skippedOnly = baseOf([HEAD,
+      ['Sample Client A', 'Sample Client A (Joint)', 'Sample Fund 1', 'F-1', 'Sample Distributor', 100000],
+      [null, `Sample Client A - Held Away[PAN: ${p7}]`, null, null, null, 500000]]);
+    const a = skippedOnly.issues.filter((i) => i.ruleId === 'base-file.account-pan-removed');
+    assert.equal(a.length, 1);
+    assert.deepEqual([a[0]!.count, a[0]!.message], [1, '1 Account Name cell held a PAN or text shaped like one, which was removed from what was read.']);
+    assert.deepEqual(skippedOnly.skipped.map((s) => s.label), ['Sample Client A - Held Away']);
+    assert.ok(!JSON.stringify(skippedOnly).toLowerCase().includes(p7.toLowerCase()));
+    const both = baseOf([HEAD,
+      ['Sample Client A', `Sample Client A - Held Away[PAN: ${p8}]`, 'Sample Fund 1', 'F-1', 'Sample Distributor', 100000],
+      [null, `Sample Client A - Held Away[PAN: ${p7}]`, null, null, null, 500000]]);
+    const b = both.issues.filter((i) => i.ruleId === 'base-file.account-pan-removed');
+    assert.deepEqual([b.length, b[0]!.count], [1, 2]);
+    const holdingOnly = baseOf([HEAD,
+      ['Sample Client A', `Sample Client A - Held Away[PAN: ${p8}]`, 'Sample Fund 1', 'F-1', 'Sample Distributor', 100000],
+      [null, 'Sample Client A - Held Away', null, null, null, 500000]]);
+    assert.equal(holdingOnly.skipped.length, 1);
+    assert.equal(holdingOnly.issues.find((i) => i.ruleId === 'base-file.account-pan-removed')!.count, 1);
+    // The other results keep their order: the count result keeps its place in the list.
+    assert.deepEqual(both.issues.map((i) => i.ruleId), holdingOnly.issues.map((i) => i.ruleId));
   });
 
   test('the side effect the Read Me names: text shaped like a PAN inside a name is cut too', () => {

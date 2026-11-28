@@ -1176,6 +1176,17 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       `${plural(isinConflicts.length, 'merged holding has rows', 'merged holdings have rows')} with different ISINs: no ISIN is kept for ${isinConflicts.length === 1 ? 'it' : 'them'}, and the instrument name decides the match.`,
       { decision: 'S3-1', count: isinConflicts.length, resolution: 'auto-resolved', status: 'resolved' });
   }
+  // The skipped rows' labels (section 7), read here so that a PAN removed from one is counted in the Account Name count
+  // below (round 5 L-3, CHAT-012's round 4 low). A row is a holding row or a skipped row, never both (scanSheet), so no
+  // cell is counted twice.
+  const skipped: SkippedRow[] = scan.skipped.map((s) => {
+    const first = (sheet.rows[s.r] ?? []).map((c) => cellText(c)).find((t) => t !== '') ?? null;
+    // The label may be the row's Account Name cell (the first cell that is not blank): a PAN in it is removed here too.
+    const scrub = first === null ? null : scrubText(first);
+    if (scrub !== null && scrub.tags + scrub.tokens > 0) accountPans.cells++;
+    const label = scrub === null ? null : scrub.text.replace(/\s+/g, ' ').trim().slice(0, 60);
+    return { at: at(s.r), reason: s.reason, label: label === '' ? null : label, hasMoney: s.hasMoney };
+  });
   if (accountPans.cells > 0) {
     const n = accountPans.cells;
     issues.add('base-file.account-pan-removed', 'Information', { kind: 'sheet', sourceId, sheet: sheetName },
@@ -1214,13 +1225,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       { count: badModes.length });
   }
 
-  // 7. Skipped rows (never dropped silently).
-  const skipped: SkippedRow[] = scan.skipped.map((s) => {
-    const first = (sheet.rows[s.r] ?? []).map((c) => cellText(c)).find((t) => t !== '') ?? null;
-    // The label may be the row's Account Name cell (the first cell that is not blank): a PAN in it is removed here too.
-    const label = first === null ? null : scrubText(first).text.replace(/\s+/g, ' ').trim().slice(0, 60);
-    return { at: at(s.r), reason: s.reason, label: label === '' ? null : label, hasMoney: s.hasMoney };
-  });
+  // 7. Skipped rows (never dropped silently); their labels are read above, before the Account Name count.
   const skipCounts = EMPTY_COUNTS();
   for (const s of skipped) skipCounts[s.reason]++;
   const skipText: Record<SkipReason, [string, string]> = {
