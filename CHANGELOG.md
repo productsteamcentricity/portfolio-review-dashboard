@@ -67,6 +67,39 @@ reader.
   NUL bytes removed (`index.html`, a UTF-16 copy). What it does not catch (other layouts, encodings, unrecognised
   compression, commit messages, listed files) is listed in `docs/new-build/safety-tooling.md`, which documents it.
   Tests: `tests/validation/pack-content-scan.test.mjs`.
+### Fixed (new build: an old scheme name written "Multi - Cap" reaches its owner's alias line, KI-325; 2 Dec 2026; no change to `index.html` or data; `/next/` changes)
+- **The fault**: the owner's alias list was asked by a name's legacy key only, and the legacy normaliser does not join a
+  compound written with spaces round its hyphen. "Kotak Standard Multi - Cap Fund" (the owner's line 12, Kotak Flexi
+  Cap) and "Motilal Oswal Multi - Cap 35 Fund" (line 13, Motilal Oswal Flexi Cap) missed their lines and were matched
+  by the name rules to another fund (Kotak Multi Cap, Motilal Oswal Multi Cap); the Navi name of line 21 written
+  "Small - Cap" gave a blank. No official AMFI name is written so, and no client file with the spelling has been seen.
+- **The rule** (`app/src/engine/match/owner-aliases.ts`, `instrument.ts`): the list is asked by the legacy key first,
+  exactly as before; only when that key has no line, by the second normaliser's key of the name, against the same key
+  of each line's old name. A name that reaches a line today is decided by that line alone. The choice of plan applies
+  to both keys; so does the phrase guard (line 17), which for a line found by the second key reads the name without its
+  "(Formerly ...)" bracket, taken whole (the financial review's F-1 and D-1: a Savings Fund name whose bracket names
+  the Regular Savings Fund is not line 17, also where that bracket holds a bracket of its own). `parseOwnerAliases` refuses two lines that share one second key. The rule is
+  the Moderator's ruling of 29 Nov 2026 on a measured plan; the owner approved the lines, not this rule. It also lets
+  an old name with a "(Formerly ...)" bracket reach its line (all 21 missed before), and one written with two spaces
+  inside its fund-house compound (lines 13 and 22). The
+  legacy lists (pins, blocks, exact-only), the legacy normaliser and the live page are unchanged; without options, as
+  the tax engine calls the matcher, the owner's list is not asked at all.
+- **Where it declines** (the financial delta review's N-2 and N-3, Gate B's N1 and N2): the second key is not asked
+  for a name whose brackets, every kind counted as one (round, square, curly, angle and their full-width and other
+  forms), are nested, unbalanced or closed by another kind, nor when it is empty, and the parser refuses a line whose
+  second key is empty. The second key drops a "(Formerly ...)" bracket only to its first closing bracket, so in
+  "Aditya Birla SL (Formerly Known as ABSL (India) Frontline) Equity Fund" it read "frontline" from the former name
+  and gave line 8's fund (Aditya Birla SL Large Cap), another fund; the name now gets the legacy key's answer alone,
+  as on main (unmatched). With flat brackets the second key drops the bracket exactly, so a single "(Formerly ...)"
+  bracket still reaches its line; an unclosed one no longer does. A test pins the order of the two keys.
+- **Measured both ways** (CLAUDE.md rule 4): the three names take their owner's line, in each plan; each of the 21
+  lines reaches its own line as written and in the other spellings the test writes (a compound with spaces round a
+  hyphen, slash or ampersand, two spaces, letters glued to digits, a closed "(Formerly ...)" bracket), never
+  another line; no fund-table name (3,919) and no
+  official AMFI name gains or changes an alias match (all 8,812 names of AMFI's file of 23 Nov 2026 in the measure;
+  the 1,705 names of the two committed corpora in the test, so a later line that would capture a current fund fails
+  CI); the matching-corrections ledger, full sweep, is byte for byte unchanged.
+- **Tests**: `tests/unit/match/owner-aliases.test.ts` (the block "KI-325").
 
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's

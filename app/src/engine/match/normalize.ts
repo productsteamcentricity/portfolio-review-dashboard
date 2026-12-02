@@ -87,6 +87,31 @@ export const SYN_V2: ReadonlyMap<string, string> = new Map([
 ]);
 const FORMERLY = /[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/g;
 
+const FORMERLY_OPEN = '[(]\\s*(?:formerly known as|formerly|erstwhile|earlier known as)';
+
+/** A name, lower case, without its "(Formerly Known as ...)" or "(erstwhile ...)" bracket, taken whole: up to the
+ * closing bracket that matches its opening one, so a bracket inside it ("(Formerly Known as Zeta MIP (25) Regular
+ * Savings Fund)") goes with it; an unclosed one runs to the end. For a phrase guard (KI-325), which must not find its
+ * words in a former name. The second normaliser's own pattern ends at the first closing bracket; this is stricter. */
+export function withoutFormerly(s: unknown): string {
+  const t = legacyString(s).toLowerCase();
+  const open = new RegExp(FORMERLY_OPEN, 'g');
+  let out = '';
+  let from = 0;
+  for (let m = open.exec(t); m !== null; m = open.exec(t)) {
+    let depth = 0;
+    let end = t.length;
+    for (let j = m.index; j < t.length; j++) {
+      if (t[j] === '(') depth += 1;
+      else if (t[j] === ')' && (depth -= 1) === 0) { end = j + 1; break; }
+    }
+    out += `${t.slice(from, m.index)} `;
+    from = end;
+    open.lastIndex = end;
+  }
+  return out + t.slice(from);
+}
+
 /** The second normaliser (sprint 2a follow-up): the legacy steps, plus "(Formerly Known as ...)" and "(erstwhile ...)"
  * dropped, "S&P" dropped before "BSE" only (the retired prefix; "S&P 500" is another index), letters and
  * digits split ("nifty200" to "nifty 200"), spaces collapsed before the compounds, and a few extra compounds and

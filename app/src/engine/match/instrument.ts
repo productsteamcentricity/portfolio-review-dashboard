@@ -317,7 +317,9 @@ export function matchInstrumentDetail(name: unknown, amc: unknown, candidates: r
     /* KI-321: with the second normaliser, an income-option name written with AMFI's long form of IDCW asks the owner's
        list by its key without those option words, as an "IDCW Payout" name already does. The legacy lists (pins,
        blocks, EXACT_ONLY) keep the legacy key. */
-    const own = ownerAliasOf(name, opts.normaliserV2 ? nameKey(withoutLongIdcw(name)) : legacyKey, opts.ownerAliases);
+    /* KI-325: and where that key has no line, by the second normaliser's own key of the name (`key`), so a compound
+       written with spaces round its hyphen ("Multi - Cap") reaches the line of its old name. */
+    const own = ownerAliasOf(name, opts.normaliserV2 ? nameKey(withoutLongIdcw(name)) : legacyKey, opts.ownerAliases, opts.normaliserV2 ? key : undefined);
     const target = own ? ownerAliasTarget(name, own, candidates) : undefined;
     if (target !== undefined) return { key: target, step: 'owner-alias' };
   }

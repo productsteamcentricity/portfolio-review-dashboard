@@ -21,9 +21,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { NEW_BUILD_MATCHING, matchInstrument, matchInstrumentDetail } from '../../../app/src/engine/match/instrument.ts';
-import { ownerAliasOf, parseOwnerAliases } from '../../../app/src/engine/match/owner-aliases.ts';
+import { flatBrackets, ownerAliasOf, parseOwnerAliases, type OwnerAliasTable } from '../../../app/src/engine/match/owner-aliases.ts';
 import { buildCrosswalk, makeUniverse, resolveInstrument } from '../../../app/src/engine/match/crosswalk.ts';
-import { nameKey, withoutLongIdcw } from '../../../app/src/engine/match/normalize.ts';
+import { nameKey, normalizeV2, withoutFormerly, withoutLongIdcw } from '../../../app/src/engine/match/normalize.ts';
 import { directTwin } from '../../../app/src/engine/match/rekey.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -326,5 +326,256 @@ describe('owner fund aliases: collision scan (every alias key against every refe
       return;
     }
     assert.deepEqual(unreviewed, []);
+  });
+});
+
+// covers: KI-325
+// The owner's list is asked by the second normaliser's key when the legacy key has no line (the Moderator's ruling of
+// 29 Nov 2026 on a measured plan; the owner approved the lines, PD-36, not this rule). Known answers: the owner's lines
+// say which fund an old scheme name is; the same old name with its compound word spaced out is still that name. Before
+// KI-325 two such spellings were matched by the name rules to ANOTHER fund (Kotak Multi Cap, Motilal Oswal Multi Cap),
+// a third gave a blank. The same rule lets an old name with a "(Formerly ...)" bracket reach its line (all 21), and
+// one written with two spaces inside its fund-house compound (lines 13 and 22). The measure of the plan is kept as a test: no fund-table name and no official AMFI name gains an alias match.
+describe('KI-325: the second normaliser\'s key, only when the legacy key has no line', () => {
+  const page = { ...NEW_BUILD_MATCHING, ownerAliases: table };
+  const v2 = (s: string): string => normalizeV2(s).join(' ');
+  /* as matchInstrumentDetail asks: the legacy key without the long form of IDCW, then (fallback) the second key */
+  const lineOf = (name: string, fallback: boolean): number | undefined => ownerAliasOf(name, nameKey(withoutLongIdcw(name)), table, fallback ? v2(name) : undefined)?.line;
+  const byLine = new Map([...table.byKey.values()].map((a) => [a.line, a] as const));
+  const SPACED = [
+    { line: 12, name: 'Kotak Standard Multi - Cap Fund' },
+    { line: 13, name: 'Motilal Oswal Multi - Cap 35 Fund' },
+    { line: 21, name: 'Navi Nifty Small - Cap 250 Momentum quality index fund' },
+  ];
+
+  test('known answers: an old name written "Multi - Cap" or "Small - Cap" takes its owner\'s line, in each plan; without the lines it does not', (t) => {
+    for (const c of SPACED) {
+      const a = byLine.get(c.line)!;
+      assert.notEqual(nameKey(c.name), a.key, `${c.name}: the legacy key is not the line\'s`);
+      assert.equal(v2(c.name), v2(a.oldName), `${c.name}: the second key is the old name\'s`);
+      assert.equal(lineOf(c.name, false), undefined);
+      assert.equal(lineOf(c.name, true), c.line);
+      if (!REG.includes(a.regular) || !DIR.includes(a.direct)) { t.diagnostic(`REPORT ONLY: line ${c.line} target not in today\'s MF_PERF / MF_PERF_DIRECT`); continue; }
+      assert.deepEqual(matchInstrumentDetail(c.name, '', REG, undefined, page), { key: a.regular, step: 'owner-alias' }, c.name);
+      assert.equal(matchInstrument(`${c.name} - Direct Plan`, '', DIR, undefined, page), a.direct, `${c.name}, Direct`);
+      const alone = matchInstrument(c.name, '', REG, undefined, { ...NEW_BUILD_MATCHING });
+      t.diagnostic(`${c.name}: the name rules alone give ${alone}; the owner\'s line ${c.line} gives ${a.regular}`);
+      assert.notEqual(alone, a.regular, `${c.name}: it is the line that gives the fund`);
+    }
+  });
+
+  /* An old name written the ways the two normalisers read differently: a compound with spaces round its hyphen, a
+     slash or an ampersand; two spaces between words; letters glued to or split from digits; a "(Formerly ...)",
+     "(erstwhile ...)" or "(Earlier Known as ...)" bracket, closed or left open; "S&P BSE"; "Exchange Traded Fund".
+     Not every form applies to every old name (none has "BSE" or "ETF" today). */
+  const spellings = (old: string): string[] => {
+    const s = new Set<string>();
+    const lower = old.toLowerCase();
+    for (const [joined, spaced] of [['multicap', 'Multi - Cap'], ['flexicap', 'Flexi - Cap'], ['midcap', 'Mid - Cap'], ['smallcap', 'Small - Cap'], ['largecap', 'Large - Cap']] as const) {
+      for (const form of [joined, joined.replace('cap', ' cap'), joined.replace('cap', '-cap')]) {
+        const i = lower.indexOf(form);
+        if (i < 0) continue;
+        for (const sep of [' - ', ' / ', ' & ', '  ']) s.add(old.slice(0, i) + spaced.replace(' - ', sep) + old.slice(i + form.length));
+      }
+    }
+    s.add(old.replace(/ /g, '  '));
+    s.add(`${old} (Earlier Known as Zeta Scheme)`);
+    s.add(`${old} (Formerly Zeta Scheme`);
+    s.add(`${old} (Formerly Known as Zeta Scheme)`);
+    s.add(`${old} (erstwhile Zeta Scheme)`);
+    s.add(old.replace(/([A-Za-z]) ([0-9])/g, '$1$2'));
+    s.add(old.replace(/([A-Za-z])([0-9])/g, '$1 $2'));
+    s.add(old.replace(/\bBSE\b/g, 'S&P BSE'));
+    s.add(old.replace(/\bETF\b/g, 'Exchange Traded Fund'));
+    s.delete(old);
+    return [...s];
+  };
+
+  test('each of the 21 lines: its old name as written, and written these other ways, reaches its own line or none, never another line', (t) => {
+    let tried = 0;
+    let reached = 0;
+    for (const a of table.byKey.values()) {
+      assert.equal(lineOf(a.oldName, false), a.line, `line ${a.line} as written, by its legacy key`);
+      assert.equal(lineOf(a.oldName, true), a.line, `line ${a.line} as written`);
+      for (const s of spellings(a.oldName)) {
+        tried += 1;
+        const got = lineOf(s, true);
+        assert.ok(got === undefined || got === a.line, `line ${a.line} "${s}" reached line ${String(got)}`);
+        // a spelling whose brackets are nested or unbalanced (the open "(Formerly Zeta Scheme") is declined: no line
+        if (v2(s) === v2(a.oldName) && flatBrackets(s)) { assert.equal(got, a.line, `line ${a.line} "${s}"`); reached += 1; }
+        if (!flatBrackets(s) && nameKey(withoutLongIdcw(s)) !== a.key) assert.equal(got, undefined, `line ${a.line} "${s}": declined`);
+      }
+    }
+    t.diagnostic(`${tried} spellings of the 21 old names; ${reached} have the old name\'s second key and reach its line`);
+    assert.ok(tried >= 21 * 5 && reached >= 21 * 4, `${tried} tried, ${reached} reached`);
+  });
+
+  test('no fund-table name and no official AMFI name gains or changes an alias match (a later line that would capture a current fund fails here)', () => {
+    const official = [
+      ...(readJson('tests/parity/amfi-names.json') as { pairs: Array<{ amfiName: string }> }).pairs.map((p) => p.amfiName),
+      ...(readJson('tests/parity/amfi-income-names.json') as { names: Array<{ amfiName: string }> }).names.map((n) => n.amfiName),
+    ];
+    assert.ok(official.length >= 1700 && REG.length + DIR.length > 3000);
+    assert.deepEqual([...REG, ...DIR, ...official].filter((n) => lineOf(n, true) !== lineOf(n, false)), []);
+    // a current fund whose second key is a line's must already have that line's legacy key (line 17's twin: guarded below)
+    assert.deepEqual([...REG, ...DIR].filter((k) => table.byKeyV2.has(v2(k)) && !table.byKey.has(nameKey(k))), []);
+    // through the matcher, in each plan's own table: every fund-table name resolves as it does without the second key
+    const legacyOnly = { ...NEW_BUILD_MATCHING, ownerAliases: { ...table, byKeyV2: new Map() } };
+    for (const [names, label] of [[REG, 'MF_PERF'], [DIR, 'MF_PERF_DIRECT']] as const) {
+      assert.deepEqual(names.filter((n) => matchInstrument(n, '', names, undefined, page) !== matchInstrument(n, '', names, undefined, legacyOnly)), [], label);
+    }
+  });
+
+  test('line 17\'s phrase guard under the second key: a Savings Fund name takes the Regular Savings line only when the phrase stands in the name itself, not in a former name', () => {
+    const a = byLine.get(17)!;
+    assert.equal(a.requiresPhrase, 'regular savings');
+    // the two funds share a key under both normalisers; only the phrase tells them apart
+    assert.equal(nameKey('ICICI Prudential Savings Fund'), a.key);
+    assert.equal(v2('ICICI Prudential Savings Fund'), v2(a.oldName));
+    for (const n of ['ICICI Prudential Savings Fund', 'ICICI Prudential Savings Fund (Formerly Known as Zeta Plan)', 'ICICI Prudential Savings Fund (erstwhile Flexible Income Plan) - Growth', 'ICICI Pru Savings Fund-Reg(G)']) {
+      assert.equal(lineOf(n, true), undefined, n);
+      assert.notEqual(matchInstrumentDetail(n, '', REG, undefined, page).step, 'owner-alias', n);
+    }
+    // the phrase inside the bracket the second key drops is not the name's own (the financial review's F-1): no line,
+    // where reading the whole name would have given line 17's fund, another fund
+    const FORMER = [
+      'ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential Regular Savings Fund)',
+      'ICICI Prudential Savings Fund (erstwhile Regular Savings Plan)',
+      'ICICI Prudential Savings Fund (Formerly Regular Savings Fund',
+      // a bracket inside the bracket (the delta review's D-1): the former name is taken whole
+      'ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential MIP (25) Regular Savings Fund)',
+      'ICICI Prudential Savings Fund (erstwhile MIP (25) (Regular Savings Plan)) - Growth',
+    ];
+    for (const n of FORMER) {
+      assert.equal(v2(n), v2(a.oldName), n);
+      assert.equal(lineOf(n, true), undefined, n);
+      for (const [names, target] of [[REG, a.regular], [DIR, a.direct]] as const) {
+        const d = matchInstrumentDetail(n, '', names, undefined, page);
+        assert.notEqual(d.step, 'owner-alias', n);
+        assert.notEqual(d.key, target, n);
+      }
+    }
+    assert.equal(withoutFormerly('Zeta Fund (Formerly Known as Zeta MIP (25) Regular Savings Fund) - Growth').replace(/\s+/g, ' ').trim(), 'zeta fund - growth');
+    assert.equal(withoutFormerly('Zeta Fund (Formerly Zeta (Old'), 'zeta fund  ');
+    assert.equal(withoutFormerly('Zeta (India) Fund'), 'zeta (india) fund');
+    // where the dropped bracket stands between the words of the phrase, the name itself carries the phrase: line 17
+    assert.equal(lineOf('ICICI Prudential Regular (Formerly Known as MIP 25) Savings Fund', true), 17);
+    // the name with the phrase reaches the line, also where only the second key finds it
+    for (const n of [a.oldName, `${a.oldName} (Formerly Known as Zeta Plan)`]) assert.equal(lineOf(n, true), 17, n);
+    assert.equal(lineOf(`${a.oldName} (Formerly Known as Zeta Plan)`, false), undefined, 'the legacy key alone does not find it');
+  });
+
+  test('the parser refuses two lines that share one second-normaliser key; today\'s file has 21 distinct ones', () => {
+    const line = (n: number, oldName: string, to: string): Record<string, unknown> => ({ line: n, oldName, key: nameKey(oldName), regular: `${to} Fund-Reg(G)`, direct: `${to} Fund(G)-Direct Plan`, evidence: ['https://example.org/notice'] });
+    assert.notEqual(nameKey('Zeta Multicap Fund'), nameKey('Zeta Multi - Cap Fund'));
+    const two = { table: 'fund-aliases', decision: 'PD-36', approved: '2026-11-25', aliases: [line(1, 'Zeta Multicap Fund', 'Zeta A'), line(2, 'Zeta Multi - Cap Fund', 'Zeta B')] };
+    assert.throws(() => parseOwnerAliases(two), /lines 1 and 2 share the second-normaliser key "zeta multicap fund"/);
+    assert.equal(table.byKeyV2.size, 21);
+    assert.equal(table.byKey.size, 21);
+  });
+
+  test('the legacy path is untouched: without options (as the tax engine calls the matcher) the owner\'s list is not asked; with the legacy normaliser there is no second key', () => {
+    for (const c of SPACED) {
+      assert.notEqual(matchInstrumentDetail(c.name, '', REG).step, 'owner-alias', c.name);
+      assert.notEqual(matchInstrumentDetail(c.name, '', REG, undefined, { ownerAliases: table }).step, 'owner-alias', `${c.name}, the lines with the legacy normaliser`);
+      assert.equal(ownerAliasOf(c.name, nameKey(c.name), table), undefined);
+    }
+  });
+
+  /* Known answers worked by hand (the financial delta review's N-2):
+     - "Aditya Birla SL (Formerly Known as ABSL (India) Frontline) Equity Fund": no legacy line. The second key drops the
+       former-name bracket only to its first closing bracket, so it reads "aditya birla sl frontline equity fund", line
+       8's old name (Aditya Birla SL Large Cap Fund): another fund. The brackets are nested, so the second key is not
+       asked: no line, and the name gets the legacy key's answer alone, as on main: unmatched in MF_PERF and in
+       MF_PERF_DIRECT (never line 8's fund).
+     - The same name with the inner bracket taken out: flat brackets, second key "aditya birla sl equity fund", line 9
+       (Aditya Birla SL Flexi Cap Fund), as before.
+     - "Aditya Birla SL Equity Fund (Formerly Known as ABSL Frontline": the bracket is never closed; declined, unmatched.
+     - "Kotak Standard Multi - Cap Fund" and "Motilal Oswal Multi - Cap 35 Fund": flat, lines 12 and 13 as before. */
+  test('the second key is not asked for a name whose brackets are nested or unbalanced: it keeps the legacy key\'s answer (N-2)', () => {
+    const legacyOnly = { ...NEW_BUILD_MATCHING, ownerAliases: { ...table, byKeyV2: new Map() } };
+    const l8 = byLine.get(8)!;
+    const NESTED = 'Aditya Birla SL (Formerly Known as ABSL (India) Frontline) Equity Fund';
+    assert.equal(v2(NESTED), v2(l8.oldName), 'the second key reads words of the former name');
+    assert.equal(flatBrackets(NESTED), false);
+    assert.equal(lineOf(NESTED, true), undefined);
+    for (const [names, label] of [[REG, 'MF_PERF'], [DIR, 'MF_PERF_DIRECT']] as const) {
+      const d = matchInstrumentDetail(NESTED, '', names, undefined, page);
+      assert.deepEqual(d, matchInstrumentDetail(NESTED, '', names, undefined, legacyOnly), `${label}: the legacy key's answer`);
+      assert.equal(d.key ?? undefined, undefined, `${label}: unmatched, as on main`);
+    }
+    const FLAT = 'Aditya Birla SL (Formerly Known as ABSL India Frontline) Equity Fund';
+    assert.equal(flatBrackets(FLAT), true);
+    assert.equal(lineOf(FLAT, true), 9);
+    const OPEN = 'Aditya Birla SL Equity Fund (Formerly Known as ABSL Frontline';
+    assert.equal(v2(OPEN), v2(byLine.get(9)!.oldName));
+    assert.equal(lineOf(OPEN, true), undefined, 'an unclosed bracket: declined');
+    for (const n of ['Zeta ) Fund (', 'Zeta (A) (B) Fund', 'Zeta ((A)) Fund', 'Zeta (A Fund', 'Zeta A) Fund']) assert.equal(flatBrackets(n), n === 'Zeta (A) (B) Fund', n);
+    for (const c of SPACED.slice(0, 2)) assert.equal(lineOf(c.name, true), c.line, c.name);
+  });
+
+  /* Known answers worked by hand (the financial delta review of the decline rule, F-1: crossed bracket kinds). In
+     "Aditya Birla SL (Formerly Known as ABSL [India) Frontline] Equity Fund" the round brackets alone are flat, but the
+     second key drops "(formerly known as absl [india)" and reads "frontline": line 8's old name, another fund. Every
+     bracket kind now counts as one, and each must be closed by its own kind: the name is crossed, so declined, and it
+     gets the legacy key's answer, as on main (unmatched). The same for each variant below; flat brackets of any kind
+     still let a single "(Formerly ...)" bracket reach its line, and "Multi - Cap" still reaches lines 12 and 13. */
+  test('every bracket kind counts: a name with nested, crossed or mismatched brackets of any kind keeps the legacy key\'s answer (F-1)', () => {
+    const legacyOnly = { ...NEW_BUILD_MATCHING, ownerAliases: { ...table, byKeyV2: new Map() } };
+    const fw = (c: number): string => String.fromCharCode(c);
+    const DECLINED = [
+      'Aditya Birla SL (Formerly Known as ABSL [India) Frontline] Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL {India) Frontline} Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL <India) Frontline> Equity Fund',
+      'Aditya Birla SL [Formerly Known as ABSL [India] Frontline] Equity Fund',
+      'Aditya Birla SL {Formerly Known as ABSL {India} Frontline} Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL [India] Frontline) Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL India Frontline] Equity Fund',
+      'Aditya Birla SL [Formerly Known as ABSL India Frontline) Equity Fund',
+      `Aditya Birla SL (Formerly Known as ABSL ${fw(0xff3b)}India) Frontline${fw(0xff3d)} Equity Fund`,
+      `Aditya Birla SL ${fw(0xff08)}Formerly Known as ABSL (India) Frontline${fw(0xff09)} Equity Fund`,
+      `Aditya Birla SL (Formerly Known as ABSL India Frontline${fw(0xff09)} Equity Fund`,
+      `Aditya Birla SL (Formerly Known as ABSL ${fw(0x300c)}India) Frontline${fw(0x300d)} Equity Fund`,
+      'ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential MIP [25) Regular Savings Fund]',
+    ];
+    for (const n of DECLINED) {
+      assert.equal(flatBrackets(n), false, n);
+      assert.equal(lineOf(n, true), undefined, n);
+      for (const names of [REG, DIR]) assert.deepEqual(matchInstrumentDetail(n, '', names, undefined, page), matchInstrumentDetail(n, '', names, undefined, legacyOnly), n);
+    }
+    assert.equal(v2(DECLINED[0]), v2(byLine.get(8)!.oldName), 'the crossed name reads line 8\'s old name');
+    assert.equal(matchInstrumentDetail(DECLINED[0], '', REG, undefined, page).key ?? undefined, undefined, 'unmatched, as on main');
+    // flat brackets of any kind, each closed by its own kind
+    for (const n of ['Zeta [A] (B) {C} <D> Fund', `Zeta ${fw(0xff08)}A${fw(0xff09)} [B] Fund`]) assert.equal(flatBrackets(n), true, n);
+    assert.equal(lineOf('Aditya Birla SL (Formerly Known as ABSL India Frontline) Equity Fund', true), 9);
+    assert.equal(lineOf('Kotak Standard Multi - Cap Fund [Growth]', true), 12);
+    for (const c of SPACED.slice(0, 2)) assert.equal(lineOf(c.name, true), c.line, c.name);
+  });
+
+  test('an empty second key: the parser refuses the line, and the lookup never asks with one (N-3)', () => {
+    const bare = '(Formerly Known as Zeta Fund)';
+    assert.equal(v2(bare), '');
+    assert.throws(() => parseOwnerAliases(one({ oldName: bare, key: nameKey(bare) })), /line 1 old name has an empty second-normaliser key/);
+    // a table built past the parser, with a line under the empty second key: names with no word of their own find nothing
+    const forged: OwnerAliasTable = { ...table, byKeyV2: new Map([['', byLine.get(12)!]]) };
+    for (const n of ['', '-', 'Regular Plan - Growth Option', bare]) {
+      assert.equal(v2(n), '', n);
+      assert.equal(ownerAliasOf(n, nameKey(withoutLongIdcw(n)), forged, v2(n)), undefined, `"${n}"`);
+    }
+  });
+
+  test('the order of the two keys: the legacy key first; the second only when the legacy key finds no line (Gate B N1)', () => {
+    /* line 1's legacy key is "omega s p bse 100 fund" (the word "regular" is dropped); line 2's second key is
+       "omega bse 100 fund". "Omega S&P BSE 100 Fund" has line 1's legacy key and line 2's second key. */
+    const line = (n: number, oldName: string, to: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ line: n, oldName, key: nameKey(oldName), regular: `${to} Fund-Reg(G)`, direct: `${to} Fund(G)-Direct Plan`, evidence: ['https://example.org/notice'], ...extra });
+    const t2 = parseOwnerAliases({ table: 'fund-aliases', decision: 'PD-36', approved: '2026-11-25', aliases: [line(1, 'Omega Regular S P BSE 100 Fund', 'Omega A', { requiresPhrase: 'regular s p' }), line(2, 'Omega BSE 100 Fund', 'Omega B')] });
+    const ask = (n: string): number | undefined => ownerAliasOf(n, nameKey(withoutLongIdcw(n)), t2, v2(n))?.line;
+    for (const n of ['Omega Regular S&P BSE 100 Fund', 'Omega S&P BSE 100 Fund']) {
+      assert.equal(nameKey(n), 'omega s p bse 100 fund', n);
+      assert.equal(v2(n), 'omega bse 100 fund', n);
+    }
+    assert.equal(ask('Omega Regular S&P BSE 100 Fund'), 1, 'both keys find a line: the legacy key\'s line');
+    assert.equal(ask('Omega S&P BSE 100 Fund'), undefined, 'the legacy line\'s guard refuses: the second key is not asked');
+    assert.equal(ownerAliasOf('Omega S&P BSE 100 Fund', 'no line', t2, 'omega bse 100 fund')?.line, 2, 'no legacy line: the second key');
   });
 });
