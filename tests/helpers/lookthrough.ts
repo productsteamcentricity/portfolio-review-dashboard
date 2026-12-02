@@ -87,3 +87,42 @@ export function sweepBook(): BookRow[] {
     .forEach((k) => push(String((s.STOCK_RET?.[k] as { n: string }).n), 'Equity', 'Direct Equity', ''));
   return out;
 }
+
+/**
+ * Two-row books beside the sweep, each meeting one difference of the look-through from the legacy page. Each is a book of
+ * its own because a negative holding or an overseas share in the sweep would move every line of it, and only an entry
+ * without labels could then classify those differences. Scheme names of the public reference data, picked by rule.
+ */
+export function edgeBooks(): Array<{ id: string; description: string; book: BookRow[] }> {
+  const s = committedLookthroughSources();
+  const EQ = (s.EQUITY_ANALYTICS ?? {}) as Record<string, { pcls?: string; sector: Record<string, number>; stocks: Array<[string, number, string]> }>;
+  const DB = s.DEBT_ANALYTICS ?? {};
+  const MF = s.MF_PERF ?? {};
+  const INFO = (s.STOCK_INFO ?? {}) as Record<string, [string, string]>;
+  const RET = (s.STOCK_RET ?? {}) as Record<string, { n: string }>;
+  const first = <T>(xs: readonly T[], what: string): T => { if (xs.length === 0) throw new Error(`edgeBooks: no ${what} in the reference data`); return xs[0]!; };
+  const keys = (b: object): string[] => Object.keys(b).sort();
+  /* a large-cap mutual fund that holds "HDFC Bank Ltd." */
+  const fund = first(keys(EQ).filter((k) => EQ[k]!.pcls === undefined && Object.hasOwn(MF, k) && /Large Cap Fund-Reg\(G\)/.test(k)
+    && EQ[k]!.stocks.some((x) => x[0] === 'HDFC Bank Ltd.')), 'large-cap fund holding HDFC Bank Ltd.');
+  /* a PMS record with a sector label written with two spaces, the one where that label ranks highest */
+  const rankOf = (k: string): number => Object.entries(EQ[k]!.sector).sort((a, b) => b[1] - a[1]).findIndex(([l]) => /\s\s/.test(l));
+  const pms = first(keys(EQ).filter((k) => EQ[k]!.pcls === 'PMS' && rankOf(k) >= 0).sort((a, b) => rankOf(a) - rankOf(b) || (a < b ? -1 : 1)), 'PMS sector with two spaces');
+  const spaced = Object.keys(EQ[pms]!.sector).find((l) => /\s\s/.test(l))!;
+  const single = spaced.replace(/\s+/g, ' ');
+  /* a listed share whose sector is that label with single spaces */
+  const share = first(keys(INFO).filter((k) => INFO[k]![1] === single && Object.hasOwn(RET, k)), `share of the sector ${single}`);
+  const debtMf = first(keys(DB).filter((k) => Object.hasOwn(MF, k) && /Corporate Bond Fund-Reg\(G\)/.test(k)), 'corporate bond fund');
+  let folio = 0;
+  const row = (name: string, asset: string, cr: number, product = 'Mutual Funds'): BookRow => bookRow({ name, asset, product, mv: cr * 1e7, folio: `EDGE-${++folio}` });
+  const share1 = (): BookRow => row('HDFC Bank Ltd.', 'Equity', 1, 'Direct Equity');
+  return [
+    { id: 'edge-ki041', description: 'KI-041: a share written "HDFC Bank" beside a fund that lists "HDFC Bank Ltd."', book: [row('HDFC Bank', 'Equity', 1, 'Direct Equity'), row(fund, 'Equity', 1)] },
+    { id: 'edge-sector-spaces', description: 'a sector label written with two spaces beside the same label with one', book: [row(pms, 'Equity', 1, 'PMS'), row(RET[share]!.n, 'Equity', 1, 'Direct Equity')] },
+    { id: 'edge-blank-asset', description: 'OD-7: a debt scheme with a blank asset class', book: [row(debtMf, '', 1), row(fund, 'Equity', 1)] },
+    { id: 'edge-zero-value', description: 'a holding of zero value', book: [share1(), row(fund, 'Equity', 0)] },
+    { id: 'edge-negative-value', description: 'a holding of negative value', book: [share1(), row(fund, 'Equity', -0.6)] },
+    { id: 'edge-overseas', description: 'an overseas share whose name reads like an Indian listed company', book: [row('Cummins Inc', 'Equity', 1, 'Direct Equity'), row(fund, 'Equity', 1)] },
+    { id: 'edge-gold-unknown', description: 'a gold bond the matcher does not know, asset class Debt', book: [row('Sovereign Gold Bond 2.50% 2031', 'Debt', 1), row(debtMf, 'Debt', 1)] },
+  ];
+}

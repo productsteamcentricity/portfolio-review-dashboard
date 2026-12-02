@@ -16,7 +16,7 @@ import type { RatingMap } from '../../app/src/engine/lookthrough/ratings.ts';
 import { present } from '../../app/src/engine/value.ts';
 
 export type LtDiff = { kind: string; fixture: string; label: string; legacy: unknown; new: unknown };
-export type LtLedgerEntry = { id: string; kind: string; class: string; reference: string; description: string; labels?: string[]; fixtures: string[] };
+export type LtLedgerEntry = { id: string; kind: string | string[]; class: string; reference: string; description: string; labels?: string[]; fixtures: string[] };
 export type LtLedger = { schema: string; entries: LtLedgerEntry[] };
 
 type Pct = { k: string; pct: number };
@@ -108,7 +108,8 @@ export function compareMaths(fixture: string, pairs: ReturnType<typeof pairRows>
   const byId = new Map(pairs.map(({ h, row }) => {
     const r = legacyRecord(row, h.categoryLabel);
     const own = lookthroughOf(h, ctx);
-    /* the live page counts a holding of zero or negative value; the new build excludes it (compared on its own below) */
+    /* the live page counts a holding of zero or negative value; the new build excludes it (the fixtures edge-zero-value and
+       edge-negative-value meet it, and their differences are in the ledger) */
     return [h.id, r === null || r === 'stock' || !(h.cmv.kind === 'value' && h.cmv.v > 0) ? { ...own, ...(r === null ? { equity: null, debt: null } : {}) } : readRecord(h, own, r, ctx)] as const;
   }));
   const items = itemsOf(pairs.map((p) => p.h), byId);
@@ -157,6 +158,45 @@ export function compareMaths(fixture: string, pairs: ReturnType<typeof pairRows>
   return out;
 }
 
+/**
+ * The class of a legacy exclusion reason (07_engine.js exclReason) and of a new exclusion code: what the reason says
+ * about the holding, since the words differ between the two builds. "no-data" is every reason that says the source has
+ * nothing for the holding (no record, a stock not in the reference, a class without data, PMS or AIF analytics that cover
+ * equity only); fund of funds, commodity, an unknown asset class and a value of zero or less are classes of their own.
+ */
+export function legacyExclusionClass(reason: string): string {
+  if (/^Fund-of-Funds/.test(reason)) return 'fund-of-funds';
+  if (/^Commodity/.test(reason)) return 'commodity';
+  if (/^Listed stock not found|^No SIF look-through data|^Not a mutual fund|analytics cover equity only|^No .* analytics data for this scheme$/.test(reason)) return 'no-data';
+  return `unknown: ${reason}`;
+}
+const NO_DATA = new Set(['stock-not-in-reference', 'class-without-data', 'class-covers-equity-only', 'scheme-not-in-analytics', 'sleeve-not-in-analytics']);
+export function newExclusionClass(code: string): string {
+  return NO_DATA.has(code) ? 'no-data' : code;
+}
+
+/**
+ * E-39: the exclusions of each holding by sleeve and reason class, the new build's own (from its own records) against the
+ * legacy's lists. A legacy entry is paired to its holding by name and market value.
+ */
+export function compareExclusions(fixture: string, pairs: ReturnType<typeof pairRows>, model: LegacyModel, ctx: LookthroughContext): LtDiff[] {
+  const out: LtDiff[] = [];
+  const legacyOf = (row: LegacyRow, list: LegacyModel['equityAnalytics']['excluded']): string | null => {
+    const e = list.find((x) => x.name === row.name && near(x.cmv, row.cmvCr));
+    return e ? legacyExclusionClass(e.reason) : null;
+  };
+  for (const { h, row } of pairs) {
+    const own = lookthroughOf(h, ctx).exclusions;
+    for (const [sleeve, list] of [['equity', model.equityAnalytics.excluded], ['debt', model.debtAnalytics.excluded]] as const) {
+      const legacy = legacyOf(row, list);
+      const e = own.find((x) => x.sleeve === sleeve);
+      const now = e ? newExclusionClass(e.code) : null;
+      if (legacy !== now) out.push({ kind: `exclusion-${sleeve}`, fixture, label: h.instrumentName, legacy, new: now });
+    }
+  }
+  return out;
+}
+
 export function entriesFor(d: LtDiff, ledger: LtLedger): LtLedgerEntry[] {
-  return ledger.entries.filter((e) => e.kind === d.kind && e.fixtures.includes(d.fixture) && (e.labels === undefined || e.labels.includes(d.label)));
+  return ledger.entries.filter((e) => [e.kind].flat().includes(d.kind) && e.fixtures.includes(d.fixture) && (e.labels === undefined || e.labels.includes(d.label)));
 }

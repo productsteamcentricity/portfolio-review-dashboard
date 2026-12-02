@@ -4,13 +4,13 @@
   "legacy": "index.html 07_engine.js computeReview().equityAnalytics and .debtAnalytics, through tools/engine-host.js",
   "new": "app/src/engine/lookthrough/*",
   "test": "tests/parity/lookthrough.parity.test.ts",
-  "notes": "Compared: the record of each holding; exposure, market cap, sectors, companies, positions, contributors, the seven rating groups, debt sectors, issuers, yield and duration. New figures with no legacy counterpart (the three buckets, the folded lines, net equity, coverage) have hand-worked known answers in tests/unit/lookthrough/.",
+  "notes": "Compared: the record of each holding; exposure, market cap, sectors, companies, positions, contributors, the seven rating groups, debt sectors, issuers, yield and duration; and the exclusions of each holding by sleeve and reason class (no-data, fund-of-funds, commodity, asset-class-unknown, value-not-positive; lookthrough-compare.ts compareExclusions), since the two builds word the reasons differently. New figures with no legacy counterpart (the three buckets, the folded lines, net equity, coverage) have hand-worked known answers in tests/unit/lookthrough/. The fixtures edge-* are two-row books (tests/helpers/lookthrough.ts edgeBooks), each meeting one difference, so that an entry without labels covers that one difference only. Not met by any fixture, because no record of the reference data is like it (0 of 244 hybrid records): a hybrid record with neither sleeve weight has no debt sleeve here, while the legacy counted the whole scheme as debt (07_engine.js, the hybrid branch); hybrid.ts debtSleeveWeight and its unit test cover it.",
   "entries": [
     {
       "id": "LT-01",
       "kind": "record",
       "class": "correction",
-      "reference": "KI-036; KI-054; E-39",
+      "reference": "KI-344; E-39",
       "description": "The IDCW option of an ETF has its own record. The legacy matched the name again against the debt analytics, dropped the option and took the Growth record; the new build reads the record of the fund the review resolved.",
       "labels": [
         "Mirae Asset Nifty 1D Rate Liquid ETF(IDCW)"
@@ -37,28 +37,33 @@
       "id": "LT-03",
       "kind": "positions-total",
       "class": "correction",
-      "reference": "KI-041; E-35",
-      "description": "The source's own line \"Others\" in a stock list names no company, so it is not counted as a stock position (11 lines in the reference data).",
+      "reference": "KI-345; E-35",
+      "description": "The source's own line \"Others\" in a stock list names no company, so it is not counted as a stock position (11 lines in 8 records of the reference data; three in the PMS record of the fixture edge-sector-spaces).",
       "fixtures": [
-        "sweep"
+        "sweep",
+        "edge-sector-spaces"
       ]
     },
     {
       "id": "LT-04",
       "kind": "positions-unique",
       "class": "correction",
-      "reference": "KI-041; E-35",
+      "reference": "KI-345; KI-347; E-35",
       "description": "\"Others\" is not a company (one fewer). An overseas company that reads like an Indian listed namesake is a company of its own (more, when a book holds both).",
       "fixtures": [
-        "sweep"
+        "sweep",
+        "edge-sector-spaces"
       ]
     },
     {
       "id": "LT-05",
-      "kind": "record",
+      "kind": [
+        "record",
+        "exclusion-equity"
+      ],
       "class": "correction",
-      "reference": "E-39; financial review of 4fcbee8, F1",
-      "description": "An equity scheme with a commodity word in its name (an equity fund of commodity companies) has an equity analytics record and the base file calls it Equity. The legacy dropped it as a commodity, so its equity was missing from every figure; the new build looks it through.",
+      "reference": "KI-343; E-39",
+      "description": "An equity scheme with a commodity word in its name (an equity fund of commodity companies) has an equity analytics record and the base file calls it Equity. The legacy dropped it as a commodity, so its equity was missing from every figure; the new build looks it through and lists no exclusion for it.",
       "labels": [
         "ICICI Pru Commodities Fund-Reg(G)",
         "ICICI Pru Nifty Commodities ETF",
@@ -67,6 +72,188 @@
       ],
       "fixtures": [
         "sweep"
+      ]
+    },
+    {
+      "id": "LT-06",
+      "kind": "company-merged",
+      "class": "correction",
+      "reference": "KI-041; E-34",
+      "description": "A share written \"HDFC Bank\" beside a fund that lists \"HDFC Bank Ltd.\": the legacy shows two lines (50% and 3.55%), the new build one line by ISIN (53.55%).",
+      "labels": [
+        "HDFC Bank",
+        "HDFC Bank Ltd."
+      ],
+      "fixtures": [
+        "edge-ki041"
+      ]
+    },
+    {
+      "id": "LT-07",
+      "kind": "equity-sector",
+      "class": "correction",
+      "reference": "KI-346; E-34",
+      "description": "A sector label written with two spaces (\"Diamond  &  Jewellery\", three PMS records) is the same sector as the label with one; the legacy shows two lines, the new build one.",
+      "labels": [
+        "Diamond & Jewellery",
+        "Diamond  &  Jewellery"
+      ],
+      "fixtures": [
+        "edge-sector-spaces"
+      ]
+    },
+    {
+      "id": "LT-08",
+      "kind": "company-none",
+      "class": "correction",
+      "reference": "KI-345; E-34",
+      "description": "The source's line \"Others\" in the legacy's top-20 company list is no company; the new build has no company line for it (its weight is in the line for what the source does not list by company).",
+      "labels": [
+        "Others"
+      ],
+      "fixtures": [
+        "edge-sector-spaces"
+      ]
+    },
+    {
+      "id": "LT-09",
+      "kind": "record",
+      "class": "correction",
+      "reference": "OD-7; E-39",
+      "description": "A debt scheme with a blank asset class: the legacy reads a blank asset class as Equity and finds no equity record; the new build reads the scheme's own debt record.",
+      "labels": [
+        "HSBC Corporate Bond Fund-Reg(G)"
+      ],
+      "fixtures": [
+        "edge-blank-asset"
+      ]
+    },
+    {
+      "id": "LT-10",
+      "kind": "exclusion-equity",
+      "class": "correction",
+      "reference": "OD-7; E-39",
+      "description": "An asset class the reader does not know (blank, or a label such as \"Gold\" on a PMS row) is not read as Equity: the new build lists the holding as \"asset class unknown\" (or, for a debt scheme with its own record, not at all); the legacy listed it as an equity holding without data.",
+      "labels": [
+        "HSBC Corporate Bond Fund-Reg(G)",
+        "Sample Bluechip Fund - Regular Plan - Growth",
+        "Sample Value Strategy PMS",
+        "2Point2 Capital - Long term Value"
+      ],
+      "fixtures": [
+        "edge-blank-asset",
+        "syn-odd-asset-labels",
+        "syn-all-classes",
+        "family-a-odd-asset-labels"
+      ]
+    },
+    {
+      "id": "LT-11",
+      "kind": [
+        "record",
+        "equity-exposure",
+        "market-cap",
+        "equity-sector",
+        "company",
+        "positions-total",
+        "positions-unique"
+      ],
+      "class": "correction",
+      "reference": "KI-348; E-39",
+      "description": "A holding of zero or negative value: the legacy counts it in the look-through (a fund of -0.6 Crore beside a 1 Crore share gives an equity exposure of 0.4 Crore and Bank at 208%; a fund of zero value adds lines of 0%); the new build leaves it out of every figure and lists it as excluded. Each of these two books holds one share and one such fund, so every difference of them is this one.",
+      "fixtures": [
+        "edge-zero-value",
+        "edge-negative-value"
+      ]
+    },
+    {
+      "id": "LT-12",
+      "kind": "exclusion-equity",
+      "class": "correction",
+      "reference": "KI-348; E-39",
+      "description": "The same holding of zero or negative value is listed with the reason \"The market value is zero or negative\"; the legacy listed it, when it fed nothing, as a holding without data.",
+      "labels": [
+        "Aditya Birla SL Large Cap Fund-Reg(G)",
+        "2Point2 Capital - Long term Value"
+      ],
+      "fixtures": [
+        "edge-zero-value",
+        "edge-negative-value",
+        "family-a-zero-cmv",
+        "family-a-negative-cmv"
+      ]
+    },
+    {
+      "id": "LT-13",
+      "kind": [
+        "record",
+        "equity-exposure",
+        "market-cap",
+        "equity-sector",
+        "company",
+        "company-merged",
+        "positions-total",
+        "equity-contributors",
+        "exclusion-equity"
+      ],
+      "class": "correction",
+      "reference": "KI-347; E-34; E-39",
+      "description": "A directly held overseas share whose name reads like an Indian listed company (\"Cummins Inc\"): the legacy gives it the market cap and sector of its Indian namesake and counts it; the new build finds no record for it and lists it as a listed stock not in the reference data. The book holds that share and one fund, so the fund's lines are shares of 1 Crore here and of 2 Crore on the legacy, and every difference of the book is this one.",
+      "fixtures": [
+        "edge-overseas"
+      ]
+    },
+    {
+      "id": "LT-14",
+      "kind": "exclusion-equity",
+      "class": "correction",
+      "reference": "KI-343; E-39",
+      "description": "A gold fund of funds the base file calls Commodity: the legacy tests the words \"fund of funds\" first and lists it as a fund of funds (equity it could not see); the new build lists it as a commodity, outside the equity look-through by design.",
+      "labels": [
+        "Sample Gold ETF Fund of Fund - Growth",
+        "Total Return Sample Fund - Growth"
+      ],
+      "fixtures": [
+        "syn-all-classes",
+        "syn-ambiguous-xirr",
+        "syn-ambiguous-xirr-answered",
+        "syn-blank-entities",
+        "syn-blank-invested",
+        "syn-case-variants",
+        "syn-dash-labels",
+        "syn-holders",
+        "syn-invalid-text",
+        "syn-lakh",
+        "syn-liquidity-labels",
+        "syn-merged-dates",
+        "syn-merged-folios",
+        "syn-money-columns",
+        "syn-na-cmv",
+        "syn-negative-cmv",
+        "syn-negative-gain",
+        "syn-no-invested",
+        "syn-pct-xirr",
+        "syn-rupee",
+        "syn-single-entity",
+        "syn-skipped-rows",
+        "syn-standard",
+        "syn-text-dates",
+        "syn-total-like",
+        "syn-total-rows",
+        "syn-zero-cmv"
+      ]
+    },
+    {
+      "id": "LT-15",
+      "kind": "exclusion-debt",
+      "class": "correction",
+      "reference": "KI-343; E-39",
+      "description": "A gold bond the matcher does not know, which the base file calls Debt: the legacy calls it a commodity by a word in its name; the new build takes a commodity from the base file's asset class or the fund table's Gold and Silver sheets only, so it lists the holding as debt the analytics do not cover.",
+      "labels": [
+        "Sovereign Gold Bond 2.50% 2031"
+      ],
+      "fixtures": [
+        "edge-gold-unknown"
       ]
     }
   ]
