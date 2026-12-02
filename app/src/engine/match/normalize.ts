@@ -87,6 +87,12 @@ export const SYN_V2: ReadonlyMap<string, string> = new Map([
 ]);
 const FORMERLY = /[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/g;
 
+/** A name, lower case, without the "(Formerly Known as ...)" or "(erstwhile ...)" bracket the second normaliser drops:
+ * what is left is the name that normaliser reads (KI-325: a phrase guard must not find its words inside the bracket). */
+export function withoutFormerly(s: unknown): string {
+  return legacyString(s).toLowerCase().replace(FORMERLY, ' ');
+}
+
 /** The second normaliser (sprint 2a follow-up): the legacy steps, plus "(Formerly Known as ...)" and "(erstwhile ...)"
  * dropped, "S&P" dropped before "BSE" only (the retired prefix; "S&P 500" is another index), letters and
  * digits split ("nifty200" to "nifty 200"), spaces collapsed before the compounds, and a few extra compounds and

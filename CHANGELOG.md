@@ -12,13 +12,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   "Small - Cap" gave a blank. No official AMFI name is written so, and no client file with the spelling has been seen.
 - **The rule** (`app/src/engine/match/owner-aliases.ts`, `instrument.ts`): the list is asked by the legacy key first,
   exactly as before; only when that key has no line, by the second normaliser's key of the name, against the same key
-  of each line's old name. A name that reaches a line today is decided by that line alone. The phrase guard (line 17)
-  and the choice of plan apply to both keys. `parseOwnerAliases` refuses two lines that share one second key. The
+  of each line's old name. A name that reaches a line today is decided by that line alone. The choice of plan applies
+  to both keys; so does the phrase guard (line 17), which for a line found by the second key reads the name without the
+  "(Formerly ...)" bracket that key drops (the financial review's F-1: a Savings Fund name whose bracket names the
+  Regular Savings Fund is not line 17). `parseOwnerAliases` refuses two lines that share one second key. The rule is
+  the Moderator's ruling of 29 Nov 2026 on a measured plan; the owner approved the lines, not this rule. It also cures
+  an old name written with two spaces between words or with a "(Formerly ...)" bracket, which missed its line before. The
   legacy lists (pins, blocks, exact-only), the legacy normaliser and the live page are unchanged; without options, as
   the tax engine calls the matcher, the owner's list is not asked at all.
 - **Measured both ways** (CLAUDE.md rule 4): the three names take their owner's line, in each plan; each of the 21
-  lines reaches its own line as written and written every way the two normalisers differ (spaced hyphens, letters
-  glued to digits, "(Formerly Known as ...)", "S&P BSE"), never another line; no fund-table name (3,919) and no
+  lines reaches its own line as written and in the other spellings the test writes (a compound with spaces round a
+  hyphen, slash or ampersand, two spaces, letters glued to digits, a "(Formerly ...)" bracket closed or open), never
+  another line; no fund-table name (3,919) and no
   official AMFI name gains or changes an alias match (all 8,812 names of AMFI's file of 23 Nov 2026 in the measure;
   the 1,705 names of the two committed corpora in the test, so a later line that would capture a current fund fails
   CI); the matching-corrections ledger, full sweep, is byte for byte unchanged.

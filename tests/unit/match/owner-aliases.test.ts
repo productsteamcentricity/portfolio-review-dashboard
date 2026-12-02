@@ -330,10 +330,11 @@ describe('owner fund aliases: collision scan (every alias key against every refe
 });
 
 // covers: KI-325
-// The owner's list is asked by the second normaliser's key when the legacy key has no line. Known answers: the owner's
-// own lines (PD-36): an old scheme name is the line's fund however its compound word is spaced. Before KI-325 two such
-// spellings were matched by the name rules to ANOTHER fund (Kotak Multi Cap, Motilal Oswal Multi Cap), a third gave a
-// blank. The measure of the plan is kept as a test: no fund-table name and no official AMFI name gains an alias match.
+// The owner's list is asked by the second normaliser's key when the legacy key has no line (the Moderator's ruling of
+// 29 Nov 2026 on a measured plan; the owner approved the lines, PD-36, not this rule). Known answers: the owner's lines
+// say which fund an old scheme name is; the same old name with its compound word spaced out is still that name. Before
+// KI-325 two such spellings were matched by the name rules to ANOTHER fund (Kotak Multi Cap, Motilal Oswal Multi Cap),
+// a third gave a blank; so did an old name written with two spaces or with a "(Formerly ...)" bracket. The measure of the plan is kept as a test: no fund-table name and no official AMFI name gains an alias match.
 describe('KI-325: the second normaliser\'s key, only when the legacy key has no line', () => {
   const page = { ...NEW_BUILD_MATCHING, ownerAliases: table };
   const v2 = (s: string): string => normalizeV2(s).join(' ');
@@ -362,16 +363,23 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     }
   });
 
-  /* An old name written every way the two normalisers read differently. */
+  /* An old name written the ways the two normalisers read differently: a compound with spaces round its hyphen, a
+     slash or an ampersand; two spaces between words; letters glued to or split from digits; a "(Formerly ...)",
+     "(erstwhile ...)" or "(Earlier Known as ...)" bracket, closed or left open; "S&P BSE"; "Exchange Traded Fund".
+     Not every form applies to every old name (none has "BSE" or "ETF" today). */
   const spellings = (old: string): string[] => {
     const s = new Set<string>();
     const lower = old.toLowerCase();
     for (const [joined, spaced] of [['multicap', 'Multi - Cap'], ['flexicap', 'Flexi - Cap'], ['midcap', 'Mid - Cap'], ['smallcap', 'Small - Cap'], ['largecap', 'Large - Cap']] as const) {
       for (const form of [joined, joined.replace('cap', ' cap'), joined.replace('cap', '-cap')]) {
         const i = lower.indexOf(form);
-        if (i >= 0) s.add(old.slice(0, i) + spaced + old.slice(i + form.length));
+        if (i < 0) continue;
+        for (const sep of [' - ', ' / ', ' & ', '  ']) s.add(old.slice(0, i) + spaced.replace(' - ', sep) + old.slice(i + form.length));
       }
     }
+    s.add(old.replace(/ /g, '  '));
+    s.add(`${old} (Earlier Known as Zeta Scheme)`);
+    s.add(`${old} (Formerly Zeta Scheme`);
     s.add(`${old} (Formerly Known as Zeta Scheme)`);
     s.add(`${old} (erstwhile Zeta Scheme)`);
     s.add(old.replace(/([A-Za-z]) ([0-9])/g, '$1$2'));
@@ -382,7 +390,7 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     return [...s];
   };
 
-  test('each of the 21 lines: its old name as written, and written every other way, reaches its own line or none, never another line', (t) => {
+  test('each of the 21 lines: its old name as written, and written these other ways, reaches its own line or none, never another line', (t) => {
     let tried = 0;
     let reached = 0;
     for (const a of table.byKey.values()) {
@@ -396,7 +404,7 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
       }
     }
     t.diagnostic(`${tried} spellings of the 21 old names; ${reached} have the old name\'s second key and reach its line`);
-    assert.ok(tried >= 21 * 2 && reached >= 21, `${tried} tried, ${reached} reached`);
+    assert.ok(tried >= 21 * 5 && reached >= 21 * 4, `${tried} tried, ${reached} reached`);
   });
 
   test('no fund-table name and no official AMFI name gains or changes an alias match (a later line that would capture a current fund fails here)', () => {
@@ -424,6 +432,15 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     for (const n of ['ICICI Prudential Savings Fund', 'ICICI Prudential Savings Fund (Formerly Known as Zeta Plan)', 'ICICI Prudential Savings Fund (erstwhile Flexible Income Plan) - Growth', 'ICICI Pru Savings Fund-Reg(G)']) {
       assert.equal(lineOf(n, true), undefined, n);
       assert.notEqual(matchInstrumentDetail(n, '', REG, undefined, page).step, 'owner-alias', n);
+    }
+    // the phrase inside the bracket the second key drops is not the name's own (the financial review's F-1): no line,
+    // where reading the whole name would have given line 17's fund, another fund
+    for (const n of ['ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential Regular Savings Fund)', 'ICICI Prudential Savings Fund (erstwhile Regular Savings Plan)', 'ICICI Prudential Savings Fund (Formerly Regular Savings Fund']) {
+      assert.equal(v2(n), v2(a.oldName), n);
+      assert.equal(lineOf(n, true), undefined, n);
+      const d = matchInstrumentDetail(n, '', REG, undefined, page);
+      assert.notEqual(d.step, 'owner-alias', n);
+      assert.notEqual(d.key, a.regular, n);
     }
     // the name with the phrase reaches the line, also where only the second key finds it
     for (const n of [a.oldName, `${a.oldName} (Formerly Known as Zeta Plan)`]) assert.equal(lineOf(n, true), 17, n);

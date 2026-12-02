@@ -15,16 +15,17 @@
 //   - requiresPhrase, when given, must appear as whole words in the holding's own name. Line 17 needs it: the
 //     normaliser drops "regular" as a plan word, so "ICICI Pru Regular Savings Fund" and "ICICI Pru Savings Fund" (a
 //     different debt fund) share a key.
-//   - KI-325: a name whose legacy key has no line is asked once more by the second normaliser's key (normalizeV2),
-//     against the same key of each line's old name, so an old name written "Multi - Cap" reaches its line instead of
-//     being matched by the name rules to another fund. A name whose legacy key has a line is decided by that line
-//     alone, as before; the phrase guard and the choice of plan apply to both. parseOwnerAliases refuses two lines
-//     that share one second-normaliser key.
 // Lines 18 to 22 (the owner, 28 Nov 2026) are not renames: each old name is AMFI's official spelling of a scheme the vendor
 // data spells differently (the same AMFI scheme code). They carry their own approved date and approver.
+// KI-325 (not part of the owner's approval of the list: the Moderator's ruling of 29 Nov 2026 on a measured plan): a
+// name whose legacy key has no line is asked once more by the second normaliser's key (normalizeV2), against the same
+// key of each line's old name, so an old name written "Multi - Cap" reaches its line instead of being matched by the
+// name rules to another fund. A name whose legacy key has a line is decided by that line alone, as before. The choice
+// of plan applies to both keys; so does the phrase guard, which for a line found by the second key reads the name
+// without the "(Formerly ...)" bracket that key drops. parseOwnerAliases refuses two lines that share one second key.
 // The module is pure: the caller passes the parsed table (matchInstrumentDetail's options); nothing reads files here.
 
-import { nameKey, normalizeV2 } from './normalize.ts';
+import { nameKey, normalizeV2, withoutFormerly } from './normalize.ts';
 
 export type OwnerAlias = {
   readonly line: number;
@@ -111,9 +112,15 @@ export function parseOwnerAliases(json: unknown): OwnerAliasTable {
  * the name's legacy key; `keyV2`, when given, its second-normaliser key, asked only when the legacy key has no line
  * (KI-325). */
 export function ownerAliasOf(name: unknown, key: string, table: OwnerAliasTable, keyV2?: string): OwnerAlias | undefined {
-  const a = table.byKey.get(key) ?? (keyV2 === undefined ? undefined : table.byKeyV2.get(keyV2));
+  const byLegacy = table.byKey.get(key);
+  const a = byLegacy ?? (keyV2 === undefined ? undefined : table.byKeyV2.get(keyV2));
   if (!a) return undefined;
-  if (a.requiresPhrase !== undefined && !` ${wordsOf(name)} `.includes(` ${a.requiresPhrase} `)) return undefined;
+  if (a.requiresPhrase !== undefined) {
+    /* a line found by the second key: the phrase must stand in what that key reads, not inside the "(Formerly ...)"
+       bracket it drops ("ICICI Prudential Savings Fund (Formerly Known as ... Regular Savings Fund)" is not line 17) */
+    const words = byLegacy ? wordsOf(name) : wordsOf(withoutFormerly(name));
+    if (!` ${words} `.includes(` ${a.requiresPhrase} `)) return undefined;
+  }
   return a;
 }
 
