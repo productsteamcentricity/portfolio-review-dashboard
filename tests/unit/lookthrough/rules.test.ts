@@ -96,6 +96,18 @@ describe('the "under 2%" fold of the debt charts (E-116, Q-47)', () => {
     assert.deepEqual(top.shown.map((l) => [l.label, num(l.pct)]), [['A', 50], ['B', 30], ['Other sectors', 20]]);
     assert.deepEqual(fold({}, 0).lines, []);
   });
+
+  test('a negative component is never folded: a hedge of -8% stays its own line; 1.5 + 1.5 = 3 fold; shown sums to 100', () => {
+    const s = fold({ SOV: 60, AAA: 30, 'AA+': 15, 'A1+': 1.5, Cash: 1.5, Derivatives: -8 });
+    assert.deepEqual(s.shown.map((l) => [l.label, l.kind, num(l.pct)]), [
+      ['SOV', 'component', 60], ['AAA', 'component', 30], ['AA+', 'component', 15], ['Derivatives', 'component', -8], ['Other issuers under 2%', 'folded', 3]]);
+    assert.deepEqual([s.folded!.count, num(s.folded!.pct), s.folded!.keys], [2, 3, ['A1+', 'Cash']]);
+    assert.ok(Math.abs(s.shown.reduce((t, l) => t + num(l.pct), 0) - 100) < 1e-6);
+    /* the same in a top list: A 5, B 3, C 1, D -1 of 8; the first two stay, C folds, D stays */
+    const top = buildSeries({ dimension: 'equity-sector', basis: 'equity-exposure', exposure: 8, amounts: amounts({ A: 5, B: 3, C: 1, D: -1 }), rule: { kind: 'top', limit: 2 }, foldedLabel: 'Other sectors', restLabel: 'r', prov });
+    assert.deepEqual(top.shown.map((l) => [l.label, num(l.pct)]), [['A', 62.5], ['B', 37.5], ['D', -12.5], ['Other sectors', 12.5]]);
+    assert.deepEqual(top.folded!.keys, ['C']);
+  });
 });
 
 describe('company identity (KI-041)', () => {

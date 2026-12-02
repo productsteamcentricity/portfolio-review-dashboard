@@ -163,14 +163,15 @@ export type LookthroughLine = {
   pct: Value<number>;
 };
 
-/** How `shown` was shortened from `lines`. */
+/** How `shown` was shortened from `lines`. A negative component (a hedge, a short position) is never folded under either
+ * rule: it stays a line of its own, so that it never nets against small positive lines. */
 export type FoldRule =
   /** Nothing folded. */
   | { kind: 'none' }
-  /** The first `limit` components stay, the rest are folded (equity sectors and companies). */
+  /** The first `limit` components stay, the rest that are not negative are folded (equity sectors and companies). */
   | { kind: 'top'; limit: number }
-  /** Components strictly under `thresholdPct` of the basis are folded (the debt charts: issuers, sectors and the rating
-   * detail; never the buckets, never equity; E-116; Q-47: the Moderator's default, pending the owner). */
+  /** Components of 0 or more and strictly under `thresholdPct` of the basis are folded (the debt charts: issuers, sectors and
+   * the rating detail; never the buckets, never equity; E-116; Q-47: the Moderator's default, pending the owner). */
   | { kind: 'under'; thresholdPct: number };
 
 /**

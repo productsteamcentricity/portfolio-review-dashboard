@@ -76,13 +76,17 @@ const DEBT: Block = {
     sector: { Finance: 60, Power: 38.5, Infrastructure: 1.5 }, rating: { AAA: 70, 'AA+': 26.5, 'A1+': 2, SOV: 1.5 },
     issuer: { 'Lambda Issuer A Ltd.': 40, 'Lambda Issuer B Ltd.': 30, 'Lambda Issuer C Ltd.': 20, 'Lambda Issuer D Ltd.': 2, 'Lambda Issuer E Ltd.': 1.5, 'Lambda Issuer F Ltd.': 1, 'Lambda Issuer G Ltd.': 0.5 },
   },
+  /* a hedge of -8% in the rating mix */
+  'Xi Dynamic Bond Fund-Reg(G)': {
+    sector: { 'G-Sec': 100 }, rating: { SOV: 60, AAA: 30, 'AA+': 15, 'A1+': 1.5, 'Cash & Equivalent': 1.5, Derivatives: -8 }, issuer: { 'Government of India': 60 },
+  },
 };
 const MF_PERF: Block = {
   'Alpha Flexi Cap Fund-Reg(G)': {}, 'Beta Balanced Advantage Fund-Reg(G)': {}, 'Gamma Arbitrage Fund-Reg(G)': {},
   'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
   'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
   'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
-  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {},
+  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -259,6 +263,17 @@ describe('which series fold and which never do, on the blocks (E-116, Q-47; AC-0
     assert.deepEqual(folded(e.companies), [2, 8, [e.companies.lines[20]!.key, e.companies.lines[21]!.key]]);
     assert.deepEqual(e.companies.lines.slice(20, 22).map((l) => l.label), ['Mu Company 21 Ltd.', 'Mu Company 22 Ltd.']);
     for (const s of [e.marketCap, e.sectors, e.companies]) sums100(s);
+  });
+
+  test('a hedge of -8% in the rating detail is never folded: 1 Cr Xi gives SOV 60, AAA 30, AA+ 15, -8, and 1.5 + 1.5 = 3 folded', () => {
+    const d = run([bookRow({ name: 'Xi Dynamic Bond Fund-Reg(G)', asset: 'Debt', cat: 'Dynamic Bond', mv: CR, folio: '42' })]).debt;
+    assert.deepEqual(shown(d.ratings), [['SOV', 'component', 60], ['AAA', 'component', 30], ['AA+', 'component', 15], ['Derivatives', 'component', -8],
+      ['Other ratings under 2%', 'folded', 3]]);
+    assert.deepEqual(folded(d.ratings), [2, 3, ['A1+', 'Cash & Equivalent']]);
+    sums100(d.ratings);
+    /* the buckets: high-grade 60 + 30 + 1.5 + 1.5 = 93, lower-grade 15; beside them derivatives -8 */
+    assert.deepEqual(d.buckets.buckets.map((b) => Math.round(v(b.cr) * 1e9) / 1e9), [0.93, 0, 0.15]);
+    close(v(d.buckets.beside[0]!.cr), -0.08);
   });
 });
 

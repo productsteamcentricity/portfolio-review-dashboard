@@ -3,7 +3,9 @@
 //
 //   - `lines` is the full detail. What the source does not itemise is a line of its own, so the lines sum to 100.
 //   - `shown` folds components of one dimension into one line that names the dimension ("Other issuers under 2%"). A line
-//     for what the source does not itemise is never folded, because it is not known to be small.
+//     for what the source does not itemise is never folded, because it is not known to be small. A negative component (a
+//     hedge, a short position) is never folded either: it is not small, and folded it would net against small positive
+//     lines.
 //   - The legacy page cut its lists (10 sectors, 20 stocks, 12 debt sectors, 20 issuers) and dropped the rest without a
 //     line; here the rest is always there.
 
@@ -66,8 +68,8 @@ export function buildSeries(s: SeriesInput): LookthroughSeries {
   const rest = Math.abs((restCr / s.exposure) * 100) >= REST_MIN_PCT ? [line('rest:not-itemised', s.restLabel, 'not-itemised', restCr)] : [];
   out.lines = [...components.map((c) => c.line), ...rest];
 
-  const isFolded = (i: number, cr: number): boolean =>
-    s.rule.kind === 'top' ? i >= s.rule.limit : s.rule.kind === 'under' ? (cr / s.exposure) * 100 < s.rule.thresholdPct : false;
+  const isFolded = (i: number, cr: number): boolean => cr >= 0
+    && (s.rule.kind === 'top' ? i >= s.rule.limit : s.rule.kind === 'under' ? (cr / s.exposure) * 100 < s.rule.thresholdPct : false);
   const kept = components.filter((c, i) => !isFolded(i, c.a.cr));
   const folded = components.filter((c, i) => isFolded(i, c.a.cr));
   if (folded.length === 0) {
