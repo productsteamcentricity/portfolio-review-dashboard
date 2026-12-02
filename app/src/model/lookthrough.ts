@@ -80,7 +80,7 @@ export type HoldingLookthrough = {
   sourceKey: string | null;
   /** The data date of the source; missing when the source records none. */
   asOn: Value<DayNumber>;
-  /** The sleeves the holding belongs to by its route, whether or not it has data for them. */
+  /** The sleeves the holding belongs to by its route, whether or not it has data for them; none for a commodity product. */
   expected: LookthroughSleeve[];
   equity: null | {
     /** The share of the holding's value that is equity exposure, percent number: 100 for an equity scheme or a share. */
@@ -101,7 +101,8 @@ export type HoldingLookthrough = {
     ratings: WeightRow[];
     issuers: WeightRow[];
   };
-  /** One entry for each expected sleeve the holding adds nothing to. */
+  /** One entry for each expected sleeve the holding adds nothing to, and one for a commodity product (under 'equity',
+   * where the live page lists it). */
   exclusions: Array<{ sleeve: LookthroughSleeve; code: LookthroughExclusionCode; detail: string | null }>;
   /** The wrapper chain, outermost first (M12: the fund of funds, then its underlying fund); empty today. */
   via: string[];
@@ -162,7 +163,11 @@ export type LookthroughSeries = {
   folded: null | { count: number; pct: Value<number>; keys: string[] };
 };
 
-/** How much of a sleeve the look-through covers, by market value of the scope's holdings that belong to the sleeve. */
+/**
+ * How much of a sleeve the look-through covers, by market value of the scope's holdings that belong to the sleeve. A
+ * commodity product belongs to neither sleeve: it is listed in `exclusions` and left out of the coverage. A fund of funds
+ * belongs to the sleeve of its asset class and counts as not covered.
+ */
 export type LookthroughCoverage = {
   /** Holdings that added exposure over all that belong to the sleeve, 0 to 1 ('ratio'); missing when none belongs. */
   share: Value<number>;
@@ -213,7 +218,8 @@ export type EquityAmount = { cr: Value<number>; pctOfCmv: Value<number> };
  * Effective equity (E-134; OD-30a, Q-50): the look-through equity of the scope as a share of its whole market value.
  * `gross` is the exposure every other equity figure uses; `net` leaves out the hedged equity of arbitrage schemes;
  * gross = hedged + net. Equity of holdings without look-through data is in none of the three: the values then carry a
- * `coverage` below 1.
+ * `coverage` below 1, and are missing when no holding that belongs to the sleeve is covered. A scope with no holding that
+ * belongs to the sleeve has a real 0.
  */
 export type EffectiveEquity = {
   gross: EquityAmount;
