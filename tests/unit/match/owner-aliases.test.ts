@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { NEW_BUILD_MATCHING, matchInstrument, matchInstrumentDetail } from '../../../app/src/engine/match/instrument.ts';
 import { ownerAliasOf, parseOwnerAliases } from '../../../app/src/engine/match/owner-aliases.ts';
 import { buildCrosswalk, makeUniverse, resolveInstrument } from '../../../app/src/engine/match/crosswalk.ts';
-import { nameKey, normalizeV2, withoutLongIdcw } from '../../../app/src/engine/match/normalize.ts';
+import { nameKey, normalizeV2, withoutFormerly, withoutLongIdcw } from '../../../app/src/engine/match/normalize.ts';
 import { directTwin } from '../../../app/src/engine/match/rekey.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -334,7 +334,8 @@ describe('owner fund aliases: collision scan (every alias key against every refe
 // 29 Nov 2026 on a measured plan; the owner approved the lines, PD-36, not this rule). Known answers: the owner's lines
 // say which fund an old scheme name is; the same old name with its compound word spaced out is still that name. Before
 // KI-325 two such spellings were matched by the name rules to ANOTHER fund (Kotak Multi Cap, Motilal Oswal Multi Cap),
-// a third gave a blank; so did an old name written with two spaces or with a "(Formerly ...)" bracket. The measure of the plan is kept as a test: no fund-table name and no official AMFI name gains an alias match.
+// a third gave a blank. The same rule lets an old name with a "(Formerly ...)" bracket reach its line (all 21), and
+// one written with two spaces inside its fund-house compound (lines 13 and 22). The measure of the plan is kept as a test: no fund-table name and no official AMFI name gains an alias match.
 describe('KI-325: the second normaliser\'s key, only when the legacy key has no line', () => {
   const page = { ...NEW_BUILD_MATCHING, ownerAliases: table };
   const v2 = (s: string): string => normalizeV2(s).join(' ');
@@ -423,7 +424,7 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     }
   });
 
-  test('line 17\'s phrase guard holds under the second key: ICICI Pru Savings Fund never takes the Regular Savings line', () => {
+  test('line 17\'s phrase guard under the second key: a Savings Fund name takes the Regular Savings line only when the phrase stands in the name itself, not in a former name', () => {
     const a = byLine.get(17)!;
     assert.equal(a.requiresPhrase, 'regular savings');
     // the two funds share a key under both normalisers; only the phrase tells them apart
@@ -435,13 +436,28 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     }
     // the phrase inside the bracket the second key drops is not the name's own (the financial review's F-1): no line,
     // where reading the whole name would have given line 17's fund, another fund
-    for (const n of ['ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential Regular Savings Fund)', 'ICICI Prudential Savings Fund (erstwhile Regular Savings Plan)', 'ICICI Prudential Savings Fund (Formerly Regular Savings Fund']) {
+    const FORMER = [
+      'ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential Regular Savings Fund)',
+      'ICICI Prudential Savings Fund (erstwhile Regular Savings Plan)',
+      'ICICI Prudential Savings Fund (Formerly Regular Savings Fund',
+      // a bracket inside the bracket (the delta review's D-1): the former name is taken whole
+      'ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential MIP (25) Regular Savings Fund)',
+      'ICICI Prudential Savings Fund (erstwhile MIP (25) (Regular Savings Plan)) - Growth',
+    ];
+    for (const n of FORMER) {
       assert.equal(v2(n), v2(a.oldName), n);
       assert.equal(lineOf(n, true), undefined, n);
-      const d = matchInstrumentDetail(n, '', REG, undefined, page);
-      assert.notEqual(d.step, 'owner-alias', n);
-      assert.notEqual(d.key, a.regular, n);
+      for (const [names, target] of [[REG, a.regular], [DIR, a.direct]] as const) {
+        const d = matchInstrumentDetail(n, '', names, undefined, page);
+        assert.notEqual(d.step, 'owner-alias', n);
+        assert.notEqual(d.key, target, n);
+      }
     }
+    assert.equal(withoutFormerly('Zeta Fund (Formerly Known as Zeta MIP (25) Regular Savings Fund) - Growth').replace(/\s+/g, ' ').trim(), 'zeta fund - growth');
+    assert.equal(withoutFormerly('Zeta Fund (Formerly Zeta (Old'), 'zeta fund  ');
+    assert.equal(withoutFormerly('Zeta (India) Fund'), 'zeta (india) fund');
+    // where the dropped bracket stands between the words of the phrase, the name itself carries the phrase: line 17
+    assert.equal(lineOf('ICICI Prudential Regular (Formerly Known as MIP 25) Savings Fund', true), 17);
     // the name with the phrase reaches the line, also where only the second key finds it
     for (const n of [a.oldName, `${a.oldName} (Formerly Known as Zeta Plan)`]) assert.equal(lineOf(n, true), 17, n);
     assert.equal(lineOf(`${a.oldName} (Formerly Known as Zeta Plan)`, false), undefined, 'the legacy key alone does not find it');

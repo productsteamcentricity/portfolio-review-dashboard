@@ -22,7 +22,7 @@
 // key of each line's old name, so an old name written "Multi - Cap" reaches its line instead of being matched by the
 // name rules to another fund. A name whose legacy key has a line is decided by that line alone, as before. The choice
 // of plan applies to both keys; so does the phrase guard, which for a line found by the second key reads the name
-// without the "(Formerly ...)" bracket that key drops. parseOwnerAliases refuses two lines that share one second key.
+// without its "(Formerly ...)" bracket, taken whole (a former name is not the holding's name). parseOwnerAliases refuses two lines that share one second key.
 // The module is pure: the caller passes the parsed table (matchInstrumentDetail's options); nothing reads files here.
 
 import { nameKey, normalizeV2, withoutFormerly } from './normalize.ts';
@@ -116,8 +116,9 @@ export function ownerAliasOf(name: unknown, key: string, table: OwnerAliasTable,
   const a = byLegacy ?? (keyV2 === undefined ? undefined : table.byKeyV2.get(keyV2));
   if (!a) return undefined;
   if (a.requiresPhrase !== undefined) {
-    /* a line found by the second key: the phrase must stand in what that key reads, not inside the "(Formerly ...)"
-       bracket it drops ("ICICI Prudential Savings Fund (Formerly Known as ... Regular Savings Fund)" is not line 17) */
+    /* a line found by the second key: the phrase must stand in the name itself, not inside its "(Formerly ...)"
+       bracket ("ICICI Prudential Savings Fund (Formerly Known as ... Regular Savings Fund)" is not line 17), also
+       where that bracket holds a bracket of its own */
     const words = byLegacy ? wordsOf(name) : wordsOf(withoutFormerly(name));
     if (!` ${words} `.includes(` ${a.requiresPhrase} `)) return undefined;
   }

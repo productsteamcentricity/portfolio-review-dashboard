@@ -13,11 +13,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The rule** (`app/src/engine/match/owner-aliases.ts`, `instrument.ts`): the list is asked by the legacy key first,
   exactly as before; only when that key has no line, by the second normaliser's key of the name, against the same key
   of each line's old name. A name that reaches a line today is decided by that line alone. The choice of plan applies
-  to both keys; so does the phrase guard (line 17), which for a line found by the second key reads the name without the
-  "(Formerly ...)" bracket that key drops (the financial review's F-1: a Savings Fund name whose bracket names the
-  Regular Savings Fund is not line 17). `parseOwnerAliases` refuses two lines that share one second key. The rule is
-  the Moderator's ruling of 29 Nov 2026 on a measured plan; the owner approved the lines, not this rule. It also cures
-  an old name written with two spaces between words or with a "(Formerly ...)" bracket, which missed its line before. The
+  to both keys; so does the phrase guard (line 17), which for a line found by the second key reads the name without its
+  "(Formerly ...)" bracket, taken whole (the financial review's F-1 and D-1: a Savings Fund name whose bracket names
+  the Regular Savings Fund is not line 17, also where that bracket holds a bracket of its own). `parseOwnerAliases` refuses two lines that share one second key. The rule is
+  the Moderator's ruling of 29 Nov 2026 on a measured plan; the owner approved the lines, not this rule. It also lets
+  an old name with a "(Formerly ...)" bracket reach its line (all 21 missed before), and one written with two spaces
+  inside its fund-house compound (lines 13 and 22). The
   legacy lists (pins, blocks, exact-only), the legacy normaliser and the live page are unchanged; without options, as
   the tax engine calls the matcher, the owner's list is not asked at all.
 - **Measured both ways** (CLAUDE.md rule 4): the three names take their owner's line, in each plan; each of the 21
