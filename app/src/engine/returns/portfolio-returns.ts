@@ -18,7 +18,9 @@
 //     history and is never overridden by another source (MOD-04, 26 Nov 2026; CLAUDE.md rule 3).
 //   - Dates (PD-57, PD-58): a table's `asOn` is the data month's month-end label ("31 Oct 2026" also for a monitor
 //     whose prices are of Mon 2 Nov); its true price day, when known, goes only in the result's `notes`, never in the
-//     client footnote. `monitorAsOn()` turns a monitor's as-on text into the label and the price day.
+//     client footnote. `monitorAsOn()` turns an uploaded monitor's stated date into the label and records no price
+//     day: the date a file states may itself be the month's label (the October 2026 Direct file states 31 Oct and
+//     is priced to 30 Oct), so it is never taken as the day of the prices (the Moderator's ruling of 28 Nov 2026).
 //   - The figure names what it used (ARC-03 B1, B2; I-31 as of contracts-3): its source is the primary used, the
 //     first in the caller's order, and its as-on date is that primary table's label (missing when it has none). When
 //     the figure is built from more than one (source, as-on) pair, `figure.parts` lists every part with the share of
@@ -56,7 +58,7 @@ export type FundPlan = 'regular' | 'direct';
 export type FundReturnTable = {
   /** The month-end label of the table's data (PD-57); a table without one never fills another (and is never filled). */
   asOn: Value<DayNumber>;
-  /** The true price day of the figures, when known (notes only, PD-58). */
+  /** The true price day of the figures, when known (notes only, PD-58). An uploaded monitor has none (monitorAsOn). */
   priceDay?: Value<DayNumber>;
   funds: Readonly<Record<string, FundReturnRecord | undefined>>;
 };
@@ -350,11 +352,11 @@ export function monthEndOf(day: DayNumber): DayNumber {
   return ymdToDay(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1)! - 1;
 }
 
-/** How far from a month end a price day may lie and still carry that month end's label. */
+/** How far from a month end a day (a price day, or the date a monitor states) may lie and still carry that month end's label. */
 export const LABEL_WINDOW_DAYS = 7;
 
 /**
- * The month-end label of a price day (PD-57): the nearest month end within 7 days before or after it (Thu 29 Oct,
+ * The month-end label of a day, a price day or the date a monitor states (PD-57): the nearest month end within 7 days before or after it (Thu 29 Oct,
  * Fri 30 Oct and Mon 2 Nov 2026 all give 31 Oct 2026), or null when no month end is that near (a mid-month file).
  */
 export function monthEndLabel(day: DayNumber): DayNumber | null {
@@ -364,16 +366,23 @@ export function monthEndLabel(day: DayNumber): DayNumber | null {
   return Math.abs(best - day) <= LABEL_WINDOW_DAYS ? best : null;
 }
 
+/** Why an uploaded monitor has no price day (the same fact as `priceDay: 'uploaded'` in data/performance-sources.ts). */
+export const UPLOADED_PRICE_DAY_REASON = "the date an uploaded monitor states may be the month's label and not the day of its prices";
+
 /**
- * A monitor's as-on text as the engine takes it: `asOn` the month-end label (PD-57), `priceDay` the true day (notes
- * only, PD-58). A day with no month end within 7 days keeps no label (missing, with the reason).
+ * An uploaded monitor's stated date as the engine takes it. `asOn`: the month-end label (PD-57) of the stated date; a
+ * stated date with no month end within 7 days keeps no label (missing, with the reason). `priceDay`: always missing.
+ * The stated date may be the data month's label and not the day of the prices (the October 2026 Direct file states
+ * 31 Oct and is priced to 30 Oct), so no price day is recorded and no note is made from it: a dash, never a guess
+ * (the Moderator's ruling of 28 Nov 2026). The label is the same under either reading of the stated date.
  */
 export function monitorAsOn(text: string | null | undefined): { asOn: Value<DayNumber>; priceDay: Value<DayNumber> } {
-  const priceDay = asOnDay(text);
-  if (priceDay.kind === 'missing') return { asOn: priceDay, priceDay };
-  const label = monthEndLabel(priceDay.v);
+  const priceDay = missing(STATUS.NOT_AVAILABLE, UPLOADED_PRICE_DAY_REASON);
+  const stated = asOnDay(text);
+  if (stated.kind === 'missing') return { asOn: stated, priceDay };
+  const label = monthEndLabel(stated.v);
   const asOn = label === null
-    ? missing(STATUS.NOT_AVAILABLE, `the price day ${dayToIso(priceDay.v)} is not within ${LABEL_WINDOW_DAYS} days of a month end`)
+    ? missing(STATUS.NOT_AVAILABLE, `the stated date ${dayToIso(stated.v)} is not within ${LABEL_WINDOW_DAYS} days of a month end`)
     : present(label, 'date', { sources: [], method: 'month-end label of the as-on text (PD-57)' });
   return { asOn, priceDay };
 }

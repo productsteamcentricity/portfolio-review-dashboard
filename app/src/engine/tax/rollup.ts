@@ -152,10 +152,11 @@ type CoreCtx = {
 };
 
 /**
- * A bucket as the core computes it, its set-off and taxable amount as plain numbers; the person-year turns them into
- * the contract's Values and adds its `values` (BucketValues).
+ * A bucket as the core computes it, its gain, set-off and taxable amount as plain numbers; the person-year turns them
+ * into the contract's Values and adds its `values` (BucketValues).
  */
-type CoreBucket = Omit<BucketLocal, 'values' | 'setOff' | 'taxable'> & { setOff: number; taxable: number };
+type CoreBucket = Omit<BucketLocal, 'values' | 'gain' | 'loss' | 'exemption' | 'setOff' | 'taxable'>
+  & { gain: number; loss: number; exemption: number; setOff: number; taxable: number };
 
 type Core = {
   buckets: CoreBucket[];
@@ -305,8 +306,13 @@ function core(items: readonly Item[], ctx: CoreCtx): Core {
   return out;
 }
 
-/** The estimate of a core result (step 5 and 6): tax, surcharge, cess and total, with their labels. */
-function estimateOf(c: Core, ctx: CoreCtx, prov: Provenance, coverage: number | null): EstimateLocal {
+/**
+ * The estimate of a core result (step 5 and 6): tax, surcharge, cess and total, with their labels. Round 5 S-1 (Q-49;
+ * CHAT-012's Gate B of contracts-4): at coverage 0 (every lot left out of the tax: not computed, or in a slab bucket
+ * while the slab rate is not set) the four figures are NOT AVAILABLE with `noneWhy`, never a present 0; a coverage
+ * strictly between 0 and 1 stays PARTIAL.
+ */
+function estimateOf(c: Core, ctx: CoreCtx, prov: Provenance, coverage: number | null, noneWhy = ''): EstimateLocal {
   const extra = coverage !== null && coverage < 1 ? { coverage } : undefined;
   const m = (status: MissingStatus, reason: string): Value<number> => missing(status, reason, prov);
   if (c.dash !== null) {
@@ -314,6 +320,9 @@ function estimateOf(c: Core, ctx: CoreCtx, prov: Provenance, coverage: number | 
   }
   if (c.blocked !== null) {
     return { tax: m(NA, c.blocked), surcharge: m(NA, c.blocked), cess: m(NA, c.blocked), total: m(NA, c.blocked), beforeSurcharge: false, surchargeLabel: null };
+  }
+  if (coverage !== null && coverage <= 0) {
+    return { tax: m(NA, noneWhy), surcharge: m(NA, noneWhy), cess: m(NA, noneWhy), total: m(NA, noneWhy), beforeSurcharge: false, surchargeLabel: null };
   }
   const cessRate = ctx.cess.status === 'ok' ? ctx.cess.rate : 0;
   const before = ctx.surcharge.kind === 'before' ? ctx.surcharge.label : null;
@@ -459,14 +468,20 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   const leftOut = notComputed.length + main.slabLotsLeftOut.length;
   const partial = notComputed.length > 0 || main.slabTaxableLeftOut > EPS;
   const share = lots.length === 0 ? 1 : 1 - leftOut / lots.length;
-  const estimate = estimateOf(main, ctx, prov, partial ? Math.min(share, 1 - 1e-9) : null);
+  // Round 5 S-1: the reason when no lot is in the tax (coverage 0), counts only.
+  const noneWhy = (slabLots: number): string => {
+    const parts = [notComputed.length > 0 ? `${plural(notComputed.length, 'lot', 'lots')} not computed` : null,
+      slabLots > 0 ? `${plural(slabLots, 'lot', 'lots')} in a slab bucket, ${SLAB_NOT_SET}` : null].filter((s): s is string => s !== null);
+    return `no lot of this person-year has a computed tax (${parts.join('; ')}), so the tax is not available`;
+  };
+  const estimate = estimateOf(main, ctx, prov, partial ? Math.min(share, 1 - 1e-9) : null, noneWhy(main.slabLotsLeftOut.length));
 
   // Step 8: the alternatives.
   const run = (alt: Item[], c: CoreCtx = ctx): EstimateLocal => {
     const r = core(alt, c);
     const altPartial = notComputed.length > 0 || r.slabTaxableLeftOut > EPS;
     const altShare = lots.length === 0 ? 1 : 1 - (notComputed.length + r.slabLotsLeftOut.length) / lots.length;
-    return estimateOf(r, c, prov, altPartial ? Math.min(altShare, 1 - 1e-9) : null);
+    return estimateOf(r, c, prov, altPartial ? Math.min(altShare, 1 - 1e-9) : null, noneWhy(r.slabLotsLeftOut.length));
   };
   const byLot = new Map(lots.map((g) => [g.lotIndex, g]));
   let anniversary: EstimateLocal | null = null;
@@ -556,7 +571,11 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   const groupLeft = (b: CoreBucket): boolean => b.exemptionGroup !== null && b.gain - b.setOff > EPS;
   const after = (n: number, why: string | null = null): Value<number> => (x.insufficient ? ieV()
     : main.dash !== null ? missing(NA, main.dash, prov) : why !== null ? missing(NA, why, prov) : present(n, 'inr', prov));
-  const bucketValues = (b: CoreBucket): { setOff: Value<number>; taxable: Value<number>; values: BucketValues } => {
+  // Round 5 S-2 (CHAT-012's Gate B of contracts-4): a figure known before set-off (a bucket's gain, the exempt and
+  // non-taxable lines) is missing only in an INSUFFICIENT EVIDENCE year, else present; a plain figure is null there.
+  const known = (n: number): Value<number> => (x.insufficient ? ieV() : present(n, 'inr', prov));
+  const plain = (n: number | null): number | null => (x.insufficient ? null : n);
+  const bucketValues = (b: CoreBucket): Pick<BucketLocal, 'gain' | 'loss' | 'exemption' | 'tax' | 'surcharge' | 'setOff' | 'taxable' | 'values'> => {
     const exWhy = exemptionOpen && groupLeft(b) ? EXEMPTION_OPEN : null;
     const taxable = after(b.taxable, exWhy);
     const tax: Value<number> = taxable.kind === 'missing' ? taxable
@@ -565,7 +584,10 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
       : main.blocked ?? 'the surcharge cap of the year is to be confirmed';
     const sur: Value<number> = tax.kind === 'missing' ? tax
       : b.surcharge !== null ? present(b.surcharge, 'inr', prov) : missing(NA, surWhy, prov);
-    return { setOff: after(b.setOff), taxable, values: { exemption: after(b.exemption, exWhy), tax, surcharge: sur } };
+    return {
+      gain: known(b.gain), loss: plain(b.loss), exemption: plain(b.exemption), tax: plain(b.tax), surcharge: plain(b.surcharge),
+      setOff: after(b.setOff), taxable, values: { exemption: after(b.exemption, exWhy), tax, surcharge: sur },
+    };
   };
   // The realised total and the economic gain left out of the tax (Gate B F-1): a lot whose gain is unknown (a blank or
   // invalid Sell Amount or Invested Value) makes the realised total PARTIAL, with the count, or missing when every lot's
@@ -602,8 +624,9 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     // INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows question; PARTIAL or missing when a lot's gain is
     // unknown (values.lotsGainUnknown above 0).
     realised: x.insufficient ? ieV() : realisedValue,
-    exempt,
-    nonTaxable,
+    // Missing only in an INSUFFICIENT EVIDENCE year (round 5 S-2).
+    exempt: known(exempt),
+    nonTaxable: known(nonTaxable),
     exemption: {
       limit: exemption.status === 'ok'
         ? (exemption.year.kind === 'threshold' && exemption.year.amount !== null
@@ -616,9 +639,9 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     },
     // Missing under afterSetOffDash or INSUFFICIENT EVIDENCE.
     unabsorbed: { st: after(main.unabsorbed.st), lt: after(main.unabsorbed.lt) },
-    // Each bucket's setOff and taxable likewise.
+    // Each bucket's setOff and taxable likewise; its gain, and every plain figure, only in an INSUFFICIENT EVIDENCE year.
     buckets: main.buckets.map((b) => {
-      const { order: _o, frac: _f, setOff: _s, taxable: _t, ...rest } = b as CoreBucket & { order?: number; frac?: number | null };
+      const { order: _o, frac: _f, gain: _g, setOff: _s, taxable: _t, ...rest } = b as CoreBucket & { order?: number; frac?: number | null };
       return { ...rest, ...bucketValues(b) };
     }),
     estimate: est,
@@ -642,8 +665,8 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     afterSetOffDash: main.dash,
     slab: { pct: slabPct, source: slabSource },
     surchargeApplied: surcharge.kind === 'rate' ? pct(surcharge.frac) : null,
-    slabTaxableLeftOut: main.slabTaxableLeftOut,
-    exemptLossIgnored,
+    slabTaxableLeftOut: plain(main.slabTaxableLeftOut),
+    exemptLossIgnored: plain(exemptLossIgnored),
     lots: lots.map((g) => g.lotIndex),
     statementDiffers: { term: termDiffers, gain: gainDiffers },
     values,
@@ -684,9 +707,10 @@ function sumValues(values: ReadonlyArray<Value<number>>, weights: readonly numbe
  * The family sum: the persons' figures added up (sumValues), labelled as such. Its `realised` and `unabsorbed` are the
  * sums of the persons' Values (fin review S-2, S-3): PARTIAL when any person's is (sumValues carries the coverage), and
  * missing in an INSUFFICIENT EVIDENCE year; its `coverage.economicGainNotComputed` is missing when any person's is (an
- * unknown part is never added as 0; Gate B F-1).
+ * unknown part is never added as 0; Gate B F-1). Its `exempt` and `nonTaxable` are missing in an INSUFFICIENT EVIDENCE
+ * year (`insufficient`), else present, 0 over no person (round 5 S-2).
  */
-function familySumOf(fy: number, persons: readonly PersonYearTaxLocal[], prov: Provenance): FamilyTaxYear['familySum'] {
+function familySumOf(fy: number, persons: readonly PersonYearTaxLocal[], prov: Provenance, insufficient: boolean): FamilyTaxYear['familySum'] {
   const w = persons.map((p) => Math.max(p.lots.length, 1));
   const est = (k: 'tax' | 'surcharge' | 'cess' | 'total'): Value<number> => sumValues(persons.map((p) => p.estimate[k]), w, prov, `family ${k}`);
   const alt = (k: 'anniversaryLongTerm' | 'fy2425OtherOrder' | 'oldLawYearTotal'): Value<number> | null => {
@@ -694,14 +718,16 @@ function familySumOf(fy: number, persons: readonly PersonYearTaxLocal[], prov: P
     return sumValues(persons.map((p) => p.alternatives[k] ?? p.estimate.tax), w, prov, `family ${k}`);
   };
   const sum = (pick: (p: PersonYearTaxLocal) => Value<number>, what: string): Value<number> => sumValues(persons.map(pick), w, prov, what);
+  const line = (pick: (p: PersonYearTaxLocal) => Value<number>, what: string): Value<number> => (insufficient ? missing(IE, IE_REASON, prov)
+    : persons.length === 0 ? present(0, 'inr', prov) : sum(pick, what));
   const gains = persons.map((p) => p.coverage.economicGainNotComputed);
   const gainMissing = gains.find((g) => g.kind === 'missing' && g.status === IE) ?? gains.find((g) => g.kind === 'missing');
   const gainProv: Provenance = { ...prov, method: 'family economic gain left out of the tax: the sum of separate computations' };
   return {
     fy,
     realised: sum((p) => p.realised, 'family realised'),
-    exempt: persons.reduce((s, p) => s + p.exempt, 0),
-    nonTaxable: persons.reduce((s, p) => s + p.nonTaxable, 0),
+    exempt: line((p) => p.exempt, 'family exempt'),
+    nonTaxable: line((p) => p.nonTaxable, 'family non-taxable'),
     unabsorbed: { st: sum((p) => p.unabsorbed.st, 'family unabsorbed short-term loss'), lt: sum((p) => p.unabsorbed.lt, 'family unabsorbed long-term loss') },
     estimate: {
       tax: est('tax'), surcharge: est('surcharge'), cess: est('cess'), total: est('total'),
@@ -801,7 +827,7 @@ export function rollupPersonYears(gains: readonly TaxLot[], imp: CgImport, input
     const prov: Provenance = { sources: [imp.sourceId], method: 'family view: the review clients computed separately and added up' };
     years.push({
       fy, rulesVersion: table.version, persons: pys, insufficientEvidence: isInsufficient,
-      familyPersons: inFamily.map((p) => p.personKey), familySum: familySumOf(fy, inFamily, prov),
+      familyPersons: inFamily.map((p) => p.personKey), familySum: familySumOf(fy, inFamily, prov, isInsufficient),
       familySumValues: { lotsGainUnknown: inFamily.reduce((s, p) => s + p.values.lotsGainUnknown, 0) },
     });
   }

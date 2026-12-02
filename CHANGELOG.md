@@ -4,6 +4,52 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (new build, M7a tax round 5: conditions before wiring; the tax engine not wired into the page yet; `/next/` changes through L-3)
+PLAN-10 (MOD-05, 29 Nov 2026), from CHAT-012's Gate B of contracts-4 (f24aa59) and of tax round 4 (14d4283). The tax
+engine and the new statement loader are imported by no page module. One change reaches the page: L-3 in the base-file
+reader.
+- **S-1 (`engine/tax/rollup.ts`; Q-49):** a person-year whose lots all stay out of the tax (every lot not computed, or in
+  a slab bucket while the slab rate is not set) gave tax, cess and total as a present Rs 0 at coverage 0. They are now
+  NOT AVAILABLE with a counted reason ("no lot of this person-year has a computed tax (...)"), and the family sum of such
+  persons follows. Coverage strictly between 0 and 1 stays PARTIAL; a fully covered person-year is unchanged. Known
+  answer: one Specified debt lot (gain Rs 16,000) with no slab rate, before Rs 0, now NOT AVAILABLE; at slab 30%
+  4,800.00, cess 192.00, total 4,992.00 as before.
+- **S-1b (`engine/tax/harvest.ts`; Q-49):** a client whose split holdings all have an unknown gain got the tax before,
+  tax after and saving as Rs 0 at coverage 0 (D-1's "no harvest worked" covers only no holding split). They are now
+  NOT AVAILABLE with the reason, the plain figures null with them, and the family is NOT AVAILABLE when no split
+  holding of the family has a known gain. A known holding beside keeps the family at Rs 0, PARTIAL at 0.5, as before.
+- **S-2 (`model/tax.ts`, `engine/tax/rollup.ts`; Q-49; a contract delta agreed by CHAT-012; model file written by NB-03
+  on the Moderator's delegation):** in a year with an unanswered repeated-rows question each bucket's gain, and the exempt
+  and non-taxable lines, still showed the as-stated reading beside a missing realised total. `Bucket.gain`,
+  `PersonYearTax.exempt` and `PersonYearTax.nonTaxable` are now `Value<number>`: missing (INSUFFICIENT EVIDENCE) only in
+  such a year, otherwise present; the family sum's exempt and non-taxable lines follow. The engine's plain figures beside
+  them (a bucket's loss, exemption share, tax and surcharge; the slab taxable left out; the exempt loss ignored) are null
+  in such a year. Known answer: one row of gain Rs 140 repeated, before Rs 280 as stated, now missing; answered "as
+  stated" 280, "once" 140. No figure of any other year changes.
+- **N-4 (`ingest/load-cg.ts`, new; the wiring pin):** the capital-gains statement loader, as `load-irr.ts`: the file id
+  is the SHA-256 of the bytes, so a re-exported or reordered statement is a new id and a saved person-year entry bound
+  to the old id is applied to no person and counted in `tax.person-inputs-stale`. Not wired into the page.
+- **N-5 (`engine/tax/realised.ts`):** a client-id (or "no-person") entry that carries a statement file id, even the
+  current one, matched no person and was ignored silently; it is now counted in `tax.person-inputs-stale`.
+- **L-1 (`engine/tax/harvest.ts`):** in a year with no exemption amount, `exemption.used` no longer borrows the limit's
+  reason: NOT APPLICABLE in a year whose whole long-term gain is exempt (s.10(38)), NOT AVAILABLE "not applied" while
+  the year's exemption is to be confirmed.
+- **Round 4 lows (`engine/tax/classify.ts`, `data/owner/tax-rules.json`):** the W-1 gate dates are read from table v1
+  (each class's fund type window, checked against NE-50AA-1 and NE-50AA-2), no longer typed; the NE-50AA-2 section text
+  reads "w.e.f. AY 2026-27 (sales from 2025-04-01)", as its `saleFrom` says. No figure changes.
+- **L-3 (`ingest/base-file.ts`; an approved cross-lane edit, MOD-05):** a PAN removed from a skipped row's label is now
+  counted in the one `base-file.account-pan-removed` result (no second count). A row is a holding row or a skipped row,
+  never both, so no cell is counted twice. The R-1 case's count goes from 3 to 4.
+### Fixed (new build, E-147: an uploaded monitor's stated date is not a price day; nothing on screen changes)
+- **`app/src/engine/returns/portfolio-returns.ts` `monitorAsOn`:** an uploaded MF Monitor's stated date was recorded
+  as the true day of its prices. That date may be the data month's label (the October 2026 Direct file states 31 Oct
+  and is priced to 30 Oct), so the price day is now missing (NOT AVAILABLE, with the reason) and no note is made from
+  it: a dash, never a guess (the Moderator's ruling of 28 Nov 2026; the section 5 tables already say the same since
+  the returns note, `priceDay: 'uploaded'`). The month-end label (`asOn`) is unchanged and is the same under either
+  reading of the stated date, so no weighted return, weight, coverage, as-on label or footnote changes; the note that
+  carried the price day was shown nowhere. A table that does know its price day still gives its note. One reason text
+  changes with it: a stated date with no month end within 7 days has a missing label whose reason now reads "the
+  stated date ..." where it read "the price day ..." (shown nowhere). `/next/` changes by this code text only. Tests: `tests/unit/returns/portfolio-returns.test.ts`.
 ### Fixed (new build: an old scheme name written "Multi - Cap" reaches its owner's alias line, KI-325; 2 Dec 2026; no change to `index.html` or data; `/next/` changes)
 - **The fault**: the owner's alias list was asked by a name's legacy key only, and the legacy normaliser does not join a
   compound written with spaces round its hyphen. "Kotak Standard Multi - Cap Fund" (the owner's line 12, Kotak Flexi

@@ -99,7 +99,7 @@ function checkPersonYear(p: PersonYearTaxLocal, x: Record<string, unknown>, w: s
       case 'afterSetOffDash': assert.equal(p.afterSetOffDash, want, `${w} after set-off dash`); break;
       case 'slabTaxableLeftOut': near(p.slabTaxableLeftOut, want as number, `${w} slab left out`); break;
       case 'realised': near(v(p.realised), want as number, `${w} realised`); break;
-      case 'nonTaxable': near(p.nonTaxable, want as number, `${w} non-taxable`); break;
+      case 'nonTaxable': near(v(p.nonTaxable), want as number, `${w} non-taxable`); break;
       case 'unabsorbed': {
         const u = want as { st: number; lt: number };
         near(v(p.unabsorbed.st), u.st, `${w} unabsorbed st`);
@@ -114,8 +114,8 @@ function checkPersonYear(p: PersonYearTaxLocal, x: Record<string, unknown>, w: s
           for (const [f, z] of Object.entries(b)) {
             if (f === 'ruleId') continue;
             if (f === 'rate') assert.equal(got!.rate, z, `${w} bucket ${b.ruleId} rate`);
-            // contracts-4 (C4-1): setOff and taxable are Values; the other bucket fields are plain numbers.
-            else if (f === 'setOff' || f === 'taxable') near(v(got![f]), z as number, `${w} bucket ${b.ruleId} ${f}`);
+            // contracts-4 (C4-1) and round 5 S-2: gain, setOff and taxable are Values; the other bucket fields are plain.
+            else if (f === 'gain' || f === 'setOff' || f === 'taxable') near(v(got![f]), z as number, `${w} bucket ${b.ruleId} ${f}`);
             else near((got as unknown as Record<string, number | null>)[f]!, z as number, `${w} bucket ${b.ruleId} ${f}`);
           }
         }
@@ -256,7 +256,7 @@ describe('set-off (§9.3 step 3, TR-10)', () => {
       { ...EQ, scheme: 'Sample Mid Cap Fund - Regular Plan - Growth', buy: [2017, 10, 2], sell: [2018, 3, 15], units: 100, buyNav: 100, sellNav: 110 },
     ], [A_(2017)]);
     const p = py(r.roll, 2017, CLIENT_A);
-    near(p.exempt, 1000, 'the exempt line, signed');
+    near(v(p.exempt), 1000, 'the exempt line, signed');
     near(p.exemptLossIgnored, 5000, 'the exempt loss ignored');
     near(v(p.estimate.tax), 1000 * 0.15, 'the short-term gain keeps its tax');
     assert.equal(p.buckets.some((b) => b.ruleId === 'EQ-LT-1'), false);
@@ -585,6 +585,8 @@ describe('financial review round 1: analyst inputs applied, missing figures neve
       for (const k of ['exemption', 'tax', 'surcharge'] as const) isMissing(b.values[k], NA, 'slab rate not set', `${b.ruleId} ${k}`);
     }
     near(v(p.realised), 30000 - 50000 + 80000, 'realised is before set-off and stays a figure');
+    // Round 5 S-2: so is each bucket's gain (otherwise present).
+    near(p.buckets.reduce((s, b) => s + (v(b.gain) ?? Number.NaN), 0), 30000 + 80000, 'the bucket gains stay figures');
     isMissing(year(r.roll, 2023).familySum.unabsorbed.st, NA, 'slab rate not set', 'family unabsorbed st');
     // With the slab rate set, the same Values are figures (KA-12 at 30%), the tax equal to the bucket's plain tax.
     const s = py(run(c.lots, [A_(2023, { slabPct: 30 })]).roll, 2023, CLIENT_A);
@@ -773,7 +775,7 @@ describe('Gate B round 1: unknown gains never read as 0 (B1), the anniversary da
     const p = py(r.roll, 2025, CLIENT_A);
     const b = p.buckets.find((x) => x.ruleId === 'EQ-LT-7')!;
     assert.ok(b, 'the EQ-LT-7 bucket');
-    near(b.gain, 300000, 'gain');
+    near(v(b.gain), 300000, 'gain');
     near(v(b.setOff), 250000, 'set-off');
     near(b.exemption, 50000, 'the exemption after set-off');
     near(v(b.taxable), 0, 'taxable, never negative');
@@ -940,5 +942,208 @@ describe('contracts-4 C4-2: the tax person key is bound to the statement file', 
       assert.equal(p.estimate.surchargeLabel, NOT_SET, p.personKey);
     }
     assert.equal(stale(roll)?.count, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 5 S-1 (CHAT-012's Gate B of contracts-4, Q-49): a person-year tax that no lot reaches (coverage 0) is NOT
+// AVAILABLE with the reason, never a present 0; coverage strictly between 0 and 1 stays PARTIAL.
+
+describe('round 5 S-1: no lot in the tax (coverage 0) gives NOT AVAILABLE, never Rs 0', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // KA-21 (b)'s Specified debt lot: bought 1 Apr 2023, sold 15 Apr 2025, gain 1,000 x (116 - 100) = Rs 16,000, slab rate.
+  const debt: KaLot = { scheme: 'Sample Short Duration Fund - Regular Plan - Growth', asset: 'Debt', category: 'Short Duration Funds', buy: [2023, 4, 1], sell: [2025, 4, 15], units: 1000, buyNav: 100, sellNav: 116 };
+  // KA-21 (a)'s domestic fund of funds labelled Equity without the 90/90 flag: tax-class-not-set, gain Rs 20,000.
+  const fof: KaLot = { scheme: 'Sample Equity Fund of Funds - Regular Plan - Growth', asset: 'Equity', category: 'FoFs Domestic', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 120 };
+  const allMissing = (e: EstimateLocal, reason: RegExp, w: string): void => {
+    for (const k of ['tax', 'surcharge', 'cess', 'total'] as const) {
+      const x = e[k];
+      assert.equal(x.kind, 'missing', `${w} ${k}: expected NOT AVAILABLE, got ${JSON.stringify(x)}`);
+      assert.equal(x.kind === 'missing' && x.status, NA, `${w} ${k} status`);
+      assert.match(x.kind === 'missing' ? x.reason : '', reason, `${w} ${k} reason`);
+    }
+    assert.equal(e.beforeSurcharge, false, `${w} beforeSurcharge`);
+    assert.equal(e.surchargeLabel, null, `${w} surchargeLabel`);
+  };
+
+  test('CHAT-012\'s case: a single slab-rate lot with no slab rate (before: tax, cess and total Rs 0 at coverage 0)', () => {
+    const r = run([debt], [A_(2025)]);
+    const p = py(r.roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.partial, true);
+    assert.equal(p.slabTaxableLeftOut, 16000);
+    allMissing(p.estimate, /^no lot of this person-year has a computed tax \(1 lot in a slab bucket, slab rate not set\), so the tax is not available$/, 'person-year');
+    // The family sum of nothing computed follows (before: Rs 0 at coverage 0).
+    allMissing({ ...year(r.roll, 2025).familySum.estimate, surchargeLabel: null }, /slab rate not set/, 'family');
+    assert.ok(p.labels.includes('slab rate not set: the slab buckets are left out'));
+  });
+  test('the same lot fully covered (slab rate 30%) is unchanged: 16,000 x 30% = 4,800.00, cess 192.00, total 4,992.00', () => {
+    const p = py(run([debt], [A_(2025, { slabPct: 30 })]).roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.partial, false);
+    near(v(p.estimate.tax), 4800, 'tax');
+    near(v(p.estimate.cess), 192, 'cess');
+    near(v(p.estimate.total), 4992, 'total');
+    assert.equal(p.estimate.tax.kind === 'value' && p.estimate.tax.coverage, undefined, 'complete');
+  });
+  test('every lot not computed (tax-class-not-set) gives NOT AVAILABLE; with a slab lot beside, both counted', () => {
+    const p = py(run([fof], [A_(2025)]).roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.lotsNotComputed, 1);
+    allMissing(p.estimate, /^no lot of this person-year has a computed tax \(1 lot not computed\), so the tax is not available$/, 'not computed');
+    const q = py(run([fof, debt], [A_(2025)]).roll, 2025, CLIENT_A);
+    allMissing(q.estimate, /\(1 lot not computed; 1 lot in a slab bucket, slab rate not set\)/, 'both');
+  });
+  test('coverage strictly between 0 and 1 stays PARTIAL as built (KA-21 b: Rs 3,250.00 total over the rated lot)', () => {
+    const vr = ka('KA-21').variants![0]!;
+    const p = py(run(vr.lots!, vr.personYear!).roll, 2025, CLIENT_A);
+    near(v(p.estimate.total), 3250, 'KA-21 (b) total');
+    assert.ok(p.estimate.total.kind === 'value' && (p.estimate.total.coverage ?? 1) > 0 && (p.estimate.total.coverage ?? 1) < 1, 'PARTIAL');
+  });
+  test('an alternative carries its own coverage: the slab lot left out of it is counted (1 of 2 lots, 0.5)', () => {
+    // An equity lot sold on its anniversary (gain 20,000 x 10 = Rs 2,00,000) beside the slab lot with no slab rate. As long
+    // term: (2,00,000 - 1,25,000) x 12.5% = Rs 9,375.00, over one of the two lots.
+    const ann: KaLot = { scheme: 'Sample Flexi Cap Fund - Regular Plan - Growth', asset: 'Equity', category: 'Flexi Cap Funds', buy: [2024, 9, 17], sell: [2025, 9, 17], units: 20000, buyNav: 50, sellNav: 60 };
+    const alt = py(run([ann, debt], [A_(2025)]).roll, 2025, CLIENT_A).alternativesDetail.anniversaryLongTerm!;
+    near(v(alt.tax), 9375, 'the alternative tax');
+    for (const k of ['tax', 'total'] as const) {
+      const x = alt[k];
+      assert.ok(x.kind === 'value' && Math.abs((x.coverage ?? 1) - 0.5) < 1e-9, `${k} coverage 0.5: ${JSON.stringify(x)}`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 5 S-2 (CHAT-012's Gate B of contracts-4; its agreed delta): in a year with an unanswered repeated-rows question no
+// figure of one reading is shown: each bucket's gain, the exempt and the non-taxable lines are missing (INSUFFICIENT
+// EVIDENCE) and every plain figure beside them is null; in any other year they are present and unchanged.
+
+describe('round 5 S-2: no bucket gain, exempt or non-taxable figure in a year with an unanswered repeated-rows question', () => {
+  const isIE = (x: { kind: string; status?: string; reason?: string }, w: string): void => {
+    assert.equal(x.kind, 'missing', `${w}: expected INSUFFICIENT EVIDENCE, got ${JSON.stringify(x)}`);
+    assert.equal(x.status, STATUS.INSUFFICIENT_EVIDENCE, `${w} status`);
+    assert.match(x.reason ?? '', /unanswered repeated-rows question/, `${w} reason`);
+  };
+  /** Every figure of the person-year's buckets and lines that shows one reading: missing, and the plain ones null. */
+  const noneShown = (p: PersonYearTaxLocal, w: string): void => {
+    assert.equal(p.insufficientEvidence, true, w);
+    isIE(p.exempt, `${w} exempt`);
+    isIE(p.nonTaxable, `${w} non-taxable`);
+    assert.equal(p.exemptLossIgnored, null, `${w} exempt loss ignored`);
+    assert.equal(p.slabTaxableLeftOut, null, `${w} slab taxable left out`);
+    for (const b of p.buckets) {
+      isIE(b.gain, `${w} ${b.ruleId} gain`);
+      for (const k of ['loss', 'exemption', 'tax', 'surcharge'] as const) assert.equal(b[k], null, `${w} ${b.ruleId} plain ${k}`);
+    }
+  };
+  const once = { extra: { repeatAnswers: { all: 'once' as const } } };
+  const stated = { extra: { repeatAnswers: { all: 'as-stated' as const } } };
+  const bought: KaLot = { ...EQ, folio: '91500781', buy: [2025, 4, 7], sell: [2025, 8, 11], units: 20, buyNav: 10, sellNav: 17 };
+
+  test('CHAT-012\'s case: 280 as stated, 140 counted once; unanswered, no bucket gain is present', () => {
+    const p = py(run([bought, bought], [A_(2025)]).roll, 2025, CLIENT_A);
+    assert.equal(p.buckets.length, 1);
+    noneShown(p, 'unanswered');
+    // Answered, each reading is a figure: 20 x (17 - 10) = 140 a row, EQ-ST-4 at 20%.
+    for (const [answer, gain] of [[stated, 280], [once, 140]] as const) {
+      const q = py(run([bought, bought], [A_(2025)], answer).roll, 2025, CLIENT_A);
+      assert.equal(q.insufficientEvidence, false);
+      near(v(q.buckets[0]!.gain), gain, `${gain}: gain`);
+      near(v(q.realised), gain, `${gain}: realised`);
+      near(q.buckets[0]!.tax, gain * 0.2, `${gain}: bucket tax`);
+      near(q.buckets[0]!.loss, 0, `${gain}: loss`);
+      near(v(q.exempt), 0, `${gain}: exempt`);
+      near(v(q.nonTaxable), 0, `${gain}: non-taxable`);
+    }
+  });
+
+  test('the plain figures too: losses, the exemption share, the slab taxable left out, the exempt loss ignored', () => {
+    // FY 2025-26: a repeated long-term gain of 2,000 x 75 = 1,50,000 a row (the exemption 1,25,000), beside it a short-term
+    // loss of 10 x 10 = 100, or a Specified debt lot of 16,000 with no slab rate.
+    const gain: KaLot = { ...EQ, folio: '91500782', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 2000, buyNav: 100, sellNav: 175 };
+    const loss: KaLot = { ...EQ, folio: '91500783', buy: [2025, 4, 7], sell: [2025, 8, 11], units: 10, buyNav: 100, sellNav: 90 };
+    const debt: KaLot = { scheme: 'Sample Short Duration Fund - Regular Plan - Growth', asset: 'Debt', category: 'Short Duration Funds', buy: [2023, 4, 1], sell: [2025, 4, 15], units: 1000, buyNav: 100, sellNav: 116 };
+    noneShown(py(run([gain, gain, loss], [A_(2025)]).roll, 2025, CLIENT_A), 'loss and exemption');
+    noneShown(py(run([gain, gain, debt], [A_(2025)]).roll, 2025, CLIENT_A), 'slab left out');
+    const a = py(run([gain, gain, loss], [A_(2025)], stated).roll, 2025, CLIENT_A);
+    near(a.buckets.reduce((s, b) => s + b.loss!, 0), 100, 'answered: the loss');
+    near(a.buckets.reduce((s, b) => s + b.exemption!, 0), 125000, 'answered: the exemption share');
+    near(py(run([gain, gain, debt], [A_(2025)], stated).roll, 2025, CLIENT_A).slabTaxableLeftOut, 16000, 'answered: the slab taxable left out');
+    // FY 2017-18, EQ-LT-1: a repeated exempt loss of 1,000 x 5 = 5,000 a row.
+    const exLoss: KaLot = { ...EQ, folio: '91500784', buy: [2017, 1, 2], sell: [2018, 3, 15], units: 1000, buyNav: 30, sellNav: 25 };
+    noneShown(py(run([exLoss, exLoss], [A_(2017)]).roll, 2017, CLIENT_A), 'exempt loss');
+    const x = py(run([exLoss, exLoss], [A_(2017)], once).roll, 2017, CLIENT_A);
+    near(x.exemptLossIgnored, 5000, 'answered: the exempt loss ignored');
+    near(v(x.exempt), -5000, 'answered: the exempt line, signed');
+  });
+
+  test('a repeated exempt lot and a repeated non-taxable transfer: the lines and the family sum missing, present once answered', () => {
+    // EQ-LT-1 (s.10(38)): 1,000 x (36 - 30) = 6,000 a row. The scheme merger of KA-8's first lot: 2,000 x (22 - 15) = 14,000 a row.
+    const exempt: KaLot = { ...EQ, folio: '91500785', buy: [2017, 1, 2], sell: [2018, 3, 15], units: 1000, buyNav: 30, sellNav: 36 };
+    const merged: KaLot = { ...(KA.cases.find((c: { id: string }) => c.id === 'KA-8').lots[0] as KaLot), folio: '91500786' };
+    for (const [lot, fy, k, one] of [[exempt, 2017, 'exempt', 6000], [merged, 2023, 'nonTaxable', 14000]] as const) {
+      const r = run([lot, lot], [A_(fy)]);
+      noneShown(py(r.roll, fy, CLIENT_A), k);
+      const f = year(r.roll, fy).familySum;
+      isIE(f.exempt, `${k}: family exempt`);
+      isIE(f.nonTaxable, `${k}: family non-taxable`);
+      for (const [answer, n] of [[stated, 2], [once, 1]] as const) {
+        const a = run([lot, lot], [A_(fy)], answer);
+        near(v(py(a.roll, fy, CLIENT_A)[k]), one * n, `${k} counted ${n}`);
+        near(v(year(a.roll, fy).familySum[k]), one * n, `${k} counted ${n}: family`);
+      }
+    }
+  });
+
+  test('the other year of the same file keeps its figures; with no client of the review the family lines stay as they were', () => {
+    const other: KaLot = { ...EQ, folio: '91500787', buy: [2021, 4, 5], sell: [2024, 8, 12], units: 10, buyNav: 100, sellNav: 175 };
+    const r = run([bought, bought, other], [A_(2025), A_(2024)]);
+    const o = py(r.roll, 2024, CLIENT_A);
+    near(v(o.buckets[0]!.gain), 750, 'the other year gain');
+    near(o.buckets[0]!.exemption, 750, 'the other year exemption share');
+    for (const k of ['exempt', 'nonTaxable'] as const) {
+      near(v(o[k]), 0, `the other year ${k}`);
+      near(v(year(r.roll, 2024).familySum[k]), 0, `the other year family ${k}`);
+    }
+    // Only a client not in the review: the family sum has no person. An unanswered question is the year's.
+    const out: KaLot = { ...bought, client: 'Sample Client Z' };
+    const u = year(run([out, out]).roll, 2025);
+    const one = year(run([out]).roll, 2025);
+    assert.deepEqual([u.familyPersons, one.familyPersons], [[], []]);
+    for (const k of ['exempt', 'nonTaxable'] as const) {
+      isIE(u.familySum[k], `no family person, unanswered: ${k}`);
+      near(v(one.familySum[k]), 0, `no family person: ${k} as before`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 5 N-5 (CHAT-012's Gate B of contracts-4): a client-id entry that carries a statement file id (even the current
+// one) matches no person (only a "person:n" key belongs to a file); it was ignored without a Warning, and is now counted
+// in tax.person-inputs-stale.
+
+describe('round 5 N-5: a client-id entry carrying the current file id is counted in the stale Warning', () => {
+  // Sample Client A without a PAN (its tax person is its client id): an equity gain of Rs 2,00,000 sold 11 Aug 2025.
+  const lot: KaLot = { ...EQ, accountName: `${CLIENT_A} - Held Away`, buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 300 };
+  const entry = (personSource: SourceFileId | null): TaxInputs['personYear'][number] => ({
+    clientId: CLIENT_IDS[CLIENT_A]!, personKey: CLIENT_IDS[CLIENT_A]!, personSource, fy: 2025, slabPct: null, surchargePct: 10,
+    regime: 'new', assesseeMark: null,
+  });
+  const staleCount = (r: RollupResult): number | undefined => r.issues.find((i) => i.ruleId === PERSON_INPUTS_STALE)?.count;
+  test('bound to the current file id: applied to no person, and the Warning counts it (before: ignored, no Warning)', () => {
+    const imp = parseLots([lot], { sourceId: SRC });
+    const { roll } = realiseAndRoll(imp, { ...emptyTaxInputs(), personYear: [entry(SRC)] });
+    const p = py(roll, 2025, CLIENT_A);
+    assert.equal(p.personKey, CLIENT_IDS[CLIENT_A]);
+    assert.equal(p.personSource, null);
+    assert.equal(p.inputSource, null);
+    assert.equal(p.estimate.surchargeLabel, 'before surcharge (rate not set)');
+    assert.equal(staleCount(roll), 1);
+  });
+  test('the well-formed client-id entry (no file id) applies as before, with no Warning: 9,375.00 tax, 937.50 surcharge', () => {
+    const imp = parseLots([lot], { sourceId: SRC });
+    const { roll } = realiseAndRoll(imp, { ...emptyTaxInputs(), personYear: [entry(null)] });
+    const p = py(roll, 2025, CLIENT_A);
+    assert.equal(p.inputSource?.by, 'person');
+    near(v(p.estimate.tax), 9375, 'tax');
+    near(v(p.estimate.surcharge), 937.5, 'surcharge');
+    assert.equal(staleCount(roll), undefined);
   });
 });

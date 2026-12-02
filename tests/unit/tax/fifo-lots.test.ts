@@ -1222,7 +1222,54 @@ describe('round 4 W-1 (KI-341): four classes bought from 1 Apr 2023 were Specifi
       assert.equal(d.lastSale, g.saleFrom - 1, `${inst}: the last sale day table v1 reads as Specified`);
       assert.equal(d.firstBuy, g.boughtFrom, `${inst}: the first purchase day table v1 reads as Specified`);
       assert.equal(g.saleFrom, day(2025, 4, 1)); assert.equal(g.boughtFrom, day(2023, 4, 1));
-      assert.match(g.source, /data\/owner\/tax-rules\.json line 70[4-7].*line 568/, inst);
+      // Round 5: the source names the fund type and the two rows the dates are read from (no line numbers).
+      assert.match(g.source, /data\/owner\/tax-rules\.json .*fund type [a-z-]+.*NE-50AA-1.*NE-50AA-2/, inst);
     }
+  });
+});
+
+describe('round 5 (CHAT-012\'s round 4 low): the W-1 gate dates are read from table v1\'s dated rows, not typed', () => {
+  type Gate = { boughtFrom: DayNumber; saleFrom: DayNumber; source: string };
+  type FromTable = (table: typeof TAX_RULES_V1, fundTypeId: string, inst: string) => Gate;
+  // Read through the namespace, so the file still loads on an older engine (the revert proof).
+  const fromTable = (): FromTable => {
+    const f = (classifyMod as { w1GateFromTable?: FromTable }).w1GateFromTable;
+    assert.ok(f, 'w1GateFromTable');
+    return f!;
+  };
+  const FT: ReadonlyArray<[string, string]> = [
+    [INST.commodityEtf, 'gold-silver-etf'], [INST.intlEtf, 'international-etf'], [INST.commodityMf, 'gold-silver-fof'], [INST.global, 'international-fof'],
+  ];
+  /** Table v1 with the Specified window's dates moved by `shift` days in the four fund types and in NE-50AA-1 and NE-50AA-2. */
+  function shifted(buyShift: number, saleShift: number, rows = true): typeof TAX_RULES_V1 {
+    const fundTypes = new Map([...TAX_RULES_V1.fundTypes].map(([id, ft]) => [id, !FT.some(([, f]) => f === id) ? ft : {
+      ...ft,
+      stepTwoDefault: ft.stepTwoDefault!.map((w) => (w.taxClass !== 'specified-mf' ? w
+        : { ...w, purchaseFrom: w.purchaseFrom! + buyShift, sale: { ...w.sale, to: w.sale.to! + saleShift } })),
+    }]));
+    const rules = TAX_RULES_V1.rules.map((r) => (!rows ? r
+      : r.id === 'NE-50AA-1' ? { ...r, purchase: { ...r.purchase, 'specified-mf': { ...r.purchase['specified-mf']!, from: r.purchase['specified-mf']!.from! + buyShift } } }
+        : r.id === 'NE-50AA-2' ? { ...r, saleFrom: r.saleFrom + saleShift } : r));
+    return { ...TAX_RULES_V1, fundTypes, rules };
+  }
+  test('the dates derived from table v1 equal today\'s: bought from 1 Apr 2023, sales from 1 Apr 2025, for each of the four classes', () => {
+    const G = (classifyMod as { I21_PERIODS_GATES: ReadonlyMap<string, Gate> }).I21_PERIODS_GATES;
+    for (const [inst, ft] of FT) {
+      const g = fromTable()(TAX_RULES_V1, ft, inst);
+      assert.equal(g.boughtFrom, day(2023, 4, 1), `${inst} boughtFrom`);
+      assert.equal(g.saleFrom, day(2025, 4, 1), `${inst} saleFrom`);
+      assert.deepEqual(G.get(inst), g, `${inst}: the engine's gate is the derived one`);
+    }
+  });
+  test('moved in the table, the gate moves with it (the dates are read, not typed); rows that disagree stop it', () => {
+    const t = shifted(10, 20);
+    for (const [inst, ft] of FT) {
+      const g = fromTable()(t, ft, inst);
+      assert.equal(g.boughtFrom, day(2023, 4, 11), `${inst} boughtFrom`);
+      assert.equal(g.saleFrom, day(2025, 4, 21), `${inst} saleFrom`);
+    }
+    // The fund types moved but NE-50AA-1 and NE-50AA-2 not: no date is guessed.
+    assert.throws(() => fromTable()(shifted(10, 0, false), 'gold-silver-etf', INST.commodityEtf), /differs from NE-50AA-1/);
+    assert.throws(() => fromTable()(shifted(0, 20, false), 'gold-silver-etf', INST.commodityEtf), /differs from NE-50AA-2/);
   });
 });
