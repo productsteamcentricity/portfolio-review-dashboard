@@ -68,7 +68,8 @@ reader.
   legacy lists (pins, blocks, exact-only), the legacy normaliser and the live page are unchanged; without options, as
   the tax engine calls the matcher, the owner's list is not asked at all.
 - **Where it declines** (the financial delta review's N-2 and N-3, Gate B's N1 and N2): the second key is not asked
-  for a name whose round brackets are nested or unbalanced, nor when it is empty, and the parser refuses a line whose
+  for a name whose brackets, every kind counted as one (round, square, curly, angle and their full-width and other
+  forms), are nested, unbalanced or closed by another kind, nor when it is empty, and the parser refuses a line whose
   second key is empty. The second key drops a "(Formerly ...)" bracket only to its first closing bracket, so in
   "Aditya Birla SL (Formerly Known as ABSL (India) Frontline) Equity Fund" it read "frontline" from the former name
   and gave line 8's fund (Aditya Birla SL Large Cap), another fund; the name now gets the legacy key's answer alone,

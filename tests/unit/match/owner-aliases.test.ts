@@ -514,6 +514,44 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     for (const c of SPACED.slice(0, 2)) assert.equal(lineOf(c.name, true), c.line, c.name);
   });
 
+  /* Known answers worked by hand (the financial delta review of the decline rule, F-1: crossed bracket kinds). In
+     "Aditya Birla SL (Formerly Known as ABSL [India) Frontline] Equity Fund" the round brackets alone are flat, but the
+     second key drops "(formerly known as absl [india)" and reads "frontline": line 8's old name, another fund. Every
+     bracket kind now counts as one, and each must be closed by its own kind: the name is crossed, so declined, and it
+     gets the legacy key's answer, as on main (unmatched). The same for each variant below; flat brackets of any kind
+     still let a single "(Formerly ...)" bracket reach its line, and "Multi - Cap" still reaches lines 12 and 13. */
+  test('every bracket kind counts: a name with nested, crossed or mismatched brackets of any kind keeps the legacy key\'s answer (F-1)', () => {
+    const legacyOnly = { ...NEW_BUILD_MATCHING, ownerAliases: { ...table, byKeyV2: new Map() } };
+    const fw = (c: number): string => String.fromCharCode(c);
+    const DECLINED = [
+      'Aditya Birla SL (Formerly Known as ABSL [India) Frontline] Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL {India) Frontline} Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL <India) Frontline> Equity Fund',
+      'Aditya Birla SL [Formerly Known as ABSL [India] Frontline] Equity Fund',
+      'Aditya Birla SL {Formerly Known as ABSL {India} Frontline} Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL [India] Frontline) Equity Fund',
+      'Aditya Birla SL (Formerly Known as ABSL India Frontline] Equity Fund',
+      'Aditya Birla SL [Formerly Known as ABSL India Frontline) Equity Fund',
+      `Aditya Birla SL (Formerly Known as ABSL ${fw(0xff3b)}India) Frontline${fw(0xff3d)} Equity Fund`,
+      `Aditya Birla SL ${fw(0xff08)}Formerly Known as ABSL (India) Frontline${fw(0xff09)} Equity Fund`,
+      `Aditya Birla SL (Formerly Known as ABSL India Frontline${fw(0xff09)} Equity Fund`,
+      `Aditya Birla SL (Formerly Known as ABSL ${fw(0x300c)}India) Frontline${fw(0x300d)} Equity Fund`,
+      'ICICI Prudential Savings Fund (Formerly Known as ICICI Prudential MIP [25) Regular Savings Fund]',
+    ];
+    for (const n of DECLINED) {
+      assert.equal(flatBrackets(n), false, n);
+      assert.equal(lineOf(n, true), undefined, n);
+      for (const names of [REG, DIR]) assert.deepEqual(matchInstrumentDetail(n, '', names, undefined, page), matchInstrumentDetail(n, '', names, undefined, legacyOnly), n);
+    }
+    assert.equal(v2(DECLINED[0]), v2(byLine.get(8)!.oldName), 'the crossed name reads line 8\'s old name');
+    assert.equal(matchInstrumentDetail(DECLINED[0], '', REG, undefined, page).key ?? undefined, undefined, 'unmatched, as on main');
+    // flat brackets of any kind, each closed by its own kind
+    for (const n of ['Zeta [A] (B) {C} <D> Fund', `Zeta ${fw(0xff08)}A${fw(0xff09)} [B] Fund`]) assert.equal(flatBrackets(n), true, n);
+    assert.equal(lineOf('Aditya Birla SL (Formerly Known as ABSL India Frontline) Equity Fund', true), 9);
+    assert.equal(lineOf('Kotak Standard Multi - Cap Fund [Growth]', true), 12);
+    for (const c of SPACED.slice(0, 2)) assert.equal(lineOf(c.name, true), c.line, c.name);
+  });
+
   test('an empty second key: the parser refuses the line, and the lookup never asks with one (N-3)', () => {
     const bare = '(Formerly Known as Zeta Fund)';
     assert.equal(v2(bare), '');

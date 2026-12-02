@@ -23,7 +23,8 @@
 // name rules to another fund. A name whose legacy key has a line is decided by that line alone, as before. The choice
 // of plan applies to both keys; so does the phrase guard, which for a line found by the second key reads the name
 // without its "(Formerly ...)" bracket, taken whole (a former name is not the holding's name). parseOwnerAliases refuses two lines that share one second key.
-// The second key is not asked for a name whose round brackets are nested or unbalanced (its "(Formerly ...)" bracket
+// The second key is not asked for a name whose brackets (every kind counted as one) are nested, unbalanced or closed
+// by another kind (its "(Formerly ...)" bracket
 // could then leave words of the former name in that key), nor when it is empty; parseOwnerAliases refuses a line whose
 // second key is empty. In each such case the name keeps the answer of the legacy key alone.
 // The module is pure: the caller passes the parsed table (matchInstrumentDetail's options); nothing reads files here.
@@ -112,16 +113,35 @@ export function parseOwnerAliases(json: unknown): OwnerAliasTable {
   return { decision, approved, byKey, byKeyV2 };
 }
 
-/** True when the name's round brackets are flat and balanced: each "(" is closed by a ")" before the next "(" opens.
- * Only then does the second key drop a "(Formerly ...)" bracket exactly; a nested or unbalanced bracket can carry words
- * of a former name into that key (KI-325), so for such a name the second key is not asked. */
+/** Each bracket kind as [opening, closing] code points: ( ) [ ] { } < >, their full-width and small forms, the angle
+ * quotation marks and the angle and CJK brackets. The normalisers turn every one of them into a space. */
+const BRACKET_PAIRS: ReadonlyArray<readonly [number, number]> = [
+  [0x28, 0x29], [0x5b, 0x5d], [0x7b, 0x7d], [0x3c, 0x3e],
+  [0xff08, 0xff09], [0xff3b, 0xff3d], [0xff5b, 0xff5d], [0xff1c, 0xff1e], [0xff5f, 0xff60], [0xff62, 0xff63],
+  [0xfe59, 0xfe5a], [0xfe5b, 0xfe5c], [0xfe5d, 0xfe5e], [0xfe64, 0xfe65],
+  [0x2039, 0x203a], [0xab, 0xbb], [0x2329, 0x232a], [0x27e8, 0x27e9], [0x27e6, 0x27e7], [0x27ea, 0x27eb],
+  [0x3008, 0x3009], [0x300a, 0x300b], [0x300c, 0x300d], [0x300e, 0x300f], [0x3010, 0x3011], [0x3014, 0x3015],
+  [0x3016, 0x3017], [0x3018, 0x3019], [0x301a, 0x301b],
+];
+const BRACKET_CLOSE_OF: ReadonlyMap<number, number> = new Map(BRACKET_PAIRS.map(([o, c]) => [o, c] as const));
+const BRACKET_CLOSERS: ReadonlySet<number> = new Set(BRACKET_PAIRS.map(([, c]) => c));
+/* any other opening or closing punctuation (Unicode Ps, Pe) is a bracket of unknown kind: in doubt */
+const OTHER_BRACKET = /[\p{Ps}\p{Pe}]/u;
+
+/** True when the name's brackets, every kind counted as one ("(", "[", "{", "<", their full-width and other forms), are
+ * flat and balanced, and each is closed by its own kind before the next opens. Only then does the second key drop a
+ * "(Formerly ...)" bracket exactly; a nested, unbalanced or crossed bracket can carry words of a former name into that
+ * key (KI-325), so for such a name, or one with a bracket of unknown kind, the second key is not asked. */
 export function flatBrackets(name: unknown): boolean {
-  let depth = 0;
+  let want: number | undefined;
   for (const ch of legacyString(name)) {
-    if (ch === '(') { depth += 1; if (depth > 1) return false; }
-    else if (ch === ')') { depth -= 1; if (depth < 0) return false; }
+    const cp = ch.codePointAt(0) ?? 0;
+    const close = BRACKET_CLOSE_OF.get(cp);
+    if (close !== undefined) { if (want !== undefined) return false; want = close; }
+    else if (BRACKET_CLOSERS.has(cp)) { if (cp !== want) return false; want = undefined; }
+    else if (OTHER_BRACKET.test(ch)) return false;
   }
-  return depth === 0;
+  return want === undefined;
 }
 
 /** The owner alias that applies to a holding name, or undefined (no line, or the line's phrase guard fails). `key` is
