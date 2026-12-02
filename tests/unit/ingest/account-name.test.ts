@@ -327,6 +327,12 @@ describe('a PAN in Account Name is removed from what is read (T-9)', () => {
     assert.equal(holdingOnly.issues.find((i) => i.ruleId === 'base-file.account-pan-removed')!.count, 1);
     // The other results keep their order: the count result keeps its place in the list.
     assert.deepEqual(both.issues.map((i) => i.ruleId), holdingOnly.issues.map((i) => i.ruleId));
+    // A bare PAN in the label (no tag around it) is removed and counted the same.
+    const bare = baseOf([HEAD,
+      ['Sample Client A', 'Sample Client A (Joint)', 'Sample Fund 1', 'F-1', 'Sample Distributor', 100000],
+      [null, `Sample Client A PAN ${p7}`, null, null, null, 500000]]);
+    assert.deepEqual(bare.skipped.map((s) => s.label), [`Sample Client A PAN ${PAN_REPLACEMENT}`]);
+    assert.equal(bare.issues.find((i) => i.ruleId === 'base-file.account-pan-removed')!.count, 1);
   });
 
   test('the side effect the Read Me names: text shaped like a PAN inside a name is cut too', () => {

@@ -585,6 +585,8 @@ describe('financial review round 1: analyst inputs applied, missing figures neve
       for (const k of ['exemption', 'tax', 'surcharge'] as const) isMissing(b.values[k], NA, 'slab rate not set', `${b.ruleId} ${k}`);
     }
     near(v(p.realised), 30000 - 50000 + 80000, 'realised is before set-off and stays a figure');
+    // Round 5 S-2: so is each bucket's gain (otherwise present).
+    near(p.buckets.reduce((s, b) => s + (v(b.gain) ?? Number.NaN), 0), 30000 + 80000, 'the bucket gains stay figures');
     isMissing(year(r.roll, 2023).familySum.unabsorbed.st, NA, 'slab rate not set', 'family unabsorbed st');
     // With the slab rate set, the same Values are figures (KA-12 at 30%), the tax equal to the bucket's plain tax.
     const s = py(run(c.lots, [A_(2023, { slabPct: 30 })]).roll, 2023, CLIENT_A);
@@ -994,6 +996,17 @@ describe('round 5 S-1: no lot in the tax (coverage 0) gives NOT AVAILABLE, never
     const p = py(run(vr.lots!, vr.personYear!).roll, 2025, CLIENT_A);
     near(v(p.estimate.total), 3250, 'KA-21 (b) total');
     assert.ok(p.estimate.total.kind === 'value' && (p.estimate.total.coverage ?? 1) > 0 && (p.estimate.total.coverage ?? 1) < 1, 'PARTIAL');
+  });
+  test('an alternative carries its own coverage: the slab lot left out of it is counted (1 of 2 lots, 0.5)', () => {
+    // An equity lot sold on its anniversary (gain 20,000 x 10 = Rs 2,00,000) beside the slab lot with no slab rate. As long
+    // term: (2,00,000 - 1,25,000) x 12.5% = Rs 9,375.00, over one of the two lots.
+    const ann: KaLot = { scheme: 'Sample Flexi Cap Fund - Regular Plan - Growth', asset: 'Equity', category: 'Flexi Cap Funds', buy: [2024, 9, 17], sell: [2025, 9, 17], units: 20000, buyNav: 50, sellNav: 60 };
+    const alt = py(run([ann, debt], [A_(2025)]).roll, 2025, CLIENT_A).alternativesDetail.anniversaryLongTerm!;
+    near(v(alt.tax), 9375, 'the alternative tax');
+    for (const k of ['tax', 'total'] as const) {
+      const x = alt[k];
+      assert.ok(x.kind === 'value' && Math.abs((x.coverage ?? 1) - 0.5) < 1e-9, `${k} coverage 0.5: ${JSON.stringify(x)}`);
+    }
   });
 });
 
