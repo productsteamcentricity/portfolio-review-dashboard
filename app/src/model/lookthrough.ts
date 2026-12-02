@@ -169,7 +169,8 @@ export type LookthroughSeries = {
  * belongs to the sleeve of its asset class and counts as not covered.
  */
 export type LookthroughCoverage = {
-  /** Holdings that added exposure over all that belong to the sleeve, 0 to 1 ('ratio'); missing when none belongs. */
+  /** Holdings that added exposure over all that belong to the sleeve, 0 to 1 ('ratio'), by market value; by number when one
+   * of them has a negative value. Missing when none belongs. */
   share: Value<number>;
   coveredCr: Value<number>;
   /** Market value of the holdings that belong to the sleeve by their route; a hybrid scheme counts whole in both. */
@@ -219,7 +220,8 @@ export type EquityAmount = { cr: Value<number>; pctOfCmv: Value<number> };
  * `gross` is the exposure every other equity figure uses; `net` leaves out the hedged equity of arbitrage schemes;
  * gross = hedged + net. Equity of holdings without look-through data is in none of the three: the values then carry a
  * `coverage` below 1, and are missing when no holding that belongs to the sleeve is covered. A scope with no holding that
- * belongs to the sleeve has a real 0.
+ * belongs to the sleeve has a real 0. An equity scheme counts whole, its cash included (as on the live page): a rendering
+ * says so. The shares of the market value are missing when a holding of the scope has a negative value.
  */
 export type EffectiveEquity = {
   gross: EquityAmount;
@@ -266,7 +268,7 @@ export type RatingBucketLine = {
   id: RatingBucketId | NonCreditId;
   label: string;
   cr: Value<number>;
-  /** Share of the debt exposure: the buckets, the lines beside them and the unmapped line sum to 100. */
+  /** Share of the debt exposure: the buckets, the lines beside them, `unmapped` and `notRated` sum to 100. */
   pct: Value<number>;
   /** Share of the credit exposure (the three buckets sum to 100), for a chart of the buckets alone; missing (not
    * applicable) on a line beside the buckets. */
@@ -284,6 +286,9 @@ export type RatingBuckets = {
   beside: RatingBucketLine[];
   /** Labels the rating map does not carry: shown apart, never placed by guess. Null when every label is mapped. */
   unmapped: null | { ratings: string[]; cr: Value<number>; pct: Value<number> };
+  /** Debt exposure the source gives no rating line for (an incomplete upload); null when the ratings add up. Not the
+   * bucket "Unrated", which is paper the source says is unrated. */
+  notRated: null | { cr: Value<number>; pct: Value<number> };
   /** The defaulted exposure, already inside 'aa-plus-and-below'. */
   inDefault: { cr: Value<number>; pct: Value<number> };
   /** The rating map used; `approved` is null while the map is a default and not the owner's ruling. */

@@ -12,8 +12,12 @@
       "class": "correction",
       "reference": "KI-036; KI-054; E-39",
       "description": "The IDCW option of an ETF has its own record. The legacy matched the name again against the debt analytics, dropped the option and took the Growth record; the new build reads the record of the fund the review resolved.",
-      "labels": ["Mirae Asset Nifty 1D Rate Liquid ETF(IDCW)"],
-      "fixtures": ["sweep"]
+      "labels": [
+        "Mirae Asset Nifty 1D Rate Liquid ETF(IDCW)"
+      ],
+      "fixtures": [
+        "sweep"
+      ]
     },
     {
       "id": "LT-02",
@@ -21,8 +25,13 @@
       "class": "correction",
       "reference": "KI-129 (N-1); Q-46, the Moderator's default, pending the owner",
       "description": "\"Derivatives\" and \"ADR/GDR\" are not credit ratings. The legacy placed them by their first letter in \"AA & Below\"; they are in \"Others\" here. The two groups differ by the same amount; every other group is equal.",
-      "labels": ["AA & Below", "Others"],
-      "fixtures": ["sweep"]
+      "labels": [
+        "AA & Below",
+        "Others"
+      ],
+      "fixtures": [
+        "sweep"
+      ]
     },
     {
       "id": "LT-03",
@@ -30,7 +39,9 @@
       "class": "correction",
       "reference": "KI-041; E-35",
       "description": "The source's own line \"Others\" in a stock list names no company, so it is not counted as a stock position (11 lines in the reference data).",
-      "fixtures": ["sweep"]
+      "fixtures": [
+        "sweep"
+      ]
     },
     {
       "id": "LT-04",
@@ -38,7 +49,25 @@
       "class": "correction",
       "reference": "KI-041; E-35",
       "description": "\"Others\" is not a company (one fewer). An overseas company that reads like an Indian listed namesake is a company of its own (more, when a book holds both).",
-      "fixtures": ["sweep"]
+      "fixtures": [
+        "sweep"
+      ]
+    },
+    {
+      "id": "LT-05",
+      "kind": "record",
+      "class": "correction",
+      "reference": "E-39; financial review of 4fcbee8, F1",
+      "description": "An equity scheme with a commodity word in its name (an equity fund of commodity companies) has an equity analytics record and the base file calls it Equity. The legacy dropped it as a commodity, so its equity was missing from every figure; the new build looks it through.",
+      "labels": [
+        "ICICI Pru Commodities Fund-Reg(G)",
+        "ICICI Pru Nifty Commodities ETF",
+        "Kotak Nifty Commodities Index Fund-Reg(G)",
+        "Quant Commodities Fund-Reg(G)"
+      ],
+      "fixtures": [
+        "sweep"
+      ]
     }
   ]
 }

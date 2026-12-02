@@ -47,6 +47,7 @@ const EQUITY: Block = {
     mcap: { 'Large Cap': 80, 'Small Cap': 20 }, sector: { Bank: 60, IT: 40 },
     stocks: [['HDFC Bank Ltd.', 50, 'Large Cap'], ['Infosys Ltd.', 40, 'Large Cap'], ['Tri-Party Repo (TREPS)', 5, ''], ['Others', 3, 'Others']],
   },
+  'Theta Commodities Fund-Reg(G)': { mcap: { 'Large Cap': 100 }, sector: { 'Iron  &  Steel': 60, 'Iron & Steel': 40 }, stocks: [['Infosys Ltd.', 100, 'Large Cap']] },
   'Sigma Value PMS': { pcls: 'PMS', mcap: { 'Mid Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 100, 'Large Cap']] },
 };
 const HYBRID: Block = {
@@ -68,10 +69,10 @@ const DEBT: Block = {
 const MF_PERF: Block = {
   'Alpha Flexi Cap Fund-Reg(G)': {}, 'Beta Balanced Advantage Fund-Reg(G)': {}, 'Gamma Arbitrage Fund-Reg(G)': {},
   'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
-  'Kappa Midcap Fund-Reg(G)': {},
+  'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': {},
 };
-const STOCK_RET: Block = { 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
-const STOCK_INFO: Block = { 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
+const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
+const STOCK_INFO: Block = { cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
 
 const match = buildMatchContext({
   MF_PERF, SIF_PERF: {}, AIF_PERF: {}, PMS_PERF: {}, STOCK_RET, FUND_RANKS_CODES: {},
@@ -178,11 +179,54 @@ describe('look-through known answers', () => {
   });
 });
 
+describe('findings of the financial review of 4fcbee8', () => {
+  const THETA = bookRow({ name: 'Theta Commodities Fund-Reg(G)', asset: 'Equity', cat: 'Thematic', mv: 2 * CR, folio: '20' });
+
+  test('F1: an equity fund of commodity companies is looked through: 1 Cr share + 2 Cr fund = 100% equity', () => {
+    const r = run([{ ...HDFC, mv: CR }, THETA]);
+    close(v(r.equity.exposure), 3);
+    close(v(r.equity.effective.gross.pctOfCmv), 100);
+    assert.deepEqual(r.equity.exclusions, []);
+    /* F9: two spellings of a sector that differ by spaces are one line, 2 Cr */
+    close(crOf(r.equity.sectors, 'Iron & Steel'), 2);
+    /* the same fund called Commodity by the base file, or a gold fund without a record, stays a commodity */
+    assert.equal(run([{ ...THETA, asset: 'Commodity' }]).of(THETA.name).exclusions[0]!.code, 'commodity');
+    assert.equal(run([{ ...THETA, name: 'Iota Gold Fund' }]).of('Iota Gold Fund').exclusions[0]!.code, 'commodity');
+  });
+
+  test('F2: a gold fund of funds is a commodity, not uncovered equity: coverage 1', () => {
+    for (const asset of ['Commodity', 'Equity']) {
+      const r = run([{ ...HDFC, mv: CR }, bookRow({ name: 'Iota Gold ETF Fund of Fund', asset, cat: 'Gold FoF', mv: 3 * CR, folio: '21' })]);
+      close(v(r.equity.coverage.share), 1);
+      assert.deepEqual(r.equity.exclusions.map((x) => x.code), ['commodity']);
+    }
+  });
+
+  test('F3: a directly held overseas share never takes its Indian namesake', () => {
+    const r = run([bookRow({ name: 'Cummins Inc', asset: 'Equity', product: 'Direct Equity', mv: CR, folio: '22' }), bookRow({ name: 'Cummins India Ltd.', asset: 'Equity', product: 'Direct Equity', mv: CR, folio: '23' })]);
+    assert.deepEqual(r.of('Cummins Inc').exclusions.map((x) => x.code), ['stock-not-in-reference']);
+    assert.equal(r.of('Cummins India Ltd.').equity!.companies[0]!.key, 'isin:INE298A01020');
+  });
+
+  test('F4: every effective equity figure says that an equity scheme counts whole', () => {
+    const x = run(BOOK).equity.effective;
+    for (const a of [x.gross, x.hedged, x.net]) assert.match((a.pctOfCmv as { prov: { method: string } }).prov.method, /an equity scheme counted whole, its cash included/);
+  });
+
+  test('F5: a negative holding: no share of the market value, coverage by number (1 of 2), the Crore figure stays', () => {
+    const r = run([{ ...HDFC, mv: CR }, { ...ALPHA, mv: -0.6 * CR }]);
+    assert.deepEqual(r.equity.exclusions.map((x) => x.code), ['value-not-positive']);
+    close(v(r.equity.coverage.share), 0.5);
+    close(v(r.equity.effective.gross.cr), 1);
+    assert.equal((r.equity.effective.gross.pctOfCmv as { status: string }).status, 'INSUFFICIENT EVIDENCE');
+  });
+});
+
 describe('look-through: what is missing is said, never 0', () => {
   test('a covered and an uncovered equity fund: coverage 1 of 3 Crore, and the effective equity carries it', () => {
     const r = run([ALPHA, bookRow({ name: 'Kappa Midcap Fund-Reg(G)', asset: 'Equity', mv: 2 * CR, folio: '8' })]);
     close(v(r.equity.coverage.share), 1 / 3);
-    assert.deepEqual(r.equity.exclusions.map((x) => [x.code, x.reason]), [['scheme-not-in-analytics', 'No MF analytics data for this scheme']]);
+    assert.deepEqual(r.equity.exclusions.map((x) => [x.code, x.reason]), [['scheme-not-in-analytics', 'The scheme is not in the analytics file of its asset class']]);
     close((r.equity.effective.gross.pctOfCmv as { coverage?: number }).coverage!, 1 / 3);
     assert.equal(r.debt.exposure.kind, 'missing');
     assert.equal((r.debt.exposure as { status: string }).status, 'NOT APPLICABLE');

@@ -58,6 +58,8 @@ export function bookHoldings(xlsx: SheetJS, book: readonly BookRow[]): Holding[]
   return holdingsOf(bookBytes(xlsx, book), xlsx);
 }
 
+export const COMMODITY_WORD = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
+
 /** Schemes of every analytics block, shares and other products, across three clients and two distributors. */
 export function sweepBook(): BookRow[] {
   const s = committedLookthroughSources();
@@ -78,6 +80,8 @@ export function sweepBook(): BookRow[] {
   eq.filter((k) => pcls(k) === 'AIF').forEach((k) => push(k, 'Equity', 'AIF', ''));
   keys(s.HYBRID_ANALYTICS).filter((_, n) => n % 4 === 0).forEach((k) => push(k, 'Hybrid', 'Mutual Funds', /arbitrage/i.test(k) ? 'Arbitrage Fund' : ''));
   keys(s.DEBT_ANALYTICS).filter((_, n) => n % 8 === 0).forEach((k) => push(k, 'Debt', 'Mutual Funds', ''));
+  /* schemes with a commodity word in their name that are not commodity funds (the live page drops them) */
+  eq.filter((k) => pcls(k) === undefined && COMMODITY_WORD.test(k)).forEach((k) => push(k, 'Equity', 'Mutual Funds', ''));
   const stocks = keys(s.STOCK_RET);
   ['hdfc bank', 'icici bank', 'reliance industries', 'infosys', 'cummins', 'pfizer'].filter((k) => stocks.includes(k))
     .forEach((k) => push(String((s.STOCK_RET?.[k] as { n: string }).n), 'Equity', 'Direct Equity', ''));

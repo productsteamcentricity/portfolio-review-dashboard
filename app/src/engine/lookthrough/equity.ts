@@ -50,16 +50,21 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
       unique: count(company.size, 'distinct companies over the contributing holdings'),
       byName: count([...company.keys()].filter((k) => k.startsWith('name:')).length, 'distinct companies without an ISIN in the reference data'),
     },
-    effective: effectiveEquity(b, scopeCmv),
+    effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0)),
   };
 }
 
-/** Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). */
-export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>): EffectiveEquity {
+/**
+ * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). An equity scheme counts
+ * whole, its cash and any bonds included, as on the live page: the figure is the value held in equity schemes, shares and
+ * equity sleeves, not the value of the stocks. Every value says so in its method. The Moderator's default, pending the
+ * owner.
+ */
+export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false): EffectiveEquity {
   const hedgedItems = b.members.filter((x) => x.lt.equity!.hedged);
   let hedged = 0;
   for (const x of hedgedItems) hedged += exposureOf(x, 'equity');
-  const prov = (m: string): Provenance => ({ ...b.prov, method: `engine: ${m}` });
+  const prov = (m: string): Provenance => ({ ...b.prov, method: `engine: ${m}; an equity scheme counted whole, its cash included` });
   const share = b.coverage.share;
   const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;
   const nothingCovered = b.coverage.excluded > 0 && b.members.length === 0;
@@ -71,7 +76,8 @@ export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>): Effectiv
     }
     return {
       cr: present(cr, 'cr', p, extra),
-      pctOfCmv: scopeCmv.kind === 'value' && scopeCmv.v > 0 ? present((cr / scopeCmv.v) * 100, 'pct', p, extra)
+      pctOfCmv: negativeValue ? missing(STATUS.INSUFFICIENT_EVIDENCE, 'a holding of the scope has a negative market value, so the market value is not a base for a share', p)
+        : scopeCmv.kind === 'value' && scopeCmv.v > 0 ? present((cr / scopeCmv.v) * 100, 'pct', p, extra)
         : missing(STATUS.NOT_APPLICABLE, 'the scope has no market value', p),
     };
   };

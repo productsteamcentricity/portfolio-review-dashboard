@@ -55,10 +55,12 @@ export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): Bloc
   for (const x of members) total += exposureOf(x, sleeve);
   const sum = (xs: readonly Item[]): number => xs.reduce((s, x) => s + x.cmv, 0);
   const covered = sum(members);
-  /* A holding of zero or negative value is listed as excluded and weighs nothing in the coverage. */
+  /* A holding of zero or negative value is listed as excluded. A negative value cannot be a share of the market value, so
+     the coverage is then by number of holdings (the rule of engine/aggregate/totals.ts). */
   const eligibleCr = sum(eligible.filter((x) => x.cmv > 0));
-  const share: Value<number> = eligibleCr > 0
-    ? present(Math.min(1, covered / eligibleCr), 'ratio', { ...prov, method: `engine: market value with ${sleeve} look-through over the market value of the holdings that belong to the sleeve` })
+  const negative = eligible.some((x) => x.cmv < 0);
+  const share: Value<number> = eligible.length > 0 && (negative || eligibleCr > 0)
+    ? present(negative ? members.length / eligible.length : Math.min(1, covered / eligibleCr), 'ratio', { ...prov, method: `engine: market value with ${sleeve} look-through over the market value of the holdings that belong to the sleeve` })
     : missing(STATUS.NOT_APPLICABLE, `no holding of the scope belongs to the ${sleeve} look-through`, prov);
   const exposure: Value<number> = total > 0 ? present(total, 'cr', prov)
     : eligible.length === 0

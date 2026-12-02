@@ -10,7 +10,7 @@ import type { RatingBucketId, RatingBucketLine, RatingBuckets, RatingGroupId, Ra
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
-import type { Amount } from './others-rule.ts';
+import { REST_MIN_PCT, type Amount } from './others-rule.ts';
 
 export const BUCKETS: ReadonlyArray<{ id: RatingBucketId; label: string }> = [
   { id: 'sovereign-aaa-cash', label: 'Sovereign, AAA/A1+ and cash' },
@@ -113,11 +113,13 @@ export function ratingBuckets(ratings: readonly Amount[], exposure: number, map:
     ratings: labelsOf(b.id),
   });
   const un = sums.get('unmapped');
+  const rest = exposure - ratings.reduce((s, a) => s + a.cr, 0);
   return {
     creditExposure: cr(credit),
     buckets: BUCKETS.map((b) => line(b, true)),
     beside: BESIDE.map((b) => line(b, false)),
     unmapped: un ? { ratings: labelsOf('unmapped'), cr: cr(un.cr), pct: pct(un.cr) } : null,
+    notRated: has && Math.abs((rest / exposure) * 100) >= REST_MIN_PCT ? { cr: cr(rest), pct: pct(rest) } : null,
     inDefault: { cr: cr(inDefault), pct: pct(inDefault) },
     map: { version: map.version, approved: map.approved },
   };

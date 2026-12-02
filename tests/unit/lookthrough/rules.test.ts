@@ -47,6 +47,13 @@ describe('rating map (Q-46, the Moderator\'s default, pending the owner)', () =>
     assert.deepEqual(groupAmounts(amounts({ SOV: 6, 'Brand New Label': 4 }), map).map((g) => g.key), ['SOV', UNMAPPED_GROUP]);
   });
 
+  test('F6: exposure without a rating line is said apart: 30 of 100 not rated, the buckets do not stand for it', () => {
+    const b = ratingBuckets(amounts({ SOV: 60, 'AA+': 10 }), 100, map, prov);
+    assert.deepEqual([num(b.notRated!.cr), num(b.notRated!.pct)], [30, 30]);
+    assert.equal(num(b.notRated!.pct) + b.buckets.reduce((s, x) => s + num(x.pct), 0), 100);
+    assert.equal(ratingBuckets(amounts({ SOV: 90, 'AA+': 10 }), 100, map, prov).notRated, null);
+  });
+
   test('a malformed file is refused whole', () => {
     const raw = committedRatingMapRaw() as { labels: object[]; version: string };
     assert.throws(() => parseRatingMap({ ...raw, version: '' }), /version/);
