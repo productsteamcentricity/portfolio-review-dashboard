@@ -1,4 +1,4 @@
-// covers: E-33 E-34 E-35 E-36 E-37 E-38 E-39 E-115 E-116 E-134 AC-07 AC-08 KI-041 KI-055 KI-129 Q-46 Q-47 Q-50 M4
+// covers: E-33 E-34 E-35 E-36 E-37 E-38 E-39 E-115 E-116 E-134 AC-07 AC-08 KI-041 KI-055 KI-129 KI-342 Q-46 Q-47 Q-50 M4
 // The equity and debt look-through on a synthetic book and synthetic analytics records, against figures worked out by
 // hand below (Crore). Nothing here comes from the engine or the legacy page.
 //
@@ -63,6 +63,11 @@ const HYBRID: Block = {
     eq: { weight: 60, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Limited', 60, 'Large Cap']] },
     db: { weight: 45, sector: { 'G-Sec': 100 }, rating: { SOV: 50, Derivatives: 30, 'AA+': 20 }, issuer: { 'Government of India': 50, 'Omega Finance Ltd.': 50 } },
   },
+  /* KI-342: stored weights 62 + 42 = 104, within 105 */
+  'Nu Aggressive Hybrid Fund-Reg(G)': {
+    eq: { weight: 62, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 62, 'Large Cap']] },
+    db: { weight: 42, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
   'Gamma Arbitrage Fund-Reg(G)': {
     eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
     db: { weight: 100, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 40, 'A1+': 60 }, issuer: { 'Net Current Asset': 100 } },
@@ -88,7 +93,7 @@ const MF_PERF: Block = {
   'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
   'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
   'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
-  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {}, 'Omicron Index Fund-Reg(G)': {},
+  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {}, 'Omicron Index Fund-Reg(G)': {}, 'Nu Aggressive Hybrid Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -205,6 +210,20 @@ describe('look-through known answers', () => {
     close(v(x.net.cr), 2.52);
     close(v(x.net.pctOfCmv), 42);
     close(v(x.gross.cr), 2.8);
+  });
+});
+
+describe('KI-342 (open, the owner\'s question): today\'s rule for stored weights of 100 to 105, pinned so that a change is deliberate', () => {
+  test('1 Cr of a hybrid with 62 + 42: equity 0.62 and debt 0.42 Cr as stored, 1.04 Cr in the two sleeves, resolved 100', () => {
+    const r = run([bookRow({ name: 'Nu Aggressive Hybrid Fund-Reg(G)', asset: 'Hybrid', cat: 'Aggressive Hybrid Fund', mv: CR, folio: '44' })]);
+    const lt = r.of('Nu Aggressive Hybrid Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom], [62, 42, 'source']);
+    close(v(r.equity.exposure), 0.62);
+    close(v(r.debt.exposure), 0.42);
+    close(v(r.equity.exposure) + v(r.debt.exposure), 1.04, 'the two sleeves count more than the 1 Cr held');
+    close(v(lt.resolvedPct), 100);
+    close(v(r.equity.coverage.share), 1);
+    close(v(r.debt.coverage.share), 1);
   });
 });
 

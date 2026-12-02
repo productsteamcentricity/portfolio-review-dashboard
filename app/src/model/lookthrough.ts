@@ -93,7 +93,8 @@ export type HoldingLookthrough = {
    * The share of the holding's market value that its look-through explains, percent number (docs/DATA_DICTIONARY.md §5.7
    * `coverage`). 100 for a record of the analytics files, an upload or a listed share. Below 100 for a fund of funds
    * resolved in part (M12, AC-10): the rest is unresolved, reported, never spread over the sleeves. Missing, with the reason,
-   * when `provider` is 'none'; never 100 by assumption.
+   * when `provider` is 'none'; never 100 by assumption. A hybrid record whose two stored sleeve weights add up to more than
+   * 100 and at most 105 also reads 100, while its two sleeves together count more than the value held (KI-342, open).
    */
   resolvedPct: Value<number>;
   /** The sleeves the holding belongs to by its route, whether or not it has data for them; none for a commodity product. */

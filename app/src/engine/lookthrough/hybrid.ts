@@ -12,7 +12,10 @@
 // savings and balanced advantage schemes also hedge part of their equity; the source does not say how much per scheme, so
 // nothing is taken out for them. The Moderator's default, pending the owner.
 
-/** Above this sum of the two stored weights the debt weight is not used (07_engine.js: (d.weight+_ew)<=105). */
+/** Above this sum of the two stored weights the debt weight is not used (07_engine.js: (d.weight+_ew)<=105). Up to it the
+ * stored weight is used, so a record whose weights add up to more than 100 and at most 105 is counted above its value:
+ * equity plus debt exposure is up to 5% more than the value held (60 of the 239 hybrid records with both weights in the
+ * October 2026 data, the worst 103.90). The legacy rule, kept until the owner decides (KI-342); a known answer pins it. */
 export const SLEEVE_SUM_MAX = 105;
 
 /**
