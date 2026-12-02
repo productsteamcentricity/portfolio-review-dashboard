@@ -583,3 +583,75 @@ describe('round 4 S-3 (the delta review of 0b95ff3; Q-49): an all-slab harvest i
     assert.notEqual(b.usedLosses.st, undefined);
   });
 });
+
+describe('round 5 S-1b (CHAT-012\'s Gate B of contracts-4; Q-49): split holdings with no known gain give NOT AVAILABLE, never Rs 0', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  const trio = ['taxBefore', 'taxAfter', 'saving'] as const;
+  test('CHAT-012\'s case: the only split holding has an unknown gain (before: tax before 0 at coverage 0)', () => {
+    // B: one split equity fund whose gain is unknown. Before: taxBefore, taxAfter and saving Rs 0 at coverage (1 - 1) / 1
+    // = 0. Now NOT AVAILABLE with the reason, the plain trio null, the label NOT AVAILABLE. Alone, the family follows (its
+    // coverage 0 / 1 = 0); beside A (long gain 1,00,000 inside the confirmed exemption: tax 0, complete), the family is
+    // A's figure, PARTIAL at 1 known of 2 split holdings = 0.5, as before.
+    const bOnly: PositionSpec = { client: B, name: 'Sample Fund Two', cls: 'equityMf', cmv: 200000, lt: null };
+    const alone = run([bOnly], ctxOf({ exemptionUsed: { [B]: 'unused-confirmed' } }));
+    const b = alone.clients[0]!;
+    assert.equal(b.gainUnknown, 1);
+    assert.equal(b.split, 1);
+    assert.equal(b.notWorked, null);
+    for (const k of trio) {
+      const x = b[k];
+      assert.ok(x.kind === 'missing' && x.status === NA
+        && x.reason === `1 holding with an unknown gain left out of the pools, and no split holding has a known gain: the ${k === 'taxBefore' ? 'tax before harvesting' : k === 'taxAfter' ? 'tax after harvesting' : 'saving'} is not available`, `B ${k}: ${JSON.stringify(x)}`);
+      assert.equal(b.figures[k], null, `B plain ${k}`);
+      const f = alone.family[k];
+      assert.ok(f.kind === 'missing' && f.status === NA && /no split holding of the family has a known gain/.test(f.reason), `family ${k}: ${JSON.stringify(f)}`);
+      assert.equal(alone.family.figures[k], null, `family plain ${k}`);
+    }
+    assert.ok(b.noneKnown !== null);
+    assert.ok(b.labels.includes(`1 holding with an unknown gain left out (${NA})`), JSON.stringify(b.labels));
+    const both = run([{ client: A, name: 'Sample Fund One', cls: 'equityMf', cmv: 300000, lt: 100000 }, bOnly],
+      ctxOf({ exemptionUsed: { [A]: 'unused-confirmed', [B]: 'unused-confirmed' } }));
+    const a = both.clients.find((c) => c.clientLabel === A)!;
+    assert.equal(a.noneKnown, null);
+    assert.ok(a.taxBefore.kind === 'value' && a.taxBefore.v === 0 && a.taxBefore.coverage === undefined, JSON.stringify(a.taxBefore));
+    const f = both.family.taxBefore;
+    assert.ok(f.kind === 'value' && Math.abs(f.v) <= 0.01 && f.coverage === 0.5, JSON.stringify(f));
+    near(both.family.figures.taxBefore, 0, 'family plain tax before (A alone)');
+  });
+  test('an unknown-gain holding with an unreconciled one beside: coverage 0 / 2, NOT AVAILABLE; one known holding beside stays PARTIAL', () => {
+    const unknown: PositionSpec = { client: A, name: 'Sample Fund One', cls: 'equityMf', cmv: 300000, lt: null };
+    const unrec: PositionSpec = { client: A, name: 'Sample Fund Two', cls: 'equityMf', cmv: 80000, status: 'unreconciled', gain: 8000 };
+    const h = run([unknown, unrec], ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } })).clients[0]!;
+    assert.ok(h.taxBefore.kind === 'missing' && h.taxBefore.status === NA && /^1 holding with an unknown gain and 1 holding not split \(unreconciled with the IRR file: fewer units in the history 1\) left out of the pools, and no split holding has a known gain/.test(h.taxBefore.reason), JSON.stringify(h.taxBefore));
+    assert.equal(h.figures.taxBefore, null);
+    // Unchanged: one known holding (gain 1,00,000) beside the unknown one: PARTIAL at 0.5 (the round 2 test's case).
+    const k = run([{ client: A, name: 'Sample Fund Three', cls: 'equityMf', cmv: 300000, lt: 100000 }, unknown],
+      ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } })).clients[0]!;
+    assert.ok(k.taxBefore.kind === 'value' && k.taxBefore.coverage === 0.5, JSON.stringify(k.taxBefore));
+    assert.equal(k.noneKnown, null);
+  });
+});
+
+describe('round 5 L-1 (CHAT-012\'s Gate B of contracts-4): exemption.used has its own reason in a year with no exemption amount', () => {
+  const specs: PositionSpec[] = [{ client: A, name: 'Sample Fund One', cls: 'equityMf', cmv: 300000, lt: 100000 }];
+  test('FY 2017-18 (s.10(38), whole long-term gain exempt): NOT APPLICABLE in its own words (before: the limit\'s reason)', () => {
+    const h = run(specs, ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } }, { asOn: ymdToDay(2017, 9, 30)! })).clients[0]!;
+    assert.equal(h.fy, 2017);
+    assert.deepEqual([h.exemption.limit.kind, h.exemption.limit.kind === 'missing' && h.exemption.limit.reason],
+      ['missing', 'the year has no annual exemption amount in the rule table']);
+    const u = h.exemption.used;
+    assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_APPLICABLE
+      && u.reason === 'no exemption is used in this year: the whole long-term gain is exempt under s.10(38), with no threshold', JSON.stringify(u));
+  });
+  test('a year whose exemption is to be confirmed (FY 2027-28): NOT AVAILABLE, saying the amount already used is not applied', () => {
+    const h = run(specs, ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } }, { asOn: ymdToDay(2027, 9, 30)! })).clients[0]!;
+    const u = h.exemption.used;
+    assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_AVAILABLE
+      && u.reason === 'the exemption already used is not applied: the annual exemption of the year is to be confirmed', JSON.stringify(u));
+  });
+  test('with a limit, the reason it is not known is kept (Q-52)', () => {
+    const h = run(specs, ctxOf({})).clients[0]!;
+    const u = h.exemption.used;
+    assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_AVAILABLE && /no capital-gains statement and no analyst entry/.test(u.reason), JSON.stringify(u));
+  });
+});

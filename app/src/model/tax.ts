@@ -193,9 +193,11 @@ export type TaxInputs = {
 /**
  * One rate bucket of a person-year: the gain, the losses set off against it and what stays taxable (rupees).
  * `rate` is a percent number (12.5 means 12.5 %), like `slabPct`, never a fraction; 'slab' means the person's slab rate.
+ * `gain`: the bucket's gain for the year. Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered
+ * repeated-rows question; otherwise present.
  * `setOff` and `taxable` are missing (NOT AVAILABLE, or INSUFFICIENT EVIDENCE) when they cannot be known (C4-1).
  */
-export type Bucket = { ruleId: string; rate: number | 'slab'; gain: number; setOff: Value<number>; taxable: Value<number> };
+export type Bucket = { ruleId: string; rate: number | 'slab'; gain: Value<number>; setOff: Value<number>; taxable: Value<number> };
 
 /** One person's financial year (DATA_DICTIONARY §6: `tax.fy[y].person[p].*`). */
 export type PersonYearTax = {
@@ -212,8 +214,10 @@ export type PersonYearTax = {
   fy: FyStart;
   inReview: boolean;
   realised: Value<number>;
-  exempt: number;
-  nonTaxable: number;
+  /** Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered repeated-rows question; otherwise present. */
+  exempt: Value<number>;
+  /** Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered repeated-rows question; otherwise present. */
+  nonTaxable: Value<number>;
   exemption: { limit: Value<number>; applied: Value<number> };
   unabsorbed: { st: Value<number>; lt: Value<number> };
   buckets: Bucket[];
