@@ -99,7 +99,7 @@ function checkPersonYear(p: PersonYearTaxLocal, x: Record<string, unknown>, w: s
       case 'afterSetOffDash': assert.equal(p.afterSetOffDash, want, `${w} after set-off dash`); break;
       case 'slabTaxableLeftOut': near(p.slabTaxableLeftOut, want as number, `${w} slab left out`); break;
       case 'realised': near(v(p.realised), want as number, `${w} realised`); break;
-      case 'nonTaxable': near(p.nonTaxable, want as number, `${w} non-taxable`); break;
+      case 'nonTaxable': near(v(p.nonTaxable), want as number, `${w} non-taxable`); break;
       case 'unabsorbed': {
         const u = want as { st: number; lt: number };
         near(v(p.unabsorbed.st), u.st, `${w} unabsorbed st`);
@@ -114,8 +114,8 @@ function checkPersonYear(p: PersonYearTaxLocal, x: Record<string, unknown>, w: s
           for (const [f, z] of Object.entries(b)) {
             if (f === 'ruleId') continue;
             if (f === 'rate') assert.equal(got!.rate, z, `${w} bucket ${b.ruleId} rate`);
-            // contracts-4 (C4-1): setOff and taxable are Values; the other bucket fields are plain numbers.
-            else if (f === 'setOff' || f === 'taxable') near(v(got![f]), z as number, `${w} bucket ${b.ruleId} ${f}`);
+            // contracts-4 (C4-1) and round 5 S-2: gain, setOff and taxable are Values; the other bucket fields are plain.
+            else if (f === 'gain' || f === 'setOff' || f === 'taxable') near(v(got![f]), z as number, `${w} bucket ${b.ruleId} ${f}`);
             else near((got as unknown as Record<string, number | null>)[f]!, z as number, `${w} bucket ${b.ruleId} ${f}`);
           }
         }
@@ -256,7 +256,7 @@ describe('set-off (§9.3 step 3, TR-10)', () => {
       { ...EQ, scheme: 'Sample Mid Cap Fund - Regular Plan - Growth', buy: [2017, 10, 2], sell: [2018, 3, 15], units: 100, buyNav: 100, sellNav: 110 },
     ], [A_(2017)]);
     const p = py(r.roll, 2017, CLIENT_A);
-    near(p.exempt, 1000, 'the exempt line, signed');
+    near(v(p.exempt), 1000, 'the exempt line, signed');
     near(p.exemptLossIgnored, 5000, 'the exempt loss ignored');
     near(v(p.estimate.tax), 1000 * 0.15, 'the short-term gain keeps its tax');
     assert.equal(p.buckets.some((b) => b.ruleId === 'EQ-LT-1'), false);
@@ -773,7 +773,7 @@ describe('Gate B round 1: unknown gains never read as 0 (B1), the anniversary da
     const p = py(r.roll, 2025, CLIENT_A);
     const b = p.buckets.find((x) => x.ruleId === 'EQ-LT-7')!;
     assert.ok(b, 'the EQ-LT-7 bucket');
-    near(b.gain, 300000, 'gain');
+    near(v(b.gain), 300000, 'gain');
     near(v(b.setOff), 250000, 'set-off');
     near(b.exemption, 50000, 'the exemption after set-off');
     near(v(b.taxable), 0, 'taxable, never negative');
@@ -994,6 +994,110 @@ describe('round 5 S-1: no lot in the tax (coverage 0) gives NOT AVAILABLE, never
     const p = py(run(vr.lots!, vr.personYear!).roll, 2025, CLIENT_A);
     near(v(p.estimate.total), 3250, 'KA-21 (b) total');
     assert.ok(p.estimate.total.kind === 'value' && (p.estimate.total.coverage ?? 1) > 0 && (p.estimate.total.coverage ?? 1) < 1, 'PARTIAL');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 5 S-2 (CHAT-012's Gate B of contracts-4; its agreed delta): in a year with an unanswered repeated-rows question no
+// figure of one reading is shown: each bucket's gain, the exempt and the non-taxable lines are missing (INSUFFICIENT
+// EVIDENCE) and every plain figure beside them is null; in any other year they are present and unchanged.
+
+describe('round 5 S-2: no bucket gain, exempt or non-taxable figure in a year with an unanswered repeated-rows question', () => {
+  const isIE = (x: { kind: string; status?: string; reason?: string }, w: string): void => {
+    assert.equal(x.kind, 'missing', `${w}: expected INSUFFICIENT EVIDENCE, got ${JSON.stringify(x)}`);
+    assert.equal(x.status, STATUS.INSUFFICIENT_EVIDENCE, `${w} status`);
+    assert.match(x.reason ?? '', /unanswered repeated-rows question/, `${w} reason`);
+  };
+  /** Every figure of the person-year's buckets and lines that shows one reading: missing, and the plain ones null. */
+  const noneShown = (p: PersonYearTaxLocal, w: string): void => {
+    assert.equal(p.insufficientEvidence, true, w);
+    isIE(p.exempt, `${w} exempt`);
+    isIE(p.nonTaxable, `${w} non-taxable`);
+    assert.equal(p.exemptLossIgnored, null, `${w} exempt loss ignored`);
+    assert.equal(p.slabTaxableLeftOut, null, `${w} slab taxable left out`);
+    for (const b of p.buckets) {
+      isIE(b.gain, `${w} ${b.ruleId} gain`);
+      for (const k of ['loss', 'exemption', 'tax', 'surcharge'] as const) assert.equal(b[k], null, `${w} ${b.ruleId} plain ${k}`);
+    }
+  };
+  const once = { extra: { repeatAnswers: { all: 'once' as const } } };
+  const stated = { extra: { repeatAnswers: { all: 'as-stated' as const } } };
+  const bought: KaLot = { ...EQ, folio: '91500781', buy: [2025, 4, 7], sell: [2025, 8, 11], units: 20, buyNav: 10, sellNav: 17 };
+
+  test('CHAT-012\'s case: 280 as stated, 140 counted once; unanswered, no bucket gain is present', () => {
+    const p = py(run([bought, bought], [A_(2025)]).roll, 2025, CLIENT_A);
+    assert.equal(p.buckets.length, 1);
+    noneShown(p, 'unanswered');
+    // Answered, each reading is a figure: 20 x (17 - 10) = 140 a row, EQ-ST-4 at 20%.
+    for (const [answer, gain] of [[stated, 280], [once, 140]] as const) {
+      const q = py(run([bought, bought], [A_(2025)], answer).roll, 2025, CLIENT_A);
+      assert.equal(q.insufficientEvidence, false);
+      near(v(q.buckets[0]!.gain), gain, `${gain}: gain`);
+      near(v(q.realised), gain, `${gain}: realised`);
+      near(q.buckets[0]!.tax, gain * 0.2, `${gain}: bucket tax`);
+      near(q.buckets[0]!.loss, 0, `${gain}: loss`);
+      near(v(q.exempt), 0, `${gain}: exempt`);
+      near(v(q.nonTaxable), 0, `${gain}: non-taxable`);
+    }
+  });
+
+  test('the plain figures too: losses, the exemption share, the slab taxable left out, the exempt loss ignored', () => {
+    // FY 2025-26: a repeated long-term gain of 2,000 x 75 = 1,50,000 a row (the exemption 1,25,000), beside it a short-term
+    // loss of 10 x 10 = 100, or a Specified debt lot of 16,000 with no slab rate.
+    const gain: KaLot = { ...EQ, folio: '91500782', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 2000, buyNav: 100, sellNav: 175 };
+    const loss: KaLot = { ...EQ, folio: '91500783', buy: [2025, 4, 7], sell: [2025, 8, 11], units: 10, buyNav: 100, sellNav: 90 };
+    const debt: KaLot = { scheme: 'Sample Short Duration Fund - Regular Plan - Growth', asset: 'Debt', category: 'Short Duration Funds', buy: [2023, 4, 1], sell: [2025, 4, 15], units: 1000, buyNav: 100, sellNav: 116 };
+    noneShown(py(run([gain, gain, loss], [A_(2025)]).roll, 2025, CLIENT_A), 'loss and exemption');
+    noneShown(py(run([gain, gain, debt], [A_(2025)]).roll, 2025, CLIENT_A), 'slab left out');
+    const a = py(run([gain, gain, loss], [A_(2025)], stated).roll, 2025, CLIENT_A);
+    near(a.buckets.reduce((s, b) => s + b.loss!, 0), 100, 'answered: the loss');
+    near(a.buckets.reduce((s, b) => s + b.exemption!, 0), 125000, 'answered: the exemption share');
+    near(py(run([gain, gain, debt], [A_(2025)], stated).roll, 2025, CLIENT_A).slabTaxableLeftOut, 16000, 'answered: the slab taxable left out');
+    // FY 2017-18, EQ-LT-1: a repeated exempt loss of 1,000 x 5 = 5,000 a row.
+    const exLoss: KaLot = { ...EQ, folio: '91500784', buy: [2017, 1, 2], sell: [2018, 3, 15], units: 1000, buyNav: 30, sellNav: 25 };
+    noneShown(py(run([exLoss, exLoss], [A_(2017)]).roll, 2017, CLIENT_A), 'exempt loss');
+    const x = py(run([exLoss, exLoss], [A_(2017)], once).roll, 2017, CLIENT_A);
+    near(x.exemptLossIgnored, 5000, 'answered: the exempt loss ignored');
+    near(v(x.exempt), -5000, 'answered: the exempt line, signed');
+  });
+
+  test('a repeated exempt lot and a repeated non-taxable transfer: the lines and the family sum missing, present once answered', () => {
+    // EQ-LT-1 (s.10(38)): 1,000 x (36 - 30) = 6,000 a row. The scheme merger of KA-8's first lot: 2,000 x (22 - 15) = 14,000 a row.
+    const exempt: KaLot = { ...EQ, folio: '91500785', buy: [2017, 1, 2], sell: [2018, 3, 15], units: 1000, buyNav: 30, sellNav: 36 };
+    const merged: KaLot = { ...(KA.cases.find((c: { id: string }) => c.id === 'KA-8').lots[0] as KaLot), folio: '91500786' };
+    for (const [lot, fy, k, one] of [[exempt, 2017, 'exempt', 6000], [merged, 2023, 'nonTaxable', 14000]] as const) {
+      const r = run([lot, lot], [A_(fy)]);
+      noneShown(py(r.roll, fy, CLIENT_A), k);
+      const f = year(r.roll, fy).familySum;
+      isIE(f.exempt, `${k}: family exempt`);
+      isIE(f.nonTaxable, `${k}: family non-taxable`);
+      for (const [answer, n] of [[stated, 2], [once, 1]] as const) {
+        const a = run([lot, lot], [A_(fy)], answer);
+        near(v(py(a.roll, fy, CLIENT_A)[k]), one * n, `${k} counted ${n}`);
+        near(v(year(a.roll, fy).familySum[k]), one * n, `${k} counted ${n}: family`);
+      }
+    }
+  });
+
+  test('the other year of the same file keeps its figures; with no client of the review the family lines stay as they were', () => {
+    const other: KaLot = { ...EQ, folio: '91500787', buy: [2021, 4, 5], sell: [2024, 8, 12], units: 10, buyNav: 100, sellNav: 175 };
+    const r = run([bought, bought, other], [A_(2025), A_(2024)]);
+    const o = py(r.roll, 2024, CLIENT_A);
+    near(v(o.buckets[0]!.gain), 750, 'the other year gain');
+    near(o.buckets[0]!.exemption, 750, 'the other year exemption share');
+    for (const k of ['exempt', 'nonTaxable'] as const) {
+      near(v(o[k]), 0, `the other year ${k}`);
+      near(v(year(r.roll, 2024).familySum[k]), 0, `the other year family ${k}`);
+    }
+    // Only a client not in the review: the family sum has no person. An unanswered question is the year's.
+    const out: KaLot = { ...bought, client: 'Sample Client Z' };
+    const u = year(run([out, out]).roll, 2025);
+    const one = year(run([out]).roll, 2025);
+    assert.deepEqual([u.familyPersons, one.familyPersons], [[], []]);
+    for (const k of ['exempt', 'nonTaxable'] as const) {
+      isIE(u.familySum[k], `no family person, unanswered: ${k}`);
+      near(v(one.familySum[k]), 0, `no family person: ${k} as before`);
+    }
   });
 });
 
