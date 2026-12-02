@@ -329,6 +329,11 @@ Survivor, AS, ES; anything else is INVALID SOURCE DATA with a Warning).
 | via | the wrapper chain (for example FoF to underlying fund) | `03` §9 |
 | status, reason | a missing-data status when there is no look-through | `03` §9 |
 
+Types (M4a, contract I-33, `app/src/model/lookthrough.ts` `HoldingLookthrough`): `asOf` is `asOn`; `coverage` is
+`resolvedPct`, the percent of the holding's value the look-through explains; `other` has no field of its own, because gold,
+REITs and InvITs, cash and derivatives are rating lines of the debt sleeve; `status, reason` are `exclusions`, one code per
+sleeve the holding adds nothing to.
+
 Every chart and table series built from look-through declares one `dimension` and one `basis` (equity exposure, debt
 exposure, MF book or total CMV) and never mixes two (`03` §9 rule 8; PRD R-AN-9).
 

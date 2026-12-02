@@ -8,7 +8,8 @@ data, names, secrets and personal identifiers before they are pushed. They use N
 |---|---|---|
 | `privacy-scan.mjs` | scans files, folders or only the changed lines of a diff for the rules below | 0 clean or warnings only, 1 a blocking hit, 2 usage error |
 | `docs-links.mjs` | checks that every relative link and `#anchor` in the root `*.md` and `docs/**/*.md` resolves | 0 all resolve, 1 a broken link, 2 usage error |
-| `prepush-scan.mjs` | everything to check before a push: privacy, file size, new binary files; prints a summary | 0 pass, 1 refused, 2 error |
+| `prepush-scan.mjs` | everything to check before a push: privacy, file size, new binary files, MF Screener pack content; prints a summary | 0 pass, 1 refused, 2 error |
+| `pack-content-scan.mjs` | no MF Screener data pack in the repository (D-026): every tracked file is read for pack content and a pack's own file names | 0 pass, 1 refused, 2 error |
 | `scripts/hooks/pre-push` | git hook that runs `prepush-scan.mjs` for every branch or tag being pushed | non-zero refuses the push |
 | `release-check.mjs` | the state a release (of the legacy page or of `/next/`) must be in before it is merged: remote, default branch, branch, clean tree, the legacy page's patch-script rule, push evidence; prints a report for the pull request | 0 pass or warnings only, 1 a failed check, 2 usage error or base not fetched |
 | `monthly-prd-check.mjs` | a monthly PRD in `docs/monthly-prds/` has the template's sections A to I, no placeholder left, working links, no privacy or deny-list hit, and a handover refreshed in the same cycle | 0 pass, 1 a problem, 2 usage error or a template without A to I |
@@ -67,6 +68,9 @@ node scripts/validation/privacy-scan.mjs --diff origin/main
 node scripts/validation/docs-links.mjs
 # before a push (what the hook runs): the commits in origin/main..HEAD
 node scripts/validation/prepush-scan.mjs
+# no MF Screener pack in any tracked file (the working tree, or one commit read from git)
+node scripts/validation/pack-content-scan.mjs
+node scripts/validation/pack-content-scan.mjs --rev origin/main
 # before a pull request is merged: the release state; after the push, with the evidence from the remote
 node scripts/validation/release-check.mjs --online
 node scripts/validation/release-check.mjs --after-push
@@ -95,9 +99,61 @@ For the commits that would be pushed (from `origin/main`, or `--base <ref>`, to 
    `docx`, `doc`, `msg`, `7z`). Allowed: anything under `monthly_updates/YYYY-MM/` (the folder for approved
    monthly files, CR-0006; only its README and `_policy/` exist until M11), files already tracked on the base
    (existing assets), and paths listed in `binaryAllowPaths` of the allow-list.
-4. A **summary**: commits, files, lines scanned, whether the deny-list was applied, and PASS or REFUSED.
+4. **MF Screener pack content** (D-026) in every file version the push adds, also one added and removed again
+   before the push, and at every path the push gives it (the same bytes at a listed path and at another path are
+   refused at the other): the rule of the next section. The allow-list is read from the commit being pushed, never
+   from the working tree, so a local edit cannot silence the rule; a pushed commit without one exempts nothing.
+   `--pack-allowlist <file>` names another allow-list and prints a warning that it did. A push that changes the
+   allow-list prints a WARN line with every entry added, removed or changed, and a `pack list CHANGED` summary line;
+   a push that changes a file on the list prints a WARN line for it (that file is not read for pack content, so the
+   Guardian reads its diff). Warnings do not refuse the push.
+5. A **summary**: commits, files, lines scanned, whether the deny-list was applied, and PASS or REFUSED.
 
 If `origin/main` is missing or stale, run `git fetch origin` first; a missing base is an error, never a pass.
+
+## No MF Screener pack in the repository (D-026)
+
+Screener scores and ranks are never published, and the repository is public. `check-next.mjs` keeps pack content out
+of the built page; `pack-content-scan.mjs` keeps it out of every tracked file (a pack file committed under `tests/` or
+`docs/` never reaches the built page, so the build check cannot see it).
+
+A file is refused when:
+
+- **its content** matches one of the pack-content patterns of `check-next.mjs` (`PACK_CONTENT_PATTERNS`): the pack's
+  contract header, a score, a rank, parameter scores, or the header line of the pack's summary file. The synthetic
+  fixture marker is not a refusal (it marks invented content) and not a pass: a marked file with pack content is
+  refused like any other. The pack reader's own code passes (its keys have a schema after them, not a value);
+- **or its path** carries one of a pack's own file names, or a copy of one: `VALIDATION_REPORT`, `VALIDATION_FAILED`
+  (`.md`), `funds_summary` (`.csv`), `stock_prices_month_end`, `nav_month_end` (`.json`) in any case and with
+  anything between the name and the extension (`VALIDATION_REPORT (1).md`, `validation_report_2026-11.md`), a
+  `holdings_YYYY-MM-DD*.json` in any case, `manifest.json` exactly (`app/vendor/MANIFEST.json` is a library list, not
+  a pack file), or a folder or file name that starts with `pr-datapack` in any case. The pack's validation reports
+  hold no pattern, so the name is what stops them;
+- **or it is a container**, recognised by its first bytes whatever its name, extension or folder (also in
+  `monthly_updates/YYYY-MM/`, where the binary rule lets a zip through): a zip (an office file is one, and so is a
+  zip with data before it, such as a self-extracting one), a gzip or a tar is opened in memory and every entry goes
+  through these same three rules under its own name, down to 4 containers deep. A container the guard **cannot
+  read is refused, never passed**: a 7z, rar, xz, bzip2, zstd or cab file; an encrypted entry; ZIP64; a compression
+  method other than stored or deflate; a broken or truncated archive; an entry whose size differs from the stated
+  one; data the archive's directory does not list; a container nested deeper than 4; more than 256 MB unpacked or
+  more than 10,000 entries in one file;
+
+unless the path is in `scripts/validation/pack-content-allowlist.json`: the files that must hold the patterns or a
+synthetic pack (the patterns' own source, the synthetic pack builder and the tests of the build check), each with
+its reason, by exact path. A container is exempt only when its entry also gives the file's `sha256` (64 lower-case
+hex digits): other bytes at that path are refused. **A new entry is reviewed by the Guardian.** An entry that no
+file needs any more (the file is gone, would not be refused, or its hash does not match) fails the full scan, so the
+list cannot grow stale.
+
+Content is read as bytes with NUL bytes removed, so `index.html` (which git treats as binary) and a UTF-16 copy of a
+pack are read too, whatever their size. The matched text is never printed: only the path, the entry and the rule.
+The scan runs in three places, with the same functions of `pack-content-scan.mjs` (`packReasons`, `packExempt`):
+the pre-push scan (the file versions a push adds, with the pushed commit's allow-list), CI (every tracked file of
+the checkout, with its allow-list), and by hand (the working tree with its allow-list, a tracked file missing on
+disk read from the index; or any commit with `--rev`, with that commit's allow-list; `--allowlist` names another).
+A link is read in both forms (its content is its target) and judged by its path. Measured on 2 Dec 2026 with the
+four allow-list entries: `main` `001bfeb`, 809 tracked files, none refused, no file among them a container. The first
+version of the rule was measured on every file of the two real packs held privately (41 of 41 refused, unpacked).
 
 ## What the release check checks
 
@@ -152,7 +208,8 @@ When a push is refused, remove the finding from the local commits before pushing
 
 The `next` job of `.github/workflows/ci.yml` runs on every pull request and every push to `main`: the privacy
 scan of `docs/` and the root Markdown with the generic rules (the deny-list is local only), the link check, the
-monthly PRD check, then the new application's steps from M1.2 (`npm ci`, the type check, the build and
+monthly PRD check, the pack-content scan of every tracked file (`pack-content-scan.mjs`, D-026), then the new
+application's steps from M1.2 (`npm ci`, the type check, the build and
 `check-next.mjs --rebuild`; [toolchain.md](toolchain.md)), the tests under `TZ=Asia/Kolkata` and `TZ=UTC`, then the
 steps from M1.3 (the traceability report, `node scripts/validation/traceability.mjs`, and the reference data check,
 `node scripts/data-extract.ts --check`), and last the release check with `--ci`. The checkout is shallow, so a step
@@ -167,5 +224,22 @@ working tree fails it. The existing `checks` job (the legacy app) is unchanged.
   classes under `monthly_updates/`.
 - The rules are patterns. They find likely leaks; they do not prove a file is clean. The review of the staged
   diff (`security-release-reviewer`) still applies.
+- The pack rule knows the pack's own layout, plus the containers above. What it does **not** catch (measured on
+  synthetic forms at the Gate B of the rule, 2 Dec 2026: of 35 forms carrying the same score and rank, 11 refused
+  and 24 passed):
+  - the same figures in another layout: JSON escaped twice, HTML entities, numbers written as strings, the keys in a
+    columns list, CSV with semicolons or tabs, quoted header fields, a space after the commas, no header line, the
+    rank before the score, a Markdown or HTML table, `key = value`, a Python repr, XML attributes, SQL, camelCase or
+    upper-case keys, a JSON unicode escape;
+  - encodings: Base64, hex, URL encoding;
+  - compression the guard does not recognise as a container: a raw zlib or deflate stream, brotli, the compressed
+    streams inside a PDF or an image, and a tar without the `ustar` mark (its bytes are still read as plain text,
+    but its entry names and any container inside it are not);
+  - a commit message (the privacy scan reads messages; the pack rule does not);
+  - a file on the pack allow-list, which is not read for pack content at all: each entry is reviewed, and a push
+    that changes a listed file prints a WARN line so that the Guardian reads its diff.
+  Whether any of these forms should get a pattern is the Moderator's call.
+- The pre-push hook is opt-in per clone, and CI runs after the push: content refused only by CI has already been
+  published on the branch.
 - Commits already on GitHub are not changed. The history before this change still holds the previous owner's
   account address and one merge author address (KI-098); history is never rewritten.

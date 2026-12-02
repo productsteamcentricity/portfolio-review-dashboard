@@ -1,0 +1,92 @@
+// The equity look-through of one scope (parity rows E-34, E-35, E-134; KI-041, KI-055; contract I-33 EquityLookthrough).
+// Pure: the holdings of the scope and their look-through records come in.
+//
+// Each holding's exposure is its market value times the equity weight of its record (100 for an equity scheme or a share,
+// as on the live page: an equity scheme's cash counts as equity exposure in the market-cap and sector mixes, which the
+// source gives for the stocks only). A company's exposure is its weight in the whole holding times the market value, so
+// the company list leaves that cash, and what the source does not list, on a line of its own.
+
+import type { EffectiveEquity, EquityAmount, EquityLookthrough } from '../../model/lookthrough.ts';
+import type { Provenance, Value } from '../../model/value.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing, present } from '../value.ts';
+import { blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
+import { addAmount, buildSeries, TOP_COMPANIES, TOP_EQUITY_SECTORS, type Amount } from './others-rule.ts';
+
+export const MARKET_CAP_ORDER: readonly string[] = ['Large Cap', 'Mid Cap', 'Small Cap', 'Others'];
+export const REST_COMPANIES = 'Cash and other assets the source does not list by company';
+/** The same line when it is negative: the source lists companies above 100% of a scheme (110 of the 1,161 equity
+ * records of the October 2026 data), so the line is no cash; its figure is unchanged. */
+export const REST_COMPANIES_NEGATIVE = 'The source\'s company weights add up to more than the equity exposure';
+export const REST_SECTORS = 'Not classified by the source';
+
+export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): EquityLookthrough {
+  const b = blockOf(items, 'equity');
+  const mcap = new Map<string, Amount>();
+  const sector = new Map<string, Amount>();
+  const company = new Map<string, Amount>();
+  const companyMarketCap: Record<string, string> = {};
+  let positions = 0;
+  for (const x of b.members) {
+    const s = x.lt.equity!;
+    const exp = exposureOf(x, 'equity');
+    for (const r of s.marketCap) addAmount(mcap, r.label, r.label, (r.pct / 100) * exp);
+    for (const r of s.sectors) addAmount(sector, r.label, r.label, (r.pct / 100) * exp);
+    for (const c of s.companies) {
+      addAmount(company, c.key, c.label, (c.pct / 100) * x.cmv);
+      if (c.marketCap !== null && companyMarketCap[c.key] === undefined) companyMarketCap[c.key] = c.marketCap;
+      positions++;
+    }
+  }
+  const count = (n: number, what: string): Value<number> => (company.size > 0
+    ? present(n, 'count', { ...b.prov, method: `engine: ${what}` })
+    : missing(STATUS.NOT_AVAILABLE, 'no holding of the scope has a company list', b.prov));
+  const common = { basis: 'equity-exposure' as const, exposure: b.total, prov: b.prov };
+  return {
+    ...publicBlock(b),
+    marketCap: buildSeries({ ...common, dimension: 'market-cap', amounts: [...mcap.values()], order: MARKET_CAP_ORDER, rule: { kind: 'none' }, restLabel: REST_SECTORS }),
+    sectors: buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS }),
+    companies: buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES, negativeRestLabel: REST_COMPANIES_NEGATIVE }),
+    companyMarketCap,
+    positions: {
+      total: count(positions, 'company lines over the contributing holdings, a company in two schemes counted twice'),
+      unique: count(company.size, 'distinct companies over the contributing holdings'),
+      byName: count([...company.keys()].filter((k) => k.startsWith('name:')).length, 'distinct companies without an ISIN in the reference data'),
+    },
+    effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0)),
+  };
+}
+
+/**
+ * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). An equity scheme counts
+ * whole, its cash and any bonds included, as on the live page: the figure is the value held in equity schemes, shares and
+ * equity sleeves, not the value of the stocks. Every value says so in its method.
+ * The Moderator's default, pending the owner.
+ */
+export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false): EffectiveEquity {
+  const hedgedItems = b.members.filter((x) => x.lt.equity!.hedgedPct > 0);
+  let hedged = 0;
+  for (const x of hedgedItems) hedged += (x.lt.equity!.hedgedPct / 100) * exposureOf(x, 'equity');
+  const prov = (m: string): Provenance => ({ ...b.prov, method: `engine: ${m}; an equity scheme counted whole, its cash included` });
+  const share = b.coverage.share;
+  const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;
+  const nothingCovered = b.coverage.excluded > 0 && b.members.length === 0;
+  const amount = (cr: number, what: string): EquityAmount => {
+    const p = prov(what);
+    if (nothingCovered) {
+      const m = missing(STATUS.NOT_AVAILABLE, 'no holding of the scope that belongs to the equity look-through has data', p);
+      return { cr: m, pctOfCmv: m };
+    }
+    return {
+      cr: present(cr, 'cr', p, extra),
+      pctOfCmv: negativeValue ? missing(STATUS.INSUFFICIENT_EVIDENCE, 'a holding of the scope has a negative market value, so the market value is not a base for a share', p)
+        : scopeCmv.kind === 'value' && scopeCmv.v > 0 ? present((cr / scopeCmv.v) * 100, 'pct', p, extra)
+        : missing(STATUS.NOT_APPLICABLE, 'the scope has no market value', p),
+    };
+  };
+  return {
+    gross: amount(b.total, 'look-through equity over the market value of the scope'),
+    hedged: { ...amount(hedged, 'equity of arbitrage schemes, matched by short futures'), holdingIds: hedgedItems.map((x) => x.h.id) },
+    net: amount(b.total - hedged, 'look-through equity less the hedged equity of arbitrage schemes'),
+  };
+}

@@ -204,7 +204,9 @@ describe('prepush-scan on a temporary repository', { skip: hasGit ? false : 'git
     // The hook runs the scanner from the repository being pushed, so the scripts are part of its base commit.
     const files = {};
     for (const rel of ['scripts/hooks/pre-push', 'scripts/validation/privacy-scan.mjs',
-      'scripts/validation/prepush-scan.mjs', 'scripts/validation/privacy-allowlist.json']) {
+      'scripts/validation/prepush-scan.mjs', 'scripts/validation/privacy-allowlist.json',
+      'scripts/validation/pack-content-scan.mjs', 'scripts/validation/pack-content-allowlist.json',
+      'scripts/validation/check-next.mjs']) { // the pack rule's module, its allow-list and the patterns' home
       files[rel] = fs.readFileSync(path.join(REPO, ...rel.split('/')));
     }
     const dir = makeRepo({ 'README.md': '# Test\n', ...files });

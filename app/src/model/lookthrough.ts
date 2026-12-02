@@ -1,0 +1,489 @@
+// Look-through, rating buckets, overlap and fund-house concentration (contract I-33; docs/DATA_DICTIONARY.md §5.7, §7;
+// architecture §9; parity rows E-33 to E-40, E-115, E-116, E-134, E-23; Q-46, Q-47, Q-50, Q-57). Types only.
+//
+// Written by engine/lookthrough/*, engine/overlap.ts and engine/aggregate/amc.ts; read by section 4, its slides and its
+// sheets, the observations, the IPS and the fund-of-funds provider (M12b, engine/lookthrough/fof.ts).
+//
+// Three rules hold for every type here:
+//   - Holdings are named by their HoldingId, the id the returns and tax engines use. No label of a client, an account or
+//     a distributor is copied here: a view looks it up in the review.
+//   - Every series declares one `dimension` and one `basis` and never mixes two (architecture §9 rule 8; PRD R-AN-9).
+//     Percentages are percent numbers ('pct'), unrounded; money is Crore ('cr'), unrounded.
+//   - A figure that cannot be computed is a MissingValue with its reason, never 0 (Q-49). A list that is cut short, or
+//     that its source does not itemise in full, carries a line for the rest, so its lines sum to 100.
+//
+// Weights of one holding (WeightRow.pct, CompanyWeight.pct, weightPct) are plain numbers because they are inputs read from
+// the reference data or an upload; a weight the source does not give has no row. The one weight that can be worked out
+// from another, a hybrid scheme's debt weight, says so in `weightFrom`. Everything added up over holdings is a Value.
+//
+// Owner points. Q-46 (the buckets and the lines beside them), Q-47 (which series fold under 2%), Q-50 (net equity leaves
+// out arbitrage schemes only) and Q-57 (advisor = the base file's distributor): the Moderator's default, pending the owner. An answer
+// inside three buckets and two lines changes data/owner/rating-map.json or a constant; another number of buckets or lines
+// changes this contract.
+
+import type { DayNumber, MissingValue, Value } from './value.ts';
+import type { ClientId, DistributorId, HoldingId } from './ids.ts';
+import type { ScopeBasis } from './scope.ts';
+
+// ---------------------------------------------------------------------------------------------------------------
+// One holding
+
+/**
+ * Where a holding's look-through comes from: exactly one per holding (architecture §9 rule 1). 'equity-vendor',
+ * 'hybrid-vendor' and 'debt-vendor' are the monthly analytics files; 'soa-upload' and 'bonds-upload' the analyst's own
+ * uploads, which beat the vendor data for the same scheme (rule 4); 'direct-equity' a listed share held directly;
+ * 'fof' a fund of funds through its underlying funds and 'index-proxy' an index (both M12); 'none' no look-through.
+ */
+export type LookthroughProvider =
+  | 'equity-vendor' | 'hybrid-vendor' | 'debt-vendor' | 'soa-upload' | 'bonds-upload' | 'direct-equity' | 'fof'
+  | 'index-proxy' | 'none';
+
+export type LookthroughSleeve = 'equity' | 'debt';
+
+/** Why a holding adds nothing to a sleeve it belongs to (E-39). Every exclusion has exactly one. */
+export type LookthroughExclusionCode =
+  /** A fund of funds: no look-through until M12 (Q-28), never counted as a company or an issuer. */
+  | 'fund-of-funds'
+  /** A gold, silver or other commodity product: outside the equity and debt look-through by design. */
+  | 'commodity'
+  /** A listed share the reference data does not carry. */
+  | 'stock-not-in-reference'
+  /** A product class with no look-through source: SIF, or a class of the product-class rules (bonds, deposits, GIFT City
+   * funds, unlisted shares and others); `detail` names the class. */
+  | 'class-without-data'
+  /** A PMS or an AIF outside equity: the analytics of these classes cover equity only. */
+  | 'class-covers-equity-only'
+  /** The class has look-through data, but none for this scheme. */
+  | 'scheme-not-in-analytics'
+  /** The scheme is in the analytics, without this sleeve (for example a hybrid scheme listed without equity). */
+  | 'sleeve-not-in-analytics'
+  /** The asset class is blank or unrecognised, and the scheme is in none or in more than one of the analytics blocks. */
+  | 'asset-class-unknown'
+  /** The market value is zero or negative, so the holding has no exposure to divide. */
+  | 'value-not-positive';
+
+/** A label of the source with its weight, a percent number. */
+export type WeightRow = { label: string; pct: number };
+
+/** A company line of one holding. */
+export type CompanyWeight = {
+  /**
+   * The company's identity: "isin:<ISIN>" when the stock reference gives its ISIN, else "name:<normalised name>"
+   * (KI-041). An ISIN is only taken for the same company: an overseas parent ("... Inc") never takes the ISIN of its
+   * Indian listed namesake, its key is "name:<normalised name> (overseas)".
+   */
+  key: string;
+  /** The stock reference's name of the company when it has its ISIN, else the name as the source gives it. */
+  label: string;
+  /** Weight in the WHOLE holding, percent number (for a hybrid scheme too, KI-055). */
+  pct: number;
+  /** The market-cap class the source gives, or null. */
+  marketCap: string | null;
+};
+
+/** The look-through of one holding, before any aggregation (docs/DATA_DICTIONARY.md §5.7). */
+export type HoldingLookthrough = {
+  holdingId: HoldingId;
+  provider: LookthroughProvider;
+  /** The record used, as its source names it (a scheme name or a stock key); null when there is none. */
+  sourceKey: string | null;
+  /** The data date of the source; missing when the source records none. */
+  asOn: Value<DayNumber>;
+  /**
+   * The share of the holding's market value that its look-through explains, percent number (docs/DATA_DICTIONARY.md §5.7
+   * `coverage`). 100 for a record of the analytics files, an upload or a listed share. Below 100 for a fund of funds
+   * resolved in part (M12, AC-10): the rest is unresolved, reported, never spread over the sleeves. Missing, with the reason,
+   * when `provider` is 'none'; never 100 by assumption. A hybrid record whose two stored sleeve weights add up to more than
+   * 100 and at most 105 also reads 100, while its two sleeves together count more than the value held (KI-342, open).
+   */
+  resolvedPct: Value<number>;
+  /** The sleeves the holding belongs to by its route, whether or not it has data for them; none for a commodity product. */
+  expected: LookthroughSleeve[];
+  equity: null | {
+    /** The share of the holding's value that is equity exposure, percent number: 100 for a share; for an equity scheme the
+     * sum of the source's market-cap mix, which is 100; for a hybrid scheme the source's equity weight. */
+    weightPct: number;
+    /** Shares of the equity sleeve: the market caps sum to 100, the sectors to 100 or to what the source classifies. */
+    marketCap: WeightRow[];
+    sectors: WeightRow[];
+    /** Weights in the whole holding; lines that name no company (cash, "Others") are left out and stay not itemised. */
+    companies: CompanyWeight[];
+    /** The share of the equity sleeve that is hedged, percent number: it counts in gross and not in net equity. 100 for an
+     * arbitrage scheme, 0 for any other (Q-50: the Moderator's default, pending the owner). */
+    hedgedPct: number;
+  };
+  debt: null | {
+    /** The share of the holding's value that is debt exposure, percent number. */
+    weightPct: number;
+    /** How the weight was obtained: 'whole' a debt scheme (100); 'source' the weight the source gives a hybrid scheme's debt;
+     * 'complement' 100 less its equity weight, when the source gives no debt weight or the two add up to more than 105. */
+    weightFrom: 'whole' | 'source' | 'complement';
+    /** Shares of the debt sleeve; sectors and ratings sum to 100, issuers to 100 or less (the source lists the top 30). */
+    sectors: WeightRow[];
+    ratings: WeightRow[];
+    issuers: WeightRow[];
+  };
+  /** One entry for each expected sleeve the holding adds nothing to, and one for a commodity product (under 'equity',
+   * where the live page lists it). */
+  exclusions: Array<{ sleeve: LookthroughSleeve; code: LookthroughExclusionCode; detail: string | null }>;
+  /** The wrapper chain, outermost first (M12: the fund of funds, then its underlying fund); empty today. */
+  via: string[];
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Series
+
+export type LookthroughDimension =
+  | 'market-cap' | 'equity-sector' | 'company' | 'debt-sector' | 'issuer' | 'credit-rating' | 'rating-group';
+
+/** The denominator of a series' percentages. */
+export type LookthroughBasis = 'equity-exposure' | 'debt-exposure';
+
+/**
+ * A line of a series:
+ *   - 'component': one sector, company, issuer, rating and so on;
+ *   - 'folded': components of the same dimension added together to shorten a list ("Other issuers under 2%");
+ *   - 'not-itemised': exposure the source does not break down in this dimension (the cash of an equity scheme in the
+ *     company list; the issuers after the source's top 30). It is signed: a source whose weights add up to more than
+ *     100 gives a negative rest. Never folded into another line.
+ */
+export type LookthroughLineKind = 'component' | 'folded' | 'not-itemised';
+
+export type LookthroughLine = {
+  /**
+   * Unique within its series. Market cap, sectors, issuers and ratings: the source's label; rating groups: the
+   * RatingGroupId ("Rating label not in the map" for a label the map lacks); companies: `CompanyWeight.key`. The folded
+   * line is "rest:folded", the line for what the source does not itemise "rest:not-itemised".
+   */
+  key: string;
+  label: string;
+  kind: LookthroughLineKind;
+  /** Exposure, Crore. */
+  cr: Value<number>;
+  /** Share of the series' basis. */
+  pct: Value<number>;
+};
+
+/** How `shown` was shortened from `lines`. A negative component (a hedge, a short position) is never folded under either
+ * rule: it stays a line of its own, so that it never nets against small positive lines. */
+export type FoldRule =
+  /** Nothing folded. */
+  | { kind: 'none' }
+  /** The first `limit` components stay, the rest that are not negative are folded (equity sectors and companies). */
+  | { kind: 'top'; limit: number }
+  /** Components of 0 or more and strictly under `thresholdPct` of the basis are folded (the debt charts: issuers, sectors and
+   * the rating detail; never the buckets, never equity; E-116; Q-47: the Moderator's default, pending the owner). */
+  | { kind: 'under'; thresholdPct: number };
+
+/**
+ * One breakdown. `lines` is the full detail, largest component first (market cap and the rating groups in their fixed
+ * order), the 'not-itemised' line last; `shown` is what a chart or a short table draws: the same lines with the fold
+ * applied. Both sum to 100 of the basis. Both are empty when the basis has no exposure.
+ */
+export type LookthroughSeries = {
+  dimension: LookthroughDimension;
+  basis: LookthroughBasis;
+  lines: LookthroughLine[];
+  shown: LookthroughLine[];
+  rule: FoldRule;
+  /** What the fold took, for the note below the chart; null when it took nothing (no "Others" line, AC-08). */
+  folded: null | { count: number; pct: Value<number>; keys: string[] };
+};
+
+/**
+ * How much of a sleeve the look-through covers, over the scope's holdings that belong to the sleeve. A holding that added
+ * exposure counts by `HoldingLookthrough.resolvedPct` of its value (the whole value today); one whose `resolvedPct` is
+ * missing counts as not covered. A commodity product belongs to neither sleeve: it is listed in `exclusions` and left out of the coverage. A fund of funds
+ * belongs to the sleeve of its asset class and counts as not covered.
+ */
+export type LookthroughCoverage = {
+  /** What `share` is measured on: 'market-value', or 'holdings' (their number) when one that belongs has a negative value, so
+   * that a market-value share would mean nothing. A text that says "% of the value" is right only for 'market-value'. */
+  by: 'market-value' | 'holdings';
+  /** 0 to 1 ('ratio'). By market value: `coveredCr` over `eligibleCr`. By number: `included` over `included` plus `excluded`.
+   * Missing when no holding belongs to the sleeve. */
+  share: Value<number>;
+  /** Market value explained: the holdings that added exposure, each by its `resolvedPct`. */
+  coveredCr: Value<number>;
+  /** Market value of the holdings that belong to the sleeve by their route; a hybrid scheme counts whole in both. */
+  eligibleCr: Value<number>;
+  included: number;
+  excluded: number;
+};
+
+/** A holding that added exposure to a block; the list reconciles to the block (E-39). */
+export type LookthroughContributor = {
+  holdingId: HoldingId;
+  provider: LookthroughProvider;
+  /** As `HoldingLookthrough.sourceKey`; null when the record has no name of its own (never ''). */
+  sourceKey: string | null;
+  asOn: Value<DayNumber>;
+  /** The exposure it added, Crore, and its share of the block's exposure. */
+  cr: Value<number>;
+  pct: Value<number>;
+};
+
+export type LookthroughExclusion = {
+  holdingId: HoldingId;
+  code: LookthroughExclusionCode;
+  /** The reason in plain English, ready for a footnote; no client data. */
+  reason: string;
+  cmv: Value<number>;
+};
+
+/** The parts every look-through block has. */
+export type LookthroughBlock = {
+  /** The exposure every percentage of the block is a share of; missing when no holding of the scope has any. */
+  exposure: Value<number>;
+  coverage: LookthroughCoverage;
+  /** Largest exposure first. */
+  contributors: LookthroughContributor[];
+  /** Largest market value first. */
+  exclusions: LookthroughExclusion[];
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Equity
+
+/** An amount of equity exposure and its share of the scope's whole market value (not of the equity exposure). */
+export type EquityAmount = { cr: Value<number>; pctOfCmv: Value<number> };
+
+/**
+ * Effective equity (E-134; OD-30a, Q-50): the look-through equity of the scope as a share of its whole market value.
+ * `gross` is the exposure every other equity figure uses: `gross.cr` equals `exposure` when that is present, and is 0 where
+ * `exposure` is missing because no holding belongs to the sleeve. `net` leaves out the hedged equity of arbitrage schemes
+ * (Q-50: the Moderator's default, pending the owner); gross = hedged + net. Equity of holdings without look-through data is in none of the three: the values then carry a
+ * `coverage` below 1, and are missing when no holding that belongs to the sleeve is covered. A scope with no holding that
+ * belongs to the sleeve has a real 0. An equity scheme counts whole, its cash included, as on the live page
+ * (the Moderator's default, pending the owner): a rendering says so. The shares of the market value are missing when a holding of the scope has a negative value.
+ */
+export type EffectiveEquity = {
+  gross: EquityAmount;
+  hedged: EquityAmount & { holdingIds: HoldingId[] };
+  net: EquityAmount;
+};
+
+export type EquityLookthrough = LookthroughBlock & {
+  /** Large Cap, Mid Cap, Small Cap, Others, in that order, then any other label of the source; a class the scope does not
+   * hold has no line; never folded. */
+  marketCap: LookthroughSeries;
+  sectors: LookthroughSeries;
+  /** One line per company (KI-041), the line for the rest last. */
+  companies: LookthroughSeries;
+  /** The market-cap class of each company line, by the line's key (`CompanyWeight.key`); absent when the source gives none. */
+  companyMarketCap: Record<string, string>;
+  /**
+   * E-35: `total` counts each company line of each contributing holding (the same company in two schemes counts twice);
+   * `unique` each company once, the number of component lines of `companies`. `byName` of them have no ISIN in the
+   * reference data and are told apart by name only. Missing when the scope has no company line.
+   */
+  positions: { total: Value<number>; unique: Value<number>; byName: Value<number> };
+  effective: EffectiveEquity;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Debt
+
+/** The three credit buckets, in order (E-115; Q-46: the Moderator's default, pending the owner). The ids are names only: what each
+ * bucket holds, and its label, are data/owner/rating-map.json. */
+export type RatingBucketId = 'high-grade' | 'unrated' | 'lower-grade';
+/** The lines beside the buckets, never inside them: exposure that is not credit (Q-46:
+ * the Moderator's default, pending the owner). */
+export type NonCreditId = 'derivatives' | 'non-credit';
+/** The legacy seven-group detail (E-37), kept for the table and the workbook. */
+export type RatingGroupId = 'SOV' | 'AAA/A1+' | 'AA+' | 'AA & Below' | 'Others' | 'UNRATED' | 'Cash & Equivalents';
+
+/** One label of data/owner/rating-map.json: exactly one place for each label. */
+export type RatingMapping = {
+  place: RatingBucketId | NonCreditId;
+  group: RatingGroupId;
+  /** True for a defaulted instrument (the grade D), flagged inside its bucket. */
+  inDefault: boolean;
+};
+
+export type RatingBucketLine = {
+  id: RatingBucketId | NonCreditId;
+  /** The rating map's label of the line. */
+  label: string;
+  cr: Value<number>;
+  /** Share of the debt exposure: the buckets, the lines beside them, `unmapped` and `notRated` sum to 100. */
+  pct: Value<number>;
+  /** Share of the credit exposure (the three buckets sum to 100), for a chart of the buckets alone; missing (not
+   * applicable) on a line beside the buckets. */
+  pctOfCredit: Value<number>;
+  /** The source's rating labels in the line, largest first. */
+  ratings: string[];
+};
+
+export type RatingBuckets = {
+  /** The exposure of the three buckets together. */
+  creditExposure: Value<number>;
+  /** Always three, in order; a bucket the scope does not hold is a real zero when the block has exposure. */
+  buckets: RatingBucketLine[];
+  /** Always two, in order: derivatives and hedges, then non-credit holdings. */
+  beside: RatingBucketLine[];
+  /** Labels the rating map does not carry: shown apart, never placed by guess. Null when every label is mapped. */
+  unmapped: null | { ratings: string[]; cr: Value<number>; pct: Value<number> };
+  /** Debt exposure the source gives no rating line for (an incomplete upload); null when the ratings add up. Not the
+   * bucket "Unrated", which is paper the source says is unrated. */
+  notRated: null | { cr: Value<number>; pct: Value<number> };
+  /** The defaulted exposure, already inside its bucket; `pct` is its share of the debt exposure. */
+  inDefault: { cr: Value<number>; pct: Value<number> };
+  /** The rating map used; `approved` is null while the map is a default and not the owner's ruling. */
+  map: { version: string; approved: string | null };
+};
+
+/** A value-weighted average over the scope's pure debt mutual funds (E-33). */
+export type DebtAverage = {
+  value: Value<number>;
+  /** The pure debt mutual funds with the figure, and those without it. */
+  included: number;
+  excluded: number;
+};
+
+export type DebtLookthrough = LookthroughBlock & {
+  buckets: RatingBuckets;
+  /** The seven groups, in rank order; a group the scope does not hold has no line; never folded. */
+  ratingGroups: LookthroughSeries;
+  /** Every rating label as the source gives it. */
+  ratings: LookthroughSeries;
+  sectors: LookthroughSeries;
+  issuers: LookthroughSeries;
+  /** Yield to maturity, 'pct', and modified duration, 'years'. */
+  ytm: DebtAverage;
+  modifiedDuration: DebtAverage;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Overlap
+
+/**
+ * A fund of the overlap matrix: one per portfolio record, whatever the number of holdings, clients or distributors that
+ * hold it. The selection chips (U-26) read the fund's holdings, as a union: asset class `Holding.assetClass`, product
+ * `Holding.product`, category `Holding.categoryLabel`, client and distributor the two lists below.
+ */
+export type OverlapFund = {
+  /** The index in `OverlapResult.funds`, which the pairs name. */
+  index: number;
+  /** The portfolio record, as its source names it: the fund's identity across the scopes of one review. */
+  sourceKey: string;
+  provider: LookthroughProvider;
+  asOn: Value<DayNumber>;
+  /** In review order; the first one's instrument name is the fund's label. */
+  holdingIds: HoldingId[];
+  /** Each distinct value among the fund's holdings, in review order; a holding without one adds none. */
+  clientIds: ClientId[];
+  distributorIds: DistributorId[];
+  /** The market value of `holdingIds`, Crore. */
+  cmv: Value<number>;
+  /** Distinct companies in the portfolio, and the weight they add up to, percent number: no overlap can exceed it. */
+  companies: number;
+  listedPct: Value<number>;
+};
+
+/**
+ * Two funds and the weight they have in common: the sum over common companies of the smaller of the two weights, each as
+ * its source reports it in the whole fund, never re-based to the listed part or to the equity sleeve. The companies behind a
+ * pair are not carried: neither the live page nor the M4 scope shows them.
+ */
+export type OverlapPair = {
+  /** Fund indexes, a < b. The matrix is symmetric and its diagonal is 100 by definition, so neither is repeated. */
+  a: number;
+  b: number;
+  /** The common weight, rounded to two decimals; 99.5 and above reads 100 (E-40). 0 is a real figure: none in common.
+   * A fund enters the matrix only with a company list, so every pair has a figure; were one missing, it would be at or above
+   * no threshold. */
+  pct: Value<number>;
+  commonCompanies: number;
+};
+
+/** The overlap of one scope (E-40). */
+export type OverlapResult = {
+  funds: OverlapFund[];
+  /** Every pair once, by a then b. Empty with fewer than two funds. */
+  pairs: OverlapPair[];
+  /** Why there is no pair to show; null when there is one. */
+  unavailable: MissingValue | null;
+};
+
+/**
+ * What the analyst has chosen to see, computed by the engine so that the screen, the slide and the picture cannot
+ * differ: the funds picked and the "pairs at or above" threshold.
+ */
+export type OverlapSelection = {
+  /** Fund indexes, in the order of `funds`. */
+  selected: number[];
+  thresholdPct: number;
+  /** The pairs among the selected funds at or above the threshold, largest first. */
+  pairs: OverlapPair[];
+  /** The number of pairs among the selected funds, whatever their overlap. */
+  pairsAmongSelected: number;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fund houses
+
+export type AmcLine = {
+  /** The canonical house key (engine/match/amc.ts amcKey). */
+  key: string;
+  name: string;
+  holdingIds: HoldingId[];
+  cr: Value<number>;
+  /** Share of the scope's mutual-fund book. */
+  pct: Value<number>;
+  /** Strictly above the cap. */
+  breach: boolean;
+};
+
+/**
+ * Fund-house concentration (E-23; OD-1, OD-33, OD-34): the share of the mutual-fund book per house. A PMS, AIF, SIF or
+ * share of the same group is outside the book and outside the cap. Holdings with no house given count in the book and in
+ * no house.
+ */
+export type AmcConcentration = {
+  /** The mutual-fund book, Crore: the denominator. Missing when the scope holds no mutual fund. */
+  book: Value<number>;
+  bookHoldings: number;
+  /** The cap, percent number. */
+  capPct: number;
+  /** Largest first. With `notGiven` they sum to 100. */
+  houses: AmcLine[];
+  notGiven: null | {
+    holdingIds: HoldingId[];
+    cr: Value<number>;
+    pct: Value<number>;
+    /** True when no house could exceed the cap even if it held every one of these holdings. */
+    capSafe: boolean;
+  };
+  /** The keys of the houses above the cap, largest first. */
+  breaches: string[];
+  /** The scope's included holdings outside the mutual-fund book. */
+  outsideBook: { holdings: number; cmv: Value<number> };
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// The review
+
+/** Everything of one scope, computed on that scope's holdings and re-based to it (I-45, Q-57). */
+export type ScopeLookthrough = {
+  basis: ScopeBasis;
+  equity: EquityLookthrough;
+  debt: DebtLookthrough;
+  overlap: OverlapResult;
+  amc: AmcConcentration;
+};
+
+/** Included holdings that no scope of a kind covers: shown on their own line, never spread (Q-57). */
+export type UnassignedHoldings = { holdingIds: HoldingId[]; cmv: Value<number> };
+
+/**
+ * The look-through of a review, for `Review.lookthrough` (I-41). Scopes in the order of the returns engine: the family,
+ * each client in review order, each distributor of the base file. The client scopes and `unassigned.client` together
+ * are the family; so are the advisor scopes and `unassigned.advisor`.
+ */
+export type ReviewLookthrough = {
+  scopes: ScopeLookthrough[];
+  unassigned: { client: UnassignedHoldings; advisor: UnassignedHoldings };
+  /** One per included holding, in review order: what each figure above is built from. */
+  holdings: HoldingLookthrough[];
+};

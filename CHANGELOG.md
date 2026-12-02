@@ -50,6 +50,23 @@ reader.
   carried the price day was shown nowhere. A table that does know its price day still gives its note. One reason text
   changes with it: a stated date with no month end within 7 days has a missing label whose reason now reads "the
   stated date ..." where it read "the price day ..." (shown nowhere). `/next/` changes by this code text only. Tests: `tests/unit/returns/portfolio-returns.test.ts`.
+### Added (tooling, 2 Dec 2026: no MF Screener pack in any tracked file, D-026; no change to `index.html`, `app/` or data)
+- **`scripts/validation/pack-content-scan.mjs`** (new) and the pre-push scan: a tracked file is refused when its
+  content matches a pack-content pattern of `check-next.mjs` other than the fixture marker (the contract header, a
+  score, a rank, parameter scores, the summary file's header line), or its path carries a pack's own file name or a
+  copy of one (any case; `manifest.json` exactly), or it is a zip, gzip or tar (recognised by its bytes, whatever its
+  name or folder) with such an entry, unless the path is in **`scripts/validation/pack-content-allowlist.json`**
+  (four files, one reason each; a container needs its SHA-256 too; a new entry is reviewed by the Guardian; an entry
+  no file needs fails the scan). A container the guard cannot read (another archive format, encrypted, ZIP64, broken,
+  nested deeper than 4, over 256 MB or 10,000 entries unpacked) is refused, not passed. Until now the patterns ran
+  only on the built page, so a pack file committed under `tests/` or `docs/` would not have been caught (the
+  reviewer's finding R2 at the Gate B of M10). It runs in `prepush-scan.mjs` on every file version a push adds, at
+  every path the push gives it, with the allow-list of the pushed commit (a push that changes the list, or a file on
+  it, prints a WARN line), and in CI's `next` job on every tracked file; it blocks from the start. Measured with the
+  four entries: `main` `001bfeb`, 809 tracked files, 0 refused, no container among them. Files are read as bytes with
+  NUL bytes removed (`index.html`, a UTF-16 copy). What it does not catch (other layouts, encodings, unrecognised
+  compression, commit messages, listed files) is listed in `docs/new-build/safety-tooling.md`, which documents it.
+  Tests: `tests/validation/pack-content-scan.test.mjs`.
 ### Fixed (new build: an old scheme name written "Multi - Cap" reaches its owner's alias line, KI-325; 2 Dec 2026; no change to `index.html` or data; `/next/` changes)
 - **The fault**: the owner's alias list was asked by a name's legacy key only, and the legacy normaliser does not join a
   compound written with spaces round its hyphen. "Kotak Standard Multi - Cap Fund" (the owner's line 12, Kotak Flexi
