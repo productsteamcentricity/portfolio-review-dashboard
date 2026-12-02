@@ -69,10 +69,11 @@ const DEBT: Block = {
 const MF_PERF: Block = {
   'Alpha Flexi Cap Fund-Reg(G)': {}, 'Beta Balanced Advantage Fund-Reg(G)': {}, 'Gamma Arbitrage Fund-Reg(G)': {},
   'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
-  'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': {},
+  'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
+  'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
-const STOCK_INFO: Block = { cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
+const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
 
 const match = buildMatchContext({
   MF_PERF, SIF_PERF: {}, AIF_PERF: {}, PMS_PERF: {}, STOCK_RET, FUND_RANKS_CODES: {},
@@ -189,17 +190,34 @@ describe('findings of the financial review of 4fcbee8', () => {
     assert.deepEqual(r.equity.exclusions, []);
     /* F9: two spellings of a sector that differ by spaces are one line, 2 Cr */
     close(crOf(r.equity.sectors, 'Iron & Steel'), 2);
-    /* the same fund called Commodity by the base file, or a gold fund without a record, stays a commodity */
+    /* the same fund called Commodity by the base file is a commodity; a fund nothing is known about is said to be uncovered */
     assert.equal(run([{ ...THETA, asset: 'Commodity' }]).of(THETA.name).exclusions[0]!.code, 'commodity');
-    assert.equal(run([{ ...THETA, name: 'Iota Gold Fund' }]).of('Iota Gold Fund').exclusions[0]!.code, 'commodity');
+    assert.equal(run([{ ...THETA, name: 'Iota Gold Fund' }]).of('Iota Gold Fund').exclusions[0]!.code, 'scheme-not-in-analytics');
   });
 
   test('F2: a gold fund of funds is a commodity, not uncovered equity: coverage 1', () => {
     for (const asset of ['Commodity', 'Equity']) {
-      const r = run([{ ...HDFC, mv: CR }, bookRow({ name: 'Iota Gold ETF Fund of Fund', asset, cat: 'Gold FoF', mv: 3 * CR, folio: '21' })]);
+      const r = run([{ ...HDFC, mv: CR }, bookRow({ name: 'Iota Gold ETF FOF-Reg(G)', asset, cat: 'Gold FoF', mv: 3 * CR, folio: '21' })]);
       close(v(r.equity.coverage.share), 1);
       assert.deepEqual(r.equity.exclusions.map((x) => x.code), ['commodity']);
     }
+  });
+
+  test('D1 (delta review): an equity fund of funds of gold mining companies is uncovered equity, never a commodity', () => {
+    const FOF = bookRow({ name: 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)', asset: 'Equity', cat: 'FoF', mv: 3 * CR, folio: '24' });
+    const r = run([{ ...HDFC, mv: CR }, FOF]);
+    assert.deepEqual(r.equity.exclusions.map((x) => x.code), ['fund-of-funds']);
+    close(v(r.equity.coverage.share), 0.25);
+    close(v(r.equity.effective.gross.pctOfCmv), 25);
+    assert.equal(run([FOF]).equity.effective.gross.pctOfCmv.kind, 'missing');
+  });
+
+  test('D2, D3 (delta review): an overseas share without an Indian namesake has its record; a sector is one label on both sides', () => {
+    const r = run([bookRow({ name: 'Microsoft Corp', asset: 'Equity', product: 'Direct Equity', mv: CR, folio: '25' }), bookRow({ name: 'Ankit Gold Ltd.', asset: 'Equity', product: 'Direct Equity', mv: CR, folio: '26' }), THETA]);
+    assert.deepEqual([r.of('Microsoft Corp').provider, r.of('Microsoft Corp').equity!.sectors[0]!.label], ['direct-equity', 'IT']);
+    close(v(r.equity.coverage.share), 1);
+    /* Ankit 1 + Theta 2 */
+    close(crOf(r.equity.sectors, 'Iron & Steel'), 3);
   });
 
   test('F3: a directly held overseas share never takes its Indian namesake', () => {
@@ -217,6 +235,7 @@ describe('findings of the financial review of 4fcbee8', () => {
     const r = run([{ ...HDFC, mv: CR }, { ...ALPHA, mv: -0.6 * CR }]);
     assert.deepEqual(r.equity.exclusions.map((x) => x.code), ['value-not-positive']);
     close(v(r.equity.coverage.share), 0.5);
+    assert.match((r.equity.coverage.share as { prov: { method: string } }).prov.method, /by number/);
     close(v(r.equity.effective.gross.cr), 1);
     assert.equal((r.equity.effective.gross.pctOfCmv as { status: string }).status, 'INSUFFICIENT EVIDENCE');
   });

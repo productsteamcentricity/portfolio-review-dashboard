@@ -60,7 +60,9 @@ export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): Bloc
   const eligibleCr = sum(eligible.filter((x) => x.cmv > 0));
   const negative = eligible.some((x) => x.cmv < 0);
   const share: Value<number> = eligible.length > 0 && (negative || eligibleCr > 0)
-    ? present(negative ? members.length / eligible.length : Math.min(1, covered / eligibleCr), 'ratio', { ...prov, method: `engine: market value with ${sleeve} look-through over the market value of the holdings that belong to the sleeve` })
+    ? present(negative ? members.length / eligible.length : Math.min(1, covered / eligibleCr), 'ratio', { ...prov, method: negative
+      ? `engine: holdings with ${sleeve} look-through over the holdings that belong to the sleeve, by number (one has a negative value)`
+      : `engine: market value with ${sleeve} look-through over the market value of the holdings that belong to the sleeve` })
     : missing(STATUS.NOT_APPLICABLE, `no holding of the scope belongs to the ${sleeve} look-through`, prov);
   const exposure: Value<number> = total > 0 ? present(total, 'cr', prov)
     : eligible.length === 0

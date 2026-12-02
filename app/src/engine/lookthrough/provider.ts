@@ -4,8 +4,8 @@
 //
 // The route is the live page's (07_engine.js computeReview, "attach matches" and the analytics pass), in its order:
 //   1. a listed share held directly: its own market cap and sector from STOCK_INFO;
-//   2. a commodity product (asset class Commodity, or gold, silver, bullion, commodity or precious metal in its name or
-//      category): outside the equity and debt look-through;
+//   2. a commodity product (the base file calls it Commodity, or MF_PERF files the fund under Gold or Silver): outside the
+//      equity and debt look-through;
 //   3. any other fund of funds, by its name or category: no look-through (M12);
 //   4. SIF and the classes of PRODUCT_CLASS_RULES: no data exists;
 //   5. an arbitrage category or the asset class Hybrid: HYBRID_ANALYTICS, else EQUITY_ANALYTICS; Debt: DEBT_ANALYTICS;
@@ -14,9 +14,10 @@
 // analyst's client statement, `uploaded: true`) is tried before the embedded ones.
 //
 // Differences from the live page, in the parity ledger or with a known answer in tests/unit/lookthrough/:
-//   - a scheme that only has a commodity word in its name ("ICICI Pru Commodities Fund", an equity fund of commodity
-//     companies) is looked through when the base file does not call it Commodity and its analytics record exists. The live
-//     page dropped it, so its equity was missing from every figure;
+//   - a word in a name does not make a commodity. The live page dropped every name or category with gold, silver, bullion,
+//     commodity or precious metal in it, so equity funds of commodity companies ("ICICI Pru Commodities Fund", "DSP World
+//     Gold Mining ... FoF") were missing from every figure without a word. Here such a fund is looked through when its
+//     record exists and is listed as not covered when it does not;
 //   - the fund is the one the review already resolved (Holding.instrument): its analytics record is the record of the same
 //     scheme (recordOfFund: one scheme's options and plans hold one portfolio). The live
 //     page matched the name a second time against each analytics block, so the look-through and the returns of a row could
@@ -58,8 +59,15 @@ const P2P = 'P2P lending';
 
 const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
 const isFundOfFunds = (h: Holding): boolean => FUND_OF_FUNDS.test(nameAndCategory(h));
-const hasCommodityWord = (h: Holding): boolean => COMMODITY.test(nameAndCategory(h));
-export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || hasCommodityWord(h);
+/** The live page's test, kept for the yield and duration averages of E-33 only (parity); the look-through uses isBullion. */
+export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || COMMODITY.test(nameAndCategory(h));
+/** The MF_PERF sheets that hold the gold and silver ETFs and funds of funds, and nothing else. */
+const BULLION_SHEETS: ReadonlySet<unknown> = new Set(['Gold', 'Silver']);
+function isBullion(h: Holding, mfPerf: Block | null): boolean {
+  if (h.assetClass === 'Commodity') return true;
+  const key = h.instrument?.productClass === 'MF' ? h.instrument.vendorKey : undefined;
+  return key !== undefined && mfPerf !== null && Object.hasOwn(mfPerf, key) && BULLION_SHEETS.has((mfPerf[key] as { sheet?: unknown } | null)?.sheet);
+}
 
 type AnalyticsBlock = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS';
 type FundClass = 'MF' | 'PMS' | 'AIF';
@@ -173,13 +181,14 @@ function recordIn(block: AnalyticsBlock, h: Holding, cls: FundClass, ctx: Lookth
 }
 
 type Weights = Readonly<Record<string, unknown>>;
+const oneSpace = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 /** A label-to-weight object as rows; a weight that is not a number is left out (it stays not itemised). */
 function rows(w: unknown): WeightRow[] {
   const out: WeightRow[] = [];
   for (const [label, v] of Object.entries((w ?? {}) as Weights)) {
     const pct = num(v);
-    if (pct !== null) out.push({ label: label.replace(/\s+/g, ' ').trim(), pct });
+    if (pct !== null) out.push({ label: oneSpace(label), pct });
   }
   return out;
 }
@@ -239,25 +248,25 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
       : h.assetClass === 'Debt' || rule?.label === P2P ? ['debt'] : ['equity'];
   out.expected = route;
   const cmv = h.cmv.kind === 'value' ? h.cmv.v : 0;
-  const commodity = (): HoldingLookthrough => {
+  if (!stock && isBullion(h, ctx.sources.MF_PERF)) {
     out.expected = [];
     out.exclusions.push({ sleeve: 'equity', code: 'commodity', detail: null });
     return out;
-  };
-  if (!stock && (h.assetClass === 'Commodity' || (isFundOfFunds(h) && hasCommodityWord(h)))) return commodity();
+  }
   if (!stock && isFundOfFunds(h)) return exclude('fund-of-funds');
   if (!(cmv > 0)) return exclude('value-not-positive');
 
   if (stock) {
-    /* "Cummins Inc" reads like "Cummins India Ltd." once normalised: only an ISIN may tie an overseas name to a listed one */
-    const byName = !isOverseasName(h.instrumentName);
+    /* "Cummins Inc" reads like "Cummins India Ltd." once normalised: only an ISIN may tie an overseas name to a company the
+       stock reference lists in India. An overseas share without such a namesake ("Microsoft Corp") has its own record. */
+    const byName = !(isOverseasName(h.instrumentName) && ctx.stocks.has(companyKey(h.instrumentName)));
     const ref = byName || h.instrument?.resolution.method === 'isin' ? h.instrument?.vendorKey : undefined;
     const info = ctx.sources.STOCK_INFO ?? {};
     const own = byName ? companyKey(h.instrumentName) : '';
     const key = ref !== undefined && Object.hasOwn(info, ref) ? ref : Object.hasOwn(info, own) && own !== '' ? own : null;
     if (key === null) return exclude('stock-not-in-reference');
     const r = info[key] as unknown[];
-    const text = (x: unknown): string => (typeof x === 'string' && x !== '' ? x : 'Others');
+    const text = (x: unknown): string => (typeof x === 'string' && x.trim() !== '' ? oneSpace(x) : 'Others');
     const listed = ctx.stocks.get(key);
     const id = listed ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
     out.provider = 'direct-equity';
@@ -271,7 +280,7 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   }
 
   const cls = holdingClass(h.product, ctx.match.rules, h.instrumentName);
-  if (cls.kind === 'other') return hasCommodityWord(h) ? commodity() : exclude('class-without-data', cls.label);
+  if (cls.kind === 'other') return exclude('class-without-data', cls.label);
   const c = cls.productClass;
   if (c === 'SIF') return exclude('class-without-data', 'SIF');
 
@@ -281,11 +290,10 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   else if (h.assetClass !== null) found = recordIn('EQUITY_ANALYTICS', h, c, ctx);
   else {
     const all = (['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'] as const).map((b) => recordIn(b, h, c, ctx)).filter((x) => x !== null);
-    if (all.length !== 1) return all.length === 0 && hasCommodityWord(h) ? commodity() : exclude('asset-class-unknown');
+    if (all.length !== 1) return exclude('asset-class-unknown');
     found = all[0]!;
     out.expected = found.block === 'HYBRID_ANALYTICS' ? ['equity', 'debt'] : found.block === 'DEBT_ANALYTICS' ? ['debt'] : ['equity'];
   }
-  if (!found && hasCommodityWord(h)) return commodity();
   if (!found) return exclude(c !== 'MF' && h.assetClass === 'Debt' ? 'class-covers-equity-only' : 'scheme-not-in-analytics', c === 'MF' ? null : c);
   return readRecord(h, out, found, ctx);
 }
