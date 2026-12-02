@@ -54,7 +54,8 @@ export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): Bloc
   let total = 0;
   for (const x of members) total += exposureOf(x, sleeve);
   const sum = (xs: readonly Item[]): number => xs.reduce((s, x) => s + x.cmv, 0);
-  const covered = sum(members);
+  /* A holding explained in part (a fund of funds, M12) covers that part of its value; unknown covers nothing. */
+  const covered = members.reduce((s, x) => s + (x.lt.resolvedPct.kind === 'value' ? (x.lt.resolvedPct.v / 100) * x.cmv : 0), 0);
   /* A holding of zero or negative value is listed as excluded. A negative value cannot be a share of the market value, so
      the coverage is then by number of holdings (the rule of engine/aggregate/totals.ts). */
   const eligibleCr = sum(eligible.filter((x) => x.cmv > 0));
@@ -70,9 +71,9 @@ export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): Bloc
       : missing(STATUS.NOT_AVAILABLE, `no holding of the scope has ${sleeve} look-through data`, prov);
   return {
     exposure, total, members, prov,
-    coverage: { share, coveredCr: present(covered, 'cr', prov), eligibleCr: present(eligibleCr, 'cr', prov), included: members.length, excluded: eligible.length - members.length },
+    coverage: { by: negative ? 'holdings' : 'market-value', share, coveredCr: present(covered, 'cr', prov), eligibleCr: present(eligibleCr, 'cr', prov), included: members.length, excluded: eligible.length - members.length },
     contributors: members.map((x) => ({ x, cr: exposureOf(x, sleeve) })).sort((a, b) => b.cr - a.cr).map(({ x, cr }) => ({
-      holdingId: x.h.id, provider: x.lt.provider, sourceKey: x.lt.sourceKey ?? '', asOn: x.lt.asOn,
+      holdingId: x.h.id, provider: x.lt.provider, sourceKey: x.lt.sourceKey, asOn: x.lt.asOn,
       cr: present(cr, 'cr', prov), pct: present((cr / total) * 100, 'pct', prov),
     })),
     exclusions: items.flatMap((x) => x.lt.exclusions.filter((e) => e.sleeve === sleeve).map((e) => ({ x, e })))

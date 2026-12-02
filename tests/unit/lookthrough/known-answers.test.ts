@@ -35,7 +35,7 @@ import { refdataBlock } from '../../helpers/legacy-engine.ts';
 import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
 import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { buildLookthroughContext, lookthroughOf, type Block } from '../../../app/src/engine/lookthrough/provider.ts';
-import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
+import { itemsOf, type Item } from '../../../app/src/engine/lookthrough/block.ts';
 import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
 import { computeDebt } from '../../../app/src/engine/lookthrough/debt.ts';
 import { present } from '../../../app/src/engine/value.ts';
@@ -89,7 +89,7 @@ function run(book: readonly BookRow[]) {
   const items = itemsOf(hs, lts);
   const cmv = present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' });
   const of = (name: string) => lts.get(hs.find((h) => h.instrumentName === name)!.id)!;
-  return { hs, of, equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF) };
+  return { hs, items, cmv, of, equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF) };
 }
 
 const ALPHA = bookRow({ name: 'Alpha Flexi Cap Fund-Reg(G)', asset: 'Equity', cat: 'Flexi Cap Fund', mv: 1 * CR, folio: '1' });
@@ -98,6 +98,7 @@ const GAMMA = bookRow({ name: 'Gamma Arbitrage Fund-Reg(G)', asset: 'Equity', ca
 const HDFC = bookRow({ name: 'HDFC Bank', asset: 'Equity', product: 'Direct Equity', mv: 0.5 * CR, folio: '4' });
 const DELTA = bookRow({ name: 'Delta Corporate Bond Fund-Reg(G)', asset: 'Debt', cat: 'Corporate Bond Fund', mv: 2 * CR, folio: '5' });
 const GOLD = bookRow({ name: 'Zeta Gold ETF', asset: 'Commodity', mv: 0.5 * CR, folio: '6' });
+const THETA_FOF = bookRow({ name: 'Omega Multi Manager FoF', asset: 'Equity', cat: 'FoF', mv: CR, folio: '30' });
 const BOOK = [ALPHA, BETA, GAMMA, HDFC, DELTA, GOLD];
 
 const v = (x: Value<number>): number => { assert.equal(x.kind, 'value', JSON.stringify(x)); return (x as { v: number }).v; };
@@ -145,7 +146,7 @@ describe('look-through known answers', () => {
     const d = r.debt;
     close(v(d.exposure), 2.75);
     assert.deepEqual(d.buckets.buckets.map((b) => [b.id, Math.round(v(b.cr) * 1e9) / 1e9]),
-      [['sovereign-aaa-cash', 1.885], ['unrated', 0], ['aa-plus-and-below', 0.69]]);
+      [['high-grade', 1.885], ['unrated', 0], ['lower-grade', 0.69]]);
     assert.deepEqual(d.buckets.beside.map((b) => [b.id, Math.round(v(b.cr) * 1e9) / 1e9]), [['derivatives', 0.135], ['non-credit', 0.04]]);
     close(v(d.buckets.creditExposure), 2.575);
     close(v(d.buckets.inDefault.cr), 0.1);
@@ -177,6 +178,27 @@ describe('look-through known answers', () => {
     assert.deepEqual([d.ytm.included, d.ytm.excluded, d.modifiedDuration.included, d.modifiedDuration.excluded], [2, 0, 1, 1]);
     close(v(d.modifiedDuration.value), 3);
     close((d.modifiedDuration.value as { coverage?: number }).coverage!, 2 / 3);
+  });
+});
+
+describe('a holding explained in part (contract I-33 resolvedPct; AC-10, M12b)', () => {
+  test('1 Cr share and a 4 Cr fund of funds of which 60% is resolved, all equity: covered 1 + 2.4 of 5 = 68%, exposure 3.4', () => {
+    const r = run([{ ...HDFC, mv: CR }, { ...THETA_FOF, mv: 4 * CR }]);
+    assert.equal(r.of(THETA_FOF.name).resolvedPct.kind, 'missing', 'today a fund of funds is not resolved: never 100');
+    close(v(r.of('HDFC Bank').resolvedPct), 100);
+    const part = (resolvedPct: Value<number>): ReturnType<typeof computeEquity> => computeEquity(r.items.map((x): Item => (x.h.instrumentName !== THETA_FOF.name ? x : {
+      ...x, lt: { ...x.lt, provider: 'fof', resolvedPct, exclusions: [], via: ['wrapper'],
+        equity: { weightPct: 60, marketCap: [{ label: 'Large Cap', pct: 100 }], sectors: [{ label: 'IT', pct: 100 }], companies: [], hedgedPct: 0 } },
+    })), r.cmv);
+    const e = part(present(60, 'pct', { sources: [], method: 'test' }));
+    close(v(e.exposure), 3.4);
+    close(v(e.coverage.coveredCr), 3.4);
+    close(v(e.coverage.eligibleCr), 5);
+    close(v(e.coverage.share), 0.68);
+    assert.equal(e.coverage.by, 'market-value');
+    close((e.effective.gross.pctOfCmv as { coverage?: number }).coverage!, 0.68);
+    /* how much is resolved is not known: the holding covers nothing, 1 of 5 */
+    close(v(part({ kind: 'missing', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason: 'test' }).coverage.share), 0.2);
   });
 });
 
@@ -235,6 +257,7 @@ describe('findings of the financial review of 4fcbee8', () => {
     const r = run([{ ...HDFC, mv: CR }, { ...ALPHA, mv: -0.6 * CR }]);
     assert.deepEqual(r.equity.exclusions.map((x) => x.code), ['value-not-positive']);
     close(v(r.equity.coverage.share), 0.5);
+    assert.equal(r.equity.coverage.by, 'holdings');
     assert.match((r.equity.coverage.share as { prov: { method: string } }).prov.method, /by number/);
     close(v(r.equity.effective.gross.cr), 1);
     assert.equal((r.equity.effective.gross.pctOfCmv as { status: string }).status, 'INSUFFICIENT EVIDENCE');

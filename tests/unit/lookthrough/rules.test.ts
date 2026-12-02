@@ -32,9 +32,9 @@ describe('rating map (Q-46, the Moderator\'s default, pending the owner)', () =>
     const at = (l: string): string => { const m = ratingOf(map, l)!; return `${m.place}|${m.group}${m.inDefault ? '|default' : ''}`; };
     assert.deepEqual(Object.fromEntries(['SOV', 'AAA', 'AAA(CE)', 'A1+', 'Cash & Equivalent', 'UNRATED', 'AA+', 'AA+(SO)', 'AA-(IND)', 'A2+(SO)', 'BBB+', 'D',
       'Derivatives', 'ADR/GDR', 'Mutual Fund Units', 'REITs & InvITs', 'Deposits', 'Equity', 'Gold', 'Silver', 'Rights'].map((l) => [l, at(l)])), {
-      SOV: 'sovereign-aaa-cash|SOV', AAA: 'sovereign-aaa-cash|AAA/A1+', 'AAA(CE)': 'sovereign-aaa-cash|AAA/A1+', 'A1+': 'sovereign-aaa-cash|AAA/A1+',
-      'Cash & Equivalent': 'sovereign-aaa-cash|Cash & Equivalents', UNRATED: 'unrated|UNRATED', 'AA+': 'aa-plus-and-below|AA+', 'AA+(SO)': 'aa-plus-and-below|AA+',
-      'AA-(IND)': 'aa-plus-and-below|AA & Below', 'A2+(SO)': 'aa-plus-and-below|AA & Below', 'BBB+': 'aa-plus-and-below|AA & Below', D: 'aa-plus-and-below|AA & Below|default',
+      SOV: 'high-grade|SOV', AAA: 'high-grade|AAA/A1+', 'AAA(CE)': 'high-grade|AAA/A1+', 'A1+': 'high-grade|AAA/A1+',
+      'Cash & Equivalent': 'high-grade|Cash & Equivalents', UNRATED: 'unrated|UNRATED', 'AA+': 'lower-grade|AA+', 'AA+(SO)': 'lower-grade|AA+',
+      'AA-(IND)': 'lower-grade|AA & Below', 'A2+(SO)': 'lower-grade|AA & Below', 'BBB+': 'lower-grade|AA & Below', D: 'lower-grade|AA & Below|default',
       Derivatives: 'derivatives|Others', 'ADR/GDR': 'non-credit|Others', 'Mutual Fund Units': 'non-credit|Others', 'REITs & InvITs': 'non-credit|Others',
       Deposits: 'non-credit|Others', Equity: 'non-credit|Others', Gold: 'non-credit|Others', Silver: 'non-credit|Others', Rights: 'non-credit|Others',
     });
@@ -55,7 +55,8 @@ describe('rating map (Q-46, the Moderator\'s default, pending the owner)', () =>
   });
 
   test('a malformed file is refused whole', () => {
-    const raw = committedRatingMapRaw() as { labels: object[]; version: string };
+    const raw = committedRatingMapRaw() as { labels: object[]; version: string; places: object[] };
+    assert.throws(() => parseRatingMap({ ...raw, places: raw.places.slice(1) }), /places/);
     assert.throws(() => parseRatingMap({ ...raw, version: '' }), /version/);
     assert.throws(() => parseRatingMap({ ...raw, labels: [...raw.labels, { label: 'aaa', place: 'unrated', group: 'SOV' }] }), /twice/);
     assert.throws(() => parseRatingMap({ ...raw, labels: [{ label: 'X', place: 'bucket-9', group: 'SOV' }] }), /bad row/);
@@ -123,8 +124,9 @@ describe('company identity (KI-041)', () => {
 
 describe('hybrid sleeves (E-38)', () => {
   test('the stored debt weight up to a sum of 105, else what the equity weight leaves', () => {
-    assert.deepEqual([debtSleeveWeight(60, 45), debtSleeveWeight(60, 45.01), debtSleeveWeight(68.8615, 100.2543), debtSleeveWeight(null, 100), debtSleeveWeight(60, null), debtSleeveWeight(null, null)],
-      [45, 40, 31.1385, 100, 40, 100].map((x, i) => (i === 2 ? 100 - 68.8615 : x)));
+    const w = (e: number | null, d: number | null): unknown => { const x = debtSleeveWeight(e, d); return x && [Math.round(x.weightPct * 1e6) / 1e6, x.weightFrom]; };
+    assert.deepEqual([w(60, 45), w(60, 45.01), w(68.8615, 100.2543), w(null, 100), w(60, null), w(null, null)],
+      [[45, 'source'], [40, 'complement'], [31.1385, 'complement'], [100, 'source'], [40, 'complement'], null]);
   });
   test('only an arbitrage scheme is hedged (Q-50, the Moderator\'s default, pending the owner)', () => {
     assert.equal(isHedgedScheme('Arbitrage Fund', 'X', 'X'), true);

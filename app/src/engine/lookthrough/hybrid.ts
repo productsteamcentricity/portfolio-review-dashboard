@@ -15,11 +15,14 @@
 /** Above this sum of the two stored weights the debt weight is not used (07_engine.js: (d.weight+_ew)<=105). */
 export const SLEEVE_SUM_MAX = 105;
 
-/** The debt sleeve's share of the scheme, percent number, from the stored weights (either may be absent). */
-export function debtSleeveWeight(equityWeight: number | null, debtWeight: number | null): number {
-  if (debtWeight !== null && equityWeight !== null && debtWeight + equityWeight <= SLEEVE_SUM_MAX) return debtWeight;
-  if (equityWeight !== null) return Math.max(0, 100 - equityWeight);
-  return debtWeight ?? 100;
+/**
+ * The debt sleeve's share of the scheme, percent number, from the stored weights, and where it came from. Null when the
+ * record has neither weight: the live page then assumed the whole scheme is debt; here the sleeve has no data (no scheme of
+ * the October 2026 data is like that).
+ */
+export function debtSleeveWeight(equityWeight: number | null, debtWeight: number | null): { weightPct: number; weightFrom: 'source' | 'complement' } | null {
+  if (debtWeight !== null && (equityWeight === null || debtWeight + equityWeight <= SLEEVE_SUM_MAX)) return { weightPct: debtWeight, weightFrom: 'source' };
+  return equityWeight === null ? null : { weightPct: Math.max(0, 100 - equityWeight), weightFrom: 'complement' };
 }
 
 /** An arbitrage scheme by its category (the live page's routing test). */

@@ -30,7 +30,7 @@ import type { Holding } from '../../model/holding.ts';
 import type { HoldingLookthrough, LookthroughExclusionCode, LookthroughProvider, LookthroughSleeve, WeightRow } from '../../model/lookthrough.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
-import { missing } from '../value.ts';
+import { missing, present } from '../value.ts';
 import { makeUniverse, resolveInstrument, type Universe, type UniverseName } from '../match/crosswalk.ts';
 import { nameKey } from '../match/normalize.ts';
 import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
@@ -217,23 +217,26 @@ function equityRecord(e: Weights, stocks: StockIndex): EquitySleeve | null {
   const weightPct = sumPct(marketCap);
   if (!(weightPct > 0)) return null;
   const share = (r: WeightRow[]): WeightRow[] => r.map((x) => ({ label: x.label, pct: (x.pct / weightPct) * 100 }));
-  return { weightPct, marketCap: share(marketCap), sectors: share(rows(e.sector)), companies: companies(e.stocks, stocks), hedged: false };
+  return { weightPct, marketCap: share(marketCap), sectors: share(rows(e.sector)), companies: companies(e.stocks, stocks), hedgedPct: 0 };
 }
 
 function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex): { equity: EquitySleeve | null; debt: DebtSleeve | null } {
   const ew = e.eq ? num(e.eq.weight) : null;
   const equity = e.eq && ew !== null && ew > 0
-    ? { weightPct: ew, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector), companies: companies(e.eq.stocks, stocks), hedged: false } : null;
-  const dw = e.db ? debtSleeveWeight(ew, num(e.db.weight)) : 0;
-  return { equity, debt: e.db && dw > 0 ? { weightPct: dw, sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) } : null };
+    ? { weightPct: ew, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector), companies: companies(e.eq.stocks, stocks), hedgedPct: 0 } : null;
+  const dw = e.db ? debtSleeveWeight(ew, num(e.db.weight)) : null;
+  return { equity, debt: e.db && dw && dw.weightPct > 0 ? { ...dw, sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) } : null };
 }
 
+/** A record of the analytics files, an upload or the stock reference describes the whole holding. */
+const RESOLVED = (source: string): Value<number> => present(100, 'pct', { sources: [source], method: 'the record describes the whole holding' });
 const noDate = (why: string): Value<DayNumber> => missing(STATUS.NOT_AVAILABLE, why);
 
 /** The look-through of one included holding. */
 export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookthrough {
   const out: HoldingLookthrough = {
     holdingId: h.id, provider: 'none', sourceKey: null, asOn: noDate('the holding has no look-through record'),
+    resolvedPct: missing(STATUS.NOT_AVAILABLE, 'the holding has no look-through record'),
     expected: [], equity: null, debt: null, exclusions: [], via: [],
   };
   const exclude = (code: LookthroughExclusionCode, detail: string | null = null): HoldingLookthrough => {
@@ -270,11 +273,12 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     const listed = ctx.stocks.get(key);
     const id = listed ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
     out.provider = 'direct-equity';
+    out.resolvedPct = RESOLVED('STOCK_INFO');
     out.sourceKey = key;
     out.asOn = ctx.sources.asOn.STOCK_INFO ?? noDate('the stock reference records no date');
     out.equity = {
       weightPct: 100, marketCap: [{ label: text(r[0]), pct: 100 }], sectors: [{ label: text(r[1]), pct: 100 }],
-      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0]) }], hedged: false,
+      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0]) }], hedgedPct: 0,
     };
     return out;
   }
@@ -304,18 +308,19 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
   const e = (ctx.sources[found.block] as Block)[found.key] as Weights;
   out.sourceKey = found.key;
   out.provider = !found.uploaded ? PROVIDER_OF[found.block] : found.block === 'DEBT_ANALYTICS' ? 'bonds-upload' : 'soa-upload';
+  out.resolvedPct = RESOLVED(found.uploaded ? 'uploaded statement' : found.block);
   const uploadedOn = num(e.asOnDay);
   out.asOn = found.uploaded
     ? uploadedOn === null ? noDate('the uploaded statement records no date') : { kind: 'value', v: uploadedOn, unit: 'date', prov: { sources: [], method: 'the date of the uploaded statement' } }
     : ctx.sources.asOn[found.block] ?? noDate('the embedded data records no as-on date for this block');
   if (found.block === 'EQUITY_ANALYTICS') out.equity = equityRecord(e, ctx.stocks);
-  else if (found.block === 'DEBT_ANALYTICS') out.debt = { weightPct: 100, sectors: rows(e.sector), ratings: rows(e.rating), issuers: rows(e.issuer) };
+  else if (found.block === 'DEBT_ANALYTICS') out.debt = { weightPct: 100, weightFrom: 'whole', sectors: rows(e.sector), ratings: rows(e.rating), issuers: rows(e.issuer) };
   else {
     const hy = hybridRecord(e as { eq?: Weights; db?: Weights }, ctx.stocks);
     out.equity = hy.equity;
     out.debt = hy.debt;
   }
-  if (out.equity && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) out.equity.hedged = true;
+  if (out.equity && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) out.equity.hedgedPct = 100;
   for (const sleeve of out.expected) if (!out[sleeve]) out.exclusions.push({ sleeve, code: 'sleeve-not-in-analytics', detail: null });
   return out;
 }

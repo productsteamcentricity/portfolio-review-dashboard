@@ -61,9 +61,9 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
  * owner.
  */
 export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false): EffectiveEquity {
-  const hedgedItems = b.members.filter((x) => x.lt.equity!.hedged);
+  const hedgedItems = b.members.filter((x) => x.lt.equity!.hedgedPct > 0);
   let hedged = 0;
-  for (const x of hedgedItems) hedged += exposureOf(x, 'equity');
+  for (const x of hedgedItems) hedged += (x.lt.equity!.hedgedPct / 100) * exposureOf(x, 'equity');
   const prov = (m: string): Provenance => ({ ...b.prov, method: `engine: ${m}; an equity scheme counted whole, its cash included` });
   const share = b.coverage.share;
   const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;

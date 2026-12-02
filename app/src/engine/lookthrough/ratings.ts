@@ -12,15 +12,8 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { REST_MIN_PCT, type Amount } from './others-rule.ts';
 
-export const BUCKETS: ReadonlyArray<{ id: RatingBucketId; label: string }> = [
-  { id: 'sovereign-aaa-cash', label: 'Sovereign, AAA/A1+ and cash' },
-  { id: 'unrated', label: 'Unrated' },
-  { id: 'aa-plus-and-below', label: 'AA+ and below' },
-];
-export const BESIDE: ReadonlyArray<{ id: NonCreditId; label: string }> = [
-  { id: 'derivatives', label: 'Derivatives and hedges' },
-  { id: 'non-credit', label: 'Non-credit holdings' },
-];
+export const BUCKETS: readonly RatingBucketId[] = ['high-grade', 'unrated', 'lower-grade'];
+export const BESIDE: readonly NonCreditId[] = ['derivatives', 'non-credit'];
 /** The live page's order of the seven groups (07_engine.js rgrank). */
 export const GROUP_ORDER: readonly RatingGroupId[] = ['SOV', 'AAA/A1+', 'AA+', 'AA & Below', 'Others', 'UNRATED', 'Cash & Equivalents'];
 /** The group line of labels the map does not carry. */
@@ -31,6 +24,8 @@ export type RatingMap = {
   /** The date of the owner's approval; null while the map is a default. */
   approved: string | null;
   byKey: ReadonlyMap<string, RatingMapping>;
+  /** The label of each bucket and of each line beside them. */
+  labels: ReadonlyMap<RatingBucketLine['id'], string>;
 };
 
 /** The lookup key of a label: letter case ignored, spaces collapsed, none before a bracket. */
@@ -38,14 +33,20 @@ export function ratingKey(label: unknown): string {
   return String(label ?? '').replace(/\s+/g, ' ').trim().replace(/ \(/g, '(').toUpperCase();
 }
 
-const PLACES: ReadonlySet<string> = new Set([...BUCKETS, ...BESIDE].map((b) => b.id));
+const PLACES: ReadonlySet<string> = new Set([...BUCKETS, ...BESIDE]);
 const GROUPS: ReadonlySet<string> = new Set(GROUP_ORDER);
 
 /** Reads data/owner/rating-map.json; a malformed file is refused whole (a wrong place is worse than none). */
 export function parseRatingMap(raw: unknown): RatingMap {
-  const o = raw as { version?: unknown; approved?: unknown; suffixes?: unknown; grades?: unknown; labels?: unknown } | null;
+  const o = raw as { version?: unknown; approved?: unknown; places?: unknown; suffixes?: unknown; grades?: unknown; labels?: unknown } | null;
   if (!o || typeof o !== 'object' || typeof o.version !== 'string' || o.version === '') throw new Error('rating map: no version');
   if (o.approved !== null && typeof o.approved !== 'string') throw new Error('rating map: approved is a date or null');
+  const labels = new Map<RatingBucketLine['id'], string>();
+  for (const p of Array.isArray(o.places) ? (o.places as Array<{ id?: unknown; label?: unknown } | null>) : []) {
+    if (!p || !PLACES.has(String(p.id)) || labels.has(p.id as RatingBucketLine['id']) || typeof p.label !== 'string' || p.label === '') throw new Error('rating map: places');
+    labels.set(p.id as RatingBucketLine['id'], p.label);
+  }
+  if (labels.size !== PLACES.size) throw new Error('rating map: places');
   const suffixes = o.suffixes;
   if (!Array.isArray(suffixes) || !suffixes.every((s): s is string => typeof s === 'string' && s !== '')) throw new Error('rating map: suffixes');
   if (!Array.isArray(o.grades) || !Array.isArray(o.labels)) throw new Error('rating map: grades and labels');
@@ -65,7 +66,7 @@ export function parseRatingMap(raw: unknown): RatingMap {
       if (withSuffix) for (const s of suffixes) add(r.label + s, r);
     }
   }
-  return { version: o.version, approved: o.approved, byKey };
+  return { version: o.version, approved: o.approved, byKey, labels };
 }
 
 export function ratingOf(map: RatingMap, label: string): RatingMapping | null {
@@ -104,13 +105,13 @@ export function ratingBuckets(ratings: readonly Amount[], exposure: number, map:
   const labelsOf = (id: string): string[] => [...(sums.get(id)?.ratings ?? [])].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1)).map((a) => a.label);
   const crOf = (id: string): number => sums.get(id)?.cr ?? 0;
   let credit = 0;
-  for (const b of BUCKETS) credit += crOf(b.id);
-  const line = (b: { id: RatingBucketLine['id']; label: string }, isCredit: boolean): RatingBucketLine => ({
-    id: b.id, label: b.label, cr: cr(crOf(b.id)), pct: pct(crOf(b.id)),
+  for (const id of BUCKETS) credit += crOf(id);
+  const line = (id: RatingBucketLine['id'], isCredit: boolean): RatingBucketLine => ({
+    id, label: map.labels.get(id) ?? id, cr: cr(crOf(id)), pct: pct(crOf(id)),
     pctOfCredit: !isCredit ? missing(STATUS.NOT_APPLICABLE, 'the line is not credit exposure', prov)
-      : has && credit > 0 ? present((crOf(b.id) / credit) * 100, 'pct', prov)
+      : has && credit > 0 ? present((crOf(id) / credit) * 100, 'pct', prov)
         : has ? missing(STATUS.NOT_APPLICABLE, 'the scope has no credit exposure', prov) : none,
-    ratings: labelsOf(b.id),
+    ratings: labelsOf(id),
   });
   const un = sums.get('unmapped');
   const rest = exposure - ratings.reduce((s, a) => s + a.cr, 0);
