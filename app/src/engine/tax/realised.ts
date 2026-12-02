@@ -84,11 +84,15 @@ export function personSourceOf(key: string, sourceId: SourceFileId): SourceFileI
 /**
  * C4-2: a person-year entry that may not be applied: bound to another statement file (its `personSource` set and not
  * the accepted statement's file id), or malformed (a "person:n" key with no `personSource`, which no statement file
- * can own; CHAT-012's mutant at Gate B of contracts-4). Such an entry is never applied to anyone (the roll-up raises
- * `tax.person-inputs-stale`).
+ * can own; CHAT-012's mutant at Gate B of contracts-4), or a client-id (or "no-person") key that carries a
+ * `personSource`, even the accepted statement's file id (round 5 N-5: only a "person:n" key belongs to a file, so such an
+ * entry matched no person and was ignored without a Warning). Such an entry is never applied to anyone (the roll-up
+ * raises `tax.person-inputs-stale`).
  */
 export function isStalePersonInput(e: Pick<PersonYearInput, 'personSource' | 'personKey'>, sourceId: SourceFileId | null): boolean {
-  if (e.personSource === null) return /^person:\d+$/.test(e.personKey);
+  const pan = /^person:\d+$/.test(e.personKey);
+  if (e.personSource === null) return pan;
+  if (!pan) return true;
   return e.personSource !== sourceId;
 }
 

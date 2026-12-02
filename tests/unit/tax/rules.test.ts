@@ -883,3 +883,13 @@ describe('I-21 agreement: data/refdata/TAX_RULES.json against table v1 for a sal
     });
   }
 });
+
+describe('round 5 (CHAT-012\'s round 4 low): the NE-50AA-2 section text agrees with its dated row', () => {
+  test('w.e.f. AY 2026-27, sales from the row\'s saleFrom (2025-04-01), never "w.e.f. 2026-04-01" beside a 2025 saleFrom', () => {
+    const r = T.rules.find((x) => x.id === 'NE-50AA-2')!;
+    assert.equal(dayToIso(r.saleFrom), '2025-04-01');
+    assert.equal(r.sections, '1961: s.50AA, Explanation (ii) as substituted by Finance (No. 2) Act 2024 w.e.f. AY 2026-27 (sales from 2025-04-01); 2025: not in force');
+    assert.ok(r.sections.includes(`sales from ${dayToIso(r.saleFrom)}`));
+    assert.doesNotMatch(r.sections, /w\.e\.f\. 2026-04-01/);
+  });
+});

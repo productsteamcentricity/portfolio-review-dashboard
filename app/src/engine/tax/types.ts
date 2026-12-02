@@ -172,26 +172,28 @@ export type RealiseResult = {
  * 'slab') and the lines it does not carry. `gain` is the bucket's gross gains (its lots' positive taxable gains); its
  * lots' losses go to the term's loss pool (TR-10), so a loss and a gain at one rate are never netted before the
  * ranking (KA-13). `setOff` is the loss set against the gains; `taxable` is what stays after set-off and the bucket's
- * share of the annual exemption (the tax is taxable x rate). Since contracts-4 (C4-1) the contract's `setOff` and
+ * share of the annual exemption (the tax is taxable x rate). `gain` is missing INSUFFICIENT EVIDENCE in a year with an
+ * unanswered repeated-rows question, else present (round 5 S-2). Since contracts-4 (C4-1) the contract's `setOff` and
  * `taxable` are Values: missing NOT AVAILABLE when the person-year's `afterSetOffDash` is set (step 3, "slab rate not
  * set"), `taxable` of an exemption-group bucket while the year's annual exemption is to be confirmed, and missing
- * INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows question (design §6; fin review S-2, S-3).
+ * INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows question (design §6; fin review S-2, S-3). The plain
+ * `loss`, `exemption`, `tax` and `surcharge` are null in such a year: no plain figure of one reading is kept (S-2).
  */
 export type BucketLocal = Bucket & {
   term: Term;
-  /** The bucket's gross losses (positive), sent to the term's loss pool. */
-  loss: number;
+  /** The bucket's gross losses (positive), sent to the term's loss pool; null in an INSUFFICIENT EVIDENCE year. */
+  loss: number | null;
   /**
    * The share of the person's annual exemption applied to this bucket (s.112A or Sec 198 gains only), as computed;
-   * `values.exemption` is the figure to show.
+   * `values.exemption` is the figure to show. Null in an INSUFFICIENT EVIDENCE year.
    */
-  exemption: number;
+  exemption: number | null;
   exemptionGroup: 's112a' | 's198' | null;
   surchargeCategory: string | null;
   lots: number[];
-  /** Tax on `taxable` at the bucket's rate; null for a slab bucket while the slab rate is not set. */
+  /** Tax on `taxable` at the bucket's rate; null for a slab bucket while the slab rate is not set, or INSUFFICIENT EVIDENCE. */
   tax: number | null;
-  /** Surcharge on `tax`, capped for capital gains (§10.7); null while not computed (before surcharge, slab not set). */
+  /** Surcharge on `tax`, capped for capital gains (§10.7); null while not computed (before surcharge, slab not set, INSUFFICIENT EVIDENCE). */
   surcharge: number | null;
   /** The bucket's exemption, tax and surcharge as Values (the statuses as `setOff` and `taxable`): the ones to show. */
   values: BucketValues;
@@ -221,10 +223,10 @@ export type EstimateLocal = PersonYearTax['estimate'] & {
  * A person's financial year as the roll-up returns it: the contract's PersonYearTax (since contracts-4 with the person
  * key, label and source, C4-2, and its missing figures as Values, C4-1) and the lines the contract does not carry.
  * `personKey` is ingest/capital-gains.ts taxPersonKey ("person:n" or the client id), or "no-person"; `personLabel` the
- * client label, or the labels of a PAN ordinal with "Person n", "no client label" else. `realised` is INSUFFICIENT
- * EVIDENCE in a year with an unanswered repeated-rows question (design §6); `exemption.applied` and `unabsorbed` are
- * missing NOT AVAILABLE under the slab dash, and `exemption.applied` while the year's exemption is to be confirmed and
- * exemption-group gains remain (fin review S-2, S-3).
+ * client label, or the labels of a PAN ordinal with "Person n", "no client label" else. `realised`, `exempt` and
+ * `nonTaxable` (the last two since round 5 S-2) are INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows
+ * question (design §6); `exemption.applied` and `unabsorbed` are missing NOT AVAILABLE under the slab dash, and
+ * `exemption.applied` while the year's exemption is to be confirmed and exemption-group gains remain (fin review S-2, S-3).
  */
 export type PersonYearTaxLocal = Omit<PersonYearTax, 'buckets' | 'estimate'> & {
   buckets: BucketLocal[];
@@ -242,10 +244,13 @@ export type PersonYearTaxLocal = Omit<PersonYearTax, 'buckets' | 'estimate'> & {
   slab: { pct: number | null; source: 'analyst' | 'default' | 'not set' };
   /** The surcharge rate applied (percent), after the year's maximum; null while before surcharge. */
   surchargeApplied: number | null;
-  /** The taxable amount of slab buckets left out of the tax while the slab rate is not set (PARTIAL, step 2). */
-  slabTaxableLeftOut: number;
-  /** The losses of EQ-LT-1 exempt sales, ignored in set-off (TR-10 (1)). */
-  exemptLossIgnored: number;
+  /**
+   * The taxable amount of slab buckets left out of the tax while the slab rate is not set (PARTIAL, step 2); null in an
+   * INSUFFICIENT EVIDENCE year (round 5 S-2).
+   */
+  slabTaxableLeftOut: number | null;
+  /** The losses of EQ-LT-1 exempt sales, ignored in set-off (TR-10 (1)); null in an INSUFFICIENT EVIDENCE year (S-2). */
+  exemptLossIgnored: number | null;
   /** The lots of the person-year (reader lot indexes); repeats excluded as "once" are left out. */
   lots: number[];
   /** Step 7: the lots whose term or taxable gain differs from the statement's split, by reason. */
@@ -264,7 +269,8 @@ export type PersonYearTaxLocal = Omit<PersonYearTax, 'buckets' | 'estimate'> & {
 /**
  * A family's financial year: every person computed separately (unmatched ones too, `inReview` false) and their sum.
  * The family sum's `realised` and `unabsorbed` are the sums of the persons' Values (fin review S-2, S-3): missing in an
- * INSUFFICIENT EVIDENCE year, PARTIAL when a person's is.
+ * INSUFFICIENT EVIDENCE year, PARTIAL when a person's is. Its `exempt` and `nonTaxable` are missing in such a year, else
+ * present (round 5 S-2).
  */
 export type FamilyTaxYearLocal = Omit<FamilyTaxYear, 'persons'> & {
   persons: PersonYearTaxLocal[];
