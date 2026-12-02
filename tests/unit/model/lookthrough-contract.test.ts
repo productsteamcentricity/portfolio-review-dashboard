@@ -12,7 +12,8 @@ import * as lookthroughModel from '../../../app/src/model/lookthrough.ts';
 
 const read = (p: string): string => fs.readFileSync(path.join(REPO, p), 'utf8');
 const text = read('app/src/model/lookthrough.ts');
-const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+/* Line comments first: one of them names "engine/lookthrough/*", which would otherwise open a block comment. */
+const code = text.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('I-33 is types only, cites its contract and imports only model files', () => {
   assert.deepEqual(Object.keys(lookthroughModel), []);
