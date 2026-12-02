@@ -1,0 +1,83 @@
+// What the equity and the debt block share: exposure, coverage, contributors and exclusions (parity row E-39; contract
+// I-33 LookthroughBlock). Pure.
+
+import type { Holding } from '../../model/holding.ts';
+import type { HoldingId } from '../../model/ids.ts';
+import type { HoldingLookthrough, LookthroughBlock, LookthroughProvider, LookthroughSleeve } from '../../model/lookthrough.ts';
+import type { Provenance, Value } from '../../model/value.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing, present } from '../value.ts';
+import { sourcesOf } from '../aggregate/totals.ts';
+import { exclusionReason } from './provider.ts';
+
+/** A holding with its look-through and its market value (a present number: only included holdings come here). */
+export type Item = { h: Holding; lt: HoldingLookthrough; cmv: number };
+
+/** The scope's included holdings with their look-through, in review order. */
+export function itemsOf(holdings: readonly Holding[], byId: ReadonlyMap<HoldingId, HoldingLookthrough>): Item[] {
+  const out: Item[] = [];
+  for (const h of holdings) {
+    const lt = byId.get(h.id);
+    if (!lt) throw new Error('a holding of the scope has no look-through record');
+    out.push({ h, lt, cmv: h.cmv.kind === 'value' ? h.cmv.v : 0 });
+  }
+  return out;
+}
+
+const BLOCK_OF: Readonly<Record<LookthroughProvider, string | null>> = {
+  'equity-vendor': 'EQUITY_ANALYTICS', 'hybrid-vendor': 'HYBRID_ANALYTICS', 'debt-vendor': 'DEBT_ANALYTICS', 'direct-equity': 'STOCK_INFO',
+  'soa-upload': 'uploaded statement', 'bonds-upload': 'uploaded bonds', fof: null, 'index-proxy': null, none: null,
+};
+
+/** A holding's exposure to a sleeve, Crore; 0 when it adds none. */
+export function exposureOf(x: Item, sleeve: LookthroughSleeve): number {
+  const s = x.lt[sleeve];
+  return s ? (s.weightPct / 100) * x.cmv : 0;
+}
+
+export type BlockBase = LookthroughBlock & {
+  /** The exposure as a number; 0 when there is none. */
+  total: number;
+  /** The holdings that added exposure, in review order. */
+  members: Item[];
+  prov: Provenance;
+};
+
+export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): BlockBase {
+  const members = items.filter((x) => exposureOf(x, sleeve) > 0);
+  const eligible = items.filter((x) => x.lt.expected.includes(sleeve));
+  const blocks = [...new Set(members.map((x) => BLOCK_OF[x.lt.provider]).filter((b): b is string => b !== null))];
+  const prov: Provenance = {
+    sources: [...sourcesOf(eligible.map((x) => x.h)), ...blocks],
+    method: `engine: ${sleeve} look-through, market value times the sleeve's weight in each holding`,
+  };
+  let total = 0;
+  for (const x of members) total += exposureOf(x, sleeve);
+  const sum = (xs: readonly Item[]): number => xs.reduce((s, x) => s + x.cmv, 0);
+  const covered = sum(members);
+  /* A holding of zero or negative value is listed as excluded and weighs nothing in the coverage. */
+  const eligibleCr = sum(eligible.filter((x) => x.cmv > 0));
+  const share: Value<number> = eligibleCr > 0
+    ? present(Math.min(1, covered / eligibleCr), 'ratio', { ...prov, method: `engine: market value with ${sleeve} look-through over the market value of the holdings that belong to the sleeve` })
+    : missing(STATUS.NOT_APPLICABLE, `no holding of the scope belongs to the ${sleeve} look-through`, prov);
+  const exposure: Value<number> = total > 0 ? present(total, 'cr', prov)
+    : eligible.length === 0
+      ? missing(STATUS.NOT_APPLICABLE, `no holding of the scope belongs to the ${sleeve} look-through`, prov)
+      : missing(STATUS.NOT_AVAILABLE, `no holding of the scope has ${sleeve} look-through data`, prov);
+  return {
+    exposure, total, members, prov,
+    coverage: { share, coveredCr: present(covered, 'cr', prov), eligibleCr: present(eligibleCr, 'cr', prov), included: members.length, excluded: eligible.length - members.length },
+    contributors: members.map((x) => ({ x, cr: exposureOf(x, sleeve) })).sort((a, b) => b.cr - a.cr).map(({ x, cr }) => ({
+      holdingId: x.h.id, provider: x.lt.provider, sourceKey: x.lt.sourceKey ?? '', asOn: x.lt.asOn,
+      cr: present(cr, 'cr', prov), pct: present((cr / total) * 100, 'pct', prov),
+    })),
+    exclusions: items.flatMap((x) => x.lt.exclusions.filter((e) => e.sleeve === sleeve).map((e) => ({ x, e })))
+      .sort((a, b) => b.x.cmv - a.x.cmv)
+      .map(({ x, e }) => ({ holdingId: x.h.id, code: e.code, reason: exclusionReason(e.code, e.sleeve, e.detail), cmv: x.h.cmv })),
+  };
+}
+
+/** The contract's part of a block. */
+export function publicBlock(b: BlockBase): LookthroughBlock {
+  return { exposure: b.exposure, coverage: b.coverage, contributors: b.contributors, exclusions: b.exclusions };
+}

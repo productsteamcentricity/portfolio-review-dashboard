@@ -85,7 +85,7 @@ export type HoldingLookthrough = {
   equity: null | {
     /** The share of the holding's value that is equity exposure, percent number: 100 for an equity scheme or a share. */
     weightPct: number;
-    /** Shares of the equity sleeve; each list sums to 100. */
+    /** Shares of the equity sleeve: the market caps sum to 100, the sectors to 100 or to what the source classifies. */
     marketCap: WeightRow[];
     sectors: WeightRow[];
     /** Weights in the whole holding; lines that name no company (cash, "Others") are left out and stay not itemised. */

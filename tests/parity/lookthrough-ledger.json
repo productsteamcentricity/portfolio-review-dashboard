@@ -1,0 +1,44 @@
+{
+  "schema": "parity-ledger-v1",
+  "area": "equity and debt look-through (E-33 to E-39)",
+  "legacy": "index.html 07_engine.js computeReview().equityAnalytics and .debtAnalytics, through tools/engine-host.js",
+  "new": "app/src/engine/lookthrough/*",
+  "test": "tests/parity/lookthrough.parity.test.ts",
+  "notes": "Compared: the record of each holding; exposure, market cap, sectors, companies, positions, contributors, the seven rating groups, debt sectors, issuers, yield and duration. New figures with no legacy counterpart (the three buckets, the folded lines, net equity, coverage) have hand-worked known answers in tests/unit/lookthrough/.",
+  "entries": [
+    {
+      "id": "LT-01",
+      "kind": "record",
+      "class": "correction",
+      "reference": "KI-036; KI-054; E-39",
+      "description": "The IDCW option of an ETF has its own record. The legacy matched the name again against the debt analytics, dropped the option and took the Growth record; the new build reads the record of the fund the review resolved.",
+      "labels": ["Mirae Asset Nifty 1D Rate Liquid ETF(IDCW)"],
+      "fixtures": ["sweep"]
+    },
+    {
+      "id": "LT-02",
+      "kind": "rating-group",
+      "class": "correction",
+      "reference": "KI-129 (N-1); Q-46, the Moderator's default, pending the owner",
+      "description": "\"Derivatives\" and \"ADR/GDR\" are not credit ratings. The legacy placed them by their first letter in \"AA & Below\"; they are in \"Others\" here. The two groups differ by the same amount; every other group is equal.",
+      "labels": ["AA & Below", "Others"],
+      "fixtures": ["sweep"]
+    },
+    {
+      "id": "LT-03",
+      "kind": "positions-total",
+      "class": "correction",
+      "reference": "KI-041; E-35",
+      "description": "The source's own line \"Others\" in a stock list names no company, so it is not counted as a stock position (11 lines in the reference data).",
+      "fixtures": ["sweep"]
+    },
+    {
+      "id": "LT-04",
+      "kind": "positions-unique",
+      "class": "correction",
+      "reference": "KI-041; E-35",
+      "description": "\"Others\" is not a company (one fewer). An overseas company that reads like an Indian listed namesake is a company of its own (more, when a book holds both).",
+      "fixtures": ["sweep"]
+    }
+  ]
+}

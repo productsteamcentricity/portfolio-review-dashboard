@@ -1,0 +1,320 @@
+// The look-through of one holding: its route, its record and its sleeves (parity rows E-38, E-39; contract I-33
+// HoldingLookthrough; architecture §9; DATA_DICTIONARY §5.7). Pure: the caller passes the reference blocks and the match
+// context of the page.
+//
+// The route is the live page's (07_engine.js computeReview, "attach matches" and the analytics pass), in its order:
+//   1. a fund of funds, by its name or category: no look-through (M12);
+//   2. a listed share held directly: its own market cap and sector from STOCK_INFO;
+//   3. a commodity product (asset class Commodity, or gold, silver, bullion, commodity or precious metal in its name or
+//      category): outside the equity and debt look-through;
+//   4. SIF and the classes of PRODUCT_CLASS_RULES: no data exists;
+//   5. an arbitrage category or the asset class Hybrid: HYBRID_ANALYTICS, else EQUITY_ANALYTICS; Debt: DEBT_ANALYTICS;
+//      any other class: EQUITY_ANALYTICS.
+// A record is only ever offered to a holding of its own product class (CLAUDE.md rule 4), and an uploaded record (the
+// analyst's client statement, `uploaded: true`) is tried before the embedded ones.
+//
+// Two differences from the live page, both in the parity ledger:
+//   - the fund is the one the review already resolved (Holding.instrument): its analytics record is the record of the same
+//     scheme (recordOfFund: one scheme's options and plans hold one portfolio). The live
+//     page matched the name a second time against each analytics block, so the look-through and the returns of a row could
+//     be two funds. Without such a record the holding's own name is tried against the records no MF_PERF scheme has, and
+//     only an exact or an owner-pinned name counts;
+//   - a blank or unrecognised asset class is not read as Equity (OD-7): the scheme's own record decides, when exactly one
+//     block has the scheme.
+
+import type { Holding } from '../../model/holding.ts';
+import type { HoldingLookthrough, LookthroughExclusionCode, LookthroughProvider, LookthroughSleeve, WeightRow } from '../../model/lookthrough.ts';
+import type { DayNumber, Value } from '../../model/value.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing } from '../value.ts';
+import { makeUniverse, resolveInstrument, type Universe, type UniverseName } from '../match/crosswalk.ts';
+import { nameKey } from '../match/normalize.ts';
+import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
+import { companyKey, isDirectEquityProduct, type MatchContext } from '../match/resolve-holdings.ts';
+import { holdingClass, nonMfRule } from '../match/product-class.ts';
+import { buildStockIndex, companyIdentity, namesNoCompany, type StockIndex } from './company.ts';
+import { debtSleeveWeight, isArbitrageCategory, isHedgedScheme } from './hybrid.ts';
+
+export type Block = Readonly<Record<string, unknown>>;
+export type LookthroughBlockName = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS' | 'STOCK_INFO';
+
+/** The blocks the look-through reads; a missing block leaves its holdings without look-through. */
+export type LookthroughSources = Record<LookthroughBlockName, Block | null> & {
+  /** For the ISIN and the official name of a company. */
+  STOCK_RET: Block | null;
+  /** For the yield and the duration of debt schemes (E-33). */
+  MF_PERF: Block | null;
+  asOn: Partial<Record<LookthroughBlockName, Value<DayNumber>>>;
+};
+
+/** A fund of funds by its name or category (the live page's test, 07_engine.js). */
+const FUND_OF_FUNDS = /\bfofs?\b|fund of funds?/i;
+/** The live page's isCommodity on name and category (07_engine.js:1064-1069). */
+const COMMODITY = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
+const P2P = 'P2P lending';
+
+const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
+export const isFundOfFunds = (h: Holding): boolean => FUND_OF_FUNDS.test(nameAndCategory(h));
+export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || COMMODITY.test(nameAndCategory(h));
+
+type AnalyticsBlock = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS';
+type FundClass = 'MF' | 'PMS' | 'AIF';
+const PROVIDER_OF: Readonly<Record<AnalyticsBlock, LookthroughProvider>> = {
+  EQUITY_ANALYTICS: 'equity-vendor', HYBRID_ANALYTICS: 'hybrid-vendor', DEBT_ANALYTICS: 'debt-vendor',
+};
+
+type Pools = {
+  /** Uploaded records by class. */
+  uploaded: Partial<Record<FundClass, Universe>>;
+  /** Embedded PMS and AIF records, matched by name. */
+  byClass: Partial<Record<FundClass, Universe>>;
+  /** MF_PERF key to the record of the same scheme. */
+  joined: ReadonlyMap<string, string>;
+  /** Every embedded mutual-fund record's key, by normalised name. */
+  byName: ReadonlyMap<string, readonly string[]>;
+  /** Embedded mutual-fund records of schemes MF_PERF does not have. */
+  unlisted: Universe;
+  memo: Map<string, string | null>;
+};
+
+export type LookthroughContext = {
+  sources: LookthroughSources;
+  match: MatchContext;
+  stocks: StockIndex;
+  pools: Readonly<Record<AnalyticsBlock, Pools>>;
+};
+
+const isUploaded = (e: unknown): boolean => (e as { uploaded?: unknown } | null)?.uploaded === true;
+
+function poolsOf(name: AnalyticsBlock, block: Block | null, match: MatchContext): Pools {
+  const b = block ?? {};
+  const part = (uploaded: boolean): Block => Object.fromEntries(Object.entries(b).filter(([, e]) => isUploaded(e) === uploaded));
+  const up = part(true);
+  const embedded = part(false);
+  const uni = (src: Block, cls: FundClass): Universe => makeUniverse(name as UniverseName, src, cls, cls === 'PMS' ? 'pms' : 'instrument', 'MF');
+  const uploaded: Pools['uploaded'] = {};
+  const byClass: Pools['byClass'] = {};
+  for (const cls of ['MF', 'PMS', 'AIF'] as const) {
+    const u = uni(up, cls);
+    if (u.keys.length > 0) uploaded[cls] = u;
+    const e = uni(embedded, cls);
+    if (cls !== 'MF' && e.keys.length > 0) byClass[cls] = e;
+  }
+  const mf = uni(embedded, 'MF');
+  const joined = new Map<string, string>();
+  const perf = match.universes.MF;
+  if (perf) for (const [k, r] of rekeyBlock(mf.keys, perf.keys, match.options.ownerAliases).byUniverseKey) joined.set(k, r.blockKey);
+  const taken = new Set(joined.values());
+  const rest: Block = Object.fromEntries(mf.keys.filter((k) => !taken.has(k)).map((k) => [k, embedded[k]]));
+  const byName = new Map<string, string[]>();
+  for (const k of mf.keys) {
+    const n = nameKey(k);
+    const list = byName.get(n);
+    if (list) list.push(k); else byName.set(n, [k]);
+  }
+  return { uploaded, byClass, joined, byName, unlisted: uni(rest, 'MF'), memo: new Map() };
+}
+
+/** Built once for a set of blocks and a match context. */
+export function buildLookthroughContext(sources: LookthroughSources, match: MatchContext): LookthroughContext {
+  return {
+    sources, match, stocks: buildStockIndex(sources.STOCK_RET),
+    pools: {
+      EQUITY_ANALYTICS: poolsOf('EQUITY_ANALYTICS', sources.EQUITY_ANALYTICS, match),
+      HYBRID_ANALYTICS: poolsOf('HYBRID_ANALYTICS', sources.HYBRID_ANALYTICS, match),
+      DEBT_ANALYTICS: poolsOf('DEBT_ANALYTICS', sources.DEBT_ANALYTICS, match),
+    },
+  };
+}
+
+/** One record of the analytics blocks. */
+export type Found = { block: AnalyticsBlock; key: string; uploaded: boolean };
+
+/**
+ * The record of a resolved fund: its own (rekeyBlock), else its scheme's other option (lookThroughKey), else its other
+ * plan's when exactly one record has the scheme's normalised name ("...-Direct Plan" for a Regular holding): the options
+ * and plans of a scheme are different prices of one portfolio.
+ */
+export function recordOfFund(fundKey: string, p: Pick<Pools, 'joined' | 'byName'>): string | null {
+  const own = p.joined.get(fundKey);
+  if (own !== undefined) return own;
+  const name = nameKey(fundKey);
+  const same = name === '' ? [] : p.byName.get(name) ?? [];
+  return lookThroughKey(fundKey, same) ?? (same.length === 1 ? same[0]! : null);
+}
+
+/** The holding's record in one block, of its own class; null when there is none. */
+function recordIn(block: AnalyticsBlock, h: Holding, cls: FundClass, ctx: LookthroughContext): Found | null {
+  const p = ctx.pools[block];
+  const q = { name: h.instrumentName, amc: h.amcLabel ?? '', ...(h.isin === undefined ? {} : { isin: h.isin }) };
+  const up = p.uploaded[cls];
+  if (up) {
+    const k = resolveInstrument(q, up, ctx.match.crosswalk, ctx.match.options).vendorKey;
+    if (k !== undefined) return { block, key: k, uploaded: true };
+  }
+  if (cls !== 'MF') {
+    const u = p.byClass[cls];
+    const k = u ? resolveInstrument(q, u, ctx.match.crosswalk, ctx.match.options).vendorKey : undefined;
+    return k === undefined ? null : { block, key: k, uploaded: false };
+  }
+  const fund = h.instrument?.vendorKey;
+  if (fund !== undefined) {
+    let k = p.memo.get(fund);
+    if (k === undefined) p.memo.set(fund, (k = recordOfFund(fund, p)));
+    if (k !== null) return { block, key: k, uploaded: false };
+  }
+  const r = resolveInstrument(q, p.unlisted, ctx.match.crosswalk, ctx.match.options);
+  return r.vendorKey !== undefined && (r.resolution.confidence === 'exact' || r.resolution.confidence === 'pinned')
+    ? { block, key: r.vendorKey, uploaded: false } : null;
+}
+
+type Weights = Readonly<Record<string, unknown>>;
+const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+/** A label-to-weight object as rows; a weight that is not a number is left out (it stays not itemised). */
+function rows(w: unknown): WeightRow[] {
+  const out: WeightRow[] = [];
+  for (const [label, v] of Object.entries((w ?? {}) as Weights)) {
+    const pct = num(v);
+    if (pct !== null) out.push({ label, pct });
+  }
+  return out;
+}
+const sumPct = (r: readonly WeightRow[]): number => r.reduce((s, x) => s + x.pct, 0);
+
+type EquitySleeve = NonNullable<HoldingLookthrough['equity']>;
+type DebtSleeve = NonNullable<HoldingLookthrough['debt']>;
+
+function companies(list: unknown, stocks: StockIndex): EquitySleeve['companies'] {
+  const out: EquitySleeve['companies'] = [];
+  if (!Array.isArray(list)) return out;
+  for (const s of list as unknown[]) {
+    const [name, weight, mcap] = (Array.isArray(s) ? s : []) as unknown[];
+    const label = String(name ?? '').trim();
+    const pct = num(weight);
+    if (pct === null || namesNoCompany(label)) continue;
+    const id = companyIdentity(label, stocks);
+    out.push({ key: id.key, label: id.label, pct, marketCap: typeof mcap === 'string' && mcap !== '' ? mcap : null });
+  }
+  return out;
+}
+
+/** An equity record: its market-cap mix adds up to the share of the value that is equity exposure (100). */
+function equityRecord(e: Weights, stocks: StockIndex): EquitySleeve | null {
+  const marketCap = rows(e.mcap);
+  const weightPct = sumPct(marketCap);
+  if (!(weightPct > 0)) return null;
+  const share = (r: WeightRow[]): WeightRow[] => r.map((x) => ({ label: x.label, pct: (x.pct / weightPct) * 100 }));
+  return { weightPct, marketCap: share(marketCap), sectors: share(rows(e.sector)), companies: companies(e.stocks, stocks), hedged: false };
+}
+
+function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex): { equity: EquitySleeve | null; debt: DebtSleeve | null } {
+  const ew = e.eq ? num(e.eq.weight) : null;
+  const equity = e.eq && ew !== null && ew > 0
+    ? { weightPct: ew, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector), companies: companies(e.eq.stocks, stocks), hedged: false } : null;
+  const dw = e.db ? debtSleeveWeight(ew, num(e.db.weight)) : 0;
+  return { equity, debt: e.db && dw > 0 ? { weightPct: dw, sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) } : null };
+}
+
+const noDate = (why: string): Value<DayNumber> => missing(STATUS.NOT_AVAILABLE, why);
+
+/** The look-through of one included holding. */
+export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookthrough {
+  const out: HoldingLookthrough = {
+    holdingId: h.id, provider: 'none', sourceKey: null, asOn: noDate('the holding has no look-through record'),
+    expected: [], equity: null, debt: null, exclusions: [], via: [],
+  };
+  const exclude = (code: LookthroughExclusionCode, detail: string | null = null): HoldingLookthrough => {
+    for (const sleeve of out.expected) out.exclusions.push({ sleeve, code, detail });
+    return out;
+  };
+  const rule = nonMfRule(h.product, ctx.match.rules, h.instrumentName);
+  const stock = isDirectEquityProduct(h.product) && !rule;
+  const arbitrage = isArbitrageCategory(h.categoryLabel);
+  const route: LookthroughSleeve[] = stock ? ['equity']
+    : arbitrage || h.assetClass === 'Hybrid' ? ['equity', 'debt']
+      : h.assetClass === 'Debt' || rule?.label === P2P ? ['debt'] : ['equity'];
+  out.expected = route;
+  const cmv = h.cmv.kind === 'value' ? h.cmv.v : 0;
+  if (isFundOfFunds(h)) return exclude('fund-of-funds');
+  if (!stock && isCommodityHolding(h)) {
+    out.expected = [];
+    out.exclusions.push({ sleeve: 'equity', code: 'commodity', detail: null });
+    return out;
+  }
+  if (!(cmv > 0)) return exclude('value-not-positive');
+
+  if (stock) {
+    const ref = h.instrument?.vendorKey;
+    const info = ctx.sources.STOCK_INFO ?? {};
+    const own = companyKey(h.instrumentName);
+    const key = ref !== undefined && Object.hasOwn(info, ref) ? ref : Object.hasOwn(info, own) && own !== '' ? own : null;
+    if (key === null) return exclude('stock-not-in-reference');
+    const r = info[key] as unknown[];
+    const text = (x: unknown): string => (typeof x === 'string' && x !== '' ? x : 'Others');
+    const listed = ctx.stocks.get(key);
+    const id = listed ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
+    out.provider = 'direct-equity';
+    out.sourceKey = key;
+    out.asOn = ctx.sources.asOn.STOCK_INFO ?? noDate('the stock reference records no date');
+    out.equity = {
+      weightPct: 100, marketCap: [{ label: text(r[0]), pct: 100 }], sectors: [{ label: text(r[1]), pct: 100 }],
+      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0]) }], hedged: false,
+    };
+    return out;
+  }
+
+  const cls = holdingClass(h.product, ctx.match.rules, h.instrumentName);
+  if (cls.kind === 'other') return exclude('class-without-data', cls.label);
+  const c = cls.productClass;
+  if (c === 'SIF') return exclude('class-without-data', 'SIF');
+
+  let found: Found | null = null;
+  if (arbitrage || h.assetClass === 'Hybrid') found = recordIn('HYBRID_ANALYTICS', h, c, ctx) ?? recordIn('EQUITY_ANALYTICS', h, c, ctx);
+  else if (h.assetClass === 'Debt') found = recordIn('DEBT_ANALYTICS', h, c, ctx);
+  else if (h.assetClass !== null) found = recordIn('EQUITY_ANALYTICS', h, c, ctx);
+  else {
+    const all = (['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'] as const).map((b) => recordIn(b, h, c, ctx)).filter((x) => x !== null);
+    if (all.length !== 1) return exclude('asset-class-unknown');
+    found = all[0]!;
+    out.expected = found.block === 'HYBRID_ANALYTICS' ? ['equity', 'debt'] : found.block === 'DEBT_ANALYTICS' ? ['debt'] : ['equity'];
+  }
+  if (!found) return exclude(c !== 'MF' && h.assetClass === 'Debt' ? 'class-covers-equity-only' : 'scheme-not-in-analytics', c === 'MF' ? null : c);
+  return readRecord(h, out, found, ctx);
+}
+
+/** Fills a holding's look-through from one record. Exported for the parity test, which gives it the live page's record. */
+export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, ctx: LookthroughContext): HoldingLookthrough {
+  const out: HoldingLookthrough = { ...base, exclusions: [] };
+  const e = (ctx.sources[found.block] as Block)[found.key] as Weights;
+  out.sourceKey = found.key;
+  out.provider = !found.uploaded ? PROVIDER_OF[found.block] : found.block === 'DEBT_ANALYTICS' ? 'bonds-upload' : 'soa-upload';
+  const uploadedOn = num(e.asOnDay);
+  out.asOn = found.uploaded
+    ? uploadedOn === null ? noDate('the uploaded statement records no date') : { kind: 'value', v: uploadedOn, unit: 'date', prov: { sources: [], method: 'the date of the uploaded statement' } }
+    : ctx.sources.asOn[found.block] ?? noDate('the embedded data records no as-on date for this block');
+  if (found.block === 'EQUITY_ANALYTICS') out.equity = equityRecord(e, ctx.stocks);
+  else if (found.block === 'DEBT_ANALYTICS') out.debt = { weightPct: 100, sectors: rows(e.sector), ratings: rows(e.rating), issuers: rows(e.issuer) };
+  else {
+    const hy = hybridRecord(e as { eq?: Weights; db?: Weights }, ctx.stocks);
+    out.equity = hy.equity;
+    out.debt = hy.debt;
+  }
+  if (out.equity && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) out.equity.hedged = true;
+  for (const sleeve of out.expected) if (!out[sleeve]) out.exclusions.push({ sleeve, code: 'sleeve-not-in-analytics', detail: null });
+  return out;
+}
+
+/** The reason of an exclusion in plain English, for a footnote (E-39). */
+export function exclusionReason(code: LookthroughExclusionCode, sleeve: LookthroughSleeve, detail: string | null): string {
+  switch (code) {
+    case 'fund-of-funds': return 'Fund of funds: its underlying funds are not looked through';
+    case 'commodity': return 'Commodity: outside the equity and debt look-through by design';
+    case 'stock-not-in-reference': return 'Listed stock not found in the reference data';
+    case 'class-without-data': return detail === 'SIF' ? 'No SIF look-through data exists' : `Not a mutual fund${detail ? ` (${detail})` : ''}: no look-through data`;
+    case 'class-covers-equity-only': return `No ${detail ?? 'PMS or AIF'} look-through data (${detail ?? 'PMS and AIF'} analytics cover equity only)`;
+    case 'scheme-not-in-analytics': return `No ${detail ?? 'MF'} analytics data for this scheme`;
+    case 'sleeve-not-in-analytics': return `The analytics of this scheme list no ${sleeve} holdings`;
+    case 'asset-class-unknown': return 'The base file gives no asset class and the scheme is not in one analytics file only';
+    case 'value-not-positive': return 'The market value is zero or negative';
+  }
+}
