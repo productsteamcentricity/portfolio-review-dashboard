@@ -48,3 +48,11 @@ export type {
   Bucket, CostBasis, FamilyTaxYear, FyStart, GainSource, HarvestResult, LotClass, NotComputed, PersonYearTax,
   RealisedGain, TaxClass, TaxInputs, TaxPosition, TaxSubType, Term,
 } from './tax.ts';
+export type {
+  AmcConcentration, AmcLine, CompanyWeight, DebtAverage, DebtLookthrough, EffectiveEquity, EquityAmount, EquityLookthrough,
+  FoldRule, HoldingLookthrough, LookthroughBasis, LookthroughBlock, LookthroughContributor, LookthroughCoverage,
+  LookthroughDimension, LookthroughExclusion, LookthroughExclusionCode, LookthroughLine, LookthroughLineKind,
+  LookthroughProvider, LookthroughSeries, LookthroughSleeve, NonCreditId, OverlapFund, OverlapPair, OverlapResult,
+  OverlapSelection, RatingBucketId, RatingBucketLine, RatingBuckets, RatingGroupId, RatingMapping, ReviewLookthrough,
+  ScopeLookthrough, UnassignedHoldings, WeightRow,
+} from './lookthrough.ts';

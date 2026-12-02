@@ -1,0 +1,77 @@
+// The debt look-through of one scope (parity rows E-33, E-36, E-37, E-115, E-116; KI-129; contract I-33 DebtLookthrough).
+// Pure: the holdings of the scope and their look-through records come in.
+//
+// Each holding's exposure is its market value times the debt weight of its record: 100 for a debt scheme, the debt sleeve
+// for a hybrid (hybrid.ts). Sectors, ratings and issuers are shares of that sleeve. The source lists at most 30 issuers of
+// a scheme; what it leaves out is a line of its own, as a share of the whole debt exposure (KI-039: the issuers are never
+// scaled up to 100).
+
+import type { DebtAverage, DebtLookthrough } from '../../model/lookthrough.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing, present } from '../value.ts';
+import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
+import { addAmount, buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel, type Amount } from './others-rule.ts';
+import { GROUP_ORDER, groupAmounts, ratingBuckets, type RatingMap } from './ratings.ts';
+import { isCommodityHolding, type Block } from './provider.ts';
+
+export const REST_ISSUERS = 'Issuers the source does not list';
+export const REST_DEBT = 'Not classified by the source';
+
+/** E-33: a pure debt mutual fund by its category and name (the live page's reNotPureDebt, 07_engine.js). */
+const NOT_PURE_DEBT = /arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|dynamic asset|asset alloc|conservative|aggressive|solution|retirement|children|fund of fund|\bfof\b/i;
+
+type DebtFigures = { YTM?: unknown; ModDur?: unknown };
+
+/** The value-weighted yield to maturity and modified duration over the scope's pure debt mutual funds (E-33). */
+export function debtAverages(items: readonly Item[], mfPerf: Block | null): { ytm: DebtAverage; modifiedDuration: DebtAverage } {
+  const pure = items.filter((x) => x.cmv > 0 && x.h.assetClass === 'Debt' && x.h.instrument?.productClass === 'MF'
+    && !isCommodityHolding(x.h) && !NOT_PURE_DEBT.test(`${x.h.categoryLabel ?? ''} ${x.h.instrumentName}`));
+  const prov = (what: string) => ({ sources: ['MF_PERF'], method: `engine: ${what}, weighted by market value over the pure debt mutual funds that have it` });
+  const average = (field: keyof DebtFigures, unit: 'pct' | 'years', what: string): DebtAverage => {
+    let num = 0;
+    let den = 0;
+    let all = 0;
+    let n = 0;
+    for (const x of pure) {
+      all += x.cmv;
+      const key = x.h.instrument?.vendorKey;
+      const rec = key !== undefined && mfPerf && Object.hasOwn(mfPerf, key) ? (mfPerf[key] as { debt?: DebtFigures | null }) : null;
+      const v = rec?.debt?.[field];
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      num += v * x.cmv;
+      den += x.cmv;
+      n++;
+    }
+    const value = den > 0 ? present(num / den, unit, prov(what), den < all ? { coverage: den / all } : undefined)
+      : missing(pure.length > 0 ? STATUS.NOT_AVAILABLE : STATUS.NOT_APPLICABLE, pure.length > 0 ? `no pure debt mutual fund of the scope has a ${what}` : 'the scope holds no pure debt mutual fund', prov(what));
+    return { value, included: n, excluded: pure.length - n };
+  };
+  return { ytm: average('YTM', 'pct', 'yield to maturity'), modifiedDuration: average('ModDur', 'years', 'modified duration') };
+}
+
+export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Block | null): DebtLookthrough {
+  const b = blockOf(items, 'debt');
+  const sector = new Map<string, Amount>();
+  const rating = new Map<string, Amount>();
+  const issuer = new Map<string, Amount>();
+  for (const x of b.members) {
+    const s = x.lt.debt!;
+    const exp = exposureOf(x, 'debt');
+    for (const r of s.sectors) addAmount(sector, r.label, r.label, (r.pct / 100) * exp);
+    for (const r of s.ratings) addAmount(rating, r.label, r.label, (r.pct / 100) * exp);
+    for (const r of s.issuers) addAmount(issuer, r.label, r.label, (r.pct / 100) * exp);
+  }
+  const ratings = [...rating.values()];
+  const common = { basis: 'debt-exposure' as const, exposure: b.total, prov: b.prov };
+  const under = { kind: 'under' as const, thresholdPct: DEBT_OTHERS_THRESHOLD_PCT };
+  const folded = (what: string): string => underLabel(what, DEBT_OTHERS_THRESHOLD_PCT);
+  return {
+    ...publicBlock(b),
+    buckets: ratingBuckets(ratings, b.total, map, b.prov),
+    ratingGroups: buildSeries({ ...common, dimension: 'rating-group', amounts: groupAmounts(ratings, map), order: GROUP_ORDER, rule: { kind: 'none' }, restLabel: REST_DEBT }),
+    ratings: buildSeries({ ...common, dimension: 'credit-rating', amounts: ratings, rule: under, foldedLabel: folded('ratings'), restLabel: REST_DEBT }),
+    sectors: buildSeries({ ...common, dimension: 'debt-sector', amounts: [...sector.values()], rule: under, foldedLabel: folded('sectors'), restLabel: REST_DEBT }),
+    issuers: buildSeries({ ...common, dimension: 'issuer', amounts: [...issuer.values()], rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
+    ...debtAverages(items, mfPerf),
+  };
+}
