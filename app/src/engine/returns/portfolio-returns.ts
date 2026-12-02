@@ -352,11 +352,11 @@ export function monthEndOf(day: DayNumber): DayNumber {
   return ymdToDay(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1)! - 1;
 }
 
-/** How far from a month end a price day may lie and still carry that month end's label. */
+/** How far from a month end a day (a price day, or the date a monitor states) may lie and still carry that month end's label. */
 export const LABEL_WINDOW_DAYS = 7;
 
 /**
- * The month-end label of a price day (PD-57): the nearest month end within 7 days before or after it (Thu 29 Oct,
+ * The month-end label of a day, a price day or the date a monitor states (PD-57): the nearest month end within 7 days before or after it (Thu 29 Oct,
  * Fri 30 Oct and Mon 2 Nov 2026 all give 31 Oct 2026), or null when no month end is that near (a mid-month file).
  */
 export function monthEndLabel(day: DayNumber): DayNumber | null {

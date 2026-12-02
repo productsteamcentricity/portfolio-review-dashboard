@@ -12,6 +12,8 @@ import {
   asOnDay, coverageFootnote, excludedBy, footnoteOf, monitorAsOn, monthEndLabel, sharePct, UPLOADED_PRICE_DAY_REASON, weightItems, weightedFundReturn, WEIGHTED_RETURN_LABEL,
   type FundHoldingInput, type FundPlan, type FundReturnSource, type FundReturnTable, type WeightInput,
 } from '../../../app/src/engine/returns/portfolio-returns.ts';
+import { fundReturnSourcesFrom } from '../../../app/src/data/performance-sources.ts';
+import { FILE_BLOCK_TEXT } from '../../helpers/node-wiring.ts';
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
@@ -388,10 +390,34 @@ describe('MOD-04 rulings of 26 Nov 2026', () => {
     assert.match(footnoteOf(r)!, /as on 2026-10-31/);
     const plain = weightedFundReturn([fh('a', twin, 1, 'direct')], [{ source: 'uploaded-mf-monitor', plans: { direct: table(OCT, { [twin]: r3(13) }) } }], '3y', 'family');
     assert.equal(footnoteOf(r), footnoteOf(plain));
+    // Labels worked out from the calendar (the financial review of 2 Dec 2026, LOW-4c): 23 Oct is 8 days before
+    // 31 Oct and has none; 2027 is not a leap year; a year end; the first days of a month take the month before.
+    const D = (y: number, mo: number, d: number) => ymdToDay(y, mo, d)!;
+    for (const [text, label] of [['23-Oct-2026', null], ['24-Oct-2026', OCT], ['28-Feb-2027', D(2027, 2, 28)], ['01-Mar-2027', D(2027, 2, 28)],
+      ['31-Dec-2026', D(2026, 12, 31)], ['04-Jan-2027', D(2026, 12, 31)], ['08-Jan-2027', null]] as const) {
+      const x = monitorAsOn(text);
+      assert.equal(v(x.asOn), label, text);
+      assert.equal(x.priceDay.kind, 'missing', text);
+    }
+    // A partly covered figure through an uploaded table (LOW-4b). By hand: 2.50, 1.50 and 1.00 Cr with 3Y returns
+    // 18.40, 9.20 and none: (2.50 x 18.40 + 1.50 x 9.20) / 4.00 = 59.80 / 4.00 = 14.95% over 4.00 of 5.00 = 80%.
+    const three: FundReturnSource = { source: 'uploaded-mf-monitor', plans: { direct: { asOn: m.asOn, priceDay: m.priceDay,
+      funds: { 'Fund One': r3(18.4), 'Fund Two': r3(9.2), 'Fund Three': r3(null) } } } };
+    const part = weightedFundReturn([fh('a', 'Fund One', 2.5, 'direct'), fh('b', 'Fund Two', 1.5, 'direct'), fh('c', 'Fund Three', 1, 'direct')], [three], '3y', 'family');
+    assert.ok(Math.abs(v(part.figure!.value)! - 14.95) < 1e-9, String(v(part.figure!.value)));
+    assert.ok(Math.abs(part.figure!.coverage.share - 0.8) < 1e-12);
+    assert.deepEqual([part.figure!.coverage.included, part.figure!.coverage.excluded, v(part.figure!.asOn), part.notes], [2, 1, OCT, []]);
+    // The page's own loader (LOW-4a): an uploaded monitor's table carries the label and no price day, and no note.
+    const loaded = fundReturnSourcesFrom({ blocks: { MF_PERF_DIRECT: { 'Fund One': { r: { '3Y': 18.4 } } } as never }, dates: { MF_PERF_DIRECT: 'As on 31-Oct-2026' } }, FILE_BLOCK_TEXT);
+    assert.equal(loaded[0]!.source, 'uploaded-mf-monitor');
+    const t = loaded[0]!.plans.direct!;
+    assert.equal(v(t.asOn), OCT);
+    assert.ok(t.priceDay !== undefined && t.priceDay.kind === 'missing' && t.priceDay.reason === UPLOADED_PRICE_DAY_REASON);
+    assert.deepEqual(weightedFundReturn([fh('a', 'Fund One', 1, 'direct')], [loaded[0]!], '3y', 'family').notes, []);
     const core = (x: typeof r) => [v(x.figure!.value), v(x.figure!.asOn), x.figure!.source, x.figure!.coverage, x.used.map((u) => [u.source, u.plan, v(u.asOn)]), x.mixed];
     assert.deepEqual(core(r), core(plain));
   });
-  test('PD-57: the month-end label of a price day; PD-58: the true day only in the notes', () => {
+  test('PD-57: the month-end label of a day; PD-58: a known true day only in the notes', () => {
     assert.equal(monthEndLabel(ymdToDay(2026, 11, 2)!), OCT);
     assert.equal(monthEndLabel(ymdToDay(2026, 10, 30)!), OCT);
     assert.equal(monthEndLabel(ymdToDay(2026, 10, 29)!), OCT);

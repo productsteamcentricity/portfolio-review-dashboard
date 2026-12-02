@@ -11,8 +11,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   it: a dash, never a guess (the Moderator's ruling of 28 Nov 2026; the section 5 tables already say the same since
   the returns note, `priceDay: 'uploaded'`). The month-end label (`asOn`) is unchanged and is the same under either
   reading of the stated date, so no weighted return, weight, coverage, as-on label or footnote changes; the note that
-  carried the price day was shown nowhere. A table that does know its price day still gives its note. `/next/`
-  changes by these few bytes of code only. Tests: `tests/unit/returns/portfolio-returns.test.ts`.
+  carried the price day was shown nowhere. A table that does know its price day still gives its note. One reason text
+  changes with it: a stated date with no month end within 7 days has a missing label whose reason now reads "the
+  stated date ..." where it read "the price day ..." (shown nowhere). `/next/` changes by this code text only. Tests: `tests/unit/returns/portfolio-returns.test.ts`.
 
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's
