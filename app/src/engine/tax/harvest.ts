@@ -204,6 +204,11 @@ export type HarvestLocal = Omit<HarvestResult, 'exemption' | 'candidateDetail'> 
    * named), else null.
    */
   allSlab: string | null;
+  /**
+   * Round 5 S-1b: why the tax figures are NOT AVAILABLE when holdings are split but none has a known gain (coverage 0),
+   * else null.
+   */
+  noneKnown: string | null;
 };
 
 /** The family: the clients' harvests added field by field, never one set-off pooled across the family. */
@@ -454,11 +459,18 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   // carried from round 4's delta review of f6aec11): with every gain at the slab rate, the plain tax before, tax after and
   // saving follow their NOT AVAILABLE Values (null, never 0).
   const slabOnly = notWorked === null && ratesMissing === null ? allSlab : null;
+  // Round 5 S-1b (Q-49; CHAT-012's Gate B of contracts-4): holdings are split but none has a known gain (each an unknown
+  // gain, any unreconciled beside), so the tax figures cover nothing (coverage 0): NOT AVAILABLE with the reason, and the
+  // plain tax before, tax after and saving null with them, never Rs 0 at coverage 0. (D-1's notWorked is no holding split.)
+  const noneKnown = notWorked === null && ratesMissing === null && allSlab === null && leftOut.length > 0
+    && coverageOf(client, gainUnknown, unreconciled) <= 0
+    ? `${leftOut.join(' and ')} left out of the pools, and no split holding has a known gain` : null;
   const shown: HarvestFigureValues = notWorked !== null ? nullFigures()
-    : slabOnly !== null ? { ...figures, taxBefore: null, taxAfter: null, saving: null } : figures;
+    : slabOnly !== null || noneKnown !== null ? { ...figures, taxBefore: null, taxAfter: null, saving: null } : figures;
   const val = (x: number | null, what: string): Value<number> => (notWorked !== null ? missing(STATUS.NOT_AVAILABLE, notWorked, p)
     : ratesMissing !== null ? missing(STATUS.NOT_AVAILABLE, `${ratesMissing}: the ${what} needs the tax rates as on the as-on date`, p)
     : allSlab !== null ? missing(STATUS.NOT_AVAILABLE, `${allSlab}: the ${what} is not available`, p)
+    : noneKnown !== null ? missing(STATUS.NOT_AVAILABLE, `${noneKnown}: the ${what} is not available`, p)
     : x === null
     ? missing(STATUS.NOT_AVAILABLE, `${SLAB_NOT_SET}: the ${what} depends on the order of set-off against slab-rate gains`, p)
     // Round 4 S-1: with both gaps the smaller coverage (the conservative mark).
@@ -472,9 +484,12 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   if (dash !== null) labels.push(`${SLAB_NOT_SET}: the figures after set-off depend on the slab rate`);
   if (ratesMissing !== null) labels.push(`${ratesMissing}: the tax before, the tax after and the saving are not available; the gains and losses shown are those of the holdings still split, whose holding periods did not change that day`);
   if (c.nsoGain + c.nsoLoss > EPS) labels.push('crypto kept out of set-off (PD-03)');
-  if (gainUnknown > 0) labels.push(`${gainUnknown} holding${gainUnknown === 1 ? '' : 's'} with an unknown gain left out (${STATUS.PARTIAL})`);
+  // Round 5 S-1b: with no split holding of known gain the figures are NOT AVAILABLE, and the labels say so.
+  const leftMark = noneKnown !== null ? STATUS.NOT_AVAILABLE : STATUS.PARTIAL;
+  if (gainUnknown > 0) labels.push(`${gainUnknown} holding${gainUnknown === 1 ? '' : 's'} with an unknown gain left out (${leftMark})`);
   if (notWorked !== null) labels.push(notWorked);
-  else if (unreconciled > 0) labels.push(`${unreconciled} holding${unreconciled === 1 ? '' : 's'} not split (${unrecText}) left out (${STATUS.PARTIAL})`);
+  else if (unreconciled > 0) labels.push(`${unreconciled} holding${unreconciled === 1 ? '' : 's'} not split (${unrecText}) left out (${leftMark})`);
+  if (noneKnown !== null) labels.push(`${noneKnown}: the tax before, the tax after and the saving are not available`);
   // Round 4 S-1: the label names the slab-rate pools left out of the tax figures, whenever those figures are shown.
   if (slabText !== null && notWorked === null && ratesMissing === null) {
     // Round 4 S-3: with every gain at the slab rate the tax figures are NOT AVAILABLE, and the label says so.
@@ -495,10 +510,10 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
       limit: limit !== null ? present(limit, 'inr', { ...p, method: `the annual exemption of the year (table v1, design section 10.2)` })
         : missing(STATUS.NOT_AVAILABLE, reason ?? 'the year has no annual exemption amount in the rule table', p),
       used: used !== null ? present(used, 'inr', { ...p, method: `the exemption already used this year (${known.source ?? 'none'}, Q-52)` })
-        : missing(STATUS.NOT_AVAILABLE, reason ?? known.reason ?? 'the exemption already used this year is not known (Q-52)', p),
+        : usedMissing(limit, ex, known.reason, p),
       source: known.source, reason: applied ? null : reason, available: exAvail,
     },
-    allSlab: slabOnly,
+    allSlab: slabOnly, noneKnown,
     exRate: notWorked !== null || ratesMissing !== null ? null : c.er, afterSetOffDash: dash, ratesMissing, figures: shown,
     taxBefore: val(figures.taxBefore, 'tax before harvesting'),
     taxAfter: val(figures.taxAfter, 'tax after harvesting'),
@@ -522,6 +537,22 @@ function coverageOf(client: ClientTaxSummary, unknown: number, unreconciled = 0)
   const split = splitHoldingsOf(client);
   const base = split + unreconciled;
   return base > 0 ? Math.max(0, Math.min(1, (split - unknown) / base)) : 0;
+}
+
+/**
+ * Round 5 L-1 (CHAT-012's Gate B of contracts-4): why the exemption already used is missing, in its own words. With a
+ * limit, the reason it is not known (Q-52); in a year with no exemption amount, never the limit's reason: NOT
+ * APPLICABLE in a year whose whole long-term gain is exempt (no threshold), NOT AVAILABLE while the year's exemption is
+ * to be confirmed or the year is outside the rule table.
+ */
+function usedMissing(limit: number | null, ex: ReturnType<typeof exemptionFor>, knownReason: string | null, p: Provenance): Value<number> {
+  if (limit !== null) return missing(STATUS.NOT_AVAILABLE, knownReason ?? 'the exemption already used this year is not known (Q-52)', p);
+  if (ex.status === 'ok' && ex.year.kind === 'full') {
+    return missing(STATUS.NOT_APPLICABLE, `no exemption is used in this year: the whole long-term gain is exempt under ${ex.year.section}, with no threshold`, p);
+  }
+  const why = ex.status === 'to-be-confirmed' ? 'the annual exemption of the year is to be confirmed'
+    : ex.status === 'outside-table' ? 'the year is outside the rule table' : 'the year has no annual exemption amount in the rule table';
+  return missing(STATUS.NOT_AVAILABLE, `the exemption already used is not applied: ${why}`, p);
 }
 
 /** Round 4 S-1: "slab-rate gains of N pools not in the tax figures", or null with no slab-rate pool. */
@@ -574,7 +605,8 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
   const slabTrio = new Set<keyof HarvestFigures>(['taxBefore', 'taxAfter', 'saving']);
   const figures = {} as HarvestFigureValues;
   for (const k of HARVEST_SUM_FIELDS) {
-    const adds = slabTrio.has(k) ? worked.filter((h) => h.allSlab === null) : worked;
+    // Round 5 S-1b: a client with no split holding of known gain adds no tax figure either (its trio is null, as its Values).
+    const adds = slabTrio.has(k) ? worked.filter((h) => h.allSlab === null && h.noneKnown === null) : worked;
     figures[k] = none || adds.some((h) => h.figures[k] === null) ? null : adds.reduce((s, h) => s + (h.figures[k] ?? 0), 0);
   }
   const p: Provenance = prov ?? { sources: [], method: 'tax-loss harvest per client (E-43)' };
@@ -602,6 +634,11 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
   // contracts-4 (carried note): every gain of the worked clients at the slab rate: the plain tax figures follow the NOT
   // AVAILABLE Values below (null, never 0).
   if (familySlabShare === 0) for (const k of slabTrio) figures[k] = null;
+  // Round 5 S-1b: no split holding of the family has a known gain (coverage 0): the family's tax figures are NOT
+  // AVAILABLE, and the plain ones null, never Rs 0 at coverage 0.
+  const familyNoneKnown = !none && familySlabShare !== 0 && familyNote.length > 0 && familyCoverage <= 0
+    ? `${familyNote.join(' and ')} left out, and no split holding of the family has a known gain` : null;
+  if (familyNoneKnown !== null) for (const k of slabTrio) figures[k] = null;
   const familyPartial = [familyNote.length ? `${familyNote.join(' and ')} left out` : null, familySlab].filter((x): x is string => x !== null);
   const familyCov = Math.min(...[familyNote.length ? familyCoverage : null, familySlabShare].filter((x): x is number => x !== null));
   // Round 3 M2: a worked client whose rates are not in the table (as on a date before 23 Jul 2024) makes the family's
@@ -614,6 +651,8 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
     // Round 4 S-3: every gain of the worked clients at the slab rate: not available, never Rs 0 at coverage 0.
     : familySlabShare === 0
       ? missing(STATUS.NOT_AVAILABLE, `${familySlab}: every gain of the worked clients is at the slab rate, which has no tax figure (PD-07): the family ${what} is not available`, fp)
+    : familyNoneKnown !== null
+      ? missing(STATUS.NOT_AVAILABLE, `${familyNoneKnown}: the family ${what} is not available`, fp)
     : x === null
       ? missing(STATUS.NOT_AVAILABLE, `${SLAB_NOT_SET} for ${dashed} client${dashed === 1 ? '' : 's'}: the family ${what} is not available`, fp)
       : familyPartial.length === 0 ? present(x, 'inr', fp)

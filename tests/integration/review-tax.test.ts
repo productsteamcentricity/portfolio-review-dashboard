@@ -422,7 +422,7 @@ describe('KA-9 to KA-22 through the seam (holdings and statement, no IRR file): 
         case 'afterSetOffDash': assert.equal(p.afterSetOffDash, want, `${w} dash`); break;
         case 'slabTaxableLeftOut': near(p.slabTaxableLeftOut, want as number, `${w} slab left out`); break;
         case 'realised': near(v(p.realised), want as number, `${w} realised`); break;
-        case 'nonTaxable': near(p.nonTaxable, want as number, `${w} non-taxable`); break;
+        case 'nonTaxable': near(v(p.nonTaxable), want as number, `${w} non-taxable`); break;
         case 'unabsorbed': near(v(p.unabsorbed.st), (want as { st: number }).st, `${w} unabsorbed st`); near(v(p.unabsorbed.lt), (want as { lt: number }).lt, `${w} unabsorbed lt`); break;
         case 'labels': for (const l of want as string[]) assert.ok(p.labels.includes(l), `${w} label ${l}`); break;
         case 'buckets':
@@ -431,9 +431,9 @@ describe('KA-9 to KA-22 through the seam (holdings and statement, no IRR file): 
             assert.ok(got, `${w} bucket ${String(b.ruleId)}`);
             for (const [f, z] of Object.entries(b)) {
               if (f === 'ruleId') continue;
-              // contracts-4 (C4-1): setOff and taxable are Values.
+              // contracts-4 (C4-1) and round 5 S-2: gain, setOff and taxable are Values.
               if (f === 'rate') assert.equal(got!.rate, z);
-              else if (f === 'setOff' || f === 'taxable') near(v(got![f]), z as number, `${w} bucket ${String(b.ruleId)} ${f}`);
+              else if (f === 'gain' || f === 'setOff' || f === 'taxable') near(v(got![f]), z as number, `${w} bucket ${String(b.ruleId)} ${f}`);
               else near((got as unknown as Record<string, number>)[f], z as number, `${w} bucket ${String(b.ruleId)} ${f}`);
             }
           }
