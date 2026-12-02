@@ -100,8 +100,13 @@ For the commits that would be pushed (from `origin/main`, or `--base <ref>`, to 
    monthly files, CR-0006; only its README and `_policy/` exist until M11), files already tracked on the base
    (existing assets), and paths listed in `binaryAllowPaths` of the allow-list.
 4. **MF Screener pack content** (D-026) in every file version the push adds, also one added and removed again
-   before the push: the rule of the next section. `--pack-allowlist <file>` names another allow-list. A push that
-   changes the pack allow-list prints a warning, because the Guardian reviews every entry.
+   before the push, and at every path the push gives it (the same bytes at a listed path and at another path are
+   refused at the other): the rule of the next section. The allow-list is read from the commit being pushed, never
+   from the working tree, so a local edit cannot silence the rule; a pushed commit without one exempts nothing.
+   `--pack-allowlist <file>` names another allow-list and prints a warning that it did. A push that changes the
+   allow-list prints a WARN line with every entry added, removed or changed, and a `pack list CHANGED` summary line;
+   a push that changes a file on the list prints a WARN line for it (that file is not read for pack content, so the
+   Guardian reads its diff). Warnings do not refuse the push.
 5. A **summary**: commits, files, lines scanned, whether the deny-list was applied, and PASS or REFUSED.
 
 If `origin/main` is missing or stale, run `git fetch origin` first; a missing base is an error, never a pass.
@@ -118,22 +123,37 @@ A file is refused when:
   contract header, a score, a rank, parameter scores, or the header line of the pack's summary file. The synthetic
   fixture marker is not a refusal (it marks invented content) and not a pass: a marked file with pack content is
   refused like any other. The pack reader's own code passes (its keys have a schema after them, not a value);
-- **or its path** carries one of a pack's own file names (`manifest.json`, `VALIDATION_REPORT.md`,
-  `VALIDATION_FAILED.md`, `funds_summary.csv`, `holdings_YYYY-MM-DD.json`, `stock_prices_month_end.json`,
-  `nav_month_end.json`) or has a folder or file name that starts with `pr-datapack`. Names are case-sensitive
-  (`app/vendor/MANIFEST.json` is not a pack file). The pack's validation reports hold no pattern, so the name is what
-  stops them;
+- **or its path** carries one of a pack's own file names, or a copy of one: `VALIDATION_REPORT`, `VALIDATION_FAILED`
+  (`.md`), `funds_summary` (`.csv`), `stock_prices_month_end`, `nav_month_end` (`.json`) in any case and with
+  anything between the name and the extension (`VALIDATION_REPORT (1).md`, `validation_report_2026-11.md`), a
+  `holdings_YYYY-MM-DD*.json` in any case, `manifest.json` exactly (`app/vendor/MANIFEST.json` is a library list, not
+  a pack file), or a folder or file name that starts with `pr-datapack` in any case. The pack's validation reports
+  hold no pattern, so the name is what stops them;
+- **or it is a container**, recognised by its first bytes whatever its name, extension or folder (also in
+  `monthly_updates/YYYY-MM/`, where the binary rule lets a zip through): a zip (an office file is one, and so is a
+  zip with data before it, such as a self-extracting one), a gzip or a tar is opened in memory and every entry goes
+  through these same three rules under its own name, down to 4 containers deep. A container the guard **cannot
+  read is refused, never passed**: a 7z, rar, xz, bzip2, zstd or cab file; an encrypted entry; ZIP64; a compression
+  method other than stored or deflate; a broken or truncated archive; an entry whose size differs from the stated
+  one; data the archive's directory does not list; a container nested deeper than 4; more than 256 MB unpacked or
+  more than 10,000 entries in one file;
 
 unless the path is in `scripts/validation/pack-content-allowlist.json`: the files that must hold the patterns or a
 synthetic pack (the patterns' own source, the synthetic pack builder and the tests of the build check), each with
-its reason. **A new entry is reviewed by the Guardian.** An entry that no file needs any more (the file is gone, or
-would not be refused) fails the full scan, so the list cannot grow stale.
+its reason, by exact path. A container is exempt only when its entry also gives the file's `sha256` (64 lower-case
+hex digits): other bytes at that path are refused. **A new entry is reviewed by the Guardian.** An entry that no
+file needs any more (the file is gone, would not be refused, or its hash does not match) fails the full scan, so the
+list cannot grow stale.
 
 Content is read as bytes with NUL bytes removed, so `index.html` (which git treats as binary) and a UTF-16 copy of a
-pack are read too. The matched text is never printed: only the path and the rule. The scan runs in three places:
-the pre-push scan (the file versions a push adds), CI (every tracked file of the checkout), and by hand (the working
-tree, or any commit with `--rev`). Measured on `main` on 2 Dec 2026: 807 tracked files, none refused with the four
-allow-list entries; every file of the two real packs held privately (41 of 41) would be refused.
+pack are read too, whatever their size. The matched text is never printed: only the path, the entry and the rule.
+The scan runs in three places, with the same functions of `pack-content-scan.mjs` (`packReasons`, `packExempt`):
+the pre-push scan (the file versions a push adds, with the pushed commit's allow-list), CI (every tracked file of
+the checkout, with its allow-list), and by hand (the working tree with its allow-list, a tracked file missing on
+disk read from the index; or any commit with `--rev`, with that commit's allow-list; `--allowlist` names another).
+A link is read in both forms (its content is its target) and judged by its path. Measured on 2 Dec 2026 with the
+four allow-list entries: `main` `001bfeb`, 809 tracked files, none refused, no file among them a container. The first
+version of the rule was measured on every file of the two real packs held privately (41 of 41 refused, unpacked).
 
 ## What the release check checks
 
@@ -204,8 +224,22 @@ working tree fails it. The existing `checks` job (the legacy app) is unchanged.
   classes under `monthly_updates/`.
 - The rules are patterns. They find likely leaks; they do not prove a file is clean. The review of the staged
   diff (`security-release-reviewer`) still applies.
-- The pack rule reads plain text. Pack content that is compressed or encoded (inside a zip or an office file, in
-  Base64) or whose field names were changed is not found; the binary rule stops the usual containers. A file on the
-  pack allow-list is not read for pack content at all, which is why each entry is reviewed.
+- The pack rule knows the pack's own layout, plus the containers above. What it does **not** catch (measured on
+  synthetic forms at the Gate B of the rule, 2 Dec 2026: of 35 forms carrying the same score and rank, 11 refused
+  and 24 passed):
+  - the same figures in another layout: JSON escaped twice, HTML entities, numbers written as strings, the keys in a
+    columns list, CSV with semicolons or tabs, quoted header fields, a space after the commas, no header line, the
+    rank before the score, a Markdown or HTML table, `key = value`, a Python repr, XML attributes, SQL, camelCase or
+    upper-case keys, a JSON unicode escape;
+  - encodings: Base64, hex, URL encoding;
+  - compression the guard does not recognise as a container: a raw zlib or deflate stream, brotli, the compressed
+    streams inside a PDF or an image, and a tar without the `ustar` mark (its bytes are still read as plain text,
+    but its entry names and any container inside it are not);
+  - a commit message (the privacy scan reads messages; the pack rule does not);
+  - a file on the pack allow-list, which is not read for pack content at all: each entry is reviewed, and a push
+    that changes a listed file prints a WARN line so that the Guardian reads its diff.
+  Whether any of these forms should get a pattern is the Moderator's call.
+- The pre-push hook is opt-in per clone, and CI runs after the push: content refused only by CI has already been
+  published on the branch.
 - Commits already on GitHub are not changed. The history before this change still holds the previous owner's
   account address and one merge author address (KI-098); history is never rewritten.

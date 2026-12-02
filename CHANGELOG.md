@@ -7,15 +7,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Added (tooling, 2 Dec 2026: no MF Screener pack in any tracked file, D-026; no change to `index.html`, `app/` or data)
 - **`scripts/validation/pack-content-scan.mjs`** (new) and the pre-push scan: a tracked file is refused when its
   content matches a pack-content pattern of `check-next.mjs` other than the fixture marker (the contract header, a
-  score, a rank, parameter scores, the summary file's header line) or its path carries a pack's own file name, unless
-  the path is in **`scripts/validation/pack-content-allowlist.json`** (four files, one reason each; a new entry is
-  reviewed by the Guardian; an entry no file needs fails the scan). Until now the patterns ran only on the built
-  page, so a pack file committed under `tests/` or `docs/` would not have been caught (the reviewer's finding R2 at
-  the Gate B of M10). It runs in `prepush-scan.mjs` on every file version a push adds, and in CI's `next` job on every
-  tracked file; it blocks from the start. Measured on `main` `eb9b2cf`: 807 tracked files, 0 refused; privately,
-  every file of the two real packs (41 of 41) would be refused. Files are read as bytes with NUL bytes removed
-  (`index.html`, a UTF-16 copy). Tests: `tests/validation/pack-content-scan.test.mjs`. Documented in
-  `docs/new-build/safety-tooling.md`.
+  score, a rank, parameter scores, the summary file's header line), or its path carries a pack's own file name or a
+  copy of one (any case; `manifest.json` exactly), or it is a zip, gzip or tar (recognised by its bytes, whatever its
+  name or folder) with such an entry, unless the path is in **`scripts/validation/pack-content-allowlist.json`**
+  (four files, one reason each; a container needs its SHA-256 too; a new entry is reviewed by the Guardian; an entry
+  no file needs fails the scan). A container the guard cannot read (another archive format, encrypted, ZIP64, broken,
+  nested deeper than 4, over 256 MB or 10,000 entries unpacked) is refused, not passed. Until now the patterns ran
+  only on the built page, so a pack file committed under `tests/` or `docs/` would not have been caught (the
+  reviewer's finding R2 at the Gate B of M10). It runs in `prepush-scan.mjs` on every file version a push adds, at
+  every path the push gives it, with the allow-list of the pushed commit (a push that changes the list, or a file on
+  it, prints a WARN line), and in CI's `next` job on every tracked file; it blocks from the start. Measured with the
+  four entries: `main` `001bfeb`, 809 tracked files, 0 refused, no container among them. Files are read as bytes with
+  NUL bytes removed (`index.html`, a UTF-16 copy). What it does not catch (other layouts, encodings, unrecognised
+  compression, commit messages, listed files) is listed in `docs/new-build/safety-tooling.md`, which documents it.
+  Tests: `tests/validation/pack-content-scan.test.mjs`.
 
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's
