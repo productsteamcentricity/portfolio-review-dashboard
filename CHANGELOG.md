@@ -4,6 +4,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (new build, E-147: an uploaded monitor's stated date is not a price day; nothing on screen changes)
+- **`app/src/engine/returns/portfolio-returns.ts` `monitorAsOn`:** an uploaded MF Monitor's stated date was recorded
+  as the true day of its prices. That date may be the data month's label (the October 2026 Direct file states 31 Oct
+  and is priced to 30 Oct), so the price day is now missing (NOT AVAILABLE, with the reason) and no note is made from
+  it: a dash, never a guess (the Moderator's ruling of 28 Nov 2026; the section 5 tables already say the same since
+  the returns note, `priceDay: 'uploaded'`). The month-end label (`asOn`) is unchanged and is the same under either
+  reading of the stated date, so no weighted return, weight, coverage, as-on label or footnote changes; the note that
+  carried the price day was shown nowhere. A table that does know its price day still gives its note. `/next/`
+  changes by these few bytes of code only. Tests: `tests/unit/returns/portfolio-returns.test.ts`.
+
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's
   conditions before wiring met in PR #78 except the contract fields (contracts-4) and the owner questions, and the tax

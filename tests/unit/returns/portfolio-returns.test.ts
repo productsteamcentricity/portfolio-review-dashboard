@@ -9,7 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asOnDay, coverageFootnote, excludedBy, footnoteOf, monitorAsOn, monthEndLabel, sharePct, weightItems, weightedFundReturn, WEIGHTED_RETURN_LABEL,
+  asOnDay, coverageFootnote, excludedBy, footnoteOf, monitorAsOn, monthEndLabel, sharePct, UPLOADED_PRICE_DAY_REASON, weightItems, weightedFundReturn, WEIGHTED_RETURN_LABEL,
   type FundHoldingInput, type FundPlan, type FundReturnSource, type FundReturnTable, type WeightInput,
 } from '../../../app/src/engine/returns/portfolio-returns.ts';
 import type { HoldingId } from '../../../app/src/model/ids.ts';
@@ -359,6 +359,38 @@ describe('MOD-04 rulings of 26 Nov 2026', () => {
     assert.equal(r.figure!.parts?.length, 2);
     assert.deepEqual(r.figure!.parts!.map((p) => [p.source, v(p.asOn), p.share]), [['uploaded-mf-monitor', OCT30, 0.5], ['uploaded-mf-monitor', OCT, 0.5]]); // parts: date ascending within a source
   });
+  test('an uploaded monitor: the stated date gives the label and never a price day (ruling of 28 Nov 2026)', () => {
+    // The October 2026 Direct file states 31 Oct and is priced to 30 Oct; a Regular file states 2 Nov. The label is
+    // 31 Oct under either reading; the stated date is recorded as a price day in neither.
+    for (const text of ['31-Oct-2026', '30-Oct-2026', '02-Nov-2026', '31 Oct 2026']) {
+      const m = monitorAsOn(text);
+      assert.equal(v(m.asOn), OCT, text);
+      assert.equal(m.priceDay.kind, 'missing', text);
+      assert.equal(m.priceDay.kind === 'missing' && m.priceDay.status, STATUS.NOT_AVAILABLE, text);
+      assert.equal(m.priceDay.kind === 'missing' && m.priceDay.reason, UPLOADED_PRICE_DAY_REASON, text);
+    }
+    const mid = monitorAsOn('15-Nov-2026');
+    assert.equal(mid.asOn.kind, 'missing');
+    assert.match(mid.asOn.kind === 'missing' ? mid.asOn.reason : '', /^the stated date 2026-11-15 is not within 7 days of a month end$/);
+    assert.equal(mid.priceDay.kind, 'missing');
+    for (const text of ['soon', '', null, undefined]) {
+      const m = monitorAsOn(text);
+      assert.equal(m.asOn.kind, 'missing');
+      assert.equal(m.priceDay.kind === 'missing' && m.priceDay.reason, UPLOADED_PRICE_DAY_REASON);
+    }
+    // The figure, its label and its footnote are what they were; no note is made for an uploaded monitor.
+    const m = monitorAsOn('31-Oct-2026');
+    const up: FundReturnSource = { source: 'uploaded-mf-monitor', plans: { direct: { asOn: m.asOn, priceDay: m.priceDay, funds: { [twin]: r3(13) } } } };
+    const r = weightedFundReturn([fh('a', twin, 1, 'direct')], [up], '3y', 'family');
+    assert.equal(v(r.figure!.value), 13);
+    assert.equal(v(r.figure!.asOn), OCT);
+    assert.deepEqual(r.notes, []);
+    assert.match(footnoteOf(r)!, /as on 2026-10-31/);
+    const plain = weightedFundReturn([fh('a', twin, 1, 'direct')], [{ source: 'uploaded-mf-monitor', plans: { direct: table(OCT, { [twin]: r3(13) }) } }], '3y', 'family');
+    assert.equal(footnoteOf(r), footnoteOf(plain));
+    const core = (x: typeof r) => [v(x.figure!.value), v(x.figure!.asOn), x.figure!.source, x.figure!.coverage, x.used.map((u) => [u.source, u.plan, v(u.asOn)]), x.mixed];
+    assert.deepEqual(core(r), core(plain));
+  });
   test('PD-57: the month-end label of a price day; PD-58: the true day only in the notes', () => {
     assert.equal(monthEndLabel(ymdToDay(2026, 11, 2)!), OCT);
     assert.equal(monthEndLabel(ymdToDay(2026, 10, 30)!), OCT);
@@ -369,12 +401,9 @@ describe('MOD-04 rulings of 26 Nov 2026', () => {
     assert.equal(monthEndLabel(ymdToDay(2026, 11, 8)!), null);
     assert.equal(monthEndLabel(ymdToDay(2026, 10, 15)!), null);
     assert.equal(monthEndLabel(ymdToDay(2028, 3, 3)!), ymdToDay(2028, 2, 29));
-    const m = monitorAsOn('02-Nov-2026');
-    assert.equal(v(m.asOn), OCT);
-    assert.equal(v(m.priceDay), ymdToDay(2026, 11, 2));
-    assert.equal(monitorAsOn('15-Nov-2026').asOn.kind, 'missing');
-    assert.equal(monitorAsOn('soon').asOn.kind, 'missing');
-    const up: FundReturnSource = { source: 'uploaded-mf-monitor', plans: { regular: { ...table(OCT, { [twin]: r3(12) }), priceDay: m.priceDay } } };
+    // A table that does know its true price day (no source states one today) still gives its note.
+    const NOV2 = present(ymdToDay(2026, 11, 2)!, 'date', { sources: [], method: 'test' });
+    const up: FundReturnSource = { source: 'uploaded-mf-monitor', plans: { regular: { ...table(OCT, { [twin]: r3(12) }), priceDay: NOV2 } } };
     const r = weightedFundReturn([fh('a', twin, 1, 'regular')], [up], '3y', 'family');
     assert.equal(v(r.figure!.asOn), OCT);
     assert.deepEqual(r.notes, ['uploaded MF Monitor, Regular plans: prices of 2026-11-02 (shown as on 2026-10-31)']);
