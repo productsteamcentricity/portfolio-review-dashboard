@@ -23,9 +23,12 @@
 // name rules to another fund. A name whose legacy key has a line is decided by that line alone, as before. The choice
 // of plan applies to both keys; so does the phrase guard, which for a line found by the second key reads the name
 // without its "(Formerly ...)" bracket, taken whole (a former name is not the holding's name). parseOwnerAliases refuses two lines that share one second key.
+// The second key is not asked for a name whose round brackets are nested or unbalanced (its "(Formerly ...)" bracket
+// could then leave words of the former name in that key), nor when it is empty; parseOwnerAliases refuses a line whose
+// second key is empty. In each such case the name keeps the answer of the legacy key alone.
 // The module is pure: the caller passes the parsed table (matchInstrumentDetail's options); nothing reads files here.
 
-import { nameKey, normalizeV2, withoutFormerly } from './normalize.ts';
+import { legacyString, nameKey, normalizeV2, withoutFormerly } from './normalize.ts';
 
 export type OwnerAlias = {
   readonly line: number;
@@ -101,6 +104,7 @@ export function parseOwnerAliases(json: unknown): OwnerAliasTable {
     const alias: OwnerAlias = { line, oldName, key, regular, direct, ...(requiresPhrase === undefined ? {} : { requiresPhrase }), ...own };
     byKey.set(key, alias);
     const keyV2 = normalizeV2(oldName).join(' ');
+    if (keyV2 === '') throw new Error(`fund-aliases: line ${line} old name has an empty second-normaliser key`);
     const other = byKeyV2.get(keyV2);
     if (other) throw new Error(`fund-aliases: lines ${other.line} and ${line} share the second-normaliser key "${keyV2}"`);
     byKeyV2.set(keyV2, alias);
@@ -108,12 +112,25 @@ export function parseOwnerAliases(json: unknown): OwnerAliasTable {
   return { decision, approved, byKey, byKeyV2 };
 }
 
+/** True when the name's round brackets are flat and balanced: each "(" is closed by a ")" before the next "(" opens.
+ * Only then does the second key drop a "(Formerly ...)" bracket exactly; a nested or unbalanced bracket can carry words
+ * of a former name into that key (KI-325), so for such a name the second key is not asked. */
+export function flatBrackets(name: unknown): boolean {
+  let depth = 0;
+  for (const ch of legacyString(name)) {
+    if (ch === '(') { depth += 1; if (depth > 1) return false; }
+    else if (ch === ')') { depth -= 1; if (depth < 0) return false; }
+  }
+  return depth === 0;
+}
+
 /** The owner alias that applies to a holding name, or undefined (no line, or the line's phrase guard fails). `key` is
- * the name's legacy key; `keyV2`, when given, its second-normaliser key, asked only when the legacy key has no line
- * (KI-325). */
+ * the name's legacy key; `keyV2`, when given, its second-normaliser key, asked only when the legacy key has no line,
+ * the second key is not empty and the name's brackets are flat and balanced (KI-325: in any doubt it declines, and the
+ * name keeps the answer of the legacy key alone). */
 export function ownerAliasOf(name: unknown, key: string, table: OwnerAliasTable, keyV2?: string): OwnerAlias | undefined {
   const byLegacy = table.byKey.get(key);
-  const a = byLegacy ?? (keyV2 === undefined ? undefined : table.byKeyV2.get(keyV2));
+  const a = byLegacy ?? (keyV2 === undefined || keyV2 === '' || !flatBrackets(name) ? undefined : table.byKeyV2.get(keyV2));
   if (!a) return undefined;
   if (a.requiresPhrase !== undefined) {
     /* a line found by the second key: the phrase must stand in the name itself, not inside its "(Formerly ...)"

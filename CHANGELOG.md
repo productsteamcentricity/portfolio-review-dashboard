@@ -67,9 +67,16 @@ reader.
   inside its fund-house compound (lines 13 and 22). The
   legacy lists (pins, blocks, exact-only), the legacy normaliser and the live page are unchanged; without options, as
   the tax engine calls the matcher, the owner's list is not asked at all.
+- **Where it declines** (the financial delta review's N-2 and N-3, Gate B's N1 and N2): the second key is not asked
+  for a name whose round brackets are nested or unbalanced, nor when it is empty, and the parser refuses a line whose
+  second key is empty. The second key drops a "(Formerly ...)" bracket only to its first closing bracket, so in
+  "Aditya Birla SL (Formerly Known as ABSL (India) Frontline) Equity Fund" it read "frontline" from the former name
+  and gave line 8's fund (Aditya Birla SL Large Cap), another fund; the name now gets the legacy key's answer alone,
+  as on main (unmatched). With flat brackets the second key drops the bracket exactly, so a single "(Formerly ...)"
+  bracket still reaches its line; an unclosed one no longer does. A test pins the order of the two keys.
 - **Measured both ways** (CLAUDE.md rule 4): the three names take their owner's line, in each plan; each of the 21
   lines reaches its own line as written and in the other spellings the test writes (a compound with spaces round a
-  hyphen, slash or ampersand, two spaces, letters glued to digits, a "(Formerly ...)" bracket closed or open), never
+  hyphen, slash or ampersand, two spaces, letters glued to digits, a closed "(Formerly ...)" bracket), never
   another line; no fund-table name (3,919) and no
   official AMFI name gains or changes an alias match (all 8,812 names of AMFI's file of 23 Nov 2026 in the measure;
   the 1,705 names of the two committed corpora in the test, so a later line that would capture a current fund fails
