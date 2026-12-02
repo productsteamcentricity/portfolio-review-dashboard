@@ -1,6 +1,6 @@
 // Credit ratings: the three buckets with the two lines beside them, and the seven-group detail (parity rows E-37, E-115;
-// Q-46; KI-129 (N-1); contract I-33 RatingBuckets). The mapping is data, data/owner/rating-map.json: the Moderator's
-// default, pending the owner. Pure: the caller passes the parsed file.
+// Q-46; KI-129 (N-1); contract I-33 RatingBuckets). The mapping is data, data/owner/rating-map.json.
+// The Moderator's default, pending the owner. Pure: the caller passes the parsed file.
 //
 // The legacy page placed a label by its first letters (07_engine.js ratingGroup), so "Derivatives" (D) and "ADR/GDR" (A)
 // counted as credit rated "AA & Below". Here every label has one written place, and a label without one is shown on its

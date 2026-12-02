@@ -8,7 +8,7 @@
 // The normalised name drops "Ltd", "India", "Inc", "Corp" and "Co", so an overseas company reads like its Indian listed
 // namesake ("Cummins Inc" and "Cummins India Ltd."; "Pfizer INC" and "Pfizer Ltd."). Those are different companies: a name
 // with an overseas form and no Indian one never takes the listed company's ISIN and keeps a key of its own. Five names in
-// the reference data of October 2026 (tests/unit/lookthrough/company.test.ts).
+// the reference data of October 2026 (tests/unit/lookthrough/rules.test.ts).
 
 import { companyKey } from '../match/resolve-holdings.ts';
 

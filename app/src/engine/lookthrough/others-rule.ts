@@ -14,7 +14,9 @@ import type { Provenance } from '../../model/value.ts';
 import { present } from '../value.ts';
 
 /** E-116, Q-47: components strictly under this share of the debt exposure are folded on the debt issuer, sector and
- * rating-detail charts; never on the buckets, the seven groups or equity. The Moderator's default, pending the owner. */
+ * rating-detail charts; never on the buckets, the seven groups or equity. The three charts that fold are the three
+ * series of computeDebt (debt.ts) given the 'under' rule; a known answer on the blocks pins which fold and which never do
+ * (tests/unit/lookthrough/known-answers.test.ts). The Moderator's default, pending the owner. */
 export const DEBT_OTHERS_THRESHOLD_PCT = 2;
 
 /** The legacy list lengths of the equity block (07_engine.js:2104-2105), kept; the rest is folded, not dropped. */

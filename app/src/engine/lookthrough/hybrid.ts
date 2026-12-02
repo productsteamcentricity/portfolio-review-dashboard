@@ -33,8 +33,8 @@ export function isArbitrageCategory(category: string | null): boolean {
   return /arbitrage/i.test(category ?? '');
 }
 
-/** A scheme whose equity is hedged (Q-50): arbitrage by its category, its own name or the analytics record's name. The
- * Moderator's default, pending the owner. */
+/** A scheme whose equity is hedged (Q-50): arbitrage by its category, its own name or the analytics record's name.
+ * The Moderator's default, pending the owner. */
 export function isHedgedScheme(category: string | null, name: string, sourceKey: string): boolean {
   return isArbitrageCategory(category) || /\barbitrage\b/i.test(name) || /\barbitrage\b/i.test(sourceKey);
 }

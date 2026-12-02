@@ -60,8 +60,8 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
 /**
  * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). An equity scheme counts
  * whole, its cash and any bonds included, as on the live page: the figure is the value held in equity schemes, shares and
- * equity sleeves, not the value of the stocks. Every value says so in its method. The Moderator's default, pending the
- * owner.
+ * equity sleeves, not the value of the stocks. Every value says so in its method.
+ * The Moderator's default, pending the owner.
  */
 export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false): EffectiveEquity {
   const hedgedItems = b.members.filter((x) => x.lt.equity!.hedgedPct > 0);
