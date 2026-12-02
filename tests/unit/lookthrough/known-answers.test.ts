@@ -49,6 +49,8 @@ const EQUITY: Block = {
   },
   'Theta Commodities Fund-Reg(G)': { mcap: { 'Large Cap': 100 }, sector: { 'Iron  &  Steel': 60, 'Iron & Steel': 40 }, stocks: [['Infosys Ltd.', 100, 'Large Cap']] },
   'Sigma Value PMS': { pcls: 'PMS', mcap: { 'Mid Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 100, 'Large Cap']] },
+  /* company weights of 60 + 42.5 = 102.5: the rest is -2.5 */
+  'Omicron Index Fund-Reg(G)': { mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['Omicron Company A Ltd.', 60, 'Large Cap'], ['Omicron Company B Ltd.', 42.5, 'Large Cap']] },
   /* twelve sectors (the last two under the top ten), a small cap under 2%, 22 companies of 4% each and 12% not listed */
   'Mu Diversified Equity Fund-Reg(G)': {
     mcap: { 'Large Cap': 70, 'Mid Cap': 28.5, 'Small Cap': 1.5 },
@@ -86,7 +88,7 @@ const MF_PERF: Block = {
   'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
   'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
   'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
-  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {},
+  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {}, 'Omicron Index Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -274,6 +276,16 @@ describe('which series fold and which never do, on the blocks (E-116, Q-47; AC-0
     /* the buckets: high-grade 60 + 30 + 1.5 + 1.5 = 93, lower-grade 15; beside them derivatives -8 */
     assert.deepEqual(d.buckets.buckets.map((b) => Math.round(v(b.cr) * 1e9) / 1e9), [0.93, 0, 0.15]);
     close(v(d.buckets.beside[0]!.cr), -0.08);
+  });
+
+  test('company weights above 100%: 1 Cr Omicron, 60 + 42.5; the rest line is -2.5% and is not called cash', () => {
+    const e = run([bookRow({ name: 'Omicron Index Fund-Reg(G)', asset: 'Equity', cat: 'Index Funds', mv: CR, folio: '43' })]).equity;
+    assert.deepEqual(shown(e.companies).slice(2), [['The source\'s company weights add up to more than the equity exposure', 'not-itemised', -2.5]]);
+    assert.equal(e.companies.lines[2]!.key, 'rest:not-itemised');
+    close(v(e.companies.lines[2]!.cr), -0.025);
+    sums100(e.companies);
+    /* a positive rest keeps its label: the 12% Mu does not list by company */
+    assert.equal(r.equity.companies.lines.at(-1)!.label, 'Cash and other assets the source does not list by company');
   });
 });
 

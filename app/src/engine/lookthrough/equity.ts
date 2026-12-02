@@ -15,6 +15,9 @@ import { addAmount, buildSeries, TOP_COMPANIES, TOP_EQUITY_SECTORS, type Amount 
 
 export const MARKET_CAP_ORDER: readonly string[] = ['Large Cap', 'Mid Cap', 'Small Cap', 'Others'];
 export const REST_COMPANIES = 'Cash and other assets the source does not list by company';
+/** The same line when it is negative: the source lists companies above 100% of a scheme (110 of the 1,161 equity
+ * records of the October 2026 data), so the line is no cash; its figure is unchanged. */
+export const REST_COMPANIES_NEGATIVE = 'The source\'s company weights add up to more than the equity exposure';
 export const REST_SECTORS = 'Not classified by the source';
 
 export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): EquityLookthrough {
@@ -43,7 +46,7 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
     ...publicBlock(b),
     marketCap: buildSeries({ ...common, dimension: 'market-cap', amounts: [...mcap.values()], order: MARKET_CAP_ORDER, rule: { kind: 'none' }, restLabel: REST_SECTORS }),
     sectors: buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS }),
-    companies: buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES }),
+    companies: buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES, negativeRestLabel: REST_COMPANIES_NEGATIVE }),
     companyMarketCap,
     positions: {
       total: count(positions, 'company lines over the contributing holdings, a company in two schemes counted twice'),

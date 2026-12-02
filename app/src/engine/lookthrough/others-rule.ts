@@ -41,6 +41,8 @@ export type SeriesInput = {
   foldedLabel?: string;
   /** The label of the line for what the source does not itemise. */
   restLabel: string;
+  /** The label of that line when it is negative (the source's weights add up to more than the basis); restLabel if absent. */
+  negativeRestLabel?: string;
   prov: Provenance;
 };
 
@@ -65,7 +67,7 @@ export function buildSeries(s: SeriesInput): LookthroughSeries {
   let sum = 0;
   for (const { a } of components) sum += a.cr;
   const restCr = s.exposure - sum;
-  const rest = Math.abs((restCr / s.exposure) * 100) >= REST_MIN_PCT ? [line('rest:not-itemised', s.restLabel, 'not-itemised', restCr)] : [];
+  const rest = Math.abs((restCr / s.exposure) * 100) >= REST_MIN_PCT ? [line('rest:not-itemised', restCr < 0 ? s.negativeRestLabel ?? s.restLabel : s.restLabel, 'not-itemised', restCr)] : [];
   out.lines = [...components.map((c) => c.line), ...rest];
 
   const isFolded = (i: number, cr: number): boolean => cr >= 0
