@@ -1,0 +1,9 @@
+{
+  "_comment": "Allow-list for pack-content-scan.mjs and the pack rule of prepush-scan.mjs (D-026: an MF Screener data pack is never committed). Only files that must hold the pack-content patterns or a synthetic pack: never a real pack file, a score or a rank. Every entry says why. A new entry is reviewed by the Guardian; an entry that is no longer needed fails the scan.",
+  "allowPaths": [
+    { "path": "scripts/validation/check-next.mjs", "why": "the pack-content patterns' own source text (the summary file's header line and the fixture marker are written there as patterns)" },
+    { "path": "tests/fixtures/make-screener-pack.ts", "why": "the builder of the synthetic pack used by the tests: invented funds, scores and ranks, every file marked as a fixture" },
+    { "path": "tests/next/check-next-pack.test.mjs", "why": "the tests of the built page's pack-content check: synthetic pack content planted in every form the check must find" },
+    { "path": "tests/next/check-next.test.mjs", "why": "the check-next suite's pack-content cases: synthetic pack content planted in a test page" }
+  ]
+}

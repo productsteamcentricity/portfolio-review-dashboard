@@ -49,6 +49,8 @@ jobs:
         run: node scripts/validation/docs-links.mjs
       - name: Monthly PRDs (sections A to I, placeholders, links, privacy, handover refreshed)
         run: node scripts/validation/monthly-prd-check.mjs
+      - name: No MF Screener data pack content or pack file in any tracked file (D-026)
+        run: node scripts/validation/pack-content-scan.mjs
       - name: Install the pinned build tooling from the lockfile (install scripts disabled by .npmrc)
         run: npm ci
       - name: Type check (TypeScript, no emit)

@@ -11,10 +11,12 @@
 //   3. refuses new binary and data files (xlsx, xls, csv, pptx, pdf, zip, png, jpg and the other office and
 //      data formats .gitignore blocks) anywhere except monthly_updates/YYYY-MM/. A path already tracked on
 //      <base> (an existing asset) or listed in binaryAllowPaths of privacy-allowlist.json is not new;
-//   4. prints a summary.
+//   4. refuses MF Screener data pack content and a pack's own file names (D-026) in every file version the push
+//      adds, unless the path is on pack-content-allowlist.json (pack-content-scan.mjs holds the rule);
+//   5. prints a summary.
 //
 // Usage: node scripts/validation/prepush-scan.mjs [--base <ref>] [--head <ref>] [--max-mb <n>]
-//        [--allowlist <file>] [--no-denylist] [--show]
+//        [--allowlist <file>] [--pack-allowlist <file>] [--no-denylist] [--show]
 // Exit: 0 pass (warnings allowed), 1 refused, 2 usage or runtime error (for example <base> not fetched).
 
 import path from 'node:path';
@@ -24,6 +26,9 @@ import {
   DEFAULT_ALLOWLIST, loadAllowlist, loadDenylist, describeDenylist, scanEntries, diffEntries, commitEntries,
   dedupeHits, formatHit, git,
 } from './privacy-scan.mjs';
+import {
+  DEFAULT_PACK_ALLOWLIST, PACK_ALLOWLIST_PATH, loadPackAllowlist, packRefusalsOfBlobs, formatPackRefusal,
+} from './pack-content-scan.mjs';
 
 export const MAX_MB = 50;
 export const BLOCKED_EXTENSIONS = new Set([
@@ -93,7 +98,7 @@ export function commitMetaEntries(base, head, cwd) {
 
 function parseArgs(argv) {
   const o = { base: 'origin/main', head: 'HEAD', maxMb: MAX_MB, denylist: true, show: false,
-    allowlist: DEFAULT_ALLOWLIST };
+    allowlist: DEFAULT_ALLOWLIST, packAllowlist: DEFAULT_PACK_ALLOWLIST };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => {
@@ -106,6 +111,7 @@ function parseArgs(argv) {
       o.maxMb = Number(val());
       if (!(o.maxMb > 0)) throw new Error('--max-mb needs a positive number');
     } else if (a === '--allowlist') o.allowlist = val();
+    else if (a === '--pack-allowlist') o.packAllowlist = val();
     else if (a === '--no-denylist') o.denylist = false;
     else if (a === '--show') o.show = true;
     else if (a === '--help' || a === '-h') o.help = true;
@@ -115,7 +121,7 @@ function parseArgs(argv) {
 }
 
 const USAGE = 'usage: node scripts/validation/prepush-scan.mjs [--base <ref>] [--head <ref>] [--max-mb <n>] '
-  + '[--allowlist <file>] [--no-denylist] [--show]';
+  + '[--allowlist <file>] [--pack-allowlist <file>] [--no-denylist] [--show]';
 const key = (h) => `${h.path}\u0000${h.rule}\u0000${h.text}`;
 
 export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = process.env, log = console.log,
@@ -138,6 +144,7 @@ export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = 
       }
     }
     const allow = loadAllowlist(o.allowlist);
+    const packAllow = loadPackAllowlist(o.packAllowlist);
     const dl = loadDenylist({ env, disabled: !o.denylist });
     const range = `${o.base}..${o.head}`;
     const commits = git(['rev-list', range], top).split('\n').filter(Boolean);
@@ -163,11 +170,17 @@ export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = 
       .map((b) => ({ ...b, reason: binaryRefusal(b.path, { existing, allowPaths: allow.binaryAllowPaths }) }))
       .filter((b) => b.reason);
 
+    // 4. D-026: no MF Screener pack content and no pack file name in any file version the push adds.
+    const packs = packRefusalsOfBlobs(blobs, top, packAllow);
+    const packListChanged = blobs.some((b) => b.path === PACK_ALLOWLIST_PATH);
+
     for (const h of hits) log(formatHit(h, { show: o.show }));
     for (const b of tooBig) log(`${b.path}:size BLOCK ${(b.size / 1048576).toFixed(1)} MB is over ${o.maxMb} MB`);
     for (const b of binaries) log(`${b.path}:binary BLOCK ${b.reason}`);
+    for (const f of packs) log(formatPackRefusal(f));
+    if (packListChanged) log(`${PACK_ALLOWLIST_PATH}:pack WARN this push changes the pack allow-list: the Guardian reviews every entry`);
 
-    const problems = privacyBlocks + tooBig.length + binaries.length;
+    const problems = privacyBlocks + tooBig.length + binaries.length + packs.length;
     const files = new Set([...net.files, ...perCommit.files]);
     log(`prepush-scan: ${range}: ${commits.length} commits (${nonMerge.length} non-merge), ${files.size} files `
       + `changed, ${net.entries.length + perCommit.entries.length} added lines and ${commits.length} commit `
@@ -176,6 +189,7 @@ export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = 
     log(`  deny-list ${describeDenylist(dl)}`);
     log(`  size      ${tooBig.length} files over ${o.maxMb} MB (${blobs.length} new file versions checked)`);
     log(`  binaries  ${binaries.length} new binary or data files outside monthly_updates/YYYY-MM/`);
+    log(`  pack      ${packs.length} file versions with MF Screener pack content or a pack file name (D-026)`);
     log(`  result    ${problems ? `REFUSED: ${problems} problem${problems > 1 ? 's' : ''}; fix before pushing` : 'PASS'}`);
     return problems ? 1 : 0;
   } catch (e) {

@@ -4,6 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (tooling, 2 Dec 2026: no MF Screener pack in any tracked file, D-026; no change to `index.html`, `app/` or data)
+- **`scripts/validation/pack-content-scan.mjs`** (new) and the pre-push scan: a tracked file is refused when its
+  content matches a pack-content pattern of `check-next.mjs` other than the fixture marker (the contract header, a
+  score, a rank, parameter scores, the summary file's header line) or its path carries a pack's own file name, unless
+  the path is in **`scripts/validation/pack-content-allowlist.json`** (four files, one reason each; a new entry is
+  reviewed by the Guardian; an entry no file needs fails the scan). Until now the patterns ran only on the built
+  page, so a pack file committed under `tests/` or `docs/` would not have been caught (the reviewer's finding R2 at
+  the Gate B of M10). It runs in `prepush-scan.mjs` on every file version a push adds, and in CI's `next` job on every
+  tracked file; it blocks from the start. Measured on `main` `eb9b2cf`: 807 tracked files, 0 refused; privately,
+  every file of the two real packs (41 of 41) would be refused. Files are read as bytes with NUL bytes removed
+  (`index.html`, a UTF-16 copy). Tests: `tests/validation/pack-content-scan.test.mjs`. Documented in
+  `docs/new-build/safety-tooling.md`.
+
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's
   conditions before wiring met in PR #78 except the contract fields (contracts-4) and the owner questions, and the tax
