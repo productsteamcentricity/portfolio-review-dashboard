@@ -1,4 +1,4 @@
-// covers: E-33 E-34 E-35 E-36 E-38 E-39 E-115 E-134 KI-041 KI-055 KI-129 Q-46 Q-50 M4
+// covers: E-33 E-34 E-35 E-36 E-37 E-38 E-39 E-115 E-116 E-134 AC-07 AC-08 KI-041 KI-055 KI-129 Q-46 Q-47 Q-50 M4
 // The equity and debt look-through on a synthetic book and synthetic analytics records, against figures worked out by
 // hand below (Crore). Nothing here comes from the engine or the legacy page.
 //
@@ -49,6 +49,12 @@ const EQUITY: Block = {
   },
   'Theta Commodities Fund-Reg(G)': { mcap: { 'Large Cap': 100 }, sector: { 'Iron  &  Steel': 60, 'Iron & Steel': 40 }, stocks: [['Infosys Ltd.', 100, 'Large Cap']] },
   'Sigma Value PMS': { pcls: 'PMS', mcap: { 'Mid Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 100, 'Large Cap']] },
+  /* twelve sectors (the last two under the top ten), a small cap under 2%, 22 companies of 4% each and 12% not listed */
+  'Mu Diversified Equity Fund-Reg(G)': {
+    mcap: { 'Large Cap': 70, 'Mid Cap': 28.5, 'Small Cap': 1.5 },
+    sector: { Bank: 30, IT: 20, Finance: 11, FMCG: 9, Pharma: 8, Auto: 6, Power: 5, Metals: 4, Cement: 3, Telecom: 2, Media: 1.5, Textiles: 0.5 },
+    stocks: Array.from({ length: 22 }, (_, i) => [`Mu Company ${String(i + 1).padStart(2, '0')} Ltd.`, 4, 'Large Cap']),
+  },
 };
 const HYBRID: Block = {
   'Beta Balanced Advantage Fund-Reg(G)': {
@@ -65,12 +71,18 @@ const DEBT: Block = {
     sector: { Finance: 70, 'G-Sec': 30 }, rating: { AAA: 60, 'AA+': 25, D: 5, 'Cash & Equivalent': 8, 'Mutual Fund Units': 2 },
     issuer: { 'Omega Finance Ltd.': 40, 'Sigma Power Ltd.': 30 },
   },
+  /* issuers 40, 30, 20, 2 exactly, three under 2% (1.5, 1.0, 0.5) and 5 not listed; one sector and one rating under 2% */
+  'Lambda Credit Risk Fund-Reg(G)': {
+    sector: { Finance: 60, Power: 38.5, Infrastructure: 1.5 }, rating: { AAA: 70, 'AA+': 26.5, 'A1+': 2, SOV: 1.5 },
+    issuer: { 'Lambda Issuer A Ltd.': 40, 'Lambda Issuer B Ltd.': 30, 'Lambda Issuer C Ltd.': 20, 'Lambda Issuer D Ltd.': 2, 'Lambda Issuer E Ltd.': 1.5, 'Lambda Issuer F Ltd.': 1, 'Lambda Issuer G Ltd.': 0.5 },
+  },
 };
 const MF_PERF: Block = {
   'Alpha Flexi Cap Fund-Reg(G)': {}, 'Beta Balanced Advantage Fund-Reg(G)': {}, 'Gamma Arbitrage Fund-Reg(G)': {},
   'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
   'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
   'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
+  'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -178,6 +190,75 @@ describe('look-through known answers', () => {
     assert.deepEqual([d.ytm.included, d.ytm.excluded, d.modifiedDuration.included, d.modifiedDuration.excluded], [2, 0, 1, 1]);
     close(v(d.modifiedDuration.value), 3);
     close((d.modifiedDuration.value as { coverage?: number }).coverage!, 2 / 3);
+  });
+
+  test('a partly hedged sleeve: 40% of Gamma\'s 0.7 Crore of equity is 0.28 hedged; net 2.8 - 0.28 = 2.52 Crore, 42% of 6', () => {
+    const items = r.items.map((x): Item => (x.h.instrumentName !== GAMMA.name ? x : { ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, hedgedPct: 40 } } }));
+    const x = computeEquity(items, r.cmv).effective;
+    close(v(x.hedged.cr), 0.28);
+    close(v(x.net.cr), 2.52);
+    close(v(x.net.pctOfCmv), 42);
+    close(v(x.gross.cr), 2.8);
+  });
+});
+
+describe('which series fold and which never do, on the blocks (E-116, Q-47; AC-07, AC-08)', () => {
+  /*   Lambda Credit Risk 5 Cr (debt 100%), Mu Diversified Equity 2 Cr (equity 100%). Every figure below is worked by hand.
+   *   Debt exposure 5. Issuers 40 / 30 / 20 / 2 stay (2.0 is not under 2%); 1.5 + 1.0 + 0.5 = 3.0 fold; 5 not listed stays.
+   *   Sectors: Infrastructure 1.5 folds. Ratings: SOV 1.5 folds, A1+ 2.0 stays. The seven groups never fold: SOV 1.5,
+   *   AAA/A1+ 72, AA+ 26.5. Buckets: high-grade 70 + 2 + 1.5 = 73.5 (3.675 Cr), unrated 0, lower-grade 26.5 (1.325 Cr).
+   *   Equity exposure 2. Market cap never folds: Large 70, Mid 28.5, Small 1.5. Sectors: top ten, Media 1.5 + Textiles 0.5
+   *   = 2.0 in "Other sectors". Companies: top twenty of 4% each, 21 and 22 = 8% in "Other companies", 12% not listed. */
+  const LAMBDA = bookRow({ name: 'Lambda Credit Risk Fund-Reg(G)', asset: 'Debt', cat: 'Credit Risk Fund', mv: 5 * CR, folio: '40' });
+  const MU = bookRow({ name: 'Mu Diversified Equity Fund-Reg(G)', asset: 'Equity', cat: 'Flexi Cap Fund', mv: 2 * CR, folio: '41' });
+  const r = run([LAMBDA, MU]);
+  const shown = (s: LookthroughSeries): unknown[] => s.shown.map((l) => [l.label, l.kind, Math.round(v(l.pct) * 1e9) / 1e9]);
+  const folded = (s: LookthroughSeries): unknown => s.folded && [s.folded.count, Math.round(v(s.folded.pct) * 1e9) / 1e9, s.folded.keys];
+
+  test('debt issuers, sectors and detailed ratings fold under 2% of the debt exposure, with the keys listed', () => {
+    const d = r.debt;
+    close(v(d.exposure), 5);
+    assert.deepEqual(d.issuers.rule, { kind: 'under', thresholdPct: 2 });
+    assert.deepEqual(shown(d.issuers), [
+      ['Lambda Issuer A Ltd.', 'component', 40], ['Lambda Issuer B Ltd.', 'component', 30], ['Lambda Issuer C Ltd.', 'component', 20],
+      ['Lambda Issuer D Ltd.', 'component', 2], ['Other issuers under 2%', 'folded', 3], ['Issuers the source does not list', 'not-itemised', 5]]);
+    assert.deepEqual(folded(d.issuers), [3, 3, ['Lambda Issuer E Ltd.', 'Lambda Issuer F Ltd.', 'Lambda Issuer G Ltd.']]);
+    assert.equal(d.issuers.lines.length, 8);
+    assert.deepEqual(shown(d.sectors), [['Finance', 'component', 60], ['Power', 'component', 38.5], ['Other sectors under 2%', 'folded', 1.5]]);
+    assert.deepEqual(folded(d.sectors), [1, 1.5, ['Infrastructure']]);
+    assert.deepEqual(d.ratings.rule, { kind: 'under', thresholdPct: 2 });
+    assert.deepEqual(shown(d.ratings), [['AAA', 'component', 70], ['AA+', 'component', 26.5], ['A1+', 'component', 2], ['Other ratings under 2%', 'folded', 1.5]]);
+    assert.deepEqual(folded(d.ratings), [1, 1.5, ['SOV']]);
+    for (const s of [d.issuers, d.sectors, d.ratings]) sums100(s);
+  });
+
+  test('the seven rating groups and the three buckets never fold', () => {
+    const d = r.debt;
+    assert.deepEqual(d.ratingGroups.rule, { kind: 'none' });
+    assert.equal(d.ratingGroups.folded, null);
+    assert.deepEqual(shown(d.ratingGroups), [['SOV', 'component', 1.5], ['AAA/A1+', 'component', 72], ['AA+', 'component', 26.5]]);
+    assert.deepEqual(d.buckets.buckets.map((b) => [b.id, Math.round(v(b.cr) * 1e9) / 1e9, Math.round(v(b.pct) * 1e9) / 1e9]),
+      [['high-grade', 3.675, 73.5], ['unrated', 0, 0], ['lower-grade', 1.325, 26.5]]);
+  });
+
+  test('equity: market cap never folds; sectors and companies are top lists of ten and twenty', () => {
+    const e = r.equity;
+    close(v(e.exposure), 2);
+    assert.deepEqual(e.marketCap.rule, { kind: 'none' });
+    assert.equal(e.marketCap.folded, null);
+    assert.deepEqual(shown(e.marketCap), [['Large Cap', 'component', 70], ['Mid Cap', 'component', 28.5], ['Small Cap', 'component', 1.5]]);
+    assert.deepEqual(e.sectors.rule, { kind: 'top', limit: 10 });
+    assert.deepEqual(shown(e.sectors), [['Bank', 'component', 30], ['IT', 'component', 20], ['Finance', 'component', 11], ['FMCG', 'component', 9],
+      ['Pharma', 'component', 8], ['Auto', 'component', 6], ['Power', 'component', 5], ['Metals', 'component', 4], ['Cement', 'component', 3],
+      ['Telecom', 'component', 2], ['Other sectors', 'folded', 2]]);
+    assert.deepEqual(folded(e.sectors), [2, 2, ['Media', 'Textiles']]);
+    assert.deepEqual(e.companies.rule, { kind: 'top', limit: 20 });
+    assert.equal(e.companies.shown.length, 22);
+    assert.deepEqual(shown(e.companies).slice(19), [['Mu Company 20 Ltd.', 'component', 4], ['Other companies', 'folded', 8],
+      ['Cash and other assets the source does not list by company', 'not-itemised', 12]]);
+    assert.deepEqual(folded(e.companies), [2, 8, [e.companies.lines[20]!.key, e.companies.lines[21]!.key]]);
+    assert.deepEqual(e.companies.lines.slice(20, 22).map((l) => l.label), ['Mu Company 21 Ltd.', 'Mu Company 22 Ltd.']);
+    for (const s of [e.marketCap, e.sectors, e.companies]) sums100(s);
   });
 });
 
