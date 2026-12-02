@@ -15,11 +15,16 @@
 //   - requiresPhrase, when given, must appear as whole words in the holding's own name. Line 17 needs it: the
 //     normaliser drops "regular" as a plan word, so "ICICI Pru Regular Savings Fund" and "ICICI Pru Savings Fund" (a
 //     different debt fund) share a key.
+//   - KI-325: a name whose legacy key has no line is asked once more by the second normaliser's key (normalizeV2),
+//     against the same key of each line's old name, so an old name written "Multi - Cap" reaches its line instead of
+//     being matched by the name rules to another fund. A name whose legacy key has a line is decided by that line
+//     alone, as before; the phrase guard and the choice of plan apply to both. parseOwnerAliases refuses two lines
+//     that share one second-normaliser key.
 // Lines 18 to 22 (the owner, 28 Nov 2026) are not renames: each old name is AMFI's official spelling of a scheme the vendor
 // data spells differently (the same AMFI scheme code). They carry their own approved date and approver.
 // The module is pure: the caller passes the parsed table (matchInstrumentDetail's options); nothing reads files here.
 
-import { nameKey } from './normalize.ts';
+import { nameKey, normalizeV2 } from './normalize.ts';
 
 export type OwnerAlias = {
   readonly line: number;
@@ -37,6 +42,8 @@ export type OwnerAliasTable = {
   readonly decision: string;
   readonly approved: string;
   readonly byKey: ReadonlyMap<string, OwnerAlias>;
+  /** The same lines by the second normaliser's key of the old name (KI-325): asked only when byKey has no line. */
+  readonly byKeyV2: ReadonlyMap<string, OwnerAlias>;
 };
 
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
@@ -61,6 +68,7 @@ export function parseOwnerAliases(json: unknown): OwnerAliasTable {
   if (!DATE.test(approved)) throw new Error('fund-aliases: approved must be YYYY-MM-DD');
   if (!Array.isArray(j.aliases)) throw new Error('fund-aliases: aliases must be an array');
   const byKey = new Map<string, OwnerAlias>();
+  const byKeyV2 = new Map<string, OwnerAlias>();
   const lines = new Set<number>();
   for (const raw of j.aliases as unknown[]) {
     if (!raw || typeof raw !== 'object') throw new Error('fund-aliases: an alias is not an object');
@@ -89,14 +97,21 @@ export function parseOwnerAliases(json: unknown): OwnerAliasTable {
     if ((a.approved === undefined) !== (a.approvedBy === undefined)) throw new Error(`fund-aliases: line ${line} needs both approved and approvedBy, or neither`);
     const own = a.approved === undefined ? {} : { approved: str(a.approved, `line ${line} approved`), approvedBy: str(a.approvedBy, `line ${line} approvedBy`) };
     if (own.approved !== undefined && (!DATE.test(own.approved) || own.approved < approved)) throw new Error(`fund-aliases: line ${line} approved must be YYYY-MM-DD, on or after the file's date`);
-    byKey.set(key, { line, oldName, key, regular, direct, ...(requiresPhrase === undefined ? {} : { requiresPhrase }), ...own });
+    const alias: OwnerAlias = { line, oldName, key, regular, direct, ...(requiresPhrase === undefined ? {} : { requiresPhrase }), ...own };
+    byKey.set(key, alias);
+    const keyV2 = normalizeV2(oldName).join(' ');
+    const other = byKeyV2.get(keyV2);
+    if (other) throw new Error(`fund-aliases: lines ${other.line} and ${line} share the second-normaliser key "${keyV2}"`);
+    byKeyV2.set(keyV2, alias);
   }
-  return { decision, approved, byKey };
+  return { decision, approved, byKey, byKeyV2 };
 }
 
-/** The owner alias that applies to a holding name, or undefined (no line, or the line's phrase guard fails). */
-export function ownerAliasOf(name: unknown, key: string, table: OwnerAliasTable): OwnerAlias | undefined {
-  const a = table.byKey.get(key);
+/** The owner alias that applies to a holding name, or undefined (no line, or the line's phrase guard fails). `key` is
+ * the name's legacy key; `keyV2`, when given, its second-normaliser key, asked only when the legacy key has no line
+ * (KI-325). */
+export function ownerAliasOf(name: unknown, key: string, table: OwnerAliasTable, keyV2?: string): OwnerAlias | undefined {
+  const a = table.byKey.get(key) ?? (keyV2 === undefined ? undefined : table.byKeyV2.get(keyV2));
   if (!a) return undefined;
   if (a.requiresPhrase !== undefined && !` ${wordsOf(name)} `.includes(` ${a.requiresPhrase} `)) return undefined;
   return a;

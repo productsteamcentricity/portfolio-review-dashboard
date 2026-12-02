@@ -4,6 +4,26 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (new build: an old scheme name written "Multi - Cap" reaches its owner's alias line, KI-325; 2 Dec 2026; no change to `index.html` or data; `/next/` changes)
+- **The fault**: the owner's alias list was asked by a name's legacy key only, and the legacy normaliser does not join a
+  compound written with spaces round its hyphen. "Kotak Standard Multi - Cap Fund" (the owner's line 12, Kotak Flexi
+  Cap) and "Motilal Oswal Multi - Cap 35 Fund" (line 13, Motilal Oswal Flexi Cap) missed their lines and were matched
+  by the name rules to another fund (Kotak Multi Cap, Motilal Oswal Multi Cap); the Navi name of line 21 written
+  "Small - Cap" gave a blank. No official AMFI name is written so, and no client file with the spelling has been seen.
+- **The rule** (`app/src/engine/match/owner-aliases.ts`, `instrument.ts`): the list is asked by the legacy key first,
+  exactly as before; only when that key has no line, by the second normaliser's key of the name, against the same key
+  of each line's old name. A name that reaches a line today is decided by that line alone. The phrase guard (line 17)
+  and the choice of plan apply to both keys. `parseOwnerAliases` refuses two lines that share one second key. The
+  legacy lists (pins, blocks, exact-only), the legacy normaliser and the live page are unchanged; without options, as
+  the tax engine calls the matcher, the owner's list is not asked at all.
+- **Measured both ways** (CLAUDE.md rule 4): the three names take their owner's line, in each plan; each of the 21
+  lines reaches its own line as written and written every way the two normalisers differ (spaced hyphens, letters
+  glued to digits, "(Formerly Known as ...)", "S&P BSE"), never another line; no fund-table name (3,919) and no
+  official AMFI name gains or changes an alias match (all 8,812 names of AMFI's file of 23 Nov 2026 in the measure;
+  the 1,705 names of the two committed corpora in the test, so a later line that would capture a current fund fails
+  CI); the matching-corrections ledger, full sweep, is byte for byte unchanged.
+- **Tests**: `tests/unit/match/owner-aliases.test.ts` (the block "KI-325").
+
 ### Changed (records, registers-11, 28 Nov 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH}.md`**: PRs #77 to #81; the tax engine's
   conditions before wiring met in PR #78 except the contract fields (contracts-4) and the owner questions, and the tax
