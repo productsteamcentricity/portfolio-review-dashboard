@@ -11,7 +11,8 @@
 // The synthetic family of tests/helpers/lookthrough-world.ts (the adapter test's book): equity exposure Papa 2.0 + Quebec 2.0
 //   + Hotel 0.6 + the share 0.5 = 5.1, coverage 5.5 of 6.0 (the fund of funds 0.5 has no look-through). Companies: HDFC Bank
 //   0.6 + 0.2 + 0.25 + 0.5 = 1.55, Infosys 0.4 + 0.5 = 0.9, Hotel Own 0.35, Cummins Inc 0.24, Cummins India 0.2, Nil Weight
-//   0.02, Shorted Steel -0.06 - 0.04 = -0.1: 7 companies, fewer than 10, so the top N is all 7: 3.16 / 5.1 = 61.9608%.
+//   0.02, Shorted Steel -0.06 - 0.04 = -0.1: 7 companies, fewer than 10. W-38b: the short line stays in the base and is never
+//   ranked, so the top N is the 6 long ones: (3.16 + 0.1) / 5.1 = 3.26 / 5.1 = 63.9216% (before W-38b: all 7, 61.9608%).
 //   Sectors: Bank 1.2 + 1.2 + 0.6 + 0.5 = 3.5 (68.63%), IT 0.8 + 0.8 = 1.6 (31.37%): two sectors, so the top three has n = 2.
 // Synthetic names only.
 
@@ -27,6 +28,7 @@ import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
 import { itemsOf, type Item } from '../../../app/src/engine/lookthrough/block.ts';
 import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { topShare as screenTopShare } from '../../../app/src/engine/lookthrough/figures.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { ENGINE_REQUESTS, observationInputOf } from '../../../app/src/observations/adapter.ts';
 import { evaluateRules } from '../../../app/src/observations/framework.ts';
@@ -108,12 +110,17 @@ describe('lookthrough.equity: top 10 companies and top two and three sectors, of
     }
   });
 
-  test('the family of the world: 7 companies, so the top N is all 7 (61.96%), with the partial mark 5.5 / 6', () => {
+  test('the family of the world: 7 companies, one of them short; the top N is the 6 long ones (63.92%), with the partial mark 5.5 / 6', () => {
     const lt = lookthroughForReview(reviewOf(FAMILY), WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
     const e = lt.scopes.find((s) => s.basis.scope.kind === 'family')!.equity;
-    assert.equal(e.top10.n, 7);
-    close(val(e.top10.pct), 3.16 / 5.1 * 100, 'top N');
-    assert.equal(e.top10.keys.length, 7);
+    /* W-38b F2: Shorted Steel (-0.1 of 5.1 = -1.96%) stays in the base and is never one of the largest: 3.26 / 5.1 = 63.9216% */
+    assert.equal(e.top10.n, 6);
+    close(val(e.top10.pct), 3.26 / 5.1 * 100, 'top N');
+    assert.equal(e.top10.keys.length, 6);
+    assert.ok(!e.top10.keys.some((k) => /shorted steel/i.test(k)), e.top10.keys.join());
+    const m = e.top10.pct.kind === 'value' ? e.top10.pct.prov.method : '';
+    assert.match(m, /Shorted Steel Ltd\. \(-1\.96%\)/, m);
+    assert.match(m, /default awaiting the owner/, m);
     for (const t of [e.top10, e.sectorTop2, e.sectorTop3]) close(t.pct.kind === 'value' ? t.pct.coverage ?? -1 : -1, 5.5 / 6, 'coverage');
     /* two sectors: the top three has n = 2 and is the two of them, 100% of the equity exposure */
     assert.deepEqual([e.sectorTop2.n, e.sectorTop3.n], [2, 2]);
@@ -160,7 +167,7 @@ describe('the adapter reads the engines\' new figures; which rules now evaluate'
   test('the four paths are the engine\'s figures, the look-through ones with the sleeve\'s coverage; only overlap.funds stays a request', () => {
     assert.deepEqual(Object.keys(ENGINE_REQUESTS), ['overlap.funds']);
     close(val(input.metrics['amc.top2Pct'] as Value<number>), 7 / 8.5 * 100, 'HDFC 4 + SBI 3 of a book of 8.5');
-    close(val(input.metrics['lookthrough.equity.top10Pct'] as Value<number>), 3.16 / 5.1 * 100);
+    close(val(input.metrics['lookthrough.equity.top10Pct'] as Value<number>), 3.26 / 5.1 * 100);
     close(val(input.metrics['lookthrough.equity.sectorTop2Pct'] as Value<number>), 100);
     close(val(input.metrics['lookthrough.equity.sectorTop3Pct'] as Value<number>), 100);
     for (const p of ['lookthrough.equity.top10Pct', 'lookthrough.equity.sectorTop2Pct', 'lookthrough.equity.sectorTop3Pct']) {
@@ -179,7 +186,7 @@ describe('the adapter reads the engines\' new figures; which rules now evaluate'
     assert.deepEqual(div03.kind === 'not-evaluated' && div03.missing.map((m) => m.path), ['overlap.funds']);
     const c = composeRun(run, RULES);
     const texts = c.shown.map((x) => x.text?.full ?? '');
-    assert.ok(texts.includes('The top 7 holdings are 61.96% of the equity portfolio, so a few companies drive the result.'), texts.join('\n'));
+    assert.ok(texts.includes('The top 6 holdings are 63.92% of the equity portfolio, so a few companies drive the result.'), texts.join('\n'));
     assert.ok(texts.includes('Bank at 68.63% and IT at 31.37% together make 100.00%, so the portfolio effectively operates as a 2-sector portfolio.'), texts.join('\n'));
   });
 
@@ -196,5 +203,81 @@ describe('the adapter reads the engines\' new figures; which rules now evaluate'
     close(r.kind === 'fired' ? r.observations[0]!.evidence[2]!.value as number : -1, 36, 'the evidence is the engine\'s top two');
     const text = composeRun(run, RULES).shown[0]!.text!.full;
     assert.match(text, /^\S.* at 19\.00% and \S.* at 17\.00%: neither breaches the cap, but together they are more than a third of the mutual fund book, so new money is better directed to other houses\.$/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-38b (review V-34): what is never ranked as one of the largest, the base the figures rest on, one sum
+
+/* The reviewer's case, worked by hand. Equity exposure 6.5 Crore: fund P 3.0 (Bank 60, IT 30, 10 not classified), fund Q 2.0
+   (Bank 30, the source's "Others" 50, Energy 20), fund R 1.5 (Bank 100). Bank 1.8 + 0.6 + 1.5 = 3.9 (60.00%); Others 1.0
+   (15.38%); IT 0.9 (13.85%); Energy 0.4 (6.15%); not classified 0.3 (4.62%). "Others" stays in the base and is never ranked
+   (the build's default, awaiting the owner): top two = Bank + IT = 4.8 / 6.5 = 73.8462%; top three + Energy = 5.2 / 6.5 = 80%. */
+const MIX: Record<number, Array<{ label: string; pct: number }>> = {
+  30: [{ label: 'Bank', pct: 60 }, { label: 'IT', pct: 30 }],
+  20: [{ label: 'Bank', pct: 30 }, { label: 'Others', pct: 50 }, { label: 'Energy', pct: 20 }],
+  15: [{ label: 'Bank', pct: 100 }],
+};
+const mixed = (x: Item): Item => { const s = MIX[Math.round(x.cmv * 10)]; assert.ok(s, `no mix for ${x.cmv}`); return { ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, sectors: s } } }; };
+const REVIEWER = (): EquityLookthrough => equityOf([
+  ltRow('Papa Flexi Cap Fund-Reg(G)', 3), ltRow('Quebec Large Cap Fund-Reg(G)', 2), ltRow('Sierra Nameless Fund-Reg(G)', 1.5)], mixed);
+const methodOf = (t: TopShare): string => (t.pct.kind === 'value' ? t.pct.prov.method : t.pct.prov?.method ?? '');
+
+describe('W-38b: catch-all lines and short lines are in the base and never ranked; one sum with the screen', () => {
+  test('B1, the reviewer\'s case: Bank 60.00% and Others 15.38% -> top two is Bank + IT 73.85%, top three 80%; Others named in the note', () => {
+    const e = REVIEWER();
+    close(val(e.exposure), 6.5);
+    const others = e.sectors.lines.find((l) => l.label === 'Others')!;
+    close(val(others.pct), 1 / 6.5 * 100, 'Others stays a line of the series');
+    assert.deepEqual([e.sectorTop2.n, e.sectorTop2.keys], [2, ['Bank', 'IT']]);
+    close(val(e.sectorTop2.pct), 4.8 / 6.5 * 100, 'top two');
+    assert.deepEqual([e.sectorTop3.n, e.sectorTop3.keys], [3, ['Bank', 'IT', 'Energy']]);
+    close(val(e.sectorTop3.pct), 80, 'top three');
+    for (const t of [e.sectorTop2, e.sectorTop3]) {
+      assert.match(methodOf(t), /Others \(15\.38%\)/, methodOf(t));
+      assert.match(methodOf(t), /default awaiting the owner/, methodOf(t));
+    }
+  });
+
+  test('B1: "Miscellaneous" and "Sector not given by the source" are never ranked either; with one sector left the figures have n = 1', () => {
+    const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!,
+      sectors: [{ label: 'Miscellaneous', pct: 50 }, { label: 'Sector not given by the source', pct: 30 }, { label: 'Bank', pct: 20 }] } } }));
+    assert.deepEqual(top(e.sectorTop2), [1, ['Bank'], 20]);
+    assert.deepEqual(top(e.sectorTop3), [1, ['Bank'], 20]);
+    assert.match(methodOf(e.sectorTop2), /Miscellaneous \(50\.00%\)/);
+    assert.match(methodOf(e.sectorTop2), /Sector not given by the source \(30\.00%\)/);
+  });
+
+  test('B1 and F2 for companies: a catch-all company line ("Others") and a short line are never ranked; n counts the ranked lines only', () => {
+    const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies: [
+      { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null },
+      { key: 'name:beta', label: 'Beta Ltd.', pct: 10, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
+    assert.deepEqual(top(e.top10), [2, ['name:alpha', 'name:beta'], 30]);
+    assert.match(methodOf(e.top10), /Others \(30\.00%\)/);
+    assert.match(methodOf(e.top10), /Short Ltd\. \(-5\.00%\)/);
+  });
+
+  test('F1: each new equity figure says it rests on the GROSS equity exposure and on the default that an equity scheme counts whole', () => {
+    const e = REVIEWER();
+    for (const t of [e.top10, e.sectorTop2, e.sectorTop3]) {
+      assert.match(methodOf(t), /gross equity exposure, not net of hedges \(a default awaiting the owner\)/, methodOf(t));
+      assert.match(methodOf(t), /an equity scheme counted whole, its cash included \(the Moderator's default, pending the owner\)/, methodOf(t));
+    }
+  });
+
+  test('M: the figure is the screen helper\'s sum of the shown shares, to the last digit', () => {
+    const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], spread);
+    assert.equal(val(e.sectorTop3.pct), val(screenTopShare(e.sectors, 3)), 'no catch-all: the same as the screen\'s top three');
+    const r = REVIEWER();
+    const pct = (k: string): number => val(r.sectors.lines.find((l) => l.key === k)!.pct);
+    assert.equal(val(r.sectorTop2.pct), pct('Bank') + pct('IT'));
+    assert.equal(val(r.sectorTop3.pct), pct('Bank') + pct('IT') + pct('Energy'));
+  });
+
+  test('CON-06 on the reviewer\'s case names Bank and IT, never Others: "a 2-sector portfolio" rests on two named sectors', () => {
+    const family = scopesOf(FAMILY).find((s) => s.basis.scope.kind === 'family')!;
+    const run = evaluateRules(RULES.filter((r) => r.id === 'CON-06'), observationInputOf({ ...family, equity: REVIEWER() }, 'RO', AS_OF));
+    const texts = composeRun(run, RULES).shown.map((x) => x.text?.full ?? '');
+    assert.deepEqual(texts, ['Bank at 60.00% and IT at 13.85% together make 73.85%, so the portfolio effectively operates as a 2-sector portfolio.']);
   });
 });

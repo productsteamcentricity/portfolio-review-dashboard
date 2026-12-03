@@ -6,12 +6,13 @@
 // source gives for the stocks only). A company's exposure is its weight in the whole holding times the market value, so
 // the company list leaves that cash, and what the source does not list, on a line of its own.
 
-import type { EffectiveEquity, EquityAmount, EquityLookthrough, LookthroughSeries, TopShare } from '../../model/lookthrough.ts';
-import type { PresentValue, Provenance, Value } from '../../model/value.ts';
+import type { EffectiveEquity, EquityAmount, EquityLookthrough, LookthroughLine, LookthroughSeries, TopShare } from '../../model/lookthrough.ts';
+import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
 // W-38: `top10`, `sectorTop2` and `sectorTop3` (topShare, below) are additive figures for the observation rules; no screen reads them.
+import { notRankedWhy, topLines, topShare, type NotRanked } from './figures.ts';
 import { holdingNet } from './net.ts';
 import { addAmount, buildSeries, TOP_COMPANIES, TOP_EQUITY_SECTORS, type Amount } from './others-rule.ts';
 
@@ -58,9 +59,9 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
       byName: count([...company.keys()].filter((k) => k.startsWith('name:')).length, 'distinct companies without an ISIN in the reference data'),
     },
     effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0)),
-    top10: topShare(b, companies, TOP_N_COMPANIES, 'company', 'no holding of the scope has a company list'),
-    sectorTop2: topShare(b, sectors, 2, 'sector', 'no holding of the scope has a sector split'),
-    sectorTop3: topShare(b, sectors, 3, 'sector', 'no holding of the scope has a sector split'),
+    top10: topOf(b, companies, TOP_N_COMPANIES, 'company', 'no holding of the scope has a company list'),
+    sectorTop2: topOf(b, sectors, 2, 'sector', 'no holding of the scope has a sector split'),
+    sectorTop3: topOf(b, sectors, 3, 'sector', 'no holding of the scope has a sector split'),
   };
 }
 
@@ -73,22 +74,37 @@ const TOP_N_COMPANIES = 10;
  * line (cash and what the source does not list; sectors the source does not classify) stays in the base and out of the
  * figure. Fewer components than `n` give all of them, with their number. The figure carries the sleeve's coverage when it
  * is below 1 (the partial mark of every look-through figure); with no exposure it is missing with the exposure's own reason.
+ * W-38b (review V-34): the sum is figures.ts topShare, the screen's own (the figure equals the sum of the shown shares to the
+ * last digit). A catch-all line and a line of 0 or below (figures.ts notRankedWhy) stay in the base and are never ranked, and
+ * the method names each with its share; `n` counts the ranked lines only. The method also carries the base's two defaults:
+ * the GROSS equity exposure, and an equity scheme counted whole. Defaults awaiting the owner, never the owner's ruling.
  */
-function topShare(b: BlockBase, series: LookthroughSeries, n: number, what: 'company' | 'sector', noLine: string): TopShare {
-  const lines = series.lines.filter((l) => l.kind === 'component').slice(0, n);
+function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'company' | 'sector', noLine: string): TopShare {
+  const whyOf = (l: LookthroughLine) => notRankedWhy(series.dimension, l.label, l.pct.kind === 'value' ? l.pct.v : l.cr.kind === 'value' ? l.cr.v : null);
+  const ranked = (l: LookthroughLine): boolean => whyOf(l) === null;
+  const lines = topLines(series, n, ranked);
+  const left = series.lines.filter((l) => l.kind === 'component' && !ranked(l));
+  const named = (why: NotRanked): string => left.filter((l) => whyOf(l) === why)
+    .map((l) => `${l.label} (${l.pct.kind === 'value' ? `${l.pct.v.toFixed(2)}%` : 'share not available'})`).join(', ');
+  const catchAll = named('catch-all');
+  const notPositive = named('not-positive');
   const label = `${what} lines`;
   const prov: Provenance = {
     ...b.prov,
     method: `engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, `
-      + `over the equity exposure; the line for what the source does not ${what === 'company' ? 'list by company' : 'classify by sector'} in the base and out of the figure`,
+      + `over the gross equity exposure, not net of hedges (a default awaiting the owner); an equity scheme counted whole, its cash included `
+      + `(the Moderator's default, pending the owner); the line for what the source does not ${what === 'company' ? 'list by company' : 'classify by sector'} in the base and out of the figure; `
+      + `${what === 'company' ? 'a line that names no company' : 'the source\'s catch-all sectors'} and lines of 0 or below in the base and never ranked (a default awaiting the owner)`
+      + (catchAll ? `; not ranked as ${what === 'company' ? 'a company' : 'a sector'}: ${catchAll}` : '')
+      + (notPositive ? `; not ranked, short or zero: ${notPositive}` : ''),
   };
   if (b.exposure.kind === 'missing') return { n: 0, keys: [], pct: missing(b.exposure.status, b.exposure.reason, prov) };
   if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, noLine, prov) };
-  let cr = 0;
-  for (const l of lines) cr += (l.cr as PresentValue<number>).v;
+  const sum = topShare(series, n, ranked);
+  if (sum.kind === 'missing') return { n: 0, keys: [], pct: missing(sum.status, sum.reason, prov) };
   const share = b.coverage.share;
   const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;
-  return { n: lines.length, keys: lines.map((l) => l.key), pct: present((cr / b.total) * 100, 'pct', prov, extra) };
+  return { n: lines.length, keys: lines.map((l) => l.key), pct: present(sum.v, 'pct', prov, extra) };
 }
 
 /**

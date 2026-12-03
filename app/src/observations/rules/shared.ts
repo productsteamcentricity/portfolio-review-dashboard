@@ -5,6 +5,7 @@
 
 import { excelFixed } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
+import { notRankedWhy } from '../../engine/lookthrough/figures.ts';
 
 /** A percent number for a text: two decimals, Excel's rounding, a hyphen-minus when negative (D-029). */
 export function fmtPct(v: number): string {
@@ -48,9 +49,12 @@ export const isSeriesLine = (v: unknown): v is SeriesLine =>
   isObj(v) && isText(v.key) && isText(v.label) && isFiniteNum(v.pct)
   && (v.kind === 'component' || v.kind === 'folded' || v.kind === 'not-itemised');
 export const isSeriesLines = (v: unknown): v is readonly SeriesLine[] => Array.isArray(v) && v.every(isSeriesLine);
-/** The component lines, largest first (ties by key, so the choice never depends on the source's order). */
-export const componentsByShare = (lines: readonly SeriesLine[]): SeriesLine[] =>
-  lines.filter((l) => l.kind === 'component').sort((a, b) => b.pct - a.pct || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+/** The component lines, largest first (ties by key, so the choice never depends on the source's order). W-38b (review V-34):
+ * a line the engine never ranks as one of the largest of `dimension` (engine figures.ts notRankedWhy, the one definition the
+ * engine's top shares use: a catch-all line such as the source's "Others" sector, a line of 0 or below) is left out, so a
+ * rule never names it as one of the largest; it stays in the base (a default awaiting the owner). */
+export const componentsByShare = (lines: readonly SeriesLine[], dimension: 'company' | 'equity-sector'): SeriesLine[] =>
+  lines.filter((l) => l.kind === 'component' && notRankedWhy(dimension, l.label, l.pct) === null).sort((a, b) => b.pct - a.pct || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 
 /**
  * §4 item 2: a look-through figure whose coverage is below `coverage_qualify` says so: "across the {coverage_pct} of
