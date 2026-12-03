@@ -252,7 +252,7 @@ export function statementForHarvest(years: readonly RollupFamilyYear[], asOnFy: 
       const realisedComplete = c !== undefined && c.source === 'statement' && c.total.kind === 'value' && c.total.coverage === undefined;
       // Round 7a (N-2 of the round 6 review): a PARTIAL exemption applied is withheld and listed too (the harvest already
       // refused it, exemptionUsedFor, but the list missed the client).
-      if (realisedComplete && p.exemption.applied.coverage === undefined) return p;
+      if (realisedComplete && applied.coverage === undefined) return p;
       withheld.push(p.clientId);
       return { ...p, exemption: { ...p.exemption, applied: missing(STATUS.NOT_AVAILABLE, realisedComplete ? WITHHELD_PARTIAL_REASON : WITHHELD_REASON) } };
     }),
