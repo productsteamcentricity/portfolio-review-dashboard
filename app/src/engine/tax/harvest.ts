@@ -170,7 +170,8 @@ export const HARVEST_SUM_FIELDS: ReadonlyArray<keyof HarvestFigures> = ['taxBefo
  * Since contracts-4 the contract holds a null `clientId` (the holdings without a client label are one person, PD-44),
  * the nullable `usedLosses` and `unusedLosses` (round 3 M1: null where not known, never 0, all of them for a client with
  * no harvest worked; under the dash "slab rate not set" the used and unused totals stand, S-1), `notWorked` (D-1: when
- * set, the Values are NOT AVAILABLE with this reason, and the plain figures, losses and harvestable loss are null),
+ * set, the Values are NOT AVAILABLE with this reason, and the plain figures, losses and harvestable loss are null; round
+ * 6: likewise when `noneKnown` is set),
  * `afterSetOffDash`, `ratesMissing` (round 3 M2: every rate-dependent figure is then NOT AVAILABLE with it),
  * `harvestableLoss` (DATA_DICTIONARY §6 `tax.harvestableLoss[p]`: the candidates' losses, null when no harvest is worked),
  * `gainUnknown` (split holdings whose gain is unknown, left out of the pools, PARTIAL), `unreconciled` (holdings not
@@ -471,8 +472,10 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   const noneKnown = notWorked === null && ratesMissing === null && allSlab === null && leftOut.length > 0
     && coverageOf(client, gainUnknown, unreconciled) <= 0
     ? `${leftOut.join(' and ')} left out of the pools, and no split holding has a known gain` : null;
-  const shown: HarvestFigureValues = notWorked !== null ? nullFigures()
-    : slabOnly !== null || noneKnown !== null ? { ...figures, taxBefore: null, taxAfter: null, saving: null } : figures;
+  // Round 6 (F-4 of the round 5 review): with no split holding of known gain the pools hold nothing known, so every plain
+  // figure (the gains, the losses used and unused, the trio) is null, as with no harvest worked; never a sum of nothing (0).
+  const shown: HarvestFigureValues = notWorked !== null || noneKnown !== null ? nullFigures()
+    : slabOnly !== null ? { ...figures, taxBefore: null, taxAfter: null, saving: null } : figures;
   const val = (x: number | null, what: string): Value<number> => (notWorked !== null ? missing(STATUS.NOT_AVAILABLE, notWorked, p)
     : ratesMissing !== null ? missing(STATUS.NOT_AVAILABLE, `${ratesMissing}: the ${what} needs the tax rates as on the as-on date`, p)
     : allSlab !== null ? missing(STATUS.NOT_AVAILABLE, `${allSlab}: the ${what} is not available`, p)
@@ -530,7 +533,8 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
     unusedLosses: { st: shown.stUnused, lt: shown.ltUnused },
     unquantifiedPools: slabP.map(poolName),
     pools, candidateDetail, gainUnknown, unreconciled, unreconciledKinds: kinds, split, notWorked,
-    harvestableLoss: notWorked !== null ? null : candidateDetail.reduce((s, x) => s + x.ltLoss + x.stLoss, 0),
+    // Round 6 (F-4): null with no split holding of known gain too (no loss is known), never 0.
+    harvestableLoss: notWorked !== null || noneKnown !== null ? null : candidateDetail.reduce((s, x) => s + x.ltLoss + x.stLoss, 0),
     labels,
   };
 }
@@ -612,7 +616,10 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
   const figures = {} as HarvestFigureValues;
   for (const k of HARVEST_SUM_FIELDS) {
     // Round 5 S-1b: a client with no split holding of known gain adds no tax figure either (its trio is null, as its Values).
-    const adds = slabTrio.has(k) ? worked.filter((h) => h.allSlab === null && h.noneKnown === null) : worked;
+    // Round 6 (F-4): nor any other figure (every plain figure of its is null); the family's figures are then PARTIAL by
+    // the family coverage, and null when no worked client has a known gain (familyNoneKnown, below).
+    const known = worked.filter((h) => h.noneKnown === null);
+    const adds = slabTrio.has(k) ? known.filter((h) => h.allSlab === null) : known;
     figures[k] = none || adds.some((h) => h.figures[k] === null) ? null : adds.reduce((s, h) => s + (h.figures[k] ?? 0), 0);
   }
   const p: Provenance = prov ?? { sources: [], method: 'tax-loss harvest per client (E-43)' };
@@ -644,7 +651,8 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
   // AVAILABLE, and the plain ones null, never Rs 0 at coverage 0.
   const familyNoneKnown = !none && familySlabShare !== 0 && familyNote.length > 0 && familyCoverage <= 0
     ? `${familyNote.join(' and ')} left out, and no split holding of the family has a known gain` : null;
-  if (familyNoneKnown !== null) for (const k of slabTrio) figures[k] = null;
+  // Round 6 (F-4): every family figure, not the trio alone (the gains and losses of nothing known are not 0).
+  if (familyNoneKnown !== null) for (const k of HARVEST_SUM_FIELDS) figures[k] = null;
   const familyPartial = [familyNote.length ? `${familyNote.join(' and ')} left out` : null, familySlab].filter((x): x is string => x !== null);
   const familyCov = Math.min(...[familyNote.length ? familyCoverage : null, familySlabShare].filter((x): x is number => x !== null));
   // Round 3 M2: a worked client whose rates are not in the table (as on a date before 23 Jul 2024) makes the family's

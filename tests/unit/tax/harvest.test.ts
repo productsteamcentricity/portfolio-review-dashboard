@@ -655,3 +655,31 @@ describe('round 5 L-1 (CHAT-012\'s Gate B of contracts-4): exemption.used has it
     assert.ok(u.kind === 'missing' && u.status === STATUS.NOT_AVAILABLE && /no capital-gains statement and no analyst entry/.test(u.reason), JSON.stringify(u));
   });
 });
+
+describe('round 6 issue 3 (F-4 of the round 5 review): with no split holding of known gain, no plain figure reads 0', () => {
+  // The round 5 S-1b case: B's only split holding (an equity fund, CMV Rs 2,00,000) has an unknown gain, so the pools hold
+  // nothing known. Before: the trio NOT AVAILABLE, but the gains, the losses used and unused and the harvestable loss Rs 0.
+  const bOnly: PositionSpec = { client: B, name: 'Sample Fund Two', cls: 'equityMf', cmv: 200000, lt: null };
+  test('the client: every plain figure, the used and unused losses and the harvestable loss null (before: 0)', () => {
+    const alone = run([bOnly], ctxOf({ exemptionUsed: { [B]: 'unused-confirmed' } }));
+    const b = alone.clients[0]!;
+    assert.ok(b.noneKnown !== null);
+    for (const k of ['ltGains', 'stGains', 'ltLosses', 'stLosses', 'ltUsed', 'stUsed', 'ltUnused', 'stUnused', 's198Gains', 'exBefore'] as const) {
+      assert.equal(b.figures[k], null, `B plain ${k}`);
+      assert.equal(alone.family.figures[k], null, `family plain ${k}`);
+    }
+    assert.deepEqual(b.usedLosses, { st: null, lt: null });
+    assert.deepEqual(b.unusedLosses, { st: null, lt: null });
+    assert.equal(b.harvestableLoss, null);
+  });
+  test('beside A (long gain Rs 1,00,000, known), the family figures are A\'s (B adds nothing), as before', () => {
+    const both = run([{ client: A, name: 'Sample Fund One', cls: 'equityMf', cmv: 300000, lt: 100000 }, bOnly],
+      ctxOf({ exemptionUsed: { [A]: 'unused-confirmed', [B]: 'unused-confirmed' } }));
+    const a = both.clients.find((c) => c.clientLabel === A)!;
+    near(a.figures.ltGains, 100000, 'A long gains');
+    assert.equal(a.harvestableLoss, 0, 'A: no loss, a known 0');
+    near(both.family.figures.ltGains, 100000, 'family long gains: A alone');
+    near(both.family.figures.ltLosses, 0, 'family long losses: A\'s known 0');
+    near(both.family.figures.ltUsed, 0, 'family long used: A\'s known 0');
+  });
+});
