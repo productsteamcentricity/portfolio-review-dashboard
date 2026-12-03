@@ -3,11 +3,14 @@
 // style), the legend, the pairs at or above the threshold, and the funds held without a company list, named as not covered
 // and in no percentage. Columns are numbered (the row gives the number and the name), so a matrix of 30 or more funds stays
 // narrow per column and scrolls inside its own box, never the page. Every text is the view-model's (views/overlap.ts): no
-// arithmetic here. The heat bands and the 99.5% "listed in part" line are the Moderator's defaults: the screen says so.
+// arithmetic here. The heat bands and the 99.5% "in named companies" line are the Moderator's defaults: the screen says so.
+// W-37 (reviews V-27, V-28): the data date beside the table, the gross measure of a hybrid or arbitrage fund marked as a
+// default, a 0.00% cell with a company in common told apart by text, the pairs list capped with its "showing n of m"
+// sentence, the threshold printed one way.
 
 import type { OverlapChoice } from '../store.ts';
 import type { HeatBand, OverlapVM } from '../../views/overlap-vm.ts';
-import { HEAT_LEGEND, LISTED_IN_PART_BELOW_PCT } from '../../views/overlap.ts';
+import { HEAT_LEGEND, LISTED_IN_PART_BELOW_PCT, PAIRS_LIST_MAX } from '../../views/overlap.ts';
 import { displayPct, unitName } from '../../views/format.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
@@ -15,7 +18,7 @@ import { Notes } from './notes.tsx';
 import { OverlapControls, type OverlapDispatch } from './overlap-controls.tsx';
 
 /** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. */
-export const OVERLAP_DEFAULTS = `The heat bands (${HEAT_LEGEND.filter((e) => e.band !== 'self' && e.band !== 'none').map((e) => e.label).join(', ')}) and the line below which a fund counts as listed in part (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund listed by company) are defaults, not yet confirmed by the owner.`;
+export const OVERLAP_DEFAULTS = `The heat bands (${HEAT_LEGEND.filter((e) => e.band !== 'self' && e.band !== 'none').map((e) => e.label).join(', ')}), the line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are defaults, not yet confirmed by the owner.`;
 /** What a client or adviser scope does to the overlap (the live page's sentence, in plain words). */
 export const OVERLAP_SCOPE_NOTE = 'The scope picks the funds it holds; each overlap is of the two whole funds\' portfolios and is not re-based to the scope.';
 
@@ -42,16 +45,18 @@ function Matrix({ vm }: { vm: OverlapVM }) {
         <thead>
           <tr>
             <th scope="col">Fund</th>
-            {idx.map((i) => <th key={i} scope="col" class="num"><abbr title={fund(i).label}>{fund(i).number}</abbr><span class="sr-only"> {fund(i).label}</span></th>)}
+            {idx.map((i) => <th key={i} scope="col" class="num"><abbr title={fund(i).label}>{fund(i).number}</abbr><span class="sr-only overlap-col-name"> {fund(i).label}</span></th>)}
           </tr>
         </thead>
         <tbody>
           {vm.matrix.cells.map((row, r) => (
             <tr key={idx[r]}>
-              <th scope="row" class="overlap-fund-name">{fund(idx[r]!).number}. {fund(idx[r]!).label}{fund(idx[r]!).listedInPart ? <sup class="marker">listed in part</sup> : null}</th>
+              <th scope="row" class="overlap-fund-name">{fund(idx[r]!).number}. {fund(idx[r]!).label}{fund(idx[r]!).listedMark !== null ? <sup class="marker">{fund(idx[r]!).listedMark}</sup> : null}</th>
               {row.map((c) => (
-                <td key={c.key} data-key={c.key} class={`num ${heatClass(c.heat)}`}>
+                <td key={c.key} data-key={c.key} class={`num ${heatClass(c.heat)}`} title={c.commonText ?? undefined}>
                   {c.figure ? <FigureText figure={c.figure} /> : c.text}
+                  {/* the words in the cell only where the figure alone cannot tell them apart (0.00%); else in its title */}
+                  {c.commonShown ? <>{' '}<span class="overlap-common">{c.commonText}</span></> : null}
                 </td>
               ))}
             </tr>
@@ -64,12 +69,14 @@ function Matrix({ vm }: { vm: OverlapVM }) {
 
 function Pairs({ vm }: { vm: OverlapVM }) {
   if (vm.unavailable || vm.counts.selected < 2) return null;
-  if (vm.meta.thresholdPct <= 0) return <p class="muted" id="overlap-pairs-all">At 0% every pair is in the matrix above; move the slider to list the pairs at or above a share.</p>;
-  if (vm.pairs.length === 0) return <p class="muted" id="overlap-pairs-none">No pair of the funds ticked is at or above {vm.meta.thresholdPct}%.</p>;
+  if (vm.meta.thresholdPct <= 0) return <p class="muted" id="overlap-pairs-all">At {vm.meta.thresholdText} every pair is in the matrix above; move the slider to list the pairs at or above a share.</p>;
+  if (vm.pairs.length === 0) return <p class="muted" id="overlap-pairs-none">No pair of the funds ticked is at or above {vm.meta.thresholdText}.</p>;
   return (
+    <>
+    <p class="muted" id="overlap-pairs-shown">{vm.pairsListText}</p>
     <div class="table-scroll overlap-scroll" tabIndex={0} role="region" aria-labelledby="overlap-pairs-caption">
       <table class="data" id="overlap-pairs">
-        <caption id="overlap-pairs-caption">Pairs at or above {vm.meta.thresholdPct}%, largest first</caption>
+        <caption id="overlap-pairs-caption">Pairs at or above {vm.meta.thresholdText}, largest first</caption>
         <thead>
           <tr>
             <th scope="col">Fund</th>
@@ -90,6 +97,7 @@ function Pairs({ vm }: { vm: OverlapVM }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -100,7 +108,7 @@ function NotCovered({ vm }: { vm: OverlapVM }) {
       <h4 id="overlap-not-covered-title">Funds held without a company list: not covered, in no percentage here</h4>
       <ul class="plain-list" id="overlap-not-covered" aria-labelledby="overlap-not-covered-title">
         {vm.notCovered.map((x) => (
-          <li key={x.key} data-key={x.key}>{x.label}: <span class={x.cmv.display.negative ? 'neg' : undefined}><FigureText figure={x.cmv} /></span> {unitName(vm.meta.unit)}. {x.reason}.</li>
+          <li key={x.key} data-key={x.key}><span class="overlap-nc-label">{x.label}</span>: <span class={x.cmv.display.negative ? 'neg' : undefined}><FigureText figure={x.cmv} /></span> {unitName(vm.meta.unit)}. {x.reason}.</li>
         ))}
       </ul>
     </>
@@ -115,6 +123,8 @@ export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [
       <Group id="group-overlap" title="Fund overlap" note={<span id="overlap-scope">{scopeLabel}</span>}>
         <p class="muted" id="overlap-scope-note">{OVERLAP_SCOPE_NOTE}</p>
         <p class="muted" id="overlap-defaults">{OVERLAP_DEFAULTS}</p>
+        <p class="muted" id="overlap-measure">{vm.measureNote}</p>
+        <p class="muted" id="overlap-asof">{vm.asOn}</p>
         <OverlapControls vm={vm} choice={choice} dispatch={dispatch} />
         <Matrix vm={vm} />
         {vm.funds.length > 0 ? <Legend /> : null}

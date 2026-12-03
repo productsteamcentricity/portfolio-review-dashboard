@@ -1,6 +1,7 @@
 // Section 2, Portfolio overview (M1.4): the headline figures, the asset and product allocation, the two pies, the
 // client and distributor allocation, the notes and the downloads. Everything comes from the one view-model
-// (views/overview.ts), which the slide and the workbook also read.
+// (views/overview.ts), which the slide and the workbook also read. M4b V6 (W-37): the fund houses of the page's scope follow the
+// allocation charts (components/amc-table.tsx, views/amc.ts on the engine's AmcConcentration).
 
 import type { AppState, Store } from '../store.ts';
 import type { ChartLib } from '../chart-lib.ts';
@@ -11,6 +12,7 @@ import { PieChart } from '../components/pie-chart.tsx';
 import { EntityMatrix } from '../components/entity-matrix.tsx';
 import { Notes } from '../components/notes.tsx';
 import { Downloads } from '../components/downloads.tsx';
+import { AmcSection } from '../components/amc-table.tsx';
 import { matrixNote } from '../matrix-text.ts';
 import { emptyLiquiditySentence } from '../overview-text.ts';
 
@@ -48,6 +50,8 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
           </div>
         </div>
       </Group>
+
+      <AmcSection store={store} state={state} />
 
       <Group id="group-clients" title="Client allocation" note={matrixNote(vm.matrices.client, counts.withoutClient)}>
         <EntityMatrix matrix={vm.matrices.client} unitHeader={vm.meta.unitHeader} />

@@ -32,7 +32,7 @@ describe('W-33 part 1 a: the yield and the duration say the value they rest on, 
     const { vm, r } = screen([DELTA, EPSILON]);
     assert.equal(r.byId.get('lt-debt-ytm'), '6.80%p');
     assert.equal(vm.ytm.base.display.text, '3.00');
-    assert.match(r.byId.get('lt-debt-ytm-basis')!, /It rests on 3\.00 Crore of market value of those funds, not on the debt looked through\. Of it, 1\.00 Crore is in funds the debt look-through leaves out \(Epsilon Gilt Fund-Reg\(G\)\): 66\.67% of it is looked through, so the figure is partial \(p\)\.$/);
+    assert.match(r.byId.get('lt-debt-ytm-basis')!, /It rests on 3\.00 Crore of market value of those funds, not on the debt looked through\. Of that 3\.00 Crore, 1\.00 Crore is in funds the debt look-through leaves out \(Epsilon Gilt Fund-Reg\(G\)\): 66\.67% of that 3\.00 Crore is looked through, so the figure is partial \(p\)\.$/);
     assert.ok(r.byId.has('note-status-partial-coverage'));
   });
   test('Delta alone: 7.20% on 2.00 Crore, whole, no p', () => {
@@ -72,11 +72,11 @@ describe('W-33 part 1 c: wording of the debt screen', () => {
   });
   test('"Top three sectors together" is worded from the count, also with none', () => {
     assert.deepEqual([0, 1, 2, 3, 4].map(topThreeLabel), [
-      'Top sectors: the scope has no sector line', 'The one sector', 'The two sectors together (the scope has two)',
+      'Top sectors (the scope has no sector line)', 'The one sector', 'The two sectors together (the scope has two)',
       'The three sectors together (the scope has three)', 'Top three sectors together',
     ]);
     const { scope, opts } = debtScope([DELTA]);
-    assert.equal(equityVM(scope, opts).topThreeLabel, 'Top sectors: the scope has no sector line');
+    assert.equal(equityVM(scope, opts).topThreeLabel, 'Top sectors (the scope has no sector line)');
   });
   test('"1 of 1 fund has the figure"; "1 of 2 funds has"; "2 of 2 funds have"', () => {
     assert.match(screen([DELTA]).r.byId.get('lt-debt-duration-basis')!, / 1 of 1 fund has the figure\./);

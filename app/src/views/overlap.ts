@@ -14,7 +14,8 @@ import type { DisplayUnit } from '../model/review.ts';
 import type { Value } from '../model/value.ts';
 import { SAME_PORTFOLIO_PCT } from '../engine/overlap.ts';
 import { STATUS } from '../model/status.ts';
-import { STATUS_PHRASE, displayPct, plainText, plural } from './format.ts';
+import { formatDay } from '../engine/dates.ts';
+import { STATUS_PHRASE, displayCount, displayPct, plainText, plural } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
 import type {
   ChipDimension, HeatBand, HeatLegendEntry, OverlapCellVM, OverlapChipVM, OverlapFundVM, OverlapNotCoveredVM, OverlapPairRowVM, OverlapVM,
@@ -37,6 +38,16 @@ export type OverlapViewInput = {
  * (W-08 overlap question 2).
  */
 export const LISTED_IN_PART_BELOW_PCT = SAME_PORTFOLIO_PCT;
+
+/** W-37 (review V-27 F1): the most rows the list of pairs at or above the threshold draws; the rest are counted, not drawn
+ * (the 207-fund family has 17,672 pairs at or above 1%). The author's value: DEFAULT AWAITING THE OWNER. */
+export const PAIRS_LIST_MAX = 200;
+
+/** W-37 (review V-28 F1): how a hybrid or arbitrage fund is measured; the engine's measure, not changed, and not the owner's. */
+export const OVERLAP_GROSS_NOTE = 'A hybrid or arbitrage fund is measured on the shares it holds, before its short futures are netted off (gross); this is a default awaiting the owner.';
+
+const pctText = (v: number, method: string): string => displayPct({ kind: 'value', v, unit: 'pct', prov: { sources: [], method } }).text;
+const countText = (n: number): string => displayCount({ kind: 'value', v: n, unit: 'count', prov: { sources: [], method: 'a count' } }).text;
 
 /** The diagonal reads 100 by definition (OverlapPair). */
 const SELF_TEXT = '100.00%';
@@ -135,27 +146,33 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
   const funds: OverlapFundVM[] = result.funds.map((f) => {
     const listedInPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;
     const fig = (field: string, x: Value<number>, kind: 'money' | 'pct' | 'count', extra: string[] = []) => makeFigure(notes, unit, `overlap.fund.${f.index}.${field}`, x, kind, extra);
-    const listedNote = listedInPart ? [notes.add('listed-in-part', 'A fund whose source lists only part of its portfolio has overlaps that are the least they can be.')] : [];
+    const listedNote = listedInPart ? [notes.add('listed-in-part', LISTED_IN_PART_NOTE)] : [];
+    const listedPct = fig('listedPct', f.listedPct, 'pct', listedNote);
     return {
       index: f.index, number: f.index + 1, label: labels[f.index]!, holdingCount: f.holdingIds.length,
       cmv: fig('cmv', f.cmv, 'money'),
       companies: fig('companies', { kind: 'value', v: f.companies, unit: 'count', prov: { sources: [], method: 'engine: distinct companies in the fund\'s portfolio' } }, 'count'),
-      listedPct: fig('listedPct', f.listedPct, 'pct', listedNote),
-      listedInPart, selected: selected.has(f.index),
+      companiesText: plural(f.companies, 'company', 'companies'),
+      listedPct, listedInPart, listedMark: listedInPart ? `${listedPct.display.text} in named companies` : null,
+      selected: selected.has(f.index),
     };
   });
 
   const pairOf = new Map<string, OverlapPair>(result.pairs.map((p) => [`${p.a}|${p.b}`, p]));
   const rows = [...selected].sort((a, b) => a - b);
   const cells: OverlapCellVM[][] = rows.map((r) => rows.map((c): OverlapCellVM => {
-    if (r === c) return { key: `overlap.cell.${r}.${c}`, kind: 'self', row: r, col: c, figure: null, text: SELF_TEXT, heat: 'self', commonCompanies: null };
+    if (r === c) return { key: `overlap.cell.${r}.${c}`, kind: 'self', row: r, col: c, figure: null, text: SELF_TEXT, heat: 'self', commonCompanies: null, commonText: null, commonShown: false };
     const p = pairOf.get(`${Math.min(r, c)}|${Math.max(r, c)}`);
     const pct: Value<number> = p ? p.pct : { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'the engine has no figure for this pair' };
     const figure = makeFigure(notes, unit, `overlap.cell.${r}.${c}`, pct, 'pct');
-    return { key: figure.key, kind: 'pair', row: r, col: c, figure, text: figure.display.text, heat: heatBand(pct, p?.commonCompanies ?? null), commonCompanies: p?.commonCompanies ?? null };
+    const n = p?.commonCompanies ?? null;
+    return {
+      key: figure.key, kind: 'pair', row: r, col: c, figure, text: figure.display.text, heat: heatBand(pct, n), commonCompanies: n,
+      commonText: commonWords(n), commonShown: n !== null && figure.display.text === ZERO_TEXT,
+    };
   }));
 
-  const pairs: OverlapPairRowVM[] = selection.pairs.map((p) => ({
+  const pairs: OverlapPairRowVM[] = selection.pairs.slice(0, PAIRS_LIST_MAX).map((p) => ({
     key: `overlap.pair.${p.a}.${p.b}`, a: p.a, b: p.b, labelA: labels[p.a] ?? '', labelB: labels[p.b] ?? '',
     figure: makeFigure(notes, unit, `overlap.pair.${p.a}.${p.b}.pct`, p.pct, 'pct'), heat: heatBand(p.pct, p.commonCompanies), commonCompanies: p.commonCompanies,
   }));
@@ -167,14 +184,23 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
 
   const u = result.unavailable;
   const unavailable = u === null ? null : { status: u.status, text: `Overlap is ${STATUS_PHRASE[u.status]}: ${plainText(u.reason)}.` };
-  notes.add('overlap-def', 'The overlap of two funds is the sum, over the companies both hold, of the smaller of the two weights, each as a share of the whole fund.');
+  notes.add('overlap-def', `The overlap of two funds is the sum, over the companies both hold, of the smaller of the two weights, each as a share of the whole fund. A pair from ${pctText(SAME_PORTFOLIO_PCT, 'the engine\'s line')} up prints 100.00%: the engine reads the two as the same portfolio.`);
+
+  const thresholdText = pctText(selection.thresholdPct, 'the analyst\'s threshold');
+  const all = selection.pairs.length;
+  const pairsListText = all === 0 ? null : all <= PAIRS_LIST_MAX
+    ? `Showing ${all === 1 ? 'the 1 pair' : `all ${countText(all)} pairs`} at or above ${thresholdText}, largest first.`
+    : `Showing ${countText(pairs.length)} of ${countText(all)} pairs at or above ${thresholdText}, the largest first: the list stops at ${countText(PAIRS_LIST_MAX)} rows (a default awaiting the owner); a higher threshold or fewer funds ticked lists fewer pairs.`;
 
   return {
-    meta: { unit, thresholdPct: selection.thresholdPct },
+    meta: { unit, thresholdPct: selection.thresholdPct, thresholdText },
+    asOn: asOnSentence(result.funds),
+    measureNote: OVERLAP_GROSS_NOTE,
     funds,
     matrix: { fundIndexes: rows, cells },
     pairs,
-    counts: { funds: result.funds.length, selected: selected.size, pairsAmongSelected: selection.pairsAmongSelected, pairsShown: pairs.length, notCovered: notCovered.length },
+    pairsListText,
+    counts: { funds: result.funds.length, selected: selected.size, pairsAmongSelected: selection.pairsAmongSelected, pairsShown: all, pairsListed: pairs.length, notCovered: notCovered.length },
     chips: chipsOf(result.funds, held, selected),
     legend: HEAT_LEGEND.map((e) => ({ ...e })),
     notCovered,
@@ -187,8 +213,40 @@ function notCoveredNote(notes: NoteBook): string {
   return notes.add('not-covered', 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.');
 }
 
-/** "2 of 3 pairs among the 3 selected funds are at or above 45.00%". */
+/** "2 of 3 pairs among the 3 selected funds are at or above 45.00%" (W-37, review V-28 F5: with its verb). */
 export function overlapCountSentence(vm: OverlapVM): string {
-  const t = displayPct({ kind: 'value', v: vm.meta.thresholdPct, unit: 'pct', prov: { sources: [], method: 'the analyst\'s threshold' } }).text;
-  return `${vm.counts.pairsShown} of ${plural(vm.counts.pairsAmongSelected, 'pair', 'pairs')} among the ${plural(vm.counts.selected, 'selected fund', 'selected funds')} at or above ${t}`;
+  const n = vm.counts.pairsAmongSelected;
+  return `${countText(vm.counts.pairsShown)} of ${countText(n)} ${n === 1 ? 'pair' : 'pairs'} among the ${countText(vm.counts.selected)} ${vm.counts.selected === 1 ? 'selected fund' : 'selected funds'} ${vm.counts.pairsShown === 1 ? 'is' : 'are'} at or above ${vm.meta.thresholdText}`;
+}
+
+/** A pair cell that prints this is told apart by its words (`commonShown`). */
+const ZERO_TEXT = '0.00%';
+
+/** "1 company in common", "No company in common"; null when the engine gives no count. */
+function commonWords(n: number | null): string | null {
+  if (n === null) return null;
+  return n === 0 ? 'No company in common' : `${plural(n, 'company', 'companies')} in common`;
+}
+
+/** W-37 (review V-28 F2): what a fund marked under the line has, true for a hybrid fund as for an equity fund. */
+export const LISTED_IN_PART_NOTE = `A fund marked "in named companies" has less than ${pctText(LISTED_IN_PART_BELOW_PCT, 'default')} of its value in companies its source names; the rest is debt, cash or holdings the source does not name. Only named companies count in an overlap: debt and cash add nothing to it, and where the rest holds shares that are not named, the overlap shown is the least it can be.`;
+
+/**
+ * W-37 (review V-28 F4): the data date of the company lists, as each fund's record gives it. A record with no date (the hybrid
+ * analytics record none) is counted and said so: it is lent no other date.
+ */
+function asOnSentence(funds: readonly OverlapFund[]): string {
+  if (funds.length === 0) return 'No fund here has a company list, so there is no data date to show.';
+  const dates: string[] = [];
+  let undated = 0;
+  for (const f of funds) {
+    if (f.asOn.kind !== 'value') { undated++; continue; }
+    const d = formatDay(f.asOn.v);
+    if (!dates.includes(d)) dates.push(d);
+  }
+  const none = undated === 0 ? '' : undated === funds.length
+    ? 'The company lists of these funds record no date.'
+    : `The company lists of ${undated === 1 ? '1 fund' : `${countText(undated)} funds`} record no date.`;
+  if (dates.length === 0) return none;
+  return `Company lists as on ${dates.join(', ')}${none === '' ? '.' : `; ${none.charAt(0).toLowerCase()}${none.slice(1)}`}`;
 }

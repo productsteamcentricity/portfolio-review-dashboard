@@ -89,6 +89,33 @@ describe('W-33: the overlap choices in the store', () => {
     assert.equal(store.get().overlap, NO_OVERLAP);
   });
 
+  /* W-37 (review V-27 F3): a recomputed look-through (same review kind, same scope) clears the choice: old fund indexes would
+     tick other funds of the new result. Each test changes one input; each fails if the store keeps the choice. */
+  test('W-37: a monitor upload that recomputes the look-through (the loaded file unchanged) clears the choice', () => {
+    const w = nodeWiring();
+    const { matchHoldings: _m, ...noMatch } = w;
+    const fakeMonitor = { kind: 'mf-regular', fileName: 'synthetic-monitor.xlsx', bytes: 1, sha256: 'synthetic', date: '31 Oct 2026', schemes: 0, benchmarks: 0, blocks: { MF_PERF: {} } };
+    const store = accepted({ ...noMatch, loadMonitor: () => fakeMonitor as never });
+    choose(store);
+    const before = store.get();
+    store.dispatch({ type: 'monitor-picked', kind: 'mf-regular', fileName: 'synthetic-monitor.xlsx', bytes: new Uint8Array(1) });
+    const after = store.get();
+    assert.equal(after.scopeKey, before.scopeKey, 'the same scope');
+    assert.notEqual(after.lookthrough.result, before.lookthrough.result, 'the look-through is computed again');
+    assert.equal(after.overlap, NO_OVERLAP);
+  });
+
+  test('W-37: a label change that recomputes the look-through clears the choice', () => {
+    const store = accepted();
+    choose(store);
+    const before = store.get();
+    store.dispatch({ type: 'family-label', label: 'Another Synthetic Family' });
+    const after = store.get();
+    assert.ok(after.review !== null && after.scopeKey === before.scopeKey);
+    assert.notEqual(after.lookthrough.result, before.lookthrough.result);
+    assert.equal(after.overlap, NO_OVERLAP);
+  });
+
   test('the overlap follows the scope picker: another scope starts from every fund; an acknowledgement tick keeps the choice', () => {
     const store = accepted();
     choose(store);

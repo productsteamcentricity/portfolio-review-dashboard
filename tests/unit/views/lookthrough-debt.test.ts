@@ -74,8 +74,8 @@ describe('W-32: the debt screen prints the view-model', () => {
     assert.equal(r.byId.get('lt-debt-ytm'), '6.80%p');
     assert.equal(vm.modifiedDuration.figure.display.text, '3.00');
     assert.equal(vm.modifiedDuration.figure.display.marker, 'p');
-    assert.equal(r.byId.get('lt-debt-ytm-basis'), `Yield: ${LT_DEBT_AVERAGE_BASIS} 2 of 2 funds have the figure. It rests on 3.00 Crore of market value of those funds, not on the debt looked through. Of it, 1.00 Crore is in funds the debt look-through leaves out (Epsilon Gilt Fund-Reg(G)): 66.67% of it is looked through, so the figure is partial (p).`);
-    assert.equal(r.byId.get('lt-debt-duration-basis'), `Duration: ${LT_DEBT_AVERAGE_BASIS} 1 of 2 funds has the figure; they hold 66.67% of the market value of those funds, so the figure is partial (p). It rests on 2.00 Crore of market value of those funds, not on the debt looked through.`);
+    assert.equal(r.byId.get('lt-debt-ytm-basis'), `Yield: ${LT_DEBT_AVERAGE_BASIS} 2 of 2 funds have the figure. It rests on 3.00 Crore of market value of those funds, not on the debt looked through. Of that 3.00 Crore, 1.00 Crore is in funds the debt look-through leaves out (Epsilon Gilt Fund-Reg(G)): 66.67% of that 3.00 Crore is looked through, so the figure is partial (p).`);
+    assert.equal(r.byId.get('lt-debt-duration-basis'), `Duration: ${LT_DEBT_AVERAGE_BASIS} 1 of 2 funds has the figure; it holds 66.67% of the market value of those funds, so the figure is partial (p). It rests on 2.00 Crore of market value of those funds, not on the debt looked through.`);
     assert.ok(r.byId.has('note-status-partial-coverage'));
   });
 

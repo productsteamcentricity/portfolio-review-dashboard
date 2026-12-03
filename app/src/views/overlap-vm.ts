@@ -36,9 +36,15 @@ export type OverlapFundVM = {
   cmv: Figure;
   /** Distinct companies the fund holds, and the share of the whole fund the source lists in them. */
   companies: Figure;
+  /** The count in words: "1 company", "5 companies" (W-37). */
+  companiesText: string;
   listedPct: Figure;
-  /** The source lists less than the whole fund: its overlaps are the least they can be (KI-030). Carries the note 'listed-in-part'. */
+  /** Less than LISTED_IN_PART_BELOW_PCT of the fund is in companies its source names (the rest is debt, cash or holdings not
+   * named): KI-030. Carries the note 'listed-in-part'. */
   listedInPart: boolean;
+  /** W-37 (review V-28 F2): the mark printed beside such a fund, true for a hybrid as for an equity fund: "68.86% in named
+   * companies"; null when the fund is not marked. */
+  listedMark: string | null;
   selected: boolean;
 };
 
@@ -54,6 +60,12 @@ export type OverlapCellVM = {
   text: string;
   heat: HeatBand;
   commonCompanies: number | null;
+  /** W-37 (reviews V-27 F5, V-28 F6): the companies in common in words ("1 company in common", "No company in common"), for the
+   * cell's title and screen-reader text; null on the diagonal. */
+  commonText: string | null;
+  /** The cell prints 0.00%: `commonText` is then printed in it too, so that a pair at 0.00% with a company in common is told
+   * apart from one with none by text, not by colour alone. */
+  commonShown: boolean;
 };
 
 /** One line of "pairs at or above x%". */
@@ -90,19 +102,30 @@ export type OverlapNotCoveredVM = {
 };
 
 export type OverlapVM = {
-  meta: { unit: DisplayUnit; thresholdPct: number };
+  /** `thresholdText`: the threshold as every sentence and label prints it ("45.00%"; W-37, review V-27 F4). */
+  meta: { unit: DisplayUnit; thresholdPct: number; thresholdText: string };
+  /** W-37 (review V-28 F4): the data date of the company lists, as recorded; the funds whose list records none are said so,
+   * and no other date is lent to them. */
+  asOn: string;
+  /** W-37 (review V-28 F1): how a hybrid or arbitrage fund is measured (gross share holdings), marked as a default. */
+  measureNote: string;
   /** All funds of the matrix, in index order. */
   funds: OverlapFundVM[];
   /** The funds picked: a row and a column each, in index order; cells[r][c] pairs selected funds r and c. */
   matrix: { fundIndexes: number[]; cells: OverlapCellVM[][] };
-  /** The pairs among the selected funds at or above the threshold, largest first. */
+  /** The pairs among the selected funds at or above the threshold, largest first: the first PAIRS_LIST_MAX of them only
+   * (W-37, review V-27 F1); `counts.pairsShown` is all of them, `counts.pairsListed` these. */
   pairs: OverlapPairRowVM[];
+  /** "Showing n of m pairs at or above x%, largest first." and, when the list is cut, why; null without a pair at or above. */
+  pairsListText: string | null;
   counts: {
     funds: number;
     selected: number;
     /** Pairs among the selected funds, whatever their overlap, and those at or above the threshold. */
     pairsAmongSelected: number;
     pairsShown: number;
+    /** The pair rows drawn: at most PAIRS_LIST_MAX. */
+    pairsListed: number;
     notCovered: number;
   };
   chips: OverlapChipVM[];

@@ -83,21 +83,21 @@ describe('W-33: the overlap screen, known answers through the engine (book K)', 
     assert.deepEqual(names, [ALPHA.name, BETA.name, GAMMA.name].map((n) => n));
     assert.deepEqual(vm.matrix.cells.map((row) => row.map((c) => r.byId.get(c.key))), [
       ['100.00%', '50.00%', '40.00%'],
-      ['50.00%', '100.00%', '0.00%'],
-      ['40.00%', '0.00%', '100.00%'],
+      ['50.00%', '100.00%', '0.00% No company in common'],
+      ['40.00%', '0.00% No company in common', '100.00%'],
     ]);
     assert.ok(r.elements.includes('td.num heat heat-very-high') && r.elements.includes('td.num heat heat-high') && r.elements.includes('td.num heat heat-none') && r.elements.includes('td.num heat heat-self'));
     assert.ok(!r.elements.some((e) => e.endsWith(' style')), 'no inline style');
-    assert.equal(r.byId.get('overlap-counts'), '3 of 3 pairs among the 3 selected funds at or above 0.00%.');
-    assert.equal(r.byId.get('overlap-pairs-all'), 'At 0% every pair is in the matrix above; move the slider to list the pairs at or above a share.');
+    assert.equal(r.byId.get('overlap-counts'), '3 of 3 pairs among the 3 selected funds are at or above 0.00%.');
+    assert.equal(r.byId.get('overlap-pairs-all'), 'At 0.00% every pair is in the matrix above; move the slider to list the pairs at or above a share.');
   });
 
   test('at 45%: Alpha and Beta only, "1 of 3 pairs", the pair row the view-model\'s string', () => {
     const { vm, r } = bookK({ ...NO_OVERLAP, thresholdPct: 45 });
     assert.equal(vm.pairs.length, 1);
     assert.equal(r.byId.get(vm.pairs[0]!.key), `1. ${ALPHA.name} 2. ${BETA.name} 50.00% 1`);
-    assert.equal(r.byId.get('overlap-counts'), '1 of 3 pairs among the 3 selected funds at or above 45.00%.');
-    assert.equal(r.byId.get('overlap-threshold-value'), '45%');
+    assert.equal(r.byId.get('overlap-counts'), '1 of 3 pairs among the 3 selected funds is at or above 45.00%.');
+    assert.equal(r.byId.get('overlap-threshold-value'), '45.00%');
   });
 
   test('funds held without a company list are named as not covered and kept out of every percentage', () => {
@@ -110,14 +110,14 @@ describe('W-33: the overlap screen, known answers through the engine (book K)', 
     assert.ok(r.byId.has('overlap-not-covered-title'));
     /* in no matrix, pair, count or percentage: the matrix and the counts are book K's */
     assert.deepEqual(vm.funds.map((f) => f.label), [ALPHA.name, BETA.name, GAMMA.name]);
-    assert.equal(r.byId.get('overlap-counts'), '3 of 3 pairs among the 3 selected funds at or above 0.00%.');
+    assert.equal(r.byId.get('overlap-counts'), '3 of 3 pairs among the 3 selected funds are at or above 0.00%.');
     assert.ok(bookK().r.byId.has('overlap-not-covered-none'));
   });
 
   test('the defaults are marked on screen; the legend; the scope sentence; no advice word, no en or em dash', () => {
     const { r } = bookK();
     assert.equal(r.byId.get('overlap-defaults'), M.OVERLAP_DEFAULTS);
-    assert.equal(M.OVERLAP_DEFAULTS, 'The heat bands (Under 10%, 10% to under 25%, 25% to under 50%, 50% or more) and the line below which a fund counts as listed in part (99.50% of the fund listed by company) are defaults, not yet confirmed by the owner.');
+    assert.equal(M.OVERLAP_DEFAULTS, 'The heat bands (Under 10%, 10% to under 25%, 25% to under 50%, 50% or more), the line below which a fund is marked with its share in named companies (99.50% of the fund) and the longest list of pairs (200 rows) are defaults, not yet confirmed by the owner.');
     assert.equal(r.byId.get('overlap-legend'), 'The same fund No company in common Under 10% 10% to under 25% 25% to under 50% 50% or more');
     assert.equal(r.byId.get('overlap-scope-note'), M.OVERLAP_SCOPE_NOTE);
     assert.ok(!/[–—]/.test(r.text));
@@ -130,7 +130,8 @@ describe('W-33: the cases the reviews named', () => {
     const { result, holdings } = handResult(3, (a, b) => (a === 0 && b === 1 ? 0 : 20), (a, b) => (a === 0 && b === 1 ? 1 : a === 1 && b === 2 ? 0 : 3));
     const { vm, r } = screen(result, holdings);
     const cell = vm.matrix.cells[0]![1]!;
-    assert.equal(r.byId.get(cell.key), '0.00%');
+    /* W-37 (reviews V-27 F5, V-28 F6): told apart by text, not by colour alone */
+    assert.equal(r.byId.get(cell.key), '0.00% 1 company in common');
     assert.equal(cell.heat, 'low');
     assert.ok(r.elements.includes('td.num heat heat-low'));
     assert.equal(vm.matrix.cells[1]![2]!.heat, 'none', 'a pair with no company in common');
@@ -206,6 +207,6 @@ describe('W-33: the controls ask the store, they compute nothing', () => {
 
   test('the count text is the view-model\'s sentence', () => {
     const { vm } = bookK({ ...NO_OVERLAP, thresholdPct: 45 });
-    assert.equal(C.overlapCountText(vm), '1 of 3 pairs among the 3 selected funds at or above 45.00%.');
+    assert.equal(C.overlapCountText(vm), '1 of 3 pairs among the 3 selected funds is at or above 45.00%.');
   });
 });
