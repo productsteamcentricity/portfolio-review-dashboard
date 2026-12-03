@@ -11,10 +11,10 @@ import type { MissingStatus } from '../model/status.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type {
-  EquityAmount, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
+  EquityAmount, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
 import type {
-  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtExclusion, LtRow, LtTable, Note, RowFlag,
+  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtCoverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -40,11 +40,34 @@ export const LT_NOTES = {
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
   /** The owner's ruling of 3 Dec 2026; applying it to every arbitrage scheme is the Moderator's default, awaiting the owner. */
-  floor: 'Net equity of an arbitrage scheme is taken as 0 when it is negative (the owner\'s ruling of 3 Dec 2026); the amount is taken off its debt and cash. Applying it to every scheme the arbitrage flag names is a default, not yet confirmed by the owner.',
+  floor: 'Net equity of an arbitrage scheme is taken as 0 when it is negative (the owner\'s ruling of 3 Dec 2026). Taking the amount off its debt and cash, and applying the rule to every scheme the arbitrage flag names, are defaults, not yet confirmed by the owner.',
+  /** W-29 (review F3): "Hedged" for a floored scheme is gross less the net after the floor, not the vendor's legs. */
+  hedgedFloor: 'For an arbitrage scheme taken at 0, Hedged is its gross equity less the net after the floor; the short legs the vendor lists are gross less the net before the floor, so they are larger by the floor.',
+  /** W-29 (review F1): the debt look-through is the vendor's debt sleeve, unreduced; the allocation's debt line is not. */
+  debtVsAllocation: 'The debt look-through shows the debt and cash the source lists for each scheme, before the floor of arbitrage schemes; the allocation\'s Debt and cash line differs from it: lower by the floor of arbitrage schemes, higher by the equity of arbitrage schemes hedged by their category.',
 } as const;
 
 type Kind = 'money' | 'pct' | 'count' | 'ratio' | 'years';
-type Ctx = { unit: DisplayUnit; label: (id: HoldingId, sourceKey: string | null) => string; notes: Map<string, string> };
+type Ctx = {
+  unit: DisplayUnit; label: (id: HoldingId, sourceKey: string | null) => string; notes: Map<string, string>;
+  /** W-29b (review F1): the note id of each engine reason for a missing figure, and the holdings of negative value named. */
+  why: Map<string, string>;
+  negative: string | null;
+};
+
+/** W-29b (review F1): the engine's reason for a dash, as a note beside the status note; the negative-value reason names the
+ * holdings of negative value (which row, why). */
+const NEGATIVE_REASON = 'a holding of the scope has a negative market value';
+function whyNote(ctx: Ctx, reason: string): string {
+  let id = ctx.why.get(reason);
+  if (id === undefined) {
+    id = `lt-why-${ctx.why.size + 1}`;
+    ctx.why.set(reason, id);
+    const which = reason.startsWith(NEGATIVE_REASON) && ctx.negative ? `. Of negative value: ${ctx.negative}` : '';
+    note(ctx, id, `Why a dash: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${which}.`);
+  }
+  return id;
+}
 
 function statusText(status: MissingStatus): string {
   if (status === STATUS.PARTIAL) return 'p marks a figure with partial coverage.';
@@ -63,7 +86,7 @@ function fig(ctx: Ctx, key: string, x: Value<number>, kind: Kind, extra: readonl
   const display = kind === 'money' ? displayMoney(x, ctx.unit) : kind === 'pct' || kind === 'ratio' ? displayPct(shown)
     : kind === 'count' ? displayCount(x) : displayNumber(x);
   const notes: string[] = [];
-  if (x.kind === 'missing') notes.push(note(ctx, statusNoteId(x.status), statusText(x.status)));
+  if (x.kind === 'missing') notes.push(note(ctx, statusNoteId(x.status), statusText(x.status)), whyNote(ctx, x.reason));
   else if (x.stale) notes.push(note(ctx, statusNoteId(STATUS.STALE), statusText(STATUS.STALE)));
   else if (x.coverage !== undefined && x.coverage < 1) notes.push(note(ctx, statusNoteId(STATUS.PARTIAL), statusText(STATUS.PARTIAL)));
   for (const e of extra) if (!notes.includes(e)) notes.push(e);
@@ -86,8 +109,8 @@ function row(ctx: Ctx, key: string, label: string, kind: LtRow['kind'], cr: Valu
 
 /** A total row of printed lines: the sum of the unrounded lines (figures.ts seriesTotal), with the rounding note when the
  * printed lines do not add up to the printed total. */
-function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: Value<number>, extra: readonly string[] = []): LtRow {
-  const total = seriesTotal(lines);
+function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: Value<number>, extra: readonly string[] = [], cov: number | null = null): LtRow {
+  const total = covered(seriesTotal(lines), cov);
   const notes = [...extra];
   if (total.kind === 'value' && lines.every((l) => l.pct.kind === 'value')) {
     let printed = 0;
@@ -97,17 +120,21 @@ function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: 
   return row(ctx, key, 'Total', 'total', cr, total, [], notes);
 }
 
-function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<number>, what: string, extra: readonly string[] = [], totalNotes = false): LtTable {
+/** W-29b (review B2): the block's coverage carried on a value, so it prints the partial mark "p" with its note when the block
+ * covers less than the whole (a share of the part looked through, not of the whole). Not a computation: the value is kept. */
+const covered = (x: Value<number>, cov: number | null): Value<number> => (cov !== null && cov < 1 && x.kind === 'value' ? { ...x, coverage: cov } : x);
+
+function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<number>, what: string, extra: readonly string[] = [], totalNotes = false, cov: number | null = null): LtTable {
   const rows = s.shown.map((l) => {
     const notes = l.kind === 'not-itemised' && isNegative(l.pct) ? [note(ctx, 'lt-negative-rest', LT_NOTES.negativeRest)] : [];
-    return row(ctx, `${key}.${l.key}`, l.label, l.kind, l.cr, l.pct, [], notes);
+    return row(ctx, `${key}.${l.key}`, l.label, l.kind, covered(l.cr, cov), covered(l.pct, cov), [], notes);
   });
   const foldedLine = s.shown.find((l) => l.kind === 'folded');
   const foldNote = s.folded && foldedLine
     ? `${plainText(foldedLine.label)}: ${plural(s.folded.count, what, `${what}s`)} together, ${displayPct(s.folded.pct).text}.` : null;
   return {
     dimension: s.dimension, basis: s.basis, rows,
-    total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, exposure, s.rule.kind === 'under' || totalNotes ? extra : []) : null,
+    total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, covered(exposure, cov), s.rule.kind === 'under' || totalNotes ? extra : [], cov) : null,
     foldNote,
   };
 }
@@ -125,7 +152,7 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
     cr: fig(ctx, `${k}.contributors.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `${k}.contributors.${i}.pct`, x.pct, 'pct'),
   }));
   const exclusions: LtExclusion[] = b.exclusions.map((x, i) => ({
-    holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code), reason: x.reason,
+    holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code, x.cmv), reason: x.reason,
     cmv: fig(ctx, `${k}.exclusions.${i}.cmv`, x.cmv, 'money'),
   }));
   return {
@@ -145,11 +172,24 @@ function floorNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
   return ids.length === 0 ? [] : [note(ctx, 'lt-arbitrage-floor', LT_NOTES.floor)];
 }
 
-function context(o: LookthroughViewOptions): Ctx {
-  return {
-    unit: o.unit, notes: new Map(),
+function context(o: LookthroughViewOptions, scope?: ScopeLookthrough): Ctx {
+  const ctx: Ctx = {
+    unit: o.unit, notes: new Map(), why: new Map(), negative: null,
     label: (id, sourceKey) => plainText(o.holdingLabel?.(id) ?? sourceKey ?? 'Holding without a name'),
   };
+  /* W-29b (review F1): the holdings of negative value, as the engine lists them behind "Not looked through" */
+  const neg = (scope?.allocation?.notLookedThroughBy?.leftOut.holdings ?? []).filter((x) => isNegative(x.cr));
+  if (neg.length > 0) ctx.negative = neg.map((x) => `${ctx.label(x.holdingId, null)}, ${displayMoney(x.cr, o.unit).text} ${unitName(o.unit)}`).join('; ');
+  return ctx;
+}
+
+/** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of
+ * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none. */
+function asOnHeading(contributors: readonly LtContributor[]): string {
+  const dates = [...new Set(contributors.filter((c) => c.provider === 'equity-vendor' && c.asOnText !== null).map((c) => c.asOnText!))];
+  const others = 'the hybrid and debt analytics and the stock reference record no date';
+  return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${others}`
+    : `No holding here is read from the equity analytics, the only data with a recorded date; ${others}`;
 }
 const notesOf = (ctx: Ctx): Note[] => [...ctx.notes].map(([id, text]) => ({ id, text }));
 
@@ -160,9 +200,20 @@ export function lookthroughTable(s: LookthroughSeries, exposure: Value<number>, 
   return { table: t, notes: notesOf(ctx) };
 }
 
+/** W-29b (review B2): what the market cap, sector and company shares are shares of. */
+export const LT_MIX_SHARE_OF = 'shares of the gross equity looked through';
+
+/** The sentence beside the mix tables, worded from the engine's coverage (`by`): whole, or the part, by value or by number. */
+function mixText(c: LtCoverage, cov: number | null): string {
+  if (c.share.value.kind === 'missing') return `No share: ${c.text.charAt(0).toLowerCase()}${c.text.slice(1)}.`;
+  const how = c.by === 'holdings' ? `${c.text} by number of holdings (a holding has a negative value)` : `${c.text} by market value`;
+  if (cov !== null && cov >= 1) return `Shares of the gross equity looked through; every holding that belongs to the equity look-through is in it: coverage ${how}.`;
+  return `Shares of the gross equity that could be looked through, not of the scope's whole equity: coverage ${how}. p marks these shares.`;
+}
+
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
-  const ctx = context(o);
+  const ctx = context(o, scope);
   const e = scope.equity;
   const base = block(ctx, 'equity', e);
   const whole = note(ctx, 'lt-default-whole', LT_NOTES.whole);
@@ -174,21 +225,33 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
   const netFlags: RowFlag[] = ['default', ...(a.netBelowZero.length > 0 ? ['net-below-zero' as const] : [])];
   const netNotes = [whole, q50, ...netBelowZeroNote(ctx, a.netBelowZero), ...floorNote(ctx, a.arbitrageFloor.holdingIds)];
   const basis = note(ctx, 'lt-basis-gross', LT_NOTES.basisGross);
+  const floored = a.arbitrageFloor.holdingIds.length > 0;
+  const hedgedFloor = floored ? [note(ctx, 'lt-hedged-floor', LT_NOTES.hedgedFloor)] : [];
+  /* W-29b (review B2): the mix tables are shares of the equity looked through; below whole coverage they carry the p mark */
+  const cov = e.coverage.share.kind === 'value' ? e.coverage.share.v : null;
+  const effective = [
+    eff('gross', 'Effective equity, gross', e.effective.gross, ['default'], [whole]),
+    eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50, ...hedgedFloor]),
+    eff('net', 'Effective equity, net', net, netFlags, netNotes),
+    ...(floored ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!, ...hedgedFloor])] : []),
+  ];
+  /* W-29b (review F1): the engine's reasons for the dashes of the headline, to print beside it */
+  const whyIds = [...new Set(effective.flatMap((r) => [...r.cr.notes, ...r.pct.notes]).filter((id) => id.startsWith('lt-why-')))];
   return {
     unit: o.unit,
     ...base,
-    effective: [
-      eff('gross', 'Effective equity, gross', e.effective.gross, ['default'], [whole]),
-      eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50]),
-      eff('net', 'Effective equity, net', net, netFlags, netNotes),
-      ...(a.arbitrageFloor.holdingIds.length > 0 ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!])] : []),
-    ],
+    effective,
+    why: whyIds.map((id) => ctx.notes.get(id)!),
+    asOn: asOnHeading(base.contributors),
     basisNote: basis,
-    marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true),
-    sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true),
-    topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', topShare(e.sectors, 3), 'pct'),
-    companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true),
-    companyMarketCap: e.companyMarketCap,
+    mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
+    marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
+    sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
+    topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', covered(topShare(e.sectors, 3), cov), 'pct'),
+    companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
+    /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
+    companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)
+      .map((l) => [`lt.equity.companies.${l.key}`, e.companyMarketCap[l.key]!])),
     positions: {
       total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count'),
       unique: fig(ctx, 'lt.equity.positions.unique', e.positions.unique, 'count'),
@@ -200,12 +263,15 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
 
 /** The debt look-through of one scope. */
 export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): DebtVM {
-  const ctx = context(o);
+  const ctx = context(o, scope);
   const d = scope.debt;
   const base = block(ctx, 'debt', d);
   const bk = d.buckets;
   const q46 = bk.map.approved === null ? [note(ctx, 'lt-default-q46', LT_NOTES.q46)] : [];
   const q47 = [note(ctx, 'lt-default-q47', LT_NOTES.q47)];
+  /* W-29 (review F1): the debt exposure is the vendor's sleeve; the allocation's line differs by the floor and the flag */
+  const al = scope.allocation;
+  const vsAllocation = al.arbitrageFloor.holdingIds.length > 0 || al.flagHedged.holdingIds.length > 0 ? [note(ctx, 'lt-debt-vs-allocation', LT_NOTES.debtVsAllocation)] : [];
   const flags: RowFlag[] = q46.length > 0 ? ['default'] : [];
   const asLine = (l: RatingBucketLine): LookthroughLine => ({ key: l.id, label: l.label, kind: 'component', cr: l.cr, pct: l.pct });
   const lines: LookthroughLine[] = [...bk.buckets.map(asLine), ...bk.beside.map(asLine)];
@@ -219,6 +285,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   return {
     unit: o.unit,
     ...base,
+    exposure: vsAllocation.length > 0 ? { ...base.exposure, notes: [...base.exposure.notes, ...vsAllocation] } : base.exposure,
     buckets: { dimension: 'rating-group', basis: 'debt-exposure', rows, total: rows.length > 0 ? totalRow(ctx, 'lt.debt.buckets.total', lines, d.exposure, q46) : null, foldNote: null },
     bucketsOfCredit: d.exposure.kind === 'value' ? bk.buckets.map((l) => row(ctx, `lt.debt.bucketsOfCredit.${l.id}`, l.label, 'component', l.cr, l.pctOfCredit, flags, q46)) : [],
     inDefault: row(ctx, 'lt.debt.inDefault', 'Of which in default', 'component', bk.inDefault.cr, bk.inDefault.pct),
@@ -235,7 +302,7 @@ type DebtLookthrough = ScopeLookthrough['debt'];
 
 /** The scope's market value split by look-through, net equity in the sum and gross beside it. */
 export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions): AllocationVM {
-  const ctx = context(o);
+  const ctx = context(o, scope);
   const a = scope.allocation;
   const names = (ids: readonly HoldingId[]): string => ids.map((id) => ctx.label(id, null)).join('; ');
   const q50 = note(ctx, 'lt-default-q50', LT_NOTES.q50);
@@ -285,6 +352,36 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
       r('soldOptions', 'Sold options', a.soldOptions, [], [gross]),
       ...(a.arbitrageFloor.holdingIds.length > 0 ? [r('netEquityUnfloored', 'Equity, net before the floor of arbitrage schemes', a.netEquityUnfloored, ['default'], [gross, ...floorNote(ctx, a.arbitrageFloor.holdingIds)])] : []),
     ],
+    leftOut: leftOutVM(ctx, a),
     notes: notesOf(ctx),
+  };
+}
+
+/** The sentence when nothing is behind the "Not looked through" line (W-29b, review B1). */
+export const LT_NONE_LEFT_OUT = 'No holding is left out.';
+
+/** W-29b (review B1): every holding behind the "Not looked through" line, by design or for want of data, whatever sleeve the
+ * engine filed its exclusion under (a gold bond the base file calls Debt is under debt), with the engine's reasons; the
+ * holdings together, the unexplained rest and the line itself, each the engine's figure. */
+function leftOutVM(ctx: Ctx, a: LookthroughAllocation): LtLeftOutVM {
+  const by = a.notLookedThroughBy;
+  const items: LtLeftOut[] = by.leftOut.holdings.map((x, i) => ({
+    holdingId: x.holdingId, label: ctx.label(x.holdingId, null),
+    kind: x.exclusions.every((e) => exclusionKind(e.code, e.cmv) === 'by-design') ? 'by-design' : 'no-data',
+    reasons: x.exclusions.map((e) => e.reason),
+    cr: fig(ctx, `lt.allocation.leftOut.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `lt.allocation.leftOut.${i}.pct`, x.pctOfCmv, 'pct'),
+  }));
+  /* the engine names a record in `unexplained` only for a part above floating-point noise (figures.ts NOISE_CR) */
+  const nothingElse = by.unexplained.holdingIds.length === 0;
+  return {
+    byDesign: items.filter((x) => x.kind === 'by-design'),
+    noData: items.filter((x) => x.kind === 'no-data'),
+    leftOutTotal: items.length > 0 ? row(ctx, 'lt.allocation.leftOut.total', 'Holdings left out, together', 'total', by.leftOut.cr, by.leftOut.pctOfCmv) : null,
+    unexplained: nothingElse ? null : {
+      row: row(ctx, 'lt.allocation.leftOut.unexplained', 'Part of looked-through records their weights do not explain', 'component', by.unexplained.cr, by.unexplained.pctOfCmv),
+      names: by.unexplained.holdingIds.map((id) => ctx.label(id, null)).join('; '),
+    },
+    line: row(ctx, 'lt.allocation.leftOut.line', 'Not looked through', 'total', a.notLookedThrough.cr, a.notLookedThrough.pctOfCmv),
+    none: items.length === 0 && nothingElse ? LT_NONE_LEFT_OUT : null,
   };
 }

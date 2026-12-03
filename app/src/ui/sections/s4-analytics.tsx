@@ -1,20 +1,81 @@
-// Section 4, Analytics and overlap (M3a wiring, NB-03; parity rows U-25, U-28, U-58, U-69): for test build 1 the whole
-// returns view (scope picker, headline, IRR tree, contributors and notes) from the returns view-model the store keeps
-// beside the review (PLAN-04 option B). Empty until a base file and a transactions (IRR) file are accepted.
+// Section 4, Analytics and overlap (parity rows U-24, U-25, U-28, U-58, U-69, R-AN-5). M4b V3 (W-29): the section opens with
+// the base file alone. One scope picker at the top (family, each client, each adviser of the base file); the equity
+// look-through of the picked scope (views/lookthrough.ts equityVM); then the returns of the same scope (M3a, NB-03), which keep
+// their own "nothing yet" sentence until a transactions (IRR) file is accepted, and say why an adviser has none when the IRR
+// file has no DISTRIBUTOR column.
 
 import type { AppState, Store } from '../store.ts';
+import type { HoldingId } from '../../model/ids.ts';
 import { ReturnsView } from '../components/returns-view.tsx';
-import { RETURNS_EMPTY, scopeOf } from '../../views/returns.ts';
+import { ScopePicker, scopeOptions } from '../components/scope-picker.tsx';
+import { EquityLookthrough } from '../components/lookthrough-equity.tsx';
+import { RETURNS_EMPTY } from '../../views/returns.ts';
+import { allocationVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
+import type { ScopeLookthrough } from '../../model/lookthrough.ts';
+import type { AllocationVM, EquityVM } from '../../views/lookthrough-vm.ts';
+
+/** Section 4 before a base file is accepted. */
+export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
+/** The page carries no look-through data, or the engine failed (the reason follows). */
+export const LOOKTHROUGH_NONE = 'The equity look-through is not available: this page carries no look-through data.';
+export const LOOKTHROUGH_FAILED = 'The equity look-through could not be computed:';
+/** The debt look-through and the overlap follow in the next pieces (V4, V5). */
+export const LOOKTHROUGH_NEXT = 'The debt look-through and the fund overlap follow in a later build.';
+
+/** W-29b (review F7): the two view-models of a scope, built once per scope result and display unit (the store reuses the
+ * look-through result while its inputs are unchanged, so a render or an acknowledgement tick rebuilds nothing). */
+const vmCache = new WeakMap<ScopeLookthrough, { unit: string; vm: EquityVM; allocation: AllocationVM }>();
+function viewModelsOf(scope: ScopeLookthrough, opts: LookthroughViewOptions): { vm: EquityVM; allocation: AllocationVM } {
+  const hit = vmCache.get(scope);
+  if (hit && hit.unit === opts.unit) return hit;
+  const out = { unit: opts.unit, vm: equityVM(scope, opts), allocation: allocationVM(scope, opts) };
+  vmCache.set(scope, out);
+  return out;
+}
 
 export function S4Analytics({ store, state }: { store: Store; state: AppState }) {
-  const vm = state.irr.vm;
-  const scope = vm && state.review ? scopeOf(vm, state.irr.scopeKey) : null;
-  if (!vm || !scope) {
+  const review = state.review;
+  if (!review) {
     return (
       <div class="empty-state">
-        <p class="empty-lead">{RETURNS_EMPTY}</p>
+        <p class="empty-lead" id="analytics-empty">{ANALYTICS_EMPTY}</p>
       </div>
     );
   }
-  return <ReturnsView vm={vm} scope={scope} onScope={(key) => store.dispatch({ type: 'scope-picked', key })} />;
+  const lt = state.lookthrough.result;
+  const returns = state.irr.vm;
+  const options = scopeOptions(lt, returns, review.clients);
+  const key = state.scopeKey;
+  const picked = options.find((o) => o.key === key) ?? options[0] ?? null;
+  const scope = lt?.scopes.find((s) => s.basis.key === key) ?? null;
+  const names = new Map<HoldingId, string>(review.holdings.map((h) => [h.id, h.instrumentName]));
+  const opts = { unit: review.displayUnit, holdingLabel: (id: HoldingId) => names.get(id) ?? 'Holding without a name' };
+  const vms = scope ? viewModelsOf(scope, opts) : null;
+  const vm = vms?.vm ?? null;
+  const allocation = vms?.allocation ?? null;
+  const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
+  return (
+    <>
+      {options.length > 0
+        ? <ScopePicker options={options} value={picked?.key ?? 'family'} note={returns?.advisorText ?? null} onPick={(k) => store.dispatch({ type: 'scope-picked', key: k })} />
+        : null}
+      {vm && allocation && picked
+        ? <EquityLookthrough vm={vm} allocation={allocation} scopeLabel={picked.label} />
+        : (
+          <div class="empty-state">
+            <p class="empty-lead" id="lookthrough-none">
+              {state.lookthrough.error ? `${LOOKTHROUGH_FAILED} ${state.lookthrough.error}` : LOOKTHROUGH_NONE}
+            </p>
+          </div>
+        )}
+      <p class="muted" id="lookthrough-next">{LOOKTHROUGH_NEXT}</p>
+      {returns && returnsScope
+        ? <ReturnsView vm={returns} scope={returnsScope} />
+        : (
+          <div class="empty-state">
+            <p class="empty-lead" id="returns-empty">{returns ? (returns.advisorText ?? RETURNS_EMPTY) : RETURNS_EMPTY}</p>
+          </div>
+        )}
+    </>
+  );
 }

@@ -21,7 +21,9 @@ import { parseDayText } from '../engine/dates.ts';
 
 /** The embedded blocks, in page order (scripts/build.mjs REFDATA_BLOCKS has the same names in the same order). */
 export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'BENCH_RET', 'STOCK_RET', 'VINTAGE',
-  /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES'] as const;
+  /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES',
+  /* the look-through's (M4b V3, W-29; data/lookthrough-sources.ts): */ 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO',
+  'HYBRID_ROWS', 'RATING_MAP'] as const;
 export type BlockName = (typeof BLOCK_NAMES)[number];
 
 /** A stock's vendor returns (STOCK_RET; keyed by the normalised stock name). */
@@ -55,6 +57,15 @@ export type RefdataBlocks = {
   FUND_RANKS_CODES: Record<string, unknown>;
   PRODUCT_CLASS_RULES: unknown[];
   OWNER_FUND_ALIASES: Record<string, unknown>;
+  /* the look-through's blocks (engine/lookthrough/provider.ts and ratings.ts parse and check them) */
+  EQUITY_ANALYTICS: Record<string, unknown>;
+  HYBRID_ANALYTICS: Record<string, unknown>;
+  DEBT_ANALYTICS: Record<string, unknown>;
+  STOCK_INFO: Record<string, unknown>;
+  /** data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json: dated in each entry, not in VINTAGE. */
+  HYBRID_ROWS: Record<string, unknown>;
+  /** data/owner/rating-map.json (Q-46). */
+  RATING_MAP: Record<string, unknown>;
 };
 
 /** Reads the text of a page element by id (null when absent). The default reads this page. */

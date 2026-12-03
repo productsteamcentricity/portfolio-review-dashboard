@@ -3,8 +3,8 @@
 // scope's market value split by look-through with net equity (the owner's ruling of 3 Dec 2026, "Show gross and net"). Pure.
 
 import type {
-  EquityAmount, HoldingLookthrough, LookthroughAllocation, LookthroughExclusionCode, LookthroughLine, LookthroughSeries,
-  SleeveExcessTreatment,
+  EquityAmount, HoldingLookthrough, LookthroughAllocation, LookthroughExclusion, LookthroughExclusionCode, LookthroughLine,
+  LookthroughSeries, SleeveExcessTreatment,
 } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
@@ -13,6 +13,7 @@ import { missing, present } from '../value.ts';
 import { exposureOf, type Item } from './block.ts';
 import { SUM_TOLERANCE } from './hybrid.ts';
 import { holdingNet } from './net.ts';
+import { exclusionReason } from './provider.ts';
 
 /** KI-342: with the owner, NOT decided. 'withheld' is the reviewer's condition until the owner answers, not an answer. */
 export const SLEEVE_EXCESS_TREATMENT: SleeveExcessTreatment = 'withheld';
@@ -51,10 +52,12 @@ export function seriesTotal(lines: readonly LookthroughLine[]): Value<number> {
 }
 
 /** 'by-design': the holding is outside the look-through by a rule (a commodity, a value of zero or below); 'no-data': it
- * belongs to a sleeve and the data to look it through is missing. */
+ * belongs to a sleeve and the data to look it through is missing, a market value that is not given included (W-29b, review
+ * F2: code 'value-not-positive' with a missing value is a data gap, not a rule). Give the exclusion's `cmv` to tell them apart. */
 export type ExclusionKind = 'by-design' | 'no-data';
-export function exclusionKind(code: LookthroughExclusionCode): ExclusionKind {
-  return code === 'commodity' || code === 'value-not-positive' ? 'by-design' : 'no-data';
+export function exclusionKind(code: LookthroughExclusionCode, cmv?: Value<number>): ExclusionKind {
+  if (code === 'value-not-positive') return cmv !== undefined && cmv.kind === 'missing' ? 'no-data' : 'by-design';
+  return code === 'commodity' ? 'by-design' : 'no-data';
 }
 
 /** The records a rule does not cover whose two sleeves together count more than the value held (KI-342), and the treatment
@@ -65,10 +68,15 @@ export function sleeveExcess(holdings: readonly HoldingLookthrough[]): { holding
   return { holdingIds: over.map((x) => x.holdingId), treatment: SLEEVE_EXCESS_TREATMENT };
 }
 
+/** W-29b: a looked-through record's part in no sleeve at or below this many Crore (a thousandth of a paisa) is floating-point
+ * noise of the weights times the value, not a part its weights leave unexplained; it stays in the line, unnamed. */
+export const NOISE_CR = 1e-12;
+
 /** The scope's market value split by look-through (contract I-33 LookthroughAllocation). Each holding's gross, hedged and net
  * equity come from net.ts holdingNet, the source the equity screen uses too. The owner's rulings of 3 Dec 2026: an arbitrage
- * scheme's net equity below 0 is floored at 0 and the amount taken off its debt and cash; the equity the arbitrage flag hedges
- * (no legs listed) is shown "As debt and cash" (in `debt`; `flagHedged` keeps the amount as a detail). `treatment` is for the
+ * scheme's net equity below 0 is floored at 0; the equity the arbitrage flag hedges (no legs listed) is shown "As debt and cash"
+ * (in `debt`; `flagHedged` keeps the amount as a detail). Where the amount the floor adds is taken from (the scheme's own debt
+ * and cash, so the scheme still adds up to its value) is NOT the owner's ruling: DEFAULT AWAITING THE OWNER (W-29). `treatment` is for the
  * tests of both renderings; the engine uses the one in force. */
 export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>, treatment: SleeveExcessTreatment = SLEEVE_EXCESS_TREATMENT): LookthroughAllocation {
   const excess = { ...sleeveExcess(items.map((x) => x.lt)), treatment };
@@ -78,6 +86,10 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
   const flagIds: HoldingId[] = [];
   const flooredIds: HoldingId[] = [];
   const belowZero: HoldingId[] = [];
+  /* W-29b (review B1): the line "Not looked through" holding by holding: the holdings left out of a sleeve, and the rest */
+  const leftOut: { x: Item; cr: number }[] = [];
+  const unexplainedIds: HoldingId[] = [];
+  let leftOutCr = 0;
   for (const x of items) {
     const n = holdingNet(x);
     const debt = exposureOf(x, 'debt');
@@ -90,7 +102,13 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
     t.gross += n.gross; t.fut += n.shortFutures; t.opt += n.soldOptions; t.flag += n.flagHedged; t.net += n.net; t.unfloored += n.netUnfloored;
     t.floor += n.floor; t.debt += debt + n.flagHedged - n.floor; t.other += other; t.total += x.cmv;
     if (inExcess.has(x.h.id)) t.excess += residual;
-    else t.rest += residual;
+    else {
+      t.rest += residual;
+      if (x.lt.exclusions.length > 0) {
+        leftOut.push({ x, cr: residual });
+        leftOutCr += residual;
+      } else if (Math.abs(residual) > NOISE_CR) unexplainedIds.push(x.h.id);
+    }
   }
   const withheld = excess.holdingIds.length > 0 && excess.treatment === 'withheld';
   const prov = (what: string): Provenance => ({ sources: [], method: `engine: ${what}, over the scope's included holdings; an equity scheme counted whole, its cash included` });
@@ -107,11 +125,30 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
   return {
     netEquity: amount(t.net, `gross equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026)`),
     netEquityUnfloored: amount(t.unfloored, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges, before the floor of arbitrage schemes'),
-    arbitrageFloor: { ...amount(t.floor, 'what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash'), holdingIds: flooredIds },
+    arbitrageFloor: { ...amount(t.floor, 'what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash (a default awaiting the owner)'), holdingIds: flooredIds },
     flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash (the owner's ruling of 3 Dec 2026)`), holdingIds: flagIds },
-    debt: amount(t.debt, 'the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes'),
+    debt: amount(t.debt, 'the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes (a default awaiting the owner)'),
     otherDerivatives: amount(t.other, 'interest-rate swaps and other negative derivative rows, not an equity hedge'),
     notLookedThrough: amount(t.rest, 'market value in no sleeve: excluded holdings and parts not explained'),
+    notLookedThroughBy: {
+      leftOut: {
+        ...amount(leftOutCr, 'the part of "Not looked through" of the holdings left out of a sleeve, by design or for want of data'),
+        holdings: leftOut.sort((a, b) => b.cr - a.cr).map(({ x, cr }) => {
+          const a = amount(cr, 'the part of the holding in no sleeve');
+          const seen = new Set<string>();
+          const exclusions: LookthroughExclusion[] = [];
+          for (const e of x.lt.exclusions) {
+            const reason = exclusionReason(e.code, e.sleeve, e.detail);
+            if (seen.has(`${e.code}|${reason}`)) continue;
+            seen.add(`${e.code}|${reason}`);
+            exclusions.push({ holdingId: x.h.id, code: e.code, reason, cmv: x.h.cmv });
+          }
+          /* a value that is not given stays missing, never 0 (the holding counts 0 in the scope's value) */
+          return { holdingId: x.h.id, exclusions, ...(x.h.cmv.kind === 'value' ? a : { cr: x.h.cmv, pctOfCmv: x.h.cmv }) };
+        }),
+      },
+      unexplained: { ...amount(t.rest - leftOutCr, 'the part of looked-through records their weights do not explain (weights that do not add up to 100)'), holdingIds: unexplainedIds },
+    },
     excess: { ...amount(t.excess, 'what records with two stated weights above 100 count above their value'), ...excess },
     total: amount(t.total, `the market value of the scope's included holdings`),
     grossEquity: amount(t.gross, 'look-through equity, gross'),

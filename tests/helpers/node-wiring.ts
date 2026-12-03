@@ -32,11 +32,20 @@ import path from 'node:path';
 import { REPO } from './sheetjs.ts';
 import { fundReturnSourcesFrom, performanceSourcesFrom } from '../../app/src/data/performance-sources.ts';
 import { computePerformance } from '../../app/src/engine/returns/performance.ts';
+import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
+import { buildLookthroughContext, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
+import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
+import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 
 /** The page's refdata blocks from the committed files (data/refdata/<NAME>.json), as data/refdata.ts reads them. */
+const BLOCK_FILES: Readonly<Record<string, string>> = {
+  /* M4b V3 (W-29): the two look-through blocks that are not data/refdata/<NAME>.json (scripts/build.mjs REFDATA_BLOCKS) */
+  HYBRID_ROWS: 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json', RATING_MAP: 'data/owner/rating-map.json',
+};
 export const FILE_BLOCK_TEXT = (id: string): string | null => {
   const name = id.replace(/^refdata-/, '');
-  const p = path.join(REPO, 'data', 'refdata', `${name}.json`);
+  const p = path.join(REPO, BLOCK_FILES[name] ?? path.join('data', 'refdata', `${name}.json`));
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
 };
 import { loadPptxGenJS } from './pptxgenjs.ts';
@@ -46,6 +55,18 @@ import { sixOClockFixtures } from '../exports/pptx/pie-6-oclock.ts';
 import {
   buildVariants, loadLegacyHost, officeVariants, overviewFixtures, overviewVariants, sampleFixtures, SYNTHETIC_BOOK, syntheticFixtures, type Fixture,
 } from '../fixtures/make-books.ts';
+
+/** M4b V3 (W-29): the look-through context on the committed blocks, read as the page reads its blocks; built once without
+ * uploads, anew with them (as the browser wiring does). */
+let ltCtx: LookthroughContext | null | undefined;
+function nodeLookthroughContext(overrides?: MonitorBlocks): LookthroughContext | null {
+  const up = Boolean(overrides && (overrides.MF_PERF || overrides.SIF_PERF));
+  if (!up && ltCtx !== undefined) return ltCtx;
+  const sources = lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT);
+  const ctx = sources === null ? null : buildLookthroughContext(sources, committedMatchContext(overrides));
+  if (!up) ltCtx = ctx;
+  return ctx;
+}
 
 /** The clock of every integration test: 24 Oct 2026, midnight UTC. */
 export const NODE_NOW = '2026-10-24T00:00:00.000Z';
@@ -99,6 +120,10 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     matchHoldings: (loaded, overrides) => matchLoaded(loaded, committedMatchContext(overrides)),
     performance: (holdings, uploads) => computePerformance(holdings, performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), { fundSources: fundReturnSourcesFrom(uploads, FILE_BLOCK_TEXT) }),
     loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
+    lookthrough: (review, overrides) => {
+      const ctx = nodeLookthroughContext(overrides);
+      return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
+    },
   };
 }
 

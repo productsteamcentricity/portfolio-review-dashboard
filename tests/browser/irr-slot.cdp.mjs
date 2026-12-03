@@ -25,6 +25,10 @@
 //      2023, -5,000 on 1 Apr 2024, +17,000 on 31 Mar 2025, r = 7.7634%) and its tree holds the Bluechip instrument; the
 //      family's partial benchmark coverage and the dates line (Gate B R2 and R3) are shown;
 //   6. no CSP violation, console error or exception at the end, and no request but the page (and blob or data URLs).
+// M4b V3 (W-29): section 4 has one scope picker (#analytics-scope) for the look-through and the returns. Step 3 also checks
+// that section 4 opens with the base file alone (the picker and the equity look-through, the returns' own "nothing yet"
+// sentence); step 5 picks every scope and checks that each equity figure on screen is the view-model's string, the
+// view-model computed in Node on the same file and the committed blocks (tests/helpers/node-wiring.ts).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -76,7 +80,7 @@ const IRR = `(() => {
 })()`;
 // Section 4: the scope picker's options and choice, the headline figures, the tree's instrument rows.
 const RETURNS = `(() => {
-  const sel = document.getElementById('returns-scope');
+  const sel = document.getElementById('analytics-scope');
   const text = (id) => document.getElementById(id)?.textContent.replace(/\\s+/g, ' ').trim() ?? null;
   return {
     found: Boolean(sel),
@@ -91,9 +95,24 @@ const RETURNS = `(() => {
     empty: document.querySelector('#app .empty-lead')?.textContent ?? null,
   };
 })()`;
+// The equity look-through on screen: the exposure, and the text of every element carrying a view-model key.
+const LOOKTHROUGH = `(() => {
+  const text = (el) => el.textContent.replace(/\\s+/g, ' ').trim();
+  const keyed = {};
+  for (const el of document.querySelectorAll('#app [data-key]')) keyed[el.getAttribute('data-key')] = text(el);
+  return {
+    exposure: document.getElementById('lt-equity-exposure') ? text(document.getElementById('lt-equity-exposure')) : null,
+    coverage: document.getElementById('lt-equity-coverage') ? text(document.getElementById('lt-equity-coverage')) : null,
+    returnsEmpty: document.getElementById('returns-empty') ? text(document.getElementById('returns-empty')) : null,
+    none: (document.getElementById('app')?.textContent ?? '').includes('No holding is left out.'),
+    mixCoverage: document.getElementById('lt-equity-mix-coverage') ? text(document.getElementById('lt-equity-mix-coverage')) : null,
+    mixBasis: document.getElementById('lt-equity-mix-basis') ? text(document.getElementById('lt-equity-mix-basis')) : null,
+    keyed,
+  };
+})()`;
 // Chooses the option with this text in the scope picker, as the select's change event reports a choice.
 const CHOOSE_SCOPE = (label) => `(() => {
-  const sel = document.getElementById('returns-scope');
+  const sel = document.getElementById('analytics-scope');
   const o = sel ? [...sel.options].find((x) => x.textContent.trim() === ${JSON.stringify(label)}) : null;
   if (!o) return false;
   sel.focus();
@@ -103,6 +122,35 @@ const CHOOSE_SCOPE = (label) => `(() => {
 })()`;
 
 // ---------------------------------------------------------------------------------------------------------------
+
+/** The equity view-model strings of every scope of syn-standard, computed in Node as the page computes them. */
+async function expectedLookthrough(bytes, fileName) {
+  const { nodeWiring } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
+  const { memoryPrefs } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'sample-review.ts')).href);
+  const { createStore } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'ui', 'store.ts')).href);
+  const { equityVM, allocationVM } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'lookthrough.ts')).href);
+  const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+  store.dispatch({ type: 'file-picked', fileName, bytes });
+  store.dispatch({ type: 'accept' });
+  const st = store.get();
+  const names = new Map(st.review.holdings.map((h) => [h.id, h.instrumentName]));
+  const o = { unit: st.review.displayUnit, holdingLabel: (id) => names.get(id) ?? 'Holding without a name' };
+  return st.lookthrough.result.scopes.map((sc) => {
+    const vm = equityVM(sc, o);
+    const al = allocationVM(sc, o);
+    const lo = al.leftOut;
+    const rows = [...vm.marketCap.rows, ...vm.sectors.rows, ...vm.companies.rows, ...al.rows, al.total,
+      /* W-29b (B1): every holding behind "Not looked through", the holdings together, the unexplained part and the line */
+      ...[...lo.byDesign, ...lo.noData].map((x) => ({ key: x.cr.key, cr: x.cr, pct: x.pct })),
+      ...(lo.leftOutTotal ? [lo.leftOutTotal] : []), ...(lo.unexplained ? [lo.unexplained.row] : []), ...(lo.none === null ? [lo.line] : [])];
+    return {
+      label: sc.basis.scope.kind === 'family' ? 'Family' : `${sc.basis.scope.kind === 'client' ? 'Client' : 'Adviser'}: ${sc.basis.label}`,
+      exposure: vm.exposure.display.text, coverage: vm.coverage.text, none: lo.none !== null, mixBasis: vm.mix.text,
+      ledger: Object.fromEntries(vm.effective.map((r) => [r.pct.key, r.pct.display.text])),
+      rows: rows.map((r) => ({ key: r.key, cr: r.cr.display.text, pct: r.pct.display.text })),
+    };
+  });
+}
 
 async function writeFixtures(dir) {
   const { syntheticFixtures } = await import(pathToFileURL(path.join(ROOT, 'tests', 'fixtures', 'make-books.ts')).href);
@@ -116,7 +164,15 @@ async function writeFixtures(dir) {
     if (!f) throw new Error(`no fixture ${id}`);
     files[id] = path.join(dir, `${id}.xlsx`);
     fs.writeFileSync(files[id], f.bytes);
+    if (id === 'syn-standard') files.lookthrough = await expectedLookthrough(f.bytes, 'syn-standard.xlsx');
   }
+  // M4b V3 (W-29): the look-through sweep book (real scheme names of the public reference data, synthetic clients)
+  const { sweepBook } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'lookthrough.ts')).href);
+  const { bookBytes } = await import(pathToFileURL(path.join(ROOT, 'tests', 'fixtures', 'make-books.ts')).href);
+  const sweep = bookBytes(xlsx, sweepBook());
+  files['lt-sweep'] = path.join(dir, 'lt-sweep.xlsx');
+  fs.writeFileSync(files['lt-sweep'], sweep);
+  files.sweepLookthrough = await expectedLookthrough(sweep, 'lt-sweep.xlsx');
   return files;
 }
 
@@ -211,6 +267,13 @@ async function runMode({ browser, mode, files, expect }) {
   const s1 = await page.eval(IRR);
   expect('syn-standard accepted: the base slot reads "Accepted" and the IRR slot is open ("No file", its input enabled)',
     baseChip === 'Accepted' && s1.chip === 'No file' && s1.disabled === false && s1.waiting === null, { baseChip, irr: s1 });
+  // 3b. M4b V3 (W-29): section 4 opens with the base file alone
+  await tab('analytics');
+  await page.waitFor(`Boolean(document.getElementById('analytics-scope'))`, 10000);
+  const l0 = await page.eval(LOOKTHROUGH);
+  expect('section 4 opens with the base file alone: the picker, the equity look-through of the family, the own "nothing yet" sentence of the returns',
+    (l0.exposure ?? '').startsWith(files.lookthrough[0].exposure) && l0.returnsEmpty === 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.', l0);
+  await tab('uploads');
 
   // 4. The IRR file: pick, the notes and the notice, accept with the keyboard
   await page.eval(FOCUS('#irr-file-input'));
@@ -231,7 +294,7 @@ async function runMode({ browser, mode, files, expect }) {
 
   // 5. Section 4: the scope picker, the family's figure, an adviser's figure
   await tab('analytics');
-  await page.waitFor(`Boolean(document.getElementById('returns-scope'))`, 5000);
+  await page.waitFor(`Boolean(document.getElementById('analytics-scope'))`, 5000);
   const r0 = await page.eval(RETURNS);
   const wanted = ['Family', 'Client: Sample Client A', 'Client: Sample Client B'];
   expect('section 4: the scope picker lists the family, both clients and at least one adviser, the family chosen',
@@ -247,6 +310,48 @@ async function runMode({ browser, mode, files, expect }) {
     chose && r1v.chosen === 'Adviser: Centricity' && /^7\.76%/.test(r1v.fund ?? '') && /^3 fund flows/.test(r1v.flows ?? '')
       && r1v.tree.some((t) => t.includes('Sample Bluechip Fund')) && !r1v.tree.some((t) => t.includes('Sample Corporate Bond Fund')),
     { chose, chosen: r1v.chosen, fund: r1v.fund, flows: r1v.flows, tree: r1v.tree });
+
+  // 5b. M4b V3 (W-29): every scope picked; each equity figure on screen is the view-model's string
+  const sameScreen = async (wantAll, what) => {
+    for (const want of wantAll) {
+      const ok = await page.eval(CHOOSE_SCOPE(want.label));
+      await sleep(400);
+      const got = await page.eval(LOOKTHROUGH);
+      const bad = [];
+      /* a missing figure is the dash with its status for screen readers after it */
+      if (!(got.exposure ?? '').startsWith(want.exposure)) bad.push({ exposure: got.exposure, want: want.exposure });
+      if (!(got.coverage ?? '').includes(want.coverage)) bad.push({ coverage: got.coverage, want: want.coverage });
+      /* W-29b (B1): "No holding is left out." exactly when nothing is behind the line "Not looked through" */
+      if (got.none !== want.none) bad.push({ none: got.none, want: want.none });
+      /* W-29b (B2): coverage beside the market cap, sector and company group, and what its shares are of */
+      if (!(got.mixCoverage ?? '').includes(want.coverage) || got.mixBasis !== want.mixBasis) bad.push({ mix: [got.mixCoverage, got.mixBasis], want: [want.coverage, want.mixBasis] });
+      for (const [k, v] of Object.entries(want.ledger)) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
+      for (const r of want.rows) {
+        const t = got.keyed[r.key] ?? '';
+        if (!t.includes(r.cr) || !t.includes(r.pct)) bad.push({ k: r.key, got: t, want: [r.cr, r.pct] });
+      }
+      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out on screen are the view-model's strings (${want.rows.length} rows)`,
+        ok && bad.length === 0, bad.slice(0, 5));
+    }
+  };
+  await sameScreen(files.lookthrough, 'syn-standard');
+
+  // 5c. M4b V3 (W-29): a new base file (the sweep book) clears the previous family (KI-001): the family picked again, each
+  // scope of the new file on screen as its view-model
+  await tab('uploads');
+  await page.eval(FOCUS('#base-file-input'));
+  await page.setFiles('#base-file-input', [files['lt-sweep']]);
+  await page.waitFor(`(() => { const s = document.getElementById('base-file-status'); const c = document.querySelector('#group-base-file .chip'); return Boolean(s && s.textContent.includes('lt-sweep.xlsx') && c && c.textContent !== 'No file'); })()`, 30000);
+  await sleep(400);
+  await page.eval(FOCUS('#accept-file'));
+  await page.press('Enter');
+  await page.waitFor(`(${BASE_CHIP}) === 'Accepted'`, 60000);
+  await tab('analytics');
+  await page.waitFor(`Boolean(document.getElementById('analytics-scope'))`, 10000);
+  const sw = await page.eval(RETURNS);
+  expect('the sweep book accepted: section 4 back on the family, the returns cleared with the IRR file, one option per scope of the new file',
+    sw.chosen === 'Family' && sw.options.length === files.sweepLookthrough.length && sw.fund === null, { chosen: sw.chosen, options: sw.options, fund: sw.fund });
+  await sameScreen(files.sweepLookthrough, 'sweep book');
 
   // 6. The end
   const c6 = await clean();

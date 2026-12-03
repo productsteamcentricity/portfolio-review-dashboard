@@ -554,7 +554,7 @@ export type LookthroughAllocation = {
   /** The same before the floor of arbitrage schemes: the true figure, beside the line (W-23, additive). */
   netEquityUnfloored: EquityAmount;
   /** What the floor added to net equity (0 or above), taken off the same schemes' debt and cash: inside `netEquity` and `debt`
-   * (W-23, additive). */
+   * (W-23, additive). The floor is the owner's ruling; taking the amount off debt and cash is a default awaiting the owner. */
   arbitrageFloor: EquityAmount & { holdingIds: HoldingId[] };
   /** The equity of a scheme hedged by the arbitrage flag (E-134; no legs listed). Shown "As debt and cash" (the owner's ruling of
    * 3 Dec 2026): inside `debt`, not a line; the amount is kept so a note can state it. */
@@ -566,6 +566,16 @@ export type LookthroughAllocation = {
   /** Value in no sleeve: excluded holdings (by design or for want of data, a negative value included) and the part of a
    * holding its look-through does not explain. */
   notLookedThrough: EquityAmount;
+  /** W-29b (review B1, additive): `notLookedThrough` holding by holding, so a screen lists every holding behind the line.
+   * `leftOut`: each holding with an exclusion in either sleeve (a holding the base file files under debt, as a gold bond,
+   * included), largest amount first, with its part of the line (its whole value when no sleeve looks it through; the part a
+   * missing sleeve leaves out otherwise; its own missing value when the value is not given) and its exclusions, one per
+   * code and reason. `unexplained`: the rest of the line, the part of looked-through records their weights do not explain
+   * (weights that do not add up to 100). `leftOut.cr` + `unexplained.cr` = `notLookedThrough.cr`. */
+  notLookedThroughBy: {
+    leftOut: EquityAmount & { holdings: AllocationLeftOut[] };
+    unexplained: EquityAmount & { holdingIds: HoldingId[] };
+  };
   /** Below 0 or 0: what the records of `holdingIds` count above their value (two stated weights over 100, not ruled). */
   excess: EquityAmount & { holdingIds: HoldingId[]; treatment: SleeveExcessTreatment };
   /** The scope's market value: the sum of the five lines above. */
@@ -579,6 +589,13 @@ export type LookthroughAllocation = {
    * holdings whose net equity is below 0 after the floor of arbitrage schemes (a scheme that is not arbitrage whose legs are
    * larger than its shares); kept, not clamped. */
   netBelowZero: HoldingId[];
+};
+
+/** A holding behind the "Not looked through" line (W-29b, review B1): its part of the line and why it is left out. */
+export type AllocationLeftOut = EquityAmount & {
+  holdingId: HoldingId;
+  /** The holding's exclusions in both sleeves, one per code and reason, in sleeve order (equity, then debt). */
+  exclusions: LookthroughExclusion[];
 };
 
 /** Everything of one scope, computed on that scope's holdings and re-based to it (I-45, Q-57). */

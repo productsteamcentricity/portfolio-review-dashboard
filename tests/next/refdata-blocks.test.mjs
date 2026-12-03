@@ -18,11 +18,11 @@ const idOf = (r) => r.tag.attrs.find((a) => a.name === 'id').value;
 const buildIdOf = (html) => JSON.parse(parseHtml(html).raw.find((r) => r.tag.attrs.some((a) => a.name === 'id' && a.value === 'build-info')).content).buildId;
 
 describe('the block list', () => {
-  test('names and files: one entry per name, each file under data/refdata or data/owner, present', () => {
+  test('names and files: one entry per name, each file under data/refdata, data/owner or data/refdata/vendor-rows, present', () => {
     const names = REFDATA_BLOCKS.map(([n]) => n);
     assert.equal(new Set(names).size, names.length);
     for (const [, file] of REFDATA_BLOCKS) {
-      assert.match(file, /^data\/(refdata|owner)\/[A-Za-z0-9_.-]+\.json$/);
+      assert.match(file, /^data\/(refdata|owner|refdata\/vendor-rows)\/[A-Za-z0-9_.-]+\.json$/);
       assert.ok(fs.existsSync(path.join(ROOT, file)), file);
     }
   });
@@ -31,7 +31,7 @@ describe('the block list', () => {
     assert.deepEqual(REFDATA_BLOCKS.map(([n]) => n), [...BLOCK_NAMES]);
   });
   test('R1: a file outside data/refdata and data/owner is refused, before it is read', () => {
-    assert.deepEqual([...REFDATA_DIRS], ['data/refdata', 'data/owner']);
+    assert.deepEqual([...REFDATA_DIRS], ['data/refdata', 'data/owner', 'data/refdata/vendor-rows']);
     for (const file of [
       'package.json', // elsewhere in the repository
       'data/other/x.json', // another data folder
