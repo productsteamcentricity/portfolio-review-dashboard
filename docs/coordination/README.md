@@ -14,6 +14,11 @@ parallel. Maintained by the Moderator (MOD-03). The product scope is unchanged; 
 | [CONTEXT_COMPACTION_TRACKER.md](CONTEXT_COMPACTION_TRACKER.md) | Verified compaction count per chat (succession at three) |
 | [CHAT_SUCCESSION_REGISTER.md](CHAT_SUCCESSION_REGISTER.md) | Predecessor and successor of every chat |
 | [MODEL_ROUTING_LOG.md](MODEL_ROUTING_LOG.md) | Which model tier does which kind of work |
+| [20_HOUR_EXECUTION_TRACKER.md](20_HOUR_EXECUTION_TRACKER.md) | The window of 2 Dec 2026 (PD-70): workstreams, status, next tasks |
+| [20_HOUR_EXECUTION_REPORT.md](20_HOUR_EXECUTION_REPORT.md) | The end-of-window report, sections A to I |
+| [PENDING_USER_INPUT.md](PENDING_USER_INPUT.md) | Open questions for the owner, and those answered |
+| [RESOURCE_EFFICIENCY_LOG.md](RESOURCE_EFFICIENCY_LOG.md) | Usage readings, causes and what was changed |
+| [CHAT_BRANCH_DIAGNOSTIC.md](CHAT_BRANCH_DIAGNOSTIC.md) | The directive's "20 branches" question: what the tools show |
 
 Existing records are not duplicated: the chat registry is `docs/project-control/CHAT_REGISTRY.md`, decisions are in
 `docs/project-control/DECISION_LOG.md` and `docs/DECISIONS.md`, tasks in `docs/project-control/TASK_REGISTER.md`.

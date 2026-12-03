@@ -4,6 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-12, 3 Dec 2026: docs only; no change to `index.html`, `app/` or data)
+- **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH,INTERFACE_CONTRACTS}.md`**,
+  **`docs/project-control/INTERFACE_CONTRACTS.md`**: PRs #82 to #91; contract I-37's round 5 delta (PR #87); I-33 on
+  main (PR #91).
+- **`docs/KNOWN_ISSUES.md`**: KI-302, KI-321 and KI-325 name their merged pull requests; KI-325's residual list;
+  KI-324's priority (P2, agreed by the Moderator).
+- **`docs/project-control/DECISION_LOG.md`**: PD-69 and PD-70; the owner's "Start all four" and "Hold at 80%" of 3 Dec
+  2026; the Moderator's decisions of 2 Dec 2026 (defaults pending the owner).
+- **`docs/project-control/CHAT_REGISTRY.md`**, **`docs/coordination/CHAT_SUCCESSION_REGISTER.md`**: CHAT-018 to
+  CHAT-026; CLAUDE.md rule 10's Guardian is ARC-05 (CHAT-021) from the merge of this record.
+- **`docs/MONTHLY_REFRESH.md`**: step 8 gains the month's entry in `app/src/config/price-days.json`.
+- **`docs/coordination/`**, new: `20_HOUR_EXECUTION_TRACKER.md`, `PENDING_USER_INPUT.md`,
+  `RESOURCE_EFFICIENCY_LOG.md`, `20_HOUR_EXECUTION_REPORT.md`, `CHAT_BRANCH_DIAGNOSTIC.md`.
+
 ### Fixed (new build, M7a tax round 5: conditions before wiring; the tax engine not wired into the page yet; `/next/` changes through L-3)
 PLAN-10 (MOD-05, 29 Nov 2026), from CHAT-012's Gate B of contracts-4 (f24aa59) and of tax round 4 (14d4283). The tax
 engine and the new statement loader are imported by no page module. One change reaches the page: L-3 in the base-file

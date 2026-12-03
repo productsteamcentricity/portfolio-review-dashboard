@@ -33,6 +33,14 @@ PR #61 (#68, `2e63bed`, not wired) and the M10 store browser test (#69, `83647ce
 CHAT-016 ARC-04 is the Guardian and CHAT-017 NB-05 the new-build implementer since 27 Nov 2026 (read "ARC-02" below as
 ARC-04 and "NB-02" as NB-05).
 
+**Update, 3 Dec 2026 (registers-12, prepared by REC-01 for MOD-07):** main is `57216a7` (PR #89). Merged since
+registers-11 (PR #82, `35e2430`): the returns note and new-fund return (#83, `95bb144`), tax round 4 (#84, `ad8f1fe`),
+contracts-4 (#85, `cd705cb`), KI-321 (#86, `eb9b2cf`), tax round 5 (#87, `001bfeb`), the uploaded monitor's price day
+(#88, `50147eb`), the Screener-content guard (#90, `8556e8b`), M4a contract I-33 and look-through engines (#91,
+`43e36fd`, not wired) and KI-325 (#89, `57216a7`) [V git log; gh pr view]. Owners since 3 Dec 2026: MOD-07 (CHAT-024)
+Moderator; ARC-05 (CHAT-021) Guardian; ARC-06 (CHAT-022) engines and data-platform reviewer; NB-09 (CHAT-023) M4
+piece 3; NB-07 (CHAT-025) page lane.
+
 **Update, 28 Nov 2026 (registers-11, drafted by EX-03 for MOD-05):** main is `2639bb0` (PR #81). Merged since
 registers-10 (PR #77, `cde3651`): M7a tax round 3 (#78, `4817105`, not wired), the owner-approved alias lines
 18 to 22 (#79, `8a67f30`), the M10 intake service (#80, `d8e811e`, imported by no page module) and the base-file
@@ -119,7 +127,7 @@ repeats the Module ID and holds fields 8-15.
 | NB-M2.3 | `ingest/vendor/cells.ts`, source register, `tests/helpers/legacy-engine.ts`, `tests/fixtures/make-monitors.ts` | stacked on S1 (`aa9c943`); shares `tests/helpers/legacy-engine.ts` [V git diff aa9c943 1e3d7df]; no code import of the matcher [V] | I-30, I-41 (wiring), I-43 | M | B | Sprint 3a merged (PR #31, `f8aa2af`), owner Gate E accepted 25 Nov 2026; upload buttons wait for the SheetJS 0.20.2 upgrade (Q-12, approved 26 Nov) | NB-02 | `tests/unit/ingest/mf-monitor.test.ts`; upload equals embedded; slot-swap rejection |
 | NB-M3a | `model/returns`, `model/transactions`, `model/scope` types (written by MOD-03) | I-31, I-32, I-45 type files merged; the KI-186 acceptance part after LP-01 merges [V roadmap:210]; PA (P03-S03) | I-31, I-32, I-45, I-04, I-41 (wiring) | M | B | Merged (PR #34, `6f07cb8`), owner Gate E accepted 25 Nov 2026; wired (PR #51, `7eb4d20`: the returns view on `/next/`); the IRR template and aggregate (PR #57, `bc3b8af`) | NB-03 | XIRR known answers within 1e-6; IRR text dates in IST and UTC; `irr-reconcile`, `scope-returns` tests |
 | NB-M3b | xlsx/pptx registration, `make-books.ts` | M3a, M2.1a, M2.3 (monitor), M2.2 (benchmarks) | I-28, I-30, I-31, I-35 | L | B | Merged for test build 1: the refdata blocks (PR #49, `5ec61f8`), the data engines `portfolio-returns` and `stock-cagr` (PR #61, `7099f8f`, not wired), the holdings and performance views (PR #59, `66742e7`), the follow-up with the IRR file's XIRRs in the holdings tables and the weighted 3Y and 5Y display (PR #65, `04bf700`) [V git log --first-parent origin/main]; owner Gate E pending; the conditions set at the review of PR #61 (the per-stock provenance date, a figure date that does not depend on row order, wording) met in PR #68 (`2e63bed`, 28 Nov 2026); still to come before the direct-equity CAGR (E-148) is wired: dates compared as month labels (the owner's answer of 28 Nov 2026), a price source, a parity ledger | NB-02 (views), NB-04 (data side) | `portfolio-returns`, `stock-cagr`, `coverage-footnote`; `c21-holdings`, `c22-performance`; AC-11 |
-| NB-M4a | `model/lookthrough` types (new) | M1.3; stub resolver until M2.1a | I-33 | M | A/B | Not started | NB-02 | blocks sum to 100.00%; rating map covers every label; AC-07, AC-08 |
+| NB-M4a | `model/lookthrough` types (new) | M1.3; stub resolver until M2.1a | I-33 | M | A/B | Contract I-33 and the look-through engines merged (PR #91, `43e36fd`, 2 Dec 2026; not wired); piece 3 (overlap, fund houses, scopes) being built, 3 Dec 2026 | NB-09 (CHAT-023); pieces 1 and 2 by NB-08 (CHAT-020) | blocks sum to 100.00%; rating map covers every label; AC-07, AC-08 |
 | NB-M4b | ui section 4, sheets | M4a, M2.1a (`amcKey`), M2.3; PA | I-28, I-33, I-35, I-45 | L | B | Not started | NB-02 | AC-02; `c17-overlap`; `overlap-controls`; `dimension-discipline` |
 | NB-M5a | reuses or extends `exports/pptx/text-lint.ts` (D-029, on main [V]; MOD-03) | M1.4; I-35 for the RO snapshot slots; PA | I-34, I-35 | M | A (framework) / B (snapshot slots) | Not started | MOD-03 | lint test (D-029); threshold file test |
 | NB-M5b | rule inputs from M3, M4 | M5a, M3b, M4a/b | I-31, I-33, I-34 | L | C | Not started | NB-03 after M7a | one test per rule (DIV-03 at 35.00% / 34.99%); `observations.parity`; AC-03; `c07-snapshot` |

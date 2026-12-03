@@ -61,7 +61,7 @@ as in the other registers. "m14" means branch `feat/m1-4-overview` at `07a6460` 
 | I-25 | D-020 merge message and method | lead (D-020) | GitHub PR state; history readers | `docs/DECISIONS.md` D-020; merge `6443826` | as in section 2.14 | unchanged unless a new decision |
 | I-26 | Branch names | lead | `release-check.mjs` | `scripts/validation/release-check.mjs:44` (`BRANCH_RE`), `:271` | `feature/ feat/ fix/ docs/ chore/ data/ test/`; others WARN | continuation and handover prefixes only WARN (TC-23) |
 | I-27 | Pages staging | lead (D-007, D-024, D-034) | the live link `/`, the preview `/next/` | `.github/workflows/pages.yml:72-106`; `tests/next/pages-workflow.test.mjs` | `/` byte copy; `/next/` build or notice | change with MOD-02's go and ARC-01 review; the workflow test pins it |
-| I-28 to I-45 | New-build engine module contracts (instrument resolution, product class, model types, exports registry, scope and others) | the Moderator (writes `app/src/model/**`) | new-build modules | [docs/coordination/INTERFACE_CONTRACTS.md](../coordination/INTERFACE_CONTRACTS.md) | pointer row (registers-4, 26 Nov 2026); I-31, I-32, I-44, I-45 types on main (PR #29), I-37 (PR #40) | the change rule in that file |
+| I-28 to I-45 | New-build engine module contracts (instrument resolution, product class, model types, exports registry, scope and others) | the Moderator (writes `app/src/model/**`) | new-build modules | [docs/coordination/INTERFACE_CONTRACTS.md](../coordination/INTERFACE_CONTRACTS.md) | pointer row (registers-4, 26 Nov 2026); I-31, I-32, I-44, I-45 types on main (PR #29), I-37 (PR #40; deltas in PRs #85 and #87), I-33 (PR #91) | the change rule in that file |
 
 ## 2. Details and change rules
 
