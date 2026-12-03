@@ -1,0 +1,108 @@
+// View-models of the equity and debt look-through of one scope (plan M4b, piece V1; contract I-33; parity rows E-33 to
+// E-39, E-115, E-116, E-134): the one source of every figure the equity and debt screens, their slides and sheets print.
+// Types only. Nothing on the page imports them yet.
+
+import type { HoldingId } from '../model/ids.ts';
+import type { LookthroughBasis, LookthroughDimension, LookthroughExclusionCode, LookthroughLineKind, LookthroughProvider } from '../model/lookthrough.ts';
+import type { DisplayUnit } from '../model/review.ts';
+import type { ExclusionKind } from '../engine/lookthrough/figures.ts';
+import type { Figure, Note } from './overview-vm.ts';
+
+export type { Figure, Note };
+
+/**
+ * A fact about a row the screen must not hide; the view passes the true value and never decides how it is drawn:
+ *   - 'negative': the value is below 0 (a hedge, net current assets below 0 in a debt mix, a negative rest);
+ *   - 'net-below-zero': net equity below 0 (legs larger than the shares held, as for some arbitrage schemes);
+ *   - 'excess': the row counts hybrid records whose two stated weights add up to more than 100 (KI-342);
+ *   - 'default': the figure rests on a default not yet confirmed by the owner.
+ */
+export type RowFlag = 'negative' | 'net-below-zero' | 'excess' | 'default';
+
+/** One line of a table: Crore and the share of the table's basis. */
+export type LtRow = {
+  /** Unique within the view-model. */
+  key: string;
+  label: string;
+  kind: LookthroughLineKind | 'total' | 'allocation';
+  cr: Figure;
+  pct: Figure;
+  /** The length of the share bar, 0 to 100: 0 for a negative or missing share (a negative line has no bar). */
+  bar: number;
+  flags: RowFlag[];
+};
+
+/** A series as a table: the lines shown (fold applied), the total of the unrounded lines, the note of the fold. */
+export type LtTable = {
+  dimension: LookthroughDimension;
+  basis: LookthroughBasis;
+  rows: LtRow[];
+  total: LtRow | null;
+  /** "3 issuers under 2% together: 3.00%" (AC-07); null when nothing is folded (AC-08). */
+  foldNote: string | null;
+};
+
+export type LtCoverage = {
+  by: 'market-value' | 'holdings';
+  share: Figure;
+  /** "100.00% of 3.50 Crore" by market value; "1 of 2 holdings" by number (never "% of value"). */
+  text: string;
+};
+
+export type LtContributor = { holdingId: HoldingId; label: string; provider: LookthroughProvider; asOnText: string | null; cr: Figure; pct: Figure };
+export type LtExclusion = { holdingId: HoldingId; label: string; code: LookthroughExclusionCode; kind: ExclusionKind; reason: string; cmv: Figure };
+
+/** The parts both screens share. */
+export type LtBlockVM = {
+  exposure: Figure;
+  coverage: LtCoverage;
+  /** Largest first; their Crore add up to the exposure. */
+  contributors: LtContributor[];
+  contributorsTotal: Figure;
+  /** Grouped by `exclusionKind`, largest market value first in each. */
+  exclusions: { byDesign: LtExclusion[]; noData: LtExclusion[] };
+};
+
+export type EquityVM = LtBlockVM & {
+  unit: DisplayUnit;
+  /** Gross, hedged and net: Crore, and share of the scope's market value. */
+  effective: LtRow[];
+  marketCap: LtTable;
+  sectors: LtTable;
+  /** The three largest sectors together. */
+  topThreeSectors: Figure;
+  companies: LtTable;
+  /** The market-cap class of each company row, by row key. */
+  companyMarketCap: Record<string, string>;
+  positions: { total: Figure; unique: Figure; byName: Figure };
+  notes: Note[];
+};
+
+export type DebtVM = LtBlockVM & {
+  unit: DisplayUnit;
+  /** The three buckets, then the two lines beside them, the unmapped labels and what the source gives no rating for; total. */
+  buckets: LtTable;
+  /** Each bucket as a share of the credit exposure (the three sum to 100), for a chart of the buckets alone. */
+  bucketsOfCredit: LtRow[];
+  inDefault: LtRow;
+  ratingGroups: LtTable;
+  ratings: LtTable;
+  sectors: LtTable;
+  issuers: LtTable;
+  ytm: { figure: Figure; text: string };
+  modifiedDuration: { figure: Figure; text: string };
+  notes: Note[];
+};
+
+/**
+ * The scope's market value split by look-through: net equity, equity hedged by the arbitrage flag, debt and cash, other
+ * derivatives, not looked through and the excess of unruled records add up to the total; gross equity, short futures and
+ * sold options stand beside it and are never added to debt.
+ */
+export type AllocationVM = {
+  unit: DisplayUnit;
+  rows: LtRow[];
+  total: LtRow;
+  beside: LtRow[];
+  notes: Note[];
+};

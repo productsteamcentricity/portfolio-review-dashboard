@@ -1,0 +1,326 @@
+// covers: E-33 E-34 E-35 E-36 E-37 E-39 E-115 E-116 E-134 AC-02 AC-07 AC-08 KI-342 M4
+// The equity, debt and allocation view-models (plan M4b, piece V1) on book K and the plan's other books, checked on the
+// PRINTED text against figures worked out by hand (Crore). Nothing here comes from the engine or the legacy page.
+//
+// Book K: Alpha 1 (equity), Beta 1 (hybrid 60 + 40), Gamma 1 (arbitrage 70, debt by complement 30, flag), HDFC Bank share
+// 0.5, Delta 2 (debt), gold ETF 0.5; total 6.
+//   equity 1 + 0.6 + 0.7 + 0.5 = 2.8: gross 2.8 / 6 = 46.67%, hedged 0.7 / 6 = 11.67%, net 2.1 / 6 = 35.00%
+//   debt 0.4 + 0.3 + 2.0 = 2.7: bucket 1 0.16 + 0.04 + 0.12 + 0.18 + 1.2 + 0.16 = 1.86 (68.89%), unrated 0, bucket 3
+//   0.08 + 0.5 + 0.1 = 0.68 (25.19%); derivatives 0.12 (4.44%), non-credit 0.04 (1.48%); in default 0.1 (3.70%)
+//   allocation: net 2.1 + flag-hedged 0.7 + debt 2.7 + other 0 + not looked through 0.5 = 6.0
+//
+// Book H (allocation with hybrid and arbitrage funds; 4.5): Nu aggressive hybrid 1 (70 held, debt 34 less cash 4 = 30),
+// Chi arbitrage 1 (70 held, short futures -35, debt 65), Psi arbitrage 1 (70 + 30, no legs: the flag), Pi equity savings 1
+// (80 held, short futures -79, sold call -1, debt 101, swap -1), gold 0.5.
+//   gross 0.7 + 0.7 + 0.7 + 0.8 = 2.9 (64.44%); short futures -0.35 - 0.79 = -1.14 (-25.33%); sold options -0.01 (-0.22%)
+//   net 2.9 - 1.14 - 0.01 - 0.7 (flag) = 1.05 (23.33%); flag-hedged 0.7 (15.56%); debt 0.3 + 0.65 + 0.3 + 1.01 = 2.26
+//   (50.22%); other -0.01 (-0.22%); not looked through 0.5 (11.11%); 1.05 + 0.7 + 2.26 - 0.01 + 0.5 = 4.5 (100.00%)
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { BookRow } from '../../fixtures/make-books.ts';
+import type { LookthroughSeries, ScopeLookthrough } from '../../../app/src/model/lookthrough.ts';
+import type { LtRow, LtTable } from '../../../app/src/views/lookthrough-vm.ts';
+import { bookBytes } from '../../fixtures/make-books.ts';
+import { loadSheetJS } from '../../helpers/sheetjs.ts';
+import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
+import { refdataBlock } from '../../helpers/legacy-engine.ts';
+import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
+import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
+import { buildLookthroughContext, lookthroughOf, type Block } from '../../../app/src/engine/lookthrough/provider.ts';
+import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
+import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
+import { computeDebt } from '../../../app/src/engine/lookthrough/debt.ts';
+import { exclusionKind, scopeAllocation, seriesTotal, sleeveExcess, topShare } from '../../../app/src/engine/lookthrough/figures.ts';
+import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { present } from '../../../app/src/engine/value.ts';
+import { MISSING_MARKER as M } from '../../../app/src/config/formats.ts';
+import { allocationVM, debtVM, equityVM, lookthroughTable } from '../../../app/src/views/lookthrough.ts';
+
+const CR = 1e7;
+const xlsx = loadSheetJS();
+const eq = (weight: number, stocks: unknown[], sector: Record<string, number> = { Bank: 100 }) => ({ weight, mcap: { 'Large Cap': 100 }, sector, stocks });
+const cashDebt = (weight: number) => ({ weight, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 100 }, issuer: { 'Net Current Asset': 100 } });
+const EQUITY: Block = {
+  'Alpha Flexi Cap Fund-Reg(G)': {
+    mcap: { 'Large Cap': 80, 'Small Cap': 20 }, sector: { Bank: 60, IT: 40 },
+    stocks: [['HDFC Bank Ltd.', 50, 'Large Cap'], ['Infosys Ltd.', 40, 'Large Cap'], ['Tri-Party Repo (TREPS)', 5, ''], ['Others', 3, 'Others']],
+  },
+  'Omicron Index Fund-Reg(G)': { mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['Omicron Company A Ltd.', 60, 'Large Cap'], ['Omicron Company B Ltd.', 42.5, 'Large Cap']] },
+  'Mu Diversified Equity Fund-Reg(G)': {
+    mcap: { 'Large Cap': 100 }, sector: { Bank: 30, IT: 20, Finance: 11, FMCG: 9, Pharma: 8, Auto: 6, Power: 5, Metals: 4, Cement: 3, Telecom: 2, Media: 1.5, Textiles: 0.5 },
+    stocks: [['Infosys Ltd.', 50, 'Large Cap']],
+  },
+};
+const HYBRID: Block = {
+  'Beta Balanced Advantage Fund-Reg(G)': {
+    eq: eq(60, [['HDFC Bank Limited', 60, 'Large Cap']]),
+    db: { weight: 40, sector: { 'G-Sec': 100 }, rating: { SOV: 40, 'Cash & Equivalent': 10, Derivatives: 30, 'AA+': 20 }, issuer: { 'Government of India': 50, 'Omega Finance Ltd.': 50 } },
+  },
+  'Gamma Arbitrage Fund-Reg(G)': {
+    eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }),
+    db: { weight: 100, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 40, 'A1+': 60 }, issuer: { 'Net Current Asset': 100 } },
+  },
+  'Nu Aggressive Hybrid Fund-Reg(G)': { eq: eq(70, [['HDFC Bank Ltd.', 70, 'Large Cap']]), db: cashDebt(34) },
+  'Chi Arbitrage Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(65) },
+  'Psi Arbitrage Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(30) },
+  'Pi Equity Savings Fund-Reg(G)': { eq: eq(80, [['HDFC Bank Ltd.', 50, 'Large Cap'], ['Infosys Ltd.', 30, 'Large Cap']]), db: cashDebt(101) },
+  /* legs of 70.5 against 70 held: net -0.5 (V-02 finding 3) */
+  'Rho Arbitrage Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(100.5) },
+  /* plan condition 1: the three outcomes of 1 Crore of a 62 + 42 record */
+  'Nu Stated Hybrid Fund-Reg(G)': { eq: eq(62, [['HDFC Bank Ltd.', 62, 'Large Cap']]), db: cashDebt(42) },
+  'Nu Capped Hybrid Fund-Reg(G)': { eq: eq(62, [['HDFC Bank Ltd.', 62, 'Large Cap']]), db: cashDebt(38) },
+  'Nu Scaled Hybrid Fund-Reg(G)': { eq: eq(59.62, [['HDFC Bank Ltd.', 59.62, 'Large Cap']]), db: cashDebt(40.38) },
+};
+const HYBRID_ROWS: Block = {
+  'Nu Aggressive Hybrid Fund-Reg(G)': { asOn: '2026-10-31', cash: [[-4, 'Others', 'Cash & Equivalent', 'Net Current Asset']] },
+  'Chi Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -35]] },
+  'Psi Arbitrage Fund-Reg(G)': { asOn: '2026-10-31' },
+  'Pi Equity Savings Fund-Reg(G)': {
+    asOn: '2026-10-31', futures: [['INE040A01034', -50], ['INE009A01021', -29]],
+    other: [['option-written-call', -1, 'INE009A01021'], ['interest-rate-swap', -1, null]],
+  },
+  'Rho Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -70.5]] },
+};
+const DEBT: Block = {
+  'Delta Corporate Bond Fund-Reg(G)': {
+    sector: { Finance: 70, 'G-Sec': 30 }, rating: { AAA: 60, 'AA+': 25, D: 5, 'Cash & Equivalent': 8, 'Mutual Fund Units': 2 },
+    issuer: { 'Omega Finance Ltd.': 40, 'Sigma Power Ltd.': 30 },
+  },
+  'Lambda Credit Risk Fund-Reg(G)': {
+    sector: { Finance: 100 }, rating: { AAA: 100 },
+    issuer: { 'Lambda Issuer A Ltd.': 40, 'Lambda Issuer B Ltd.': 30, 'Lambda Issuer C Ltd.': 20, 'Lambda Issuer D Ltd.': 2, 'Lambda Issuer E Ltd.': 1.5, 'Lambda Issuer F Ltd.': 1, 'Lambda Issuer G Ltd.': 0.5 },
+  },
+  /* a negative line in a debt mix, as the vendor's net current assets (V-02 finding 2) */
+  'Xi Dynamic Bond Fund-Reg(G)': { sector: { Finance: 121.1, Others: -21.1 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+};
+const keys = [...Object.keys(EQUITY), ...Object.keys(HYBRID), ...Object.keys(DEBT)];
+const MF_PERF: Block = {
+  ...Object.fromEntries(keys.map((k) => [k, {}])),
+  'Delta Corporate Bond Fund-Reg(G)': { debt: { YTM: 7.2, ModDur: 3 } }, 'Epsilon Gilt Fund-Reg(G)': { debt: { YTM: 6, ModDur: null } },
+  'Kappa Midcap Fund-Reg(G)': {},
+};
+const STOCK_RET: Block = { 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
+const STOCK_INFO: Block = { 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
+const match = buildMatchContext({
+  MF_PERF, SIF_PERF: {}, AIF_PERF: {}, PMS_PERF: {}, STOCK_RET, FUND_RANKS_CODES: {},
+  PRODUCT_CLASS_RULES: refdataBlock('PRODUCT_CLASS_RULES') as unknown, OWNER_FUND_ALIASES: null,
+});
+const ctx = buildLookthroughContext({ EQUITY_ANALYTICS: EQUITY, HYBRID_ANALYTICS: HYBRID, DEBT_ANALYTICS: DEBT, STOCK_INFO, STOCK_RET, MF_PERF, HYBRID_ROWS, asOn: {} }, match);
+
+function holdings(book: readonly BookRow[]) {
+  const loaded = loadBaseFile(bookBytes(xlsx, book), 'book.xlsx', xlsx, { now: () => '2026-10-24T00:00:00.000Z' });
+  assert.ok(isLoaded(loaded));
+  return { loaded, hs: resolveHoldings(loaded.base.holdings, match).holdings };
+}
+/** One scope of the whole book (only the parts the views read). */
+function scopeOf(book: readonly BookRow[], treatment?: 'withheld' | 'flagged'): ScopeLookthrough {
+  const hs = holdings(book).hs.filter((h) => h.inclusion.status === 'included');
+  const items = itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, ctx)] as const)));
+  const cmv = present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' });
+  return {
+    equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF), allocation: scopeAllocation(items, cmv, treatment),
+  } as ScopeLookthrough;
+}
+const O = { unit: 'crore' as const };
+const DASHES = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
+let folio = 0;
+const row = (name: string, asset: string, cr: number, over: Partial<BookRow> = {}): BookRow => bookRow({ name, asset, mv: cr * CR, folio: `K${++folio}`, ...over });
+const ALPHA = row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 1, { cat: 'Flexi Cap Fund' });
+const BETA = row('Beta Balanced Advantage Fund-Reg(G)', 'Hybrid', 1, { cat: 'Balanced Advantage' });
+const GAMMA = row('Gamma Arbitrage Fund-Reg(G)', 'Equity', 1, { cat: 'Arbitrage Fund' });
+const HDFC = row('HDFC Bank', 'Equity', 0.5, { product: 'Direct Equity' });
+const DELTA = row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 2, { cat: 'Corporate Bond Fund' });
+const GOLD = row('Zeta Gold ETF', 'Commodity', 0.5);
+const BOOK_K = [ALPHA, BETA, GAMMA, HDFC, DELTA, GOLD];
+const hybrid = (name: string, cat = 'Equity Savings', cr = 1) => row(name, 'Hybrid', cr, { cat });
+const BOOK_H = [hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid'), hybrid('Chi Arbitrage Fund-Reg(G)', 'Arbitrage Fund'),
+  hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund'), hybrid('Pi Equity Savings Fund-Reg(G)'), GOLD];
+
+const texts = (t: LtTable): string[][] => t.rows.map((r) => [r.label, r.pct.display.text]);
+const pctOf = (rows: readonly LtRow[], keyEnd: string): string => rows.find((r) => r.key.endsWith(keyEnd))!.pct.display.text;
+const crOf = (rows: readonly LtRow[], keyEnd: string): string => rows.find((r) => r.key.endsWith(keyEnd))!.cr.display.text;
+
+describe('look-through views on book K: the printed figures', () => {
+  const s = scopeOf(BOOK_K);
+  const e = equityVM(s, O);
+  const d = debtVM(s, O);
+
+  test('equity: exposure 2.80; gross 46.67%, hedged 11.67%, net 35.00%; coverage 100.00% of 3.50 Crore', () => {
+    assert.equal(e.exposure.display.text, '2.80');
+    assert.deepEqual(e.effective.map((r) => [r.cr.display.text, r.pct.display.text]), [['2.80', '46.67%'], ['0.70', '11.67%'], ['2.10', '35.00%']]);
+    assert.equal(e.coverage.text, '100.00% of 3.50 Crore');
+    assert.ok(e.effective.every((r) => r.flags.includes('default') && r.pct.notes.includes('lt-default-whole')));
+  });
+
+  test('market cap 92.86 / 7.14; sectors 60.71 / 39.29; companies 57.14, 39.29 and 3.57 not listed; 5 positions, 2 companies', () => {
+    assert.deepEqual(texts(e.marketCap), [['Large Cap', '92.86%'], ['Small Cap', '7.14%']]);
+    assert.deepEqual(texts(e.sectors), [['Bank', '60.71%'], ['IT', '39.29%']]);
+    assert.deepEqual(texts(e.companies), [['HDFC Bank Ltd.', '57.14%'], ['Infosys Ltd.', '39.29%'], ['Cash and other assets the source does not list by company', '3.57%']]);
+    assert.equal(e.companies.total!.pct.display.text, '100.00%');
+    assert.deepEqual([e.positions.total.display.text, e.positions.unique.display.text], ['5', '2']);
+  });
+
+  test('debt: exposure 2.70; buckets 68.89, 0.00, 25.19; derivatives 4.44, non-credit 1.48; total 100.00; in default 3.70', () => {
+    assert.equal(d.exposure.display.text, '2.70');
+    assert.deepEqual(d.buckets.rows.map((r) => r.pct.display.text), ['68.89%', '0.00%', '25.19%', '4.44%', '1.48%']);
+    assert.equal(d.buckets.total!.pct.display.text, '100.00%');
+    assert.equal(d.inDefault.pct.display.text, '3.70%');
+    assert.ok(d.buckets.rows.every((r) => r.flags.includes('default')), 'Q-46: the map is a default');
+  });
+
+  test('included holdings add to 2.80 and 2.70; the gold ETF is left out by design with the engine\'s sentence', () => {
+    assert.equal(e.contributorsTotal.display.text, '2.80');
+    assert.equal(d.contributorsTotal.display.text, '2.70');
+    assert.deepEqual(e.exclusions.byDesign.map((x) => [x.cmv.display.text, x.reason]), [['0.50', 'Commodity: outside the equity and debt look-through by design']]);
+    assert.equal(e.exclusions.noData.length, 0);
+  });
+
+  test('allocation: net 35.00 + flag-hedged 11.67 + debt 45.00 + 0.00 + 8.33 = 100.00; gross 46.67 beside', () => {
+    const a = allocationVM(s, O);
+    assert.deepEqual(a.rows.map((r) => [r.label, r.cr.display.text, r.pct.display.text]), [
+      ['Equity, net', '2.10', '35.00%'], ['Equity of arbitrage schemes hedged by their category (no legs listed)', '0.70', '11.67%'],
+      ['Debt and cash', '2.70', '45.00%'], ['Other derivatives (swaps and others)', '0.00', '0.00%'], ['Not looked through', '0.50', '8.33%'],
+    ]);
+    assert.deepEqual([a.total.cr.display.text, a.total.pct.display.text], ['6.00', '100.00%']);
+    assert.equal(pctOf(a.beside, 'grossEquity'), '46.67%');
+  });
+});
+
+describe('the other books of the plan', () => {
+  test('coverage: 1 Crore covered of 3 is 33.33%; a negative holding reads "1 of 2 holdings", never a share of value', () => {
+    assert.equal(equityVM(scopeOf([ALPHA, row('Kappa Midcap Fund-Reg(G)', 'Equity', 2)]), O).coverage.text, '33.33% of 3.00 Crore');
+    assert.equal(equityVM(scopeOf([{ ...HDFC, mv: CR }, { ...ALPHA, mv: -0.6 * CR }]), O).coverage.text, '1 of 2 holdings');
+  });
+
+  test('top three sectors of Mu: 30 + 20 + 11 = 61.00%', () => {
+    assert.equal(equityVM(scopeOf([row('Mu Diversified Equity Fund-Reg(G)', 'Equity', 1)]), O).topThreeSectors.display.text, '61.00%');
+  });
+
+  test('AC-07: Lambda issuers 40, 30, 20, 2.00 kept, three under 2% folded at 3.00%, 5.00% not listed; AC-08: Delta has no fold', () => {
+    const l = debtVM(scopeOf([row('Lambda Credit Risk Fund-Reg(G)', 'Debt', 1)]), O);
+    assert.deepEqual(l.issuers.rows.map((r) => r.pct.display.text), ['40.00%', '30.00%', '20.00%', '2.00%', '3.00%', '5.00%']);
+    assert.equal(l.issuers.foldNote, 'Other issuers under 2%: 3 issuers together, 3.00%.');
+    assert.ok(l.issuers.total!.pct.notes.includes('lt-default-q47'));
+    const dd = debtVM(scopeOf([DELTA]), O);
+    assert.equal(dd.issuers.foldNote, null);
+    assert.ok(!dd.issuers.rows.some((r) => r.kind === 'folded'));
+  });
+
+  test('yield (7.2 x 2 + 6.0 x 1) / 3 = 6.80%; duration 3.00 on "1 of 2 funds"', () => {
+    const d = debtVM(scopeOf([DELTA, row('Epsilon Gilt Fund-Reg(G)', 'Debt', 1, { cat: 'Gilt Fund' })]), O);
+    assert.deepEqual([d.ytm.figure.display.text, d.ytm.text], ['6.80%', '2 of 2 funds']);
+    assert.deepEqual([d.modifiedDuration.figure.display.text, d.modifiedDuration.text], ['3.00', '1 of 2 funds']);
+  });
+
+  test('negative lines pass through with a flag: Omicron rest -2.50% with its note; a debt sector at -21.10% has no bar', () => {
+    const o = equityVM(scopeOf([row('Omicron Index Fund-Reg(G)', 'Equity', 1)]), O);
+    const rest = o.companies.rows.at(-1)!;
+    assert.deepEqual([rest.pct.display.text, rest.pct.display.negative, rest.bar, rest.flags], ['-2.50%', true, 0, ['negative']]);
+    assert.ok(rest.pct.notes.includes('lt-negative-rest'));
+    const x = debtVM(scopeOf([row('Xi Dynamic Bond Fund-Reg(G)', 'Debt', 1)]), O);
+    const others = x.sectors.rows.find((r) => r.label === 'Others')!;
+    assert.deepEqual([others.pct.display.text, others.bar, others.flags], ['-21.10%', 0, ['negative']]);
+    assert.equal(pctOf(x.sectors.rows, 'Finance'), '121.10%');
+  });
+
+  test('rounding: three equal lines print 33.33 each and the total 100.00, with one note', () => {
+    const p = present(100 / 3, 'pct', { sources: [], method: 'test' });
+    const c = present(1 / 3, 'cr', { sources: [], method: 'test' });
+    const lines = ['A', 'B', 'C'].map((k) => ({ key: k, label: k, kind: 'component' as const, cr: c, pct: p }));
+    const s: LookthroughSeries = { dimension: 'equity-sector', basis: 'equity-exposure', lines, shown: lines, rule: { kind: 'none' }, folded: null };
+    const t = lookthroughTable(s, present(1, 'cr', { sources: [], method: 'test' }), O, 'sector');
+    assert.deepEqual(t.table.rows.map((r) => r.pct.display.text), ['33.33%', '33.33%', '33.33%']);
+    assert.equal(t.table.total!.pct.display.text, '100.00%');
+    assert.deepEqual(t.notes.map((n) => n.text), ['Lines may not add up to the total because of rounding.']);
+  });
+});
+
+describe('scope allocation with net equity (the owner\'s ruling "Show gross and net")', () => {
+  test('book H: net 23.33 + flag-hedged 15.56 + debt 50.22 - 0.22 other + 11.11 not looked through = 100.00', () => {
+    const s = scopeOf(BOOK_H);
+    const a = allocationVM(s, O);
+    assert.deepEqual(a.rows.map((r) => [r.key, r.cr.display.text, r.pct.display.text]), [
+      ['lt.allocation.netEquity', '1.05', '23.33%'], ['lt.allocation.flagHedged', '0.70', '15.56%'], ['lt.allocation.debt', '2.26', '50.22%'],
+      ['lt.allocation.otherDerivatives', '-0.01', '-0.22%'], ['lt.allocation.notLookedThrough', '0.50', '11.11%'],
+    ]);
+    assert.deepEqual([a.total.cr.display.text, a.total.pct.display.text], ['4.50', '100.00%']);
+    assert.deepEqual(a.beside.map((r) => [r.cr.display.text, r.pct.display.text]), [['2.90', '64.44%'], ['-1.14', '-25.33%'], ['-0.01', '-0.22%']]);
+    /* gross is never added to debt as if it were 100 */
+    assert.ok(!a.rows.some((r) => r.key.endsWith('grossEquity')));
+    /* the scope's equity screen agrees: net = gross - hedged */
+    const e = equityVM(s, O);
+    assert.deepEqual(e.effective.map((r) => r.cr.display.text), ['2.90', '1.85', '1.05']);
+    assert.equal(crOf(a.beside, 'grossEquity'), e.effective[0]!.cr.display.text);
+  });
+
+  test('net equity below 0 (legs 70.5 against 70 held) is kept, flagged, with a note', () => {
+    const s = scopeOf([hybrid('Rho Arbitrage Fund-Reg(G)', 'Arbitrage Fund')]);
+    const a = allocationVM(s, O);
+    const net = a.rows[0]!;
+    assert.deepEqual([net.pct.display.text, net.flags.includes('net-below-zero'), net.flags.includes('negative')], ['-0.50%', true, true]);
+    assert.ok(net.pct.notes.includes('lt-net-below-zero'));
+    assert.equal(pctOf(a.rows, 'debt'), '100.50%');
+    assert.equal(a.total.pct.display.text, '100.00%');
+    assert.ok(equityVM(s, O).effective[2]!.flags.includes('net-below-zero'));
+  });
+
+  test('plan condition 1, 1 Crore of a 62 + 42 record: withheld (a dash), flagged (0.62 and 0.42, named), 62 + 38 and 59.62 + 40.38 plain', () => {
+    const stated = [hybrid('Nu Stated Hybrid Fund-Reg(G)', 'Aggressive Hybrid')];
+    const w = allocationVM(scopeOf(stated), O);
+    assert.deepEqual(w.rows.map((r) => [r.key, r.cr.display.text, r.pct.display.text]), [
+      ['lt.allocation.netEquity', '0.62', M], ['lt.allocation.debt', '0.42', M], ['lt.allocation.otherDerivatives', '0.00', M],
+      ['lt.allocation.notLookedThrough', '0.00', M], ['lt.allocation.excess', '-0.04', M],
+    ]);
+    assert.ok(w.rows.every((r) => r.flags.includes('excess') && r.pct.notes.includes('lt-excess-withheld')));
+    const f = allocationVM(scopeOf(stated, 'flagged'), { ...O, holdingLabel: () => 'Nu Stated Hybrid' });
+    assert.deepEqual(f.rows.map((r) => r.pct.display.text), ['62.00%', '42.00%', '0.00%', '0.00%', '-4.00%']);
+    assert.match(f.notes.find((n) => n.id === 'lt-excess-flagged')!.text, /Nu Stated Hybrid/);
+    for (const [name, want] of [['Nu Capped Hybrid Fund-Reg(G)', ['62.00%', '38.00%']], ['Nu Scaled Hybrid Fund-Reg(G)', ['59.62%', '40.38%']]] as const) {
+      const a = allocationVM(scopeOf([hybrid(name, 'Aggressive Hybrid')]), O);
+      assert.deepEqual([pctOf(a.rows, 'netEquity'), pctOf(a.rows, 'debt')], want, name);
+      assert.ok(!a.rows.some((r) => r.key.endsWith('excess') || r.flags.includes('excess')), name);
+    }
+  });
+
+  test('AC-02: client 1 holds Alpha, Beta, Gamma; client 2 the rest: equity 2.3 and 0.5, gross 76.67% and 16.67%', () => {
+    const book = BOOK_K.map((r, i) => ({ ...r, client: i < 3 ? 'Sample Client A' : 'Sample Client B' }));
+    const { loaded, hs } = holdings(book);
+    const r = lookthroughForReview({ clients: loaded.base.clients, distributors: loaded.base.distributors, holdings: hs }, ctx, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+    const [, a, b] = r.scopes.map((x) => equityVM(x, O));
+    assert.deepEqual([a!.exposure.display.text, b!.exposure.display.text], ['2.30', '0.50']);
+    assert.deepEqual([a!.effective[0]!.pct.display.text, b!.effective[0]!.pct.display.text], ['76.67%', '16.67%']);
+    assert.deepEqual(r.scopes.slice(1, 3).map((x) => debtVM(x, O).exposure.display.text), ['0.70', '2.00']);
+  });
+});
+
+describe('figures.ts and the view-model rules', () => {
+  test('exclusionKind: by design for a commodity and a value of zero or below, else no data', () => {
+    assert.deepEqual(['commodity', 'value-not-positive', 'fund-of-funds', 'scheme-not-in-analytics'].map((c) => exclusionKind(c as never)), ['by-design', 'by-design', 'no-data', 'no-data']);
+  });
+
+  test('seriesTotal and topShare of an empty series are missing, never 0; sleeveExcess of ruled records is empty', () => {
+    const empty: LookthroughSeries = { dimension: 'equity-sector', basis: 'equity-exposure', lines: [], shown: [], rule: { kind: 'none' }, folded: null };
+    assert.equal(seriesTotal([]).kind, 'missing');
+    assert.equal(topShare(empty, 3).kind, 'missing');
+    const hs = holdings(BOOK_H).hs.filter((h) => h.inclusion.status === 'included');
+    assert.deepEqual(sleeveExcess(hs.map((h) => lookthroughOf(h, ctx))).holdingIds, []);
+  });
+
+  test('every key of a view-model is unique, and no note or label carries an en or em dash (D-029)', () => {
+    const s = scopeOf([...BOOK_K, ...BOOK_H.slice(0, 4)]);
+    for (const vm of [equityVM(s, O), debtVM(s, O), allocationVM(s, O)]) {
+      const seen: string[] = [];
+      const walk = (x: unknown): void => {
+        if (Array.isArray(x)) x.forEach(walk);
+        else if (x && typeof x === 'object') {
+          const o = x as Record<string, unknown>;
+          if (typeof o.key === 'string' && 'display' in o) seen.push(o.key);
+          Object.values(o).forEach(walk);
+        } else if (typeof x === 'string' && x !== M) assert.ok(!DASHES.test(x), x);
+      };
+      walk(vm);
+      assert.equal(new Set(seen).size, seen.length, 'unique figure keys');
+    }
+  });
+});

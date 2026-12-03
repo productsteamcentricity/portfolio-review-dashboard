@@ -522,6 +522,46 @@ export type AmcConcentration = {
 // ---------------------------------------------------------------------------------------------------------------
 // The review
 
+/**
+ * How a scope's hybrid records whose two sleeve weights add up to more than 100 (`SleeveSum.rule` not 'vendor-rows') are
+ * treated where equity and debt are added (KI-342): 'withheld' the shares of the market value are missing with their reason,
+ * 'flagged' they are given with the holdings named. With the owner, NOT decided; 'withheld' until the owner answers.
+ */
+export type SleeveExcessTreatment = 'withheld' | 'flagged';
+
+/**
+ * The scope's market value split by look-through (the owner's ruling of 3 Dec 2026, "Show gross and net": the family's equity
+ * allocation uses NET equity, gross is shown beside it). Each amount is Crore and a share of the scope's market value
+ * (`EquityAmount`). The six lines from `netEquity` to `excess` add up to `total`, the scope's market value, holding by holding:
+ * a hybrid record the vendor's rows rule has net equity + debt and cash + other derivatives = 100. Gross equity is never added
+ * to debt: `grossEquity`, `shortFutures` and `soldOptions` stand beside the total (gross + short futures + sold options +
+ * `flagHedged` = net). Lines may be negative.
+ */
+export type LookthroughAllocation = {
+  /** Equity less the short futures, the sold options and the equity the arbitrage flag hedges; may be below 0. */
+  netEquity: EquityAmount;
+  /** The equity of a scheme hedged by the arbitrage flag (E-134; no legs listed): out of net equity, kept on its own line. */
+  flagHedged: EquityAmount & { holdingIds: HoldingId[] };
+  /** The debt and cash sleeve (net of negative cash for a record the rows rule). */
+  debt: EquityAmount;
+  /** Interest-rate swaps and other negative derivatives of records the rows rule: not an equity hedge, in neither sleeve. */
+  otherDerivatives: EquityAmount;
+  /** Value in no sleeve: excluded holdings (by design or for want of data, a negative value included) and the part of a
+   * holding its look-through does not explain. */
+  notLookedThrough: EquityAmount;
+  /** Below 0 or 0: what the records of `holdingIds` count above their value (two stated weights over 100, not ruled). */
+  excess: EquityAmount & { holdingIds: HoldingId[]; treatment: SleeveExcessTreatment };
+  /** The scope's market value: the sum of the six lines above. */
+  total: EquityAmount;
+  /** Beside the total, never added to debt: gross equity (= `EquityLookthrough.effective.gross`), and the short futures and
+   * sold options of records the rows rule (0 or below). */
+  grossEquity: EquityAmount;
+  shortFutures: EquityAmount;
+  soldOptions: EquityAmount;
+  /** Holdings whose hedged share is above 100 (legs larger than the shares held): net equity below 0, kept, not clamped. */
+  netBelowZero: HoldingId[];
+};
+
 /** Everything of one scope, computed on that scope's holdings and re-based to it (I-45, Q-57). */
 export type ScopeLookthrough = {
   basis: ScopeBasis;
@@ -529,6 +569,7 @@ export type ScopeLookthrough = {
   debt: DebtLookthrough;
   overlap: OverlapResult;
   amc: AmcConcentration;
+  allocation: LookthroughAllocation;
 };
 
 /** Included holdings that no scope of a kind covers: shown on their own line, never spread (Q-57). */
