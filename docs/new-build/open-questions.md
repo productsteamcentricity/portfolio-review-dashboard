@@ -168,6 +168,9 @@ design, 12 on calculations, 10 on the observation engine, 5 on workflow, and 11 
   CVE-2024-22363, both on reading files)? It needs a one-time download from the SheetJS CDN, recorded with its hash.
 - **Recommendation.** Yes, in M2, behind the date-handling tests. **Proceeding on default:** 0.18.5 until then,
   reading only files the analyst chose.
+- **Done (3 Dec 2026, PR #108).** The owner said "Yes, download it". SheetJS CE 0.20.2 is vendored in `app/vendor` (the full
+  minified build from `xlsx-0.20.2.tgz`; tgz SHA-256 `14e0f4cf...`, file SHA-256 `0dcbc967...`), replacing 0.18.5 in the new app;
+  `index.html` keeps 0.18.5 (the D-038 exception: not copied from the page). The vendor publishes no checksum (KI-363).
 
 ### Q-13 Excel writer fallback
 - **Question.** If the in-house SpreadsheetML writer fails the spike (Excel repairs the file, or styles, frozen panes or

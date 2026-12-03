@@ -9,6 +9,15 @@ per-phase approval (owner card), or approves the phase.
 
 ## 1. New build to switch-over
 
+**Status, 4 Dec 2026 (registers-13):** main is `5f7b6b5` (PR #125). The owner chose plan A, "A: core first" (3 Dec 2026): the core
+review on the preview by 17 Dec 2026, cost, IPS, Current vs Sample and MF Analysis in the week of 16 Dec, rebalancing about
+mid-January, Review Only use by analysts in early January, the full switch-over not before February; the owner's goal is to
+start using the new dashboard in the first week of January 2027. On the preview: section 4 (scope picker, equity and debt
+look-through, fund overlap) and the fund houses on section 2. Built and not on a screen: the tax engine (round 7c), the
+observation framework, composition and ten rules, the classifier, the validation catalogue (three parts), the drawdown map,
+the deck frame (two parts). Dates the Moderator asked of the owner: the tax questions by 7 Dec, acceptance of test build 1 by
+8 Dec, the drawdown index choices by 9 Dec, a real Screener pack by 10 Dec, the release decision (D-024) by 20 Dec.
+
 The roadmap's chain (07-implementation-roadmap.md §4) is a plan order [V]. The code dependencies are looser [I]:
 
 ```
@@ -58,6 +67,11 @@ notes of the look-through's last financial delta.
 5. **Phase approval.** Without the owner's answer, nothing beyond M2 starts [V OWNER_DECISIONS_MOD-03.md:35].
 
 ## 2. Live page through the December window
+
+**The owner's ruling of 3 Dec 2026, "Pause one day only", replaces the window rule below** (the Moderator's note; the owner's
+words are in DECISION_LOG section 2.4): new-app work keeps merging to the preview through 13 to 19 Dec; merges stop only on the
+day the refresh itself is merged and published, and every open branch takes main after it. The rule that follows is kept as the
+draft's record.
 
 **Status, 27 Nov 2026 (registers-5) [V git log --first-parent origin/main]:** steps 1 to 5 are done: LP-01 (TA-03)
 merged in PR #36 and registers-4 in PR #42. Since then KI-032 (PR #47), KI-301 (PR #53) and LP-16b (PR #50) went live

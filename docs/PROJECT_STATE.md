@@ -1,6 +1,59 @@
 # Project state
 
-**Last updated:** 3 Dec 2026 (registers-12, prepared by REC-01, CHAT-026, for MOD-07).
+**Last updated:** 4 Dec 2026 (registers-13, records round 13, for MOD-07).
+- **Records (4 Dec 2026, registers-13, docs only):** PRs #92 to #125 below; main `5f7b6b5`; `/next/` 11,806,776 bytes,
+  SHA-256 `c20ea0b2...da97` (it was 5,174,210 bytes at registers-12); the live page unchanged (MD5 `04079A77...`). No pull
+  request was open when this record was cut. On the preview now: section 4 opens with the base file, a scope picker, the
+  equity look-through, the debt look-through and the fund overlap; section 2 shows the fund houses. Every other piece
+  merged in this range is an engine, a view-model or a data reader that no screen imports. Merge times are those of the
+  merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #92 | 03 Dec 12:33 | `31aa75d` | records round 12 (registers-12) | unchanged |
+  | #93 | 03 Dec 13:01 | `6bfb0c1` | M4 piece 3: overlap, fund-house concentration and scopes; engine, not wired | unchanged |
+  | #94 | 03 Dec 14:19 | `f1a7998` | M4: the owner's rulings of 3 Dec in the look-through, overlap and fund-house engines; contract I-33; not wired | unchanged |
+  | #95 | 03 Dec 16:54 | `4872b28` | M4: hybrid funds and the vendor's negative rows kept as codes (new app only); look-through (KI-342) | unchanged |
+  | #96 | 03 Dec 17:47 | `2035186` | M4b V2: overlap and fund-house view-models; no screen | unchanged |
+  | #97 | 03 Dec 18:05 | `f38159b` | M5a: observations framework and threshold table; no screen | unchanged |
+  | #98 | 03 Dec 18:15 | `20ce83a` | M7a tax round 6: three older issues; engine only | unchanged |
+  | #99 | 03 Dec 18:24 | `38e0422` | M12a: drawdown index map and index-file readers; not wired | unchanged |
+  | #100 | 03 Dec 18:49 | `9458f37` | M4b V1: look-through equity and debt view-models, scope allocation; no screen | unchanged |
+  | #101 | 03 Dec 19:20 | `95fbf5c` | AC-22: a check that the history of main only moved forward (tooling, CI job `history`) | unchanged |
+  | #102 | 03 Dec 19:38 | `3286cce` | M9a deck frame part 1; not wired | unchanged |
+  | #103 | 03 Dec 19:47 | `143a181` | M13 validation catalogue part 1: five data checks; not wired | unchanged |
+  | #104 | 03 Dec 19:56 | `49d09e6` | M5a: composition, lint, snapshot slots and framework fixes; not wired | unchanged |
+  | #105 | 03 Dec 20:08 | `3a72ea6` | M2.2 classifier for holdings that are not mutual funds, benchmark table; not wired | unchanged |
+  | #106 | 03 Dec 20:18 | `faf569c` | M7a tax round 7a: older issues and review points; not wired | unchanged |
+  | #107 | 03 Dec 20:31 | `d4a1882` | M4b: the owner's rulings on arbitrage and hybrid funds in the views, view fixes; not wired | unchanged |
+  | #108 | 03 Dec 20:40 | `4483494` | SheetJS CE 0.20.2 vendored in the new app (Q-12) | changed: 5,238,061 bytes |
+  | #109 | 03 Dec 20:51 | `6feb1dd` | M12a drawdown: review fixes, the owner's rulings, the index series set; not wired | unchanged |
+  | #110 | 03 Dec 21:01 | `9f567f2` | M13 validation part 2: review fixes, severity gate, outlier checks; not wired | unchanged |
+  | #111 | 03 Dec 21:10 | `f21b029` | M2.2 classifier part 2: review fixes; not wired | unchanged |
+  | #112 | 03 Dec 21:19 | `88f3082` | M9a deck frame part 2: disclaimer, closing, section decks; not wired | unchanged |
+  | #113 | 03 Dec 21:28 | `b3e2417` | M5b observation rules batch 1 and composition fixes; not wired | unchanged |
+  | #114 | 03 Dec 21:38 | `b8cc0f9` | M7a tax round 7b: late sales, merger answers, same-day chains; not wired | unchanged |
+  | #115 | 03 Dec 22:08 | `83eedad` | M5b observations: metric adapter, review fixes, five more rules unregistered; not wired | unchanged |
+  | #116 | 03 Dec 22:18 | `1d37dd9` | M2.2 classifier part 3: conflict rule narrowed, commodity flag; not wired | unchanged |
+  | #117 | 03 Dec 22:30 | `bb0312a` | M4b first screen: scope picker and equity look-through on section 4 | changed: 11,731,497 bytes |
+  | #118 | 03 Dec 23:12 | `bd1c7de` | M4b debt look-through screen and first-screen follow-ups | changed: 11,749,832 bytes |
+  | #119 | 04 Dec 00:01 | `054467b` | M4b overlap screen and debt-screen follow-ups | changed: 11,781,274 bytes |
+  | #120 | 04 Dec 00:11 | `c584127` | M13 validation part 3: route-based exclusion, fingerprint, guards; not wired | unchanged |
+  | #121 | 04 Dec 00:20 | `b8f2d35` | M12a drawdown map part 3: defaults marked, date and name fixes; not wired | unchanged |
+  | #122 | 04 Dec 00:29 | `e81a750` | M7a tax round 7c: the FY 2016-17 index, the lower-of rule per lot; tax not wired | bytes changed: 11,782,105; no figure on screen |
+  | #123 | 04 Dec 00:45 | `8278d72` | M4b fund houses on section 2 and overlap follow-ups | changed: 11,799,595 bytes |
+  | #124 | 04 Dec 01:29 | `aad18b6` | M5b engine figures for the observation rules | bytes changed: 11,803,608; no screen figure |
+  | #125 | 04 Dec 02:05 | `5f7b6b5` | M4b screen follow-ups: sector ranking default, fund-house notes, tests | changed: 11,806,776 bytes |
+
+- **The owner's rulings of 3 Dec 2026** are rows of `docs/project-control/DECISION_LOG.md` section 2.4. The choices the
+  Moderator made without a ruling stay marked "default awaiting the owner" (KNOWN_ISSUES, PENDING_USER_INPUT). Plan A
+  (the core review on the preview by 17 Dec 2026, the rest in January, the full switch-over not before February) is the
+  work list; the owner's goal is to start using the new dashboard in the first week of January 2027.
+- **Next on the new build (4 Dec 2026):** screen pieces that need only a ticket written from the blueprint (the Screener pack
+  slot, the monitor upload buttons, section 3 observations, the deck picker, the error cards); pieces that wait for owner
+  answers (the classifier notice, the tax wiring, the validation gate). Open owner questions:
+  `docs/coordination/PENDING_USER_INPUT.md`.
+
 - **Records (3 Dec 2026, registers-12, docs only):** PRs #82 to #91 below; main `57216a7`; `/next/` 5,174,210 bytes,
   SHA-256 `766e5c53...2970`; the live page unchanged (MD5 `04079A77...`). No pull request was open when this record was cut.
 

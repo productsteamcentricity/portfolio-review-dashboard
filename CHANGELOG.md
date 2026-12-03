@@ -4,6 +4,132 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-13, 4 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #92 to #125 (3 and 4 Dec 2026), copied from the workers' record
+  lines; the owner's rulings of 3 Dec 2026 as rows of `docs/project-control/DECISION_LOG.md` section 2.4 (the choices the
+  Moderator made without a ruling are marked "default awaiting the owner" and are in `docs/KNOWN_ISSUES.md` and
+  `docs/coordination/PENDING_USER_INPUT.md`); the coding map, interface contracts, parity matrix, critical path and
+  `docs/PROJECT_STATE.md`; the tax design, data dictionary and regression plan corrected to what PR #122 built (the old
+  NE-LT-1 rule, the known answer KA-20, the dash for the FY 2016-17 index).
+
+### Added and changed (new build, 3 and 4 Dec 2026: PRs #92 to #125; engines, view-models and four screens; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge.
+- **#92 records round 12:** the entry "records, registers-12" above. Docs only.
+- **#93 M4 piece 3:** the overlap engine (`engine/overlap.ts`), fund-house concentration (`engine/aggregate/amc.ts`) and the
+  look-through per scope (`engine/lookthrough/review-lookthrough.ts`); KI-349 and KI-350 filed. Not wired; `/next/`
+  unchanged.
+- **#94 M4 owner rulings:** the owner's rulings of 3 Dec 2026 in the look-through and fund-house engines and in contract
+  I-33 (entry above). Not wired; `/next/` unchanged.
+- **#95 M4 hybrid funds and the vendor's negative rows:** kept as codes for the new app only (entry above). `/next/`
+  unchanged.
+- **#96 M4b V2:** the view-models of the overlap screen and of the fund-house table (`views/overlap.ts`, `views/amc.ts`;
+  tests `unit/views/overlap-vm.test.ts`, `unit/views/amc-vm.test.ts`). On no screen; `/next/` unchanged.
+- **#97 M5a, piece A22:** the observation framework (rule shape, registry, runner, evidence fingerprint) and threshold
+  table v1 (D-030, 92 threshold keys from the rule bank); contract I-34 types in `model/observation.ts`. Engine only, no
+  screen; `/next/` unchanged.
+- **#98 M7a tax round 6:** the older issues F-1, F-2 and F-4 of the round 5 Gate B closed (a figure is PARTIAL or NOT
+  AVAILABLE, never 0); comment-only delta to I-37. Engine unwired; `/next/` unchanged.
+- **#99 M12a drawdown map:** the class-to-index map for the drawdown comparison (the owner's rulings of 3 Dec 2026),
+  readers for the two index file layouts and the slide notes as data. Not wired; `/next/` unchanged.
+- **#100 M4b V1:** the view-models of the equity and debt look-through and of the scope allocation, with net equity and
+  the gross figure beside it; contract I-33 gains `ScopeLookthrough.allocation` (`LookthroughAllocation`,
+  `SleeveExcessTreatment`). A scope that holds a record counted above 100 has its allocation shares withheld, with the
+  flagged rendering ready (KI-342). Not on a screen; `/next/` unchanged.
+- **#101 AC-22 history check (tooling):** `scripts/validation/history-check.mjs` and a CI job `history` that runs on
+  pushes to `main` only (it shows SKIPPED on a pull request by design); its test is
+  `tests/validation/history-check.test.mjs`. Backlog item 11 done. `/next/` unchanged.
+- **#102 M9a deck frame, part 1:** the deck plan per mode, the picker data, the cover (C-01) and the dividers (C-03).
+  Not wired; `/next/` unchanged.
+- **#103 M13 validation catalogue, part 1:** five documented checks in `engine/validate/catalogue-1.ts` (unmatched above
+  5% of market value, IRR not reconciled, partial look-through, young holding with an XIRR, weighted-return coverage).
+  Engine only; `/next/` unchanged.
+- **#104 M5a, second half:** composition, the observation text lint (D-029, section 5), the Review Only snapshot slots
+  and the framework fixes of the first review. Not wired; `/next/` unchanged.
+- **#105 M2.2 classifier for holdings that are not mutual funds:** the classifier files and the benchmark map built from
+  documented pairings (the Multi Cap conflict stays open, KI-303); "Other, not classified" is explicit in the engine
+  (KI-051, E-15; the notice on the overview waits for the wiring); N-4 fixed in `engine/classify/direct-equity.ts`
+  (the engine only, not the live page). Not wired; `/next/` unchanged.
+- **#106 M7a tax round 7a:** the statement split in a year with an undecided repeated-rows question (F-3), tax NOT
+  AVAILABLE when no taxable gain is in the tax (F-5), the harvest's plain figures null before 23 Jul 2024 as well (S-1),
+  the exempt line PARTIAL for lots of unknown rule in an exempt window (S-2), and N-1 and N-2 of the round 6 review.
+  Engine only; `/next/` unchanged.
+- **#107 M4b look-through rulings and view fixes:** arbitrage net equity floored at 0, a hedged arbitrage scheme without
+  futures legs read as debt and cash, and the negative lines of the debt mixes netted into the cash line (none changes on
+  the October 2026 data, where every negative line is the vendor's own cash line); overlap and fund-house view fixes.
+  Contract I-33 additions: `EffectiveEquity.netUnfloored`, `LookthroughAllocation.netEquityUnfloored` and `arbitrageFloor`,
+  `OverlapFund.label`, `AmcConcentration.pctTotal`. Not on a screen; `/next/` unchanged. Which funds the floor covers is a
+  default awaiting the owner (KNOWN_ISSUES).
+- **#108 New app: SheetJS CE 0.20.2 vendored (changes `/next/`):** the full minified build from the vendor's
+  `xlsx-0.20.2.tgz` (tgz SHA-256 `14e0f4cf...`, file SHA-256 `0dcbc967...`) in `app/vendor`, replacing 0.18.5 in the new
+  app; `index.html` keeps 0.18.5 (the D-038 exception: the library is not copied from the page). Q-12 done; the upload
+  buttons' wait on the upgrade is lifted. The preview is 5,238,061 bytes, SHA-256 `658060ee...ff8a` (it was 5,174,210).
+- **#109 M12a drawdown map, part 2:** review fixes S1 to S5; Nifty 500 for an equity portfolio with no market-cap split;
+  the Composite Bond index for index funds and target-maturity debt funds; the index series set and its data-pack part (a
+  private route; the pack contract change is pending). Not wired; `/next/` unchanged.
+- **#110 M13 validation catalogue, part 2:** the severity gate with acknowledgement records and robust-z outlier checks;
+  the part 1 review fixes. Engine only; `/next/` unchanged.
+- **#111 M2.2 classifier, part 2:** the agreement check, defaults marked with source `default`, the benchmark parity
+  ledger; KI-132: a product "SIP" is no longer direct equity in `engine/classify` (the live page is unchanged). Not wired;
+  `/next/` unchanged.
+- **#112 M9a deck frame, part 2:** the disclaimer slide (C-05, with the Q-07 guard), the closing slide (C-06) and the
+  per-section decks; the builder requires a mode, `final` or `preview`; a final deck refuses a placeholder-like or
+  invisible disclaimer text; a plan that drifts from the manifest refuses the build instead of throwing at import. Not
+  wired; `/next/` unchanged.
+- **#113 M5b observation rules, batch 1:** DIV-03, CON-01, CON-02, CON-04 and CON-06; the composition follow-ups of the
+  second review. Engine only; `/next/` unchanged.
+- **#114 M7a tax round 7b:** FU-1 and FU-3; N-2 (statement sales after the as-on date left out and listed, under the
+  owner's ruling); Q-T5 (a one-into-one merger pattern computed with cost and dates carried, only on the analyst's
+  answer: `switchAnswers`); B1d (a same-day chain computed in the cautious order, with a Warning); repeat questions after
+  the as-on date no longer mark the year; four new Warnings. The holdings side of Q-T5 is not built. Engine only;
+  `/next/` unchanged.
+- **#115 M5b observations, metric adapter and batch 2:** `observations/adapter.ts`, the rules CON-03, CON-05, CON-07,
+  CON-08 and CON-09 built and unregistered, and the V-21 fixes R1, R3 and R4. Not wired; `/next/` unchanged.
+- **#116 M2.2 classifier, part 3:** the conflict rule narrowed (PMS, AIF and SIF, and settled shares), FD and REIT kinds,
+  the commodity flag taken as the asset class; PL-9 corrected (P2P on the live page is Debt always) and PL-10 added. Not
+  wired; `/next/` unchanged.
+- **#117 M4b V3, the first screen (changes `/next/`):** section 4 opens with the base file; one scope picker for the
+  look-through and the returns; the equity look-through (effective equity gross, hedged and net; the market value split;
+  coverage; market cap, sectors and companies; holdings included and left out); every holding behind "Not looked through"
+  listed; coverage and basis beside the mix tables; reasons for dashes. The page now carries the look-through data
+  (about 6.5 MB). The preview is 11,731,497 bytes, SHA-256 `609f93b5...8995`.
+- **#118 M4b V4, the debt look-through (changes `/next/`):** yield and duration with their basis and the MF Monitor date,
+  buckets, ratings, sectors, issuers with folded detail, and the debt figures reconciled with the allocation; the
+  first-screen follow-ups (positions label, share base, top sectors wording, picker numbering in a view-model, memo-key
+  tests). The preview is 11,749,832 bytes, SHA-256 `c5238b30...fd2de4`.
+- **#119 M4b V5, the fund overlap (changes `/next/`):** the native heat table with its threshold, chips, checkboxes,
+  counts and legend, and the funds that are not covered named; the debt screen's follow-ups (yield base and partial
+  mark, the yield sentence, a rounding note, the gold bond outside the coverage base, the in-default bucket named). The
+  heat bands and the 99.5% line are marked on screen as defaults awaiting the owner. The preview is 11,781,274 bytes,
+  SHA-256 `a1d83e36...d5f8`.
+- **#120 M13 validation catalogue, part 3:** the unmatched check by matcher route, the sums in the acknowledgement
+  fingerprint, the IRR check stating the D13 note, orphan acknowledgement records, wording and guards; the caller must
+  pass `matchRoutes`. F2 and F5 stay owner questions. Engine only; `/next/` unchanged.
+- **#121 M12a drawdown map, part 3:** a wider gilt index fund rule and a blend that holds only the bullion index series,
+  both marked and noted; the as-on date bounded by the cycle date; date and name fixes. Not wired; `/next/` unchanged.
+- **#122 M7a tax round 7c (changes `/next/` bytes only; no figure on any screen):** the round 7b follow-ups (a misspelt
+  switch answer is counted, the after-as-on caution field, the `switchAnswers` key defined); the FY 2016-17 cost
+  inflation index 1125, the owner's confirmation, with its source kept in the table (NE-LT-2); NE-LT-1 chosen per lot by
+  the owner's ruling, the cases where the lower is not defined (a loss on one figure, a loss on both, equal taxes) not
+  computed with Warning `capital-gains.old-law-lower-undefined`; `RealisedGain.legs.chosen` may be null. Known answer
+  KA-20 changes from Rs 685.71 to Rs 1,500.00 PARTIAL. The rule table is bundled into the page: the preview is
+  11,782,105 bytes, SHA-256 `90133669...3530`.
+- **#123 M4b V6, fund houses on section 2 (changes `/next/`):** the share of the mutual-fund book per house, the 20% limit
+  tested on the family only, "AMC not given", the amount outside the book; the overlap screen's follow-ups (data date,
+  note that the measure is gross, mark for named companies, wording for 0.00%, the pairs list capped at 200 rows, one
+  threshold text). The cap on the pairs list and the exact-share test of the limit are defaults awaiting the owner. The
+  preview is 11,799,595 bytes, SHA-256 `a337eea8...3656`.
+- **#124 M5b engine figures for the observation rules (changes `/next/` bytes only):** the fund houses' top two, the equity
+  top 10 and the top two and top three sectors as engine figures (`TopShare`, with its count and coverage mark); CON-02,
+  CON-04 and CON-06 now evaluate on real output; catch-all sector lines and short lines stay in the base and are never
+  ranked as largest (defaults awaiting the owner); the figures name their gross-equity base. The fund weights the
+  overlap rule needs and the "tail under 1%" figure are not built. No screen figure changes. The preview is 11,803,608
+  bytes, SHA-256 `77f16bcd...04cd`.
+- **#125 M4b screen follow-ups (changes `/next/`):** the fund-house "outside the book" note and the exact-share sentence
+  true on every book; the overlap names funds with no date and gives cell counts to screen readers; the equity "Top three
+  sectors together" ranks by the engine's rule, so the catch-all lines and lines of 0 or below are never ranked (a
+  default awaiting the owner; the one on-screen figure that changed); a browser check found no sideways scroll on
+  section 2. The preview is 11,806,776 bytes, SHA-256 `c20ea0b2...da97`.
+
 ### Changed (new build, M4: hybrid funds, the vendor's negative rows; data and engine, on no screen, `/next/` unchanged)
 - **Data:** the monthly build keeps, for the new app only, the vendor rows it drops because their holding is below 0
   (negative cash lines, short futures legs, other derivatives) as codes, not names (ISINs, fixed kinds, the debt mixes'
