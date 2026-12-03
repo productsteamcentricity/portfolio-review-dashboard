@@ -1,0 +1,11 @@
+{
+  "_about": "Differences between this classifier and the live page (index.html productClass, isDirectEquity, liquidityClass) on the test list of tests/unit/classify/classifier.test.ts. Every difference the test finds must be an entry here, and every entry must still differ (the test fails on a stale entry). No difference is an owner ruling: each is a correction named in the capability inventory or a default awaiting the owner.",
+  "entries": [
+    { "id": "PL-1", "kind": "class", "live": "Direct equity (bare 'sip' substring)", "now": "Other, not classified", "reason": "N-4 / E-16: the live isDirectEquity reads any text containing 'sip' as a listed share; here 'sip' is a whole word." },
+    { "id": "PL-2", "kind": "class", "live": "MF", "now": "Other, not classified", "reason": "KI-051 / E-15: the live page reads every product text that no rule names as a mutual fund; here a text with no rule and no fund word is named 'Other, not classified'. The fund-word list is a default awaiting the owner (tables/product-words.json)." },
+    { "id": "PL-3", "kind": "class", "live": "MF", "now": "Other, not classified (reason: no owner label)", "reason": "Market-linked debentures and structured products are named in KI-051, but the owner's D-7 gave no label for them." },
+    { "id": "PL-4", "kind": "class", "live": "MF", "now": "Sovereign gold bonds (OTHER, Commodity, no look-through)", "reason": "Owner ruling that a sovereign gold bond is a commodity excluded from look-through by design; the live page's class is MF. The label 'Sovereign gold bonds' is this table's, not D-7's." },
+    { "id": "PL-5", "kind": "liquidity", "live": "Open Ended", "now": "no label (undecided)", "reason": "E-18: the liquidity of fixed deposits and SIFs was never decided; the live page's Open Ended is the fall-through, not a decision. Owner question." },
+    { "id": "PL-6", "kind": "direct-equity", "live": "no (isDirectEquity false)", "now": "direct equity by equity-share ISIN", "reason": "E-16 'ISIN first': an INE...01 ISIN marks a share when the product text is not a fund, bond or deposit." }
+  ]
+}

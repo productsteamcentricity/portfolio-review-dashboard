@@ -1,0 +1,13 @@
+{
+  "_about": "Liquidity rules as data (E-18). The closeEnded rules are the live page's liquidityClass unchanged (index.html, 07_engine.js); the file's own Liquidity label still wins over any rule (engine/classify/liquidity.ts liquidityLabel). 'undecided' rules name product types whose liquidity the documents never decided (capability row E-18: fixed deposits and SIFs; an unlisted NCD is already close ended by the live rule): they give no label and say why, where the live page says Open Ended. 'otherwise' applies when nothing above matched.",
+  "closeEnded": [
+    { "field": "product", "pattern": "aif", "note": "legacy: any AIF is close ended" },
+    { "field": "product", "pattern": "\\bunlisted\\b|pre[\\s-]?ipo", "note": "legacy: unlisted and pre-IPO products" },
+    { "field": "category", "pattern": "close|interval|fmp|fixed maturity|solution|children|retirement plan", "note": "legacy: closed, interval, FMP and solution schemes" }
+  ],
+  "undecided": [
+    { "field": "product", "pattern": "\\bfixed[\\s-]*deposits?\\b|\\bfds?\\b", "reason": "fixed deposit: liquidity never decided (E-18)" },
+    { "field": "product", "pattern": "\\bsifs?\\b|specialised investment", "reason": "SIF: liquidity never decided (E-18)" }
+  ],
+  "otherwise": "Open Ended"
+}
