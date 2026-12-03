@@ -4,8 +4,9 @@
 //
 // The route is the live page's (07_engine.js computeReview, "attach matches" and the analytics pass), in its order:
 //   1. a listed share held directly: its own market cap and sector from STOCK_INFO;
-//   2. a commodity product (the base file calls it Commodity, or MF_PERF files the fund under Gold or Silver): outside the
-//      equity and debt look-through;
+//   2. a commodity product (the base file calls it Commodity, or MF_PERF files the fund under Gold or Silver), or a sovereign
+//      gold bond by its product or name (the owner's ruling of 3 Dec 2026: "excluded by design"): outside the equity and debt
+//      look-through;
 //   3. any other fund of funds, by its name or category: no look-through (M12);
 //   4. SIF and the classes of PRODUCT_CLASS_RULES: no data exists;
 //   5. an arbitrage category or the asset class Hybrid: HYBRID_ANALYTICS, else EQUITY_ANALYTICS; Debt: DEBT_ANALYTICS;
@@ -37,7 +38,7 @@ import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isDirectEquityProduct, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
-import { debtSleeveWeight, isArbitrageCategory, isHedgedScheme } from './hybrid.ts';
+import { hybridSleeves, isArbitrageCategory, isHedgedScheme } from './hybrid.ts';
 
 export type Block = Readonly<Record<string, unknown>>;
 export type LookthroughBlockName = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS' | 'STOCK_INFO';
@@ -56,6 +57,12 @@ const FUND_OF_FUNDS = /\bfofs?\b|fund of funds?/i;
 /** The live page's isCommodity on name and category (07_engine.js:1064-1069). */
 const COMMODITY = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
 const P2P = 'P2P lending';
+/** A sovereign gold bond by its product or its name: the words the product-class rules keep out of the bond classes
+ * (data/refdata/PRODUCT_CLASS_RULES.json notIf). No fund, scheme or stock name of the reference data has them. */
+const GOLD_BOND = /\bsovereign gold\b|\bsgbs?\b/i;
+/** The `detail` of a gold bond's 'commodity' exclusion. */
+export const GOLD_BOND_DETAIL = 'Sovereign gold bond';
+const isGoldBond = (h: Holding): boolean => GOLD_BOND.test(h.product) || GOLD_BOND.test(h.instrumentName);
 
 const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
 const isFundOfFunds = (h: Holding): boolean => FUND_OF_FUNDS.test(nameAndCategory(h));
@@ -220,12 +227,22 @@ function equityRecord(e: Weights, stocks: StockIndex): EquitySleeve | null {
   return { weightPct, marketCap: share(marketCap), sectors: share(rows(e.sector)), companies: companies(e.stocks, stocks), hedgedPct: 0 };
 }
 
-function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex): { equity: EquitySleeve | null; debt: DebtSleeve | null } {
+/** The debt analytics' cash position, as a share of the debt sleeve: its rating line "Cash & Equivalent" (hybrid.ts). */
+const CASH_RATING = 'Cash & Equivalent';
+
+function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex): { equity: EquitySleeve | null; debt: DebtSleeve | null; sleeveSum: HoldingLookthrough['sleeveSum'] } {
   const ew = e.eq ? num(e.eq.weight) : null;
-  const equity = e.eq && ew !== null && ew > 0
-    ? { weightPct: ew, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector), companies: companies(e.eq.stocks, stocks), hedgedPct: 0 } : null;
-  const dw = e.db ? debtSleeveWeight(ew, num(e.db.weight)) : null;
-  return { equity, debt: e.db && dw && dw.weightPct > 0 ? { ...dw, sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) } : null };
+  const ratings = (e.db?.rating ?? null) as Weights | null;
+  const cash = ratings !== null && Object.hasOwn(ratings, CASH_RATING) ? num(ratings[CASH_RATING]) : null;
+  const split = hybridSleeves(ew, e.db ? num(e.db.weight) : null, cash);
+  const k = split.equityFactor;
+  const equity = e.eq && split.equityPct !== null && split.equityPct > 0
+    ? {
+      weightPct: split.equityPct, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector),
+      companies: companies(e.eq.stocks, stocks).map((c) => (k === 1 ? c : { ...c, pct: c.pct * k })), hedgedPct: 0,
+    } : null;
+  const dw = e.db ? split.debt : null;
+  return { equity, debt: e.db && dw && dw.weightPct > 0 ? { ...dw, sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) } : null, sleeveSum: split.sleeveSum };
 }
 
 /** A record of the analytics files, an upload or the stock reference describes the whole holding. */
@@ -237,7 +254,7 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   const out: HoldingLookthrough = {
     holdingId: h.id, provider: 'none', sourceKey: null, asOn: noDate('the holding has no look-through record'),
     resolvedPct: missing(STATUS.NOT_AVAILABLE, 'the holding has no look-through record'),
-    expected: [], equity: null, debt: null, exclusions: [], via: [],
+    expected: [], equity: null, debt: null, exclusions: [], via: [], sleeveSum: null,
   };
   const exclude = (code: LookthroughExclusionCode, detail: string | null = null): HoldingLookthrough => {
     for (const sleeve of out.expected) out.exclusions.push({ sleeve, code, detail });
@@ -251,9 +268,10 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
       : h.assetClass === 'Debt' || rule?.label === P2P ? ['debt'] : ['equity'];
   out.expected = route;
   const cmv = h.cmv.kind === 'value' ? h.cmv.v : 0;
-  if (!stock && isBullion(h, ctx.sources.MF_PERF)) {
+  const gold = isGoldBond(h);
+  if (gold || (!stock && isBullion(h, ctx.sources.MF_PERF))) {
     out.expected = [];
-    out.exclusions.push({ sleeve: 'equity', code: 'commodity', detail: null });
+    out.exclusions.push({ sleeve: gold ? route[0]! : 'equity', code: 'commodity', detail: gold ? GOLD_BOND_DETAIL : null });
     return out;
   }
   if (!stock && isFundOfFunds(h)) return exclude('fund-of-funds');
@@ -319,6 +337,7 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
     const hy = hybridRecord(e as { eq?: Weights; db?: Weights }, ctx.stocks);
     out.equity = hy.equity;
     out.debt = hy.debt;
+    out.sleeveSum = hy.sleeveSum;
   }
   if (out.equity && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) out.equity.hedgedPct = 100;
   for (const sleeve of out.expected) if (!out[sleeve]) out.exclusions.push({ sleeve, code: 'sleeve-not-in-analytics', detail: null });
@@ -329,7 +348,7 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
 export function exclusionReason(code: LookthroughExclusionCode, sleeve: LookthroughSleeve, detail: string | null): string {
   switch (code) {
     case 'fund-of-funds': return 'Fund of funds: its underlying funds are not looked through';
-    case 'commodity': return 'Commodity: outside the equity and debt look-through by design';
+    case 'commodity': return detail === GOLD_BOND_DETAIL ? 'Sovereign gold bond: a commodity, excluded by design' : 'Commodity: outside the equity and debt look-through by design';
     case 'stock-not-in-reference': return 'Listed stock not found in the reference data';
     case 'class-without-data': return detail === 'SIF' ? 'No look-through data is read for a SIF' : `Not a mutual fund${detail ? ` (${detail})` : ''}: no look-through data`;
     case 'class-covers-equity-only': return `No ${detail ?? 'PMS or AIF'} look-through data (${detail ?? 'PMS and AIF'} analytics cover equity only)`;

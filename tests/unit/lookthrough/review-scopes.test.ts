@@ -123,8 +123,10 @@ describe('look-through per scope', () => {
   test('fund houses: shares of the scope\'s own mutual-fund book, one name for a house in every scope', () => {
     const a = (label: string) => { const x = scope(label).amc; return [val(x.book), x.houses.map((h) => [h.name, Number(val(h.pct).toFixed(6)), h.breach]), val(x.outsideBook.cmv)]; };
     assert.deepEqual(a('Family'), [8.5, [['HDFC', 47.058824, true], ['SBI', 35.294118, true], ['ICICI Prudential', 11.764706, false], ['Axis', 5.882353, false]], 0.5]);
-    assert.deepEqual(a(A), [4.5, [['SBI', 66.666667, true], ['HDFC', 22.222222, true], ['Axis', 11.111111, false]], 0.5]);
-    assert.deepEqual(a(B), [3, [['HDFC', 100, true]], 0], 'client B\'s file label is "HDFC Mutual Fund"');
+    /* the cap is tested on the family only (the owner's ruling of 3 Dec 2026): a client's book has shares and no breach */
+    assert.deepEqual(a(A), [4.5, [['SBI', 66.666667, null], ['HDFC', 22.222222, null], ['Axis', 11.111111, null]], 0.5]);
+    assert.deepEqual(a(B), [3, [['HDFC', 100, null]], 0], 'client B\'s file label is "HDFC Mutual Fund"');
+    for (const s of r.scopes) assert.deepEqual([s.amc.capPct, s.amc.breaches], s.basis.scope.kind === 'family' ? [20, ['hdfc', 'sbi']] : [null, null], s.basis.label);
     for (const s of r.scopes) if (s.amc.book.kind === 'value') close(num(s.amc.book) + num(s.amc.outsideBook.cmv), num(s.basis.cmv), s.basis.label);
   });
 

@@ -111,6 +111,7 @@ describe('overlap', () => {
       ['Whiskey Growth PMS', 'scheme-not-in-analytics'],
     ]);
     assert.equal(listed[2]!.reason, 'The analytics of this scheme name no company');
+    assert.deepEqual(o.notCovered, listed, 'the result carries the list (I-33 OverlapResult.notCovered)');
     assert.ok(listed.every((e) => e.reason.length > 0 && e.cmv.kind === 'value'));
   });
 
@@ -130,7 +131,15 @@ describe('overlap', () => {
     assert.equal(why([row(X), row('Tango Overseas Fund of Fund', { cat: 'FoF' })])[1], 'NOT AVAILABLE IN SUPPLIED DATA');
     assert.equal(why([row(PAPA), row(QUEBEC, { mv: 0 })])[1], 'NOT APPLICABLE');
     const none = computeOverlap([]);
-    assert.deepEqual([none.funds, none.pairs, none.unavailable?.reason], [[], [], 'the scope has no included holding']);
+    assert.deepEqual([none.funds, none.pairs, none.unavailable?.reason, none.notCovered], [[], [], 'the scope has no included holding', []]);
+  });
+
+  test('the fund key holds the provider: an uploaded statement of a scheme is its own fund beside the vendor record of it', () => {
+    const { items } = run([row(PAPA), row(PAPA, { client: 'Sample Client B' })]);
+    assert.equal(computeOverlap(items).funds.length, 1);
+    const two = computeOverlap([items[0]!, { ...items[1]!, lt: { ...items[1]!.lt, provider: 'soa-upload' } }]);
+    /* the same lists: min(30, 30) + min(20, 20) + min(10, 10) = 60 */
+    assert.deepEqual([two.funds.map((f) => f.provider), table(two)], [['equity-vendor', 'soa-upload'], [[PAPA, PAPA, 60, 3]]]);
   });
 });
 
@@ -148,6 +157,13 @@ describe('overlap selection (U-26)', () => {
     assert.deepEqual(pick([2, 1, 1], 0), [[1, 2], 0, [[1, 2, 10]], 1]);
     assert.deepEqual(pick([2], 0), [[2], 0, [], 0]);
     assert.deepEqual(pick([], 0), [[], 0, [], 0]);
+  });
+  test('a threshold of exactly 100 is allowed and keeps the pairs that read 100', () => {
+    const i = (n: string): string => `Index ${n} Fund-Reg(G)`;
+    /* One and Two read 100 (99.6), One and Three 99.49, Two and Three 99.35 */
+    const x = run([row(i('One')), row(i('Two')), row(i('Three'))]).o;
+    const s = selectOverlap(x, { selected: [0, 1, 2], thresholdPct: 100 });
+    assert.deepEqual([s.pairs.map((p) => [p.a, p.b, val(p.pct)]), s.pairsAmongSelected], [[[0, 1, 100]], 3]);
   });
   test('refuses a fund the matrix does not have and a threshold that is no percentage', () => {
     for (const bad of [{ selected: [4], thresholdPct: 0 }, { selected: [-1], thresholdPct: 0 }, { selected: [0], thresholdPct: -1 }, { selected: [0], thresholdPct: 101 }, { selected: [0], thresholdPct: NaN }]) {
