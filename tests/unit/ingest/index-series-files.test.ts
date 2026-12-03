@@ -77,7 +77,7 @@ test('a hole is reported and not filled; duplicates, empty dates and bad levels 
 });
 
 test('daily history: the level column is read; the sheet name and the column header are not kept', () => {
-  const wb = workbook('XAG_USD Historical Data (11)', [
+  const wb = workbook('QZX_QZY Historical Data (11)', [
     H2,
     [ser(2026, 1, 6), 12, 11, 13, 10, null, 0.09],
     [ser(2026, 1, 5), 11, 10, 12, 9, null, 0.1],
@@ -86,7 +86,7 @@ test('daily history: the level column is read; the sheet name and the column hea
   const r = readIndexFile(wb, { layout: 'daily-history', column: 'Price', asOn: AS_ON });
   assert.deepEqual(r.points.map((p) => p.level), [10, 11, 12]);
   assert.equal(r.indexName, null);
-  assert.ok(!/xag|usd|price/i.test(JSON.stringify(r)));
+  assert.ok(!/qzx|qzy|historical|price/i.test(JSON.stringify(r)));
 });
 
 test('headers are checked, never assumed', () => {

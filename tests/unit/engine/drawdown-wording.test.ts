@@ -38,7 +38,7 @@ const MODULES = [
   'app/src/model/index-series.ts',
 ];
 
-const BANNED = [/usd/i, /us\$/i, /\$/, /dollar/i, /xau/i, /xag/i, /price/i, /rupee/i, new RegExp(String.fromCharCode(0x20b9)),/\binr\b/i, /currenc/i, /ounce/i, /\boz\b/i, /\bgrams?\b/i, /\brs\.? ?\d/i];
+const BANNED = [/qzx/i, /qzy/i, /usd/i, /us\$/i, /\$/, /dollar/i, /xau/i, /xag/i, /price/i, /rupee/i, new RegExp(String.fromCharCode(0x20b9)),/\binr\b/i, /currenc/i, /ounce/i, /\boz\b/i, /\bgrams?\b/i, /\brs\.? ?\d/i];
 const DASHES = /[–—]/;
 const scan = (t: string): string | null => {
   for (const b of BANNED) if (b.test(t)) return String(b);
@@ -211,10 +211,10 @@ function emitted(): string[] {
   out.push(JSON.stringify(compareClassDrawdowns({ asOn: AS_ON, series: ALL }, both)));
   out.push(JSON.stringify(compareClassDrawdowns({ asOn: AS_ON, series: {} }, both)));
   out.push(JSON.stringify(compareClassDrawdowns({ asOn: AS_ON, series: { ...ALL, GOLD: pts([100, 120], ME.slice(0, 2)), SILVER: [{ day: ME[0]!, level: 100 }, { day: ME[2]!, level: 100 }] } }, both)));
-  // the reader on a bullion-style sheet whose name carries a currency code, and its errors on that sheet
+  // the reader on a daily-history sheet whose name carries codes that must not be kept, and its errors on that sheet
   const xlsx = loadSheetJS();
   const wb = xlsx.utils.book_new();
-  xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([LAYOUT_HEADERS['daily-history'], [dayToExcelSerial(AS_ON), 1, 1, 1, 1, null, 0]]), 'XAU_USD Historical Data');
+  xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([LAYOUT_HEADERS['daily-history'], [dayToExcelSerial(AS_ON), 1, 1, 1, 1, null, 0]]), 'QZX_QZY Historical Data');
   const book = readWorkbook(xlsx, writeXlsx(xlsx, wb));
   out.push(JSON.stringify(readIndexFile(book, { layout: 'daily-history', column: 'Price', asOn: AS_ON })));
   for (const spec of [{ layout: 'index-table', column: 'PR Prices' }, { layout: 'daily-history', column: 'TR Prices' }] as const) {
