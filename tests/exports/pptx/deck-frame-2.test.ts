@@ -1,0 +1,257 @@
+// covers: E-73 E-74 U-45 U-46 U-68 AC-20 M9a
+// The deck frame, part 2 (deck-design-system.md §1, §4, §6; Q-07, Q-40; KI-124 class): the review's follow-ups
+// (no lone divider, plan order, the disclaimer required, "nothing selected", one source of truth with manifest.ts) and
+// plan piece A30 (the disclaimer slide with its Q-07 guard, the closing slide, per-section downloads), read back from
+// the produced file as zip/XML. PowerPoint is never started. Synthetic names and text only.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildDeckManifest, isBuilt, planDrift, type DeckFacts } from '../../../app/src/exports/pptx/deck-manifest.ts';
+import { RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from '../../../app/src/exports/pptx/manifest.ts';
+import { buildPicker, NOTHING_SELECTED, REASON_NO_PRODUCIBLE, resolveSelection, type SelectionRequest } from '../../../app/src/exports/pptx/deck-picker.ts';
+import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
+import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
+import { C06_NAMES, CLOSING_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-06-closing.ts';
+import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
+import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
+import { unzip, partText } from '../../helpers/unzip.ts';
+import { NOW, pngDataUri, standardVM } from './sample-vm.ts';
+
+const lib = loadPptxGenJS();
+const LOGO = { dataUri: pngDataUri(400, 100), widthPx: 400, heightPx: 100 };
+const MARKER = 'Preview build, not for client use';
+const TEXT = 'Synthetic approved disclaimer, paragraph one.\nSynthetic paragraph two & <three>.';
+
+const synth: ContentRenderer = (pptx, s, ctx) => {
+  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  return { pages: 1, charts: [] };
+};
+const vm = standardVM();
+const c08: ContentRenderer = (pptx, _s, ctx) => {
+  const r = renderC08(pptx, vm, { logo: ctx.logo, measure: cambria });
+  return { pages: r.pages, charts: r.charts };
+};
+const CONTENT = { 'C-04': synth, 'C-08': c08, 'C-21': synth, 'C-25': synth };
+const opts = (over = {}) => ({
+  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, previewMarker: null as string | null,
+  disclaimer: { text: TEXT, source: 'synthetic disclaimer file v1' } as { text: string; source: string | null } | null,
+  content: CONTENT, now: NOW, ...over,
+});
+
+/** Review Only; producible content: C-04 (market update), C-08 (overview), C-21 (holdings), C-25 (annexure). */
+const FACTS: DeckFacts = { mode: 'RO', rendered: ['C-04', 'C-08', 'C-21', 'C-25'], data: { 'C-04': { present: true } } };
+const M = buildDeckManifest(FACTS);
+const DOWNLOADABLE = M.sections.filter((s) => s.downloadable).map((s) => s.id);
+
+async function deckOf(sectionIds: readonly string[], over = {}): Promise<{ build: FrameBuild; slides: Slide[] }> {
+  const r = await buildSectionsDeck(M, sectionIds, opts(over), lib);
+  assert.equal(r.kind, 'deck', r.kind === 'nothing-selected' ? r.reason : '');
+  const build = (r as { deck: FrameBuild }).deck;
+  return { build, slides: (await slideInventory(build.bytes, lib.JSZip)).slides };
+}
+
+const disclaimerSlides = (slides: Slide[]): number[] =>
+  slides.filter((s) => s.shapes.some((o) => o.name === C05_NAMES.text || o.name === C05_NAMES.placeholder)).map((s) => s.index);
+
+/** The package is whole: unique slide ids and relationship ids, every target there, [Content_Types].xml matches the parts. */
+function checkPackage(bytes: Uint8Array): void {
+  const z = unzip(bytes);
+  const names = [...z.files.keys()];
+  const ct = partText(z, '[Content_Types].xml');
+  const overrides = [...ct.matchAll(/<Override[^>]*PartName="\/([^"]+)"/g)].map((m) => m[1] as string);
+  const defaults = new Set([...ct.matchAll(/<Default[^>]*Extension="([^"]+)"/g)].map((m) => (m[1] as string).toLowerCase()));
+  for (const o of overrides) assert.ok(z.files.has(o), `[Content_Types].xml names ${o}, which is not in the package`);
+  for (const n of names) {
+    if (n === '[Content_Types].xml') continue;
+    const ext = n.slice(n.lastIndexOf('.') + 1).toLowerCase();
+    assert.ok(overrides.includes(n) || defaults.has(ext), `${n} has no content type`);
+  }
+  const pres = partText(z, 'ppt/presentation.xml');
+  const sldIds = [...pres.matchAll(/<p:sldId [^>]*id="(\d+)"/g)].map((m) => m[1]);
+  const sldRids = [...pres.matchAll(/<p:sldId [^>]*r:id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(sldIds).size, sldIds.length, 'slide ids unique');
+  assert.equal(new Set(sldRids).size, sldRids.length, 'slide relationship ids unique');
+  for (const rels of names.filter((n) => n.endsWith('.rels'))) {
+    const xml = partText(z, rels);
+    const ids = [...xml.matchAll(/<Relationship [^>]*Id="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, `relationship ids unique in ${rels}`);
+    const base = rels.replace(/_rels\/[^/]*\.rels$/, '');
+    for (const m of xml.matchAll(/<Relationship ([^>]*)\/?>/g)) {
+      const attrs = m[1] as string;
+      if (/TargetMode="External"/.test(attrs)) continue;
+      const target = /Target="([^"]+)"/.exec(attrs)?.[1] as string;
+      const parts = (target.startsWith('/') ? target.slice(1) : base + target).split('/');
+      const out: string[] = [];
+      for (const p of parts) if (p === '..') out.pop(); else if (p !== '.' && p !== '') out.push(p);
+      assert.ok(z.files.has(out.join('/')), `${rels} points at ${target}, which is not in the package`);
+    }
+  }
+}
+
+/** Editable: text only in text runs of shapes and table cells; the only pictures are the logos (no picture of text). */
+function checkEditable(slides: Slide[]): void {
+  for (const s of slides) {
+    for (const o of s.shapes) if (o.kind === 'picture') assert.ok(o.name === 'placeholder logo' || o.name === 'chrome logo', `picture ${o.name}`);
+    assert.ok(s.shapes.some((o) => o.hasText && o.text.trim() !== ''), `slide ${s.index} has editable text`);
+    assert.doesNotMatch(s.xml, /<a:blipFill[\s\S]*?<p:txBody/, 'no text drawn over a picture fill');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Known answers: slide count and order
+
+const ALL = ['C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
+
+test('all sections: 11 slides in plan order; the same as the full deck; empty sections reported', async () => {
+  const sel = resolveSelection(M, { scope: 'sections', sectionIds: DOWNLOADABLE });
+  assert.deepEqual(sel.ids, ALL);
+  assert.deepEqual(resolveSelection(M, { scope: 'full' }).ids, ALL);
+  assert.deepEqual(sel.left, ['review-snapshot', 'observations', 'analytics-overlap', 'taxation'].map((id) => ({ id, reason: REASON_NO_PRODUCIBLE })));
+  const { build, slides } = await deckOf(DOWNLOADABLE);
+  assert.equal(build.slides, 11);
+  assert.equal(slides.length, 11);
+  assert.deepEqual(build.numbering.map((n) => [n.id, n.first, n.pages]), ALL.map((id, i) => [id, i + 1, 1]));
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [
+    ['opening', 1, 1], ['market-update', 2, 2], ['portfolio-overview', 4, 2], ['holdings-performance', 6, 2], ['annexure', 8, 2], ['closing', 10, 2],
+  ]);
+  assert.deepEqual(disclaimerSlides(slides), [10]);
+  // C-08 is the real renderer: a native table and native charts.
+  assert.ok((slides[4] as Slide).tables.length > 0 && (slides[4] as Slide).charts.length > 0);
+  checkPackage(build.bytes);
+  checkEditable(slides);
+});
+
+test('one section: cover, its divider and slide, disclaimer, closing (5 slides)', async () => {
+  const { build, slides } = await deckOf(['holdings-performance']);
+  assert.deepEqual(build.built, ['C-01', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']);
+  assert.deepEqual(build.numbering.map((n) => n.first), [1, 2, 3, 4, 5]);
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 1], ['holdings-performance', 2, 2], ['closing', 4, 2]]);
+  assert.deepEqual(disclaimerSlides(slides), [4]);
+  checkPackage(build.bytes);
+  checkEditable(slides);
+});
+
+test('two non-adjacent sections, asked in reverse: plan order, numbered for the subset (7 slides)', async () => {
+  const { build, slides } = await deckOf(['annexure', 'market-update']);
+  assert.deepEqual(build.built, ['C-01', 'C-03:market-update', 'C-04', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 1], ['market-update', 2, 2], ['annexure', 4, 2], ['closing', 6, 2]]);
+  assert.deepEqual(disclaimerSlides(slides), [6]);
+  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, 'Market update', null, 'Annexure', null, null, null]);
+  checkPackage(build.bytes);
+  checkEditable(slides);
+});
+
+test('a section that is empty: alone it is "nothing selected"; beside another it adds no slide and no divider', async () => {
+  const alone = await buildSectionsDeck(M, ['taxation'], opts(), lib);
+  assert.equal(alone.kind, 'nothing-selected');
+  assert.equal(alone.kind === 'nothing-selected' ? alone.reason : '', NOTHING_SELECTED);
+  assert.deepEqual(alone.selection.left, [{ id: 'taxation', reason: REASON_NO_PRODUCIBLE }]);
+  // Analytics has a divider in the plan but nothing to produce here.
+  const { build, slides } = await deckOf(['analytics-overlap', 'annexure']);
+  assert.deepEqual(build.built, ['C-01', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
+  assert.deepEqual(disclaimerSlides(slides), [4]);
+  checkPackage(build.bytes);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The review's follow-ups
+
+test('(a) a section with no slide never leaves a divider: the builder refuses it, whatever the request', async () => {
+  const rb = buildDeckManifest({ mode: 'RB', data: {}, rendered: ['C-08'] });
+  // Rebalancing and Market update have no data, Analytics no renderer: their dividers are refused.
+  for (const id of ['C-03:market-update', 'C-03:analytics-overlap', 'C-03:rebalancing']) {
+    await assert.rejects(buildDeckFromIds(rb, ['C-01', id, 'C-08', 'C-05'], opts({ content: { 'C-08': c08 } }), lib), new RegExp(`${id} cannot be in the deck`));
+  }
+});
+
+test('(b) the order is the plan\'s: not the order of the request, not the order of the facts\' keys', async () => {
+  const reversedData = Object.fromEntries(Object.entries({ 'C-27': { present: true }, 'C-04': { present: true }, 'C-15:current': { present: true } }).reverse());
+  const a = buildDeckManifest({ mode: 'RB', data: { 'C-04': { present: true }, 'C-15:current': { present: true }, 'C-27': { present: true } } });
+  const b = buildDeckManifest({ mode: 'RB', data: reversedData });
+  assert.deepEqual(a.slides.map((s) => [s.id, s.position, s.dataPresent]), b.slides.map((s) => [s.id, s.position, s.dataPresent]));
+  const fwd = await buildDeckFromIds(M, ALL, opts(), lib);
+  const rev = await buildDeckFromIds(M, [...ALL].reverse(), opts(), lib);
+  assert.deepEqual(rev.built, ALL);
+  assert.ok(Buffer.from(fwd.bytes).equals(Buffer.from(rev.bytes)), 'byte-identical');
+});
+
+test('(c) the disclaimer is required: in every scope, and no deck is built without it', async () => {
+  const reqs: SelectionRequest[] = [
+    { scope: 'full' }, { scope: 'picked', ids: ['C-08'] }, { scope: 'section', sectionId: 'annexure' }, { scope: 'sections', sectionIds: ['annexure'] },
+  ];
+  for (const r of reqs) assert.equal(resolveSelection(M, r).ids.filter((id) => id === 'C-05').length, 1, r.scope);
+  // Picking the disclaimer away does nothing; the picker shows it as always in.
+  assert.ok(resolveSelection(M, { scope: 'picked', ids: ['C-08', 'C-05'] }).ids.includes('C-05'));
+  assert.equal(buildPicker(M).groups.find((g) => g.sectionId === 'closing')!.entries[0]!.state, 'always');
+  await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-03:annexure', 'C-25', 'C-06'], opts(), lib), /never built without the disclaimer/);
+});
+
+test('(d) nothing ticked but the cover: "nothing selected", not a deck', async () => {
+  for (const ids of [['C-01'], ['C-01', 'C-06'], []]) {
+    const r = await buildSelectedDeck(M, { scope: 'picked', ids }, opts(), lib);
+    assert.equal(r.kind, 'nothing-selected');
+    assert.equal(r.kind === 'nothing-selected' ? r.reason : '', NOTHING_SELECTED);
+    assert.deepEqual(r.selection.ids, []);
+  }
+  await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-05', 'C-06'], opts(), lib), /nothing selected/);
+});
+
+test('(e) one source of truth: the plan derives rule, section and renderer list from manifest.ts and stops on drift', () => {
+  assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
+  const altered = (over: object): SlideManifest => ({ version: 1, sections: [{ ...(SLIDE_MANIFEST.sections[0] as SlideManifest['sections'][0]), ...over }] });
+  assert.deepEqual(planDrift(altered({ n: 5 })), ['section portfolio-overview: number 5 in the manifest, 4 in the plan']);
+  assert.deepEqual(planDrift(altered({ title: 'Overview' })), ['section portfolio-overview: title Overview in the manifest, Portfolio overview in the plan']);
+  assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);
+  assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
+  // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.
+  assert.deepEqual(RENDERED_COMPONENTS, ['C-08']);
+  assert.deepEqual(['C-01', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, false, false]);
+  // C-08's rule 'always' comes from slide-manifest.json: present with no statement.
+  assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-08')!.dataPresent, true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A30: disclaimer and closing slides
+
+test('(g) disclaimer: the supplied text as native text in the standard chrome, once; the placeholder only in a preview', async () => {
+  const { slides } = await deckOf(['annexure']);
+  const d = slides[3] as Slide;
+  const body = d.shapes.find((o) => o.name === C05_NAMES.text)!;
+  assert.equal(body.text, 'Synthetic approved disclaimer, paragraph one.\nSynthetic paragraph two & <three>.');
+  assert.deepEqual([...new Set(body.runs.map((r) => [r.size, r.font, r.colour].join()))], ['9,Cambria,222222']);
+  assert.equal(d.shapes.find((o) => o.name === 'chrome title')!.text, 'DISCLAIMER');
+  assert.equal(d.shapes.find((o) => o.name === 'chrome footnote')!.text, 'Source: synthetic disclaimer file v1');
+  assert.ok(d.shapes.some((o) => o.name === 'chrome logo'));
+  assert.ok(body.y >= 70 && body.y + body.h <= 495 + 0.05 && body.x >= 13 - 0.05 && body.x + body.w <= 947 + 0.05);
+  // No text supplied: a final (release) deck is refused; a preview carries the marked placeholder, once.
+  await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: null }), lib), /final deck is refused/);
+  await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: { text: '  ', source: null } }), lib), /final deck is refused/);
+  const pre = await deckOf(['annexure'], { disclaimer: null, previewMarker: MARKER });
+  assert.deepEqual(disclaimerSlides(pre.slides), [4]);
+  assert.equal(pre.slides[3]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
+  assert.equal(pre.slides[3]!.shapes.some((o) => o.name === 'chrome footnote'), false);
+  // Never shrunk: a text longer than the box is refused. 9 pt x 1.2 = 10.8 pt a line; 410 / 10.8 = 37.96, so 38 lines do not fit.
+  const lines = (n: number): string => Array.from({ length: n }, () => 'x').join('\n');
+  assert.equal(disclaimerGuard({ text: lines(37), source: null }, true, cambria), null);
+  assert.match(disclaimerGuard({ text: lines(38), source: null }, true, cambria) ?? '', /38 lines and does not fit/);
+});
+
+test('(h) closing: native, white ground, the closing text 40 pt bold black, the ring and rule, logo lower right', async () => {
+  const { slides } = await deckOf(['annexure'], { previewMarker: MARKER });
+  const c = slides[4] as Slide;
+  assert.match(c.xml, /<p:bg>[\s\S]*?<a:srgbClr val="FFFFFF"\/>/);
+  const t = c.shapes.find((o) => o.name === C06_NAMES.text)!;
+  assert.equal(t.text, CLOSING_DEFAULT_TEXT);
+  assert.deepEqual(t.runs.map((r) => [r.size, r.font, r.colour, r.bold]), [[40, 'Cambria', '000000', true]]);
+  assert.deepEqual(c.shapes.find((o) => o.name === C06_NAMES.ring)!.line, { width: 4, colour: 'C69958' });
+  assert.equal(c.shapes.find((o) => o.name === C06_NAMES.rule)!.fill, 'BD9568');
+  const logo = c.shapes.find((o) => o.name === 'placeholder logo')!;
+  assert.ok(Math.abs(logo.x + logo.w - 946.8) <= 0.05 && Math.abs(logo.y + logo.h - 520) <= 0.05);
+  assert.equal(c.shapes.find((o) => o.name === 'chrome preview marker')!.text, MARKER);
+  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), ['placeholder logo']);
+  const own = await deckOf(['annexure'], { closingText: 'Synthetic closing' });
+  assert.equal(own.slides[4]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
+});
