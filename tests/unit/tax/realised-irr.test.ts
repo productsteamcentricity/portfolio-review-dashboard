@@ -1525,6 +1525,26 @@ describe('round 7b fix: a candidate in the merger pattern is computed only by th
     const w = r.issues.find((i) => i.ruleId === 'tax.switch-answer-unmatched')!;
     assert.equal(w.count, 1);
   });
+  // Round 7c (follow-up 1 of the Gate B review of 97aa40a): an answer value that is neither "merger" nor "switch"
+  // (here "Switch", a different capital) is never applied; it is counted under switch-answer-not-applied, with its Warning.
+  test('a misspelt answer value ("Switch") is not applied: a gap as unanswered, counted under switch-answer-not-applied', () => {
+    const key = keyOf(run(ROWS, BOOK));
+    const bad = [{ candidateKey: key, answer: 'Switch' }] as unknown as Array<{ candidateKey: string; answer: 'merger' | 'switch' }>;
+    const r = run(ROWS, BOOK, { switchAnswers: bad });
+    assert.equal(lotsOf(r, OLD)[0]!.gap, 'merger-candidate');
+    const t = fyTotal(r, 2023);
+    assert.ok(t.kind === 'value' && t.v === 2000 && t.coverage !== undefined && t.coverage < 1, JSON.stringify(t));
+    assert.equal(r.counts.switchAnswersNotApplied, 1);
+    assert.equal(r.counts.switchAnswersUnmatched, 0);
+    assert.deepEqual(r.switchQuestions.map((q) => [q.answer, q.applied]), [[null, false]]);
+    const w = r.issues.find((i) => i.ruleId === 'tax.switch-answer-not-applied')!;
+    assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+    assert.match(w.message, /an answer value other than "merger" or "switch"/);
+    // A misspelt value next to a valid one for the same key: neither is applied (one count).
+    const both = run(ROWS, BOOK, { switchAnswers: [...bad, { candidateKey: key, answer: 'switch' }] });
+    assert.equal(lotsOf(both, OLD)[0]!.gap, 'merger-candidate');
+    assert.equal(both.counts.switchAnswersNotApplied, 1);
+  });
   test('the candidate key holds the client, the day and the scheme names only (no amount, no folio)', () => {
     const k = keyOf(run(ROWS, BOOK));
     assert.equal(k, realisedIrr.switchCandidateKey(r0ClientId(), day(2023, 11, 10), [NEW, OLD]));
