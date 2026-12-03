@@ -2,16 +2,57 @@
   "_about": "Words the classifier reads besides data/refdata/PRODUCT_CLASS_RULES.json (the shared table, never edited here). Everything in this file is a DEFAULT AWAITING THE OWNER unless a note says otherwise; it is data so that it can change without code.",
   "fundWords": {
     "_note": "A product text with none of these words, and no rule of the shared table, is 'Other, not classified' (never a silent MF, KI-051). The live page reads any other text as MF.",
-    "mutualFund": ["mutual fund", "mutual funds", "mf", "mfs", "scheme", "fund", "funds", "fof", "fofs", "elss", "index fund", "index funds"],
-    "etf": ["etf", "etfs", "exchange traded fund", "exchange traded funds"]
+    "mutualFund": [
+      "mutual fund",
+      "mutual funds",
+      "mf",
+      "mfs",
+      "scheme",
+      "fund",
+      "funds",
+      "fof",
+      "fofs",
+      "elss",
+      "index fund",
+      "index funds"
+    ],
+    "etf": [
+      "etf",
+      "etfs",
+      "exchange traded fund",
+      "exchange traded funds"
+    ]
   },
   "unlabelledTypes": [
-    { "label": "Market-linked debentures", "words": ["market linked", "mld", "mlds"], "reason": "named in KI-051 but the owner's D-7 gave no label for it" },
-    { "label": "Structured products", "words": ["structured product", "structured products", "structured note", "structured notes"], "reason": "the owner's D-7 gave no label for it" }
+    {
+      "label": "Market-linked debentures",
+      "words": [
+        "market linked",
+        "mld",
+        "mlds"
+      ],
+      "reason": "named in KI-051 but the owner's D-7 gave no label for it"
+    },
+    {
+      "label": "Structured products",
+      "words": [
+        "structured product",
+        "structured products",
+        "structured note",
+        "structured notes"
+      ],
+      "reason": "the owner's D-7 gave no label for it"
+    }
   ],
   "sovereignGold": {
     "label": "Sovereign gold bonds",
-    "words": ["sovereign gold", "sgb", "sgbs"],
+    "words": [
+      "sovereign gold",
+      "sgb",
+      "sgbs",
+      "gold bond",
+      "gold bonds"
+    ],
     "assetClass": "Commodity",
     "note": "a commodity; excluded from look-through by design (owner ruling; engine/lookthrough/provider.ts GOLD_BOND_DETAIL). The label is this table's, not the owner's D-7."
   },
@@ -20,8 +61,37 @@
     "Rupee bonds and NCDs": "Debt",
     "US-dollar bonds (through LRS)": "Debt",
     "Fixed deposits": "Debt",
-    "P2P lending": "Debt",
     "REITs and InvITs": "REITs/InvITs",
-    "Unlisted shares": "Equity"
+    "Unlisted shares": "Equity",
+    "_p2p": "P2P lending is left out on purpose: MOD-04 (26 Nov 2026, DECISION_LOG) says its asset class Debt comes from the base file."
+  },
+  "sipWords": {
+    "_note": "A SIP is a way of buying, not a product type (KI-132). With a fund word in the name it is read as a fund; otherwise not classified. Default awaiting the owner.",
+    "words": [
+      "sip",
+      "sips",
+      "systematic investment plan",
+      "systematic investment plans"
+    ]
+  },
+  "nameWords": {
+    "_note": "What an instrument NAME says of the kind of holding, used only to find a disagreement with the product text or ISIN (then: not classified). Defaults awaiting the owner; the live page reads the name only for the LP-16b rules.",
+    "bond": [
+      "bond",
+      "bonds",
+      "debenture",
+      "debentures",
+      "ncd",
+      "ncds",
+      "goi",
+      "g-sec",
+      "gsec",
+      "government security",
+      "government securities",
+      "government of india",
+      "treasury bill",
+      "t-bill",
+      "sdl"
+    ]
   }
 }
