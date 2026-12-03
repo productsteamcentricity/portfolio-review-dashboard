@@ -318,13 +318,27 @@ function statedTotal(xs: readonly Value<number>[], prov: Provenance): Value<numb
 }
 
 /**
+ * Round 7b fix (the Gate B review of 8a423cf, B-2): the financial years INSUFFICIENT EVIDENCE for an unanswered
+ * repeated-rows question, counting only the questions with a row sold on or before the as-on date. A question whose rows
+ * are all sold after it concerns only rows N-2 leaves out of every figure, so it no longer marks any year; the question
+ * itself stays open in the reader's import (and its note, `repeatsUnanswered`).
+ */
+export function insufficientYearsOnOrBefore(imp: CgImport, asOnDay: DayNumber): string[] {
+  const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
+  const open = imp.events.filter((e) => e.answer === null && e.lots.some((i) => { const l = byIndex.get(i); return l === undefined || l.saleDate <= asOnDay; }));
+  return [...new Set(open.map((e) => e.financialYear.label))].sort();
+}
+
+/**
  * Round 7b (N-2, the owner's ruling of 3 Dec 2026, "Leave out, list in a note"): the statement's realised lots split at
  * the as-on date. A lot sold ON the as-on date is kept; a lot sold after it is left out of the result used for every
- * figure, and listed in the note with its row and its stated realised gain and Sell Amount.
+ * figure, and listed in the note with its row and its stated realised gain and Sell Amount. `imp` is the import as every
+ * figure reads it: its `insufficientYears` built only from repeated-rows questions with a row on or before the as-on date
+ * (round 7b fix, B-2: left-out rows are left out of that question too).
  */
-export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: DayNumber): { kept: RealiseResult; note: StatementAfterAsOn } {
+export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: DayNumber): { kept: RealiseResult; note: StatementAfterAsOn; imp: CgImport } {
   const late = realised.gains.filter((g) => g.saleDate > asOnDay);
-  if (late.length === 0) return { kept: realised, note: { count: 0, lots: [], statedGainTotal: null, statedSaleValueTotal: null } };
+  if (late.length === 0) return { kept: realised, note: { count: 0, lots: [], statedGainTotal: null, statedSaleValueTotal: null }, imp };
   const prov: Provenance = { ...AFTER_AS_ON_PROV, sources: [imp.sourceId] };
   const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
   const cell = (c: CgLot['saleValue'] | undefined, what: string): Value<number> => (c?.kind === 'value'
@@ -338,6 +352,7 @@ export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: 
   });
   return {
     kept: { ...realised, gains: realised.gains.filter((g) => g.saleDate <= asOnDay) },
+    imp: { ...imp, insufficientYears: insufficientYearsOnOrBefore(imp, asOnDay) },
     note: {
       count: lots.length, lots,
       statedGainTotal: statedTotal(lots.map((x) => x.statedGain), prov),
@@ -365,10 +380,11 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
   if (statement) {
     // Round 7b (N-2): the lots sold after the as-on date are left out here, before every figure, and listed in the note.
     const all = realiseLots(statement, inputs, { asOnDay, now: opts.now });
-    const { kept: realised, note } = splitAfterAsOn(all, statement, asOnDay);
+    // Round 7b fix (B-2): `imp` reads INSUFFICIENT EVIDENCE only from repeated-rows questions with a row on or before it.
+    const { kept: realised, note, imp } = splitAfterAsOn(all, statement, asOnDay);
     lateAll = all;
-    const roll = rollupPersonYears(realised.gains, statement, inputs, { now: opts.now });
-    side = { imp: statement, realised };
+    const roll = rollupPersonYears(realised.gains, imp, inputs, { now: opts.now });
+    side = { imp, realised };
     stmt = {
       realised, years: roll.years, issues: roll.issues, refusals: [...realised.refusals, ...roll.refusals], audit: [...realised.audit, ...roll.audit],
       afterAsOn: note,

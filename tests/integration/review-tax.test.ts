@@ -895,12 +895,46 @@ describe('round 7b N-2: statement sales after the as-on date are left out of eve
   });
   test('a blank stated cell makes the total PARTIAL, never read as 0', () => {
     const l = splitAfterAsOn({ gains: [{ lotIndex: 0, saleDate: 10, financialYearLabel: 'X' }, { lotIndex: 1, saleDate: 11, financialYearLabel: 'X' }] } as unknown as RealiseResult,
-      { sourceId: 'cg' as SourceFileId, lots: [
+      { sourceId: 'cg' as SourceFileId, events: [], lots: [
         { index: 0, at: { sourceId: 'cg', sheet: 'S', row: 2 }, saleValue: { kind: 'value', v: 300 }, statement: { realised: { kind: 'value', v: 100 } } },
         { index: 1, at: { sourceId: 'cg', sheet: 'S', row: 3 }, saleValue: { kind: 'missing', status: STATUS.NOT_AVAILABLE }, statement: { realised: { kind: 'missing', status: STATUS.NOT_AVAILABLE } } },
       ] } as unknown as CgImport, 9).note;
     assert.equal(l.count, 2);
     assert.ok(l.statedGainTotal!.kind === 'value' && l.statedGainTotal!.v === 100 && l.statedGainTotal!.coverage === 0.5, JSON.stringify(l.statedGainTotal));
     assert.equal(l.lots[1]!.statedGain.kind, 'missing');
+  });
+});
+
+// Round 7b fix (the Gate B review of 8a423cf, B-2 and F-2): N-2 leaves the statement sales after the as-on date out of
+// every figure, so a repeated-rows question that concerns only such rows no longer makes the as-on year INSUFFICIENT
+// EVIDENCE; a question about rows on or before the as-on date still does. The note's count and total follow the answer.
+describe('round 7b fix: N-2 and the repeated-rows question of rows after the as-on date', () => {
+  // As on 30 Sep 2026: one long-term lot 1,000 u bought 10 Jan 2023 at 100, sold 1 Jun 2026 at 110 (gain 1,000 x 10 =
+  // Rs 10,000), and a repeated pair of 300 u bought at 100 and sold at 200 (Rs 30,000 a row, Sell Amount Rs 60,000 a row).
+  const LT: KaLot = { scheme: SCHEME.MID, asset: 'Equity', category: 'Mid Cap Fund', folio: '91700001', buy: [2023, 1, 10], sell: [2026, 6, 1], units: 1000, buyNav: 100, sellNav: 110 };
+  const LATE: KaLot = { ...LT, folio: '91700002', sell: [2026, 10, 1], units: 300, sellNav: 200 };
+  const EARLY: KaLot = { ...LATE, sell: [2026, 7, 1] };
+  const stmt = (lots: KaLot[], all?: 'once' | 'as-stated'): CgImport => {
+    const clients = [...new Map(HOLDINGS.filter((h) => h.clientId !== null).map((h) => [h.clientId!, { id: h.clientId!, label: h.clientLabel!, displayLabel: null }])).values()];
+    return parseLots(lots, { review: { clients, familyLabel: FAMILY }, ...(all ? { repeatAnswers: { all } } : {}) }, xlsx);
+  };
+  const fy2026 = (t: ReviewTax): RealisedFY => part(t.realisedFY, 'realisedFY').find((y) => y.fy === 2026)!;
+  test('B-2: a question about rows after the as-on date only, unanswered: the as-on year reads a complete 10,000', () => {
+    const t = run({ irr: null, statement: stmt([LT, LATE, LATE]) });
+    const y = fy2026(t);
+    assert.ok(y.total.kind === 'value' && y.total.v === 10000 && y.total.coverage === undefined, JSON.stringify(y.total));
+    const c = y.clients.find((x) => x.clientId === A_ID)!;
+    assert.ok(c.total.kind === 'value' && c.total.v === 10000 && c.total.coverage === undefined, JSON.stringify(c.total));
+    const st = part(t.statement, 'statement');
+    assert.equal(st.years.find((x) => x.fy === 2026)!.insufficientEvidence, false);
+    // Answered "once", the same input gives the same 10,000.
+    const once = fy2026(run({ irr: null, statement: stmt([LT, LATE, LATE], 'once') }));
+    assert.deepEqual(once.total, y.total);
+  });
+  test('B-2 control: a question about rows on or before the as-on date still makes the year INSUFFICIENT EVIDENCE', () => {
+    const t = run({ irr: null, statement: stmt([LT, EARLY, EARLY]) });
+    const y = fy2026(t);
+    assert.ok(y.total.kind === 'missing' && y.total.status === STATUS.INSUFFICIENT_EVIDENCE, JSON.stringify(y.total));
+    assert.equal(part(t.statement, 'statement').years.find((x) => x.fy === 2026)!.insufficientEvidence, true);
   });
 });
