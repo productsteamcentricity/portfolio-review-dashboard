@@ -14,9 +14,16 @@ export function fmtPct(v: number): string {
 /** A threshold for a text ("20" for the cap's "{cap}%"): as the table gives it, no rounding. */
 export const fmtThreshold = (v: number): string => String(v);
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+export const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+/** A list of names for a text: "A", "A and B", "A, B and C". Wording: default awaiting the owner (the bank gives none). */
+export function nameList(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 /**
  * One fund house of the scope's mutual-fund book (model/lookthrough.ts AmcLine, its `pct` read as a number): the input
