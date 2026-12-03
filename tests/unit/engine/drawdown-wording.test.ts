@@ -199,6 +199,7 @@ function emitted(): string[] {
   out.push(
     NOTE_TEXT['index-data-only'](), NOTE_TEXT['crisil-as-published'](), NOTE_TEXT['equity-nifty-500'](), NOTE_TEXT['nothing-to-blend'](),
     NOTE_TEXT['no-common-period'](), NOTE_TEXT['late-start'](AS_ON), NOTE_TEXT['class-left-out'](classes), NOTE_TEXT['class-left-out'](['gold']),
+    NOTE_TEXT['gilt-index-fund-default'](), NOTE_TEXT['blend-only-default'](), NOTE_TEXT['blend-not-measured'](),
     NOTE_TEXT['early-end'](AS_ON, ['Gold']), NOTE_TEXT['early-end'](AS_ON, ['Gold', 'Silver']), NOTE_TEXT['blend-only-gap'](['Gold', 'Silver']),
   );
   // every reader message, for both layouts, and every part message

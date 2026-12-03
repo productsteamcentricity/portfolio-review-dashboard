@@ -92,6 +92,8 @@ export type IndexSeriesPartErrorReason =
   | 'wrong-cycle'
   | 'pack-header-in-public'
   | 'bad-as-on'
+  | 'as-on-after-cycle'
+  | 'bad-date'
   | 'extra-field'
   | 'missing-field'
   | 'records-not-keyed'
@@ -114,6 +116,8 @@ export const PART_ERROR_TEXT: Readonly<Record<IndexSeriesPartErrorReason, (where
   'wrong-cycle': () => 'the part is for another cycle than the data pack carrying it',
   'pack-header-in-public': () => 'a public part carries a data pack header',
   'bad-as-on': () => 'the part has no valid as-on date',
+  'as-on-after-cycle': () => 'the as-on date of the part is later than the cycle date of the data pack carrying it',
+  'bad-date': (w) => `${w} has a date that is not a real calendar day`,
   'extra-field': (w) => `${w} carries a field outside the index series form`,
   'missing-field': (w) => `${w} lacks a required field, or a field has the wrong type`,
   'records-not-keyed': () => 'the part\'s records are not an object keyed by series',
@@ -159,6 +163,7 @@ function checkPoints(points: readonly IndexPoint[], asOn: DayNumber, key: string
  * the set requires. Throws IndexSeriesPartError.
  */
 export function makeIndexSeriesSet(asOn: DayNumber, series: Partial<Record<string, readonly IndexPoint[]>>): IndexSeriesSet {
+  if (!Number.isInteger(asOn)) throw new IndexSeriesPartError('bad-as-on');
   const out: IndexSeriesSet = { asOn, series: {} };
   for (const [key, points] of Object.entries(series)) {
     if (points === undefined) continue;
@@ -180,6 +185,7 @@ export function writeIndexSeriesPart(set: IndexSeriesSet, route: IndexSeriesRout
   const part: IndexSeriesPart = { part: INDEX_SERIES_PART, part_version: INDEX_SERIES_PART_VERSION, as_on_date: dayToIso(set.asOn), records: {} };
   if (route === 'pack') {
     if (!isIsoDate(cycle)) throw new IndexSeriesPartError('wrong-cycle');
+    if (set.asOn > isoToDay(cycle)) throw new IndexSeriesPartError('as-on-after-cycle');
     Object.assign(part, { contract_version: CONTRACT_VERSION, cycle_date: cycle });
   }
   for (const key of INDEX_SERIES_KEYS) {
@@ -227,6 +233,9 @@ export function readIndexSeriesPart(raw: unknown, route: IndexSeriesRoute, cycle
   exactFields(raw, HEADER_FIELDS[route], 'the part');
   if (!isIsoDate(raw.as_on_date)) throw new IndexSeriesPartError('bad-as-on');
   const asOn = isoToDay(raw.as_on_date);
+  // The as-on date is no later than the pack's cycle date. A bound against today needs a clock, which this module does
+  // not have, so it is left to the caller.
+  if (route === 'pack' && asOn > isoToDay(cycle!)) throw new IndexSeriesPartError('as-on-after-cycle');
   if (!isRecord(raw.records)) throw new IndexSeriesPartError('records-not-keyed');
   const set: IndexSeriesSet = { asOn, series: {} };
   for (const [key, rec] of Object.entries(raw.records)) {
@@ -237,6 +246,9 @@ export function readIndexSeriesPart(raw: unknown, route: IndexSeriesRoute, cycle
     exactFields(rec, RECORD_FIELDS, where);
     if (rec.series_id !== key) throw new IndexSeriesPartError('id-mismatch', where);
     if (rec.data_class !== INDEX_SERIES_CLASS[key]) throw new IndexSeriesPartError('wrong-class', where);
+    for (const f of [rec.first_date, rec.last_date]) {
+      if (typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) && !isIsoDate(f)) throw new IndexSeriesPartError('bad-date', where);
+    }
     if (!isIsoDate(rec.first_date) || !isIsoDate(rec.last_date) || !Number.isInteger(rec.points_count) || !Array.isArray(rec.points)) {
       throw new IndexSeriesPartError('missing-field', where);
     }

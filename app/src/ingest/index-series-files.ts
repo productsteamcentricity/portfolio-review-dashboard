@@ -10,8 +10,9 @@
 //   0 before its base day); a negative or non-numeric value is an invalid level; each such row is counted;
 // - dates (W-21, Gate B S1): an Excel serial is a calendar day; a date written as text is read only when it can be
 //   read one way: year first ("2026-01-05"), a named month ("05 Jan 2026", "Jan 05, 2026"), or day and month in
-//   figures where one of the two is above 12 (or both are equal). "01/05/2026" could be 1 May or 5 January: the file
-//   is refused (IndexFileError 'ambiguous-date', naming the row), never guessed. A file whose text dates are day
+//   figures where one of the two is above 12 (or both are equal). "01/05/2026" could be 1 May or 5 January: a row that
+//   reads both ways follows the order of the file's own unambiguous rows ("31-03-2026" shows day first, W-35); a file
+//   with no unambiguous row is refused (IndexFileError 'ambiguous-date', naming the row), never guessed. A file whose text dates are day
 //   first in one row and month first in another is refused ('mixed-date-order'); text that is no date refuses the
 //   file too ('unreadable-date'). An empty or placeholder date cell is a skipped row;
 // - the rows must run newest day first, as both layouts do: a row with a later day than a row above it refuses the
@@ -73,6 +74,7 @@ export type IndexFileErrorReason =
   | 'no-header'
   | 'several-indices'
   | 'wrong-index'
+  | 'bad-index-name'
   | 'ambiguous-date'
   | 'mixed-date-order'
   | 'unreadable-date'
@@ -85,6 +87,7 @@ export const ERROR_TEXT: Readonly<Record<IndexFileErrorReason, (layout: IndexFil
   'no-header': (l) => `no sheet has the header row of the ${LAYOUT_LABEL[l]} layout (${LAYOUT_HEADERS[l].length} named columns, in the first ${HEADER_SCAN_ROWS} rows)`,
   'several-indices': (_l, row) => `row ${row} names a second index: a file holds one index`,
   'wrong-index': (_l, row) => `row ${row} names an index other than the one expected`,
+  'bad-index-name': (l) => `the expected index name asked for is missing or not text, and the ${LAYOUT_LABEL[l]} layout needs one when a name is given`,
   'ambiguous-date': (_l, row) => `row ${row} has a date written as text that could be read day first or month first; the file is not read rather than guessed`,
   'mixed-date-order': (_l, row) => `row ${row} has a date written in the other order of day and month than an earlier row; the file is not read`,
   'unreadable-date': (_l, row) => `row ${row} has a date written as text that this reader cannot read without guessing`,
@@ -109,8 +112,12 @@ export type IndexFileSpec = {
   column: IndexFileColumn;
   /** The review's as-on date: later rows are skipped. */
   asOn: DayNumber;
-  /** 'index-table': the Index Name every row must carry (case and spacing ignored); omitted, any one name. */
-  indexName?: string;
+  /**
+   * 'index-table': the Index Name every row must carry (case and spacing ignored); omitted (undefined), any one name.
+   * `null` is the series spec's "no name" (drawdown-map.ts DRAWDOWN_SERIES): allowed for 'daily-history', refused for
+   * 'index-table' ('bad-index-name'), as is any value that is not text.
+   */
+  indexName?: string | null;
 };
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -151,7 +158,7 @@ export type IndexDateRead =
   | { kind: 'unreadable' };
 
 /** Reads a date cell without guessing (see the header of this module). */
-export function readIndexDate(cell: Cell | undefined, date1904: boolean): IndexDateRead {
+export function readIndexDate(cell: Cell | undefined, date1904: boolean, fileOrder: 'day-first' | 'month-first' | null = null): IndexDateRead {
   if (cell === null || cell === undefined) return { kind: 'empty' };
   if (cell.t === 'n') {
     const day = excelSerialToDay(cell.v, date1904);
@@ -170,7 +177,11 @@ export function readIndexDate(cell: Cell | undefined, date1904: boolean): IndexD
     const b = Number(m[2]);
     const y = Number(m[3]);
     if (a === b) return ok(ymdToDay(y, a, b));
-    if (a <= 12 && b <= 12) return { kind: 'ambiguous' };
+    if (a <= 12 && b <= 12) {
+      // a day and month that read both ways take the order the file itself shows in its unambiguous rows (W-35, L6)
+      if (fileOrder === null) return { kind: 'ambiguous' };
+      return fileOrder === 'day-first' ? ok(ymdToDay(y, b, a), 'day-first') : ok(ymdToDay(y, a, b), 'month-first');
+    }
     return a > 12 ? ok(ymdToDay(y, b, a), 'day-first') : ok(ymdToDay(y, a, b), 'month-first');
   }
   m = /^(\d{1,2})[ -]([A-Za-z]{3,9})[ ,-]+(\d{4})$/.exec(s);
@@ -198,6 +209,9 @@ export function readIndexFile(wb: Workbook, spec: IndexFileSpec): IndexFileRead 
   const layout = spec.layout;
   const names = LAYOUT_HEADERS[layout];
   if (!LEVEL_COLUMNS[layout].includes(spec.column)) throw new IndexFileError('wrong-column', layout);
+  const given: unknown = spec.indexName;
+  if (given !== undefined && given !== null && typeof given !== 'string') throw new IndexFileError('bad-index-name', layout);
+  if (given === null && layout === 'index-table') throw new IndexFileError('bad-index-name', layout);
   let found: { sheet: Sheet; position: number; header: number; cols: Map<string, number> } | null = null;
   for (let s = 0; s < wb.sheets.length && !found; s++) {
     const sheet = wb.sheets[s]!;
@@ -216,13 +230,21 @@ export function readIndexFile(wb: Workbook, spec: IndexFileSpec): IndexFileRead 
   const dateCol = cols.get(DATE_COLUMN[layout])!;
   const levelCol = cols.get(spec.column)!;
   const nameCol = layout === 'index-table' ? cols.get('Index Name')! : -1;
-  const expected = spec.indexName === undefined ? null : norm(spec.indexName);
+  const expected = typeof spec.indexName === 'string' ? norm(spec.indexName) : null;
   let indexName: string | null = null;
   const counts = emptyCounts();
   const skipped: IndexFileRead['skipped'] = [];
   const byDay = new Map<DayNumber, number>();
   let dataRows = 0;
+  // The file's own day-month order, from its first row whose figures can be read one way only (a later row that shows the
+  // other order refuses the file below); a row that reads both ways follows it, and with no such row it is refused.
   let order: 'day-first' | 'month-first' | null = null;
+  let fileOrder: 'day-first' | 'month-first' | null = null;
+  for (let i = found.header + 1; i < sheet.rows.length && fileOrder === null; i++) {
+    const r = sheet.rows[i] ?? [];
+    const d = readIndexDate(r[dateCol], wb.date1904);
+    if (d.kind === 'date' && d.order !== null) fileOrder = d.order;
+  }
   let previous: DayNumber | null = null;
   const skip = (row: number, reason: IndexFileSkipReason): void => {
     counts[reason] += 1;
@@ -255,7 +277,7 @@ export function readIndexFile(wb: Workbook, spec: IndexFileSpec): IndexFileRead 
         throw new IndexFileError('several-indices', layout, sheetRow);
       }
     }
-    const date = readIndexDate(row[dateCol], wb.date1904);
+    const date = readIndexDate(row[dateCol], wb.date1904, fileOrder);
     if (date.kind === 'empty') {
       skip(sheetRow, 'unreadable-date');
       continue;

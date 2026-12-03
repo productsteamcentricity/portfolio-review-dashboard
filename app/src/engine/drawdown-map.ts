@@ -55,6 +55,8 @@ export const DEFAULTS_AWAITING_OWNER = [
   'a late start is noted on any difference in first day, even one day',
   'the wording of every note (NOTE_TEXT)',
   'the bullion series are named by their class (Gold, Silver) in notes',
+  'a gilt index fund that is not target maturity goes to the Composite index (the ruling names target maturity only)',
+  'a portfolio whose every kept part is gold or silver gets a blend (the fall of those series themselves), with a note',
 ] as const;
 
 export type DrawdownSeriesId = Exclude<IndexSeriesKey, 'NIFTY_50_TRI'>;
@@ -151,17 +153,35 @@ const DEBT_MEMBERS = (config as unknown as { debt: DebtMember[] }).debt;
 /** The ranks of config/performance.json's debt members counted as gilt and long duration. */
 export const GILT_LONG_RANKS: ReadonlySet<number> = new Set([15, 16]);
 /** Owner, 3 Dec 2026: target-maturity gilt index funds are "Composite Bond". Matched on the category key, first. */
-export const COMPOSITE_FIRST = / (index funds?|target maturity) /;
+export const TARGET_MATURITY = / target maturity /;
+/**
+ * A category naming an index fund. Of these, only the target-maturity ones are the owner's; a gilt index fund that is not
+ * target maturity is sent to the Composite index by the author's own wider rule (see `debtRoute`).
+ */
+export const INDEX_FUND = / index funds? /;
+
+/** Where a debt category goes, and whether the author's own wider rule decided it. */
+export type DebtRoute = { gilt: boolean; wideRule: boolean };
 
 /**
- * True when a debt fund's category is gilt or long duration: it names no index fund and no target maturity, and the
- * first debt member of the category table that matches has rank 15 or 16.
+ * The route of a debt fund's category. Gilt and long duration (the first debt member of the category table that matches
+ * has rank 15 or 16) go to Gilt, unless the category names a target maturity (the owner's ruling) or an index fund.
+ * DEFAULT AWAITING THE OWNER (author's own wider rule): a gilt index fund that is not target maturity goes to the
+ * Composite index, while a gilt ETF goes to Gilt; `wideRule` is true for exactly those funds. Which index a category
+ * gets is not changed by marking it.
  */
-export function isGiltOrLongDuration(category: string | null | undefined): boolean {
+export function debtRoute(category: string | null | undefined): DebtRoute {
   const key = categoryKey(category);
-  if (COMPOSITE_FIRST.test(key)) return false;
+  if (TARGET_MATURITY.test(key)) return { gilt: false, wideRule: false };
   const member = DEBT_MEMBERS.find((m) => new RegExp(m.match).test(key));
-  return member !== undefined && GILT_LONG_RANKS.has(member.rank);
+  const byTable = member !== undefined && GILT_LONG_RANKS.has(member.rank);
+  if (INDEX_FUND.test(key)) return { gilt: false, wideRule: byTable };
+  return { gilt: byTable, wideRule: false };
+}
+
+/** True when a debt fund's category is gilt or long duration (see `debtRoute`). */
+export function isGiltOrLongDuration(category: string | null | undefined): boolean {
+  return debtRoute(category).gilt;
 }
 
 // ---- the blend --------------------------------------------------------------------------------------------------
@@ -192,6 +212,8 @@ export type MappedWeights = {
   leftOut: Array<{ assetClass: DrawdownClass; share: number; reason: LeftOutReason }>;
   /** How equity is measured when held: by the market cap split, or by the Nifty 500 (no split; owner, 3 Dec 2026). */
   equityBasis: 'market-cap-split' | 'nifty-500' | null;
+  /** True when a debt line above 0 was sent to Composite by the author's wider rule (a default awaiting the owner). */
+  giltIndexFundDefault: boolean;
 };
 
 function checkWeight(v: number, what: string): void {
@@ -206,10 +228,13 @@ export function mapClassWeights(input: DrawdownClassInput, usable: (id: Drawdown
   for (const k of ['equity', 'hybrid', 'gold', 'silver', 'reitsInvits'] as const) checkWeight(input[k], k);
   let gilt = 0;
   let other = 0;
+  let wide = 0;
   for (const d of input.debt) {
     checkWeight(d.weight, 'a debt line');
-    if (isGiltOrLongDuration(d.category)) gilt += d.weight;
+    const route = debtRoute(d.category);
+    if (route.gilt) gilt += d.weight;
     else other += d.weight;
+    if (route.wideRule) wide += d.weight;
   }
   const parts: Array<{ assetClass: DrawdownClass; total: number; split: Array<{ sleeve: DrawdownSleeve; w: number }> }> = [];
   const cap = input.equityMarketCap;
@@ -237,7 +262,7 @@ export function mapClassWeights(input: DrawdownClassInput, usable: (id: Drawdown
 
   const held = parts.filter((p) => p.total > 0);
   const heldTotal = held.reduce((s, p) => s + p.total, 0);
-  const out: MappedWeights = { legs: [], leftOut: [], equityBasis: input.equity > 0 ? (split ? 'market-cap-split' : 'nifty-500') : null };
+  const out: MappedWeights = { legs: [], leftOut: [], equityBasis: input.equity > 0 ? (split ? 'market-cap-split' : 'nifty-500') : null, giltIndexFundDefault: false };
   const kept: Array<{ sleeve: DrawdownSleeve; w: number }> = [];
   for (const p of held) {
     // DEFAULT AWAITING THE OWNER (W-13's own choice; the owner's ruling of 3 Dec 2026 covers no split at all, not one
@@ -246,6 +271,7 @@ export function mapClassWeights(input: DrawdownClassInput, usable: (id: Drawdown
       out.leftOut.push({ assetClass: p.assetClass, share: p.total / heldTotal, reason: 'no-series-for-period' });
     } else for (const s of p.split) if (s.w > 0) kept.push(s);
   }
+  out.giltIndexFundDefault = wide > 0 && kept.some((k) => k.sleeve === 'debt-other');
   const keptTotal = kept.reduce((s, k) => s + k.w, 0);
   if (keptTotal > 0) out.legs = kept.map((k) => ({ sleeve: k.sleeve, series: lineFor(k.sleeve).series, weight: k.w / keptTotal }));
   return out;
@@ -262,6 +288,9 @@ export type DrawdownNoteCode =
   | 'early-end'
   | 'blend-only-gap'
   | 'no-common-period'
+  | 'blend-not-measured'
+  | 'gilt-index-fund-default'
+  | 'blend-only-default'
   | 'nothing-to-blend';
 export type DrawdownNote = { code: DrawdownNoteCode; text: string };
 
@@ -296,6 +325,11 @@ export const NOTE_TEXT = {
   'blend-only-gap': (names: readonly string[]): string =>
     `${listOf(names)}, used inside the blend only, ${names.length === 1 ? 'has' : 'have'} no data on some days of the period; the blend uses only the days every series has.`,
   'no-common-period': (): string => 'The index series used have no period in common, so nothing is measured.',
+  'blend-not-measured': (): string => 'The index series used share fewer than two days, so no fall in the blend could be measured.',
+  'gilt-index-fund-default': (): string =>
+    'Debt held in gilt index funds that are not target maturity is measured against the CRISIL Composite Bond Index; the owner has not yet ruled on this.',
+  'blend-only-default': (): string =>
+    'Only gold and silver are held among the classes measured, so the blend is the fall of those series themselves; the owner has not yet ruled whether to show a blend then.',
   'nothing-to-blend': (): string => 'No asset class held has an index series for the period, so there is no blend.',
 } as const;
 
@@ -307,6 +341,8 @@ export type ClassDrawdownResult = {
   comparison: DrawdownComparison | null;
   /** The series that end before the others and so end the common period, and that day; null when none does. */
   endsEarly: { series: DrawdownSeriesId[]; to: DayNumber } | null;
+  /** The defaults awaiting the owner that shaped this result (each also carried as a note). */
+  defaultsUsed: Array<'gilt-index-fund' | 'blend-only-parts'>;
   /** True when anything is missing; every reason is a visible row's own field, the blend's missing months or a note. */
   flagged: boolean;
   notes: DrawdownNote[];
@@ -340,11 +376,16 @@ export function compareClassDrawdowns(
   if (weights.equityBasis === 'nifty-500' && weights.legs.some((l) => l.sleeve === 'equity-whole')) {
     notes.push({ code: 'equity-nifty-500', text: NOTE_TEXT['equity-nifty-500']() });
   }
+  const defaultsUsed: ClassDrawdownResult['defaultsUsed'] = [];
+  if (weights.giltIndexFundDefault) {
+    defaultsUsed.push('gilt-index-fund');
+    notes.push({ code: 'gilt-index-fund-default', text: NOTE_TEXT['gilt-index-fund-default']() });
+  }
   const leftOut = weights.leftOut.map((l) => l.assetClass);
   if (leftOut.length > 0) notes.push({ code: 'class-left-out', text: NOTE_TEXT['class-left-out'](leftOut) });
   if (weights.legs.length === 0) {
     notes.push({ code: 'nothing-to-blend', text: NOTE_TEXT['nothing-to-blend']() });
-    return { weights, comparison: null, endsEarly: null, flagged: false, notes };
+    return { weights, comparison: null, endsEarly: null, defaultsUsed, flagged: false, notes };
   }
   const bySeries = new Map<DrawdownSeriesId, number>();
   for (const l of weights.legs) bySeries.set(l.series, (bySeries.get(l.series) ?? 0) + l.weight);
@@ -368,6 +409,16 @@ export function compareClassDrawdowns(
   }
   if (comparison.period === 'common' && span === null) notes.push({ code: 'no-common-period', text: NOTE_TEXT['no-common-period']() });
 
+  // DEFAULT AWAITING THE OWNER (author's own choice): the blend of a portfolio whose every kept part is gold or silver is
+  // shown, as the figure always was; it is that series' own fall, so it is noted. Whether to show it is the owner's.
+  if (weights.legs.every((l) => !seriesSpec(l.series).ownRow)) {
+    defaultsUsed.push('blend-only-parts');
+    notes.push({ code: 'blend-only-default', text: NOTE_TEXT['blend-only-default']() });
+  }
+  if (span !== null && comparison.blend !== null && comparison.blend.result.maxDrawdown === null) {
+    notes.push({ code: 'blend-not-measured', text: NOTE_TEXT['blend-not-measured']() });
+  }
+
   const hidden = comparison.indices.filter((ix) => !seriesSpec(ix.id as DrawdownSeriesId).ownRow);
   const hiddenGaps = hidden.filter(rowIssue).map((ix) => ix.id as DrawdownSeriesId);
   if (hiddenGaps.length > 0) notes.push({ code: 'blend-only-gap', text: NOTE_TEXT['blend-only-gap'](hiddenGaps.map(noteName)) });
@@ -378,5 +429,5 @@ export function compareClassDrawdowns(
     (comparison.blend !== null && comparison.blend.missingMonths.length > 0) ||
     hiddenGaps.length > 0 ||
     endsEarly !== null;
-  return { weights, comparison, endsEarly, flagged: comparison.flagged, notes };
+  return { weights, comparison, endsEarly, defaultsUsed, flagged: comparison.flagged, notes };
 }
