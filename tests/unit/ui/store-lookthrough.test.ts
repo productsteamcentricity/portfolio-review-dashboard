@@ -134,8 +134,10 @@ describe('W-29b: the fix round (V-22 follow-ups)', async () => {
     assert.equal(store.get().lookthrough, before, 'the same result');
     store.dispatch({ type: 'family-label', label: 'Another Family' });
     assert.equal(calls, 2, 'a label commit renames the scopes: computed again');
+    store.dispatch({ type: 'as-on', day: (store.get().asOn as number) - 1 });
+    assert.equal(calls, 3, 'a new as-on date: computed again');
     store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: book.bytes });
     store.dispatch({ type: 'accept' });
-    assert.equal(calls, 3, 'a new base file: computed again');
+    assert.equal(calls, 4, 'a new base file: computed again');
   });
 });
