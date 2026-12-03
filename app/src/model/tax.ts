@@ -214,9 +214,17 @@ export type PersonYearTax = {
   fy: FyStart;
   inReview: boolean;
   realised: Value<number>;
-  /** Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered repeated-rows question; otherwise present. */
+  /**
+   * Missing (INSUFFICIENT EVIDENCE) in a year with an unanswered repeated-rows question. Otherwise present, and PARTIAL
+   * (a coverage mark) when an exempt-rule lot is not computed or its gain is unknown; missing (NOT AVAILABLE) when every
+   * such lot is (round 6).
+   */
   exempt: Value<number>;
-  /** Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered repeated-rows question; otherwise present. */
+  /**
+   * Missing (INSUFFICIENT EVIDENCE) in a year with an unanswered repeated-rows question. Otherwise present, and PARTIAL
+   * (a coverage mark) when a non-taxable transfer's gain is unknown; missing (NOT AVAILABLE) when every such transfer's
+   * is (round 6).
+   */
   nonTaxable: Value<number>;
   exemption: { limit: Value<number>; applied: Value<number> };
   unabsorbed: { st: Value<number>; lt: Value<number> };

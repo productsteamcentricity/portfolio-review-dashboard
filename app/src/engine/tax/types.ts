@@ -54,8 +54,11 @@ export type LegDetail = {
 export type TaxLot = RealisedGain & {
   /** The part of `realised` in the year's realised total (§4: a non-taxable transfer's gain is left out, unless reset). */
   realisedCounted: Value<number>;
-  /** The part of `realised` shown in the year's non-taxable line (non-taxable transfers only, else 0). */
-  nonTaxable: number;
+  /**
+   * The part of `realised` shown in the year's non-taxable line (non-taxable transfers only, else 0); null on a
+   * non-taxable transfer whose economic gain is unknown (round 6), never 0.
+   */
+  nonTaxable: number | null;
   financialYearLabel: string;
   taxClassSource: TaxClassSource | null;
   listedSource: ListedSource;
@@ -225,8 +228,10 @@ export type EstimateLocal = PersonYearTax['estimate'] & {
  * `personKey` is ingest/capital-gains.ts taxPersonKey ("person:n" or the client id), or "no-person"; `personLabel` the
  * client label, or the labels of a PAN ordinal with "Person n", "no client label" else. `realised`, `exempt` and
  * `nonTaxable` (the last two since round 5 S-2) are INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows
- * question (design §6); `exemption.applied` and `unabsorbed` are missing NOT AVAILABLE under the slab dash, and
- * `exemption.applied` while the year's exemption is to be confirmed and exemption-group gains remain (fin review S-2, S-3).
+ * question (design §6); `exempt` and `nonTaxable` are PARTIAL, or NOT AVAILABLE, when a lot's part of the line is unknown
+ * (round 6); `exemption.applied` and `unabsorbed` are missing NOT AVAILABLE under the slab dash, and
+ * `exemption.applied` while the year's exemption is to be confirmed and exemption-group gains remain (fin review S-2, S-3);
+ * both are PARTIAL with a lot not computed, NOT AVAILABLE with none computed (round 6).
  */
 export type PersonYearTaxLocal = Omit<PersonYearTax, 'buckets' | 'estimate'> & {
   buckets: BucketLocal[];
@@ -270,7 +275,7 @@ export type PersonYearTaxLocal = Omit<PersonYearTax, 'buckets' | 'estimate'> & {
  * A family's financial year: every person computed separately (unmatched ones too, `inReview` false) and their sum.
  * The family sum's `realised` and `unabsorbed` are the sums of the persons' Values (fin review S-2, S-3): missing in an
  * INSUFFICIENT EVIDENCE year, PARTIAL when a person's is. Its `exempt` and `nonTaxable` are missing in such a year, else
- * present (round 5 S-2).
+ * the sums of the persons' Values (round 5 S-2; PARTIAL or missing as theirs, round 6).
  */
 export type FamilyTaxYearLocal = Omit<FamilyTaxYear, 'persons'> & {
   persons: PersonYearTaxLocal[];

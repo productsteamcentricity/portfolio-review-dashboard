@@ -1195,3 +1195,54 @@ describe('round 6 issue 1: a lot not computed makes the exemption applied and th
     assert.deepEqual(k, { used: 30000, source: 'statement', reason: null }, 'complete: read as before');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 6 issue 2 (F-2 of the round 5 Gate B's older issues): the non-taxable and exempt lines were a present figure
+// (0, or the known part unmarked) when a non-taxable transfer's gain was unknown or an exempt-rule lot not computed.
+
+describe('round 6 issue 2: an unknown part of the non-taxable or exempt line is PARTIAL or NOT AVAILABLE, never 0', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // FY 2023-24, KA-8's scheme merger (non-taxable by date): 2,000 x (22 - 15) = Rs 14,000 to the non-taxable line; the
+  // same merger on another folio with a blank Invested Value (its gain unknown).
+  const ka8 = KA.cases.find((c: { id: string }) => c.id === 'KA-8').lots[0] as KaLot;
+  const merged: KaLot = { ...ka8, folio: '91500791' };
+  const mergedBlank: KaLot = { ...ka8, folio: '91500792', over: { ...ka8.over, invested: null, buyPrice: null, realised: null } };
+  // FY 2017-18, EQ-LT-1 (s.10(38)): 1,000 x (36 - 30) = Rs 6,000 to the exempt line; the same with a blank Sell Amount.
+  const exempt: KaLot = { ...EQ, folio: '91500793', buy: [2017, 1, 2], sell: [2018, 3, 15], units: 1000, buyNav: 30, sellNav: 36 };
+  const exemptBlank: KaLot = { ...exempt, folio: '91500794', over: { sell: null, sellPrice: null, realised: null } };
+  const cov = (x: PersonYearTaxLocal['exempt']): number | undefined => (x.kind === 'value' ? x.coverage : undefined);
+
+  for (const [k, fy, lot, blank, one, what] of [
+    ['nonTaxable', 2023, merged, mergedBlank, 14000, 'non-taxable transfers'],
+    ['exempt', 2017, exempt, exemptBlank, 6000, 'exempt line'],
+  ] as const) {
+    test(`${k}: Rs ${one} known beside a lot of unknown part is PARTIAL at 1 of 2 (before: complete); alone NOT AVAILABLE (before: Rs 0)`, () => {
+      const r = run([lot, blank], [A_(fy)]);
+      assert.equal(r.g[1]!.realised.kind, 'missing', 'the probe lot has an unknown gain');
+      const p = py(r.roll, fy, CLIENT_A);
+      near(v(p[k]), one, `${k} over the known lot`);
+      assert.equal(cov(p[k]), 0.5, `${k} PARTIAL`);
+      assert.match(p[k].kind === 'value' ? p[k].prov.method : '', new RegExp(`PARTIAL: 1 lot of the ${what} with an unknown gain or not computed, left out`));
+      const f = year(r.roll, fy).familySum[k];
+      near(v(f), one, `family ${k}`);
+      assert.equal(cov(f), 0.5, `family ${k} PARTIAL`);
+      const only = run([blank], [A_(fy)]);
+      const q = py(only.roll, fy, CLIENT_A)[k];
+      assert.ok(q.kind === 'missing' && q.status === NA && q.reason === `1 lot of the ${what} with an unknown gain or not computed`, `${k} alone: ${JSON.stringify(q)}`);
+      const fq = year(only.roll, fy).familySum[k];
+      assert.ok(fq.kind === 'missing' && fq.status === NA, `family ${k} alone: ${JSON.stringify(fq)}`);
+      // Unchanged: the known lot alone is complete.
+      const c = py(run([lot], [A_(fy)]).roll, fy, CLIENT_A)[k];
+      near(v(c), one, `${k} alone known`);
+      assert.equal(cov(c), undefined, `${k} alone known: complete`);
+    });
+  }
+
+  test('the lot itself: a non-taxable transfer of unknown gain carries nonTaxable null, never 0', () => {
+    const r = run([merged, mergedBlank], [A_(2023)]);
+    assert.equal(r.g[0]!.lotClass, 'non-taxable-transfer');
+    assert.equal(r.g[1]!.lotClass, 'non-taxable-transfer');
+    near(r.g[0]!.nonTaxable, 14000, 'known');
+    assert.equal(r.g[1]!.nonTaxable, null, 'unknown');
+  });
+});

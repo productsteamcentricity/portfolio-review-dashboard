@@ -439,14 +439,32 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   let exempt = 0;
   let exemptLossIgnored = 0;
   let nonTaxable = 0;
+  // Round 6 (F-2 of the round 5 review): the non-taxable transfers and the exempt-rule lots, and those of them whose
+  // part of the line is unknown (a non-taxable transfer's unknown gain; an exempt-rule lot not computed or of unknown
+  // gain): the line is then PARTIAL, or NOT AVAILABLE when every such lot is unknown, never a present 0.
+  let ntLots = 0;
+  let ntUnknown = 0;
+  let exLots = 0;
+  let exUnknown = 0;
+  const exemptRule = (g: TaxLot): boolean => g.exempt
+    || (g.ruleId !== null && table.rules[x.ruleIndex.get(g.ruleId) ?? -1]?.rate === 'exempt');
   for (const g of lots) {
     if (g.realisedCounted.kind === 'value') realised += g.realisedCounted.v;
     else realisedUnknown++;
-    nonTaxable += g.nonTaxable;
-    if (g.notComputed !== null || g.taxableGain.kind === 'missing') { notComputed.push(g); continue; }
+    if (g.lotClass === 'non-taxable-transfer') ntLots++;
+    if (g.nonTaxable === null) ntUnknown++;
+    else nonTaxable += g.nonTaxable;
+    const exRule = g.lotClass !== 'non-taxable-transfer' && exemptRule(g);
+    if (exRule) exLots++;
+    if (g.notComputed !== null || g.taxableGain.kind === 'missing') {
+      if (exRule) exUnknown++;
+      notComputed.push(g);
+      continue;
+    }
     if (g.lotClass === 'non-taxable-transfer') continue;
     if (g.exempt) {
-      const r = g.realised.kind === 'value' ? g.realised.v : 0;
+      if (g.realised.kind !== 'value') { exUnknown++; continue; }
+      const r = g.realised.v;
       exempt += r;
       if (r < 0) exemptLossIgnored += -r;
       continue;
@@ -585,6 +603,15 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
       { coverage: Math.min(1 - notComputed.length / lots.length, 1 - 1e-9) });
   };
   const known = (n: number): Value<number> => (x.insufficient ? ieV() : present(n, 'inr', prov));
+  // Round 6 (F-2): the exempt and non-taxable lines over the lots whose part is known; PARTIAL with the count of those
+  // unknown, NOT AVAILABLE when every such lot is unknown.
+  const lineOf = (n: number, unknown: number, of: number, what: string): Value<number> => {
+    if (x.insufficient || unknown === 0) return known(n);
+    const why = `${plural(unknown, 'lot', 'lots')} of the ${what} with an unknown gain or not computed`;
+    if (unknown >= of) return missing(NA, why, prov);
+    return present(n, 'inr', { ...prov, method: `${prov.method}; PARTIAL: ${why}, left out` },
+      { coverage: Math.min(1 - unknown / of, 1 - 1e-9) });
+  };
   const plain = (n: number | null): number | null => (x.insufficient ? null : n);
   const bucketValues = (b: CoreBucket): Pick<BucketLocal, 'gain' | 'loss' | 'exemption' | 'tax' | 'surcharge' | 'setOff' | 'taxable' | 'values'> => {
     const exWhy = exemptionOpen && groupLeft(b) ? EXEMPTION_OPEN : null;
@@ -635,9 +662,10 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     // INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows question; PARTIAL or missing when a lot's gain is
     // unknown (values.lotsGainUnknown above 0).
     realised: x.insufficient ? ieV() : realisedValue,
-    // Missing only in an INSUFFICIENT EVIDENCE year (round 5 S-2).
-    exempt: known(exempt),
-    nonTaxable: known(nonTaxable),
+    // Missing in an INSUFFICIENT EVIDENCE year (round 5 S-2); PARTIAL, or NOT AVAILABLE, when a lot's part of the line is
+    // unknown (round 6, lineOf).
+    exempt: lineOf(exempt, exUnknown, exLots, 'exempt line'),
+    nonTaxable: lineOf(nonTaxable, ntUnknown, ntLots, 'non-taxable transfers'),
     exemption: {
       limit: exemption.status === 'ok'
         ? (exemption.year.kind === 'threshold' && exemption.year.amount !== null
@@ -720,7 +748,8 @@ function sumValues(values: ReadonlyArray<Value<number>>, weights: readonly numbe
  * sums of the persons' Values (fin review S-2, S-3): PARTIAL when any person's is (sumValues carries the coverage), and
  * missing in an INSUFFICIENT EVIDENCE year; its `coverage.economicGainNotComputed` is missing when any person's is (an
  * unknown part is never added as 0; Gate B F-1). Its `exempt` and `nonTaxable` are missing in an INSUFFICIENT EVIDENCE
- * year (`insufficient`), else present, 0 over no person (round 5 S-2).
+ * year (`insufficient`), else the sum of the persons' Values (PARTIAL or missing as theirs, round 6), 0 over no person
+ * (round 5 S-2).
  */
 function familySumOf(fy: number, persons: readonly PersonYearTaxLocal[], prov: Provenance, insufficient: boolean): FamilyTaxYear['familySum'] {
   const w = persons.map((p) => Math.max(p.lots.length, 1));
