@@ -75,9 +75,9 @@ import { keyOf, normaliseLabel } from '../ids.ts';
 import { missing, present } from '../value.ts';
 import type { HoldingJoin } from '../returns/irr-tree.ts';
 import { matcherJoin } from '../returns/scope.ts';
-import { dayToYmd, ymdToDay } from '../dates.ts';
+import { dayToYmd, formatDay, ymdToDay } from '../dates.ts';
 import { BONUS_KINDS, TRANSFER_IN_KINDS, UNITS_TOLERANCE, consumeFifo, isTradeFlow, mergerCandidates, tradePriceOf } from './lots.ts';
-import type { MergerCandidates } from './lots.ts';
+import type { MergerCandidates, SwitchChain } from './lots.ts';
 import { PLAN_CONSOLIDATION_FROM } from './lot-class.ts';
 import { INST, TAX_RULES_I21, classifyHolding, i21ByInst, isListedEtf } from './classify.ts';
 import type { ClassifyContext, I21Row } from './classify.ts';
@@ -744,7 +744,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
     || normaliseLabel(a.instrumentName).localeCompare(normaliseLabel(b.instrumentName)));
 
   const baseClients = opts.holdings ? [...new Set(holdings.map((h) => h.clientId).filter((c): c is ClientId => c !== null))] : null;
-  return { source: DERIVED_SOURCE, lots, schemeYears, instruments, counts, issues: deriveIssues(lots, counts, sourceId), baseClients };
+  return { source: DERIVED_SOURCE, lots, schemeYears, instruments, counts, issues: deriveIssues(lots, counts, sourceId, merger.chains), baseClients };
 }
 
 function sourceOf(lots: readonly DerivedLot[]): string[] {
@@ -760,7 +760,7 @@ export function derivedTotal(computed: number, lots: number, gapLots: number, so
   return present(computed, 'inr', { ...prov, method: `${prov.method}; PARTIAL: ${why}` }, { coverage: Math.min(1 - gapLots / lots, 1 - 1e-9) });
 }
 
-function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, sourceId: SourceFileId | null): ValidationResult[] {
+function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, sourceId: SourceFileId | null, chains: readonly SwitchChain[] = []): ValidationResult[] {
   const out: ValidationResult[] = [];
   if (sourceId === null) return out;
   const add = (rule: string, severity: ValidationResult['severity'], message: string, count: number): void => {
@@ -776,6 +776,14 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     add('derived-gaps', 'Warning',
       `${plural(gaps.length, 'realised lot derived from the IRR file is', 'realised lots derived from the IRR file are')} not computed and no figure is estimated for ${gaps.length === 1 ? 'it' : 'them'}: ${by.join('; ')}. The scheme and year totals they belong to are PARTIAL COVERAGE.`,
       gaps.length);
+  }
+  if (chains.length) {
+    // Round 7b (B1d, the owner's ruling "Compute, with a warning"): each same-day chain named, computed as ordinary
+    // switches; the order within the day is the file's row order, a default awaiting the owner.
+    const named = chains.map((c) => `on ${formatDay(c.day)}, ${c.sourceNames.map((n) => `"${n}"`).join(' and ')} switched into "${c.intoName}", which was itself switched out in part the same day`);
+    add('derived-switch-chain', 'Warning',
+      `${plural(chains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (the owner's ruling on B1d): ${named.join('; ')}. The IRR file gives no time of day, so the order of the day's rows cannot be established from the data: the file's row order is used (a default awaiting the owner), and the scheme switched into sells its units first in, first out in that order.`,
+      chains.length);
   }
   if (counts.mergersComputed) {
     // Round 7b (Q-T5): the mergers computed, in counts only; the analyst confirms each.

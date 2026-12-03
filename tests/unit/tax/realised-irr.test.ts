@@ -1077,17 +1077,35 @@ describe('M7b B2 (KI-340): compound merger days, many into one per receiving sch
   /** The review's figure from the IRR side alone (no base file here, so no client is left out). */
   const fyTotal = (r: DerivedRealised, fy: number): Value<number> => realisedForYear(fy, { ...r, baseClients: null }, null).total;
 
-  test('B1d(ii), CHAT-012\'s case: Small Cap partly switched into Flexi Cap the same day: FY 2023-24 a gap, not 8,500', () => {
-    // Small Cap switches 50 u (7,500 at 150) into Flexi Cap the same day. a2870e2 found no candidate (the day held another
-    // switch): Contra 5,000, Value 1,000 and Small Cap 7,500 - 5,000 = 2,500, a full 8,500 for FY 2023-24 with no gap.
-    // Per receiving scheme: Contra and Value's 20,000 equals Small Cap's 20,000 in: candidates. Small Cap's own switch out
-    // comes after its candidate switch in: a successor gap. FY 2023-24 is NOT AVAILABLE.
+  test('B1d(ii), CHAT-012\'s case: Small Cap partly switched into Flexi Cap the same day: computed 8,500 with a Warning (round 7b)', () => {
+    // Small Cap switches 50 u (7,500 at 150) into Flexi Cap the same day. Round 7b, the owner's ruling on B1d ("Compute,
+    // with a warning"): ordinary switches (expected values changed; before: Contra, Value and Small Cap gaps, FY 2023-24
+    // NOT AVAILABLE). Contra 15,000 - 10,000 = 5,000; Value 5,000 - 4,000 = 1,000; Small Cap, in the file's row order
+    // (switch in, then switch out), 50 u FIFO from the 2019 lot: 7,500 - 5,000 = 2,500. FY 2023-24: 8,500.
     const r = day([flow(A, NEW, M, 'Switch Out', 150, 7500), flow(A, FLEXI, M, 'Switch In', 150, -7500)]);
-    assert.deepEqual(gapsOf(r, OLD), [['merger-candidate', 'switch-out']]);
-    assert.deepEqual(gapsOf(r, OLD2), [['merger-candidate', 'switch-out']]);
-    assert.deepEqual(gapsOf(r, NEW), [['merger-candidate', 'successor']]);
-    assert.equal(r.counts.mergerCandidates, 2);
-    assert.equal(fyTotal(r, 2023).kind, 'missing');
+    assert.deepEqual(gapsOf(r, OLD), [[null, null]]);
+    assert.deepEqual(gapsOf(r, OLD2), [[null, null]]);
+    assert.deepEqual(gapsOf(r, NEW), [[null, null]]);
+    near(v(lotsOf(r, OLD)[0]!.realised), 5000, 'Contra'); near(v(lotsOf(r, OLD2)[0]!.realised), 1000, 'Value');
+    near(v(lotsOf(r, NEW)[0]!.realised), 2500, 'Small Cap');
+    assert.equal(r.counts.mergerCandidates, 0);
+    near(v(fyTotal(r, 2023)), 8500, 'FY 2023-24');
+    const w = r.issues.find((i) => i.ruleId === 'tax.derived-switch-chain')!;
+    assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+    assert.equal(w.message, '1 same-day chain of switches is computed as ordinary switches, not as a merger (the owner\'s ruling on B1d): on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" and "Sample Value Fund - Regular Plan - Growth" switched into "Sample Small Cap Fund - Regular Plan - Growth", which was itself switched out in part the same day. The IRR file gives no time of day, so the order of the day\'s rows cannot be established from the data: the file\'s row order is used (a default awaiting the owner), and the scheme switched into sells its units first in, first out in that order.');
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates'));
+  });
+
+  test('B1d, round 7b: the file\'s row order: Small Cap\'s switch out written first still takes the 2019 lot (2,500)', () => {
+    const r = run([
+      flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000), flow(A, OLD2, [2019, 7, 1], 'Purchase', 100, -4000),
+      flow(A, NEW, [2019, 7, 1], 'Purchase', 100, -5000),
+      flow(A, NEW, M, 'Switch Out', 150, 7500), flow(A, FLEXI, M, 'Switch In', 150, -7500),
+      flow(A, OLD, M, 'Switch Out', 150, 15000), flow(A, OLD2, M, 'Switch Out', 125, 5000), flow(A, NEW, M, 'Switch In', 150, -20000),
+    ]);
+    near(v(lotsOf(r, NEW)[0]!.realised), 2500, 'Small Cap');
+    near(v(fyTotal(r, 2023)), 8500, 'FY 2023-24');
+    assert.equal(r.issues.filter((i) => i.ruleId === 'tax.derived-switch-chain').length, 1);
   });
 
   test('B1d(i): Small Cap (held before) switched out whole into Flexi Cap the same day: Contra and Value gaps', () => {

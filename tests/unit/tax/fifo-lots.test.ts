@@ -793,11 +793,14 @@ describe('M7b B2 (KI-340): compound merger days on the holdings side', () => {
     flow(OLD, M, 'Switch Out', 150, 15000), flow(VALUE, M, 'Switch Out', 125, 5000), flow(SMALL, M, 'Switch In', 150, -20000),
   ];
 
-  test('B1d(ii), CHAT-012\'s case: Small Cap is not split; Flexi Cap, switched into from it in part, stays split', () => {
+  test('B1d(ii), CHAT-012\'s case: computed as ordinary switches (round 7b); Flexi Cap, switched into from it in part, stays split', () => {
     // Small Cap held 50 u (1 Jul 2019 at 100) before the day and switches 50 u (7,500 at 150) into Flexi Cap the same day.
     // Base: Small Cap 133.3333 u (invested 15,000, CMV 24,000) and Flexi Cap 50 u (invested 7,500, CMV 9,000). a2870e2
-    // found no candidate on the compound day and split Small Cap on lots dated and costed at the merger. Now Small Cap is
-    // unreconciled 'mergerCandidate'. Flexi Cap's switch in is an ordinary switch: split long 9,000 at a gain of 1,500.
+    // found no candidate on the compound day and split Small Cap on lots dated and costed at the merger; round 2 to 7a:
+    // Small Cap unreconciled 'mergerCandidate'. Round 7b, the owner's ruling on B1d ("Compute, with a warning"): ordinary
+    // switches, so Small Cap is split again (expected value changed): in the file's row order, the 50 u switched out take
+    // the 2019 lot, leaving the 133.3333 u switched in on 10 Nov 2023 (long on the as-on date): long CMV 24,000, gain
+    // against the base file's invested value 24,000 - 15,000 = 9,000 (as Flexi Cap's 9,000 - 7,500). Flexi Cap's switch in is an ordinary switch: split long 9,000 at a gain of 1,500.
     const r = run([
       hold(SMALL, 'Small Cap Fund', 'Equity', 20000 / 150, 15000, 24000),
       hold(FLEXI_CAP, 'Flexi Cap Fund', 'Equity', 50, 7500, 9000),
@@ -805,8 +808,9 @@ describe('M7b B2 (KI-340): compound merger days on the holdings side', () => {
       flow(SMALL, [2019, 7, 1], 'Purchase', 100, -5000), ...merger,
       flow(SMALL, M, 'Switch Out', 150, 7500), flow(FLEXI_CAP, M, 'Switch In', 150, -7500),
     ]);
-    assert.equal(one(r, SMALL).unreconciledKind, 'mergerCandidate');
-    near(one(r, SMALL).unclassified.cmv, 24000, 'Small Cap unclassified');
+    const sc = one(r, SMALL);
+    assert.equal(sc.status, 'ok', JSON.stringify(sc.unreconciledKind));
+    near(sc.lt.cmv, 24000, 'Small Cap long'); near(sc.lt.gain, 9000, 'Small Cap gain');
     const f = one(r, FLEXI_CAP);
     assert.equal(f.status, 'ok');
     near(f.lt.cmv, 9000, 'Flexi Cap long'); near(f.lt.gain, 1500, 'Flexi Cap gain');
