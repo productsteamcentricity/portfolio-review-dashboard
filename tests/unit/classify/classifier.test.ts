@@ -376,7 +376,7 @@ describe('W-30: the conflict rule is narrower, FD and REIT have a kind, one sour
     }
   });
   test('1. a direct share is settled by a company-style name (no ISIN) or by a share ISIN', () => {
-    for (const [p, n] of [['Stocks', 'Bond Street Retail Ltd'], ['Stocks', 'Liquid Fund Software Ltd'], ['Equity', 'Delta Capital SDL Ltd'], ['Direct Equity', 'Gold Bond Investments Ltd'], ['Stocks', 'Alpha Mutual Fund Holdings Ltd'], ['Shares', 'Sovereign Gold Bond Holdings Limited'], ['Stocks', 'Bond Street Retail Pvt. Ltd.']]) {
+    for (const [p, n] of [['Stocks', 'Bond Street Retail Ltd'], ['Equity', 'Delta Capital SDL Ltd'], ['Direct Equity', 'Gold Bond Investments Ltd'], ['Shares', 'Sovereign Gold Bond Holdings Limited'], ['Stocks', 'Bond Street Retail Pvt. Ltd.']]) {
       const r = run(p as string, n as string);
       assert.equal(r.label, 'Direct equity', `${p} / ${n}`);
       assert.equal(r.assetClass, 'Equity');
@@ -385,6 +385,27 @@ describe('W-30: the conflict rule is narrower, FD and REIT have a kind, one sour
     assert.equal(run('Stocks', 'Bond Street Retail Ltd', SHARE_ISIN).label, 'Direct equity');
     assert.equal(run('Holdings', 'Gold Bond Investments Ltd', SHARE_ISIN).label, 'Direct equity', 'no product kind, share ISIN, company-style name');
     assert.equal(run('Stock', 'Alpha Liquid Fund', SHARE_ISIN).label, 'Direct equity', 'product and ISIN both say a share (E-16 ISIN first)');
+  });
+  test('round 2: with no ISIN a company suffix settles bond and gold words, never fund words (not classified, both readings)', () => {
+    for (const [p, n] of [['Stocks', 'Liquid Fund - Alpha Asset Management Co. Ltd.'], ['Equity', 'Alpha Corporate Bond Fund Ltd'], ['Stocks', 'Liquid Fund Software Ltd'], ['Stocks', 'Alpha Mutual Fund Holdings Ltd'], ['Stocks', 'Alpha Plan Services Ltd'], ['Stocks', 'Alpha AMC Co Ltd'], ['Stocks', 'Alpha Asset Management Co Ltd']]) {
+      const r = run(p as string, n as string);
+      assert.equal(r.label, NOT_CLASSIFIED, `${p} / ${n}`);
+      assert.equal(r.how, 'conflict');
+      assert.equal(r.assetClass, null);
+      assert.match(r.reason ?? '', /share.*fund/);
+    }
+    assert.equal(run('Stocks', 'Bond Street Retail Ltd').label, 'Direct equity');
+  });
+  test('round 2: the commodity flag is true for a sovereign gold bond and a live-flagged fund whatever the file class, with a reason', () => {
+    const a = run('SGB', 'SGB 2031', undefined, { assetLabel: 'Debt' });
+    assert.equal(a.label, 'Sovereign gold bonds'); assert.equal(a.assetClass, 'Debt');
+    assert.equal(a.commodity, true); assert.match(a.commodityReason ?? '', /sovereign gold bond/);
+    assert.equal(a.lookThrough, 'excluded-by-design');
+    const b = run('Mutual Funds', 'Alpha Gold Fund', undefined, { assetLabel: 'Equity' });
+    assert.equal(b.assetClass, 'Equity'); assert.equal(b.commodity, true); assert.match(b.commodityReason ?? '', /live rule/);
+    assert.equal(run('SGB', 'SGB 2031').commodityReason, undefined, 'no reason when flag and asset class agree');
+    assert.equal(run('Direct Equity', 'Gold Fields Ltd').commodity, false);
+    assert.equal(run('Gold', 'GOI 7.26% 2033').commodity, false);
   });
   test('1. a genuine conflict is still not classified, with both readings', () => {
     const a = run('Stock', 'Lambda Liquid Fund');
@@ -429,7 +450,7 @@ describe('W-30: the conflict rule is narrower, FD and REIT have a kind, one sour
     assert.equal(run('Gold', 'GOI 7.26% 2033').commodity, false);
     assert.equal(run('Direct Equity', 'Golden Hills Gold Ltd', SHARE_ISIN).commodity, false);
     assert.equal(run('Direct Equity', 'Golden Hills Gold Ltd', SHARE_ISIN).assetClass, 'Equity');
-    assert.equal(run('Gold Bond', 'Gold Fields Ltd').commodity, run('Gold Bond', 'Gold Fields Ltd').assetClass === 'Commodity');
+    assert.equal(run('Gold Bond', 'Gold Fields Ltd').commodity, true);
     assert.equal(run('ETF', 'Eta Gold BeES', undefined, { category: 'Gold ETF' }).commodity, true);
     assert.equal(run('SGB', 'SGB 2031 Series II').commodity, true);
     const probes: [string, string, string | undefined, Record<string, string>][] = [
@@ -439,7 +460,8 @@ describe('W-30: the conflict rule is narrower, FD and REIT have a kind, one sour
     ];
     for (const [p, n, i, x] of probes) {
       const r = run(p, n, i, x);
-      assert.equal(r.commodity, r.assetClass === 'Commodity', `${p} / ${n}`);
+      assert.ok(r.commodity === (r.assetClass === 'Commodity') || r.commodityReason, `${p} / ${n}`);
+      if (r.commodity !== (r.assetClass === 'Commodity')) assert.ok(r.how === 'sovereign-gold' || r.productClass === 'MF', `${p} / ${n}: a difference only in the documented cases`);
     }
   });
 

@@ -61,6 +61,8 @@ export type ProductReading = {
   assetSource: 'file' | 'default' | null;
   /** Why no asset class was derived, when the file gave none and none could be named. */
   assetReason?: string;
+  /** Set only when the commodity flag is true while the asset class is not Commodity (PL-10). */
+  commodityReason?: string;
   liquidity: LiquidityReading;
   directEquity: boolean;
   commodity: boolean;
@@ -142,17 +144,19 @@ export function classifyProduct(input: ClassifyInput, rules: readonly ProductCla
   const noIsin = String(input.isin ?? '').trim() === '';
   const nameSettled = pmsAifSif
     || (productShare && shareIsin)
-    || (pk.size === 0 && shareIsin && companyName)
-    || (productShare && noIsin && companyName);
-  const goldInName = goldInNameRaw && !nameSettled;
+    || (pk.size === 0 && shareIsin && companyName);
+  // Round 2: with no ISIN a company-style suffix settles BOND and GOLD words only. Fund words (the fund list plus "plan",
+  // "mutual", "AMC", "asset management") still clash: "Liquid Fund Software Ltd" (a company) cannot be told from "Liquid Fund -
+  // Alpha Asset Management Co. Ltd." (a fund house's scheme) by text, so both are "not classified". DEFAULT awaiting the owner.
+  const bondSettled = nameSettled || (productShare && noIsin && companyName);
+  const fundishExtra = productShare && noIsin && companyName && hasWord(name, ['plan', 'plans', 'mutual', 'amc', 'asset management']);
+  const goldInName = goldInNameRaw && !bondSettled;
   const isSovereign = goldInProduct || goldInName;
-  const unlabelled = (words.unlabelledTypes as Unlabelled[]).find((u) => hasWord(product, u.words) || (!nameSettled && hasWord(name, u.words)));
+  const unlabelled = (words.unlabelledTypes as Unlabelled[]).find((u) => hasWord(product, u.words) || (!bondSettled && hasWord(name, u.words)));
   const nk = new Set<Kind>();
-  if (!nameSettled) {
-    if (nameFund) nk.add('fund');
-    // A fixed deposit or a REIT is compared with a name for a fund only (a bond word in its name is not a clash).
-    if ((hasWord(name, words.nameWords.bond) || goldInName) && !pk.has('deposit') && !pk.has('reit')) nk.add('bond');
-  }
+  if (!nameSettled && (nameFund || fundishExtra)) nk.add('fund');
+  // A fixed deposit or a REIT is compared with a name for a fund only (a bond word in its name is not a clash).
+  if (!bondSettled && (hasWord(name, words.nameWords.bond) || goldInName) && !pk.has('deposit') && !pk.has('reit')) nk.add('bond');
   const readings: Reading[] = [
     { source: 'product text', value: product.trim(), kinds: pk, gold: goldInProduct },
     { source: 'ISIN', value: String(input.isin ?? '').trim(), kinds: ik, gold: false },
@@ -217,15 +221,24 @@ export function classifyProduct(input: ClassifyInput, rules: readonly ProductCla
     if (derived && how !== 'conflict') { assetClass = derived; assetHow = 'derived'; assetSource = 'default'; }
     else assetReason = how === 'conflict' ? 'the readings of the product text, ISIN and name disagree' : ruleLabel === 'P2P lending' ? 'P2P lending takes its asset class (Debt) from the base file (MOD-04, 26 Nov 2026)' : 'the base file gives none and no default names one';
   }
-  // One source of truth (W-30): the commodity flag is the asset class. It can never disagree with it: no gold flag on an
-  // Equity holding, none on a holding with no asset class (not classified). The live name rule is a ledger entry (PL-10).
-  const commodity = assetClass === 'Commodity';
+  // The commodity flag follows the asset class, with ONE documented exception (PL-10): it is also true for a sovereign gold
+  // bond (owner ruling, excluded from look-through by design) and for a fund the live name/category rule flags, whatever
+  // the base file's asset class says. Then commodityReason says so. Never a flag on a share or a not-classified holding.
+  let commodity = assetClass === 'Commodity';
+  let commodityReason: string | undefined;
+  if (!commodity && how === 'sovereign-gold') {
+    commodity = true;
+    commodityReason = `a sovereign gold bond is a commodity (owner ruling) although the asset class is ${assetClass ?? 'not given'}`;
+  } else if (!commodity && how !== 'conflict' && productClass === 'MF' && commodityText) {
+    commodity = true;
+    commodityReason = `the live rule flags this fund as a commodity (gold or silver in its name or category) although the asset class is ${assetClass ?? 'not given'}`;
+  }
 
   return {
     productClass, label, how, ...(reason ? { reason } : {}), assetClass, assetHow, assetSource, ...(assetReason ? { assetReason } : {}),
     liquidity: readLiquidity(product, category),
     directEquity: how === 'direct-equity',
-    commodity,
+    commodity, ...(commodityReason ? { commodityReason } : {}),
     lookThrough,
   };
 }
