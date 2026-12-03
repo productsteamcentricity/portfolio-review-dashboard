@@ -12,6 +12,7 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { exposureOf, type Item } from './block.ts';
 import { SUM_TOLERANCE } from './hybrid.ts';
+import { holdingNet } from './net.ts';
 
 /** KI-342: with the owner, NOT decided. 'withheld' is the reviewer's condition until the owner answers, not an answer. */
 export const SLEEVE_EXCESS_TREATMENT: SleeveExcessTreatment = 'withheld';
@@ -64,36 +65,30 @@ export function sleeveExcess(holdings: readonly HoldingLookthrough[]): { holding
   return { holdingIds: over.map((x) => x.holdingId), treatment: SLEEVE_EXCESS_TREATMENT };
 }
 
-/** The legs of a record the rows rule, percent of the whole holding (0 or below each). */
-function legsOf(lt: HoldingLookthrough): { fut: number; opt: number; other: number } {
-  const s = lt.sleeveSum;
-  if (s === null || s.rule !== 'vendor-rows') return { fut: 0, opt: 0, other: 0 };
-  const netted = lt.equity?.hedgedFrom === 'rows';
-  return { fut: netted ? s.shortFuturesPct ?? 0 : 0, opt: netted ? s.shortOptionsPct ?? 0 : 0, other: s.otherDerivativesPct ?? 0 };
-}
-
-/** The scope's market value split by look-through (contract I-33 LookthroughAllocation). `treatment` is for the tests of both
- * renderings; the engine uses the one in force. */
+/** The scope's market value split by look-through (contract I-33 LookthroughAllocation). Each holding's gross, hedged and net
+ * equity come from net.ts holdingNet, the source the equity screen uses too. The owner's rulings of 3 Dec 2026: an arbitrage
+ * scheme's net equity below 0 is floored at 0 and the amount taken off its debt and cash; the equity the arbitrage flag hedges
+ * (no legs listed) is shown "As debt and cash" (in `debt`; `flagHedged` keeps the amount as a detail). `treatment` is for the
+ * tests of both renderings; the engine uses the one in force. */
 export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>, treatment: SleeveExcessTreatment = SLEEVE_EXCESS_TREATMENT): LookthroughAllocation {
   const excess = { ...sleeveExcess(items.map((x) => x.lt)), treatment };
   const inExcess = new Set(excess.holdingIds);
   const negative = items.some((x) => x.cmv < 0);
-  const t = { gross: 0, fut: 0, opt: 0, flag: 0, debt: 0, other: 0, rest: 0, excess: 0, total: 0 };
+  const t = { gross: 0, fut: 0, opt: 0, flag: 0, net: 0, unfloored: 0, floor: 0, debt: 0, other: 0, rest: 0, excess: 0, total: 0 };
   const flagIds: HoldingId[] = [];
+  const flooredIds: HoldingId[] = [];
   const belowZero: HoldingId[] = [];
   for (const x of items) {
-    const gross = exposureOf(x, 'equity');
+    const n = holdingNet(x);
     const debt = exposureOf(x, 'debt');
-    const l = legsOf(x.lt);
-    const fut = (l.fut / 100) * x.cmv;
-    const opt = (l.opt / 100) * x.cmv;
-    const other = (l.other / 100) * x.cmv;
-    const flagged = x.lt.equity?.hedgedFrom === 'flag' && gross > 0;
-    const flag = flagged ? ((x.lt.equity!.hedgedPct / 100) * gross) : 0;
-    if (flagged) flagIds.push(x.h.id);
-    if ((x.lt.equity?.hedgedPct ?? 0) > 100) belowZero.push(x.h.id);
-    const residual = x.cmv - gross - debt - fut - opt - other;
-    t.gross += gross; t.fut += fut; t.opt += opt; t.flag += flag; t.debt += debt; t.other += other; t.total += x.cmv;
+    const s = x.lt.sleeveSum;
+    const other = s !== null && s.rule === 'vendor-rows' ? ((s.otherDerivativesPct ?? 0) / 100) * x.cmv : 0;
+    if (n.flagHedged > 0) flagIds.push(x.h.id);
+    if (n.floor > 0) flooredIds.push(x.h.id);
+    if (n.belowZero) belowZero.push(x.h.id);
+    const residual = x.cmv - n.gross - debt - n.shortFutures - n.soldOptions - other;
+    t.gross += n.gross; t.fut += n.shortFutures; t.opt += n.soldOptions; t.flag += n.flagHedged; t.net += n.net; t.unfloored += n.netUnfloored;
+    t.floor += n.floor; t.debt += debt + n.flagHedged - n.floor; t.other += other; t.total += x.cmv;
     if (inExcess.has(x.h.id)) t.excess += residual;
     else t.rest += residual;
   }
@@ -110,13 +105,15 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
     };
   };
   return {
-    netEquity: amount(t.gross + t.fut + t.opt - t.flag, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges'),
-    flagHedged: { ...amount(t.flag, 'the equity of schemes hedged by the arbitrage flag, no legs listed'), holdingIds: flagIds },
-    debt: amount(t.debt, 'the debt and cash sleeve, net of negative cash where the vendor rows rule'),
+    netEquity: amount(t.net, `gross equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026)`),
+    netEquityUnfloored: amount(t.unfloored, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges, before the floor of arbitrage schemes'),
+    arbitrageFloor: { ...amount(t.floor, 'what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash'), holdingIds: flooredIds },
+    flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash (the owner's ruling of 3 Dec 2026)`), holdingIds: flagIds },
+    debt: amount(t.debt, 'the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes'),
     otherDerivatives: amount(t.other, 'interest-rate swaps and other negative derivative rows, not an equity hedge'),
     notLookedThrough: amount(t.rest, 'market value in no sleeve: excluded holdings and parts not explained'),
     excess: { ...amount(t.excess, 'what records with two stated weights above 100 count above their value'), ...excess },
-    total: amount(t.total, 'the market value of the scope\'s included holdings'),
+    total: amount(t.total, `the market value of the scope's included holdings`),
     grossEquity: amount(t.gross, 'look-through equity, gross'),
     shortFutures: amount(t.fut, 'short futures legs listed by the vendor'),
     soldOptions: amount(t.opt, 'sold options listed by the vendor'),

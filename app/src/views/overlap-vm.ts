@@ -15,8 +15,9 @@ export type { Figure, Note } from './overview-vm.ts';
 // ---------------------------------------------------------------------------------------------------------------
 // Overlap
 
-/** The heat of a cell, as a class id for the renderer (a CSS class, never an inline colour). `self` is the diagonal. */
-export type HeatBand = 'self' | 'none' | 'low' | 'medium' | 'high' | 'very-high';
+/** The heat of a cell, as a class id for the renderer (a CSS class, never an inline colour). `self` is the diagonal; `none` a
+ * pair with no company in common (by the count); `no-figure` a pair the engine gives no figure for (not in the legend). */
+export type HeatBand = 'self' | 'none' | 'no-figure' | 'low' | 'medium' | 'high' | 'very-high';
 
 export type HeatLegendEntry = { band: HeatBand; label: string };
 
@@ -29,7 +30,7 @@ export type OverlapFundVM = {
   index: number;
   /** The number shown on the column header: the index plus one. */
   number: number;
-  /** The fund's label: its first holding's name. */
+  /** The fund's label: the engine's (OverlapFund.label, its first holding's name). */
   label: string;
   holdingCount: number;
   cmv: Figure;
@@ -117,7 +118,7 @@ export type OverlapVM = {
 
 export type AmcRowVM = {
   key: string;
-  kind: 'house' | 'not-given';
+  kind: 'house' | 'not-given' | 'total';
   /** The house name; "AMC not given" on the line of the funds with no house. */
   name: string;
   holdingCount: number;
@@ -141,6 +142,9 @@ export type AmcVM = {
   bookHoldings: number;
   /** Houses largest first, then the line of the funds with no house given when there is one. */
   rows: AmcRowVM[];
+  /** The share total of `rows` (the engine's AmcConcentration.pctTotal, unrounded) with the book, and the rounding note when
+   * the printed shares do not add up to it; null without a row (W-23). */
+  total: AmcRowVM | null;
   /** The houses above the cap, by name, largest first; null without a cap test, never an empty list for "not tested". */
   breachNames: string[] | null;
   /** One sentence on the cap: the houses above it, none, or that it is not tested for this scope. */

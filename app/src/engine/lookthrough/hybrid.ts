@@ -149,6 +149,35 @@ export function reduceMix(mix: ReadonlyArray<{ label: string; pct: number }>, st
   return [...amount].map(([label, a]) => ({ label, pct: (a / reducedDebtPct) * 100 }));
 }
 
+/**
+ * The owner's ruling of 3 Dec 2026 on negative lines in a debt breakdown: "Net into the cash line": a negative line is taken
+ * off the cash line of the same breakdown, so every line shown is a net position, and the breakdown adds up to the same total.
+ * The cash line of a breakdown is the line the scheme's negative cash rows name in it (the label the vendor gives its cash in
+ * that mix: "Cash & Equivalent" in the rating mix, "Others" in the sector mix, "Net Current Asset" or "Cash & Cash Equivalent"
+ * in the issuer mix in the October 2026 data); none when the rows name no line, or different lines. Where there is no cash
+ * line, or it would go below 0 (also when it is itself the negative line), nothing is netted: the true values stay, each
+ * negative line flagged by the view, and the case is with the owner (no rule of the engine's own).
+ */
+export type CashNetting = 'netted' | 'no-negative-line' | 'no-cash-line' | 'cash-line-below-zero';
+export function netIntoCash(mix: ReadonlyArray<{ label: string; pct: number }>, cashLabel: string | null): { mix: Array<{ label: string; pct: number }>; result: CashNetting } {
+  const same = mix.map((x) => ({ ...x }));
+  const cash = cashLabel === null ? undefined : same.find((x) => x.label === cashLabel);
+  const negative = same.filter((x) => x.pct < 0 && x !== cash);
+  if (negative.length === 0) return { mix: same, result: cash !== undefined && cash.pct < 0 ? 'cash-line-below-zero' : 'no-negative-line' };
+  if (cash === undefined) return { mix: same, result: 'no-cash-line' };
+  let net = cash.pct;
+  for (const x of negative) net += x.pct;
+  if (net < 0) return { mix: same, result: 'cash-line-below-zero' };
+  return { mix: same.filter((x) => !negative.includes(x)).map((x) => (x === cash ? { label: x.label, pct: net } : x)), result: 'netted' };
+}
+
+/** The cash line of a breakdown: the one line the scheme's negative cash rows name in it; null when they name none or several. */
+export function cashLineOf(cash: readonly NegativeCashRow[], lineOf: (r: NegativeCashRow) => string | null): string | null {
+  const labels = new Set(cash.map(lineOf));
+  const [only] = [...labels];
+  return labels.size === 1 && only !== undefined && only !== null ? only : null;
+}
+
 /** An arbitrage scheme by its category (the live page's routing test). */
 export function isArbitrageCategory(category: string | null): boolean {
   return /arbitrage/i.test(category ?? '');

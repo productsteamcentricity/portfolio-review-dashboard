@@ -37,6 +37,10 @@ export const LT_NOTES = {
   q50: 'Hedged equity is the short futures and sold options the vendor lists, else the whole equity of an arbitrage scheme; the arbitrage rule is a default, not yet confirmed by the owner.',
   whole: 'An equity scheme counts whole, its cash included: a default, not yet confirmed by the owner.',
   grossBeside: 'Gross equity, short futures and sold options are shown beside the allocation and are not added to debt.',
+  /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
+  basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
+  /** The owner's ruling of 3 Dec 2026; applying it to every arbitrage scheme is the Moderator's default, awaiting the owner. */
+  floor: 'Net equity of an arbitrage scheme is taken as 0 when it is negative (the owner\'s ruling of 3 Dec 2026); the amount is taken off its debt and cash. Applying it to every scheme the arbitrage flag names is a default, not yet confirmed by the owner.',
 } as const;
 
 type Kind = 'money' | 'pct' | 'count' | 'ratio' | 'years';
@@ -67,7 +71,12 @@ function fig(ctx: Ctx, key: string, x: Value<number>, kind: Kind, extra: readonl
 }
 
 const isNegative = (x: Value<number>): boolean => x.kind === 'value' && x.v < 0;
-const bar = (x: Value<number>): number => (x.kind === 'value' && x.v > 0 ? Math.min(x.v, 100) : 0);
+/** The share bar: 0 for a negative or missing share, at most 100. DEFAULT AWAITING THE OWNER (W-08 owner question 1, option a):
+ * negative shares remain after the rulings of 3 Dec 2026 (other derivatives, net below 0 of a scheme that is not arbitrage, a
+ * debt line the cash line cannot absorb), so the rule is still needed. The value and the 'negative' flag are always kept. */
+export const BAR_MIN = 0;
+export const BAR_MAX = 100;
+const bar = (x: Value<number>): number => (x.kind === 'value' && x.v > BAR_MIN ? Math.min(x.v, BAR_MAX) : BAR_MIN);
 
 function row(ctx: Ctx, key: string, label: string, kind: LtRow['kind'], cr: Value<number>, pct: Value<number>, flags: RowFlag[] = [], extra: readonly string[] = []): LtRow {
   const f = new Set<RowFlag>(flags);
@@ -88,7 +97,7 @@ function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: 
   return row(ctx, key, 'Total', 'total', cr, total, [], notes);
 }
 
-function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<number>, what: string, extra: readonly string[] = []): LtTable {
+function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<number>, what: string, extra: readonly string[] = [], totalNotes = false): LtTable {
   const rows = s.shown.map((l) => {
     const notes = l.kind === 'not-itemised' && isNegative(l.pct) ? [note(ctx, 'lt-negative-rest', LT_NOTES.negativeRest)] : [];
     return row(ctx, `${key}.${l.key}`, l.label, l.kind, l.cr, l.pct, [], notes);
@@ -98,7 +107,7 @@ function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<numb
     ? `${plainText(foldedLine.label)}: ${plural(s.folded.count, what, `${what}s`)} together, ${displayPct(s.folded.pct).text}.` : null;
   return {
     dimension: s.dimension, basis: s.basis, rows,
-    total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, exposure, s.rule.kind === 'under' ? extra : []) : null,
+    total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, exposure, s.rule.kind === 'under' || totalNotes ? extra : []) : null,
     foldNote,
   };
 }
@@ -128,6 +137,14 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
   };
 }
 
+/** The one "net below zero" note, on the engine's one definition (LookthroughAllocation.netBelowZero). */
+function netBelowZeroNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
+  return ids.length === 0 ? [] : [note(ctx, 'lt-net-below-zero', `${plural(ids.length, 'holding that is not an arbitrage scheme has', 'holdings that are not arbitrage schemes have')} short legs larger than the shares held, so net equity below 0, as the vendor gives it.`)];
+}
+function floorNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
+  return ids.length === 0 ? [] : [note(ctx, 'lt-arbitrage-floor', LT_NOTES.floor)];
+}
+
 function context(o: LookthroughViewOptions): Ctx {
   return {
     unit: o.unit, notes: new Map(),
@@ -153,19 +170,24 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
   const eff = (id: string, label: string, a: EquityAmount, flags: RowFlag[], extra: string[]): LtRow =>
     row(ctx, `lt.equity.effective.${id}`, label, 'component', a.cr, a.pctOfCmv, flags, extra);
   const net = e.effective.net;
-  const netFlags: RowFlag[] = ['default', ...(isNegative(net.cr) ? ['net-below-zero' as const] : [])];
+  const a = scope.allocation;
+  const netFlags: RowFlag[] = ['default', ...(a.netBelowZero.length > 0 ? ['net-below-zero' as const] : [])];
+  const netNotes = [whole, q50, ...netBelowZeroNote(ctx, a.netBelowZero), ...floorNote(ctx, a.arbitrageFloor.holdingIds)];
+  const basis = note(ctx, 'lt-basis-gross', LT_NOTES.basisGross);
   return {
     unit: o.unit,
     ...base,
     effective: [
       eff('gross', 'Effective equity, gross', e.effective.gross, ['default'], [whole]),
       eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50]),
-      eff('net', 'Effective equity, net', net, netFlags, [whole, q50]),
+      eff('net', 'Effective equity, net', net, netFlags, netNotes),
+      ...(a.arbitrageFloor.holdingIds.length > 0 ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!])] : []),
     ],
-    marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class'),
-    sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector'),
+    basisNote: basis,
+    marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true),
+    sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true),
     topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', topShare(e.sectors, 3), 'pct'),
-    companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company'),
+    companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true),
     companyMarketCap: e.companyMarketCap,
     positions: {
       total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count'),
@@ -226,18 +248,18 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
       ? note(ctx, 'lt-excess-withheld', `${n} equity and debt above the value held (KI-342): the shares are withheld until the owner rules.`)
       : note(ctx, 'lt-excess-flagged', `${n} equity and debt above the value held (KI-342): ${names(a.excess.holdingIds)}.`));
   }
-  const netNotes = [q50];
+  const netNotes = [q50, ...netBelowZeroNote(ctx, a.netBelowZero), ...floorNote(ctx, a.arbitrageFloor.holdingIds)];
   const netFlags: RowFlag[] = ['default', ...excessFlags];
-  if (a.netBelowZero.length > 0) {
-    netFlags.push('net-below-zero');
-    netNotes.push(note(ctx, 'lt-net-below-zero', `${plural(a.netBelowZero.length, 'holding has', 'holdings have')} short legs larger than the shares held, so net equity below 0, as the vendor gives it.`));
-  }
+  if (a.netBelowZero.length > 0) netFlags.push('net-below-zero');
+  /* the owner's ruling of 3 Dec 2026: the equity the arbitrage flag hedges is shown "As debt and cash", inside the debt line */
+  const debtNotes = a.flagHedged.holdingIds.length > 0
+    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by their category, no legs listed, shown as debt and cash (the owner's ruling of 3 Dec 2026).`)]
+    : [];
   const r = (id: string, label: string, x: EquityAmount, flags: RowFlag[] = [], extra: string[] = []): LtRow =>
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
   const rows = [
     r('netEquity', 'Equity, net', a.netEquity, netFlags, netNotes),
-    ...(a.flagHedged.holdingIds.length > 0 ? [r('flagHedged', 'Equity of arbitrage schemes hedged by their category (no legs listed)', a.flagHedged, ['default'], [q50])] : []),
-    r('debt', 'Debt and cash', a.debt),
+    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 || a.arbitrageFloor.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
     r('otherDerivatives', 'Other derivatives (swaps and others)', a.otherDerivatives),
     r('notLookedThrough', 'Not looked through', a.notLookedThrough),
     ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held (KI-342)', a.excess)] : []),
@@ -261,6 +283,7 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
       r('grossEquity', 'Equity, gross', a.grossEquity, ['default'], [gross]),
       r('shortFutures', 'Short futures', a.shortFutures, [], [gross]),
       r('soldOptions', 'Sold options', a.soldOptions, [], [gross]),
+      ...(a.arbitrageFloor.holdingIds.length > 0 ? [r('netEquityUnfloored', 'Equity, net before the floor of arbitrage schemes', a.netEquityUnfloored, ['default'], [gross, ...floorNote(ctx, a.arbitrageFloor.holdingIds)])] : []),
     ],
     notes: notesOf(ctx),
   };

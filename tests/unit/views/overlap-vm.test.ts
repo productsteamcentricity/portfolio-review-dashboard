@@ -48,7 +48,7 @@ function bookK(): { result: OverlapResult; holdings: OverlapHolding[] } {
     clientId: null, clientLabel: null, distributorId: null, distributorLabel: null,
   }));
   const funds: OverlapFund[] = names.map((_, i) => ({
-    index: i, sourceKey: names[i]!, provider: 'equity-vendor', asOn: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no date' },
+    index: i, sourceKey: names[i]!, label: names[i]!, provider: 'equity-vendor', asOn: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no date' },
     holdingIds: [`h${i}` as HoldingId], clientIds: [], distributorIds: [], cmv: present(1, 'cr', prov),
     companies: [2, 1, 1][i]!, listedPct: present([90, 60, 70][i]!, 'pct', prov),
   }));
@@ -116,9 +116,11 @@ describe('overlap view-model: known answers', () => {
 
 describe('overlap view-model: heat and chips', () => {
   test('the band of a figure, at the edges', () => {
-    const band = (v: number) => heatBand(present(v, 'pct', prov));
-    assert.deepEqual([0, 0.01, 9.99, 10, 24.99, 25, 49.99, 50, 100].map(band), ['none', 'low', 'low', 'medium', 'medium', 'high', 'high', 'very-high', 'very-high']);
-    assert.equal(heatBand({ kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' }), 'none');
+    /* W-23: 'none' follows the count of common companies, not the figure */
+    const band = (v: number) => heatBand(present(v, 'pct', prov), 1);
+    assert.deepEqual([0, 0.01, 9.99, 10, 24.99, 25, 49.99, 50, 100].map(band), ['low', 'low', 'low', 'medium', 'medium', 'high', 'high', 'very-high', 'very-high']);
+    assert.equal(heatBand(present(0, 'pct', prov), 0), 'none');
+    assert.equal(heatBand({ kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' }, null), 'no-figure');
     assert.deepEqual(HEAT_LEGEND.map((l) => l.band), ['self', 'none', 'low', 'medium', 'high', 'very-high']);
   });
 

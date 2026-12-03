@@ -38,7 +38,7 @@ import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isDirectEquityProduct, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
-import { hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
+import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
 
 export type Block = Readonly<Record<string, unknown>>;
 export type LookthroughBlockName = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS' | 'STOCK_INFO';
@@ -255,7 +255,9 @@ function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex, row
     const mix = { sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) };
     if (dw.weightFrom === 'rows' && nr !== null && nr.cash.length > 0 && dwStated !== null) {
       const cash = nr.cash;
-      const cut = (m: WeightRow[], line: (r: NegativeCashRow) => string | null): WeightRow[] => reduceMix(m, dwStated, dw.weightPct, cash, line);
+      /* the rows taken off their own lines, then any negative line netted into the cash line (the owner's ruling of 3 Dec 2026) */
+      const cut = (m: WeightRow[], line: (r: NegativeCashRow) => string | null): WeightRow[] =>
+        netIntoCash(reduceMix(m, dwStated, dw.weightPct, cash, line), cashLineOf(cash, line)).mix;
       debt = { ...dw, sectors: cut(mix.sectors, (r) => r.sector), ratings: cut(mix.ratings, (r) => r.rating), issuers: cut(mix.issuers, (r) => r.issuer) };
     } else debt = { ...dw, ...mix };
   }
