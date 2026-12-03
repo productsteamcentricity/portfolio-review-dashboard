@@ -43,6 +43,15 @@
 //     takes precedence over the other gaps of the row. The lots the ordinary-switch rule gives for the row are kept on the
 //     gap lot (`asSwitch`), never counted: reconcile.ts uses them only where the statement shows the merger, so its
 //     existing merger handling is unchanged. Without a statement no gain is computed on a candidate.
+//     Round 7b (Q-T5, the owner's answer of 3 Dec 2026, "Yes to all three": the export writes a merger on the same day,
+//     one row per folio, price and amount always filled): a one-into-one candidate whose rows meet all three
+//     (`mergerExportPattern`) and the conditions of `computableMergers` is computed as a merger: its switch out is not a
+//     sale (no lot), and the source's FIFO lots carry over into the scheme switched into with their purchase dates and
+//     total cost (lots.ts and the design: a merger is not a sale, cost and date carry over), the units rescaled to the
+//     units switched in. A later sale of that scheme is then an ordinary FIFO sale on the carried lots, its term from the
+//     carried purchase date. A pattern meeting one or two of the three, many into one, a chain, and the other cases listed
+//     at `computableMergers` stay 'merger-candidate' gaps as before. Warning `tax.derived-mergers-computed` asks the
+//     analyst to confirm each (TaxInputs.switchAnswers is still not applied).
 // TR-21 (bonus stripping, s.94(8); Gate B of 5c9ae0a F2): a computed loss is flagged 'stripping-candidate' when some bonus
 // row's date b of the instrument has b minus 3 months <= purchase <= b < sale <= b plus 9 months (calendar months, clamped
 // to the month end as rules.ts `anniversaryOf`). The IRR file has no record date, so the bonus row's date stands for it.
@@ -68,6 +77,8 @@ import type { HoldingJoin } from '../returns/irr-tree.ts';
 import { matcherJoin } from '../returns/scope.ts';
 import { dayToYmd, ymdToDay } from '../dates.ts';
 import { BONUS_KINDS, TRANSFER_IN_KINDS, UNITS_TOLERANCE, consumeFifo, isTradeFlow, mergerCandidates, tradePriceOf } from './lots.ts';
+import type { MergerCandidates } from './lots.ts';
+import { PLAN_CONSOLIDATION_FROM } from './lot-class.ts';
 import { INST, TAX_RULES_I21, classifyHolding, i21ByInst, isListedEtf } from './classify.ts';
 import type { ClassifyContext, I21Row } from './classify.ts';
 import { TAX_RULES_V1, anniversaryOf, ruleFor } from './rules.ts';
@@ -255,9 +266,96 @@ export type DerivedCounts = {
   instrumentsTermUnknown: number;
   /** Instruments with sales whose class is not a mutual-fund unit table v1 covers: their term is not known (R2 B-2). */
   instrumentsOutsideTable: number;
-  /** Switch pairs that look like a scheme merger (round 2c, lots.ts `mergerCandidates`). */
+  /** Switch pairs that look like a scheme merger (round 2c, lots.ts `mergerCandidates`), computed ones included. */
   mergerCandidates: number;
+  /** Round 7b (Q-T5): of them, the one-into-one candidates computed as a merger (cost and dates carried over). */
+  mergersComputed: number;
 };
+
+/**
+ * Round 7b (Q-T5): the three facts of the owner's answer on how the IRR export writes a merger, read on the rows of one
+ * candidate (its switch outs and switch ins):
+ *   - sameDay: every row is dated the same day;
+ *   - onePerFolio: every row names a folio, and no folio has two rows of the same scheme and direction;
+ *   - filled: every row carries a price above 0 (lots.ts `tradePriceOf`) and an amount above 0.
+ */
+export type MergerExportPattern = { sameDay: boolean; onePerFolio: boolean; filled: boolean };
+
+export function mergerExportPattern(rows: readonly Transaction[]): MergerExportPattern {
+  const days = new Set(rows.map((r) => r.day));
+  const seen = new Set<string>();
+  let onePerFolio = true;
+  for (const r of rows) {
+    const f = r.folio === null ? '' : r.folio.trim();
+    const k = keyOf([derivedInstrumentKey(r.clientId, r.instrumentName), r.direction, f]);
+    if (f === '' || seen.has(k)) onePerFolio = false;
+    seen.add(k);
+  }
+  return {
+    sameDay: rows.length > 0 && days.size === 1, onePerFolio,
+    filled: rows.length > 0 && rows.every((r) => tradePriceOf(r) !== null && Math.abs(r.amountRupees) > EPS),
+  };
+}
+
+/** Round 7b (Q-T5): one merger candidate computed as a merger, its carry-over filled while the source is worked. */
+type MergerCarry = {
+  sourceKey: string; succKey: string; day: DayNumber; outRows: Transaction[]; inRows: Transaction[];
+  /** The source's I-21 class at the merger day; null until the source is worked or when not known. */
+  inst: string | null;
+  carried: Array<{ u: number; px: number; day: DayNumber; at: RowRef; kind: TransactionKind }>;
+  outUnits: number; outDone: number;
+  /** The gap lots the source's switch outs would give today, pushed if the merger cannot be computed after all. */
+  fallback: DerivedLot[];
+  state: 'pending' | 'failed' | 'pushed';
+};
+
+/**
+ * Round 7b (Q-T5): the merger candidates computed as a merger. A candidate qualifies when its rows meet all three facts
+ * of `mergerExportPattern` and, from the documents (TR-5 and the design's merger table), only in the case where the
+ * carry-over is not in doubt:
+ *   - one into one: the switch ins of scheme B that day come from exactly one source scheme A, and A's switch outs that
+ *     day all go to B (many into one, and a chain where B is itself switched out that day, stay gaps);
+ *   - the day on or after PLAN_CONSOLIDATION_FROM (lot-class.ts, TR-5 (b)): from then a scheme merger and a plan
+ *     consolidation are both not a transfer, so the IRR file need not say which (earlier days stay gaps);
+ *   - B held no units before that day, known from its priced trades (the carried lots then start B's ledger);
+ *   - checked while the ledgers run: A's FIFO lots before the switch out are all known (no gap) and A and B are of one
+ *     I-21 class at that day (a merger between classes may be taxable: design, merger answers 2 and 3).
+ * Any other candidate stays a 'merger-candidate' gap as before.
+ */
+export function computableMergers(used: readonly Transaction[], merger: MergerCandidates, gateFrom: DayNumber): Map<Transaction, MergerCarry> {
+  const byKey = (t: Transaction): string => derivedInstrumentKey(t.clientId, t.instrumentName);
+  const out = new Map<Transaction, MergerCarry>();
+  const cands = new Map<string, { succKey: string; day: DayNumber; ins: Transaction[]; sources: Set<string> }>();
+  for (const [t, from] of merger.ins) {
+    const k = keyOf([byKey(t), String(t.day)]);
+    const c = cands.get(k) ?? { succKey: byKey(t), day: t.day, ins: [], sources: new Set<string>() };
+    c.ins.push(t);
+    for (const f of from) c.sources.add(f);
+    cands.set(k, c);
+  }
+  for (const c of cands.values()) {
+    if (c.sources.size !== 1 || c.day < gateFrom) continue;
+    const sourceKey = [...c.sources][0]!;
+    const outs = used.filter((r) => merger.outs.has(r) && r.day === c.day && byKey(r) === sourceKey);
+    if (outs.length === 0 || outs.some((r) => merger.outs.get(r) !== c.succKey)) continue;
+    if (used.some((r) => r.direction === 'out' && r.day === c.day && byKey(r) === c.succKey)) continue;
+    const p = mergerExportPattern([...outs, ...c.ins]);
+    if (!(p.sameDay && p.onePerFolio && p.filled)) continue;
+    let held: number | null = 0;
+    for (const r of used) {
+      if (byKey(r) !== c.succKey || r.day >= c.day || held === null) continue;
+      const px = tradePriceOf(r);
+      const amt = Math.abs(r.amountRupees);
+      held = px === null || amt <= EPS ? null : held + (r.direction === 'in' ? amt / px : -amt / px);
+    }
+    if (held === null || Math.abs(held) > UNITS_TOLERANCE) continue;
+    const carry: MergerCarry = {
+      sourceKey, succKey: c.succKey, day: c.day, outRows: outs, inRows: c.ins, inst: null, carried: [], outUnits: 0, outDone: 0, fallback: [], state: 'pending',
+    };
+    for (const r of [...outs, ...c.ins]) out.set(r, carry);
+  }
+  return out;
+}
 
 /** One client's instrument as the derivation saw it (all instruments with trades, sold or not). */
 export type DerivedInstrument = {
@@ -334,6 +432,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   const counts: DerivedCounts = {
     flows: fund.length, trades: 0, sales: 0, purchases: 0, valuation: 0, untyped: 0, unrecognised: [], later: 0,
     salesWithoutPrice: 0, purchasesWithoutPrice: 0, instrumentsTermUnknown: 0, instrumentsOutsideTable: 0, mergerCandidates: 0,
+    mergersComputed: 0,
   };
   const rules = opts.rules ?? TAX_RULES_V1;
   const sourceId = opts.sourceId ?? fund[0]?.at.sourceId ?? null;
@@ -364,12 +463,31 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   const merger = mergerCandidates(used);
   counts.mergerCandidates = merger.pairs;
   // The analyst's answer to a merger candidate is TaxInputs.switchAnswers (contracts-4 C4-6); it is not applied in this
-  // build (the owner's Q-T5 first), so every candidate stays a 'merger-candidate' gap without a statement.
+  // build. Round 7b (Q-T5): the candidates whose rows meet all three facts of the owner's answer, and the conditions of
+  // `computableMergers`, are computed as a merger; the rest stay 'merger-candidate' gaps without a statement.
+  const carries = computableMergers(used, merger, PLAN_CONSOLIDATION_FROM);
+  // The sources of the mergers computed are worked before the schemes switched into (a cycle keeps the file order; the
+  // scheme reached first then finds its carry not ready and stays a gap).
+  const groupOrder: Array<[string, Transaction[]]> = [];
+  {
+    const deps = new Map<string, Set<string>>();
+    for (const c of carries.values()) { const d = deps.get(c.succKey) ?? new Set<string>(); d.add(c.sourceKey); deps.set(c.succKey, d); }
+    const done = new Set<string>();
+    const entries = [...groups.entries()];
+    while (groupOrder.length < entries.length) {
+      let moved = false;
+      for (const e of entries) {
+        if (done.has(e[0]) || ![...(deps.get(e[0]) ?? [])].every((d) => done.has(d) || !groups.has(d))) continue;
+        groupOrder.push(e); done.add(e[0]); moved = true;
+      }
+      if (!moved) { for (const e of entries) if (!done.has(e[0])) { groupOrder.push(e); done.add(e[0]); } }
+    }
+  }
 
   // 2. The ledger of each instrument.
   const lots: DerivedLot[] = [];
   const instruments: DerivedInstrument[] = [];
-  for (const [key, trades] of groups) {
+  for (const [key, trades] of groupOrder) {
     const first = trades[0]!;
     const holdingIds = join(first.clientId, first.instrumentName).filter((id) => holdingById.has(id));
     const joined = holdingIds.map((id) => holdingById.get(id)!);
@@ -409,6 +527,25 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
       const rowUnits = px !== null && amt > EPS ? amt / px : null;
       heldUnits = heldUnits === null || rowUnits === null ? null : t.direction === 'in' ? heldUnits + rowUnits : heldUnits - rowUnits;
       if (t.direction === 'in') {
+        const cm = carries.get(t);
+        if (cm !== undefined) {
+          // Round 7b (Q-T5): the switch in of a merger computed: the source's lots carry over (once, on the day's first
+          // switch-in row), their purchase dates and total cost kept, their units rescaled to the units switched in.
+          const ri = ruleAt(t.day);
+          const ready = cm.state === 'pushed' || (cm.state === 'pending' && cm.outDone === cm.outRows.length && cm.carried.length > 0
+            && cm.inst !== null && ri !== null && ri.rule.inst === cm.inst);
+          if (ready) {
+            if (cm.state === 'pending') {
+              const inUnits = cm.inRows.reduce((a, r) => a + Math.abs(r.amountRupees) / tradePriceOf(r)!, 0);
+              const ratio = inUnits / cm.outUnits;
+              for (const c of cm.carried) ledger.push({ u: c.u * ratio, known: true, why: null, px: c.px / ratio, day: c.day, at: c.at, kind: c.kind });
+              cm.state = 'pushed';
+              counts.mergersComputed++;
+            }
+            continue;
+          }
+          if (cm.state === 'pending') { cm.state = 'failed'; lots.push(...cm.fallback); cm.fallback = []; }
+        }
         const from = merger.ins.get(t);
         if (from !== undefined) successor = { day: t.day, partnerKeys: from };
         // B1, B2 (Gate B of aa67a45; Q-49): a transfer in, stock in, demerger in or bonus row is a lot not known, never
@@ -479,6 +616,8 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
         };
       };
       const start = lots.length;
+      /** Round 7b (Q-T5): the FIFO lots this row took, when every unit it sold was known (for a merger computed). */
+      let fifo: Array<{ u: number; px: number; day: DayNumber; at: RowRef; kind: TransactionKind }> | null = null;
       sale: {
         if (afterTransferIn) {
           // Delta review N-1 (Q-49): the sale's lots and their order are not known after a transfer in.
@@ -518,6 +657,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
           const b = known[tk.index]!;
           lots.push(base({ units: tk.take, sale: amt * tk.take / denom, buy: b, cost: tk.take * b.px!, gap: null }));
         }
+        if (!gapped) fifo = takes.map((tk) => { const b = known[tk.index]!; return { u: tk.take, px: b.px!, day: b.day, at: b.at, kind: b.kind }; });
         if (gapped) {
           const reached = firstUnknown >= 0 ? ledger[firstUnknown]! : null;
           lots.push(base({ units: short, sale: amt * short / saleUnits, buy: reached, cost: null, gap: reached ? REACHED_GAP[reached.why ?? 'price'] : 'units-beyond-held' }));
@@ -532,6 +672,27 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
       // into after the candidate's switch in, is one 'merger-candidate' gap lot. The ledger above ran as before, so the
       // lots it gave for the row (the ordinary-switch reading) are kept on the gap lot, never counted (`asSwitch`).
       const out = merger.outs.get(t);
+      const cmOut = carries.get(t);
+      if (cmOut !== undefined && cmOut.state === 'pending') {
+        // Round 7b (Q-T5): the switch out of a merger computed is not a sale: no lot; its FIFO lots carry over. Its gap
+        // lot as today is kept aside, pushed if the merger cannot be computed after all (then every row reads as today).
+        const asSwitch = lots.splice(start);
+        const g = base({ units: px !== null && amt > EPS ? amt / px : null, sale: null, buy: null, cost: null, gap: 'merger-candidate' });
+        const gap = { ...g, mergerCandidate: { role: 'switch-out' as const, day: t.day, partnerKeys: [out ?? cmOut.succKey] }, asSwitch };
+        const inst = ruleAt(t.day)?.rule.inst ?? null;
+        if (fifo !== null && fifo.length > 0 && inst !== null && (cmOut.inst === null || cmOut.inst === inst)) {
+          cmOut.inst = inst;
+          cmOut.carried.push(...fifo);
+          cmOut.outUnits += fifo.reduce((a, x) => a + x.u, 0);
+          cmOut.outDone++;
+          cmOut.fallback.push(gap);
+          continue;
+        }
+        cmOut.state = 'failed';
+        lots.push(...cmOut.fallback, gap);
+        cmOut.fallback = [];
+        continue;
+      }
       const marker = out !== undefined ? { role: 'switch-out' as const, day: t.day, partnerKeys: [out] }
         : successor !== null ? { role: 'successor' as const, ...successor } : null;
       if (marker !== null) {
@@ -616,9 +777,16 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
       `${plural(gaps.length, 'realised lot derived from the IRR file is', 'realised lots derived from the IRR file are')} not computed and no figure is estimated for ${gaps.length === 1 ? 'it' : 'them'}: ${by.join('; ')}. The scheme and year totals they belong to are PARTIAL COVERAGE.`,
       gaps.length);
   }
-  if (counts.mergerCandidates) {
+  if (counts.mergersComputed) {
+    // Round 7b (Q-T5): the mergers computed, in counts only; the analyst confirms each.
+    const n = counts.mergersComputed;
+    add('derived-mergers-computed', 'Warning',
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as a merger: written on one day, one row per folio, with price and amount (how the IRR export writes a merger, the owner's answer to Q-T5). A merger is not a sale (s.47(xviii)): no gain on the switch out, and the cost and purchase dates carry over to the scheme switched into. Confirm ${n === 1 ? 'it' : 'each'} with the analyst.`,
+      n);
+  }
+  if (counts.mergerCandidates - counts.mergersComputed > 0) {
     // Round 2c (MOD-05's merger condition): the question to the analyst, in counts only.
-    const n = counts.mergerCandidates;
+    const n = counts.mergerCandidates - counts.mergersComputed;
     add('derived-merger-candidates', 'Warning',
       `${plural(n, 'switch pair looks', 'switch pairs look')} like a scheme merger; a merger is not a sale (s.47(xviii)) and cost and date carry over; confirm ${n === 1 ? 'it' : 'each'} with the analyst. No gain is computed on ${n === 1 ? 'it' : 'them'} without a capital-gains statement.`,
       n);

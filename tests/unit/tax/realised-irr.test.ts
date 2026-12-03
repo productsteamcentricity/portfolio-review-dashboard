@@ -1344,3 +1344,84 @@ describe('tax round 3 (CHAT-012\'s Gate B of M7b and of round 2c): the merger se
     assert.equal(v(nb[1]!.purchaseDate), day(2025, 1, 1));
   });
 });
+
+// Round 7b, the owner's answer of 3 Dec 2026 on Q-T5 ("Yes to all three": the export writes a merger on the same day, one
+// row per folio, price and amount always filled). A one-into-one candidate whose rows meet all three is computed as a
+// merger: no lot on the switch out, the source's lots carried into the scheme switched into with their purchase dates
+// and cost. One or two of the three: a gap as before.
+describe('round 7b Q-T5: a merger written as the export writes one is computed, cost and purchase dates carried over', () => {
+  const OLD = 'Sample Contra Fund - Regular Plan - Growth';
+  const NEW = 'Sample Small Cap Fund - Regular Plan - Growth';
+  const BOOK = [hold(A, OLD, 'Contra Fund', 0.0001, 0.01, 0.01), hold(A, NEW, 'Small Cap Fund', 200, 10000, 18000)];
+  /**
+   * Contra: Purchase 1 Jul 2019 100 u at 100 (cost 10,000), folio F1. 10 Nov 2023: Switch Out 15,000 at 150 (100 u),
+   * Small Cap Switch In 15,000 at 75 (200 u), both folio F1. 4 May 2026: Small Cap Redemption of `sold` units at 90.
+   * Carried: 200 u at 10,000 / 200 = 50 a unit, dated 1 Jul 2019.
+   */
+  const book = (o: { bought?: [number, number, number]; outFolio?: string; inPx?: number | null; when?: [number, number, number]; sold?: number; extra?: Cell[][] } = {}): Cell[][] => {
+    const when = o.when ?? [2023, 11, 10];
+    const sold = o.sold ?? 200;
+    return [
+      flow(A, OLD, o.bought ?? [2019, 7, 1], 'Purchase', 100, -10000, { folio: 'F1' }),
+      flow(A, OLD, when, 'Switch Out', 150, 15000, { folio: o.outFolio ?? 'F1' }),
+      flow(A, NEW, when, 'Switch In', o.inPx === undefined ? 75 : o.inPx, -15000, { folio: 'F1' }),
+      ...(o.extra ?? []),
+      flow(A, NEW, [2026, 5, 4], 'Redemption', 90, sold * 90, { folio: 'F1' }),
+    ];
+  };
+  test('all three met: no lot on the switch out; the sale of 200 u gains 18,000 - 10,000 = 8,000, long term from 1 Jul 2019', () => {
+    const r = run(book(), BOOK);
+    assert.deepEqual(lotsOf(r, OLD), [], 'the switch out is not a sale');
+    const l = lotsOf(r, NEW);
+    assert.equal(l.length, 1);
+    assert.equal(l[0]!.gap, null);
+    near(v(l[0]!.units), 200, 'units'); near(v(l[0]!.saleValue), 18000, 'sale'); near(v(l[0]!.purchaseValue), 10000, 'cost carried');
+    near(v(l[0]!.realised), 8000, 'gain');
+    assert.equal(v(l[0]!.purchaseDate), day(2019, 7, 1));
+    assert.ok(l[0]!.term.kind === 'value' && l[0]!.term.v === 'long', JSON.stringify(l[0]!.term));
+    assert.equal(r.counts.mergerCandidates, 1); assert.equal(r.counts.mergersComputed, 1);
+    assert.match(r.issues.find((i) => i.ruleId === 'tax.derived-mergers-computed')!.message, /^1 switch pair that looks like a scheme merger is computed as a merger/);
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates' || i.ruleId === 'tax.derived-gaps'));
+  });
+  test('a part sold: 50 u at 90 = 4,500 against 50 u x 50 = 2,500 carried: gain 2,000', () => {
+    const l = lotsOf(run(book({ sold: 50 }), BOOK), NEW);
+    assert.equal(l.length, 1);
+    near(v(l[0]!.purchaseValue), 2500, 'cost'); near(v(l[0]!.realised), 2000, 'gain');
+  });
+  test('one or two of the three, or outside the conditions: the gap as before', () => {
+    const gapOld = (r: DerivedRealised, w: string): void => {
+      const o = lotsOf(r, OLD);
+      assert.ok(o.length > 0 && o.every((x) => x.gap === 'merger-candidate'), w);
+      assert.deepEqual(lotsOf(r, NEW).map((x) => [x.gap, x.mergerCandidate?.role]), [['merger-candidate', 'successor']], w);
+      assert.equal(r.counts.mergersComputed, 0, w);
+    };
+    // No folio on the switch out (one row per folio not shown).
+    gapOld(run(book({ outFolio: '' }), BOOK), 'blank folio');
+    // The switch out written as two rows of one folio (9,000 and 6,000, both F1): one row per folio not met.
+    gapOld(run([
+      flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000, { folio: 'F1' }),
+      flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 9000, { folio: 'F1' }), flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 6000, { folio: 'F1' }),
+      flow(A, NEW, [2023, 11, 10], 'Switch In', 75, -15000, { folio: 'F1' }),
+      flow(A, NEW, [2026, 5, 4], 'Redemption', 90, 18000, { folio: 'F1' }),
+    ], BOOK), 'two rows in one folio');
+    // Before the TR-5 (b) date gate (1 Apr 2016): 10 Nov 2015.
+    gapOld(run(book({ bought: [2014, 7, 1], when: [2015, 11, 10] }), BOOK), 'before 1 Apr 2016');
+    // Control: the same book bought 2014 and merged 1 Apr 2016 (on the gate) is computed.
+    assert.equal(run(book({ bought: [2014, 7, 1], when: [2016, 4, 1] }), BOOK).counts.mergersComputed, 1, 'on the gate');
+    // The scheme's class not known (no base-file holding): not computed.
+    gapOld(run(book()), 'class not known');
+    // Small Cap held units before the merger day: not computed.
+    gapOld(run(book({ extra: [] }).toSpliced(1, 0, flow(A, NEW, [2022, 1, 3], 'Purchase', 60, -600, { folio: 'F1' })), BOOK), 'successor held units');
+  });
+  test('mergerExportPattern reads each of the three facts on its own', () => {
+    const rows = (cells: Cell[][]) => irrImport(cells, xlsx).fund;
+    const ok = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }), flow(A, NEW, [2023, 11, 10], 'Switch In', 75, -15000, { folio: 'F1' })]);
+    assert.deepEqual(realisedIrr.mergerExportPattern(ok), { sameDay: true, onePerFolio: true, filled: true });
+    const nextDay = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }), flow(A, NEW, [2023, 11, 11], 'Switch In', 75, -15000, { folio: 'F1' })]);
+    assert.deepEqual(realisedIrr.mergerExportPattern(nextDay), { sameDay: false, onePerFolio: true, filled: true });
+    const noPrice = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }), flow(A, NEW, [2023, 11, 10], 'Switch In', null, -15000, { folio: 'F1' })]);
+    assert.deepEqual(realisedIrr.mergerExportPattern(noPrice), { sameDay: true, onePerFolio: true, filled: false });
+    const twoFolios = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 9000, { folio: 'F1' }), flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 6000, { folio: 'F2' })]);
+    assert.equal(realisedIrr.mergerExportPattern(twoFolios).onePerFolio, true);
+  });
+});
