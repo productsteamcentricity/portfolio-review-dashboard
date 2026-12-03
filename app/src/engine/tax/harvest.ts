@@ -279,7 +279,8 @@ function slabFor(clientId: ClientId | null, fy: number, ctx: HarvestContext): Ha
 /**
  * Q-52: the exemption already used by a client in a financial year. The analyst's entry first; else the statement's
  * person-year whose only review client is this client (rollup.ts PersonYearTaxLocal.clientId is that client, else
- * null), when exactly one such person-year exists and its `exemption.applied` is present.
+ * null), when exactly one such person-year exists and its `exemption.applied` is present and complete (round 6: a
+ * PARTIAL one, with a lot not computed, is not known).
  */
 export function exemptionUsedFor(clientId: ClientId | null, fy: number, ctx: HarvestContext): { used: number | null; source: ExemptionSource | null; reason: string | null } {
   if (clientId === null) return { used: null, source: null, reason: 'holdings without a client label: no person to read the exemption already used for' };
@@ -296,6 +297,11 @@ export function exemptionUsedFor(clientId: ClientId | null, fy: number, ctx: Har
   if (hits.length > 1) return { used: null, source: null, reason: 'the capital-gains statement gives more than one person for this client in this financial year (Q-52)' };
   const v = hits[0]!.exemption.applied;
   if (v.kind !== 'value') return { used: null, source: null, reason: `the statement's exemption used is not available: ${v.reason}` };
+  // Round 6 (F-1 of the round 5 review): a PARTIAL figure (a lot of the person-year not computed) is a lower bound, not
+  // the amount used, so it is not known (Q-52): never read as complete.
+  if (v.coverage !== undefined) {
+    return { used: null, source: null, reason: "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)" };
+  }
   return { used: v.v, source: 'statement', reason: null };
 }
 

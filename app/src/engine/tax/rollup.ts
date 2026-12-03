@@ -573,6 +573,17 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     : main.dash !== null ? missing(NA, main.dash, prov) : why !== null ? missing(NA, why, prov) : present(n, 'inr', prov));
   // Round 5 S-2 (CHAT-012's Gate B of contracts-4): a figure known before set-off (a bucket's gain, the exempt and
   // non-taxable lines) is missing only in an INSUFFICIENT EVIDENCE year, else present; a plain figure is null there.
+  // Round 6 (F-1 of the round 5 review): the set-off and the exemption are worked over the computed lots only, so a lot
+  // not computed (it could meet a loss or use the exemption) makes the exemption applied and the unabsorbed losses
+  // PARTIAL with the count; with no lot computed they are NOT AVAILABLE, never Rs 0 at coverage 0.
+  const setOffWhy = `${plural(notComputed.length, 'lot', 'lots')} of this person-year not computed, left out of the set-off and the exemption`;
+  const afterAll = (n: number, why: string | null = null): Value<number> => {
+    const a = after(n, why);
+    if (a.kind === 'missing' || notComputed.length === 0) return a;
+    if (notComputed.length >= lots.length) return missing(NA, `no lot of this person-year is computed (${setOffWhy})`, prov);
+    return present(n, 'inr', { ...prov, method: `${prov.method}; PARTIAL: ${setOffWhy}` },
+      { coverage: Math.min(1 - notComputed.length / lots.length, 1 - 1e-9) });
+  };
   const known = (n: number): Value<number> => (x.insufficient ? ieV() : present(n, 'inr', prov));
   const plain = (n: number | null): number | null => (x.insufficient ? null : n);
   const bucketValues = (b: CoreBucket): Pick<BucketLocal, 'gain' | 'loss' | 'exemption' | 'tax' | 'surcharge' | 'setOff' | 'taxable' | 'values'> => {
@@ -635,10 +646,11 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
         : missing(NA, EXEMPTION_OPEN),
       // Missing under afterSetOffDash or INSUFFICIENT EVIDENCE, and while the year's exemption is to be confirmed and
       // exemption-group gains remain.
-      applied: after(main.exemptionApplied, exemptionOpen && main.buckets.some(groupLeft) ? EXEMPTION_OPEN : null),
+      // Round 6: PARTIAL with a lot not computed, NOT AVAILABLE with none computed (afterAll).
+      applied: afterAll(main.exemptionApplied, exemptionOpen && main.buckets.some(groupLeft) ? EXEMPTION_OPEN : null),
     },
-    // Missing under afterSetOffDash or INSUFFICIENT EVIDENCE.
-    unabsorbed: { st: after(main.unabsorbed.st), lt: after(main.unabsorbed.lt) },
+    // Missing under afterSetOffDash or INSUFFICIENT EVIDENCE; PARTIAL or NOT AVAILABLE as `exemption.applied` (round 6).
+    unabsorbed: { st: afterAll(main.unabsorbed.st), lt: afterAll(main.unabsorbed.lt) },
     // Each bucket's setOff and taxable likewise; its gain, and every plain figure, only in an INSUFFICIENT EVIDENCE year.
     buckets: main.buckets.map((b) => {
       const { order: _o, frac: _f, gain: _g, setOff: _s, taxable: _t, ...rest } = b as CoreBucket & { order?: number; frac?: number | null };
