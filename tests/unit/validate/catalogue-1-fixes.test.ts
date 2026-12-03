@@ -69,8 +69,10 @@ describe('fix 2: negative unmatched rows never net off', () => {
 
 describe('fix 3: other-route holdings are not unmatched', () => {
   test('10 of 100 in a bond or other-class holding passes and is counted as left out', () => {
-    for (const pc of ['BOND', 'OTHER']) {
-      const o = checkUnmatched(input([{ id: 'a', cmv: 90, conf: 'exact' }, { id: 'b', cmv: 10, conf: 'unmatched', pc }], 100));
+    // The route comes from the matcher (MatchReport.entries), not from the class: any class on route 'other' is left out.
+    const routes = { matchRoutes: new Map([['a', 'MF'], ['b', 'other']]) as unknown as CatalogueInput['matchRoutes'] };
+    for (const pc of ['BOND', 'OTHER', 'EQUITY']) {
+      const o = checkUnmatched(input([{ id: 'a', cmv: 90, conf: 'exact' }, { id: 'b', cmv: 10, conf: 'unmatched', pc }], 100, routes));
       assert.equal(o.status, 'passed', pc);
       assert.ok(o.notes?.some((n) => /1 holding on a route with nothing to match against/.test(n)), pc);
     }
@@ -79,7 +81,7 @@ describe('fix 3: other-route holdings are not unmatched', () => {
     assert.equal(checkUnmatched(input([{ id: 'a', cmv: 90, conf: 'exact' }, { id: 'b', cmv: 10, conf: 'unmatched', pc: 'PMS' }], 100)).status, 'failed');
   });
   test('only other-route holdings unmatched: nothing was checkable, the check passes with a note, not a failure', () => {
-    const o = checkUnmatched(input([{ id: 'b', cmv: 100, conf: 'unmatched', pc: 'BOND' }], 100));
+    const o = checkUnmatched(input([{ id: 'b', cmv: 100, conf: 'unmatched', pc: 'BOND' }], 100, { matchRoutes: new Map([['b', 'other']]) as unknown as CatalogueInput['matchRoutes'] }));
     assert.notEqual(o.status, 'failed');
   });
 });
