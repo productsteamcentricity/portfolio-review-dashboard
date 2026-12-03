@@ -501,6 +501,9 @@ table.data td.amc-above { font-weight: bold; }
 table.data tr.amc-not-given > * { font-style: italic; }
 /* W-37: a 0.00% cell says in words whether its funds have a company in common (not by colour alone) */
 table.data.overlap-matrix .overlap-common { display: block; font-size: 0.7em; white-space: nowrap; }
+/* W-39 (review V-32 F3): a cell is the containing block of its visually hidden "n companies in common", so the absolutely
+   placed spans of a 207-fund matrix stay inside the matrix's scroll box and never widen the page (W-37 removed them for that) */
+table.data.overlap-matrix tbody td { position: relative; }
 .heat-self, table.data.overlap-matrix tbody td.heat-self { background: var(--c-ink); color: var(--c-white); }
 .heat-very-high, table.data.overlap-matrix tbody td.heat-very-high { background: var(--c-goldDeep); color: var(--c-white); }
 .heat-high, table.data.overlap-matrix tbody td.heat-high { background: var(--c-gold); color: var(--c-ink); }

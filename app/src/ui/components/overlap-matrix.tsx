@@ -55,8 +55,10 @@ function Matrix({ vm }: { vm: OverlapVM }) {
               {row.map((c) => (
                 <td key={c.key} data-key={c.key} class={`num ${heatClass(c.heat)}`} title={c.commonText ?? undefined}>
                   {c.figure ? <FigureText figure={c.figure} /> : c.text}
-                  {/* the words in the cell only where the figure alone cannot tell them apart (0.00%); else in its title */}
-                  {c.commonShown ? <>{' '}<span class="overlap-common">{c.commonText}</span></> : null}
+                  {/* the words in the cell only where the figure alone cannot tell them apart (0.00%); else in its title and, for a
+                      screen reader and the page's text, a visually hidden span (W-39, review V-32 F3) whose containing block is the
+                      cell (shell.css), so that the spans of a large matrix never widen the page */}
+                  {c.commonShown ? <>{' '}<span class="overlap-common">{c.commonText}</span></> : c.commonText !== null ? <span class="sr-only">, {c.commonText}</span> : null}
                 </td>
               ))}
             </tr>

@@ -17,6 +17,11 @@ import type { AmcExcludedVM, AmcRowVM, AmcVM } from './overlap-vm.ts';
 /** The line of the funds with no house given. */
 export const AMC_NOT_GIVEN_LABEL = 'AMC not given';
 
+/** W-39 (review V-33 F1): the note on the line outside the book. The engine gives the value and the number of the holdings
+ * outside, not their kinds, so the note states the rule (isMfBookProduct) and names no list of kinds: it is true for a book whose
+ * outside line is a fixed deposit alone as for one with shares, bonds, a gold bond, a PMS, an AIF or a SIF. */
+export const AMC_OUTSIDE_NOTE = 'Every holding that is not a mutual fund, index fund, ETF or fund of funds is outside the book and outside the cap, whatever its kind.';
+
 /** What the view reads of a holding: its name, for the rows left out. */
 export type AmcHolding = Pick<Holding, 'id' | 'instrumentName'>;
 
@@ -109,7 +114,7 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
 
   notes.add('book-def', 'Shares are of the mutual-fund book (mutual funds, index funds, ETFs and funds of funds), not of the total value.');
   const outside = amc.outsideBook;
-  const outsideNotes = outside.holdings > 0 ? [notes.add('outside-book', 'PMS, AIF, SIF and shares are outside the book and outside the cap.')] : [];
+  const outsideNotes = outside.holdings > 0 ? [notes.add('outside-book', AMC_OUTSIDE_NOTE)] : [];
   const outsideBook = { holdingCount: outside.holdings, cmv: makeFigure(notes, unit, 'amc.outside.cmv', outside.cmv, 'money', outsideNotes) };
 
   return {

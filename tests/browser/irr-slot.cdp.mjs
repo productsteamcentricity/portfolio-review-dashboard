@@ -41,6 +41,11 @@
 // not given" and the total the view-model's strings (views/amc.ts buildAmcVM in Node), and no cap verdict on a client's or an
 // adviser's scope. Step 5f checks the sweep book's family and one of its clients the same way (the previous family's houses gone).
 // The pairs list at 45% on the sweep family is capped (W-37 Part 1): its drawn rows equal the view-model's.
+// W-39: step 5e also asserts that section 2 never scrolls the page sideways (review V-32 F5), on every scope, and that the
+// note on what lies outside the book is the view-model's; step 5b also checks, on every scope, the top three sectors (the
+// engine's sectorTop3, the catch-all lines never ranked), the sentences naming the lines left out of the ranking, and the
+// overlap's data-date sentence (the funds with no date named); step 5d's 207-fund matrix now carries the hidden "n companies
+// in common" of every non-zero cell, and the page still has no sideways scroll.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -123,6 +128,11 @@ const LOOKTHROUGH = `(() => {
     debtExposure: document.getElementById('lt-debt-exposure') ? text(document.getElementById('lt-debt-exposure')) : null,
     overlapScope: document.getElementById('overlap-scope') ? text(document.getElementById('overlap-scope')) : null,
     overlapCounts: document.getElementById('overlap-counts') ? text(document.getElementById('overlap-counts')) : null,
+    /* W-39 */
+    top3: document.getElementById('lt-equity-top3') ? text(document.getElementById('lt-equity-top3')) : null,
+    sectorsNotRanked: document.getElementById('lt-equity-sectors-not-ranked') ? text(document.getElementById('lt-equity-sectors-not-ranked')) : null,
+    companiesNotRanked: document.getElementById('lt-equity-companies-not-ranked') ? text(document.getElementById('lt-equity-companies-not-ranked')) : null,
+    overlapAsOf: document.getElementById('overlap-asof') ? text(document.getElementById('overlap-asof')) : null,
     keyed,
   };
 })()`;
@@ -131,7 +141,9 @@ const AMC = `(() => {
   const text = (id) => { const el = document.getElementById(id); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; };
   const keyed = {};
   for (const el of document.querySelectorAll('#group-amc [data-key]')) keyed[el.getAttribute('data-key')] = el.textContent.replace(/\\s+/g, ' ').trim();
-  return { scope: text('amc-scope'), cap: text('amc-cap'), exact: text('amc-exact'), table: text('amc-table'), keyed };
+  /* W-39: the outside note, and whether the page scrolls sideways (review V-32 F5) */
+  const d = document.documentElement;
+  return { scope: text('amc-scope'), cap: text('amc-cap'), exact: text('amc-exact'), table: text('amc-table'), outsideNote: text('amc-note-outside-book'), pageWide: d.scrollWidth > d.clientWidth, keyed };
 })()`;
 // Chooses the option with this text in the scope picker, as the select's change event reports a choice.
 const CHOOSE_SCOPE = (label, id = 'analytics-scope') => `(() => {
@@ -179,6 +191,10 @@ async function expectedLookthrough(bytes, fileName) {
     return {
       label: sc.basis.scope.kind === 'family' ? 'Family' : `${sc.basis.scope.kind === 'client' ? 'Client' : 'Adviser'}: ${sc.basis.label}`,
       exposure: vm.exposure.display.text, coverage: vm.coverage.text, none: lo.none !== null, mixBasis: vm.mix.text,
+      /* W-39: the top three sectors (the engine's sectorTop3) and the lines left out of the ranking */
+      top3: `${vm.topThreeLabel}: ${vm.topThreeSectors.display.text}`, top3Engine: sc.equity.sectorTop3.pct.kind === 'value' ? sc.equity.sectorTop3.pct.v : null,
+      top3Vm: vm.topThreeSectors.value.kind === 'value' ? vm.topThreeSectors.value.v : null,
+      sectorsNotRanked: vm.sectorsNotRanked, companiesNotRanked: vm.companiesNotRanked,
       ledger: Object.fromEntries(vm.effective.map((r) => [r.pct.key, r.pct.display.text])),
       rows: [...rows, ...debtRows].map((r) => ({ key: r.key, cr: r.cr.display.text, pct: r.pct.display.text })),
       debt: {
@@ -189,11 +205,11 @@ async function expectedLookthrough(bytes, fileName) {
       /* W-37: the fund houses of the scope, as section 2 builds them */
       amc: (() => {
         const a = buildAmcVM({ amc: sc.amc, holdings: st.review.holdings, unit: st.review.displayUnit });
-        return { cap: a.capSentence, tested: a.cap.tested, rows: [...a.rows, ...(a.total ? [a.total] : [])].map((r) => ({ key: r.key, name: r.name, cr: r.cr.display.text, pct: r.pct.display.text, capText: r.capText })) };
+        return { cap: a.capSentence, tested: a.cap.tested, outsideNote: a.notes.find((n) => n.id === 'outside-book')?.text ?? null, rows: [...a.rows, ...(a.total ? [a.total] : [])].map((r) => ({ key: r.key, name: r.name, cr: r.cr.display.text, pct: r.pct.display.text, capText: r.capText })) };
       })(),
       overlap: (() => {
         const ov = overlapOf(sc.overlap, st.review.holdings, st.review.displayUnit, null, 0);
-        return { counts: ov.counts, cells: ov.cells, notCovered: ov.notCovered, scope: sc.overlap, holdings: st.review.holdings, unit: st.review.displayUnit };
+        return { counts: ov.counts, asOn: ov.vm.asOn, cells: ov.cells, notCovered: ov.notCovered, scope: sc.overlap, holdings: st.review.holdings, unit: st.review.displayUnit };
       })(),
     };
   });
@@ -407,6 +423,12 @@ async function runMode({ browser, mode, files, expect }) {
       if (got.overlapCounts !== want.overlap.counts) bad.push({ overlapCounts: got.overlapCounts, want: want.overlap.counts });
       for (const [k, v] of want.overlap.cells) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
       for (const k of want.overlap.notCovered) if (got.keyed[k] === undefined) bad.push({ notCovered: k });
+      /* W-39: the top three is the engine's figure to the last digit and on screen; the not-ranked sentences; the data date */
+      if (want.top3Vm !== want.top3Engine) bad.push({ top3Vm: want.top3Vm, engine: want.top3Engine });
+      if (!(got.top3 ?? '').startsWith(want.top3)) bad.push({ top3: got.top3, want: want.top3 });
+      if (got.sectorsNotRanked !== want.sectorsNotRanked) bad.push({ sectorsNotRanked: got.sectorsNotRanked, want: want.sectorsNotRanked });
+      if (got.companiesNotRanked !== want.companiesNotRanked) bad.push({ companiesNotRanked: got.companiesNotRanked, want: want.companiesNotRanked });
+      if (got.overlapAsOf !== want.overlap.asOn) bad.push({ overlapAsOf: got.overlapAsOf, want: want.overlap.asOn });
       expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out, the debt look-through (exposure, yield, duration, dates, buckets, ratings, sectors, issuers, the lines to the allocation) and the overlap (counts, ${want.overlap.cells.length} cells, ${want.overlap.notCovered.length} not covered) on screen are the view-model's strings (${want.rows.length} rows)`,
         ok && bad.length === 0, bad.slice(0, 5));
     }
@@ -430,7 +452,10 @@ async function runMode({ browser, mode, files, expect }) {
         if (!t.startsWith(r.name) || !t.includes(r.cr) || !t.includes(r.pct) || (r.capText !== null && !t.endsWith(r.capText))) bad.push({ k: r.key, got: t, want: r });
       }
       if (Object.keys(got.keyed).length !== want.amc.rows.length) bad.push({ rows: Object.keys(got.keyed).length, want: want.amc.rows.length });
+      if (got.outsideNote !== want.amc.outsideNote) bad.push({ outsideNote: got.outsideNote, want: want.amc.outsideNote });
       expect(`${what}, section 2, "${want.label}" picked: the fund houses (${want.amc.rows.length} rows, ${want.amc.tested ? 'the cap tested' : 'no cap test'}) are the view-model's strings`, ok && bad.length === 0, bad.slice(0, 5));
+      /* W-39 item 7 (review V-32 F5): section 2 never scrolls the page sideways */
+      expect(`${what}, section 2, "${want.label}" picked: the page has no sideways scroll`, got.pageWide === false, { pageWide: got.pageWide });
     }
   };
   await sameAmc(files.lookthrough, 'syn-standard');

@@ -21,7 +21,7 @@ import type { Wiring } from '../../../app/src/ui/wiring.ts';
 import { createStore, type AppState } from '../../../app/src/ui/store.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import type { AmcConcentration, AmcLine } from '../../../app/src/model/lookthrough.ts';
-import { buildAmcVM } from '../../../app/src/views/amc.ts';
+import { AMC_OUTSIDE_NOTE, buildAmcVM } from '../../../app/src/views/amc.ts';
 
 const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
 const T = await loadTsx(path.join(REPO, 'app/src/ui/components/amc-table.tsx')) as {
@@ -51,6 +51,32 @@ function accepted(book: BookRow[] = PLAN_BOOK(), wiring: Wiring = nodeWiring()) 
 const shown = (state: AppState) => render({ type: T.AmcSection, props: { store: null, state } });
 const lines = (r: ReturnType<typeof render>, keys: readonly string[]) => keys.map((k) => r.byId.get(k));
 const NO_ADVICE = /\b(reduce|too high|should|consider|recommend|rebalance|sell|exit|switch)\b/i;
+
+// An HTML serialiser of a rendered tree, escaping text and attributes as Preact does; a raw sink (dangerouslySetInnerHTML) is
+// written raw, as the browser would receive it (the same serialiser as overlap-screen-followups.test.ts).
+type VNode = { type: unknown; props: Record<string, unknown> };
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escAttr = (s: string): string => esc(s).replace(/"/g, '&quot;');
+function html(n: unknown): string {
+  if (n === null || n === undefined || typeof n === 'boolean') return '';
+  if (typeof n === 'string' || typeof n === 'number') return esc(String(n));
+  if (Array.isArray(n)) return n.map(html).join('');
+  const v = n as VNode;
+  if (typeof v.type === 'function') return html((v.type as (p: unknown) => unknown)(v.props));
+  const attrs = Object.entries(v.props).filter(([k, x]) => k !== 'children' && k !== 'dangerouslySetInnerHTML' && typeof x !== 'function' && x !== undefined && x !== null && x !== false)
+    .map(([k, x]) => ` ${k}="${escAttr(String(x))}"`).join('');
+  const raw = v.props.dangerouslySetInnerHTML as { __html?: string } | undefined;
+  return `<${String(v.type)}${attrs}>${raw ? String(raw.__html ?? '') : html(v.props.children)}</${String(v.type)}>`;
+}
+/** Every element of the tree (function components expanded) that the test picks. */
+function elements(n: unknown, ok: (tag: string, p: Record<string, unknown>) => boolean, out: VNode[] = []): VNode[] {
+  if (n === null || n === undefined || typeof n !== 'object') return out;
+  if (Array.isArray(n)) { for (const x of n) elements(x, ok, out); return out; }
+  const v = n as VNode;
+  if (typeof v.type === 'function') return elements((v.type as (p: unknown) => unknown)(v.props), ok, out);
+  if (typeof v.type === 'string' && ok(v.type, v.props)) out.push(v);
+  return elements(v.props?.children, ok, out);
+}
 
 describe('W-37: the fund houses of section 2, the plan\'s known answers through the engine', () => {
   test('family: 25.00% above the 20% cap, 20.00% within, 5.00% on the line "AMC not given", the total, the book and what is outside it', () => {
@@ -106,22 +132,64 @@ describe('W-37: the fund houses of section 2, the plan\'s known answers through 
     assert.equal(r.byId.get('amc-outside'), 'No holding of this scope is outside the mutual-fund book.');
   });
 
-  test('markup in a house name and in a left-out row prints as text', () => {
-    const MARK = '<img src=x onerror=alert(1)>';
-    const store = accepted([row(MARK, 2, A), row('Axis', 1, A), row('Axis', -0.5, A, { name: MARK })]);
-    const r = shown(store.get());
-    assert.ok(r.text.includes(MARK));
-    assert.ok(!r.elements.some((e) => e.startsWith('img')));
-    assert.ok(r.byId.has('amc-excluded'), 'the row of negative value is listed');
+  test('markup in a house name and in a left-out row prints as text: each of the two sinks on its own (W-39 item 4)', () => {
+    /* two different marks, so that each sink is checked by its own string (review V-32 F1: one mark in both let a raw sink
+       in the left-out row pass); the HTML serialiser below writes a raw sink (dangerouslySetInnerHTML) raw, as Preact would */
+    const HOUSE = '<img src=x onerror=alert(1)> House';
+    const LEFT = '<b onmouseover=alert(2)>Left Out</b> Fund';
+    const store = accepted([row(HOUSE, 2, A), row('Axis', 1, A), row('Axis', -0.5, A, { name: LEFT })]);
+    const node = { type: T.AmcSection, props: { store: null, state: store.get() } };
+    const r = render(node);
+    assert.ok(r.text.includes(HOUSE) && r.text.includes(LEFT));
+    assert.ok(!r.elements.some((e) => e.startsWith('img') || e === 'b' || e.startsWith('b ')));
+    const houseRow = elements(node, (t, p) => t === 'tr' && typeof p['data-key'] === 'string' && (p['data-key'] as string).startsWith('amc.house.') && html({ type: t, props: p }).includes('House'));
+    assert.equal(houseRow.length, 1, 'the house row');
+    const nameCell = elements(houseRow[0], (t) => t === 'td')[0]!;
+    assert.ok(!html(nameCell).includes(HOUSE), `the house name cell writes no raw markup: ${html(nameCell)}`);
+    assert.ok(html(nameCell).includes(esc(HOUSE)), html(nameCell));
+    const label = elements(node, (t, p) => t === 'span' && p.class === 'amc-excluded-label');
+    assert.equal(label.length, 1, 'the left-out row is listed');
+    assert.ok(!html(label[0]).includes(LEFT), `the left-out label writes no raw markup: ${html(label[0])}`);
+    assert.ok(html(label[0]).includes(esc(LEFT)), html(label[0]));
   });
 });
 
+describe('W-39 items 1 and 2 (review V-33 F1, F2): the outside note and the exact-share sentence are true on every book', () => {
+  test('the note on what is outside the book names the rule, not a list: true for a fixed deposit alone, a gold bond, a share, a PMS', () => {
+    const FD = row('', 3, B, { product: 'Fixed Deposit', name: 'Sample Bank Fixed Deposit', asset: 'Debt' });
+    const SGB = row('', 2, A, { product: 'Bonds', name: 'Sovereign Gold Bond 2031', asset: 'Debt' });
+    for (const book of [[row('SBI Mutual Fund', 2, A), FD], [row('SBI Mutual Fund', 2, A), SGB], PLAN_BOOK()]) {
+      const r = shown(accepted(book).get());
+      assert.equal(r.byId.get('amc-note-outside-book'), AMC_OUTSIDE_NOTE);
+    }
+    assert.doesNotMatch(AMC_OUTSIDE_NOTE, /^PMS, AIF, SIF and shares/);
+    assert.match(AMC_OUTSIDE_NOTE, /^Every holding that is not a mutual fund, index fund, ETF or fund of funds is outside the book and outside the cap/);
+  });
+
+  test('the exact-share sentence is true for 20.004% (printed with more) and for exactly 20.000% (printed 20.00%, within)', () => {
+    const text = T.amcExactRule('20.00%');
+    /* the old sentence ended at "(20.004% is above it)." and was false for exactly 20.000% */
+    assert.doesNotMatch(text, /\(20\.004% is above it\)\. /);
+    assert.match(text, /unless it is exactly 20\.00%/);
+    assert.match(text, /a share of exactly 20\.00% prints 20\.00% and is within the cap/);
+    assert.match(text, /a default, not yet confirmed by the owner\.$/);
+  });
+});
+
+// W-39 item 5 (review V-32 F2): the guards, and which test fails when each is removed alone (mutations run by hand, W-39 report):
+//   G1 amc-table.tsx AmcSection: nothing without a review. Sole guard of "a stale look-through with no review"; also fails
+//      "Remove" and "a failed review" (their screen is '' only through it).
+//   G2 store.ts withScope: no review, no look-through and the family scope. Sole guard of "a failed review" (its state assert).
+//   G3 store.ts file-picked and G4 store.ts remove rebuild the initial state: each is redundant with G2 (both leave no review),
+//      so no test can fail on G3 or G4 alone; "a new base file" and "Remove" fail when G3 (or G4) and G2 are removed together.
+//   G5 store.ts compute: Accept always computes the look-through of the new review. Sole guard of "a new base file" after Accept.
 describe('W-37 KI-001: nothing of the previous family shows', () => {
   const OLD = /HDFC|SBI Mutual Fund|Axis|Kotak|Bandhan/;
-  test('a new base file: nothing while it waits for Accept; after Accept, only the new family\'s houses', () => {
+  test('a new base file: no look-through and nothing on screen while it waits for Accept; after Accept, only the new family\'s houses (G3 with G2; G5)', () => {
     const store = accepted();
     assert.match(shown(store.get()).text, OLD);
     store.dispatch({ type: 'file-picked', fileName: 'amc-other.xlsx', bytes: bookBytes(xlsx, OTHER_BOOK()) });
+    assert.equal(store.get().lookthrough.result, null);
     assert.equal(shown(store.get()).text, '');
     store.dispatch({ type: 'accept' });
     const r = shown(store.get());
@@ -129,22 +197,33 @@ describe('W-37 KI-001: nothing of the previous family shows', () => {
     assert.match(r.text, /Quant/);
   });
 
-  test('Remove', () => {
+  test('Remove: no review, no look-through, the family scope, nothing on screen (G4 with G2; G1)', () => {
     const store = accepted();
+    const client = store.get().lookthrough.result!.scopes.find((x) => x.basis.scope.kind === 'client')!;
+    store.dispatch({ type: 'scope-picked', key: client.basis.key });
     store.dispatch({ type: 'remove' });
     assert.equal(store.get().review, null);
+    assert.equal(store.get().lookthrough.result, null);
+    assert.equal(store.get().scopeKey, 'family');
     assert.equal(shown(store.get()).text, '');
   });
 
-  test('a failed review', () => {
+  test('a failed review: the store drops the look-through (G2 alone) and the screen shows nothing (G1)', () => {
     const w = nodeWiring();
     let fail = false;
     const store = accepted(PLAN_BOOK(), { ...w, computeReview: (req) => { if (fail) throw new Error('engine failed'); return w.computeReview(req); } });
     fail = true;
     store.dispatch({ type: 'family-label', label: 'Another Synthetic Family' });
     assert.equal(store.get().review, null);
+    assert.equal(store.get().lookthrough.result, null, 'the store keeps no look-through of the failed review\'s family');
     assert.doesNotMatch(shown(store.get()).text, OLD);
     assert.equal(shown(store.get()).text, '');
+  });
+
+  test('a stale look-through with no review: the section draws nothing of it (G1 alone)', () => {
+    const s = accepted().get();
+    assert.notEqual(s.lookthrough.result, null);
+    assert.equal(shown({ ...s, review: null }).text, '');
   });
 
   test('without look-through data the group says so, with no figure', () => {
