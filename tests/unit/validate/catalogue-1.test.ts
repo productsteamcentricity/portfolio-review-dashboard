@@ -65,7 +65,7 @@ describe('validate.unmatched-above-5pct (High)', () => {
 });
 
 describe('validate.irr-not-reconciled (High)', () => {
-  const scope = (key: string, reconciled: boolean, reasons: string[]) => ({ key, result: { reconciliation: { reconciled, reasons } } });
+  const scope = (key: string, reconciled: boolean, reasons: string[]) => ({ key, result: { fund: { flows: 3 }, reconciliation: { reconciled, reasons } } });
   const rets = (scopes: unknown[]) => ({ sourceId: 'irr', scopes }) as unknown as CatalogueInput['returns'];
   test('an unreconciled scope fails with its reasons; reconciled scopes pass', () => {
     const o = checkIrrReconciled(input([], { returns: rets([scope('family', true, []), scope('client:x', false, ['Flows exceed holdings.'])]) }));
