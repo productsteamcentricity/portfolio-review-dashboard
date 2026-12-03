@@ -119,6 +119,9 @@ const GAP_TEXT: Readonly<Record<DerivedGap, string>> = {
  */
 export const MERGER_OR_SWITCH_TEXT = 'these rows match the pattern the IRR export uses for a merger (one day, one row per folio, price and amount filled: the owner\'s answer to Q-T5), but an ordinary switch of a whole holding into one other scheme is written the same way, so they cannot be told from an ordinary switch; the dashboard has not chosen, and no gain is computed until the analyst answers "merger" (cost and purchase dates carry over) or "switch" (the switch out is a sale)';
 
+/** Round 7b fix (F-1): the reason on the units of a same-day chain's scheme not computed because of the day's row order. */
+export const CHAIN_ORDER_TEXT = "the scheme switched into switches out more units on the day of a same-day chain of switches than it held before that day, so the figure depends on the order of that day's rows, which the IRR file does not give: the more cautious order is used (the day's switch outs before its switch ins), and the units beyond those held before the day are not computed";
+
 /** TR-21 (s.94(8)): units bought within this many months before the record date... */
 export const STRIPPING_MONTHS_BEFORE = 3;
 /** ...and sold within this many months after it. */
@@ -575,6 +578,34 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   counts.mergerOrSwitchOpen = sw.openPairs;
   counts.switchAnswersUnmatched = sw.unmatched;
   const carries = computableMergers(used, merger, PLAN_CONSOLIDATION_FROM, sw.mergerKeys);
+  // Round 7b fix (F-1 of the Gate B review of 8a423cf): a same-day chain (B1d) whose figure depends on the order of the
+  // day's rows: the scheme switched into switches out more units that day than it held before the day (or its units
+  // before the day are not known). The IRR file gives no time of day, so the more cautious order is used whatever the
+  // file's row order: that day's switch outs of the scheme before its switch ins (units beyond those held before the day
+  // are then not computed). Chains whose figure does not depend on the order keep the file's row order.
+  const orderChains: SwitchChain[] = [];
+  const orderRows = new Set<Transaction>();
+  for (const c of merger.chains) {
+    let held: number | null = 0;
+    let outUnits: number | null = 0;
+    const dayOuts: Transaction[] = [];
+    for (const r of used) {
+      if (derivedInstrumentKey(r.clientId, r.instrumentName) !== c.into || r.day > c.day) continue;
+      const px = tradePriceOf(r);
+      const u = px !== null && Math.abs(r.amountRupees) > EPS ? Math.abs(r.amountRupees) / px : null;
+      if (r.day < c.day) held = held === null || u === null ? null : held + (r.direction === 'in' ? u : -u);
+      else if (r.direction === 'out') { dayOuts.push(r); outUnits = outUnits === null || u === null ? null : outUnits + u; }
+    }
+    if (held !== null && outUnits !== null && outUnits <= held + UNITS_TOLERANCE) continue;
+    orderChains.push(c);
+    for (const r of dayOuts) orderRows.add(r);
+    const g = groups.get(c.into);
+    if (g === undefined) continue;
+    const idx = g.map((t, i) => (t.day === c.day ? i : -1)).filter((i) => i >= 0);
+    const rows = idx.map((i) => g[i]!);
+    const reordered = [...rows.filter((t) => t.direction === 'out'), ...rows.filter((t) => t.direction !== 'out')];
+    idx.forEach((i, n) => { g[i] = reordered[n]!; });
+  }
   // The sources of the mergers computed are worked before the schemes switched into (a cycle keeps the file order; the
   // scheme reached first then finds its carry not ready and stays a gap).
   const groupOrder: Array<[string, Transaction[]]> = [];
@@ -771,7 +802,10 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
         if (!gapped) fifo = takes.map((tk) => { const b = known[tk.index]!; return { u: tk.take, px: b.px!, day: b.day, at: b.at, kind: b.kind }; });
         if (gapped) {
           const reached = firstUnknown >= 0 ? ledger[firstUnknown]! : null;
-          lots.push(base({ units: short, sale: amt * short / saleUnits, buy: reached, cost: null, gap: reached ? REACHED_GAP[reached.why ?? 'price'] : 'units-beyond-held' }));
+          lots.push(base({
+            units: short, sale: amt * short / saleUnits, buy: reached, cost: null, gap: reached ? REACHED_GAP[reached.why ?? 'price'] : 'units-beyond-held',
+            why: reached === null && orderRows.has(t) ? CHAIN_ORDER_TEXT : undefined,
+          }));
           // Any gap breaks the ledger (R2 B-1): an oversell shows purchases (or a bonus or split) missing from the file,
           // and FIFO would sell their remaining units before any later purchase, so no later sale's cost is known.
           broken = true;
@@ -860,7 +894,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   const pushed = new Set([...carries.values()].filter((c) => c.state === 'pushed').map((c) => c.key));
   const switchQuestions = sw.questions.map((q) => (q.answer === 'merger' ? { ...q, applied: pushed.has(q.candidateKey) } : q));
   counts.switchAnswersNotApplied = sw.notApplied + switchQuestions.filter((q) => q.answer === 'merger' && !q.applied).length;
-  return { source: DERIVED_SOURCE, lots, schemeYears, instruments, counts, issues: deriveIssues(lots, counts, sourceId, merger.chains), baseClients, switchQuestions };
+  return { source: DERIVED_SOURCE, lots, schemeYears, instruments, counts, issues: deriveIssues(lots, counts, sourceId, merger.chains.filter((c) => !orderChains.includes(c)), orderChains), baseClients, switchQuestions };
 }
 
 function sourceOf(lots: readonly DerivedLot[]): string[] {
@@ -876,7 +910,7 @@ export function derivedTotal(computed: number, lots: number, gapLots: number, so
   return present(computed, 'inr', { ...prov, method: `${prov.method}; PARTIAL: ${why}` }, { coverage: Math.min(1 - gapLots / lots, 1 - 1e-9) });
 }
 
-function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, sourceId: SourceFileId | null, chains: readonly SwitchChain[] = []): ValidationResult[] {
+function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, sourceId: SourceFileId | null, chains: readonly SwitchChain[] = [], orderChains: readonly SwitchChain[] = []): ValidationResult[] {
   const out: ValidationResult[] = [];
   if (sourceId === null) return out;
   const add = (rule: string, severity: ValidationResult['severity'], message: string, count: number): void => {
@@ -900,6 +934,13 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     add('derived-switch-chain', 'Warning',
       `${plural(chains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (the owner's ruling on B1d): ${named.join('; ')}. The IRR file gives no time of day, so the order of the day's rows cannot be established from the data: the file's row order is used (a default awaiting the owner), and the scheme switched into sells its units first in, first out in that order.`,
       chains.length);
+  }
+  if (orderChains.length) {
+    // Round 7b fix (F-1): the chains whose figure depends on the order of the day's rows, each named with the order used.
+    const named = orderChains.map((c) => `on ${formatDay(c.day)}, ${c.sourceNames.map((n) => `"${n}"`).join(' and ')} switched into "${c.intoName}", which was itself switched out in part the same day; the switch outs of "${c.intoName}" are taken before its switch ins`);
+    add('derived-switch-chain-order', 'Warning',
+      `${plural(orderChains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (the owner's ruling on B1d), and the figure depends on the order of that day's rows: the scheme switched into switches out more units that day than it held before the day (or those units are not known). The IRR file gives no time of day, so the order cannot be established from the data; whatever the file's row order, the more cautious order is used (a default awaiting the owner): ${named.join('; ')}. Its units beyond those held before the day are not computed, so the year is PARTIAL COVERAGE.`,
+      orderChains.length);
   }
   if (counts.mergersComputed) {
     // Round 7b (Q-T5), fix B-1: the mergers computed by the analyst's answer, in counts only.

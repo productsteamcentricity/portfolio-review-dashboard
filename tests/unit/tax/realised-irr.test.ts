@@ -1532,3 +1532,49 @@ describe('round 7b fix: a candidate in the merger pattern is computed only by th
   });
   const r0ClientId = () => run(ROWS, BOOK).lots[0]!.clientId!;
 });
+
+// Round 7b fix (the Gate B review of 8a423cf, F-1): a same-day chain (B1d) whose figure depends on the order of the
+// day's rows. The IRR file gives no time of day; the coverage must not change with the file's row order, so the more
+// cautious order is used (the switch outs of the scheme switched into before its switch ins), and the Warning says so.
+describe('round 7b fix: a same-day chain whose figure depends on the order of the day\'s rows (B1d, F-1)', () => {
+  const OLD = 'Sample Contra Fund - Regular Plan - Growth';
+  const OLD2 = 'Sample Value Fund - Regular Plan - Growth';
+  const NEW = 'Sample Small Cap Fund - Regular Plan - Growth';
+  const FLEXI = 'Sample Flexi Cap Fund - Regular Plan - Growth';
+  const M = [2023, 11, 10] as const;
+  /**
+   * Small Cap held 20 u bought 1 Jul 2019 at 100 (cost 2,000). On 10 Nov 2023 Contra 100 u (cost 10,000) switched out
+   * 15,000 and Value 100 u (cost 4,000) switched out 5,000 into Small Cap (20,000 at 150), and Small Cap switched out 50 u
+   * (7,500 at 150) into Flexi Cap. Contra 5,000; Value 1,000. Switch ins first: Small Cap 20 u x (150 - 100) + 30 u x 0 =
+   * 1,000, FY 2023-24 7,000 complete. Switch outs first: Small Cap sells only the 20 u held (1,000), 30 u not computed:
+   * 7,000 PARTIAL (3 of 4 lots). The cautious result, whatever the file's order: 7,000 PARTIAL.
+   */
+  const pre: Cell[][] = [
+    flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000), flow(A, OLD2, [2019, 7, 1], 'Purchase', 40, -4000),
+    flow(A, NEW, [2019, 7, 1], 'Purchase', 100, -2000),
+  ];
+  const ins: Cell[][] = [flow(A, OLD, M, 'Switch Out', 150, 15000), flow(A, OLD2, M, 'Switch Out', 50, 5000), flow(A, NEW, M, 'Switch In', 150, -20000)];
+  const outs: Cell[][] = [flow(A, NEW, M, 'Switch Out', 150, 7500), flow(A, FLEXI, M, 'Switch In', 150, -7500)];
+  const fyTotal = (r: DerivedRealised, fy: number): Value<number> => realisedForYear(fy, { ...r, baseClients: null }, null).total;
+  test('switch ins written first and switch outs written first give the same figure and the same coverage', () => {
+    const a = run([...pre, ...ins, ...outs]);
+    const b = run([...pre, ...outs, ...ins]);
+    const ta = fyTotal(a, 2023); const tb = fyTotal(b, 2023);
+    assert.ok(ta.kind === 'value' && tb.kind === 'value', JSON.stringify([ta, tb]));
+    near(ta.v, 7000, 'ins first'); near(tb.v, 7000, 'outs first');
+    assert.ok(ta.coverage !== undefined && Math.abs(ta.coverage - 0.75) < 1e-9, JSON.stringify(ta));
+    assert.equal(ta.coverage, tb.coverage);
+    const gap = lotsOf(a, NEW).find((l) => l.gap !== null)!;
+    near(v(gap.units), 30, 'units not computed');
+    assert.match((gap.realised as { reason: string }).reason, /depends on the order of that day's rows/);
+  });
+  test('the Warning says the figure depends on the order of that day\'s rows and which order was used', () => {
+    for (const r of [run([...pre, ...ins, ...outs]), run([...pre, ...outs, ...ins])]) {
+      const w = r.issues.find((i) => i.ruleId === 'tax.derived-switch-chain-order')!;
+      assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+      assert.match(w.message, /depends on the order of that day's rows/);
+      assert.match(w.message, /switch outs of "Sample Small Cap Fund - Regular Plan - Growth" are taken before its switch ins/);
+      assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-switch-chain'), 'not also the order-free Warning');
+    }
+  });
+});
