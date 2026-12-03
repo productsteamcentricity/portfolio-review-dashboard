@@ -162,9 +162,14 @@ describe('CON-04 top-10 stock concentration', () => {
   test('one stock at 9.99 silent; 10.00 and 10.01 fire with the T pointer (single_stock_pct 10)', () => {
     assert.equal(run1(CON_04, m(40, 50, 9.99)).kind, 'silent');
     for (const s of [10, 10.01]) {
-      const c = composed(CON_04, m(40, 50, s));
+      const c = composed(CON_04, m(60, 50, s));
       assert.deepEqual(c.shown[0]!.observation.swot, ['W', 'T']);
       assert.equal(c.swot.T.pointers[0]!.text, `Stock A at ${fmtPct(s)} of equity: a fall in one company would move the portfolio.`);
+      // The stock test alone (top 10 at 40): the observation fires and its text is withheld (review V-21 R1), so its
+      // T pointer is not printed either (the composition prints the pointers of shown observations only).
+      const alone = composed(CON_04, m(40, 50, s));
+      assert.deepEqual(alone.suppressed[0]!.observation.swot, ['W', 'T']);
+      assert.deepEqual([alone.shown.length, alone.swot.T.empty], [0, true]);
     }
   });
 

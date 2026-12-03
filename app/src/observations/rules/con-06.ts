@@ -9,7 +9,8 @@
 // `.sectorTop3Pct`: new metric paths, beside §2's `lookthrough.equity.sectors[]`). Equity sectors are never folded
 // under 2% (the debt rule), so no line here is a fold of small sectors.
 // Coverage (§4 item 2): gated on the sectors' coverage; below `coverage_qualify` the clause "across the
-// {coverage_pct} of the equity holdings with look-through data" follows {p12}.
+// {coverage_pct} of the equity holdings with look-through data" follows {p12}, {coverage_pct} the lowest coverage of
+// the three inputs (review V-21 R3).
 // Wording: default awaiting the owner for {and_s3} (the bank names it, does not word it):
 //   ", and with {s3} at {p3} the top three make {p123}" when the top-three test fires and the top-two test does not;
 //   {n} is then 3, else 2. When only the single-sector test fires, the bank's sentence (a two-sector claim) does not fit
@@ -64,7 +65,7 @@ export const CON_06 = defineRule({
     if (withS3) evidence.push(ctx.evidence('top3Pct'));
     const fills: Record<string, string> = {
       s1: s1.label, p1: fmtPct(s1.pct), p12: fmtPct(top2), by_construction: '',
-      coverage_clause: coverageClause(ctx.evidence('top2Pct'), qualify, COVERAGE_BASE_EQUITY),
+      coverage_clause: coverageClause(ctx.lowestCoverage('sectors', 'top2Pct', 'top3Pct'), qualify, COVERAGE_BASE_EQUITY),
     };
     if (s2 !== undefined) Object.assign(fills, { s2: s2.label, p2: fmtPct(s2.pct) });
     if (top2Hit || top3Hit) {

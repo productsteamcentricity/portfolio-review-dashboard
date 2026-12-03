@@ -9,7 +9,9 @@
 // exposure, or of all of them when fewer than 10 are listed), `.positions.unique` (the number of companies) and the
 // company lines (the largest component line is the single stock; a 'not-itemised' or 'folded' line is never a stock).
 // Coverage (§4 item 2): the figures are gated on their coverage; below `coverage_qualify` the text says
-// "across the {coverage_pct} of the equity holdings with look-through data"; below `coverage_silent` the rule is silent.
+// "across the {coverage_pct} of the equity holdings with look-through data", {coverage_pct} the lowest coverage of the
+// three inputs (review V-21 R3); below `coverage_silent` the rule is silent.
+// Only the single-stock test fired: the text is withheld (V-21 R1), the T pointer is the bank's for this case.
 // Wording: default awaiting the owner for fewer than 10 listed stocks: "The top {top_n} holdings" (top_n = the count).
 // Default awaiting the owner: severity 'attention'; affected share = the top-N share of equity.
 
@@ -29,7 +31,7 @@ export const CON_04 = defineRule({
   legacy: ['L-W1', 'L-W3', 'L-T1'],
   inputs: {
     top10Pct: { path: 'lookthrough.equity.top10Pct', is: isNumber, coverageGate: true },
-    unique: { path: 'lookthrough.equity.positions.unique', is: isNumber },
+    unique: { path: 'lookthrough.equity.positions.unique', is: isNumber, coverageGate: true },
     companies: { path: 'lookthrough.equity.companies', is: isSeriesLines, coverageGate: true },
   },
   thresholds: ['top10_high_pct', 'single_stock_pct', 'top_n_small_list_pct', 'coverage_qualify'],
@@ -52,18 +54,20 @@ export const CON_04 = defineRule({
     const largest = componentsByShare(ctx.values.companies)[0];
     const stockHit = largest !== undefined && largest.pct >= stockBar;
     if (!topHit && !stockHit) return [];
-    const topEv = ctx.evidence('top10Pct');
-    const evidence = [topEv, ctx.evidence('unique', { unit: 'count' })];
+    const evidence = [ctx.evidence('top10Pct'), ctx.evidence('unique', { unit: 'count' })];
     if (stockHit) evidence.push(ctx.evidence('companies', { metric: `lookthrough.equity.companies[${largest.key}].pct`, value: largest.pct, unit: 'pct' }));
     return [{
       severity: 'attention' as const,
       affectedShare: Math.min(1, Math.max(0, top10 / 100)),
       swot: stockHit ? ['W', 'T'] as const : ['W'] as const,
       evidence,
+      // When only the single-stock test fires, the top-N sentence would state a figure under its own bar as the cause
+      // (review V-21 R1; line 394 gives this case the T pointer only): {top10_pct} is left unfilled, so the composition
+      // withholds the text ("gate failed") and the evidence stands, as CON-06 does for its single-sector case.
       fills: {
         top_n: fewer ? String(unique) : String(TOP_N),
-        top10_pct: fmtPct(top10),
-        coverage_clause: coverageClause(topEv, qualify, COVERAGE_BASE_EQUITY),
+        ...(topHit ? { top10_pct: fmtPct(top10) } : {}),
+        coverage_clause: coverageClause(ctx.lowestCoverage('top10Pct', 'unique', 'companies'), qualify, COVERAGE_BASE_EQUITY),
         ...(stockHit ? { stock: largest.label, stock_pct: fmtPct(largest.pct) } : {}),
       },
     }];
