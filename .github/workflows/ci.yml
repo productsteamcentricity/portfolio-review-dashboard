@@ -81,3 +81,19 @@ jobs:
       # Last on purpose: a test that leaves a file in the working tree fails the release check.
       - name: Release check (remote, default branch, clean tree, legacy page changed only by a patch script)
         run: node scripts/validation/release-check.mjs --ci
+
+  # AC-22: history of main only moved forward since the recorded commits, and the baseline tag is where it was
+  # recorded (scripts/validation/history-record.json). Pushes to main only: a pull request cannot show a rewrite
+  # of main, and this job must never fail an unrelated pull request. Read-only; needs no secret.
+  history:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch tags (read-only)
+        run: git fetch --tags --no-recurse-submodules origin
+      - name: History check (recorded commits are ancestors of main, baseline tag unmoved)
+        run: node scripts/validation/history-check.mjs --branch HEAD

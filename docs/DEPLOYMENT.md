@@ -43,7 +43,8 @@ The dashboard is one static file. "Deploying" means making `index.html` availabl
 3. Branch protection: **not used.** The owner declined a ruleset on `main` and gave Claude full charge of
    GitHub and the dashboard (D-033, 22 Oct 2026). The rules in `CLAUDE.md` (pull requests, green CI before a
    merge, never force-push or delete branches) are followed by practice, and acceptance case AC-22 of the new
-   build checks the history for force-pushes.
+   build checks the history for force-pushes (`scripts/validation/history-check.mjs`, CI job `history` on pushes to
+   `main`; how to run it and what to do when it fails: `docs/new-build/safety-tooling.md`).
 
 ## Verify a deployment
 The published file must be byte-identical to the commit's `index.html`:

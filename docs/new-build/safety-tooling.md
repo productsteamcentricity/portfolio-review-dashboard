@@ -12,6 +12,7 @@ data, names, secrets and personal identifiers before they are pushed. They use N
 | `pack-content-scan.mjs` | no MF Screener data pack in the repository (D-026): every tracked file is read for pack content and a pack's own file names | 0 pass, 1 refused, 2 error |
 | `scripts/hooks/pre-push` | git hook that runs `prepush-scan.mjs` for every branch or tag being pushed | non-zero refuses the push |
 | `release-check.mjs` | the state a release (of the legacy page or of `/next/`) must be in before it is merged: remote, default branch, branch, clean tree, the legacy page's patch-script rule, push evidence; prints a report for the pull request | 0 pass or warnings only, 1 a failed check, 2 usage error or base not fetched |
+| `history-check.mjs` | AC-22: every commit recorded in `scripts/validation/history-record.json` is still an ancestor of the branch (default `origin/main`) and the baseline tag still points where recorded; read-only | 0 history only moved forward, 1 rewritten, branch or tag deleted or moved, 2 cannot check (record or branch missing: never a pass) |
 | `monthly-prd-check.mjs` | a monthly PRD in `docs/monthly-prds/` has the template's sections A to I, no placeholder left, working links, no privacy or deny-list hit, and a handover refreshed in the same cycle | 0 pass, 1 a problem, 2 usage error or a template without A to I |
 
 ## Privacy rules
@@ -178,6 +179,23 @@ request. Each line is PASS, WARN, FAIL or SKIP; any FAIL exits 1.
 The report ends with the change: commits, files by area (legacy page, legacy tooling, new application, monthly folder,
 scripts and CI, tests, documentation) and `git diff --stat` against `origin/main`. A legacy release that changes
 `index.html` still needs the legacy suites and the browser acceptance of `docs/TESTING.md` before it is merged.
+
+## What the history check does (AC-22)
+
+Run by hand from a clone with `git fetch --tags origin` done: `node scripts/validation/history-check.mjs` (options
+`--repo <dir>`, `--record <file>`, `--branch <ref>`). It prints one line and never fetches, writes a ref or pushes.
+CI runs it as job `history` on pushes to `main` only, with a full checkout; it needs no secret.
+
+- **Record.** `history-record.json` holds the baseline tag name and SHA and a list of `main` commits. Add the new tip
+  to `tips` in an ordinary pull request after a merge worth recording; never remove one.
+- **When it fails (exit 1).** Do not push or fix forward. Read the line: a recorded commit not an ancestor means `main`
+  was rewritten; a missing branch or tag means it was deleted; a moved tag means the tag was re-pointed. Find the
+  last good SHA in the record, tell the owner, and restore `main` from a clone that still has it (the owner or the
+  Moderator decides; a restore is itself a force-push). Exit 2 means the check could not run (fetch the branch and
+  tags, fix the record): treat it as unchecked, not as passed.
+- **Limits.** The record travels with the repository, so a rewrite that also edits the record is not caught by the
+  record alone; the second check of the design (GitHub's force-push activity list) is not built. A deleted branch
+  is only seen when the check next runs.
 
 ## What the monthly PRD check checks
 
