@@ -40,6 +40,9 @@ export type LtTable = {
   total: LtRow | null;
   /** "3 issuers under 2% together: 3.00%" (AC-07); null when nothing is folded (AC-08). */
   foldNote: string | null;
+  /** W-32 (AC-07, "the table keeps full detail"): the components the fold took, each with its own figures, for a list below the
+   * fold note; empty when nothing is folded, and for the equity series (their top-N folds can take hundreds of lines). */
+  foldedRows: LtRow[];
 };
 
 export type LtCoverage = {
@@ -95,6 +98,15 @@ export type EquityVM = LtBlockVM & {
   notes: Note[];
 };
 
+/** W-32: a value-weighted average of the debt screen (yield, duration) with what it is measured on. */
+export type LtDebtAverage = {
+  figure: Figure;
+  /** "2 of 2 funds" (the engine's counts). */
+  text: string;
+  /** The basis of the weights, what is in it and, when it is partial, the share of the value it covers. */
+  basis: string;
+};
+
 /** W-32 (part 1 f): a line of the reconciliation of the debt exposure with the allocation's Debt and cash line, Crore only. */
 export type LtCrLine = { key: string; label: string; cr: Figure };
 
@@ -109,8 +121,11 @@ export type DebtVM = LtBlockVM & {
   ratings: LtTable;
   sectors: LtTable;
   issuers: LtTable;
-  ytm: { figure: Figure; text: string };
-  modifiedDuration: { figure: Figure; text: string };
+  ytm: LtDebtAverage;
+  modifiedDuration: LtDebtAverage;
+  /** W-32: the heading's date line: the debt and hybrid analytics record no date (never the equity date); yield and duration
+   * carry the MF Monitor's own date, or say it records none. */
+  asOn: string;
   /** W-32 (part 1 f): the debt exposure and the allocation's Debt and cash line, both printed, and the lines between them (the
    * floor of arbitrage schemes, the equity the arbitrage flag hedges, any rest), each the engine's figure; the sentence says why
    * they differ. `lines` holds only the parts that are not 0; `same` is true when the two figures are one. */

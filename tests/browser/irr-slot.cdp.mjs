@@ -29,6 +29,9 @@
 // that section 4 opens with the base file alone (the picker and the equity look-through, the returns' own "nothing yet"
 // sentence); step 5 picks every scope and checks that each equity figure on screen is the view-model's string, the
 // view-model computed in Node on the same file and the committed blocks (tests/helpers/node-wiring.ts).
+// M4b V4 (W-32): step 5b also checks the debt look-through of every scope: the exposure, yield and duration, every row of the
+// bucket, rating, sector and issuer tables (the folded issuers too), the lines from the debt look-through to the allocation's
+// Debt and cash, and the dates line (the MF Monitor's own date for yield and duration, none lent to the debt block).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -107,6 +110,8 @@ const LOOKTHROUGH = `(() => {
     none: (document.getElementById('app')?.textContent ?? '').includes('No holding is left out.'),
     mixCoverage: document.getElementById('lt-equity-mix-coverage') ? text(document.getElementById('lt-equity-mix-coverage')) : null,
     mixBasis: document.getElementById('lt-equity-mix-basis') ? text(document.getElementById('lt-equity-mix-basis')) : null,
+    debtAsOf: document.getElementById('lt-debt-asof') ? text(document.getElementById('lt-debt-asof')) : null,
+    debtExposure: document.getElementById('lt-debt-exposure') ? text(document.getElementById('lt-debt-exposure')) : null,
     keyed,
   };
 })()`;
@@ -128,7 +133,11 @@ async function expectedLookthrough(bytes, fileName) {
   const { nodeWiring } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
   const { memoryPrefs } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'sample-review.ts')).href);
   const { createStore } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'ui', 'store.ts')).href);
-  const { equityVM, allocationVM } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'lookthrough.ts')).href);
+  const { equityVM, allocationVM, debtVM } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'lookthrough.ts')).href);
+  const { asOnOf } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'data', 'refdata.ts')).href);
+  const { FILE_BLOCK_TEXT } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
+  /* W-32: no monitor is uploaded here, so the yield and the duration carry the embedded MF Monitor block's date */
+  const mfAsOn = asOnOf('MF_PERF', FILE_BLOCK_TEXT);
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName, bytes });
   store.dispatch({ type: 'accept' });
@@ -139,6 +148,9 @@ async function expectedLookthrough(bytes, fileName) {
     const vm = equityVM(sc, o);
     const al = allocationVM(sc, o);
     const lo = al.leftOut;
+    const d = debtVM(sc, { ...o, mfAsOn });
+    const tab = (t) => [...t.rows, ...(t.total ? [t.total] : []), ...t.foldedRows];
+    const debtRows = [...tab(d.buckets), ...d.bucketsOfCredit, ...tab(d.ratingGroups), ...tab(d.ratings), ...tab(d.sectors), ...tab(d.issuers)];
     const rows = [...vm.marketCap.rows, ...vm.sectors.rows, ...vm.companies.rows, ...al.rows, al.total,
       /* W-29b (B1): every holding behind "Not looked through", the holdings together, the unexplained part and the line */
       ...[...lo.byDesign, ...lo.noData].map((x) => ({ key: x.cr.key, cr: x.cr, pct: x.pct })),
@@ -147,7 +159,12 @@ async function expectedLookthrough(bytes, fileName) {
       label: sc.basis.scope.kind === 'family' ? 'Family' : `${sc.basis.scope.kind === 'client' ? 'Client' : 'Adviser'}: ${sc.basis.label}`,
       exposure: vm.exposure.display.text, coverage: vm.coverage.text, none: lo.none !== null, mixBasis: vm.mix.text,
       ledger: Object.fromEntries(vm.effective.map((r) => [r.pct.key, r.pct.display.text])),
-      rows: rows.map((r) => ({ key: r.key, cr: r.cr.display.text, pct: r.pct.display.text })),
+      rows: [...rows, ...debtRows].map((r) => ({ key: r.key, cr: r.cr.display.text, pct: r.pct.display.text })),
+      debt: {
+        asOn: d.asOn, exposure: d.exposure.display.text,
+        ledger: Object.fromEntries([d.exposure, d.ytm.figure, d.modifiedDuration.figure].map((f) => [f.key, f.display.text])),
+        lines: d.vsAllocation.lines.map((l) => ({ key: l.key, cr: l.cr.display.text })),
+      },
     };
   });
 }
@@ -326,11 +343,16 @@ async function runMode({ browser, mode, files, expect }) {
       /* W-29b (B2): coverage beside the market cap, sector and company group, and what its shares are of */
       if (!(got.mixCoverage ?? '').includes(want.coverage) || got.mixBasis !== want.mixBasis) bad.push({ mix: [got.mixCoverage, got.mixBasis], want: [want.coverage, want.mixBasis] });
       for (const [k, v] of Object.entries(want.ledger)) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
+      /* W-32: the debt look-through of the same scope */
+      if (got.debtAsOf !== want.debt.asOn) bad.push({ debtAsOf: got.debtAsOf, want: want.debt.asOn });
+      if (!(got.debtExposure ?? '').startsWith(want.debt.exposure)) bad.push({ debtExposure: got.debtExposure, want: want.debt.exposure });
+      for (const [k, v] of Object.entries(want.debt.ledger)) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
+      for (const l of want.debt.lines) if (!(got.keyed[l.key] ?? '').includes(l.cr)) bad.push({ k: l.key, got: got.keyed[l.key], want: l.cr });
       for (const r of want.rows) {
         const t = got.keyed[r.key] ?? '';
         if (!t.includes(r.cr) || !t.includes(r.pct)) bad.push({ k: r.key, got: t, want: [r.cr, r.pct] });
       }
-      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out on screen are the view-model's strings (${want.rows.length} rows)`,
+      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out, and the debt look-through (exposure, yield, duration, dates, buckets, ratings, sectors, issuers, the lines to the allocation) on screen are the view-model's strings (${want.rows.length} rows)`,
         ok && bad.length === 0, bad.slice(0, 5));
     }
   };
