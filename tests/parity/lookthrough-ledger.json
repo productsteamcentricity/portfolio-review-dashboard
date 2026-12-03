@@ -308,7 +308,7 @@
       "kind": "overlap-fund",
       "class": "correction",
       "reference": "KI-348; E-40",
-      "description": "A holding of zero or negative value is not held, so it brings no fund into the matrix; overlapNotCovered() lists it with its reason.",
+      "description": "A holding of zero or negative value is not held, so it brings no fund into the matrix; the equity look-through lists it with its reason (LT-12).",
       "fixtures": [
         "edge-zero-value",
         "edge-negative-value"

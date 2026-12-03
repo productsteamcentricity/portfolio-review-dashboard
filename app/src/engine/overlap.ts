@@ -13,9 +13,11 @@
 // Differences from the live page, each in tests/parity/lookthrough-ledger.json:
 //   - companies are told apart by ISIN where the stock reference has one (KI-041), an overseas company is not its Indian
 //     namesake, and the source's line "Others" is not a company two funds have in common;
-//   - an overlap never reads above 100: the live page shows 100.54 where a source lists more than 100% of two funds;
+//   - an overlap never reads above 100: the live page shows up to 100.14, because the source lists a little
+//     more than 100% of some index funds (KI-350);
 //   - an equity scheme with a commodity word in its name has a company list, so it is in the matrix (KI-343);
-//   - a holding of zero or negative value is not held, so it brings no fund into the matrix (KI-348).
+//   - a holding of zero or negative value is not held, so it brings no fund into the matrix and leaves none out of it
+//     (KI-348); the equity look-through lists it with its reason.
 
 import type { Holding } from '../model/holding.ts';
 import type { ClientId, DistributorId } from '../model/ids.ts';
@@ -24,6 +26,7 @@ import type { MissingValue, Provenance } from '../model/value.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from './value.ts';
 import { sourcesOf } from './aggregate/totals.ts';
+import { nameKey } from './match/normalize.ts';
 import { isDirectEquityProduct } from './match/resolve-holdings.ts';
 import { exclusionReason } from './lookthrough/provider.ts';
 import type { Item } from './lookthrough/block.ts';
@@ -49,14 +52,15 @@ function weightsOf(x: Item): Weights | null {
 }
 
 /**
- * The funds of the scope that belong to the equity look-through and have no company list, in review order, each with its
- * reason: not in the matrix, and never at 0% (KI-030). One entry per holding. Shares, bonds, deposits and gold are no such
- * funds.
+ * The funds the scope holds that belong to the equity look-through and have no company list, in review order, each with its
+ * reason: not in the matrix, and never at 0%. One entry per holding. Shares, bonds, deposits, REITs and gold are no such
+ * funds; a holding of zero or negative value is not held. (A fund the source lists in part is in the matrix, its overlaps then
+ * being the least they can be: KI-030, OverlapFund.listedPct.)
  */
 export function overlapNotCovered(items: readonly Item[]): LookthroughExclusion[] {
   const out: LookthroughExclusion[] = [];
   for (const x of items) {
-    if (!x.lt.expected.includes('equity') || isDirectEquityProduct(x.h.product) || x.lt.provider === 'direct-equity' || weightsOf(x)) continue;
+    if (!(x.cmv > 0) || !x.lt.expected.includes('equity') || isDirectEquityProduct(x.h.product) || x.lt.provider === 'direct-equity' || weightsOf(x)) continue;
     const e = x.lt.exclusions.find((y) => y.sleeve === 'equity');
     if (e?.code === 'class-without-data' && CLASSES_NOT_FUNDS.has(e.detail ?? '')) continue;
     out.push({
@@ -107,9 +111,13 @@ function common(a: Weights, b: Weights): { sum: number; companies: number } {
 /** Two decimals, and 100 from 99.5 on: no pair reads above 100. */
 const overlapPct = (sum: number): number => (sum >= SAME_PORTFOLIO_PCT ? 100 : Math.round(sum * 100) / 100);
 
+/** A fund held by several holders or bought twice is one fund, also when it has no record. */
+const fundName = (h: Holding): string => h.instrument?.vendorKey ?? nameKey(h.instrumentName);
+
 function noPair(items: readonly Item[], funds: number): MissingValue {
   if (items.length === 0) return missing(STATUS.NOT_APPLICABLE, 'the scope has no included holding');
-  const without = overlapNotCovered(items).length;
+  const notCovered = new Set(overlapNotCovered(items).map((e) => e.holdingId));
+  const without = new Set(items.filter((x) => notCovered.has(x.h.id)).map((x) => fundName(x.h))).size;
   return funds + without >= 2
     ? missing(STATUS.NOT_AVAILABLE, 'fewer than two funds of the scope have a company list')
     : missing(STATUS.NOT_APPLICABLE, 'the scope holds fewer than two funds with equity');

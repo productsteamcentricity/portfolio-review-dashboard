@@ -36,7 +36,8 @@ export type LookthroughReviewInput = Pick<Review, 'clients' | 'distributors' | '
 
 export type LookthroughSettings = {
   ratingMap: RatingMap;
-  /** The cap for one fund house, % of the mutual-fund book (aggregate/amc.ts AMC_CAP_PCT). */
+  /** The cap for one fund house, % of the mutual-fund book (aggregate/amc.ts AMC_CAP_PCT). OD-1 is about the family; that the
+   * same cap is tested on each client's and advisor's own book is the Moderator's default, pending the owner. */
   amcCapPct: number;
 };
 

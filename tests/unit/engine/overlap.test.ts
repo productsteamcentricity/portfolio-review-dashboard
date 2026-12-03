@@ -98,6 +98,8 @@ describe('overlap', () => {
       row('Victor Long Short SIF', { product: 'SIF' }), row('Whiskey Growth PMS', { product: 'PMS' }),
       row('HDFC Bank', { product: 'Direct Equity' }), row('Xray Tools Ltd.', { product: 'Direct Equity' }), row('Yankee Bond', { asset: '', product: 'Bonds' }),
       row('Zeta Gold ETF', { asset: 'Commodity' }), row('Delta Corporate Bond Fund-Reg(G)', { asset: 'Debt' }), row(ROMEO, { mv: 0 }),
+      /* not held, so nothing of them is missing: a REIT and a fund of zero value, a fund another row holds */
+      row('Nil Office REIT', { asset: 'REITs/InvITs', product: 'REIT', mv: 0 }), row('Tango Overseas Fund of Fund', { cat: 'FoF', mv: 0, client: 'Sample Client B' }), row(PAPA, { mv: 0, client: 'Sample Client B' }),
     ]);
     assert.deepEqual(o.funds.map((f) => f.sourceKey), [PAPA, QUEBEC]);
     assert.equal(o.pairs.length, 1);
@@ -106,7 +108,7 @@ describe('overlap', () => {
     assert.deepEqual(listed.map((e) => [name.get(e.holdingId), e.code]), [
       ['Tango Overseas Fund of Fund', 'fund-of-funds'], ['Uniform Unknown Equity Fund-Reg(G)', 'scheme-not-in-analytics'],
       ['Sierra Nameless Fund-Reg(G)', 'sleeve-not-in-analytics'], ['Victor Long Short SIF', 'class-without-data'],
-      ['Whiskey Growth PMS', 'scheme-not-in-analytics'], [ROMEO, 'value-not-positive'],
+      ['Whiskey Growth PMS', 'scheme-not-in-analytics'],
     ]);
     assert.equal(listed[2]!.reason, 'The analytics of this scheme name no company');
     assert.ok(listed.every((e) => e.reason.length > 0 && e.cmv.kind === 'value'));
@@ -119,9 +121,14 @@ describe('overlap', () => {
   });
 
   test('why there is no pair', () => {
-    const why = (book: BookRow[]): unknown => { const u = run(book).o; return [u.pairs.length, u.unavailable?.status, u.unavailable?.reason]; };
+    const why = (book: BookRow[]): unknown[] => { const u = run(book).o; return [u.pairs.length, u.unavailable?.status, u.unavailable?.reason]; };
     assert.deepEqual(why([row(PAPA), row(PAPA, { client: 'Sample Client B' })]), [0, 'NOT APPLICABLE', 'the scope holds fewer than two funds with equity']);
     assert.deepEqual(why([row(PAPA), row('Uniform Unknown Equity Fund-Reg(G)')]), [0, 'NOT AVAILABLE IN SUPPLIED DATA', 'fewer than two funds of the scope have a company list']);
+    /* one fund without data under two holders is one fund; two such funds could be a pair; a fund of zero value is not held */
+    const X = 'Uniform Unknown Equity Fund-Reg(G)';
+    assert.equal(why([row(X), row(X, { client: 'Sample Client B' })])[1], 'NOT APPLICABLE');
+    assert.equal(why([row(X), row('Tango Overseas Fund of Fund', { cat: 'FoF' })])[1], 'NOT AVAILABLE IN SUPPLIED DATA');
+    assert.equal(why([row(PAPA), row(QUEBEC, { mv: 0 })])[1], 'NOT APPLICABLE');
     const none = computeOverlap([]);
     assert.deepEqual([none.funds, none.pairs, none.unavailable?.reason], [[], [], 'the scope has no included holding']);
   });

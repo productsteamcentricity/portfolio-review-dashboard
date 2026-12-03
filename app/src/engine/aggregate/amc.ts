@@ -10,7 +10,8 @@
 // A house is one line whatever its spellings (amcKey), and has one name in every scope of a review: amcHouseNames() reads the
 // whole family.
 //
-// The arithmetic with a negative market value is the live page's and the allocation's (engine/aggregate/allocation.ts): it
+// A negative market value can move the cap test either way (an owner question; the equity look-through leaves such a holding
+// out, KI-348). The arithmetic kept here, the Moderator's default, pending the owner, is the live page's and the allocation's (engine/aggregate/allocation.ts): it
 // makes the book smaller, so the other houses' shares are larger, and it nets inside its own house. Shares still sum to 100.
 
 import type { Holding } from '../../model/holding.ts';
