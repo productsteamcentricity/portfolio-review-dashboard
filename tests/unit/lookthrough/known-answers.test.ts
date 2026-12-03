@@ -63,25 +63,64 @@ const HYBRID: Block = {
     eq: { weight: 60, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Limited', 60, 'Large Cap']] },
     db: { weight: 45, sector: { 'G-Sec': 100 }, rating: { SOV: 40, 'Cash & Equivalent': 10, Derivatives: 30, 'AA+': 20 }, issuer: { 'Government of India': 50, 'Omega Finance Ltd.': 50 } },
   },
-  /* KI-342: stated weights 62 + 42 = 104 and no cash line: scaled to 100 (the owner's ruling of 3 Dec 2026) */
+  /* KI-342, the owner's ruling of 3 Dec 2026 with the vendor's negative rows (HYBRID_ROWS below). Every figure by hand. */
+  /* 70 + 34 = 104; a cash line of -4: equity 70 as held, debt and cash 34 - 4 = 30, 100 in all */
   'Nu Aggressive Hybrid Fund-Reg(G)': {
-    eq: { weight: 62, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 62, 'Large Cap']] },
-    db: { weight: 42, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+    eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 70, 'Large Cap']] },
+    db: { weight: 34, sector: { 'G-Sec': 50, Others: 50 }, rating: { SOV: 50, 'Cash & Equivalent': 50 }, issuer: { 'Government of India': 50, 'Tri-Party Repo (TREPS)': 50 } },
   },
-  /* KI-342: 70 + 35 = 105, cash -20% of the debt sleeve = -7 of the scheme: equity 70 - 7 = 63, total 98 */
+  /* 80 + 101 = 181; short futures -50 and -29, a written call -1 (a sold option, netted like futures), an interest-rate
+     swap -1 (not an equity hedge): gross 80, net 80 - 79 - 1 = 0, debt and cash 101, other -1: 100 */
   'Pi Equity Savings Fund-Reg(G)': {
-    eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap']] },
-    db: { weight: 35, sector: { 'G-Sec': 100 }, rating: { SOV: 120, 'Cash & Equivalent': -20 }, issuer: { 'Government of India': 100 } },
+    eq: { weight: 80, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap'], ['Infosys Ltd.', 30, 'Large Cap']] },
+    db: { weight: 101, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 100 }, issuer: { 'Net Current Asset': 100 } },
   },
-  /* KI-342: 80 + 30 = 110, cash -10% of 30 = -3: 77 + 30 = 107 is still above 100, not ruled; as stored, 110 > 105: debt 20 */
+  /* 70 + 33 = 103, cash -1: 102 after the rows, between 100 and 105: not ruled, as stored (debt 33 as stated) */
   'Sigma Equity Savings Fund-Reg(G)': {
-    eq: { weight: 80, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap']] },
-    db: { weight: 30, sector: { 'G-Sec': 100 }, rating: { SOV: 110, 'Cash & Equivalent': -10 }, issuer: { 'Government of India': 100 } },
+    eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap']] },
+    db: { weight: 33, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
+  /* 60 + 40 = 100 exactly, rows read and none negative; Upsilon the same with a cash line of exactly 0 */
+  'Tau Balanced Advantage Fund-Reg(G)': {
+    eq: { weight: 60, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 60, 'Large Cap']] },
+    db: { weight: 40, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
+  'Upsilon Balanced Advantage Fund-Reg(G)': {
+    eq: { weight: 60, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 60, 'Large Cap']] },
+    db: { weight: 40, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
+  /* no equity weight, debt 101, no negative rows: marked */
+  'Phi Conservative Hybrid Fund-Reg(G)': {
+    db: { weight: 101, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
+  /* an arbitrage scheme whose rows hedge half its equity: 70 + 65 - 35 = 100; the rows, not the flag (which says 100%) */
+  'Chi Arbitrage Fund-Reg(G)': {
+    eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
+    db: { weight: 65, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 100 }, issuer: { 'Net Current Asset': 100 } },
+  },
+  /* an arbitrage scheme whose rows list no short legs: the flag */
+  'Psi Arbitrage Fund-Reg(G)': {
+    eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
+    db: { weight: 30, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 100 }, issuer: { 'Net Current Asset': 100 } },
   },
   'Gamma Arbitrage Fund-Reg(G)': {
     eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
     db: { weight: 100, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 40, 'A1+': 60 }, issuer: { 'Net Current Asset': 100 } },
   },
+};
+const NCA = (pct: number) => [pct, 'Others', 'Cash & Equivalent', 'Net Current Asset'];
+const HYBRID_ROWS: Block = {
+  'Nu Aggressive Hybrid Fund-Reg(G)': { asOn: '2026-10-31', cash: [NCA(-4)] },
+  'Pi Equity Savings Fund-Reg(G)': {
+    asOn: '2026-10-31', futures: [['INE040A01034', -50], ['INE009A01021', -29]],
+    other: [['option-written-call', -1, 'INE009A01021'], ['interest-rate-swap', -1, null]],
+  },
+  'Sigma Equity Savings Fund-Reg(G)': { asOn: '2026-10-31', cash: [NCA(-1)] },
+  'Tau Balanced Advantage Fund-Reg(G)': { asOn: '2026-10-31' },
+  'Upsilon Balanced Advantage Fund-Reg(G)': { asOn: '2026-10-31', cash: [NCA(0)] },
+  'Phi Conservative Hybrid Fund-Reg(G)': { asOn: '2026-10-31' },
+  'Chi Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -35]] },
+  'Psi Arbitrage Fund-Reg(G)': { asOn: '2026-10-31' },
 };
 const DEBT: Block = {
   'Delta Corporate Bond Fund-Reg(G)': {
@@ -104,7 +143,9 @@ const MF_PERF: Block = {
   'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
   'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
   'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {}, 'Omicron Index Fund-Reg(G)': {}, 'Nu Aggressive Hybrid Fund-Reg(G)': {},
-  'Pi Equity Savings Fund-Reg(G)': {}, 'Sigma Equity Savings Fund-Reg(G)': {},
+  'Pi Equity Savings Fund-Reg(G)': {}, 'Sigma Equity Savings Fund-Reg(G)': {}, 'Tau Balanced Advantage Fund-Reg(G)': {},
+  'Upsilon Balanced Advantage Fund-Reg(G)': {}, 'Phi Conservative Hybrid Fund-Reg(G)': {}, 'Chi Arbitrage Fund-Reg(G)': {},
+  'Psi Arbitrage Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -113,7 +154,7 @@ const match = buildMatchContext({
   MF_PERF, SIF_PERF: {}, AIF_PERF: {}, PMS_PERF: {}, STOCK_RET, FUND_RANKS_CODES: {},
   PRODUCT_CLASS_RULES: refdataBlock('PRODUCT_CLASS_RULES') as unknown, OWNER_FUND_ALIASES: null,
 });
-const ctx = buildLookthroughContext({ EQUITY_ANALYTICS: EQUITY, HYBRID_ANALYTICS: HYBRID, DEBT_ANALYTICS: DEBT, STOCK_INFO, STOCK_RET, MF_PERF, asOn: {} }, match);
+const ctx = buildLookthroughContext({ EQUITY_ANALYTICS: EQUITY, HYBRID_ANALYTICS: HYBRID, DEBT_ANALYTICS: DEBT, STOCK_INFO, STOCK_RET, MF_PERF, HYBRID_ROWS, asOn: {} }, match);
 
 function run(book: readonly BookRow[]) {
   const loaded = loadBaseFile(bookBytes(xlsx, book), 'book.xlsx', xlsx, { now: () => '2026-10-24T00:00:00.000Z' });
@@ -224,41 +265,66 @@ describe('look-through known answers', () => {
   });
 });
 
-describe("KI-342, the owner's ruling of 3 Dec 2026: a hybrid record whose stated equity and debt add up to more than 100", () => {
-  const hy = (name: string) => run([bookRow({ name, asset: 'Hybrid', cat: 'Equity Savings', mv: CR, folio: '44' })]);
-  test('no cash line, 62 + 42 = 104: both scaled by 100/104, equity 59.6154 and debt 40.3846, the HDFC Bank line 62 to 59.6154', () => {
+describe("KI-342, the owner's ruling of 3 Dec 2026: the vendor's negative rows of a hybrid scheme", () => {
+  const hy = (name: string, cat = 'Equity Savings') => run([bookRow({ name, asset: 'Hybrid', cat, mv: CR, folio: '44' })]);
+  const rows = (lt: { label: string; pct: number }[]) => Object.fromEntries(lt.map((x) => [x.label, Math.round(x.pct * 1e4) / 1e4]));
+  test('a cash line of -4 reduces debt and cash (34 to 30), equity stays 70; the cash lines of the mixes lose it', () => {
     const r = hy('Nu Aggressive Hybrid Fund-Reg(G)');
     const lt = r.of('Nu Aggressive Hybrid Fund-Reg(G)');
-    close(lt.equity!.weightPct, 6200 / 104);
-    close(lt.debt!.weightPct, 4200 / 104);
-    assert.equal(lt.debt!.weightFrom, 'scaled');
-    close(lt.equity!.companies[0]!.pct, 6200 / 104);
-    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 62, statedDebtPct: 42, cashPct: null, rule: 'scaled-to-100' });
+    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom, lt.equity!.companies[0]!.pct], [70, 30, 'rows', 70]);
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 70, statedDebtPct: 34, cashPct: -4, shortFuturesPct: 0, shortOptionsPct: 0, otherDerivativesPct: 0, rule: 'vendor-rows' });
+    /* amounts of the scheme: SOV 17, cash 17 - 4 = 13, over 30 */
+    assert.deepEqual(rows(lt.debt!.ratings), { SOV: 56.6667, 'Cash & Equivalent': 43.3333 });
+    assert.deepEqual(rows(lt.debt!.sectors), { 'G-Sec': 56.6667, Others: 43.3333 });
+    assert.deepEqual(rows(lt.debt!.issuers), { 'Government of India': 56.6667, 'Tri-Party Repo (TREPS)': 56.6667, 'Net Current Asset': -13.3333 });
     close(v(r.equity.exposure) + v(r.debt.exposure), 1, 'the two sleeves count the 1 Cr held, no more');
+    assert.equal(lt.equity!.hedgedPct, 0);
     close(v(lt.resolvedPct), 100);
   });
-  test('cash -20% of a 35% debt sleeve = -7: equity 70 - 7 = 63, debt 35 as stated, 98 in all; the HDFC Bank line 50 x 63/70 = 45', () => {
+  test('short futures -79 and a sold call -1 against 80 held: gross 80, hedged (79 + 1) / 80 = 100% from the rows, net 0; debt 101; the swap -1 its own line', () => {
     const r = hy('Pi Equity Savings Fund-Reg(G)');
     const lt = r.of('Pi Equity Savings Fund-Reg(G)');
-    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom], [63, 35, 'source']);
-    close(lt.equity!.companies[0]!.pct, 45);
-    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 70, statedDebtPct: 35, cashPct: -7, rule: 'negative-cash-from-equity' });
-    close(v(r.equity.exposure), 0.63);
-    close(v(r.debt.exposure), 0.35);
-    close(v(r.equity.effective.net.pctOfCmv), 63, 'net equity is the stated 70 less the 7 of negative cash');
+    assert.deepEqual([lt.equity!.weightPct, lt.equity!.hedgedPct, lt.equity!.hedgedFrom, lt.debt!.weightPct, lt.debt!.weightFrom], [80, 100, 'rows', 101, 'rows']);
+    assert.deepEqual(lt.equity!.companies.map((c) => c.pct), [50, 30], 'the shares held, in full (stock overlap)');
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 80, statedDebtPct: 101, cashPct: 0, shortFuturesPct: -79, shortOptionsPct: -1, otherDerivativesPct: -1, rule: 'vendor-rows' });
+    close(v(r.equity.effective.gross.pctOfCmv), 80);
+    close(v(r.equity.effective.hedged.pctOfCmv), 80);
+    close(v(r.equity.effective.net.pctOfCmv), 0);
   });
-  test('not ruled, left as stored and marked: cash +4.5 (Beta, 60 + 45); cash -3 with 77 + 30 = 107 (Sigma, 110 > 105: debt 20)', () => {
+  test('an arbitrage scheme with rows: hedged 35 / 70 = 50% from its legs, not the flag\'s 100%; net 35 of 100', () => {
+    const r = hy('Chi Arbitrage Fund-Reg(G)', 'Arbitrage Fund');
+    const lt = r.of('Chi Arbitrage Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.hedgedPct, lt.equity!.hedgedFrom, lt.debt!.weightPct, lt.debt!.weightFrom], [50, 'rows', 65, 'rows']);
+    close(v(r.equity.effective.net.pctOfCmv), 35);
+  });
+  test('an arbitrage scheme whose rows list no short legs (70 + 30): the flag, 100% hedged, net 0', () => {
+    const r = hy('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund');
+    const lt = r.of('Psi Arbitrage Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.hedgedPct, lt.equity!.hedgedFrom, lt.sleeveSum], [100, 'flag', null]);
+    close(v(r.equity.effective.net.pctOfCmv), 0);
+  });
+  test('a total between 100 and 105 after the rows (70 + 33 - 1 = 102): not ruled, left as stored (debt 33 as stated)', () => {
+    const lt = hy('Sigma Equity Savings Fund-Reg(G)').of('Sigma Equity Savings Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom, lt.equity!.companies[0]!.pct], [70, 33, 'source', 50]);
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 70, statedDebtPct: 33, cashPct: -1, shortFuturesPct: 0, shortOptionsPct: 0, otherDerivativesPct: 0, rule: 'not-ruled-not-100-after-rows' });
+  });
+  test('a stated sum of exactly 100, and a cash line of exactly 0: no sleeveSum, debt 40 as stated', () => {
+    for (const name of ['Tau Balanced Advantage Fund-Reg(G)', 'Upsilon Balanced Advantage Fund-Reg(G)']) {
+      const lt = hy(name).of(name);
+      assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom, lt.sleeveSum], [60, 40, 'source', null], name);
+    }
+  });
+  test('no equity weight and debt 101: marked; the debt sleeve as stated', () => {
+    const lt = hy('Phi Conservative Hybrid Fund-Reg(G)').of('Phi Conservative Hybrid Fund-Reg(G)');
+    assert.equal(lt.equity, null);
+    assert.deepEqual([lt.debt!.weightPct, lt.debt!.weightFrom], [101, 'source']);
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: null, statedDebtPct: 101, cashPct: null, shortFuturesPct: null, shortOptionsPct: null, otherDerivativesPct: null, rule: 'not-ruled-debt-over-100' });
+  });
+  test('no rows read, stated above 100: left as stored and marked; Gamma Arbitrage keeps the flag (100% hedged)', () => {
     const b = run([BETA]).of(BETA.name);
-    assert.deepEqual([b.equity!.weightPct, b.debt!.weightPct, b.debt!.weightFrom], [60, 45, 'source']);
-    assert.equal(b.sleeveSum!.rule, 'not-ruled-cash-not-negative');
-    close(b.sleeveSum!.cashPct!, 4.5);
-    const r = hy('Sigma Equity Savings Fund-Reg(G)');
-    const lt = r.of('Sigma Equity Savings Fund-Reg(G)');
-    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom, lt.equity!.companies[0]!.pct], [80, 20, 'complement', 50]);
-    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 80, statedDebtPct: 30, cashPct: -3, rule: 'not-ruled-over-100-after-cash' });
-    /* Gamma, 70 + 100 with cash +40: the legacy split (debt 100 - 70 = 30), marked as not ruled */
+    assert.deepEqual([b.equity!.weightPct, b.debt!.weightPct, b.debt!.weightFrom, b.sleeveSum!.rule, b.sleeveSum!.cashPct], [60, 45, 'source', 'not-ruled-over-100', null]);
     const g = run([GAMMA]).of(GAMMA.name);
-    assert.deepEqual([g.debt!.weightPct, g.debt!.weightFrom, g.sleeveSum!.rule], [30, 'complement', 'not-ruled-cash-not-negative']);
+    assert.deepEqual([g.debt!.weightPct, g.debt!.weightFrom, g.sleeveSum!.rule, g.equity!.hedgedPct, g.equity!.hedgedFrom], [30, 'complement', 'not-ruled-over-100', 100, 'flag']);
   });
   test('a record of 100 or less has no sleeveSum; nor has an equity scheme', () => {
     const r = run([ALPHA, bookRow({ name: 'Delta Corporate Bond Fund-Reg(G)', asset: 'Debt', cat: 'Corporate Bond Fund', mv: CR, folio: '45' })]);

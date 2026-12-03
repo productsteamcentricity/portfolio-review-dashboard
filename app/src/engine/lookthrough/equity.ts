@@ -58,7 +58,9 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
 }
 
 /**
- * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). An equity scheme counts
+ * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). A hybrid scheme whose vendor
+ * rows were read is hedged by its own short futures legs and sold options (the owner's rulings of 3 Dec 2026, "Show gross and
+ * net" and "Net them like futures"; hybrid.ts). An equity scheme counts
  * whole, its cash and any bonds included, as on the live page: the figure is the value held in equity schemes, shares and
  * equity sleeves, not the value of the stocks. Every value says so in its method.
  * The Moderator's default, pending the owner.
@@ -86,7 +88,7 @@ export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeV
   };
   return {
     gross: amount(b.total, 'look-through equity over the market value of the scope'),
-    hedged: { ...amount(hedged, 'equity of arbitrage schemes, matched by short futures'), holdingIds: hedgedItems.map((x) => x.h.id) },
-    net: amount(b.total - hedged, 'look-through equity less the hedged equity of arbitrage schemes'),
+    hedged: { ...amount(hedged, 'equity matched by short futures and sold options: the legs the vendor lists for a hybrid scheme, else the whole equity of an arbitrage scheme'), holdingIds: hedgedItems.map((x) => x.h.id) },
+    net: amount(b.total - hedged, 'look-through equity less the equity matched by short futures and sold options'),
   };
 }

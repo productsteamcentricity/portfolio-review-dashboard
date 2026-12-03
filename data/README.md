@@ -11,6 +11,7 @@ source files ([07-implementation-roadmap.md](../docs/new-build/07-implementation
 data/
   refdata/              one JSON file per reference block (fund performance, analytics, expense ratios, index
                         series ...) and VINTAGE.json (the data month and each block's as-on date)
+  refdata/vendor-rows/  vendor rows the legacy blocks drop, for the new application only (README inside)
   owner/                owner-maintained tables, each versioned with its approval record: IPS profiles, Current vs
                         Sample assumptions, tax rules, observation thresholds (approved, D-030), category benchmarks,
                         rating map, fund and AMC aliases, index proxies

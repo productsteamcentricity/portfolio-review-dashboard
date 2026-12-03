@@ -30,6 +30,7 @@ export function committedLookthroughSources(): LookthroughSources {
     EQUITY_ANALYTICS: refdataBlock('EQUITY_ANALYTICS'), HYBRID_ANALYTICS: refdataBlock('HYBRID_ANALYTICS'),
     DEBT_ANALYTICS: refdataBlock('DEBT_ANALYTICS'), STOCK_INFO: refdataBlock('STOCK_INFO'), STOCK_RET: refdataBlock('STOCK_RET'),
     MF_PERF: refdataBlock('MF_PERF'),
+    HYBRID_ROWS: JSON.parse(fs.readFileSync(path.join(REPO, 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json'), 'utf8')) as Record<string, unknown>,
     asOn: { EQUITY_ANALYTICS: present(ymdToDay(2026, 10, 31)!, 'date', { sources: ['VINTAGE'], method: 'test' }) },
   };
 }
