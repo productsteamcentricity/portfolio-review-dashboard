@@ -11,7 +11,13 @@
 // - equity alone, market cap 6 / 3 / 1: 0.6 x 0.8 + 0.3 x 0.6 + 0.1 x 0.4 = 0.70: -30%;
 // - a hole: Nifty 100 on 1 to 5 Jan at 100, 50, 80, 80, 100 and Composite on 1, 3, 4, 5 Jan at 100 (no 2 Jan), 50 / 50,
 //   daily points: the blend uses 1, 3, 4, 5 Jan only (2 Jan never filled): 0.5 x 0.8 + 0.5 = 0.9, so -10%;
-// - a row after the as-on date: dropped before anything is measured.
+// - a row after the as-on date: dropped before anything is measured;
+// - (W-21, owner 3 Dec 2026) equity with no market cap split, measured against the Nifty 500: weights equity 50
+//   (Nifty 500), debt 30 (Composite), hybrid 10, gold 5, REITs and InvITs 5; February returns Nifty 500 -25%,
+//   Composite +10%, Hybrid -10%, gold +20%, REITs 0%: 0.5 x 0.75 + 0.3 x 1.1 + 0.1 x 0.9 + 0.05 x 1.2 + 0.05 x 1
+//   = 0.375 + 0.33 + 0.09 + 0.06 + 0.05 = 0.905, so the blend falls 9.5% to 28 Feb and, flat in March, has not
+//   recovered. (Had the Nifty 100 been used in its place, -20% in February: 0.88 + ... would differ: 0.4 + 0.53 = 0.93.)
+// - (W-21, Gate B S2) as-on 31 May, the hybrid index ends 31 Mar: the period ends 31 Mar, said in a note and flagged.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,17 +33,15 @@ import {
   type DrawdownClassInput,
   type DrawdownSeriesId,
 } from '../../../app/src/engine/drawdown-map.ts';
-import { IndexFileError, LAYOUT_HEADERS, readIndexFile } from '../../../app/src/ingest/index-series-files.ts';
-import { readWorkbook } from '../../../app/src/ingest/workbook.ts';
-import { dayToExcelSerial, ymdToDay } from '../../../app/src/engine/dates.ts';
-import type { IndexPoint } from '../../../app/src/model/index-series.ts';
-import { loadSheetJS, writeXlsx } from '../../helpers/sheetjs.ts';
+import { ymdToDay } from '../../../app/src/engine/dates.ts';
+import type { IndexPoint, IndexSeriesSet } from '../../../app/src/model/index-series.ts';
 import config from '../../../app/src/config/performance.json' with { type: 'json' };
 
 const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
 const ME = [day(2026, 1, 31), day(2026, 2, 28), day(2026, 3, 31)];
 const pts = (levels: number[], days: number[] = ME): IndexPoint[] => levels.map((level, i) => ({ day: days[i]!, level }));
 const AS_ON = day(2026, 3, 31);
+const setOf = (series: Partial<Record<DrawdownSeriesId, readonly IndexPoint[]>>, asOn: number = AS_ON): IndexSeriesSet => ({ asOn, series });
 const close = (a: number | null | undefined, b: number): void => assert.ok(a !== null && a !== undefined && Math.abs(a - b) < 1e-12, `${a} is not ${b}`);
 
 const ALL: Partial<Record<DrawdownSeriesId, IndexPoint[]>> = {
@@ -89,7 +93,7 @@ describe('the map', () => {
 
 describe('the blend', () => {
   test('all classes: -12%, not recovered; gold has no row of its own', () => {
-    const r = compareClassDrawdowns(ALL, MIX, AS_ON);
+    const r = compareClassDrawdowns(setOf(ALL), MIX);
     const w = Object.fromEntries(r.weights.legs.map((l) => [l.series, l.weight]));
     close(w.NIFTY_100_TRI, 0.3);
     close(w.NIFTY_MIDCAP_150_TRI, 0.15);
@@ -108,25 +112,22 @@ describe('the blend', () => {
 
   test('a class with no series is left out and the rest scaled to 100%, with a note', () => {
     const { GOLD: _g, ...noGold } = ALL;
-    const r = compareClassDrawdowns(noGold, MIX, AS_ON);
+    const r = compareClassDrawdowns(setOf(noGold), MIX);
     assert.deepEqual(r.weights.leftOut, [{ assetClass: 'gold', share: 0.05, reason: 'no-series-for-period' }]);
     close(r.weights.legs.reduce((s, l) => s + l.weight, 0), 1);
     close(r.comparison!.blend!.result.maxDrawdown, -0.13 / 0.95);
     assert.equal(r.notes[1]!.code, 'class-left-out');
     assert.equal(r.notes[1]!.text, 'Gold is left out of the blend because no index series covers the period; the other classes are scaled to 100%.');
     // one point in the period is no series either
-    const short = compareClassDrawdowns({ ...ALL, GOLD: pts([100]) }, MIX, AS_ON);
+    const short = compareClassDrawdowns(setOf({ ...ALL, GOLD: pts([100]) }), MIX);
     assert.equal(short.weights.leftOut[0]!.assetClass, 'gold');
   });
 
-  test('a missing part leaves the whole class out; no market-cap split leaves equity out', () => {
+  test('a missing part leaves the whole class out (default awaiting the owner)', () => {
     const { NIFTY_SMALLCAP_250_TRI: _s, ...noSmall } = ALL;
-    const r = compareClassDrawdowns(noSmall, MIX, AS_ON);
+    const r = compareClassDrawdowns(setOf(noSmall), MIX);
     assert.deepEqual(r.weights.leftOut.map((l) => [l.assetClass, l.reason]), [['equity', 'no-series-for-period']]);
     assert.ok(!r.weights.legs.some((l) => l.sleeve.startsWith('equity')));
-    const noCap = compareClassDrawdowns(ALL, { ...MIX, equityMarketCap: null }, AS_ON);
-    assert.deepEqual(noCap.weights.leftOut.map((l) => [l.assetClass, l.reason]), [['equity', 'no-market-cap-split']]);
-    assert.match(noCap.notes[1]!.text, /^Equity is left out of the blend because its large, mid and small cap split is not available/);
     // a part weighted 0 needs no series
     const largeOnly = mapClassWeights({ ...NONE, equity: 1, equityMarketCap: { large: 1, mid: 0, small: 0 } }, (id) => id === 'NIFTY_100_TRI');
     assert.deepEqual(largeOnly.legs, [{ sleeve: 'equity-large', series: 'NIFTY_100_TRI', weight: 1 }]);
@@ -139,7 +140,7 @@ describe('the blend', () => {
       { category: 'Medium to Long Duration Fund', weight: 1 },
       { category: 'Corporate Bond Fund', weight: 1 },
     ];
-    const r = compareClassDrawdowns({ ...ALL, CRISIL_COMPOSITE_BOND: pts([1000, 1000, 1000]) }, { ...NONE, debt }, AS_ON);
+    const r = compareClassDrawdowns(setOf({ ...ALL, CRISIL_COMPOSITE_BOND: pts([1000, 1000, 1000]) }), { ...NONE, debt });
     assert.deepEqual(r.weights.legs, [
       { sleeve: 'debt-gilt-long', series: 'CRISIL_10Y_GILT', weight: 0.5 },
       { sleeve: 'debt-other', series: 'CRISIL_COMPOSITE_BOND', weight: 0.5 },
@@ -148,7 +149,7 @@ describe('the blend', () => {
   });
 
   test('market-cap split 6 / 3 / 1: -30%', () => {
-    const r = compareClassDrawdowns(ALL, { ...NONE, equity: 7, equityMarketCap: { large: 6, mid: 3, small: 1 } }, AS_ON);
+    const r = compareClassDrawdowns(setOf(ALL), { ...NONE, equity: 7, equityMarketCap: { large: 6, mid: 3, small: 1 } });
     assert.deepEqual(r.weights.legs.map((l) => [l.series, Math.round(l.weight * 1e12) / 1e12]), [['NIFTY_100_TRI', 0.6], ['NIFTY_MIDCAP_150_TRI', 0.3], ['NIFTY_SMALLCAP_250_TRI', 0.1]]);
     close(r.comparison!.blend!.result.maxDrawdown, -0.3);
     assert.deepEqual(r.notes.map((n) => n.code), ['index-data-only']);
@@ -160,73 +161,159 @@ describe('the blend', () => {
       NIFTY_100_TRI: pts([100, 50, 80, 80, 100], jan),
       CRISIL_COMPOSITE_BOND: pts([100, 100, 100, 100], [jan[0]!, jan[2]!, jan[3]!, jan[4]!]),
     };
-    const r = compareClassDrawdowns(series, { ...NONE, equity: 1, equityMarketCap: { large: 1, mid: 0, small: 0 }, debt: [{ category: null, weight: 1 }] }, day(2026, 1, 5), { sampling: 'daily' });
+    const r = compareClassDrawdowns(setOf(series, day(2026, 1, 5)), { ...NONE, equity: 1, equityMarketCap: { large: 1, mid: 0, small: 0 }, debt: [{ category: null, weight: 1 }] }, { sampling: 'daily' });
     close(r.comparison!.blend!.result.maxDrawdown, -0.1);
     assert.equal(r.comparison!.blend!.daysDropped, 1);
   });
 
   test('a row after the as-on date is ignored, and a late series moves the start with a note', () => {
     const later = { ...ALL, NIFTY_100_TRI: [...ALL.NIFTY_100_TRI!, { day: day(2026, 4, 30), level: 1 }] };
-    const r = compareClassDrawdowns(later, MIX, AS_ON);
+    const r = compareClassDrawdowns(setOf(later), MIX);
     close(r.comparison!.blend!.result.maxDrawdown, -0.12);
     assert.equal(r.comparison!.window!.to, AS_ON);
-    const late = compareClassDrawdowns({ ...ALL, NIFTY_REITS_INVITS: pts([1000, 1000], ME.slice(1)) }, MIX, AS_ON);
+    const late = compareClassDrawdowns(setOf({ ...ALL, NIFTY_REITS_INVITS: pts([1000, 1000], ME.slice(1)) }), MIX);
     assert.equal(late.comparison!.window!.from, ME[1]);
     assert.equal(late.notes.at(-1)!.text, 'The comparison starts on 28 Feb 2026, the first day for which every index used has data.');
   });
 
   test('nothing held or nothing usable: no blend, a note', () => {
-    const r = compareClassDrawdowns({}, MIX, AS_ON);
+    const r = compareClassDrawdowns(setOf({}), MIX);
     assert.equal(r.comparison, null);
     assert.equal(r.notes.at(-1)!.code, 'nothing-to-blend');
     assert.throws(() => mapClassWeights({ ...NONE, hybrid: -1 }, () => true), /at least 0/);
   });
 });
 
-describe('no currency wording and no dash in any string the module can emit', () => {
-  const BANNED = [/usd/i, /us\$/i, /\$/, /dollar/i, /xau/i, /xag/i];
-  const DASHES = /[–—]/;
+// ---- W-21: the owner's rulings of 3 Dec 2026 ------------------------------------------------------------------
 
-  function emitted(): string[] {
-    const out: string[] = [];
-    out.push(JSON.stringify(DRAWDOWN_SERIES), JSON.stringify(DRAWDOWN_CLASS_MAP), JSON.stringify(CLASS_LABEL));
-    out.push(NOTE_TEXT['index-data-only'](), NOTE_TEXT['crisil-as-published'](), NOTE_TEXT['nothing-to-blend'](), NOTE_TEXT['late-start'](AS_ON));
-    const classes = Object.keys(CLASS_LABEL) as Array<keyof typeof CLASS_LABEL>;
-    for (const reason of ['no-series-for-period', 'no-market-cap-split'] as const) {
-      out.push(NOTE_TEXT['class-left-out'](classes, reason), NOTE_TEXT['class-left-out'](['gold'], reason), NOTE_TEXT['class-left-out'](['silver', 'gold'], reason));
-    }
-    // whole results, with gold and silver held, kept and left out
-    const both = { ...MIX, silver: 5 };
-    out.push(JSON.stringify(compareClassDrawdowns(ALL, both, AS_ON)));
-    out.push(JSON.stringify(compareClassDrawdowns({}, both, AS_ON)));
-    // the reader on a gold or silver style sheet, and each of its errors
-    const xlsx = loadSheetJS();
-    const wb = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([LAYOUT_HEADERS['price-history'], [dayToExcelSerial(AS_ON), 1, 1, 1, 1, null, 0]]), 'XAU_USD Historical Data');
-    const book = readWorkbook(xlsx, writeXlsx(xlsx, wb));
-    const read = readIndexFile(book, { layout: 'price-history', column: 'Price', asOn: AS_ON });
-    out.push(JSON.stringify({ ...read, points: [] })); // levels are numbers; every text of the result is scanned
-    for (const spec of [
-      { layout: 'index-table', column: 'PR Prices' },
-      { layout: 'price-history', column: 'TR Prices' },
-    ] as const) {
-      try {
-        readIndexFile(book, { ...spec, asOn: AS_ON });
-        assert.fail('expected an error');
-      } catch (e) {
-        assert.ok(e instanceof IndexFileError);
-        out.push(e.message);
-      }
-    }
-    return out;
-  }
+describe('the owner\'s rulings of 3 Dec 2026', () => {
+  const N500 = pts([100, 75, 75]);
+  test('equity with no market cap split: the Nifty 500, with a note; known answer -9.5%', () => {
+    const r = compareClassDrawdowns(setOf({ ...ALL, NIFTY_500_TRI: N500 }), { ...MIX, equityMarketCap: null });
+    assert.equal(r.weights.equityBasis, 'nifty-500');
+    assert.deepEqual(r.weights.leftOut, []);
+    const w = Object.fromEntries(r.weights.legs.map((l) => [l.series, l.weight]));
+    close(w.NIFTY_500_TRI, 0.5);
+    assert.equal(w.NIFTY_100_TRI, undefined);
+    assert.equal(r.weights.legs.find((l) => l.series === 'NIFTY_500_TRI')!.sleeve, 'equity-whole');
+    close(r.comparison!.blend!.result.maxDrawdown, -0.095);
+    assert.equal(r.comparison!.blend!.result.peakDay, ME[0]);
+    assert.equal(r.comparison!.blend!.result.troughDay, ME[1]);
+    assert.equal(r.comparison!.blend!.result.recovered, false);
+    assert.deepEqual(r.notes.map((n) => n.code), ['index-data-only', 'equity-nifty-500', 'crisil-as-published']);
+    assert.equal(r.notes[1]!.text, 'Equity is measured against the Nifty 500 TRI because its large, mid and small cap split is not available.');
+    assert.ok(r.comparison!.indices.some((ix) => ix.id === 'NIFTY_500_TRI'));
+    // a split whose parts are all 0 is no split either
+    const zero = compareClassDrawdowns(setOf({ ...ALL, NIFTY_500_TRI: N500 }), { ...MIX, equityMarketCap: { large: 0, mid: 0, small: 0 } });
+    close(zero.comparison!.blend!.result.maxDrawdown, -0.095);
+    // no Nifty 500 series: equity is left out, with the left-out note and not the Nifty 500 one
+    const none = compareClassDrawdowns(setOf(ALL), { ...MIX, equityMarketCap: null });
+    assert.deepEqual(none.weights.leftOut.map((l) => [l.assetClass, l.reason]), [['equity', 'no-series-for-period']]);
+    assert.ok(!none.notes.some((n) => n.code === 'equity-nifty-500'));
+    // with a split, the Nifty 500 takes no part
+    const split = compareClassDrawdowns(setOf({ ...ALL, NIFTY_500_TRI: N500 }), MIX);
+    assert.equal(split.weights.equityBasis, 'market-cap-split');
+    close(split.comparison!.blend!.result.maxDrawdown, -0.12);
+  });
 
-  test('scan', () => {
-    const texts = emitted();
-    assert.ok(texts.length > 10);
-    for (const t of texts) {
-      for (const b of BANNED) assert.ok(!b.test(t), `${b} in: ${t.slice(0, 200)}`);
-      assert.ok(!DASHES.test(t), `a dash in: ${t.slice(0, 200)}`);
+  test('Dynamic Bond, Medium to Long Duration and target-maturity gilt index funds: "Composite Bond"', () => {
+    for (const c of [
+      'Dynamic Bond', 'Dynamic Bond Fund', 'Debt: Dynamic Bond',
+      'Medium to Long Duration Fund', 'Debt: Medium to Long Duration',
+      'Index Funds - G-Sec', 'Other Scheme - Index Funds', 'Index Fund', 'Target Maturity Gilt Index Fund',
+      'Debt: Target Maturity G-Sec', 'Target Maturity SDL',
+    ]) {
+      assert.equal(isGiltOrLongDuration(c), false, c);
+      const w = mapClassWeights({ ...NONE, debt: [{ category: c, weight: 1 }] }, () => true);
+      assert.deepEqual(w.legs, [{ sleeve: 'debt-other', series: 'CRISIL_COMPOSITE_BOND', weight: 1 }], c);
     }
+    for (const c of ['Gilt Fund', 'Gilt Fund with 10 year constant duration', 'Long Duration Fund']) {
+      const w = mapClassWeights({ ...NONE, debt: [{ category: c, weight: 1 }] }, () => true);
+      assert.deepEqual(w.legs, [{ sleeve: 'debt-gilt-long', series: 'CRISIL_10Y_GILT', weight: 1 }], c);
+    }
+  });
+
+  test('the two bullion series are inside the blend only: no row of their own anywhere', () => {
+    const r = compareClassDrawdowns(setOf(ALL), { ...MIX, silver: 5 });
+    assert.ok(r.weights.legs.some((l) => l.series === 'GOLD') && r.weights.legs.some((l) => l.series === 'SILVER'));
+    assert.deepEqual(r.comparison!.indices.map((ix) => ix.id).filter((id) => id === 'GOLD' || id === 'SILVER'), []);
+    const text = JSON.stringify(r);
+    // neither level of either series is in the result (gold 120, silver 100 are levels; 100 is also the blend base)
+    assert.ok(!text.includes('120'), 'a gold level in the result');
+    for (const s of DRAWDOWN_SERIES) if (s.id === 'GOLD' || s.id === 'SILVER') assert.equal(s.ownRow, false);
+  });
+});
+
+// ---- W-21: Gate B S2, S4, S5 -----------------------------------------------------------------------------------
+
+const ME5 = [...ME, day(2026, 4, 30), day(2026, 5, 31)];
+const LARGE_ONLY: DrawdownClassInput = { ...NONE, equity: 1, equityMarketCap: { large: 1, mid: 0, small: 0 } };
+const FLAG_NOTES = new Set(['late-start', 'early-end', 'blend-only-gap', 'no-common-period']);
+
+/** Every reason `flagged` is true is shown: a visible row's own field, the blend's missing months, or a note. */
+function explained(r: ReturnType<typeof compareClassDrawdowns>): boolean {
+  if (!r.flagged) return true;
+  const c = r.comparison!;
+  return c.indices.some((ix) => ix.missingMonths.length > 0 || ix.startsLate || ix.endsEarly)
+    || (c.blend?.missingMonths.length ?? 0) > 0
+    || r.notes.some((n) => FLAG_NOTES.has(n.code));
+}
+
+describe('flags and notes (W-21)', () => {
+  test('S2: a series that ends early cuts the period short: which, to what day, a note, and the flag', () => {
+    const r = compareClassDrawdowns(
+      setOf({ NIFTY_100_TRI: pts([100, 90, 95, 100, 101], ME5), CRISIL_HYBRID_50_50_MODERATE: pts([1000, 990, 980]) }, ME5[4]),
+      { ...LARGE_ONLY, hybrid: 1 },
+    );
+    assert.deepEqual(r.endsEarly, { series: ['CRISIL_HYBRID_50_50_MODERATE'], to: ME[2] });
+    assert.equal(r.comparison!.window!.to, ME[2]);
+    assert.equal(r.flagged, true);
+    assert.equal(r.comparison!.flagged, true);
+    assert.equal(r.notes.find((n) => n.code === 'early-end')!.text,
+      'The comparison ends on 31 Mar 2026, the last day for which every index used has data: the data for CRISIL Hybrid 50+50 - Moderate Index ends there.');
+    // all series ending together: no such note
+    const same = compareClassDrawdowns(setOf(ALL), MIX);
+    assert.equal(same.endsEarly, null);
+    assert.ok(!same.notes.some((n) => n.code === 'early-end'));
+  });
+
+  test('S5: a gap in a bullion series alone is explained without a row of its own', () => {
+    // gold has no point in February; the Nifty 100 has every month
+    const r = compareClassDrawdowns(setOf({ NIFTY_100_TRI: pts([100, 90, 95]), GOLD: [{ day: ME[0]!, level: 100 }, { day: ME[2]!, level: 100 }] }), { ...LARGE_ONLY, gold: 1 });
+    assert.equal(r.flagged, true);
+    assert.ok(!r.comparison!.indices.some((ix) => ix.id === 'GOLD'));
+    assert.equal(r.notes.find((n) => n.code === 'blend-only-gap')!.text,
+      'Gold, used inside the blend only, has no data on some days of the period; the blend uses only the days every series has.');
+    assert.ok(explained(r));
+    // a bullion series that ends early is named by its class only
+    const early = compareClassDrawdowns(setOf({ NIFTY_100_TRI: pts([100, 90, 95, 96, 97], ME5), SILVER: pts([100, 101, 102]) }, ME5[4]), { ...LARGE_ONLY, silver: 1 });
+    assert.match(early.notes.find((n) => n.code === 'early-end')!.text, /the data for Silver ends there\.$/);
+    assert.ok(explained(early));
+  });
+
+  test('every flag shown is explained, over the cases of this file', () => {
+    const jan = [1, 2, 3, 4, 5].map((d) => day(2026, 1, d));
+    const cases = [
+      compareClassDrawdowns(setOf(ALL), MIX),
+      compareClassDrawdowns(setOf({ ...ALL, NIFTY_REITS_INVITS: pts([1000, 1000], ME.slice(1)) }), MIX),
+      compareClassDrawdowns(setOf({ NIFTY_100_TRI: pts([100, 50, 80, 80, 100], jan), CRISIL_COMPOSITE_BOND: pts([100, 100, 100, 100], [jan[0]!, jan[2]!, jan[3]!, jan[4]!]) }, jan[4]), { ...LARGE_ONLY, debt: [{ category: null, weight: 1 }] }, { sampling: 'daily' }),
+      // no overlap at all: said in a note
+      compareClassDrawdowns(setOf({ NIFTY_100_TRI: pts([100, 90], ME.slice(0, 2)), CRISIL_HYBRID_50_50_MODERATE: pts([100, 90], [day(2026, 3, 30), ME[2]!]) }), { ...LARGE_ONLY, hybrid: 1 }),
+    ];
+    for (const r of cases) assert.ok(explained(r), JSON.stringify(r.notes));
+    assert.ok(cases[3]!.flagged && cases[3]!.notes.some((n) => n.code === 'no-common-period'));
+  });
+
+  test('S4: every behaviour still the author\'s own is marked in code, and the list matches the marks', async () => {
+    const fs = await import('node:fs');
+    const marks = (rel: string): number => (fs.readFileSync(new URL(rel, import.meta.url), 'utf8').match(/DEFAULT AWAITING THE OWNER/g) ?? []).length;
+    const { DEFAULTS_AWAITING_OWNER } = await import('../../../app/src/engine/drawdown-map.ts');
+    const { READER_DEFAULTS_AWAITING_OWNER } = await import('../../../app/src/ingest/index-series-files.ts');
+    assert.equal(marks('../../../app/src/engine/drawdown-map.ts'), DEFAULTS_AWAITING_OWNER.length);
+    assert.equal(marks('../../../app/src/ingest/index-series-files.ts'), READER_DEFAULTS_AWAITING_OWNER.length);
+    // the owner has ruled these: no mark on them
+    const src = fs.readFileSync(new URL('../../../app/src/engine/drawdown-map.ts', import.meta.url), 'utf8');
+    for (const ruled of ['"Nifty 500"', '"Inside the blend only"', '"Composite Bond"']) assert.ok(src.includes(ruled), ruled);
+    for (const line of src.split('\n')) if (/DEFAULT AWAITING THE OWNER/.test(line)) assert.ok(!/Nifty 500|Inside the blend|Composite Bond|common period/i.test(line), line);
   });
 });

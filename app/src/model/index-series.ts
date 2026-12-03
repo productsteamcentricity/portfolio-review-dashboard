@@ -84,13 +84,16 @@ export type IndexSeriesImport = {
   counts: { dataRows: number; points: number; skipped: Record<IndexSkipReason, number> };
 };
 
-// The drawdown index files of the owner's rulings of 3 Dec 2026 (W-13; ingest/index-series-files.ts). Two layouts:
+// The drawdown index files of the owner's rulings of 3 Dec 2026 (W-13, W-21; ingest/index-series-files.ts). Two
+// layouts:
 // - 'index-table': columns Index Name | PR Prices | TR Prices | Effective Date (the NSE Indices and CRISIL downloads);
-// - 'price-history': columns Date | Price | Open | High | Low | Vol. | Change % (the gold and silver histories).
-// Both list the newest day first; the reader returns ascending days.
+// - 'daily-history': a Date column, the level column and five more (the gold and silver histories).
+// Both list the newest day first; the reader returns ascending days. The header names of the files
+// (`IndexFileColumn`) are internal identifiers: they are matched against the file and never reach a user (W-21 S3;
+// tests/unit/engine/drawdown-wording.test.ts proves it).
 
-export type IndexFileLayout = 'index-table' | 'price-history';
-/** The column whose values become levels, by its header: chosen by the caller, never guessed. */
+export type IndexFileLayout = 'index-table' | 'daily-history';
+/** The column whose values become levels, by its header in the file: chosen by the caller, never guessed. Internal. */
 export type IndexFileColumn = 'PR Prices' | 'TR Prices' | 'Price';
 
 /** Why a row of a drawdown index file did not become a point (counted, never dropped silently). */
@@ -101,6 +104,7 @@ export type IndexFileSkipReason =
   /** A blank, a placeholder or a zero in the column read: no value, never a level. */
   | 'no-value'
   | 'invalid-level'
+  /** An empty or placeholder date cell. A date written as text that cannot be read without guessing refuses the file. */
   | 'unreadable-date'
   /** A day after the review's as-on date: never used. */
   | 'after-as-on'
@@ -108,23 +112,70 @@ export type IndexFileSkipReason =
 
 /**
  * One drawdown index file as read. The sheet is named by its position only (a sheet name can carry a currency code,
- * which no output may show); no cell text other than the index name is kept.
+ * which no output may show); no cell text other than the index name is kept, and no column header.
  */
 export type IndexFileRead = {
-  /** For example "index-series-files@1". */
+  /** For example "index-series-files@2". */
   parserVersion: string;
   layout: IndexFileLayout;
-  column: IndexFileColumn;
   /** 1-based position of the sheet read, and of its header row. */
   sheetPosition: number;
   headerRow: number;
-  /** 'index-table' only: the Index Name of every data row (one index per file); null for 'price-history'. */
+  /** 'index-table' only: the Index Name of every data row (one index per file); null for 'daily-history'. */
   indexName: string | null;
-  /** Ascending days, one per day, levels above zero, none after the as-on date. */
+  /** Ascending days, one per day, levels above zero, none after the as-on date; never empty. */
   points: IndexPoint[];
   /** Holes: consecutive points more than GAP_DAYS calendar days apart (reported, never filled). */
   gaps: Array<{ after: DayNumber; before: DayNumber }>;
   /** 1-based sheet rows that did not become points. */
   skipped: Array<{ row: number; reason: IndexFileSkipReason }>;
   counts: { dataRows: number; points: number; skipped: Record<IndexFileSkipReason, number> };
+};
+
+// ---- the index series set (W-21; the owner's ruling "Keep private" of 3 Dec 2026; D-023, D-026) ------------------
+// Every index series the app may read, under one fixed key, with its data class:
+// - P publishable: the five Index TRI files (DS-H3; D-023 point 2 and its addendum);
+// - C private: the CRISIL indices, the Nifty REITs & InvITs index and the two bullion series. The owner ruled on
+//   3 Dec 2026 "Keep private": they are never in the public page or the public repository; the analyst's monthly data
+//   pack carries them and the app reads them when the pack is loaded, as the MF Screener pack (D-026 point 2).
+// A set is ingest/index-series-set.ts's output and engine/drawdown-map.ts's input.
+
+export const INDEX_SERIES_KEYS = [
+  'NIFTY_50_TRI',
+  'NIFTY_100_TRI',
+  'NIFTY_500_TRI',
+  'NIFTY_MIDCAP_150_TRI',
+  'NIFTY_SMALLCAP_250_TRI',
+  'CRISIL_10Y_GILT',
+  'CRISIL_COMPOSITE_BOND',
+  'CRISIL_HYBRID_50_50_MODERATE',
+  'NIFTY_REITS_INVITS',
+  'GOLD',
+  'SILVER',
+] as const;
+export type IndexSeriesKey = (typeof INDEX_SERIES_KEYS)[number];
+
+/** P: may be published; C: private, carried only by the analyst's data pack (owner, 3 Dec 2026, "Keep private"). */
+export type IndexSeriesDataClass = 'P' | 'C';
+export const INDEX_SERIES_CLASS: Readonly<Record<IndexSeriesKey, IndexSeriesDataClass>> = {
+  NIFTY_50_TRI: 'P',
+  NIFTY_100_TRI: 'P',
+  NIFTY_500_TRI: 'P',
+  NIFTY_MIDCAP_150_TRI: 'P',
+  NIFTY_SMALLCAP_250_TRI: 'P',
+  CRISIL_10Y_GILT: 'C',
+  CRISIL_COMPOSITE_BOND: 'C',
+  CRISIL_HYBRID_50_50_MODERATE: 'C',
+  NIFTY_REITS_INVITS: 'C',
+  GOLD: 'C',
+  SILVER: 'C',
+};
+
+/**
+ * A set of index series as of one day: each series' points are ascending days, one per day, levels above zero and
+ * finite, none after `asOn`, at least one point. A key absent from `series` is a series not supplied.
+ */
+export type IndexSeriesSet = {
+  asOn: DayNumber;
+  series: Partial<Record<IndexSeriesKey, readonly IndexPoint[]>>;
 };
