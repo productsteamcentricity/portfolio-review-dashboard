@@ -14,8 +14,15 @@ Every replacement of a chat by a numbered successor. Chat numbers are never reus
 | CHAT-013 (MOD-04) | CHAT-015 (MOD-05) | Moderator | the owner's order: the next Moderator runs on the Fable model; CHAT-015 was opened as a standby the same evening | 26 Nov 2026 (standby about 19:35 IST; handover about 20:40 IST) | complete: CHAT-015 is the only active Moderator; CHAT-013 is a historical record that only forwards notes |
 | CHAT-008 (ARC-02) | CHAT-016 (ARC-04) | Guardian | three compactions (27 Nov 2026); ordered by the Moderator (MOD-05) | 27 Nov 2026 | complete: CHAT-016 opened on the owner's "Open both" of 27 Nov 2026 and took over as Guardian that day; CHAT-008's review queue is closed; CHAT-008 keeps rule 10 only until CHAT_REGISTRY names ARC-04 (registers-7) |
 | CHAT-009 (NB-02) | CHAT-017 (NB-05) | New-build implementer | three compactions (27 Nov 2026); ordered by the Moderator (MOD-05) | 27 Nov 2026 | complete: CHAT-017 opened on the owner's "Open both" of 27 Nov 2026 and took over that day |
-| CHAT-011 (NB-04) | successor pending the owner (no chat number yet) | New build: data platform | three compactions (28 Nov 2026, 15:28 UTC, 20:58 IST) | - | pending the owner; CHAT-011 stands still until a successor opens |
+| CHAT-011 (NB-04) | CHAT-018 (NB-06) | New build: data platform | three compactions (28 Nov 2026) | 29 Nov 2026 | complete: opened under PD-69 ("Yes, open them") |
+| CHAT-015 (MOD-05) | CHAT-019 (MOD-06) | Moderator | context size under the directive's token limit (PD-70) | 2 Dec 2026 | complete |
+| CHAT-019 (MOD-06) | CHAT-024 (MOD-07) | Moderator | over the 300,000-token limit | 3 Dec 2026 (about 12:10 IST) | complete: CHAT-019 only forwards |
+| CHAT-016 (ARC-04) | CHAT-021 (ARC-05) | Guardian | over the size limit (2 Dec 2026) | 3 Dec 2026 | complete; rule 10 moves when registers-12 merges |
+| CHAT-012 (ARC-03) | CHAT-022 (ARC-06) | Engines and data-platform reviewer | over the size limit (2 Dec 2026) | 3 Dec 2026 | complete |
+| CHAT-017 (NB-05) | CHAT-025 (NB-07) | New build: page lane | retired after KI-325 | 3 Dec 2026 | opened; first piece is a plan |
+| CHAT-020 (NB-08) | CHAT-023 (NB-09) | New build: M4 piece 3 | stopped for size (2 Dec 2026) | 3 Dec 2026 | opened; building |
 
-Next free chat number: **CHAT-018** (27 Nov 2026). CHAT-010 (NB-03), CHAT-011 (NB-04) and CHAT-012 (ARC-03) are new
+Next free chat number: **CHAT-027** (3 Dec 2026). Rule 10 of CLAUDE.md: ARC-05 (CHAT-021) from the merge of registers-12
+(CHAT_REGISTRY), ARC-04 (CHAT-016) until then. Earlier note of 27 Nov 2026: CHAT-010 (NB-03), CHAT-011 (NB-04) and CHAT-012 (ARC-03) are new
 roles opened on 24 and 25 Nov 2026, not successors. ARC-04 (CHAT-016) is the only chat named as ARC-01's rule-10 successor (through ARC-02) from the merge of
 registers-7 (CHAT_REGISTRY); until then ARC-02 (CHAT-008) holds it. ARC-03 is not the rule-10 Guardian.

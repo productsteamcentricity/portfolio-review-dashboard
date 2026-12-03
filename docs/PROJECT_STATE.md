@@ -1,6 +1,27 @@
 # Project state
 
-**Last updated:** 28 Nov 2026 (registers-11, drafted by EX-03 for MOD-05).
+**Last updated:** 3 Dec 2026 (registers-12, prepared by REC-01, CHAT-026, for MOD-07).
+- **Records (3 Dec 2026, registers-12, docs only):** PRs #82 to #91 below; main `57216a7`; `/next/` 5,174,210 bytes,
+  SHA-256 `766e5c53...2970`; the live page unchanged (MD5 `04079A77...`). No pull request was open when this record was cut.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #82 | 29 Nov 00:03 | `35e2430` | records, registers-11 | unchanged |
+  | #83 | 29 Nov 00:42 | `95bb144` | the returns note; a new fund's since-inception return shown as absolute (KI-302) | changed |
+  | #84 | 29 Nov 00:56 | `ad8f1fe` | tax round 4: holding-period gate (KI-341), PAN removal for spaced forms (KI-323); tax not wired | changed |
+  | #85 | 29 Nov 01:40 | `cd705cb` | contracts-4: the tax data contract and the engine's switch to it; not wired | unchanged |
+  | #86 | 2 Dec 17:21 | `eb9b2cf` | AMFI's long-form income-option fund names match (KI-321) | changed |
+  | #87 | 2 Dec 18:51 | `001bfeb` | tax round 5 (contract I-37 delta S-2); tax not wired | changed (PAN removal count only) |
+  | #88 | 2 Dec 19:25 | `50147eb` | an uploaded monitor's stated date is not recorded as a price day (E-147) | bytes changed; nothing visible |
+  | #90 | 2 Dec 20:54 | `8556e8b` | guard: no MF Screener pack content in any tracked file (D-026); tooling | unchanged |
+  | #91 | 2 Dec 21:04 | `43e36fd` | M4a: contract I-33 and the look-through engines; not wired | unchanged |
+  | #89 | 2 Dec 21:20 | `57216a7` | an old scheme name written with a spaced hyphen reaches its owner's alias line (KI-325) | changed |
+
+- **Schedule note (29 Nov to 3 Dec 2026).** The account's weekly usage limit stopped every chat from about 02:15 IST on
+  29 Nov to 2 Dec. A 20-hour window (PD-70) ran on 2 Dec from about 17:20 and was stopped at 21:25 for usage and chat
+  size (`docs/coordination/20_HOUR_EXECUTION_REPORT.md`).
+- **Next on the new build (3 Dec 2026):** M4 piece 3 (overlap, fund houses, scopes: NB-09); M4's screens, then the
+  Screener pack on screen (page lane, NB-07). Open owner questions: `docs/coordination/PENDING_USER_INPUT.md`.
 - **Records (28 Nov 2026, registers-11, docs only):** PRs #77 to #81 below; the Moderator's decisions of 28 Nov 2026
   with a financial meaning (DECISION_LOG section 2.5; defaults pending the owner where marked); the tax engine's
   conditions before wiring met in PR #78 except the contract fields and the owner questions, and the tax finding W-1 added
@@ -266,7 +287,7 @@
    with one Regular/Direct switch (U-41) and the Performance sheet (E-84). The weighted 3Y and 5Y returns engine
    (E-147, NB-04, PR #61) is on main but not yet shown; that display, the IRR hook and the slides C-21 and C-22 follow.
    The returns note and the absolute since-inception return of a fund under one year old (KI-302; the owner's answers of
-   28 Nov 2026) are on `feat/returns-note-new-fund`.
+   28 Nov 2026) merged in PR #83 (29 Nov 2026, main `95bb144`).
    The M3b follow-up merged in PR #65 (27 Nov 2026, main `04bf700`):
    - the IRR file's subtotals in section 5 and the client sheets;
    - the weighted 3Y and 5Y returns (E-147) shown with their coverage footnotes;

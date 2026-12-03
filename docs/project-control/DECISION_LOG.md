@@ -22,10 +22,14 @@ section 2.4: the alias lines on main in PR #79.
 `main` 6973101). Section 2.4's row on the stricter matching corrected to the measured result; section 2.5 added (the
 Moderator's decisions of 27 Nov 2026 with a financial meaning). The counts on the first "Updated" line were not recounted.
 
+**Updated:** 3 Dec 2026 (IST), prepared by REC-01 (CHAT-026) for MOD-07 (CHAT-024) on branch `docs/records-round-12`
+(base `main` 57216a7). PD-69 and PD-70 added; section 2.4: the owner's two answers of 3 Dec 2026; section 2.5: the
+Moderator's decisions of 2 Dec 2026. The counts on the first "Updated" line were not recounted.
+
 This log has three parts, kept apart on purpose:
 1. **Approved decisions.** An index of D-001 to D-042 and the lead's handover rulings. The full text of every D
    entry is in [docs/DECISIONS.md](../DECISIONS.md), which stays authoritative. This index never replaces it.
-2. **Pending owner decisions** (PD-01 to PD-68): each has a table row; PD-01 to PD-49 and PD-57 to PD-68 are also explained in plain language below; the sections for PD-50 to PD-56 are still to be written (their table rows are complete). Section 2.4 lists the owner's decisions that have no PD number; section 2.5 the Moderator's routine decisions with a financial meaning.
+2. **Pending owner decisions** (PD-01 to PD-70): each has a table row; PD-01 to PD-49 and PD-57 to PD-70 are also explained in plain language below; the sections for PD-50 to PD-56 are still to be written (their table rows are complete). Section 2.4 lists the owner's decisions that have no PD number; section 2.5 the Moderator's routine decisions with a financial meaning.
 3. **Recommendations not yet approved.**
 
 Evidence labels: [VERIFIED] (with the evidence), [INFERRED], [UNCERTAIN], [UNKNOWN]. Related registers:
@@ -323,6 +327,8 @@ that builds it (EX-01 or NB-01).
 | PD-66 | Delegation while the owner was away | **GIVEN 25 Nov 2026, 00:57 IST** (owner instruction, about 12 hours, ended about 13:00 IST): the Moderator approves decisions on the owner's behalf ("approve all the decisions on my behalf"), recorded as "MOD-04 under PD-66", within fixed limits | none (ended) |
 | PD-67 | Delegation while the owner was away, again | **GIVEN 26 Nov 2026, about 19:30 IST** ("Yes, as on 25 Nov (Recommended)"; about 15 hours, ended about 10:30 IST on 27 Nov): as PD-66, recorded as "MOD-04 under delegation (PD-67)" and, after the Moderator change, "MOD-05 under delegation (PD-67)" | none (ended) |
 | PD-68 | Delegation while the owner was away, 28 Nov 2026 | **GIVEN 28 Nov 2026, about 02:05 IST** (until about 11:00 IST): the Moderator (MOD-05) takes every decision needed to keep the new build moving and may open successor chats itself; unchanged limits (nothing that is prohibited (credentials, untrusted downloads, force-push, history rewrite, data or branch deletion), no Office runs, no account settings, the live page not changed, Gate E the owner's); recorded as "MOD-05 under delegation (PD-68)" | none (ended about 11:00 IST, 28 Nov) |
+| PD-69 | May the Moderator open successor chats on its own? | **ANSWERED 29 Nov 2026, about 02:10 IST**: "Yes, open them" (standing authority, existing lanes only) | none |
+| PD-70 | The owner's 20-hour autonomous development directive | **GIVEN 2 Dec 2026, about 17:19 IST** (owner instruction, to about 13:20 IST on 3 Dec 2026): routine technical decisions without waiting; questions only on the listed matters; token use a hard constraint; absence is never approval | none (window over) |
 
 ### 2.3 Each decision explained
 
@@ -1036,7 +1042,33 @@ PD-50 to PD-56: the plain-language sections are still to be written; their table
 - The merge of PR #72 at about 12:00 IST came after the window had ended and is not under PD-68: it was merged under
   the standing `/next/` rule (the owner's decision of 25 Nov 2026), as PROJECT_STATE records.
 
-### 2.4 Owner decisions without a PD number (17 to 28 Nov 2026)
+#### PD-69. Successor chats, standing authority
+
+**ANSWERED 29 Nov 2026, about 02:10 IST**: "Yes, open them", to "CHAT-011 must hand over. May I open its successor, and
+later ones, myself?"
+- **Effect.** The Moderator opens a successor itself when a chat reaches its third compaction (PD-65's rule), reports it
+  in the next message to the owner, and retires the old chat once it has handed over. It does not cover a new role or an
+  extra chat beyond the existing lanes. First use: CHAT-018 (NB-06) for CHAT-011 (NB-04).
+
+#### PD-70. The 20-hour development directive of 2 Dec 2026
+
+**GIVEN 2 Dec 2026, about 17:19 IST** (a directive pasted by the owner into the Moderator's chat, for about 20 hours).
+- **Effect.** The Moderator decides routine technical matters and keeps every independent workstream moving; asks the
+  owner only about business requirements, financial calculation logic, important workflows, scope, data integrity,
+  security or privacy, irreversible operations and spend, and records those questions
+  (`docs/coordination/PENDING_USER_INPUT.md`); token use is a hard constraint; the Moderator may open numbered chats
+  when genuinely needed; three-compaction succession for every chat, earlier if context is at risk; absence is never
+  approval; no unapproved change to the live page.
+- **The window in practice.** From about 17:20 to 21:25 IST on 2 Dec 2026
+  (`docs/coordination/20_HOUR_EXECUTION_REPORT.md`).
+- **Decisions taken under it** (each the Moderator's default, pending the owner):
+  - Both reviewer chats were over their size limit, so Gate B and the financial deltas of PRs #87 to #91 were done by
+    fresh independent review agents launched by the Moderator (MOD-06).
+  - No new work after the app refused a further chat; only work in flight was finished and merged, and all agent work
+    stopped at 21:25 IST for usage.
+  - KI-325: a quotation mark or bar across a well-formed bracket was accepted on record (section 2.5).
+
+### 2.4 Owner decisions without a PD number (17 Nov to 3 Dec 2026)
 
 Answers and instructions the owner gave in chat that have no PD number. Recorded from the Moderator's owner-decision record (MOD-03, then MOD-04). Quotes are the owner's words or the answer card chosen.
 
@@ -1087,7 +1119,10 @@ Answers and instructions the owner gave in chat that have no PD number. Recorded
 | 28 Nov 2026 (about 02:25 IST) | A holdings line with no transactions in a loaded transactions file | "Base-file XIRR, marked (Recommended)" | As built |
 | 28 Nov 2026 (about 13:00 IST) | Confirm the Moderator's reading of the "month labels" answer: a month's data counts when its own date is on or before the review date, or the review date is on or after that month's last weekday; otherwise the previous month | "Confirm it" | The Moderator's reading (PD-68) is the rule for the new build |
 
-### 2.5 Moderator decisions with a financial meaning (27 and 28 Nov 2026)
+| 3 Dec 2026 (about 12:00 IST) | Start the waiting chats (proposed on 2 Dec) | "Start all four" | CHAT-021 (ARC-05), CHAT-022 (ARC-06), CHAT-023 (NB-09) and CHAT-024 (MOD-07) started. CHAT-025 and CHAT-026 are not part of these words: the Moderator proposed them and the owner started each from its card |
+| 3 Dec 2026 (about 12:25 IST) | The weekly usage ceiling until the 9 Dec reset | "Hold at 80%" | No new piece starts once weekly usage (all models) is 80%. Applying it to the strongest model's own reading too, and the pace of about 10 points a day, are the Moderator's reading, not the owner's words |
+
+### 2.5 Moderator decisions with a financial meaning (27 Nov to 2 Dec 2026)
 
 Routine decisions of the Moderator under the operating charter (PD-65), recorded because each changes what a figure
 means or when one is shown. They are the Moderator's, not the owner's; where the owner was asked, the row says so.
@@ -1099,14 +1134,16 @@ means or when one is shown. They are the Moderator's, not the owner's; where the
 | 27 Nov 2026 | The direct-equity CAGR figure is dated by the latest end day among the primary source's stocks, with the other end days listed in the footnote, and never depends on the order of the rows; in place before E-148 is wired | Moderator MOD-05, routine, PD-65 | - | `app/src/engine/returns/stock-cagr.ts` (PR #61). In the code since PR #68 (28 Nov 2026) |
 | 27 Nov 2026 | `irrAggregateFor` returns an XIRR for a holdings line only when the transactions cover exactly that line's holdings; a transactions file with no since-inception sheet (its fund sheet of another period) is refused, so it gives no XIRR | Moderator MOD-05, routine, PD-65 | listed for the owner on 27 Nov 2026; not yet answered (whether a partly covered line may show a labelled partial XIRR) | `app/src/engine/returns/irr-aggregate.ts`, `app/src/ingest/irr-file.ts` (PR #57) |
 | 27 Nov 2026 | The side-by-side kit's class "known gap": a difference where the live page is right and the new build is not, not yet ruled on by the owner; never called accepted | Moderator MOD-05, routine, PD-65 | answered by the owner on 28 Nov 2026 (section 2.4): the four unmatched names (aliases approved; on main in PR #79) | `tests/side-by-side/` (PR #60) |
-| 28 Nov 2026 | The day count of a since-inception return runs to each block's price day, read from a small new-build table per data month (MF_PERF, MF_PERF_DIRECT, SIF_PERF) copied from the refresh log and checked by a test against the data. With no entry for the month the cell is a dash with its reason, never a count to the label. An uploaded monitor's stated date is a label, not its price day: its funds under one year old show a dash with the reason, and older funds keep their figures. The price day is used, never shown (one label only, PD-56 to PD-58). Counting to the day the uploaded data points to is a backlog item that needs its own financial review | Moderator MOD-05, routine, PD-65 (as corrected after the financial review); the uploaded-monitor dash is a default | the uploaded-monitor dash: pending the owner (owner question Q-F12, held by the Moderator: can the source state the NAV date in the file?) | the returns note and new-fund return PR (in review) |
-| 28 Nov 2026 | A fund under 30 days old shows a dash with its reason | Moderator MOD-05, routine, PD-65; a default | pending the owner (owner question Q-F9, held by the Moderator) | the returns note and new-fund return PR (in review) |
-| 28 Nov 2026 | A SIF's since-inception return is a dash at every age in the new build, with the reason "the source does not state whether this return is annualised", until the owner or the source says how it is stated. The live page keeps showing the figure | Moderator MOD-05, routine, PD-65; an interim default | pending the owner (owner question Q-F10, held by the Moderator; KI-322, with the returns PR) | the returns note and new-fund return PR (in review) |
-| 28 Nov 2026 | A PMS or AIF with a one-year or longer return keeps the figure as given (it is not under one year old). It is annualised by convention, not verified for a strategy between one and two years old. With no 1Y figure and no dates, a dash | the implementer's reading, confirmed by Moderator MOD-05, routine, PD-65 | pending the owner (owner question Q-F11, held by the Moderator) | the returns note and new-fund return PR (in review) |
+| 28 Nov 2026 | The day count of a since-inception return runs to each block's price day, read from a small new-build table per data month (MF_PERF, MF_PERF_DIRECT, SIF_PERF) copied from the refresh log and checked by a test against the data. With no entry for the month the cell is a dash with its reason, never a count to the label. An uploaded monitor's stated date is a label, not its price day: its funds under one year old show a dash with the reason, and older funds keep their figures. The price day is used, never shown (one label only, PD-56 to PD-58). Counting to the day the uploaded data points to is a backlog item that needs its own financial review | Moderator MOD-05, routine, PD-65 (as corrected after the financial review); the uploaded-monitor dash is a default | the uploaded-monitor dash: pending the owner (owner question Q-F12, held by the Moderator: can the source state the NAV date in the file?) | the returns note and new-fund return (PR #83) |
+| 28 Nov 2026 | A fund under 30 days old shows a dash with its reason | Moderator MOD-05, routine, PD-65; a default | pending the owner (owner question Q-F9, held by the Moderator) | the returns note and new-fund return (PR #83) |
+| 28 Nov 2026 | A SIF's since-inception return is a dash at every age in the new build, with the reason "the source does not state whether this return is annualised", until the owner or the source says how it is stated. The live page keeps showing the figure | Moderator MOD-05, routine, PD-65; an interim default | pending the owner (owner question Q-F10, held by the Moderator; KI-322, with the returns PR) | the returns note and new-fund return (PR #83) |
+| 28 Nov 2026 | A PMS or AIF with a one-year or longer return keeps the figure as given (it is not under one year old). It is annualised by convention, not verified for a strategy between one and two years old. With no 1Y figure and no dates, a dash | the implementer's reading, confirmed by Moderator MOD-05, routine, PD-65 | pending the owner (owner question Q-F11, held by the Moderator) | the returns note and new-fund return (PR #83) |
 | 28 Nov 2026 | The tax finding W-1 (a review finding, not the parity matrix's workflow W-1), binding before the tax engine is wired (tax round 4's first item): for Commodity ETF, International ETFs, Commodity MF and Global Funds bought from 1 Apr 2023, the new holding periods apply only to sales from 1 Apr 2025, with a gate date per class. Such a sale from 23 Jul 2024 to 31 Mar 2025 is short term at the slab rate, and its tax is not available without a slab rate | Moderator MOD-05, routine, PD-65 | - | `app/src/engine/tax/**`, tax round 4 (not yet on main); CRITICAL_PATH |
 | 28 Nov 2026 | KI-323 narrowed: a PAN written with spaces or hyphens is removed only in upper case, with a holder-type fourth letter and one to three separators (space, no-break space or hyphen). The unspaced pattern is unchanged, and what it still misses is stated | Moderator MOD-05, routine, PD-65 | - | `scrubText` in `app/src/ingest/capital-gains.ts`, tax round 4 (not yet on main); KI-323 |
 | 28 Nov 2026 | Contracts-4 is its own PR: `app/src/model/tax.ts` is written by NB-03 in tax round 4 on the Moderator's delegation, in its own commit, with its text agreed with the new-build reviewer; no other model file | Moderator MOD-05, routine, PD-65 | - | FILE_OWNERSHIP_MAP; tax round 4 (not yet on main) |
 | 28 Nov 2026 | C4-2, option (a): tax person keys bind to the statement's source file; an entry for another file is refused and reported. No value derived from a PAN (not even a keyed hash) is stored without the owner's privacy decision | Moderator MOD-05, routine, PD-65 | the owner's privacy decision is needed before any PAN-derived value is stored | contracts-4, tax round 4 (not yet on main) |
+| 2 Dec 2026 | KI-325: the alias fallback declines for a name whose brackets are nested, crossed or unbalanced. A quotation mark or bar that straddles a well-formed bracket is read as written and can take another alias line's fund: accepted on record, and the bracket hardening stops there | Moderator MOD-06; the Moderator's default, pending the owner | open (PENDING_USER_INPUT) | PR #89; KI-325 |
+| 2 Dec 2026 | Look-through: a hybrid fund whose stored equity and debt weights add up to more than 100 is counted as stored (as the live page does), recorded and pinned by a test; no engine change until the owner answers | Moderator MOD-06; the Moderator's default, pending the owner | open (PENDING_USER_INPUT) | PR #91; KNOWN_ISSUES |
 
 ## 3. Recommendations not yet approved
 
@@ -1151,3 +1188,4 @@ These are Claude's recommendations. None is a decision until the named approver 
 | 28 Nov 2026 | MOD-05 (registers-8, drafted by EX-03) | PD-68 added with its section and the owner's words (the delegation of 28 Nov 2026); section 2.4: the owner's six answers of 28 Nov 2026; section 2.5: the four unmatched names marked answered |
 | 28 Nov 2026 | MOD-05 (registers-9, drafted by EX-03) | PD-68: the decisions taken under it (the month-labels ruling, confirmed by the owner on 28 Nov 2026), the window's end and the PC's sleep from 04:28 to 12:00 IST; the merge of PR #72 recorded as outside PD-68; section 2.4: the owner's confirmation of the month-labels reading (28 Nov 2026, about 13:00 IST) |
 | 28 Nov 2026 | MOD-05 (registers-11, drafted by EX-03) | Section 2.5 retitled (27 and 28 Nov 2026), with eight decisions of 28 Nov 2026: the price-day count (its uploaded-monitor dash a default pending the owner), the under-30-day and SIF defaults pending the owner, the PMS and AIF one-year reading, the tax finding W-1, KI-323 narrowed, contracts-4 as its own PR, C4-2 option (a); section 2.4: the alias lines on main in PR #79 |
+| 3 Dec 2026 | MOD-07 (registers-12, prepared by REC-01) | PD-69 and PD-70 with their sections; section 2.4: "Start all four" and "Hold at 80%"; section 2.5: the Moderator's two decisions of 2 Dec 2026 |

@@ -407,6 +407,22 @@ node scripts/data-extract.ts && node scripts/data-extract.ts --check   # the new
 Commit the regenerated `data/refdata/` (its JSON files and `VINTAGE.json`) on the refresh branch: CI checks it equal
 to the spliced `index.html`, so a refresh without it fails (D-035).
 
+**Price days (the new app's young-fund returns, KI-302).** After the month's blocks are built and the refresh log's
+table "Label against file date against price day" is filled in: add the month to `app/src/config/price-days.json` under
+`months`, keyed `YYYY-MM` (the month of the as-on label), with the price day of MF_PERF, MF_PERF_DIRECT and SIF_PERF as
+`YYYY-MM-DD`, copied from that table. Then run:
+
+```bash
+node --test tests/unit/returns/since-inception.test.ts
+```
+
+It fails if the month has no entry, if a day is more than a week from its label, or if the day is not the one the data
+itself points to (fewer than 70% of the young funds land on a NAV of four decimals, or another day within three does
+nearly as well). It also reports, without failing, that the thirteen October 2026 vendor matches no longer apply: list
+the new month's funds whose inception starts a 1M, 3M or 6M window and replace the list in the test, or leave the report
+standing. Never leave the month out: without an entry every mutual fund under one year old shows a dash for its
+since-inception return. Commit the entry on the refresh branch with the data.
+
 **The full checks, in IST and then in UTC** (`TZ=UTC`), as every live change since October has run them:
 - invariants, smoke and AI analyst;
 - `node tools/run-regression.js`;
@@ -462,7 +478,8 @@ Record every result in the log.
    - `index.html`;
    - the refresh log and its README row;
    - the CHANGELOG;
-   - any reviewed pipeline fix.
+   - any reviewed pipeline fix;
+   - the regenerated `data/refdata/` and the month's entry in `app/src/config/price-days.json` (step 8).
 
    It must never contain vendor files or snapshots.
 3. Commit as "October 2026 data refresh (data as on 31 Oct 2026)", push the branch and open a PR.
