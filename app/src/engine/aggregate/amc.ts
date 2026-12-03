@@ -95,6 +95,10 @@ export function computeAmc(holdings: readonly Holding[], capPct: number | null, 
      house the scope does not name. No row of the book is negative. */
   const largest = Math.max(0, ...[...groups.values()].map(sum));
   const couldAdd = sum(none);
+  /* the share total of the lines, from the unrounded shares (W-23: a total row is never summed in the view) */
+  let shareSum = 0;
+  for (const x of houses) if (x.pct.kind === 'value') shareSum += x.pct.v;
+  if (none.length > 0 && total > 0) shareSum += (sum(none) / total) * 100;
   const excluded: LookthroughExclusion[] = negative.map((h) => ({
     holdingId: h.id, code: 'value-not-positive', reason: exclusionReason('value-not-positive', 'equity', null), cmv: h.cmv,
   }));
@@ -110,6 +114,8 @@ export function computeAmc(holdings: readonly Holding[], capPct: number | null, 
       pct: pct(sum(none)),
       capSafe: tested(total > 0 && !above(largest + couldAdd)),
     },
+    pctTotal: total > 0 ? present(shareSum, 'pct', prov('sum of the unrounded shares of the houses and of the funds with no house given'))
+      : missing(STATUS.NOT_APPLICABLE, 'the mutual-fund book of the scope has no positive market value', pctProv),
     breaches: tested(houses.filter((x) => x.breach === true).map((x) => x.key)),
     excluded,
     outsideBook: {

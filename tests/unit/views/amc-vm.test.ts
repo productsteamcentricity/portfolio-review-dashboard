@@ -91,7 +91,9 @@ describe('fund-house view-model', () => {
     assert.equal(vm.book.display.text, MISSING_MARKER);
     assert.ok(vm.book.notes.length > 0);
     assert.deepEqual(vm.rows, []);
-    assert.equal(vm.capSentence, 'No fund house is above the 20.00% cap.');
+    /* W-23 (V-04 finding 4): no test ran, and the sentence says so */
+    assert.equal(vm.capSentence, 'The fund-house cap could not be tested: the mutual-fund book of this scope has no positive value.');
+    assert.equal(vm.total, null);
     assert.equal(vm.outsideBook.cmv.display.text, '4.00');
   });
 

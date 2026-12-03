@@ -10,7 +10,7 @@ import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { AmcConcentration } from '../model/lookthrough.ts';
 import type { DisplayUnit } from '../model/review.ts';
-import { displayPct, plainText, plural } from './format.ts';
+import { displayPct, displayRounded, plainText, plural } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
 import type { AmcExcludedVM, AmcRowVM, AmcVM } from './overlap-vm.ts';
 
@@ -19,6 +19,24 @@ export const AMC_NOT_GIVEN_LABEL = 'AMC not given';
 
 /** What the view reads of a holding: its name, for the rows left out. */
 export type AmcHolding = Pick<Holding, 'id' | 'instrumentName'>;
+
+/** The most decimals a share is printed with beside its cap verdict (C1); the engine's own tolerance is 1e-9. */
+const CAP_MAX_DECIMALS = 9;
+
+/**
+ * The decimals of a share printed beside its cap verdict: two, unless the share at two decimals reads as the cap itself; then
+ * the fewest that print it on the side of the cap its verdict (the engine's, unrounded) puts it: 20.004 "20.004%" above,
+ * 19.996 "19.996%" within. A share within the cap that equals it to every decimal prints as the cap.
+ */
+function capDecimals(v: number, cap: number, above: boolean): number {
+  if (displayRounded(v) !== displayRounded(cap)) return 2;
+  if (!above && v >= cap) return 2;
+  for (let d = 3; d <= CAP_MAX_DECIMALS; d++) {
+    const r = displayRounded(v, d);
+    if (above ? r > cap : r < cap) return d;
+  }
+  return 2;
+}
 
 export type AmcViewInput = {
   amc: AmcConcentration;
@@ -35,9 +53,13 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
   const capText = amc.capPct === null ? null : displayPct({ kind: 'value', v: amc.capPct, unit: 'pct', prov: { sources: [], method: 'the cap the caller passed' } }).text;
 
   const rows: AmcRowVM[] = amc.houses.map((x) => {
-    const pct = makeFigure(notes, unit, `amc.house.${x.key}.pct`, x.pct, 'pct');
+    let pct = makeFigure(notes, unit, `amc.house.${x.key}.pct`, x.pct, 'pct');
     /* a share that is missing is tested against nothing: no "within the cap" beside a dash */
     const status = x.breach === null || x.pct.kind === 'missing' ? null : x.breach ? 'above' : 'within';
+    if (status !== null && x.pct.kind === 'value' && amc.capPct !== null) {
+      const d = capDecimals(x.pct.v, amc.capPct, status === 'above');
+      if (d > 2) pct = { ...pct, display: displayPct(x.pct, d), notes: [...pct.notes, notes.add('cap-decimals', 'A share that reads as the cap at two decimals is printed with more, so that it reads on the side of the cap its test puts it.')] };
+    }
     return {
       key: `amc.house.${x.key}`, kind: 'house', name: plainText(x.name), holdingCount: x.holdingIds.length,
       cr: makeFigure(notes, unit, `amc.house.${x.key}.cr`, x.cr, 'money'), pct,
@@ -59,8 +81,10 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
 
   const nameOf = new Map(amc.houses.map((x) => [x.key, plainText(x.name)] as const));
   const breachNames = amc.breaches === null ? null : amc.breaches.map((k) => nameOf.get(k) ?? k);
+  const noBook = !(amc.book.kind === 'value' && amc.book.v > 0);
   const capSentence = breachNames === null || capText === null
     ? 'The fund-house cap is tested on the family only: this scope shows shares with no cap test.'
+    : noBook ? 'The fund-house cap could not be tested: the mutual-fund book of this scope has no positive value.'
     : breachNames.length === 0 ? `No fund house is above the ${capText} cap.` : `Above the ${capText} cap: ${breachNames.join(', ')}.`;
 
   const excluded: AmcExcludedVM[] = amc.excluded.map((e) => ({
@@ -68,6 +92,20 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
     cmv: makeFigure(notes, unit, `amc.excluded.${e.holdingId}.cmv`, e.cmv, 'money', [notes.add('excluded-negative', 'Mutual-fund rows of negative value are left out of the book and of every share; they are listed below.')]),
     reason: plainText(e.reason),
   }));
+
+  /* the total of the shares is the engine's (pctTotal); the view compares printed texts only, for the rounding note */
+  let total: AmcRowVM | null = null;
+  if (rows.length > 0) {
+    let printed = 0;
+    for (const r of rows) printed += r.pct.value.kind === 'value' ? displayRounded(r.pct.value.v) : NaN;
+    const totalNotes = amc.pctTotal.kind === 'value' && displayRounded(printed) !== displayRounded(amc.pctTotal.v)
+      ? [notes.add('amc-rounding', 'Shares may not add up to the total because of rounding.')] : [];
+    total = {
+      key: 'amc.total', kind: 'total', name: 'Total', holdingCount: amc.bookHoldings,
+      cr: makeFigure(notes, unit, 'amc.total.cr', amc.book, 'money'), pct: makeFigure(notes, unit, 'amc.total.pct', amc.pctTotal, 'pct', totalNotes),
+      capStatus: null, capText: null,
+    };
+  }
 
   notes.add('book-def', 'Shares are of the mutual-fund book (mutual funds, index funds, ETFs and funds of funds), not of the total value.');
   const outside = amc.outsideBook;
@@ -79,7 +117,7 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
     cap: { tested, pct: amc.capPct, text: capText },
     book: makeFigure(notes, unit, 'amc.book.cmv', amc.book, 'money'),
     bookHoldings: amc.bookHoldings,
-    rows, breachNames, capSentence, excluded, outsideBook,
+    rows, total, breachNames, capSentence, excluded, outsideBook,
     notes: notes.list(),
   };
 }

@@ -33,16 +33,18 @@ export type OverlapViewInput = {
 
 /**
  * A fund whose listed companies add up to less than this share of the whole fund is "listed in part": its overlaps are the
- * least they can be (KI-030). The line is the engine's "same portfolio" line (99.5), so a fund that lists its portfolio
- * but for rounding is not flagged.
+ * least they can be (KI-030). The author's value (the engine's "same portfolio" line, 99.5): DEFAULT AWAITING THE OWNER
+ * (W-08 overlap question 2).
  */
 export const LISTED_IN_PART_BELOW_PCT = SAME_PORTFOLIO_PCT;
 
 /** The diagonal reads 100 by definition (OverlapPair). */
 const SELF_TEXT = '100.00%';
 
-/** Each heat band from this overlap up, percent number on the printed figure (lowest band first). */
-const HEAT_FROM: ReadonlyArray<readonly [Exclude<HeatBand, 'self' | 'none'>, number]> = [['low', 0.005], ['medium', 10], ['high', 25], ['very-high', 50]];
+/** Each heat band from this overlap up, percent number (a pair with at least one company in common; a pair with none is
+ * 'none'). The author's cut points: DEFAULT AWAITING THE OWNER (W-08 overlap question 1). */
+export const HEAT_BAND_FROM_PCT: Readonly<Record<Exclude<HeatBand, 'self' | 'none' | 'no-figure'>, number>> = { low: 0, medium: 10, high: 25, 'very-high': 50 };
+const HEAT_FROM = Object.entries(HEAT_BAND_FROM_PCT) as ReadonlyArray<readonly [Exclude<HeatBand, 'self' | 'none' | 'no-figure'>, number]>;
 
 export const HEAT_LEGEND: readonly HeatLegendEntry[] = [
   { band: 'self', label: 'The same fund' },
@@ -53,10 +55,12 @@ export const HEAT_LEGEND: readonly HeatLegendEntry[] = [
   { band: 'very-high', label: '50% or more' },
 ];
 
-/** The band of an overlap figure; a missing figure has no heat. */
-export function heatBand(x: Value<number>): HeatBand {
-  if (x.kind === 'missing') return 'none';
-  let band: HeatBand = 'none';
+/** The band of a pair: 'none' when the two funds have no company in common (the count, never the rounded figure); 'no-figure'
+ * when the engine gives no figure; else by the figure. */
+export function heatBand(x: Value<number>, commonCompanies: number | null): HeatBand {
+  if (commonCompanies === 0) return 'none';
+  if (x.kind === 'missing') return 'no-figure';
+  let band: HeatBand = 'low';
   for (const [b, from] of HEAT_FROM) if (x.v >= from) band = b;
   return band;
 }
@@ -126,11 +130,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
   }
   const selected = new Set(selection.selected);
 
-  const labelOf = (f: OverlapFund): string => {
-    const first = held.get(f.holdingIds[0]!);
-    return first ? plainText(first.instrumentName) : `Fund ${f.index + 1}`;
-  };
-  const labels = result.funds.map(labelOf);
+  const labels = result.funds.map((f: OverlapFund) => plainText(f.label));
 
   const funds: OverlapFundVM[] = result.funds.map((f) => {
     const listedInPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;
@@ -152,12 +152,12 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
     const p = pairOf.get(`${Math.min(r, c)}|${Math.max(r, c)}`);
     const pct: Value<number> = p ? p.pct : { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'the engine has no figure for this pair' };
     const figure = makeFigure(notes, unit, `overlap.cell.${r}.${c}`, pct, 'pct');
-    return { key: figure.key, kind: 'pair', row: r, col: c, figure, text: figure.display.text, heat: heatBand(pct), commonCompanies: p?.commonCompanies ?? null };
+    return { key: figure.key, kind: 'pair', row: r, col: c, figure, text: figure.display.text, heat: heatBand(pct, p?.commonCompanies ?? null), commonCompanies: p?.commonCompanies ?? null };
   }));
 
   const pairs: OverlapPairRowVM[] = selection.pairs.map((p) => ({
     key: `overlap.pair.${p.a}.${p.b}`, a: p.a, b: p.b, labelA: labels[p.a] ?? '', labelB: labels[p.b] ?? '',
-    figure: makeFigure(notes, unit, `overlap.pair.${p.a}.${p.b}.pct`, p.pct, 'pct'), heat: heatBand(p.pct), commonCompanies: p.commonCompanies,
+    figure: makeFigure(notes, unit, `overlap.pair.${p.a}.${p.b}.pct`, p.pct, 'pct'), heat: heatBand(p.pct, p.commonCompanies), commonCompanies: p.commonCompanies,
   }));
 
   const notCovered: OverlapNotCoveredVM[] = result.notCovered.map((e) => ({

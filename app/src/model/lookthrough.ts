@@ -309,7 +309,10 @@ export type EquityAmount = { cr: Value<number>; pctOfCmv: Value<number> };
 export type EffectiveEquity = {
   gross: EquityAmount;
   hedged: EquityAmount & { holdingIds: HoldingId[] };
+  /** An arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026; engine/lookthrough/net.ts). */
   net: EquityAmount;
+  /** Net before that floor: the true figure, kept beside it (W-23, additive). */
+  netUnfloored: EquityAmount;
 };
 
 export type EquityLookthrough = LookthroughBlock & {
@@ -416,6 +419,8 @@ export type OverlapFund = {
   index: number;
   /** The portfolio record, as its source names it: the fund's identity across the scopes of one review. */
   sourceKey: string;
+  /** The fund's label: its first holding's instrument name, as the review shows it (W-23, additive: the view reads it here). */
+  label: string;
   provider: LookthroughProvider;
   asOn: Value<DayNumber>;
   /** In review order; the first one's instrument name is the fund's label. */
@@ -510,6 +515,9 @@ export type AmcConcentration = {
     /** True when no house could exceed the cap even if it held every one of these holdings; null without a cap test. */
     capSafe: boolean | null;
   };
+  /** The sum of the unrounded shares of `houses` and `notGiven` (100 up to floating error), for a total row; missing when the
+   * book has no positive value (W-23, additive). */
+  pctTotal: Value<number>;
   /** The keys of the houses above the cap, largest first; null without a cap test (never an empty list for "not tested"). */
   breaches: string[] | null;
   /** Mutual-fund rows of negative value, left out of the book and of every share, each with its reason (code
@@ -532,17 +540,26 @@ export type SleeveExcessTreatment = 'withheld' | 'flagged';
 /**
  * The scope's market value split by look-through (the owner's ruling of 3 Dec 2026, "Show gross and net": the family's equity
  * allocation uses NET equity, gross is shown beside it). Each amount is Crore and a share of the scope's market value
- * (`EquityAmount`). The six lines from `netEquity` to `excess` add up to `total`, the scope's market value, holding by holding:
- * a hybrid record the vendor's rows rule has net equity + debt and cash + other derivatives = 100. Gross equity is never added
- * to debt: `grossEquity`, `shortFutures` and `soldOptions` stand beside the total (gross + short futures + sold options +
- * `flagHedged` = net). Lines may be negative.
+ * (`EquityAmount`). The five lines `netEquity`, `debt`, `otherDerivatives`, `notLookedThrough` and `excess` add up to `total`,
+ * the scope's market value, holding by holding: a hybrid record the vendor's rows rule has net equity + debt and cash + other
+ * derivatives = 100. Gross equity is never added to debt: `grossEquity`, `shortFutures` and `soldOptions` stand beside the
+ * total (gross + short futures + sold options - `flagHedged` = `netEquityUnfloored`; that + `arbitrageFloor` = `netEquity`).
+ * `flagHedged` and `arbitrageFloor` are details inside the lines, not lines (W-23: the owner's rulings of 3 Dec 2026). Lines may
+ * be negative.
  */
 export type LookthroughAllocation = {
-  /** Equity less the short futures, the sold options and the equity the arbitrage flag hedges; may be below 0. */
+  /** Equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0
+   * is taken as 0 (the owner's ruling of 3 Dec 2026). Below 0 only for a scheme that is not arbitrage (`netBelowZero`). */
   netEquity: EquityAmount;
-  /** The equity of a scheme hedged by the arbitrage flag (E-134; no legs listed): out of net equity, kept on its own line. */
+  /** The same before the floor of arbitrage schemes: the true figure, beside the line (W-23, additive). */
+  netEquityUnfloored: EquityAmount;
+  /** What the floor added to net equity (0 or above), taken off the same schemes' debt and cash: inside `netEquity` and `debt`
+   * (W-23, additive). */
+  arbitrageFloor: EquityAmount & { holdingIds: HoldingId[] };
+  /** The equity of a scheme hedged by the arbitrage flag (E-134; no legs listed). Shown "As debt and cash" (the owner's ruling of
+   * 3 Dec 2026): inside `debt`, not a line; the amount is kept so a note can state it. */
   flagHedged: EquityAmount & { holdingIds: HoldingId[] };
-  /** The debt and cash sleeve (net of negative cash for a record the rows rule). */
+  /** The debt and cash sleeve (net of negative cash for a record the rows rule), plus `flagHedged`, less `arbitrageFloor`. */
   debt: EquityAmount;
   /** Interest-rate swaps and other negative derivatives of records the rows rule: not an equity hedge, in neither sleeve. */
   otherDerivatives: EquityAmount;
@@ -551,14 +568,16 @@ export type LookthroughAllocation = {
   notLookedThrough: EquityAmount;
   /** Below 0 or 0: what the records of `holdingIds` count above their value (two stated weights over 100, not ruled). */
   excess: EquityAmount & { holdingIds: HoldingId[]; treatment: SleeveExcessTreatment };
-  /** The scope's market value: the sum of the six lines above. */
+  /** The scope's market value: the sum of the five lines above. */
   total: EquityAmount;
   /** Beside the total, never added to debt: gross equity (= `EquityLookthrough.effective.gross`), and the short futures and
    * sold options of records the rows rule (0 or below). */
   grossEquity: EquityAmount;
   shortFutures: EquityAmount;
   soldOptions: EquityAmount;
-  /** Holdings whose hedged share is above 100 (legs larger than the shares held): net equity below 0, kept, not clamped. */
+  /** The one definition of "net below zero" (engine/lookthrough/net.ts), for the allocation and the equity screen alike: the
+   * holdings whose net equity is below 0 after the floor of arbitrage schemes (a scheme that is not arbitrage whose legs are
+   * larger than its shares); kept, not clamped. */
   netBelowZero: HoldingId[];
 };
 

@@ -7,14 +7,15 @@
 //   equity 1 + 0.6 + 0.7 + 0.5 = 2.8: gross 2.8 / 6 = 46.67%, hedged 0.7 / 6 = 11.67%, net 2.1 / 6 = 35.00%
 //   debt 0.4 + 0.3 + 2.0 = 2.7: bucket 1 0.16 + 0.04 + 0.12 + 0.18 + 1.2 + 0.16 = 1.86 (68.89%), unrated 0, bucket 3
 //   0.08 + 0.5 + 0.1 = 0.68 (25.19%); derivatives 0.12 (4.44%), non-credit 0.04 (1.48%); in default 0.1 (3.70%)
-//   allocation: net 2.1 + flag-hedged 0.7 + debt 2.7 + other 0 + not looked through 0.5 = 6.0
+//   allocation (the owner's ruling of 3 Dec 2026, flag-hedged "As debt and cash"): net 2.1 + debt 2.7 + 0.7 = 3.4 + other 0 +
+//   not looked through 0.5 = 6.0 (35.00 + 56.67 + 0 + 8.33 = 100.00)
 //
 // Book H (allocation with hybrid and arbitrage funds; 4.5): Nu aggressive hybrid 1 (70 held, debt 34 less cash 4 = 30),
 // Chi arbitrage 1 (70 held, short futures -35, debt 65), Psi arbitrage 1 (70 + 30, no legs: the flag), Pi equity savings 1
 // (80 held, short futures -79, sold call -1, debt 101, swap -1), gold 0.5.
 //   gross 0.7 + 0.7 + 0.7 + 0.8 = 2.9 (64.44%); short futures -0.35 - 0.79 = -1.14 (-25.33%); sold options -0.01 (-0.22%)
-//   net 2.9 - 1.14 - 0.01 - 0.7 (flag) = 1.05 (23.33%); flag-hedged 0.7 (15.56%); debt 0.3 + 0.65 + 0.3 + 1.01 = 2.26
-//   (50.22%); other -0.01 (-0.22%); not looked through 0.5 (11.11%); 1.05 + 0.7 + 2.26 - 0.01 + 0.5 = 4.5 (100.00%)
+//   net 2.9 - 1.14 - 0.01 - 0.7 (flag) = 1.05 (23.33%); debt 0.3 + 0.65 + 0.3 + 1.01 = 2.26 plus the flag-hedged 0.7
+//   "As debt and cash" = 2.96 (65.78%); other -0.01 (-0.22%); not looked through 0.5 (11.11%); 1.05 + 2.96 - 0.01 + 0.5 = 4.5
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,6 +68,10 @@ const HYBRID: Block = {
   'Pi Equity Savings Fund-Reg(G)': { eq: eq(80, [['HDFC Bank Ltd.', 50, 'Large Cap'], ['Infosys Ltd.', 30, 'Large Cap']]), db: cashDebt(101) },
   /* legs of 70.5 against 70 held: net -0.5 (V-02 finding 3) */
   'Rho Arbitrage Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(100.5) },
+  /* W-23 family: gross 68.86, legs -69.12, debt 100.25 (adds to 99.99, ruled within 0.02) */
+  'Tau Arbitrage Fund-Reg(G)': { eq: eq(68.86, [['Infosys Ltd.', 68.86, 'Large Cap']], { IT: 100 }), db: cashDebt(100.25) },
+  /* the same legs in a scheme that is not arbitrage: not floored (W-23) */
+  'Sigma Equity Savings Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(100.5) },
   /* plan condition 1: the three outcomes of 1 Crore of a 62 + 42 record */
   'Nu Stated Hybrid Fund-Reg(G)': { eq: eq(62, [['HDFC Bank Ltd.', 62, 'Large Cap']]), db: cashDebt(42) },
   'Nu Capped Hybrid Fund-Reg(G)': { eq: eq(62, [['HDFC Bank Ltd.', 62, 'Large Cap']]), db: cashDebt(38) },
@@ -81,6 +86,8 @@ const HYBRID_ROWS: Block = {
     other: [['option-written-call', -1, 'INE009A01021'], ['interest-rate-swap', -1, null]],
   },
   'Rho Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -70.5]] },
+  'Sigma Equity Savings Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -70.5]] },
+  'Tau Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -69.12]] },
 };
 const DEBT: Block = {
   'Delta Corporate Bond Fund-Reg(G)': {
@@ -139,6 +146,7 @@ const BOOK_H = [hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid'),
 
 const texts = (t: LtTable): string[][] => t.rows.map((r) => [r.label, r.pct.display.text]);
 const pctOf = (rows: readonly LtRow[], keyEnd: string): string => rows.find((r) => r.key.endsWith(keyEnd))!.pct.display.text;
+const pctNotes = (rows: readonly LtRow[], keyEnd: string): string[] => rows.find((r) => r.key.endsWith(keyEnd))!.pct.notes;
 const crOf = (rows: readonly LtRow[], keyEnd: string): string => rows.find((r) => r.key.endsWith(keyEnd))!.cr.display.text;
 
 describe('look-through views on book K: the printed figures', () => {
@@ -176,12 +184,14 @@ describe('look-through views on book K: the printed figures', () => {
     assert.equal(e.exclusions.noData.length, 0);
   });
 
-  test('allocation: net 35.00 + flag-hedged 11.67 + debt 45.00 + 0.00 + 8.33 = 100.00; gross 46.67 beside', () => {
+  test('allocation: net 35.00 + debt and cash 56.67 (0.70 flag-hedged inside, noted) + 0.00 + 8.33 = 100.00; gross 46.67 beside', () => {
     const a = allocationVM(s, O);
     assert.deepEqual(a.rows.map((r) => [r.label, r.cr.display.text, r.pct.display.text]), [
-      ['Equity, net', '2.10', '35.00%'], ['Equity of arbitrage schemes hedged by their category (no legs listed)', '0.70', '11.67%'],
-      ['Debt and cash', '2.70', '45.00%'], ['Other derivatives (swaps and others)', '0.00', '0.00%'], ['Not looked through', '0.50', '8.33%'],
+      ['Equity, net', '2.10', '35.00%'], ['Debt and cash', '3.40', '56.67%'], ['Other derivatives (swaps and others)', '0.00', '0.00%'],
+      ['Not looked through', '0.50', '8.33%'],
     ]);
+    assert.ok(pctNotes(a.rows, 'debt').includes('lt-flag-as-debt'));
+    assert.match(a.notes.find((n) => n.id === 'lt-flag-as-debt')!.text, /^Debt and cash includes 0\.70 Crore of equity of 1 arbitrage scheme hedged by their category/);
     assert.deepEqual([a.total.cr.display.text, a.total.pct.display.text], ['6.00', '100.00%']);
     assert.equal(pctOf(a.beside, 'grossEquity'), '46.67%');
   });
@@ -237,11 +247,11 @@ describe('the other books of the plan', () => {
 });
 
 describe('scope allocation with net equity (the owner\'s ruling "Show gross and net")', () => {
-  test('book H: net 23.33 + flag-hedged 15.56 + debt 50.22 - 0.22 other + 11.11 not looked through = 100.00', () => {
+  test('book H: net 23.33 + debt and cash 65.78 (flag-hedged inside) - 0.22 other + 11.11 not looked through = 100.00', () => {
     const s = scopeOf(BOOK_H);
     const a = allocationVM(s, O);
     assert.deepEqual(a.rows.map((r) => [r.key, r.cr.display.text, r.pct.display.text]), [
-      ['lt.allocation.netEquity', '1.05', '23.33%'], ['lt.allocation.flagHedged', '0.70', '15.56%'], ['lt.allocation.debt', '2.26', '50.22%'],
+      ['lt.allocation.netEquity', '1.05', '23.33%'], ['lt.allocation.debt', '2.96', '65.78%'],
       ['lt.allocation.otherDerivatives', '-0.01', '-0.22%'], ['lt.allocation.notLookedThrough', '0.50', '11.11%'],
     ]);
     assert.deepEqual([a.total.cr.display.text, a.total.pct.display.text], ['4.50', '100.00%']);
@@ -254,15 +264,30 @@ describe('scope allocation with net equity (the owner\'s ruling "Show gross and 
     assert.equal(crOf(a.beside, 'grossEquity'), e.effective[0]!.cr.display.text);
   });
 
-  test('net equity below 0 (legs 70.5 against 70 held) is kept, flagged, with a note', () => {
+  test('arbitrage, legs 70.5 against 70 held: net -0.50 floored at 0.00, debt 100.50 less 0.50 = 100.00, -0.50 kept beside (the owner\'s ruling)', () => {
     const s = scopeOf([hybrid('Rho Arbitrage Fund-Reg(G)', 'Arbitrage Fund')]);
     const a = allocationVM(s, O);
     const net = a.rows[0]!;
-    assert.deepEqual([net.pct.display.text, net.flags.includes('net-below-zero'), net.flags.includes('negative')], ['-0.50%', true, true]);
-    assert.ok(net.pct.notes.includes('lt-net-below-zero'));
-    assert.equal(pctOf(a.rows, 'debt'), '100.50%');
+    assert.deepEqual([net.pct.display.text, net.flags.includes('net-below-zero'), net.flags.includes('negative')], ['0.00%', false, false]);
+    assert.ok(net.pct.notes.includes('lt-arbitrage-floor') && !net.pct.notes.includes('lt-net-below-zero'));
+    assert.equal(pctOf(a.rows, 'debt'), '100.00%');
     assert.equal(a.total.pct.display.text, '100.00%');
-    assert.ok(equityVM(s, O).effective[2]!.flags.includes('net-below-zero'));
+    assert.equal(pctOf(a.beside, 'netEquityUnfloored'), '-0.50%');
+    const e = equityVM(s, O);
+    assert.deepEqual(e.effective.map((r) => [r.key, r.pct.display.text, r.flags.includes('net-below-zero')]), [
+      ['lt.equity.effective.gross', '70.00%', false], ['lt.equity.effective.hedged', '70.00%', false],
+      ['lt.equity.effective.net', '0.00%', false], ['lt.equity.effective.netUnfloored', '-0.50%', false],
+    ]);
+  });
+
+  test('B1, one definition: a scheme that is not arbitrage with the same legs is not floored, and both views flag it', () => {
+    const s = scopeOf([hybrid('Sigma Equity Savings Fund-Reg(G)'), hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 2)]);
+    const a = allocationVM(s, O);
+    /* scope net 0.7 - 0.705 + 1.4 = 1.395 of 3 = 46.50%: above 0, and still flagged, on the holding */
+    assert.deepEqual([pctOf(a.rows, 'netEquity'), a.rows[0]!.flags.includes('net-below-zero')], ['46.50%', true]);
+    const e = equityVM(s, O).effective.find((r) => r.key.endsWith('.net'))!;
+    assert.deepEqual([e.pct.display.text, e.flags.includes('net-below-zero')], ['46.50%', true]);
+    assert.ok(!a.beside.some((r) => r.key.endsWith('netEquityUnfloored')));
   });
 
   test('plan condition 1, 1 Crore of a 62 + 42 record: withheld (a dash), flagged (0.62 and 0.42, named), 62 + 38 and 59.62 + 40.38 plain', () => {
@@ -291,6 +316,49 @@ describe('scope allocation with net equity (the owner\'s ruling "Show gross and 
     assert.deepEqual([a!.exposure.display.text, b!.exposure.display.text], ['2.30', '0.50']);
     assert.deepEqual([a!.effective[0]!.pct.display.text, b!.effective[0]!.pct.display.text], ['76.67%', '16.67%']);
     assert.deepEqual(r.scopes.slice(1, 3).map((x) => debtVM(x, O).exposure.display.text), ['0.70', '2.00']);
+  });
+});
+
+// W-23 known answers by hand, Crore (total 13.0): Tau arbitrage 3 (gross 68.86 = 2.0658, legs -69.12 = -2.0736, debt 100.25 =
+// 3.0075, rest 0.01 = 0.0003); Psi arbitrage 2 without legs (70 = 1.4 hedged by the flag, debt 30 = 0.6); Nu aggressive 1.5
+// (70 = 1.05, debt 34 less cash 4 = 0.45); Alpha equity 2.5; Delta debt 4.
+//   Before the rulings: net 2.0658 - 2.0736 + 0 + 1.05 + 2.5 = 3.5422 (27.2477%); flag-hedged line 1.4 (10.7692%); debt
+//   3.0075 + 0.6 + 0.45 + 4 = 8.0575 (61.9808%); not looked through 0.0003 (0.0023%); 27.25 + 10.77 + 61.98 + 0.00 = 100.00.
+//   After: Tau's net -0.0078 floored to 0 (+0.0078, taken off its debt); net 3.55 (27.3077%); debt and cash 8.0575 + 1.4 -
+//   0.0078 = 9.4497 (72.6900%); not looked through 0.0003; 27.31 + 72.69 + 0.00 = 100.00.
+describe('W-23: the owner\'s rulings of 3 Dec 2026 on a family, by hand', () => {
+  const FAMILY = [hybrid('Tau Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 3), hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2),
+    hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 1.5), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' }),
+    row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })];
+  const s = scopeOf(FAMILY);
+  const a = s.allocation;
+  const pc = (x: { pctOfCmv: { kind: string; v?: number } }): number => x.pctOfCmv.v!;
+  test('before: unfloored net 27.2477 + flag-hedged 10.7692 + debt 61.9808 + 0.0023 = 100', () => {
+    const debtBefore = pc(a.debt) - pc(a.flagHedged) + pc(a.arbitrageFloor);
+    for (const [got, want] of [[pc(a.netEquityUnfloored), 27.2477], [pc(a.flagHedged), 10.7692], [debtBefore, 61.9808], [pc(a.notLookedThrough), 0.0023]] as const) {
+      assert.ok(Math.abs(got - want) < 5e-5, `${got} vs ${want}`);
+    }
+    assert.ok(Math.abs(pc(a.netEquityUnfloored) + pc(a.flagHedged) + debtBefore + pc(a.notLookedThrough) - 100) < 1e-9);
+  });
+  test('after: net 27.31 + debt and cash 72.69 + 0.00 + 0.00 = 100.00; floor 0.0078 Crore on Tau only; Psi in debt and cash', () => {
+    const v = allocationVM(s, O);
+    assert.deepEqual(v.rows.map((r) => [r.key, r.pct.display.text]), [
+      ['lt.allocation.netEquity', '27.31%'], ['lt.allocation.debt', '72.69%'], ['lt.allocation.otherDerivatives', '0.00%'], ['lt.allocation.notLookedThrough', '0.00%'],
+    ]);
+    assert.equal(v.total.pct.display.text, '100.00%');
+    assert.ok(Math.abs(a.arbitrageFloor.cr.kind === 'value' ? a.arbitrageFloor.cr.v - 0.0078 : NaN) < 1e-9);
+    assert.equal(a.arbitrageFloor.holdingIds.length, 1);
+    assert.equal(a.flagHedged.holdingIds.length, 1);
+    assert.deepEqual(a.netBelowZero, []);
+    assert.ok(Math.abs(pc(a.netEquity) - 27.3077) < 5e-5 && Math.abs(pc(a.debt) - 72.69) < 5e-5);
+    assert.equal(pctOf(v.beside, 'netEquityUnfloored'), '27.25%');
+    /* the equity screen reads the same net, from the same source */
+    assert.equal(equityVM(s, O).effective.find((r) => r.key.endsWith('.net'))!.pct.display.text, '27.31%');
+  });
+  test('B4: the basis of the equity series is named in a note a screen can print, on each series total', () => {
+    const e = equityVM(s, O);
+    assert.equal(e.notes.find((n) => n.id === e.basisNote)!.text, 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.');
+    for (const t of [e.marketCap, e.sectors, e.companies]) assert.ok(t.total!.pct.notes.includes(e.basisNote));
   });
 });
 

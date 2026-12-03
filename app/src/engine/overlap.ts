@@ -86,7 +86,7 @@ function fundOf(e: Entry, index: number): OverlapFund {
   let listed = 0;
   for (const w of e.weights.values()) listed += w;
   return {
-    index, sourceKey: first.lt.sourceKey!, provider: first.lt.provider, asOn: first.lt.asOn,
+    index, sourceKey: first.lt.sourceKey!, label: first.h.instrumentName, provider: first.lt.provider, asOn: first.lt.asOn,
     holdingIds: holdings.map((h) => h.id),
     clientIds: distinct<ClientId>(holdings.map((h) => h.clientId)),
     distributorIds: distinct<DistributorId>(holdings.map((h) => h.distributorId)),

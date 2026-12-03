@@ -67,6 +67,9 @@ export type EquityVM = LtBlockVM & {
   unit: DisplayUnit;
   /** Gross, hedged and net: Crore, and share of the scope's market value. */
   effective: LtRow[];
+  /** The id of the note that names the basis of the market-cap, sector and company shares (gross equity) against the
+   * allocation's (net equity), so a screen can print it; also on each of those tables' total row. */
+  basisNote: string;
   marketCap: LtTable;
   sectors: LtTable;
   /** The three largest sectors together. */
@@ -95,9 +98,10 @@ export type DebtVM = LtBlockVM & {
 };
 
 /**
- * The scope's market value split by look-through: net equity, equity hedged by the arbitrage flag, debt and cash, other
- * derivatives, not looked through and the excess of unruled records add up to the total; gross equity, short futures and
- * sold options stand beside it and are never added to debt.
+ * The scope's market value split by look-through: net equity, debt and cash (with the equity the arbitrage flag hedges, the
+ * owner's ruling of 3 Dec 2026), other derivatives, not looked through and the excess of unruled records add up to the total;
+ * gross equity, short futures, sold options and, when an arbitrage scheme is floored, net equity before the floor stand beside
+ * it and are never added to debt.
  */
 export type AllocationVM = {
   unit: DisplayUnit;

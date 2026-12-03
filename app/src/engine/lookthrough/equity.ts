@@ -11,6 +11,7 @@ import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
+import { holdingNet } from './net.ts';
 import { addAmount, buildSeries, TOP_COMPANIES, TOP_EQUITY_SECTORS, type Amount } from './others-rule.ts';
 
 export const MARKET_CAP_ORDER: readonly string[] = ['Large Cap', 'Mid Cap', 'Small Cap', 'Others'];
@@ -58,17 +59,20 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
 }
 
 /**
- * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). A hybrid scheme whose vendor
- * rows were read is hedged by its own short futures legs and sold options (the owner's rulings of 3 Dec 2026, "Show gross and
- * net" and "Net them like futures"; hybrid.ts). An equity scheme counts
- * whole, its cash and any bonds included, as on the live page: the figure is the value held in equity schemes, shares and
- * equity sleeves, not the value of the stocks. Every value says so in its method.
- * The Moderator's default, pending the owner.
+ * Effective equity, gross, hedged and net, as a share of the scope's market value (E-134, Q-50). Each holding's figures come from
+ * net.ts holdingNet, the one source the allocation uses too. A hybrid scheme whose vendor rows were read is hedged by its own
+ * short futures legs and sold options (the owner's rulings of 3 Dec 2026, "Show gross and net" and "Net them like futures");
+ * an arbitrage scheme's net below 0 is taken as 0 (the owner's ruling of 3 Dec 2026), so its hedged equity is its gross equity,
+ * and `netUnfloored` keeps the figure before the floor. An equity scheme counts whole, its cash and any bonds included, as on
+ * the live page: the figure is the value held in equity schemes, shares and equity sleeves, not the value of the stocks. Every
+ * value says so in its method. The Moderator's default, pending the owner.
  */
 export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false): EffectiveEquity {
-  const hedgedItems = b.members.filter((x) => x.lt.equity!.hedgedPct > 0);
-  let hedged = 0;
-  for (const x of hedgedItems) hedged += (x.lt.equity!.hedgedPct / 100) * exposureOf(x, 'equity');
+  const nets = b.members.map((x) => ({ x, n: holdingNet(x) }));
+  let net = 0;
+  let unfloored = 0;
+  for (const { n } of nets) { net += n.net; unfloored += n.netUnfloored; }
+  const hedgedItems = nets.filter(({ x, n }) => x.lt.equity!.hedgedPct > 0 || n.net !== n.gross).map(({ x }) => x);
   const prov = (m: string): Provenance => ({ ...b.prov, method: `engine: ${m}; an equity scheme counted whole, its cash included` });
   const share = b.coverage.share;
   const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;
@@ -88,7 +92,8 @@ export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeV
   };
   return {
     gross: amount(b.total, 'look-through equity over the market value of the scope'),
-    hedged: { ...amount(hedged, 'equity matched by short futures and sold options: the legs the vendor lists for a hybrid scheme, else the whole equity of an arbitrage scheme'), holdingIds: hedgedItems.map((x) => x.h.id) },
-    net: amount(b.total - hedged, 'look-through equity less the equity matched by short futures and sold options'),
+    hedged: { ...amount(b.total - net, 'equity matched by short futures and sold options: the legs the vendor lists for a hybrid scheme, else the whole equity of an arbitrage scheme; for an arbitrage scheme at most its gross equity (net floored at 0)'), holdingIds: hedgedItems.map((x) => x.h.id) },
+    net: amount(net, `look-through equity less the equity matched by short futures and sold options; an arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026)`),
+    netUnfloored: amount(unfloored, 'look-through equity less the equity matched by short futures and sold options, before the floor of arbitrage schemes'),
   };
 }
