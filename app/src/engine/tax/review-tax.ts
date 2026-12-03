@@ -325,7 +325,7 @@ function statedTotal(xs: readonly Value<number>[], prov: Provenance): Value<numb
  * Round 7b fix (the Gate B review of 8a423cf, B-2): the financial years INSUFFICIENT EVIDENCE for an unanswered
  * repeated-rows question, counting only the questions with a row sold on or before the as-on date. A question whose rows
  * are all sold after it concerns only rows N-2 leaves out of every figure, so it no longer marks any year; the question
- * itself stays open in the reader's import (and its note, `repeatsUnanswered`).
+ * itself stays open with the reader (and in the note, `repeatsUnanswered`).
  */
 export function insufficientYearsOnOrBefore(imp: CgImport, asOnDay: DayNumber): string[] {
   const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
