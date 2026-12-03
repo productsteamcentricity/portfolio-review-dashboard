@@ -1,0 +1,27 @@
+{
+  "_about": "Words the classifier reads besides data/refdata/PRODUCT_CLASS_RULES.json (the shared table, never edited here). Everything in this file is a DEFAULT AWAITING THE OWNER unless a note says otherwise; it is data so that it can change without code.",
+  "fundWords": {
+    "_note": "A product text with none of these words, and no rule of the shared table, is 'Other, not classified' (never a silent MF, KI-051). The live page reads any other text as MF.",
+    "mutualFund": ["mutual fund", "mutual funds", "mf", "mfs", "scheme", "fund", "funds", "fof", "fofs", "elss", "index fund", "index funds"],
+    "etf": ["etf", "etfs", "exchange traded fund", "exchange traded funds"]
+  },
+  "unlabelledTypes": [
+    { "label": "Market-linked debentures", "words": ["market linked", "mld", "mlds"], "reason": "named in KI-051 but the owner's D-7 gave no label for it" },
+    { "label": "Structured products", "words": ["structured product", "structured products", "structured note", "structured notes"], "reason": "the owner's D-7 gave no label for it" }
+  ],
+  "sovereignGold": {
+    "label": "Sovereign gold bonds",
+    "words": ["sovereign gold", "sgb", "sgbs"],
+    "assetClass": "Commodity",
+    "note": "a commodity; excluded from look-through by design (owner ruling; engine/lookthrough/provider.ts GOLD_BOND_DETAIL). The label is this table's, not the owner's D-7."
+  },
+  "assetByLabel": {
+    "_note": "Asset class when the base file gives none: by the label of the matched rule. Labels not listed here get no asset class (not computed).",
+    "Rupee bonds and NCDs": "Debt",
+    "US-dollar bonds (through LRS)": "Debt",
+    "Fixed deposits": "Debt",
+    "P2P lending": "Debt",
+    "REITs and InvITs": "REITs/InvITs",
+    "Unlisted shares": "Equity"
+  }
+}

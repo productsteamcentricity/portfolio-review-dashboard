@@ -1,0 +1,185 @@
+{
+ "_about": "The one category-to-benchmark table (E-92, merged from the two reference maps MF_CAT_BM and BENCHMARKS; E-30). Every pairing is copied from those files unchanged; a class or category with no row has no documented benchmark and gets none (never a guess). Keys are compared by categoryKey() in benchmarks.ts: exact after case, '&' and punctuation are normalised, never by first-match substring (KI-303). The PMS and AIF rows are the whole-class pairing the reference data gives; which index each PMS or AIF category takes is open (KI-303, owner question). Two rows may name the same index in two spellings (for example 'Nifty 500 - TRI' and 'NIFTY 500 TRI'); indexKey() reads them as one.",
+ "rows": [
+  {
+   "category": "Dividend Yield Fund",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "ELSS",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Flexi Cap Fund",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Focused Fund",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Hybrid",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Index Fund / ETF",
+   "benchmark": "Nifty 50 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "International / FOF",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Large & Mid Cap Fund",
+   "benchmark": "Nifty LargeMidcap 250 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Large Cap Fund",
+   "benchmark": "Nifty 100 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Long-Short / SIF",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Mid Cap Fund",
+   "benchmark": "Nifty Midcap 150 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Multi Cap Fund",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Sectoral / Thematic",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Small Cap Fund",
+   "benchmark": "Nifty Smallcap 250 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "Value / Contra Fund",
+   "benchmark": "Nifty 500 - TRI",
+   "source": "data/refdata/MF_CAT_BM.json"
+  },
+  {
+   "category": "AIF",
+   "benchmark": "BSE 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Aggressive Hybrid Fund",
+   "benchmark": "CRISIL Hybrid 35+65 Aggressive Index",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Balanced Advantage",
+   "benchmark": "NIFTY 50 Hybrid Composite Debt 50:50 Index",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Contra Funds",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Corporate Bond",
+   "benchmark": "CRISIL Corporate Bond A-II Index",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Dividend Yield Funds",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Dynamic Bond",
+   "benchmark": "CRISIL Dynamic Bond A-III Index",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Equity PMS",
+   "benchmark": "BSE 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Flexi Cap Funds",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Focused Funds",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Large Cap Funds",
+   "benchmark": "NIFTY 100 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Large and Mid Cap Funds",
+   "benchmark": "NIFTY LargeMidcap 250 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Liquid",
+   "benchmark": "CRISIL Liquid Debt A-I Index",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Mid Cap Funds",
+   "benchmark": "NIFTY Midcap 150 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Multi Cap Funds",
+   "benchmark": "NIFTY 500 Multicap 50:25:25 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "PMS",
+   "benchmark": "BSE 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Short Duration",
+   "benchmark": "CRISIL Short Duration Debt A-II Index",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Small Cap Funds",
+   "benchmark": "NIFTY Smallcap 250 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Tax Saving/ELSS",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Thematic Funds",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  },
+  {
+   "category": "Value Funds",
+   "benchmark": "NIFTY 500 TRI",
+   "source": "data/refdata/BENCHMARKS.json"
+  }
+ ]
+}
