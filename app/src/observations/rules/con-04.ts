@@ -12,7 +12,8 @@
 // "across the {coverage_pct} of the equity holdings with look-through data", {coverage_pct} the lowest coverage of the
 // three inputs (review V-21 R3); below `coverage_silent` the rule is silent.
 // Only the single-stock test fired: the text is withheld (V-21 R1), the T pointer is the bank's for this case.
-// Wording: default awaiting the owner for fewer than 10 listed stocks: "The top {top_n} holdings" (top_n = the count).
+// Wording: default awaiting the owner for fewer than 10 listed stocks: "The top {top_n} holdings" (top_n = the count of
+// the companies ranked: W-38b, a short line is never one of the top N).
 // Default awaiting the owner: severity 'attention'; affected share = the top-N share of equity.
 
 import { defineRule, isNumber } from '../framework.ts';
@@ -49,9 +50,14 @@ export const CON_04 = defineRule({
     const { top10_high_pct: highBar, single_stock_pct: stockBar, top_n_small_list_pct: smallBar, coverage_qualify: qualify } = ctx.t;
     const top10 = ctx.values.top10Pct;
     const unique = ctx.values.unique;
-    const fewer = unique < TOP_N;
+    // W-38b (review V-34 F2): the top N counts the companies the engine ranks; a company line it never ranks (a short
+    // line, a line that names no company) is in `unique` and never one of the top N (a default awaiting the owner). The
+    // engine's top10Pct sums the same set (TopShare.n).
+    const ranked = componentsByShare(ctx.values.companies, 'company');
+    const rankedCount = unique - (ctx.values.companies.filter((l) => l.kind === 'component').length - ranked.length);
+    const fewer = rankedCount < TOP_N;
     const topHit = top10 >= (fewer ? smallBar : highBar);
-    const largest = componentsByShare(ctx.values.companies)[0];
+    const largest = ranked[0];
     const stockHit = largest !== undefined && largest.pct >= stockBar;
     if (!topHit && !stockHit) return [];
     const evidence = [ctx.evidence('top10Pct'), ctx.evidence('unique', { unit: 'count' })];
@@ -65,7 +71,7 @@ export const CON_04 = defineRule({
       // (review V-21 R1; line 394 gives this case the T pointer only): {top10_pct} is left unfilled, so the composition
       // withholds the text ("gate failed") and the evidence stands, as CON-06 does for its single-sector case.
       fills: {
-        top_n: fewer ? String(unique) : String(TOP_N),
+        top_n: fewer ? String(rankedCount) : String(TOP_N),
         ...(topHit ? { top10_pct: fmtPct(top10) } : {}),
         coverage_clause: coverageClause(ctx.lowestCoverage('top10Pct', 'unique', 'companies'), qualify, COVERAGE_BASE_EQUITY),
         ...(stockHit ? { stock: largest.label, stock_pct: fmtPct(largest.pct) } : {}),

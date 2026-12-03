@@ -13,7 +13,8 @@ import { missing, present } from '../value.ts';
 import { exposureOf, type Item } from './block.ts';
 import { SUM_TOLERANCE } from './hybrid.ts';
 import { holdingNet } from './net.ts';
-import { exclusionReason } from './provider.ts';
+import { namesNoCompany } from './company.ts';
+import { BLANK_SECTOR, exclusionReason } from './provider.ts';
 
 /** KI-342: with the owner, NOT decided. 'withheld' is the reviewer's condition until the owner answers, not an answer. */
 export const SLEEVE_EXCESS_TREATMENT: SleeveExcessTreatment = 'withheld';
@@ -25,10 +26,11 @@ const seriesProv = (s: LookthroughSeries, method: string): Provenance => {
 };
 
 /** The share of the first `n` component lines of a series together, percent number of its basis (the top three sectors).
- * Missing when the series is empty. */
-export function topShare(s: LookthroughSeries, n: number): Value<number> {
+ * Missing when the series is empty. `ranked` (W-38b) narrows the lines that may be one of the largest; without it every
+ * component line may (the screen's figures). One sum for the screen and the observation figures (review V-34 F4). */
+export function topShare(s: LookthroughSeries, n: number, ranked?: (l: LookthroughLine) => boolean): Value<number> {
   const prov = seriesProv(s, `the ${n} largest ${s.dimension} lines together, unrounded`);
-  const top = s.lines.filter((l) => l.kind === 'component').slice(0, n);
+  const top = topLines(s, n, ranked);
   if (top.length === 0) return missing(STATUS.NOT_APPLICABLE, 'the series has no line', prov);
   let sum = 0;
   for (const l of top) {
@@ -36,6 +38,32 @@ export function topShare(s: LookthroughSeries, n: number): Value<number> {
     sum += l.pct.v;
   }
   return present(sum, 'pct', prov);
+}
+
+/** The first `n` component lines of a series, in its order (largest first), of those `ranked` lets through. */
+export function topLines(s: LookthroughSeries, n: number, ranked?: (l: LookthroughLine) => boolean): LookthroughLine[] {
+  return s.lines.filter((l) => l.kind === 'component' && (ranked === undefined || ranked(l))).slice(0, n);
+}
+
+/**
+ * W-38b (review V-34 B1): the source's catch-all sector lines. The vendor's own "Others" (also the label a blank sector of
+ * its analytics rows takes, ingest/vendor/analytics.ts) and "Miscellaneous" (the October 2026 EQUITY_ANALYTICS, HYBRID_ANALYTICS
+ * and STOCK_INFO sector labels), and the engine's line for a share whose sector the stock reference leaves blank. They are
+ * a part of the exposure, not one sector: in the base, never ranked as one of the largest sectors. DEFAULT awaiting the owner.
+ */
+export const CATCH_ALL_SECTORS: readonly string[] = ['Others', 'Miscellaneous', BLANK_SECTOR];
+
+/**
+ * Why a component line is never one of the largest of its series (the observation figures' top N, CON-04, CON-06), or null
+ * when it may be: 'catch-all' (a sector of CATCH_ALL_SECTORS; a company line that names no company, company.ts) and 'not-positive'
+ * (a line of 0 or below: a short position is no holding of size). Both stay in the base. DEFAULT awaiting the owner (W-38b).
+ */
+export type NotRanked = 'catch-all' | 'not-positive';
+export function notRankedWhy(dimension: LookthroughSeries['dimension'], label: string, pct: number | null): NotRanked | null {
+  if (dimension === 'equity-sector' && CATCH_ALL_SECTORS.some((c) => c.toLowerCase() === label.trim().toLowerCase())) return 'catch-all';
+  if (dimension === 'company' && namesNoCompany(label)) return 'catch-all';
+  if (pct !== null && !(pct > 0)) return 'not-positive';
+  return null;
 }
 
 /** The total of a table: the sum of the unrounded lines, never of the printed figures (plan condition 2). */

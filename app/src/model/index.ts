@@ -54,7 +54,7 @@ export type {
   LookthroughDimension, LookthroughExclusion, LookthroughExclusionCode, LookthroughLine, LookthroughLineKind,
   LookthroughProvider, LookthroughSeries, LookthroughSleeve, NonCreditId, OverlapFund, OverlapPair, OverlapResult,
   OverlapSelection, RatingBucketId, RatingBucketLine, RatingBuckets, RatingGroupId, RatingMapping, ReviewLookthrough,
-  ScopeLookthrough, SleeveSum, SleeveSumRule, UnassignedHoldings, WeightRow, LookthroughAllocation, AllocationLeftOut, SleeveExcessTreatment,
+  ScopeLookthrough, SleeveSum, SleeveSumRule, UnassignedHoldings, WeightRow, LookthroughAllocation, AllocationLeftOut, SleeveExcessTreatment, TopShare,
 } from './lookthrough.ts';
 export type {
   Evidence, EvidenceFingerprint, MetricPath, MissingInput, Observation, ObservationDataStatus, ObservationDriver,

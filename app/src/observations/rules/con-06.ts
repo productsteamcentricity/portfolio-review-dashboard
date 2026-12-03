@@ -8,6 +8,9 @@
 // 'component' lines are sectors) and the engine's top-two and top-three shares (`lookthrough.equity.sectorTop2Pct`,
 // `.sectorTop3Pct`: new metric paths, beside §2's `lookthrough.equity.sectors[]`). Equity sectors are never folded
 // under 2% (the debt rule), so no line here is a fold of small sectors.
+// W-38b (review V-34 B1): the sectors named are those the engine ranks (componentsByShare): the source's catch-all sectors
+// ("Others", "Miscellaneous", "Sector not given by the source") are never named as one of the largest (a default awaiting
+// the owner), so the sentence never counts one as a sector of an "n-sector portfolio".
 // Coverage (§4 item 2): gated on the sectors' coverage; below `coverage_qualify` the clause "across the
 // {coverage_pct} of the equity holdings with look-through data" follows {p12}, {coverage_pct} the lowest coverage of
 // the three inputs (review V-21 R3).
@@ -50,7 +53,7 @@ export const CON_06 = defineRule({
   },
   evaluate(ctx) {
     const { top3_sector_pct: top3Bar, top2_sector_pct: top2Bar, single_sector_pct: singleBar, coverage_qualify: qualify } = ctx.t;
-    const [s1, s2, s3] = componentsByShare(ctx.values.sectors);
+    const [s1, s2, s3] = componentsByShare(ctx.values.sectors, 'equity-sector');
     if (s1 === undefined) return [];
     const top2 = ctx.values.top2Pct;
     const top3 = ctx.values.top3Pct;
