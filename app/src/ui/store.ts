@@ -68,7 +68,15 @@ export type AppState = {
   /** The scope section 4 shows, look-through and returns alike (I-45 key: "family", "client:<id>", "advisor:<id>"). "family"
    * by default and whenever the review changes so that the key names no scope. */
   scopeKey: string;
+  /** M4b V5 (W-33): the overlap screen's choices for the scope on screen: the funds picked (fund indexes of that scope's
+   * OverlapResult; null: every fund), the "pairs at or above" threshold (percent number) and the quick-select chips on. Cleared
+   * with the review (KI-001), when the scope changes and when the look-through is computed again (the indexes are its own). */
+  overlap: OverlapChoice;
 };
+
+export type OverlapChoice = { selected: number[] | null; thresholdPct: number; chips: string[] };
+/** No choice: every fund, threshold 0, no chip. The threshold 0 is the live page's start (ovTh = 0). */
+export const NO_OVERLAP: OverlapChoice = Object.freeze({ selected: null, thresholdPct: 0, chips: Object.freeze([]) as unknown as string[] });
 
 export type LookthroughState = { result: ReviewLookthrough | null; error: string | null };
 const NO_LOOKTHROUGH: LookthroughState = { result: null, error: null };
@@ -88,6 +96,12 @@ export type Action =
   | { type: 'monitor-unreadable'; kind: MonitorUploadKind; fileName: string; size: number }
   | { type: 'monitor-remove'; kind: MonitorUploadKind }
   | { type: 'scope-picked'; key: string } // M4b V3 (W-29): one picker for the look-through and the returns
+  // M4b V5 (W-33): the overlap screen. A fund ticked or not; every fund (null) or none; the threshold; the chips on, with the
+  // funds they pick (views/overlap.ts chipUnion) or null for every fund when no chip is on.
+  | { type: 'overlap-fund'; index: number; on: boolean }
+  | { type: 'overlap-funds'; selected: number[] | null }
+  | { type: 'overlap-threshold'; pct: number }
+  | { type: 'overlap-chips'; chips: string[]; selected: number[] | null }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -135,6 +149,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     irr: emptyIrr(0), // M3a returns (NB-03): a new family clears the IRR file
     lookthrough: NO_LOOKTHROUGH,
     scopeKey: 'family',
+    overlap: NO_OVERLAP,
   };
 }
 
@@ -187,6 +202,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   const set = (next: AppState): void => {
     next = withReturns(state, next); // M3a returns (NB-03): the returns follow every review the store computes
     next = withScope(next); // M4b V3 (W-29): no review, no look-through and the family scope (KI-001)
+    next = withOverlap(state, next); // M4b V5 (W-33): the overlap choice belongs to one scope of one look-through
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -393,6 +409,11 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'scope-picked':
         if (scopeKeys(state).has(a.key)) set({ ...state, scopeKey: a.key });
         return;
+      case 'overlap-fund': case 'overlap-funds': case 'overlap-threshold': case 'overlap-chips': {
+        const next = overlapReduce(state, a);
+        if (next !== state.overlap) set({ ...state, overlap: next });
+        return;
+      }
       // M3a returns (NB-03)
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
         set(irrReduce(state, a, deps.wiring));
@@ -547,4 +568,42 @@ function withScope(next: AppState): AppState {
     return next.lookthrough === NO_LOOKTHROUGH && next.scopeKey === 'family' ? next : { ...next, lookthrough: NO_LOOKTHROUGH, scopeKey: 'family' };
   }
   return scopeKeys(next).has(next.scopeKey) ? next : { ...next, scopeKey: 'family' };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M4b V5 (W-33): the overlap screen's choices. The engine's selectOverlap refuses an index its result does not have, so every
+// index kept here is one of the scope's funds; a threshold outside 0 to 100 or not a number is refused.
+
+/** The number of funds of the overlap of the scope on screen; 0 without a look-through. */
+export function overlapFundCount(s: AppState): number {
+  return s.lookthrough.result?.scopes.find((x) => x.basis.key === s.scopeKey)?.overlap.funds.length ?? 0;
+}
+
+function overlapReduce(s: AppState, a: Extract<Action, { type: 'overlap-fund' | 'overlap-funds' | 'overlap-threshold' | 'overlap-chips' }>): OverlapChoice {
+  const n = overlapFundCount(s);
+  const valid = (xs: readonly number[]): number[] => [...new Set(xs.filter((i) => Number.isInteger(i) && i >= 0 && i < n))].sort((x, y) => x - y);
+  const o = s.overlap;
+  switch (a.type) {
+    case 'overlap-fund': {
+      if (!(Number.isInteger(a.index) && a.index >= 0 && a.index < n)) return o;
+      const now = o.selected ?? Array.from({ length: n }, (_, i) => i);
+      const has = now.includes(a.index);
+      if (has === a.on) return o;
+      return { ...o, selected: a.on ? valid([...now, a.index]) : now.filter((i) => i !== a.index) };
+    }
+    case 'overlap-funds':
+      return { ...o, selected: a.selected === null ? null : valid(a.selected) };
+    case 'overlap-threshold':
+      return Number.isFinite(a.pct) && a.pct >= 0 && a.pct <= 100 && a.pct !== o.thresholdPct ? { ...o, thresholdPct: a.pct } : o;
+    case 'overlap-chips':
+      return { ...o, chips: [...new Set(a.chips)], selected: a.selected === null ? null : valid(a.selected) };
+  }
+}
+
+/** The overlap choice is cleared when there is no review (KI-001), when another scope is picked, and when the look-through is
+ * computed again (a new base file, a monitor, a label): its fund indexes are that result's own. */
+function withOverlap(prev: AppState, next: AppState): AppState {
+  if (next.overlap === NO_OVERLAP) return next;
+  const same = next.review !== null && next.lookthrough.result === prev.lookthrough.result && next.scopeKey === prev.scopeKey;
+  return same ? next : { ...next, overlap: NO_OVERLAP };
 }

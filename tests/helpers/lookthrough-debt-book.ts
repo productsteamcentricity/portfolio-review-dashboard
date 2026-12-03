@@ -18,6 +18,8 @@ import { computeEquity } from '../../app/src/engine/lookthrough/equity.ts';
 import { computeDebt } from '../../app/src/engine/lookthrough/debt.ts';
 import { scopeAllocation } from '../../app/src/engine/lookthrough/figures.ts';
 import { present } from '../../app/src/engine/value.ts';
+import { computeOverlap } from '../../app/src/engine/overlap.ts';
+import type { Holding } from '../../app/src/model/holding.ts';
 
 const CR = 1e7;
 const xlsx = loadSheetJS();
@@ -111,13 +113,13 @@ function included(book: readonly BookRow[]) {
 }
 
 /** One scope of the whole book, with the view options that name its holdings. */
-export function debtScope(book: readonly BookRow[]): { scope: ScopeLookthrough; opts: { unit: 'crore'; holdingLabel: (id: string) => string; mfAsOn?: Value<DayNumber> } } {
+export function debtScope(book: readonly BookRow[]): { scope: ScopeLookthrough; holdings: Holding[]; opts: { unit: 'crore'; holdingLabel: (id: string) => string; mfAsOn?: Value<DayNumber> } } {
   const hs = included(book);
   const items = itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, ctx)] as const)));
   const cmv = present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' });
-  const scope = { equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF), allocation: scopeAllocation(items, cmv) } as ScopeLookthrough;
+  const scope = { equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF), allocation: scopeAllocation(items, cmv), overlap: computeOverlap(items) } as ScopeLookthrough;
   const names = new Map(hs.map((h) => [h.id as string, h.instrumentName]));
-  return { scope, opts: { unit: 'crore', holdingLabel: (id) => names.get(id) ?? 'Holding without a name' } };
+  return { scope, holdings: hs, opts: { unit: 'crore', holdingLabel: (id) => names.get(id) ?? 'Holding without a name' } };
 }
 
 /** 31 Oct 2026 as the MF Monitor's recorded date. */

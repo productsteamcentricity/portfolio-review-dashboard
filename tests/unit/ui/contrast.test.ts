@@ -50,6 +50,9 @@ const PAIRS: Array<[string, string, string]> = [
   ['negative', 'white', 'negatives, field errors'],
   ['negative', 'cream', 'negatives on zebra rows'],
   ['brown', 'honey', 'preview banner'],
+  // M4b V5 (W-33): the overlap heat cells (the other bands use pairs above: white on ink, ink on gold, ink on tan, textBody on sand and white)
+  ['white', 'goldDeep', 'overlap cell, 50% or more'],
+  ['textLabel', 'stone', 'overlap cell without a figure'],
 ];
 
 describe('text contrast of every pairing (4.5:1 or more)', () => {

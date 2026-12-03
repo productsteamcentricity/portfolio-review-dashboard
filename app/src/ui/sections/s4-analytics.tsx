@@ -4,7 +4,9 @@
 // their own "nothing yet" sentence until a transactions (IRR) file is accepted, and say why an adviser has none when the IRR
 // file has no DISTRIBUTOR column. M4b V4 (W-32): the debt look-through of the same scope follows the equity look-through
 // (views/lookthrough.ts debtVM); its yield and duration carry the MF Monitor's own date (the uploaded file's, else the
-// embedded block's), never another block's.
+// embedded block's), never another block's. M4b V5 (W-33): the fund overlap of the same scope follows (views/overlap.ts
+// buildOverlapVM on the engine's selectOverlap); its choices (funds ticked, threshold, chips) are the store's and are cleared
+// with the scope.
 
 import type { AppState, Store } from '../store.ts';
 import type { HoldingId } from '../../model/ids.ts';
@@ -20,14 +22,18 @@ import { RETURNS_EMPTY } from '../../views/returns.ts';
 import { allocationVM, debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { AllocationVM, DebtVM, EquityVM } from '../../views/lookthrough-vm.ts';
+import type { OverlapChoice } from '../store.ts';
+import type { OverlapVM } from '../../views/overlap-vm.ts';
+import type { DisplayUnit, Review } from '../../model/review.ts';
+import { buildOverlapVM } from '../../views/overlap.ts';
+import { selectOverlap } from '../../engine/overlap.ts';
+import { OverlapScreen } from '../components/overlap-matrix.tsx';
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
 /** The page carries no look-through data, or the engine failed (the reason follows). */
 export const LOOKTHROUGH_NONE = 'The equity look-through is not available: this page carries no look-through data.';
 export const LOOKTHROUGH_FAILED = 'The equity look-through could not be computed:';
-/** The overlap follows in the next piece (V5). */
-export const LOOKTHROUGH_NEXT = 'The fund overlap follows in a later build.';
 
 /** W-32: the MF Monitor's own date: the uploaded file's when one stands in for the embedded block, else the block's (VINTAGE). */
 export function mfMonitorAsOn(monitors: AppState['monitors']): Value<DayNumber> {
@@ -45,6 +51,20 @@ function viewModelsOf(scope: ScopeLookthrough, opts: LookthroughViewOptions): Sc
   const out = { unit: opts.unit, mfAsOn: opts.mfAsOn, vm: equityVM(scope, opts), allocation: allocationVM(scope, opts), debt: debtVM(scope, opts) };
   vmCache.set(scope, out);
   return out;
+}
+
+/** W-33: the overlap view-model of a scope for the store's choice, built once per scope result, choice and unit (a large book
+ * has thousands of pairs: an acknowledgement tick or another section's render rebuilds nothing). */
+const overlapCache = new WeakMap<ScopeLookthrough, { key: string; vm: OverlapVM }>();
+export function overlapViewOf(scope: ScopeLookthrough, choice: OverlapChoice, review: Review, unit: DisplayUnit): OverlapVM {
+  const key = JSON.stringify([choice.selected, choice.thresholdPct, unit, review.holdings.length]);
+  const hit = overlapCache.get(scope);
+  if (hit && hit.key === key) return hit.vm;
+  const all = scope.overlap.funds.map((f) => f.index);
+  const selection = selectOverlap(scope.overlap, { selected: choice.selected ?? all, thresholdPct: choice.thresholdPct });
+  const vm = buildOverlapVM({ result: scope.overlap, selection, holdings: review.holdings, unit });
+  overlapCache.set(scope, { key, vm });
+  return vm;
 }
 
 export function S4Analytics({ store, state }: { store: Store; state: AppState }) {
@@ -79,6 +99,14 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
           <>
             <EquityLookthrough vm={vm} allocation={allocation} scopeLabel={picked.label} />
             {debt ? <DebtLookthrough vm={debt} scopeLabel={picked.label} shownNotes={[...vm.notes, ...allocation.notes].map((n) => n.id)} /> : null}
+            {scope
+              ? (
+                <OverlapScreen
+                  vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} choice={state.overlap} scopeLabel={picked.label}
+                  dispatch={(a) => store.dispatch(a)} shownNotes={[...vm.notes, ...allocation.notes, ...(debt?.notes ?? [])].map((n) => n.id)}
+                />
+              )
+              : null}
           </>
         )
         : (
@@ -88,7 +116,6 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
             </p>
           </div>
         )}
-      <p class="muted" id="lookthrough-next">{LOOKTHROUGH_NEXT}</p>
       {returns && returnsScope
         ? <ReturnsView vm={returns} scope={returnsScope} />
         : (
