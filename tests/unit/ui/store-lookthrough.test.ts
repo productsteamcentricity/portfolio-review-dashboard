@@ -6,6 +6,8 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { REPO } from '../../helpers/sheetjs.ts';
 import type { Wiring } from '../../../app/src/ui/wiring.ts';
 import { createStore, scopeKeys } from '../../../app/src/ui/store.ts';
 import { fixtureById, nodeWiring } from '../../helpers/node-wiring.ts';
@@ -84,5 +86,39 @@ describe('the look-through in the store (W-29)', () => {
     const none = accepted(without);
     assert.ok(none.get().review);
     assert.deepEqual(none.get().lookthrough, { result: null, error: null });
+  });
+});
+
+describe('W-29b: the fix round (V-22 follow-ups)', async () => {
+  const { ratingMapForLookthrough, ratingMapOrReason } = await import('../../../app/src/data/lookthrough-sources.ts');
+  const { scopeOptions } = await import('../../helpers/render-tsx.ts').then((m) => m.loadTsx(path.join(REPO, 'app/src/ui/components/scope-picker.tsx'))) as {
+    scopeOptions: (lt: unknown, returns: unknown, clients?: unknown) => { key: string; label: string }[];
+  };
+
+  test('F4: a rating map that is refused or absent is said so, and section 4 prints that reason, not "no look-through data"', () => {
+    const refused = (id: string): string | null => (id === 'refdata-RATING_MAP' ? '{"version":""}' : null);
+    const absent = (): string | null => null;
+    const unreadable = (id: string): string | null => (id === 'refdata-RATING_MAP' ? '{not json' : null);
+    assert.deepEqual(ratingMapOrReason(refused), { reason: 'the rating map on this page was refused (rating map: no version), and the look-through needs it' });
+    assert.deepEqual(ratingMapOrReason(absent), { reason: 'this page carries no rating map, which the look-through needs' });
+    assert.deepEqual(ratingMapOrReason(unreadable), { reason: 'the rating map on this page is not readable data, and the look-through needs it' });
+    /* the wiring throws the reason; the store keeps it for section 4 ("could not be computed: <reason>") */
+    const w = nodeWiring();
+    const store = accepted({ ...w, lookthrough: (review, o) => { ratingMapForLookthrough(refused); return w.lookthrough!(review, o); } });
+    assert.deepEqual(store.get().lookthrough, { result: null, error: 'the rating map on this page was refused (rating map: no version), and the look-through needs it' });
+    assert.ok(store.get().review, 'the review stands');
+  });
+
+  test('F6: two clients relabelled alike are told apart by their names in the base file; still alike, they are numbered', () => {
+    const store = accepted();
+    const [a, b] = store.get().review!.clients;
+    store.dispatch({ type: 'client-label', clientId: b!.id, label: a!.displayLabel ?? a!.label });
+    const s = store.get();
+    const labels = scopeOptions(s.lookthrough.result, null, s.review!.clients).filter((o) => o.key.startsWith('client:')).map((o) => o.label);
+    assert.deepEqual(labels, [`Client: ${a!.label} (in the base file: ${a!.label})`, `Client: ${a!.label} (in the base file: ${b!.label})`]);
+    assert.equal(new Set(labels).size, labels.length);
+    /* without the base file's names (a returns-only list) the alike options are numbered */
+    const alike = { scopes: [{ key: 'client:1', pickerLabel: 'Client: Same' }, { key: 'client:2', pickerLabel: 'Client: Same' }] };
+    assert.deepEqual(scopeOptions(null, alike).map((o) => o.label), ['Client: Same (1 of 2)', 'Client: Same (2 of 2)']);
   });
 });

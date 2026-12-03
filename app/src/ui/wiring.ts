@@ -37,7 +37,7 @@ import type { ReviewLookthrough } from '../model/lookthrough.ts';
 import { buildLookthroughContext, type LookthroughContext } from '../engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../engine/aggregate/amc.ts';
-import { lookthroughSourcesFrom, ratingMapFrom } from '../data/lookthrough-sources.ts';
+import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../data/lookthrough-sources.ts';
 
 export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
@@ -122,8 +122,8 @@ export function browserWiring(build: BuildStamp): Wiring {
     performance: (holdings, uploads) => computePerformance(holdings, performanceSourcesFrom(uploads), { fundSources: fundReturnSourcesFrom(uploads) }),
     lookthrough: (review, overrides) => {
       const ctx = pageLookthroughContext(overrides);
-      const ratingMap = ratingMapFrom();
-      return ctx === null || ratingMap === null ? null : lookthroughForReview(review, ctx, { ratingMap, amcCapPct: AMC_CAP_PCT });
+      /* W-29b (review F4): a missing or refused rating map throws with its reason (the store keeps it for the screen) */
+      return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(), amcCapPct: AMC_CAP_PCT });
     },
   };
 }

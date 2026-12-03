@@ -36,7 +36,7 @@ import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
 import { buildLookthroughContext, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
-import { lookthroughSourcesFrom, ratingMapFrom } from '../../app/src/data/lookthrough-sources.ts';
+import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 
 /** The page's refdata blocks from the committed files (data/refdata/<NAME>.json), as data/refdata.ts reads them. */
 const BLOCK_FILES: Readonly<Record<string, string>> = {
@@ -122,8 +122,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
     lookthrough: (review, overrides) => {
       const ctx = nodeLookthroughContext(overrides);
-      const ratingMap = ratingMapFrom(FILE_BLOCK_TEXT);
-      return ctx === null || ratingMap === null ? null : lookthroughForReview(review, ctx, { ratingMap, amcCapPct: AMC_CAP_PCT });
+      return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
   };
 }

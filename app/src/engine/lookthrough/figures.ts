@@ -52,10 +52,12 @@ export function seriesTotal(lines: readonly LookthroughLine[]): Value<number> {
 }
 
 /** 'by-design': the holding is outside the look-through by a rule (a commodity, a value of zero or below); 'no-data': it
- * belongs to a sleeve and the data to look it through is missing. */
+ * belongs to a sleeve and the data to look it through is missing, a market value that is not given included (W-29b, review
+ * F2: code 'value-not-positive' with a missing value is a data gap, not a rule). Give the exclusion's `cmv` to tell them apart. */
 export type ExclusionKind = 'by-design' | 'no-data';
-export function exclusionKind(code: LookthroughExclusionCode): ExclusionKind {
-  return code === 'commodity' || code === 'value-not-positive' ? 'by-design' : 'no-data';
+export function exclusionKind(code: LookthroughExclusionCode, cmv?: Value<number>): ExclusionKind {
+  if (code === 'value-not-positive') return cmv !== undefined && cmv.kind === 'missing' ? 'no-data' : 'by-design';
+  return code === 'commodity' ? 'by-design' : 'no-data';
 }
 
 /** The records a rule does not cover whose two sleeves together count more than the value held (KI-342), and the treatment

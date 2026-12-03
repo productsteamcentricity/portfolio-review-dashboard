@@ -593,4 +593,54 @@ describe('W-29b: the fix round', async () => {
     assert.equal(r.byId.get('lt-equity-exclusions-none'), 'No holding is left out.');
     assert.equal(r.byId.get('lt.allocation.notLookedThrough'), 'Not looked through 0.00 0.00%');
   });
+
+  test('F1: one row of negative value blanks the shares; the engine\'s reason, naming the row, prints beside the headline and in the notes', () => {
+    const { r, vm, al } = screen([ALPHA25, SGB, OMICRON]);
+    assert.equal(vm.effective[0]!.pct.display.text, M);
+    const why = 'Why a dash: A holding of the scope has a negative market value, so the market value is not a base for a share. Of negative value: Omicron Index Fund-Reg(G), -0.10 Crore.';
+    assert.deepEqual(vm.why, [why]);
+    assert.equal(r.byId.get('lt-equity-why'), why);
+    assert.ok(al.rows.every((x) => x.pct.notes.some((id) => al.notes.find((n) => n.id === id)?.text === why)), 'each dash of the split has the reason');
+    assert.ok(r.text.includes(why));
+    /* no dash: no such line */
+    assert.deepEqual(screen([ALPHA25]).vm.why, []);
+  });
+
+  test('F2: a holding whose value is not given is "no data", not "by design"; a value of zero or below stays by design', () => {
+    const missingValue = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'the market value is not given', prov: { sources: [], method: 'test' } } as never;
+    assert.equal(exclusionKind('value-not-positive', missingValue), 'no-data');
+    assert.equal(exclusionKind('value-not-positive', present(-0.1, 'cr', { sources: [], method: 'test' })), 'by-design');
+    assert.equal(exclusionKind('value-not-positive'), 'by-design');
+    assert.equal(exclusionKind('commodity', missingValue), 'by-design');
+  });
+
+  test('F3: the equity analytics\' date is in the heading, said to be theirs alone; a scope without them claims no date', () => {
+    const day = Date.UTC(2026, 9, 31) / 864e5;
+    const dated = buildLookthroughContext({ EQUITY_ANALYTICS: EQUITY, HYBRID_ANALYTICS: HYBRID, DEBT_ANALYTICS: DEBT, STOCK_INFO, STOCK_RET, MF_PERF, HYBRID_ROWS,
+      asOn: { EQUITY_ANALYTICS: present(day, 'date' as never, { sources: ['EQUITY_ANALYTICS'], method: 'test' }) as never } }, match);
+    const scope = (book: readonly BookRow[]): ScopeLookthrough => {
+      const hs = holdings(book).hs.filter((h) => h.inclusion.status === 'included');
+      const items = itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, dated)] as const)));
+      const cmv = present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' });
+      return { equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF), allocation: scopeAllocation(items, cmv) } as ScopeLookthrough;
+    };
+    const s = scope([ALPHA25, TAU]);
+    const vm = equityVM(s, O);
+    assert.equal(vm.asOn, 'Equity analytics as on 31 Oct 2026; the hybrid and debt analytics and the stock reference record no date');
+    const r = render({ type: EquityLookthrough, props: { vm, allocation: allocationVM(s, O), scopeLabel: 'Family' } });
+    assert.equal(r.byId.get('group-lt-equity-heading'), 'Equity look-through');
+    assert.equal(r.byId.get('lt-equity-asof'), vm.asOn);
+    assert.equal(equityVM(scope([TAU]), O).asOn, 'No holding here is read from the equity analytics, the only data with a recorded date; the hybrid and debt analytics and the stock reference record no date');
+  });
+
+  test('F5: a holding and a scope named like markup print as text, never as an element', () => {
+    const NAME = '<img src=x onerror=alert(1)>';
+    const book = [ALPHA25, row(NAME, 'Equity', 1, { cat: 'Mid Cap Fund' })];
+    const s = scopeOf(book);
+    const o = { unit: 'crore' as const, holdingLabel: (id: string) => (holdings(book).hs.find((h) => h.id === id)?.instrumentName ?? 'x') };
+    const r = render({ type: EquityLookthrough, props: { vm: equityVM(s, o), allocation: allocationVM(s, o), scopeLabel: `Client: ${NAME}` } });
+    assert.ok(r.text.includes(`${NAME}: 1.00 (28.57%)`), 'the holding left out, as text');
+    assert.equal(r.byId.get('lt-equity-scope'), `Client: ${NAME}`);
+    assert.ok(!r.elements.some((e) => e.startsWith('img')), 'no img element');
+  });
 });

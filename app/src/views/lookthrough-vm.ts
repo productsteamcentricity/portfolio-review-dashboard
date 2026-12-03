@@ -67,6 +67,10 @@ export type EquityVM = LtBlockVM & {
   unit: DisplayUnit;
   /** Gross, hedged and net: Crore, and share of the scope's market value. */
   effective: LtRow[];
+  /** W-29b (review F1): the engine's reason for each dash of `effective`, as printed notes (which holding, why); empty when none. */
+  why: string[];
+  /** W-29b (review F3): the heading's date line: the equity analytics' recorded date, and that the other data record none. */
+  asOn: string;
   /** The id of the note that names the basis of the market-cap, sector and company shares (gross equity) against the
    * allocation's (net equity), so a screen can print it; also on each of those tables' total row. */
   basisNote: string;

@@ -31,7 +31,7 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   }
   const lt = state.lookthrough.result;
   const returns = state.irr.vm;
-  const options = scopeOptions(lt, returns);
+  const options = scopeOptions(lt, returns, review.clients);
   const key = state.scopeKey;
   const picked = options.find((o) => o.key === key) ?? options[0] ?? null;
   const scope = lt?.scopes.find((s) => s.basis.key === key) ?? null;

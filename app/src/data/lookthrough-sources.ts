@@ -9,7 +9,7 @@ import type { LookthroughBlockName, LookthroughSources } from '../engine/lookthr
 import type { MonitorBlocks } from '../ingest/load-monitor.ts';
 import type { RatingMap } from '../engine/lookthrough/ratings.ts';
 import { parseRatingMap } from '../engine/lookthrough/ratings.ts';
-import { asOnOf, domBlockText, readBlock, type BlockText } from './refdata.ts';
+import { asOnOf, blockId, domBlockText, readBlock, type BlockText } from './refdata.ts';
 
 const DATED: readonly LookthroughBlockName[] = ['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO'];
 
@@ -30,11 +30,29 @@ export function lookthroughSourcesFrom(overrides: MonitorBlocks = {}, text: Bloc
 
 /** The rating map (data/owner/rating-map.json); null when the page has none or it is refused (a wrong place is worse than none). */
 export function ratingMapFrom(text: BlockText = domBlockText): RatingMap | null {
+  const r = ratingMapOrReason(text);
+  return 'map' in r ? r.map : null;
+}
+
+/** W-29b (review F4): the rating map for the wiring; a missing or refused map throws with its reason, which the store keeps
+ * and section 4 prints ("could not be computed: ..."), never "this page carries no look-through data". */
+export function ratingMapForLookthrough(text: BlockText = domBlockText): RatingMap {
+  const r = ratingMapOrReason(text);
+  if ('map' in r) return r.map;
+  throw new Error(r.reason);
+}
+
+/** W-29b (review F4): the rating map, or what happened to it in words for the screen: absent from the page, unreadable, or
+ * refused with the reason of the check (engine/lookthrough/ratings.ts parseRatingMap). */
+export function ratingMapOrReason(text: BlockText = domBlockText): { map: RatingMap } | { reason: string } {
   const raw = readBlock('RATING_MAP', text);
-  if (raw === null) return null;
+  if (raw === null) {
+    return { reason: text(blockId('RATING_MAP')) === null ? 'this page carries no rating map, which the look-through needs'
+      : 'the rating map on this page is not readable data, and the look-through needs it' };
+  }
   try {
-    return parseRatingMap(raw);
-  } catch {
-    return null;
+    return { map: parseRatingMap(raw) };
+  } catch (err) {
+    return { reason: `the rating map on this page was refused (${err instanceof Error ? err.message : String(err)}), and the look-through needs it` };
   }
 }

@@ -48,7 +48,26 @@ export const LT_NOTES = {
 } as const;
 
 type Kind = 'money' | 'pct' | 'count' | 'ratio' | 'years';
-type Ctx = { unit: DisplayUnit; label: (id: HoldingId, sourceKey: string | null) => string; notes: Map<string, string> };
+type Ctx = {
+  unit: DisplayUnit; label: (id: HoldingId, sourceKey: string | null) => string; notes: Map<string, string>;
+  /** W-29b (review F1): the note id of each engine reason for a missing figure, and the holdings of negative value named. */
+  why: Map<string, string>;
+  negative: string | null;
+};
+
+/** W-29b (review F1): the engine's reason for a dash, as a note beside the status note; the negative-value reason names the
+ * holdings of negative value (which row, why). */
+const NEGATIVE_REASON = 'a holding of the scope has a negative market value';
+function whyNote(ctx: Ctx, reason: string): string {
+  let id = ctx.why.get(reason);
+  if (id === undefined) {
+    id = `lt-why-${ctx.why.size + 1}`;
+    ctx.why.set(reason, id);
+    const which = reason.startsWith(NEGATIVE_REASON) && ctx.negative ? `. Of negative value: ${ctx.negative}` : '';
+    note(ctx, id, `Why a dash: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${which}.`);
+  }
+  return id;
+}
 
 function statusText(status: MissingStatus): string {
   if (status === STATUS.PARTIAL) return 'p marks a figure with partial coverage.';
@@ -67,7 +86,7 @@ function fig(ctx: Ctx, key: string, x: Value<number>, kind: Kind, extra: readonl
   const display = kind === 'money' ? displayMoney(x, ctx.unit) : kind === 'pct' || kind === 'ratio' ? displayPct(shown)
     : kind === 'count' ? displayCount(x) : displayNumber(x);
   const notes: string[] = [];
-  if (x.kind === 'missing') notes.push(note(ctx, statusNoteId(x.status), statusText(x.status)));
+  if (x.kind === 'missing') notes.push(note(ctx, statusNoteId(x.status), statusText(x.status)), whyNote(ctx, x.reason));
   else if (x.stale) notes.push(note(ctx, statusNoteId(STATUS.STALE), statusText(STATUS.STALE)));
   else if (x.coverage !== undefined && x.coverage < 1) notes.push(note(ctx, statusNoteId(STATUS.PARTIAL), statusText(STATUS.PARTIAL)));
   for (const e of extra) if (!notes.includes(e)) notes.push(e);
@@ -133,7 +152,7 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
     cr: fig(ctx, `${k}.contributors.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `${k}.contributors.${i}.pct`, x.pct, 'pct'),
   }));
   const exclusions: LtExclusion[] = b.exclusions.map((x, i) => ({
-    holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code), reason: x.reason,
+    holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code, x.cmv), reason: x.reason,
     cmv: fig(ctx, `${k}.exclusions.${i}.cmv`, x.cmv, 'money'),
   }));
   return {
@@ -153,11 +172,24 @@ function floorNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
   return ids.length === 0 ? [] : [note(ctx, 'lt-arbitrage-floor', LT_NOTES.floor)];
 }
 
-function context(o: LookthroughViewOptions): Ctx {
-  return {
-    unit: o.unit, notes: new Map(),
+function context(o: LookthroughViewOptions, scope?: ScopeLookthrough): Ctx {
+  const ctx: Ctx = {
+    unit: o.unit, notes: new Map(), why: new Map(), negative: null,
     label: (id, sourceKey) => plainText(o.holdingLabel?.(id) ?? sourceKey ?? 'Holding without a name'),
   };
+  /* W-29b (review F1): the holdings of negative value, as the engine lists them behind "Not looked through" */
+  const neg = (scope?.allocation?.notLookedThroughBy?.leftOut.holdings ?? []).filter((x) => isNegative(x.cr));
+  if (neg.length > 0) ctx.negative = neg.map((x) => `${ctx.label(x.holdingId, null)}, ${displayMoney(x.cr, o.unit).text} ${unitName(o.unit)}`).join('; ');
+  return ctx;
+}
+
+/** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of
+ * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none. */
+function asOnHeading(contributors: readonly LtContributor[]): string {
+  const dates = [...new Set(contributors.filter((c) => c.provider === 'equity-vendor' && c.asOnText !== null).map((c) => c.asOnText!))];
+  const others = 'the hybrid and debt analytics and the stock reference record no date';
+  return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${others}`
+    : `No holding here is read from the equity analytics, the only data with a recorded date; ${others}`;
 }
 const notesOf = (ctx: Ctx): Note[] => [...ctx.notes].map(([id, text]) => ({ id, text }));
 
@@ -181,7 +213,7 @@ function mixText(c: LtCoverage, cov: number | null): string {
 
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
-  const ctx = context(o);
+  const ctx = context(o, scope);
   const e = scope.equity;
   const base = block(ctx, 'equity', e);
   const whole = note(ctx, 'lt-default-whole', LT_NOTES.whole);
@@ -197,15 +229,20 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
   const hedgedFloor = floored ? [note(ctx, 'lt-hedged-floor', LT_NOTES.hedgedFloor)] : [];
   /* W-29b (review B2): the mix tables are shares of the equity looked through; below whole coverage they carry the p mark */
   const cov = e.coverage.share.kind === 'value' ? e.coverage.share.v : null;
+  const effective = [
+    eff('gross', 'Effective equity, gross', e.effective.gross, ['default'], [whole]),
+    eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50, ...hedgedFloor]),
+    eff('net', 'Effective equity, net', net, netFlags, netNotes),
+    ...(floored ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!, ...hedgedFloor])] : []),
+  ];
+  /* W-29b (review F1): the engine's reasons for the dashes of the headline, to print beside it */
+  const whyIds = [...new Set(effective.flatMap((r) => [...r.cr.notes, ...r.pct.notes]).filter((id) => id.startsWith('lt-why-')))];
   return {
     unit: o.unit,
     ...base,
-    effective: [
-      eff('gross', 'Effective equity, gross', e.effective.gross, ['default'], [whole]),
-      eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50, ...hedgedFloor]),
-      eff('net', 'Effective equity, net', net, netFlags, netNotes),
-      ...(floored ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!, ...hedgedFloor])] : []),
-    ],
+    effective,
+    why: whyIds.map((id) => ctx.notes.get(id)!),
+    asOn: asOnHeading(base.contributors),
     basisNote: basis,
     mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
@@ -226,7 +263,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
 
 /** The debt look-through of one scope. */
 export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): DebtVM {
-  const ctx = context(o);
+  const ctx = context(o, scope);
   const d = scope.debt;
   const base = block(ctx, 'debt', d);
   const bk = d.buckets;
@@ -265,7 +302,7 @@ type DebtLookthrough = ScopeLookthrough['debt'];
 
 /** The scope's market value split by look-through, net equity in the sum and gross beside it. */
 export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions): AllocationVM {
-  const ctx = context(o);
+  const ctx = context(o, scope);
   const a = scope.allocation;
   const names = (ids: readonly HoldingId[]): string => ids.map((id) => ctx.label(id, null)).join('; ');
   const q50 = note(ctx, 'lt-default-q50', LT_NOTES.q50);
@@ -330,7 +367,7 @@ function leftOutVM(ctx: Ctx, a: LookthroughAllocation): LtLeftOutVM {
   const by = a.notLookedThroughBy;
   const items: LtLeftOut[] = by.leftOut.holdings.map((x, i) => ({
     holdingId: x.holdingId, label: ctx.label(x.holdingId, null),
-    kind: x.exclusions.every((e) => exclusionKind(e.code) === 'by-design') ? 'by-design' : 'no-data',
+    kind: x.exclusions.every((e) => exclusionKind(e.code, e.cmv) === 'by-design') ? 'by-design' : 'no-data',
     reasons: x.exclusions.map((e) => e.reason),
     cr: fig(ctx, `lt.allocation.leftOut.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `lt.allocation.leftOut.${i}.pct`, x.pctOfCmv, 'pct'),
   }));
