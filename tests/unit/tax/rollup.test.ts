@@ -1317,6 +1317,23 @@ describe('round 7a F-5: no taxable gain in the tax while a gain is left out give
     near(v(q.estimate.tax), 4800, 'slab set: complete');
     assert.equal(q.estimate.tax.kind === 'value' && q.estimate.tax.coverage, undefined, 'complete');
   });
+  // Round 7b FU-1 (the round 7a review): the test reads the taxable amount after set-off and the exemption, not the gross
+  // gain. FY 2025-26: the slab debt lot Rs 16,000 with no slab rate beside an equity long-term gain 1,000 x (150 - 100) =
+  // Rs 50,000, wholly inside the annual exemption (applied 50,000, taxable 0). Before: tax and total Rs 0 PARTIAL 0.5.
+  test('FU-1: a slab gain left out beside an equity long-term gain the exemption covers in full is NOT AVAILABLE', () => {
+    const lt: KaLot = { ...EQ, folio: '91500804', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 150 };
+    const r = run([debt, lt], [A_(2025)]);
+    const p = py(r.roll, 2025, CLIENT_A);
+    assert.equal(p.slabTaxableLeftOut, 16000);
+    near(v(p.exemption.applied), 50000, 'exemption applied');
+    naAll(p.estimate, 'FU-1');
+    assert.equal(year(r.roll, 2025).familySum.estimate.tax.kind, 'missing', 'family follows');
+    // Unchanged: a gain above the exemption stays in the tax: 1,000 x (300 - 100) = 2,00,000, taxable 75,000 at the
+    // long-term rate of the table, so the tax is a value and PARTIAL (the slab lot left out).
+    const big: KaLot = { ...lt, sellNav: 300 };
+    const q = py(run([debt, big], [A_(2025)]).roll, 2025, CLIENT_A);
+    assert.ok(q.estimate.tax.kind === 'value' && (q.estimate.tax.coverage ?? 1) < 1, `PARTIAL: ${JSON.stringify(q.estimate.tax)}`);
+  });
 });
 
 describe('round 7a S-2 and N-1: the exempt line with a lot of unknown rule; an exempt lot not computed does not mark the set-off', () => {

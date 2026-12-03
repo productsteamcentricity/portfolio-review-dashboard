@@ -32,9 +32,11 @@
 // lots included), up to the as-on financial year. Issues: every step's ValidationResults, de-duplicated by rule and scope
 // (the first kept), ordered by severity then rule, and numbered `${ruleId}:${n}` so each id is unique in the list. The
 // readers' own issues stay with their uploads, except one seam Warning (financial review N-2, counts only):
-// `tax.statement-after-as-on` when statement lots are sold after the as-on date, which are counted as stated while the
-// IRR side leaves its later trades out (the rule itself is an owner question); it takes the place of the lot engine's
-// `capital-gains.after-as-on-date` in the list, so one Warning is raised (delta review N-6). Pure: no global, no I/O,
+// `tax.statement-after-as-on` when statement lots are sold after the as-on date; it takes the place of the lot engine's
+// `capital-gains.after-as-on-date` in the list, so one Warning is raised (delta review N-6). Round 7b, the owner's ruling
+// of 3 Dec 2026 on N-2 ("Leave out, list in a note"): such lots are left out of every figure (the statement's lots,
+// person-years, realised figures, reconciliation and harvest), as the IRR side leaves its later trades out, and listed
+// in `statement.afterAsOn` (which rows, how many, their total as stated). A sale ON the as-on date counts. Pure: no global, no I/O,
 // and the clock only through `opts.now` (the audit entries of the statement steps).
 //
 // contracts-4 (I-37, C4-1 to C4-7): every holding record has its contract TaxPosition, a gain not known (KI-007, a record
@@ -42,7 +44,8 @@
 // per client (the family sum stays engine-local, harvest.ts FamilyHarvest); `realisedFY` holds the contract's
 // RealisedForYear per client and for the family ('mixed' across sources); the person-years carry the person key, label
 // and source, and the person-year entries of another statement file apply to no one (C4-2; the harvest reads only the
-// client-id entries). TaxInputs.switchAnswers (C4-6) is not applied yet: every merger candidate stays a gap without a
+// client-id entries). TaxInputs.switchAnswers (C4-6) is applied (round 7b fix, B-1) only to the merger candidates in
+// the export's merger pattern (realised-irr.ts `applySwitchAnswers`); every other merger candidate stays a gap without a
 // statement that shows the merger.
 //
 // TODO(I-41): this output becomes Review.tax and this function is called from computeReview
@@ -51,14 +54,15 @@ import type { Holding } from '../../model/holding.ts';
 import type { IrrFileImport } from '../../model/transactions.ts';
 import type { FyStart, TaxInputs, TaxPosition } from '../../model/tax.ts';
 import type { ClientId, SourceFileId } from '../../model/ids.ts';
-import type { DayNumber, MissingValue, Value } from '../../model/value.ts';
+import type { DayNumber, MissingValue, Provenance, Value } from '../../model/value.ts';
+import type { RowRef } from '../../model/source.ts';
 import type { AuditEntry } from '../../model/audit.ts';
 import type { ValidationResult } from '../../model/validation.ts';
 import { SEVERITIES } from '../../model/validation.ts';
 import { STATUS } from '../../model/status.ts';
-import type { CgImport } from '../../ingest/capital-gains.ts';
+import type { CgImport, CgLot } from '../../ingest/capital-gains.ts';
 import { financialYearOf as fyLabelled } from '../../ingest/capital-gains.ts';
-import { missing } from '../value.ts';
+import { missing, present } from '../value.ts';
 import type { ClassifyContext } from './classify.ts';
 import { computeTaxLots, toTaxPosition } from './lots.ts';
 import type { TaxLotsResult, TaxPositionRecord } from './lots.ts';
@@ -147,6 +151,36 @@ export type ReviewTaxStatement = {
   /** The analyst's inputs not applied, with the reason named (realiseLots, then rollupPersonYears). */
   refusals: Refusal[];
   audit: AuditEntry[];
+  /** Round 7b (N-2, the owner's ruling "Leave out, list in a note"): the statement lots sold after the as-on date, left out. */
+  afterAsOn: StatementAfterAsOn;
+};
+
+/** One statement lot sold after the as-on date, left out of every figure (round 7b, N-2). */
+export type AfterAsOnLot = {
+  lotIndex: number;
+  /** The statement row it was read from. */
+  at: RowRef;
+  saleDate: DayNumber;
+  fyLabel: string;
+  /** The statement's own realised gain of the row, as stated; missing when the cell is blank. */
+  statedGain: Value<number>;
+  /** The row's Sell Amount, as stated; missing when blank. */
+  statedSaleValue: Value<number>;
+};
+
+/**
+ * The note on the statement lots sold after the as-on date (round 7b, N-2): which rows, how many, and their totals as
+ * stated. A total is PARTIAL (coverage = rows with the cell / rows) when a row's cell is blank, NOT AVAILABLE when every
+ * row's is, and absent (null) when no lot is left out. Round 7b fix (F-2): a repeated row the analyst answered "once"
+ * is not listed or summed; while a repeated-rows question about the listed rows is unanswered (`repeatsUnanswered`, the
+ * number of such questions), every row is listed and summed as stated and the totals say they may count repeated rows twice.
+ */
+export type StatementAfterAsOn = {
+  count: number;
+  lots: AfterAsOnLot[];
+  statedGainTotal: Value<number> | null;
+  statedSaleValueTotal: Value<number> | null;
+  repeatsUnanswered: number;
 };
 
 /** The tax of a review: written so that it can become `Review.tax` unchanged (I-41). */
@@ -222,6 +256,8 @@ export const WITHHELD_REASON = 'the as-on year\'s realised figure of this client
  * realised figure is complete but the exemption applied is PARTIAL (a lot of the person-year not computed, round 6).
  */
 export const WITHHELD_PARTIAL_REASON = "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)";
+/** Round 7b (FU-3 of the round 7a review): why a statement exemption applied that is itself not available is withheld. */
+export const withheldMissingReason = (reason: string): string => `the statement's exemption used is not available (${reason}), so the exemption already used is not known (Q-52)`;
 /** F-1: the label of a harvest whose statement exemption was withheld (round 7a: a PARTIAL exemption applied too). */
 export const EXEMPTION_WITHHELD = 'exemption not applied: the as-on year\'s realised figure or the statement\'s exemption used is PARTIAL or not known, so the exemption already used is not known (Q-52)';
 
@@ -237,12 +273,20 @@ export function statementForHarvest(years: readonly RollupFamilyYear[], asOnFy: 
   const out = years.map((y) => (y.fy !== asOnFy ? y : {
     ...y,
     persons: y.persons.map((p) => {
-      if (!p.inReview || p.clientId === null || p.exemption.applied.kind === 'missing') return p;
+      if (!p.inReview || p.clientId === null) return p;
+      // Round 7b (FU-3 of the round 7a review): an exemption applied that is already missing (NOT AVAILABLE, or
+      // INSUFFICIENT EVIDENCE) is withheld and listed too, its status kept and its own reason named, so the harvest's
+      // label says so; before, such a client got no exemption and no label.
+      const applied = p.exemption.applied;
+      if (applied.kind === 'missing') {
+        withheld.push(p.clientId);
+        return { ...p, exemption: { ...p.exemption, applied: missing(applied.status, withheldMissingReason(applied.reason)) } };
+      }
       const c = asOnRealised?.clients.find((x) => x.clientId === p.clientId);
       const realisedComplete = c !== undefined && c.source === 'statement' && c.total.kind === 'value' && c.total.coverage === undefined;
       // Round 7a (N-2 of the round 6 review): a PARTIAL exemption applied is withheld and listed too (the harvest already
       // refused it, exemptionUsedFor, but the list missed the client).
-      if (realisedComplete && p.exemption.applied.coverage === undefined) return p;
+      if (realisedComplete && applied.coverage === undefined) return p;
       withheld.push(p.clientId);
       return { ...p, exemption: { ...p.exemption, applied: missing(STATUS.NOT_AVAILABLE, realisedComplete ? WITHHELD_PARTIAL_REASON : WITHHELD_REASON) } };
     }),
@@ -251,9 +295,9 @@ export function statementForHarvest(years: readonly RollupFamilyYear[], asOnFy: 
 }
 
 /**
- * Financial review N-2 (a label, counts only; the rule is an owner question): statement lots sold after the as-on date
- * count as stated in their year's realised figure and in the exemption already used, while the IRR side leaves its
- * trades after the as-on date out.
+ * Financial review N-2 (a label, counts only). Round 7b, the owner's ruling of 3 Dec 2026 ("Leave out, list in a
+ * note"): statement lots sold after the as-on date are left out of every figure, as the IRR side leaves its later trades
+ * out, and listed in the statement's note (`afterAsOn`).
  */
 export function afterAsOnIssue(realised: Pick<RealiseResult, 'gains'>, asOnDay: DayNumber, sourceId: SourceFileId): ValidationResult[] {
   const n = realised.gains.filter((g) => g.saleDate > asOnDay).length;
@@ -261,9 +305,72 @@ export function afterAsOnIssue(realised: Pick<RealiseResult, 'gains'>, asOnDay: 
   const one = n === 1;
   return [{
     id: 'tax.statement-after-as-on:1', ruleId: 'tax.statement-after-as-on', scope: { kind: 'file', sourceId },
-    message: `${n} ${one ? 'lot' : 'lots'} of the capital-gains statement ${one ? 'is' : 'are'} sold after the review's as-on date: ${one ? 'it is' : 'they are'} counted as stated in ${one ? 'its' : 'their'} year's realised figure and in the exemption already used, while sales in the IRR file after the as-on date are left out. Whether to count them is an owner question.`,
+    message: `${n} ${one ? 'lot' : 'lots'} of the capital-gains statement ${one ? 'is' : 'are'} sold after the review's as-on date: ${one ? 'it is' : 'they are'} left out of every figure, as sales in the IRR file after the as-on date are, and listed in a note.`,
     severity: 'Warning', blocksPublication: false, resolution: 'none', status: 'open', decision: 'E-141', count: n,
   }];
+}
+
+const AFTER_AS_ON_PROV: Provenance = { sources: [], method: "the capital-gains statement's own cells of the lots sold after the as-on date, summed as stated" };
+
+/** The total of a stated cell over the lots left out: PARTIAL when a row's cell is blank, NOT AVAILABLE when all are. */
+function statedTotal(xs: readonly Value<number>[], prov: Provenance): Value<number> | null {
+  if (xs.length === 0) return null;
+  const known = xs.filter((x): x is Extract<Value<number>, { kind: 'value' }> => x.kind === 'value');
+  if (known.length === 0) return missing(STATUS.NOT_AVAILABLE, `the statement leaves this cell blank on every lot sold after the as-on date (${xs.length})`, prov);
+  const sum = known.reduce((a, x) => a + x.v, 0);
+  return known.length === xs.length ? present(sum, 'inr', prov) : present(sum, 'inr', prov, { coverage: known.length / xs.length });
+}
+
+/**
+ * Round 7b fix (the Gate B review of 8a423cf, B-2): the financial years INSUFFICIENT EVIDENCE for an unanswered
+ * repeated-rows question, counting only the questions with a row sold on or before the as-on date. A question whose rows
+ * are all sold after it concerns only rows N-2 leaves out of every figure, so it no longer marks any year; the question
+ * itself stays open with the reader (and in the note, `repeatsUnanswered`).
+ */
+export function insufficientYearsOnOrBefore(imp: CgImport, asOnDay: DayNumber): string[] {
+  const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
+  const open = imp.events.filter((e) => e.answer === null && e.lots.some((i) => { const l = byIndex.get(i); return l === undefined || l.saleDate <= asOnDay; }));
+  return [...new Set(open.map((e) => e.financialYear.label))].sort();
+}
+
+/**
+ * Round 7b (N-2, the owner's ruling of 3 Dec 2026, "Leave out, list in a note"): the statement's realised lots split at
+ * the as-on date. A lot sold ON the as-on date is kept; a lot sold after it is left out of the result used for every
+ * figure, and listed in the note with its row and its stated realised gain and Sell Amount. `imp` is the import as every
+ * figure reads it: its `insufficientYears` built only from repeated-rows questions with a row on or before the as-on date
+ * (round 7b fix, B-2: left-out rows are left out of that question too).
+ */
+export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: DayNumber): { kept: RealiseResult; note: StatementAfterAsOn; imp: CgImport } {
+  const late = realised.gains.filter((g) => g.saleDate > asOnDay);
+  if (late.length === 0) return { kept: realised, note: { count: 0, lots: [], statedGainTotal: null, statedSaleValueTotal: null, repeatsUnanswered: 0 }, imp };
+  // Round 7b fix (F-2): the note follows the repeated-rows answer: a row excluded as a repeat ("once") is not listed.
+  const listed = late.filter((g) => !g.excludedAsRepeat);
+  const listedIdx = new Set(listed.map((g) => g.lotIndex));
+  const repeatsUnanswered = imp.events.filter((e) => e.answer === null && e.lots.some((i) => listedIdx.has(i))).length;
+  const prov: Provenance = repeatsUnanswered === 0 ? { ...AFTER_AS_ON_PROV, sources: [imp.sourceId] } : {
+    sources: [imp.sourceId],
+    method: `${AFTER_AS_ON_PROV.method}; ${repeatsUnanswered === 1 ? 'a repeated-rows question about these rows is' : `${repeatsUnanswered} repeated-rows questions about these rows are`} unanswered, so this total may count repeated rows twice`,
+  };
+  const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
+  const cell = (c: CgLot['saleValue'] | undefined, what: string): Value<number> => (c?.kind === 'value'
+    ? present(c.v, 'inr', prov) : missing(STATUS.NOT_AVAILABLE, `the statement leaves ${what} blank on this lot`, prov));
+  const lots = listed.map((g): AfterAsOnLot => {
+    const l = byIndex.get(g.lotIndex);
+    return {
+      lotIndex: g.lotIndex, at: l?.at ?? { sourceId: imp.sourceId, sheet: '', row: -1 }, saleDate: g.saleDate, fyLabel: g.financialYearLabel,
+      statedGain: cell(l?.statement.realised, 'the realised gain'), statedSaleValue: cell(l?.saleValue, 'the Sell Amount'),
+    };
+  });
+  return {
+    kept: { ...realised, gains: realised.gains.filter((g) => g.saleDate <= asOnDay) },
+    imp: { ...imp, insufficientYears: insufficientYearsOnOrBefore(imp, asOnDay) },
+    note: {
+      count: lots.length, lots,
+      statedGainTotal: statedTotal(lots.map((x) => x.statedGain), prov),
+      statedSaleValueTotal: statedTotal(lots.map((x) => x.statedSaleValue), prov),
+      repeatsUnanswered,
+    },
+  };
 }
 
 /** The tax of a review over the accepted IRR file and capital-gains statement, either or both absent. Pure. */
@@ -281,17 +388,23 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
   // 5. The statement side (before the harvest, which reads its exemption already used).
   let side: StatementSide | null = null;
   let stmt: ReviewTaxStatement | null = null;
+  let lateAll: RealiseResult | null = null;
   if (statement) {
-    const realised = realiseLots(statement, inputs, { asOnDay, now: opts.now });
-    const roll = rollupPersonYears(realised.gains, statement, inputs, { now: opts.now });
-    side = { imp: statement, realised };
+    // Round 7b (N-2): the lots sold after the as-on date are left out here, before every figure, and listed in the note.
+    const all = realiseLots(statement, inputs, { asOnDay, now: opts.now });
+    // Round 7b fix (B-2): `imp` reads INSUFFICIENT EVIDENCE only from repeated-rows questions with a row on or before it.
+    const { kept: realised, note, imp } = splitAfterAsOn(all, statement, asOnDay);
+    lateAll = all;
+    const roll = rollupPersonYears(realised.gains, imp, inputs, { now: opts.now });
+    side = { imp, realised };
     stmt = {
       realised, years: roll.years, issues: roll.issues, refusals: [...realised.refusals, ...roll.refusals], audit: [...realised.audit, ...roll.audit],
+      afterAsOn: note,
     };
   }
 
   // 4. The realised gains derived from the IRR file (before the harvest, for F-1's as-on-year figure).
-  const derived = irr ? deriveRealisedGains(irr.fund, { holdings, asOn: asOnDay, classifyContext, sourceId: irr.sourceId }) : null;
+  const derived = irr ? deriveRealisedGains(irr.fund, { holdings, asOn: asOnDay, classifyContext, sourceId: irr.sourceId, switchAnswers: inputs.switchAnswers }) : null;
 
   // 7. The realised figure of each year shown.
   const years = yearsShown(derived, stmt?.realised ?? null, fy);
@@ -316,7 +429,7 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
   const reconciliation = derived && side ? reconcileRealised(derived, side) : null;
   const realisedFY = fyFigures ? value(fyFigures) : na(MISSING_TEXT.realisedFY);
   const evidence = statement ? value(repeatEvidence(statement, irr, holdings, asOnDay)) : missing(STATUS.NOT_APPLICABLE, MISSING_TEXT.repeatEvidence);
-  const late = statement && stmt ? afterAsOnIssue(stmt.realised, asOnDay, statement.sourceId) : [];
+  const late = statement && lateAll ? afterAsOnIssue(lateAll, asOnDay, statement.sourceId) : [];
 
   const absent = [irr ? null : NO_IRR, statement ? null : NO_STATEMENT].filter((x): x is string => x !== null);
   return {

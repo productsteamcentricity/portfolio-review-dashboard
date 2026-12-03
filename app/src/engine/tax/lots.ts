@@ -281,7 +281,19 @@ function consume(lots: Array<{ u: number }>, need: number): void {
  * several for a many-into-one merger: Gate B of 4001f8f, B1). `pairs` counts the source schemes of the candidates (one
  * per client, scheme A and day).
  */
-export type MergerCandidates = { outs: ReadonlyMap<Transaction, string>; ins: ReadonlyMap<Transaction, readonly string[]>; pairs: number };
+export type MergerCandidates = {
+  outs: ReadonlyMap<Transaction, string>; ins: ReadonlyMap<Transaction, readonly string[]>; pairs: number;
+  /** Round 7b (B1d): the same-day chains computed as ordinary switches, for the Warning that names each. */
+  chains: SwitchChain[];
+};
+
+/**
+ * Round 7b (B1d, the owner's ruling of 3 Dec 2026, "Compute, with a warning"): two or more schemes switched whole into a
+ * scheme B whose switch ins they fit (many into one), while B is itself switched out only in part the same day. Not a
+ * merger candidate: every switch of the day is an ordinary switch, computed. The IRR file gives no time of day, so the
+ * order of the day's rows is the file's row order (default awaiting the owner).
+ */
+export type SwitchChain = { clientId: ClientId; day: DayNumber; into: string; intoName: string; sources: string[]; sourceNames: string[] };
 
 /**
  * The switches that look like a scheme merger. A scheme merger written as Switch Out / Switch In cannot be told from an
@@ -362,6 +374,7 @@ export function mergerCandidates(trades: readonly Transaction[]): MergerCandidat
   });
   const outs = new Map<Transaction, string>();
   const ins = new Map<Transaction, readonly string[]>();
+  const chains: SwitchChain[] = [];
   let pairs = 0;
   const same = (x: number, y: number): boolean => Math.abs(x - y) <= amountTolerance(Math.max(x, y));
   for (const d of days.values()) {
@@ -407,6 +420,8 @@ export function mergerCandidates(trades: readonly Transaction[]): MergerCandidat
     // still possible is not decidable: a gap, never a sale (review H1). All of the chosen sources' switch outs that day and
     // all of B's switch ins are the candidate's.
     const chosenFor: Array<[string, string[]]> = [];
+    /** Round 7b (B1d): the receiving schemes switched out in part the same day, left to the ordinary switches. */
+    const chained = new Set<string>();
     /** Sources of an ambiguous fit (several subsets, or not decidable): review H2. */
     const ambiguous = new Set<string>();
     for (const [b, s] of d.in) {
@@ -415,6 +430,18 @@ export function mergerCandidates(trades: readonly Transaction[]): MergerCandidat
       if (avail.length < 2) continue;
       const fit = subsetsFitting(avail, s.sum, 2, same);
       if (!fit.chosen.size) continue;
+      // Round 7b (B1d): B switched out in part the same day: a same-day chain, computed as ordinary switches with a
+      // Warning (the owner's ruling), never a merger candidate. B switched out whole stays as before (E1, B2).
+      const bOut = d.out.get(b);
+      if (bOut !== undefined && !bOut.emptied) {
+        const srcs = [...fit.chosen];
+        chains.push({
+          clientId: s.rows[0]!.clientId, day: s.rows[0]!.day, into: b, intoName: s.rows[0]!.instrumentName ?? '',
+          sources: srcs, sourceNames: srcs.map((k) => d.out.get(k)!.rows[0]!.instrumentName ?? ''),
+        });
+        chained.add(b);
+        continue;
+      }
       chosenFor.push([b, [...fit.chosen]]);
       if (fit.ambiguous) for (const k of fit.chosen) ambiguous.add(k);
     }
@@ -424,7 +451,7 @@ export function mergerCandidates(trades: readonly Transaction[]): MergerCandidat
     if (ambiguous.size) {
       const chosenIn = new Set(chosenFor.map(([b]) => b));
       for (const [c, s] of d.in) {
-        if (pairedIn.has(c) || chosenIn.has(c)) continue;
+        if (pairedIn.has(c) || chosenIn.has(c) || chained.has(c)) continue;
         const fit = subsetsFitting([...ambiguous].filter((k) => k !== c).map((k) => [k, d.out.get(k)!.sum] as const), s.sum, 1, same);
         if (fit.chosen.size) chosenFor.push([c, [...fit.chosen]]);
       }
@@ -440,7 +467,7 @@ export function mergerCandidates(trades: readonly Transaction[]): MergerCandidat
     }
     pairs += counted.size;
   }
-  return { outs, ins, pairs };
+  return { outs, ins, pairs, chains };
 }
 
 /** M7b B2 (review H1): the most sources of one client-day whose subsets are searched one by one for a many-into-one merger. */

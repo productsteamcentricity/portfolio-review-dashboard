@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AFTER_AS_ON_RULE, EXEMPTION_WITHHELD, MISSING_TEXT, NO_IRR, NO_STATEMENT, WITHHELD_PARTIAL_REASON, WITHHELD_REASON, mergeIssues, reviewTax, statementForHarvest, yearsShown } from '../../app/src/engine/tax/review-tax.ts';
+import { AFTER_AS_ON_RULE, EXEMPTION_WITHHELD, MISSING_TEXT, NO_IRR, NO_STATEMENT, WITHHELD_PARTIAL_REASON, WITHHELD_REASON, mergeIssues, withheldMissingReason, reviewTax, splitAfterAsOn, statementForHarvest, yearsShown } from '../../app/src/engine/tax/review-tax.ts';
 import type { ReviewTax, ReviewTaxInput, TaxPart } from '../../app/src/engine/tax/review-tax.ts';
 import { computeTaxLots } from '../../app/src/engine/tax/lots.ts';
 import { rollupHoldings } from '../../app/src/engine/tax/holdings-rollup.ts';
@@ -28,12 +28,12 @@ import { MIXED_SOURCE, realisedForYear, reconcileRealised } from '../../app/src/
 import type { RealisedFY, ReconcileRow } from '../../app/src/engine/tax/reconcile.ts';
 import { repeatEvidence } from '../../app/src/engine/tax/repeat-evidence.ts';
 import { INST } from '../../app/src/engine/tax/classify.ts';
-import type { EstimateLocal, TaxLot } from '../../app/src/engine/tax/types.ts';
+import type { EstimateLocal, RealiseResult, TaxLot } from '../../app/src/engine/tax/types.ts';
 import { readWorkbook } from '../../app/src/ingest/workbook.ts';
 import { parseBaseFile } from '../../app/src/ingest/base-file.ts';
 import type { CgImport } from '../../app/src/ingest/capital-gains.ts';
 import { STATUS } from '../../app/src/model/status.ts';
-import { present } from '../../app/src/engine/value.ts';
+import { missing, present } from '../../app/src/engine/value.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { ClientId, SourceFileId } from '../../app/src/model/ids.ts';
 import type { TaxInputs } from '../../app/src/model/tax.ts';
@@ -759,9 +759,10 @@ describe('financial review of 75561f0, F-5: wiring known answers on hand-set inp
     const d = part(t.derived, 'derived');
     assert.equal(d.counts.later, 1);
     assert.ok(d.lots.every((l) => l.saleDate <= AS_ON_DAY));
-    const gains = part(t.statement, 'statement').realised.gains.filter((g) => g.saleDate > AS_ON_DAY);
-    assert.equal(gains.length, 2);
-    assert.ok(gains.every((g) => g.flags.includes('after-as-on-date')));
+    // Round 7b (N-2, the owner's ruling "Leave out, list in a note"): the two lots are no longer among the statement's
+    // realised lots (before: 2 there, flagged); they are listed in the note instead (the expected value changed).
+    assert.equal(part(t.statement, 'statement').realised.gains.filter((g) => g.saleDate > AS_ON_DAY).length, 0);
+    assert.equal(part(t.statement, 'statement').afterAsOn.count, 2);
     // Delta review N-6: exactly one Warning about them in the seam's list, the seam's; the lot engine's own issue stays in
     // the statement part (and its lot flags above).
     assert.deepEqual(t.issues.filter((i) => i.ruleId === AFTER_AS_ON_RULE || i.ruleId === 'tax.statement-after-as-on').map((i) => i.ruleId),
@@ -771,7 +772,7 @@ describe('financial review of 75561f0, F-5: wiring known answers on hand-set inp
     assert.deepEqual(part(t.realisedFY, 'realisedFY').map((y) => y.fy), [2024, 2025, 2026]);
     const w = t.issues.find((i) => i.ruleId === 'tax.statement-after-as-on')!;
     assert.equal(w.severity, 'Warning'); assert.equal(w.count, 2);
-    assert.match(w.message, /^2 lots of the capital-gains statement are sold after the review's as-on date: they are counted as stated/);
+    assert.match(w.message, /^2 lots of the capital-gains statement are sold after the review's as-on date: they are left out of every figure/);
     assert.doesNotMatch(w.message.slice(1), /Sample|\d{3,}/);
     assert.ok(!ALL.issues.some((i) => i.ruleId === 'tax.statement-after-as-on'));
   });
@@ -842,5 +843,114 @@ describe('round 7a N-2 (the round 6 review): a PARTIAL statement exemption is wi
     assert.deepEqual(off.withheld, []);
     const a = off.years[0]!.persons[0]!.exemption.applied;
     assert.ok(a.kind === 'value' && a.v === 30000 && a.coverage === undefined);
+  });
+  // Round 7b FU-3 (the round 7a review): an exemption applied already NOT AVAILABLE (every lot of the person-year not
+  // computed) beside the same complete realised figure. Before: no exemption, but not listed and no label.
+  test('FU-3: NOT AVAILABLE beside a complete realised figure: withheld and listed, status and own reason kept', () => {
+    const off = statementForHarvest(yearsWith(missing(STATUS.NOT_AVAILABLE, 'no lot computed') as unknown as ReturnType<typeof present>), 2026, asOn);
+    assert.deepEqual(off.withheld, [P]);
+    const a = off.years[0]!.persons[0]!.exemption.applied;
+    assert.ok(a.kind === 'missing' && a.status === STATUS.NOT_AVAILABLE && a.reason === withheldMissingReason('no lot computed'), JSON.stringify(a));
+  });
+});
+
+// Round 7b, the owner's ruling of 3 Dec 2026 on N-2: "Leave out, list in a note". Statement sales after the as-on date
+// (30 Sep 2026) are left out of every figure and listed: which rows, how many, their totals as stated. A sale ON the
+// as-on date counts. Statement dates are days (no time of day), so the boundary is the same in every time zone.
+describe('round 7b N-2: statement sales after the as-on date are left out of every figure and listed in a note', () => {
+  // B's Midcap lot 100 u bought 10 Jan 2023 at 100: sold 1 Oct 2026 at 200 (one day late: gain 100 x (200 - 100) =
+  // Rs 10,000, Sell Amount Rs 20,000); A's Focused lot 10 u at 100 sold 1 May 2027 at 150 (gain Rs 500, Sell Amount Rs 1,500).
+  // Note: 2 lots, stated gain 10,000 + 500 = Rs 10,500, Sell Amount 20,000 + 1,500 = Rs 21,500. Before: the 10,000 counted
+  // in B's Tax year 2026-27 figures with a Warning.
+  const BASE_LOTS = [...mismatchStatementLots().filter((l) => l.scheme !== SCHEME.OLD), VALUE_2026];
+  const late1: KaLot = { scheme: SCHEME.MID, asset: 'Equity', category: 'Mid Cap Fund', folio: '91600009', buy: [2023, 1, 10], sell: [2026, 10, 1], units: 100, buyNav: 100, sellNav: 200 };
+  const late2: KaLot = { scheme: SCHEME.FOCUSED, asset: 'Equity', category: 'Focused Fund', folio: '91600010', buy: [2023, 1, 10], sell: [2027, 5, 1], units: 10, buyNav: 100, sellNav: 150 };
+  const onDay: KaLot = { ...late1, folio: '91600011', sell: [2026, 9, 30] };
+  test('left out of every figure: the result equals the one without those lots; the note lists them with their totals', () => {
+    const t = run({ statement: statementFor([...BASE_LOTS, late1, late2]) });
+    const u = run({ statement: statementFor(BASE_LOTS) });
+    const st = part(t.statement, 'statement');
+    assert.deepEqual(st.years, part(u.statement, 'statement').years, 'person-years');
+    assert.deepEqual(t.realisedFY, u.realisedFY, 'realised figures');
+    assert.deepEqual(t.reconciliation, u.reconciliation, 'reconciliation');
+    assert.deepEqual(t.harvest, u.harvest, 'harvest');
+    assert.equal(st.realised.gains.length, part(u.statement, 'statement').realised.gains.length);
+    const n = st.afterAsOn;
+    assert.equal(n.count, 2);
+    assert.deepEqual(n.lots.map((x) => [x.fyLabel, v(x.statedGain), v(x.statedSaleValue)]), [['Tax year 2026-27', 10000, 20000], ['Tax year 2027-28', 500, 1500]]);
+    assert.ok(n.lots.every((x) => x.at.row > 0), 'rows named');
+    near(v(n.statedGainTotal), 10500, 'stated gain total');
+    near(v(n.statedSaleValueTotal), 21500, 'stated Sell Amount total');
+    assert.ok(n.statedGainTotal!.kind === 'value' && n.statedGainTotal!.coverage === undefined, 'complete');
+    assert.equal(t.issues.find((i) => i.ruleId === 'tax.statement-after-as-on')!.count, 2);
+  });
+  test('boundary: a sale ON the as-on date counts (in the figures, not in the note); none late gives an empty note', () => {
+    const t = run({ statement: statementFor([...BASE_LOTS, onDay]) });
+    const st = part(t.statement, 'statement');
+    assert.equal(st.afterAsOn.count, 0);
+    assert.equal(st.afterAsOn.statedGainTotal, null);
+    assert.equal(st.realised.gains.filter((g) => g.saleDate === AS_ON_DAY).length, 1);
+    assert.ok(!t.issues.some((i) => i.ruleId === 'tax.statement-after-as-on'));
+    assert.notDeepEqual(t.realisedFY, ALL.realisedFY, 'the on-day lot moves the as-on year');
+  });
+  test('a blank stated cell makes the total PARTIAL, never read as 0', () => {
+    const l = splitAfterAsOn({ gains: [{ lotIndex: 0, saleDate: 10, financialYearLabel: 'X' }, { lotIndex: 1, saleDate: 11, financialYearLabel: 'X' }] } as unknown as RealiseResult,
+      { sourceId: 'cg' as SourceFileId, events: [], lots: [
+        { index: 0, at: { sourceId: 'cg', sheet: 'S', row: 2 }, saleValue: { kind: 'value', v: 300 }, statement: { realised: { kind: 'value', v: 100 } } },
+        { index: 1, at: { sourceId: 'cg', sheet: 'S', row: 3 }, saleValue: { kind: 'missing', status: STATUS.NOT_AVAILABLE }, statement: { realised: { kind: 'missing', status: STATUS.NOT_AVAILABLE } } },
+      ] } as unknown as CgImport, 9).note;
+    assert.equal(l.count, 2);
+    assert.ok(l.statedGainTotal!.kind === 'value' && l.statedGainTotal!.v === 100 && l.statedGainTotal!.coverage === 0.5, JSON.stringify(l.statedGainTotal));
+    assert.equal(l.lots[1]!.statedGain.kind, 'missing');
+  });
+});
+
+// Round 7b fix (the Gate B review of 8a423cf, B-2 and F-2): N-2 leaves the statement sales after the as-on date out of
+// every figure, so a repeated-rows question that concerns only such rows no longer makes the as-on year INSUFFICIENT
+// EVIDENCE; a question about rows on or before the as-on date still does. The note's count and total follow the answer.
+describe('round 7b fix: N-2 and the repeated-rows question of rows after the as-on date', () => {
+  // As on 30 Sep 2026: one long-term lot 1,000 u bought 10 Jan 2023 at 100, sold 1 Jun 2026 at 110 (gain 1,000 x 10 =
+  // Rs 10,000), and a repeated pair of 300 u bought at 100 and sold at 200 (Rs 30,000 a row, Sell Amount Rs 60,000 a row).
+  const LT: KaLot = { scheme: SCHEME.MID, asset: 'Equity', category: 'Mid Cap Fund', folio: '91700001', buy: [2023, 1, 10], sell: [2026, 6, 1], units: 1000, buyNav: 100, sellNav: 110 };
+  const LATE: KaLot = { ...LT, folio: '91700002', sell: [2026, 10, 1], units: 300, sellNav: 200 };
+  const EARLY: KaLot = { ...LATE, sell: [2026, 7, 1] };
+  const stmt = (lots: KaLot[], all?: 'once' | 'as-stated'): CgImport => {
+    const clients = [...new Map(HOLDINGS.filter((h) => h.clientId !== null).map((h) => [h.clientId!, { id: h.clientId!, label: h.clientLabel!, displayLabel: null }])).values()];
+    return parseLots(lots, { review: { clients, familyLabel: FAMILY }, ...(all ? { repeatAnswers: { all } } : {}) }, xlsx);
+  };
+  const fy2026 = (t: ReviewTax): RealisedFY => part(t.realisedFY, 'realisedFY').find((y) => y.fy === 2026)!;
+  test('B-2: a question about rows after the as-on date only, unanswered: the as-on year reads a complete 10,000', () => {
+    const t = run({ irr: null, statement: stmt([LT, LATE, LATE]) });
+    const y = fy2026(t);
+    assert.ok(y.total.kind === 'value' && y.total.v === 10000 && y.total.coverage === undefined, JSON.stringify(y.total));
+    const c = y.clients.find((x) => x.clientId === A_ID)!;
+    assert.ok(c.total.kind === 'value' && c.total.v === 10000 && c.total.coverage === undefined, JSON.stringify(c.total));
+    const st = part(t.statement, 'statement');
+    assert.equal(st.years.find((x) => x.fy === 2026)!.insufficientEvidence, false);
+    // Answered "once", the same input gives the same 10,000.
+    const once = fy2026(run({ irr: null, statement: stmt([LT, LATE, LATE], 'once') }));
+    assert.deepEqual(once.total, y.total);
+  });
+  test('B-2 control: a question about rows on or before the as-on date still makes the year INSUFFICIENT EVIDENCE', () => {
+    const t = run({ irr: null, statement: stmt([LT, EARLY, EARLY]) });
+    const y = fy2026(t);
+    assert.ok(y.total.kind === 'missing' && y.total.status === STATUS.INSUFFICIENT_EVIDENCE, JSON.stringify(y.total));
+    assert.equal(part(t.statement, 'statement').years.find((x) => x.fy === 2026)!.insufficientEvidence, true);
+  });
+  test('F-2: the note counts the repeated rows by the answer: "once" 1 row (30,000), "as stated" 2 (60,000), unanswered 2 marked', () => {
+    const note = (all?: 'once' | 'as-stated') => part(run({ irr: null, statement: stmt([LT, LATE, LATE], all) }).statement, 'statement').afterAsOn;
+    const once = note('once');
+    assert.equal(once.count, 1);
+    assert.ok(once.statedGainTotal!.kind === 'value' && once.statedGainTotal!.v === 30000 && once.statedGainTotal!.coverage === undefined, JSON.stringify(once.statedGainTotal));
+    near(v(once.statedSaleValueTotal), 60000, 'once: Sell Amount');
+    const stated = note('as-stated');
+    assert.equal(stated.count, 2);
+    near(v(stated.statedGainTotal), 60000, 'as stated');
+    assert.equal(stated.repeatsUnanswered, 0);
+    const open = note();
+    assert.equal(open.count, 2);
+    assert.equal(open.repeatsUnanswered, 1);
+    assert.ok(open.statedGainTotal!.kind === 'value' && open.statedGainTotal!.v === 60000, JSON.stringify(open.statedGainTotal));
+    assert.match((open.statedGainTotal as { prov: { method: string } }).prov.method, /may count repeated rows twice/);
   });
 });

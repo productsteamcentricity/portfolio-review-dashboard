@@ -1077,17 +1077,35 @@ describe('M7b B2 (KI-340): compound merger days, many into one per receiving sch
   /** The review's figure from the IRR side alone (no base file here, so no client is left out). */
   const fyTotal = (r: DerivedRealised, fy: number): Value<number> => realisedForYear(fy, { ...r, baseClients: null }, null).total;
 
-  test('B1d(ii), CHAT-012\'s case: Small Cap partly switched into Flexi Cap the same day: FY 2023-24 a gap, not 8,500', () => {
-    // Small Cap switches 50 u (7,500 at 150) into Flexi Cap the same day. a2870e2 found no candidate (the day held another
-    // switch): Contra 5,000, Value 1,000 and Small Cap 7,500 - 5,000 = 2,500, a full 8,500 for FY 2023-24 with no gap.
-    // Per receiving scheme: Contra and Value's 20,000 equals Small Cap's 20,000 in: candidates. Small Cap's own switch out
-    // comes after its candidate switch in: a successor gap. FY 2023-24 is NOT AVAILABLE.
+  test('B1d(ii), CHAT-012\'s case: Small Cap partly switched into Flexi Cap the same day: computed 8,500 with a Warning (round 7b)', () => {
+    // Small Cap switches 50 u (7,500 at 150) into Flexi Cap the same day. Round 7b, the owner's ruling on B1d ("Compute,
+    // with a warning"): ordinary switches (expected values changed; before: Contra, Value and Small Cap gaps, FY 2023-24
+    // NOT AVAILABLE). Contra 15,000 - 10,000 = 5,000; Value 5,000 - 4,000 = 1,000; Small Cap, in the file's row order
+    // (switch in, then switch out), 50 u FIFO from the 2019 lot: 7,500 - 5,000 = 2,500. FY 2023-24: 8,500.
     const r = day([flow(A, NEW, M, 'Switch Out', 150, 7500), flow(A, FLEXI, M, 'Switch In', 150, -7500)]);
-    assert.deepEqual(gapsOf(r, OLD), [['merger-candidate', 'switch-out']]);
-    assert.deepEqual(gapsOf(r, OLD2), [['merger-candidate', 'switch-out']]);
-    assert.deepEqual(gapsOf(r, NEW), [['merger-candidate', 'successor']]);
-    assert.equal(r.counts.mergerCandidates, 2);
-    assert.equal(fyTotal(r, 2023).kind, 'missing');
+    assert.deepEqual(gapsOf(r, OLD), [[null, null]]);
+    assert.deepEqual(gapsOf(r, OLD2), [[null, null]]);
+    assert.deepEqual(gapsOf(r, NEW), [[null, null]]);
+    near(v(lotsOf(r, OLD)[0]!.realised), 5000, 'Contra'); near(v(lotsOf(r, OLD2)[0]!.realised), 1000, 'Value');
+    near(v(lotsOf(r, NEW)[0]!.realised), 2500, 'Small Cap');
+    assert.equal(r.counts.mergerCandidates, 0);
+    near(v(fyTotal(r, 2023)), 8500, 'FY 2023-24');
+    const w = r.issues.find((i) => i.ruleId === 'tax.derived-switch-chain')!;
+    assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+    assert.equal(w.message, '1 same-day chain of switches is computed as ordinary switches, not as a merger (the owner\'s ruling on B1d): on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" and "Sample Value Fund - Regular Plan - Growth" switched into "Sample Small Cap Fund - Regular Plan - Growth", which was itself switched out in part the same day. The IRR file gives no time of day, so the order of the day\'s rows cannot be established from the data: the file\'s row order is used (a default awaiting the owner), and the scheme switched into sells its units first in, first out in that order.');
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates'));
+  });
+
+  test('B1d, round 7b: the file\'s row order: Small Cap\'s switch out written first still takes the 2019 lot (2,500)', () => {
+    const r = run([
+      flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000), flow(A, OLD2, [2019, 7, 1], 'Purchase', 100, -4000),
+      flow(A, NEW, [2019, 7, 1], 'Purchase', 100, -5000),
+      flow(A, NEW, M, 'Switch Out', 150, 7500), flow(A, FLEXI, M, 'Switch In', 150, -7500),
+      flow(A, OLD, M, 'Switch Out', 150, 15000), flow(A, OLD2, M, 'Switch Out', 125, 5000), flow(A, NEW, M, 'Switch In', 150, -20000),
+    ]);
+    near(v(lotsOf(r, NEW)[0]!.realised), 2500, 'Small Cap');
+    near(v(fyTotal(r, 2023)), 8500, 'FY 2023-24');
+    assert.equal(r.issues.filter((i) => i.ruleId === 'tax.derived-switch-chain').length, 1);
   });
 
   test('B1d(i): Small Cap (held before) switched out whole into Flexi Cap the same day: Contra and Value gaps', () => {
@@ -1342,5 +1360,221 @@ describe('tax round 3 (CHAT-012\'s Gate B of M7b and of round 2c): the merger se
     assert.deepEqual(nb.map((x) => [x.gap, x.mergerCandidate?.role ?? null]), [['merger-candidate', 'successor'], [null, null]]);
     near(v(nb[1]!.units), 50, 'units'); near(v(nb[1]!.realised), 1000, 'realised');
     assert.equal(v(nb[1]!.purchaseDate), day(2025, 1, 1));
+  });
+});
+
+// Round 7b, the owner's answer of 3 Dec 2026 on Q-T5 ("Yes to all three": the export writes a merger on the same day, one
+// row per folio, price and amount always filled). A one-into-one candidate whose rows meet all three is computed as a
+// merger: no lot on the switch out, the source's lots carried into the scheme switched into with their purchase dates
+// and cost. One or two of the three: a gap as before.
+describe('round 7b Q-T5: a merger written as the export writes one is computed, cost and purchase dates carried over', () => {
+  const OLD = 'Sample Contra Fund - Regular Plan - Growth';
+  const NEW = 'Sample Small Cap Fund - Regular Plan - Growth';
+  const BOOK = [hold(A, OLD, 'Contra Fund', 0.0001, 0.01, 0.01), hold(A, NEW, 'Small Cap Fund', 200, 10000, 18000)];
+  // Round 7b fix (B-1): the merger computation is reached only by the analyst's answer "merger" for the candidate; every
+  // case below answers "merger" to each candidate in the pattern (before the fix: no answer was needed).
+  const asMerger = (rows: Cell[][], book: BookRow[] = []): DerivedRealised => {
+    const qs = run(rows, book).switchQuestions;
+    return run(rows, book, { switchAnswers: qs.map((q) => ({ candidateKey: q.candidateKey, answer: 'merger' as const })) });
+  };
+  /**
+   * Contra: Purchase 1 Jul 2019 100 u at 100 (cost 10,000), folio F1. 10 Nov 2023: Switch Out 15,000 at 150 (100 u),
+   * Small Cap Switch In 15,000 at 75 (200 u), both folio F1. 4 May 2026: Small Cap Redemption of `sold` units at 90.
+   * Carried: 200 u at 10,000 / 200 = 50 a unit, dated 1 Jul 2019.
+   */
+  const book = (o: { bought?: [number, number, number]; outFolio?: string; inPx?: number | null; when?: [number, number, number]; sold?: number; extra?: Cell[][] } = {}): Cell[][] => {
+    const when = o.when ?? [2023, 11, 10];
+    const sold = o.sold ?? 200;
+    return [
+      flow(A, OLD, o.bought ?? [2019, 7, 1], 'Purchase', 100, -10000, { folio: 'F1' }),
+      flow(A, OLD, when, 'Switch Out', 150, 15000, { folio: o.outFolio ?? 'F1' }),
+      flow(A, NEW, when, 'Switch In', o.inPx === undefined ? 75 : o.inPx, -15000, { folio: 'F1' }),
+      ...(o.extra ?? []),
+      flow(A, NEW, [2026, 5, 4], 'Redemption', 90, sold * 90, { folio: 'F1' }),
+    ];
+  };
+  test('all three met: no lot on the switch out; the sale of 200 u gains 18,000 - 10,000 = 8,000, long term from 1 Jul 2019', () => {
+    const r = asMerger(book(), BOOK);
+    assert.deepEqual(lotsOf(r, OLD), [], 'the switch out is not a sale');
+    const l = lotsOf(r, NEW);
+    assert.equal(l.length, 1);
+    assert.equal(l[0]!.gap, null);
+    near(v(l[0]!.units), 200, 'units'); near(v(l[0]!.saleValue), 18000, 'sale'); near(v(l[0]!.purchaseValue), 10000, 'cost carried');
+    near(v(l[0]!.realised), 8000, 'gain');
+    assert.equal(v(l[0]!.purchaseDate), day(2019, 7, 1));
+    assert.ok(l[0]!.term.kind === 'value' && l[0]!.term.v === 'long', JSON.stringify(l[0]!.term));
+    assert.equal(r.counts.mergerCandidates, 1); assert.equal(r.counts.mergersComputed, 1);
+    assert.match(r.issues.find((i) => i.ruleId === 'tax.derived-mergers-computed')!.message, /^1 switch pair that looks like a scheme merger is computed as a merger, as the analyst answered/);
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates' || i.ruleId === 'tax.derived-gaps'));
+  });
+  test('a part sold: 50 u at 90 = 4,500 against 50 u x 50 = 2,500 carried: gain 2,000', () => {
+    const l = lotsOf(asMerger(book({ sold: 50 }), BOOK), NEW);
+    assert.equal(l.length, 1);
+    near(v(l[0]!.purchaseValue), 2500, 'cost'); near(v(l[0]!.realised), 2000, 'gain');
+  });
+  test('one or two of the three, or outside the conditions: the gap as before', () => {
+    const gapOld = (r: DerivedRealised, w: string): void => {
+      const o = lotsOf(r, OLD);
+      assert.ok(o.length > 0 && o.every((x) => x.gap === 'merger-candidate'), w);
+      assert.deepEqual(lotsOf(r, NEW).map((x) => [x.gap, x.mergerCandidate?.role]), [['merger-candidate', 'successor']], w);
+      assert.equal(r.counts.mergersComputed, 0, w);
+    };
+    // No folio on the switch out (one row per folio not shown).
+    gapOld(asMerger(book({ outFolio: '' }), BOOK), 'blank folio');
+    // The switch out written as two rows of one folio (9,000 and 6,000, both F1): one row per folio not met.
+    gapOld(asMerger([
+      flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000, { folio: 'F1' }),
+      flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 9000, { folio: 'F1' }), flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 6000, { folio: 'F1' }),
+      flow(A, NEW, [2023, 11, 10], 'Switch In', 75, -15000, { folio: 'F1' }),
+      flow(A, NEW, [2026, 5, 4], 'Redemption', 90, 18000, { folio: 'F1' }),
+    ], BOOK), 'two rows in one folio');
+    // Before the TR-5 (b) date gate (1 Apr 2016): 10 Nov 2015.
+    gapOld(asMerger(book({ bought: [2014, 7, 1], when: [2015, 11, 10] }), BOOK), 'before 1 Apr 2016');
+    // Control: the same book bought 2014 and merged 1 Apr 2016 (on the gate) is computed.
+    assert.equal(asMerger(book({ bought: [2014, 7, 1], when: [2016, 4, 1] }), BOOK).counts.mergersComputed, 1, 'on the gate');
+    // The scheme's class not known (no base-file holding): not computed.
+    gapOld(asMerger(book()), 'class not known');
+    // Small Cap held units before the merger day: not computed.
+    gapOld(asMerger(book({ extra: [] }).toSpliced(1, 0, flow(A, NEW, [2022, 1, 3], 'Purchase', 60, -600, { folio: 'F1' })), BOOK), 'successor held units');
+  });
+  test('mergerExportPattern reads each of the three facts on its own', () => {
+    const rows = (cells: Cell[][]) => irrImport(cells, xlsx).fund;
+    const ok = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }), flow(A, NEW, [2023, 11, 10], 'Switch In', 75, -15000, { folio: 'F1' })]);
+    assert.deepEqual(realisedIrr.mergerExportPattern(ok), { sameDay: true, onePerFolio: true, filled: true });
+    const nextDay = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }), flow(A, NEW, [2023, 11, 11], 'Switch In', 75, -15000, { folio: 'F1' })]);
+    assert.deepEqual(realisedIrr.mergerExportPattern(nextDay), { sameDay: false, onePerFolio: true, filled: true });
+    const noPrice = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }), flow(A, NEW, [2023, 11, 10], 'Switch In', null, -15000, { folio: 'F1' })]);
+    assert.deepEqual(realisedIrr.mergerExportPattern(noPrice), { sameDay: true, onePerFolio: true, filled: false });
+    const twoFolios = rows([flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 9000, { folio: 'F1' }), flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 6000, { folio: 'F2' })]);
+    assert.equal(realisedIrr.mergerExportPattern(twoFolios).onePerFolio, true);
+  });
+});
+
+// Round 7b fix (the Gate B review of 8a423cf, B-1): the owner's answer to Q-T5 says how the IRR export WRITES a merger,
+// not that every switch written that way is one: an ordinary full switch of one fund into another on one day matches the
+// same pattern. Without the analyst's answer for that candidate (TaxInputs.switchAnswers, contracts-4 C4-6), its lots are
+// not computed and the year is not complete, with a reason naming the pattern; "merger" carries cost and dates over
+// (TR-5), "switch" computes ordinary switches.
+describe('round 7b fix: a candidate in the merger pattern is computed only by the analyst\'s answer (merger or switch)', () => {
+  const OLD = 'Sample Contra Fund - Regular Plan - Growth';
+  const NEW = 'Sample Small Cap Fund - Regular Plan - Growth';
+  const LARGE = 'Sample Large Cap Fund - Regular Plan - Growth';
+  const BOOK = [hold(A, OLD, 'Contra Fund', 0.0001, 0.01, 0.01), hold(A, NEW, 'Small Cap Fund', 200, 10000, 18000), hold(A, LARGE, 'Large Cap Fund', 0.0001, 0.01, 0.01)];
+  /**
+   * The reviewer's case. Contra 100 u at 100 (1 Jul 2019, cost 10,000), folio F1; 10 Nov 2023 Switch Out 15,000 at 150
+   * (100 u) into Small Cap 15,000 at 75 (200 u), folio F1. Large Cap 100 u bought 1 Jul 2019 at 100, redeemed
+   * 15 Jan 2024 at 120: 12,000 - 10,000 = 2,000. FY 2023-24: merger 2,000 (the switch out is no sale); switch
+   * 15,000 - 10,000 = 5,000 on the Contra switch out, plus 2,000 = 7,000; unanswered: Contra not computed, so 2,000 PARTIAL.
+   */
+  const ROWS: Cell[][] = [
+    flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000, { folio: 'F1' }),
+    flow(A, LARGE, [2019, 7, 1], 'Purchase', 100, -10000, { folio: 'F2' }),
+    flow(A, OLD, [2023, 11, 10], 'Switch Out', 150, 15000, { folio: 'F1' }),
+    flow(A, NEW, [2023, 11, 10], 'Switch In', 75, -15000, { folio: 'F1' }),
+    flow(A, LARGE, [2024, 1, 15], 'Redemption', 120, 12000, { folio: 'F2' }),
+  ];
+  const fyTotal = (r: DerivedRealised, fy: number): Value<number> => realisedForYear(fy, { ...r, baseClients: null }, null).total;
+  const keyOf = (r: DerivedRealised): string => {
+    assert.equal(r.switchQuestions.length, 1, 'one question');
+    return r.switchQuestions[0]!.candidateKey;
+  };
+  const answered = (answer: 'merger' | 'switch'): DerivedRealised => {
+    const key = keyOf(run(ROWS, BOOK));
+    return run(ROWS, BOOK, { switchAnswers: [{ candidateKey: key, answer }] });
+  };
+  test('unanswered: the Contra switch out not computed, FY 2023-24 not complete (2,000 PARTIAL), the reason names the pattern', () => {
+    const r = run(ROWS, BOOK);
+    const t = fyTotal(r, 2023);
+    assert.ok(t.kind === 'value' && t.v === 2000 && t.coverage !== undefined && t.coverage < 1, JSON.stringify(t));
+    const o = lotsOf(r, OLD);
+    assert.equal(o.length, 1);
+    assert.equal(o[0]!.gap, 'merger-candidate');
+    assert.ok(o[0]!.realised.kind === 'missing');
+    assert.match((o[0]!.realised as { reason: string }).reason, /match the pattern the IRR export uses for a merger.*cannot be told from an ordinary switch.*the dashboard has not chosen/);
+    assert.equal(r.counts.mergersComputed, 0);
+    assert.deepEqual(r.switchQuestions.map((q) => [q.answer, q.applied, q.schemeNames.length]), [[null, false, 2]]);
+    const w = r.issues.find((i) => i.ruleId === 'tax.derived-merger-or-switch')!;
+    assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+    assert.match(w.message, /cannot be told from an ordinary switch/);
+    assert.doesNotMatch(w.message, /Sample|\d{3,}/);
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-mergers-computed'));
+  });
+  test('answered "merger": no lot on the switch out, cost and date carried; FY 2023-24 complete 2,000', () => {
+    const r = answered('merger');
+    assert.deepEqual(lotsOf(r, OLD), []);
+    const t = fyTotal(r, 2023);
+    assert.ok(t.kind === 'value' && t.v === 2000 && t.coverage === undefined, JSON.stringify(t));
+    assert.equal(r.counts.mergersComputed, 1);
+    assert.deepEqual(r.switchQuestions.map((q) => [q.answer, q.applied]), [['merger', true]]);
+    assert.ok(r.issues.some((i) => i.ruleId === 'tax.derived-mergers-computed'));
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-or-switch' || i.ruleId === 'tax.derived-gaps'));
+  });
+  test('answered "switch": the Contra switch out is a sale, 15,000 - 10,000 = 5,000; FY 2023-24 complete 7,000', () => {
+    const r = answered('switch');
+    const o = lotsOf(r, OLD);
+    assert.deepEqual(o.map((x) => [x.gap, v(x.realised)]), [[null, 5000]]);
+    const t = fyTotal(r, 2023);
+    assert.ok(t.kind === 'value' && t.v === 7000 && t.coverage === undefined, JSON.stringify(t));
+    assert.equal(r.counts.mergersComputed, 0);
+    assert.deepEqual(r.switchQuestions.map((q) => [q.answer, q.applied]), [['switch', true]]);
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-or-switch' || i.ruleId === 'tax.derived-gaps'));
+  });
+  test('an answer for another candidate key is never applied: unanswered as before, and a Warning in counts', () => {
+    const r = run(ROWS, BOOK, { switchAnswers: [{ candidateKey: 'not a candidate', answer: 'switch' }] });
+    assert.equal(lotsOf(r, OLD)[0]!.gap, 'merger-candidate');
+    const w = r.issues.find((i) => i.ruleId === 'tax.switch-answer-unmatched')!;
+    assert.equal(w.count, 1);
+  });
+  test('the candidate key holds the client, the day and the scheme names only (no amount, no folio)', () => {
+    const k = keyOf(run(ROWS, BOOK));
+    assert.equal(k, realisedIrr.switchCandidateKey(r0ClientId(), day(2023, 11, 10), [NEW, OLD]));
+    assert.doesNotMatch(k, /15000|F1/);
+  });
+  const r0ClientId = () => run(ROWS, BOOK).lots[0]!.clientId!;
+});
+
+// Round 7b fix (the Gate B review of 8a423cf, F-1): a same-day chain (B1d) whose figure depends on the order of the
+// day's rows. The IRR file gives no time of day; the coverage must not change with the file's row order, so the more
+// cautious order is used (the switch outs of the scheme switched into before its switch ins), and the Warning says so.
+describe('round 7b fix: a same-day chain whose figure depends on the order of the day\'s rows (B1d, F-1)', () => {
+  const OLD = 'Sample Contra Fund - Regular Plan - Growth';
+  const OLD2 = 'Sample Value Fund - Regular Plan - Growth';
+  const NEW = 'Sample Small Cap Fund - Regular Plan - Growth';
+  const FLEXI = 'Sample Flexi Cap Fund - Regular Plan - Growth';
+  const M = [2023, 11, 10] as const;
+  /**
+   * Small Cap held 20 u bought 1 Jul 2019 at 100 (cost 2,000). On 10 Nov 2023 Contra 100 u (cost 10,000) switched out
+   * 15,000 and Value 100 u (cost 4,000) switched out 5,000 into Small Cap (20,000 at 150), and Small Cap switched out 50 u
+   * (7,500 at 150) into Flexi Cap. Contra 5,000; Value 1,000. Switch ins first: Small Cap 20 u x (150 - 100) + 30 u x 0 =
+   * 1,000, FY 2023-24 7,000 complete. Switch outs first: Small Cap sells only the 20 u held (1,000), 30 u not computed:
+   * 7,000 PARTIAL (3 of 4 lots). The cautious result, whatever the file's order: 7,000 PARTIAL.
+   */
+  const pre: Cell[][] = [
+    flow(A, OLD, [2019, 7, 1], 'Purchase', 100, -10000), flow(A, OLD2, [2019, 7, 1], 'Purchase', 40, -4000),
+    flow(A, NEW, [2019, 7, 1], 'Purchase', 100, -2000),
+  ];
+  const ins: Cell[][] = [flow(A, OLD, M, 'Switch Out', 150, 15000), flow(A, OLD2, M, 'Switch Out', 50, 5000), flow(A, NEW, M, 'Switch In', 150, -20000)];
+  const outs: Cell[][] = [flow(A, NEW, M, 'Switch Out', 150, 7500), flow(A, FLEXI, M, 'Switch In', 150, -7500)];
+  const fyTotal = (r: DerivedRealised, fy: number): Value<number> => realisedForYear(fy, { ...r, baseClients: null }, null).total;
+  test('switch ins written first and switch outs written first give the same figure and the same coverage', () => {
+    const a = run([...pre, ...ins, ...outs]);
+    const b = run([...pre, ...outs, ...ins]);
+    const ta = fyTotal(a, 2023); const tb = fyTotal(b, 2023);
+    assert.ok(ta.kind === 'value' && tb.kind === 'value', JSON.stringify([ta, tb]));
+    near(ta.v, 7000, 'ins first'); near(tb.v, 7000, 'outs first');
+    assert.ok(ta.coverage !== undefined && Math.abs(ta.coverage - 0.75) < 1e-9, JSON.stringify(ta));
+    assert.equal(ta.coverage, tb.coverage);
+    const gap = lotsOf(a, NEW).find((l) => l.gap !== null)!;
+    near(v(gap.units), 30, 'units not computed');
+    assert.match((gap.realised as { reason: string }).reason, /depends on the order of that day's rows/);
+  });
+  test('the Warning says the figure depends on the order of that day\'s rows and which order was used', () => {
+    for (const r of [run([...pre, ...ins, ...outs]), run([...pre, ...outs, ...ins])]) {
+      const w = r.issues.find((i) => i.ruleId === 'tax.derived-switch-chain-order')!;
+      assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+      assert.match(w.message, /depends on the order of that day's rows/);
+      assert.match(w.message, /switch outs of "Sample Small Cap Fund - Regular Plan - Growth" are taken before its switch ins/);
+      assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-switch-chain'), 'not also the order-free Warning');
+    }
   });
 });
