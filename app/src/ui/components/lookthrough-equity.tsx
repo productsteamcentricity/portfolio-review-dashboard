@@ -10,7 +10,7 @@ import { unitName } from '../../views/format.ts';
 import { Group } from './group.tsx';
 import { FigureText } from './figure-text.tsx';
 import { Notes } from './notes.tsx';
-import { ContributorsTable, CoverageLine, ExclusionsView, LtTableView, tableProps } from './lookthrough-parts.tsx';
+import { ContributorsTable, CoverageLine, LeftOutView, LtTableView, tableProps } from './lookthrough-parts.tsx';
 
 /** The dates sentence (plan section 4, "Dates"). */
 export const LT_DATES_TEXT = 'Data dates: only the equity analytics record one. The hybrid and debt analytics and the stock reference record none, so their holdings show "not recorded"; no other date stands in for theirs.';
@@ -60,10 +60,10 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
           extra={{ head: 'Market cap', byKey: vm.companyMarketCap }} />
       </Group>
 
-      <Group id="group-lt-equity-holdings" title="Holdings in the equity look-through">
+      <Group id="group-lt-equity-holdings" title="Holdings included and left out">
         <CoverageLine id="lt-equity-coverage-2" coverage={vm.coverage} />
         <ContributorsTable id="lt-equity-contributors" block={vm} unit={unit} />
-        <ExclusionsView id="lt-equity-exclusions" block={vm} unit={unit} />
+        <LeftOutView id="lt-equity-exclusions" leftOut={allocation.leftOut} unit={unit} />
         <p class="muted" id="lt-equity-dates">{LT_DATES_TEXT}</p>
       </Group>
 

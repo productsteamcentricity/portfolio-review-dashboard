@@ -479,7 +479,8 @@ describe('W-29 Step 3: the equity screen prints the view-model', async () => {
     assert.ok(companies[0]!.includes('Large Cap'), companies[0]);
     assert.equal(r.byId.get('lt-equity-positions'), 'Stock positions: 5; different companies: 2; of which named without an ISIN: 0.');
     assert.equal(r.byId.get('lt-equity-top3'), `Top three sectors together: ${vm.topThreeSectors.display.text}`);
-    assert.match(r.byId.get('lt-equity-exclusions-design')!, /^Zeta Gold ETF: 0\.50\. Commodity: outside the equity and debt look-through by design\.$/);
+    /* W-29b (B1): the list gives each holding's part of "Not looked through" and its share of the scope's value */
+    assert.match(r.byId.get('lt-equity-exclusions-design')!, /^Zeta Gold ETF: 0\.50 \(8\.33%\)\. Commodity: outside the equity and debt look-through by design\.$/);
     assert.match(r.text, /Total 2\.80/);
     /* the split: 35.00 + 56.67 + 0.00 + 8.33 = 100.00, the total the view-model's, never a sum of printed figures */
     assert.deepEqual(al.rows.map((x) => r.byId.get(x.key)!.split(' ').slice(-1)[0]), ['35.00%', '56.67%', '0.00%', '8.33%']);
@@ -510,5 +511,66 @@ describe('W-29 Step 3: the equity screen prints the view-model', async () => {
     assert.ok(r.elements.includes('rect.lt-bar-fill neg width=0'));
     assert.ok(r.elements.includes('span.ledger-value neg'));
     assert.ok(r.elements.includes('td.num neg'));
+  });
+});
+
+// W-29b, the fix round of the V-22 / V-23 reviews of 0596e03. Hand-worked (Crore):
+//   B1, an adviser's book: Alpha 2.5 (looked through whole) + a sovereign gold bond the base file calls Debt 1.0 (the owner's
+//   ruling "Excluded by design"; the engine files it under debt) = 3.5. Not looked through 1.00 = 28.57%: the gold bond alone.
+//   B1, a family: Alpha 2.5, Tau 3 (rest 0.0003, its weights add to 99.99), gold bond 1.0, Kappa Midcap 1.0 (no data), Omicron
+//   -0.10 (negative value): left out 1.0 + 1.0 - 0.10 = 1.90, unexplained 0.0003, line 1.9003 -> "1.90"; shares are dashes
+//   (a negative row).
+describe('W-29b: the fix round', async () => {
+  const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
+  const { EquityLookthrough } = await loadTsx(path.join(REPO, 'app/src/ui/components/lookthrough-equity.tsx')) as { EquityLookthrough: (p: unknown) => unknown };
+  const screen = (book: readonly BookRow[]) => {
+    const s = scopeOf(book);
+    const names = new Map(holdings(book).hs.map((h) => [h.id, h.instrumentName]));
+    const o = { unit: 'crore' as const, holdingLabel: (id: string) => names.get(id as never) ?? 'Holding without a name' };
+    const vm = equityVM(s, o);
+    const al = allocationVM(s, o);
+    return { s, vm, al, r: render({ type: EquityLookthrough, props: { vm, allocation: al, scopeLabel: 'Adviser: One' } }) };
+  };
+  const SGB = row('Sovereign Gold Bond 2031', 'Debt', 1, { product: 'Bonds' });
+  const KAPPA = row('Kappa Midcap Fund-Reg(G)', 'Equity', 1, { cat: 'Mid Cap Fund' });
+  const OMICRON = row('Omicron Index Fund-Reg(G)', 'Equity', -0.1, { cat: 'Index Funds' });
+  const ALPHA25 = row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' });
+  const TAU = hybrid('Tau Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 3);
+
+  test('B1: a gold bond the base file calls Debt is listed by design beside "Not looked through 1.00 28.57%"; never "No holding is left out."', () => {
+    const { r, al } = screen([ALPHA25, SGB]);
+    assert.equal(r.byId.get('lt.allocation.notLookedThrough'), 'Not looked through 1.00 28.57%');
+    assert.ok(!r.byId.has('lt-equity-exclusions-none'), 'no "No holding is left out." beside a line of 1.00');
+    assert.ok(!r.text.includes('No holding is left out.'));
+    assert.equal(r.byId.get('lt-equity-exclusions-design'), 'Sovereign Gold Bond 2031: 1.00 (28.57%). Sovereign gold bond: a commodity, excluded by design.');
+    /* the list reconciles with the line, both the view-model's figures */
+    assert.equal(r.byId.get('lt.allocation.leftOut.total'), 'Holdings left out, together 1.00 28.57%');
+    assert.equal(r.byId.get('lt.allocation.leftOut.line'), 'Not looked through 1.00 28.57%');
+    assert.equal(al.leftOut.unexplained, null);
+  });
+
+  test('B1: a family lists the gold bond, Kappa (no data) and Omicron (negative) = 1.90, the unexplained 0.0003 of Tau named, the line 1.90', () => {
+    const { r, al, s } = screen([ALPHA25, TAU, SGB, KAPPA, OMICRON]);
+    assert.equal(al.rows.find((x) => x.key === 'lt.allocation.notLookedThrough')!.cr.display.text, '1.90');
+    assert.deepEqual(al.leftOut.byDesign.map((x) => [x.label, x.cr.display.text]), [['Sovereign Gold Bond 2031', '1.00'], ['Omicron Index Fund-Reg(G)', '-0.10']]);
+    assert.deepEqual(al.leftOut.noData.map((x) => [x.label, x.cr.display.text, x.reasons]), [['Kappa Midcap Fund-Reg(G)', '1.00', ['The scheme is not in the analytics file of its asset class']]]);
+    assert.equal(al.leftOut.leftOutTotal!.cr.display.text, '1.90');
+    assert.equal(al.leftOut.unexplained!.row.cr.display.text, '0.00');
+    assert.equal(al.leftOut.unexplained!.names, 'Tau Arbitrage Fund-Reg(G)');
+    assert.equal(al.leftOut.line.cr.display.text, '1.90');
+    /* the engine's figures reconcile: left out + unexplained = the line */
+    const by = s.allocation.notLookedThroughBy;
+    const v = (x: { kind: string; v?: number }): number => x.v!;
+    assert.ok(Math.abs(v(by.leftOut.cr) + v(by.unexplained.cr) - v(s.allocation.notLookedThrough.cr)) < 1e-12);
+    assert.ok(Math.abs(v(by.unexplained.cr) - 0.0003) < 1e-9);
+    assert.match(r.byId.get('lt-equity-exclusions-nodata')!, /^Kappa Midcap Fund-Reg\(G\): 1\.00 /);
+    assert.ok(!r.text.includes('No holding is left out.'));
+  });
+
+  test('B1: "No holding is left out." only when nothing is behind the line', () => {
+    const { r, al } = screen([ALPHA25]);
+    assert.equal(al.leftOut.none, 'No holding is left out.');
+    assert.equal(r.byId.get('lt-equity-exclusions-none'), 'No holding is left out.');
+    assert.equal(r.byId.get('lt.allocation.notLookedThrough'), 'Not looked through 0.00 0.00%');
   });
 });

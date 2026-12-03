@@ -108,5 +108,28 @@ export type AllocationVM = {
   rows: LtRow[];
   total: LtRow;
   beside: LtRow[];
+  /** W-29b (review B1): every holding behind the "Not looked through" line, whatever sleeve it was filed under. */
+  leftOut: LtLeftOutVM;
   notes: Note[];
+};
+
+/** A holding behind the "Not looked through" line: its part of the line and the engine's reasons (W-29b, review B1). */
+export type LtLeftOut = { holdingId: HoldingId; label: string; kind: ExclusionKind; reasons: string[]; cr: Figure; pct: Figure };
+
+/**
+ * The holdings behind the "Not looked through" line of the split (W-29b, review B1), grouped by `exclusionKind`, largest part
+ * first; the holdings together, the part of looked-through records their weights do not explain, and the line itself, all
+ * the engine's figures (`leftOut` + `unexplained` = the line), so a screen reconciles them without adding.
+ */
+export type LtLeftOutVM = {
+  byDesign: LtLeftOut[];
+  noData: LtLeftOut[];
+  /** The holdings listed, together; null when none is. */
+  leftOutTotal: LtRow | null;
+  /** The part of looked-through records their weights do not explain, with the records named; null when it is 0. */
+  unexplained: { row: LtRow; names: string } | null;
+  /** The "Not looked through" line of the split, as a row of this list. */
+  line: LtRow;
+  /** "No holding is left out.": only when the line is 0 and no holding is listed; otherwise null. */
+  none: string | null;
 };

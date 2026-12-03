@@ -4,7 +4,7 @@
 // sum of printed figures. A negative line prints red and its bar has no length (condition 3; the view-model's `bar` is 0).
 // Bars are SVG rectangles with a width attribute of 0 to 100 (no inline style, no chart library).
 
-import type { LtBlockVM, LtCoverage, LtExclusion, LtRow, LtTable } from '../../views/lookthrough-vm.ts';
+import type { LtBlockVM, LtCoverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable } from '../../views/lookthrough-vm.ts';
 
 /** A series of the view-model as the props of LtTableView. */
 export const tableProps = (t: LtTable): { rows: readonly LtRow[]; total: LtRow | null; foldNote: string | null } => ({ rows: t.rows, total: t.total, foldNote: t.foldNote });
@@ -126,6 +126,43 @@ function ExclusionList({ id, title, list }: { id: string; title: string; list: r
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+function LeftOutList({ id, title, list }: { id: string; title: string; list: readonly LtLeftOut[] }) {
+  if (list.length === 0) return null;
+  return (
+    <>
+      <h4 id={`${id}-title`}>{title}</h4>
+      <ul class="plain-list" id={id} aria-labelledby={`${id}-title`}>
+        {list.map((x) => (
+          <li key={x.holdingId} data-key={x.cr.key}>
+            {x.label}: <span class={x.cr.display.negative ? 'neg' : undefined}><FigureText figure={x.cr} /></span>
+            {' '}(<span class={x.pct.display.negative ? 'neg' : undefined}><FigureText figure={x.pct} /></span>). {x.reasons.join('. ')}.
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** W-29b (review B1): every holding behind the split's "Not looked through" line, grouped "by design" and "no data", with the
+ * engine's reasons; then the holdings together, the unexplained part of looked-through records and the line itself, each the
+ * view-model's figure (the component adds nothing). "No holding is left out." only when the view-model gives it. */
+export function LeftOutView({ id, leftOut, unit }: { id: string; leftOut: LtLeftOutVM; unit: DisplayUnit }) {
+  if (leftOut.none !== null) return <p class="muted" id={`${id}-none`}>{leftOut.none}</p>;
+  const rows = [
+    ...(leftOut.leftOutTotal ? [leftOut.leftOutTotal] : []),
+    ...(leftOut.unexplained ? [leftOut.unexplained.row] : []),
+  ];
+  return (
+    <>
+      <p class="muted" id={`${id}-intro`}>Holdings behind the line Not looked through of the split, whatever part they were filed under; market value in {unitName(unit)} and share of the scope's market value.</p>
+      <LeftOutList id={`${id}-design`} title="Left out by design" list={leftOut.byDesign} />
+      <LeftOutList id={`${id}-nodata`} title="Left out: no data" list={leftOut.noData} />
+      {leftOut.unexplained ? <p class="muted" id={`${id}-unexplained`}>Records whose weights do not explain their whole value: {leftOut.unexplained.names}.</p> : null}
+      <LtTableView id={`${id}-reconcile`} caption="Not looked through, reconciled" rows={rows} total={leftOut.line} unit={unit} labelHead="Line" />
     </>
   );
 }

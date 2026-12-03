@@ -104,6 +104,7 @@ const LOOKTHROUGH = `(() => {
     exposure: document.getElementById('lt-equity-exposure') ? text(document.getElementById('lt-equity-exposure')) : null,
     coverage: document.getElementById('lt-equity-coverage') ? text(document.getElementById('lt-equity-coverage')) : null,
     returnsEmpty: document.getElementById('returns-empty') ? text(document.getElementById('returns-empty')) : null,
+    none: document.body.textContent.includes('No holding is left out.'),
     keyed,
   };
 })()`;
@@ -135,10 +136,14 @@ async function expectedLookthrough(bytes, fileName) {
   return st.lookthrough.result.scopes.map((sc) => {
     const vm = equityVM(sc, o);
     const al = allocationVM(sc, o);
-    const rows = [...vm.marketCap.rows, ...vm.sectors.rows, ...vm.companies.rows, ...al.rows, al.total];
+    const lo = al.leftOut;
+    const rows = [...vm.marketCap.rows, ...vm.sectors.rows, ...vm.companies.rows, ...al.rows, al.total,
+      /* W-29b (B1): every holding behind "Not looked through", the holdings together, the unexplained part and the line */
+      ...[...lo.byDesign, ...lo.noData].map((x) => ({ key: x.cr.key, cr: x.cr, pct: x.pct })),
+      ...(lo.leftOutTotal ? [lo.leftOutTotal] : []), ...(lo.unexplained ? [lo.unexplained.row] : []), ...(lo.none === null ? [lo.line] : [])];
     return {
       label: sc.basis.scope.kind === 'family' ? 'Family' : `${sc.basis.scope.kind === 'client' ? 'Client' : 'Adviser'}: ${sc.basis.label}`,
-      exposure: vm.exposure.display.text, coverage: vm.coverage.text,
+      exposure: vm.exposure.display.text, coverage: vm.coverage.text, none: lo.none !== null,
       ledger: Object.fromEntries(vm.effective.map((r) => [r.pct.key, r.pct.display.text])),
       rows: rows.map((r) => ({ key: r.key, cr: r.cr.display.text, pct: r.pct.display.text })),
     };
@@ -314,12 +319,14 @@ async function runMode({ browser, mode, files, expect }) {
       /* a missing figure is the dash with its status for screen readers after it */
       if (!(got.exposure ?? '').startsWith(want.exposure)) bad.push({ exposure: got.exposure, want: want.exposure });
       if (!(got.coverage ?? '').includes(want.coverage)) bad.push({ coverage: got.coverage, want: want.coverage });
+      /* W-29b (B1): "No holding is left out." exactly when nothing is behind the line "Not looked through" */
+      if (got.none !== want.none) bad.push({ none: got.none, want: want.none });
       for (const [k, v] of Object.entries(want.ledger)) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
       for (const r of want.rows) {
         const t = got.keyed[r.key] ?? '';
         if (!t.includes(r.cr) || !t.includes(r.pct)) bad.push({ k: r.key, got: t, want: [r.cr, r.pct] });
       }
-      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split and every table row on screen are the view-model's strings (${want.rows.length} rows)`,
+      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out on screen are the view-model's strings (${want.rows.length} rows)`,
         ok && bad.length === 0, bad.slice(0, 5));
     }
   };

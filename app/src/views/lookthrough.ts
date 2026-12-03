@@ -11,10 +11,10 @@ import type { MissingStatus } from '../model/status.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type {
-  EquityAmount, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
+  EquityAmount, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
 import type {
-  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtExclusion, LtRow, LtTable, Note, RowFlag,
+  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -297,6 +297,36 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
       r('soldOptions', 'Sold options', a.soldOptions, [], [gross]),
       ...(a.arbitrageFloor.holdingIds.length > 0 ? [r('netEquityUnfloored', 'Equity, net before the floor of arbitrage schemes', a.netEquityUnfloored, ['default'], [gross, ...floorNote(ctx, a.arbitrageFloor.holdingIds)])] : []),
     ],
+    leftOut: leftOutVM(ctx, a),
     notes: notesOf(ctx),
+  };
+}
+
+/** The sentence when nothing is behind the "Not looked through" line (W-29b, review B1). */
+export const LT_NONE_LEFT_OUT = 'No holding is left out.';
+
+/** W-29b (review B1): every holding behind the "Not looked through" line, by design or for want of data, whatever sleeve the
+ * engine filed its exclusion under (a gold bond the base file calls Debt is under debt), with the engine's reasons; the
+ * holdings together, the unexplained rest and the line itself, each the engine's figure. */
+function leftOutVM(ctx: Ctx, a: LookthroughAllocation): LtLeftOutVM {
+  const by = a.notLookedThroughBy;
+  const items: LtLeftOut[] = by.leftOut.holdings.map((x, i) => ({
+    holdingId: x.holdingId, label: ctx.label(x.holdingId, null),
+    kind: x.exclusions.every((e) => exclusionKind(e.code) === 'by-design') ? 'by-design' : 'no-data',
+    reasons: x.exclusions.map((e) => e.reason),
+    cr: fig(ctx, `lt.allocation.leftOut.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `lt.allocation.leftOut.${i}.pct`, x.pctOfCmv, 'pct'),
+  }));
+  /* the engine names a record in `unexplained` only for a part above floating-point noise (figures.ts NOISE_CR) */
+  const nothingElse = by.unexplained.holdingIds.length === 0;
+  return {
+    byDesign: items.filter((x) => x.kind === 'by-design'),
+    noData: items.filter((x) => x.kind === 'no-data'),
+    leftOutTotal: items.length > 0 ? row(ctx, 'lt.allocation.leftOut.total', 'Holdings left out, together', 'total', by.leftOut.cr, by.leftOut.pctOfCmv) : null,
+    unexplained: nothingElse ? null : {
+      row: row(ctx, 'lt.allocation.leftOut.unexplained', 'Part of looked-through records their weights do not explain', 'component', by.unexplained.cr, by.unexplained.pctOfCmv),
+      names: by.unexplained.holdingIds.map((id) => ctx.label(id, null)).join('; '),
+    },
+    line: row(ctx, 'lt.allocation.leftOut.line', 'Not looked through', 'total', a.notLookedThrough.cr, a.notLookedThrough.pctOfCmv),
+    none: items.length === 0 && nothingElse ? LT_NONE_LEFT_OUT : null,
   };
 }
