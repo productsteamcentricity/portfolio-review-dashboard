@@ -44,7 +44,8 @@
 // per client (the family sum stays engine-local, harvest.ts FamilyHarvest); `realisedFY` holds the contract's
 // RealisedForYear per client and for the family ('mixed' across sources); the person-years carry the person key, label
 // and source, and the person-year entries of another statement file apply to no one (C4-2; the harvest reads only the
-// client-id entries). TaxInputs.switchAnswers (C4-6) is not applied yet: every merger candidate stays a gap without a
+// client-id entries). TaxInputs.switchAnswers (C4-6) is applied (round 7b fix, B-1) only to the merger candidates in
+// the export's merger pattern (realised-irr.ts `applySwitchAnswers`); every other merger candidate stays a gap without a
 // statement that shows the merger.
 //
 // TODO(I-41): this output becomes Review.tax and this function is called from computeReview
@@ -392,7 +393,7 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
   }
 
   // 4. The realised gains derived from the IRR file (before the harvest, for F-1's as-on-year figure).
-  const derived = irr ? deriveRealisedGains(irr.fund, { holdings, asOn: asOnDay, classifyContext, sourceId: irr.sourceId }) : null;
+  const derived = irr ? deriveRealisedGains(irr.fund, { holdings, asOn: asOnDay, classifyContext, sourceId: irr.sourceId, switchAnswers: inputs.switchAnswers }) : null;
 
   // 7. The realised figure of each year shown.
   const years = yearsShown(derived, stmt?.realised ?? null, fy);
