@@ -11,6 +11,7 @@
 // (+16,500 at the end) give 5.8658%, "5.87%". Its holdings without flows: Flexi Cap and Gold ETF FoF.
 // The store passes the returns view-model to the wiring's exportWorkbook; the Node wiring's own exportWorkbook takes
 // two arguments, so this test's wiring builds the workbook with the third (as ui/wiring.ts does in the browser).
+// M4b V3 (W-29): the scope key is the store's one key for section 4 (AppState.scopeKey), no longer the IRR state's.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -97,7 +98,7 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     const vm = s.irr.vm!;
     assert.ok(vm !== null && s.irr.returns !== null);
     assert.deepEqual(vm.scopes.map((x) => x.pickerLabel).slice(0, 3), ['Family', 'Client: Sample Client A', 'Client: Sample Client B']);
-    const family = scopeOf(vm, s.irr.scopeKey)!;
+    const family = scopeOf(vm, s.scopeKey)!;
     assert.equal(family.key, 'family');
     assert.equal(family.headline.fund.key, 'returns.family.fund');
     assert.notEqual(family.headline.fund.display.text, MISSING_MARKER);
@@ -114,7 +115,7 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     assert.equal(vm.advisorText, null);
     const key = vm.scopes.find((x) => x.pickerLabel === 'Adviser: Centricity')!.key;
     store.dispatch({ type: 'scope-picked', key });
-    assert.equal(store.get().irr.scopeKey, key);
+    assert.equal(store.get().scopeKey, key);
     const c = scopeOf(store.get().irr.vm!, key)!;
     assert.equal(c.kind, 'advisor');
     assert.equal(c.headline.fund.display.text, '7.76%');
@@ -132,20 +133,20 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
   test('pick a client scope; a scope the view does not list is ignored', () => {
     const clientKey = store.get().irr.vm!.scopes[1]!.key;
     store.dispatch({ type: 'scope-picked', key: clientKey });
-    assert.equal(store.get().irr.scopeKey, clientKey);
+    assert.equal(store.get().scopeKey, clientKey);
     store.dispatch({ type: 'scope-picked', key: 'client:nobody' });
-    assert.equal(store.get().irr.scopeKey, clientKey);
+    assert.equal(store.get().scopeKey, clientKey);
     assert.equal(scopeOf(store.get().irr.vm!, clientKey)!.pickerLabel, 'Client: Sample Client A');
   });
 
   test('a change to the review recomputes the returns, keeping the scope', () => {
     const before = store.get().irr.returns;
-    const clientKey = store.get().irr.scopeKey;
+    const clientKey = store.get().scopeKey;
     const a = store.get().review!.clients[0]!;
     store.dispatch({ type: 'client-label', clientId: a.id, label: 'Client One' });
     const s = store.get();
     assert.notEqual(s.irr.returns, before);
-    assert.equal(s.irr.scopeKey, clientKey);
+    assert.equal(s.scopeKey, clientKey);
     assert.equal(scopeOf(s.irr.vm!, clientKey)!.pickerLabel, 'Client: Client One');
   });
 
@@ -177,6 +178,6 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     assert.equal(s.irr.stage, null);
     assert.equal(s.irr.loaded, null);
     assert.equal(s.irr.vm, null);
-    assert.equal(s.irr.scopeKey, 'family');
+    assert.equal(s.scopeKey, 'family');
   });
 });
