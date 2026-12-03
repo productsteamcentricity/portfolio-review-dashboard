@@ -116,8 +116,11 @@ export function planDrift(m: SlideManifest): string[] {
   return out;
 }
 
-const DRIFT = planDrift(SLIDE_MANIFEST);
-if (DRIFT.length) throw new Error(`deck plan and slide-manifest.json disagree: ${DRIFT.join('; ')}`);
+/** The refusal text for a drift, or null when plan and manifest agree. Returned to the deck builder, never thrown at import. */
+export function planDriftRefusal(m: SlideManifest): string | null {
+  const drift = planDrift(m);
+  return drift.length ? `deck plan and slide-manifest.json disagree: ${drift.join('; ')}` : null;
+}
 
 /** The rule of a component: slide-manifest.json's when it lists the component, else the plan's. */
 function ruleOf(m: SlideManifest, s: SlideDef): DataRule {

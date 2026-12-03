@@ -8,12 +8,19 @@
 //   - every slide built is producible under the plan (`unavailableReason` null), and a divider only with a slide of its
 //     section in the same deck: no lone divider of an empty section;
 //   - the order is the plan's declared order (positions), whatever the order of the request;
-//   - the disclaimer is in every deck (no option turns it off), and a final (release) deck needs its approved text (Q-07);
+//   - the disclaimer is in every deck (no option turns it off): exactly one slide of the disclaimer role, at most one
+//     closing slide, the disclaimer last or just before the closing, which is last; a final deck needs approved text that
+//     is not the placeholder (Q-07);
+//   - one explicit mode: 'final' (approved text, no marker) or 'preview' (a visible marker on every slide, the placeholder
+//     may stand); any other combination is refused. The one mode feeds every renderer through ctx.previewMarker;
+//   - plan and slide-manifest.json agree (a drift refuses the build here, it never throws at import);
+//   - the page counts the renderers report equal the slides they produced;
 //   - at least one content slide; a content slide without a supplied renderer is refused, never skipped.
 // `buildSelectedDeck` returns a "nothing selected" result instead of a deck when the selection has no content slide.
 
-import type { DeckManifest, DeckSlide } from './deck-manifest.ts';
-import { DISCLAIMER_ID, resolveSelection, unavailableReason, type Selection, type SelectionRequest } from './deck-picker.ts';
+import { planDriftRefusal, type DeckManifest, type DeckSlide } from './deck-manifest.ts';
+import { SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
+import { resolveSelection, unavailableReason, type Selection, type SelectionRequest } from './deck-picker.ts';
 import type { PptxLib } from './deck.ts';
 import { DECK_LAYOUT } from './deck.ts';
 import { FONT, type Logo } from './chrome.ts';
@@ -22,13 +29,27 @@ import type { PptxPresentation } from './pptxgen-types.ts';
 import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
 import { renderC01, type CoverArtwork } from './components/C-01-cover.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
-import { disclaimerGuard, renderC05, type DisclaimerText } from './components/C-05-disclaimer.ts';
+import { disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
 import { renderC06 } from './components/C-06-closing.ts';
 
 /** A content component's renderer: adds its slides (one or more pages) and returns its page count and chart labels. */
 export type ContentRenderer = (
   pptx: PptxPresentation, slide: DeckSlide, ctx: { logo: Logo | null; previewMarker: string | null },
 ) => { pages: number; charts: readonly ChartLabels[] };
+
+export type BuildMode = 'final' | 'preview';
+
+/** The marker every renderer draws (null for none), or why the mode and marker may not build a deck. */
+export function resolveMode(mode: unknown, previewMarker: unknown): { marker: string | null } | { refusal: string } {
+  if (mode !== 'final' && mode !== 'preview') return { refusal: `the build mode must be 'final' or 'preview', not ${JSON.stringify(mode) ?? String(mode)}` };
+  if (mode === 'final') {
+    if (previewMarker === null || previewMarker === undefined) return { marker: null };
+    return { refusal: 'A final deck is refused: it carries no preview marker, and one was given' };
+  }
+  const visible = typeof previewMarker === 'string' ? visibleForm(previewMarker) : '';
+  if (visible === '') return { refusal: 'A preview deck is refused: it needs a non-empty visible preview marker for every slide' };
+  return { marker: previewMarker as string };
+}
 
 export type FrameOptions = {
   /** The file's title property. */
@@ -38,10 +59,14 @@ export type FrameOptions = {
   coverText: string | null;
   /** The closing slide's text; null for the default (awaiting the owner). */
   closingText?: string | null;
+  /** The one source of truth for final or preview; required, no default. */
+  mode: BuildMode;
   /** The approved disclaimer (Q-07); null while it is not supplied (only a preview build may then be made). */
   disclaimer: DisclaimerText | null;
-  /** "Preview build, not for client use" on a preview build, null on a release (final) build. */
-  previewMarker: string | null;
+  /** Preview: the visible marker drawn on every slide ("Preview build, not for client use"). Final: null (or left out). */
+  previewMarker?: string | null;
+  /** slide-manifest.json as checked against the plan; by default the repository's (a test passes its own). */
+  slideManifest?: SlideManifest;
   /** Renderers of content components, by component id (for example 'C-08'). */
   content?: Readonly<Record<string, ContentRenderer>>;
   measure?: Measure;
@@ -63,6 +88,13 @@ export type FrameBuild = {
   sections: DeckSectionEntry[];
 };
 
+/** Slides in the presentation so far, read from PptxGenJS itself: the numbering follows what was produced. */
+function producedSlides(pptx: PptxPresentation): number {
+  const slides = (pptx as unknown as { slides?: unknown }).slides;
+  if (!Array.isArray(slides)) throw new Error('cannot count the slides produced, so the numbering cannot be checked');
+  return slides.length;
+}
+
 function asBytes(out: unknown): Uint8Array {
   if (out instanceof Uint8Array) return out;
   if (out instanceof ArrayBuffer) return new Uint8Array(out);
@@ -83,8 +115,21 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     if (!plan.some((s) => s.section === d.section && s.role === 'content')) throw new Error(`${d.id} would stand alone: no slide of its section is in the deck`);
   }
   if (!plan.some((s) => s.role === 'content')) throw new Error('nothing selected: no content slide in the deck');
-  if (!plan.some((s) => s.id === DISCLAIMER_ID)) throw new Error('a deck is never built without the disclaimer (C-05)');
-  const refusal = disclaimerGuard(opts.disclaimer, opts.previewMarker === null, opts.measure ?? cambria);
+  const disclaimers = plan.filter((s) => s.role === 'disclaimer');
+  const closings = plan.filter((s) => s.role === 'closing');
+  if (disclaimers.length !== 1) throw new Error(`a deck holds exactly one disclaimer slide, this plan has ${disclaimers.length}`);
+  if (closings.length > 1) throw new Error(`a deck holds at most one closing slide, this plan has ${closings.length}`);
+  const tail = plan.slice(-2);
+  const closingAt = plan.length - 1;
+  if (closings.length === 1 ? (plan[closingAt] !== closings[0] || plan[closingAt - 1] !== disclaimers[0]) : plan[closingAt] !== disclaimers[0]) {
+    throw new Error(`the disclaimer must be the last slide, or just before the closing slide, which is last (this deck ends ${tail.map((s) => s.id).join(', ')})`);
+  }
+  const driftRefusal = planDriftRefusal(opts.slideManifest ?? SLIDE_MANIFEST);
+  if (driftRefusal !== null) throw new Error(driftRefusal);
+  const mode = resolveMode(opts.mode, opts.previewMarker);
+  if ('refusal' in mode) throw new Error(mode.refusal);
+  const marker = mode.marker;
+  const refusal = disclaimerGuard(opts.disclaimer, opts.mode === 'final', opts.measure ?? cambria);
   if (refusal !== null) throw new Error(refusal);
   for (const s of plan) if (s.role === 'content' && !opts.content?.[s.component]) throw new Error(`no renderer supplied for ${s.id}`);
 
@@ -100,18 +145,21 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   let next = 1;
   for (const s of plan) {
     let pages = 1;
-    if (s.role === 'cover') renderC01(pptx, { text: opts.coverText, artwork: opts.artwork, previewMarker: opts.previewMarker });
-    else if (s.role === 'divider') renderC03(pptx, { title: s.title, logo: opts.logo, previewMarker: opts.previewMarker });
-    else if (s.role === 'disclaimer') renderC05(pptx, { disclaimer: opts.disclaimer, logo: opts.logo, previewMarker: opts.previewMarker });
-    else if (s.role === 'closing') renderC06(pptx, { text: opts.closingText ?? null, logo: opts.logo, previewMarker: opts.previewMarker });
+    const before = producedSlides(pptx);
+    if (s.role === 'cover') renderC01(pptx, { text: opts.coverText, artwork: opts.artwork, previewMarker: marker });
+    else if (s.role === 'divider') renderC03(pptx, { title: s.title, logo: opts.logo, previewMarker: marker });
+    else if (s.role === 'disclaimer') renderC05(pptx, { disclaimer: opts.disclaimer, logo: opts.logo, previewMarker: marker });
+    else if (s.role === 'closing') renderC06(pptx, { text: opts.closingText ?? null, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'content') {
-      const out = (opts.content?.[s.component] as ContentRenderer)(pptx, s, { logo: opts.logo, previewMarker: opts.previewMarker });
+      const out = (opts.content?.[s.component] as ContentRenderer)(pptx, s, { logo: opts.logo, previewMarker: marker });
       if (!(out.pages >= 1)) throw new Error(`${s.id} produced no slide`);
       pages = out.pages;
       charts.push(...out.charts);
     } else throw new Error(`${s.id}: no renderer for the ${s.role} slide yet`);
-    numbering.push({ id: s.id, section: s.section, first: next, pages });
-    next += pages;
+    const produced = producedSlides(pptx) - before;
+    if (produced !== pages) throw new Error(`${s.id}: the renderer reported ${pages} slide(s) but produced ${produced}`);
+    numbering.push({ id: s.id, section: s.section, first: next, pages: produced });
+    next += produced;
   }
   const sections: DeckSectionEntry[] = [];
   for (const n of numbering) {

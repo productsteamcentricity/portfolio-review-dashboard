@@ -36,7 +36,7 @@ const c08: ContentRenderer = (pptx, _s, ctx) => {
 };
 const CONTENT = { 'C-04': synth, 'C-08': c08, 'C-21': synth, 'C-25': synth };
 const opts = (over = {}) => ({
-  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, previewMarker: null as string | null,
+  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, mode: 'final' as 'final' | 'preview', previewMarker: null as string | null,
   disclaimer: { text: TEXT, source: 'synthetic disclaimer file v1' } as { text: string; source: string | null } | null,
   content: CONTENT, now: NOW, ...over,
 });
@@ -186,7 +186,7 @@ test('(c) the disclaimer is required: in every scope, and no deck is built witho
   // Picking the disclaimer away does nothing; the picker shows it as always in.
   assert.ok(resolveSelection(M, { scope: 'picked', ids: ['C-08', 'C-05'] }).ids.includes('C-05'));
   assert.equal(buildPicker(M).groups.find((g) => g.sectionId === 'closing')!.entries[0]!.state, 'always');
-  await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-03:annexure', 'C-25', 'C-06'], opts(), lib), /never built without the disclaimer/);
+  await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-03:annexure', 'C-25', 'C-06'], opts(), lib), /exactly one disclaimer slide/);
 });
 
 test('(d) nothing ticked but the cover: "nothing selected", not a deck', async () => {
@@ -229,7 +229,7 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
   // No text supplied: a final (release) deck is refused; a preview carries the marked placeholder, once.
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: null }), lib), /final deck is refused/);
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: { text: '  ', source: null } }), lib), /final deck is refused/);
-  const pre = await deckOf(['annexure'], { disclaimer: null, previewMarker: MARKER });
+  const pre = await deckOf(['annexure'], { mode: 'preview', disclaimer: null, previewMarker: MARKER });
   assert.deepEqual(disclaimerSlides(pre.slides), [4]);
   assert.equal(pre.slides[3]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
   assert.equal(pre.slides[3]!.shapes.some((o) => o.name === 'chrome footnote'), false);
@@ -240,7 +240,7 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
 });
 
 test('(h) closing: native, white ground, the closing text 40 pt bold black, the ring and rule, logo lower right', async () => {
-  const { slides } = await deckOf(['annexure'], { previewMarker: MARKER });
+  const { slides } = await deckOf(['annexure'], { mode: 'preview', previewMarker: MARKER });
   const c = slides[4] as Slide;
   assert.match(c.xml, /<p:bg>[\s\S]*?<a:srgbClr val="FFFFFF"\/>/);
   const t = c.shapes.find((o) => o.name === C06_NAMES.text)!;

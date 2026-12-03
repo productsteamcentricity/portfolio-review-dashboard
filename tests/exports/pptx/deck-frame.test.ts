@@ -148,7 +148,7 @@ const synth: ContentRenderer = (pptx, s, ctx) => {
 };
 const CONTENT = { 'C-04': synth, 'C-08': synth, 'C-21': synth, 'C-15': synth, 'C-27': synth, 'C-25': synth };
 const opts = (over: Partial<Parameters<typeof buildDeckFromIds>[2]> = {}) => ({
-  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, previewMarker: MARKER, now: NOW,
+  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, mode: 'preview' as 'final' | 'preview', previewMarker: MARKER, now: NOW,
   disclaimer: null, content: CONTENT, ...over,
 });
 
@@ -222,7 +222,7 @@ test('AC-20: every text object is text; no picture but the logo; the preview mar
     assert.equal(s.shapes.find((x) => x.name === 'chrome footer band')!.fill, '000000');
     assert.equal(s.tables.length + s.charts.length, 0);
   }
-  const release = await frame({ previewMarker: null, disclaimer: { text: 'Synthetic approved text.', source: null } });
+  const release = await frame({ mode: 'final', previewMarker: null, disclaimer: { text: 'Synthetic approved text.', source: null } });
   for (const s of release.slides) assert.ok(!s.shapes.some((x) => x.name === 'chrome preview marker'));
 });
 

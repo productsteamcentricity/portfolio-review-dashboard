@@ -25,14 +25,36 @@ export const DISCLAIMER_PLACEHOLDER = '[DISCLAIMER TEXT NOT SUPPLIED: awaiting t
 export const C05_LAYOUT = { body: { x: 13, y: 80, w: 934, h: 410 } as Box, lineFactor: 1.2 } as const;
 export const C05_NAMES = { text: 'C-05 disclaimer text', placeholder: 'C-05 disclaimer placeholder' } as const;
 
+/** The start of the placeholder notice: any text holding this (after normalising) is the placeholder, not wording. */
+export const DISCLAIMER_PLACEHOLDER_MARKER = '[DISCLAIMER TEXT NOT SUPPLIED';
+
+/** NFKC, then no whitespace, zero-width or control character, upper case: what the text shows, for comparison only. */
+export function visibleForm(text: string): string {
+  return text.normalize('NFKC').replace(/[\p{White_Space}\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}]/gu, () => '').toUpperCase();
+}
+
+const PLACEHOLDER_FORM = visibleForm(DISCLAIMER_PLACEHOLDER);
+const MARKER_FORM = visibleForm(DISCLAIMER_PLACEHOLDER_MARKER);
+
+/** Why this text is not approved wording; null when it may be shown as the approved disclaimer. */
+export function disclaimerTextRefusal(text: unknown): string | null {
+  if (typeof text !== 'string') return 'the disclaimer text is not a string';
+  const form = visibleForm(text);
+  if (form === '') return 'the disclaimer text has no visible character';
+  if (form.includes(PLACEHOLDER_FORM) || form.includes(MARKER_FORM)) return 'the disclaimer text is, or holds, the placeholder notice';
+  return null;
+}
+
 export function disclaimerFilled(d: DisclaimerText | null): d is DisclaimerText {
-  return d !== null && d.text.trim() !== '';
+  return d !== null && typeof d === 'object' && disclaimerTextRefusal(d.text) === null;
 }
 
 /** Why the deck may not be built with this disclaimer input; null when it may. */
 export function disclaimerGuard(d: DisclaimerText | null, release: boolean, measure: Measure): string | null {
   if (!disclaimerFilled(d)) {
-    return release ? 'A final deck is refused: the disclaimer text is not supplied (Q-07), and the placeholder may stand only in a preview build' : null;
+    if (!release) return null;
+    const why = d !== null && typeof d === 'object' ? disclaimerTextRefusal((d as DisclaimerText).text) : null;
+    return `A final deck is refused: the disclaimer text is not supplied${why ? ` (${why})` : ''} (Q-07), and the placeholder may stand only in a preview build`;
   }
   const size = typeSize('body');
   const lines = measure.lines(xmlSafe(d.text.trim()), size, false, C05_LAYOUT.body.w);
