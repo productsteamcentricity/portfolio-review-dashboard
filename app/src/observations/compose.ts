@@ -6,7 +6,8 @@
 //     from the finding's fills; a core part with a placeholder left unfilled withholds the observation ("gate failed"),
 //     an action part with one is dropped. Every text and pointer is linted (lint.ts); a failing text is reported, never
 //     altered.
-//   - Materiality (§4 item 4) = affectedShare x severity weight x 100, unrounded.
+//   - Materiality (§4 item 4) = affectedShare x severity weight x 100, rounded to MATERIALITY_DECIMALS (9) places so
+//     that floating-point noise never decides a tie (0.7 x 0.8 and 0.56 x 1.0 are both 56); ties then go by section.
 //   - Suppression (§4 item 6): an observation of a rule named in a fired rule's `suppresses` is suppressed with a reason.
 //   - Order (§4 items 4 and 8): materiality, highest first, then section order; synthesis always last. The documents
 //     give no further tie-break: registry order, then the rule's own finding order, keep the output stable.
@@ -15,9 +16,11 @@
 //     sheet only. Driver "none" (qualifiers) is not in the narrative.
 //   - SWOT (§4 item 10): each shown observation feeds each quadrant of its swot list with its pointer; each quadrant
 //     takes up to four, by materiality; an empty quadrant is marked empty (its line and footnote are the slide's).
+//   - What did not print is kept (review V-11 F2): the run's refused findings (`problems`) and every rule that ended in
+//     error, silent or not evaluated (`notFired`), so a screen built on the Composition alone cannot lose them.
 
 import type {
-  Observation, ObservationDriver, ObservationMode, ObservationRun, ObservationSeverity, SwotQuadrant,
+  Observation, ObservationDriver, ObservationMode, ObservationRun, ObservationSeverity, RuleResult, SwotQuadrant,
 } from '../model/observation.ts';
 import type { AnyRule, PartTemplates, RuleRegistry } from './framework.ts';
 import { SECTIONS } from './framework.ts';
@@ -36,8 +39,15 @@ export const SWOT_QUADRANT_MAX = 4;
 export const NARRATIVE_DRIVERS: readonly ObservationDriver[] = ['risk', 'return', 'both'];
 const QUADRANTS: readonly SwotQuadrant[] = ['S', 'W', 'O', 'T'];
 
+/** The precision materiality is compared and kept at: the documents give none; 9 places only remove float noise. */
+export const MATERIALITY_DECIMALS = 9;
+const MATERIALITY_SCALE = 10 ** MATERIALITY_DECIMALS;
+
 export const materialityOf = (o: Pick<Observation, 'affectedShare' | 'severity'>): number =>
-  o.affectedShare * SEVERITY_WEIGHT[o.severity] * 100;
+  Math.round(o.affectedShare * SEVERITY_WEIGHT[o.severity] * 100 * MATERIALITY_SCALE) / MATERIALITY_SCALE;
+
+/** A rule's result that printed nothing for a reason the screen must show. */
+export type NotFired = Extract<RuleResult, { kind: 'error' | 'silent' | 'not-evaluated' }>;
 
 export type ComposedText = { parts: { evidence: string; diagnosis: string; implication: string; action?: string }; full: string };
 
@@ -77,6 +87,10 @@ export type Composition = {
   qualifiers: readonly ComposedObservation[];
   /** Every lint finding of the composition, including sentences repeated across it. */
   lint: readonly ObservationLintFinding[];
+  /** Findings the run refused as malformed or repeated, by rule, in run order (RuleResult problems). */
+  problems: readonly { ruleId: string; problem: string }[];
+  /** The rules that ended in error, silent or not evaluated, in run order, each with its reason. */
+  notFired: readonly NotFired[];
 };
 
 const PLACEHOLDER_G = /\{([^{}]*)\}/g;
@@ -205,5 +219,7 @@ export function composeRun(
     swot,
     qualifiers: shown.filter((c) => c.observation.driver === 'none'),
     lint,
+    problems: run.results.flatMap((r) => (r.kind === 'fired' ? (r.problems ?? []).map((problem) => ({ ruleId: r.ruleId, problem })) : [])),
+    notFired: run.results.filter((r): r is NotFired => r.kind === 'error' || r.kind === 'silent' || r.kind === 'not-evaluated'),
   };
 }

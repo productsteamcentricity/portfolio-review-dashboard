@@ -1,0 +1,58 @@
+// What the concentration and overlap rules share (rule bank docs/new-build/observation-rule-bank.md §2, §4 items 1 and
+// 2): the shapes of the engine figures they read, the guards that check them, and the formatting of a figure for a
+// template. A rule reads figures; it never computes a new one: every percentage below is the engine's, unrounded, and
+// is rounded here only for the text (views/format.ts excelFixed, the one rounding rule of the app, D-039).
+
+import type { Evidence } from '../../model/observation.ts';
+import { excelFixed } from '../../views/format.ts';
+import { DEFAULT_DECIMALS } from '../../config/formats.ts';
+
+/** A percent number for a text: two decimals, Excel's rounding, a hyphen-minus when negative (D-029). */
+export function fmtPct(v: number): string {
+  return `${v < 0 ? '-' : ''}${excelFixed(v, DEFAULT_DECIMALS)}%`;
+}
+
+/** A threshold for a text ("20" for the cap's "{cap}%"): as the table gives it, no rounding. */
+export const fmtThreshold = (v: number): string => String(v);
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
+/**
+ * One fund house of the scope's mutual-fund book (model/lookthrough.ts AmcLine, its `pct` read as a number): the input
+ * `amc.rows` is `AmcConcentration.houses`, largest first. A row marked 'total' (the screen's total row, from
+ * `AmcConcentration.pctTotal`) or 'not-given' (holdings with no house, `notGiven`) is never a fund house: the rules skip it.
+ */
+export type AmcRow = { key: string; name: string; pct: number; kind?: 'house' | 'total' | 'not-given' };
+export const isAmcRow = (v: unknown): v is AmcRow =>
+  isObj(v) && isText(v.key) && isText(v.name) && isFiniteNum(v.pct)
+  && (v.kind === undefined || v.kind === 'house' || v.kind === 'total' || v.kind === 'not-given');
+export const isAmcRows = (v: unknown): v is readonly AmcRow[] => Array.isArray(v) && v.every(isAmcRow);
+/** The fund houses alone: never the total row, never "house not given". */
+export const housesOnly = (rows: readonly AmcRow[]): AmcRow[] => rows.filter((r) => (r.kind ?? 'house') === 'house');
+
+/**
+ * One line of a look-through series (model/lookthrough.ts LookthroughLine, its `pct` read as a number): a share of the
+ * series' basis, largest component first. Only 'component' lines are a company or a sector; 'folded' and 'not-itemised'
+ * lines are never one.
+ */
+export type SeriesLine = { key: string; label: string; kind: 'component' | 'folded' | 'not-itemised'; pct: number };
+export const isSeriesLine = (v: unknown): v is SeriesLine =>
+  isObj(v) && isText(v.key) && isText(v.label) && isFiniteNum(v.pct)
+  && (v.kind === 'component' || v.kind === 'folded' || v.kind === 'not-itemised');
+export const isSeriesLines = (v: unknown): v is readonly SeriesLine[] => Array.isArray(v) && v.every(isSeriesLine);
+/** The component lines, largest first (ties by key, so the choice never depends on the source's order). */
+export const componentsByShare = (lines: readonly SeriesLine[]): SeriesLine[] =>
+  lines.filter((l) => l.kind === 'component').sort((a, b) => b.pct - a.pct || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+/**
+ * §4 item 2: a look-through figure whose coverage is below `coverage_qualify` says so: "across the {coverage_pct} of
+ * {base} with look-through data". '' when the figure is whole or above the bar (the clause is dropped). The rule bank
+ * does not word {base}: "the equity holdings" is the default awaiting the owner.
+ */
+export const COVERAGE_BASE_EQUITY = 'the equity holdings';
+export function coverageClause(e: Evidence, qualify: number, base: string): string {
+  if (e.coverage === undefined || e.coverage >= qualify) return '';
+  return ` across the ${fmtPct(e.coverage * 100)} of ${base} with look-through data`;
+}

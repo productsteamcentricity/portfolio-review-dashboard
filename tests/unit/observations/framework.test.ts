@@ -149,10 +149,9 @@ describe('errors and the registry', () => {
     assert.deepEqual(ruleProblems(EXAMPLE_RULE), []);
   });
 
-  test('no rule is shipped yet, and the shipped registry builds', () => {
-    assert.deepEqual(RULES, []);
-    assert.deepEqual(shippedRules().list(), []);
-    assert.deepEqual(evaluateRules(shippedRules(), exampleInput({})).results, []);
+  test('the shipped registry builds; on an empty input every shipped rule is not evaluated, none silent', () => {
+    assert.deepEqual(shippedRules().list().map((r) => r.id), RULES.map((r) => r.id));
+    assert.ok(evaluateRules(shippedRules(), exampleInput({})).results.every((r) => r.kind === 'not-evaluated'));
     assert.equal(OBSERVATION_THRESHOLDS.version, 1);
   });
 });
