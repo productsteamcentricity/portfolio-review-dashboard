@@ -495,6 +495,10 @@ table.data.overlap-matrix th, table.data.overlap-matrix td { padding: 0.25rem 0.
 table.data.overlap-matrix thead th { position: sticky; top: 0; z-index: 1; }
 table.data.overlap-matrix .overlap-fund-name { min-width: 14rem; max-width: 22rem; white-space: normal; }
 table.data.overlap-matrix abbr { text-decoration: none; }
+/* W-37: the fund houses of section 2: a house above the cap in bold (its words say it; the weight only underlines them), the
+   line of the funds with no house given in italics */
+table.data td.amc-above { font-weight: bold; }
+table.data tr.amc-not-given > * { font-style: italic; }
 /* W-37: a 0.00% cell says in words whether its funds have a company in common (not by colour alone) */
 table.data.overlap-matrix .overlap-common { display: block; font-size: 0.7em; white-space: nowrap; }
 .heat-self, table.data.overlap-matrix tbody td.heat-self { background: var(--c-ink); color: var(--c-white); }

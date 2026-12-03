@@ -36,6 +36,11 @@
 // (every fund ticked, threshold 0). Step 5d, on the sweep book's family (over 200 funds): the threshold at 45%, a fund
 // unticked and a quick-select chip each give the view-model's pairs and counts; the matrix scrolls inside its own box and the
 // page has no sideways scroll.
+// M4b V6 (W-37): step 5e picks every scope of syn-standard in section 2's own picker (#amc-scope-picker) and checks the fund
+// houses: the scope, the cap sentence, the "exact share" default sentence on the family only, every house row, the line "AMC
+// not given" and the total the view-model's strings (views/amc.ts buildAmcVM in Node), and no cap verdict on a client's or an
+// adviser's scope. Step 5f checks the sweep book's family and one of its clients the same way (the previous family's houses gone).
+// The pairs list at 45% on the sweep family is capped (W-37 Part 1): its drawn rows equal the view-model's.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -121,9 +126,16 @@ const LOOKTHROUGH = `(() => {
     keyed,
   };
 })()`;
+// W-37: the fund houses of section 2: the scope, the sentences, and the text of every row carrying a view-model key.
+const AMC = `(() => {
+  const text = (id) => { const el = document.getElementById(id); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; };
+  const keyed = {};
+  for (const el of document.querySelectorAll('#group-amc [data-key]')) keyed[el.getAttribute('data-key')] = el.textContent.replace(/\\s+/g, ' ').trim();
+  return { scope: text('amc-scope'), cap: text('amc-cap'), exact: text('amc-exact'), table: text('amc-table'), keyed };
+})()`;
 // Chooses the option with this text in the scope picker, as the select's change event reports a choice.
-const CHOOSE_SCOPE = (label) => `(() => {
-  const sel = document.getElementById('analytics-scope');
+const CHOOSE_SCOPE = (label, id = 'analytics-scope') => `(() => {
+  const sel = document.getElementById(${JSON.stringify(id)});
   const o = sel ? [...sel.options].find((x) => x.textContent.trim() === ${JSON.stringify(label)}) : null;
   if (!o) return false;
   sel.focus();
@@ -141,6 +153,7 @@ async function expectedLookthrough(bytes, fileName) {
   const { createStore } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'ui', 'store.ts')).href);
   const { equityVM, allocationVM, debtVM } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'lookthrough.ts')).href);
   const { asOnOf } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'data', 'refdata.ts')).href);
+  const { buildAmcVM } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'amc.ts')).href);
   const { FILE_BLOCK_TEXT } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
   /* W-32: no monitor is uploaded here, so the yield and the duration carry the embedded MF Monitor block's date */
   const mfAsOn = asOnOf('MF_PERF', FILE_BLOCK_TEXT);
@@ -173,6 +186,11 @@ async function expectedLookthrough(bytes, fileName) {
         ledger: Object.fromEntries([d.exposure, d.ytm.figure, d.modifiedDuration.figure].map((f) => [f.key, f.display.text])),
         lines: d.vsAllocation.lines.map((l) => ({ key: l.key, cr: l.cr.display.text })),
       },
+      /* W-37: the fund houses of the scope, as section 2 builds them */
+      amc: (() => {
+        const a = buildAmcVM({ amc: sc.amc, holdings: st.review.holdings, unit: st.review.displayUnit });
+        return { cap: a.capSentence, tested: a.cap.tested, rows: [...a.rows, ...(a.total ? [a.total] : [])].map((r) => ({ key: r.key, name: r.name, cr: r.cr.display.text, pct: r.pct.display.text, capText: r.capText })) };
+      })(),
       overlap: (() => {
         const ov = overlapOf(sc.overlap, st.review.holdings, st.review.displayUnit, null, 0);
         return { counts: ov.counts, cells: ov.cells, notCovered: ov.notCovered, scope: sc.overlap, holdings: st.review.holdings, unit: st.review.displayUnit };
@@ -395,6 +413,28 @@ async function runMode({ browser, mode, files, expect }) {
   };
   await sameScreen(files.lookthrough, 'syn-standard');
 
+  // 5e. M4b V6 (W-37): the fund houses of section 2, every scope picked in its own picker
+  const sameAmc = async (wantAll, what) => {
+    await tab('overview');
+    await page.waitFor(`Boolean(document.getElementById('group-amc'))`, 10000);
+    for (const want of wantAll) {
+      const ok = await page.eval(CHOOSE_SCOPE(want.label, 'amc-scope-picker'));
+      await page.waitFor(`document.getElementById('amc-scope')?.textContent === ${JSON.stringify(want.label)}`, 10000);
+      const got = await page.eval(AMC);
+      const bad = [];
+      if (got.cap !== want.amc.cap) bad.push({ cap: got.cap, want: want.amc.cap });
+      if ((got.exact !== null) !== want.amc.tested) bad.push({ exact: got.exact, tested: want.amc.tested });
+      if (!want.amc.tested && /Above the cap|Within the cap/.test(got.table ?? '')) bad.push({ verdictWithoutTest: got.table });
+      for (const r of want.amc.rows) {
+        const t = got.keyed[r.key] ?? '';
+        if (!t.startsWith(r.name) || !t.includes(r.cr) || !t.includes(r.pct) || (r.capText !== null && !t.endsWith(r.capText))) bad.push({ k: r.key, got: t, want: r });
+      }
+      if (Object.keys(got.keyed).length !== want.amc.rows.length) bad.push({ rows: Object.keys(got.keyed).length, want: want.amc.rows.length });
+      expect(`${what}, section 2, "${want.label}" picked: the fund houses (${want.amc.rows.length} rows, ${want.amc.tested ? 'the cap tested' : 'no cap test'}) are the view-model's strings`, ok && bad.length === 0, bad.slice(0, 5));
+    }
+  };
+  await sameAmc(files.lookthrough, 'syn-standard');
+
   // 5c. M4b V3 (W-29): a new base file (the sweep book) clears the previous family (KI-001): the family picked again, each
   // scope of the new file on screen as its view-model
   await tab('uploads');
@@ -440,6 +480,9 @@ async function runMode({ browser, mode, files, expect }) {
   const chip = famOf(null, 45).vm.chips.find((c) => c.dimension === 'category');
   await page.eval(`(() => { const b = document.querySelector('[data-chip=${JSON.stringify(chip.id)}]'); b.click(); return true; })()`);
   await sameOverlap(famOf(chip.fundIndexes, 45), `the chip "${chip.label}" on (${chip.fundIndexes.length} funds), at 45%`);
+
+  // 5f. M4b V6 (W-37): the sweep book's fund houses, the family and one client (the previous family's rows gone)
+  await sameAmc([files.sweepLookthrough[0], files.sweepLookthrough.find((x) => x.label.startsWith('Client: '))], 'sweep book');
 
   // 6. The end
   const c6 = await clean();
