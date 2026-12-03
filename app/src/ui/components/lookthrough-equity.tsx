@@ -1,6 +1,6 @@
 // The equity look-through of one scope (plan M4b, piece V3; parity rows U-24, E-34, E-35, E-39, E-134): effective equity
-// gross, hedged and net; coverage beside the block; stock counts; market cap; the top 10 sectors with the top three together;
-// the top 20 companies; the holdings included and left out. Every figure and sentence comes from views/lookthrough.ts
+// gross, hedged and net; coverage beside the block; stock counts; market cap; the top 10 sector lines with the top three
+// together; the top 20 company lines (W-39: the source's catch-all lines are never ranked, a default the screen marks); the holdings included and left out. Every figure and sentence comes from views/lookthrough.ts
 // equityVM (the one source the slides and sheets will read too): this component prints, it never computes.
 // Dates: only the equity analytics record a date; the heading states it (W-29b, review F3) and that the other data record none;
 // each holding shows the date of its own record, and a holding whose block records none shows "not recorded" (never the equity
@@ -57,12 +57,15 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
         <div class="group-cols">
           <LtTableView id="lt-equity-mcap" caption={`Market cap, ${vm.mix.shareOf}`} {...tableProps(vm.marketCap)} unit={unit} labelHead="Class" />
           <div>
-            <LtTableView id="lt-equity-sectors" caption={`Top 10 sectors, ${vm.mix.shareOf}`} {...tableProps(vm.sectors)} unit={unit} labelHead="Sector" />
+            {/* W-39 (review V-34b FU2): "lines", for a table may hold the source's catch-all lines, never ranked as a sector */}
+            <LtTableView id="lt-equity-sectors" caption={`Top 10 sector lines, ${vm.mix.shareOf}`} {...tableProps(vm.sectors)} unit={unit} labelHead="Sector" />
             <p class="muted" id="lt-equity-top3">{vm.topThreeLabel}: <FigureText figure={vm.topThreeSectors} /></p>
+            {vm.sectorsNotRanked !== null ? <p class="muted" id="lt-equity-sectors-not-ranked">{vm.sectorsNotRanked}</p> : null}
           </div>
         </div>
-        <LtTableView id="lt-equity-companies" caption={`Top 20 companies, ${vm.mix.shareOf}`} {...tableProps(vm.companies)} unit={unit} labelHead="Company"
+        <LtTableView id="lt-equity-companies" caption={`Top 20 company lines, ${vm.mix.shareOf}`} {...tableProps(vm.companies)} unit={unit} labelHead="Company"
           extra={{ head: 'Market cap', byKey: vm.companyMarketCap }} />
+        {vm.companiesNotRanked !== null ? <p class="muted" id="lt-equity-companies-not-ranked">{vm.companiesNotRanked}</p> : null}
       </Group>
 
       <Group id="group-lt-equity-holdings" title="Holdings included and left out">

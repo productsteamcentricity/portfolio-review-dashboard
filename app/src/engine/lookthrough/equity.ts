@@ -99,7 +99,11 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
       + (notPositive ? `; not ranked, short or zero: ${notPositive}` : ''),
   };
   if (b.exposure.kind === 'missing') return { n: 0, keys: [], pct: missing(b.exposure.status, b.exposure.reason, prov) };
-  if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, noLine, prov) };
+  /* W-39 (review V-34b FU3): a scope whose component lines are all unranked has lines; its reason says so (no figure changes) */
+  const why = left.length === 0 ? noLine
+    : `the scope's only ${label} are ${what === 'company' ? 'lines that name no company' : 'the source\'s catch-all sectors'} or lines of 0 or below, `
+      + `which are never ranked (a default awaiting the owner): ${[catchAll, notPositive].filter((x) => x !== '').join(', ')}`;
+  if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, why, prov) };
   const sum = topShare(series, n, ranked);
   if (sum.kind === 'missing') return { n: 0, keys: [], pct: missing(sum.status, sum.reason, prov) };
   const share = b.coverage.share;

@@ -19,7 +19,7 @@ import type {
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
-import { debtToAllocation, exclusionKind, seriesTotal, topShare } from '../engine/lookthrough/figures.ts';
+import { debtToAllocation, exclusionKind, notRankedWhy, seriesTotal, type NotRanked } from '../engine/lookthrough/figures.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
 
@@ -57,11 +57,13 @@ export const LT_NOTES = {
 export const LT_POSITIONS_LABEL = 'Stock positions, counted holding by holding (a scheme two clients hold counts twice)';
 /** W-32 (review V-23 F9): what the Share column of "Holdings included" is a share of. */
 export const LT_CONTRIBUTORS_SHARE_OF = { equity: 'Share of the gross equity looked through', debt: 'Share of the debt looked through' } as const;
-/** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors the scope has. */
-export function topThreeLabel(sectors: number): string {
+/** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors the scope has. W-39 (review
+ * V-34b FU2): `sectors` counts the RANKED sector lines (figures.ts notRankedWhy), `notRanked` the sector lines left out of the
+ * ranking, so a scope whose only lines are catch-alls does not read as one with no sector line. */
+export function topThreeLabel(sectors: number, notRanked = 0): string {
   /* W-33 (review V-25 follow-up 3): worded from the count, also with none */
   /* W-37 (review V-28 F5): no colon of its own, so the screen's ": <figure>" after it is the only one */
-  if (sectors <= 0) return 'Top sectors (the scope has no sector line)';
+  if (sectors <= 0) return notRanked > 0 ? 'Top sectors (no sector line is ranked)' : 'Top sectors (the scope has no sector line)';
   if (sectors === 1) return 'The one sector';
   if (sectors === 2) return 'The two sectors together (the scope has two)';
   if (sectors === 3) return 'The three sectors together (the scope has three)';
@@ -246,6 +248,32 @@ function mixText(c: LtCoverage, cov: number | null): string {
   return `Shares of the gross equity that could be looked through, not of the scope's whole equity: coverage ${how}. p marks these shares.`;
 }
 
+/** W-39 (review V-34b FU2): why a line of a table is not counted among the largest, the engine's rule (figures.ts notRankedWhy,
+ * the one equity.ts topOf applies to the observation figures). */
+const whyNotRanked = (s: LookthroughSeries, l: LookthroughLine): NotRanked | null =>
+  notRankedWhy(s.dimension, l.label, l.pct.kind === 'value' ? l.pct.v : l.cr.kind === 'value' ? l.cr.v : null);
+
+/**
+ * W-39 (review V-34b FU2): the sentence beside a table that names its rows left out of the ranking of the largest (the source's
+ * catch-all lines, a line that names no company, a line of 0 or below), each with its share; null when there is none. They stay
+ * in the table and in its total. The rule is the build's DEFAULT (the engine's, W-38b), not the owner's ruling: the sentence
+ * says so.
+ */
+function notRankedText(s: LookthroughSeries, what: 'sector' | 'company'): string | null {
+  const rows = s.shown.filter((l) => l.kind === 'component');
+  const group = (why: NotRanked, one: string, many: string): string | null => {
+    const ls = rows.filter((l) => whyNotRanked(s, l) === why);
+    if (ls.length === 0) return null;
+    return `${ls.map((l) => `${plainText(l.label)} ${displayPct(l.pct).text}`).join('; ')} (${ls.length === 1 ? one : many})`;
+  };
+  const parts = [
+    what === 'sector' ? group('catch-all', 'a catch-all line of the source', 'catch-all lines of the source') : group('catch-all', 'a line that names no company', 'lines that name no company'),
+    group('not-positive', 'a line of 0 or below', 'lines of 0 or below'),
+  ].filter((x): x is string => x !== null);
+  if (parts.length === 0) return null;
+  return `Not counted among the largest ${what === 'sector' ? 'sectors' : 'companies'}, though in the table and in the total: ${parts.join('; ')}. Leaving such lines out of the ranking is a default, not yet confirmed by the owner.`;
+}
+
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
   const ctx = context(o, scope);
@@ -282,8 +310,15 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
     sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
-    topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', covered(topShare(e.sectors, 3), cov), 'pct'),
-    topThreeLabel: topThreeLabel(e.sectors.lines.filter((l) => l.kind === 'component').length),
+    /* W-39 (review V-34b FU2): the engine's observation figure itself (equity.ts topOf: catch-all lines and lines of 0 or below
+       in the base, never ranked; its coverage mark included), so the screen equals it to the last digit */
+    topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', e.sectorTop3.pct, 'pct'),
+    topThreeLabel: topThreeLabel(
+      e.sectors.lines.filter((l) => l.kind === 'component' && whyNotRanked(e.sectors, l) === null).length,
+      e.sectors.lines.filter((l) => l.kind === 'component' && whyNotRanked(e.sectors, l) !== null).length,
+    ),
+    sectorsNotRanked: notRankedText(e.sectors, 'sector'),
+    companiesNotRanked: notRankedText(e.companies, 'company'),
     companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
     /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
     companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)

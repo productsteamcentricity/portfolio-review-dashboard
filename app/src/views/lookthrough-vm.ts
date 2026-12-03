@@ -87,11 +87,17 @@ export type EquityVM = LtBlockVM & {
   mix: { shareOf: string; text: string };
   marketCap: LtTable;
   sectors: LtTable;
-  /** The three largest sectors together. */
+  /** The three largest sectors together: the engine's `sectorTop3` (W-39), the source's catch-all lines and lines of 0 or below
+   * never ranked (a default awaiting the owner). */
   topThreeSectors: Figure;
   /** W-32 (review V-23 F4): the words before `topThreeSectors`, from the number of sectors ("Top three sectors together", "The
    * two sectors together", "The one sector"), never "three" when there are fewer. */
   topThreeLabel: string;
+  /** W-39 (review V-34b FU2): the rows of the sector table left out of the ranking of the largest (the source's catch-all lines,
+   * lines of 0 or below), each with its share, and that the rule is a default not yet confirmed by the owner; null when none. */
+  sectorsNotRanked: string | null;
+  /** W-39: the same for the company table (lines that name no company, lines of 0 or below). */
+  companiesNotRanked: string | null;
   companies: LtTable;
   /** The market-cap class of each company row, by row key. */
   companyMarketCap: Record<string, string>;
