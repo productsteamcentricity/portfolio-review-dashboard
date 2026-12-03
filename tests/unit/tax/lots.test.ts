@@ -483,11 +483,18 @@ describe('non-equity dates, indexation and the cost basis (§10.1, §10.3, TR-3)
     assert.ok(g[5]!.flags.includes('pre-base-year-cost'));
     assert.deepEqual([g[6]!.lotClass, g[6]!.costBasis], ['indexed-cost-shown', 'actual']);
     assert.ok(g[6]!.flags.includes('indexed-cost-ignored'));
-    for (const [id, sev, n] of [['pre-base-year-cost', 'Information', 1], ['indexed-cost-ignored', 'Information', 1], ['old-law-choice', 'Information', 1]] as const) {
+    for (const [id, sev, n] of [['pre-base-year-cost', 'Information', 1], ['indexed-cost-ignored', 'Information', 1], ['old-law-lower-undefined', 'Warning', 1]] as const) {
       assert.deepEqual([issue(res, id)!.severity, issue(res, id)!.count], [sev, n], id);
     }
     // Round 7c: rule-to-be-confirmed was 1 (the FY 2016-17 lot); none now.
     assert.equal(issue(res, 'rule-to-be-confirmed'), undefined);
+    // Round 7c (NE-LT-1, the owner's ruling of 3 Dec 2026): the 10 Jul 2014 lot (cost 10,000, FY 2011-12 index 785; sale
+    // 11,000, FY 2014-15 index 1024) is an indexed loss of 11,000 - 13,044.59 = -2,044.59 and an unindexed gain of 1,000:
+    // the lower is not defined, so not computed with both figures kept. Before: old-law-choice 1, the 20% leg taken.
+    assert.equal(issue(res, 'old-law-choice'), undefined);
+    assert.deepEqual([g[0]!.notComputed, g[0]!.notComputedDetail, g[0]!.legs!.chosen, g[0]!.legDetail!.undecided], ['rule-to-be-confirmed', 'old-law-lower-undefined', null, 'loss-on-one-leg']);
+    near(g[0]!.legDetail!.indexed20.gain, 11000 - (10000 * 1024) / 785, 'indexed figure kept');
+    near(g[0]!.legDetail!.actual10.gain, 1000, 'unindexed figure kept');
   });
   // Round 7c (NE-LT-2): the hand-worked known answer of the FY 2016-17 index. Rs 1,00,000 of debt-fund units bought in
   // FY 2012-13 (index 852), sold 3 Oct 2016 for Rs 1,50,000: indexed cost 1,00,000 x 1125 / 852 = 1,32,042.25; gain
@@ -499,12 +506,41 @@ describe('non-equity dates, indexation and the cost basis (§10.1, §10.3, TR-3)
     near(v(g[0]!.taxableGain), 17957.75, 'taxable gain');
     near(v(g[0]!.taxableGain)! * (g[0]!.rate as number), 3591.55, 'tax at the row rate');
   });
-  test('an NE-LT-1 lot with an indexed loss takes the 20% leg (KA-20 lot B)', () => {
-    const { g } = run([L(DEBT, [2005, 8, 1], [2012, 9, 3], { units: 1000, buyNav: 10, sellNav: 9 })]);
-    assert.equal(g[0]!.legs!.chosen, 'indexed20');
+  // Round 7c (NE-LT-1, the owner's ruling of 3 Dec 2026, "Dashboard picks the lower"): where "lower" is not defined the
+  // lot is not computed, both figures are kept and the reason names the case (an owner question). Before round 7c, KA-20
+  // lot B took the 20% leg and brought its indexed loss of -8,142.86 to set-off (expected values changed by the ruling).
+  test('an NE-LT-1 lot with a loss on both figures is not computed, both figures kept (KA-20 lot B)', () => {
+    const { g, res } = run([L(DEBT, [2005, 8, 1], [2012, 9, 3], { units: 1000, buyNav: 10, sellNav: 9 })]);
+    assert.equal(g[0]!.legs!.chosen, null);
+    assert.equal(g[0]!.legDetail!.undecided, 'loss-on-both-legs');
+    near(g[0]!.legDetail!.indexed20.gain, -8142.86, 'indexed figure: 9,000 - 10,000 x 852 / 497');
     near(g[0]!.legDetail!.indexed20.tax, -1628.57, '20% leg');
+    near(g[0]!.legDetail!.actual10.gain, -1000, 'unindexed figure');
     near(g[0]!.legDetail!.actual10.tax, -100, '10% leg');
-    near(v(g[0]!.taxableGain), -8142.86, 'the indexed loss to set-off');
+    near(v(g[0]!.legs!.indexed20.gain), -8142.86, 'the contract keeps the indexed figure');
+    near(v(g[0]!.legs!.actual10.gain), -1000, 'the contract keeps the unindexed figure');
+    assert.equal(v(g[0]!.taxableGain), null);
+    assert.equal(g[0]!.notComputed, 'rule-to-be-confirmed');
+    assert.match((g[0]!.taxableGain as { reason: string }).reason, /both figures \(indexed, unindexed\) are losses; which is the lower is not defined by the owner's ruling \(owner question\)/);
+    assert.ok(g[0]!.flags.includes('old-law-lower-undefined') && !g[0]!.flags.includes('old-law-choice'));
+    const w = issue(res, 'old-law-lower-undefined')!;
+    assert.deepEqual([w.severity, w.count], ['Warning', 1]);
+    assert.doesNotMatch(w.message, /\d{3,}/, 'counts only');
+  });
+  test('NE-LT-1: a loss on one figure, and equal taxes, are not computed; a zero indexed gain is the lower', () => {
+    // Indexed loss, unindexed gain: cost 10,000 (FY 2005-06, 497), sale 12,000 in FY 2012-13 (852): indexed
+    // 12,000 - 17,142.86 = -5,142.86; unindexed 2,000.
+    const one = run([L(DEBT, [2005, 8, 1], [2012, 9, 3], { units: 1000, buyNav: 10, sellNav: 12 })]).g[0]!;
+    assert.deepEqual([one.legs!.chosen, one.legDetail!.undecided, v(one.taxableGain)], [null, 'loss-on-one-leg', null]);
+    assert.match((one.taxableGain as { reason: string }).reason, /one of the two figures \(indexed, unindexed\) is a loss and the other is not/);
+    // Equal taxes (the NE-LT-1-equal-legs known answer): cost 4,970, sale 12,070: 3,550 x 20% = 7,100 x 10% = 710.
+    const eq = run([L(DEBT, [2005, 8, 1], [2012, 9, 3], { units: 1000, buyNav: 4.97, sellNav: 12.07 })]).g[0]!;
+    assert.deepEqual([eq.legs!.chosen, eq.legDetail!.undecided, v(eq.taxableGain)], [null, 'equal-taxes', null]);
+    // A zero indexed gain is not a loss: cost 497 indexed to 497 x 852 / 497 = 852, sold for 852: tax 0 against an
+    // unindexed gain of 355 x 10% = 35.50: the indexed figure is the lower.
+    const zero = run([L(DEBT, [2005, 8, 1], [2012, 9, 3], { units: 1, buyNav: 497, sellNav: 852 })]).g[0]!;
+    assert.deepEqual([zero.legs!.chosen, zero.legDetail!.undecided], ['indexed20', null]);
+    near(v(zero.taxableGain), 0, 'zero indexed gain');
   });
 });
 

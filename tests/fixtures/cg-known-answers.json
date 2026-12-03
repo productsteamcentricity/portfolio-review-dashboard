@@ -258,10 +258,10 @@
       ],
       "inputs": {}, "slabPct": null,
       "expect": { "lots": [
-        { "lot": 0, "ruleId": "NE-LT-1", "costBasis": "indexed", "costForTax": 8520, "taxableGain": 3550, "tax": 710,
-          "legs": { "chosen": "indexed20", "indexed20": { "gain": 3550, "tax": 710 }, "actual10": { "gain": 7100, "tax": 710 } } }
+        { "lot": 0, "ruleId": "NE-LT-1", "costForTax": null, "taxableGain": null, "tax": null, "flags": ["old-law-lower-undefined"],
+          "legs": { "chosen": null, "indexed20": { "gain": 3550, "tax": 710 }, "actual10": { "gain": 7100, "tax": 710 } } }
       ] },
-      "note": "Equal positive figures (Rs 710.00 on both legs): the 20% leg is taken, gain Rs 3,550.00, not Rs 7,100.00."
+      "note": "Equal positive figures (Rs 710.00 on both legs). Round 7c (the owner's ruling of 3 Dec 2026, 'Dashboard picks the lower'): the lower is not defined, so the lot is not computed and both figures are kept (owner question); before, the 20% leg was taken (gain Rs 3,550.00)."
     }
   ],
   "rollup": [
@@ -420,11 +420,11 @@
       "inputs": {}, "personYear": [ { "client": "Sample Client A", "fy": 2012, "slabPct": null, "surchargePct": null, "regime": null } ],
       "expect": {
         "lots": [ { "lot": 0, "ruleId": "NE-LT-1", "taxableGain": 15000, "legs": { "chosen": "actual10" } },
-          { "lot": 1, "ruleId": "NE-LT-1", "costForTax": 17142.86, "taxableGain": -8142.86, "legs": { "chosen": "indexed20", "indexed20": { "tax": -1628.57 }, "actual10": { "tax": -100 } } } ],
-        "personYears": [ { "client": "Sample Client A", "fy": 2012, "tax": 685.71, "cess": 20.57, "total": 706.29, "totalUnrounded": 706.2857,
-          "alternatives": { "oldLawYearTotal": { "tax": 0, "leg": "indexed20" } }, "oldLawLegs": { "indexed20": 0, "actual10": 1400 } } ]
+          { "lot": 1, "ruleId": "NE-LT-1", "costForTax": null, "taxableGain": null, "flags": ["old-law-lower-undefined"], "legs": { "chosen": null, "indexed20": { "gain": -8142.86, "tax": -1628.57 }, "actual10": { "gain": -1000, "tax": -100 } } } ],
+        "personYears": [ { "client": "Sample Client A", "fy": 2012, "tax": 1500, "cess": 45, "total": 1545, "totalUnrounded": 1545, "partial": true, "lotsNotComputed": 1,
+          "alternatives": { "oldLawYearTotal": { "tax": 1500, "leg": "actual10" } }, "oldLawLegs": { "indexed20": 1571.43, "actual10": 1500 } } ]
       },
-      "note": "NE-LT-1 with a loss in the year, the person's only lots in FY 2012-13 (surcharge nil, cess 3%): lot B takes the 20% leg and brings its indexed loss of Rs 8,142.86 to set-off. Per lot Rs 6,857.14 at 10%. The year's total: every lot on its 20% leg, net minus Rs 285.71, tax Rs 0.00; on its 10% leg net Rs 14,000.00, tax Rs 1,400.00; the lower, Rs 0.00, is shown beside."
+      "note": "NE-LT-1 with a loss in the year, the person's only lots in FY 2012-13 (surcharge nil, cess 3%). Round 7c (the owner's ruling of 3 Dec 2026, 'Dashboard picks the lower'): lot B is a loss on both figures (indexed minus Rs 8,142.86, unindexed minus Rs 1,000.00), so the lower is not defined: not computed, both figures kept, the year PARTIAL. Lot A: indexed cost 10,000 x 852 / 497 = Rs 17,142.86, gain Rs 7,857.14, tax Rs 1,571.43 at 20%; unindexed gain Rs 15,000.00, tax Rs 1,500.00 at 10%, the lower. Tax Rs 1,500.00, cess Rs 45.00, total Rs 1,545.00. The year's total over the computed lot: Rs 1,571.43 (20%) or Rs 1,500.00 (10%). Before round 7c: lot B took the 20% leg, tax Rs 685.71."
     },
     {
       "id": "KA-21", "group": "rollup", "ref": "capital-gains-upload.md:1378-1387",

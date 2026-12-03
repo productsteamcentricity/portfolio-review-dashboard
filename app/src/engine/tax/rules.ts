@@ -62,7 +62,7 @@ export interface TaxRule {
   term: TermSide;
   holdingMonths: number | null;
   rate: RuleRate;
-  /** NE-LT-1 only: legs[0] is the 20% indexed leg (taken on equal positive figures), legs[1] the 10% actual leg. */
+  /** NE-LT-1 only: legs[0] is the indexed leg, legs[1] the actual-cost leg (rates from the table; equal taxes: not computed, round 7c). */
   legs: readonly RateLeg[] | null;
   legChoice: string | null;
   costBasis: CostBasis | null;

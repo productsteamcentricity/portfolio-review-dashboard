@@ -101,13 +101,15 @@ export type RealisedGain = {
   taxableGain: Value<number>;
   notComputed: NotComputed | null;
   /**
-   * NE-LT-1: both legs per lot on signed amounts, each leg's cost, gain and tax (C4-7); the lower is chosen (a tie takes
-   * the 20% leg).
+   * NE-LT-1: both legs per lot on signed amounts, each leg's cost, gain and tax (C4-7). The leg with the lower tax is
+   * chosen per lot (the owner's ruling of 3 Dec 2026, "Dashboard picks the lower"); the lots are added afterwards and
+   * set off after that. Round 7c: `chosen` is null where the lower is not defined (a loss on either leg, or equal
+   * taxes): the lot is then not computed (`notComputed` 'rule-to-be-confirmed', with the reason) and both legs are kept.
    */
   legs: {
     indexed20: { cost: Value<number>; gain: Value<number>; tax: Value<number> };
     actual10: { cost: Value<number>; gain: Value<number>; tax: Value<number> };
-    chosen: 'indexed20' | 'actual10';
+    chosen: 'indexed20' | 'actual10' | null;
   } | null;
   /**
    * The anniversary-day long-term figure beside a short-term lot (PD-16 item 2; C4-1). `rate` is a percent number like

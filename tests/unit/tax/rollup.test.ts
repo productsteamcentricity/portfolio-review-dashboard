@@ -399,13 +399,52 @@ describe('the alternatives and the statement split (§9.3 steps 7 and 8)', () =>
     const p = py(run(c.lots, c.personYear).roll, 2025, CLIENT_A);
     assert.deepEqual(p.alternatives, { anniversaryLongTerm: null, fy2425OtherOrder: null, oldLawYearTotal: null });
   });
+  // Round 7c: KA-20's lot B (a loss on both figures) is not computed by the owner's ruling of 3 Dec 2026; the per-lot
+  // figure was 685.71 and the year's total 0 before (expected values changed by the ruling).
   test('NE-LT-1 per lot with the year-total figure beside (KA-19, KA-20, KA-22) and old-law-choice raised', () => {
     const c = ka('KA-20');
     const r = run(c.lots, c.personYear);
     const p = py(r.roll, 2012, CLIENT_A);
-    near(v(p.estimate.tax), 685.71, 'per lot');
-    near(v(p.alternatives.oldLawYearTotal), 0, "the year's total");
+    near(v(p.estimate.tax), 1500, 'per lot (lot A only, PARTIAL)');
+    assert.equal(p.coverage.partial, true);
+    near(v(p.alternatives.oldLawYearTotal), 1500, "the year's total");
     assert.ok(r.res.issues.some((i) => i.ruleId === 'capital-gains.old-law-choice'));
+    assert.ok(r.res.issues.some((i) => i.ruleId === 'capital-gains.old-law-lower-undefined'));
+  });
+  // Round 7c, the owner's ruling of 3 Dec 2026 on NE-LT-1: per lot both figures, the dashboard picks the lower, the lots
+  // are added after, set-off after that. Hand-worked, FY 2013-14 (index 939; surcharge and cess as the table gives):
+  //   Lot A: cost 1,00,000 bought FY 2010-11 (711), sold for 1,40,000. Indexed cost 1,32,067.51, gain 7,932.49, tax at
+  //   20% 1,586.50; unindexed gain 40,000, tax at 10% 4,000. The lower: the indexed figure.
+  //   Lot B: cost 1,00,000 bought FY 2012-13 (852), sold for 1,50,000. Indexed cost 1,10,211.27, gain 39,788.73, tax
+  //   7,957.75; unindexed gain 50,000, tax 5,000. The lower: the unindexed figure.
+  //   Added: 7,932.49 at 20% and 50,000 at 10%: tax 1,586.50 + 5,000 = 6,586.50.
+  //   With a short-term loss of 30,000 the same year (an equity lot), set off after the choice by the table's order
+  //   (highest rate first): the 20% gain 7,932.49 is wiped, 22,067.51 reduces the 10% gain to 27,932.49: tax 2,793.25.
+  describe('round 7c: the owner\'s NE-LT-1 ruling, per lot then added then set off', () => {
+    const A: KaLot = { ...DEBT, buy: [2010, 6, 1], sell: [2013, 6, 3], units: 1000, buyNav: 100, sellNav: 140 } as KaLot;
+    const B: KaLot = { ...DEBT, buy: [2012, 6, 1], sell: [2013, 6, 3], units: 1000, buyNav: 100, sellNav: 150 } as KaLot;
+    const PY: KaPersonYear[] = [A_(2013)];
+    test('each lot keeps both figures and the lower is picked per lot', () => {
+      const r = run([A, B], PY);
+      const [a, b] = [r.g[0]!, r.g[1]!];
+      assert.deepEqual([a.ruleId, a.legDetail!.chosen, b.ruleId, b.legDetail!.chosen], ['NE-LT-1', 'indexed20', 'NE-LT-1', 'actual10']);
+      near(a.legDetail!.indexed20.gain, 7932.49, 'A indexed gain'); near(a.legDetail!.indexed20.tax, 1586.50, 'A indexed tax');
+      near(a.legDetail!.actual10.gain, 40000, 'A unindexed gain'); near(a.legDetail!.actual10.tax, 4000, 'A unindexed tax');
+      near(b.legDetail!.indexed20.gain, 39788.73, 'B indexed gain'); near(b.legDetail!.indexed20.tax, 7957.75, 'B indexed tax');
+      near(b.legDetail!.actual10.gain, 50000, 'B unindexed gain'); near(b.legDetail!.actual10.tax, 5000, 'B unindexed tax');
+      near(v(a.taxableGain), 7932.49, 'A taxable'); near(v(b.taxableGain), 50000, 'B taxable');
+      assert.deepEqual([a.legs!.chosen, b.legs!.chosen], ['indexed20', 'actual10'], 'the contract says which was picked');
+      const p = py(r.roll, 2013, CLIENT_A);
+      near(v(p.estimate.tax), 6586.50, 'added after the per-lot choice');
+      assert.equal(p.coverage.partial, false);
+    });
+    test('a short-term loss of the year is set off after the choice, highest rate first: tax 2,793.25', () => {
+      const loss: KaLot = { ...EQ, buy: [2013, 4, 1], sell: [2013, 9, 2], units: 1000, buyNav: 100, sellNav: 70 } as KaLot;
+      const r = run([A, B, loss], PY);
+      const p = py(r.roll, 2013, CLIENT_A);
+      near(v(r.g[2]!.taxableGain), -30000, 'the short-term loss');
+      near(v(p.estimate.tax), 2793.25, 'after set-off');
+    });
   });
 });
 

@@ -327,7 +327,7 @@
         { "rate": 0.20, "costBasis": "indexed-1981" },
         { "rate": 0.10, "costBasis": "actual" }
       ],
-      "legChoice": "lower tax of the two legs, chosen per lot on signed amounts, before set-off; on equal positive figures the 20% leg (legs[0]) (§9.3 step 1; tax adviser to confirm, §15)",
+      "legChoice": "lower tax of the two legs, chosen per lot, before set-off; the lots added after, set-off after that (the owner's ruling of 3 Dec 2026: the dashboard picks the lower per lot); where the lower is not defined (a loss on either leg, or equal taxes) the lot is not computed, an owner question",
       "costBasis": "per-leg",
       "exemptionGroup": null,
       "surchargeCategory": "s112",

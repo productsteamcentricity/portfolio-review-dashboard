@@ -6,7 +6,8 @@
 // rule key and its one rate row (rules.ts ruleFor), the term, the cost for tax by the rule's basis (actual;
 // grandfathered: the higher of the actual cost and the lower of the 31 Jan 2018 value and the sale value; indexed on
 // the rule's CII series with the base-year floor), and the taxable gain. NE-LT-1 computes both legs on signed amounts
-// and takes the lower tax (on equal figures, or an indexed loss, the 20% leg). A lot without a computable taxable gain
+// and takes the lower tax per lot (the owner's ruling of 3 Dec 2026); where the lower is not defined (a loss on either
+// leg, or equal taxes) the lot is not computed and both legs are kept (round 7c). A lot without a computable taxable gain
 // keeps `notComputed` and a missing taxable gain: it enters no bucket (S3 rolls up). Nothing is rounded (LD-42).
 //
 // PD-16 defaults applied here, each in one named place: item 2 (the anniversary day is short term, with the long-term
@@ -45,7 +46,7 @@ export const COST_INPUT_BEFORE: DayNumber = ymdToDay(2001, 4, 1)!;
 export const DIVIDEND_STRIPPING_SOLD_BY: DayNumber = ymdToDay(2020, 12, 31)!;
 /** TR-21: a loss on a lot held this many months or less (strictly after the anniversary is longer). */
 export const STRIPPING_HOLDING_MONTHS = 12;
-/** NE-LT-1 legs whose taxes differ by less than this are equal (the 20% leg is taken). */
+/** NE-LT-1 legs whose taxes differ by no more than this are equal (round 7c: then no leg is chosen, not computed). */
 const LEG_EPSILON = 1e-6;
 
 /** An IDCW or dividend option by the scheme label (not a "Dividend Yield" fund). */
@@ -106,7 +107,7 @@ const NAPP: MissingStatus = STATUS.NOT_APPLICABLE;
  * (types.ts TaxLot.notComputedDetail): 'amount-missing' (Sell Amount, or for the grandfathered formula Sale Unit or the
  * 31 Jan 2018 price, blank or invalid) and 'cost-missing' (Invested Value blank or invalid).
  */
-type NotComputedReason = NotComputed | 'amount-missing' | 'cost-missing';
+type NotComputedReason = NotComputed | 'amount-missing' | 'cost-missing' | 'old-law-lower-undefined';
 
 /**
  * The per-lot tax "before exemption, surcharge and cess" that the known answers quote (TR-9): gain x rate. A slab-rate
@@ -154,20 +155,37 @@ type CostResult =
     /** Round 7c: the source of an index value confirmed after table v1 (rules.ts `indexSources`), for the provenance. */
     indexSources: string[];
   }
-  | { kind: 'not-computed'; reason: NotComputedReason; flags: string[] };
+  /** Round 7c: `legs` set on an NE-LT-1 lot whose lower figure is not defined (both figures kept on the result). */
+  | { kind: 'not-computed'; reason: NotComputedReason; flags: string[]; legs?: LegDetail };
 
 const GRANDFATHERING_LABEL = '31 Jan 2018 value not supplied; actual cost used; gain may be overstated';
 
-/** NE-LT-1 (PD-16 item 4 default): both legs on signed amounts, the lower tax chosen; the 20% leg on a tie or an indexed loss. */
+/**
+ * NE-LT-1, the owner's ruling of 3 Dec 2026 ("Calculate indexed and unindexed gains/losses for each lot"; "Dashboard
+ * picks the lower"): both legs per lot on signed amounts at the rates of the rule's legs (the table's NE-LT-1 entry),
+ * and the leg with the lower tax chosen. Round 7c: where the documents do not define "lower", no leg is chosen
+ * (`chosen` null) and `undecided` says why: a loss on one leg, a loss on both legs, or taxes equal to within
+ * LEG_EPSILON. Before round 7c the 20% leg was taken on a tie or an indexed loss, a default the ruling does not carry.
+ */
 export function neLt1Legs(rule: TaxRule, indexed: number, actual: number, sale: number): LegDetail {
   const [l20, l10] = rule.legs!;
   const g20 = sale - indexed;
   const g10 = sale - actual;
   const t20 = g20 * l20!.rate;
   const t10 = g10 * l10!.rate;
-  const chosen = g20 < 0 || t20 <= t10 + LEG_EPSILON ? 'indexed20' : 'actual10';
-  return { indexed20: { cost: indexed, gain: g20, tax: t20 }, actual10: { cost: actual, gain: g10, tax: t10 }, chosen };
+  const undecided: LegDetail['undecided'] = g20 < 0 && g10 < 0 ? 'loss-on-both-legs'
+    : g20 < 0 || g10 < 0 ? 'loss-on-one-leg'
+      : Math.abs(t20 - t10) <= LEG_EPSILON ? 'equal-taxes' : null;
+  const chosen: LegDetail['chosen'] = undecided !== null ? null : t20 < t10 ? 'indexed20' : 'actual10';
+  return { indexed20: { cost: indexed, gain: g20, tax: t20 }, actual10: { cost: actual, gain: g10, tax: t10 }, chosen, undecided };
 }
+
+/** Round 7c: the reason on an NE-LT-1 lot whose lower figure is not defined (no amount). */
+export const UNDECIDED_REASON: Readonly<Record<NonNullable<LegDetail['undecided']>, string>> = {
+  'loss-on-one-leg': "NE-LT-1: one of the two figures (indexed, unindexed) is a loss and the other is not; which is the lower is not defined by the owner's ruling (owner question); both figures are shown",
+  'loss-on-both-legs': "NE-LT-1: both figures (indexed, unindexed) are losses; which is the lower is not defined by the owner's ruling (owner question); both figures are shown",
+  'equal-taxes': "NE-LT-1: the two figures (indexed, unindexed) give the same tax; which one is picked is not defined by the owner's ruling (owner question); both figures are shown",
+};
 
 function costFor(rule: TaxRule, c: CostCtx): CostResult {
   const flags: string[] = [];
@@ -223,10 +241,15 @@ function costFor(rule: TaxRule, c: CostCtx): CostResult {
         return { kind: 'not-computed', reason: ic.reason === 'to-be-confirmed' ? 'rule-to-be-confirmed' : 'no-valid-key', flags };
       }
       const legs = neLt1Legs(rule, ic.cost, cost, sale);
+      if (legs.chosen === null) {
+        // Round 7c: the lower is not defined: not computed, both figures kept, an owner question.
+        flags.push('old-law-lower-undefined');
+        return { kind: 'not-computed', reason: 'old-law-lower-undefined', flags, legs };
+      }
       flags.push('old-law-choice');
       if (legs.chosen === 'indexed20') {
         if (ic.preBaseYear) flags.push('pre-base-year-cost');
-        return ok(legs.indexed20.cost, 'indexed', legs.indexed20.gain, leg20.rate, false, legs);
+        return ok(legs.indexed20.cost, 'indexed', legs.indexed20.gain, leg20.rate, false, legs, ic.indexSources);
       }
       return ok(legs.actual10.cost, 'actual', legs.actual10.gain, rule.legs![1]!.rate, false, legs);
     }
@@ -394,10 +417,16 @@ function realiseOne(x: LotCtx): TaxLot {
     } else if (reason === 'cost-missing') {
       g.notComputed = 'cost-input-missing';
       g.notComputedDetail = 'cost-missing';
+    } else if (reason === 'old-law-lower-undefined') {
+      // Round 7c: the contract's reason is 'rule-to-be-confirmed' (the owner has not ruled on this case); the detail and
+      // the missing reason say which case it is.
+      g.notComputed = 'rule-to-be-confirmed';
+      g.notComputedDetail = 'old-law-lower-undefined';
     } else {
       g.notComputed = reason;
     }
-    const why = `tax not computed: ${reason}`;
+    const undecided = reason === 'old-law-lower-undefined' ? g.legDetail?.undecided ?? null : null;
+    const why = undecided !== null ? `tax not computed: ${UNDECIDED_REASON[undecided]}` : `tax not computed: ${reason}`;
     g.taxableGain = missing(status, why);
     g.costForTax = missing(status, why);
     g.costBasis = 'none';
@@ -437,6 +466,20 @@ function realiseOne(x: LotCtx): TaxLot {
   }
   const rule = rr.rule;
   g.ruleId = rule.id;
+  /** NE-LT-1: both legs as the contract's Values; `chosen` null where the lower is not defined (round 7c). */
+  const contractLegs = (l: LegDetail): NonNullable<TaxLot['legs']> => ({
+    indexed20: {
+      cost: present(l.indexed20.cost, 'inr', prov(`NE-LT-1 20% leg: indexed cost (rule ${rule.id})`)),
+      gain: present(l.indexed20.gain, 'inr', prov(`NE-LT-1 20% leg: sale value minus indexed cost (rule ${rule.id})`)),
+      tax: present(l.indexed20.tax, 'inr', prov(`NE-LT-1 20% leg: tax on the leg's gain (rule ${rule.id})`)),
+    },
+    actual10: {
+      cost: present(l.actual10.cost, 'inr', prov(`NE-LT-1 10% leg: actual cost (rule ${rule.id})`)),
+      gain: present(l.actual10.gain, 'inr', prov(`NE-LT-1 10% leg: sale value minus actual cost (rule ${rule.id})`)),
+      tax: present(l.actual10.tax, 'inr', prov(`NE-LT-1 10% leg: tax on the leg's gain (rule ${rule.id})`)),
+    },
+    chosen: l.chosen,
+  });
   g.term = present(rr.term, 'label', prov(rr.deemedShort
     ? `deemed short term whatever the holding (rule ${rule.id})`
     : `term to the sale date, long only strictly after the anniversary (OD-2, rule ${rule.id})`));
@@ -467,8 +510,10 @@ function realiseOne(x: LotCtx): TaxLot {
       };
     } else {
       // C4-1: the contract's anniversaryLongTerm holds the dash and its reason as a missing Value (fin review S-6).
-      const reason: NotComputed = a.reason === 'cost-missing' ? 'cost-input-missing' : a.reason;
-      const why = reason === 'rule-to-be-confirmed' ? `rule to be confirmed (${a.ruleId})` : reason;
+      const reason: NotComputed = a.reason === 'cost-missing' ? 'cost-input-missing'
+        : a.reason === 'old-law-lower-undefined' ? 'rule-to-be-confirmed' : a.reason;
+      const why = a.reason === 'old-law-lower-undefined' ? 'NE-LT-1: which figure is the lower is not defined by the owner\'s ruling (owner question)'
+        : reason === 'rule-to-be-confirmed' ? `rule to be confirmed (${a.ruleId})` : reason;
       const taxableGain = missing(NA, `the long-term figure is not computed: ${why}`, altProv);
       g.anniversaryLongTermDetail = { ruleId: a.ruleId, rate: a.rate, costForTax: null, taxableGain };
       g.anniversaryLongTerm = { ruleId: a.ruleId, taxableGain, rate: contractRate(a.rate), costForTax: taxableGain };
@@ -481,7 +526,11 @@ function realiseOne(x: LotCtx): TaxLot {
   }
   const r = costFor(rule, ctx);
   flags.push(...r.flags);
-  if (r.kind === 'not-computed') return notComputed(r.reason);
+  if (r.kind === 'not-computed') {
+    // Round 7c: an NE-LT-1 lot whose lower figure is not defined keeps both figures on the result (chosen null).
+    if (r.legs !== undefined) { g.legDetail = r.legs; g.legs = contractLegs(r.legs); }
+    return notComputed(r.reason);
+  }
   labels.push(...r.labels);
   g.costForTax = r.costForTax === null
     ? missing(NAPP, 'not applicable: the s.10(38) exempt line')
@@ -493,19 +542,7 @@ function realiseOne(x: LotCtx): TaxLot {
   g.rate = r.rate;
   g.exempt = r.exempt;
   g.legDetail = r.legs;
-  g.legs = r.legs === null ? null : {
-    indexed20: {
-      cost: present(r.legs.indexed20.cost, 'inr', prov(`NE-LT-1 20% leg: indexed cost (rule ${rule.id})`)),
-      gain: present(r.legs.indexed20.gain, 'inr', prov(`NE-LT-1 20% leg: sale value minus indexed cost (rule ${rule.id})`)),
-      tax: present(r.legs.indexed20.tax, 'inr', prov(`NE-LT-1 20% leg: tax on the leg's gain (rule ${rule.id})`)),
-    },
-    actual10: {
-      cost: present(r.legs.actual10.cost, 'inr', prov(`NE-LT-1 10% leg: actual cost (rule ${rule.id})`)),
-      gain: present(r.legs.actual10.gain, 'inr', prov(`NE-LT-1 10% leg: sale value minus actual cost (rule ${rule.id})`)),
-      tax: present(r.legs.actual10.tax, 'inr', prov(`NE-LT-1 10% leg: tax on the leg's gain (rule ${rule.id})`)),
-    },
-    chosen: r.legs.chosen,
-  };
+  g.legs = r.legs === null ? null : contractLegs(r.legs);
   // gain-differs: the taxable gain (NE-LT-1: the chosen leg's) against the statement's LTCG plus STCG. Not on an
   // exempt lot, and not on a merger row taxed as a sale (merger-taxable explains its stated 0).
   if (!r.exempt && lotClass !== 'taxable-transfer' && split.gain !== null && sale !== null
@@ -560,7 +597,8 @@ const MESSAGES: Readonly<Record<string, (n: number) => string>> = {
   'grandfathered-value-ignored': (n) => `${plural(n, 'lot shows', 'lots show')} a 31 Jan 2018 value under a rule that is not grandfathered; the value is ignored.`,
   'grandfathering-value-not-supplied': (n) => `${plural(n, 'lot', 'lots')} bought before 1 Feb 2018 and sold long term ${n === 1 ? 'carries' : 'carry'} no 31 Jan 2018 value; actual cost used, the gain may be overstated.`,
   'pre-base-year-cost': (n) => `${plural(n, 'lot was', 'lots were')} first held before the index series' base year; the statement's cost is used.`,
-  'old-law-choice': (n) => `${plural(n, 'NE-LT-1 lot takes', 'NE-LT-1 lots take')} the lower figure per lot, on signed amounts, before set-off; the year's-total figure is shown beside it. For the tax adviser to confirm.`,
+  'old-law-choice': (n) => `${plural(n, 'NE-LT-1 lot takes', 'NE-LT-1 lots take')} the lower of the indexed and the unindexed figure, per lot (the owner's ruling of 3 Dec 2026); the lots are added after, and set off after that. The year's-total figure is shown beside it.`,
+  'old-law-lower-undefined': (n) => `${plural(n, 'NE-LT-1 lot has', 'NE-LT-1 lots have')} no lower figure the owner's ruling defines (a loss on the indexed or the unindexed figure, or the two giving the same tax); both figures are shown and the tax is not computed until the owner rules on the case.`,
 };
 
 const EVENT_IDS = new Set(['non-taxable-transfers', 'merger-taxable', 'cross-house-merger']);
