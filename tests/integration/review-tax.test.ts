@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AFTER_AS_ON_RULE, EXEMPTION_WITHHELD, MISSING_TEXT, NO_IRR, NO_STATEMENT, WITHHELD_PARTIAL_REASON, WITHHELD_REASON, mergeIssues, reviewTax, statementForHarvest, yearsShown } from '../../app/src/engine/tax/review-tax.ts';
+import { AFTER_AS_ON_RULE, EXEMPTION_WITHHELD, MISSING_TEXT, NO_IRR, NO_STATEMENT, WITHHELD_PARTIAL_REASON, WITHHELD_REASON, mergeIssues, withheldMissingReason, reviewTax, statementForHarvest, yearsShown } from '../../app/src/engine/tax/review-tax.ts';
 import type { ReviewTax, ReviewTaxInput, TaxPart } from '../../app/src/engine/tax/review-tax.ts';
 import { computeTaxLots } from '../../app/src/engine/tax/lots.ts';
 import { rollupHoldings } from '../../app/src/engine/tax/holdings-rollup.ts';
@@ -33,7 +33,7 @@ import { readWorkbook } from '../../app/src/ingest/workbook.ts';
 import { parseBaseFile } from '../../app/src/ingest/base-file.ts';
 import type { CgImport } from '../../app/src/ingest/capital-gains.ts';
 import { STATUS } from '../../app/src/model/status.ts';
-import { present } from '../../app/src/engine/value.ts';
+import { missing, present } from '../../app/src/engine/value.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { ClientId, SourceFileId } from '../../app/src/model/ids.ts';
 import type { TaxInputs } from '../../app/src/model/tax.ts';
@@ -842,5 +842,13 @@ describe('round 7a N-2 (the round 6 review): a PARTIAL statement exemption is wi
     assert.deepEqual(off.withheld, []);
     const a = off.years[0]!.persons[0]!.exemption.applied;
     assert.ok(a.kind === 'value' && a.v === 30000 && a.coverage === undefined);
+  });
+  // Round 7b FU-3 (the round 7a review): an exemption applied already NOT AVAILABLE (every lot of the person-year not
+  // computed) beside the same complete realised figure. Before: no exemption, but not listed and no label.
+  test('FU-3: NOT AVAILABLE beside a complete realised figure: withheld and listed, status and own reason kept', () => {
+    const off = statementForHarvest(yearsWith(missing(STATUS.NOT_AVAILABLE, 'no lot computed') as unknown as ReturnType<typeof present>), 2026, asOn);
+    assert.deepEqual(off.withheld, [P]);
+    const a = off.years[0]!.persons[0]!.exemption.applied;
+    assert.ok(a.kind === 'missing' && a.status === STATUS.NOT_AVAILABLE && a.reason === withheldMissingReason('no lot computed'), JSON.stringify(a));
   });
 });

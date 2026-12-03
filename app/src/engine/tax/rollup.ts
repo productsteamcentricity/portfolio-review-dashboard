@@ -528,7 +528,9 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     && g.lotClass !== 'non-taxable-transfer' && (g.realised.kind !== 'value' || g.realised.v > EPS));
   const coverageOf = (r: Core): number | null => {
     if (!(notComputed.length > 0 || r.slabTaxableLeftOut > EPS)) return null;
-    if (gainLeftOut(r) && !r.buckets.some((b) => b.tax !== null && b.gain > EPS)) return 0;
+    // Round 7b (FU-1 of the round 7a review): the bucket's taxable amount after set-off and the exemption, not its gross
+    // gain: a gain the exemption covers in full bears no tax, so the tax would cover no taxable gain.
+    if (gainLeftOut(r) && !r.buckets.some((b) => b.tax !== null && b.taxable > EPS)) return 0;
     return Math.min(lots.length === 0 ? 1 : 1 - (notComputed.length + r.slabLotsLeftOut.length) / lots.length, 1 - 1e-9);
   };
   const estimate = estimateOf(main, ctx, prov, coverageOf(main), noneWhy(main.slabLotsLeftOut.length));

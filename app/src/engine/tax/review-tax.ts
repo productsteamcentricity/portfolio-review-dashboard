@@ -222,6 +222,8 @@ export const WITHHELD_REASON = 'the as-on year\'s realised figure of this client
  * realised figure is complete but the exemption applied is PARTIAL (a lot of the person-year not computed, round 6).
  */
 export const WITHHELD_PARTIAL_REASON = "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)";
+/** Round 7b (FU-3 of the round 7a review): why a statement exemption applied that is itself not available is withheld. */
+export const withheldMissingReason = (reason: string): string => `the statement's exemption used is not available (${reason}), so the exemption already used is not known (Q-52)`;
 /** F-1: the label of a harvest whose statement exemption was withheld (round 7a: a PARTIAL exemption applied too). */
 export const EXEMPTION_WITHHELD = 'exemption not applied: the as-on year\'s realised figure or the statement\'s exemption used is PARTIAL or not known, so the exemption already used is not known (Q-52)';
 
@@ -237,7 +239,15 @@ export function statementForHarvest(years: readonly RollupFamilyYear[], asOnFy: 
   const out = years.map((y) => (y.fy !== asOnFy ? y : {
     ...y,
     persons: y.persons.map((p) => {
-      if (!p.inReview || p.clientId === null || p.exemption.applied.kind === 'missing') return p;
+      if (!p.inReview || p.clientId === null) return p;
+      // Round 7b (FU-3 of the round 7a review): an exemption applied that is already missing (NOT AVAILABLE, or
+      // INSUFFICIENT EVIDENCE) is withheld and listed too, its status kept and its own reason named, so the harvest's
+      // label says so; before, such a client got no exemption and no label.
+      const applied = p.exemption.applied;
+      if (applied.kind === 'missing') {
+        withheld.push(p.clientId);
+        return { ...p, exemption: { ...p.exemption, applied: missing(applied.status, withheldMissingReason(applied.reason)) } };
+      }
       const c = asOnRealised?.clients.find((x) => x.clientId === p.clientId);
       const realisedComplete = c !== undefined && c.source === 'statement' && c.total.kind === 'value' && c.total.coverage === undefined;
       // Round 7a (N-2 of the round 6 review): a PARTIAL exemption applied is withheld and listed too (the harvest already
