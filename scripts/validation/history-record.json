@@ -1,0 +1,7 @@
+{
+  "baselineTag": "legacy-baseline-782794f",
+  "baselineSha": "782794f862966e1fbf1bf3a48fe58d9ca3b18d2b",
+  "tips": [
+    { "sha": "f38159b51dd8a08b0590b60d9ad927f9fcfd2188", "note": "main after PR 97 (m5a framework)" }
+  ]
+}
