@@ -85,6 +85,7 @@
           "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart": 1,
           "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet": 1,
           "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments": 1,
+          "http://schemas.openxmlformats.org/officeDocument/2006/relationships/connections": 1,
           "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties": 1,
           "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml": 1,
           "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps": 1,
@@ -120,17 +121,18 @@
           "http://www.w3.org/2002/xforms": 1,
           "http://www.w3.org/2003/g/data-view#": 1,
           "http://www.w3.org/TR/REC-html40": 2,
-          "http://www.w3.org/TR/css3-text/": 1
+          "http://www.w3.org/TR/css3-text/": 1,
+          "https://sheetjs.com/": 1
         }
       },
-      "file": "xlsx-0.18.5.js",
+      "file": "xlsx-0.20.2.js",
       "global": "XLSX",
       "license": "Apache-2.0",
       "licenseFile": "licences/sheetjs.txt",
       "name": "sheetjs",
-      "sha256": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99",
-      "source": "index.html script block 3, found by the \"sheetjs\" marker of tools/check-invariants.js; index.html MD5 911A04659CB34383E478416B54E9C306",
-      "version": "0.18.5"
+      "sha256": "0dcbc967984de297bd4233cbb77febad8a396c72d8ac0cfab09094d6d7f6e805",
+      "source": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz (2,393,376 bytes, SHA-256 14e0f4cf262c222f61a426864d192b71733a2af4a2b5c2c42d1e45317f246f7c), package/dist/xlsx.full.min.js; downloaded 3 Dec 2026",
+      "version": "0.20.2"
     },
     {
       "aliases": [

@@ -89,10 +89,12 @@ describe('the vendored files and the manifest', () => {
     assert.deepEqual(manifest.libraries.map((l) => l.name), ['chartjs', 'chartjs-datalabels', 'sheetjs', 'pptxgenjs']);
     assert.deepEqual(manifest.libraries.map((l) => l.global), ['Chart', 'ChartDataLabels', 'XLSX', 'PptxGenJS']);
     assert.deepEqual(manifest.libraries.map((l) => l.license), ['MIT', 'MIT', 'Apache-2.0', 'MIT']);
-    assert.deepEqual(manifest.libraries.map((l) => l.version), ['4.4.0', '2.2.0', '0.18.5', '3.12.0']);
+    assert.deepEqual(manifest.libraries.map((l) => l.version), ['4.4.0', '2.2.0', '0.20.2', '3.12.0']);
     assert.deepEqual(manifest.libraries[3]!.aliases, [{ global: 'JSZip', name: 'jszip' }]);
     assert.ok(manifest.libraries.slice(0, 3).every((l) => l.aliases === undefined));
-    for (const l of manifest.libraries) assert.match(l.source, /^index\.html script block [1-4], .*MD5 911A04659CB34383E478416B54E9C306$/);
+    for (const l of manifest.libraries.filter((x) => x.name !== 'sheetjs')) assert.match(l.source, /^index\.html script block [1-4], .*MD5 911A04659CB34383E478416B54E9C306$/);
+    // SheetJS is the one library not taken from index.html (Q-12): its source is the library's own package.
+    assert.match(manifest.libraries[2]!.source, /^https:\/\/cdn\.sheetjs\.com\/xlsx-0\.20\.2\/xlsx-0\.20\.2\.tgz \(2,393,376 bytes, SHA-256 14e0f4cf262c222f61a426864d192b71733a2af4a2b5c2c42d1e45317f246f7c\), package\/dist\/xlsx\.full\.min\.js; downloaded 3 Dec 2026$/);
   });
 
   test('each vendored file equals its block byte for byte, with the pinned and Phase 0 SHA-256', () => {
@@ -100,9 +102,15 @@ describe('the vendored files and the manifest', () => {
     for (const lib of LIBRARIES) {
       const entry = manifest.libraries.find((l) => l.name === lib.name)!;
       const file = fs.readFileSync(path.join(ROOT, VENDOR_DIR, entry.file));
-      assert.ok(file.equals(Buffer.from(found.get(lib.block).body, 'utf8')), `${lib.name}: bytes`);
+      // SheetJS 0.20.2 is not a block of index.html (which keeps 0.18.5): its bytes are pinned by hash alone.
+      if (lib.name !== 'sheetjs') assert.ok(file.equals(Buffer.from(found.get(lib.block).body, 'utf8')), `${lib.name}: bytes`);
       assert.equal(sha256(file), entry.sha256, `${lib.name}: manifest SHA-256`);
       assert.equal(entry.sha256, lib.sha256, `${lib.name}: pinned SHA-256`);
+      if (lib.name === 'sheetjs') {
+        assert.equal(file.length, 945578, 'sheetjs: size of package/dist/xlsx.full.min.js 0.20.2');
+        assert.equal(entry.sha256, '0dcbc967984de297bd4233cbb77febad8a396c72d8ac0cfab09094d6d7f6e805', 'sheetjs: SHA-256');
+        continue;
+      }
       assert.equal(file.length, PHASE0[lib.name]!.bytes, `${lib.name}: Phase 0 size`);
       assert.equal(entry.sha256.slice(0, 16), PHASE0[lib.name]!.sha16, `${lib.name}: Phase 0 SHA-256 prefix`);
     }
@@ -132,7 +140,7 @@ describe('the vendored files and the manifest', () => {
     const want: Record<string, RegExp[]> = {
       chartjs: [/^Chart\.js 4\.4\.0\n/, /Copyright \(c\) 2014-2022 Chart\.js Contributors/, /Copyright \(c\) 2018-2021 Jukka Kurkela/],
       'chartjs-datalabels': [/^chartjs-plugin-datalabels 2\.2\.0\n/, /Copyright \(c\) 2017-2021 chartjs-plugin-datalabels contributors/],
-      sheetjs: [/^SheetJS Community Edition 0\.18\.5\n/, /Apache License\n +Version 2\.0, January 2004/, /Copyright \(C\) 2012-present {3}SheetJS LLC/],
+      sheetjs: [/^SheetJS Community Edition 0\.20\.2\n/, /Apache License\n +Version 2\.0, January 2004/, /Copyright \(C\) 2012-present {3}SheetJS LLC/],
       pptxgenjs: [/^PptxGenJS 3\.12\.0\n/, /Copyright \(c\) 2015-2022 Brent Ely/, /JSZip 3\.5\.0/, /core-js 2\.6\.11/, /regenerator-runtime/, /pako/,
         /Copyright \(c\) 2014-2019 Denis Pushkarev/, /Copyright \(c\) 2014-present, Facebook, Inc\./],
     };
@@ -187,7 +195,7 @@ describe('vendor-extract --check', () => {
   test('planOutputs computes in memory exactly the committed files', () => {
     const outputs = planOutputs(html) as Array<{ path: string; bytes: Buffer }>;
     assert.deepEqual(outputs.map((o) => o.path), [
-      'app/vendor/chartjs-4.4.0.js', 'app/vendor/chartjs-plugin-datalabels-2.2.0.js', 'app/vendor/xlsx-0.18.5.js',
+      'app/vendor/chartjs-4.4.0.js', 'app/vendor/chartjs-plugin-datalabels-2.2.0.js', 'app/vendor/xlsx-0.20.2.js',
       'app/vendor/pptxgenjs-3.12.0.js', 'app/vendor/MANIFEST.json', 'app/src/config/brand-logos.json',
     ]);
     for (const o of outputs) {
@@ -206,14 +214,14 @@ describe('vendor-extract --check', () => {
       assert.equal(run(args).code, 0, 'an untouched copy passes');
 
       // One byte of SheetJS changed.
-      const lib = path.join(tmp, VENDOR_DIR, 'xlsx-0.18.5.js');
+      const lib = path.join(tmp, VENDOR_DIR, 'xlsx-0.20.2.js');
       const original = fs.readFileSync(lib);
       const tampered = Buffer.from(original);
       tampered[1000] = tampered[1000] === 0x20 ? 0x21 : 0x20;
       fs.writeFileSync(lib, tampered);
       let r = run(args);
       assert.equal(r.code, 1);
-      assert.match(r.log, /FAIL {2}app\/vendor\/xlsx-0\.18\.5\.js: differs/);
+      assert.match(r.log, /FAIL xlsx-0\.20\.2\.js: sheetjs SHA-256 [0-9a-f]{64} is not the pinned 0dcbc967/);
       fs.writeFileSync(lib, original);
 
       // An allowance loosened by hand.

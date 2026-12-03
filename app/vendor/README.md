@@ -1,14 +1,14 @@
 # app/vendor: the vendored runtime libraries
 
 The new application runs four libraries that the legacy page `index.html` already embeds. They are copied here byte
-for byte (architecture A2, D-038), never downloaded and never edited, so the new page runs exactly the code the legacy
+for byte (architecture A2, D-038), never edited (SheetJS is the one exception to "copied from the page": 0.20.2, Q-12, is `package/dist/xlsx.full.min.js` from the library's own package, downloaded once on 3 Dec 2026 and recorded in `MANIFEST.json`), so the new page runs exactly the code the legacy
 page runs today.
 
 | Name in `vendor:<name>` | File | Version | Global | Licence | SHA-256 (first 16 hex) |
 |---|---|---|---|---|---|
 | `chartjs` | `chartjs-4.4.0.js` | Chart.js 4.4.0 | `Chart` | MIT | `321e3a3fa98da4aa` |
 | `chartjs-datalabels` | `chartjs-plugin-datalabels-2.2.0.js` | chartjs-plugin-datalabels 2.2.0 | `ChartDataLabels` | MIT | `20c08f3d9c6d2ef7` |
-| `sheetjs` | `xlsx-0.18.5.js` | SheetJS Community Edition 0.18.5 | `XLSX` | Apache-2.0 | `c9506197caf809a0` |
+| `sheetjs` | `xlsx-0.20.2.js` | SheetJS Community Edition 0.20.2 | `XLSX` | Apache-2.0 | `0dcbc967984de297` |
 | `pptxgenjs` | `pptxgenjs-3.12.0.js` | PptxGenJS 3.12.0 (bundles JSZip 3.5.0, core-js 2.6.11 and regenerator-runtime) | `PptxGenJS` | MIT | `cd078ca9e91c6f9e` |
 | `jszip` (alias) | the PptxGenJS file | JSZip 3.5.0 | `JSZip` | MIT (dual MIT or GPLv3; used under MIT) | as PptxGenJS |
 
@@ -83,9 +83,8 @@ lines copied, never guessed:
 - `chartjs.txt`: Chart.js at tag v4.4.0 (chartjs/Chart.js), and the @kurkle/color 0.3.2 it bundles (kurkle/color at
   tag v0.3.2);
 - `chartjs-plugin-datalabels.txt`: chartjs/chartjs-plugin-datalabels at tag v2.2.0;
-- `sheetjs.txt`: the Apache License 2.0 with the SheetJS notice, SheetJS/sheetjs at tag v0.18.5. The licence body is
-  the standard Apache-2.0 text, written from that standard text and not byte-compared with the upstream LICENSE
-  file;
+- `sheetjs.txt`: the Apache License 2.0 with the SheetJS notice, the text of `package/LICENSE` of the 0.20.2 package (byte-compared on 3 Dec 2026: identical to the body
+  written for 0.18.5), under a first line naming the version;
 - `pptxgenjs.txt`: gitbrent/PptxGenJS at tag v3.12.0, and what its bundle includes: JSZip 3.5.0 under its MIT option
   (Stuk/jszip at tag v3.5.0), pako 1.0, lie 3.3, immediate 3.0 and set-immediate-shim 1.0.1 (bundled by JSZip),
   core-js 2.6.11 (zloirock/core-js at tag v2.6.11) and regenerator-runtime 0.13 (both through @babel/polyfill). The

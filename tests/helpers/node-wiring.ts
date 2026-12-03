@@ -59,7 +59,7 @@ export const NODE_BUILD: BuildStamp = {
   libraries: [
     { name: 'chartjs', version: '4.4.0', sha256: '321e3a3fa98da4aaa957d10be57cbb514de0989eed8f9d726b5d05902cd01904' },
     { name: 'chartjs-datalabels', version: '2.2.0', sha256: '20c08f3d9c6d2ef76df6d6a6f1127c0013339fe32add24222276c398c6308c38' },
-    { name: 'sheetjs', version: '0.18.5', sha256: null },
+    { name: 'sheetjs', version: '0.20.2', sha256: null },
     { name: 'pptxgenjs', version: '3.12.0', sha256: 'cd078ca9e91c6f9e061ee0a3c310d6ff157c3a71b1dea7f40fd53818017266ff' },
   ],
 };

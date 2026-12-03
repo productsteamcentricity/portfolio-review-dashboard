@@ -291,7 +291,7 @@ describe('check-next on vendored libraries and their pinned allowances (needs np
     const res = checkBuiltPage(Buffer.from(all), { screenerUrl: SCREENER });
     assert.deepEqual(failures(res), []);
     assert.deepEqual(res.info.libraries.map((l) => `${l.name} ${l.version}`),
-      ['chartjs 4.4.0', 'chartjs-datalabels 2.2.0', 'sheetjs 0.18.5', 'pptxgenjs 3.12.0']);
+      ['chartjs 4.4.0', 'chartjs-datalabels 2.2.0', 'sheetjs 0.20.2', 'pptxgenjs 3.12.0']);
     assert.ok(res.info.bytes < SIZE_BUDGET_BYTES, `${res.info.bytes} bytes`);
     assert.equal(res.info.licenceUrls, 2, 'the two Apache-2.0 URLs of the SheetJS licence, and no other');
   });

@@ -3,7 +3,7 @@
 // readers (ingest/vendor/), which give exactly the embedded record shape, so an upload stands in for the embedded block
 // of the same name (app/src/data/refdata.ts blockOf): MF_PERF and BENCH_RET from a Regular issue, MF_PERF_DIRECT from a
 // Direct issue (its unnamed sheets mapped through the Regular schemes), SIF_PERF from a SIF Monitor.
-// Pure: SheetJS is passed in (the vendored 0.18.5 until the 0.20.2 upgrade, Q-12). A file that is not a workbook,
+// Pure: SheetJS is passed in (the vendored 0.20.2, Q-12). A file that is not a workbook,
 // breaks a limit, or holds no scheme is refused with the reason; nothing of it is kept.
 
 import type { MonitorBenchmark, MonitorScheme } from './vendor/mf-monitor.ts';

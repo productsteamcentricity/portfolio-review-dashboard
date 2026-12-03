@@ -1,5 +1,5 @@
-// SheetJS for tests: the library the new app runs (CE 0.18.5). Since M1.4 it is the vendored file
-// app/vendor/xlsx-0.18.5.js, read whenever app/vendor/MANIFEST.json lists "sheetjs" and only after its SHA-256 equals
+// SheetJS for tests: the library the new app runs (CE 0.20.2). Since M1.4 it is the vendored file
+// app/vendor/xlsx-0.20.2.js, read whenever app/vendor/MANIFEST.json lists "sheetjs" and only after its SHA-256 equals
 // the manifest's; without that entry it is the copy embedded in the legacy index.html, located by its marker, never
 // by block index (the same bytes: scripts/vendor-extract.mjs copies them byte for byte, architecture A2). It runs in a
 // fresh vm context with this realm's typed arrays, so it neither reads nor writes this process's globals.
