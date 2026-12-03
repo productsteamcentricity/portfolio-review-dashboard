@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeckManifest, type DeckFacts, type DeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
-import { buildDeckFromIds, buildSectionsDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
+import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
@@ -161,4 +161,56 @@ test('sections deck builds through the same rules (final, then preview)', async 
   const p = await buildSectionsDeck(M, ['annexure'], opts({ mode: 'preview', previewMarker: MARKER, disclaimer: null }), lib);
   assert.equal(p.kind, 'deck');
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ mode: undefined }), lib), /mode/i);
+});
+
+test('B3: mode, marker and disclaimer text are read once; a changing accessor cannot make a final-looking placeholder deck', async () => {
+  let reads = 0;
+  const modeGetter = { ...opts({ disclaimer: null }) };
+  Object.defineProperty(modeGetter, 'mode', { get: () => (++reads === 1 ? 'final' : 'preview'), enumerable: true });
+  await assert.rejects(buildDeckFromIds(M, IDS, modeGetter, lib), /final deck is refused/);
+  let textReads = 0;
+  const disclaimer = { source: null };
+  Object.defineProperty(disclaimer, 'text', { get: () => (++textReads === 1 ? TEXT : DISCLAIMER_PLACEHOLDER), enumerable: true });
+  const b = await build({ disclaimer });
+  const slides = await inv(b);
+  assert.ok(!hasPlaceholder(slides));
+  assert.equal(textReads, 1);
+  const markerGetter = { ...opts({ mode: 'preview' }) };
+  let m = 0;
+  Object.defineProperty(markerGetter, 'previewMarker', { get: () => (++m === 1 ? MARKER : null), enumerable: true });
+  const pre = await inv(await buildDeckFromIds(M, IDS, markerGetter, lib));
+  assert.equal(markerCount(pre), pre.length);
+  await assert.rejects(build({ disclaimer: { text: 5, source: null } }), /string/);
+});
+
+test('B3b: a final file holding the placeholder shape or text is refused whatever the options said', async () => {
+  const sneaky: ContentRenderer = (pptx, s, ctx) => {
+    const slide = pptx.addSlide();
+    addChrome(slide, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+    slide.addText(DISCLAIMER_PLACEHOLDER, { x: 1, y: 1, w: 5, h: 1, objectName: 'other' });
+    return { pages: 1, charts: [] };
+  };
+  await assert.rejects(build({ content: { ...CONTENT, 'C-25': sneaky } }), /placeholder/);
+  const named: ContentRenderer = (pptx, s, ctx) => {
+    const slide = pptx.addSlide();
+    addChrome(slide, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+    slide.addText('x', { x: 1, y: 1, w: 5, h: 1, objectName: C05_NAMES.placeholder });
+    return { pages: 1, charts: [] };
+  };
+  await assert.rejects(build({ content: { ...CONTENT, 'C-25': named } }), /placeholder/);
+});
+
+test('F5: a preview marker needs three letters or digits', async () => {
+  for (const previewMarker of ['.', '..', '--- !!', 'ab', 'a b']) await assert.rejects(build({ mode: 'preview', previewMarker }), /preview/i, previewMarker);
+  assert.equal((await inv(await build({ mode: 'preview', previewMarker: 'Test' }))).length, 5);
+});
+
+test('F6: the full scope requires the closing slide', async () => {
+  const noClosing: DeckManifest = { ...M, slides: M.slides.map((s) => (s.role === 'closing' ? { ...s, dataPresent: false, reason: 'removed' } : s)) };
+  const r = await buildSelectedDeck(M, { scope: 'full' }, opts({ content: { ...CONTENT, 'C-08': synth } }), lib);
+  assert.equal(r.kind, 'deck');
+  await assert.rejects(buildSelectedDeck(noClosing, { scope: 'full' }, opts({ content: { ...CONTENT, 'C-08': synth } }), lib), /closing/i);
+  // picked scope: the closing may be left out, as before.
+  const picked = await buildDeckFromIds(M, ['C-01', 'C-03:annexure', 'C-25', 'C-05'], opts(), lib);
+  assert.equal(picked.slides, 4);
 });

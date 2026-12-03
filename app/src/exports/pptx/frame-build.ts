@@ -29,7 +29,7 @@ import type { PptxPresentation } from './pptxgen-types.ts';
 import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
 import { renderC01, type CoverArtwork } from './components/C-01-cover.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
-import { disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
+import { C05_NAMES, DISCLAIMER_PLACEHOLDER_MARKER, disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
 import { renderC06 } from './components/C-06-closing.ts';
 
 /** A content component's renderer: adds its slides (one or more pages) and returns its page count and chart labels. */
@@ -47,7 +47,7 @@ export function resolveMode(mode: unknown, previewMarker: unknown): { marker: st
     return { refusal: 'A final deck is refused: it carries no preview marker, and one was given' };
   }
   const visible = typeof previewMarker === 'string' ? visibleForm(previewMarker) : '';
-  if (visible === '') return { refusal: 'A preview deck is refused: it needs a non-empty visible preview marker for every slide' };
+  if ((visible.match(/[\p{L}\p{N}]/gu) ?? []).length < 3) return { refusal: 'A preview deck is refused: it needs a visible preview marker (at least three letters or digits) for every slide' };
   return { marker: previewMarker as string };
 }
 
@@ -97,13 +97,16 @@ function producedSlides(pptx: PptxPresentation): number {
 
 /** What the file shows decides, whatever a renderer did: a preview deck has the marker on every slide, a final deck on none. */
 async function checkMarkers(raw: Uint8Array, preview: boolean, slides: number, lib: PptxLib): Promise<void> {
+  const shapeName = `name="${C05_NAMES.placeholder}"`;
   const zip = await lib.JSZip.loadAsync(raw);
   let files = 0;
   let marked = 0;
   for (const [name, entry] of Object.entries(zip.files)) {
     if (!/^ppt\/slides\/slide\d+\.xml$/.test(name)) continue;
     files++;
-    if ((await entry.async('string')).includes(`name="${CHROME_NAMES.previewMarker}"`)) marked++;
+    const xml = await entry.async('string');
+    if (xml.includes(`name="${CHROME_NAMES.previewMarker}"`)) marked++;
+    if (!preview && (xml.includes(shapeName) || xml.includes(DISCLAIMER_PLACEHOLDER_MARKER))) throw new Error('A final deck is refused: the file holds the disclaimer placeholder');
   }
   if (files !== slides) throw new Error(`the file holds ${files} slide(s), the numbering ${slides}`);
   if (!preview && marked > 0) throw new Error(`A final deck is refused: ${marked} slide(s) show a preview marker (a content renderer must draw the marker it is given, none in a final deck)`);
@@ -118,6 +121,19 @@ function asBytes(out: unknown): Uint8Array {
 
 /** Builds the slides `ids` of the plan, in the plan's order. Throws on any guard above. */
 export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly string[], opts: FrameOptions, lib: PptxLib): Promise<FrameBuild> {
+  // Mode, marker and disclaimer are read ONCE into plain values; nothing below reads them from `opts` again.
+  const modeIn: unknown = opts.mode;
+  const markerIn: unknown = opts.previewMarker;
+  const discIn: unknown = opts.disclaimer;
+  let disclaimer: DisclaimerText | null = null;
+  if (discIn !== null && discIn !== undefined) {
+    if (typeof discIn !== 'object') throw new Error('the disclaimer must be an object with a text, or null');
+    const textIn: unknown = (discIn as { text?: unknown }).text;
+    const sourceIn: unknown = (discIn as { source?: unknown }).source;
+    if (typeof textIn !== 'string') throw new Error('the disclaimer text must be a string');
+    if (sourceIn !== null && sourceIn !== undefined && typeof sourceIn !== 'string') throw new Error('the disclaimer source must be a string or null');
+    disclaimer = { text: `${textIn}`, source: typeof sourceIn === 'string' ? `${sourceIn}` : null };
+  }
   if (opts.logo && !/^data:image\/(?:png|jpeg);base64,/.test(opts.logo.dataUri)) throw new Error('the logo must be a PNG or JPEG data URI');
   const wanted = new Set(ids);
   for (const id of wanted) if (!manifest.slides.some((s) => s.id === id)) throw new Error(`${id} is not a slide of this deck`);
@@ -141,10 +157,10 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   }
   const driftRefusal = planDriftRefusal(opts.slideManifest ?? SLIDE_MANIFEST);
   if (driftRefusal !== null) throw new Error(driftRefusal);
-  const mode = resolveMode(opts.mode, opts.previewMarker);
+  const mode = resolveMode(modeIn, markerIn);
   if ('refusal' in mode) throw new Error(mode.refusal);
   const marker = mode.marker;
-  const refusal = disclaimerGuard(opts.disclaimer, opts.mode === 'final', opts.measure ?? cambria);
+  const refusal = disclaimerGuard(disclaimer, modeIn === 'final', opts.measure ?? cambria);
   if (refusal !== null) throw new Error(refusal);
   for (const s of plan) if (s.role === 'content' && !opts.content?.[s.component]) throw new Error(`no renderer supplied for ${s.id}`);
 
@@ -163,7 +179,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     const before = producedSlides(pptx);
     if (s.role === 'cover') renderC01(pptx, { text: opts.coverText, artwork: opts.artwork, previewMarker: marker });
     else if (s.role === 'divider') renderC03(pptx, { title: s.title, logo: opts.logo, previewMarker: marker });
-    else if (s.role === 'disclaimer') renderC05(pptx, { disclaimer: opts.disclaimer, logo: opts.logo, previewMarker: marker });
+    else if (s.role === 'disclaimer') renderC05(pptx, { disclaimer, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'closing') renderC06(pptx, { text: opts.closingText ?? null, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'content') {
       const out = (opts.content?.[s.component] as ContentRenderer)(pptx, s, { logo: opts.logo, previewMarker: marker });
@@ -196,6 +212,9 @@ export type SelectedDeck =
 export async function buildSelectedDeck(manifest: DeckManifest, req: SelectionRequest, opts: FrameOptions, lib: PptxLib): Promise<SelectedDeck> {
   const selection = resolveSelection(manifest, req);
   if (selection.empty !== null) return { kind: 'nothing-selected', reason: selection.empty, selection };
+  if (req.scope === 'full' && !manifest.slides.some((m) => m.role === 'closing' && selection.ids.includes(m.id))) {
+    throw new Error('the full deck needs its closing slide (C-06), and it is not in the selection');
+  }
   return { kind: 'deck', deck: await buildDeckFromIds(manifest, selection.ids, opts, lib), selection };
 }
 
