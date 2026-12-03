@@ -27,6 +27,8 @@ import {
   DRAWDOWN_CLASS_MAP,
   DRAWDOWN_SERIES,
   GILT_LONG_RANKS,
+  DEFAULTS_AWAITING_OWNER,
+  debtRoute,
   isGiltOrLongDuration,
   mapClassWeights,
   NOTE_TEXT,
@@ -315,5 +317,81 @@ describe('flags and notes (W-21)', () => {
     const src = fs.readFileSync(new URL('../../../app/src/engine/drawdown-map.ts', import.meta.url), 'utf8');
     for (const ruled of ['"Nifty 500"', '"Inside the blend only"', '"Composite Bond"']) assert.ok(src.includes(ruled), ruled);
     for (const line of src.split('\n')) if (/DEFAULT AWAITING THE OWNER/.test(line)) assert.ok(!/Nifty 500|Inside the blend|Composite Bond|common period/i.test(line), line);
+  });
+});
+
+// ---- W-35 (Gate B of the map 2 round: M1, M4, L5) -----------------------------------------------------------------------
+// - M1: which index a category gets is unchanged. A gilt index fund that is not target maturity goes to Composite by the
+//   author's own wider rule, now marked and carried as a note; target maturity (the owner's) and the rest carry none.
+//   Known answer: debt "Index Funds - G-Sec" 1, Composite 100 / 90 / 90: -10%, with the note;
+// - M4: gold 100 / 80 / 90 held alone: the blend is gold's own fall, -20% as before, and now carries a note;
+// - L5: gold on 1, 15, 31 Jan and silver on 1, 10, 20 Jan, daily: one common day, so nothing is measured, said in a note.
+
+describe('W-35: marked defaults and notes', () => {
+  const COMPOSITE = { CRISIL_COMPOSITE_BOND: pts([100, 90, 90]), CRISIL_10Y_GILT: pts([100, 100, 100]) };
+  const debtOnly = (category: string): DrawdownClassInput => ({ ...NONE, debt: [{ category, weight: 1 }] });
+
+  test('M1: the route of each category is unchanged; only the wider rule is marked', () => {
+    const route = (c: string | null): string => JSON.stringify(debtRoute(c));
+    // the owner's: target maturity, Dynamic Bond, Medium to Long Duration go to Composite; gilt funds go to Gilt
+    for (const c of ['Target Maturity Gilt Index Fund', 'Debt: Target Maturity G-Sec', 'Target Maturity SDL', 'Dynamic Bond', 'Medium to Long Duration Fund', 'Corporate Bond Fund', '', null]) {
+      assert.equal(route(c), '{"gilt":false,"wideRule":false}', String(c));
+    }
+    for (const c of ['Gilt Fund', 'Gilt Fund with 10 year constant duration', 'Long Duration Fund', 'ETFs - G-Sec', 'G-Sec ETF', 'ETF - Gilt', 'Gilt Fund - Index']) {
+      assert.equal(route(c), '{"gilt":true,"wideRule":false}', c);
+    }
+    // the author's wider rule: a gilt index fund that is not target maturity (still Composite, as before)
+    for (const c of ['Index Funds - G-Sec', 'Gilt Index Fund', 'Gsec Index Fund']) assert.equal(route(c), '{"gilt":false,"wideRule":true}', c);
+    // an index fund that the category table would not call gilt is Composite either way: nothing wider about it
+    assert.equal(route('Other Scheme - Index Funds'), '{"gilt":false,"wideRule":false}');
+    assert.ok(DEFAULTS_AWAITING_OWNER.some((d) => /gilt index fund/.test(d)));
+  });
+
+  test('M1: a result that used the wider rule carries the note; the figure is what it was', () => {
+    const r = compareClassDrawdowns(setOf(COMPOSITE), debtOnly('Index Funds - G-Sec'));
+    close(r.comparison!.blend!.result.maxDrawdown, -0.1);
+    assert.deepEqual(r.defaultsUsed, ['gilt-index-fund']);
+    assert.equal(r.weights.giltIndexFundDefault, true);
+    assert.equal(r.notes.find((n) => n.code === 'gilt-index-fund-default')!.text, NOTE_TEXT['gilt-index-fund-default']());
+    // the ruled cases and a plain gilt fund carry none
+    for (const c of ['Target Maturity Gilt Index Fund', 'Gilt Fund', 'Dynamic Bond']) {
+      const q = compareClassDrawdowns(setOf(COMPOSITE), debtOnly(c));
+      assert.deepEqual(q.defaultsUsed, [], c);
+      assert.ok(!q.notes.some((n) => n.code === 'gilt-index-fund-default'), c);
+    }
+    // used only when its leg is kept: no Composite series, no leg, no note
+    const none = compareClassDrawdowns(setOf({ NIFTY_100_TRI: pts([100, 90, 95]) }), { ...debtOnly('Index Funds - G-Sec'), equity: 1, equityMarketCap: { large: 1, mid: 0, small: 0 } });
+    assert.deepEqual(none.defaultsUsed, []);
+  });
+
+  test('M4: a portfolio whose every kept part is gold or silver: the figure is unchanged, marked and noted', () => {
+    const gold = compareClassDrawdowns(setOf({ GOLD: pts([100, 80, 90]) }), { ...NONE, gold: 1 });
+    close(gold.comparison!.blend!.result.maxDrawdown, -0.2);
+    assert.equal(gold.flagged, false);
+    assert.deepEqual(gold.defaultsUsed, ['blend-only-parts']);
+    assert.deepEqual(gold.notes.map((n) => n.code), ['index-data-only', 'blend-only-default']);
+    const both = compareClassDrawdowns(setOf({ GOLD: pts([100, 80, 90]), SILVER: pts([100, 100, 100]) }), { ...NONE, gold: 1, silver: 1 });
+    close(both.comparison!.blend!.result.maxDrawdown, -0.1);
+    assert.deepEqual(both.defaultsUsed, ['blend-only-parts']);
+    // with any visible part the note is absent, and so is the mark
+    const mixed = compareClassDrawdowns(setOf({ GOLD: pts([100, 80, 90]), NIFTY_100_TRI: pts([100, 90, 95]) }), { ...LARGE_ONLY, gold: 1 });
+    assert.deepEqual(mixed.defaultsUsed, []);
+    // a gold class left out leaves no blend-only blend either
+    assert.deepEqual(compareClassDrawdowns(setOf({}), { ...NONE, gold: 1 }).defaultsUsed, []);
+  });
+
+  test('L5: a window with fewer than two common days says nothing was measured', () => {
+    const jan = (ds: number[]): number[] => ds.map((d) => day(2026, 1, d));
+    const series = {
+      GOLD: pts([100, 110, 120], jan([1, 15, 31])),
+      SILVER: pts([100, 95, 90], jan([1, 10, 20])),
+    };
+    const r = compareClassDrawdowns(setOf(series, day(2026, 1, 31)), { ...NONE, gold: 1, silver: 1 }, { sampling: 'daily' });
+    assert.notEqual(r.comparison!.window, null);
+    assert.equal(r.comparison!.blend!.result.maxDrawdown, null);
+    assert.equal(r.flagged, true);
+    assert.equal(r.notes.find((n) => n.code === 'blend-not-measured')!.text, 'The index series used share fewer than two days, so no fall in the blend could be measured.');
+    // a measured blend carries no such note
+    assert.ok(!compareClassDrawdowns(setOf(ALL), MIX).notes.some((n) => n.code === 'blend-not-measured'));
   });
 });

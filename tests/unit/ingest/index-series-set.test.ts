@@ -49,6 +49,11 @@ describe('the set', () => {
     assert.throws(() => makeIndexSeriesSet(AS_ON, { GOLD: [ME[1], ME[0]].map((d) => ({ day: d!, level: 1 })) }), refused('not-ascending', /^point 2 /));
     assert.throws(() => makeIndexSeriesSet(ME[1]!, { GOLD: pts([1, 1, 1]) }), refused('after-as-on', /^point 3 /));
   });
+
+  test('L2: an as-on date that is not a whole day is refused', () => {
+    for (const bad of [NaN, Infinity, 20543.5]) assert.throws(() => makeIndexSeriesSet(bad, SET.series), refused('bad-as-on'), String(bad));
+    assert.throws(() => writeIndexSeriesPart({ asOn: NaN, series: {} }, 'public'), refused('bad-as-on'));
+  });
 });
 
 describe('the pack part', () => {
@@ -94,6 +99,12 @@ describe('the pack part', () => {
       ['another contract', (p) => { p.contract_version = 'other-v1'; }, 'wrong-contract'],
       ['another cycle', (p) => { p.cycle_date = '2026-02-28'; }, 'wrong-cycle'],
       ['no as-on date', (p) => { p.as_on_date = '31/03/2026'; }, 'bad-as-on'],
+      // L3: a date in the form of a date that is not a calendar day gets its own reason
+      ['an impossible first date', (p) => { p.records.GOLD.first_date = '2026-02-30'; }, 'bad-date', /series GOLD/],
+      ['an impossible last date', (p) => { p.records.GOLD.last_date = '2026-13-01'; }, 'bad-date', /series GOLD/],
+      ['a first date that is not a date at all', (p) => { p.records.GOLD.first_date = 20260131; }, 'missing-field'],
+      // M2: the as-on date is no later than the pack's cycle date
+      ['an as-on date after the cycle', (p) => { p.as_on_date = '2026-04-30'; p.records.GOLD.points.push({ point_date: '2026-04-30', level: 1 }); p.records.GOLD.points_count = 4; p.records.GOLD.last_date = '2026-04-30'; }, 'as-on-after-cycle'],
     ];
     for (const [what, spoil, reason, where] of cases) {
       const p = good();
@@ -102,6 +113,12 @@ describe('the pack part', () => {
     }
     assert.throws(() => readIndexSeriesPart([], 'pack', CYCLE), refused('not-an-object'));
     assert.throws(() => writeIndexSeriesPart(SET, 'pack', 'March'), refused('wrong-cycle'));
+    // M2: as-on equal to the cycle date is read (above); a far later as-on is refused on writing too, and on the public route
+    // (no cycle there) nothing bounds it: a bound against today needs a clock, which the module does not have
+    assert.throws(() => writeIndexSeriesPart({ asOn: day(2099, 12, 31), series: {} }, 'pack', CYCLE), refused('as-on-after-cycle'));
+    assert.equal(writeIndexSeriesPart({ asOn: day(2099, 12, 31), series: { NIFTY_500_TRI: [{ day: day(2099, 12, 31), level: 1 }] } }, 'public').as_on_date, '2099-12-31');
+    // an as-on date before the cycle date is fine
+    assert.equal(readIndexSeriesPart(viaText(writeIndexSeriesPart({ asOn: ME[1]!, series: { GOLD: pts([100, 120]) } }, 'pack', CYCLE)), 'pack', CYCLE).asOn, ME[1]);
   });
 
   test('the public form carries class P only, and no pack header', () => {

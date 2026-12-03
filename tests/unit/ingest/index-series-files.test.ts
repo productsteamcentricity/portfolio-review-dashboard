@@ -149,3 +149,30 @@ test('S1: rows must run newest first; a file with no point is refused', () => {
   // every date after the as-on date: no point, refused (not "no index series covers the period")
   assert.throws(() => readIndexFile(history([ser(2026, 2, 2)]), { layout: 'daily-history', column: 'Price', asOn: AS_ON }), refused('no-points', null));
 });
+
+// ---- W-35: L6, a figures-only text date takes the order of the file's own unambiguous rows; L4, the index name ----------
+
+test('L6: a day and month that read both ways follow the unambiguous rows of the file', () => {
+  // day first: 30/11 can only be day first, so 10/12, 11/12 and 12/12 are 10, 11 and 12 December (the first row is ambiguous)
+  const dayFirst = read2(['12/12/2025', '11/12/2025', '10/12/2025', '30/11/2025']);
+  assert.deepEqual(dayFirst.points.map((p) => dayToIso(p.day)), ['2025-11-30', '2025-12-10', '2025-12-11', '2025-12-12']);
+  // the unambiguous row may come after the ambiguous ones, or before
+  assert.deepEqual(read2(['31/12/2025', '12/12/2025', '11/12/2025', '05/12/2025']).points.map((p) => dayToIso(p.day)), ['2025-12-05', '2025-12-11', '2025-12-12', '2025-12-31']);
+  // month first: 12/31 can only be month first, so 12/11 and 12/05 are 11 and 5 December
+  assert.deepEqual(read2(['12/31/2025', '12/11/2025', '12/05/2025']).points.map((p) => dayToIso(p.day)), ['2025-12-05', '2025-12-11', '2025-12-31']);
+  // no unambiguous row in the file: still refused, naming the first row that reads both ways
+  assert.throws(() => read2(['12-12-2025', '11-12-2025']), refused('ambiguous-date', 3));
+  assert.throws(() => read2(['01/06/2026', '01/05/2026']), refused('ambiguous-date', 2));
+  // an unambiguous row of the other order still refuses the file
+  assert.throws(() => read2(['31/12/2025', '12/31/2025']), refused('mixed-date-order', 3));
+});
+
+test('L4: a null or non-text expected index name is an IndexFileError, never a TypeError', () => {
+  const one = workbook('table', [H1, ['A', 1, 1, ser(2026, 1, 2)]]);
+  const bad = (e: unknown): boolean => e instanceof IndexFileError && e.reason === 'bad-index-name' && e.row === null;
+  assert.throws(() => readIndexFile(one, { layout: 'index-table', column: 'PR Prices', asOn: AS_ON, indexName: null }), bad);
+  assert.throws(() => readIndexFile(one, { layout: 'index-table', column: 'PR Prices', asOn: AS_ON, indexName: 7 as unknown as string }), bad);
+  // omitted: any one name, as before; null on a daily history: no name wanted
+  assert.equal(readIndexFile(one, { layout: 'index-table', column: 'PR Prices', asOn: AS_ON }).points.length, 1);
+  assert.equal(readIndexFile(workbook('s', [H2, [ser(2026, 1, 1), 5, 1, 1, 1, null, 0]]), { layout: 'daily-history', column: 'Price', asOn: AS_ON, indexName: null }).points.length, 1);
+});
