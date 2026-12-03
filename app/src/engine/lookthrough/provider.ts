@@ -38,7 +38,7 @@ import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isDirectEquityProduct, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
-import { hybridSleeves, isArbitrageCategory, isHedgedScheme } from './hybrid.ts';
+import { hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
 
 export type Block = Readonly<Record<string, unknown>>;
 export type LookthroughBlockName = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS' | 'STOCK_INFO';
@@ -49,6 +49,9 @@ export type LookthroughSources = Record<LookthroughBlockName, Block | null> & {
   STOCK_RET: Block | null;
   /** For the yield and the duration of debt schemes (E-33). */
   MF_PERF: Block | null;
+  /** The vendor's negative rows of the hybrid schemes, by HYBRID_ANALYTICS key (data/refdata/vendor-rows/
+   * HYBRID_NEGATIVE_ROWS.json; hybrid.ts). Absent or null: no scheme's rows were read, and every record is split as stored. */
+  HYBRID_ROWS?: Block | null;
   asOn: Partial<Record<LookthroughBlockName, Value<DayNumber>>>;
 };
 
@@ -227,22 +230,36 @@ function equityRecord(e: Weights, stocks: StockIndex): EquitySleeve | null {
   return { weightPct, marketCap: share(marketCap), sectors: share(rows(e.sector)), companies: companies(e.stocks, stocks), hedgedPct: 0 };
 }
 
-/** The debt analytics' cash position, as a share of the debt sleeve: its rating line "Cash & Equivalent" (hybrid.ts). */
-const CASH_RATING = 'Cash & Equivalent';
-
-function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex): { equity: EquitySleeve | null; debt: DebtSleeve | null; sleeveSum: HoldingLookthrough['sleeveSum'] } {
+/** A hybrid record, with the scheme's negative rows when they were read (`rowsEntry` undefined: not read). `hedgedFromRows`
+ * says the rows rule the record and list short legs (short futures or sold options), so its hedged share is theirs and the
+ * arbitrage flag is not used. A scheme whose rows list no legs keeps the flag (28 arbitrage schemes in October 2026: the vendor lists no legs). */
+function hybridRecord(e: { eq?: Weights; db?: Weights }, stocks: StockIndex, rowsEntry: unknown): {
+  equity: EquitySleeve | null; debt: DebtSleeve | null; sleeveSum: HoldingLookthrough['sleeveSum']; hedgedFromRows: boolean;
+} {
   const ew = e.eq ? num(e.eq.weight) : null;
-  const ratings = (e.db?.rating ?? null) as Weights | null;
-  const cash = ratings !== null && Object.hasOwn(ratings, CASH_RATING) ? num(ratings[CASH_RATING]) : null;
-  const split = hybridSleeves(ew, e.db ? num(e.db.weight) : null, cash);
-  const k = split.equityFactor;
-  const equity = e.eq && split.equityPct !== null && split.equityPct > 0
-    ? {
-      weightPct: split.equityPct, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector),
-      companies: companies(e.eq.stocks, stocks).map((c) => (k === 1 ? c : { ...c, pct: c.pct * k })), hedgedPct: 0,
-    } : null;
+  const dwStated = e.db ? num(e.db.weight) : null;
+  const nr = rowsEntry === undefined ? null : readNegativeRows(rowsEntry);
+  const split = hybridSleeves(ew, dwStated, nr);
+  const ruled = split.sleeveSum?.rule === 'vendor-rows';
+  const equity: EquitySleeve | null = e.eq && split.equityPct !== null && split.equityPct > 0
+    ? { weightPct: split.equityPct, marketCap: rows(e.eq.mcap), sectors: rows(e.eq.sector), companies: companies(e.eq.stocks, stocks), hedgedPct: 0 }
+    : null;
+  const legs = ruled && (split.shortFuturesPct ?? 0) + (split.shortOptionsPct ?? 0) < 0;
+  if (equity && legs) {
+    equity.hedgedPct = hedgedPctOfRows(equity.weightPct, split.shortFuturesPct ?? 0, split.shortOptionsPct ?? 0);
+    equity.hedgedFrom = 'rows';
+  }
   const dw = e.db ? split.debt : null;
-  return { equity, debt: e.db && dw && dw.weightPct > 0 ? { ...dw, sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) } : null, sleeveSum: split.sleeveSum };
+  let debt: DebtSleeve | null = null;
+  if (e.db && dw && dw.weightPct > 0) {
+    const mix = { sectors: rows(e.db.sector), ratings: rows(e.db.rating), issuers: rows(e.db.issuer) };
+    if (dw.weightFrom === 'rows' && nr !== null && nr.cash.length > 0 && dwStated !== null) {
+      const cash = nr.cash;
+      const cut = (m: WeightRow[], line: (r: NegativeCashRow) => string | null): WeightRow[] => reduceMix(m, dwStated, dw.weightPct, cash, line);
+      debt = { ...dw, sectors: cut(mix.sectors, (r) => r.sector), ratings: cut(mix.ratings, (r) => r.rating), issuers: cut(mix.issuers, (r) => r.issuer) };
+    } else debt = { ...dw, ...mix };
+  }
+  return { equity, debt, sleeveSum: split.sleeveSum, hedgedFromRows: legs && equity !== null };
 }
 
 /** A record of the analytics files, an upload or the stock reference describes the whole holding. */
@@ -331,15 +348,22 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
   out.asOn = found.uploaded
     ? uploadedOn === null ? noDate('the uploaded statement records no date') : { kind: 'value', v: uploadedOn, unit: 'date', prov: { sources: [], method: 'the date of the uploaded statement' } }
     : ctx.sources.asOn[found.block] ?? noDate('the embedded data records no as-on date for this block');
+  let hedgedByRows = false;
   if (found.block === 'EQUITY_ANALYTICS') out.equity = equityRecord(e, ctx.stocks);
   else if (found.block === 'DEBT_ANALYTICS') out.debt = { weightPct: 100, weightFrom: 'whole', sectors: rows(e.sector), ratings: rows(e.rating), issuers: rows(e.issuer) };
   else {
-    const hy = hybridRecord(e as { eq?: Weights; db?: Weights }, ctx.stocks);
+    const rowsBlock = found.uploaded ? null : ctx.sources.HYBRID_ROWS ?? null;
+    const hy = hybridRecord(e as { eq?: Weights; db?: Weights }, ctx.stocks, rowsBlock !== null && Object.hasOwn(rowsBlock, found.key) ? rowsBlock[found.key] : undefined);
     out.equity = hy.equity;
     out.debt = hy.debt;
     out.sleeveSum = hy.sleeveSum;
+    hedgedByRows = hy.hedgedFromRows;
   }
-  if (out.equity && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) out.equity.hedgedPct = 100;
+  /* E-134's flag is the fallback for a record without short legs in its rows (the owner's ruling of 3 Dec 2026). */
+  if (out.equity && !hedgedByRows && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) {
+    out.equity.hedgedPct = 100;
+    out.equity.hedgedFrom = 'flag';
+  }
   for (const sleeve of out.expected) if (!out[sleeve]) out.exclusions.push({ sleeve, code: 'sleeve-not-in-analytics', detail: null });
   return out;
 }

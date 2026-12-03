@@ -44,6 +44,9 @@
    Usage:
      node buildtools/build_refresh.js --src "<month folder>" --slides <jpeg dir>
           --date "31 Aug 2026" --out buildtools/out/aug2026_blocks.json
+     node buildtools/build_refresh.js --src "<month folder>" --date "31 Oct 2026" --rows-only
+          --rows-out data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json [--rows-extra "<...>/Other Funds Analytics.xlsx"]
+          (the hybrid negative rows alone, for the keys of the embedded hybrid block; see buildNegativeRows)
      node buildtools/build_refresh.js --src "<July folder>" --date "31 Jul 2026" --verify
           (rebuilds July and reports agreement with the embedded blocks)
    ========================================================================== */
@@ -233,6 +236,94 @@ function hybridFromAoa(E, aoa, stockAcc){
   return out;
 }
 
+/* ---------- hybrid negative rows, for the new application only ----------
+   Both sides of the hybrid route skip every row whose holding is 0 or below (parseEquitySide and parseDebtSide:
+   hold<=0), so a scheme that reports a negative cash line or short futures legs adds up to more than 100 in
+   HYBRID_ANALYTICS (87 of 239 records in October 2026). This step keeps those rows, per scheme, in a separate file,
+   data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json, read by the new application's look-through only. It changes
+   nothing the live page reads: HYBRID_ANALYTICS and every block are built exactly as before.
+   A row is kept when its scheme is wanted, it is not marked "Out" and its holding is below 0. Its kind is the
+   vendor's Asset Type: "Cash & Cash Equivalents and Net Assets" (or any Asset Type starting "Cash") is `cash`;
+   "Derivatives-Futures" is `futures`; any other is `other`, and so is a row named "Other Derivaties" (the vendor's
+   spelling; October 2026: two rows typed as cash). Values are percent of the scheme, as the vendor gives them.
+   Codes, not names: the file is public, so it keeps no company, instrument or counterparty name and no vendor free
+   text; only ISINs, the fixed kinds of OTHER_KINDS, the debt mixes' own labels, numbers and dates.
+     cash    [pct, sector, rating, issuer]: the labels the debt side gives the row (found by running parseDebtSide
+             itself on the row with its sign turned), so the new application takes the row off the same lines of the
+             debt sleeve's mixes. A label is kept only when the same mix of some record of the hybrid block already
+             has it ("Others", "Cash & Equivalent", "Net Current Asset", ...); any other label is null;
+     futures [isin, pct]: the ISIN when the vendor gives a well-formed one, else null;
+     other   [kind, pct, isin]: kind one of OTHER_KINDS (otherKind); the ISIN as for futures.
+   `file` is the source's fixed code ('hybrid' the month's Hybrid Analytics file, 'other-funds' the --rows-extra file).
+   Every wanted scheme has an entry, also one without negative rows: an entry says the scheme's rows were read. */
+const ROW_HEADINGS = { 0:'Scheme Name', 1:'Company Name', 2:'In/Out', 3:'Holding(%)', 8:'Sector', 9:'Asset', 10:'Asset Type', 11:'Rating', 13:'Rate Basket', 14:'ISIN', 15:'Issuer Name' };
+/* The kinds of the `other` rows. The option kinds are netted against equity by the new application (sold options, the
+   owner's ruling of 3 Dec 2026); the last two are not equity hedges. */
+const OTHER_KINDS = ['option-written-call', 'option-written-put', 'option-other', 'interest-rate-swap', 'other-derivative'];
+function otherKind(name, type, od){
+  if(/^interest rate swap/i.test(name)) return 'interest-rate-swap';
+  if(od) return 'other-derivative';
+  if(/call option/i.test(type)) return 'option-written-call';
+  if(/put option/i.test(type)) return 'option-written-put';
+  if(/option/i.test(type)) return 'option-other';
+  return 'other-derivative';
+}
+const ISIN_RE=/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
+const isinOf=x=>{ const s=clean(x).toUpperCase(); return ISIN_RE.test(s) ? s : null; };
+/* `known` {sector, rating, issuer}: Sets of the labels the hybrid block's debt mixes already use. */
+function negativeRowsFromAoa(E, aoa, wanted, asOn, file, code, known){
+  const h=aoa.findIndex((r,i)=>i<10 && r && clean(r[0])==='Scheme Name');
+  if(h<0) throw new Error(file+': header row "Scheme Name" not found in rows 0..9');
+  Object.keys(ROW_HEADINGS).forEach(c=>{ if(clean(aoa[h][c])!==ROW_HEADINGS[c]) throw new Error(file+': column '+c+' is "'+clean(aoa[h][c])+'", expected "'+ROW_HEADINGS[c]+'"'); });
+  const out={}; const cash=[];
+  for(let i=h+1;i<aoa.length;i++){
+    const r=aoa[i]; if(!r) continue; const s=clean(r[0]); if(!s || !wanted(s)) continue;
+    const e=out[s]||(out[s]={asOn, file:code});
+    if(clean(r[2]).toLowerCase()==='out') continue;
+    const v=num(r[3]); if(v==null || !(v<0)) continue;
+    const name=ws1(r[1]), type=ws1(r[10]);
+    const od=/^other derivati/i.test(name) || /^other derivati/i.test(clean(r[15]));
+    if(/^cash/i.test(type) && !od){ const row=[v]; cash.push([row, r]); (e.cash=e.cash||[]).push(row); }
+    else if(type==='Derivatives-Futures') (e.futures=e.futures||[]).push([isinOf(r[14]), v]);
+    else (e.other=e.other||[]).push([otherKind(name, type, od), v, isinOf(r[14])]);
+  }
+  /* the debt side's labels of each cash row: parseDebtSide on the row alone, sign turned (row 0 is never data) */
+  if(cash.length){
+    const syn=[aoa[h]].concat(cash.map(([, r], j)=>{ const c=r.slice(); c[0]='#'+j; c[2]=''; c[3]=-num(r[3]); return c; }));
+    const L=E.parsers.parseDebtSide(syn);
+    cash.forEach(([row], j)=>{ const d=L['#'+j]; const one=(o,m)=>{ const k=Object.keys((d&&o)||{}); if(k.length!==1) throw new Error(file+': no single debt-side label for a cash row of '+clean(cash[j][1][0])); const l=ws1(k[0]); return known[m].has(l) ? l : null; };
+      row.push(one(d&&d.sector,'sector'), one(d&&d.rating,'rating'), one(d&&d.issuer,'issuer')); });
+  }
+  return out;
+}
+/* The file text: keys sorted at every level, one scheme per line, LF and a final newline (scripts/data-extract.ts). */
+function stableJson(v){ if(v===null||typeof v!=='object') return JSON.stringify(v); if(Array.isArray(v)) return '['+v.map(stableJson).join(',')+']';
+  return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stableJson(v[k])).join(',')+'}'; }
+function negativeRowsFile(rows){ const k=Object.keys(rows).sort(); return k.length ? '{\n'+k.map(x=>JSON.stringify(x)+':'+stableJson(rows[x])).join(',\n')+'\n}\n' : '{}\n'; }
+const MON3={Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12'};
+function isoOfDate(t){ const m=/^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(String(t).trim()); if(!m||!MON3[m[2]]) throw new Error('--date "'+t+'" is not like "31 Oct 2026"'); return m[3]+'-'+MON3[m[2]]+'-'+m[1].padStart(2,'0'); }
+/* The rows of the month's Hybrid file for its own schemes and, from an extra analytics file of the same columns
+   (--rows-extra, October 2026: Other Funds Analytics.xlsx), for the keys of the hybrid block it lacks. Also reports
+   how many records with both weights add up to 100 within 0.02 once the rows are counted. */
+function buildNegativeRows(X, E, hyFile, extraFile, hybrid, date){
+  const asOn=isoOfDate(date); const keys=new Set(Object.keys(hybrid).filter(k=>!hybrid[k].pcls));
+  const known={sector:new Set(), rating:new Set(), issuer:new Set()};
+  keys.forEach(k=>{ const db=hybrid[k].db; if(db) Object.keys(known).forEach(m=>Object.keys(db[m]||{}).forEach(l=>known[m].add(l))); });
+  const main=negativeRowsFromAoa(E, aoaOf(X,hyFile), s=>keys.has(s), asOn, path.basename(hyFile), 'hybrid', known);
+  let extra={};
+  if(extraFile){ const lack=new Set([...keys].filter(k=>!main[k])); extra=negativeRowsFromAoa(E, aoaOf(X,extraFile), s=>lack.has(s), asOn, path.basename(extraFile), 'other-funds', known); }
+  const rows=Object.assign({}, main, extra);
+  const sum=(L,i)=>(L||[]).reduce((a,x)=>a+x[i],0);
+  const st={schemes:Object.keys(rows).length, fromHybridFile:Object.keys(main).length, fromExtraFile:Object.keys(extra).length, noRows:keys.size-Object.keys(rows).length,
+    withNegative:0, cashRows:0, futuresRows:0, otherRows:0, otherByKind:{}, bothWeights:0, at100Stated:0, at100WithRows:0};
+  Object.keys(rows).forEach(k=>{ const e=rows[k]; const n=(e.cash||[]).length+(e.futures||[]).length+(e.other||[]).length; if(n) st.withNegative++;
+    st.cashRows+=(e.cash||[]).length; st.futuresRows+=(e.futures||[]).length; st.otherRows+=(e.other||[]).length;
+    (e.other||[]).forEach(x=>{ st.otherByKind[x[0]]=(st.otherByKind[x[0]]||0)+1; }); });
+  keys.forEach(k=>{ const h=hybrid[k]; const ew=h.eq&&h.eq.weight, dw=h.db&&h.db.weight; if(typeof ew!=='number'||typeof dw!=='number') return; st.bothWeights++;
+    if(Math.abs(ew+dw-100)<=0.02) st.at100Stated++; const e=rows[k]||{}; if(Math.abs(ew+dw+sum(e.cash,0)+sum(e.futures,1)+sum(e.other,1)-100)<=0.02) st.at100WithRows++; });
+  return { rows, stats: st };
+}
+
 /* ---------- stock master ---------- */
 function buildStockInfo(X, stockAcc, masterFile, prev){
   const out={}; const st={fund:0, masterAdded:0, masterUpgraded:0, backfilled:0};
@@ -373,6 +464,14 @@ function main(){
   if(!src||!date) throw new Error('usage: --src <folder> --date "31 Aug 2026" [--slides <dir>] [--out file.json] [--verify]');
   const H=load(); const X=H.XLSX, E=H.E, REF=H.REF;
   const F=findFiles(src); console.log('sources:'); Object.keys(F).forEach(k=>console.log('  '+k.padEnd(12)+(F[k]?path.basename(F[k]):'— (not supplied)')));
+  /* --rows-out: the hybrid negative rows (buildNegativeRows), for the new application only. --rows-only writes that
+     file and nothing else, for the keys of the embedded hybrid block (re-generating a past month's file). */
+  const rowsOut=argv('rows-out'), rowsExtra=argv('rows-extra'), rowsOnly=argv('rows-only',false)===true;
+  if((rowsOnly||rowsExtra) && typeof rowsOut!=='string') throw new Error('--rows-only and --rows-extra need --rows-out <file>');
+  const writeRows=(hybrid)=>{ if(typeof rowsOut!=='string') return; if(!F.hyAn) throw new Error('--rows-out: no Hybrid Analytics file in '+src);
+    const nr=buildNegativeRows(X,E,F.hyAn,typeof rowsExtra==='string'?rowsExtra:null,hybrid,date); fs.mkdirSync(path.dirname(rowsOut),{recursive:true});
+    fs.writeFileSync(rowsOut, negativeRowsFile(nr.rows)); console.log('HYBRID_NEGATIVE_ROWS', JSON.stringify(nr.stats)); console.log('wrote '+rowsOut+' ('+fs.statSync(rowsOut).size.toLocaleString()+' bytes)'); return nr.stats; };
+  if(rowsOnly){ writeRows(REF.HYBRID_ANALYTICS); return; }
   const t0=Date.now(); const report={date, sources:{}}; Object.keys(F).forEach(k=>report.sources[k]=F[k]?path.basename(F[k]):null);
   const B={};
   if(F.monReg){ const m=buildMonitor(X,E,F.monReg); B.MF_PERF=m.MF_PERF; B.BENCH_RET=m.BENCH_RET; report.monReg=Object.assign({date:m.date},m.stats); console.log('MF_PERF', JSON.stringify(report.monReg)); }
@@ -391,6 +490,7 @@ function main(){
       if(cf.carried[name].length) console.log(name+' carried forward at '+cf.prevDate+' vintage: '+cf.carried[name].length+': '+cf.carried[name].join(' | '));
       if(cf.renamed[name].length) console.log(name+' renamed, not carried: '+cf.renamed[name].length+': '+cf.renamed[name].join(' | ')); });
   }
+  if(B.HYBRID_ANALYTICS && typeof rowsOut==='string') report.negativeRows=writeRows(B.HYBRID_ANALYTICS);
   if(F.eqAn||F.hyAn){ const si=buildStockInfo(X,stockAcc,F.stockMaster,REF.STOCK_INFO); B.STOCK_INFO=si.STOCK_INFO; report.stockInfo=Object.assign({total:Object.keys(si.STOCK_INFO).length},si.stats); console.log('STOCK_INFO', JSON.stringify(report.stockInfo)); }
   if(F.stockRet){ const sr=buildStockRet(X,F.stockRet); B.STOCK_RET=sr.STOCK_RET; report.stockRet={total:Object.keys(sr.STOCK_RET).length, rows:sr.rows, asOn:sr.asOn}; console.log('STOCK_RET', JSON.stringify(report.stockRet)); }
   if(F.er){ const er=buildER(X,F.er,global.MF_ER_TABLE); B.MF_ER_TABLE=er.MF_ER_TABLE; report.er=Object.assign({total:Object.keys(er.MF_ER_TABLE).length, prev:Object.keys(global.MF_ER_TABLE||{}).length},er.stats); console.log('MF_ER_TABLE', JSON.stringify(report.er)); }
@@ -420,4 +520,4 @@ function main(){
   if(out){ fs.writeFileSync(out, JSON.stringify({blocks:B, report})); console.log('wrote '+out+' ('+fs.statSync(out).size.toLocaleString()+' bytes)'); }
 }
 if(require.main===module) main();
-module.exports = { buildER, buildStockRet, regKeyToDir, aoaOf, clean, num, carryForwardLookThroughs, hybridFromAoa, normco };
+module.exports = { buildER, buildStockRet, regKeyToDir, aoaOf, clean, num, carryForwardLookThroughs, hybridFromAoa, normco, negativeRowsFromAoa, buildNegativeRows, negativeRowsFile, OTHER_KINDS };

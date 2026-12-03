@@ -297,8 +297,21 @@ stay at the previous month, the MF Analysis caption says so, and the log lists i
 
 ```bash
 node --max-old-space-size=8192 buildtools/build_refresh.js --src "$IN" --date "$ASON" \
-     --slides "<the slide folder from step 3>" --out "$OUT/blocks.json" > "$OUT/build.log" 2>&1; echo "EXIT $?" >> "$OUT/build.log"
+     --slides "<the slide folder from step 3>" --out "$OUT/blocks.json" \
+     --rows-out data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json > "$OUT/build.log" 2>&1; echo "EXIT $?" >> "$OUT/build.log"
 ```
+
+- **`--rows-out` (new build only).** It also writes the hybrid schemes' negative vendor rows (negative cash lines, short
+  futures legs, other derivatives), which the blocks drop, to `data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json`. The
+  live page never reads that file and the blocks are built exactly as without the option. The log line
+  `HYBRID_NEGATIVE_ROWS {...}` gives `at100Stated` and `at100WithRows`: the second must equal `bothWeights` (October
+  2026: 239 of 239; 162 without the rows). If it does not, record the count in the log; the new build marks those records
+  as not ruled. In a month with step 7f, add `--rows-extra "$IN/Analytics/Other Funds Analytics.xlsx"` so the carried
+  keys get their rows from that file. To rebuild the file alone for the month already embedded:
+  `build_refresh.js --src "$IN" --date "$ASON" --rows-only --rows-out <file> [--rows-extra <file>]` (October 2026 was
+  generated this way). The file keeps codes, not names (ISINs, fixed kinds, the debt mixes' own labels, numbers; the
+  repository is public; format in `data/refdata/vendor-rows/README.md`). Before committing it, check that every text
+  in it is one of those (the unit test `tests/unit/lookthrough/hybrid-rows.test.ts`, "codes, not names", does this).
 
 - **Run the build in the background.** It takes 2–6 minutes, and you are notified when it ends.
 - The log ends with `wrote …` and `EXIT 0`.
@@ -539,6 +552,7 @@ Record every result in the log.
 | FUND_MGR | Fund Manager history (when supplied) | `build_refresh.js` |
 | MARKET_UPDATE_IMAGES | Investment Reckoner PDF pages, rendered without Office (step 3) | `build_refresh.js --slides` |
 | HYBRID_ANALYTICS keys carried forward | `Analytics\Other Funds Analytics.xlsx` (step 7f) | `build_other_funds.js` |
+| (new build) `data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json` | Hybrid Analytics (and Other Funds Analytics, `--rows-extra`) | `build_refresh.js --rows-out` (step 5) |
 | MF_RISK, `DATA_DATES.risk` | Risk-ratio workbook (in-house, step 4) | `build_risk.js` |
 | (new build) `data/identifiers/amfi-isin.json` | AmfiFetch ids file (step 4b) | NB-02's derivation |
 | PMS_PERF | PMS_Scheme Performance | `refresh_pms_perf.js` |

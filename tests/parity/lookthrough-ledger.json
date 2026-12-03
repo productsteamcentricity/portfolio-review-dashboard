@@ -325,6 +325,62 @@
       "fixtures": [
         "syn-negative-cmv"
       ]
+    },
+    {
+      "id": "LT-23",
+      "kind": [
+        "debt-exposure",
+        "debt-contributors",
+        "debt-sector",
+        "issuer",
+        "rating-group"
+      ],
+      "class": "intended",
+      "reference": "the owner's ruling of 3 Dec 2026 (hybrid schemes: keep the vendor's negative rows; negative cash \"Reduce debt/cash\"; short futures \"Show gross and net\"; sold options \"Net them like futures\"); KI-342; E-38, E-134",
+      "description": "A hybrid scheme's negative vendor rows (data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json) are counted. A negative cash line reduces the debt and cash sleeve and is taken off its own sector, rating and issuer lines; equity stays as held. A scheme with short futures legs keeps its stated debt and cash sleeve less any negative cash (Samco Arbitrage: 100.20, where the legacy took 100 less the equity weight, 11.46), because gross equity, the sleeve, the short legs and any other derivatives add up to 100. The legacy, whose build drops every row of zero or negative holding, counts the stated debt weight up to a sum of 105 and 100 less equity above it. Net equity (gross less the short futures and the sold options), which differs too, has no legacy counterpart (hand-worked answers in tests/unit/lookthrough/known-answers.test.ts).",
+      "labels": [
+        "*",
+        "G-Sec",
+        "Finance",
+        "Bank",
+        "Others",
+        "Miscellaneous",
+        "Crude Oil",
+        "Power",
+        "Infrastructure",
+        "Realty",
+        "Healthcare",
+        "Non - Ferrous Metals",
+        "Retailing",
+        "Government of India",
+        "Tri-Party Repo (TREPS)",
+        "Net Current Asset",
+        "Clearing Corporation of India Ltd.",
+        "Small Industries Development Bank of India",
+        "Reverse Repo",
+        "National Bank For Agriculture & Rural Development",
+        "REC Ltd.",
+        "Treasury Bills",
+        "HDFC Bank Ltd.",
+        "Yes Bank Ltd.",
+        "Power Finance Corporation Ltd.",
+        "Bajaj Finance Ltd.",
+        "LIC Housing Finance Ltd.",
+        "Canara Bank",
+        "Muthoot Finance Ltd.",
+        "Export-Import Bank Of India",
+        "Bajaj Housing Finance Ltd.",
+        "Union Bank Of India",
+        "Bank Of Baroda",
+        "SOV",
+        "AAA/A1+",
+        "AA+",
+        "UNRATED",
+        "Cash & Equivalents"
+      ],
+      "fixtures": [
+        "sweep"
+      ]
     }
   ]
 }

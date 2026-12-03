@@ -4,6 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (new build, M4: hybrid funds, the vendor's negative rows; data and engine, on no screen, `/next/` unchanged)
+- **Data:** the monthly build keeps, for the new app only, the vendor rows it drops because their holding is below 0
+  (negative cash lines, short futures legs, other derivatives) as codes, not names (ISINs, fixed kinds, the debt mixes'
+  own labels, numbers): `data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json`
+  (`buildtools/build_refresh.js --rows-out`; October 2026 generated with `--rows-only` from the archived Hybrid and Other
+  Funds analytics files). Every `data/refdata/*.json` file and `index.html` are byte-identical; the file is not embedded.
+- **Engine (KI-342, the owner's ruling of 3 Dec 2026; `engine/lookthrough/hybrid.ts`, `provider.ts`):** a negative cash
+  line reduces the debt and cash sleeve (equity as held); short futures legs and sold options ("Net them like futures")
+  give the hedged share of the equity sleeve (gross = shares held, net = gross less both; the two totals kept apart),
+  with the arbitrage flag (E-134) as the fallback for a scheme without legs; interest-rate swaps and other derivatives
+  are a line of their own. All 239 hybrid records with both weights now add up to 100 (162
+  before). The scale-to-100 and cash-from-equity rules below are removed. Parity ledger LT-23.
+
 ### Changed (new build, M4: the owner's rulings of 3 Dec 2026 in the look-through, overlap and fund-house engines; not wired, `/next/` unchanged)
 - **Hybrid records above 100 (KI-342; `engine/lookthrough/hybrid.ts`):** a negative cash position is taken from the equity
   weight; without a cash line both weights are scaled to 100; the stated weights and the rule applied are kept on the

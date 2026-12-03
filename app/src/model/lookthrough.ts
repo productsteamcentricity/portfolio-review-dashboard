@@ -103,7 +103,8 @@ export type HoldingLookthrough = {
    * resolved in part (M12, AC-10): the rest is unresolved, reported, never spread over the sleeves. Missing, with the reason,
    * when `provider` is 'none'; never 100 by assumption. A hybrid record whose two stated sleeve weights add up to more than
    * 100 also reads 100; where `sleeveSum.rule` says the owner has not ruled the case, its two sleeves together can count more
-   * than the value held (KI-342).
+   * than the value held (KI-342). Where the vendor's negative rows rule it ('vendor-rows'), gross equity, the debt and cash
+   * sleeve, the short futures legs, the sold options and the other derivatives add up to 100.
    */
   resolvedPct: Value<number>;
   /** The sleeves the holding belongs to by its route, whether or not it has data for them; none for a commodity product. */
@@ -117,17 +118,24 @@ export type HoldingLookthrough = {
     sectors: WeightRow[];
     /** Weights in the whole holding; lines that name no company (cash, "Others") are left out and stay not itemised. */
     companies: CompanyWeight[];
-    /** The share of the equity sleeve that is hedged, percent number: it counts in gross and not in net equity. 100 for an
-     * arbitrage scheme, 0 for any other (Q-50: the Moderator's default, pending the owner). */
+    /** The share of the equity sleeve that is hedged, percent number: it counts in gross and not in net equity. For a hybrid
+     * record the vendor's rows rule and that has short legs in them, the short futures and the sold options together over
+     * the gross equity (the owner's rulings of 3 Dec 2026, "Show gross and net" and "Net them like futures"; above 100 when
+     * the legs are larger than the shares held). Otherwise 100 for an arbitrage scheme, 0
+     * for any other (E-134, Q-50: the Moderator's default, pending the owner). */
     hedgedPct: number;
+    /** Where `hedgedPct` came from: 'rows' the scheme's short futures legs and sold options, 'flag' the arbitrage test; absent for 0 by
+     * default. */
+    hedgedFrom?: 'rows' | 'flag';
   };
   debt: null | {
     /** The share of the holding's value that is debt exposure, percent number. */
     weightPct: number;
     /** How the weight was obtained: 'whole' a debt scheme (100); 'source' the weight the source gives a hybrid scheme's debt;
      * 'complement' 100 less its equity weight, when the source gives no debt weight or the two add up to more than 105;
-     * 'scaled' the stated weight scaled with the equity weight to a sum of 100 (`sleeveSum.rule` 'scaled-to-100'). */
-    weightFrom: 'whole' | 'source' | 'complement' | 'scaled';
+     * 'rows' the stated weight less the scheme's negative cash rows (`sleeveSum.rule` 'vendor-rows'; its mixes then have
+     * the rows taken off their own lines). */
+    weightFrom: 'whole' | 'source' | 'complement' | 'rows';
     /** Shares of the debt sleeve; sectors and ratings sum to 100, issuers to 100 or less (the source lists the top 30). */
     sectors: WeightRow[];
     ratings: WeightRow[];
@@ -138,31 +146,36 @@ export type HoldingLookthrough = {
   exclusions: Array<{ sleeve: LookthroughSleeve; code: LookthroughExclusionCode; detail: string | null }>;
   /** The wrapper chain, outermost first (M12: the fund of funds, then its underlying fund); empty today. */
   via: string[];
-  /** A hybrid record whose two stated sleeve weights add up to more than 100: what the source states and the rule applied;
-   * null for every other holding. */
+  /** A hybrid record that has negative vendor rows, or whose stated weights do not add up to 100 as the rules below need:
+   * what the source states and the rule applied; null for every other holding. */
   sleeveSum: SleeveSum | null;
 };
 
 /**
- * The rule applied to a hybrid record whose stated equity and debt weights add up to more than 100 (KI-342). The first two
- * are the owner's ruling of 3 Dec 2026; the other two are cases the ruling does not cover, left as the engine stored them
- * before it (the debt weight as stated up to a sum of 105, else 100 less the equity weight) until the owner rules.
- *   - 'negative-cash-from-equity': the cash position is negative; the equity weight is the stated one less the size of that
- *     position (net equity), and its company lines are scaled by the same factor; the debt weight is the stated one.
- *   - 'scaled-to-100': the source gives no cash position; both weights, and the company lines, scaled in proportion to 100.
- *   - 'not-ruled-cash-not-negative': the cash position is zero or positive.
- *   - 'not-ruled-over-100-after-cash': the cash position is negative, and equity less it plus debt is still above 100.
+ * The rule applied to a hybrid record (KI-342; the owner's ruling of 3 Dec 2026, hybrid.ts). The first is the ruling; the
+ * others are records it does not cover, left as the engine stored them before (the debt weight as stated up to a sum of
+ * 105, else 100 less the equity weight) and marked, until the owner rules.
+ *   - 'vendor-rows': the scheme's negative rows counted, the record adds up to 100 within 0.02: equity is the stated (gross)
+ *     weight, the debt and cash sleeve the stated one plus the negative cash, the short futures and the sold options give
+ *     the hedged share, and the other derivatives (interest-rate swaps, other) are a line of their own.
+ *   - 'not-ruled-over-100': no negative rows, and the stated weights add up to more than 100.02.
+ *   - 'not-ruled-not-100-after-rows': negative rows, and with them the record is still not 100 within 0.02.
+ *   - 'not-ruled-debt-over-100': no equity weight and no negative rows, and the debt weight is above 100.02.
  */
-export type SleeveSumRule = 'negative-cash-from-equity' | 'scaled-to-100' | 'not-ruled-cash-not-negative' | 'not-ruled-over-100-after-cash';
+export type SleeveSumRule = 'vendor-rows' | 'not-ruled-over-100' | 'not-ruled-not-100-after-rows' | 'not-ruled-debt-over-100';
 
 export type SleeveSum = {
-  /** The weights the source states, percent numbers of the whole scheme; `equity.weightPct` and `debt.weightPct` are the
-   * ones used. */
-  statedEquityPct: number;
-  statedDebtPct: number;
-  /** The cash position, percent number of the whole scheme: the debt analytics' rating line "Cash & Equivalent" (a share of
-   * the debt sleeve) times the stated debt weight; null when the source gives no such line. */
+  /** The weights the source states, percent numbers of the whole scheme (null when it gives none); `equity.weightPct` and
+   * `debt.weightPct` are the ones used. */
+  statedEquityPct: number | null;
+  statedDebtPct: number | null;
+  /** The scheme's negative rows by kind, percent numbers of the whole scheme (0 or below): the cash lines, the short futures
+   * legs, the sold options (both net equity; kept apart so a screen can show each) and the other derivatives (not an equity
+   * hedge); null when the scheme has no negative row (or its rows were not read). */
   cashPct: number | null;
+  shortFuturesPct: number | null;
+  shortOptionsPct: number | null;
+  otherDerivativesPct: number | null;
   rule: SleeveSumRule;
 };
 
