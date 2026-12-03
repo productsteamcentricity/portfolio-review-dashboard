@@ -471,16 +471,33 @@ describe('non-equity dates, indexation and the cost basis (§10.1, §10.3, TR-3)
     assert.deepEqual(g.map((x) => x.ruleId), ['NE-LT-1', 'NE-ST-2', 'NE-LT-2', 'NE-LT-2', 'NE-LT-3', 'NE-LT-3', 'NE-ST-2']);
     // NE-LT-2 FY 2015-16: 10,000 x 1081 / 711 (1981 series).
     near(v(g[2]!.costForTax), (10000 * 1081) / 711, 'NE-LT-2 indexed cost');
-    assert.deepEqual([g[3]!.notComputed, v(g[3]!.taxableGain)], ['rule-to-be-confirmed', null]);
+    // Round 7c (NE-LT-2, the owner's confirmation of 1125, 3 Dec 2026): was not computed (rule-to-be-confirmed).
+    // FY 2016-17: 10,000 x 1125 / 711 = 15,822.78; sale 11,000, so a loss of 4,822.78 (expected value changed by the ruling).
+    assert.equal(g[3]!.notComputed, null);
+    near(v(g[3]!.costForTax), (10000 * 1125) / 711, 'NE-LT-2 FY 2016-17 indexed cost');
+    near(v(g[3]!.taxableGain), 11000 - (10000 * 1125) / 711, 'NE-LT-2 FY 2016-17 taxable gain');
+    assert.match((g[3]!.costForTax as { prov: { method: string } }).prov.method, /FY 2016-17 index: owner's confirmation, 3 Dec 2026/);
     // NE-LT-3 from 1 Apr 2017, 2001 series: 10,000 x 272 / 167.
     near(v(g[4]!.costForTax), (10000 * 272) / 167, 'NE-LT-3 indexed cost');
     near(v(g[5]!.costForTax), (10000 * 280) / 100, 'the FY 2001-02 floor');
     assert.ok(g[5]!.flags.includes('pre-base-year-cost'));
     assert.deepEqual([g[6]!.lotClass, g[6]!.costBasis], ['indexed-cost-shown', 'actual']);
     assert.ok(g[6]!.flags.includes('indexed-cost-ignored'));
-    for (const [id, sev, n] of [['pre-base-year-cost', 'Information', 1], ['indexed-cost-ignored', 'Information', 1], ['old-law-choice', 'Information', 1], ['rule-to-be-confirmed', 'Warning', 1]] as const) {
+    for (const [id, sev, n] of [['pre-base-year-cost', 'Information', 1], ['indexed-cost-ignored', 'Information', 1], ['old-law-choice', 'Information', 1]] as const) {
       assert.deepEqual([issue(res, id)!.severity, issue(res, id)!.count], [sev, n], id);
     }
+    // Round 7c: rule-to-be-confirmed was 1 (the FY 2016-17 lot); none now.
+    assert.equal(issue(res, 'rule-to-be-confirmed'), undefined);
+  });
+  // Round 7c (NE-LT-2): the hand-worked known answer of the FY 2016-17 index. Rs 1,00,000 of debt-fund units bought in
+  // FY 2012-13 (index 852), sold 3 Oct 2016 for Rs 1,50,000: indexed cost 1,00,000 x 1125 / 852 = 1,32,042.25; gain
+  // 17,957.75; at the row's 20%: 3,591.55. Before: not computed (rule-to-be-confirmed).
+  test('NE-LT-2 sold in FY 2016-17 is computed with 1125: gain 17,957.75, tax at 20% 3,591.55', () => {
+    const { g } = run([L(DEBT, [2012, 6, 1], [2016, 10, 3], { units: 1000, buyNav: 100, sellNav: 150 })]);
+    assert.deepEqual([g[0]!.ruleId, g[0]!.notComputed, g[0]!.costBasis, g[0]!.rate], ['NE-LT-2', null, 'indexed', 0.2]);
+    near(v(g[0]!.costForTax), 132042.25, 'indexed cost');
+    near(v(g[0]!.taxableGain), 17957.75, 'taxable gain');
+    near(v(g[0]!.taxableGain)! * (g[0]!.rate as number), 3591.55, 'tax at the row rate');
   });
   test('an NE-LT-1 lot with an indexed loss takes the 20% leg (KA-20 lot B)', () => {
     const { g } = run([L(DEBT, [2005, 8, 1], [2012, 9, 3], { units: 1000, buyNav: 10, sellNav: 9 })]);

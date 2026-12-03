@@ -6,7 +6,9 @@
 // The table is data/owner/tax-rules.json (version v1, approved 2026-10-27). loadTaxRules validates its shape and turns
 // every ISO date into a DayNumber; TAX_RULES_V1 is that file, loaded once at module load. Every lookup here is pure.
 // A dash in the design ("to be confirmed") is null in the file with a toBeConfirmed marker, and the lookups return a
-// 'to-be-confirmed' status for it: no value is invented. Every figure is indicative, not tax advice.
+// 'to-be-confirmed' status for it: no value is invented. A value confirmed later carries its source in the table
+// (for a CII value, `valueSources`, for example FY 2016-17 of the 1981 series: the owner's confirmation of 3 Dec 2026).
+// Every figure is indicative, not tax advice.
 //
 // Long term means strictly after the anniversary (OD-2, TR-1): the anniversary is N calendar months after the purchase
 // date with the same day number, or the last day of that month (a 29 February purchase has its anniversary on
@@ -98,6 +100,8 @@ export interface CiiTable {
   lastFyStart: number;
   values: ReadonlyMap<number, number | null>;
   toBeConfirmed: ReadonlySet<number>;
+  /** Round 7c: the source of an index value confirmed after table v1 was approved, by FY start (e.g. 2016 of base1981). */
+  valueSources: ReadonlyMap<number, string>;
 }
 
 export interface IndexationWindow { sale: DayWindow; series: CiiSeries | null }
@@ -375,7 +379,17 @@ function readCii(v: unknown, path: string): CiiTable {
   if (Object.keys(valuesObj).length !== values.size) fail(`${path}.values`, 'entries outside baseFyStart to lastFyStart');
   if (values.get(baseFyStart) !== 100) fail(`${path}.values.${baseFyStart}`, 'the base year index must be 100');
   for (const fy of toBeConfirmed) if (values.get(fy) !== null) fail(`${path}.toBeConfirmed`, `FY ${fy} has a value but is marked to be confirmed`);
-  return { baseFyStart, lastFyStart, values, toBeConfirmed };
+  const valueSources = new Map<number, string>();
+  if (o.valueSources !== undefined) {
+    const srcObj = asObject(o.valueSources, `${path}.valueSources`);
+    for (const [k, src] of Object.entries(srcObj)) {
+      const fy = asYear(Number(k), `${path}.valueSources.${k}`);
+      if (typeof values.get(fy) !== 'number') fail(`${path}.valueSources.${k}`, 'a source is given only for a year that has an index value');
+      if (typeof src !== 'string' || src.trim() === '') fail(`${path}.valueSources.${k}`, 'expected a non-empty source');
+      valueSources.set(fy, src as string);
+    }
+  }
+  return { baseFyStart, lastFyStart, values, toBeConfirmed, valueSources };
 }
 
 /** Validates the tax-rule file and returns the table with every date as a DayNumber. Throws on a malformed file. */
@@ -785,13 +799,18 @@ export function indexationSeriesFor(table: TaxRuleTable, taxClass: TaxClass, sal
 }
 
 export type IndexedCost =
-  | { kind: 'indexed'; cost: number; ciiSale: number; ciiBase: number; baseFyStart: number; saleFyStart: number; preBaseYear: boolean }
+  | {
+    kind: 'indexed'; cost: number; ciiSale: number; ciiBase: number; baseFyStart: number; saleFyStart: number; preBaseYear: boolean;
+    /** Round 7c: the table's `valueSources` of the two index values used ("FY 2016-17 index: <source>"), else empty. */
+    indexSources: string[];
+  }
   | { kind: 'missing'; reason: 'to-be-confirmed' | 'outside-series' | 'purchase-after-sale'; fyStart: number };
 
 /**
  * Indexed cost = cost x CII(FY of sale) / CII(later of the FY first held and the series base year), unrounded (LD-42).
- * preBaseYear marks a lot first held before the base year (Information `pre-base-year-cost`). The FY 2016-17 index of
- * the 1981 series is to be confirmed, so a sale in that year returns 'missing'.
+ * preBaseYear marks a lot first held before the base year (Information `pre-base-year-cost`). An index still null in
+ * the table (to be confirmed) returns 'missing'. Round 7c: the FY 2016-17 index of the 1981 series is 1125 (NE-LT-2,
+ * the owner's confirmation of 3 Dec 2026), named in `indexSources`.
  */
 export function indexedCost(table: TaxRuleTable, cost: number, purchaseDay: DayNumber, saleDay: DayNumber, series: CiiSeries): IndexedCost {
   const saleFyStart = financialYearOf(saleDay);
@@ -803,7 +822,10 @@ export function indexedCost(table: TaxRuleTable, cost: number, purchaseDay: DayN
   if (top.kind === 'missing') return { kind: 'missing', reason: top.reason, fyStart: saleFyStart };
   const bottom = ciiOf(table, series, baseFyStart);
   if (bottom.kind === 'missing') return { kind: 'missing', reason: bottom.reason, fyStart: baseFyStart };
-  return { kind: 'indexed', cost: (cost * top.value) / bottom.value, ciiSale: top.value, ciiBase: bottom.value, baseFyStart, saleFyStart, preBaseYear: heldFy < s.baseFyStart };
+  const fyLabel = (fy: number): string => `FY ${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
+  const indexSources = [...new Set([saleFyStart, baseFyStart])].filter((fy) => s.valueSources.has(fy))
+    .map((fy) => `${fyLabel(fy)} index: ${s.valueSources.get(fy)!}`);
+  return { kind: 'indexed', cost: (cost * top.value) / bottom.value, ciiSale: top.value, ciiBase: bottom.value, baseFyStart, saleFyStart, preBaseYear: heldFy < s.baseFyStart, indexSources };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

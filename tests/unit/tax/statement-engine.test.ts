@@ -129,15 +129,15 @@ const RECORDED: Readonly<Record<string, Recorded>> = {
  *    75); tax-class-not-set 5 (70, 71, 72, 73, 74); specified-test-missing 1 (70); tax-class-differs 4 (58, 59, 60,
  *    67); term-differs 15 (17; 37, 38, 39, 47, 49, 50, 51, 52, 53; 58, 62, 63, 64, 67: short term by the app's rule,
  *    the statement's LTCG by its 365-day split, or KA-7's stated LTCG); anniversary-sale 5 (17 to 20, 49);
- *    elss-early-sale 1 (28); gain-differs 9 (5, 6 grandfathered; 35, 36, 41 NE-LT-1 on the 20% leg; 42, 44, 45
- *    indexed; 86 indexed against its stated LTCG); stripping-candidate 1 (26); rule-to-be-confirmed 1 (43, FY 2016-17
- *    index); lot-class-other 1 (76); lot-classes 92; indexed-cost-ignored 1 (51); grandfathered-value-ignored 1 (9);
+ *    elss-early-sale 1 (28); gain-differs 10 (5, 6 grandfathered; 35, 36, 41 NE-LT-1 on the 20% leg; 42, 43, 44,
+ *    45 indexed (43: FY 2016-17 with 1125, round 7c); 86 indexed against its stated LTCG); stripping-candidate 1 (26);
+ *    rule-to-be-confirmed none since round 7c (lot 43 had it before the FY 2016-17 index was confirmed); lot-class-other 1 (76); lot-classes 92; indexed-cost-ignored 1 (51); grandfathered-value-ignored 1 (9);
  *    grandfathering-value-not-supplied 1 (8); pre-base-year-cost 1 (45); old-law-choice 4 (34, 35, 36, 41).
  *    With the inputs: every event answered (non-taxable-transfers gone); merger-taxable 2 (56, 88, both answered a
  *    taxable consolidation; 89, an investor switch, is a sale without the Warning); cross-house-merger 1 (90 to 91);
  *    lot 29 other non-equity by the analyst (category-default-to-confirm gone; tax-class-differs and term-differs,
  *    NE-ST-2); lot 68 by the analyst (tax-class-from-statement 4); the 90/90 flag on lots 71 to 73 (EQ-FOF-1; EQ-FOF-2
- *    rule-to-be-confirmed, now 2; NE-ST-2 in FY 2017-18 with tax-class-differs and term-differs; tax-class-not-set 2);
+ *    rule-to-be-confirmed, now 1; NE-ST-2 in FY 2017-18 with tax-class-differs and term-differs; tax-class-not-set 2);
  *    lot 63 close-ended (listed-flag-missing 1, its term-differs gone); lot 64 close-ended Specified (still computed).
  *    So tax-class-differs 6 and term-differs 16.
  */
@@ -146,7 +146,7 @@ const STATEMENT_INPUTS: Expect[] = [['term-differs', 'Warning', 1], ['lot-classe
 const TAX_COMMON: Expect[] = [
   ['successor-reset', 'Warning', 2], ['successor-not-reset', 'Warning', 1], ['cost-input-missing', 'Warning', 1],
   ['category-unmapped', 'Warning', 1], ['usual-bucket-default', 'Warning', 1], ['specified-test-missing', 'Warning', 1],
-  ['anniversary-sale', 'Warning', 5], ['elss-early-sale', 'Warning', 1], ['gain-differs', 'Warning', 9],
+  ['anniversary-sale', 'Warning', 5], ['elss-early-sale', 'Warning', 1], ['gain-differs', 'Warning', 10],
   ['stripping-candidate', 'Warning', 1], ['lot-class-other', 'Warning', 1], ['lot-classes', 'Information', 92],
   ['indexed-cost-ignored', 'Information', 1], ['grandfathered-value-ignored', 'Information', 1],
   ['grandfathering-value-not-supplied', 'Information', 1], ['pre-base-year-cost', 'Information', 1],
@@ -192,12 +192,11 @@ const EXPECTED: Readonly<Record<string, { bare: Expect[]; inputs: Expect[] }>> =
       ...TAX_COMMON, ['non-taxable-transfers', 'High', 6], ['merger-taxable', 'Warning', 1],
       ['category-default-to-confirm', 'Warning', 1], ['tax-class-from-statement', 'Warning', 5],
       ['tax-class-not-set', 'Warning', 5], ['tax-class-differs', 'Warning', 4], ['term-differs', 'Warning', 15],
-      ['rule-to-be-confirmed', 'Warning', 1],
     ],
     inputs: [
       ...TAX_COMMON, ['merger-taxable', 'Warning', 2], ['cross-house-merger', 'Warning', 1],
       ['tax-class-from-statement', 'Warning', 4], ['tax-class-not-set', 'Warning', 2], ['listed-flag-missing', 'Warning', 1],
-      ['tax-class-differs', 'Warning', 6], ['term-differs', 'Warning', 16], ['rule-to-be-confirmed', 'Warning', 2],
+      ['tax-class-differs', 'Warning', 6], ['term-differs', 'Warning', 16], ['rule-to-be-confirmed', 'Warning', 1],
     ],
   },
 };

@@ -10,8 +10,9 @@
 // keeps `notComputed` and a missing taxable gain: it enters no bucket (S3 rolls up). Nothing is rounded (LD-42).
 //
 // PD-16 defaults applied here, each in one named place: item 2 (the anniversary day is short term, with the long-term
-// figure beside it: anniversaryLongTermFor) and item 4 (NE-LT-1 per lot, on signed amounts: neLt1Legs). Item 4's
-// FY 2016-17 index stays the dash through rules.ts (rule-to-be-confirmed).
+// figure beside it: anniversaryLongTermFor) and item 4 (NE-LT-1 per lot, on signed amounts: neLt1Legs). Round 7c
+// (NE-LT-2): the FY 2016-17 index of the 1981 series is 1125 in the table (the owner's confirmation of 3 Dec 2026),
+// named in the cost-for-tax provenance of the lots that use it.
 //
 // Pure: no globals, no network; the clock only through opts.now (audit entries). Messages carry counts only: never a
 // PAN, a folio, a name or the amount of a single lot (§11), and no en or em dash (D-029).
@@ -150,6 +151,8 @@ type CostResult =
   | {
     kind: 'ok'; costForTax: number | null; costBasis: CostBasis; taxableGain: number; rate: LotRate; exempt: boolean;
     legs: LegDetail | null; flags: string[]; labels: string[];
+    /** Round 7c: the source of an index value confirmed after table v1 (rules.ts `indexSources`), for the provenance. */
+    indexSources: string[];
   }
   | { kind: 'not-computed'; reason: NotComputedReason; flags: string[] };
 
@@ -174,7 +177,7 @@ function costFor(rule: TaxRule, c: CostCtx): CostResult {
   const sale = c.sale;
   const cost = c.cost;
   const ok = (costForTax: number | null, costBasis: CostBasis, taxableGain: number, rate: LotRate, exempt = false,
-    legs: LegDetail | null = null): CostResult => ({ kind: 'ok', costForTax, costBasis, taxableGain, rate, exempt, legs, flags, labels });
+    legs: LegDetail | null = null, indexSources: string[] = []): CostResult => ({ kind: 'ok', costForTax, costBasis, taxableGain, rate, exempt, legs, flags, labels, indexSources });
   const basis = rule.costBasis;
   if (basis !== 'grandfathered' && c.lotClass === 'grandfathered') flags.push('grandfathered-value-ignored');
   if (basis !== 'indexed-1981' && basis !== 'indexed-2001' && basis !== 'per-leg' && c.lotClass === 'indexed-cost-shown') {
@@ -210,7 +213,7 @@ function costFor(rule: TaxRule, c: CostCtx): CostResult {
         return { kind: 'not-computed', reason: ic.reason === 'to-be-confirmed' ? 'rule-to-be-confirmed' : 'no-valid-key', flags };
       }
       if (ic.preBaseYear) flags.push('pre-base-year-cost');
-      return ok(ic.cost, 'indexed', sale - ic.cost, rule.rate === 'two-leg' ? null : rule.rate);
+      return ok(ic.cost, 'indexed', sale - ic.cost, rule.rate === 'two-leg' ? null : rule.rate, false, null, ic.indexSources);
     }
     case 'per-leg': {
       const leg20 = rule.legs![0]!;
@@ -482,7 +485,7 @@ function realiseOne(x: LotCtx): TaxLot {
   labels.push(...r.labels);
   g.costForTax = r.costForTax === null
     ? missing(NAPP, 'not applicable: the s.10(38) exempt line')
-    : present(r.costForTax, 'inr', prov(`cost for tax on the ${r.costBasis} basis (rule ${rule.id})`));
+    : present(r.costForTax, 'inr', prov(`cost for tax on the ${r.costBasis} basis (rule ${rule.id})${r.indexSources.length ? `; ${r.indexSources.join('; ')}` : ''}`));
   g.costBasis = r.costBasis;
   g.taxableGain = present(r.taxableGain, 'inr', prov(r.exempt
     ? `the s.10(38) exempt line: taxable gain 0 (rule ${rule.id})`

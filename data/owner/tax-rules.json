@@ -368,7 +368,7 @@
       "exemptionGroup": null,
       "surchargeCategory": "s112",
       "sections": "1961: s.112(1)(a)(ii), proviso limited to listed securities other than a unit, s.48 second proviso and Explanation (iii); 2025: not in force",
-      "source": "§10.1, §10.3 (FY 2016-17 sales need CII 2016-17, to be confirmed)"
+      "source": "§10.1, §10.3; CII FY 2016-17 on the 1981 series (1125): owner's confirmation, 3 Dec 2026"
     },
     {
       "id": "NE-LT-3",
@@ -648,10 +648,11 @@
         "1989": 172, "1990": 182, "1991": 199, "1992": 223, "1993": 244, "1994": 259, "1995": 281, "1996": 305,
         "1997": 331, "1998": 351, "1999": 389, "2000": 406, "2001": 426, "2002": 447, "2003": 463, "2004": 480,
         "2005": 497, "2006": 519, "2007": 551, "2008": 582, "2009": 632, "2010": 711, "2011": 785, "2012": 852,
-        "2013": 939, "2014": 1024, "2015": 1081, "2016": null
+        "2013": 939, "2014": 1024, "2015": 1081, "2016": 1125
       },
-      "toBeConfirmed": [2016],
-      "note": "transfers up to 2017-03-31; FY 2016-17 index not confirmed from a primary source (§10.9)"
+      "toBeConfirmed": [],
+      "valueSources": { "2016": "owner's confirmation, 3 Dec 2026" },
+      "note": "transfers up to 2017-03-31; FY 2016-17 index 1125: owner's confirmation, 3 Dec 2026 (NE-LT-2)"
     },
     "base2001": {
       "baseFyStart": 2001,

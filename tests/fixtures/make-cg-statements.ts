@@ -352,7 +352,7 @@ export function noPanLots(): LotSpec[] {
  *  Sample Client A, Sample Distributor 2 (debt):
  *   34 KA-3a; 35 KA-3b; 36, 37 sold 10 and 11 Jul 2014 (NE-LT-1, NE-ST-2); 38 held 13 to 36 months (NE-ST-2);
  *   39 held 25 to 36 months, sold before 23 Jul 2024 (NE-ST-2); 40 KA-4; 41 KA-16; 42 NE-LT-2 sold in FY 2015-16;
- *   43 NE-LT-2 sold in FY 2016-17 (rule-to-be-confirmed); 44 sold 1 Apr 2017 (NE-LT-3); 45 bought FY 1999-2000
+ *   43 NE-LT-2 sold in FY 2016-17 (index 1125 since round 7c; before, rule-to-be-confirmed); 44 sold 1 Apr 2017 (NE-LT-3); 45 bought FY 1999-2000
  *   (pre-base-year-cost); 46 after 23 Jul 2024 (NE-LT-4); 47 to 49 KA-5 (i) to (iii); 50 NE-50AA-1; 51 an indexed
  *   cost shown on a short-term lot (indexed-cost-ignored); 52, 53 Specified sold 31 Mar and 1 Apr 2026 (NE-50AA-2,
  *   NE-50AA-3); 54, 55 equity sold 31 Mar and 1 Apr 2025.
