@@ -683,3 +683,54 @@ describe('round 6 issue 3 (F-4 of the round 5 review): with no split holding of 
     near(both.family.figures.ltUsed, 0, 'family long used: A\'s known 0');
   });
 });
+
+describe('round 7a S-1 (the round 6 review): no plain figure reads 0 when no split holding has a known gain, as on a date before 23 Jul 2024 too', () => {
+  // The reviewer's input: as on 30 Jun 2024 (the rates of the table apply from 23 Jul 2024 only, so ratesMissing is set),
+  // client B holds one split equity fund (CMV Rs 2,50,000) whose gain is unknown. Before: B's ltGains, ltLosses, ltUsed,
+  // ltUnused and harvestableLoss read Rs 0 while the family's were null. Now null, and the trio keeps the rates reason.
+  const MISSING = 'the rates before 23 Jul 2024 are not in the table';
+  const asOn = ymdToDay(2024, 6, 30)!;
+  const bOnly: PositionSpec = { client: B, name: 'Sample Fund Two', cls: 'equityMf', cmv: 250000, lt: null };
+  // A: long gain 1,00,000 and long loss 40,000, both known. By hand: ltGains 1,00,000; ltLosses 40,000; used
+  // min(40,000, 1,00,000) = 40,000; unused 0; harvestable loss 40,000 (none of these depends on a rate).
+  const aSpecs: PositionSpec[] = [
+    { client: A, name: 'Sample Fund One', cls: 'equityMf', cmv: 300000, lt: 100000 },
+    { client: A, name: 'Sample Fund Three', cls: 'equityMf', cmv: 60000, lt: -40000 },
+  ];
+  const at = (specs: PositionSpec[]): ReturnType<typeof buildHarvests> => {
+    const { lots, facts } = makeLots(specs);
+    return buildHarvests(rollupHoldings({ ...lots, asOn }, facts), ctxOf({}, { asOn }));
+  };
+  test('B alone: every plain figure, the losses and the harvestable loss null (before: 0); the trio keeps the rates reason', () => {
+    const r = at([bOnly]);
+    const b = r.clients[0]!;
+    assert.equal(b.ratesMissing, MISSING);
+    assert.ok(b.noneKnown !== null);
+    for (const k of ['ltGains', 'stGains', 'ltLosses', 'stLosses', 'ltUsed', 'stUsed', 'ltUnused', 'stUnused', 's198Gains', 'exBefore'] as const) {
+      assert.equal(b.figures[k], null, `B plain ${k}`);
+      assert.equal(r.family.figures[k], null, `family plain ${k}`);
+    }
+    assert.deepEqual(b.usedLosses, { st: null, lt: null });
+    assert.deepEqual(b.unusedLosses, { st: null, lt: null });
+    assert.equal(b.harvestableLoss, null);
+    for (const k of ['taxBefore', 'taxAfter', 'saving'] as const) {
+      const x = b[k];
+      assert.ok(x.kind === 'missing' && x.reason.startsWith(MISSING), `B ${k}: ${JSON.stringify(x)}`);
+    }
+  });
+  test('beside A: A\'s figures stand (1,00,000 / 40,000 / 40,000 / 0 / 40,000) and the family equals A\'s; B adds nothing', () => {
+    const r = at([...aSpecs, bOnly]);
+    const a = r.clients.find((c) => c.clientLabel === A)!;
+    const b = r.clients.find((c) => c.clientLabel === B)!;
+    near(a.figures.ltGains, 100000, 'A long gains');
+    near(a.figures.ltLosses, 40000, 'A long losses');
+    near(a.figures.ltUsed, 40000, 'A long used');
+    near(a.figures.ltUnused, 0, 'A long unused');
+    near(a.harvestableLoss, 40000, 'A harvestable loss');
+    assert.equal(b.figures.ltGains, null, 'B long gains');
+    assert.equal(b.harvestableLoss, null, 'B harvestable loss');
+    near(r.family.figures.ltGains, 100000, 'family long gains: A alone');
+    near(r.family.figures.ltLosses, 40000, 'family long losses: A alone');
+    near(r.family.figures.ltUsed, 40000, 'family long used: A alone');
+  });
+});

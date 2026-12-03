@@ -217,8 +217,13 @@ export const AFTER_AS_ON_RULE = 'capital-gains.after-as-on-date';
 
 /** F-1: why the statement's exemption already used is withheld from the harvest (Q-52). */
 export const WITHHELD_REASON = 'the as-on year\'s realised figure of this client is PARTIAL or not known (the IRR file shows sales the capital-gains statement leaves out, a statement lot has an unknown gain, or the year is INSUFFICIENT EVIDENCE), so the exemption already used is not known (Q-52)';
-/** F-1: the label of a harvest whose statement exemption was withheld. */
-export const EXEMPTION_WITHHELD = 'exemption not applied: the as-on year\'s realised figure is PARTIAL or not known, so the exemption already used is not known (Q-52)';
+/**
+ * Round 7a (N-2 of the round 6 review): why the statement's exemption already used is withheld when the as-on year's
+ * realised figure is complete but the exemption applied is PARTIAL (a lot of the person-year not computed, round 6).
+ */
+export const WITHHELD_PARTIAL_REASON = "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)";
+/** F-1: the label of a harvest whose statement exemption was withheld (round 7a: a PARTIAL exemption applied too). */
+export const EXEMPTION_WITHHELD = 'exemption not applied: the as-on year\'s realised figure or the statement\'s exemption used is PARTIAL or not known, so the exemption already used is not known (Q-52)';
 
 /**
  * F-1 (Q-52): the statement's person-years as the harvest reads them. In the as-on year, a review person's
@@ -234,9 +239,12 @@ export function statementForHarvest(years: readonly RollupFamilyYear[], asOnFy: 
     persons: y.persons.map((p) => {
       if (!p.inReview || p.clientId === null || p.exemption.applied.kind === 'missing') return p;
       const c = asOnRealised?.clients.find((x) => x.clientId === p.clientId);
-      if (c !== undefined && c.source === 'statement' && c.total.kind === 'value' && c.total.coverage === undefined) return p;
+      const realisedComplete = c !== undefined && c.source === 'statement' && c.total.kind === 'value' && c.total.coverage === undefined;
+      // Round 7a (N-2 of the round 6 review): a PARTIAL exemption applied is withheld and listed too (the harvest already
+      // refused it, exemptionUsedFor, but the list missed the client).
+      if (realisedComplete && p.exemption.applied.coverage === undefined) return p;
       withheld.push(p.clientId);
-      return { ...p, exemption: { ...p.exemption, applied: missing(STATUS.NOT_AVAILABLE, WITHHELD_REASON) } };
+      return { ...p, exemption: { ...p.exemption, applied: missing(STATUS.NOT_AVAILABLE, realisedComplete ? WITHHELD_PARTIAL_REASON : WITHHELD_REASON) } };
     }),
   }));
   return { years: out, withheld };

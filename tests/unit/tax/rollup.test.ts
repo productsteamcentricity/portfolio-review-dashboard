@@ -1246,3 +1246,123 @@ describe('round 6 issue 2: an unknown part of the non-taxable or exempt line is 
     assert.equal(r.g[1]!.nonTaxable, null, 'unknown');
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 7a: F-3 and F-5 of the round 5 financial review, S-2 and N-1 of the round 6 review.
+
+describe('round 7a F-3: the statement split is INSUFFICIENT EVIDENCE in a year with an unanswered repeated-rows question', () => {
+  // Case B of the round 5 financial review: a repeated equity long gain, 2,000 x (175 - 100) = Rs 1,50,000 a row, the
+  // statement's LTCG cell 1,50,000 and STCG 0 on each row. Unanswered: before, lt read Rs 3,00,000 present (one reading);
+  // now missing INSUFFICIENT EVIDENCE, person and family. Answered: as stated 2 x 1,50,000 = 3,00,000; once 1,50,000.
+  const rep: KaLot = { ...EQ, folio: '91500801', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 2000, buyNav: 100, sellNav: 175, over: { ltcg: 150000, stcg: 0 } };
+  const isIE = (x: { kind: string; status?: string }, w: string): void => {
+    assert.equal(x.kind, 'missing', `${w}: ${JSON.stringify(x)}`);
+    assert.equal(x.status, STATUS.INSUFFICIENT_EVIDENCE, `${w} status`);
+  };
+  test('unanswered: lt and st missing, person and family (before: lt Rs 3,00,000 present)', () => {
+    const r = run([rep, rep], [A_(2025)]);
+    const p = py(r.roll, 2025, CLIENT_A);
+    assert.equal(p.insufficientEvidence, true);
+    isIE(p.statementSplit.lt, 'person lt'); isIE(p.statementSplit.st, 'person st');
+    const f = year(r.roll, 2025).familySum.statementSplit;
+    isIE(f.lt, 'family lt'); isIE(f.st, 'family st');
+  });
+  test('answered: as stated Rs 3,00,000, once Rs 1,50,000 (person and family); st Rs 0', () => {
+    for (const [all, lt] of [['as-stated', 300000], ['once', 150000]] as const) {
+      const r = run([rep, rep], [A_(2025)], { extra: { repeatAnswers: { all } } });
+      near(v(py(r.roll, 2025, CLIENT_A).statementSplit.lt), lt, `${all}: person lt`);
+      near(v(py(r.roll, 2025, CLIENT_A).statementSplit.st), 0, `${all}: person st`);
+      near(v(year(r.roll, 2025).familySum.statementSplit.lt), lt, `${all}: family lt`);
+    }
+  });
+});
+
+describe('round 7a F-5: no taxable gain in the tax while a gain is left out gives NOT AVAILABLE, never Rs 0 at coverage 0.5', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // Case A4: KA-21 (b)'s Specified debt lot, deemed short term, slab rate, 1,000 x (116 - 100) = Rs 16,000, with no slab
+  // rate; beside it an equity long-term loss 1,000 x (96 - 100) = -Rs 4,000 (a long-term loss cannot meet a short-term
+  // gain). Before: tax, cess and total Rs 0 at coverage 1 - 1/2 = 0.5. Now NOT AVAILABLE.
+  const debt: KaLot = { ...SPEC, buy: [2023, 4, 1], sell: [2025, 4, 15], units: 1000, buyNav: 100, sellNav: 116 };
+  const loss: KaLot = { ...EQ, folio: '91500802', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 96 };
+  const naAll = (e: EstimateLocal, w: string): void => {
+    for (const k of ['tax', 'cess', 'total'] as const) {
+      const x = e[k];
+      assert.ok(x.kind === 'missing' && x.status === NA && /^no taxable gain of this person-year is in the tax \(1 lot in a slab bucket, slab rate not set; the lots in the tax hold no taxable gain\), so the tax is not available$/.test(x.reason), `${w} ${k}: ${JSON.stringify(x)}`);
+    }
+  };
+  test('a slab gain left out beside a long-term loss (before: Rs 0 at 0.5)', () => {
+    const r = run([debt, loss], [A_(2025)]);
+    const p = py(r.roll, 2025, CLIENT_A);
+    assert.equal(p.slabTaxableLeftOut, 16000);
+    naAll(p.estimate, 'A4');
+    assert.equal(year(r.roll, 2025).familySum.estimate.tax.kind, 'missing', 'family follows');
+    // The loss is still a known figure: unabsorbed long-term loss Rs 4,000, complete.
+    near(v(p.unabsorbed.lt), 4000, 'unabsorbed lt');
+  });
+  test('a slab gain left out beside an exempt s.10(38) lot, FY 2017-18 (before: Rs 0 at 0.5)', () => {
+    // Debt (other non-equity) short term: 1,000 x (116 - 100) = Rs 16,000 at the slab rate; EQ-LT-1: 1,000 x (36 - 30) = Rs 6,000.
+    const d17: KaLot = { ...DEBT, buy: [2016, 6, 1], sell: [2017, 12, 1], units: 1000, buyNav: 100, sellNav: 116 };
+    const ex17: KaLot = { ...EQ, folio: '91500803', buy: [2016, 4, 4], sell: [2017, 12, 1], units: 1000, buyNav: 30, sellNav: 36 };
+    const p = py(run([d17, ex17], [A_(2017)]).roll, 2017, CLIENT_A);
+    near(v(p.exempt), 6000, 'exempt line');
+    assert.equal(p.slabTaxableLeftOut, 16000);
+    naAll(p.estimate, 'exempt beside');
+  });
+  test('unchanged: a gain at a rate in the tax keeps PARTIAL (KA-21 b, Rs 3,250 total); the slab rate set gives 16,000 x 30% = 4,800', () => {
+    const vr = ka('KA-21').variants![0]!;
+    const p = py(run(vr.lots!, vr.personYear!).roll, 2025, CLIENT_A);
+    near(v(p.estimate.total), 3250, 'KA-21 (b) total');
+    assert.ok(p.estimate.total.kind === 'value' && (p.estimate.total.coverage ?? 1) < 1, 'PARTIAL');
+    const q = py(run([debt, loss], [A_(2025, { slabPct: 30 })]).roll, 2025, CLIENT_A);
+    near(v(q.estimate.tax), 4800, 'slab set: complete');
+    assert.equal(q.estimate.tax.kind === 'value' && q.estimate.tax.coverage, undefined, 'complete');
+  });
+});
+
+describe('round 7a S-2 and N-1: the exempt line with a lot of unknown rule; an exempt lot not computed does not mark the set-off', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // The reviewer's input, FY 2017-18: E1 an equity fund, 500 x (50 - 40) = Rs 5,000 under EQ-LT-1; beside it a domestic
+  // fund of funds labelled Equity with no 90/90 flag (tax-class-not-set), 500 x (60 - 40) = Rs 10,000, held 20 months.
+  // EQ-LT-1 takes sales 2004-10-01 to 2018-03-31 held over 12 months (data/owner/tax-rules.json), so the fund of funds
+  // may be exempt: the line is Rs 5,000 PARTIAL at 1 of 2 (the true figure Rs 5,000 or Rs 15,000). Before: Rs 5,000 complete.
+  const FOF = { scheme: 'Sample Equity Fund of Funds - Regular Plan - Growth', asset: 'Equity', category: 'FoFs Domestic' } as const;
+  const e1: KaLot = { ...EQ, folio: '91500804', buy: [2016, 4, 4], sell: [2017, 12, 1], units: 500, buyNav: 40, sellNav: 50 };
+  const fof: KaLot = { ...FOF, folio: '91500805', buy: [2016, 4, 4], sell: [2017, 12, 1], units: 500, buyNav: 40, sellNav: 60 };
+  const cov = (x: PersonYearTaxLocal['exempt']): number | undefined => (x.kind === 'value' ? x.coverage : undefined);
+  test('S-2: Rs 5,000 PARTIAL at 0.5 beside the fund of funds (before: complete); alone NOT AVAILABLE (before: Rs 0)', () => {
+    const r = run([e1, fof], [A_(2017)]);
+    assert.equal(r.g[1]!.notComputed, 'tax-class-not-set', 'the probe lot');
+    const p = py(r.roll, 2017, CLIENT_A);
+    near(v(p.exempt), 5000, 'exempt over E1');
+    assert.equal(cov(p.exempt), 0.5);
+    assert.match(p.exempt.kind === 'value' ? p.exempt.prov.method : '', /1 lot of the exempt line with an unknown gain or not computed \(1 of them of unknown rule, sold inside the sale window of an exempt rule\)/);
+    assert.equal(cov(year(r.roll, 2017).familySum.exempt), 0.5, 'family PARTIAL');
+    const q = py(run([fof], [A_(2017)]).roll, 2017, CLIENT_A).exempt;
+    assert.ok(q.kind === 'missing' && q.status === NA, JSON.stringify(q));
+  });
+  test('no over-marking: sold after 31 Mar 2018 (FY 2018-19), or held 6 months, the fund of funds leaves the line as it was', () => {
+    // FY 2018-19 has no exempt-rate row: the exempt line is a complete Rs 0, as on the base.
+    const late = py(run([{ ...fof, buy: [2016, 4, 4], sell: [2018, 6, 1] }], [A_(2018)]).roll, 2018, CLIENT_A).exempt;
+    assert.ok(late.kind === 'value' && late.v === 0 && late.coverage === undefined, JSON.stringify(late));
+    // Held 1 Jun 2017 to 1 Dec 2017, not past the 12-month anniversary: it cannot be under EQ-LT-1. E1 stays complete.
+    const short = py(run([e1, { ...fof, buy: [2017, 6, 1] }], [A_(2017)]).roll, 2017, CLIENT_A).exempt;
+    near(v(short), 5000, 'short-held beside E1');
+    assert.equal(cov(short), undefined, 'complete');
+    // E1 alone: complete, as before.
+    assert.equal(cov(py(run([e1], [A_(2017)]).roll, 2017, CLIENT_A).exempt), undefined);
+  });
+  test('N-1: an exempt-rule lot not computed leaves the exemption applied and the unabsorbed losses complete (before: PARTIAL 0.5)', () => {
+    // E1 (Rs 5,000, exempt) and the same exempt lot with a blank Sell Amount. FY 2017-18 has no threshold: applied Rs 0,
+    // unabsorbed Rs 0 and Rs 0, complete; the exempt line itself stays PARTIAL (round 6).
+    const blank: KaLot = { ...e1, folio: '91500806', over: { sell: null, sellPrice: null, realised: null } };
+    const p = py(run([e1, blank], [A_(2017)]).roll, 2017, CLIENT_A);
+    assert.equal(p.coverage.lotsNotComputed, 1);
+    for (const [x, w] of [[p.exemption.applied, 'applied'], [p.unabsorbed.st, 'unabsorbed st'], [p.unabsorbed.lt, 'unabsorbed lt']] as const) {
+      assert.ok(x.kind === 'value' && x.v === 0 && x.coverage === undefined, `${w}: ${JSON.stringify(x)}`);
+    }
+    assert.equal(cov(p.exempt), 0.5, 'the exempt line is still PARTIAL');
+    // A lot of another rule not computed still marks them (round 6 unchanged): the fund of funds beside E1.
+    const q = py(run([e1, fof], [A_(2017)]).roll, 2017, CLIENT_A);
+    assert.ok(q.exemption.applied.kind === 'value' && q.exemption.applied.coverage === 0.5, JSON.stringify(q.exemption.applied));
+  });
+});

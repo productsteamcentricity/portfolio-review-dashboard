@@ -45,7 +45,7 @@ import type { ClientId, SourceFileId } from '../../model/ids.ts';
 import type { FamilyTaxYear, TaxInputs, Term } from '../../model/tax.ts';
 import { missing, present } from '../value.ts';
 import type { ExemptionLookup, RateLookup, Regime, TaxRule, TaxRuleTable } from './rules.ts';
-import { TAX_RULES_V1, cessRateFor, exemptionFor, surchargeCapFor, surchargeMaxFor } from './rules.ts';
+import { TAX_RULES_V1, anniversaryOf, cessRateFor, exemptionFor, surchargeCapFor, surchargeMaxFor } from './rules.ts';
 import { isStalePersonInput, personSourceOf } from './realised.ts';
 import type {
   BucketLocal, BucketValues, EstimateLocal, FamilyTaxYearLocal, PersonYearInput, PersonYearInputSource, PersonYearTaxLocal,
@@ -428,6 +428,24 @@ type PyCtx = {
   insufficient: boolean;
 };
 
+/** The reasons a lot's rule is not known (its class, key or listed flag), so it could be under any row (round 7a S-2). */
+const RULE_UNKNOWN: ReadonlySet<string> = new Set(['tax-class-not-set', 'no-valid-key', 'listed-flag-missing']);
+
+/**
+ * Round 7a S-2 (the round 6 review): a lot not computed because its rule is not known may belong to the exempt line
+ * when an exempt-rate row of the rule table could take it: the sale date inside that row's sale window, and, from the
+ * row's own terms only, its tax class among the row's classes when known and its holding past the row's anniversary
+ * when the purchase date is known. Outside every such row the lot cannot be exempt, so it marks nothing (no over-marking).
+ */
+function mayBeExempt(table: TaxRuleTable, g: TaxLot): boolean {
+  if (g.notComputed === null || !RULE_UNKNOWN.has(g.notComputed)) return false;
+  return table.rules.some((r) => r.rate === 'exempt'
+    && g.saleDate >= r.saleFrom && (r.saleTo === null || g.saleDate <= r.saleTo)
+    && (g.taxClass.kind !== 'value' || r.classes.includes(g.taxClass.v))
+    && (r.term !== 'long' || r.holdingMonths === null || g.purchaseDate.kind !== 'value'
+      || g.saleDate > anniversaryOf(g.purchaseDate.v, r.holdingMonths)));
+}
+
 function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   const { table, fy } = x;
   const prov: Provenance = { sources: [x.imp.sourceId], method: `indicative tax per person and financial year (design section 9.3, rule table ${table.version})` };
@@ -446,6 +464,11 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   let ntUnknown = 0;
   let exLots = 0;
   let exUnknown = 0;
+  // Round 7a S-2 (the round 6 review): lots of unknown rule that may be exempt, left out of the exempt line, which is then
+  // PARTIAL (NOT AVAILABLE with none known); and the lots of the exempt rule not computed, which cannot meet a loss or use
+  // the annual exemption (N-1).
+  let exMaybe = 0;
+  const exemptNotComputed = new Set<TaxLot>();
   const exemptRule = (g: TaxLot): boolean => g.exempt
     || (g.ruleId !== null && table.rules[x.ruleIndex.get(g.ruleId) ?? -1]?.rate === 'exempt');
   for (const g of lots) {
@@ -455,9 +478,12 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     if (g.nonTaxable === null) ntUnknown++;
     else nonTaxable += g.nonTaxable;
     const exRule = g.lotClass !== 'non-taxable-transfer' && exemptRule(g);
-    if (exRule) exLots++;
+    const maybe = !exRule && g.lotClass !== 'non-taxable-transfer' && mayBeExempt(table, g);
+    if (exRule || maybe) exLots++;
+    if (maybe) exMaybe++;
     if (g.notComputed !== null || g.taxableGain.kind === 'missing') {
-      if (exRule) exUnknown++;
+      if (exRule || maybe) exUnknown++;
+      if (exRule) exemptNotComputed.add(g);
       notComputed.push(g);
       continue;
     }
@@ -483,23 +509,34 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   const main = core(items, ctx);
 
   // Coverage (step 2): the lots left out of the tax (no computable gain, or in a slab bucket while the slab is not set).
-  const leftOut = notComputed.length + main.slabLotsLeftOut.length;
   const partial = notComputed.length > 0 || main.slabTaxableLeftOut > EPS;
-  const share = lots.length === 0 ? 1 : 1 - leftOut / lots.length;
   // Round 5 S-1: the reason when no lot is in the tax (coverage 0), counts only.
   const noneWhy = (slabLots: number): string => {
     const parts = [notComputed.length > 0 ? `${plural(notComputed.length, 'lot', 'lots')} not computed` : null,
       slabLots > 0 ? `${plural(slabLots, 'lot', 'lots')} in a slab bucket, ${SLAB_NOT_SET}` : null].filter((s): s is string => s !== null);
+    // Round 7a F-5: lots are in the tax, but none of them holds a taxable gain (only losses or exempt lots).
+    if (notComputed.length + slabLots < lots.length) {
+      return `no taxable gain of this person-year is in the tax (${parts.join('; ')}; the lots in the tax hold no taxable gain), so the tax is not available`;
+    }
     return `no lot of this person-year has a computed tax (${parts.join('; ')}), so the tax is not available`;
   };
-  const estimate = estimateOf(main, ctx, prov, partial ? Math.min(share, 1 - 1e-9) : null, noneWhy(main.slabLotsLeftOut.length));
+  // Round 7a F-5 (the round 5 financial review): a gain left out of the tax (a slab bucket's taxable amount with no slab
+  // rate, or a lot not computed whose economic gain is positive or unknown, other than an exempt-rule lot or a
+  // non-taxable transfer) while no bucket in the tax holds a gain: the tax covers no taxable gain, so it is NOT AVAILABLE
+  // (coverage 0), never Rs 0 at the share of lots that are losses or exempt.
+  const gainLeftOut = (r: Core): boolean => r.slabTaxableLeftOut > EPS || notComputed.some((g) => !exemptNotComputed.has(g)
+    && g.lotClass !== 'non-taxable-transfer' && (g.realised.kind !== 'value' || g.realised.v > EPS));
+  const coverageOf = (r: Core): number | null => {
+    if (!(notComputed.length > 0 || r.slabTaxableLeftOut > EPS)) return null;
+    if (gainLeftOut(r) && !r.buckets.some((b) => b.tax !== null && b.gain > EPS)) return 0;
+    return Math.min(lots.length === 0 ? 1 : 1 - (notComputed.length + r.slabLotsLeftOut.length) / lots.length, 1 - 1e-9);
+  };
+  const estimate = estimateOf(main, ctx, prov, coverageOf(main), noneWhy(main.slabLotsLeftOut.length));
 
   // Step 8: the alternatives.
   const run = (alt: Item[], c: CoreCtx = ctx): EstimateLocal => {
     const r = core(alt, c);
-    const altPartial = notComputed.length > 0 || r.slabTaxableLeftOut > EPS;
-    const altShare = lots.length === 0 ? 1 : 1 - (notComputed.length + r.slabLotsLeftOut.length) / lots.length;
-    return estimateOf(r, c, prov, altPartial ? Math.min(altShare, 1 - 1e-9) : null, noneWhy(r.slabLotsLeftOut.length));
+    return estimateOf(r, c, prov, coverageOf(r), noneWhy(r.slabLotsLeftOut.length));
   };
   const byLot = new Map(lots.map((g) => [g.lotIndex, g]));
   let anniversary: EstimateLocal | null = null;
@@ -594,20 +631,25 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
   // Round 6 (F-1 of the round 5 review): the set-off and the exemption are worked over the computed lots only, so a lot
   // not computed (it could meet a loss or use the exemption) makes the exemption applied and the unabsorbed losses
   // PARTIAL with the count; with no lot computed they are NOT AVAILABLE, never Rs 0 at coverage 0.
-  const setOffWhy = `${plural(notComputed.length, 'lot', 'lots')} of this person-year not computed, left out of the set-off and the exemption`;
+  // Round 7a N-1 (the round 6 review): a lot of the exempt rule not computed cannot meet a loss or use the annual
+  // exemption, so it is not counted here (it marks the exempt line instead).
+  const setOffOut = notComputed.filter((g) => !exemptNotComputed.has(g)).length;
+  const setOffWhy = `${plural(setOffOut, 'lot', 'lots')} of this person-year not computed, left out of the set-off and the exemption`;
   const afterAll = (n: number, why: string | null = null): Value<number> => {
     const a = after(n, why);
-    if (a.kind === 'missing' || notComputed.length === 0) return a;
+    if (a.kind === 'missing' || setOffOut === 0) return a;
     if (notComputed.length >= lots.length) return missing(NA, `no lot of this person-year is computed (${setOffWhy})`, prov);
     return present(n, 'inr', { ...prov, method: `${prov.method}; PARTIAL: ${setOffWhy}` },
-      { coverage: Math.min(1 - notComputed.length / lots.length, 1 - 1e-9) });
+      { coverage: Math.min(1 - setOffOut / lots.length, 1 - 1e-9) });
   };
   const known = (n: number): Value<number> => (x.insufficient ? ieV() : present(n, 'inr', prov));
   // Round 6 (F-2): the exempt and non-taxable lines over the lots whose part is known; PARTIAL with the count of those
   // unknown, NOT AVAILABLE when every such lot is unknown.
-  const lineOf = (n: number, unknown: number, of: number, what: string): Value<number> => {
+  const lineOf = (n: number, unknown: number, of: number, what: string, maybe = 0): Value<number> => {
     if (x.insufficient || unknown === 0) return known(n);
-    const why = `${plural(unknown, 'lot', 'lots')} of the ${what} with an unknown gain or not computed`;
+    // Round 7a S-2: the lots of unknown rule sold inside an exempt rule's sale window are named.
+    const why = `${plural(unknown, 'lot', 'lots')} of the ${what} with an unknown gain or not computed${maybe > 0
+      ? ` (${maybe} of them of unknown rule, sold inside the sale window of an exempt rule)` : ''}`;
     if (unknown >= of) return missing(NA, why, prov);
     return present(n, 'inr', { ...prov, method: `${prov.method}; PARTIAL: ${why}, left out` },
       { coverage: Math.min(1 - unknown / of, 1 - 1e-9) });
@@ -664,7 +706,8 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
     realised: x.insufficient ? ieV() : realisedValue,
     // Missing in an INSUFFICIENT EVIDENCE year (round 5 S-2); PARTIAL, or NOT AVAILABLE, when a lot's part of the line is
     // unknown (round 6, lineOf).
-    exempt: lineOf(exempt, exUnknown, exLots, 'exempt line'),
+    // Round 7a S-2: a lot of unknown rule that may be exempt (mayBeExempt) counts as an unknown part.
+    exempt: lineOf(exempt, exUnknown, exLots, 'exempt line', exMaybe),
     nonTaxable: lineOf(nonTaxable, ntUnknown, ntLots, 'non-taxable transfers'),
     exemption: {
       limit: exemption.status === 'ok'
@@ -690,9 +733,11 @@ function personYear(lots: readonly TaxLot[], x: PyCtx): RollupPersonYear {
       fy2425OtherOrder: ie(otherOrder?.tax ?? null),
       oldLawYearTotal: ie(oldLaw?.tax ?? null),
     },
+    // Round 7a F-3 (the round 5 financial review, ruling 1 option a): the sum over the rows counted depends on the
+    // repeated-rows answer, so in an INSUFFICIENT EVIDENCE year it is missing as every other figure of that year.
     statementSplit: {
-      lt: lt === null ? missing(NA, 'no LTCG cell stated on these lots', splitProv) : present(lt, 'inr', splitProv),
-      st: st === null ? missing(NA, 'no STCG cell stated on these lots', splitProv) : present(st, 'inr', splitProv),
+      lt: x.insufficient ? ieV() : lt === null ? missing(NA, 'no LTCG cell stated on these lots', splitProv) : present(lt, 'inr', splitProv),
+      st: x.insufficient ? ieV() : st === null ? missing(NA, 'no STCG cell stated on these lots', splitProv) : present(st, 'inr', splitProv),
       lotsDiffering: differing,
     },
     coverage: {

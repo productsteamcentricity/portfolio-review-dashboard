@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AFTER_AS_ON_RULE, EXEMPTION_WITHHELD, MISSING_TEXT, NO_IRR, NO_STATEMENT, WITHHELD_REASON, mergeIssues, reviewTax, statementForHarvest, yearsShown } from '../../app/src/engine/tax/review-tax.ts';
+import { AFTER_AS_ON_RULE, EXEMPTION_WITHHELD, MISSING_TEXT, NO_IRR, NO_STATEMENT, WITHHELD_PARTIAL_REASON, WITHHELD_REASON, mergeIssues, reviewTax, statementForHarvest, yearsShown } from '../../app/src/engine/tax/review-tax.ts';
 import type { ReviewTax, ReviewTaxInput, TaxPart } from '../../app/src/engine/tax/review-tax.ts';
 import { computeTaxLots } from '../../app/src/engine/tax/lots.ts';
 import { rollupHoldings } from '../../app/src/engine/tax/holdings-rollup.ts';
@@ -33,6 +33,7 @@ import { readWorkbook } from '../../app/src/ingest/workbook.ts';
 import { parseBaseFile } from '../../app/src/ingest/base-file.ts';
 import type { CgImport } from '../../app/src/ingest/capital-gains.ts';
 import { STATUS } from '../../app/src/model/status.ts';
+import { present } from '../../app/src/engine/value.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { ClientId, SourceFileId } from '../../app/src/model/ids.ts';
 import type { TaxInputs } from '../../app/src/model/tax.ts';
@@ -814,5 +815,32 @@ describe('financial review of 75561f0, F-5: wiring known answers on hand-set inp
     assert.deepStrictEqual(part(NO_STMT_RUN.realisedFY, 'realisedFY'), [2024, 2025].map((y) => realisedForYear(y, derived, null)));
     assert.deepStrictEqual(part(NO_STMT_RUN.harvest, 'harvest'), buildHarvests(rollupHoldings(lots, HOLDINGS), { asOn: AS_ON_DAY, inputs: { personYear: [], exemptionUsed: [] }, statement: null }));
     assert.deepStrictEqual(NO_STMT_RUN.issues, mergeIssues([derived.issues]));
+  });
+});
+
+// Round 7a N-2 (the round 6 review): `statementForHarvest` lists the clients whose statement exemption it withholds; a
+// PARTIAL exemption applied (round 6) was refused by the harvest but missing from that list.
+describe('round 7a N-2 (the round 6 review): a PARTIAL statement exemption is withheld and listed', () => {
+  // Synthetic person-years: client P in Tax year 2026-27, its as-on-year realised figure the statement's and complete
+  // (Rs 1,40,000), but its exemption applied Rs 30,000 PARTIAL at 0.5 (a lot of the person-year not computed). Before:
+  // kept as it was and not listed. Now: listed, and the applied figure NOT AVAILABLE with its own reason. A complete
+  // Rs 30,000 is still kept, unlisted.
+  const P = 'client-p' as ClientId;
+  const PV = { sources: [], method: 'test' };
+  const yearsWith = (applied: ReturnType<typeof present>): RollupFamilyYear[] => [{
+    fy: 2026, persons: [{ inReview: true, clientId: P, exemption: { limit: present(125000, 'inr', PV), applied } }],
+  }] as unknown as RollupFamilyYear[];
+  const asOn = { fy: 2026, clients: [{ clientId: P, source: 'statement', total: present(140000, 'inr', PV) }] } as unknown as RealisedFY;
+  test('PARTIAL Rs 30,000 beside a complete realised figure: withheld and listed (before: kept, not listed)', () => {
+    const off = statementForHarvest(yearsWith(present(30000, 'inr', PV, { coverage: 0.5 })), 2026, asOn);
+    assert.deepEqual(off.withheld, [P]);
+    const a = off.years[0]!.persons[0]!.exemption.applied;
+    assert.ok(a.kind === 'missing' && a.status === STATUS.NOT_AVAILABLE && a.reason === WITHHELD_PARTIAL_REASON, JSON.stringify(a));
+  });
+  test('complete Rs 30,000: kept, not listed (unchanged)', () => {
+    const off = statementForHarvest(yearsWith(present(30000, 'inr', PV)), 2026, asOn);
+    assert.deepEqual(off.withheld, []);
+    const a = off.years[0]!.persons[0]!.exemption.applied;
+    assert.ok(a.kind === 'value' && a.v === 30000 && a.coverage === undefined);
   });
 });

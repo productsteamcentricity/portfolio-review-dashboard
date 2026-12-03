@@ -469,7 +469,9 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   // Round 5 S-1b (Q-49; CHAT-012's Gate B of contracts-4): holdings are split but none has a known gain (each an unknown
   // gain, any unreconciled beside), so the tax figures cover nothing (coverage 0): NOT AVAILABLE with the reason, and the
   // plain tax before, tax after and saving null with them, never Rs 0 at coverage 0. (D-1's notWorked is no holding split.)
-  const noneKnown = notWorked === null && ratesMissing === null && allSlab === null && leftOut.length > 0
+  // Round 7a S-1 (the round 6 review): whatever `ratesMissing` is (an as-on date before 23 Jul 2024 too), so the client's
+  // plain figures are null as the family's are; the Values keep their reason order (ratesMissing before noneKnown, `val`).
+  const noneKnown = notWorked === null && allSlab === null && leftOut.length > 0
     && coverageOf(client, gainUnknown, unreconciled) <= 0
     ? `${leftOut.join(' and ')} left out of the pools, and no split holding has a known gain` : null;
   // Round 6 (F-4 of the round 5 review): with no split holding of known gain the pools hold nothing known, so every plain
@@ -491,7 +493,10 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   if (slab.source === 'default') labels.push('slab rate: the default (PD-07)');
   if (slab.limited) labels.push(`the slab entry is limited to ${SLAB_MAX_PCT_HARVEST}%`);
   if (dash !== null) labels.push(`${SLAB_NOT_SET}: the figures after set-off depend on the slab rate`);
-  if (ratesMissing !== null) labels.push(`${ratesMissing}: the tax before, the tax after and the saving are not available; the gains and losses shown are those of the holdings still split, whose holding periods did not change that day`);
+  if (ratesMissing !== null) {
+    labels.push(noneKnown !== null ? `${ratesMissing}: the tax before, the tax after and the saving are not available`
+      : `${ratesMissing}: the tax before, the tax after and the saving are not available; the gains and losses shown are those of the holdings still split, whose holding periods did not change that day`);
+  }
   if (c.nsoGain + c.nsoLoss > EPS) labels.push('crypto kept out of set-off (PD-03)');
   // Round 5 S-1b: with no split holding of known gain the figures are NOT AVAILABLE, and the labels say so.
   const leftMark = noneKnown !== null ? STATUS.NOT_AVAILABLE : STATUS.PARTIAL;
