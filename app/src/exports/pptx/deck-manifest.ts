@@ -3,11 +3,16 @@
 // and whether a renderer exists in this build. A slide whose data is missing is listed as absent with its reason, never
 // dropped and never emitted empty. The picker (deck-picker.ts) and every download read this one plan.
 //
-// This file stands beside manifest.ts (M1.4) and does not edit it: manifest.ts is bundled into the page through
-// the deck wiring, and M9a part 1 wires nothing, so the built page stays byte-identical. A later piece folds the two
-// (interface I-35). The order and the inclusion rules below are the design system's defaults (Q-32, Q-40 "Proceeding on
-// default"), awaiting the owner. Part 2 (disclaimer C-05, closing C-06, per-section downloads) is carried here as
-// entries so the order is complete; their renderers do not exist yet (`built` is false).
+// One source of truth (I-35): manifest.ts and its config/slide-manifest.json are the source for every component they
+// list: its section (id, title, number), its inclusion rule and whether it has a renderer (RENDERED_COMPONENTS). This
+// plan derives those facts from them and adds only what they do not hold yet: the full section order of §6, the
+// components without a renderer, the dividers and the frame slides this folder renders (cover, dividers, disclaimer,
+// closing). A component in slide-manifest.json takes its rule from there; a section there that disagrees with the plan
+// (another id, title or number) stops the module from loading (`planDrift`), so the two can never drift apart.
+// manifest.ts is bundled into the page through the deck wiring, so it is read here, never edited (the page stays
+// byte-identical). The order is the design system's default (Q-32, Q-40 "Proceeding on default"), awaiting the owner.
+
+import { RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
 export const DECK_MODES: readonly DeckMode[] = ['RO', 'RB'];
@@ -45,7 +50,7 @@ const SECTIONS: readonly SectionDef[] = [
     c('C-07', 'Review snapshot'),
   ] },
   { id: 'portfolio-overview', title: 'Portfolio overview', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-08', 'Asset allocation', 'always'), c('C-09', 'Allocation by client'), c('C-10', 'Allocation by advisor'),
+    c('C-08', 'Asset allocation'), c('C-09', 'Allocation by client'), c('C-10', 'Allocation by advisor'),
     c('C-11', 'AMC allocation'), c('C-12', 'IPS compliance'),
   ] },
   { id: 'observations', title: 'Observations', modes: BOTH, divider: false, downloadable: true, slides: [
@@ -78,15 +83,60 @@ const SECTIONS: readonly SectionDef[] = [
   ] },
 ];
 
-/** The slides with a renderer in this build: C-01 and C-03 (this piece) and C-08 (M1.4). */
-export function isBuilt(id: string): boolean {
-  return id === 'C-01' || id === 'C-08' || id.startsWith('C-03:');
+/** The frame slides this folder renders itself (frame-build.ts): cover, divider, disclaimer, closing. */
+export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-06'];
+
+/**
+ * Whether a slide has a renderer: a frame slide always; a content component when it is in `rendered`, by default
+ * manifest.ts RENDERED_COMPONENTS (the one list of content renderers).
+ */
+export function isBuilt(id: string, rendered: readonly string[] = RENDERED_COMPONENTS): boolean {
+  const component = id.split(':')[0] as string;
+  return FRAME_COMPONENTS.includes(component) || rendered.includes(component);
+}
+
+/**
+ * Where slide-manifest.json and this plan disagree; empty when they agree. A section of the JSON must be a section of
+ * the plan with the same title and the same number (its 1-based place in the Review Only order), and each of its
+ * components a slide of that section.
+ */
+export function planDrift(m: SlideManifest): string[] {
+  const out: string[] = [];
+  const ro = SECTIONS.filter((s) => s.modes.includes('RO'));
+  for (const sec of m.sections) {
+    const def = SECTIONS.find((s) => s.id === sec.id);
+    if (!def) { out.push(`section ${sec.id} is not in the deck plan`); continue; }
+    if (def.title !== sec.title) out.push(`section ${sec.id}: title ${sec.title} in the manifest, ${def.title} in the plan`);
+    const n = ro.indexOf(def) + 1;
+    if (n !== sec.n) out.push(`section ${sec.id}: number ${sec.n} in the manifest, ${n} in the plan`);
+    for (const c of sec.components) {
+      if (!def.slides.some((s) => s.id.split(':')[0] === c.id)) out.push(`${c.id} is in ${sec.id} in the manifest, not in the plan`);
+    }
+  }
+  return out;
+}
+
+/** The refusal text for a drift, or null when plan and manifest agree. Returned to the deck builder, never thrown at import. */
+export function planDriftRefusal(m: SlideManifest): string | null {
+  const drift = planDrift(m);
+  return drift.length ? `deck plan and slide-manifest.json disagree: ${drift.join('; ')}` : null;
+}
+
+/** The rule of a component: slide-manifest.json's when it lists the component, else the plan's. */
+function ruleOf(m: SlideManifest, s: SlideDef): DataRule {
+  const component = s.id.split(':')[0];
+  for (const sec of m.sections) for (const c of sec.components) if (c.id === component) return c.include === 'always' ? 'always' : 'data';
+  return s.rule;
 }
 
 export type DataStatus = { present: true } | { present: false; reason: string };
 
-/** What the review has: data status by slide id (for example 'C-15:current'). A slide with no entry is absent. */
-export type DeckFacts = { mode: DeckMode; data: Readonly<Record<string, DataStatus>> };
+/**
+ * What the review has: data status by slide id (for example 'C-15:current'); a slide with no entry is absent. The
+ * order of the keys has no effect: the plan's order is the declared order of §6. `rendered`: the content components
+ * with a renderer, by default manifest.ts RENDERED_COMPONENTS (a test or a later piece passes its own).
+ */
+export type DeckFacts = { mode: DeckMode; data: Readonly<Record<string, DataStatus>>; rendered?: readonly string[] };
 
 export const REASON_NOT_STATED = 'Whether this review has the data was not stated';
 export const REASON_EMPTY_SECTION = 'The section has no slide in this review';
@@ -126,12 +176,13 @@ export function buildDeckManifest(facts: DeckFacts): DeckManifest {
   if (!DECK_MODES.includes(facts.mode)) throw new RangeError(`unknown deck mode ${String(facts.mode)}`);
   const sections: DeckSection[] = [];
   const slides: DeckSlide[] = [];
+  const rendered = facts.rendered ?? RENDERED_COMPONENTS;
   for (const def of SECTIONS.filter((s) => s.modes.includes(facts.mode))) {
     const own: DeckSlide[] = def.slides.map((s) => {
-      const status = s.rule === 'always' ? ({ present: true } as DataStatus) : facts.data[s.id];
+      const status = ruleOf(SLIDE_MANIFEST, s) === 'always' ? ({ present: true } as DataStatus) : (Object.hasOwn(facts.data, s.id) ? facts.data[s.id] : undefined);
       const present = status?.present === true;
       const reason = present ? null : (status && !status.present && status.reason.trim() !== '' ? status.reason : REASON_NOT_STATED);
-      return { id: s.id, component: s.id.split(':')[0] as string, section: def.id, title: s.title, role: s.role, position: 0, dataPresent: present, reason, built: isBuilt(s.id) };
+      return { id: s.id, component: s.id.split(':')[0] as string, section: def.id, title: s.title, role: s.role, position: 0, dataPresent: present, reason, built: isBuilt(s.id, rendered) };
     });
     const hasContent = own.some((s) => s.role === 'content' && s.dataPresent);
     const list: DeckSlide[] = def.divider

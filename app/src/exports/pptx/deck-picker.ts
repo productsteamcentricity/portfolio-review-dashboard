@@ -5,9 +5,15 @@
 // Q-40 default rules, as the documents give them:
 //   full deck          every slide that can be produced, dividers and the disclaimer included;
 //   picked deck        the slides picked, the disclaimer always, a divider wherever a picked slide sits in its section;
-//   single section     that section's own content slides: no divider, no disclaimer, no cover, no thank you.
-// A slide is "producible" when its data is present and a renderer exists in this build. A download exists only where
-// at least one content slide is producible (KI-124 class).
+//   single section     that section's own content slides and the disclaimer ("Disclaimer always (compliance)"): no
+//                      divider, no cover, no thank you;
+//   sections subset    the cover, the chosen sections (divider and content slides each), the disclaimer and the
+//                      closing: the ticket's per-section download. DEFAULT AWAITING THE OWNER: Q-40 speaks of one
+//                      section only, and for it says no divider and no thank you.
+// The disclaimer (C-05) is required in every scope: no option leaves it out, and a selection without it reports it in
+// `missingRequired` and has no deck. A slide is "producible" when its data is present and a renderer exists. A download
+// exists only where at least one content slide is producible (deck-design-system.md §6, KI-124 class): a selection with
+// none (for example the cover alone) is "nothing selected", never a deck.
 
 import type { DeckManifest, DeckSlide, SlideRole } from './deck-manifest.ts';
 
@@ -77,6 +83,8 @@ function entryOf(m: DeckManifest, s: DeckSlide): PickerEntry {
   if (reason !== null) return { ...base, state: 'unavailable', selectedByDefault: false, reason };
   if (s.role === 'divider') return { ...base, state: 'automatic', selectedByDefault: false, reason: null };
   if (s.role === 'disclaimer') return { ...base, state: 'always', selectedByDefault: false, reason: null };
+  // Cover, title and closing are tickable and on by default: DEFAULT AWAITING THE OWNER (Q-40 is silent on the cover
+  // and the title; it puts the thank-you on by default in picker decks).
   return { ...base, state: 'selectable', selectedByDefault: true, reason: null };
 }
 
@@ -115,54 +123,74 @@ export function buildPicker(m: DeckManifest): PickerVM {
 export type SelectionRequest =
   | { scope: 'full' }
   | { scope: 'picked'; ids: readonly string[] }
-  | { scope: 'section'; sectionId: string };
+  | { scope: 'section'; sectionId: string }
+  | { scope: 'sections'; sectionIds: readonly string[] };
 
 export type Selection = {
-  /** The slides of the deck, in deck order. */
+  /** The slides of the deck, in deck order (the plan's positions, never the order of a request). */
   ids: string[];
-  /** A requested slide left out, with the reason: never dropped silently. */
+  /** A requested slide or section left out, with the reason: never dropped silently. */
   left: Array<{ id: string; reason: string }>;
-  /** A slide the rules require that cannot be produced (for example the disclaimer before it is built). */
+  /** A slide the rules require that cannot be produced (the disclaimer): the selection has no deck. */
   missingRequired: Array<{ id: string; reason: string }>;
-  /** Nothing to download, and why; null otherwise. */
+  /** Nothing to download, and why; null otherwise. When set, `ids` is empty. */
   empty: string | null;
 };
 
-/** The slides of a download under the Q-40 default rules. */
+export const DISCLAIMER_ID = 'C-05';
+export const NOTHING_SELECTED = 'Nothing selected: no content slide would be in the deck';
+export const REASON_DISCLAIMER_REQUIRED = 'The disclaimer is required in every deck and cannot be produced';
+
+/** The slides of a download under the Q-40 default rules (and the sections-subset default above). */
 export function resolveSelection(m: DeckManifest, req: SelectionRequest): Selection {
   const left: Selection['left'] = [];
   const missingRequired: Selection['missingRequired'] = [];
-  let ids: string[] = [];
+  const ok = (s: DeckSlide): boolean => unavailableReason(m, s) === null;
+  const want = new Set<string>();
   if (req.scope === 'full') {
     for (const s of m.slides) {
       const r = unavailableReason(m, s);
-      if (r === null) ids.push(s.id); else left.push({ id: s.id, reason: r });
+      if (r === null) want.add(s.id); else if (s.role !== 'disclaimer') left.push({ id: s.id, reason: r });
     }
   } else if (req.scope === 'section') {
     const sec = m.sections.find((x) => x.id === req.sectionId);
     if (!sec) return { ids: [], left: [], missingRequired: [], empty: `No section ${req.sectionId} in this deck` };
-    ids = sectionSlides(m, req.sectionId).map((s) => s.id);
     if (!sec.downloadable) return { ids: [], left: [], missingRequired: [], empty: `${sec.title} has no download of its own` };
+    for (const s of sectionSlides(m, req.sectionId)) want.add(s.id);
+  } else if (req.scope === 'sections') {
+    const chosen = new Set<string>();
+    for (const id of req.sectionIds) {
+      const sec = m.sections.find((x) => x.id === id);
+      if (!sec) left.push({ id, reason: `No section ${id} in this deck` });
+      else if (!sec.downloadable) left.push({ id, reason: `${sec.title} has no download of its own` });
+      else if (sectionSlides(m, id).length === 0) left.push({ id, reason: REASON_NO_PRODUCIBLE });
+      else chosen.add(id);
+    }
+    for (const s of m.slides) {
+      if (!ok(s)) continue;
+      if (s.section === 'opening' || s.role === 'closing') want.add(s.id);
+      else if (chosen.has(s.section) && (s.role === 'divider' || s.role === 'content')) want.add(s.id);
+    }
   } else {
-    const picked = new Set<string>();
     for (const id of req.ids) {
       const s = m.slides.find((x) => x.id === id);
       if (!s) { left.push({ id, reason: 'Not a slide of this deck' }); continue; }
       if (s.role === 'divider' || s.role === 'disclaimer') { left.push({ id, reason: 'Follows the rules, not the picks' }); continue; }
       const r = unavailableReason(m, s);
       if (r !== null) { left.push({ id, reason: r }); continue; }
-      picked.add(id);
+      want.add(id);
     }
-    const sectionsHit = new Set(m.slides.filter((s) => picked.has(s.id)).map((s) => s.section));
-    for (const s of m.slides) {
-      if (picked.has(s.id)) ids.push(s.id);
-      else if (s.role === 'divider' && sectionsHit.has(s.section) && unavailableReason(m, s) === null) ids.push(s.id);
-      else if (s.role === 'disclaimer') {
-        const r = unavailableReason(m, s);
-        if (r === null) ids.push(s.id); else missingRequired.push({ id: s.id, reason: r });
-      }
-    }
-    if (picked.size === 0) return { ids: [], left, missingRequired, empty: 'No slide is picked' };
+    const sectionsHit = new Set(m.slides.filter((s) => want.has(s.id) && s.role === 'content').map((s) => s.section));
+    for (const s of m.slides) if (s.role === 'divider' && sectionsHit.has(s.section) && ok(s)) want.add(s.id);
   }
-  return { ids, left, missingRequired, empty: ids.length === 0 ? 'No slide can be produced' : null };
+  // The disclaimer, in every scope.
+  for (const s of m.slides.filter((x) => x.role === 'disclaimer')) {
+    const r = unavailableReason(m, s);
+    if (r === null) want.add(s.id); else missingRequired.push({ id: s.id, reason: `${REASON_DISCLAIMER_REQUIRED}: ${r}` });
+  }
+  const ids = m.slides.filter((s) => want.has(s.id)).map((s) => s.id);
+  const hasContent = m.slides.some((s) => want.has(s.id) && s.role === 'content');
+  if (!hasContent) return { ids: [], left, missingRequired, empty: NOTHING_SELECTED };
+  if (missingRequired.length) return { ids: [], left, missingRequired, empty: REASON_DISCLAIMER_REQUIRED };
+  return { ids, left, missingRequired, empty: null };
 }
