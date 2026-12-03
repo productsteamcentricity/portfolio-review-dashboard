@@ -1,0 +1,159 @@
+// The overlap of the funds of one scope (parity row E-40; KI-041, KI-030; contract I-33 OverlapResult, OverlapSelection).
+// Pure: the scope's holdings with their look-through records come in.
+//
+// The definition is the live page's (07_engine.js, "OVERLAP MATRIX"), kept as it is: the overlap of two funds is the sum,
+// over the companies both hold, of the SMALLER of the two weights. Each weight is the one the source reports, a share of the
+// WHOLE fund: never re-based to what the source lists, nor to the equity sleeve of a hybrid scheme. Lines of 0 or less and
+// lines that name no company (cash, repo, "Others") are left out. The figure is rounded to two decimals, and 99.5 or more
+// reads 100: two funds on one index differ by a few hundredths.
+//
+// A fund is one portfolio record, whatever the number of rows that hold it. A share held directly is no fund, and a fund
+// without a company list is never shown at 0%: it is not in the matrix, and overlapNotCovered() lists it with its reason.
+//
+// Differences from the live page, each in tests/parity/lookthrough-ledger.json:
+//   - companies are told apart by ISIN where the stock reference has one (KI-041), an overseas company is not its Indian
+//     namesake, and the source's line "Others" is not a company two funds have in common;
+//   - an overlap never reads above 100: the live page shows 100.54 where a source lists more than 100% of two funds;
+//   - an equity scheme with a commodity word in its name has a company list, so it is in the matrix (KI-343);
+//   - a holding of zero or negative value is not held, so it brings no fund into the matrix (KI-348).
+
+import type { Holding } from '../model/holding.ts';
+import type { ClientId, DistributorId } from '../model/ids.ts';
+import type { LookthroughExclusion, OverlapFund, OverlapPair, OverlapResult, OverlapSelection } from '../model/lookthrough.ts';
+import type { MissingValue, Provenance } from '../model/value.ts';
+import { STATUS } from '../model/status.ts';
+import { missing, present } from './value.ts';
+import { sourcesOf } from './aggregate/totals.ts';
+import { isDirectEquityProduct } from './match/resolve-holdings.ts';
+import { exclusionReason } from './lookthrough/provider.ts';
+import type { Item } from './lookthrough/block.ts';
+
+/** From this overlap on, two portfolios are the same one (the live page's rule). */
+export const SAME_PORTFOLIO_PCT = 99.5;
+
+/** Product classes of data/refdata/PRODUCT_CLASS_RULES.json that are no fund, so no overlap is missing for them. Any other class
+ * without data (SIF, GIFT City and offshore funds, a class added later) is listed as not covered. */
+export const CLASSES_NOT_FUNDS: ReadonlySet<string> = new Set([
+  'US-dollar bonds (through LRS)', 'Rupee bonds and NCDs', 'Fixed deposits', 'REITs and InvITs', 'Unlisted shares', 'P2P lending',
+]);
+
+/** Company key to weight in the whole fund, percent number. */
+type Weights = ReadonlyMap<string, number>;
+
+/** The companies of a holding's record; null when it is no fund or has no company of positive weight. */
+function weightsOf(x: Item): Weights | null {
+  if (x.lt.provider === 'direct-equity' || x.lt.sourceKey === null || !x.lt.equity) return null;
+  const out = new Map<string, number>();
+  for (const c of x.lt.equity.companies) if (c.pct > 0) out.set(c.key, (out.get(c.key) ?? 0) + c.pct);
+  return out.size > 0 ? out : null;
+}
+
+/**
+ * The funds of the scope that belong to the equity look-through and have no company list, in review order, each with its
+ * reason: not in the matrix, and never at 0% (KI-030). One entry per holding. Shares, bonds, deposits and gold are no such
+ * funds.
+ */
+export function overlapNotCovered(items: readonly Item[]): LookthroughExclusion[] {
+  const out: LookthroughExclusion[] = [];
+  for (const x of items) {
+    if (!x.lt.expected.includes('equity') || isDirectEquityProduct(x.h.product) || x.lt.provider === 'direct-equity' || weightsOf(x)) continue;
+    const e = x.lt.exclusions.find((y) => y.sleeve === 'equity');
+    if (e?.code === 'class-without-data' && CLASSES_NOT_FUNDS.has(e.detail ?? '')) continue;
+    out.push({
+      holdingId: x.h.id, code: e?.code ?? 'sleeve-not-in-analytics', cmv: x.h.cmv,
+      reason: e ? exclusionReason(e.code, e.sleeve, e.detail) : 'The analytics of this scheme name no company',
+    });
+  }
+  return out;
+}
+
+/** Where a holding's record comes from: an analytics block or an upload. */
+const recordSources = (x: Item): string[] => x.lt.resolvedPct.prov?.sources ?? [];
+
+type Entry = { items: Item[]; weights: Weights };
+
+const distinct = <T>(xs: ReadonlyArray<T | null>): T[] => [...new Set(xs.filter((x): x is T => x !== null))];
+
+function fundOf(e: Entry, index: number): OverlapFund {
+  const first = e.items[0]!;
+  const holdings: Holding[] = e.items.map((x) => x.h);
+  const prov = (method: string): Provenance => ({ sources: [...sourcesOf(holdings), ...recordSources(first)], method });
+  let listed = 0;
+  for (const w of e.weights.values()) listed += w;
+  return {
+    index, sourceKey: first.lt.sourceKey!, provider: first.lt.provider, asOn: first.lt.asOn,
+    holdingIds: holdings.map((h) => h.id),
+    clientIds: distinct<ClientId>(holdings.map((h) => h.clientId)),
+    distributorIds: distinct<DistributorId>(holdings.map((h) => h.distributorId)),
+    cmv: present(e.items.reduce((s, x) => s + x.cmv, 0), 'cr', prov('engine: sum of the market values of the holdings of this fund')),
+    companies: e.weights.size,
+    listedPct: present(listed, 'pct', prov('engine: sum of the weights of the companies the source lists, as a share of the whole fund')),
+  };
+}
+
+/** The sum over common companies of the smaller weight, and how many companies that is. */
+function common(a: Weights, b: Weights): { sum: number; companies: number } {
+  let sum = 0;
+  let companies = 0;
+  for (const [k, w] of a) {
+    const v = b.get(k);
+    if (v === undefined) continue;
+    sum += Math.min(w, v);
+    companies++;
+  }
+  return { sum, companies };
+}
+
+/** Two decimals, and 100 from 99.5 on: no pair reads above 100. */
+const overlapPct = (sum: number): number => (sum >= SAME_PORTFOLIO_PCT ? 100 : Math.round(sum * 100) / 100);
+
+function noPair(items: readonly Item[], funds: number): MissingValue {
+  if (items.length === 0) return missing(STATUS.NOT_APPLICABLE, 'the scope has no included holding');
+  const without = overlapNotCovered(items).length;
+  return funds + without >= 2
+    ? missing(STATUS.NOT_AVAILABLE, 'fewer than two funds of the scope have a company list')
+    : missing(STATUS.NOT_APPLICABLE, 'the scope holds fewer than two funds with equity');
+}
+
+/** The overlap of the funds held by a scope: `items` are its included holdings in review order (engine/lookthrough itemsOf). */
+export function computeOverlap(items: readonly Item[]): OverlapResult {
+  const entries = new Map<string, Entry>();
+  for (const x of items) {
+    const weights = weightsOf(x);
+    if (!weights) continue;
+    const key = `${x.lt.provider}|${x.lt.sourceKey}`;
+    const e = entries.get(key);
+    if (e) e.items.push(x);
+    else entries.set(key, { items: [x], weights });
+  }
+  const list = [...entries.values()];
+  const prov: Provenance = { sources: [...new Set(list.flatMap((e) => recordSources(e.items[0]!)))], method: 'engine: sum over the companies in common of the smaller weight, each as its source reports it in the whole fund; 99.5 or more reads 100' };
+  const pairs: OverlapPair[] = [];
+  for (let a = 0; a < list.length; a++) {
+    for (let b = a + 1; b < list.length; b++) {
+      const c = common(list[a]!.weights, list[b]!.weights);
+      pairs.push({ a, b, pct: present(overlapPct(c.sum), 'pct', prov), commonCompanies: c.companies });
+    }
+  }
+  return { funds: list.map(fundOf), pairs, unavailable: pairs.length > 0 ? null : noPair(items, list.length) };
+}
+
+/**
+ * The pairs the analyst has chosen to see (U-26): among the funds picked, those at or above the threshold, largest first
+ * (equal ones in matrix order). The threshold meets the rounded figure, so a pair that reads 35.00 is at 35. Choosing funds
+ * changes no figure. Refuses an index the result does not have and a threshold outside 0 to 100.
+ */
+export function selectOverlap(result: OverlapResult, choice: { selected: readonly number[]; thresholdPct: number }): OverlapSelection {
+  const { thresholdPct } = choice;
+  if (!(thresholdPct >= 0 && thresholdPct <= 100)) throw new RangeError('an overlap threshold is a percent number from 0 to 100');
+  const picked = new Set(choice.selected);
+  for (const i of picked) if (result.funds[i] === undefined) throw new RangeError(`the overlap has no fund ${String(i)}`);
+  const among = result.pairs.filter((p) => picked.has(p.a) && picked.has(p.b));
+  const size = (p: OverlapPair): number => (p.pct.kind === 'value' ? p.pct.v : -1);
+  return {
+    selected: [...picked].sort((a, b) => a - b),
+    thresholdPct,
+    pairs: among.filter((p) => p.pct.kind === 'value' && p.pct.v >= thresholdPct).sort((p, q) => size(q) - size(p) || p.a - q.a || p.b - q.b),
+    pairsAmongSelected: among.length,
+  };
+}
