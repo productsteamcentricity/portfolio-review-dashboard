@@ -32,9 +32,11 @@
 // lots included), up to the as-on financial year. Issues: every step's ValidationResults, de-duplicated by rule and scope
 // (the first kept), ordered by severity then rule, and numbered `${ruleId}:${n}` so each id is unique in the list. The
 // readers' own issues stay with their uploads, except one seam Warning (financial review N-2, counts only):
-// `tax.statement-after-as-on` when statement lots are sold after the as-on date, which are counted as stated while the
-// IRR side leaves its later trades out (the rule itself is an owner question); it takes the place of the lot engine's
-// `capital-gains.after-as-on-date` in the list, so one Warning is raised (delta review N-6). Pure: no global, no I/O,
+// `tax.statement-after-as-on` when statement lots are sold after the as-on date; it takes the place of the lot engine's
+// `capital-gains.after-as-on-date` in the list, so one Warning is raised (delta review N-6). Round 7b, the owner's ruling
+// of 3 Dec 2026 on N-2 ("Leave out, list in a note"): such lots are left out of every figure (the statement's lots,
+// person-years, realised figures, reconciliation and harvest), as the IRR side leaves its later trades out, and listed
+// in `statement.afterAsOn` (which rows, how many, their total as stated). A sale ON the as-on date counts. Pure: no global, no I/O,
 // and the clock only through `opts.now` (the audit entries of the statement steps).
 //
 // contracts-4 (I-37, C4-1 to C4-7): every holding record has its contract TaxPosition, a gain not known (KI-007, a record
@@ -51,14 +53,15 @@ import type { Holding } from '../../model/holding.ts';
 import type { IrrFileImport } from '../../model/transactions.ts';
 import type { FyStart, TaxInputs, TaxPosition } from '../../model/tax.ts';
 import type { ClientId, SourceFileId } from '../../model/ids.ts';
-import type { DayNumber, MissingValue, Value } from '../../model/value.ts';
+import type { DayNumber, MissingValue, Provenance, Value } from '../../model/value.ts';
+import type { RowRef } from '../../model/source.ts';
 import type { AuditEntry } from '../../model/audit.ts';
 import type { ValidationResult } from '../../model/validation.ts';
 import { SEVERITIES } from '../../model/validation.ts';
 import { STATUS } from '../../model/status.ts';
-import type { CgImport } from '../../ingest/capital-gains.ts';
+import type { CgImport, CgLot } from '../../ingest/capital-gains.ts';
 import { financialYearOf as fyLabelled } from '../../ingest/capital-gains.ts';
-import { missing } from '../value.ts';
+import { missing, present } from '../value.ts';
 import type { ClassifyContext } from './classify.ts';
 import { computeTaxLots, toTaxPosition } from './lots.ts';
 import type { TaxLotsResult, TaxPositionRecord } from './lots.ts';
@@ -147,6 +150,33 @@ export type ReviewTaxStatement = {
   /** The analyst's inputs not applied, with the reason named (realiseLots, then rollupPersonYears). */
   refusals: Refusal[];
   audit: AuditEntry[];
+  /** Round 7b (N-2, the owner's ruling "Leave out, list in a note"): the statement lots sold after the as-on date, left out. */
+  afterAsOn: StatementAfterAsOn;
+};
+
+/** One statement lot sold after the as-on date, left out of every figure (round 7b, N-2). */
+export type AfterAsOnLot = {
+  lotIndex: number;
+  /** The statement row it was read from. */
+  at: RowRef;
+  saleDate: DayNumber;
+  fyLabel: string;
+  /** The statement's own realised gain of the row, as stated; missing when the cell is blank. */
+  statedGain: Value<number>;
+  /** The row's Sell Amount, as stated; missing when blank. */
+  statedSaleValue: Value<number>;
+};
+
+/**
+ * The note on the statement lots sold after the as-on date (round 7b, N-2): which rows, how many, and their totals as
+ * stated. A total is PARTIAL (coverage = rows with the cell / rows) when a row's cell is blank, NOT AVAILABLE when every
+ * row's is, and absent (null) when no lot is left out.
+ */
+export type StatementAfterAsOn = {
+  count: number;
+  lots: AfterAsOnLot[];
+  statedGainTotal: Value<number> | null;
+  statedSaleValueTotal: Value<number> | null;
 };
 
 /** The tax of a review: written so that it can become `Review.tax` unchanged (I-41). */
@@ -261,9 +291,9 @@ export function statementForHarvest(years: readonly RollupFamilyYear[], asOnFy: 
 }
 
 /**
- * Financial review N-2 (a label, counts only; the rule is an owner question): statement lots sold after the as-on date
- * count as stated in their year's realised figure and in the exemption already used, while the IRR side leaves its
- * trades after the as-on date out.
+ * Financial review N-2 (a label, counts only). Round 7b, the owner's ruling of 3 Dec 2026 ("Leave out, list in a
+ * note"): statement lots sold after the as-on date are left out of every figure, as the IRR side leaves its later trades
+ * out, and listed in the statement's note (`afterAsOn`).
  */
 export function afterAsOnIssue(realised: Pick<RealiseResult, 'gains'>, asOnDay: DayNumber, sourceId: SourceFileId): ValidationResult[] {
   const n = realised.gains.filter((g) => g.saleDate > asOnDay).length;
@@ -271,9 +301,49 @@ export function afterAsOnIssue(realised: Pick<RealiseResult, 'gains'>, asOnDay: 
   const one = n === 1;
   return [{
     id: 'tax.statement-after-as-on:1', ruleId: 'tax.statement-after-as-on', scope: { kind: 'file', sourceId },
-    message: `${n} ${one ? 'lot' : 'lots'} of the capital-gains statement ${one ? 'is' : 'are'} sold after the review's as-on date: ${one ? 'it is' : 'they are'} counted as stated in ${one ? 'its' : 'their'} year's realised figure and in the exemption already used, while sales in the IRR file after the as-on date are left out. Whether to count them is an owner question.`,
+    message: `${n} ${one ? 'lot' : 'lots'} of the capital-gains statement ${one ? 'is' : 'are'} sold after the review's as-on date: ${one ? 'it is' : 'they are'} left out of every figure, as sales in the IRR file after the as-on date are, and listed in a note.`,
     severity: 'Warning', blocksPublication: false, resolution: 'none', status: 'open', decision: 'E-141', count: n,
   }];
+}
+
+const AFTER_AS_ON_PROV: Provenance = { sources: [], method: "the capital-gains statement's own cells of the lots sold after the as-on date, summed as stated" };
+
+/** The total of a stated cell over the lots left out: PARTIAL when a row's cell is blank, NOT AVAILABLE when all are. */
+function statedTotal(xs: readonly Value<number>[], prov: Provenance): Value<number> | null {
+  if (xs.length === 0) return null;
+  const known = xs.filter((x): x is Extract<Value<number>, { kind: 'value' }> => x.kind === 'value');
+  if (known.length === 0) return missing(STATUS.NOT_AVAILABLE, `the statement leaves this cell blank on every lot sold after the as-on date (${xs.length})`, prov);
+  const sum = known.reduce((a, x) => a + x.v, 0);
+  return known.length === xs.length ? present(sum, 'inr', prov) : present(sum, 'inr', prov, { coverage: known.length / xs.length });
+}
+
+/**
+ * Round 7b (N-2, the owner's ruling of 3 Dec 2026, "Leave out, list in a note"): the statement's realised lots split at
+ * the as-on date. A lot sold ON the as-on date is kept; a lot sold after it is left out of the result used for every
+ * figure, and listed in the note with its row and its stated realised gain and Sell Amount.
+ */
+export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: DayNumber): { kept: RealiseResult; note: StatementAfterAsOn } {
+  const late = realised.gains.filter((g) => g.saleDate > asOnDay);
+  if (late.length === 0) return { kept: realised, note: { count: 0, lots: [], statedGainTotal: null, statedSaleValueTotal: null } };
+  const prov: Provenance = { ...AFTER_AS_ON_PROV, sources: [imp.sourceId] };
+  const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
+  const cell = (c: CgLot['saleValue'] | undefined, what: string): Value<number> => (c?.kind === 'value'
+    ? present(c.v, 'inr', prov) : missing(STATUS.NOT_AVAILABLE, `the statement leaves ${what} blank on this lot`, prov));
+  const lots = late.map((g): AfterAsOnLot => {
+    const l = byIndex.get(g.lotIndex);
+    return {
+      lotIndex: g.lotIndex, at: l?.at ?? { sourceId: imp.sourceId, sheet: '', row: -1 }, saleDate: g.saleDate, fyLabel: g.financialYearLabel,
+      statedGain: cell(l?.statement.realised, 'the realised gain'), statedSaleValue: cell(l?.saleValue, 'the Sell Amount'),
+    };
+  });
+  return {
+    kept: { ...realised, gains: realised.gains.filter((g) => g.saleDate <= asOnDay) },
+    note: {
+      count: lots.length, lots,
+      statedGainTotal: statedTotal(lots.map((x) => x.statedGain), prov),
+      statedSaleValueTotal: statedTotal(lots.map((x) => x.statedSaleValue), prov),
+    },
+  };
 }
 
 /** The tax of a review over the accepted IRR file and capital-gains statement, either or both absent. Pure. */
@@ -291,12 +361,17 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
   // 5. The statement side (before the harvest, which reads its exemption already used).
   let side: StatementSide | null = null;
   let stmt: ReviewTaxStatement | null = null;
+  let lateAll: RealiseResult | null = null;
   if (statement) {
-    const realised = realiseLots(statement, inputs, { asOnDay, now: opts.now });
+    // Round 7b (N-2): the lots sold after the as-on date are left out here, before every figure, and listed in the note.
+    const all = realiseLots(statement, inputs, { asOnDay, now: opts.now });
+    const { kept: realised, note } = splitAfterAsOn(all, statement, asOnDay);
+    lateAll = all;
     const roll = rollupPersonYears(realised.gains, statement, inputs, { now: opts.now });
     side = { imp: statement, realised };
     stmt = {
       realised, years: roll.years, issues: roll.issues, refusals: [...realised.refusals, ...roll.refusals], audit: [...realised.audit, ...roll.audit],
+      afterAsOn: note,
     };
   }
 
@@ -326,7 +401,7 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
   const reconciliation = derived && side ? reconcileRealised(derived, side) : null;
   const realisedFY = fyFigures ? value(fyFigures) : na(MISSING_TEXT.realisedFY);
   const evidence = statement ? value(repeatEvidence(statement, irr, holdings, asOnDay)) : missing(STATUS.NOT_APPLICABLE, MISSING_TEXT.repeatEvidence);
-  const late = statement && stmt ? afterAsOnIssue(stmt.realised, asOnDay, statement.sourceId) : [];
+  const late = statement && lateAll ? afterAsOnIssue(lateAll, asOnDay, statement.sourceId) : [];
 
   const absent = [irr ? null : NO_IRR, statement ? null : NO_STATEMENT].filter((x): x is string => x !== null);
   return {
