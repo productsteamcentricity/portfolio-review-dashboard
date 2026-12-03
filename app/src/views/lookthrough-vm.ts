@@ -50,6 +50,9 @@ export type LtCoverage = {
   share: Figure;
   /** "100.00% of 3.50 Crore" by market value; "1 of 2 holdings" by number (never "% of value"). */
   text: string;
+  /** W-33: the debt block's holdings left out by design that are outside the base of `text` (the gold bond), as a sentence;
+   * null when there is none, and always null for the equity block. */
+  outside: string | null;
 };
 
 export type LtContributor = { holdingId: HoldingId; label: string; provider: LookthroughProvider; asOnText: string | null; cr: Figure; pct: Figure };
@@ -101,6 +104,8 @@ export type EquityVM = LtBlockVM & {
 /** W-32: a value-weighted average of the debt screen (yield, duration) with what it is measured on. */
 export type LtDebtAverage = {
   figure: Figure;
+  /** W-33: the market value the weights rest on (the engine's DebtAverage.base). */
+  base: Figure;
   /** "2 of 2 funds" (the engine's counts). */
   text: string;
   /** The basis of the weights, what is in it and, when it is partial, the share of the value it covers. */
@@ -129,7 +134,7 @@ export type DebtVM = LtBlockVM & {
   /** W-32 (part 1 f): the debt exposure and the allocation's Debt and cash line, both printed, and the lines between them (the
    * floor of arbitrage schemes, the equity the arbitrage flag hedges, any rest), each the engine's figure; the sentence says why
    * they differ. `lines` holds only the parts that are not 0; `same` is true when the two figures are one. */
-  vsAllocation: { lines: LtCrLine[]; text: string; same: boolean };
+  vsAllocation: { lines: LtCrLine[]; text: string; same: boolean; rounding: string | null };
   notes: Note[];
 };
 

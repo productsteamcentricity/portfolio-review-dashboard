@@ -7,6 +7,7 @@
 // scaled up to 100).
 
 import type { DebtAverage, DebtLookthrough } from '../../model/lookthrough.ts';
+import type { HoldingId } from '../../model/ids.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
@@ -23,7 +24,7 @@ const NOT_PURE_DEBT = /arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|
 type DebtFigures = { YTM?: unknown; ModDur?: unknown };
 
 /** The value-weighted yield to maturity and modified duration over the scope's pure debt mutual funds (E-33). */
-export function debtAverages(items: readonly Item[], mfPerf: Block | null): { ytm: DebtAverage; modifiedDuration: DebtAverage } {
+export function debtAverages(items: readonly Item[], mfPerf: Block | null, lookedThrough: ReadonlySet<HoldingId> = new Set()): { ytm: DebtAverage; modifiedDuration: DebtAverage } {
   const pure = items.filter((x) => x.cmv > 0 && x.h.assetClass === 'Debt' && x.h.instrument?.productClass === 'MF'
     && !isCommodityHolding(x.h) && !NOT_PURE_DEBT.test(`${x.h.categoryLabel ?? ''} ${x.h.instrumentName}`));
   const prov = (what: string) => ({ sources: ['MF_PERF'], method: `engine: ${what}, weighted by market value over the pure debt mutual funds that have it` });
@@ -32,6 +33,8 @@ export function debtAverages(items: readonly Item[], mfPerf: Block | null): { yt
     let den = 0;
     let all = 0;
     let n = 0;
+    let out = 0;
+    const outIds: HoldingId[] = [];
     for (const x of pure) {
       all += x.cmv;
       const key = x.h.instrument?.vendorKey;
@@ -41,10 +44,25 @@ export function debtAverages(items: readonly Item[], mfPerf: Block | null): { yt
       num += v * x.cmv;
       den += x.cmv;
       n++;
+      /* W-33 (review V-26 F1): a fund with the figure that the debt look-through leaves out */
+      if (!lookedThrough.has(x.h.id)) {
+        out += x.cmv;
+        outIds.push(x.h.id);
+      }
     }
     const value = den > 0 ? present(num / den, unit, prov(what), den < all ? { coverage: den / all } : undefined)
       : missing(pure.length > 0 ? STATUS.NOT_AVAILABLE : STATUS.NOT_APPLICABLE, pure.length > 0 ? `no pure debt mutual fund of the scope has a ${what}` : 'the scope holds no pure debt mutual fund', prov(what));
-    return { value, included: n, excluded: pure.length - n };
+    const none = missing(STATUS.NOT_APPLICABLE, 'no pure debt mutual fund of the scope has the figure', prov(what));
+    const baseProv = { sources: ['MF_PERF'], method: `engine: market value of the pure debt mutual funds that have a ${what}` };
+    return {
+      value, included: n, excluded: pure.length - n,
+      base: den > 0 ? present(den, 'cr', baseProv) : none,
+      outside: {
+        holdingIds: outIds,
+        cr: den > 0 ? present(out, 'cr', baseProv) : none,
+        lookedThrough: den > 0 ? present((den - out) / den, 'ratio', { ...baseProv, method: `engine: the part of that market value whose funds the debt look-through covers` }) : none,
+      },
+    };
   };
   return { ytm: average('YTM', 'pct', 'yield to maturity'), modifiedDuration: average('ModDur', 'years', 'modified duration') };
 }
@@ -72,6 +90,6 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
     ratings: buildSeries({ ...common, dimension: 'credit-rating', amounts: ratings, rule: under, foldedLabel: folded('ratings'), restLabel: REST_DEBT }),
     sectors: buildSeries({ ...common, dimension: 'debt-sector', amounts: [...sector.values()], rule: under, foldedLabel: folded('sectors'), restLabel: REST_DEBT }),
     issuers: buildSeries({ ...common, dimension: 'issuer', amounts: [...issuer.values()], rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
-    ...debtAverages(items, mfPerf),
+    ...debtAverages(items, mfPerf, new Set(b.members.map((x) => x.h.id))),
   };
 }

@@ -9,6 +9,7 @@
 
 import type { DebtVM, LtCrLine } from '../../views/lookthrough-vm.ts';
 import { unitName } from '../../views/format.ts';
+import { LT_DEBT_YTM_MEANING } from '../../views/lookthrough.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
 import { Notes } from './notes.tsx';
@@ -80,11 +81,13 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
             <span id="lt-debt-duration" data-key={vm.modifiedDuration.figure.key} class="ledger-value"><FigureText figure={vm.modifiedDuration.figure} /></span>
           </li>
         </ul>
+        <p class="muted" id="lt-debt-ytm-meaning">{LT_DEBT_YTM_MEANING}</p>
         <p class="muted" id="lt-debt-ytm-basis">Yield: {vm.ytm.basis}</p>
         <p class="muted" id="lt-debt-duration-basis">Duration: {vm.modifiedDuration.basis}</p>
         <CoverageLine id="lt-debt-coverage" coverage={vm.coverage} />
         <Reconcile id="lt-debt-vs-allocation" lines={vm.vsAllocation.lines} unit={unit} />
         <p class="muted" id="lt-debt-vs-allocation-text">{vm.vsAllocation.text}</p>
+        {vm.vsAllocation.rounding ? <p class="muted" id="lt-debt-vs-allocation-rounding">{vm.vsAllocation.rounding}</p> : null}
       </Group>
 
       <Group id="group-lt-debt-credit" title="Credit quality" note="Shares of the debt looked through">
@@ -93,7 +96,7 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
           <div>
             <LtTableView id="lt-debt-buckets" caption="Three credit buckets and the lines beside them, shares of the debt looked through" {...tableProps(vm.buckets)} unit={unit} labelHead="Line" />
             <p class="muted" id="lt-debt-in-default">
-              {vm.inDefault.label}, inside its bucket: <span class={vm.inDefault.cr.display.negative ? 'neg' : undefined}><FigureText figure={vm.inDefault.cr} /></span>
+              {vm.inDefault.label}: <span class={vm.inDefault.cr.display.negative ? 'neg' : undefined}><FigureText figure={vm.inDefault.cr} /></span>
               {' '}(<FigureText figure={vm.inDefault.pct} />)
             </p>
           </div>
