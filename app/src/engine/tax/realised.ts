@@ -411,6 +411,9 @@ function realiseOne(x: LotCtx): TaxLot {
     if (realised.kind === 'value') {
       g.realisedCounted = present(realised.v * share, 'inr', prov('realised gain x the share kept for lots still reset (design section 4)'));
       g.nonTaxable = realised.v * (1 - share);
+    } else {
+      // Round 6 (F-2 of the round 5 review): the economic gain is unknown, so the non-taxable part is too: null, never 0.
+      g.nonTaxable = null;
     }
     return finish(g, x);
   }

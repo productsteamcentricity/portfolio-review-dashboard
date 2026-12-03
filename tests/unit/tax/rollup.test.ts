@@ -17,6 +17,7 @@ import { emptyTaxInputs } from '../../../app/src/engine/tax/realised.ts';
 import { NO_PERSON, PERSON_INPUTS_STALE, SLAB_DEFAULT_PCT, rollupPersonYears } from '../../../app/src/engine/tax/rollup.ts';
 import type { RollupFamilyYear, RollupOptions, RollupPersonYear } from '../../../app/src/engine/tax/rollup.ts';
 import { TAX_RULES_V1 } from '../../../app/src/engine/tax/rules.ts';
+import { exemptionUsedFor } from '../../../app/src/engine/tax/harvest.ts';
 import { S3_ISSUE_IDS } from '../../../app/src/engine/tax/types.ts';
 import type { EstimateLocal, FamilyTaxYearLocal, PersonYearTaxLocal, RealiseResult, RollupResult, TaxIssue, TaxLot } from '../../../app/src/engine/tax/types.ts';
 import type { TaxInputs } from '../../../app/src/model/tax.ts';
@@ -1145,5 +1146,103 @@ describe('round 5 N-5: a client-id entry carrying the current file id is counted
     near(v(p.estimate.tax), 9375, 'tax');
     near(v(p.estimate.surcharge), 937.5, 'surcharge');
     assert.equal(staleCount(roll), undefined);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 6 issue 1 (F-1 of the round 5 Gate B's older issues): the set-off and the exemption are worked over the
+// computed lots only, so a lot not computed makes `exemption.applied` and `unabsorbed` PARTIAL, never complete.
+
+describe('round 6 issue 1: a lot not computed makes the exemption applied and the unabsorbed losses PARTIAL', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // FY 2025-26, EQ-LT-7: 1,000 x (130 - 100) = Rs 30,000, inside the exemption of Rs 1,25,000. KA-21 (a)'s domestic fund
+  // of funds labelled Equity without the 90/90 flag: tax-class-not-set, economic gain 1,000 x (120 - 100) = Rs 20,000.
+  const eq: KaLot = { ...EQ, buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 130 };
+  const fof: KaLot = { scheme: 'Sample Equity Fund of Funds - Regular Plan - Growth', asset: 'Equity', category: 'FoFs Domestic', buy: [2021, 4, 5], sell: [2025, 8, 11], units: 1000, buyNav: 100, sellNav: 120 };
+  const partialOf = (x: PersonYearTaxLocal['exemption']['applied']): number | undefined => (x.kind === 'value' ? x.coverage : undefined);
+
+  test('the reviewer\'s case: Rs 30,000 applied with a lot not computed is PARTIAL at 1 of 2 lots (before: complete)', () => {
+    const p = py(run([eq, fof], [A_(2025)]).roll, 2025, CLIENT_A);
+    assert.equal(p.coverage.lotsNotComputed, 1);
+    near(v(p.exemption.applied), 30000, 'applied over the computed lot: min(30,000, 1,25,000)');
+    assert.equal(partialOf(p.exemption.applied), 0.5, 'PARTIAL, coverage 1 - 1/2');
+    assert.match(p.exemption.applied.kind === 'value' ? p.exemption.applied.prov.method : '', /PARTIAL: 1 lot of this person-year not computed/);
+    for (const k of ['st', 'lt'] as const) {
+      near(v(p.unabsorbed[k]), 0, `unabsorbed ${k}`);
+      assert.equal(partialOf(p.unabsorbed[k]), 0.5, `unabsorbed ${k} PARTIAL`);
+    }
+    // Unchanged: the computed lot alone is complete (no coverage mark).
+    const c = py(run([eq], [A_(2025)]).roll, 2025, CLIENT_A);
+    near(v(c.exemption.applied), 30000, 'alone');
+    assert.equal(partialOf(c.exemption.applied), undefined, 'alone: complete');
+    assert.equal(partialOf(c.unabsorbed.lt), undefined, 'alone: unabsorbed complete');
+  });
+
+  test('every lot not computed: NOT AVAILABLE with the count, never Rs 0 at coverage 0', () => {
+    const p = py(run([fof], [A_(2025)]).roll, 2025, CLIENT_A);
+    for (const [x, w] of [[p.exemption.applied, 'applied'], [p.unabsorbed.st, 'unabsorbed st'], [p.unabsorbed.lt, 'unabsorbed lt']] as const) {
+      assert.ok(x.kind === 'missing' && x.status === NA
+        && x.reason === 'no lot of this person-year is computed (1 lot of this person-year not computed, left out of the set-off and the exemption)', `${w}: ${JSON.stringify(x)}`);
+    }
+  });
+
+  test('the harvest reads the PARTIAL figure as not known (Q-52): the exemption is not applied (before: Rs 30,000 used)', () => {
+    const r = run([eq, fof], [A_(2025)]);
+    const ctx = { asOn: 0 as never, statement: { years: r.roll.years } };
+    const u = exemptionUsedFor(CLIENT_IDS[CLIENT_A]!, 2025, ctx);
+    assert.deepEqual(u, { used: null, source: null, reason: "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)" });
+    const k = exemptionUsedFor(CLIENT_IDS[CLIENT_A]!, 2025, { asOn: 0 as never, statement: { years: run([eq], [A_(2025)]).roll.years } });
+    assert.deepEqual(k, { used: 30000, source: 'statement', reason: null }, 'complete: read as before');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Round 6 issue 2 (F-2 of the round 5 Gate B's older issues): the non-taxable and exempt lines were a present figure
+// (0, or the known part unmarked) when a non-taxable transfer's gain was unknown or an exempt-rule lot not computed.
+
+describe('round 6 issue 2: an unknown part of the non-taxable or exempt line is PARTIAL or NOT AVAILABLE, never 0', () => {
+  const NA = STATUS.NOT_AVAILABLE;
+  // FY 2023-24, KA-8's scheme merger (non-taxable by date): 2,000 x (22 - 15) = Rs 14,000 to the non-taxable line; the
+  // same merger on another folio with a blank Invested Value (its gain unknown).
+  const ka8 = KA.cases.find((c: { id: string }) => c.id === 'KA-8').lots[0] as KaLot;
+  const merged: KaLot = { ...ka8, folio: '91500791' };
+  const mergedBlank: KaLot = { ...ka8, folio: '91500792', over: { ...ka8.over, invested: null, buyPrice: null, realised: null } };
+  // FY 2017-18, EQ-LT-1 (s.10(38)): 1,000 x (36 - 30) = Rs 6,000 to the exempt line; the same with a blank Sell Amount.
+  const exempt: KaLot = { ...EQ, folio: '91500793', buy: [2017, 1, 2], sell: [2018, 3, 15], units: 1000, buyNav: 30, sellNav: 36 };
+  const exemptBlank: KaLot = { ...exempt, folio: '91500794', over: { sell: null, sellPrice: null, realised: null } };
+  const cov = (x: PersonYearTaxLocal['exempt']): number | undefined => (x.kind === 'value' ? x.coverage : undefined);
+
+  for (const [k, fy, lot, blank, one, what] of [
+    ['nonTaxable', 2023, merged, mergedBlank, 14000, 'non-taxable transfers'],
+    ['exempt', 2017, exempt, exemptBlank, 6000, 'exempt line'],
+  ] as const) {
+    test(`${k}: Rs ${one} known beside a lot of unknown part is PARTIAL at 1 of 2 (before: complete); alone NOT AVAILABLE (before: Rs 0)`, () => {
+      const r = run([lot, blank], [A_(fy)]);
+      assert.equal(r.g[1]!.realised.kind, 'missing', 'the probe lot has an unknown gain');
+      const p = py(r.roll, fy, CLIENT_A);
+      near(v(p[k]), one, `${k} over the known lot`);
+      assert.equal(cov(p[k]), 0.5, `${k} PARTIAL`);
+      assert.match(p[k].kind === 'value' ? p[k].prov.method : '', new RegExp(`PARTIAL: 1 lot of the ${what} with an unknown gain or not computed, left out`));
+      const f = year(r.roll, fy).familySum[k];
+      near(v(f), one, `family ${k}`);
+      assert.equal(cov(f), 0.5, `family ${k} PARTIAL`);
+      const only = run([blank], [A_(fy)]);
+      const q = py(only.roll, fy, CLIENT_A)[k];
+      assert.ok(q.kind === 'missing' && q.status === NA && q.reason === `1 lot of the ${what} with an unknown gain or not computed`, `${k} alone: ${JSON.stringify(q)}`);
+      const fq = year(only.roll, fy).familySum[k];
+      assert.ok(fq.kind === 'missing' && fq.status === NA, `family ${k} alone: ${JSON.stringify(fq)}`);
+      // Unchanged: the known lot alone is complete.
+      const c = py(run([lot], [A_(fy)]).roll, fy, CLIENT_A)[k];
+      near(v(c), one, `${k} alone known`);
+      assert.equal(cov(c), undefined, `${k} alone known: complete`);
+    });
+  }
+
+  test('the lot itself: a non-taxable transfer of unknown gain carries nonTaxable null, never 0', () => {
+    const r = run([merged, mergedBlank], [A_(2023)]);
+    assert.equal(r.g[0]!.lotClass, 'non-taxable-transfer');
+    assert.equal(r.g[1]!.lotClass, 'non-taxable-transfer');
+    near(r.g[0]!.nonTaxable, 14000, 'known');
+    assert.equal(r.g[1]!.nonTaxable, null, 'unknown');
   });
 });

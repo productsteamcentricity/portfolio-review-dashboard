@@ -214,9 +214,17 @@ export type PersonYearTax = {
   fy: FyStart;
   inReview: boolean;
   realised: Value<number>;
-  /** Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered repeated-rows question; otherwise present. */
+  /**
+   * Missing (INSUFFICIENT EVIDENCE) in a year with an unanswered repeated-rows question. Otherwise present, and PARTIAL
+   * (a coverage mark) when an exempt-rule lot is not computed or its gain is unknown; missing (NOT AVAILABLE) when every
+   * such lot is (round 6).
+   */
   exempt: Value<number>;
-  /** Missing (INSUFFICIENT EVIDENCE) only in a year with an unanswered repeated-rows question; otherwise present. */
+  /**
+   * Missing (INSUFFICIENT EVIDENCE) in a year with an unanswered repeated-rows question. Otherwise present, and PARTIAL
+   * (a coverage mark) when a non-taxable transfer's gain is unknown; missing (NOT AVAILABLE) when every such transfer's
+   * is (round 6).
+   */
   nonTaxable: Value<number>;
   exemption: { limit: Value<number>; applied: Value<number> };
   unabsorbed: { st: Value<number>; lt: Value<number> };
@@ -296,7 +304,10 @@ export type HarvestResult = {
   taxAfter: Value<number>;
   saving: Value<number>;
   candidates: HoldingId[];
-  /** Null when no harvest is worked; under the slab dash they are shown (they do not depend on the order of set-off). */
+  /**
+   * Null when no harvest is worked, and when no split holding has a known gain (round 6); under the slab dash they are
+   * shown (they do not depend on the order of set-off).
+   */
   usedLosses: { st: number | null; lt: number | null };
   unusedLosses: { st: number | null; lt: number | null };
   unquantifiedPools: string[];
@@ -309,6 +320,7 @@ export type HarvestResult = {
     reason: string | null;
   };
   candidateDetail: Array<{ holdingId: HoldingId; ltLoss: number; stLoss: number }>;
+  /** Null when no harvest is worked, and when no split holding has a known gain (round 6), never 0. */
   harvestableLoss: number | null;
   gainUnknown: number;
   unreconciled: number;
