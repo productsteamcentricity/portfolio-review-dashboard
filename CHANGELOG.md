@@ -4,6 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (new build, M4: the owner's rulings of 3 Dec 2026 in the look-through, overlap and fund-house engines; not wired, `/next/` unchanged)
+- **Hybrid records above 100 (KI-342; `engine/lookthrough/hybrid.ts`):** a negative cash position is taken from the equity
+  weight; without a cash line both weights are scaled to 100; the stated weights and the rule applied are kept on the
+  holding (`sleeveSum`). Cases the ruling does not cover stay as stored and say so; on the October 2026 data all 87 records
+  above 100 are such a case (positive cash), so no figure of today's data changes.
+- **Gold bond:** a sovereign gold bond is a commodity, excluded by design, never data not found (KI-343).
+- **Fund houses (`engine/aggregate/amc.ts`):** the 20% cap is tested on the family only; a client's or an advisor's book
+  has the shares without a breach (null in the type). A mutual-fund row of negative value is left out of the shares and
+  listed (`excluded`; KI-348, ledger LT-22).
+- **Contract I-33 (`model/lookthrough.ts`):** `OverlapResult.notCovered`, the fields above, two wording fixes. Five tests
+  the M4 piece 3 Gate B asked for (threshold and cap of exactly 100, the provider in the fund key, an excluded holding and
+  a house name, the no-house share beside a negative row).
+
 ### Changed (records, registers-12, 3 Dec 2026: docs only; no change to `index.html`, `app/` or data)
 - **`docs/PROJECT_STATE.md`**, **`docs/coordination/{CODING_MAP,CRITICAL_PATH,INTERFACE_CONTRACTS}.md`**,
   **`docs/project-control/INTERFACE_CONTRACTS.md`**: PRs #82 to #91; contract I-37's round 5 delta (PR #87); I-33 on
