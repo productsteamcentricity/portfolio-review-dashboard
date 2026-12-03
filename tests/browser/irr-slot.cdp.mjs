@@ -105,6 +105,8 @@ const LOOKTHROUGH = `(() => {
     coverage: document.getElementById('lt-equity-coverage') ? text(document.getElementById('lt-equity-coverage')) : null,
     returnsEmpty: document.getElementById('returns-empty') ? text(document.getElementById('returns-empty')) : null,
     none: document.body.textContent.includes('No holding is left out.'),
+    mixCoverage: document.getElementById('lt-equity-mix-coverage') ? text(document.getElementById('lt-equity-mix-coverage')) : null,
+    mixBasis: document.getElementById('lt-equity-mix-basis') ? text(document.getElementById('lt-equity-mix-basis')) : null,
     keyed,
   };
 })()`;
@@ -143,7 +145,7 @@ async function expectedLookthrough(bytes, fileName) {
       ...(lo.leftOutTotal ? [lo.leftOutTotal] : []), ...(lo.unexplained ? [lo.unexplained.row] : []), ...(lo.none === null ? [lo.line] : [])];
     return {
       label: sc.basis.scope.kind === 'family' ? 'Family' : `${sc.basis.scope.kind === 'client' ? 'Client' : 'Adviser'}: ${sc.basis.label}`,
-      exposure: vm.exposure.display.text, coverage: vm.coverage.text, none: lo.none !== null,
+      exposure: vm.exposure.display.text, coverage: vm.coverage.text, none: lo.none !== null, mixBasis: vm.mix.text,
       ledger: Object.fromEntries(vm.effective.map((r) => [r.pct.key, r.pct.display.text])),
       rows: rows.map((r) => ({ key: r.key, cr: r.cr.display.text, pct: r.pct.display.text })),
     };
@@ -321,6 +323,8 @@ async function runMode({ browser, mode, files, expect }) {
       if (!(got.coverage ?? '').includes(want.coverage)) bad.push({ coverage: got.coverage, want: want.coverage });
       /* W-29b (B1): "No holding is left out." exactly when nothing is behind the line "Not looked through" */
       if (got.none !== want.none) bad.push({ none: got.none, want: want.none });
+      /* W-29b (B2): coverage beside the market cap, sector and company group, and what its shares are of */
+      if (!(got.mixCoverage ?? '').includes(want.coverage) || got.mixBasis !== want.mixBasis) bad.push({ mix: [got.mixCoverage, got.mixBasis], want: [want.coverage, want.mixBasis] });
       for (const [k, v] of Object.entries(want.ledger)) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
       for (const r of want.rows) {
         const t = got.keyed[r.key] ?? '';

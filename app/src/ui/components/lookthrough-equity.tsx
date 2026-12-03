@@ -48,15 +48,18 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
         </p>
       </Group>
 
-      <Group id="group-lt-equity-mix" title="Market cap, sectors and companies" note="Shares of gross equity">
+      <Group id="group-lt-equity-mix" title="Market cap, sectors and companies" note={`Equity look-through, ${vm.mix.shareOf}`}>
+        {/* W-29b (review B2): coverage beside this block too (condition 6), and what the shares are shares of */}
+        <CoverageLine id="lt-equity-mix-coverage" coverage={vm.coverage} />
+        <p class="muted" id="lt-equity-mix-basis">{vm.mix.text}</p>
         <div class="group-cols">
-          <LtTableView id="lt-equity-mcap" caption="Market cap" {...tableProps(vm.marketCap)} unit={unit} labelHead="Class" />
+          <LtTableView id="lt-equity-mcap" caption={`Market cap, ${vm.mix.shareOf}`} {...tableProps(vm.marketCap)} unit={unit} labelHead="Class" />
           <div>
-            <LtTableView id="lt-equity-sectors" caption="Top 10 sectors" {...tableProps(vm.sectors)} unit={unit} labelHead="Sector" />
+            <LtTableView id="lt-equity-sectors" caption={`Top 10 sectors, ${vm.mix.shareOf}`} {...tableProps(vm.sectors)} unit={unit} labelHead="Sector" />
             <p class="muted" id="lt-equity-top3">Top three sectors together: <FigureText figure={vm.topThreeSectors} /></p>
           </div>
         </div>
-        <LtTableView id="lt-equity-companies" caption="Top 20 companies" {...tableProps(vm.companies)} unit={unit} labelHead="Company"
+        <LtTableView id="lt-equity-companies" caption={`Top 20 companies, ${vm.mix.shareOf}`} {...tableProps(vm.companies)} unit={unit} labelHead="Company"
           extra={{ head: 'Market cap', byKey: vm.companyMarketCap }} />
       </Group>
 

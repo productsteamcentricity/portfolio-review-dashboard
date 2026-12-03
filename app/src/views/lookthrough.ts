@@ -14,7 +14,7 @@ import type {
   EquityAmount, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
 import type {
-  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
+  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtCoverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -90,8 +90,8 @@ function row(ctx: Ctx, key: string, label: string, kind: LtRow['kind'], cr: Valu
 
 /** A total row of printed lines: the sum of the unrounded lines (figures.ts seriesTotal), with the rounding note when the
  * printed lines do not add up to the printed total. */
-function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: Value<number>, extra: readonly string[] = []): LtRow {
-  const total = seriesTotal(lines);
+function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: Value<number>, extra: readonly string[] = [], cov: number | null = null): LtRow {
+  const total = covered(seriesTotal(lines), cov);
   const notes = [...extra];
   if (total.kind === 'value' && lines.every((l) => l.pct.kind === 'value')) {
     let printed = 0;
@@ -101,17 +101,21 @@ function totalRow(ctx: Ctx, key: string, lines: readonly LookthroughLine[], cr: 
   return row(ctx, key, 'Total', 'total', cr, total, [], notes);
 }
 
-function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<number>, what: string, extra: readonly string[] = [], totalNotes = false): LtTable {
+/** W-29b (review B2): the block's coverage carried on a value, so it prints the partial mark "p" with its note when the block
+ * covers less than the whole (a share of the part looked through, not of the whole). Not a computation: the value is kept. */
+const covered = (x: Value<number>, cov: number | null): Value<number> => (cov !== null && cov < 1 && x.kind === 'value' ? { ...x, coverage: cov } : x);
+
+function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<number>, what: string, extra: readonly string[] = [], totalNotes = false, cov: number | null = null): LtTable {
   const rows = s.shown.map((l) => {
     const notes = l.kind === 'not-itemised' && isNegative(l.pct) ? [note(ctx, 'lt-negative-rest', LT_NOTES.negativeRest)] : [];
-    return row(ctx, `${key}.${l.key}`, l.label, l.kind, l.cr, l.pct, [], notes);
+    return row(ctx, `${key}.${l.key}`, l.label, l.kind, covered(l.cr, cov), covered(l.pct, cov), [], notes);
   });
   const foldedLine = s.shown.find((l) => l.kind === 'folded');
   const foldNote = s.folded && foldedLine
     ? `${plainText(foldedLine.label)}: ${plural(s.folded.count, what, `${what}s`)} together, ${displayPct(s.folded.pct).text}.` : null;
   return {
     dimension: s.dimension, basis: s.basis, rows,
-    total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, exposure, s.rule.kind === 'under' || totalNotes ? extra : []) : null,
+    total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, covered(exposure, cov), s.rule.kind === 'under' || totalNotes ? extra : [], cov) : null,
     foldNote,
   };
 }
@@ -164,6 +168,17 @@ export function lookthroughTable(s: LookthroughSeries, exposure: Value<number>, 
   return { table: t, notes: notesOf(ctx) };
 }
 
+/** W-29b (review B2): what the market cap, sector and company shares are shares of. */
+export const LT_MIX_SHARE_OF = 'shares of the gross equity looked through';
+
+/** The sentence beside the mix tables, worded from the engine's coverage (`by`): whole, or the part, by value or by number. */
+function mixText(c: LtCoverage, cov: number | null): string {
+  if (c.share.value.kind === 'missing') return `No share: ${c.text.charAt(0).toLowerCase()}${c.text.slice(1)}.`;
+  const how = c.by === 'holdings' ? `${c.text} by number of holdings (a holding has a negative value)` : `${c.text} by market value`;
+  if (cov !== null && cov >= 1) return `Shares of the gross equity looked through; every holding that belongs to the equity look-through is in it: coverage ${how}.`;
+  return `Shares of the gross equity that could be looked through, not of the scope's whole equity: coverage ${how}. p marks these shares.`;
+}
+
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
   const ctx = context(o);
@@ -180,6 +195,8 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
   const basis = note(ctx, 'lt-basis-gross', LT_NOTES.basisGross);
   const floored = a.arbitrageFloor.holdingIds.length > 0;
   const hedgedFloor = floored ? [note(ctx, 'lt-hedged-floor', LT_NOTES.hedgedFloor)] : [];
+  /* W-29b (review B2): the mix tables are shares of the equity looked through; below whole coverage they carry the p mark */
+  const cov = e.coverage.share.kind === 'value' ? e.coverage.share.v : null;
   return {
     unit: o.unit,
     ...base,
@@ -190,10 +207,11 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
       ...(floored ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!, ...hedgedFloor])] : []),
     ],
     basisNote: basis,
-    marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true),
-    sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true),
-    topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', topShare(e.sectors, 3), 'pct'),
-    companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true),
+    mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
+    marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
+    sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
+    topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', covered(topShare(e.sectors, 3), cov), 'pct'),
+    companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
     /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
     companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)
       .map((l) => [`lt.equity.companies.${l.key}`, e.companyMarketCap[l.key]!])),

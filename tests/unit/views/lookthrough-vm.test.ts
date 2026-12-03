@@ -567,6 +567,26 @@ describe('W-29b: the fix round', async () => {
     assert.ok(!r.text.includes('No holding is left out.'));
   });
 
+  // B2, client B of the V-23 review (Crore): Psi arbitrage 2 (70 = 1.40), Chi arbitrage 1 (70 = 0.70), Delta 4, Kappa Midcap 1
+  // (no data), Alpha 1 (100: Large 0.80, Small 0.20). Gross 1.40 + 0.70 + 1.00 = 3.10; Large 2.90 = 93.55%, Small 0.20 = 6.45%
+  // of the equity looked through; coverage 4 of the 5 Crore that belongs to the equity look-through = 80.00%.
+  test('B2: the market cap, sector and company group has its coverage line, says what its shares are of and marks them p below whole', () => {
+    const { r, vm } = screen([hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2), hybrid('Chi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 1),
+      row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' }), KAPPA, row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 1, { cat: 'Flexi Cap Fund' })]);
+    assert.equal(r.byId.get('lt-equity-mix-coverage'), 'Coverage 80.00% of 5.00 Crore (by market value)');
+    assert.equal(r.byId.get('lt-equity-mix-basis'), 'Shares of the gross equity that could be looked through, not of the scope\'s whole equity: coverage 80.00% of 5.00 Crore by market value. p marks these shares.');
+    assert.equal(r.byId.get('lt.equity.marketCap.Large Cap'), 'Large Cap 2.90p 93.55%p');
+    assert.equal(r.byId.get('lt.equity.marketCap.Small Cap'), 'Small Cap 0.20p 6.45%p');
+    assert.equal(r.byId.get('lt.equity.marketCap.total'), 'Total 3.10p 100.00%p');
+    for (const t of [vm.marketCap, vm.sectors, vm.companies]) assert.ok(t.rows.every((x) => x.pct.display.marker === 'p' && x.pct.notes.includes('status-partial-coverage')), t.dimension);
+    assert.equal(vm.topThreeSectors.display.marker, 'p');
+    for (const id of ['lt-equity-mcap-caption', 'lt-equity-sectors-caption', 'lt-equity-companies-caption']) assert.match(r.byId.get(id)!, /, shares of the gross equity looked through$/);
+    /* whole coverage: no mark, and the sentence says the shares are of the whole */
+    const k = screen(BOOK_K);
+    assert.equal(k.r.byId.get('lt.equity.marketCap.Large Cap'), 'Large Cap 2.60 92.86%');
+    assert.equal(k.r.byId.get('lt-equity-mix-basis'), 'Shares of the gross equity looked through; every holding that belongs to the equity look-through is in it: coverage 100.00% of 3.50 Crore by market value.');
+  });
+
   test('B1: "No holding is left out." only when nothing is behind the line', () => {
     const { r, al } = screen([ALPHA25]);
     assert.equal(al.leftOut.none, 'No holding is left out.');

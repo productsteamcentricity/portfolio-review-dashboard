@@ -70,6 +70,9 @@ export type EquityVM = LtBlockVM & {
   /** The id of the note that names the basis of the market-cap, sector and company shares (gross equity) against the
    * allocation's (net equity), so a screen can print it; also on each of those tables' total row. */
   basisNote: string;
+  /** W-29b (review B2): what the market cap, sector and company shares are shares of (for each table's caption), and the
+   * sentence beside them worded from the coverage; below whole coverage their figures carry the partial mark. */
+  mix: { shareOf: string; text: string };
   marketCap: LtTable;
   sectors: LtTable;
   /** The three largest sectors together. */
