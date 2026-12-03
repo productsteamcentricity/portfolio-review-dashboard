@@ -56,3 +56,7 @@ export type {
   OverlapSelection, RatingBucketId, RatingBucketLine, RatingBuckets, RatingGroupId, RatingMapping, ReviewLookthrough,
   ScopeLookthrough, SleeveSum, SleeveSumRule, UnassignedHoldings, WeightRow,
 } from './lookthrough.ts';
+export type {
+  Evidence, EvidenceFingerprint, MetricPath, MissingInput, Observation, ObservationDataStatus, ObservationDriver,
+  ObservationInput, ObservationMode, ObservationRun, ObservationSection, ObservationSeverity, RuleResult, SwotQuadrant,
+} from './observation.ts';
