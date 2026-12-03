@@ -1,0 +1,194 @@
+// The overlap view-model (views/overlap-vm.ts): the matrix, the pairs at or above the threshold, the quick-select chips,
+// the counts, the legend and the funds held without a company list, all from the engine's OverlapResult and the
+// OverlapSelection it computed (engine/overlap.ts selectOverlap). Selects, orders, labels and formats; never adds,
+// subtracts or divides.
+//
+// A fund held without a company list is not in the matrix and is in no percentage: it is listed on its own, with the
+// engine's reason, and a note says it is not at 0% overlap. Overlap uses the weights a fund actually holds, as the engine
+// does, also for a hybrid fund.
+
+import type { Holding } from '../model/holding.ts';
+import type { ClientId, DistributorId, HoldingId } from '../model/ids.ts';
+import type { OverlapFund, OverlapPair, OverlapResult, OverlapSelection } from '../model/lookthrough.ts';
+import type { DisplayUnit } from '../model/review.ts';
+import type { Value } from '../model/value.ts';
+import { SAME_PORTFOLIO_PCT } from '../engine/overlap.ts';
+import { STATUS } from '../model/status.ts';
+import { STATUS_PHRASE, displayPct, plainText, plural } from './format.ts';
+import { NoteBook, makeFigure } from './overlap-figure.ts';
+import type {
+  ChipDimension, HeatBand, HeatLegendEntry, OverlapCellVM, OverlapChipVM, OverlapFundVM, OverlapNotCoveredVM, OverlapPairRowVM, OverlapVM,
+} from './overlap-vm.ts';
+
+/** What the view reads of a holding: the fund's label and the values the chips group by. */
+export type OverlapHolding = Pick<Holding, 'id' | 'instrumentName' | 'assetClass' | 'product' | 'categoryLabel' | 'clientId' | 'clientLabel' | 'distributorId' | 'distributorLabel'>;
+
+export type OverlapViewInput = {
+  result: OverlapResult;
+  selection: OverlapSelection;
+  /** The scope's holdings (at least those of its funds and of its funds without a company list). */
+  holdings: readonly OverlapHolding[];
+  unit?: DisplayUnit;
+};
+
+/**
+ * A fund whose listed companies add up to less than this share of the whole fund is "listed in part": its overlaps are the
+ * least they can be (KI-030). The line is the engine's "same portfolio" line (99.5), so a fund that lists its portfolio
+ * but for rounding is not flagged.
+ */
+export const LISTED_IN_PART_BELOW_PCT = SAME_PORTFOLIO_PCT;
+
+/** The diagonal reads 100 by definition (OverlapPair). */
+const SELF_TEXT = '100.00%';
+
+/** Each heat band from this overlap up, percent number on the printed figure (lowest band first). */
+const HEAT_FROM: ReadonlyArray<readonly [Exclude<HeatBand, 'self' | 'none'>, number]> = [['low', 0.005], ['medium', 10], ['high', 25], ['very-high', 50]];
+
+export const HEAT_LEGEND: readonly HeatLegendEntry[] = [
+  { band: 'self', label: 'The same fund' },
+  { band: 'none', label: 'No company in common' },
+  { band: 'low', label: 'Under 10%' },
+  { band: 'medium', label: '10% to under 25%' },
+  { band: 'high', label: '25% to under 50%' },
+  { band: 'very-high', label: '50% or more' },
+];
+
+/** The band of an overlap figure; a missing figure has no heat. */
+export function heatBand(x: Value<number>): HeatBand {
+  if (x.kind === 'missing') return 'none';
+  let band: HeatBand = 'none';
+  for (const [b, from] of HEAT_FROM) if (x.v >= from) band = b;
+  return band;
+}
+
+const CHIP_TITLE: Readonly<Record<ChipDimension, string>> = {
+  assetClass: 'Asset class', product: 'Product', category: 'Category', client: 'Client', distributor: 'Distributor',
+};
+const CHIP_ORDER: readonly ChipDimension[] = ['assetClass', 'product', 'category', 'client', 'distributor'];
+
+/** The chip title of a dimension, for the group heading ("Asset class"). */
+export const chipDimensionTitle = (d: ChipDimension): string => CHIP_TITLE[d];
+
+/** The funds picked by the chips: the union of the funds of each chip, in index order. */
+export function chipUnion(chips: readonly OverlapChipVM[], activeIds: readonly string[]): number[] {
+  const on = new Set(activeIds);
+  const out = new Set<number>();
+  for (const c of chips) if (on.has(c.id)) for (const i of c.fundIndexes) out.add(i);
+  return [...out].sort((a, b) => a - b);
+}
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function chipsOf(funds: readonly OverlapFund[], held: ReadonlyMap<HoldingId, OverlapHolding>, selected: ReadonlySet<number>): OverlapChipVM[] {
+  const clientLabel = new Map<ClientId, string>();
+  const distributorLabel = new Map<DistributorId, string>();
+  for (const h of held.values()) {
+    if (h.clientId !== null && h.clientLabel !== null) clientLabel.set(h.clientId, plainText(h.clientLabel));
+    if (h.distributorId !== null && h.distributorLabel !== null) distributorLabel.set(h.distributorId, plainText(h.distributorLabel));
+  }
+  /* dimension -> value id -> label and funds */
+  const groups = new Map<ChipDimension, Map<string, { label: string; funds: Set<number> }>>(CHIP_ORDER.map((d) => [d, new Map()]));
+  const put = (d: ChipDimension, id: string, label: string, fund: number): void => {
+    const g = groups.get(d)!;
+    const e = g.get(id) ?? { label, funds: new Set<number>() };
+    e.funds.add(fund);
+    g.set(id, e);
+  };
+  for (const f of funds) {
+    for (const id of f.holdingIds) {
+      const h = held.get(id);
+      if (!h) continue;
+      if (h.assetClass !== null) put('assetClass', h.assetClass, h.assetClass, f.index);
+      if (h.product.trim() !== '') put('product', h.product, plainText(h.product), f.index);
+      if (h.categoryLabel !== null && h.categoryLabel.trim() !== '') put('category', h.categoryLabel, plainText(h.categoryLabel), f.index);
+    }
+    for (const c of f.clientIds) put('client', c, clientLabel.get(c) ?? 'Client without a name', f.index);
+    for (const d of f.distributorIds) put('distributor', d, distributorLabel.get(d) ?? 'Distributor without a name', f.index);
+  }
+  const out: OverlapChipVM[] = [];
+  for (const d of CHIP_ORDER) {
+    const chips = [...groups.get(d)!].map(([id, e]): OverlapChipVM => {
+      const fundIndexes = [...e.funds].sort((a, b) => a - b);
+      return { id: `${d}:${id}`, dimension: d, label: e.label, fundIndexes, selectedCount: fundIndexes.filter((i) => selected.has(i)).length };
+    });
+    out.push(...chips.sort((a, b) => byText(a.label, b.label) || byText(a.id, b.id)));
+  }
+  return out;
+}
+
+export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
+  const { result, selection } = input;
+  const unit = input.unit ?? 'crore';
+  const notes = new NoteBook();
+  const held = new Map<HoldingId, OverlapHolding>(input.holdings.map((h) => [h.id, h]));
+  for (const i of selection.selected) {
+    if (result.funds[i] === undefined) throw new RangeError(`the overlap has no fund ${String(i)}`);
+  }
+  const selected = new Set(selection.selected);
+
+  const labelOf = (f: OverlapFund): string => {
+    const first = held.get(f.holdingIds[0]!);
+    return first ? plainText(first.instrumentName) : `Fund ${f.index + 1}`;
+  };
+  const labels = result.funds.map(labelOf);
+
+  const funds: OverlapFundVM[] = result.funds.map((f) => {
+    const listedInPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;
+    const fig = (field: string, x: Value<number>, kind: 'money' | 'pct' | 'count', extra: string[] = []) => makeFigure(notes, unit, `overlap.fund.${f.index}.${field}`, x, kind, extra);
+    const listedNote = listedInPart ? [notes.add('listed-in-part', 'A fund whose source lists only part of its portfolio has overlaps that are the least they can be.')] : [];
+    return {
+      index: f.index, number: f.index + 1, label: labels[f.index]!, holdingCount: f.holdingIds.length,
+      cmv: fig('cmv', f.cmv, 'money'),
+      companies: fig('companies', { kind: 'value', v: f.companies, unit: 'count', prov: { sources: [], method: 'engine: distinct companies in the fund\'s portfolio' } }, 'count'),
+      listedPct: fig('listedPct', f.listedPct, 'pct', listedNote),
+      listedInPart, selected: selected.has(f.index),
+    };
+  });
+
+  const pairOf = new Map<string, OverlapPair>(result.pairs.map((p) => [`${p.a}|${p.b}`, p]));
+  const rows = [...selected].sort((a, b) => a - b);
+  const cells: OverlapCellVM[][] = rows.map((r) => rows.map((c): OverlapCellVM => {
+    if (r === c) return { key: `overlap.cell.${r}.${c}`, kind: 'self', row: r, col: c, figure: null, text: SELF_TEXT, heat: 'self', commonCompanies: null };
+    const p = pairOf.get(`${Math.min(r, c)}|${Math.max(r, c)}`);
+    const pct: Value<number> = p ? p.pct : { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'the engine has no figure for this pair' };
+    const figure = makeFigure(notes, unit, `overlap.cell.${r}.${c}`, pct, 'pct');
+    return { key: figure.key, kind: 'pair', row: r, col: c, figure, text: figure.display.text, heat: heatBand(pct), commonCompanies: p?.commonCompanies ?? null };
+  }));
+
+  const pairs: OverlapPairRowVM[] = selection.pairs.map((p) => ({
+    key: `overlap.pair.${p.a}.${p.b}`, a: p.a, b: p.b, labelA: labels[p.a] ?? '', labelB: labels[p.b] ?? '',
+    figure: makeFigure(notes, unit, `overlap.pair.${p.a}.${p.b}.pct`, p.pct, 'pct'), heat: heatBand(p.pct), commonCompanies: p.commonCompanies,
+  }));
+
+  const notCovered: OverlapNotCoveredVM[] = result.notCovered.map((e) => ({
+    key: `overlap.notcovered.${e.holdingId}`, holdingId: e.holdingId, label: held.has(e.holdingId) ? plainText(held.get(e.holdingId)!.instrumentName) : 'A fund held',
+    cmv: makeFigure(notes, unit, `overlap.notcovered.${e.holdingId}.cmv`, e.cmv, 'money', [notCoveredNote(notes)]), reason: plainText(e.reason),
+  }));
+
+  const u = result.unavailable;
+  const unavailable = u === null ? null : { status: u.status, text: `Overlap is ${STATUS_PHRASE[u.status]}: ${plainText(u.reason)}.` };
+  notes.add('overlap-def', 'The overlap of two funds is the sum, over the companies both hold, of the smaller of the two weights, each as a share of the whole fund.');
+
+  return {
+    meta: { unit, thresholdPct: selection.thresholdPct },
+    funds,
+    matrix: { fundIndexes: rows, cells },
+    pairs,
+    counts: { funds: result.funds.length, selected: selected.size, pairsAmongSelected: selection.pairsAmongSelected, pairsShown: pairs.length, notCovered: notCovered.length },
+    chips: chipsOf(result.funds, held, selected),
+    legend: HEAT_LEGEND.map((e) => ({ ...e })),
+    notCovered,
+    unavailable,
+    notes: notes.list(),
+  };
+}
+
+function notCoveredNote(notes: NoteBook): string {
+  return notes.add('not-covered', 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.');
+}
+
+/** "2 of 3 pairs among the 3 selected funds are at or above 45.00%". */
+export function overlapCountSentence(vm: OverlapVM): string {
+  const t = displayPct({ kind: 'value', v: vm.meta.thresholdPct, unit: 'pct', prov: { sources: [], method: 'the analyst\'s threshold' } }).text;
+  return `${vm.counts.pairsShown} of ${plural(vm.counts.pairsAmongSelected, 'pair', 'pairs')} among the ${plural(vm.counts.selected, 'selected fund', 'selected funds')} at or above ${t}`;
+}

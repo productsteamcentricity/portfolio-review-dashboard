@@ -1,0 +1,152 @@
+// View-models of the overlap screen (U-26, E-40) and of the fund-house table (U-21, E-23): the one source of every figure
+// they print, for section 4, section 2, the slides and the sheets that follow (M4c). Types only; the builders are
+// views/overlap.ts and views/amc.ts, which select, order, label and format and never add, subtract or divide.
+//
+// A Figure is the one of the overview (views/overview-vm.ts): the engine's value unrounded, the same in the display unit,
+// the one display and the ids of the notes it needs.
+
+import type { HoldingId } from '../model/ids.ts';
+import type { DisplayUnit } from '../model/review.ts';
+import type { MissingStatus } from '../model/status.ts';
+import type { Figure, Note } from './overview-vm.ts';
+
+export type { Figure, Note } from './overview-vm.ts';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Overlap
+
+/** The heat of a cell, as a class id for the renderer (a CSS class, never an inline colour). `self` is the diagonal. */
+export type HeatBand = 'self' | 'none' | 'low' | 'medium' | 'high' | 'very-high';
+
+export type HeatLegendEntry = { band: HeatBand; label: string };
+
+/** The dimensions of the quick-select chips (U-26). */
+export type ChipDimension = 'assetClass' | 'product' | 'category' | 'client' | 'distributor';
+
+/** A fund of the matrix, as its column header and its row label. */
+export type OverlapFundVM = {
+  /** The engine's fund index. */
+  index: number;
+  /** The number shown on the column header: the index plus one. */
+  number: number;
+  /** The fund's label: its first holding's name. */
+  label: string;
+  holdingCount: number;
+  cmv: Figure;
+  /** Distinct companies the fund holds, and the share of the whole fund the source lists in them. */
+  companies: Figure;
+  listedPct: Figure;
+  /** The source lists less than the whole fund: its overlaps are the least they can be (KI-030). Carries the note 'listed-in-part'. */
+  listedInPart: boolean;
+  selected: boolean;
+};
+
+export type OverlapCellVM = {
+  key: string;
+  kind: 'self' | 'pair';
+  /** The fund indexes of the row and the column. */
+  row: number;
+  col: number;
+  /** The figure of a pair; null on the diagonal, which is 100 by definition (`text`). */
+  figure: Figure | null;
+  /** The text printed: the figure's display, or "100.00%" on the diagonal. */
+  text: string;
+  heat: HeatBand;
+  commonCompanies: number | null;
+};
+
+/** One line of "pairs at or above x%". */
+export type OverlapPairRowVM = {
+  key: string;
+  a: number;
+  b: number;
+  labelA: string;
+  labelB: string;
+  figure: Figure;
+  heat: HeatBand;
+  commonCompanies: number;
+};
+
+/** A quick-select chip: a value of one dimension and the funds that have it among their holdings (a union over their holdings). */
+export type OverlapChipVM = {
+  id: string;
+  dimension: ChipDimension;
+  label: string;
+  /** Fund indexes, ascending. */
+  fundIndexes: number[];
+  /** How many of them are selected now. */
+  selectedCount: number;
+};
+
+/** A fund held without a company list: not in the matrix, never at 0%, in no percentage on this screen. */
+export type OverlapNotCoveredVM = {
+  key: string;
+  holdingId: HoldingId;
+  label: string;
+  cmv: Figure;
+  /** The engine's reason, as given. */
+  reason: string;
+};
+
+export type OverlapVM = {
+  meta: { unit: DisplayUnit; thresholdPct: number };
+  /** All funds of the matrix, in index order. */
+  funds: OverlapFundVM[];
+  /** The funds picked: a row and a column each, in index order; cells[r][c] pairs selected funds r and c. */
+  matrix: { fundIndexes: number[]; cells: OverlapCellVM[][] };
+  /** The pairs among the selected funds at or above the threshold, largest first. */
+  pairs: OverlapPairRowVM[];
+  counts: {
+    funds: number;
+    selected: number;
+    /** Pairs among the selected funds, whatever their overlap, and those at or above the threshold. */
+    pairsAmongSelected: number;
+    pairsShown: number;
+    notCovered: number;
+  };
+  chips: OverlapChipVM[];
+  legend: HeatLegendEntry[];
+  notCovered: OverlapNotCoveredVM[];
+  /** Why there is no pair to show, as a sentence; null when there is one. Not a 0%. */
+  unavailable: { status: MissingStatus; text: string } | null;
+  notes: Note[];
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fund houses
+
+export type AmcRowVM = {
+  key: string;
+  kind: 'house' | 'not-given';
+  /** The house name; "AMC not given" on the line of the funds with no house. */
+  name: string;
+  holdingCount: number;
+  cr: Figure;
+  /** Share of the scope's mutual-fund book. */
+  pct: Figure;
+  /** 'above' the cap strictly, 'within' it, or null when the scope has no cap test (never "within" for "not tested"). */
+  capStatus: 'above' | 'within' | null;
+  /** Words for the status: "Above the cap", "Within the cap"; null without a cap test. */
+  capText: string | null;
+};
+
+export type AmcExcludedVM = { key: string; holdingId: HoldingId; label: string; cmv: Figure; reason: string };
+
+export type AmcVM = {
+  meta: { unit: DisplayUnit };
+  /** The cap and whether it is tested: only for the family (OD-1). */
+  cap: { tested: boolean; pct: number | null; text: string | null };
+  /** The mutual-fund book: the base of every share here. */
+  book: Figure;
+  bookHoldings: number;
+  /** Houses largest first, then the line of the funds with no house given when there is one. */
+  rows: AmcRowVM[];
+  /** The houses above the cap, by name, largest first; null without a cap test, never an empty list for "not tested". */
+  breachNames: string[] | null;
+  /** One sentence on the cap: the houses above it, none, or that it is not tested for this scope. */
+  capSentence: string;
+  /** Mutual-fund rows of negative value, left out of the book and of every share. */
+  excluded: AmcExcludedVM[];
+  outsideBook: { holdingCount: number; cmv: Figure };
+  notes: Note[];
+};
