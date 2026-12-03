@@ -91,6 +91,11 @@ describe('fund houses', () => {
   test('a book worth 0 has no shares; a negative value makes the book smaller and adds nothing to a house', () => {
     const zero = run([row('HDFC', 0)]);
     assert.deepEqual([val(zero.book), zero.houses[0]!.pct.kind, zero.houses[0]!.breach], [0, 'missing', false]);
+    /* a book below 0, or worth 0, has no shares, no breach and nothing that is safe */
+    for (const cr of [0, -0.6]) {
+      const none = run([row('HDFC', cr), row('', cr)]);
+      assert.deepEqual([none.houses[0]!.pct.kind, none.houses[0]!.breach, none.notGiven!.pct.kind, none.notGiven!.capSafe], ['missing', false, 'missing', false], String(cr));
+    }
     /* book 10 - 2 = 8: HDFC 50, SBI 75, Axis -25 */
     const neg = run([row('HDFC', 4), row('SBI', 6), row('Axis', -2)]);
     assert.deepEqual(lines(neg), [['sbi', 'SBI', 6, 75, true], ['hdfc', 'HDFC', 4, 50, true], ['axis', 'Axis', -2, -25, false]]);

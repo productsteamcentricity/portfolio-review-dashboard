@@ -104,6 +104,8 @@ describe('look-through per scope', () => {
     const aaa = (label: string): number => val(scope(label).debt.ratings.lines.find((l) => l.key === 'AAA')!.pct);
     close(aaa(A), 60);
     close(aaa('South'), (1.8 / 3.4) * 100);
+    /* Delta is the only pure debt fund: yield 7, duration 3 in client A's scope; none in client B's */
+    assert.deepEqual([val(scope(A).debt.ytm.value), val(scope(A).debt.modifiedDuration.value), scope(B).debt.ytm.value.kind], [7, 3, 'missing']);
   });
 
   test('overlap in the scope\'s own funds; a fund has the same identity and figure in every scope', () => {

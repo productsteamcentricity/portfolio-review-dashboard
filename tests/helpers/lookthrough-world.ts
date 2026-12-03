@@ -25,9 +25,9 @@ const EQUITY: Block = {
     stock('Shorted Steel Ltd.', -2), stock('Nil Weight Ltd.', 1), stock('TREPS', 4), stock('Others', 8)], { 'Large Cap': 50, 'Mid Cap': 50 }),
   /* no company in common with the others but HDFC Bank at 7.126 */
   'Romeo Value Fund-Reg(G)': equity([stock('HDFC Bank Ltd.', 7.126), stock('Romeo Own Company Ltd.', 80)]),
-  /* near 100: the smaller weights add up to 99.6 (one and two), 99.5 (one and four) and 99.49 (one and three) */
+  /* near 100, one company under two spellings without an ISIN: the smaller weights add up to 99.6 (one and two), 99.5 (one and four) and 99.49 (one and three) */
   'Index One Fund-Reg(G)': equity([stock('Infosys Ltd.', 50.25), stock('Twin Company Ltd.', 49.5)]),
-  'Index Two Fund-Reg(G)': equity([stock('Infosys Ltd.', 50.5), stock('Twin Company Ltd.', 49.35)]),
+  'Index Two Fund-Reg(G)': equity([stock('Infosys Ltd.', 50.5), stock('Twin Company Limited', 49.35)]),
   'Index Three Fund-Reg(G)': equity([stock('Infosys Ltd.', 50), stock('Twin Company Ltd.', 49.49)]),
   'Index Four Fund-Reg(G)': equity([stock('Infosys Ltd.', 50), stock('Twin Company Ltd.', 49.5)]),
   /* the source lists 102.5% of both */
