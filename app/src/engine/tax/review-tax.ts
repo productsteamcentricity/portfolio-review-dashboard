@@ -171,13 +171,16 @@ export type AfterAsOnLot = {
 /**
  * The note on the statement lots sold after the as-on date (round 7b, N-2): which rows, how many, and their totals as
  * stated. A total is PARTIAL (coverage = rows with the cell / rows) when a row's cell is blank, NOT AVAILABLE when every
- * row's is, and absent (null) when no lot is left out.
+ * row's is, and absent (null) when no lot is left out. Round 7b fix (F-2): a repeated row the analyst answered "once"
+ * is not listed or summed; while a repeated-rows question about the listed rows is unanswered (`repeatsUnanswered`, the
+ * number of such questions), every row is listed and summed as stated and the totals say they may count repeated rows twice.
  */
 export type StatementAfterAsOn = {
   count: number;
   lots: AfterAsOnLot[];
   statedGainTotal: Value<number> | null;
   statedSaleValueTotal: Value<number> | null;
+  repeatsUnanswered: number;
 };
 
 /** The tax of a review: written so that it can become `Review.tax` unchanged (I-41). */
@@ -339,12 +342,19 @@ export function insufficientYearsOnOrBefore(imp: CgImport, asOnDay: DayNumber): 
  */
 export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: DayNumber): { kept: RealiseResult; note: StatementAfterAsOn; imp: CgImport } {
   const late = realised.gains.filter((g) => g.saleDate > asOnDay);
-  if (late.length === 0) return { kept: realised, note: { count: 0, lots: [], statedGainTotal: null, statedSaleValueTotal: null }, imp };
-  const prov: Provenance = { ...AFTER_AS_ON_PROV, sources: [imp.sourceId] };
+  if (late.length === 0) return { kept: realised, note: { count: 0, lots: [], statedGainTotal: null, statedSaleValueTotal: null, repeatsUnanswered: 0 }, imp };
+  // Round 7b fix (F-2): the note follows the repeated-rows answer: a row excluded as a repeat ("once") is not listed.
+  const listed = late.filter((g) => !g.excludedAsRepeat);
+  const listedIdx = new Set(listed.map((g) => g.lotIndex));
+  const repeatsUnanswered = imp.events.filter((e) => e.answer === null && e.lots.some((i) => listedIdx.has(i))).length;
+  const prov: Provenance = repeatsUnanswered === 0 ? { ...AFTER_AS_ON_PROV, sources: [imp.sourceId] } : {
+    sources: [imp.sourceId],
+    method: `${AFTER_AS_ON_PROV.method}; ${repeatsUnanswered === 1 ? 'a repeated-rows question about these rows is' : `${repeatsUnanswered} repeated-rows questions about these rows are`} unanswered, so this total may count repeated rows twice`,
+  };
   const byIndex = new Map(imp.lots.map((l) => [l.index, l]));
   const cell = (c: CgLot['saleValue'] | undefined, what: string): Value<number> => (c?.kind === 'value'
     ? present(c.v, 'inr', prov) : missing(STATUS.NOT_AVAILABLE, `the statement leaves ${what} blank on this lot`, prov));
-  const lots = late.map((g): AfterAsOnLot => {
+  const lots = listed.map((g): AfterAsOnLot => {
     const l = byIndex.get(g.lotIndex);
     return {
       lotIndex: g.lotIndex, at: l?.at ?? { sourceId: imp.sourceId, sheet: '', row: -1 }, saleDate: g.saleDate, fyLabel: g.financialYearLabel,
@@ -358,6 +368,7 @@ export function splitAfterAsOn(realised: RealiseResult, imp: CgImport, asOnDay: 
       count: lots.length, lots,
       statedGainTotal: statedTotal(lots.map((x) => x.statedGain), prov),
       statedSaleValueTotal: statedTotal(lots.map((x) => x.statedSaleValue), prov),
+      repeatsUnanswered,
     },
   };
 }

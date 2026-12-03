@@ -937,4 +937,20 @@ describe('round 7b fix: N-2 and the repeated-rows question of rows after the as-
     assert.ok(y.total.kind === 'missing' && y.total.status === STATUS.INSUFFICIENT_EVIDENCE, JSON.stringify(y.total));
     assert.equal(part(t.statement, 'statement').years.find((x) => x.fy === 2026)!.insufficientEvidence, true);
   });
+  test('F-2: the note counts the repeated rows by the answer: "once" 1 row (30,000), "as stated" 2 (60,000), unanswered 2 marked', () => {
+    const note = (all?: 'once' | 'as-stated') => part(run({ irr: null, statement: stmt([LT, LATE, LATE], all) }).statement, 'statement').afterAsOn;
+    const once = note('once');
+    assert.equal(once.count, 1);
+    assert.ok(once.statedGainTotal!.kind === 'value' && once.statedGainTotal!.v === 30000 && once.statedGainTotal!.coverage === undefined, JSON.stringify(once.statedGainTotal));
+    near(v(once.statedSaleValueTotal), 60000, 'once: Sell Amount');
+    const stated = note('as-stated');
+    assert.equal(stated.count, 2);
+    near(v(stated.statedGainTotal), 60000, 'as stated');
+    assert.equal(stated.repeatsUnanswered, 0);
+    const open = note();
+    assert.equal(open.count, 2);
+    assert.equal(open.repeatsUnanswered, 1);
+    assert.ok(open.statedGainTotal!.kind === 'value' && open.statedGainTotal!.v === 60000, JSON.stringify(open.statedGainTotal));
+    assert.match((open.statedGainTotal as { prov: { method: string } }).prov.method, /may count repeated rows twice/);
+  });
 });
