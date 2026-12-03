@@ -1,6 +1,6 @@
 // The index series set and its pack part (W-21; the owner's ruling "Keep private" of 3 Dec 2026; D-023, D-026; model
 // in model/index-series.ts `IndexSeriesSet`). One typed set holds every index series the app may read under a fixed
-// key (INDEX_SERIES_KEYS) with its data class (INDEX_SERIES_CLASS): the five Index TRI series are P, the CRISIL, REITs
+// key (INDEX_SERIES_KEYS, below) with its data class (INDEX_SERIES_CLASS): the five Index TRI series are P, the CRISIL, REITs
 // and InvITs and the two bullion series are C. engine/drawdown-map.ts takes its series from a set.
 //
 // The set is carried as one JSON part, `index_series.json`, in the form of the MF Screener pack's data files
@@ -25,14 +25,37 @@ import { CONTRACT_VERSION } from './screener-pack/contract.ts';
 import { isIsoDate, isRecord } from './screener-pack/schema.ts';
 import { dayToIso, ymdToDay } from '../engine/dates.ts';
 import type { DayNumber } from '../model/value.ts';
-import {
-  INDEX_SERIES_CLASS,
-  INDEX_SERIES_KEYS,
-  type IndexPoint,
-  type IndexSeriesDataClass,
-  type IndexSeriesKey,
-  type IndexSeriesSet,
-} from '../model/index-series.ts';
+import type { IndexPoint, IndexSeriesDataClass, IndexSeriesKey, IndexSeriesSet } from '../model/index-series.ts';
+
+/** Every index series key, in the order a part writes them. */
+export const INDEX_SERIES_KEYS: readonly IndexSeriesKey[] = [
+  'NIFTY_50_TRI',
+  'NIFTY_100_TRI',
+  'NIFTY_500_TRI',
+  'NIFTY_MIDCAP_150_TRI',
+  'NIFTY_SMALLCAP_250_TRI',
+  'CRISIL_10Y_GILT',
+  'CRISIL_COMPOSITE_BOND',
+  'CRISIL_HYBRID_50_50_MODERATE',
+  'NIFTY_REITS_INVITS',
+  'GOLD',
+  'SILVER',
+];
+
+/** The data class of each series: the five Index TRI series P (D-023); the rest C (owner, 3 Dec 2026, "Keep private"). */
+export const INDEX_SERIES_CLASS: Readonly<Record<IndexSeriesKey, IndexSeriesDataClass>> = {
+  NIFTY_50_TRI: 'P',
+  NIFTY_100_TRI: 'P',
+  NIFTY_500_TRI: 'P',
+  NIFTY_MIDCAP_150_TRI: 'P',
+  NIFTY_SMALLCAP_250_TRI: 'P',
+  CRISIL_10Y_GILT: 'C',
+  CRISIL_COMPOSITE_BOND: 'C',
+  CRISIL_HYBRID_50_50_MODERATE: 'C',
+  NIFTY_REITS_INVITS: 'C',
+  GOLD: 'C',
+  SILVER: 'C',
+};
 
 /** The part's file name inside a pack, in the pack's own naming (snake case, `.json`). */
 export const INDEX_SERIES_PART_FILE = 'index_series.json';

@@ -133,43 +133,30 @@ export type IndexFileRead = {
 };
 
 // ---- the index series set (W-21; the owner's ruling "Keep private" of 3 Dec 2026; D-023, D-026) ------------------
-// Every index series the app may read, under one fixed key, with its data class:
+// Every index series the app may read, under one fixed key, with its data class (the list and the classes are
+// ingest/index-series-set.ts; this file holds types only):
 // - P publishable: the five Index TRI files (DS-H3; D-023 point 2 and its addendum);
 // - C private: the CRISIL indices, the Nifty REITs & InvITs index and the two bullion series. The owner ruled on
 //   3 Dec 2026 "Keep private": they are never in the public page or the public repository; the analyst's monthly data
 //   pack carries them and the app reads them when the pack is loaded, as the MF Screener pack (D-026 point 2).
 // A set is ingest/index-series-set.ts's output and engine/drawdown-map.ts's input.
 
-export const INDEX_SERIES_KEYS = [
-  'NIFTY_50_TRI',
-  'NIFTY_100_TRI',
-  'NIFTY_500_TRI',
-  'NIFTY_MIDCAP_150_TRI',
-  'NIFTY_SMALLCAP_250_TRI',
-  'CRISIL_10Y_GILT',
-  'CRISIL_COMPOSITE_BOND',
-  'CRISIL_HYBRID_50_50_MODERATE',
-  'NIFTY_REITS_INVITS',
-  'GOLD',
-  'SILVER',
-] as const;
-export type IndexSeriesKey = (typeof INDEX_SERIES_KEYS)[number];
+/** Every index series key (the run-time list and classes are ingest/index-series-set.ts INDEX_SERIES_KEYS, INDEX_SERIES_CLASS). */
+export type IndexSeriesKey =
+  | 'NIFTY_50_TRI'
+  | 'NIFTY_100_TRI'
+  | 'NIFTY_500_TRI'
+  | 'NIFTY_MIDCAP_150_TRI'
+  | 'NIFTY_SMALLCAP_250_TRI'
+  | 'CRISIL_10Y_GILT'
+  | 'CRISIL_COMPOSITE_BOND'
+  | 'CRISIL_HYBRID_50_50_MODERATE'
+  | 'NIFTY_REITS_INVITS'
+  | 'GOLD'
+  | 'SILVER';
 
 /** P: may be published; C: private, carried only by the analyst's data pack (owner, 3 Dec 2026, "Keep private"). */
 export type IndexSeriesDataClass = 'P' | 'C';
-export const INDEX_SERIES_CLASS: Readonly<Record<IndexSeriesKey, IndexSeriesDataClass>> = {
-  NIFTY_50_TRI: 'P',
-  NIFTY_100_TRI: 'P',
-  NIFTY_500_TRI: 'P',
-  NIFTY_MIDCAP_150_TRI: 'P',
-  NIFTY_SMALLCAP_250_TRI: 'P',
-  CRISIL_10Y_GILT: 'C',
-  CRISIL_COMPOSITE_BOND: 'C',
-  CRISIL_HYBRID_50_50_MODERATE: 'C',
-  NIFTY_REITS_INVITS: 'C',
-  GOLD: 'C',
-  SILVER: 'C',
-};
 
 /**
  * A set of index series as of one day: each series' points are ascending days, one per day, levels above zero and

@@ -7,6 +7,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  INDEX_SERIES_CLASS,
+  INDEX_SERIES_KEYS,
   INDEX_SERIES_PART_FILE,
   IndexSeriesPartError,
   makeIndexSeriesSet,
@@ -17,7 +19,7 @@ import {
 import { CONTRACT_VERSION } from '../../../app/src/ingest/screener-pack/contract.ts';
 import { compareClassDrawdowns } from '../../../app/src/engine/drawdown-map.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
-import { INDEX_SERIES_CLASS, INDEX_SERIES_KEYS, type IndexPoint, type IndexSeriesSet } from '../../../app/src/model/index-series.ts';
+import type { IndexPoint, IndexSeriesSet } from '../../../app/src/model/index-series.ts';
 
 const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
 const ME = [day(2026, 1, 31), day(2026, 2, 28), day(2026, 3, 31)];
