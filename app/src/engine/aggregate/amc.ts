@@ -122,5 +122,22 @@ export function computeAmc(holdings: readonly Holding[], capPct: number | null, 
       holdings: outside.length,
       cmv: present(sum(outside), 'cr', prov('sum of the market values of the scope\'s holdings outside the mutual-fund book', outside)),
     },
+    top2: topHouses(houses, groups, total, sum, prov),
   };
+}
+
+/**
+ * W-38 (rule bank §2 `amc.top2Pct`; CON-02 line 383-384, "top two ... of the mutual fund book"): the two largest houses
+ * together over the mutual-fund book, from their unrounded market values. The funds with no house given are in the book and
+ * in no house (OD-34): in the base, never one of the two. One house gives n = 1 and its own share.
+ */
+function topHouses(houses: readonly AmcLine[], groups: ReadonlyMap<string, Holding[]>, total: number,
+  sum: (hs: readonly Holding[]) => number, prov: (method: string, hs?: readonly Holding[]) => Provenance): AmcConcentration['top2'] {
+  const two = houses.slice(0, 2);
+  const hs = two.flatMap((h) => groups.get(h.key) ?? []);
+  const p = prov(`the ${two.length === 1 ? 'one fund house the scope has' : 'two largest fund houses together'}: market value over the `
+    + 'market value of the scope\'s mutual-fund book (the funds with no house given in the book and in no house), not of its total value', hs);
+  if (!(total > 0)) return { n: 0, keys: [], pct: missing(STATUS.NOT_APPLICABLE, 'the mutual-fund book of the scope has no positive market value', p) };
+  if (two.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_APPLICABLE, 'the mutual-fund book of the scope names no fund house', p) };
+  return { n: two.length, keys: two.map((h) => h.key), pct: present((sum(hs) / total) * 100, 'pct', p) };
 }

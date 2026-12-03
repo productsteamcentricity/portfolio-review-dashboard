@@ -69,7 +69,8 @@ describe('the adapter copies the engines\' figures and their coverage', () => {
   });
 
   test('every figure no engine produces is NOT AVAILABLE with the request named, never a figure made here', () => {
-    assert.deepEqual(Object.keys(ENGINE_REQUESTS).sort(), ['amc.top2Pct', 'lookthrough.equity.sectorTop2Pct', 'lookthrough.equity.sectorTop3Pct', 'lookthrough.equity.top10Pct', 'overlap.funds']);
+    /* W-38: the four top shares are now engine figures (tests/unit/observations/engine-metrics.test.ts); the fund weights wait */
+    assert.deepEqual(Object.keys(ENGINE_REQUESTS).sort(), ['overlap.funds']);
     for (const path of Object.keys(ENGINE_REQUESTS)) {
       const m = input.metrics[path]!;
       assert.equal(m.kind, 'missing', path);
@@ -88,7 +89,7 @@ describe('the five registered rules on the real engines\' output', () => {
   test('family: CON-01 fires on HDFC and SBI with the engine\'s figures, word for word', () => {
     const run = runOn(family);
     assert.deepEqual(run.results.map((r) => [r.ruleId, r.kind]), [
-      ['DIV-03', 'not-evaluated'], ['CON-01', 'fired'], ['CON-02', 'not-evaluated'], ['CON-04', 'not-evaluated'], ['CON-06', 'not-evaluated'],
+      ['DIV-03', 'not-evaluated'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
     ]);
     const con01 = run.results[1]!;
     assert.ok(con01.kind === 'fired');
@@ -98,11 +99,11 @@ describe('the five registered rules on the real engines\' output', () => {
     const c = composeRun(run, RULES);
     const tail = ' A manager exit, process change or strategy drift at that house would move the whole portfolio. Trimming toward '
       + 'the cap would cut house-level risk without disturbing the asset mix.';
-    assert.deepEqual(c.shown.map((x) => x.text?.full), [
+    assert.deepEqual(c.shown.filter((x) => x.observation.ruleId === 'CON-01').map((x) => x.text?.full), [
       `HDFC runs 47.06% of the mutual fund book, past the 20% per-house cap.${tail}`,
       `SBI runs 35.29% of the mutual fund book, past the 20% per-house cap.${tail}`,
     ]);
-    assert.equal(c.swot.T.empty, true, 'CON-01 has no pointer wording yet (owner question Q7 of batch 1)');
+    assert.equal(c.swot.T.pointers.some((p) => p.observationId.startsWith('CON-01')), false, 'CON-01 has no pointer wording yet (owner question Q7 of batch 1)');
   });
 
   test('family: each rule left out names the figure no engine produces', () => {
@@ -113,11 +114,10 @@ describe('the five registered rules on the real engines\' output', () => {
     };
     const NA = 'NOT AVAILABLE IN SUPPLIED DATA';
     assert.deepEqual(missingOf('DIV-03'), [['overlap.funds', NA]]);
-    assert.deepEqual(missingOf('CON-02'), [['amc.top2Pct', NA]]);
-    assert.deepEqual(missingOf('CON-04'), [['lookthrough.equity.top10Pct', NA]]);
-    assert.deepEqual(missingOf('CON-06'), [['lookthrough.equity.sectorTop2Pct', NA], ['lookthrough.equity.sectorTop3Pct', NA]]);
+    /* W-38: CON-02, CON-04 and CON-06 now read engine figures and are evaluated */
+    assert.deepEqual(['CON-02', 'CON-04', 'CON-06'].map(missingOf), ['silent', 'fired', 'fired']);
     const c = composeRun(run, RULES);
-    assert.deepEqual(c.notFired.map((r) => r.ruleId), ['DIV-03', 'CON-02', 'CON-04', 'CON-06']);
+    assert.deepEqual(c.notFired.map((r) => r.ruleId), ['DIV-03', 'CON-02']);
   });
 
   test('a client\'s scope: the same shares, no cap test, so CON-01 is silent (the owner\'s ruling "Family only")', () => {

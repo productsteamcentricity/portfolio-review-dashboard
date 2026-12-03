@@ -331,6 +331,27 @@ export type EquityLookthrough = LookthroughBlock & {
    */
   positions: { total: Value<number>; unique: Value<number>; byName: Value<number> };
   effective: EffectiveEquity;
+  /** W-38 (additive; rule bank §2 `lookthrough.equity.top10Pct`, CON-04): the ten largest COMPANY lines of `companies.lines`
+   * together, as a share of the equity exposure (the base of every company line), or all of them when the scope lists fewer
+   * than 10 (line 392, "the top N"). The 'not-itemised' line (cash and what the source does not list by company) stays in the
+   * base and out of the figure. Carries the sleeve's coverage when it is below 1. */
+  top10: TopShare;
+  /** W-38 (additive; CON-06): the two and the three largest SECTOR lines of `sectors.lines` together, as a share of the equity
+   * exposure; the 'not-itemised' line ("Not classified by the source") stays in the base and out of the figure. With fewer
+   * sectors than the name says, `n` says how many are added (two sectors give a top three of n = 2). */
+  sectorTop2: TopShare;
+  sectorTop3: TopShare;
+};
+
+/**
+ * W-38 (additive): the combined share of the largest `n` lines of one kind, for the observation rules. `n` is the figure's own
+ * number (10, 3, 2) or fewer when the scope has fewer, and `keys` are the lines added, largest first: a figure over fewer lines
+ * than its name never reads as more. Missing, with its reason, when the scope has no such line; then `n` is 0.
+ */
+export type TopShare = {
+  n: number;
+  keys: string[];
+  pct: Value<number>;
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -530,6 +551,10 @@ export type AmcConcentration = {
   excluded: LookthroughExclusion[];
   /** The scope's included holdings outside the mutual-fund book. */
   outsideBook: { holdings: number; cmv: Value<number> };
+  /** W-38 (additive; rule bank §2 `amc.top2Pct`, CON-02): the two largest HOUSES of `houses` together, as a share of the
+   * mutual-fund book. The funds with no house given are in the book and in no house (OD-34), so they are in the base and never
+   * one of the two. One house gives n = 1; missing when the book has no positive value or names no house. */
+  top2: TopShare;
 };
 
 // ---------------------------------------------------------------------------------------------------------------

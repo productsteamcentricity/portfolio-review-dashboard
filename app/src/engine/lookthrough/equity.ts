@@ -6,11 +6,12 @@
 // source gives for the stocks only). A company's exposure is its weight in the whole holding times the market value, so
 // the company list leaves that cash, and what the source does not list, on a line of its own.
 
-import type { EffectiveEquity, EquityAmount, EquityLookthrough } from '../../model/lookthrough.ts';
-import type { Provenance, Value } from '../../model/value.ts';
+import type { EffectiveEquity, EquityAmount, EquityLookthrough, LookthroughSeries, TopShare } from '../../model/lookthrough.ts';
+import type { PresentValue, Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
+// W-38: `top10`, `sectorTop2` and `sectorTop3` (topShare, below) are additive figures for the observation rules; no screen reads them.
 import { holdingNet } from './net.ts';
 import { addAmount, buildSeries, TOP_COMPANIES, TOP_EQUITY_SECTORS, type Amount } from './others-rule.ts';
 
@@ -43,11 +44,13 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
     ? present(n, 'count', { ...b.prov, method: `engine: ${what}` })
     : missing(STATUS.NOT_AVAILABLE, 'no holding of the scope has a company list', b.prov));
   const common = { basis: 'equity-exposure' as const, exposure: b.total, prov: b.prov };
+  const sectors = buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS });
+  const companies = buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES, negativeRestLabel: REST_COMPANIES_NEGATIVE });
   return {
     ...publicBlock(b),
     marketCap: buildSeries({ ...common, dimension: 'market-cap', amounts: [...mcap.values()], order: MARKET_CAP_ORDER, rule: { kind: 'none' }, restLabel: REST_SECTORS }),
-    sectors: buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS }),
-    companies: buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES, negativeRestLabel: REST_COMPANIES_NEGATIVE }),
+    sectors,
+    companies,
     companyMarketCap,
     positions: {
       total: count(positions, 'company lines over the contributing holdings, a company in two schemes counted twice'),
@@ -55,7 +58,37 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
       byName: count([...company.keys()].filter((k) => k.startsWith('name:')).length, 'distinct companies without an ISIN in the reference data'),
     },
     effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0)),
+    top10: topShare(b, companies, TOP_N_COMPANIES, 'company', 'no holding of the scope has a company list'),
+    sectorTop2: topShare(b, sectors, 2, 'sector', 'no holding of the scope has a sector split'),
+    sectorTop3: topShare(b, sectors, 3, 'sector', 'no holding of the scope has a sector split'),
   };
+}
+
+/** Rule bank line 392 (CON-04): "top 10 ... of equity; when the look-through lists fewer than 10 stocks, the top N". */
+const TOP_N_COMPANIES = 10;
+
+/**
+ * W-38 (rule bank §2 `lookthrough.equity.top10Pct`, CON-04 line 392 "of equity"; CON-06 line 401 sectors): the `n` largest
+ * COMPONENT lines of a series together, over the equity exposure, the base of every line of the series. The 'not-itemised'
+ * line (cash and what the source does not list; sectors the source does not classify) stays in the base and out of the
+ * figure. Fewer components than `n` give all of them, with their number. The figure carries the sleeve's coverage when it
+ * is below 1 (the partial mark of every look-through figure); with no exposure it is missing with the exposure's own reason.
+ */
+function topShare(b: BlockBase, series: LookthroughSeries, n: number, what: 'company' | 'sector', noLine: string): TopShare {
+  const lines = series.lines.filter((l) => l.kind === 'component').slice(0, n);
+  const label = `${what} lines`;
+  const prov: Provenance = {
+    ...b.prov,
+    method: `engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, `
+      + `over the equity exposure; the line for what the source does not ${what === 'company' ? 'list by company' : 'classify by sector'} in the base and out of the figure`,
+  };
+  if (b.exposure.kind === 'missing') return { n: 0, keys: [], pct: missing(b.exposure.status, b.exposure.reason, prov) };
+  if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, noLine, prov) };
+  let cr = 0;
+  for (const l of lines) cr += (l.cr as PresentValue<number>).v;
+  const share = b.coverage.share;
+  const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;
+  return { n: lines.length, keys: lines.map((l) => l.key), pct: present((cr / b.total) * 100, 'pct', prov, extra) };
 }
 
 /**

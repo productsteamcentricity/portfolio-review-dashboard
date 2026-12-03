@@ -18,8 +18,15 @@
 //   lookthrough.equity.companies           EquityLookthrough.companies.lines (full detail, not the folded `shown`)
 //   lookthrough.equity.sectors             EquityLookthrough.sectors.lines
 //   overlap.pairs                          OverlapResult.pairs (or OverlapResult.unavailable, as it is)
-// Paths no engine produces (requests below): amc.top2Pct, lookthrough.equity.top10Pct, .sectorTop2Pct, .sectorTop3Pct,
-// overlap.funds (each fund's weight in the scope, `weightPct`, is not an engine figure).
+//   amc.top2Pct                            AmcConcentration.top2.pct (W-38: the two largest houses over the mutual-fund book)
+//   lookthrough.equity.top10Pct            EquityLookthrough.top10.pct, with the equity coverage (W-38)
+//   lookthrough.equity.sectorTop2Pct       EquityLookthrough.sectorTop2.pct, with the equity coverage (W-38)
+//   lookthrough.equity.sectorTop3Pct       EquityLookthrough.sectorTop3.pct, with the equity coverage (W-38)
+// A top share over fewer lines than its name (one house; fewer than 10 companies; two sectors) is the engine's figure over
+// the lines there are (TopShare.n): the rules never print it as more (CON-02 needs a second house, CON-04 prints the top N
+// from the company count, CON-06 names a third sector only when there is one).
+// Path no engine produces (request below): overlap.funds (each fund's weight, `weightPct`: the rule bank's "fund weights"
+// of DIV-03 name no base, so it is not built; an owner question of W-38).
 
 import type { ObservationInput, ObservationMode } from '../model/observation.ts';
 import type { LookthroughLine, ScopeLookthrough } from '../model/lookthrough.ts';
@@ -28,11 +35,7 @@ import type { MissingValue, PresentValue, Provenance, Unit, Value } from '../mod
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
 export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({
-  'amc.top2Pct': 'the fund-house engine (engine/aggregate/amc.ts) gives no top-two houses\' share of the mutual-fund book',
-  'lookthrough.equity.top10Pct': 'the look-through engine (engine/lookthrough/equity.ts) gives no top-10 companies\' share of equity',
-  'lookthrough.equity.sectorTop2Pct': 'the look-through engine (engine/lookthrough/equity.ts) gives no top-two sectors\' share of equity',
-  'lookthrough.equity.sectorTop3Pct': 'the look-through engine (engine/lookthrough/equity.ts) gives no top-three sectors\' share of equity',
-  'overlap.funds': 'the overlap engine (engine/overlap.ts) gives no fund weight in the scope (OverlapFund.weightPct)',
+  'overlap.funds': 'the overlap engine (engine/overlap.ts) gives no fund weight (OverlapFund.weightPct): the rule bank\'s "fund weights" (DIV-03) name no base, an owner question',
 });
 
 const METHOD = 'observations adapter: copied from';
@@ -114,6 +117,10 @@ export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMod
     'lookthrough.equity.companies': withCoverage(seriesOf(eq.companies.lines, eq.exposure, 'EquityLookthrough.companies.lines'), share),
     'lookthrough.equity.sectors': withCoverage(seriesOf(eq.sectors.lines, eq.exposure, 'EquityLookthrough.sectors.lines'), share),
     'overlap.pairs': overlapPairs(scope),
+    'amc.top2Pct': scope.amc.top2.pct,
+    'lookthrough.equity.top10Pct': withCoverage(eq.top10.pct, share),
+    'lookthrough.equity.sectorTop2Pct': withCoverage(eq.sectorTop2.pct, share),
+    'lookthrough.equity.sectorTop3Pct': withCoverage(eq.sectorTop3.pct, share),
   };
   for (const path of Object.keys(ENGINE_REQUESTS)) metrics[path] = requested(path);
   return { scopeKey: scope.basis.key, mode, asOf, metrics };
