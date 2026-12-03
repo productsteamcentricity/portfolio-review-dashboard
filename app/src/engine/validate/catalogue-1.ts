@@ -10,6 +10,7 @@ import type { ReviewReturns } from '../returns/review-returns.ts';
 import type { WeightedReturn } from '../../model/returns.ts';
 import type { SourceFileId } from '../../model/ids.ts';
 import type { Review } from '../../model/review.ts';
+import type { MatchRoute } from '../match/resolve-holdings.ts';
 import type { Severity, ValidationResult, ValidationScope } from '../../model/validation.ts';
 
 /** Architecture §16, High: "unmatched holdings above 5% of CMV". Strictly above: exactly 5% passes. */
@@ -20,12 +21,19 @@ export const UNMATCHED_CMV_LIMIT_PCT = 5;
  */
 export const YOUNG_HOLDING_DAYS = 365;
 
+/**
+ * A result that also carries the sums it was computed from, as text (whole rupees for money). The acknowledgement
+ * fingerprint includes them (severity-gate.ts), so a change in the money needs a new acknowledgement even when the
+ * printed share is unchanged. The model's ValidationResult is not changed.
+ */
+export type FiguredResult = ValidationResult & { figures?: Readonly<Record<string, string>> };
+
 export type CheckOutcome = {
   ruleId: string;
   status: 'passed' | 'failed' | 'not-run';
   /** Why a check did not run; absent otherwise. */
   reason?: string;
-  results: ValidationResult[];
+  results: FiguredResult[];
   /** Facts the check counted that are not findings (rows left out, rows it could not read). Absent when there are none. */
   notes?: string[];
 };
@@ -39,6 +47,12 @@ export type CatalogueInput = {
   weightedReturns: readonly WeightedReturn[] | null;
   /** The scope the file-level results attach to. */
   sourceId: SourceFileId;
+  /**
+   * How each holding was routed by the matcher: `MatchReport.entries` of engine/match/resolve-holdings.ts, one
+   * `holdingId -> route` pair per entry. Route 'other' means no universe could have resolved the holding (E-19). Absent:
+   * the route is unknown and every unmatched holding is counted.
+   */
+  matchRoutes?: ReadonlyMap<string, MatchRoute>;
 };
 
 export type CatalogueEntry = {
@@ -54,7 +68,7 @@ export type CatalogueEntry = {
 
 export const CATALOGUE_1: readonly CatalogueEntry[] = [
   { ruleId: 'validate.unmatched-above-5pct', what: 'Included holdings with no instrument match are more than 5% of the market value', severity: 'High', source: 'docs/new-build/03-architecture.md section 16 (High row); E-124; E-19', wording: 'default awaiting the owner',
-    defaults: ['negative unmatched rows never reduce the unmatched share and are reported separately (default awaiting the owner)', 'holdings on the other route (BOND, OTHER, ETF classes) are not counted as unmatched (E-19)'] },
+    defaults: ['negative unmatched rows never reduce the unmatched share and are reported separately (default awaiting the owner)', 'holdings the matcher routed to "other" (no universe could have resolved them; MatchReport.entries) are not counted as unmatched (E-19); when the routes are not supplied every unmatched holding is counted'] },
   { ruleId: 'validate.irr-not-reconciled', what: 'The IRR file does not reconcile to the base file holdings in a scope (OD-4)', severity: 'High', source: 'architecture section 16 (High row); OD-4; E-124', wording: 'default awaiting the owner' },
   { ruleId: 'validate.lookthrough-partial', what: 'Look-through coverage of the equity or debt sleeve is below 100%', severity: 'Warning', source: 'architecture section 16 (Warning row); E-124', wording: 'default awaiting the owner' },
   { ruleId: 'validate.young-holding-xirr', what: 'A holding held under 12 months is quoted with an XIRR', severity: 'Warning', source: 'architecture section 16 (Warning row); E-124', wording: 'default awaiting the owner' },
@@ -66,7 +80,7 @@ const pct1 = (x: number): string => `${(Math.round(x * 10) / 10).toFixed(1)}%`;
 /**
  * A percent printed rounded DOWN to enough decimals that it never reads as the limit it failed: 99.996 is "99.9%", not
  * "100.0%", and 5.001 is "5.001%", not "5.0%". Starts at one decimal and adds decimals (up to six) while the text still
- * equals the limit.
+ * equals the limit; if six decimals still equal it, the text is "just above 5%".
  */
 export function pctBeside(x: number, limit: number): string {
   let text = '';
@@ -75,12 +89,14 @@ export function pctBeside(x: number, limit: number): string {
     text = (Math.floor(x * f + 1e-7) / f).toFixed(dp);
     if (Number(text) !== limit) break;
   }
+  // Six decimals still read as the limit: the figure is above it (the text is rounded down), never print it as equal.
+  if (Number(text) === limit && x > limit) return `just above ${limit}%`;
   return `${text}%`;
 }
 export const included = (h: Holding): boolean => h.inclusion.status === 'included';
 
-export function make(ruleId: string, severity: Severity, scope: ValidationScope, message: string, n: number, count?: number): ValidationResult {
-  const r: ValidationResult = {
+export function make(ruleId: string, severity: Severity, scope: ValidationScope, message: string, n: number, count?: number): FiguredResult {
+  const r: FiguredResult = {
     id: `${ruleId}:${n}`, ruleId, scope, message, severity,
     blocksPublication: severity === 'Blocking',
     resolution: severity === 'High' ? 'analyst-decision' : 'none',
@@ -90,7 +106,7 @@ export function make(ruleId: string, severity: Severity, scope: ValidationScope,
   return r;
 }
 
-export function outcome(ruleId: string, results: ValidationResult[], notes: string[] = []): CheckOutcome {
+export function outcome(ruleId: string, results: FiguredResult[], notes: string[] = []): CheckOutcome {
   const o: CheckOutcome = { ruleId, status: results.length === 0 ? 'passed' : 'failed', results };
   if (notes.length > 0) o.notes = notes;
   return o;
@@ -103,11 +119,19 @@ export const notRun = (ruleId: string, reason: string, notes: string[] = []): Ch
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
 /**
- * Holdings whose class has no universe to match against (fixed deposits, bonds and the like: the 'other' route of
- * match/resolve-holdings.ts, class BOND, OTHER or ETF) get confidence 'unmatched' but nothing could have resolved them.
- * Capability E-19 says "Unmatched only if nothing resolved": they are left out of this check and counted in a note.
+ * Holdings the matcher routed to 'other' (no universe to match against: fixed deposits, bonds, unlisted shares and the
+ * like) get confidence 'unmatched' but nothing could have resolved them. Capability E-19 says "Unmatched only if nothing
+ * resolved": they are left out of this check and counted in a note. The route comes from the matcher's report
+ * (`MatchReport.entries[].route`, match/resolve-holdings.ts) and is handed in as `CatalogueInput.matchRoutes`; the product
+ * class is not used, because a class does not say whether anything could resolve the holding.
  */
-const NO_UNIVERSE_CLASSES: readonly string[] = ['BOND', 'OTHER', 'ETF'];
+const NO_UNIVERSE_ROUTE: MatchRoute = 'other';
+
+/** An amount in Crore for a note: never "-0.00" (an amount that rounds to zero is "under 0.01 Cr"). */
+function crText(sum: number): string {
+  if (Math.round(sum * 100) === 0) return 'under 0.01 Cr';
+  return `${sum.toFixed(2)} Cr`;
+}
 
 /** Money is compared as whole rupees (1 Crore = 10^7): exact for any figure given to seven decimals of a Crore. */
 const RUPEES_PER_CRORE = 1e7;
@@ -126,7 +150,8 @@ export function checkUnmatched(input: CatalogueInput): CheckOutcome {
   if (input.totals.cmv.kind !== 'value' || input.totals.cmv.v <= 0) return notRun(id, 'the total market value is missing or not positive');
   const totalR = rupees(input.totals.cmv.v);
   const unAll = inc.filter((h) => h.instrument !== null && h.instrument.resolution.confidence === 'unmatched');
-  const noUniverse = unAll.filter((h) => h.instrument !== null && NO_UNIVERSE_CLASSES.includes(h.instrument.productClass));
+  const routes = input.matchRoutes;
+  const noUniverse = unAll.filter((h) => routes !== undefined && routes.get(h.id) === NO_UNIVERSE_ROUTE);
   const un = unAll.filter((h) => !noUniverse.includes(h));
   if (un.some((h) => h.cmv.kind !== 'value')) return notRun(id, 'an unmatched holding has no market value');
   const val = (h: Holding): number => (h.cmv.kind === 'value' ? h.cmv.v : 0);
@@ -136,17 +161,25 @@ export function checkUnmatched(input: CatalogueInput): CheckOutcome {
   if (noUniverse.length > 0) {
     notes.push(`${noUniverse.length} ${plural(noUniverse.length, 'holding', 'holdings')} on a route with nothing to match against (fixed deposits, bonds and the like) ${plural(noUniverse.length, 'is', 'are')} not counted as unmatched.`);
   }
+  if (routes === undefined && unAll.length > 0) {
+    notes.push(`The route of ${unAll.length} unmatched ${plural(unAll.length, 'holding', 'holdings')} was not supplied, so ${plural(unAll.length, 'it is', 'they are')} all counted.`);
+  }
   if (negative.length > 0) {
     const sum = negative.reduce((acc, h) => acc + val(h), 0);
-    notes.push(`${negative.length} unmatched ${plural(negative.length, 'holding has a negative market value', 'holdings have a negative market value')} (${sum.toFixed(2)} Cr in all); ${plural(negative.length, 'it does', 'they do')} not reduce the unmatched share.`);
+    notes.push(`${negative.length} unmatched ${plural(negative.length, 'holding has a negative market value', 'holdings have a negative market value')} (${crText(sum)} in all); ${plural(negative.length, 'it does', 'they do')} not reduce the unmatched share.`);
   }
   const unR = counted.reduce((acc, h) => acc + rupees(val(h)), 0n);
   if (!(unR * 100n > BigInt(UNMATCHED_CMV_LIMIT_PCT) * totalR)) return outcome(id, [], notes);
   const share = (Number(unR) / Number(totalR)) * 100;
-  return outcome(id, [make(id, 'High', { kind: 'holdings', holdingIds: counted.map((h) => h.id) },
-    `${counted.length} ${plural(counted.length, 'holding with no instrument match is', 'holdings with no instrument match are')} ${pctBeside(share, UNMATCHED_CMV_LIMIT_PCT)} of the market value, above the ${UNMATCHED_CMV_LIMIT_PCT}% limit. Match them or acknowledge this result to export.`,
-    1, counted.length)], notes);
+  const r: FiguredResult = make(id, 'High', { kind: 'holdings', holdingIds: counted.map((h) => h.id) },
+    `${counted.length} ${plural(counted.length, 'holding with no instrument match is', 'holdings with no instrument match are')} ${pctBeside(share, UNMATCHED_CMV_LIMIT_PCT)} of the market value, above the ${UNMATCHED_CMV_LIMIT_PCT}% limit. Match ${plural(counted.length, 'it', 'them')} or acknowledge this result to export.`,
+    1, counted.length);
+  r.figures = { unmatchedRupees: unR.toString(), totalRupees: totalR.toString() };
+  return outcome(id, [r], notes);
 }
+
+/** Always carried by a run of the IRR check that compared scopes: no reconcile rule exists (D13). */
+export const RECONCILE_RULE_NOTE = 'no reconcile rule defined (D13); only distributor splits checked';
 
 export function checkIrrReconciled(input: CatalogueInput): CheckOutcome {
   const id = 'validate.irr-not-reconciled';
@@ -157,7 +190,7 @@ export function checkIrrReconciled(input: CatalogueInput): CheckOutcome {
   const skipped = input.returns.scopes.length - checkable.length;
   const notes = skipped > 0 ? [`${skipped} ${plural(skipped, 'scope has', 'scopes have')} no fund flows and ${plural(skipped, 'was', 'were')} not checked.`] : [];
   if (checkable.length === 0) return notRun(id, 'no fund flows in any scope, so nothing was reconciled', notes);
-  const results: ValidationResult[] = [];
+  const results: FiguredResult[] = [];
   for (const s of checkable) {
     if (s.result.reconciliation.reconciled) continue;
     const why = s.result.reconciliation.reasons.length === 0 ? 'no reason given' : s.result.reconciliation.reasons.join(' ');
@@ -165,6 +198,9 @@ export function checkIrrReconciled(input: CatalogueInput): CheckOutcome {
       `The IRR flows do not reconcile to the base file for the scope ${s.key}, so its XIRR is not shown: ${why} Acknowledge this result to export.`,
       results.length + 1));
   }
+  // No reconcile rule is defined (PLAN-02 D13, returns/scope.ts): only the distributor splits of an advisor scope are
+  // compared, so "passed" is said with its limit. The documents define no rule, so not-run would hide a real check.
+  notes.push(RECONCILE_RULE_NOTE);
   return outcome(id, results, notes);
 }
 

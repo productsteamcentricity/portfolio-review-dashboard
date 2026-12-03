@@ -108,7 +108,7 @@ describe('outlier checks (architecture lines 724-726)', () => {
     assert.equal(o.results[0]!.severity, 'Warning');
     assert.equal(o.flags.length, 1);
     assert.deepEqual([o.flags[0]!.value, o.flags[0]!.z, o.flags[0]!.median, o.flags[0]!.source], [7, 7, 0, 'row 29']);
-    assert.match(o.results[0]!.message, /1 of 30 monthly changes in cat is 6 or more robust standard deviations from the median 0; the furthest is 7 \(7\)/);
+    assert.match(o.results[0]!.message, /1 of 30 monthly changes in cat is 6 or more robust standard deviations from the median 0; the furthest is 7 \(z = 7\)/);
   });
   test('default scale 1.4826: 8.89 passes, 8.90 flags (6 x 1.4826 = 8.8956)', () => {
     const run = (x: number) => checkHoldingValueOutliers(inp([{ category: 'cat', points: pts(x) }]));

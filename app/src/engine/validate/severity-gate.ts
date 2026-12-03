@@ -10,7 +10,8 @@
 //
 // A High result is cleared only by an explicit acknowledgement record whose fingerprint matches the result as it is now.
 // The status field of a High result is never read as a clearance. If the result changes (its figures, scope or count),
-// the fingerprint changes and the old record no longer clears it: a new acknowledgement is needed. A record holds no
+// the fingerprint changes and the old record no longer clears it: a new acknowledgement is needed. The fingerprint includes the computed sums
+// a result carries (`figures`), not only the printed share. A record whose result id is absent is listed (`orphanRecords`). A record holds no
 // person: only the result id, the fingerprint and when it was made (the caller supplies the time; nothing here reads a
 // clock). Nothing here changes or hides a result.
 
@@ -38,6 +39,8 @@ export type SeverityGate = {
   information: ValidationResult[];
   /** Records whose result id is present but whose result has changed since (a new acknowledgement is needed). */
   staleRecords: Acknowledgement[];
+  /** Records whose result id is not among the results (the result is gone, or was never produced): listed, never dropped. */
+  orphanRecords: Acknowledgement[];
   /** Checks that did not run, with the reason (never reported as passed; they do not block). */
   notRun: Array<{ ruleId: string; reason: string }>;
 };
@@ -64,9 +67,13 @@ function canonical(x: unknown): string {
   return JSON.stringify(x) ?? 'null';
 }
 
-/** The fingerprint of a result: its id, rule, severity, scope, count and message (which carries the computed figures). */
-export function fingerprintOf(r: ValidationResult): string {
-  return fnv1a64(canonical({ id: r.id, ruleId: r.ruleId, severity: r.severity, scope: r.scope, count: r.count ?? null, message: r.message }));
+/**
+ * The fingerprint of a result: its id, rule, severity, scope, count, message and the computed sums it carries (`figures`,
+ * whole rupees for money; absent on results that carry none). The message only shows a rounded share, so the sums are
+ * what makes a change in the money need a new acknowledgement.
+ */
+export function fingerprintOf(r: ValidationResult & { figures?: Readonly<Record<string, string>> }): string {
+  return fnv1a64(canonical({ id: r.id, ruleId: r.ruleId, severity: r.severity, scope: r.scope, count: r.count ?? null, message: r.message, figures: r.figures ?? null }));
 }
 
 /** The acknowledgement record for a result, to be stored by the caller. `at` is given by the caller. */
@@ -77,7 +84,7 @@ export function acknowledge(r: ValidationResult, at: string): Acknowledgement {
 export function severityGate(results: readonly ValidationResult[], records: readonly Acknowledgement[] = []): SeverityGate {
   const gate: SeverityGate = {
     state: 'clear', canProduce: true, blocking: [], awaitingAcknowledgement: [], acknowledged: [],
-    warnings: [], information: [], staleRecords: [], notRun: [],
+    warnings: [], information: [], staleRecords: [], orphanRecords: [], notRun: [],
   };
   for (const r of results) {
     if (r.severity === 'High') {
@@ -94,6 +101,7 @@ export function severityGate(results: readonly ValidationResult[], records: read
   }
   for (const k of records) {
     const r = results.find((x) => x.id === k.resultId);
+    if (!r) gate.orphanRecords.push(k);
     if (r && r.severity === 'High' && k.fingerprint !== fingerprintOf(r)) gate.staleRecords.push(k);
   }
   gate.canProduce = gate.blocking.length === 0 && gate.awaitingAcknowledgement.length === 0;

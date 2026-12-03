@@ -4,7 +4,8 @@
 // reason. No message wording is given by any document: every message is a default awaiting the owner, states only
 // figures the check computed, and gives no advice.
 //
-// REGISTERED (the documents give the threshold): the robust-z outlier checks.
+// REGISTERED (the documents give the threshold, six sigma and 30 points; the scale 1.4826 is a default): the robust-z
+// outlier checks.
 //   architecture line 724-726: "robust z-scores (median and MAD) per category for monthly reference changes and per
 //   holding for values; flag at six sigma where at least 30 comparable points exist; flagged values keep their source
 //   and need review; unusual is not an error."
@@ -92,7 +93,7 @@ function robustCheck(id: string, groups: readonly OutlierGroup[] | null, params:
     flags.push(...gf);
     const worst = gf.reduce((a, b) => (Math.abs(b.z) > Math.abs(a.z) ? b : a));
     results.push(make(id, 'Warning', scopeOf(gf),
-      `${flagged.length} of ${pts.length} ${noun} in ${g.category} ${flagged.length === 1 ? 'is' : 'are'} ${params.sigma} or more robust standard deviations from the median ${round3(med)}; the furthest is ${round3(worst.value)} (${round3(worst.z)}). Unusual values are not errors.`,
+      `${flagged.length} of ${pts.length} ${noun} in ${g.category} ${flagged.length === 1 ? 'is' : 'are'} ${params.sigma} or more robust standard deviations from the median ${round3(med)}; the furthest is ${round3(worst.value)} (z = ${round3(worst.z)}). Unusual values are not errors.`,
       results.length + 1, flagged.length));
   }
   if (checked === 0) return none('no category has enough comparable points with a nonzero spread', notes);
@@ -114,6 +115,7 @@ export function checkHoldingValueOutliers(input: OutlierInput, params: OutlierPa
  */
 export function checkExtremeXirr(input: Pick<CatalogueInput, 'holdings'>, limitPct: number): CheckOutcome {
   const id = 'validate.extreme-xirr';
+  if (typeof limitPct !== 'number' || !Number.isFinite(limitPct)) return notRun(id, 'the XIRR limit is not a finite number');
   const withX = input.holdings.filter((h) => included(h) && h.xirr.kind === 'value' && Number.isFinite(h.xirr.v));
   if (withX.length === 0) return notRun(id, 'no included holding has an XIRR');
   const hit = withX.filter((h) => h.xirr.kind === 'value' && Math.abs(h.xirr.v) > limitPct);
@@ -128,6 +130,7 @@ export function checkExtremeXirr(input: Pick<CatalogueInput, 'holdings'>, limitP
  */
 export function checkTinyHoldings(input: Pick<CatalogueInput, 'holdings' | 'totals'>, minSharePct: number): CheckOutcome {
   const id = 'validate.tiny-holdings';
+  if (typeof minSharePct !== 'number' || !Number.isFinite(minSharePct)) return notRun(id, 'the minimum share is not a finite number');
   if (input.totals.cmv.kind !== 'value' || !(input.totals.cmv.v > 0)) return notRun(id, 'the total market value is missing or not positive');
   const total = input.totals.cmv.v;
   const withV = input.holdings.filter((h) => included(h) && h.cmv.kind === 'value');
