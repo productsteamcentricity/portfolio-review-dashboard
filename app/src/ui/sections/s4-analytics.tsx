@@ -10,7 +10,9 @@ import { ReturnsView } from '../components/returns-view.tsx';
 import { ScopePicker, scopeOptions } from '../components/scope-picker.tsx';
 import { EquityLookthrough } from '../components/lookthrough-equity.tsx';
 import { RETURNS_EMPTY } from '../../views/returns.ts';
-import { allocationVM, equityVM } from '../../views/lookthrough.ts';
+import { allocationVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
+import type { ScopeLookthrough } from '../../model/lookthrough.ts';
+import type { AllocationVM, EquityVM } from '../../views/lookthrough-vm.ts';
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
@@ -19,6 +21,17 @@ export const LOOKTHROUGH_NONE = 'The equity look-through is not available: this 
 export const LOOKTHROUGH_FAILED = 'The equity look-through could not be computed:';
 /** The debt look-through and the overlap follow in the next pieces (V4, V5). */
 export const LOOKTHROUGH_NEXT = 'The debt look-through and the fund overlap follow in a later build.';
+
+/** W-29b (review F7): the two view-models of a scope, built once per scope result and display unit (the store reuses the
+ * look-through result while its inputs are unchanged, so a render or an acknowledgement tick rebuilds nothing). */
+const vmCache = new WeakMap<ScopeLookthrough, { unit: string; vm: EquityVM; allocation: AllocationVM }>();
+function viewModelsOf(scope: ScopeLookthrough, opts: LookthroughViewOptions): { vm: EquityVM; allocation: AllocationVM } {
+  const hit = vmCache.get(scope);
+  if (hit && hit.unit === opts.unit) return hit;
+  const out = { unit: opts.unit, vm: equityVM(scope, opts), allocation: allocationVM(scope, opts) };
+  vmCache.set(scope, out);
+  return out;
+}
 
 export function S4Analytics({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
@@ -37,8 +50,9 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const scope = lt?.scopes.find((s) => s.basis.key === key) ?? null;
   const names = new Map<HoldingId, string>(review.holdings.map((h) => [h.id, h.instrumentName]));
   const opts = { unit: review.displayUnit, holdingLabel: (id: HoldingId) => names.get(id) ?? 'Holding without a name' };
-  const vm = scope ? equityVM(scope, opts) : null;
-  const allocation = scope ? allocationVM(scope, opts) : null;
+  const vms = scope ? viewModelsOf(scope, opts) : null;
+  const vm = vms?.vm ?? null;
+  const allocation = vms?.allocation ?? null;
   const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
   return (
     <>

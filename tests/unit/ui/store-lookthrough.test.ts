@@ -121,4 +121,21 @@ describe('W-29b: the fix round (V-22 follow-ups)', async () => {
     const alike = { scopes: [{ key: 'client:1', pickerLabel: 'Client: Same' }, { key: 'client:2', pickerLabel: 'Client: Same' }] };
     assert.deepEqual(scopeOptions(null, alike).map((o) => o.label), ['Client: Same (1 of 2)', 'Client: Same (2 of 2)']);
   });
+
+  test('F7: an acknowledgement tick reuses the look-through; a label commit, a new date or a new file computes it again', () => {
+    const w = nodeWiring();
+    let calls = 0;
+    const store = accepted({ ...w, lookthrough: (review, o) => { calls++; return w.lookthrough!(review, o); } });
+    assert.equal(calls, 1);
+    const before = store.get().lookthrough;
+    store.dispatch({ type: 'acknowledge', resultId: 'any-result' });
+    assert.ok(store.get().acknowledged.includes('any-result'), 'the tick went through a new review');
+    assert.equal(calls, 1, 'no recompute on an acknowledgement tick');
+    assert.equal(store.get().lookthrough, before, 'the same result');
+    store.dispatch({ type: 'family-label', label: 'Another Family' });
+    assert.equal(calls, 2, 'a label commit renames the scopes: computed again');
+    store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: book.bytes });
+    store.dispatch({ type: 'accept' });
+    assert.equal(calls, 3, 'a new base file: computed again');
+  });
 });

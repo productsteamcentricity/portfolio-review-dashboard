@@ -231,6 +231,18 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       return { result: null, error: messageOf(err) };
     }
   };
+  /** W-29b (review F7): the look-through is computed again only when one of its inputs changes: the loaded base file (its
+   * match included), the monitors, the labels (the scopes' names), the as-on date, the answers, or the included holdings and
+   * their values. An acknowledgement tick changes none of them and reuses the result. */
+  let ltMemo: { loaded: unknown; monitors: unknown; labels: unknown; asOn: unknown; answers: unknown; holdings: string; out: LookthroughState } | null = null;
+  const lookthroughFor = (s: AppState, review: Review): LookthroughState => {
+    const holdings = review.holdings.map((h) => `${h.id}|${h.inclusion.status}|${h.cmv.kind === 'value' ? h.cmv.v : '-'}`).join(';');
+    const m = ltMemo;
+    if (m && m.loaded === s.upload.loaded && m.monitors === s.monitors && m.labels === s.labels && m.asOn === s.asOn && m.answers === s.answers && m.holdings === holdings) return m.out;
+    const out = lookthroughOf(review, s.monitors);
+    ltMemo = { loaded: s.upload.loaded, monitors: s.monitors, labels: s.labels, asOn: s.asOn, answers: s.answers, holdings, out };
+    return out;
+  };
   /** After a monitor changes: the loaded file matched again against the data now in use. */
   const rematch = (s: AppState): AppState => {
     if (!s.upload.loaded) return s;
@@ -260,7 +272,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       });
       return {
         ...s, upload: { ...s.upload, stage: 'review', error: null }, review, vm: buildOverviewVM(review), performance: performanceOf(review, s.monitors),
-        lookthrough: lookthroughOf(review, s.monitors),
+        lookthrough: lookthroughFor(s, review),
       };
     } catch (err) {
       return {
