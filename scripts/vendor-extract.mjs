@@ -62,9 +62,13 @@ export const LIBRARIES = Object.freeze([
     sha256: '20c08f3d9c6d2ef76df6d6a6f1127c0013339fe32add24222276c398c6308c38',
   },
   {
-    block: 'sheetjs', name: 'sheetjs', version: '0.18.5', file: 'xlsx-0.18.5.js', global: 'XLSX', license: 'Apache-2.0',
+    block: 'sheetjs', name: 'sheetjs', version: '0.20.2', file: 'xlsx-0.20.2.js', global: 'XLSX', license: 'Apache-2.0',
     licenseFile: 'licences/sheetjs.txt', banner: /^\/\*! xlsx\.js \(C\) 2013-present SheetJS/,
-    sha256: 'c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99',
+    sha256: '0dcbc967984de297bd4233cbb77febad8a396c72d8ac0cfab09094d6d7f6e805',
+    // Q-12 (approved 26 Nov 2026): not a block of index.html (which keeps 0.18.5). The file is package/dist/xlsx.full.min.js of
+    // the library's own package, vendored once; the extractor checks it where it stands and never rewrites it.
+    vendoredFile: true,
+    source: 'https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz (2,393,376 bytes, SHA-256 14e0f4cf262c222f61a426864d192b71733a2af4a2b5c2c42d1e45317f246f7c), package/dist/xlsx.full.min.js; downloaded 3 Dec 2026',
   },
   {
     block: 'pptxgenjs', name: 'pptxgenjs', version: '3.12.0', file: 'pptxgenjs-3.12.0.js', global: 'PptxGenJS',
@@ -128,10 +132,12 @@ export function planOutputs(html, { root = REPO_ROOT, logos = true } = {}) {
   const outputs = [];
   const entries = [];
   LIBRARIES.forEach((lib) => {
-    const block = blocks.get(lib.block);
-    const bytes = Buffer.from(block.body, 'utf8');
+    const block = lib.vendoredFile
+      ? { body: fs.readFileSync(path.join(vendorAbs, lib.file), 'utf8'), index: -1 }
+      : blocks.get(lib.block);
+    const bytes = lib.vendoredFile ? fs.readFileSync(path.join(vendorAbs, lib.file)) : Buffer.from(block.body, 'utf8');
     const got = sha256Hex(bytes);
-    if (got !== lib.sha256) throw new Error(`index.html: ${lib.name} SHA-256 ${got} is not the pinned ${lib.sha256}`);
+    if (got !== lib.sha256) throw new Error(`${lib.vendoredFile ? lib.file : 'index.html'}: ${lib.name} SHA-256 ${got} is not the pinned ${lib.sha256}`);
     if (!lib.banner.test(block.body)) throw new Error(`index.html: ${lib.name} does not start with the ${lib.version} banner`);
     if (/<\/script/i.test(block.body)) throw new Error(`index.html: ${lib.name} contains "</script"`);
     const licenceFile = path.join(vendorAbs, lib.licenseFile);
@@ -146,7 +152,7 @@ export function planOutputs(html, { root = REPO_ROOT, logos = true } = {}) {
       global: lib.global,
       license: lib.license,
       licenseFile: lib.licenseFile,
-      source: `index.html script block ${block.index + 1}, found by the "${lib.block}" marker of tools/check-invariants.js; index.html MD5 ${LEGACY_MD5}`,
+      source: lib.source ?? `index.html script block ${block.index + 1}, found by the "${lib.block}" marker of tools/check-invariants.js; index.html MD5 ${LEGACY_MD5}`,
       ...(lib.aliases ? { aliases: lib.aliases.map((a) => ({ ...a })) } : {}),
       allow: { ...libraryAllowance(block.body), licenceUrls: licenceUrlsOf(licenceText) },
     });

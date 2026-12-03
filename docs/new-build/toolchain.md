@@ -61,7 +61,7 @@ app/
   index.template.html     page shell: placeholders for the CSP, style, navigation, data blocks and scripts
   tsconfig.json
   vendor/MANIFEST.json    vendored runtime libraries with their SHA-256 and pinned allowances (D-038)
-  vendor/<4 files>        Chart.js 4.4.0, chartjs-plugin-datalabels 2.2.0, SheetJS CE 0.18.5, PptxGenJS 3.12.0
+  vendor/<4 files>        Chart.js 4.4.0, chartjs-plugin-datalabels 2.2.0, SheetJS CE 0.20.2, PptxGenJS 3.12.0
                           (M1.4, byte for byte from index.html); licences/ their licence texts; README.md
   src/main.tsx            entry: reads the build-info data block, mounts the shell
   src/ui/App.tsx          the section panels (empty states), hash navigation
@@ -142,7 +142,7 @@ strings inside a script, and lists them in its output; the same text anywhere el
 `scripts/vendor-extract.mjs`:
 - Chart.js 4.4.0 (`321e3a3f...`)
 - chartjs-plugin-datalabels 2.2.0 (`20c08f3d...`)
-- SheetJS CE 0.18.5 (`c9506197...`)
+- SheetJS CE 0.20.2 (`0dcbc967...`; Q-12: not from `index.html`, which keeps 0.18.5, but `package/dist/xlsx.full.min.js` of `https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz`, SHA-256 `14e0f4cf...`, downloaded 3 Dec 2026; the extractor checks it where it stands)
 - PptxGenJS 3.12.0 (`cd078ca9...`), which also defines JSZip, imported as `vendor:jszip`.
 
 Each MANIFEST entry has an allow block: the inline sequences (`<!--` for SheetJS, `<script` for PptxGenJS), the
