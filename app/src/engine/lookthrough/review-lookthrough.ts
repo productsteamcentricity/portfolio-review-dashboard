@@ -28,6 +28,7 @@ import { scopeBasisOf } from '../scope.ts';
 import { itemsOf } from './block.ts';
 import { computeDebt } from './debt.ts';
 import { computeEquity } from './equity.ts';
+import { scopeAllocation } from './figures.ts';
 import { lookthroughOf, type LookthroughContext } from './provider.ts';
 import type { RatingMap } from './ratings.ts';
 
@@ -77,6 +78,7 @@ export function scopeLookthrough(scope: Scope, s: LookthroughShared): ScopeLookt
     debt: computeDebt(items, s.ratingMap, s.ctx.sources.MF_PERF),
     overlap: computeOverlap(items),
     amc: computeAmc(holdings, scope.kind === 'family' ? s.amcCapPct : null, s.houseNames),
+    allocation: scopeAllocation(items, basis.cmv),
   };
   return { basis, ...(holdings.length === 0 ? withoutFigures(results) : results) };
 }

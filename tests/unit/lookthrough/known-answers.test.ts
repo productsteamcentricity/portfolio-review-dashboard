@@ -39,6 +39,7 @@ import { itemsOf, type Item } from '../../../app/src/engine/lookthrough/block.ts
 import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
 import { computeDebt } from '../../../app/src/engine/lookthrough/debt.ts';
 import { present } from '../../../app/src/engine/value.ts';
+import { readNegativeRows, reduceMix } from '../../../app/src/engine/lookthrough/hybrid.ts';
 
 const CR = 1e7;
 const xlsx = loadSheetJS();
@@ -103,6 +104,11 @@ const HYBRID: Block = {
     eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
     db: { weight: 30, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 100 }, issuer: { 'Net Current Asset': 100 } },
   },
+  /* V-03 finding 1: only sold options, no futures: 40 + 61.5 - 1.5 = 100; hedged 1.5 / 40 = 3.75% from the rows, net 38.5 */
+  'Kappa Hybrid Long-Short Fund-Reg(G)': {
+    eq: { weight: 40, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 40, 'Large Cap']] },
+    db: { weight: 61.5, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
   'Gamma Arbitrage Fund-Reg(G)': {
     eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
     db: { weight: 100, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 40, 'A1+': 60 }, issuer: { 'Net Current Asset': 100 } },
@@ -121,6 +127,7 @@ const HYBRID_ROWS: Block = {
   'Phi Conservative Hybrid Fund-Reg(G)': { asOn: '2026-10-31' },
   'Chi Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -35]] },
   'Psi Arbitrage Fund-Reg(G)': { asOn: '2026-10-31' },
+  'Kappa Hybrid Long-Short Fund-Reg(G)': { asOn: '2026-10-31', other: [['option-written-call', -1.5, 'INE009A01021']] },
 };
 const DEBT: Block = {
   'Delta Corporate Bond Fund-Reg(G)': {
@@ -145,7 +152,7 @@ const MF_PERF: Block = {
   'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {}, 'Omicron Index Fund-Reg(G)': {}, 'Nu Aggressive Hybrid Fund-Reg(G)': {},
   'Pi Equity Savings Fund-Reg(G)': {}, 'Sigma Equity Savings Fund-Reg(G)': {}, 'Tau Balanced Advantage Fund-Reg(G)': {},
   'Upsilon Balanced Advantage Fund-Reg(G)': {}, 'Phi Conservative Hybrid Fund-Reg(G)': {}, 'Chi Arbitrage Fund-Reg(G)': {},
-  'Psi Arbitrage Fund-Reg(G)': {},
+  'Psi Arbitrage Fund-Reg(G)': {}, 'Kappa Hybrid Long-Short Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -296,6 +303,22 @@ describe("KI-342, the owner's ruling of 3 Dec 2026: the vendor's negative rows o
     const lt = r.of('Chi Arbitrage Fund-Reg(G)');
     assert.deepEqual([lt.equity!.hedgedPct, lt.equity!.hedgedFrom, lt.debt!.weightPct, lt.debt!.weightFrom], [50, 'rows', 65, 'rows']);
     close(v(r.equity.effective.net.pctOfCmv), 35);
+  });
+  test('V-03 finding 1: a scheme with sold options only is netted at the provider: hedged 1.5 / 40 = 3.75%, net 38.5 of 100', () => {
+    const r = hy('Kappa Hybrid Long-Short Fund-Reg(G)');
+    const lt = r.of('Kappa Hybrid Long-Short Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.weightPct, lt.equity!.hedgedFrom, lt.debt!.weightPct, lt.sleeveSum!.shortFuturesPct, lt.sleeveSum!.shortOptionsPct], [40, 'rows', 61.5, 0, -1.5]);
+    close(lt.equity!.hedgedPct, 3.75);
+    close(v(r.equity.effective.net.pctOfCmv), 38.5);
+    close(v(r.equity.effective.hedged.pctOfCmv), 1.5);
+  });
+  test('V-03 note 3: a cash row without a label for a mix (null, or not text) is taken off no line of that mix', () => {
+    const rows = readNegativeRows({ cash: [[-4, null, 7, 'Net Current Asset']] })!;
+    assert.deepEqual(rows.cash, [{ pct: -4, sector: null, rating: null, issuer: 'Net Current Asset' }]);
+    /* stored 34, reduced 30: G-Sec and Others 17 each, nothing taken off, over 30: 56.6667 each, the mix sums to 34 / 30 */
+    const mix = reduceMix([{ label: 'G-Sec', pct: 50 }, { label: 'Others', pct: 50 }], 34, 30, rows.cash, (x) => x.sector);
+    assert.deepEqual(mix.map((x) => [x.label, Math.round(x.pct * 1e4) / 1e4]), [['G-Sec', 56.6667], ['Others', 56.6667]]);
+    close(mix.reduce((t, x) => t + x.pct, 0), (34 / 30) * 100);
   });
   test('an arbitrage scheme whose rows list no short legs (70 + 30): the flag, 100% hedged, net 0', () => {
     const r = hy('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund');
