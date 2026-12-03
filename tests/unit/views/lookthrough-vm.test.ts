@@ -429,8 +429,10 @@ describe('W-29 Step 1: wording follow-ups', () => {
     /* debt exposure: Tau 3.0075 + Psi 0.6 + Nu 0.45 + Delta 4 = 8.0575; the allocation's line 9.4497 */
     assert.equal(d.exposure.display.text, '8.06');
     assert.equal(allocationVM(s, O).rows.find((r) => r.key === 'lt.allocation.debt')!.cr.display.text, '9.45');
-    assert.ok(d.exposure.notes.includes('lt-debt-vs-allocation'));
-    assert.equal(d.notes.find((n) => n.id === 'lt-debt-vs-allocation')!.text, LT_NOTES.debtVsAllocation);
+    /* W-33 (review V-26 F5): the old note is not printed beside the reconcile table, which says the same */
+    assert.ok(!d.exposure.notes.includes('lt-debt-vs-allocation'));
+    assert.ok(!d.notes.some((n) => n.id === 'lt-debt-vs-allocation'));
+    assert.equal(d.vsAllocation.text, LT_DEBT_RECONCILE.differ);
     const plain = debtVM(scopeOf([row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })]), O);
     assert.ok(!plain.exposure.notes.includes('lt-debt-vs-allocation'));
   });

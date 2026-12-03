@@ -32,6 +32,10 @@
 // M4b V4 (W-32): step 5b also checks the debt look-through of every scope: the exposure, yield and duration, every row of the
 // bucket, rating, sector and issuer tables (the folded issuers too), the lines from the debt look-through to the allocation's
 // Debt and cash, and the dates line (the MF Monitor's own date for yield and duration, none lent to the debt block).
+// M4b V5 (W-33): step 5b also checks the overlap of every scope: every matrix cell and the counts are the view-model's strings
+// (every fund ticked, threshold 0). Step 5d, on the sweep book's family (over 200 funds): the threshold at 45%, a fund
+// unticked and a quick-select chip each give the view-model's pairs and counts; the matrix scrolls inside its own box and the
+// page has no sideways scroll.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -112,6 +116,8 @@ const LOOKTHROUGH = `(() => {
     mixBasis: document.getElementById('lt-equity-mix-basis') ? text(document.getElementById('lt-equity-mix-basis')) : null,
     debtAsOf: document.getElementById('lt-debt-asof') ? text(document.getElementById('lt-debt-asof')) : null,
     debtExposure: document.getElementById('lt-debt-exposure') ? text(document.getElementById('lt-debt-exposure')) : null,
+    overlapScope: document.getElementById('overlap-scope') ? text(document.getElementById('overlap-scope')) : null,
+    overlapCounts: document.getElementById('overlap-counts') ? text(document.getElementById('overlap-counts')) : null,
     keyed,
   };
 })()`;
@@ -142,6 +148,8 @@ async function expectedLookthrough(bytes, fileName) {
   store.dispatch({ type: 'file-picked', fileName, bytes });
   store.dispatch({ type: 'accept' });
   const st = store.get();
+  /* W-33: the overlap view-model of a scope for a choice, as section 4 builds it */
+  const { overlapOf } = await overlapTools();
   const names = new Map(st.review.holdings.map((h) => [h.id, h.instrumentName]));
   const o = { unit: st.review.displayUnit, holdingLabel: (id) => names.get(id) ?? 'Holding without a name' };
   return st.lookthrough.result.scopes.map((sc) => {
@@ -165,8 +173,30 @@ async function expectedLookthrough(bytes, fileName) {
         ledger: Object.fromEntries([d.exposure, d.ytm.figure, d.modifiedDuration.figure].map((f) => [f.key, f.display.text])),
         lines: d.vsAllocation.lines.map((l) => ({ key: l.key, cr: l.cr.display.text })),
       },
+      overlap: (() => {
+        const ov = overlapOf(sc.overlap, st.review.holdings, st.review.displayUnit, null, 0);
+        return { counts: ov.counts, cells: ov.cells, notCovered: ov.notCovered, scope: sc.overlap, holdings: st.review.holdings, unit: st.review.displayUnit };
+      })(),
     };
   });
+}
+
+/** W-33: the overlap view-model of one choice, and what the screen prints of it (the counts line, each cell, each pair row). */
+async function overlapTools() {
+  const { selectOverlap } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'engine', 'overlap.ts')).href);
+  const { buildOverlapVM } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'overlap.ts')).href);
+  const { loadTsx } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'render-tsx.ts')).href);
+  const { overlapCountText } = await loadTsx(path.join(ROOT, 'app', 'src', 'ui', 'components', 'overlap-controls.tsx'));
+  const overlapOf = (result, holdings, unit, selected, thresholdPct) => {
+    const vm = buildOverlapVM({ result, holdings, unit, selection: selectOverlap(result, { selected: selected ?? result.funds.map((f) => f.index), thresholdPct }) });
+    return {
+      vm, counts: overlapCountText(vm),
+      cells: vm.matrix.cells.flat().map((c) => [c.key, c.text]),
+      pairs: vm.pairs.map((p) => [p.key, p.figure.display.text]),
+      notCovered: vm.notCovered.map((x) => x.key),
+    };
+  };
+  return { overlapOf };
 }
 
 async function writeFixtures(dir) {
@@ -333,6 +363,8 @@ async function runMode({ browser, mode, files, expect }) {
     for (const want of wantAll) {
       const ok = await page.eval(CHOOSE_SCOPE(want.label));
       await sleep(400);
+      /* W-33: a matrix of some hundred funds takes a moment to draw */
+      await page.waitFor(`document.getElementById('overlap-scope')?.textContent === ${JSON.stringify(want.label)} && document.getElementById('overlap-counts')?.textContent === ${JSON.stringify(want.overlap.counts)}`, 30000);
       const got = await page.eval(LOOKTHROUGH);
       const bad = [];
       /* a missing figure is the dash with its status for screen readers after it */
@@ -352,7 +384,12 @@ async function runMode({ browser, mode, files, expect }) {
         const t = got.keyed[r.key] ?? '';
         if (!t.includes(r.cr) || !t.includes(r.pct)) bad.push({ k: r.key, got: t, want: [r.cr, r.pct] });
       }
-      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out, and the debt look-through (exposure, yield, duration, dates, buckets, ratings, sectors, issuers, the lines to the allocation) on screen are the view-model's strings (${want.rows.length} rows)`,
+      /* W-33: the overlap of the same scope: the counts line, every cell, every fund not covered */
+      if (got.overlapScope !== want.label) bad.push({ overlapScope: got.overlapScope, want: want.label });
+      if (got.overlapCounts !== want.overlap.counts) bad.push({ overlapCounts: got.overlapCounts, want: want.overlap.counts });
+      for (const [k, v] of want.overlap.cells) if (!(got.keyed[k] ?? '').startsWith(v)) bad.push({ k, got: got.keyed[k], want: v });
+      for (const k of want.overlap.notCovered) if (got.keyed[k] === undefined) bad.push({ notCovered: k });
+      expect(`${what}, "${want.label}" picked: exposure ${want.exposure}, effective equity, the split, every table row and every holding left out, the debt look-through (exposure, yield, duration, dates, buckets, ratings, sectors, issuers, the lines to the allocation) and the overlap (counts, ${want.overlap.cells.length} cells, ${want.overlap.notCovered.length} not covered) on screen are the view-model's strings (${want.rows.length} rows)`,
         ok && bad.length === 0, bad.slice(0, 5));
     }
   };
@@ -374,6 +411,35 @@ async function runMode({ browser, mode, files, expect }) {
   expect('the sweep book accepted: section 4 back on the family, the returns cleared with the IRR file, one option per scope of the new file',
     sw.chosen === 'Family' && sw.options.length === files.sweepLookthrough.length && sw.fund === null, { chosen: sw.chosen, options: sw.options, fund: sw.fund });
   await sameScreen(files.sweepLookthrough, 'sweep book');
+
+  // 5d. W-33: the overlap controls on the sweep book's family; the page never scrolls sideways
+  const fam = files.sweepLookthrough[0];
+  await page.eval(CHOOSE_SCOPE(fam.label));
+  await page.waitFor(`document.getElementById('overlap-scope')?.textContent === ${JSON.stringify(fam.label)} && document.getElementById('overlap-counts')?.textContent === ${JSON.stringify(fam.overlap.counts)}`, 30000);
+  const box = await page.eval(`(() => { const m = document.getElementById('overlap-matrix'); const b = m?.parentElement; const d = document.documentElement;
+    return { funds: m ? m.querySelectorAll('thead th').length - 1 : 0, boxScrolls: Boolean(b && b.scrollWidth > b.clientWidth && b.scrollHeight > b.clientHeight), pageWide: d.scrollWidth > d.clientWidth, numbered: m ? [...m.querySelectorAll('thead abbr')].slice(0, 3).map((a) => a.textContent) : [] }; })()`);
+  expect(`the family's matrix (${box.funds} funds) has numbered columns and scrolls inside its own box; the page has no sideways scroll`,
+    box.funds >= 30 && box.boxScrolls && !box.pageWide && box.numbered.join() === '1,2,3', box);
+  const { overlapOf } = await overlapTools();
+  const famOf = (selected, t) => overlapOf(fam.overlap.scope, fam.overlap.holdings, fam.overlap.unit, selected, t);
+  const sameOverlap = async (want, what) => {
+    await page.waitFor(`document.getElementById('overlap-counts')?.textContent === ${JSON.stringify(want.counts)}`, 30000);
+    const got = await page.eval(LOOKTHROUGH);
+    const bad = [];
+    if (got.overlapCounts !== want.counts) bad.push({ counts: got.overlapCounts, want: want.counts });
+    for (const [k, v] of [...want.cells, ...want.pairs]) if (!(got.keyed[k] ?? '').includes(v)) bad.push({ k, got: got.keyed[k], want: v });
+    const extra = Object.keys(got.keyed).filter((k) => k.startsWith('overlap.pair.')).length - want.pairs.length;
+    if (extra !== 0) bad.push({ pairRows: extra });
+    expect(`${what}: "${want.counts}", every cell and pair row the view-model's string (${want.cells.length} cells, ${want.pairs.length} pairs)`, bad.length === 0, bad.slice(0, 5));
+  };
+  await page.eval(`(() => { const el = document.getElementById('overlap-threshold'); el.value = '45'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sameOverlap(famOf(null, 45), 'the threshold at 45%');
+  await page.eval(`(() => { const el = document.querySelector('#overlap-fund-list input[data-fund="0"]'); el.click(); return el.checked; })()`);
+  const allFunds = fam.overlap.scope.funds.map((f) => f.index);
+  await sameOverlap(famOf(allFunds.filter((i) => i !== 0), 45), 'fund 1 unticked, at 45%');
+  const chip = famOf(null, 45).vm.chips.find((c) => c.dimension === 'category');
+  await page.eval(`(() => { const b = document.querySelector('[data-chip=${JSON.stringify(chip.id)}]'); b.click(); return true; })()`);
+  await sameOverlap(famOf(chip.fundIndexes, 45), `the chip "${chip.label}" on (${chip.fundIndexes.length} funds), at 45%`);
 
   // 6. The end
   const c6 = await clean();

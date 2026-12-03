@@ -380,7 +380,7 @@ export type RatingBuckets = {
    * bucket "Unrated", which is paper the source says is unrated. */
   notRated: null | { cr: Value<number>; pct: Value<number> };
   /** The defaulted exposure, already inside its bucket; `pct` is its share of the debt exposure. */
-  inDefault: { cr: Value<number>; pct: Value<number> };
+  inDefault: { cr: Value<number>; pct: Value<number>; places: RatingBucketLine['id'][] };
   /** The rating map used; `approved` is null while the map is a default and not the owner's ruling. */
   map: { version: string; approved: string | null };
 };
@@ -391,6 +391,11 @@ export type DebtAverage = {
   /** The pure debt mutual funds with the figure, and those without it. */
   included: number;
   excluded: number;
+  /** W-33 (review V-26 F1): the market value the weights rest on (the funds with the figure), Crore; missing without one. */
+  base: Value<number>;
+  /** W-33: the funds with the figure that the debt look-through leaves out (a fund can carry a yield without debt analytics),
+   * their market value, and the share of `base` that is looked through (ratio, 1 when none is left out). */
+  outside: { holdingIds: HoldingId[]; cr: Value<number>; lookedThrough: Value<number> };
 };
 
 export type DebtLookthrough = LookthroughBlock & {

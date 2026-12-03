@@ -18,6 +18,8 @@ import { computeEquity } from '../../app/src/engine/lookthrough/equity.ts';
 import { computeDebt } from '../../app/src/engine/lookthrough/debt.ts';
 import { scopeAllocation } from '../../app/src/engine/lookthrough/figures.ts';
 import { present } from '../../app/src/engine/value.ts';
+import { computeOverlap } from '../../app/src/engine/overlap.ts';
+import type { Holding } from '../../app/src/model/holding.ts';
 
 const CR = 1e7;
 const xlsx = loadSheetJS();
@@ -52,6 +54,8 @@ const HYBRID_ROWS: Block = {
   'Rho Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -70.5]] },
   'Tau Arbitrage Fund-Reg(G)': { asOn: '2026-10-31', futures: [['INE009A01021', -69.12]] },
 };
+/** W-33: a name made of markup, for the render tests (it must print as text, never as an element). */
+export const MARKUP = '<img src=x onerror=alert(1)>';
 const DEBT: Block = {
   'Delta Corporate Bond Fund-Reg(G)': {
     sector: { Finance: 70, 'G-Sec': 30 }, rating: { AAA: 60, 'AA+': 25, D: 5, 'Cash & Equivalent': 8, 'Mutual Fund Units': 2 },
@@ -62,6 +66,8 @@ const DEBT: Block = {
     issuer: { 'Lambda Issuer A Ltd.': 40, 'Lambda Issuer B Ltd.': 30, 'Lambda Issuer C Ltd.': 20, 'Lambda Issuer D Ltd.': 2, 'Lambda Issuer E Ltd.': 1.5, 'Lambda Issuer F Ltd.': 1, 'Lambda Issuer G Ltd.': 0.5 },
   },
   'Xi Dynamic Bond Fund-Reg(G)': { sector: { Finance: 121.1, Others: -21.1 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  /* W-33 (review V-25 follow-up 1): a fund, its sector, rating and issuer named with markup; the screen prints them as text */
+  [MARKUP]: { sector: { [MARKUP]: 100 }, rating: { AAA: 100 }, issuer: { [MARKUP]: 100 } },
 };
 const keys = [...Object.keys(EQUITY), ...Object.keys(HYBRID), ...Object.keys(DEBT)];
 export const MF_PERF: Block = {
@@ -91,6 +97,8 @@ export const SGB = row('Sovereign Gold Bond 2031', 'Debt', 1, { product: 'Bonds'
 export const LAMBDA = row('Lambda Credit Risk Fund-Reg(G)', 'Debt', 1, { cat: 'Credit Risk Fund' });
 export const IOTA = row('Iota Focused Fund-Reg(G)', 'Equity', 1, { cat: 'Focused Fund' });
 export const XI = row('Xi Dynamic Bond Fund-Reg(G)', 'Debt', 1, { cat: 'Dynamic Bond' });
+/** W-33: a debt fund, its holding and its issuer named with markup (1 Crore). */
+export const MARKUP_FUND = row(MARKUP, 'Debt', 1, { cat: 'Corporate Bond Fund' });
 /** The plan's book K (section 3), Crore: total 6. */
 export const BOOK_K = [ALPHA, BETA, GAMMA, HDFC, DELTA, GOLD];
 /** The W-23 family, Crore: total 13. */
@@ -105,13 +113,13 @@ function included(book: readonly BookRow[]) {
 }
 
 /** One scope of the whole book, with the view options that name its holdings. */
-export function debtScope(book: readonly BookRow[]): { scope: ScopeLookthrough; opts: { unit: 'crore'; holdingLabel: (id: string) => string; mfAsOn?: Value<DayNumber> } } {
+export function debtScope(book: readonly BookRow[]): { scope: ScopeLookthrough; holdings: Holding[]; opts: { unit: 'crore'; holdingLabel: (id: string) => string; mfAsOn?: Value<DayNumber> } } {
   const hs = included(book);
   const items = itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, ctx)] as const)));
   const cmv = present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' });
-  const scope = { equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF), allocation: scopeAllocation(items, cmv) } as ScopeLookthrough;
+  const scope = { equity: computeEquity(items, cmv), debt: computeDebt(items, committedRatingMap(), MF_PERF), allocation: scopeAllocation(items, cmv), overlap: computeOverlap(items) } as ScopeLookthrough;
   const names = new Map(hs.map((h) => [h.id as string, h.instrumentName]));
-  return { scope, opts: { unit: 'crore', holdingLabel: (id) => names.get(id) ?? 'Holding without a name' } };
+  return { scope, holdings: hs, opts: { unit: 'crore', holdingLabel: (id) => names.get(id) ?? 'Holding without a name' } };
 }
 
 /** 31 Oct 2026 as the MF Monitor's recorded date. */

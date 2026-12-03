@@ -74,6 +74,7 @@ export function CoverageLine({ id, coverage }: { id: string; coverage: LtCoverag
     <p class="lt-coverage" id={id}>
       <span class="field-label">Coverage</span> {coverage.text}
       {coverage.by === 'holdings' ? ' (by number of holdings: a holding has a negative value)' : ' (by market value)'}
+      {coverage.outside ? <>. <span class="lt-coverage-outside">{coverage.outside}</span></> : null}
     </p>
   );
 }

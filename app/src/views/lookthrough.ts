@@ -59,8 +59,11 @@ export const LT_POSITIONS_LABEL = 'Stock positions, counted holding by holding (
 export const LT_CONTRIBUTORS_SHARE_OF = { equity: 'Share of the gross equity looked through', debt: 'Share of the debt looked through' } as const;
 /** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors the scope has. */
 export function topThreeLabel(sectors: number): string {
+  /* W-33 (review V-25 follow-up 3): worded from the count, also with none */
+  if (sectors <= 0) return 'Top sectors: the scope has no sector line';
   if (sectors === 1) return 'The one sector';
   if (sectors === 2) return 'The two sectors together (the scope has two)';
+  if (sectors === 3) return 'The three sectors together (the scope has three)';
   return 'Top three sectors together';
 }
 
@@ -178,12 +181,21 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
   }));
   return {
     exposure: fig(ctx, `${k}.exposure`, b.exposure, 'money'),
-    coverage: { by: c.by, share, text },
+    coverage: { by: c.by, share, text, outside: sleeve === 'debt' ? outsideBase(ctx, exclusions) : null },
     contributors,
     contributorsTotal: fig(ctx, `${k}.contributors.total`, b.exposure, 'money'),
     contributorsShareOf: LT_CONTRIBUTORS_SHARE_OF[sleeve],
     exclusions: { byDesign: exclusions.filter((x) => x.kind === 'by-design'), noData: exclusions.filter((x) => x.kind === 'no-data') },
   };
+}
+
+/** W-33 (review V-26 F6): the holdings outside the coverage base: a commodity (the gold bond the base file calls Debt) is left
+ * out by design and the engine never counts it among the holdings that belong to the block (provider.ts: no expected sleeve). */
+function outsideBase(ctx: Ctx, exclusions: readonly LtExclusion[]): string | null {
+  const out = exclusions.filter((x) => x.code === 'commodity');
+  if (out.length === 0) return null;
+  const list = out.map((x) => `${x.label}, ${x.cmv.display.text} ${unitName(ctx.unit)}`).join('; ');
+  return `Left out by design and outside this base: ${list}.`;
 }
 
 /** The one "net below zero" note, on the engine's one definition (LookthroughAllocation.netBelowZero). */
@@ -295,7 +307,8 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   const q47 = [note(ctx, 'lt-default-q47', LT_NOTES.q47)];
   /* W-29 (review F1): the debt exposure is the vendor's sleeve; the allocation's line differs by the floor and the flag */
   const al = scope.allocation;
-  const vsAllocation = al.arbitrageFloor.holdingIds.length > 0 || al.flagHedged.holdingIds.length > 0 ? [note(ctx, 'lt-debt-vs-allocation', LT_NOTES.debtVsAllocation)] : [];
+  /* W-33 (review V-26 F5): the old note lt-debt-vs-allocation is not printed here any more: the reconcile table and its
+     sentence (vsAllocation) say the same, with the negative cash netting */
   const flags: RowFlag[] = q46.length > 0 ? ['default'] : [];
   const asLine = (l: RatingBucketLine): LookthroughLine => ({ key: l.id, label: l.label, kind: 'component', cr: l.cr, pct: l.pct });
   const lines: LookthroughLine[] = [...bk.buckets.map(asLine), ...bk.beside.map(asLine)];
@@ -306,19 +319,31 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   const hybridCash = base.contributors.some((c) => c.provider === 'hybrid-vendor') ? [note(ctx, 'lt-debt-hybrid-cash', LT_DEBT_RECONCILE.hybridCash)] : [];
   /* W-32: each weighted figure states its coverage and the basis of its weights; a partial figure carries the p mark (fig) */
   const avg = (id: string, a: DebtLookthrough['ytm'], kind: Kind): LtDebtAverage => {
-    const figure = fig(ctx, `lt.debt.${id}`, a.value, kind);
+    /* W-33 (review V-26 F1): a fund with the figure that the debt look-through leaves out makes the figure partial too: the
+       engine's looked-through share is carried on the value (the lower of the two), never computed here */
+    const lt = a.outside.lookedThrough;
+    const ltPart = lt.kind === 'value' && lt.v < 1;
+    const own = a.value.kind === 'value' ? a.value.coverage : undefined;
+    const value: Value<number> = ltPart && a.value.kind === 'value' ? { ...a.value, coverage: own === undefined ? lt.v : Math.min(own, lt.v) } : a.value;
+    const figure = fig(ctx, `lt.debt.${id}`, value, kind);
     const text = `${a.included} of ${plural(a.included + a.excluded, 'fund', 'funds')}`;
-    const part = a.value.kind === 'value' && a.value.coverage !== undefined && a.value.coverage < 1
-      ? `; they hold ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: a.value.coverage, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of the market value of those funds, so the figure is partial (p)` : '';
-    return { figure, text, basis: `${LT_DEBT_AVERAGE_BASIS} ${text} have the figure${part}.` };
+    const verb = a.included === 1 ? 'has' : 'have';
+    const part = a.value.kind === 'value' && own !== undefined && own < 1
+      ? `; they hold ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of the market value of those funds, so the figure is partial (p)` : '';
+    const baseFig = fig(ctx, `lt.debt.${id}.base`, a.base, 'money');
+    const rest = a.base.kind === 'value' ? ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)} of market value of those funds, not on the debt looked through.` : '';
+    const out = ltPart
+      ? ` Of it, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of it is looked through, so the figure is partial (p).`
+      : '';
+    return { figure, text, base: baseFig, basis: `${LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
   };
   return {
     unit: o.unit,
     ...base,
-    exposure: { ...base.exposure, notes: [...base.exposure.notes, ...vsAllocation, ...hybridCash] },
+    exposure: { ...base.exposure, notes: [...base.exposure.notes, ...hybridCash] },
     buckets: { dimension: 'rating-group', basis: 'debt-exposure', rows, total: rows.length > 0 ? totalRow(ctx, 'lt.debt.buckets.total', lines, d.exposure, q46) : null, foldNote: null, foldedRows: [] },
     bucketsOfCredit: d.exposure.kind === 'value' ? bk.buckets.map((l) => row(ctx, `lt.debt.bucketsOfCredit.${l.id}`, l.label, 'component', l.cr, l.pctOfCredit, flags, q46)) : [],
-    inDefault: row(ctx, 'lt.debt.inDefault', 'Of which in default', 'component', bk.inDefault.cr, bk.inDefault.pct),
+    inDefault: row(ctx, 'lt.debt.inDefault', inDefaultLabel(bk), 'component', bk.inDefault.cr, bk.inDefault.pct),
     ratingGroups: table(ctx, 'lt.debt.ratingGroups', d.ratingGroups, d.exposure, 'group'),
     ratings: table(ctx, 'lt.debt.ratings', d.ratings, d.exposure, 'rating', q47),
     sectors: table(ctx, 'lt.debt.sectors', d.sectors, d.exposure, 'sector', q47),
@@ -330,6 +355,15 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     notes: notesOf(ctx),
   };
 }
+
+/** W-33 (review V-26 F7): the in-default line names the bucket or buckets it sits in (the engine's places, the map's labels). */
+function inDefaultLabel(bk: ScopeLookthrough['debt']['buckets']): string {
+  const names = bk.inDefault.places.map((id) => [...bk.buckets, ...bk.beside].find((l) => l.id === id)?.label ?? id);
+  return names.length === 0 ? 'Of which in default' : `Of which in default, inside ${names.length === 1 ? 'the bucket' : 'the buckets'} ${names.join(' and ')}`;
+}
+
+/** W-33 (review V-26 F2): what the yield is. The wording is a DEFAULT AWAITING THE OWNER (marked on screen). */
+export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings (this wording is a default, not yet confirmed by the owner).';
 
 /** W-32: the basis of the weights of the yield and the duration (engine/lookthrough/debt.ts debtAverages). */
 export const LT_DEBT_AVERAGE_BASIS = 'Weighted by market value over the scope\'s pure debt mutual funds only (hybrid and arbitrage schemes, bonds and other holdings are not in it):';
@@ -358,11 +392,25 @@ function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAlloca
   if (nonZero(r.flag)) between.push({ key: `${k}.flag`, label: 'Added: equity of arbitrage schemes hedged by their category, no futures legs listed', cr: fig(ctx, `${k}.flag.cr`, r.flag, 'money', [note(ctx, 'lt-debt-flag', LT_DEBT_RECONCILE.flag)]) });
   if (nonZero(r.other)) between.push({ key: `${k}.other`, label: 'Added: debt and cash of holdings outside the debt look-through (a value of zero or below)', cr: fig(ctx, `${k}.other.cr`, r.other, 'money') });
   const same = between.length === 0;
+  /* W-33 (review V-26 F3): the lines are rounded one by one; when the printed lines do not add up to the printed line (a
+     comparison of printed texts, as totalRow makes), the rounding note is said */
+  const printed = (x: Value<number>): number => {
+    const v = scaleMoney(x, ctx.unit);
+    return v.kind === 'value' ? displayRounded(v.v) : Number.NaN;
+  };
+  let sum = printed(r.exposure);
+  if (nonZero(r.floor)) sum -= printed(r.floor);
+  if (nonZero(r.flag)) sum += printed(r.flag);
+  if (nonZero(r.other)) sum += printed(r.other);
+  const lineP = printed(r.line);
+  const rounding = Number.isFinite(sum) && Number.isFinite(lineP) && displayRounded(sum) !== lineP;
+  const lineNotes = rounding ? [note(ctx, 'lt-rounding', LT_NOTES.rounding)] : [];
   return {
+    rounding: rounding ? LT_NOTES.rounding : null,
     lines: [
       { key: `${k}.exposure`, label: 'Debt look-through: the debt and cash the source lists', cr: fig(ctx, `${k}.exposure.cr`, r.exposure, 'money') },
       ...between,
-      { key: `${k}.line`, label: 'Debt and cash in the market value split (the allocation)', cr: fig(ctx, `${k}.line.cr`, r.line, 'money') },
+      { key: `${k}.line`, label: 'Debt and cash in the market value split (the allocation)', cr: fig(ctx, `${k}.line.cr`, r.line, 'money', lineNotes) },
     ],
     text: same ? LT_DEBT_RECONCILE.same : LT_DEBT_RECONCILE.differ,
     same,

@@ -97,10 +97,14 @@ export function ratingBuckets(ratings: readonly Amount[], exposure: number, map:
     if (s) { s.cr += a.cr; s.ratings.push(a); } else sums.set(id, { cr: a.cr, ratings: [a] });
   };
   let inDefault = 0;
+  const defaultPlaces = new Set<RatingBucketLine['id']>();
   for (const a of ratings) {
     const m = ratingOf(map, a.label);
     add(m ? m.place : 'unmapped', a);
-    if (m?.inDefault) inDefault += a.cr;
+    if (m?.inDefault) {
+      inDefault += a.cr;
+      if (a.cr !== 0) defaultPlaces.add(m.place);
+    }
   }
   const labelsOf = (id: string): string[] => [...(sums.get(id)?.ratings ?? [])].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1)).map((a) => a.label);
   const crOf = (id: string): number => sums.get(id)?.cr ?? 0;
@@ -121,7 +125,8 @@ export function ratingBuckets(ratings: readonly Amount[], exposure: number, map:
     beside: BESIDE.map((b) => line(b, false)),
     unmapped: un ? { ratings: labelsOf('unmapped'), cr: cr(un.cr), pct: pct(un.cr) } : null,
     notRated: has && Math.abs((rest / exposure) * 100) >= REST_MIN_PCT ? { cr: cr(rest), pct: pct(rest) } : null,
-    inDefault: { cr: cr(inDefault), pct: pct(inDefault) },
+    /* W-33 (review V-26 F7): the buckets the defaulted exposure sits in, in the buckets' order */
+    inDefault: { cr: cr(inDefault), pct: pct(inDefault), places: [...BUCKETS, ...BESIDE].filter((id) => defaultPlaces.has(id)) },
     map: { version: map.version, approved: map.approved },
   };
 }

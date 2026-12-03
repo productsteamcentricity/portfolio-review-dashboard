@@ -485,3 +485,30 @@ table.data tr.row-not-itemised > th, table.data tr.row-folded > th { font-style:
 .lt-coverage { margin: 0.5rem 0; }
 .lt-coverage .field-label { margin-right: 0.35rem; }
 #analytics-scope { font: inherit; margin-left: 0.5rem; max-width: 100%; }
+
+/* M4b V5 (W-33): the overlap screen. Heat colours are classes from the view-model's band (no inline style); the cell's text
+   carries the figure, so the colour is never the only sign. The matrix and the pairs scroll inside their own box, both ways,
+   never the page; the columns are numbered, the row gives the number and the name. The bands are defaults (on screen). */
+.overlap-scroll { max-height: 36rem; overflow: auto; }
+table.data.overlap-matrix { width: auto; font-size: 0.8rem; }
+table.data.overlap-matrix th, table.data.overlap-matrix td { padding: 0.25rem 0.4rem; }
+table.data.overlap-matrix thead th { position: sticky; top: 0; z-index: 1; }
+table.data.overlap-matrix .overlap-fund-name { min-width: 14rem; max-width: 22rem; white-space: normal; }
+table.data.overlap-matrix abbr { text-decoration: none; }
+.heat-self, table.data.overlap-matrix tbody td.heat-self { background: var(--c-ink); color: var(--c-white); }
+.heat-very-high, table.data.overlap-matrix tbody td.heat-very-high { background: var(--c-goldDeep); color: var(--c-white); }
+.heat-high, table.data.overlap-matrix tbody td.heat-high { background: var(--c-gold); color: var(--c-ink); }
+.heat-medium, table.data.overlap-matrix tbody td.heat-medium { background: var(--c-tan); color: var(--c-ink); }
+.heat-low, table.data.overlap-matrix tbody td.heat-low { background: var(--c-sand); color: var(--c-textBody); }
+.heat-none, table.data.overlap-matrix tbody td.heat-none { background: var(--c-white); color: var(--c-textBody); }
+.heat-no-figure, table.data.overlap-matrix tbody td.heat-no-figure { background: var(--c-stone); color: var(--c-textLabel); }
+.overlap-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; list-style: none; margin: 0.25rem 0 0.75rem; padding: 0; font-size: 0.85rem; }
+.overlap-swatch { display: inline-block; width: 1rem; height: 0.8rem; border: 1px solid var(--c-grey75); vertical-align: middle; }
+.overlap-controls { margin: 0 0 0.75rem; }
+.overlap-threshold input { vertical-align: middle; width: 16rem; max-width: 100%; }
+.overlap-chip-group { margin: 0.25rem 0; }
+.overlap-chip-group .chips { display: inline-flex; margin: 0 0 0 0.5rem; }
+.overlap-funds { border: 1px solid var(--c-grey85); margin: 0.5rem 0; padding: 0.4rem 0.75rem; min-width: 0; }
+.overlap-funds-actions { margin: 0.25rem 0; }
+.overlap-fund-list { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow: auto; columns: 22rem auto; font-size: 0.9rem; }
+.overlap-fund-list li { break-inside: avoid; }
