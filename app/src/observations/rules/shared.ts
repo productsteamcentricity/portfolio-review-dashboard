@@ -3,7 +3,6 @@
 // template. A rule reads figures; it never computes a new one: every percentage below is the engine's, unrounded, and
 // is rounded here only for the text (views/format.ts excelFixed, the one rounding rule of the app, D-039).
 
-import type { Evidence } from '../../model/observation.ts';
 import { excelFixed } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 
@@ -52,7 +51,9 @@ export const componentsByShare = (lines: readonly SeriesLine[]): SeriesLine[] =>
  * does not word {base}: "the equity holdings" is the default awaiting the owner.
  */
 export const COVERAGE_BASE_EQUITY = 'the equity holdings';
-export function coverageClause(e: Evidence, qualify: number, base: string): string {
-  if (e.coverage === undefined || e.coverage >= qualify) return '';
-  return ` across the ${fmtPct(e.coverage * 100)} of ${base} with look-through data`;
+/** `coverage` is the LOWEST coverage of every look-through input the text rests on (RuleContext.lowestCoverage; review
+ * V-21 R3), never one input's: a sentence is only as whole as its least covered figure. */
+export function coverageClause(coverage: number | undefined, qualify: number, base: string): string {
+  if (coverage === undefined || coverage >= qualify) return '';
+  return ` across the ${fmtPct(coverage * 100)} of ${base} with look-through data`;
 }

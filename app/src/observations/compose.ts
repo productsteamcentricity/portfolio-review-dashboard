@@ -23,7 +23,7 @@ import type {
   Observation, ObservationDriver, ObservationMode, ObservationRun, ObservationSeverity, RuleResult, SwotQuadrant,
 } from '../model/observation.ts';
 import type { AnyRule, PartTemplates, RuleRegistry } from './framework.ts';
-import { SECTIONS } from './framework.ts';
+import { fillTemplate, SECTIONS } from './framework.ts';
 import { lintObservationText, lintPointer, lintRepeats } from './lint.ts';
 import type { ObservationLintFinding } from './lint.ts';
 import { OBSERVATION_THRESHOLDS } from './thresholds.ts';
@@ -93,18 +93,8 @@ export type Composition = {
   notFired: readonly NotFired[];
 };
 
-const PLACEHOLDER_G = /\{([^{}]*)\}/g;
-
-/** Fills a template; null with the first unfilled name when a placeholder has no fill. */
-export function fillTemplate(tpl: string, fills: Readonly<Record<string, string>>): { text: string } | { unfilled: string } {
-  let unfilled: string | null = null;
-  const text = tpl.replace(PLACEHOLDER_G, (whole, name: string) => {
-    if (Object.hasOwn(fills, name)) return fills[name]!;
-    unfilled ??= name;
-    return whole;
-  });
-  return unfilled === null ? { text } : { unfilled };
-}
+/** Fills a template (kept in framework.ts, which refuses an empty text with it; re-exported for the rules). */
+export { fillTemplate };
 
 function composeText(rule: AnyRule | undefined, o: Observation, mode: ObservationMode): { text: ComposedText | null; withheld?: string } {
   const tpl: PartTemplates | undefined = rule?.templates ? (mode === 'RB' ? rule.templates.RB ?? rule.templates.RO : rule.templates.RO) : undefined;

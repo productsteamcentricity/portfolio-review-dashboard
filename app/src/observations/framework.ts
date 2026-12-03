@@ -76,6 +76,9 @@ export type RuleContext<S extends InputSpecs, K extends ThresholdKey> = {
   evidence: (key: keyof S & string, pick?: { metric?: MetricPath; value?: number | string; unit?: Unit }) => Evidence;
   /** Evidence the rule derived from its inputs (source 'engine', the review's date). */
   derived: (metric: MetricPath, value: number | string, unit: Unit) => Evidence;
+  /** The lowest coverage (0 to 1) among the named inputs that are present; undefined when none carries one (whole). For
+   * the §4 item 2 clause, which must take every look-through input the text rests on (review V-21 R3). */
+  lowestCoverage: (...keys: (keyof S & string)[]) => number | undefined;
 };
 
 /** A rule (rule bank §1). Templates are read by the composition (compose.ts); a rule without them gives no text. */
@@ -328,6 +331,10 @@ function evaluateOne(rule: AnyRule, input: ObservationInput, table: ThresholdTab
       return e;
     },
     derived: (metric, value, unit) => ({ metric, value, unit, source: 'engine', asOf: input.asOf }),
+    lowestCoverage: (...keys) => {
+      const cs = keys.map((k) => read.present.get(k)?.coverage).filter((c): c is number => c !== undefined);
+      return cs.length === 0 ? undefined : Math.min(...cs);
+    },
   };
 
   let findings: readonly Finding[];
@@ -345,7 +352,7 @@ function evaluateOne(rule: AnyRule, input: ObservationInput, table: ThresholdTab
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const [i, f] of findings.entries()) {
-    const why = findingProblem(f);
+    const why = findingProblem(f) ?? emptyTextProblem(rule, f, input.mode);
     if (why !== null) { problems.push(`finding ${i + 1}: ${why}`); continue; }
     const evidence: readonly Evidence[] = f.evidence;
     let fingerprint;
@@ -389,6 +396,37 @@ function findingProblem(f: Finding): string | null {
     return 'fills must map placeholder names to texts';
   }
   return null;
+}
+
+const PLACEHOLDER_G = /\{([^{}]*)\}/g;
+
+/** Fills a template; null with the first unfilled name when a placeholder has no fill. */
+export function fillTemplate(tpl: string, fills: Readonly<Record<string, string>>): { text: string } | { unfilled: string } {
+  let unfilled: string | null = null;
+  const text = tpl.replace(PLACEHOLDER_G, (whole, name: string) => {
+    if (Object.hasOwn(fills, name)) return fills[name]!;
+    unfilled ??= name;
+    return whole;
+  });
+  return unfilled === null ? { text } : { unfilled };
+}
+
+/**
+ * An EMPTY observation (review V-21 R4): the rule has a text for the run's mode (RB falls back to RO), every placeholder
+ * of its three core parts is filled, and all three fill to nothing but spaces. It would print a blank line, so the finding
+ * is refused as a problem of the rule. A part with a placeholder left unfilled is not empty: the composition withholds it
+ * ("gate failed"). A rule without templates gives no text by design and is not checked.
+ */
+function emptyTextProblem(rule: AnyRule, f: Finding, mode: ObservationMode): string | null {
+  const tpl: PartTemplates | undefined = rule.templates ? (mode === 'RB' ? rule.templates.RB ?? rule.templates.RO : rule.templates.RO) : undefined;
+  if (tpl === undefined) return null;
+  let text = '';
+  for (const part of [tpl.diagnosis, tpl.evidence, tpl.implication]) {
+    const r = fillTemplate(part, f.fills ?? {});
+    if ('unfilled' in r) return null;
+    text += r.text;
+  }
+  return text.trim() === '' ? `the ${mode} text is empty: every part fills to nothing` : null;
 }
 
 /** Evaluates every rule over one input. One result per rule, in the order given. */
