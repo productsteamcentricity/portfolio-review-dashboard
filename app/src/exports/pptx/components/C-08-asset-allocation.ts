@@ -326,8 +326,7 @@ export function xmlSafeVM(vm: OverviewVM): OverviewVM {
 export function renderC08(
   pptx: PptxPresentation,
   source: OverviewVM,
-  /** `previewMarker`: when given (even null) it replaces the review's own marker, so a deck frame's one mode drives the slide. */
-  opts: { logo: Logo | null; measure: Measure; previewMarker?: string | null },
+  opts: { logo: Logo | null; measure: Measure },
 ): C08Result {
   const vm = xmlSafeVM(source);
   const { measure } = opts;
@@ -354,7 +353,7 @@ export function renderC08(
     ];
     const foot = footnoteFor(vm, pageFigures, measure);
     const slide = pptx.addSlide();
-    addChrome(slide, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: opts.previewMarker === undefined ? vm.meta.previewMarker : (opts.previewMarker === null ? null : xmlSafe(opts.previewMarker)), footnote: foot.text });
+    addChrome(slide, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: vm.meta.previewMarker, footnote: foot.text });
     if (foot.overflow.length) {
       slide.addNotes(foot.overflow.join(' '));
       for (const s of foot.overflow) if (!overflowNotes.includes(s)) overflowNotes.push(s);

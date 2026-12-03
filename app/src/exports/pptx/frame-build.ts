@@ -23,7 +23,7 @@ import { SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 import { resolveSelection, unavailableReason, type Selection, type SelectionRequest } from './deck-picker.ts';
 import type { PptxLib } from './deck.ts';
 import { DECK_LAYOUT } from './deck.ts';
-import { FONT, type Logo } from './chrome.ts';
+import { CHROME_NAMES, FONT, type Logo } from './chrome.ts';
 import { cambria, type Measure } from './measure.ts';
 import type { PptxPresentation } from './pptxgen-types.ts';
 import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
@@ -93,6 +93,21 @@ function producedSlides(pptx: PptxPresentation): number {
   const slides = (pptx as unknown as { slides?: unknown }).slides;
   if (!Array.isArray(slides)) throw new Error('cannot count the slides produced, so the numbering cannot be checked');
   return slides.length;
+}
+
+/** What the file shows decides, whatever a renderer did: a preview deck has the marker on every slide, a final deck on none. */
+async function checkMarkers(raw: Uint8Array, preview: boolean, slides: number, lib: PptxLib): Promise<void> {
+  const zip = await lib.JSZip.loadAsync(raw);
+  let files = 0;
+  let marked = 0;
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (!/^ppt\/slides\/slide\d+\.xml$/.test(name)) continue;
+    files++;
+    if ((await entry.async('string')).includes(`name="${CHROME_NAMES.previewMarker}"`)) marked++;
+  }
+  if (files !== slides) throw new Error(`the file holds ${files} slide(s), the numbering ${slides}`);
+  if (!preview && marked > 0) throw new Error(`A final deck is refused: ${marked} slide(s) show a preview marker (a content renderer must draw the marker it is given, none in a final deck)`);
+  if (preview && marked !== slides) throw new Error(`A preview deck is refused: ${slides - marked} of ${slides} slide(s) show no preview marker`);
 }
 
 function asBytes(out: unknown): Uint8Array {
@@ -168,6 +183,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     else sections.push({ id: n.section, title: manifest.sections.find((x) => x.id === n.section)?.title ?? n.section, first: n.first, slides: n.pages });
   }
   const raw = asBytes(await pptx.write({ outputType: 'uint8array' }));
+  await checkMarkers(raw, marker !== null, next - 1, lib);
   const bytes = await postprocessDeck(raw, { now: opts.now(), charts }, lib.JSZip);
   return { bytes, slides: next - 1, built: plan.map((s) => s.id), numbering, sections };
 }

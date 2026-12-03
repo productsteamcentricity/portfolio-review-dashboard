@@ -31,7 +31,7 @@ const synth: ContentRenderer = (pptx, s, ctx) => {
 };
 const vm = standardVM();
 const c08: ContentRenderer = (pptx, _s, ctx) => {
-  const r = renderC08(pptx, vm, { logo: ctx.logo, measure: cambria });
+  const r = renderC08(pptx, { ...vm, meta: { ...vm.meta, previewMarker: ctx.previewMarker } }, { logo: ctx.logo, measure: cambria });
   return { pages: r.pages, charts: r.charts };
 };
 const CONTENT = { 'C-04': synth, 'C-08': c08, 'C-21': synth, 'C-25': synth };

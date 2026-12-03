@@ -1,3 +1,4 @@
+// covers: E-73 E-74 U-45 U-46 U-68 AC-20 M9a
 // Deck frame part 2, fix round (W-24b): the review's B1, B2, F1, F2, F3 and the C-08 marker (F4).
 // A final deck can never hold the placeholder; one explicit mode decides final or preview; a plan drift is a refusal of
 // the builder, not a throw at import; the guards look at what is rendered; the numbering follows the slides produced.
@@ -92,13 +93,25 @@ test('B2 / F4: the real C-08 slide follows the one mode: no "Preview build" in a
   const vm = standardVM({ channel: 'preview' });
   assert.equal(vm.meta.previewMarker, MARKER);
   const c08: ContentRenderer = (pptx, _s, ctx) => {
-    const r = renderC08(pptx, vm, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+    const r = renderC08(pptx, { ...vm, meta: { ...vm.meta, previewMarker: ctx.previewMarker } }, { logo: ctx.logo, measure: cambria });
     return { pages: r.pages, charts: r.charts };
   };
   const ids = ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06'];
   const fin = await inv(await build({ content: { ...CONTENT, 'C-08': c08 } }, ids));
   assert.equal(markerCount(fin), 0);
   assert.ok(!JSON.stringify(fin.map((s) => s.xml)).includes('Preview build'));
+  // A renderer that keeps the review's own marker (not the frame's) in a final deck is refused from what the file shows.
+  const stale: ContentRenderer = (pptx, _s, ctx) => {
+    const r = renderC08(pptx, vm, { logo: ctx.logo, measure: cambria });
+    return { pages: r.pages, charts: r.charts };
+  };
+  await assert.rejects(build({ content: { ...CONTENT, 'C-08': stale } }, ids), /final deck is refused.*preview marker/);
+  // And a renderer that draws none in a preview deck.
+  const bare: ContentRenderer = (pptx, _s, ctx) => {
+    const r = renderC08(pptx, { ...vm, meta: { ...vm.meta, previewMarker: null } }, { logo: ctx.logo, measure: cambria });
+    return { pages: r.pages, charts: r.charts };
+  };
+  await assert.rejects(build({ content: { ...CONTENT, 'C-08': bare }, mode: 'preview', previewMarker: MARKER }, ids), /preview deck is refused.*no preview marker/);
   const pre = await inv(await build({ content: { ...CONTENT, 'C-08': c08 }, mode: 'preview', previewMarker: MARKER }, ids));
   assert.equal(markerCount(pre), pre.length);
 });
