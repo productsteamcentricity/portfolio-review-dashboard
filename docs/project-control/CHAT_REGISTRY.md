@@ -61,7 +61,7 @@ CHAT_SUCCESSION_REGISTER there. **Next free number: CHAT-027.**
 | CHAT-005 | EX-01, live page | SUPERSEDED by CHAT-007 (five compactions) | 2 Nov 2026 | |
 | CHAT-006 | MOD-03, Moderator | historical record since 25 Nov 2026; forwards notes only | 17 Nov 2026 | handed over to CHAT-013 on 25 Nov 2026, a planned early succession under PD-65 §9.3 |
 | CHAT-007 | EX-02, live page (`index.html` patches, refresh, side-by-side test kit) | retired 26 Nov 2026 after its final handover | 18 Nov 2026 | 3 compactions; succeeded by CHAT-014 |
-| CHAT-014 | EX-03, live page (side-by-side test kit, KI-032, KI-301, LP-16b, the December refresh) | ACTIVE | 26 Nov 2026 | successor of CHAT-007 (three-compaction rule); status not re-checked on 3 Dec 2026 |
+| CHAT-014 | EX-03, live page (side-by-side test kit, KI-032, KI-301, LP-16b, the December refresh) | archived 3 Dec 2026 (under CHAT-006) | 26 Nov 2026 | successor of CHAT-007 (three-compaction rule); its lane (the live page and the December refresh, 13 to 19 Dec 2026) has no chat: a fresh worker takes it when the owner's November files arrive |
 | CHAT-008 | ARC-02, Guardian (live page, M2, rule 10) | handed over to CHAT-016 (ARC-04) on 27 Nov 2026; review queue closed | 18 Nov 2026 | three compactions; succession ordered by MOD-05 on 27 Nov 2026; held rule 10 until registers-7 merged (see above) |
 | CHAT-009 | NB-02, new build (identifiers, ingest, classification, then M3b) | handed over to CHAT-017 (NB-05) on 27 Nov 2026 | 22 Nov 2026 | three compactions; succession ordered by MOD-05 on 27 Nov 2026 |
 | CHAT-010 | NB-03, new build: financial engines (M3a, M7a) | stopped for size on 2 Dec 2026, after tax round 5 (PR #87) | 24 Nov 2026 (late evening IST) | |
@@ -74,12 +74,20 @@ CHAT_SUCCESSION_REGISTER there. **Next free number: CHAT-027.**
 | CHAT-018 | NB-06, new build: data platform | takes no new piece (size), 2 Dec 2026 | 29 Nov 2026 | successor of CHAT-011, under PD-69; PRs #88 and #90 |
 | CHAT-019 | MOD-06, Master Project Moderator | historical record since 3 Dec 2026; forwards notes only | 2 Dec 2026 (about 17:45 IST) | successor of CHAT-015; merged PRs #87 to #91 and stopped |
 | CHAT-020 | NB-08, new build: M4 engines | stopped for size on 2 Dec 2026 | 2 Dec 2026 (about 17:33 IST) | M4 pieces 1 and 2 (PR #91); piece 3 not started |
-| CHAT-021 | ARC-05, Guardian (page code, matching, tooling, records) | ACTIVE | 3 Dec 2026, on the owner's "Start all four" | successor of CHAT-016; rule 10 from the merge of registers-12 |
-| CHAT-022 | ARC-06, engines and data-platform reviewer | ACTIVE | 3 Dec 2026, on the owner's "Start all four" | successor of CHAT-012; not a rule-10 Guardian |
-| CHAT-023 | NB-09, new build: M4 piece 3 (overlap, fund houses, scopes) | ACTIVE | 3 Dec 2026, on the owner's "Start all four" | takes up the piece CHAT-020 left |
-| CHAT-024 | MOD-07, Master Project Moderator | ACTIVE, the only active Moderator | 3 Dec 2026, on the owner's "Start all four" | successor of CHAT-019; took over about 12:10 IST |
-| CHAT-025 | NB-07, new build: page lane (M4 views, then the Screener pack on screen) | ACTIVE | 3 Dec 2026, proposed by the Moderator, started by the owner from its card | successor of CHAT-017 |
-| CHAT-026 | REC-01, records round 12 | ACTIVE (one piece) | 3 Dec 2026, proposed by the Moderator, started by the owner from its card | docs only |
+| CHAT-021 | ARC-05, Guardian (page code, matching, tooling, records) | ACTIVE (idle; kept because CLAUDE.md rule 10 names it) | 3 Dec 2026, on the owner's "Start all four" | successor of CHAT-016; rule 10 from the merge of registers-12 |
+| CHAT-022 | ARC-06, engines and data-platform reviewer | archived 3 Dec 2026 (its work merged or on file) | 3 Dec 2026, on the owner's "Start all four" | successor of CHAT-012; not a rule-10 Guardian |
+| CHAT-023 | NB-09, new build: M4 piece 3 (overlap, fund houses, scopes) | archived 3 Dec 2026 (PR #93 merged) | 3 Dec 2026, on the owner's "Start all four" | takes up the piece CHAT-020 left |
+| CHAT-024 | MOD-07, Master Project Moderator | ACTIVE, the only active Moderator | 3 Dec 2026, on the owner's "Start all four" | successor of CHAT-019; took over shortly after 12:00 IST |
+| CHAT-025 | NB-07, new build: page lane (M4 views, then the Screener pack on screen) | archived 3 Dec 2026 (its plan is on file; the screens were built by detached workers) | 3 Dec 2026, proposed by the Moderator, started by the owner from its card | successor of CHAT-017 |
+| CHAT-026 | REC-01, records round 12 | archived 3 Dec 2026 (PR #92 merged) | 3 Dec 2026, proposed by the Moderator, started by the owner from its card | docs only |
+
+**Update, 4 Dec 2026 (registers-13).** On 3 Dec 2026, on the owner's master instructions, the many-permanent-chats model was
+replaced: builders and reviewers are detached, short-lived workers started by the Moderator (CHAT-024, MOD-07), which report to it,
+end by themselves and take no CHAT number; a separate chat is started only for a piece that needs a long context of its own, on the
+owner's own message (the application starts a chat only then), and is archived when its work is merged or collected. CHAT-006, CHAT-007
+to CHAT-020 and CHAT-022 to CHAT-026 are archived; open chats: CHAT-024 and CHAT-021. A proposed successor to CHAT-024 (M8) waits as a
+card for the owner. Workers by role: documents, records and routine code on the smaller model; engine and multi-file work on the
+larger one; the strongest model only for a financial or final verification.
 
 **Not chats.** Subagent workflow runs (the `.claude/worktrees/wf_*` worktrees and `worktree-wf_*` branches) belong to the chat
 that started them. They are listed under that chat below.
@@ -259,3 +267,4 @@ The full procedure is in the owner's 27 Oct handover prompt (sections 14 to 21),
 | 28 Nov 2026 | MOD-05 (drafted by EX-03) | registers-10: compactions recounted from the markers about 20:40 IST on 28 Nov: CHAT-010 2, CHAT-011 2, CHAT-012 2, CHAT-014 1, CHAT-015 1 (new, 14:55 UTC), CHAT-016 0, CHAT-017 1 |
 | 28 Nov 2026 | MOD-05 (drafted by EX-03) | registers-11: compactions recounted from the markers about 23:45 IST on 28 Nov: CHAT-010 2, CHAT-011 3 (new, 15:28 UTC: successor pending the owner), CHAT-012 2, CHAT-014 2 (new, 18:14 UTC), CHAT-015 1, CHAT-016 1 (new, 16:46 UTC), CHAT-017 2 (new, 16:49 UTC) |
 | 3 Dec 2026 | MOD-07 (prepared by REC-01) | registers-12: CHAT-018 to CHAT-026; CHAT-010, 011, 012, 015, 016 and 017 brought up to date; rule 10 named to ARC-05 (CHAT-021) from this record's merge; next free number CHAT-027; compactions not recounted |
+| 4 Dec 2026 | MOD-07 (registers-13, records round 13) | Archived chats and the new worker model recorded (CHAT-006 to CHAT-020 and CHAT-022 to CHAT-026 archived; CHAT-021 kept for rule 10); CHAT-014's lane has no chat; "about 12:10 IST" of CHAT-024's start corrected to "shortly after 12:00 IST"; next free number CHAT-027 |

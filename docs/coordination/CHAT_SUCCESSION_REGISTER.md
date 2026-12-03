@@ -16,7 +16,7 @@ Every replacement of a chat by a numbered successor. Chat numbers are never reus
 | CHAT-009 (NB-02) | CHAT-017 (NB-05) | New-build implementer | three compactions (27 Nov 2026); ordered by the Moderator (MOD-05) | 27 Nov 2026 | complete: CHAT-017 opened on the owner's "Open both" of 27 Nov 2026 and took over that day |
 | CHAT-011 (NB-04) | CHAT-018 (NB-06) | New build: data platform | three compactions (28 Nov 2026) | 29 Nov 2026 | complete: opened under PD-69 ("Yes, open them") |
 | CHAT-015 (MOD-05) | CHAT-019 (MOD-06) | Moderator | context size under the directive's token limit (PD-70) | 2 Dec 2026 | complete |
-| CHAT-019 (MOD-06) | CHAT-024 (MOD-07) | Moderator | over the 300,000-token limit | 3 Dec 2026 (about 12:10 IST) | complete: CHAT-019 only forwards |
+| CHAT-019 (MOD-06) | CHAT-024 (MOD-07) | Moderator | over the 300,000-token limit | 3 Dec 2026 (shortly after 12:00 IST) | complete: CHAT-019 only forwards |
 | CHAT-016 (ARC-04) | CHAT-021 (ARC-05) | Guardian | over the size limit (2 Dec 2026) | 3 Dec 2026 | complete; rule 10 moves when registers-12 merges |
 | CHAT-012 (ARC-03) | CHAT-022 (ARC-06) | Engines and data-platform reviewer | over the size limit (2 Dec 2026) | 3 Dec 2026 | complete |
 | CHAT-017 (NB-05) | CHAT-025 (NB-07) | New build: page lane | retired after KI-325 | 3 Dec 2026 | opened; first piece is a plan |
