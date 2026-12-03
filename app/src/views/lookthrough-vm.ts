@@ -40,6 +40,9 @@ export type LtTable = {
   total: LtRow | null;
   /** "3 issuers under 2% together: 3.00%" (AC-07); null when nothing is folded (AC-08). */
   foldNote: string | null;
+  /** W-32 (AC-07, "the table keeps full detail"): the components the fold took, each with its own figures, for a list below the
+   * fold note; empty when nothing is folded, and for the equity series (their top-N folds can take hundreds of lines). */
+  foldedRows: LtRow[];
 };
 
 export type LtCoverage = {
@@ -59,6 +62,8 @@ export type LtBlockVM = {
   /** Largest first; their Crore add up to the exposure. */
   contributors: LtContributor[];
   contributorsTotal: Figure;
+  /** W-32 (review V-23 F9): what the contributors' Share column is a share of, for its head. */
+  contributorsShareOf: string;
   /** Grouped by `exclusionKind`, largest market value first in each. */
   exclusions: { byDesign: LtExclusion[]; noData: LtExclusion[] };
 };
@@ -81,12 +86,29 @@ export type EquityVM = LtBlockVM & {
   sectors: LtTable;
   /** The three largest sectors together. */
   topThreeSectors: Figure;
+  /** W-32 (review V-23 F4): the words before `topThreeSectors`, from the number of sectors ("Top three sectors together", "The
+   * two sectors together", "The one sector"), never "three" when there are fewer. */
+  topThreeLabel: string;
   companies: LtTable;
   /** The market-cap class of each company row, by row key. */
   companyMarketCap: Record<string, string>;
-  positions: { total: Figure; unique: Figure; byName: Figure };
+  /** W-32 (review V-23 F5): `label` says what `total` counts: each company line of each holding, as the live page (E-35, kept
+   * as is), so a scheme two clients hold counts twice; the note on `total` says so. */
+  positions: { label: string; total: Figure; unique: Figure; byName: Figure };
   notes: Note[];
 };
+
+/** W-32: a value-weighted average of the debt screen (yield, duration) with what it is measured on. */
+export type LtDebtAverage = {
+  figure: Figure;
+  /** "2 of 2 funds" (the engine's counts). */
+  text: string;
+  /** The basis of the weights, what is in it and, when it is partial, the share of the value it covers. */
+  basis: string;
+};
+
+/** W-32 (part 1 f): a line of the reconciliation of the debt exposure with the allocation's Debt and cash line, Crore only. */
+export type LtCrLine = { key: string; label: string; cr: Figure };
 
 export type DebtVM = LtBlockVM & {
   unit: DisplayUnit;
@@ -99,8 +121,15 @@ export type DebtVM = LtBlockVM & {
   ratings: LtTable;
   sectors: LtTable;
   issuers: LtTable;
-  ytm: { figure: Figure; text: string };
-  modifiedDuration: { figure: Figure; text: string };
+  ytm: LtDebtAverage;
+  modifiedDuration: LtDebtAverage;
+  /** W-32: the heading's date line: the debt and hybrid analytics record no date (never the equity date); yield and duration
+   * carry the MF Monitor's own date, or say it records none. */
+  asOn: string;
+  /** W-32 (part 1 f): the debt exposure and the allocation's Debt and cash line, both printed, and the lines between them (the
+   * floor of arbitrage schemes, the equity the arbitrage flag hedges, any rest), each the engine's figure; the sentence says why
+   * they differ. `lines` holds only the parts that are not 0; `same` is true when the two figures are one. */
+  vsAllocation: { lines: LtCrLine[]; text: string; same: boolean };
   notes: Note[];
 };
 

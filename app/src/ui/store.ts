@@ -109,6 +109,12 @@ function emptyUpload(): AppState['upload'] {
   return { stage: null, fileName: null, size: 0, loaded: null, error: null };
 }
 
+/** W-32 (review V-22 follow-up 1): one empty labels object and one empty answers object for every new family. Both are only
+ * ever replaced, never changed in place; sharing them keeps the look-through's memo key honest, as a new base file then differs
+ * from the last one by its loaded file alone (a store test pins it). */
+const NO_LABELS: AppState['labels'] = Object.freeze({ family: DEFAULT_FAMILY_LABEL, clients: Object.freeze({}) as Record<string, string> });
+const NO_ANSWERS: AppState['answers'] = Object.freeze({}) as AppState['answers'];
+
 function initialState(logo: LogoAsset | null, inputKey: number): AppState {
   return {
     upload: emptyUpload(),
@@ -117,9 +123,9 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     monitors: {},
     monitorKey: 0,
     asOn: null,
-    labels: { family: DEFAULT_FAMILY_LABEL, clients: {} },
+    labels: NO_LABELS,
     acknowledged: [],
-    answers: {},
+    answers: NO_ANSWERS,
     review: null,
     vm: null,
     logo,

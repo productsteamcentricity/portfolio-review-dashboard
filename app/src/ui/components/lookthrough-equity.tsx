@@ -45,7 +45,7 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
         <LtTableView id="lt-allocation" caption="Market value split by look-through: net equity, debt and cash, the rest" rows={allocation.rows} total={allocation.total} unit={unit} labelHead="Line" />
         <LtTableView id="lt-allocation-beside" caption="Beside the split, not added to it" rows={allocation.beside} unit={unit} labelHead="Line" />
         <p class="muted" id="lt-equity-positions">
-          Stock positions: <FigureText figure={vm.positions.total} />; different companies: <FigureText figure={vm.positions.unique} />;
+          {vm.positions.label}: <FigureText figure={vm.positions.total} />; different companies: <FigureText figure={vm.positions.unique} />;
           of which named without an ISIN: <FigureText figure={vm.positions.byName} />.
         </p>
       </Group>
@@ -58,7 +58,7 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
           <LtTableView id="lt-equity-mcap" caption={`Market cap, ${vm.mix.shareOf}`} {...tableProps(vm.marketCap)} unit={unit} labelHead="Class" />
           <div>
             <LtTableView id="lt-equity-sectors" caption={`Top 10 sectors, ${vm.mix.shareOf}`} {...tableProps(vm.sectors)} unit={unit} labelHead="Sector" />
-            <p class="muted" id="lt-equity-top3">Top three sectors together: <FigureText figure={vm.topThreeSectors} /></p>
+            <p class="muted" id="lt-equity-top3">{vm.topThreeLabel}: <FigureText figure={vm.topThreeSectors} /></p>
           </div>
         </div>
         <LtTableView id="lt-equity-companies" caption={`Top 20 companies, ${vm.mix.shareOf}`} {...tableProps(vm.companies)} unit={unit} labelHead="Company"

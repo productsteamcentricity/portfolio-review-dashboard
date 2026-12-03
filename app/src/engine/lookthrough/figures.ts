@@ -68,6 +68,28 @@ export function sleeveExcess(holdings: readonly HoldingLookthrough[]): { holding
   return { holdingIds: over.map((x) => x.holdingId), treatment: SLEEVE_EXCESS_TREATMENT };
 }
 
+/** W-32 (part 1 f; the engine review of W-29): how the debt look-through's exposure (the debt and cash sleeve the source lists,
+ * net of negative cash where the vendor rows rule) becomes the allocation's "Debt and cash" line: less what the floor of
+ * arbitrage schemes takes off (a default awaiting the owner), plus the equity the arbitrage flag hedges (the owner's ruling of
+ * 3 Dec 2026, "As debt and cash"), plus the debt sleeve of holdings outside the debt block (a holding of negative value adds
+ * to the line but not to the exposure). The four parts add up to the line, Crore; `other` is 0 within NOISE_CR when nothing
+ * is outside the block. Missing parts give missing figures, never 0. */
+export type DebtToAllocation = { exposure: Value<number>; floor: Value<number>; flag: Value<number>; other: Value<number>; line: Value<number> };
+export function debtToAllocation(exposure: Value<number>, a: LookthroughAllocation): DebtToAllocation {
+  const prov: Provenance = { sources: [], method: 'engine: the allocation\'s Debt and cash line less the debt exposure, the equity the arbitrage flag hedges, plus the floor of arbitrage schemes' };
+  /* a block with no debt exposure adds nothing to the line: its missing exposure counts 0 here only */
+  const parts = [exposure.kind === 'value' ? exposure : present(0, 'cr', prov), a.debt.cr, a.flagHedged.cr, a.arbitrageFloor.cr];
+  const gap = parts.find((p) => p.kind === 'missing');
+  let other: Value<number>;
+  if (gap) other = gap;
+  else {
+    const [x, line, flag, floor] = parts.map((p) => (p as { v: number }).v) as [number, number, number, number];
+    const rest = line - x - flag + floor;
+    other = present(Math.abs(rest) <= NOISE_CR ? 0 : rest, 'cr', prov);
+  }
+  return { exposure, floor: a.arbitrageFloor.cr, flag: a.flagHedged.cr, other, line: a.debt.cr };
+}
+
 /** W-29b: a looked-through record's part in no sleeve at or below this many Crore (a thousandth of a paisa) is floating-point
  * noise of the weights times the value, not a part its weights leave unexplained; it stays in the line, unnamed. */
 export const NOISE_CR = 1e-12;

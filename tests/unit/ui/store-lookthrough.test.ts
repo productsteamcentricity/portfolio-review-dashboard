@@ -141,3 +141,35 @@ describe('W-29b: the fix round (V-22 follow-ups)', async () => {
     assert.equal(calls, 4, 'a new base file: computed again');
   });
 });
+
+// W-32 Part 1 d (V-22b follow-up 1): the look-through's memo key must hold the loaded file and the monitors. Each test
+// changes that input alone, so it fails if the key forgets it: a monitor through a wiring that does not re-match (the loaded
+// file stays the same object), and the same base file picked again (a new family shares the empty labels and answers).
+describe('W-32: the look-through memo key', () => {
+  const fakeMonitor = (kind: 'mf-regular') => ({ kind, fileName: 'synthetic-monitor.xlsx', bytes: 1, sha256: 'synthetic', date: '31 Oct 2026', schemes: 0, benchmarks: 0, blocks: { MF_PERF: {} } });
+  test('a monitor alone (the loaded file unchanged) computes the look-through again', () => {
+    const w = nodeWiring();
+    let calls = 0;
+    const { matchHoldings: _m, ...noMatch } = w;
+    const store = accepted({ ...noMatch, loadMonitor: (kind) => fakeMonitor(kind as 'mf-regular') as never, lookthrough: (review) => { calls++; return w.lookthrough!(review); } });
+    assert.equal(calls, 1);
+    const loaded = store.get().upload.loaded;
+    store.dispatch({ type: 'monitor-picked', kind: 'mf-regular', fileName: 'synthetic-monitor.xlsx', bytes: new Uint8Array(1) });
+    assert.equal(store.get().upload.loaded, loaded, 'the loaded file is the same object: only the monitors changed');
+    assert.equal(calls, 2, 'a new monitor: computed again');
+  });
+  test('the same base file picked again (labels, answers, date, monitors and holdings alike) computes the look-through again', () => {
+    const w = nodeWiring();
+    let calls = 0;
+    const store = accepted({ ...w, lookthrough: (review, o) => { calls++; return w.lookthrough!(review, o); } });
+    const before = store.get();
+    store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: book.bytes });
+    store.dispatch({ type: 'accept' });
+    const after = store.get();
+    assert.equal(after.labels, before.labels, 'a new family shares the empty labels');
+    assert.equal(after.answers, before.answers, 'and the empty answers');
+    assert.equal(after.monitors, before.monitors);
+    assert.notEqual(after.upload.loaded, before.upload.loaded, 'only the loaded file is new');
+    assert.equal(calls, 2, 'a new loaded file: computed again');
+  });
+});

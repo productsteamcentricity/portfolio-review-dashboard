@@ -90,7 +90,7 @@ export function ContributorsTable({ id, block, unit }: { id: string; block: LtBl
             <th scope="col">Holding</th>
             <th scope="col">Data as on</th>
             <th scope="col" class="num">{unitName(unit)}</th>
-            <th scope="col" class="num">Share</th>
+            <th scope="col" class="num" id={`${id}-share-head`}>{block.contributorsShareOf}</th>
           </tr>
         </thead>
         <tbody>
@@ -167,10 +167,11 @@ export function LeftOutView({ id, leftOut, unit }: { id: string; leftOut: LtLeft
   );
 }
 
-/** The holdings left out, grouped "by design" and "no data" (figures.ts exclusionKind), with the engine's sentence. */
-export function ExclusionsView({ id, block, unit }: { id: string; block: LtBlockVM; unit: DisplayUnit }) {
+/** The holdings left out, grouped "by design" and "no data" (figures.ts exclusionKind), with the engine's sentence. `none` is
+ * the sentence when none is (W-32: the debt screen names its block, so it never reads as the split's sentence). */
+export function ExclusionsView({ id, block, unit, none = 'No holding is left out.' }: { id: string; block: LtBlockVM; unit: DisplayUnit; none?: string }) {
   const { byDesign, noData } = block.exclusions;
-  if (byDesign.length === 0 && noData.length === 0) return <p class="muted" id={`${id}-none`}>No holding is left out.</p>;
+  if (byDesign.length === 0 && noData.length === 0) return <p class="muted" id={`${id}-none`}>{none}</p>;
   return (
     <>
       <p class="muted">Market value in {unitName(unit)}.</p>
