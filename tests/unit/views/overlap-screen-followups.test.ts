@@ -14,6 +14,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { BOOK_K, MARKUP, debtScope } from '../../helpers/lookthrough-debt-book.ts';
 import { selectOverlap } from '../../../app/src/engine/overlap.ts';
@@ -88,7 +89,13 @@ function elements(n: unknown, ok: (tag: string, p: Record<string, unknown>) => b
 describe('W-37 Part 1 a: the data date beside the overlap table', () => {
   test('a recorded date is printed; a list with no date is said so and lent none', () => {
     const dated = screen(hand(3, { asOn: (i) => (i < 2 ? OCT31 : NO_DATE) }));
-    assert.equal(dated.r.byId.get('overlap-asof'), 'Company lists as on 31 Oct 2026; the company lists of 1 fund record no date.');
+    /* W-39 item 3 (review V-33 F3): the funds whose lists record no date are named, with the number they carry in the matrix */
+    assert.equal(dated.r.byId.get('overlap-asof'), 'Company lists as on 31 Oct 2026; the company list of 1 fund records no date: 3. Fund 3 Synthetic Flexi Cap Fund.');
+    const two = screen(hand(4, { asOn: (i) => (i === 1 ? OCT31 : i === 3 ? OCT31 : NO_DATE) }));
+    assert.equal(two.r.byId.get('overlap-asof'), 'Company lists as on 31 Oct 2026; the company lists of 2 funds record no date: 1. Fund 1 Synthetic Flexi Cap Fund; 3. Fund 3 Synthetic Flexi Cap Fund.');
+    const marked = screen(hand(2, { asOn: (i) => (i === 0 ? OCT31 : NO_DATE), name: (i) => (i === 0 ? 'Fund A' : `${MARKUP} Fund B`) }));
+    assert.ok(marked.r.byId.get('overlap-asof')!.endsWith(`no date: 2. ${MARKUP} Fund B.`), 'printed as text');
+    assert.ok(!html(elements(marked.node, (t, p) => t === 'p' && p.id === 'overlap-asof')[0]).includes(MARKUP), 'escaped');
     const all = screen(hand(2, { asOn: () => OCT31 }));
     assert.equal(all.r.byId.get('overlap-asof'), 'Company lists as on 31 Oct 2026.');
     /* book K: three funds, the embedded blocks record no date: none is lent */
@@ -133,11 +140,19 @@ describe('W-37 Part 1 d: 0.00% with a company in common, by text', () => {
     const one = screen(hand(3, { pct: (a, b) => (a === 0 && b === 1 ? 0 : 20) }));
     assert.equal(one.r.byId.get(one.vm.matrix.cells[0]![1]!.key), '0.00% 1 company in common');
     assert.equal(one.vm.matrix.cells[0]![1]!.commonShown, true);
-    /* a cell that does not print 0.00% carries the words as its title only (a 207-fund matrix draws no extra text) */
+    /* a cell that does not print 0.00% shows the words in its title, and (W-39 item 6, review V-32 F3) gives them to a screen
+       reader and to the page's text in a visually hidden span; the cell is the span's containing block (shell.css), so the
+       spans of a 207-fund matrix stay inside its scroll box and never widen the page (the browser check asserts it) */
     const c = one.vm.matrix.cells[0]![2]!;
     assert.equal(c.commonShown, false);
-    assert.equal(elements(one.node, (t, p) => t === 'td' && p['data-key'] === c.key)[0]!.props.title, '1 company in common');
-    assert.equal(one.r.byId.get(c.key), '20.00%');
+    const td = elements(one.node, (t, p) => t === 'td' && p['data-key'] === c.key)[0]!;
+    assert.equal(td.props.title, '1 company in common');
+    assert.equal(one.r.byId.get(c.key), '20.00%, 1 company in common');
+    assert.deepEqual(elements(td, (t, p) => t === 'span' && p.class === 'sr-only').map((e) => html(e)), ['<span class="sr-only">, 1 company in common</span>']);
+    /* the diagonal and a 0.00% cell carry no hidden span: the diagonal has no count, the 0.00% cell prints its words */
+    assert.equal(elements(one.node, (t, p) => t === 'span' && p.class === 'sr-only').length, one.vm.matrix.cells.flat().filter((x) => x.kind === 'pair' && !x.commonShown && x.commonText !== null).length);
+    const css = readFileSync(path.join(REPO, 'app/src/ui/shell.css'), 'utf8');
+    assert.match(css, /table\.data\.overlap-matrix tbody td \{ position: relative; \}/, 'the cell contains its hidden span');
   });
 });
 

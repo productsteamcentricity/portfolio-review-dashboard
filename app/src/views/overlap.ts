@@ -194,7 +194,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
 
   return {
     meta: { unit, thresholdPct: selection.thresholdPct, thresholdText },
-    asOn: asOnSentence(result.funds),
+    asOn: asOnSentence(result.funds, labels),
     measureNote: OVERLAP_GROSS_NOTE,
     funds,
     matrix: { fundIndexes: rows, cells },
@@ -233,20 +233,21 @@ export const LISTED_IN_PART_NOTE = `A fund marked "in named companies" has less 
 
 /**
  * W-37 (review V-28 F4): the data date of the company lists, as each fund's record gives it. A record with no date (the hybrid
- * analytics record none) is counted and said so: it is lent no other date.
+ * analytics record none) is counted and said so: it is lent no other date. W-39 (review V-33 F3): where some funds record a
+ * date and some none, the ones with none are named, with the number they carry in the matrix ("6. Nu Hybrid Fund").
  */
-function asOnSentence(funds: readonly OverlapFund[]): string {
+function asOnSentence(funds: readonly OverlapFund[], labels: readonly string[]): string {
   if (funds.length === 0) return 'No fund here has a company list, so there is no data date to show.';
   const dates: string[] = [];
-  let undated = 0;
+  const undated: string[] = [];
   for (const f of funds) {
-    if (f.asOn.kind !== 'value') { undated++; continue; }
+    if (f.asOn.kind !== 'value') { undated.push(`${f.index + 1}. ${labels[f.index] ?? ''}`); continue; }
     const d = formatDay(f.asOn.v);
     if (!dates.includes(d)) dates.push(d);
   }
-  const none = undated === 0 ? '' : undated === funds.length
-    ? 'The company lists of these funds record no date.'
-    : `The company lists of ${undated === 1 ? '1 fund' : `${countText(undated)} funds`} record no date.`;
-  if (dates.length === 0) return none;
-  return `Company lists as on ${dates.join(', ')}${none === '' ? '.' : `; ${none.charAt(0).toLowerCase()}${none.slice(1)}`}`;
+  if (dates.length === 0) return undated.length === 0 ? '' : 'The company lists of these funds record no date.';
+  const none = undated.length === 0 ? '' : undated.length === 1
+    ? `the company list of 1 fund records no date: ${undated[0]}.`
+    : `the company lists of ${countText(undated.length)} funds record no date: ${undated.join('; ')}.`;
+  return `Company lists as on ${dates.join(', ')}${none === '' ? '.' : `; ${none}`}`;
 }
