@@ -83,3 +83,48 @@ export type IndexSeriesImport = {
   audit: AuditEntry[];
   counts: { dataRows: number; points: number; skipped: Record<IndexSkipReason, number> };
 };
+
+// The drawdown index files of the owner's rulings of 3 Dec 2026 (W-13; ingest/index-series-files.ts). Two layouts:
+// - 'index-table': columns Index Name | PR Prices | TR Prices | Effective Date (the NSE Indices and CRISIL downloads);
+// - 'price-history': columns Date | Price | Open | High | Low | Vol. | Change % (the gold and silver histories).
+// Both list the newest day first; the reader returns ascending days.
+
+export type IndexFileLayout = 'index-table' | 'price-history';
+/** The column whose values become levels, by its header: chosen by the caller, never guessed. */
+export type IndexFileColumn = 'PR Prices' | 'TR Prices' | 'Price';
+
+/** Why a row of a drawdown index file did not become a point (counted, never dropped silently). */
+export type IndexFileSkipReason =
+  | 'blank-row'
+  | 'repeated-header'
+  | 'no-index-name'
+  /** A blank, a placeholder or a zero in the column read: no value, never a level. */
+  | 'no-value'
+  | 'invalid-level'
+  | 'unreadable-date'
+  /** A day after the review's as-on date: never used. */
+  | 'after-as-on'
+  | 'duplicate-day';
+
+/**
+ * One drawdown index file as read. The sheet is named by its position only (a sheet name can carry a currency code,
+ * which no output may show); no cell text other than the index name is kept.
+ */
+export type IndexFileRead = {
+  /** For example "index-series-files@1". */
+  parserVersion: string;
+  layout: IndexFileLayout;
+  column: IndexFileColumn;
+  /** 1-based position of the sheet read, and of its header row. */
+  sheetPosition: number;
+  headerRow: number;
+  /** 'index-table' only: the Index Name of every data row (one index per file); null for 'price-history'. */
+  indexName: string | null;
+  /** Ascending days, one per day, levels above zero, none after the as-on date. */
+  points: IndexPoint[];
+  /** Holes: consecutive points more than GAP_DAYS calendar days apart (reported, never filled). */
+  gaps: Array<{ after: DayNumber; before: DayNumber }>;
+  /** 1-based sheet rows that did not become points. */
+  skipped: Array<{ row: number; reason: IndexFileSkipReason }>;
+  counts: { dataRows: number; points: number; skipped: Record<IndexFileSkipReason, number> };
+};
