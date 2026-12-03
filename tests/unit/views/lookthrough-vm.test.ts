@@ -18,6 +18,8 @@
 //   "As debt and cash" = 2.96 (65.78%); other -0.01 (-0.22%); not looked through 0.5 (11.11%); 1.05 + 2.96 - 0.01 + 0.5 = 4.5
 
 import { describe, test } from 'node:test';
+import path from 'node:path';
+import { REPO } from '../../helpers/sheetjs.ts';
 import assert from 'node:assert/strict';
 import type { BookRow } from '../../fixtures/make-books.ts';
 import type { LookthroughSeries, ScopeLookthrough } from '../../../app/src/model/lookthrough.ts';
@@ -445,5 +447,68 @@ describe('W-29 Step 1: wording follow-ups', () => {
     const sl = lookthroughOf(share, ctx);
     assert.equal(sl.provider, 'direct-equity');
     assert.deepEqual([sl.equity!.marketCap[0]!.label, sl.equity!.sectors[0]!.label], [BLANK_MARKET_CAP, BLANK_SECTOR]);
+  });
+});
+
+// W-29 Step 3: the equity screen (ui/components/lookthrough-equity.tsx) rendered to text: the known answers of book K and of
+// the W-23 family as the reader sees them, each figure the view-model's string; a negative line red with a bar of no length;
+// no inline style. The suite runs in Asia/Kolkata and in UTC.
+describe('W-29 Step 3: the equity screen prints the view-model', async () => {
+  const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
+  const { EquityLookthrough } = await loadTsx(path.join(REPO, 'app/src/ui/components/lookthrough-equity.tsx')) as { EquityLookthrough: (p: unknown) => unknown };
+  const screen = (book: readonly BookRow[]) => {
+    const s = scopeOf(book);
+    const names = new Map(holdings(book).hs.map((h) => [h.id, h.instrumentName]));
+    const o = { unit: 'crore' as const, holdingLabel: (id: string) => names.get(id as never) ?? 'Holding without a name' };
+    const vm = equityVM(s, o);
+    const al = allocationVM(s, o);
+    return { vm, al, r: render({ type: EquityLookthrough, props: { vm, allocation: al, scopeLabel: 'Family' } }) };
+  };
+  test('book K: exposure 2.80; gross 46.67, hedged 11.67, net 35.00; coverage 100.00% of 3.50 Crore; tables and lists as worked by hand', () => {
+    const { vm, al, r } = screen(BOOK_K);
+    assert.equal(r.byId.get('lt-equity-exposure'), '2.80');
+    assert.deepEqual(['gross', 'hedged', 'net'].map((k) => r.byId.get(`lt.equity.effective.${k}.pct`)), ['46.67%', '11.67%', '35.00%']);
+    assert.equal(r.byId.get('lt-equity-coverage'), 'Coverage 100.00% of 3.50 Crore (by market value)');
+    const rowText = (key: string): string => r.byId.get(key)!;
+    assert.equal(rowText('lt.equity.marketCap.Large Cap'), 'Large Cap 2.60 92.86%');
+    assert.equal(rowText('lt.equity.marketCap.Small Cap'), 'Small Cap 0.20 7.14%');
+    assert.equal(rowText('lt.equity.sectors.Bank'), 'Bank 1.70 60.71%');
+    assert.equal(rowText('lt.equity.sectors.IT'), 'IT 1.10 39.29%');
+    const companies = vm.companies.rows.map((x) => r.byId.get(x.key));
+    assert.deepEqual(companies.map((t) => t!.split(' ').slice(-1)[0]), ['57.14%', '39.29%', '3.57%']);
+    assert.ok(companies[0]!.includes('Large Cap'), companies[0]);
+    assert.equal(r.byId.get('lt-equity-positions'), 'Stock positions: 5; different companies: 2; of which named without an ISIN: 0.');
+    assert.equal(r.byId.get('lt-equity-top3'), `Top three sectors together: ${vm.topThreeSectors.display.text}`);
+    assert.match(r.byId.get('lt-equity-exclusions-design')!, /^Zeta Gold ETF: 0\.50\. Commodity: outside the equity and debt look-through by design\.$/);
+    assert.match(r.text, /Total 2\.80/);
+    /* the split: 35.00 + 56.67 + 0.00 + 8.33 = 100.00, the total the view-model's, never a sum of printed figures */
+    assert.deepEqual(al.rows.map((x) => r.byId.get(x.key)!.split(' ').slice(-1)[0]), ['35.00%', '56.67%', '0.00%', '8.33%']);
+    assert.equal(r.byId.get(al.total.key), `Total ${al.total.cr.display.text} 100.00%`);
+    /* every figure of the view-model is on screen as its string */
+    for (const row of [...vm.effective, ...vm.marketCap.rows, ...vm.sectors.rows, ...vm.companies.rows, ...al.rows]) {
+      assert.ok(r.byId.get(row.key)!.includes(row.pct.display.text), row.key);
+    }
+    assert.ok(!r.elements.some((e) => e.endsWith(' style')), 'no inline style');
+  });
+  test('W-23 family: 27.31 + 72.69 + 0.00 + 0.00 = 100.00 on screen; gross 53.97, hedged 26.66, net 27.31, before the floor 27.25 with the note', () => {
+    const FAMILY = [hybrid('Tau Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 3), hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2),
+      hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 1.5), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' }),
+      row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })];
+    const { r } = screen(FAMILY);
+    assert.deepEqual(['netEquity', 'debt', 'otherDerivatives', 'notLookedThrough', 'total'].map((k) => r.byId.get(`lt.allocation.${k}`)!.split(' ').slice(-1)[0]),
+      ['27.31%', '72.69%', '0.00%', '0.00%', '100.00%']);
+    assert.deepEqual(['gross', 'hedged', 'net', 'netUnfloored'].map((k) => r.byId.get(`lt.equity.effective.${k}.pct`)), ['53.97%', '26.66%', '27.31%', '27.25%']);
+    assert.equal(r.byId.get('note-lt-hedged-floor'), LT_NOTES.hedgedFloor);
+    assert.equal(r.byId.get('note-lt-arbitrage-floor'), LT_NOTES.floor);
+    assert.ok(r.byId.has('note-lt-default-whole') && r.byId.has('note-lt-default-q50'), 'the defaults are marked on screen');
+  });
+  test('condition 3: a negative line prints red and its bar has no length (net -0.50% of a scheme that is not arbitrage)', () => {
+    const { vm, r } = screen([hybrid('Sigma Equity Savings Fund-Reg(G)')]);
+    const net = vm.effective.find((x) => x.key.endsWith('.net'))!;
+    assert.equal(net.pct.display.text, '-0.50%');
+    assert.equal(net.bar, 0);
+    assert.ok(r.elements.includes('rect.lt-bar-fill neg width=0'));
+    assert.ok(r.elements.includes('span.ledger-value neg'));
+    assert.ok(r.elements.includes('td.num neg'));
   });
 });

@@ -473,3 +473,15 @@ table.data tr.row-item > th { padding-left: 3rem; }
 .chip-toggle.on { background: var(--c-tan); color: var(--c-ink); border-color: var(--c-tan); font-weight: bold; }
 /* Section 5 performance (M3b): benchmark rows under their group's funds. */
 table.data tr.row-bench > * { font-style: italic; color: var(--c-textBody); }
+
+/* M4b V3 (W-29): look-through tables. The share bar is an SVG rectangle 0 to 100 wide (the view-model's `bar`); a negative
+   line prints red and has no bar (plan condition 3). No inline style. */
+.lt-bar-cell { width: 8rem; min-width: 5rem; }
+.lt-bar { display: block; width: 100%; height: 0.6rem; }
+.lt-bar-fill { fill: var(--c-tan); }
+.lt-bar-fill.neg { fill: var(--c-negative); }
+table.data tr.is-negative > th { color: var(--c-negative); }
+table.data tr.row-not-itemised > th, table.data tr.row-folded > th { font-style: italic; }
+.lt-coverage { margin: 0.5rem 0; }
+.lt-coverage .field-label { margin-right: 0.35rem; }
+#analytics-scope { font: inherit; margin-left: 0.5rem; max-width: 100%; }

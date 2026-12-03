@@ -194,7 +194,9 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true),
     topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', topShare(e.sectors, 3), 'pct'),
     companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true),
-    companyMarketCap: e.companyMarketCap,
+    /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
+    companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)
+      .map((l) => [`lt.equity.companies.${l.key}`, e.companyMarketCap[l.key]!])),
     positions: {
       total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count'),
       unique: fig(ctx, 'lt.equity.positions.unique', e.positions.unique, 'count'),

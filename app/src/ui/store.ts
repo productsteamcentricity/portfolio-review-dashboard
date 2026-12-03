@@ -18,6 +18,7 @@ import type { MatchReport } from '../engine/match/resolve-holdings.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
+import type { ReviewLookthrough } from '../model/lookthrough.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -61,7 +62,16 @@ export type AppState = {
   busy: 'pptx' | 'xlsx' | null;
   /** M3a returns (NB-03). TODO(I-41): the IRR file moves into ReviewRequest and its returns into Review.returns. */
   irr: IrrState;
+  /** M4b V3 (W-29): the look-through of every scope of the accepted review (I-33 ReviewLookthrough). Null before a review,
+   * without look-through data, or when the engine failed (`error` then says why). Cleared with the review (KI-001). */
+  lookthrough: LookthroughState;
+  /** The scope section 4 shows, look-through and returns alike (I-45 key: "family", "client:<id>", "advisor:<id>"). "family"
+   * by default and whenever the review changes so that the key names no scope. */
+  scopeKey: string;
 };
+
+export type LookthroughState = { result: ReviewLookthrough | null; error: string | null };
+const NO_LOOKTHROUGH: LookthroughState = { result: null, error: null };
 
 export type Action =
   | { type: 'file-picked'; fileName: string; bytes: Uint8Array }
@@ -77,6 +87,7 @@ export type Action =
   | { type: 'monitor-picked'; kind: MonitorUploadKind; fileName: string; bytes: Uint8Array }
   | { type: 'monitor-unreadable'; kind: MonitorUploadKind; fileName: string; size: number }
   | { type: 'monitor-remove'; kind: MonitorUploadKind }
+  | { type: 'scope-picked'; key: string } // M4b V3 (W-29): one picker for the look-through and the returns
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -116,6 +127,8 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     exportLog: [],
     busy: null,
     irr: emptyIrr(0), // M3a returns (NB-03): a new family clears the IRR file
+    lookthrough: NO_LOOKTHROUGH,
+    scopeKey: 'family',
   };
 }
 
@@ -167,6 +180,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
 
   const set = (next: AppState): void => {
     next = withReturns(state, next); // M3a returns (NB-03): the returns follow every review the store computes
+    next = withScope(next); // M4b V3 (W-29): no review, no look-through and the family scope (KI-001)
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -208,6 +222,15 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       return null;
     }
   };
+  /** M4b V3 (W-29): the look-through of every scope; a failure leaves it out with the reason and never blocks the review. */
+  const lookthroughOf = (review: Review, monitors: AppState['monitors']): LookthroughState => {
+    if (!deps.wiring.lookthrough) return NO_LOOKTHROUGH;
+    try {
+      return { result: deps.wiring.lookthrough(review, overridesOf(monitors)), error: null };
+    } catch (err) {
+      return { result: null, error: messageOf(err) };
+    }
+  };
   /** After a monitor changes: the loaded file matched again against the data now in use. */
   const rematch = (s: AppState): AppState => {
     if (!s.upload.loaded) return s;
@@ -235,7 +258,10 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       const review = deps.wiring.computeReview({
         loaded, asOn: s.asOn as DayNumber | null, labels: s.labels, acknowledged: s.acknowledged, answers: s.answers,
       });
-      return { ...s, upload: { ...s.upload, stage: 'review', error: null }, review, vm: buildOverviewVM(review), performance: performanceOf(review, s.monitors) };
+      return {
+        ...s, upload: { ...s.upload, stage: 'review', error: null }, review, vm: buildOverviewVM(review), performance: performanceOf(review, s.monitors),
+        lookthrough: lookthroughOf(review, s.monitors),
+      };
     } catch (err) {
       return {
         ...s,
@@ -346,8 +372,11 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, logo: a.logo });
         return;
       }
+      case 'scope-picked':
+        if (scopeKeys(state).has(a.key)) set({ ...state, scopeKey: a.key });
+        return;
       // M3a returns (NB-03)
-      case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove': case 'scope-picked':
+      case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
         set(irrReduce(state, a, deps.wiring));
         return;
     }
@@ -408,7 +437,6 @@ export type IrrState = {
   returns: ReviewReturns | null;
   vm: ReturnsVM | null;
   /** The scope key the returns view shows; "family" by default. */
-  scopeKey: string;
   /** Remounts the IRR file input after a pick or Remove, so the same file can be picked again (KI-089). */
   inputKey: number;
 };
@@ -417,11 +445,10 @@ export type IrrAction =
   | { type: 'irr-picked'; fileName: string; bytes: Uint8Array }
   | { type: 'irr-unreadable'; fileName: string; size: number }
   | { type: 'irr-accept' }
-  | { type: 'irr-remove' }
-  | { type: 'scope-picked'; key: string };
+  | { type: 'irr-remove' };
 
 function emptyIrr(inputKey: number): IrrState {
-  return { stage: null, fileName: null, size: 0, loaded: null, error: null, returns: null, vm: null, scopeKey: 'family', inputKey };
+  return { stage: null, fileName: null, size: 0, loaded: null, error: null, returns: null, vm: null, inputKey };
 }
 
 /** True when a base file is accepted and reviewed: the IRR slot works only then. */
@@ -460,8 +487,6 @@ function irrReduce(s: AppState, a: IrrAction, wiring: Wiring): AppState {
       return canAcceptIrr(s.irr, base) ? { ...s, irr: { ...s.irr, stage: 'review' } } : s;
     case 'irr-remove':
       return { ...s, irr: emptyIrr(s.irr.inputKey + 1) };
-    case 'scope-picked':
-      return s.irr.vm && s.irr.vm.scopes.some((x) => x.key === a.key) ? { ...s, irr: { ...s.irr, scopeKey: a.key } } : s;
   }
 }
 
@@ -479,9 +504,29 @@ function withReturns(prev: AppState, next: AppState): AppState {
   try {
     const returns = returnsForReview(next.review, loaded.irr);
     const vm = buildReturnsVM(returns, next.review, { source: { ...loaded.source, stage: 'review' } });
-    const scopeKey = vm.scopes.some((x) => x.key === irr.scopeKey) ? irr.scopeKey : 'family';
-    return { ...next, irr: { ...irr, returns, vm, scopeKey } };
+    return { ...next, irr: { ...irr, returns, vm } };
   } catch (err) {
     return { ...next, irr: { ...irr, stage: 'validate', returns: null, vm: null, error: { kind: 'review-failed', message: messageOf(err) } } };
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M4b V3 (W-29): the one scope picker of section 4. The look-through needs only the base file; the returns follow the same
+// key when the transactions file has that scope.
+
+/** The keys the picker may show: the look-through's scopes, else the returns' (a test fake without look-through). */
+export function scopeKeys(s: AppState): Set<string> {
+  const keys = new Set<string>(['family']);
+  for (const x of s.lookthrough.result?.scopes ?? []) keys.add(x.basis.key);
+  for (const x of s.irr.vm?.scopes ?? []) keys.add(x.key);
+  return keys;
+}
+
+/** No review: no look-through, and the family scope (KI-001: nothing of the previous family stays). A key that names no
+ * scope of the review any more goes back to the family. */
+function withScope(next: AppState): AppState {
+  if (next.review === null) {
+    return next.lookthrough === NO_LOOKTHROUGH && next.scopeKey === 'family' ? next : { ...next, lookthrough: NO_LOOKTHROUGH, scopeKey: 'family' };
+  }
+  return scopeKeys(next).has(next.scopeKey) ? next : { ...next, scopeKey: 'family' };
 }

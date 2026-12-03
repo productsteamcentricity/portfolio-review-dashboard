@@ -1,5 +1,5 @@
-// The returns of one scope (M3a wiring, NB-03; parity rows U-25, U-28, U-58, U-69, E-142): the scope picker (family,
-// each client, each adviser), the fund XIRR against the benchmark XIRR with the flows and the period, the IRR tree,
+// The returns of one scope (M3a wiring, NB-03; parity rows U-25, U-28, U-58, U-69, E-142): the scope is picked by section 4's
+// one scope picker (M4b V3, W-29: components/scope-picker.tsx), then the fund XIRR against the benchmark XIRR with the flows and the period, the IRR tree,
 // the contributors, laggards and drags with the method labelled, the unassigned line and the notes. Everything comes
 // from the returns view-model (views/returns.ts), which the Fund IRR sheet also reads.
 
@@ -10,17 +10,10 @@ import { Notes } from './notes.tsx';
 import { IrrTreeTable } from './irr-tree-table.tsx';
 import { ContributionsTable } from './contributions-table.tsx';
 
-export function ReturnsView({ vm, scope, onScope }: { vm: ReturnsVM; scope: ReturnsScopeVM; onScope: (key: string) => void }) {
+export function ReturnsView({ scope, vm }: { vm: ReturnsVM; scope: ReturnsScopeVM }) {
   const h = scope.headline;
   return (
     <>
-      <Group id="group-returns-scope" title="Scope" note={vm.advisorText ?? undefined}>
-        <label class="field-label" for="returns-scope">Show the returns of</label>
-        <select id="returns-scope" value={scope.key} onChange={(e) => onScope((e.currentTarget as HTMLSelectElement).value)}>
-          {vm.scopes.map((s) => <option key={s.key} value={s.key}>{s.pickerLabel}</option>)}
-        </select>
-      </Group>
-
       <Group id="group-returns-headline" title="Fund XIRR against benchmark XIRR" note={scope.pickerLabel}>
         <ul class="ledger" aria-label="Returns headline">
           <li class="ledger-cell">

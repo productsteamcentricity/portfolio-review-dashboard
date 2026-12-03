@@ -66,10 +66,19 @@ export const REFDATA_BLOCKS = Object.freeze([
   ['FUND_RANKS_CODES', 'data/refdata/FUND_RANKS_CODES.json'],
   ['PRODUCT_CLASS_RULES', 'data/refdata/PRODUCT_CLASS_RULES.json'],
   ['OWNER_FUND_ALIASES', 'data/owner/fund-aliases.json'],
+  // the look-through's (M4b V3, W-29: about 6.3 MB, agreed by the Moderator)
+  ['EQUITY_ANALYTICS', 'data/refdata/EQUITY_ANALYTICS.json'],
+  ['HYBRID_ANALYTICS', 'data/refdata/HYBRID_ANALYTICS.json'],
+  ['DEBT_ANALYTICS', 'data/refdata/DEBT_ANALYTICS.json'],
+  ['STOCK_INFO', 'data/refdata/STOCK_INFO.json'],
+  ['HYBRID_ROWS', 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json'],
+  ['RATING_MAP', 'data/owner/rating-map.json'],
 ]);
 
-/** The folders a refdata block file may come from (directly inside one of them), relative to the repository. */
-export const REFDATA_DIRS = Object.freeze(['data/refdata', 'data/owner']);
+/** The folders a refdata block file may come from (directly inside one of them), relative to the repository. The vendor
+ * rows folder holds generated public vendor data only (its README); without it the hybrid rulings of 3 Dec 2026 cannot apply
+ * (W-29: 50 of 244 hybrid records would count their two sleeves above 100). */
+export const REFDATA_DIRS = Object.freeze(['data/refdata', 'data/owner', 'data/refdata/vendor-rows']);
 
 /**
  * The refdata-<NAME> data blocks for a list of [name, file]. Each file must be a .json file directly inside one of

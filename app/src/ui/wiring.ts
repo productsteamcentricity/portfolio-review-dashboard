@@ -32,6 +32,12 @@ import { loadMonitor, type LoadedMonitor, type MonitorBlocks, type MonitorLoadEr
 import type { MonitorScheme } from '../ingest/vendor/mf-monitor.ts';
 import { buildIrrTemplate, IRR_TEMPLATE_FILE_NAME } from '../exports/xlsx/irr-template.ts'; // PLAN-05: the blank IRR file template (NB-03)
 import { buildBaseTemplate, BASE_TEMPLATE_FILE_NAME } from '../exports/xlsx/base-template.ts'; // the blank base file template (NB-05)
+// M4b V3 (W-29): the look-through of every scope of a review, on the page's blocks (data/lookthrough-sources.ts).
+import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import { buildLookthroughContext, type LookthroughContext } from '../engine/lookthrough/provider.ts';
+import { lookthroughForReview } from '../engine/lookthrough/review-lookthrough.ts';
+import { AMC_CAP_PCT } from '../engine/aggregate/amc.ts';
+import { lookthroughSourcesFrom, ratingMapFrom } from '../data/lookthrough-sources.ts';
 
 export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
@@ -56,6 +62,9 @@ export type Wiring = {
   downloadBaseTemplate?(): void;
   /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks. */
   performance?(holdings: readonly Holding[], uploads: MonitorUploads): PerformanceResult;
+  /** M4b V3 (W-29): the look-through of every scope of an accepted review; null when the page carries no look-through data.
+   * Optional, so the test fakes stay valid. */
+  lookthrough?(review: Review, overrides?: MonitorBlocks): ReviewLookthrough | null;
 };
 
 /** The match context from the page's refdata blocks, an uploaded monitor standing in for its block; built once for the
@@ -74,6 +83,19 @@ function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
   return ctx;
 }
 
+/** The look-through context: the blocks parsed once, the context built once for the embedded data and once per set of
+ * uploads (the uploaded MF Monitor and SIF Monitor blocks, by identity); null when the page has no look-through data. */
+let ltContext: { mf: unknown; sif: unknown; ctx: LookthroughContext | null } | null = null;
+function pageLookthroughContext(overrides?: MonitorBlocks): LookthroughContext | null {
+  const mf = overrides?.MF_PERF;
+  const sif = overrides?.SIF_PERF;
+  if (ltContext && ltContext.mf === mf && ltContext.sif === sif) return ltContext.ctx;
+  const sources = lookthroughSourcesFrom(overrides);
+  const match = pageMatchContext(overrides);
+  const ctx = sources === null || match === null ? null : buildLookthroughContext(sources, match);
+  ltContext = { mf, sif, ctx };
+  return ctx;
+}
 
 export function browserWiring(build: BuildStamp): Wiring {
   const now = systemClock;
@@ -98,5 +120,10 @@ export function browserWiring(build: BuildStamp): Wiring {
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
     performance: (holdings, uploads) => computePerformance(holdings, performanceSourcesFrom(uploads), { fundSources: fundReturnSourcesFrom(uploads) }),
+    lookthrough: (review, overrides) => {
+      const ctx = pageLookthroughContext(overrides);
+      const ratingMap = ratingMapFrom();
+      return ctx === null || ratingMap === null ? null : lookthroughForReview(review, ctx, { ratingMap, amcCapPct: AMC_CAP_PCT });
+    },
   };
 }
