@@ -31,8 +31,9 @@
 // - Q4 period: one common period for every index and the blend (`period`, DEFAULT_PERIOD): from the latest first day
 //   to the earliest last day of the indices compared (weighted 0 or not), returned as `window` so it can be shown;
 // - Q5 months to recover: from the trough (above).
-// Still open with the owner (Q2): which index stands for each asset class, and whether classes without an index are
-// left out with the rest scaled to 100%. The engine takes the weights from the caller and maps nothing.
+// Q2 (which index stands for each asset class; classes without an index left out, the rest scaled to 100%) was
+// answered by the owner on 3 Dec 2026: the map and the class blend are engine/drawdown-map.ts, which calls this module
+// with the series weights. This module itself maps nothing.
 // Gaps are reported, never filled or hidden (Gate B B2, R4; owner question Q-c, default "flag and show"): each
 // index and the blend list the calendar months inside their period that have no point (`missingMonths`), and each
 // index says whether it starts after or ends before the common period (`startsLate`, `endsEarly`); `flagged` is
