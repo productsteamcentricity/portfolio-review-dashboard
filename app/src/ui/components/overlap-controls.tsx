@@ -58,14 +58,15 @@ function ChipGroup({ dimension, chips, on, vm, dispatch }: { dimension: ChipDime
 const DIMENSIONS: readonly ChipDimension[] = ['assetClass', 'product', 'category', 'client', 'distributor'];
 
 export function OverlapControls({ vm, choice, dispatch }: { vm: OverlapVM; choice: OverlapChoice; dispatch: OverlapDispatch }) {
+  /* W-37 (review V-27 F4): the threshold prints as the view-model gives it, the same everywhere */
   const t = vm.meta.thresholdPct;
   return (
     <div class="overlap-controls">
       <p class="overlap-threshold">
-        <label for="overlap-threshold">Pairs at or above <strong id="overlap-threshold-value">{t}%</strong></label>{' '}
+        <label for="overlap-threshold">Pairs at or above <strong id="overlap-threshold-value">{vm.meta.thresholdText}</strong></label>{' '}
         <input
           type="range" id="overlap-threshold" min="0" max="100" step="1" value={String(t)}
-          aria-valuetext={`${t}%`}
+          aria-valuetext={vm.meta.thresholdText}
           onChange={(e) => dispatch({ type: 'overlap-threshold', pct: Number((e.currentTarget as HTMLInputElement).value) })}
         />
       </p>
@@ -94,9 +95,9 @@ export function OverlapControls({ vm, choice, dispatch }: { vm: OverlapVM; choic
                 <li key={f.index}>
                   <label>
                     <input type="checkbox" data-fund={String(f.index)} checked={f.selected} onChange={(e) => dispatch({ type: 'overlap-fund', index: f.index, on: (e.currentTarget as HTMLInputElement).checked })} />
-                    {' '}{f.number}. {f.label}
+                    {' '}{f.number}. <span class="overlap-fund-label">{f.label}</span>
                     <span class="muted">
-                      {' '}(<FigureText figure={f.cmv} /> {unitName(vm.meta.unit)}; {f.companies.display.text} companies, listed <FigureText figure={f.listedPct} />{f.listedInPart ? ', listed in part' : ''})
+                      {' '}(<FigureText figure={f.cmv} /> {unitName(vm.meta.unit)}; {f.companiesText}, <FigureText figure={f.listedPct} /> of the fund in named companies{f.listedInPart ? ', marked' : ''})
                     </span>
                   </label>
                 </li>

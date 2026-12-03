@@ -86,7 +86,7 @@ describe('overlap view-model: known answers', () => {
     const at45 = view(45);
     assert.deepEqual(at45.pairs.map((p) => [p.labelA, p.labelB, p.figure.display.text]), [['Alpha Flexi Cap Fund', 'Beta Balanced Advantage Fund', '50.00%']]);
     assert.deepEqual([at45.counts.pairsShown, at45.counts.pairsAmongSelected, at45.counts.selected, at45.counts.funds], [1, 3, 3, 3]);
-    assert.equal(overlapCountSentence(at45), '1 of 3 pairs among the 3 selected funds at or above 45.00%');
+    assert.equal(overlapCountSentence(at45), '1 of 3 pairs among the 3 selected funds is at or above 45.00%');
   });
 
   test('choosing funds changes no figure: two of three funds show the same pair', () => {

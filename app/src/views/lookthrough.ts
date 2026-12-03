@@ -60,7 +60,8 @@ export const LT_CONTRIBUTORS_SHARE_OF = { equity: 'Share of the gross equity loo
 /** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors the scope has. */
 export function topThreeLabel(sectors: number): string {
   /* W-33 (review V-25 follow-up 3): worded from the count, also with none */
-  if (sectors <= 0) return 'Top sectors: the scope has no sector line';
+  /* W-37 (review V-28 F5): no colon of its own, so the screen's ": <figure>" after it is the only one */
+  if (sectors <= 0) return 'Top sectors (the scope has no sector line)';
   if (sectors === 1) return 'The one sector';
   if (sectors === 2) return 'The two sectors together (the scope has two)';
   if (sectors === 3) return 'The three sectors together (the scope has three)';
@@ -329,11 +330,13 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     const text = `${a.included} of ${plural(a.included + a.excluded, 'fund', 'funds')}`;
     const verb = a.included === 1 ? 'has' : 'have';
     const part = a.value.kind === 'value' && own !== undefined && own < 1
-      ? `; they hold ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of the market value of those funds, so the figure is partial (p)` : '';
+      ? `; ${a.included === 1 ? 'it holds' : 'they hold'} ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of the market value of those funds, so the figure is partial (p)` : '';
     const baseFig = fig(ctx, `lt.debt.${id}.base`, a.base, 'money');
     const rest = a.base.kind === 'value' ? ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)} of market value of those funds, not on the debt looked through.` : '';
+    const baseWords = a.base.kind === 'value' ? `that ${baseFig.display.text} ${unitName(ctx.unit)}` : 'the market value of those funds';
     const out = ltPart
-      ? ` Of it, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of it is looked through, so the figure is partial (p).`
+      /* W-37 (review V-28 F5): "of it" named, so that it cannot be read as the yield */
+      ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial (p).`
       : '';
     return { figure, text, base: baseFig, basis: `${LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
   };
