@@ -59,7 +59,11 @@ export type Evidence = {
   coverage?: number;
 };
 
-/** 'fp1_' and 16 lower-case hex digits: FNV-1a 64-bit of the canonical evidence list (observations/fingerprint.ts). */
+/**
+ * 'fp1_' and 16 lower-case hex digits: FNV-1a 64-bit of the canonical evidence list (observations/fingerprint.ts). When
+ * the observation names a subject, the subject is hashed with the evidence, so two findings of one rule on the same
+ * figures about different subjects keep distinct ids; without a subject the fingerprint is the evidence's alone.
+ */
 export type EvidenceFingerprint = `fp1_${string}`;
 
 /** One fired observation, before composition. */
@@ -81,6 +85,8 @@ export type Observation = {
   affectedShare: number;
   evidence: readonly Evidence[];
   fingerprint: EvidenceFingerprint;
+  /** The rule's formatted figures by placeholder name, for its text templates (rule bank §4 item 1); '' drops a clause. */
+  fills?: Readonly<Record<string, string>>;
   /** The thresholds the rule read, by key, with the version of the table they came from. */
   thresholds: { version: number; values: Readonly<Record<string, number>> };
   dataQuality: { status: ObservationDataStatus; notes: readonly string[] };
@@ -97,7 +103,11 @@ export type MissingInput = {
 
 /** The outcome of one rule over one input. Every rule gives exactly one; none is skipped in silence. */
 export type RuleResult =
-  | { kind: 'fired'; ruleId: string; ruleVersion: number; observations: readonly Observation[] }
+  | {
+    kind: 'fired'; ruleId: string; ruleVersion: number; observations: readonly Observation[];
+    /** Findings refused as malformed or repeated, each named; the rule's valid findings above still stand. */
+    problems?: readonly string[];
+  }
   | { kind: 'silent'; ruleId: string; ruleVersion: number; status: ObservationDataStatus; reason: string }
   | { kind: 'not-evaluated'; ruleId: string; ruleVersion: number; missing: readonly MissingInput[]; reason: string }
   | { kind: 'out-of-mode'; ruleId: string; ruleVersion: number; reason: string }

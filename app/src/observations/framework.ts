@@ -9,7 +9,13 @@
 //   - an optional input that is not there reaches the rule as undefined (an optional clause is dropped, §4 item 1);
 //   - coverage of a gating input below coverage_silent makes the rule "silent" with PARTIAL COVERAGE, below
 //     coverage_qualify the observation carries PARTIAL COVERAGE (§4 item 2); a stale input marks it STALE DATA (§4 item 3);
-//   - a rule reads only the thresholds it declares; a rule that throws or returns a malformed finding is an "error".
+//   - a core input stale beyond the limit its spec names (staleLimit, a days key) makes the rule "silent" with
+//     STALE DATA (§4 item 3); a stale input without a declared limit only marks the observation STALE DATA;
+//   - an input guard that throws makes that rule an "error" naming the input; the other rules still run;
+//   - a rule reads only the thresholds it declares: reading another key throws inside the rule (an "error"), and a
+//     declared key the table lacks is an "error" before the rule is called, never a comparison against undefined;
+//   - a rule that throws is an "error"; a malformed or repeated finding is named in the result's problems and the
+//     rule's valid findings stand (an "error" only when no finding is valid).
 
 import type { MissingStatus } from '../model/status.ts';
 import { STATUS } from '../model/status.ts';
@@ -18,7 +24,7 @@ import type {
   ObservationMode, ObservationRun, ObservationSection, ObservationSeverity, RuleResult, SwotQuadrant,
 } from '../model/observation.ts';
 import type { PresentValue, Unit } from '../model/value.ts';
-import { evidenceFingerprint } from './fingerprint.ts';
+import { observationFingerprint } from './fingerprint.ts';
 import { OBSERVATION_THRESHOLDS, THRESHOLD_KEYS } from './thresholds.ts';
 import type { ThresholdKey, Thresholds, ThresholdTable } from './thresholds.ts';
 
@@ -30,6 +36,11 @@ export type InputSpec<T> = {
   optional?: true;
   /** The input's coverage gates the rule (§4 item 2). */
   coverageGate?: true;
+  /**
+   * The input's staleness limit (§4 item 3, "its role's limit"): a threshold key in days, declared in the rule's
+   * thresholds. A core input whose stale date lies more than that many days before the review's date silences the rule.
+   */
+  staleLimit?: ThresholdKey;
 };
 
 export type InputSpecs = Readonly<Record<string, InputSpec<any>>>;
@@ -48,7 +59,12 @@ export type Finding = {
   subject?: string;
   /** Overrides the rule's quadrants where §6.10 sets them by severity. */
   swot?: readonly SwotQuadrant[];
+  /** Formatted figures by placeholder name for the rule's templates (§4 item 1); '' drops an optional clause. */
+  fills?: Readonly<Record<string, string>>;
 };
+
+/** The four parts of an observation's text (rule bank §1, Evidence, Diagnosis, Implication, Action), as templates. */
+export type PartTemplates = { evidence: string; diagnosis: string; implication: string; action?: string };
 
 export type RuleContext<S extends InputSpecs, K extends ThresholdKey> = {
   values: InputValues<S>;
@@ -62,7 +78,7 @@ export type RuleContext<S extends InputSpecs, K extends ThresholdKey> = {
   derived: (metric: MetricPath, value: number | string, unit: Unit) => Evidence;
 };
 
-/** A rule (rule bank §1). Text templates and pointers are added by the composition piece. */
+/** A rule (rule bank §1). Templates are read by the composition (compose.ts); a rule without them gives no text. */
 export type RuleDefinition<S extends InputSpecs = InputSpecs, K extends ThresholdKey = ThresholdKey> = {
   id: string;
   version: number;
@@ -77,6 +93,10 @@ export type RuleDefinition<S extends InputSpecs = InputSpecs, K extends Threshol
   legacy?: readonly string[];
   suppresses?: readonly string[];
   houseViews?: readonly string[];
+  /** Text templates by mode; RB falls back to RO (rule bank §1 Rule.templates). */
+  templates?: { RO: PartTemplates; RB?: PartTemplates };
+  /** One pointer template per quadrant the rule feeds (§4 item 10). */
+  pointerTemplates?: Partial<Record<SwotQuadrant, string>>;
   /** Returns the findings; [] when the trigger is not met. Called only with every core input present. */
   evaluate(ctx: RuleContext<S, K>): readonly Finding[];
 };
@@ -94,7 +114,8 @@ export const isString = (v: unknown): v is string => typeof v === 'string';
 export const isArrayOf = <T>(g: (x: unknown) => x is T) => (v: unknown): v is readonly T[] => Array.isArray(v) && v.every(g);
 
 const MODES: readonly ObservationMode[] = ['RO', 'RB'];
-const SECTIONS: readonly ObservationSection[] = [
+/** The rule bank's sections in section order (§1; the tie-break of §4 item 4). */
+export const SECTIONS: readonly ObservationSection[] = [
   'construction', 'allocation', 'concentration', 'debt', 'performance', 'timing', 'data-quality', 'working',
   'rebalancing', 'synthesis',
 ];
@@ -123,6 +144,23 @@ export function ruleProblems(rule: AnyRule): string[] {
   for (const [k, s] of specs) {
     if (typeof s.path !== 'string' || s.path === '') p.push(`input ${k}: path is missing`);
     if (typeof s.is !== 'function') p.push(`input ${k}: shape guard is missing`);
+    if (s.staleLimit !== undefined && !(rule.thresholds as readonly string[]).includes(s.staleLimit)) {
+      p.push(`input ${k}: staleLimit ${String(s.staleLimit)} is not among the rule's thresholds`);
+    }
+  }
+  for (const x of rule.suppresses ?? []) {
+    if (!RULE_ID_RE.test(String(x)) || x === rule.id) p.push(`suppresses: ${String(x)} is not another rule's id`);
+  }
+  if (rule.templates !== undefined) {
+    for (const [m, parts] of Object.entries(rule.templates)) {
+      if (parts === undefined) continue;
+      for (const f of ['evidence', 'diagnosis', 'implication'] as const) {
+        if (typeof parts[f] !== 'string' || parts[f] === '') p.push(`templates.${m}.${f} is missing`);
+      }
+    }
+  }
+  for (const q of Object.keys(rule.pointerTemplates ?? {})) {
+    if (!rule.swot.includes(q as SwotQuadrant)) p.push(`pointer template ${q} for a quadrant the rule does not feed`);
   }
   if (typeof rule.evaluate !== 'function') p.push('evaluate is missing');
   return p;
@@ -150,6 +188,28 @@ export function createRegistry(rules: readonly AnyRule[] = []): RuleRegistry {
 
 type Read = { present: Map<string, PresentValue<unknown>>; missing: MissingInput[]; notes: string[] };
 
+/** An input guard that threw; the rule gets an error result naming the input. */
+class GuardFailure extends Error {}
+
+function guard(key: string, spec: InputSpec<unknown>, v: unknown): boolean {
+  try {
+    return spec.is(v) === true;
+  } catch (err) {
+    throw new GuardFailure(`the shape guard of input ${key} (${spec.path}) failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** Whole days from an ISO date to a later one, by the calendar (no time zone: the dates are read as UTC days). */
+export function daysBetween(fromIso: string, toIso: string): number | null {
+  const day = (s: string): number | null => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
+  };
+  const a = day(fromIso);
+  const b = day(toIso);
+  return a === null || b === null ? null : b - a;
+}
+
 function readInputs(specs: InputSpecs, input: ObservationInput): Read {
   const out: Read = { present: new Map(), missing: [], notes: [] };
   for (const [key, spec] of Object.entries(specs)) {
@@ -157,7 +217,7 @@ function readInputs(specs: InputSpecs, input: ObservationInput): Read {
     let gap: { status: MissingStatus; reason: string } | null = null;
     if (m === undefined) gap = { status: STATUS.NOT_AVAILABLE, reason: `${spec.path} is not in the review` };
     else if (m.kind === 'missing') gap = { status: m.status, reason: m.reason };
-    else if (!spec.is(m.v)) gap = { status: STATUS.INVALID_SOURCE, reason: `${spec.path} does not have the shape the rule reads` };
+    else if (!guard(key, spec, m.v)) gap = { status: STATUS.INVALID_SOURCE, reason: `${spec.path} does not have the shape the rule reads` };
     else out.present.set(key, m);
     if (gap === null) continue;
     if (spec.optional) out.notes.push(`optional input ${key} not used: ${gap.reason} (${gap.status})`);
@@ -172,7 +232,13 @@ function evaluateOne(rule: AnyRule, input: ObservationInput, table: ThresholdTab
     return { kind: 'out-of-mode', ...head, reason: `the rule runs in ${rule.modes.join(' and ')}, the run is ${input.mode}` };
   }
   const specs = rule.inputs as InputSpecs;
-  const read = readInputs(specs, input);
+  let read: Read;
+  try {
+    read = readInputs(specs, input);
+  } catch (err) {
+    if (err instanceof GuardFailure) return { kind: 'error', ...head, reason: err.message };
+    throw err;
+  }
   if (read.missing.length > 0) {
     return {
       kind: 'not-evaluated', ...head, missing: read.missing,
@@ -196,18 +262,46 @@ function evaluateOne(rule: AnyRule, input: ObservationInput, table: ThresholdTab
       notes.push(`coverage of ${low.key} is ${low.c}, below coverage_qualify ${table.values.coverage_qualify}`);
     }
   }
+  const declared = rule.thresholds as readonly ThresholdKey[];
+  const lacking = declared.filter((k) => !(typeof table.values[k] === 'number' && Number.isFinite(table.values[k])));
+  if (lacking.length > 0) {
+    return { kind: 'error', ...head, reason: `the threshold table (version ${table.version}) has no value for ${lacking.join(', ')}` };
+  }
   for (const [k, v] of read.present) {
-    if (v.stale) {
-      if (status === 'OK') status = 'STALE DATA';
-      notes.push(`input ${k} is stale, as on ${v.stale.asOf}`);
+    if (!v.stale) continue;
+    const limitKey = specs[k]!.staleLimit;
+    if (limitKey !== undefined && !specs[k]!.optional) {
+      const age = daysBetween(v.stale.asOf, input.asOf);
+      const limit = table.values[limitKey];
+      if (age === null) {
+        return { kind: 'error', ...head, reason: `input ${k}: stale date ${v.stale.asOf} or review date ${input.asOf} is not an ISO date` };
+      }
+      if (age > limit) {
+        return {
+          kind: 'silent', ...head, status: 'STALE DATA',
+          reason: `input ${k} is stale, as on ${v.stale.asOf}: ${age} days before the review, beyond ${limitKey} ${limit}`,
+        };
+      }
     }
+    if (status === 'OK') status = 'STALE DATA';
+    notes.push(`input ${k} is stale, as on ${v.stale.asOf}`);
   }
 
-  const t = Object.freeze(Object.fromEntries((rule.thresholds as readonly ThresholdKey[]).map((k) => [k, table.values[k]])));
+  const t = Object.freeze(Object.fromEntries(declared.map((k) => [k, table.values[k]])));
+  // A read of a key the rule did not declare throws inside the rule, so the rule is an error, never a comparison
+  // against undefined (TypeScript stops it at compile time; this stops it at run time too).
+  const tGuarded = new Proxy(t, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string' && !Object.hasOwn(target, prop)) {
+        throw new Error(`threshold ${prop} is read but not declared by the rule`);
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
   const values = Object.freeze(Object.fromEntries(Object.keys(specs).map((k) => [k, read.present.get(k)?.v])));
   const ctx: RuleContext<InputSpecs, ThresholdKey> = {
     values: values as InputValues<InputSpecs>,
-    t: t as Thresholds,
+    t: tGuarded as Thresholds,
     mode: input.mode,
     scopeKey: input.scopeKey,
     asOf: input.asOf,
@@ -236,22 +330,26 @@ function evaluateOne(rule: AnyRule, input: ObservationInput, table: ThresholdTab
   if (!Array.isArray(findings)) return { kind: 'error', ...head, reason: 'the rule returned no list of findings' };
   if (findings.length === 0) return { kind: 'silent', ...head, status, reason: 'trigger not met' };
 
+  // One malformed or repeated finding is named in `problems`; the rule's other findings stand (the rule bank does not
+  // say a bad finding voids the rest). The rule is an error only when none of its findings is valid.
   const observations: Observation[] = [];
+  const problems: string[] = [];
   const seen = new Set<string>();
   for (const [i, f] of findings.entries()) {
-    const bad = (why: string): RuleResult => ({ kind: 'error', ...head, reason: `finding ${i + 1}: ${why}` });
-    if (!SEVERITIES.includes(f.severity)) return bad(`unknown severity ${String(f.severity)}`);
-    if (!(typeof f.affectedShare === 'number' && f.affectedShare >= 0 && f.affectedShare <= 1)) return bad('affectedShare must lie in 0 to 1');
-    if (!Array.isArray(f.evidence) || f.evidence.length === 0) return bad('an observation needs evidence');
-    if (f.swot !== undefined && !swotOk(f.swot)) return bad('swot: at most two distinct quadrants of S, W, O, T');
+    const why = findingProblem(f);
+    if (why !== null) { problems.push(`finding ${i + 1}: ${why}`); continue; }
     const evidence: readonly Evidence[] = f.evidence;
     let fingerprint;
     try {
-      fingerprint = evidenceFingerprint(evidence);
+      fingerprint = observationFingerprint(evidence, f.subject);
     } catch (err) {
-      return bad(err instanceof Error ? err.message : String(err));
+      problems.push(`finding ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
+      continue;
     }
-    if (seen.has(fingerprint)) return bad('has the same evidence as an earlier finding, so the same id');
+    if (seen.has(fingerprint)) {
+      problems.push(`finding ${i + 1}: has the same evidence and subject as an earlier finding, so the same id`);
+      continue;
+    }
     seen.add(fingerprint);
     const o: Observation = {
       id: `${rule.id}@${rule.version}:${input.scopeKey}:${fingerprint}`,
@@ -264,9 +362,24 @@ function evaluateOne(rule: AnyRule, input: ObservationInput, table: ThresholdTab
       dataQuality: { status, notes: [...notes] },
     };
     if (f.subject !== undefined) o.subject = f.subject;
+    if (f.fills !== undefined) o.fills = { ...f.fills };
     observations.push(o);
   }
-  return { kind: 'fired', ...head, observations };
+  if (observations.length === 0) return { kind: 'error', ...head, reason: problems.join('; ') };
+  return problems.length > 0 ? { kind: 'fired', ...head, observations, problems } : { kind: 'fired', ...head, observations };
+}
+
+function findingProblem(f: Finding): string | null {
+  if (f === null || typeof f !== 'object') return 'not a finding';
+  if (!SEVERITIES.includes(f.severity)) return `unknown severity ${String(f.severity)}`;
+  if (!(typeof f.affectedShare === 'number' && f.affectedShare >= 0 && f.affectedShare <= 1)) return 'affectedShare must lie in 0 to 1';
+  if (!Array.isArray(f.evidence) || f.evidence.length === 0) return 'an observation needs evidence';
+  if (f.swot !== undefined && !swotOk(f.swot)) return 'swot: at most two distinct quadrants of S, W, O, T';
+  if (f.subject !== undefined && (typeof f.subject !== 'string' || f.subject === '')) return 'subject must be a non-empty text';
+  if (f.fills !== undefined && (f.fills === null || typeof f.fills !== 'object' || !Object.values(f.fills).every((x) => typeof x === 'string'))) {
+    return 'fills must map placeholder names to texts';
+  }
+  return null;
 }
 
 /** Evaluates every rule over one input. One result per rule, in the order given. */
