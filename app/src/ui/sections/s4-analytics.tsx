@@ -7,7 +7,8 @@
 import type { AppState, Store } from '../store.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import { ReturnsView } from '../components/returns-view.tsx';
-import { ScopePicker, scopeOptions } from '../components/scope-picker.tsx';
+import { ScopePicker } from '../components/scope-picker.tsx';
+import { scopeOptions } from '../../views/scope-options.ts';
 import { EquityLookthrough } from '../components/lookthrough-equity.tsx';
 import { RETURNS_EMPTY } from '../../views/returns.ts';
 import { allocationVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';

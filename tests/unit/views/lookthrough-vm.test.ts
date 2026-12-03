@@ -38,7 +38,7 @@ import { exclusionKind, scopeAllocation, seriesTotal, sleeveExcess, topShare } f
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { MISSING_MARKER as M } from '../../../app/src/config/formats.ts';
-import { allocationVM, debtVM, equityVM, LT_NOTES, lookthroughTable } from '../../../app/src/views/lookthrough.ts';
+import { allocationVM, debtVM, equityVM, LT_DEBT_RECONCILE, LT_NOTES, lookthroughTable } from '../../../app/src/views/lookthrough.ts';
 import { BLANK_MARKET_CAP, BLANK_SECTOR, exclusionReason, NO_WEIGHTS_DETAIL, VALUE_MISSING_DETAIL } from '../../../app/src/engine/lookthrough/provider.ts';
 
 const CR = 1e7;
@@ -477,8 +477,8 @@ describe('W-29 Step 3: the equity screen prints the view-model', async () => {
     const companies = vm.companies.rows.map((x) => r.byId.get(x.key));
     assert.deepEqual(companies.map((t) => t!.split(' ').slice(-1)[0]), ['57.14%', '39.29%', '3.57%']);
     assert.ok(companies[0]!.includes('Large Cap'), companies[0]);
-    assert.equal(r.byId.get('lt-equity-positions'), 'Stock positions: 5; different companies: 2; of which named without an ISIN: 0.');
-    assert.equal(r.byId.get('lt-equity-top3'), `Top three sectors together: ${vm.topThreeSectors.display.text}`);
+    assert.equal(r.byId.get('lt-equity-positions'), 'Stock positions, counted holding by holding (a scheme two clients hold counts twice): 5; different companies: 2; of which named without an ISIN: 0.');
+    assert.equal(r.byId.get('lt-equity-top3'), `${vm.topThreeLabel}: ${vm.topThreeSectors.display.text}`);
     /* W-29b (B1): the list gives each holding's part of "Not looked through" and its share of the scope's value */
     assert.match(r.byId.get('lt-equity-exclusions-design')!, /^Zeta Gold ETF: 0\.50 \(8\.33%\)\. Commodity: outside the equity and debt look-through by design\.$/);
     assert.match(r.text, /Total 2\.80/);
@@ -642,5 +642,70 @@ describe('W-29b: the fix round', async () => {
     assert.ok(r.text.includes(`${NAME}: 1.00 (28.57%)`), 'the holding left out, as text');
     assert.equal(r.byId.get('lt-equity-scope'), `Client: ${NAME}`);
     assert.ok(!r.elements.some((e) => e.startsWith('img')), 'no img element');
+  });
+});
+
+// W-32 Part 1: the follow-ups of the second-pass reviews of the first screen (V-23 F4, F5, F9; V-22 follow-up 3; the engine
+// review's debt against allocation). Hand-worked (Crore):
+//   a. Alpha held by two clients (1 + 1) and an HDFC Bank share 0.5: Alpha lists 2 companies (HDFC Bank, Infosys; the repo line
+//      and "Others" are no company), the share 1: stock positions 2 + 2 + 1 = 5 counted holding by holding, as the live page
+//      (E-35 is kept as is; the parity ledger has no class for another count), different companies 2. The label now says so.
+//   f. Rho arbitrage 2 Crore (debt 100.5, legs 70.5 against 70): debt look-through 2.01, the floor 0.01 taken off, the
+//      allocation's Debt and cash 2.00. The W-23 family: 8.0575 - 0.0078 + 1.40 (Psi, no legs) = 9.4497: 8.06, 0.01, 1.40, 9.45.
+describe('W-32 Part 1: the first screen\'s follow-ups', async () => {
+  const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
+  const { EquityLookthrough } = await loadTsx(path.join(REPO, 'app/src/ui/components/lookthrough-equity.tsx')) as { EquityLookthrough: (p: unknown) => unknown };
+  const named = (book: readonly BookRow[]) => {
+    const names = new Map(holdings(book).hs.map((h) => [h.id, h.instrumentName]));
+    return { unit: 'crore' as const, holdingLabel: (id: string) => names.get(id as never) ?? 'Holding without a name' };
+  };
+  test('a (F5): "Stock positions" says it counts holding by holding (a fund two clients hold counts twice), with its note', () => {
+    const book = [{ ...ALPHA, client: 'Sample Client A' }, { ...row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 1, { cat: 'Flexi Cap Fund' }), client: 'Sample Client B' }, { ...HDFC, client: 'Sample Client A' }];
+    const vm = equityVM(scopeOf(book), O);
+    assert.deepEqual([vm.positions.total.display.text, vm.positions.unique.display.text], ['5', '2']);
+    assert.equal(vm.positions.label, 'Stock positions, counted holding by holding (a scheme two clients hold counts twice)');
+    assert.ok(vm.positions.total.notes.includes('lt-positions'));
+    assert.match(vm.notes.find((n) => n.id === 'lt-positions')!.text, /^Stock positions count each company line of each holding, as the live page does \(parity row E-35, kept as is\)/);
+    const r = render({ type: EquityLookthrough, props: { vm, allocation: allocationVM(scopeOf(book), O), scopeLabel: 'Family' } });
+    assert.equal(r.byId.get('lt-equity-positions'), 'Stock positions, counted holding by holding (a scheme two clients hold counts twice): 5; different companies: 2; of which named without an ISIN: 0.');
+  });
+  test('b (F9): the Share column of "Holdings included" names its base', () => {
+    const s = scopeOf(BOOK_K);
+    const r = render({ type: EquityLookthrough, props: { vm: equityVM(s, named(BOOK_K)), allocation: allocationVM(s, O), scopeLabel: 'Family' } });
+    assert.equal(r.byId.get('lt-equity-contributors-share-head'), 'Share of the gross equity looked through');
+    assert.equal(debtVM(s, O).contributorsShareOf, 'Share of the debt looked through');
+  });
+  test('c (F4): two sectors never read as "three": 100.00% for the two together; three or more keep "Top three"; one is "the one sector"', () => {
+    const k = equityVM(scopeOf(BOOK_K), O);
+    assert.deepEqual([k.topThreeLabel, k.topThreeSectors.display.text], ['The two sectors together (the scope has two)', '100.00%']);
+    const r = render({ type: EquityLookthrough, props: { vm: k, allocation: allocationVM(scopeOf(BOOK_K), O), scopeLabel: 'Family' } });
+    assert.equal(r.byId.get('lt-equity-top3'), 'The two sectors together (the scope has two): 100.00%');
+    const mu = equityVM(scopeOf([row('Mu Diversified Equity Fund-Reg(G)', 'Equity', 1)]), O);
+    assert.deepEqual([mu.topThreeLabel, mu.topThreeSectors.display.text], ['Top three sectors together', '61.00%']);
+    assert.equal(equityVM(scopeOf([HDFC]), O).topThreeLabel, 'The one sector');
+  });
+  test('e (V-22 follow-up 3): the picker\'s options and their "(i of n)" come from a view-model, not a component', async () => {
+    const { scopeOptions } = await import('../../../app/src/views/scope-options.ts');
+    const alike = { scopes: [{ key: 'client:1', pickerLabel: 'Client: Same' }, { key: 'client:2', pickerLabel: 'Client: Same' }] };
+    assert.deepEqual(scopeOptions(null, alike as never).map((o) => o.label), ['Client: Same (1 of 2)', 'Client: Same (2 of 2)']);
+  });
+  test('f (engine review): the debt view prints its figure and the allocation\'s, with the lines between them: Rho 2.01 - 0.01 = 2.00', () => {
+    const rho = scopeOf([hybrid('Rho Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2)]);
+    const d = debtVM(rho, O);
+    assert.deepEqual(d.vsAllocation.lines.map((l) => [l.key.split('.').pop(), l.cr.display.text]), [['exposure', '2.01'], ['floor', '0.01'], ['line', '2.00']]);
+    assert.equal(d.vsAllocation.lines.at(-1)!.cr.display.text, crOf(allocationVM(rho, O).rows, '.debt'));
+    assert.equal(d.vsAllocation.same, false);
+    assert.equal(d.vsAllocation.text, LT_DEBT_RECONCILE.differ);
+    assert.ok(d.vsAllocation.lines[1]!.cr.notes.includes('lt-arbitrage-floor'));
+    const FAMILY = [hybrid('Tau Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 3), hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2),
+      hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 1.5), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' }),
+      row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })];
+    const f = debtVM(scopeOf(FAMILY), O);
+    assert.deepEqual(f.vsAllocation.lines.map((l) => [l.key.split('.').pop(), l.cr.display.text]), [['exposure', '8.06'], ['floor', '0.01'], ['flag', '1.40'], ['line', '9.45']]);
+    assert.ok(f.vsAllocation.lines[2]!.cr.notes.includes('lt-debt-flag'));
+    assert.match(f.notes.find((n) => n.id === 'lt-debt-flag')!.text, /"As debt and cash"\); taking it as hedged whole, net equity 0, is a default, not yet confirmed by the owner\.$/);
+    const delta = debtVM(scopeOf([DELTA]), O);
+    assert.deepEqual(delta.vsAllocation.lines.map((l) => l.cr.display.text), ['2.00', '2.00']);
+    assert.deepEqual([delta.vsAllocation.same, delta.vsAllocation.text], [true, LT_DEBT_RECONCILE.same]);
   });
 });

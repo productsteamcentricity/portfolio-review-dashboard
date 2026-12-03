@@ -14,11 +14,11 @@ import type {
   EquityAmount, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
 import type {
-  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtCoverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
+  AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtCoverage, LtCrLine, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
-import { exclusionKind, seriesTotal, topShare } from '../engine/lookthrough/figures.ts';
+import { debtToAllocation, exclusionKind, seriesTotal, topShare } from '../engine/lookthrough/figures.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
 
@@ -45,7 +45,20 @@ export const LT_NOTES = {
   hedgedFloor: 'For an arbitrage scheme taken at 0, Hedged is its gross equity less the net after the floor; the short legs the vendor lists are gross less the net before the floor, so they are larger by the floor.',
   /** W-29 (review F1): the debt look-through is the vendor's debt sleeve, unreduced; the allocation's debt line is not. */
   debtVsAllocation: 'The debt look-through shows the debt and cash the source lists for each scheme, before the floor of arbitrage schemes; the allocation\'s Debt and cash line differs from it: lower by the floor of arbitrage schemes, higher by the equity of arbitrage schemes hedged by their category.',
+  /** W-32 (review V-23 F5): what "Stock positions" counts: the live page's count, kept as is (E-35, "Total vs distinct companies"). */
+  positions: 'Stock positions count each company line of each holding, as the live page does (parity row E-35, kept as is): a scheme two clients hold counts twice, and so does a company in two schemes. Different companies counts each company once.',
 } as const;
+
+/** W-32 (review V-23 F5): the words before the count of stock positions. */
+export const LT_POSITIONS_LABEL = 'Stock positions, counted holding by holding (a scheme two clients hold counts twice)';
+/** W-32 (review V-23 F9): what the Share column of "Holdings included" is a share of. */
+export const LT_CONTRIBUTORS_SHARE_OF = { equity: 'Share of the gross equity looked through', debt: 'Share of the debt looked through' } as const;
+/** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors the scope has. */
+export function topThreeLabel(sectors: number): string {
+  if (sectors === 1) return 'The one sector';
+  if (sectors === 2) return 'The two sectors together (the scope has two)';
+  return 'Top three sectors together';
+}
 
 type Kind = 'money' | 'pct' | 'count' | 'ratio' | 'years';
 type Ctx = {
@@ -160,6 +173,7 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
     coverage: { by: c.by, share, text },
     contributors,
     contributorsTotal: fig(ctx, `${k}.contributors.total`, b.exposure, 'money'),
+    contributorsShareOf: LT_CONTRIBUTORS_SHARE_OF[sleeve],
     exclusions: { byDesign: exclusions.filter((x) => x.kind === 'by-design'), noData: exclusions.filter((x) => x.kind === 'no-data') },
   };
 }
@@ -248,12 +262,14 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
     sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
     topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', covered(topShare(e.sectors, 3), cov), 'pct'),
+    topThreeLabel: topThreeLabel(e.sectors.lines.filter((l) => l.kind === 'component').length),
     companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
     /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
     companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)
       .map((l) => [`lt.equity.companies.${l.key}`, e.companyMarketCap[l.key]!])),
     positions: {
-      total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count'),
+      label: LT_POSITIONS_LABEL,
+      total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count', [note(ctx, 'lt-positions', LT_NOTES.positions)]),
       unique: fig(ctx, 'lt.equity.positions.unique', e.positions.unique, 'count'),
       byName: fig(ctx, 'lt.equity.positions.byName', e.positions.byName, 'count'),
     },
@@ -295,7 +311,35 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     issuers: table(ctx, 'lt.debt.issuers', d.issuers, d.exposure, 'issuer', q47),
     ytm: avg('ytm', d.ytm, 'pct'),
     modifiedDuration: avg('modifiedDuration', d.modifiedDuration, 'years'),
+    vsAllocation: vsAllocationOf(ctx, d.exposure, al),
     notes: notesOf(ctx),
+  };
+}
+
+/** W-32 (part 1 f): the sentences of the reconciliation of the debt exposure with the allocation's Debt and cash line. */
+export const LT_DEBT_RECONCILE = {
+  same: 'The debt look-through and the allocation\'s Debt and cash line are the same figure here.',
+  differ: 'Both figures are shown. The debt look-through is the debt and cash the source lists for each scheme (net of negative cash where the vendor\'s rows give it); the allocation\'s Debt and cash line is that, less the floor of arbitrage schemes and with the equity of arbitrage schemes hedged by their category added. The lines between them are the engine\'s figures and add up from one to the other.',
+  flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash (the owner\'s ruling of 3 Dec 2026, "As debt and cash"); taking it as hedged whole, net equity 0, is a default, not yet confirmed by the owner.',
+} as const;
+
+function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAllocation): DebtVM['vsAllocation'] {
+  const r = debtToAllocation(exposure, al);
+  const k = 'lt.debt.vsAllocation';
+  const nonZero = (x: Value<number>): boolean => x.kind === 'missing' || x.v !== 0;
+  const between: LtCrLine[] = [];
+  if (nonZero(r.floor)) between.push({ key: `${k}.floor`, label: 'Taken off: the floor of arbitrage schemes at net equity 0', cr: fig(ctx, `${k}.floor.cr`, r.floor, 'money', floorNote(ctx, al.arbitrageFloor.holdingIds)) });
+  if (nonZero(r.flag)) between.push({ key: `${k}.flag`, label: 'Added: equity of arbitrage schemes hedged by their category, no futures legs listed', cr: fig(ctx, `${k}.flag.cr`, r.flag, 'money', [note(ctx, 'lt-debt-flag', LT_DEBT_RECONCILE.flag)]) });
+  if (nonZero(r.other)) between.push({ key: `${k}.other`, label: 'Added: debt and cash of holdings outside the debt look-through (a value of zero or below)', cr: fig(ctx, `${k}.other.cr`, r.other, 'money') });
+  const same = between.length === 0;
+  return {
+    lines: [
+      { key: `${k}.exposure`, label: 'Debt look-through: the debt and cash the source lists', cr: fig(ctx, `${k}.exposure.cr`, r.exposure, 'money') },
+      ...between,
+      { key: `${k}.line`, label: 'Debt and cash in the market value split (the allocation)', cr: fig(ctx, `${k}.line.cr`, r.line, 'money') },
+    ],
+    text: same ? LT_DEBT_RECONCILE.same : LT_DEBT_RECONCILE.differ,
+    same,
   };
 }
 type DebtLookthrough = ScopeLookthrough['debt'];

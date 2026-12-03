@@ -90,7 +90,7 @@ export function ContributorsTable({ id, block, unit }: { id: string; block: LtBl
             <th scope="col">Holding</th>
             <th scope="col">Data as on</th>
             <th scope="col" class="num">{unitName(unit)}</th>
-            <th scope="col" class="num">Share</th>
+            <th scope="col" class="num" id={`${id}-share-head`}>{block.contributorsShareOf}</th>
           </tr>
         </thead>
         <tbody>
