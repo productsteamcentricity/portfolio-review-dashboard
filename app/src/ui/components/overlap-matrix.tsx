@@ -55,7 +55,8 @@ function Matrix({ vm }: { vm: OverlapVM }) {
               {row.map((c) => (
                 <td key={c.key} data-key={c.key} class={`num ${heatClass(c.heat)}`} title={c.commonText ?? undefined}>
                   {c.figure ? <FigureText figure={c.figure} /> : c.text}
-                  {c.commonText !== null ? (c.commonShown ? <>{' '}<span class="overlap-common">{c.commonText}</span></> : <span class="sr-only">, {c.commonText}</span>) : null}
+                  {/* the words in the cell only where the figure alone cannot tell them apart (0.00%); else in its title */}
+                  {c.commonShown ? <>{' '}<span class="overlap-common">{c.commonText}</span></> : null}
                 </td>
               ))}
             </tr>

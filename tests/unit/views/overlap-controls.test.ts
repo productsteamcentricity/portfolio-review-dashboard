@@ -82,9 +82,9 @@ describe('W-33: the overlap screen, known answers through the engine (book K)', 
     const names = vm.funds.map((f) => f.label);
     assert.deepEqual(names, [ALPHA.name, BETA.name, GAMMA.name].map((n) => n));
     assert.deepEqual(vm.matrix.cells.map((row) => row.map((c) => r.byId.get(c.key))), [
-      ['100.00%', '50.00%, 1 company in common', '40.00%, 1 company in common'],
-      ['50.00%, 1 company in common', '100.00%', '0.00% No company in common'],
-      ['40.00%, 1 company in common', '0.00% No company in common', '100.00%'],
+      ['100.00%', '50.00%', '40.00%'],
+      ['50.00%', '100.00%', '0.00% No company in common'],
+      ['40.00%', '0.00% No company in common', '100.00%'],
     ]);
     assert.ok(r.elements.includes('td.num heat heat-very-high') && r.elements.includes('td.num heat heat-high') && r.elements.includes('td.num heat heat-none') && r.elements.includes('td.num heat heat-self'));
     assert.ok(!r.elements.some((e) => e.endsWith(' style')), 'no inline style');

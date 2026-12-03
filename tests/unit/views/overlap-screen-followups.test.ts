@@ -133,10 +133,11 @@ describe('W-37 Part 1 d: 0.00% with a company in common, by text', () => {
     const one = screen(hand(3, { pct: (a, b) => (a === 0 && b === 1 ? 0 : 20) }));
     assert.equal(one.r.byId.get(one.vm.matrix.cells[0]![1]!.key), '0.00% 1 company in common');
     assert.equal(one.vm.matrix.cells[0]![1]!.commonShown, true);
-    /* a cell that does not print 0.00% carries the words for screen readers and as its title, not drawn */
+    /* a cell that does not print 0.00% carries the words as its title only (a 207-fund matrix draws no extra text) */
     const c = one.vm.matrix.cells[0]![2]!;
     assert.equal(c.commonShown, false);
     assert.equal(elements(one.node, (t, p) => t === 'td' && p['data-key'] === c.key)[0]!.props.title, '1 company in common');
+    assert.equal(one.r.byId.get(c.key), '20.00%');
   });
 });
 
