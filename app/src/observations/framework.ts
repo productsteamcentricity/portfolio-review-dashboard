@@ -199,11 +199,17 @@ function guard(key: string, spec: InputSpec<unknown>, v: unknown): boolean {
   }
 }
 
-/** Whole days from an ISO date to a later one, by the calendar (no time zone: the dates are read as UTC days). */
+/** Whole days from an ISO date to a later one, by the calendar (no time zone: the dates are read as UTC days). Null
+ * when either is not a calendar date (a month 13, a day 45, 30 February: never rolled forward, review V-11 F6). */
 export function daysBetween(fromIso: string, toIso: string): number | null {
   const day = (s: string): number | null => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-    return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
+    if (!m) return null;
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const ms = Date.UTC(y, mo - 1, d);
+    const back = new Date(ms);
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+    return ms / 86_400_000;
   };
   const a = day(fromIso);
   const b = day(toIso);
