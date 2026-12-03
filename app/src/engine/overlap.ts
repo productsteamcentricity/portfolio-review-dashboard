@@ -8,7 +8,8 @@
 // reads 100: two funds on one index differ by a few hundredths.
 //
 // A fund is one portfolio record, whatever the number of rows that hold it. A share held directly is no fund, and a fund
-// without a company list is never shown at 0%: it is not in the matrix, and overlapNotCovered() lists it with its reason.
+// without a company list is never shown at 0%: it is not in the matrix, and OverlapResult.notCovered (overlapNotCovered())
+// lists it with its reason.
 //
 // Differences from the live page, each in tests/parity/lookthrough-ledger.json:
 //   - companies are told apart by ISIN where the stock reference has one (KI-041), an overseas company is not its Indian
@@ -143,7 +144,7 @@ export function computeOverlap(items: readonly Item[]): OverlapResult {
       pairs.push({ a, b, pct: present(overlapPct(c.sum), 'pct', prov), commonCompanies: c.companies });
     }
   }
-  return { funds: list.map(fundOf), pairs, unavailable: pairs.length > 0 ? null : noPair(items, list.length) };
+  return { funds: list.map(fundOf), pairs, unavailable: pairs.length > 0 ? null : noPair(items, list.length), notCovered: overlapNotCovered(items) };
 }
 
 /**

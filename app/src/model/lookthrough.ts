@@ -6,20 +6,27 @@
 //
 // Three rules hold for every type here:
 //   - Holdings are named by their HoldingId, the id the returns and tax engines use. No label of a client, an account or
-//     a distributor is copied here: a view looks it up in the review.
+//     a distributor is copied here, except `ScopeBasis.label`, which I-45 carries for titles: a view looks it up in the
+//     review.
 //   - Every series declares one `dimension` and one `basis` and never mixes two (architecture §9 rule 8; PRD R-AN-9).
 //     Percentages are percent numbers ('pct'), unrounded; money is Crore ('cr'), unrounded.
 //   - A figure that cannot be computed is a MissingValue with its reason, never 0 (Q-49). A list that is cut short, or
 //     that its source does not itemise in full, carries a line for the rest, so its lines sum to 100.
 //
 // Weights of one holding (WeightRow.pct, CompanyWeight.pct, weightPct) are plain numbers because they are inputs read from
-// the reference data or an upload; a weight the source does not give has no row. The one weight that can be worked out
-// from another, a hybrid scheme's debt weight, says so in `weightFrom`. Everything added up over holdings is a Value.
+// the reference data or an upload; a weight the source does not give has no row. The weights that can be worked out
+// from others say so: a hybrid scheme's debt weight in `weightFrom`, and a hybrid record whose two stated weights add up to
+// more than 100 in `sleeveSum` (the stated figures beside the ones used). Everything added up over holdings is a Value.
 //
 // Owner points. Q-46 (the buckets and the lines beside them), Q-47 (which series fold under 2%), Q-50 (net equity leaves
 // out arbitrage schemes only) and Q-57 (advisor = the base file's distributor): the Moderator's default, pending the owner. An answer
 // inside three buckets and two lines changes data/owner/rating-map.json or a constant; another number of buckets or lines
 // changes this contract.
+//
+// The owner's rulings of 3 Dec 2026 (M4): a hybrid record whose stated equity and debt add up to more than 100 (KI-342,
+// `sleeveSum`); a sovereign gold bond is a commodity, excluded by design (`commodity`); the 20% fund-house cap is tested on
+// the family only (`AmcConcentration.capPct` null for a client's or an advisor's own book); a mutual-fund row of negative
+// value is left out of the fund-house shares and listed (`AmcConcentration.excluded`).
 
 import type { DayNumber, MissingValue, Value } from './value.ts';
 import type { ClientId, DistributorId, HoldingId } from './ids.ts';
@@ -44,7 +51,8 @@ export type LookthroughSleeve = 'equity' | 'debt';
 export type LookthroughExclusionCode =
   /** A fund of funds: no look-through until M12 (Q-28), never counted as a company or an issuer. */
   | 'fund-of-funds'
-  /** A gold, silver or other commodity product: outside the equity and debt look-through by design. */
+  /** A gold, silver or other commodity product, or a sovereign gold bond: excluded by design (the owner's ruling of 3 Dec
+   * 2026 for a gold bond), never "not found". */
   | 'commodity'
   /** A listed share the reference data does not carry. */
   | 'stock-not-in-reference'
@@ -93,8 +101,9 @@ export type HoldingLookthrough = {
    * The share of the holding's market value that its look-through explains, percent number (docs/DATA_DICTIONARY.md §5.7
    * `coverage`). 100 for a record of the analytics files, an upload or a listed share. Below 100 for a fund of funds
    * resolved in part (M12, AC-10): the rest is unresolved, reported, never spread over the sleeves. Missing, with the reason,
-   * when `provider` is 'none'; never 100 by assumption. A hybrid record whose two stored sleeve weights add up to more than
-   * 100 and at most 105 also reads 100, while its two sleeves together count more than the value held (KI-342, open).
+   * when `provider` is 'none'; never 100 by assumption. A hybrid record whose two stated sleeve weights add up to more than
+   * 100 also reads 100; where `sleeveSum.rule` says the owner has not ruled the case, its two sleeves together can count more
+   * than the value held (KI-342).
    */
   resolvedPct: Value<number>;
   /** The sleeves the holding belongs to by its route, whether or not it has data for them; none for a commodity product. */
@@ -116,18 +125,45 @@ export type HoldingLookthrough = {
     /** The share of the holding's value that is debt exposure, percent number. */
     weightPct: number;
     /** How the weight was obtained: 'whole' a debt scheme (100); 'source' the weight the source gives a hybrid scheme's debt;
-     * 'complement' 100 less its equity weight, when the source gives no debt weight or the two add up to more than 105. */
-    weightFrom: 'whole' | 'source' | 'complement';
+     * 'complement' 100 less its equity weight, when the source gives no debt weight or the two add up to more than 105;
+     * 'scaled' the stated weight scaled with the equity weight to a sum of 100 (`sleeveSum.rule` 'scaled-to-100'). */
+    weightFrom: 'whole' | 'source' | 'complement' | 'scaled';
     /** Shares of the debt sleeve; sectors and ratings sum to 100, issuers to 100 or less (the source lists the top 30). */
     sectors: WeightRow[];
     ratings: WeightRow[];
     issuers: WeightRow[];
   };
   /** One entry for each expected sleeve the holding adds nothing to, and one for a commodity product (under 'equity',
-   * where the live page lists it). */
+   * where the live page lists it; a sovereign gold bond under the first sleeve of its route, as the live page). */
   exclusions: Array<{ sleeve: LookthroughSleeve; code: LookthroughExclusionCode; detail: string | null }>;
   /** The wrapper chain, outermost first (M12: the fund of funds, then its underlying fund); empty today. */
   via: string[];
+  /** A hybrid record whose two stated sleeve weights add up to more than 100: what the source states and the rule applied;
+   * null for every other holding. */
+  sleeveSum: SleeveSum | null;
+};
+
+/**
+ * The rule applied to a hybrid record whose stated equity and debt weights add up to more than 100 (KI-342). The first two
+ * are the owner's ruling of 3 Dec 2026; the other two are cases the ruling does not cover, left as the engine stored them
+ * before it (the debt weight as stated up to a sum of 105, else 100 less the equity weight) until the owner rules.
+ *   - 'negative-cash-from-equity': the cash position is negative; the equity weight is the stated one less the size of that
+ *     position (net equity), and its company lines are scaled by the same factor; the debt weight is the stated one.
+ *   - 'scaled-to-100': the source gives no cash position; both weights, and the company lines, scaled in proportion to 100.
+ *   - 'not-ruled-cash-not-negative': the cash position is zero or positive.
+ *   - 'not-ruled-over-100-after-cash': the cash position is negative, and equity less it plus debt is still above 100.
+ */
+export type SleeveSumRule = 'negative-cash-from-equity' | 'scaled-to-100' | 'not-ruled-cash-not-negative' | 'not-ruled-over-100-after-cash';
+
+export type SleeveSum = {
+  /** The weights the source states, percent numbers of the whole scheme; `equity.weightPct` and `debt.weightPct` are the
+   * ones used. */
+  statedEquityPct: number;
+  statedDebtPct: number;
+  /** The cash position, percent number of the whole scheme: the debt analytics' rating line "Cash & Equivalent" (a share of
+   * the debt sleeve) times the stated debt weight; null when the source gives no such line. */
+  cashPct: number | null;
+  rule: SleeveSumRule;
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -376,7 +412,8 @@ export type OverlapFund = {
   distributorIds: DistributorId[];
   /** The market value of `holdingIds`, Crore. */
   cmv: Value<number>;
-  /** Distinct companies in the portfolio, and the weight they add up to, percent number: no overlap can exceed it. */
+  /** Distinct companies in the portfolio, and the weight they add up to, percent number: no sum of common weights can exceed
+   * it (a pair from 99.5 on reads 100, which can be above it). */
   companies: number;
   listedPct: Value<number>;
 };
@@ -404,6 +441,9 @@ export type OverlapResult = {
   pairs: OverlapPair[];
   /** Why there is no pair to show; null when there is one. */
   unavailable: MissingValue | null;
+  /** The funds the scope holds without a company list, in review order, each with its reason: not in the matrix, and never
+   * shown as 0% overlap. One entry per holding. */
+  notCovered: LookthroughExclusion[];
 };
 
 /**
@@ -431,32 +471,37 @@ export type AmcLine = {
   cr: Value<number>;
   /** Share of the scope's mutual-fund book. */
   pct: Value<number>;
-  /** Strictly above the cap. */
-  breach: boolean;
+  /** Strictly above the cap; null when the scope has no cap test (`AmcConcentration.capPct` null). */
+  breach: boolean | null;
 };
 
 /**
  * Fund-house concentration (E-23; OD-1, OD-33, OD-34): the share of the mutual-fund book per house. A PMS, AIF, SIF or
  * share of the same group is outside the book and outside the cap. Holdings with no house given count in the book and in
- * no house.
+ * no house. A mutual-fund row of negative value is in no share: it is listed in `excluded` (the owner's ruling of 3 Dec 2026),
+ * so every share lies between 0 and 100.
  */
 export type AmcConcentration = {
   /** The mutual-fund book, Crore: the denominator. Missing when the scope holds no mutual fund. */
   book: Value<number>;
   bookHoldings: number;
-  /** The cap, percent number. */
-  capPct: number;
+  /** The cap, percent number. Null for a client's or an advisor's own book: the cap is tested on the family only (OD-1; the
+   * owner's ruling of 3 Dec 2026), so such a scope has the shares and no breach, no cap test and no `capSafe`. */
+  capPct: number | null;
   /** Largest first. With `notGiven` they sum to 100. */
   houses: AmcLine[];
   notGiven: null | {
     holdingIds: HoldingId[];
     cr: Value<number>;
     pct: Value<number>;
-    /** True when no house could exceed the cap even if it held every one of these holdings. */
-    capSafe: boolean;
+    /** True when no house could exceed the cap even if it held every one of these holdings; null without a cap test. */
+    capSafe: boolean | null;
   };
-  /** The keys of the houses above the cap, largest first. */
-  breaches: string[];
+  /** The keys of the houses above the cap, largest first; null without a cap test (never an empty list for "not tested"). */
+  breaches: string[] | null;
+  /** Mutual-fund rows of negative value, left out of the book and of every share, each with its reason (code
+   * 'value-not-positive'), in review order. */
+  excluded: LookthroughExclusion[];
   /** The scope's included holdings outside the mutual-fund book. */
   outsideBook: { holdings: number; cmv: Value<number> };
 };

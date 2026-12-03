@@ -5,7 +5,7 @@
 //   Holding (market value)     Equity sleeve                                    Debt sleeve
 //   Alpha Flexi Cap      1.0   100%: Large 80, Small 20; HDFC Bank 50,          none
 //                              Infosys 40, TREPS 5, "Others" 3 (2 not listed)
-//   Beta Balanced Adv    1.0   60%: Large 100; HDFC Bank 60                     45% (60 + 45 = 105: used as stored)
+//   Beta Balanced Adv    1.0   60%: Large 100; HDFC Bank 60                     45% (60 + 45 = 105, cash +4.5: as stored)
 //   Gamma Arbitrage      1.0   70%, hedged: Large 100; Infosys 70               100 stored, 70 + 100 > 105: 100 - 70 = 30%
 //   HDFC Bank (share)    0.5   100%: Large; HDFC Bank 100                       none
 //   Delta Corporate Bond 2.0   none                                             100%
@@ -17,10 +17,10 @@
 //     HDFC Bank 0.5 + 0.6 + 0.5 = 1.6; Infosys 0.4 + 0.7 = 1.1; the rest 2.8 - 2.7 = 0.1
 //     gross 2.8 / 6 = 46.6667%; hedged 0.7; net 2.1 / 6 = 35%
 //   Debt exposure  0.45 + 0.30 + 2.0 = 2.75
-//     Beta  (0.45): SOV 50, Derivatives 30, AA+ 20             -> 0.225, 0.135, 0.09
+//     Beta  (0.45): SOV 40, Cash 10, Derivatives 30, AA+ 20    -> 0.18, 0.045, 0.135, 0.09
 //     Gamma (0.30): Cash & Equivalent 40, A1+ 60               -> 0.12, 0.18
 //     Delta (2.00): AAA 60, AA+ 25, D 5, Cash 8, MF units 2    -> 1.2, 0.5, 0.1, 0.16, 0.04
-//     bucket 1 0.225 + 0.12 + 0.18 + 1.2 + 0.16 = 1.885; unrated 0; bucket 3 0.09 + 0.5 + 0.1 = 0.69 (0.1 in default)
+//     bucket 1 0.18 + 0.045 + 0.12 + 0.18 + 1.2 + 0.16 = 1.885; unrated 0; bucket 3 0.09 + 0.5 + 0.1 = 0.69 (0.1 in default)
 //     beside: derivatives 0.135, non-credit 0.04; credit 2.575
 
 import { describe, test } from 'node:test';
@@ -61,12 +61,22 @@ const EQUITY: Block = {
 const HYBRID: Block = {
   'Beta Balanced Advantage Fund-Reg(G)': {
     eq: { weight: 60, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Limited', 60, 'Large Cap']] },
-    db: { weight: 45, sector: { 'G-Sec': 100 }, rating: { SOV: 50, Derivatives: 30, 'AA+': 20 }, issuer: { 'Government of India': 50, 'Omega Finance Ltd.': 50 } },
+    db: { weight: 45, sector: { 'G-Sec': 100 }, rating: { SOV: 40, 'Cash & Equivalent': 10, Derivatives: 30, 'AA+': 20 }, issuer: { 'Government of India': 50, 'Omega Finance Ltd.': 50 } },
   },
-  /* KI-342: stored weights 62 + 42 = 104, within 105 */
+  /* KI-342: stated weights 62 + 42 = 104 and no cash line: scaled to 100 (the owner's ruling of 3 Dec 2026) */
   'Nu Aggressive Hybrid Fund-Reg(G)': {
     eq: { weight: 62, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 62, 'Large Cap']] },
     db: { weight: 42, sector: { 'G-Sec': 100 }, rating: { SOV: 100 }, issuer: { 'Government of India': 100 } },
+  },
+  /* KI-342: 70 + 35 = 105, cash -20% of the debt sleeve = -7 of the scheme: equity 70 - 7 = 63, total 98 */
+  'Pi Equity Savings Fund-Reg(G)': {
+    eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap']] },
+    db: { weight: 35, sector: { 'G-Sec': 100 }, rating: { SOV: 120, 'Cash & Equivalent': -20 }, issuer: { 'Government of India': 100 } },
+  },
+  /* KI-342: 80 + 30 = 110, cash -10% of 30 = -3: 77 + 30 = 107 is still above 100, not ruled; as stored, 110 > 105: debt 20 */
+  'Sigma Equity Savings Fund-Reg(G)': {
+    eq: { weight: 80, mcap: { 'Large Cap': 100 }, sector: { Bank: 100 }, stocks: [['HDFC Bank Ltd.', 50, 'Large Cap']] },
+    db: { weight: 30, sector: { 'G-Sec': 100 }, rating: { SOV: 110, 'Cash & Equivalent': -10 }, issuer: { 'Government of India': 100 } },
   },
   'Gamma Arbitrage Fund-Reg(G)': {
     eq: { weight: 70, mcap: { 'Large Cap': 100 }, sector: { IT: 100 }, stocks: [['Infosys Ltd.', 70, 'Large Cap']] },
@@ -94,6 +104,7 @@ const MF_PERF: Block = {
   'Kappa Midcap Fund-Reg(G)': {}, 'Theta Commodities Fund-Reg(G)': { sheet: 'Thematic Fund' },
   'Iota Gold ETF FOF-Reg(G)': { sheet: 'Gold' }, 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)': { sheet: 'Solution Oriented,ETFs,FOFs' },
   'Lambda Credit Risk Fund-Reg(G)': {}, 'Mu Diversified Equity Fund-Reg(G)': {}, 'Xi Dynamic Bond Fund-Reg(G)': {}, 'Omicron Index Fund-Reg(G)': {}, 'Nu Aggressive Hybrid Fund-Reg(G)': {},
+  'Pi Equity Savings Fund-Reg(G)': {}, 'Sigma Equity Savings Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { cummins: { isin: 'INE298A01020', n: 'Cummins India Ltd.' }, 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
 const STOCK_INFO: Block = { microsoft: ['Others', 'IT'], 'ankit gold': ['Small Cap', 'Iron  &  Steel'], cummins: ['Mid Cap', 'Capital Goods'], 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
@@ -213,17 +224,45 @@ describe('look-through known answers', () => {
   });
 });
 
-describe('KI-342 (open, the owner\'s question): today\'s rule for stored weights of 100 to 105, pinned so that a change is deliberate', () => {
-  test('1 Cr of a hybrid with 62 + 42: equity 0.62 and debt 0.42 Cr as stored, 1.04 Cr in the two sleeves, resolved 100', () => {
-    const r = run([bookRow({ name: 'Nu Aggressive Hybrid Fund-Reg(G)', asset: 'Hybrid', cat: 'Aggressive Hybrid Fund', mv: CR, folio: '44' })]);
+describe("KI-342, the owner's ruling of 3 Dec 2026: a hybrid record whose stated equity and debt add up to more than 100", () => {
+  const hy = (name: string) => run([bookRow({ name, asset: 'Hybrid', cat: 'Equity Savings', mv: CR, folio: '44' })]);
+  test('no cash line, 62 + 42 = 104: both scaled by 100/104, equity 59.6154 and debt 40.3846, the HDFC Bank line 62 to 59.6154', () => {
+    const r = hy('Nu Aggressive Hybrid Fund-Reg(G)');
     const lt = r.of('Nu Aggressive Hybrid Fund-Reg(G)');
-    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom], [62, 42, 'source']);
-    close(v(r.equity.exposure), 0.62);
-    close(v(r.debt.exposure), 0.42);
-    close(v(r.equity.exposure) + v(r.debt.exposure), 1.04, 'the two sleeves count more than the 1 Cr held');
+    close(lt.equity!.weightPct, 6200 / 104);
+    close(lt.debt!.weightPct, 4200 / 104);
+    assert.equal(lt.debt!.weightFrom, 'scaled');
+    close(lt.equity!.companies[0]!.pct, 6200 / 104);
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 62, statedDebtPct: 42, cashPct: null, rule: 'scaled-to-100' });
+    close(v(r.equity.exposure) + v(r.debt.exposure), 1, 'the two sleeves count the 1 Cr held, no more');
     close(v(lt.resolvedPct), 100);
-    close(v(r.equity.coverage.share), 1);
-    close(v(r.debt.coverage.share), 1);
+  });
+  test('cash -20% of a 35% debt sleeve = -7: equity 70 - 7 = 63, debt 35 as stated, 98 in all; the HDFC Bank line 50 x 63/70 = 45', () => {
+    const r = hy('Pi Equity Savings Fund-Reg(G)');
+    const lt = r.of('Pi Equity Savings Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom], [63, 35, 'source']);
+    close(lt.equity!.companies[0]!.pct, 45);
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 70, statedDebtPct: 35, cashPct: -7, rule: 'negative-cash-from-equity' });
+    close(v(r.equity.exposure), 0.63);
+    close(v(r.debt.exposure), 0.35);
+    close(v(r.equity.effective.net.pctOfCmv), 63, 'net equity is the stated 70 less the 7 of negative cash');
+  });
+  test('not ruled, left as stored and marked: cash +4.5 (Beta, 60 + 45); cash -3 with 77 + 30 = 107 (Sigma, 110 > 105: debt 20)', () => {
+    const b = run([BETA]).of(BETA.name);
+    assert.deepEqual([b.equity!.weightPct, b.debt!.weightPct, b.debt!.weightFrom], [60, 45, 'source']);
+    assert.equal(b.sleeveSum!.rule, 'not-ruled-cash-not-negative');
+    close(b.sleeveSum!.cashPct!, 4.5);
+    const r = hy('Sigma Equity Savings Fund-Reg(G)');
+    const lt = r.of('Sigma Equity Savings Fund-Reg(G)');
+    assert.deepEqual([lt.equity!.weightPct, lt.debt!.weightPct, lt.debt!.weightFrom, lt.equity!.companies[0]!.pct], [80, 20, 'complement', 50]);
+    assert.deepEqual(lt.sleeveSum, { statedEquityPct: 80, statedDebtPct: 30, cashPct: -3, rule: 'not-ruled-over-100-after-cash' });
+    /* Gamma, 70 + 100 with cash +40: the legacy split (debt 100 - 70 = 30), marked as not ruled */
+    const g = run([GAMMA]).of(GAMMA.name);
+    assert.deepEqual([g.debt!.weightPct, g.debt!.weightFrom, g.sleeveSum!.rule], [30, 'complement', 'not-ruled-cash-not-negative']);
+  });
+  test('a record of 100 or less has no sleeveSum; nor has an equity scheme', () => {
+    const r = run([ALPHA, bookRow({ name: 'Delta Corporate Bond Fund-Reg(G)', asset: 'Debt', cat: 'Corporate Bond Fund', mv: CR, folio: '45' })]);
+    assert.deepEqual(r.hs.map((h) => r.of(h.instrumentName).sleeveSum), [null, null]);
   });
 });
 
@@ -440,5 +479,25 @@ describe('look-through: what is missing is said, never 0', () => {
     const h = run([bookRow({ name: 'Sigma Value PMS Statement', asset: 'Equity', product: 'PMS', mv: CR })]).hs[0]!;
     const lt = lookthroughOf(h, c);
     assert.deepEqual([lt.provider, lt.sourceKey], ['soa-upload', 'Sigma Value PMS Statement']);
+  });
+});
+
+describe("a sovereign gold bond is a commodity, excluded by design (the owner's ruling of 3 Dec 2026), never data not found", () => {
+  const REASON = 'Sovereign gold bond: a commodity, excluded by design';
+  test('by its name, under the sleeve of its route; by its product; as a listed bond; a gold mining fund is no gold bond', () => {
+    const r = run([
+      bookRow({ name: 'Sovereign Gold Bond 2.50% 2031', asset: 'Debt', mv: CR, folio: '51' }),
+      bookRow({ name: 'Sample Series IV 2030', asset: 'Debt', product: 'Sovereign Gold Bond', mv: CR, folio: '52' }),
+      bookRow({ name: 'SGB 2.50% 2032 Tranche I', asset: 'Equity', product: 'Direct Equity', mv: CR, folio: '53' }),
+      bookRow({ name: 'Rho World Gold Mining Overseas Equity Omni FoF-Reg(G)', asset: 'Equity', cat: 'FoF', mv: CR, folio: '54' }),
+    ]);
+    const ex = (name: string) => r.of(name);
+    for (const [name, sleeve] of [['Sovereign Gold Bond 2.50% 2031', 'debt'], ['Sample Series IV 2030', 'debt'], ['SGB 2.50% 2032 Tranche I', 'equity']] as const) {
+      const lt = ex(name);
+      assert.deepEqual([lt.expected, lt.exclusions.map((e) => [e.sleeve, e.code])], [[], [[sleeve, 'commodity']]], name);
+    }
+    assert.deepEqual(r.debt.exclusions.map((e) => [e.code, e.reason]), [['commodity', REASON], ['commodity', REASON]]);
+    assert.deepEqual(r.equity.exclusions.map((e) => [e.code, e.reason]), [['commodity', REASON], ['fund-of-funds', 'Fund of funds: its underlying funds are not looked through']]);
+    close(v(r.debt.coverage.eligibleCr), 0, 'a gold bond is outside the debt look-through, not uncovered debt');
   });
 });

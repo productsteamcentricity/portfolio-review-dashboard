@@ -58,7 +58,7 @@ describe('fund houses', () => {
     assert.deepEqual(run([row('SBI', 0.05), row('HDFC', 0.18), row('Axis', 0.02)]).breaches, ['hdfc']);
     /* one rupee in a Crore above 20% is above */
     assert.deepEqual(run([row('SBI', 0.2000001), row('HDFC', 0.7999999)]).breaches, ['hdfc', 'sbi']);
-    for (const bad of [0, -5, 101, NaN]) assert.throws(() => run(BOOK(), bad), RangeError);
+    for (const bad of [0, -5, 100.01, 101, NaN]) assert.throws(() => run(BOOK(), bad), RangeError);
   });
 
   test('house names: one label kept, several or a former name by the engine\'s list, an unlisted house by value', () => {
@@ -84,23 +84,50 @@ describe('fund houses', () => {
 
   test('a scope without a mutual fund has no book, and no share of 0', () => {
     const a = run([row('HDFC', 4, { product: 'PMS' })]);
-    assert.deepEqual([a.book.kind, a.book.kind === 'missing' && a.book.reason, a.bookHoldings, a.houses, a.notGiven, a.breaches], ['missing', 'the scope holds no mutual fund', 0, [], null, []]);
+    assert.deepEqual([a.book.kind, a.book.kind === 'missing' && a.book.reason, a.bookHoldings, a.houses, a.notGiven, a.breaches, a.excluded], ['missing', 'the scope holds no mutual fund', 0, [], null, [], []]);
     assert.deepEqual([a.outsideBook.holdings, val(a.outsideBook.cmv)], [1, 4]);
   });
 
-  test('a book worth 0 has no shares; a negative value makes the book smaller and adds nothing to a house', () => {
+  test("a book worth 0 has no shares; a row of negative value is left out of the book and every share, and listed (the owner's ruling of 3 Dec 2026)", () => {
     const zero = run([row('HDFC', 0)]);
-    assert.deepEqual([val(zero.book), zero.houses[0]!.pct.kind, zero.houses[0]!.breach], [0, 'missing', false]);
-    /* a book below 0, or worth 0, has no shares, no breach and nothing that is safe */
-    for (const cr of [0, -0.6]) {
-      const none = run([row('HDFC', cr), row('', cr)]);
-      assert.deepEqual([none.houses[0]!.pct.kind, none.houses[0]!.breach, none.notGiven!.pct.kind, none.notGiven!.capSafe], ['missing', false, 'missing', false], String(cr));
-    }
-    /* book 10 - 2 = 8: HDFC 50, SBI 75, Axis -25 */
+    assert.deepEqual([val(zero.book), zero.houses[0]!.pct.kind, zero.houses[0]!.breach, zero.excluded], [0, 'missing', false, []]);
+    /* a book worth 0 has no shares, no breach and nothing that is safe */
+    const none = run([row('HDFC', 0), row('', 0)]);
+    assert.deepEqual([none.houses[0]!.pct.kind, none.houses[0]!.breach, none.notGiven!.pct.kind, none.notGiven!.capSafe], ['missing', false, 'missing', false]);
+    /* only rows of negative value: no book, no house, both rows listed */
+    const neg06 = run([row('HDFC', -0.6), row('', -0.6)]);
+    assert.deepEqual([neg06.book.kind, neg06.bookHoldings, neg06.houses, neg06.notGiven, neg06.breaches, neg06.excluded.length], ['missing', 0, [], null, [], 2]);
+    /* HDFC 4, SBI 6, Axis -2: the book is 10, not 8; SBI 60 and HDFC 40, both above 20; Axis has no line and is listed */
     const neg = run([row('HDFC', 4), row('SBI', 6), row('Axis', -2)]);
-    assert.deepEqual(lines(neg), [['sbi', 'SBI', 6, 75, true], ['hdfc', 'HDFC', 4, 50, true], ['axis', 'Axis', -2, -25, false]]);
-    /* blanks of 1 and -1: a house could hold the 1 alone, 1.5 + 1 of 9 is 27.8% */
+    assert.deepEqual(lines(neg), [['sbi', 'SBI', 6, 60, true], ['hdfc', 'HDFC', 4, 40, true]]);
+    assert.equal(val(neg.book), 10);
+    assert.equal(neg.bookHoldings, 2);
+    assert.deepEqual(neg.excluded.map((e) => [e.code, e.reason, val(e.cmv)]), [['value-not-positive', 'The market value is zero or negative', -2]]);
+    for (const h of neg.houses) assert.ok(val(h.pct) >= 0 && val(h.pct) <= 100);
+    /* no house given, 1 and -1, beside six houses of 1.5: the -1 is left out, so the book is 10 and "not given" is 1 of 10,
+       10%; a house could hold the 1 alone, 1.5 + 1 = 2.5 of 10 is 25%, so not safe */
     const blanks = run([...['SBI', 'HDFC', 'Axis', 'Kotak', 'UTI', 'Tata'].map((a) => row(a, 1.5)), row('', 1), row('', -1)]);
-    assert.equal(blanks.notGiven!.capSafe, false);
+    assert.deepEqual([val(blanks.book), blanks.notGiven!.holdingIds.length, val(blanks.notGiven!.cr), val(blanks.notGiven!.pct), blanks.notGiven!.capSafe, blanks.excluded.length], [10, 1, 1, 10, false, 1]);
+  });
+
+  test("the cap test is the family's only: without a cap, the shares and no breach, no breaches list and no capSafe", () => {
+    const hs = included([...BOOK(), row('', 0.2)]);
+    const a = computeAmc(hs, null, amcHouseNames(hs));
+    assert.deepEqual([a.capPct, a.breaches, a.notGiven!.capSafe], [null, null, null]);
+    assert.ok(a.houses.every((h) => h.breach === null));
+    assert.deepEqual(a.houses.map((h) => [h.key, Number(val(h.pct).toFixed(9))]), computeAmc(hs, AMC_CAP_PCT, amcHouseNames(hs)).houses.map((h) => [h.key, Number(val(h.pct).toFixed(9))]));
+  });
+
+  test('a cap of exactly 100 is allowed, and no house is above it', () => {
+    assert.deepEqual([run(BOOK(), 100).capPct, run(BOOK(), 100).breaches], [100, []]);
+    const one = run([row('HDFC', 1)], 100);
+    assert.deepEqual([val(one.houses[0]!.pct), one.houses[0]!.breach, one.breaches], [100, false, []]);
+  });
+
+  test('an excluded holding names no house and changes no name', () => {
+    const hs = reviewOf([row('Zenith Fund', 1), row('Zenith Mutual Fund', 9), row('Yonder MF', 3)]).holdings;
+    const out = hs.map((h, i) => (i === 0 ? h : { ...h, inclusion: { status: 'excluded' as const, reasons: ['no-market-value' as const] } }));
+    assert.deepEqual([...amcHouseNames(out)], [['zenith', 'Zenith Fund']]);
   });
 });
+

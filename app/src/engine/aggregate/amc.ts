@@ -5,23 +5,29 @@
 // AI Analyst measured the same cap on the total, and the two do not mix). The book is the included holdings whose product is
 // a mutual fund, an index fund, an ETF or a fund of funds (isMfBookProduct, the test the live page shares with the tax); a
 // PMS, AIF, SIF or share of the same group is outside the book and outside the cap (OD-33), and `outsideBook` gives its value,
-// so book plus outside is the scope's total. A holding with no house given counts in the book and in no house (OD-34).
+// so book, outside and the excluded rows below are the scope's total. A holding with no house given counts in the book and in
+// no house (OD-34).
+//
+// The cap test is the family's only (OD-1; the owner's ruling of 3 Dec 2026, "Family only"): the caller passes no cap for a
+// client's or an advisor's own book, which then has the shares and no breach, no cap test and no `capSafe` (null, never false).
 //
 // A house is one line whatever its spellings (amcKey), and has one name in every scope of a review: amcHouseNames() reads the
 // whole family.
 //
-// A negative market value can move the cap test either way (an owner question; the equity look-through leaves such a holding
-// out, KI-348). The arithmetic kept here, the Moderator's default, pending the owner, is the live page's and the allocation's (engine/aggregate/allocation.ts): it
-// makes the book smaller, so the other houses' shares are larger, and it nets inside its own house. Shares still sum to 100.
+// A mutual-fund row of negative value is left out of the book and of every share and listed in `excluded` with its reason (the
+// owner's ruling of 3 Dec 2026, "Leave out, list it"), as the look-through of the same scope leaves it out (KI-348). Every
+// share then lies between 0 and 100. This differs from the live page, which nets such a row into the book and its house
+// (parity ledger). A row of value 0 stays in its house and adds nothing.
 
 import type { Holding } from '../../model/holding.ts';
-import type { AmcConcentration, AmcLine } from '../../model/lookthrough.ts';
+import type { AmcConcentration, AmcLine, LookthroughExclusion } from '../../model/lookthrough.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { AMC_DISPLAY, amcDisplay, amcFormer, amcKey } from '../match/amc.ts';
 import { isMfBookProduct } from '../tax/classify.ts';
 import { sourcesOf } from './totals.ts';
+import { exclusionReason } from '../lookthrough/provider.ts';
 
 /** The owner's cap for one fund house, % of the mutual-fund book (OD-1): the value the callers pass, never read below. */
 export const AMC_CAP_PCT = 20;
@@ -55,12 +61,13 @@ export function amcHouseNames(holdings: readonly Holding[]): Map<string, string>
 }
 
 /**
- * The fund houses of a scope: `holdings` are its included holdings in review order, `capPct` the cap as a percent number and
- * `names` the house names of the whole review.
+ * The fund houses of a scope: `holdings` are its included holdings in review order, `capPct` the cap as a percent number, or
+ * null for a scope without a cap test (a client's or an advisor's own book), and `names` the house names of the whole review.
  */
-export function computeAmc(holdings: readonly Holding[], capPct: number, names: ReadonlyMap<string, string>): AmcConcentration {
-  if (!(capPct > 0 && capPct <= 100)) throw new RangeError('the fund-house cap is a percent number above 0, up to 100');
-  const inBook = holdings.filter((h) => isMfBookProduct(h.product));
+export function computeAmc(holdings: readonly Holding[], capPct: number | null, names: ReadonlyMap<string, string>): AmcConcentration {
+  if (capPct !== null && !(capPct > 0 && capPct <= 100)) throw new RangeError('the fund-house cap is a percent number above 0, up to 100');
+  const negative = holdings.filter((h) => isMfBookProduct(h.product) && cmvOf(h) < 0);
+  const inBook = holdings.filter((h) => isMfBookProduct(h.product) && !(cmvOf(h) < 0));
   const outside = holdings.filter((h) => !isMfBookProduct(h.product));
   const sum = (hs: readonly Holding[]): number => hs.reduce((s, h) => s + cmvOf(h), 0);
   const prov = (method: string, hs: readonly Holding[] = inBook): Provenance => ({ sources: sourcesOf(hs), method: `engine: ${method}` });
@@ -69,7 +76,8 @@ export function computeAmc(holdings: readonly Holding[], capPct: number, names: 
   const pctProv = prov('market value over the market value of the scope\'s mutual-fund book, not of its total value');
   const pct = (cr: number): Value<number> => (total > 0 ? present((cr / total) * 100, 'pct', pctProv)
     : missing(STATUS.NOT_APPLICABLE, 'the mutual-fund book of the scope has no positive market value', pctProv));
-  const above = (cr: number): boolean => total > 0 && (cr / total) * 100 > capPct + ROUNDING;
+  const above = (cr: number): boolean => capPct !== null && total > 0 && (cr / total) * 100 > capPct + ROUNDING;
+  const tested = <T>(x: T): T | null => (capPct === null ? null : x);
 
   const groups = new Map<string, Holding[]>();
   const none: Holding[] = [];
@@ -81,14 +89,18 @@ export function computeAmc(holdings: readonly Holding[], capPct: number, names: 
   }
   const houses: AmcLine[] = [...groups].map(([key, hs]) => ({ key, hs, cr: sum(hs) })).sort((a, b) => b.cr - a.cr).map(({ key, hs, cr }) => ({
     key, name: names.get(key) ?? amcDisplay(hs[0]!.amcLabel), holdingIds: hs.map((h) => h.id),
-    cr: present(cr, 'cr', prov('sum of the market values of the house\'s mutual funds', hs)), pct: pct(cr), breach: above(cr),
+    cr: present(cr, 'cr', prov('sum of the market values of the house\'s mutual funds', hs)), pct: pct(cr), breach: tested(above(cr)),
   }));
   /* The house that could reach the highest share if every holding without a house were its own: the largest named one, or a
-     house the scope does not name. Only positive values could add to it. */
+     house the scope does not name. No row of the book is negative. */
   const largest = Math.max(0, ...[...groups.values()].map(sum));
-  const couldAdd = none.reduce((s, h) => s + Math.max(0, cmvOf(h)), 0);
+  const couldAdd = sum(none);
+  const excluded: LookthroughExclusion[] = negative.map((h) => ({
+    holdingId: h.id, code: 'value-not-positive', reason: exclusionReason('value-not-positive', 'equity', null), cmv: h.cmv,
+  }));
   return {
-    book: inBook.length > 0 ? present(total, 'cr', bookProv) : missing(STATUS.NOT_APPLICABLE, 'the scope holds no mutual fund', bookProv),
+    book: inBook.length > 0 ? present(total, 'cr', bookProv) : missing(STATUS.NOT_APPLICABLE, negative.length > 0
+      ? 'the scope holds no mutual fund of zero or positive value; its rows of negative value are listed as excluded' : 'the scope holds no mutual fund', bookProv),
     bookHoldings: inBook.length,
     capPct,
     houses,
@@ -96,9 +108,10 @@ export function computeAmc(holdings: readonly Holding[], capPct: number, names: 
       holdingIds: none.map((h) => h.id),
       cr: present(sum(none), 'cr', prov('sum of the market values of the mutual funds with no fund house given', none)),
       pct: pct(sum(none)),
-      capSafe: total > 0 && !above(largest + couldAdd),
+      capSafe: tested(total > 0 && !above(largest + couldAdd)),
     },
-    breaches: houses.filter((x) => x.breach).map((x) => x.key),
+    breaches: tested(houses.filter((x) => x.breach === true).map((x) => x.key)),
+    excluded,
     outsideBook: {
       holdings: outside.length,
       cmv: present(sum(outside), 'cr', prov('sum of the market values of the scope\'s holdings outside the mutual-fund book', outside)),

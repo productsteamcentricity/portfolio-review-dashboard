@@ -245,19 +245,6 @@
       ]
     },
     {
-      "id": "LT-15",
-      "kind": "exclusion-debt",
-      "class": "correction",
-      "reference": "KI-343; E-39",
-      "description": "A gold bond the matcher does not know, which the base file calls Debt: the legacy calls it a commodity by a word in its name; the new build takes a commodity from the base file's asset class or the fund table's Gold and Silver sheets only, so it lists the holding as debt the analytics do not cover.",
-      "labels": [
-        "Sovereign Gold Bond 2.50% 2031"
-      ],
-      "fixtures": [
-        "edge-gold-unknown"
-      ]
-    },
-    {
       "id": "LT-16",
       "kind": "overlap-fund",
       "class": "correction",
@@ -323,6 +310,20 @@
       "fixtures": [
         "edge-zero-value",
         "edge-negative-value"
+      ]
+    },
+    {
+      "id": "LT-22",
+      "kind": "amc-figure",
+      "class": "intended",
+      "reference": "the owner's ruling of 3 Dec 2026 (M4: a fund row of negative value, \"Leave out, list it\"); E-23; KI-348",
+      "description": "A mutual-fund row of negative value is left out of the mutual-fund book and of every fund-house share, and listed in AmcConcentration.excluded with its reason, as the look-through of the same scope leaves it out. The legacy nets it into the book and into its house: here the house of the row loses it (sample 1.321 Crore in the legacy, 1.521 here) and every share is of the larger book (sample 65.79%, example 34.21%, against 62.55% and 37.45%).",
+      "labels": [
+        "sample",
+        "example"
+      ],
+      "fixtures": [
+        "syn-negative-cmv"
       ]
     }
   ]

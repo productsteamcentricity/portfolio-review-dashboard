@@ -36,8 +36,8 @@ export type LookthroughReviewInput = Pick<Review, 'clients' | 'distributors' | '
 
 export type LookthroughSettings = {
   ratingMap: RatingMap;
-  /** The cap for one fund house, % of the mutual-fund book (aggregate/amc.ts AMC_CAP_PCT). OD-1 is about the family; that the
-   * same cap is tested on each client's and advisor's own book is the Moderator's default, pending the owner. */
+  /** The cap for one fund house, % of the mutual-fund book (aggregate/amc.ts AMC_CAP_PCT), tested on the family scope only
+   * (OD-1; the owner's ruling of 3 Dec 2026): a client's or an advisor's own book has the shares and no cap test. */
   amcCapPct: number;
 };
 
@@ -76,7 +76,7 @@ export function scopeLookthrough(scope: Scope, s: LookthroughShared): ScopeLookt
     equity: computeEquity(items, basis.cmv),
     debt: computeDebt(items, s.ratingMap, s.ctx.sources.MF_PERF),
     overlap: computeOverlap(items),
-    amc: computeAmc(holdings, s.amcCapPct, s.houseNames),
+    amc: computeAmc(holdings, scope.kind === 'family' ? s.amcCapPct : null, s.houseNames),
   };
   return { basis, ...(holdings.length === 0 ? withoutFigures(results) : results) };
 }
