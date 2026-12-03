@@ -345,7 +345,8 @@ const meetsPattern = (rows: readonly Transaction[]): boolean => {
  * Round 7b fix (B-1): the analyst's answers applied to the merger candidates. A candidate whose rows meet the export's
  * merger pattern and is answered "switch" leaves the merger maps (its rows are then ordinary switches); one answered
  * "merger" is returned in `mergerKeys` for `computableMergers`; one without an answer has its rows in `open` (a gap whose
- * reason names the pattern). Two different answers for one key apply neither. Candidates outside the pattern are as before.
+ * reason names the pattern). Two different answers for one key apply neither, and so does an answer value other than
+ * "merger" or "switch" (round 7c; counted under `notApplied`). Candidates outside the pattern are as before.
  */
 export function applySwitchAnswers(used: readonly Transaction[], merger: MergerCandidates, answers: TaxInputs['switchAnswers']): {
   merger: MergerCandidates; mergerKeys: Set<string>; open: Set<Transaction>; questions: SwitchQuestion[];
@@ -363,7 +364,10 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
   for (const c of candidateGroups(used, merger)) {
     seen.add(c.key);
     const g = given.get(c.key);
-    const answer = g && g.size === 1 ? [...g][0]! : null;
+    // Round 7c (Gate B follow-up 1): a value other than "merger" or "switch" (a misspelling such as "Switch") is never
+    // applied; with it the key has no usable answer and is counted under switch-answer-not-applied below.
+    const valid = g !== undefined && [...g].every((a) => a === 'merger' || a === 'switch');
+    const answer = g && valid && g.size === 1 ? [...g][0]! : null;
     if (!meetsPattern([...c.outs, ...c.ins])) { if (g) notApplied++; continue; }
     if (g && answer === null) notApplied++;
     questions.push({ candidateKey: c.key, clientId: c.clientId, day: c.day, schemeNames: c.names, answer, applied: answer === 'switch' });
@@ -971,7 +975,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
   if (counts.switchAnswersNotApplied) {
     const n = counts.switchAnswersNotApplied;
     add('switch-answer-not-applied', 'Warning',
-      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} recorded but not applied (two different answers for one switch pair, a switch pair outside the export's merger pattern, or a merger whose cost and dates cannot be carried over from the file); ${n === 1 ? 'its' : 'their'} switch pair stays not computed.`,
+      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} recorded but not applied (two different answers for one switch pair, an answer value other than "merger" or "switch", a switch pair outside the export's merger pattern, or a merger whose cost and dates cannot be carried over from the file); ${n === 1 ? 'its' : 'their'} switch pair stays not computed.`,
       n);
   }
   const otherCandidates = counts.mergerCandidates - counts.mergersComputed - counts.switchesAnswered - counts.mergerOrSwitchOpen;

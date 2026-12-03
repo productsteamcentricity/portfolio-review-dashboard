@@ -39,11 +39,17 @@ export type SuccessorLink = {
   analystApplied: boolean;
 };
 
-/** NE-LT-1: each leg's cost, signed gain and tax (the contract's `legs` holds each leg's gain as a Value). */
+/**
+ * NE-LT-1: each leg's cost, signed gain and tax (the contract's `legs` holds each leg's gain as a Value). Round 7c (the
+ * owner's ruling of 3 Dec 2026, "Dashboard picks the lower"): `chosen` is the leg with the lower tax, or null where the
+ * documents do not define the lower (`undecided`: a loss on one leg, a loss on both, or equal taxes); the lot is then
+ * not computed and both figures are kept.
+ */
 export type LegDetail = {
   indexed20: { cost: number; gain: number; tax: number };
   actual10: { cost: number; gain: number; tax: number };
-  chosen: 'indexed20' | 'actual10';
+  chosen: 'indexed20' | 'actual10' | null;
+  undecided: 'loss-on-one-leg' | 'loss-on-both-legs' | 'equal-taxes' | null;
 };
 
 /**
@@ -76,7 +82,9 @@ export type TaxLot = RealisedGain & {
    * 'cost-input-missing'`. Null for every other reason.
    */
   // 'amount-missing' is also the contract's NotComputed since contracts-3; this detail still tells a blank cost apart.
-  notComputedDetail: 'amount-missing' | 'cost-missing' | null;
+  // Round 7c: 'old-law-lower-undefined' (with `notComputed: 'rule-to-be-confirmed'`): an NE-LT-1 lot whose lower figure
+  // the owner's ruling does not define (LegDetail.undecided).
+  notComputedDetail: 'amount-missing' | 'cost-missing' | 'old-law-lower-undefined' | null;
   /**
    * NE-LT-1: each leg's cost, gain and tax as plain numbers, the roll-up's input for the old-law alternative; the
    * contract's `legs` holds the same figures as Values.
@@ -135,6 +143,7 @@ export const S2_ISSUE_SEVERITY: Readonly<Record<string, Severity>> = {
   'grandfathering-value-not-supplied': 'Information',
   'pre-base-year-cost': 'Information',
   'old-law-choice': 'Information',
+  'old-law-lower-undefined': 'Warning',
 };
 
 /** An analyst input the engine did not accept, with the reason named (§5, §9.1: "refused, with the reason named"). */

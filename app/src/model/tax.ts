@@ -101,13 +101,15 @@ export type RealisedGain = {
   taxableGain: Value<number>;
   notComputed: NotComputed | null;
   /**
-   * NE-LT-1: both legs per lot on signed amounts, each leg's cost, gain and tax (C4-7); the lower is chosen (a tie takes
-   * the 20% leg).
+   * NE-LT-1: both legs per lot on signed amounts, each leg's cost, gain and tax (C4-7). The leg with the lower tax is
+   * chosen per lot (the owner's ruling of 3 Dec 2026, "Dashboard picks the lower"); the lots are added afterwards and
+   * set off after that. Round 7c: `chosen` is null where the lower is not defined (a loss on either leg, or equal
+   * taxes): the lot is then not computed (`notComputed` 'rule-to-be-confirmed', with the reason) and both legs are kept.
    */
   legs: {
     indexed20: { cost: Value<number>; gain: Value<number>; tax: Value<number> };
     actual10: { cost: Value<number>; gain: Value<number>; tax: Value<number> };
-    chosen: 'indexed20' | 'actual10';
+    chosen: 'indexed20' | 'actual10' | null;
   } | null;
   /**
    * The anniversary-day long-term figure beside a short-term lot (PD-16 item 2; C4-1). `rate` is a percent number like
@@ -179,13 +181,24 @@ export type TaxInputs = {
   /** Q-52 for harvesting: the exemption already used this year per person, when known. */
   exemptionUsed: Array<{ clientId: ClientId; fy: FyStart; amount: number | 'unused-confirmed' }>;
   /**
-   * The analyst's answer to a merger candidate of the IRR file (C4-6). `candidateKey` is the client id, the day, and the
-   * sorted list of every scheme key in the candidate (all source schemes and the receiving scheme); it holds no amount
-   * and no folio. Matching is exact equality of the whole key only: an answer never matches a candidate whose scheme set
-   * is a superset or subset of its own, or the same schemes on another day. An answer whose key matches no candidate in
-   * the current files is never applied elsewhere: it is reported in a Warning (`tax.switch-answer-unmatched`, counts
-   * only) and kept for the analyst to remove. Until the answers are applied (a later engine change, after the owner
-   * answers Q-T5), a candidate with any answer stays a named gap, and the answer is shown as recorded, not applied.
+   * The analyst's answer to a merger candidate of the IRR file (C4-6). Applied since tax round 7b (fix B-1), and only
+   * to a candidate whose rows meet all three facts of the IRR export's merger pattern (one day, one row per folio, price
+   * and amount filled): "merger" carries the source's cost and purchase dates into the scheme switched into when that
+   * can be done from the file, else the answer is recorded but not applied; "switch" computes the rows as ordinary
+   * switches. An unanswered pattern candidate stays not computed and its year not complete. A candidate outside the
+   * pattern stays a named gap whatever its answer (recorded, not applied).
+   *
+   * The form of `candidateKey` (engine/tax/realised-irr.ts `switchCandidateKey`): the parts, in this order, joined by
+   * the unit separator character U+001F (engine/ids.ts `keyOf`): the client id; the day as its DayNumber in decimal
+   * digits; then the de-duplicated names of every scheme in the candidate (all source schemes and the scheme switched
+   * into), each normalised (whitespace runs collapsed to one space, trimmed, lower case; engine/ids.ts
+   * `normaliseLabel`) and sorted in JavaScript's default string order. It holds no amount and no folio.
+   *
+   * Matching is exact equality of the whole key only: an answer never matches a candidate whose scheme set is a
+   * superset or subset of its own, or the same schemes on another day. An answer whose key matches no candidate in the
+   * current files is never applied elsewhere: it is reported in a Warning (`tax.switch-answer-unmatched`, counts only)
+   * and kept for the analyst to remove. Two different answers for one key, or an answer value other than "merger" or
+   * "switch", are not applied (`tax.switch-answer-not-applied`) and the candidate stays not computed.
    */
   switchAnswers: Array<{ candidateKey: string; answer: 'merger' | 'switch' }>;
 };

@@ -953,4 +953,16 @@ describe('round 7b fix: N-2 and the repeated-rows question of rows after the as-
     assert.ok(open.statedGainTotal!.kind === 'value' && open.statedGainTotal!.v === 60000, JSON.stringify(open.statedGainTotal));
     assert.match((open.statedGainTotal as { prov: { method: string } }).prov.method, /may count repeated rows twice/);
   });
+  // Round 7c (follow-up 2 of the Gate B review of 97aa40a): the caution is a field of the note, so a screen can show it
+  // beside the totals (or mark them PARTIAL) without reading the provenance method.
+  test('the unanswered note carries its caution as a field (totalsCaution); answered notes carry none', () => {
+    const note = (all?: 'once' | 'as-stated') => part(run({ irr: null, statement: stmt([LT, LATE, LATE], all) }).statement, 'statement').afterAsOn;
+    const open = note();
+    assert.equal(typeof open.totalsCaution, 'string');
+    assert.match(open.totalsCaution!, /a repeated-rows question about these rows is unanswered, so these totals may count repeated rows twice/);
+    assert.equal(note('once').totalsCaution, null);
+    assert.equal(note('as-stated').totalsCaution, null);
+    // The figure itself is unchanged: 60,000 as stated.
+    near(v(open.statedGainTotal), 60000, 'open: total unchanged');
+  });
 });

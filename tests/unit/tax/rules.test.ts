@@ -279,6 +279,10 @@ describe('table v1: the file and its loader', () => {
     bad((j) => { j.categoryDefaults.entries[1].names.push('Large Cap Fund'); }, /already a key of another entry/);
     bad((j) => { j.categoryDefaults.entries[0].fundType = 'equity'; }, /unknown fund type equity/);
     bad((j) => { j.indicative = false; }, /must be labelled indicative/);
+    // Round 7c: a value's source is given only for a year with an index value, and is a non-empty string.
+    bad((j) => { j.cii.base1981.valueSources = { '1980': 'x' }; }, /valueSources\.1980: a source is given only for a year that has an index value/);
+    bad((j) => { j.cii.base1981.valueSources = { '2016': ' ' }; }, /valueSources\.2016: expected a non-empty source/);
+    bad((j) => { j.cii.base1981.values['2016'] = null; }, /a null index must be listed in toBeConfirmed/);
   });
 
   test('the file holds no en or em dash (D-029)', () => {
@@ -542,7 +546,7 @@ describe('Cost Inflation Index (§10.3, TR-3)', () => {
     1981: 100, 1982: 109, 1983: 116, 1984: 125, 1985: 133, 1986: 140, 1987: 150, 1988: 161, 1989: 172, 1990: 182,
     1991: 199, 1992: 223, 1993: 244, 1994: 259, 1995: 281, 1996: 305, 1997: 331, 1998: 351, 1999: 389, 2000: 406,
     2001: 426, 2002: 447, 2003: 463, 2004: 480, 2005: 497, 2006: 519, 2007: 551, 2008: 582, 2009: 632, 2010: 711,
-    2011: 785, 2012: 852, 2013: 939, 2014: 1024, 2015: 1081, 2016: null,
+    2011: 785, 2012: 852, 2013: 939, 2014: 1024, 2015: 1081, 2016: 1125,
   };
   const S2001: Record<number, number> = {
     2001: 100, 2002: 105, 2003: 109, 2004: 113, 2005: 117, 2006: 122, 2007: 129, 2008: 137, 2009: 148, 2010: 167,
@@ -550,7 +554,9 @@ describe('Cost Inflation Index (§10.3, TR-3)', () => {
     2021: 317, 2022: 331, 2023: 348, 2024: 363, 2025: 376, 2026: 384,
   };
 
-  test('both series as in the design tables; FY 2016-17 of the 1981 series is to be confirmed', () => {
+  // Round 7c (NE-LT-2): FY 2016-17 of the 1981 series was null (to be confirmed); 1125 by the owner's confirmation of
+  // 3 Dec 2026, with that source in the table (expected value changed by the ruling).
+  test('both series as in the design tables; FY 2016-17 of the 1981 series is 1125 (owner\'s confirmation)', () => {
     for (const [fy, v] of Object.entries(S1981)) {
       const got = ciiOf(T, 'base1981', Number(fy));
       assert.deepEqual(got, v === null ? { kind: 'missing', reason: 'to-be-confirmed' } : { kind: 'index', value: v }, `1981 series FY ${fy}`);
@@ -562,6 +568,9 @@ describe('Cost Inflation Index (§10.3, TR-3)', () => {
     assert.deepEqual(ciiOf(T, 'base2001', 2027), { kind: 'missing', reason: 'outside-series' });
     assert.equal(T.cii.base1981.values.size, Object.keys(S1981).length);
     assert.equal(T.cii.base2001.values.size, Object.keys(S2001).length);
+    assert.deepEqual([...T.cii.base1981.toBeConfirmed], []);
+    assert.deepEqual([...T.cii.base1981.valueSources], [[2016, "owner's confirmation, 3 Dec 2026"]]);
+    assert.deepEqual([...T.cii.base2001.valueSources], []);
   });
 
   test('known answers KA-3a, KA-3b, KA-4 and KA-16 (§13.4), to Rs 0.01', () => {
@@ -588,8 +597,20 @@ describe('Cost Inflation Index (§10.3, TR-3)', () => {
     assert.ok(c.kind === 'indexed' && c.baseFyStart === 2001 && !c.preBaseYear, 'a purchase in FY 2001-02 is in the base year');
   });
 
-  test('a sale in FY 2016-17 on the 1981 series is missing (to be confirmed)', () => {
-    assert.deepEqual(indexedCost(T, 1000, day('2012-06-01'), day('2016-09-01'), 'base1981'), { kind: 'missing', reason: 'to-be-confirmed', fyStart: 2016 });
+  // Round 7c (NE-LT-2): was "missing (to be confirmed)" before the owner's confirmation of 1125 (expected value changed
+  // by the ruling). Hand-worked: Rs 1,00,000 bought FY 2012-13 (852), sold Oct 2016: 1,00,000 x 1125 / 852 =
+  // 1,32,042.2535...; the source is named.
+  test('a sale in FY 2016-17 on the 1981 series is indexed with 1125 and names its source; a null index is still missing', () => {
+    const r = indexedCost(T, 100000, day('2012-06-01'), day('2016-10-03'), 'base1981');
+    assert.ok(r.kind === 'indexed' && r.ciiSale === 1125 && r.ciiBase === 852 && r.saleFyStart === 2016, JSON.stringify(r));
+    assert.ok(r.kind === 'indexed' && Math.abs(r.cost - 132042.2535) < 0.0001, JSON.stringify(r));
+    assert.deepEqual(r.kind === 'indexed' && r.indexSources, ["FY 2016-17 index: owner's confirmation, 3 Dec 2026"]);
+    const before = indexedCost(T, 1000, day('2012-06-01'), day('2016-03-31'), 'base1981');
+    assert.deepEqual(before.kind === 'indexed' && before.indexSources, [], 'FY 2015-16: no later source');
+    // A table whose FY 2016-17 index is null again (to be confirmed) gives 'missing', as before.
+    const j = structuredClone(RAW) as any;
+    j.cii.base1981.values['2016'] = null; j.cii.base1981.toBeConfirmed = [2016]; delete j.cii.base1981.valueSources;
+    assert.deepEqual(indexedCost(loadTaxRules(j), 1000, day('2012-06-01'), day('2016-09-01'), 'base1981'), { kind: 'missing', reason: 'to-be-confirmed', fyStart: 2016 });
     assert.deepEqual(indexedCost(T, 1000, day('2012-06-01'), day('2017-09-01'), 'base1981'), { kind: 'missing', reason: 'outside-series', fyStart: 2017 });
     assert.deepEqual(indexedCost(T, 1000, day('2017-06-01'), day('2016-09-01'), 'base1981'), { kind: 'missing', reason: 'purchase-after-sale', fyStart: 2016 });
   });
