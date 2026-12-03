@@ -104,7 +104,7 @@ const LOOKTHROUGH = `(() => {
     exposure: document.getElementById('lt-equity-exposure') ? text(document.getElementById('lt-equity-exposure')) : null,
     coverage: document.getElementById('lt-equity-coverage') ? text(document.getElementById('lt-equity-coverage')) : null,
     returnsEmpty: document.getElementById('returns-empty') ? text(document.getElementById('returns-empty')) : null,
-    none: document.body.textContent.includes('No holding is left out.'),
+    none: (document.getElementById('app')?.textContent ?? '').includes('No holding is left out.'),
     mixCoverage: document.getElementById('lt-equity-mix-coverage') ? text(document.getElementById('lt-equity-mix-coverage')) : null,
     mixBasis: document.getElementById('lt-equity-mix-basis') ? text(document.getElementById('lt-equity-mix-basis')) : null,
     keyed,
