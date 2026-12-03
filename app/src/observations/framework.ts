@@ -154,8 +154,11 @@ export function ruleProblems(rule: AnyRule): string[] {
   if (rule.templates !== undefined) {
     for (const [m, parts] of Object.entries(rule.templates)) {
       if (parts === undefined) continue;
-      for (const f of ['evidence', 'diagnosis', 'implication'] as const) {
-        if (typeof parts[f] !== 'string' || parts[f] === '') p.push(`templates.${m}.${f} is missing`);
+      // The diagnosis is required; evidence and implication may be '' where the rule bank words a rule in one sentence
+      // (CON-01, CON-04, CON-06): the composed text is then that sentence, word for word.
+      if (typeof parts.diagnosis !== 'string' || parts.diagnosis === '') p.push(`templates.${m}.diagnosis is missing`);
+      for (const f of ['evidence', 'implication'] as const) {
+        if (typeof parts[f] !== 'string') p.push(`templates.${m}.${f} is missing`);
       }
     }
   }

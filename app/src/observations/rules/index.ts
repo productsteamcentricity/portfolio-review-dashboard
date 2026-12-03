@@ -1,12 +1,18 @@
 // The observation rules of the rule bank (docs/new-build/observation-rule-bank.md §6), one file per rule in this folder.
 // A rule joins the run by one import and one entry below, in the rule bank's order; the framework (../framework.ts) is
-// never edited for it. No rule is shipped yet: the first ones come in their own pieces.
+// never edited for it. Batch 1 (M5b): DIV-03 and the concentration rules CON-01, CON-02, CON-04, CON-06. Every
+// threshold they read is in the approved table (D-030); a rule needing a key the table lacks would stay unregistered.
 
 import type { AnyRule } from '../framework.ts';
 import { createRegistry } from '../framework.ts';
 import type { RuleRegistry } from '../framework.ts';
+import { CON_01 } from './con-01.ts';
+import { CON_02 } from './con-02.ts';
+import { CON_04 } from './con-04.ts';
+import { CON_06 } from './con-06.ts';
+import { DIV_03 } from './div-03.ts';
 
-export const RULES: readonly AnyRule[] = [];
+export const RULES: readonly AnyRule[] = [DIV_03, CON_01, CON_02, CON_04, CON_06];
 
 /** The registry of the shipped rules; it refuses a malformed rule or a repeated id. */
 export function shippedRules(): RuleRegistry {
