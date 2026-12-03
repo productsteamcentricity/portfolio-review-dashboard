@@ -29,3 +29,13 @@ export function canonicalEvidence(evidence: readonly Evidence[]): string {
 export function evidenceFingerprint(evidence: readonly Evidence[]): EvidenceFingerprint {
   return `${FINGERPRINT_PREFIX}${fnv1a64(canonicalEvidence(evidence))}`;
 }
+
+/**
+ * The fingerprint of one observation: its evidence's alone without a subject; with a subject, the canonical evidence
+ * text and the subject hashed together (a two-element line, which no six-element evidence line can equal).
+ */
+export function observationFingerprint(evidence: readonly Evidence[], subject?: string): EvidenceFingerprint {
+  if (subject === undefined) return evidenceFingerprint(evidence);
+  const lines = JSON.parse(canonicalEvidence(evidence)) as unknown[];
+  return `${FINGERPRINT_PREFIX}${fnv1a64(JSON.stringify([...lines, ['subject', subject]]))}`;
+}

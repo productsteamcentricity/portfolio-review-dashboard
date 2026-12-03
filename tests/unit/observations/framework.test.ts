@@ -114,9 +114,12 @@ describe('errors and the registry', () => {
     const twice: AnyRule = { ...EXAMPLE_RULE, id: 'EXM-06', evaluate: (c) => [1, 2].map(() => ({ severity: 'watch', evidence: [c.evidence('pairPct')], affectedShare: 0.1 })) };
     const infinite: AnyRule = { ...EXAMPLE_RULE, id: 'EXM-07', evaluate: (c) => [{ severity: 'watch', evidence: [c.derived('x', Infinity, 'pct')], affectedShare: 0.1 }] };
     const run = evaluateRules([throws, noEvidence, badShare, twice, infinite, EXAMPLE_RULE], exampleInput({ 'example.pairPct': figure(40) }));
-    assert.deepEqual(run.results.map((r) => r.kind), ['error', 'error', 'error', 'error', 'error', 'fired']);
+    // A repeated finding is refused by name and the first one stands (W-15: one bad finding no longer voids the rest).
+    assert.deepEqual(run.results.map((r) => r.kind), ['error', 'error', 'error', 'fired', 'error', 'fired']);
     assert.match((run.results[0] as { reason: string }).reason, /boom/);
-    assert.match((run.results[3] as { reason: string }).reason, /same evidence/);
+    const twiceR = run.results[3]!;
+    assert.equal(twiceR.kind === 'fired' && twiceR.observations.length, 1);
+    assert.match(String(twiceR.kind === 'fired' && twiceR.problems), /finding 2: has the same evidence and subject/);
     assert.equal(run.thresholdsVersion, 1);
   });
 
