@@ -554,7 +554,7 @@ export type LookthroughAllocation = {
   /** The same before the floor of arbitrage schemes: the true figure, beside the line (W-23, additive). */
   netEquityUnfloored: EquityAmount;
   /** What the floor added to net equity (0 or above), taken off the same schemes' debt and cash: inside `netEquity` and `debt`
-   * (W-23, additive). */
+   * (W-23, additive). The floor is the owner's ruling; taking the amount off debt and cash is a default awaiting the owner. */
   arbitrageFloor: EquityAmount & { holdingIds: HoldingId[] };
   /** The equity of a scheme hedged by the arbitrage flag (E-134; no legs listed). Shown "As debt and cash" (the owner's ruling of
    * 3 Dec 2026): inside `debt`, not a line; the amount is kept so a note can state it. */

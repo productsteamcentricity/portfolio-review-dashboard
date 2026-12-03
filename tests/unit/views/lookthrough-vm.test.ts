@@ -36,7 +36,8 @@ import { exclusionKind, scopeAllocation, seriesTotal, sleeveExcess, topShare } f
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { MISSING_MARKER as M } from '../../../app/src/config/formats.ts';
-import { allocationVM, debtVM, equityVM, lookthroughTable } from '../../../app/src/views/lookthrough.ts';
+import { allocationVM, debtVM, equityVM, LT_NOTES, lookthroughTable } from '../../../app/src/views/lookthrough.ts';
+import { BLANK_MARKET_CAP, BLANK_SECTOR, exclusionReason, NO_WEIGHTS_DETAIL, VALUE_MISSING_DETAIL } from '../../../app/src/engine/lookthrough/provider.ts';
 
 const CR = 1e7;
 const xlsx = loadSheetJS();
@@ -76,6 +77,8 @@ const HYBRID: Block = {
   'Nu Stated Hybrid Fund-Reg(G)': { eq: eq(62, [['HDFC Bank Ltd.', 62, 'Large Cap']]), db: cashDebt(42) },
   'Nu Capped Hybrid Fund-Reg(G)': { eq: eq(62, [['HDFC Bank Ltd.', 62, 'Large Cap']]), db: cashDebt(38) },
   'Nu Scaled Hybrid Fund-Reg(G)': { eq: eq(59.62, [['HDFC Bank Ltd.', 59.62, 'Large Cap']]), db: cashDebt(40.38) },
+  /* W-29 condition 4: a record that gives neither sleeve a weight */
+  'Omega Weightless Hybrid Fund-Reg(G)': {},
 };
 const HYBRID_ROWS: Block = {
   'Nu Aggressive Hybrid Fund-Reg(G)': { asOn: '2026-10-31', cash: [[-4, 'Others', 'Cash & Equivalent', 'Net Current Asset']] },
@@ -108,7 +111,8 @@ const MF_PERF: Block = {
   'Kappa Midcap Fund-Reg(G)': {},
 };
 const STOCK_RET: Block = { 'hdfc bank': { isin: 'INE040A01034', n: 'HDFC Bank Ltd.' }, infosys: { isin: 'INE009A01021', n: 'Infosys Ltd.' } };
-const STOCK_INFO: Block = { 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'] };
+/* W-29 condition 4: a share whose market cap and sector the reference leaves blank */
+const STOCK_INFO: Block = { 'hdfc bank': ['Large Cap', 'Bank'], infosys: ['Large Cap', 'IT'], 'blankline': ['', ' '] };
 const match = buildMatchContext({
   MF_PERF, SIF_PERF: {}, AIF_PERF: {}, PMS_PERF: {}, STOCK_RET, FUND_RANKS_CODES: {},
   PRODUCT_CLASS_RULES: refdataBlock('PRODUCT_CLASS_RULES') as unknown, OWNER_FUND_ALIASES: null,
@@ -390,5 +394,56 @@ describe('figures.ts and the view-model rules', () => {
       walk(vm);
       assert.equal(new Set(seen).size, seen.length, 'unique figure keys');
     }
+  });
+});
+
+// W-29 Step 1: the wording follow-ups of the W-23 review (F1, F3) and the three engine sentences of plan condition 4.
+// Same W-23 family, by hand (Crore, total 13): gross 2.0658 + 1.4 + 1.05 + 2.5 = 7.0158 (53.9677%); net 3.55 (27.3077%);
+// hedged 7.0158 - 3.55 = 3.4658 (26.6600%); net before the floor 3.5422 (27.2477%). Gross - hedged = net, and gross less the
+// vendor's legs (2.0736 on Tau) less the flag (1.4) = 3.5422 = the net before the floor: the three figures reconcile.
+describe('W-29 Step 1: wording follow-ups', () => {
+  const FAMILY = [hybrid('Tau Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 3), hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2),
+    hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 1.5), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' }),
+    row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })];
+  const s = scopeOf(FAMILY);
+  test('a (F1): taking the floor off debt and cash is printed and documented as a default, not as the owner\'s ruling', () => {
+    assert.match(LT_NOTES.floor, /Taking the amount off its debt and cash, and applying the rule to every scheme the arbitrage flag names, are defaults, not yet confirmed by the owner\./);
+    const a = s.allocation;
+    for (const x of [a.arbitrageFloor.cr, a.debt.cr]) assert.match(x.kind === 'value' ? x.prov.method : '', /a default awaiting the owner/);
+    const v = allocationVM(s, O);
+    assert.ok(v.rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'));
+  });
+  test('c (F3): gross 53.97, hedged 26.66, net 27.31, net before the floor 27.25; Hedged carries the one-line note', () => {
+    const e = equityVM(s, O);
+    assert.deepEqual(e.effective.map((r) => [r.key.split('.').pop(), r.pct.display.text]), [['gross', '53.97%'], ['hedged', '26.66%'], ['net', '27.31%'], ['netUnfloored', '27.25%']]);
+    assert.ok(pctNotes(e.effective, '.hedged').includes('lt-hedged-floor'));
+    assert.ok(pctNotes(e.effective, '.netUnfloored').includes('lt-hedged-floor'));
+    assert.equal(e.notes.find((n) => n.id === 'lt-hedged-floor')!.text, LT_NOTES.hedgedFloor);
+    /* without a floored scheme: no such note */
+    assert.ok(!equityVM(scopeOf(BOOK_K), O).notes.some((n) => n.id === 'lt-hedged-floor'));
+  });
+  test('b (F1): the debt view keeps the vendor\'s sleeve and says how the allocation\'s line differs; no note without floor or flag', () => {
+    const d = debtVM(s, O);
+    /* debt exposure: Tau 3.0075 + Psi 0.6 + Nu 0.45 + Delta 4 = 8.0575; the allocation's line 9.4497 */
+    assert.equal(d.exposure.display.text, '8.06');
+    assert.equal(allocationVM(s, O).rows.find((r) => r.key === 'lt.allocation.debt')!.cr.display.text, '9.45');
+    assert.ok(d.exposure.notes.includes('lt-debt-vs-allocation'));
+    assert.equal(d.notes.find((n) => n.id === 'lt-debt-vs-allocation')!.text, LT_NOTES.debtVsAllocation);
+    const plain = debtVM(scopeOf([row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })]), O);
+    assert.ok(!plain.exposure.notes.includes('lt-debt-vs-allocation'));
+  });
+  test('d (condition 4): a record without weights, a value not given, a blank share sector: each sentence true', () => {
+    const omega = holdings([hybrid('Omega Weightless Hybrid Fund-Reg(G)', 'Aggressive Hybrid')]).hs[0]!;
+    const lt = lookthroughOf(omega, ctx);
+    assert.deepEqual(lt.exclusions.map((x) => exclusionReason(x.code, x.sleeve, x.detail)), [
+      'The analytics record of this scheme gives no equity or debt weight', 'The analytics record of this scheme gives no equity or debt weight']);
+    assert.equal(exclusionReason('value-not-positive', 'equity', VALUE_MISSING_DETAIL), 'The market value is not given');
+    assert.equal(exclusionReason('value-not-positive', 'equity', null), 'The market value is zero or negative');
+    assert.equal(exclusionReason('sleeve-not-in-analytics', 'debt', null), 'The analytics of this scheme list no debt holdings');
+    assert.equal(NO_WEIGHTS_DETAIL, 'no weights');
+    const share = holdings([row('Blankline', 'Equity', 1, { product: 'Direct Equity' })]).hs[0]!;
+    const sl = lookthroughOf(share, ctx);
+    assert.equal(sl.provider, 'direct-equity');
+    assert.deepEqual([sl.equity!.marketCap[0]!.label, sl.equity!.sectors[0]!.label], [BLANK_MARKET_CAP, BLANK_SECTOR]);
   });
 });

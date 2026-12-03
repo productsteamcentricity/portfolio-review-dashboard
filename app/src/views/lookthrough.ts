@@ -40,7 +40,11 @@ export const LT_NOTES = {
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
   /** The owner's ruling of 3 Dec 2026; applying it to every arbitrage scheme is the Moderator's default, awaiting the owner. */
-  floor: 'Net equity of an arbitrage scheme is taken as 0 when it is negative (the owner\'s ruling of 3 Dec 2026); the amount is taken off its debt and cash. Applying it to every scheme the arbitrage flag names is a default, not yet confirmed by the owner.',
+  floor: 'Net equity of an arbitrage scheme is taken as 0 when it is negative (the owner\'s ruling of 3 Dec 2026). Taking the amount off its debt and cash, and applying the rule to every scheme the arbitrage flag names, are defaults, not yet confirmed by the owner.',
+  /** W-29 (review F3): "Hedged" for a floored scheme is gross less the net after the floor, not the vendor's legs. */
+  hedgedFloor: 'For an arbitrage scheme taken at 0, Hedged is its gross equity less the net after the floor; the short legs the vendor lists are gross less the net before the floor, so they are larger by the floor.',
+  /** W-29 (review F1): the debt look-through is the vendor's debt sleeve, unreduced; the allocation's debt line is not. */
+  debtVsAllocation: 'The debt look-through shows the debt and cash the source lists for each scheme, before the floor of arbitrage schemes; the allocation\'s Debt and cash line differs from it: lower by the floor of arbitrage schemes, higher by the equity of arbitrage schemes hedged by their category.',
 } as const;
 
 type Kind = 'money' | 'pct' | 'count' | 'ratio' | 'years';
@@ -174,14 +178,16 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
   const netFlags: RowFlag[] = ['default', ...(a.netBelowZero.length > 0 ? ['net-below-zero' as const] : [])];
   const netNotes = [whole, q50, ...netBelowZeroNote(ctx, a.netBelowZero), ...floorNote(ctx, a.arbitrageFloor.holdingIds)];
   const basis = note(ctx, 'lt-basis-gross', LT_NOTES.basisGross);
+  const floored = a.arbitrageFloor.holdingIds.length > 0;
+  const hedgedFloor = floored ? [note(ctx, 'lt-hedged-floor', LT_NOTES.hedgedFloor)] : [];
   return {
     unit: o.unit,
     ...base,
     effective: [
       eff('gross', 'Effective equity, gross', e.effective.gross, ['default'], [whole]),
-      eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50]),
+      eff('hedged', 'Hedged', e.effective.hedged, ['default'], [whole, q50, ...hedgedFloor]),
       eff('net', 'Effective equity, net', net, netFlags, netNotes),
-      ...(a.arbitrageFloor.holdingIds.length > 0 ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!])] : []),
+      ...(floored ? [eff('netUnfloored', 'Effective equity, net before the floor of arbitrage schemes', e.effective.netUnfloored, ['default'], [whole, q50, floorNote(ctx, a.arbitrageFloor.holdingIds)[0]!, ...hedgedFloor])] : []),
     ],
     basisNote: basis,
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true),
@@ -206,6 +212,9 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   const bk = d.buckets;
   const q46 = bk.map.approved === null ? [note(ctx, 'lt-default-q46', LT_NOTES.q46)] : [];
   const q47 = [note(ctx, 'lt-default-q47', LT_NOTES.q47)];
+  /* W-29 (review F1): the debt exposure is the vendor's sleeve; the allocation's line differs by the floor and the flag */
+  const al = scope.allocation;
+  const vsAllocation = al.arbitrageFloor.holdingIds.length > 0 || al.flagHedged.holdingIds.length > 0 ? [note(ctx, 'lt-debt-vs-allocation', LT_NOTES.debtVsAllocation)] : [];
   const flags: RowFlag[] = q46.length > 0 ? ['default'] : [];
   const asLine = (l: RatingBucketLine): LookthroughLine => ({ key: l.id, label: l.label, kind: 'component', cr: l.cr, pct: l.pct });
   const lines: LookthroughLine[] = [...bk.buckets.map(asLine), ...bk.beside.map(asLine)];
@@ -219,6 +228,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   return {
     unit: o.unit,
     ...base,
+    exposure: vsAllocation.length > 0 ? { ...base.exposure, notes: [...base.exposure.notes, ...vsAllocation] } : base.exposure,
     buckets: { dimension: 'rating-group', basis: 'debt-exposure', rows, total: rows.length > 0 ? totalRow(ctx, 'lt.debt.buckets.total', lines, d.exposure, q46) : null, foldNote: null },
     bucketsOfCredit: d.exposure.kind === 'value' ? bk.buckets.map((l) => row(ctx, `lt.debt.bucketsOfCredit.${l.id}`, l.label, 'component', l.cr, l.pctOfCredit, flags, q46)) : [],
     inDefault: row(ctx, 'lt.debt.inDefault', 'Of which in default', 'component', bk.inDefault.cr, bk.inDefault.pct),

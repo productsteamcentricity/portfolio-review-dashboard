@@ -65,6 +65,12 @@ const P2P = 'P2P lending';
 const GOLD_BOND = /\bsovereign gold\b|\bsgbs?\b/i;
 /** The `detail` of a gold bond's 'commodity' exclusion. */
 export const GOLD_BOND_DETAIL = 'Sovereign gold bond';
+/** W-29 (condition 4): the `detail` of an exclusion whose sentence must name what is missing. */
+export const VALUE_MISSING_DETAIL = 'value missing';
+export const NO_WEIGHTS_DETAIL = 'no weights';
+/** A listed share whose market cap or sector the stock reference leaves blank: a line of its own. */
+export const BLANK_MARKET_CAP = 'Market cap not given by the source';
+export const BLANK_SECTOR = 'Sector not given by the source';
 const isGoldBond = (h: Holding): boolean => GOLD_BOND.test(h.product) || GOLD_BOND.test(h.instrumentName);
 
 const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
@@ -294,7 +300,8 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     return out;
   }
   if (!stock && isFundOfFunds(h)) return exclude('fund-of-funds');
-  if (!(cmv > 0)) return exclude('value-not-positive');
+  /* W-29 (condition 4): a value that is not given is said so, never "zero or negative" */
+  if (!(cmv > 0)) return exclude('value-not-positive', h.cmv.kind === 'value' ? null : VALUE_MISSING_DETAIL);
 
   if (stock) {
     /* "Cummins Inc" reads like "Cummins India Ltd." once normalised: only an ISIN may tie an overseas name to a company the
@@ -306,7 +313,8 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     const key = ref !== undefined && Object.hasOwn(info, ref) ? ref : Object.hasOwn(info, own) && own !== '' ? own : null;
     if (key === null) return exclude('stock-not-in-reference');
     const r = info[key] as unknown[];
-    const text = (x: unknown): string => (typeof x === 'string' && x.trim() !== '' ? oneSpace(x) : 'Others');
+    /* W-29 (condition 4): a blank label is a line of its own, never merged with the source's own "Others" */
+    const text = (x: unknown, blank: string): string => (typeof x === 'string' && x.trim() !== '' ? oneSpace(x) : blank);
     const listed = ctx.stocks.get(key);
     const id = listed ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
     out.provider = 'direct-equity';
@@ -314,8 +322,8 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     out.sourceKey = key;
     out.asOn = ctx.sources.asOn.STOCK_INFO ?? noDate('the stock reference records no date');
     out.equity = {
-      weightPct: 100, marketCap: [{ label: text(r[0]), pct: 100 }], sectors: [{ label: text(r[1]), pct: 100 }],
-      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0]) }], hedgedPct: 0,
+      weightPct: 100, marketCap: [{ label: text(r[0], BLANK_MARKET_CAP), pct: 100 }], sectors: [{ label: text(r[1], BLANK_SECTOR), pct: 100 }],
+      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0], BLANK_MARKET_CAP) }], hedgedPct: 0,
     };
     return out;
   }
@@ -366,7 +374,9 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
     out.equity.hedgedPct = 100;
     out.equity.hedgedFrom = 'flag';
   }
-  for (const sleeve of out.expected) if (!out[sleeve]) out.exclusions.push({ sleeve, code: 'sleeve-not-in-analytics', detail: null });
+  /* W-29 (condition 4): a record that gives neither sleeve a weight is said so, not "lists no ... holdings" */
+  const noWeights = out.equity === null && out.debt === null ? NO_WEIGHTS_DETAIL : null;
+  for (const sleeve of out.expected) if (!out[sleeve]) out.exclusions.push({ sleeve, code: 'sleeve-not-in-analytics', detail: noWeights });
   return out;
 }
 
@@ -379,8 +389,8 @@ export function exclusionReason(code: LookthroughExclusionCode, sleeve: Lookthro
     case 'class-without-data': return detail === 'SIF' ? 'No look-through data is read for a SIF' : `Not a mutual fund${detail ? ` (${detail})` : ''}: no look-through data`;
     case 'class-covers-equity-only': return `No ${detail ?? 'PMS or AIF'} look-through data (${detail ?? 'PMS and AIF'} analytics cover equity only)`;
     case 'scheme-not-in-analytics': return `The ${detail ? `${detail} ` : ''}scheme is not in the analytics file of its asset class`;
-    case 'sleeve-not-in-analytics': return `The analytics of this scheme list no ${sleeve} holdings`;
+    case 'sleeve-not-in-analytics': return detail === NO_WEIGHTS_DETAIL ? 'The analytics record of this scheme gives no equity or debt weight' : `The analytics of this scheme list no ${sleeve} holdings`;
     case 'asset-class-unknown': return 'The base file gives no asset class and the scheme is not in one analytics file only';
-    case 'value-not-positive': return 'The market value is zero or negative';
+    case 'value-not-positive': return detail === VALUE_MISSING_DETAIL ? 'The market value is not given' : 'The market value is zero or negative';
   }
 }

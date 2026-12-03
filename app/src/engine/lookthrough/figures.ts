@@ -67,8 +67,9 @@ export function sleeveExcess(holdings: readonly HoldingLookthrough[]): { holding
 
 /** The scope's market value split by look-through (contract I-33 LookthroughAllocation). Each holding's gross, hedged and net
  * equity come from net.ts holdingNet, the source the equity screen uses too. The owner's rulings of 3 Dec 2026: an arbitrage
- * scheme's net equity below 0 is floored at 0 and the amount taken off its debt and cash; the equity the arbitrage flag hedges
- * (no legs listed) is shown "As debt and cash" (in `debt`; `flagHedged` keeps the amount as a detail). `treatment` is for the
+ * scheme's net equity below 0 is floored at 0; the equity the arbitrage flag hedges (no legs listed) is shown "As debt and cash"
+ * (in `debt`; `flagHedged` keeps the amount as a detail). Where the amount the floor adds is taken from (the scheme's own debt
+ * and cash, so the scheme still adds up to its value) is NOT the owner's ruling: DEFAULT AWAITING THE OWNER (W-29). `treatment` is for the
  * tests of both renderings; the engine uses the one in force. */
 export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>, treatment: SleeveExcessTreatment = SLEEVE_EXCESS_TREATMENT): LookthroughAllocation {
   const excess = { ...sleeveExcess(items.map((x) => x.lt)), treatment };
@@ -107,9 +108,9 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
   return {
     netEquity: amount(t.net, `gross equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026)`),
     netEquityUnfloored: amount(t.unfloored, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges, before the floor of arbitrage schemes'),
-    arbitrageFloor: { ...amount(t.floor, 'what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash'), holdingIds: flooredIds },
+    arbitrageFloor: { ...amount(t.floor, 'what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash (a default awaiting the owner)'), holdingIds: flooredIds },
     flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash (the owner's ruling of 3 Dec 2026)`), holdingIds: flagIds },
-    debt: amount(t.debt, 'the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes'),
+    debt: amount(t.debt, 'the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes (a default awaiting the owner)'),
     otherDerivatives: amount(t.other, 'interest-rate swaps and other negative derivative rows, not an equity hedge'),
     notLookedThrough: amount(t.rest, 'market value in no sleeve: excluded holdings and parts not explained'),
     excess: { ...amount(t.excess, 'what records with two stated weights above 100 count above their value'), ...excess },
