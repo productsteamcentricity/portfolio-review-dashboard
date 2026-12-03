@@ -19,6 +19,9 @@
 //     N-4/KI-132) or an INE...01 ISIN (DOC E-16 "ISIN first");  7 product type without an owner label (DEFAULT);
 //     8 fund word in the product text (DEFAULT);  9 SIP text: a fund only if the name says a fund (DEFAULT);
 //    10 otherwise not classified.
+//
+// W-30 narrows step 1. The check compares the three readings, but a name's words are IGNORED where a stronger source has
+// already settled the kind (table in the code below, SETTLED_BY). A fixed deposit and a REIT/InvIT now carry a kind too.
 // Differences from the live page (which reads every other text as MF) are in app/src/engine/classify/parity-ledger.json.
 // Nothing here is wired to a screen.
 
@@ -58,6 +61,8 @@ export type ProductReading = {
   assetSource: 'file' | 'default' | null;
   /** Why no asset class was derived, when the file gave none and none could be named. */
   assetReason?: string;
+  /** Set only when the commodity flag is true while the asset class is not Commodity (PL-10). */
+  commodityReason?: string;
   liquidity: LiquidityReading;
   directEquity: boolean;
   commodity: boolean;
@@ -73,9 +78,20 @@ function hasWord(text: string, list: readonly string[]): boolean {
   return new RegExp(`(^|[^a-z0-9])(${alt})(?![a-z0-9])`, 'i').test(text);
 }
 
-type Kind = 'fund' | 'share' | 'bond';
+type Kind = 'fund' | 'share' | 'bond' | 'deposit' | 'reit';
 type Reading = { source: 'product text' | 'ISIN' | 'name'; value: string; kinds: Set<Kind>; gold: boolean };
-const KIND_TEXT: Record<Kind, string> = { fund: 'a fund', share: 'a directly held share', bond: 'a bond or debenture' };
+const KIND_TEXT: Record<Kind, string> = { fund: 'a fund', share: 'a directly held share', bond: 'a bond or debenture', deposit: 'a fixed deposit', reit: 'a REIT or InvIT' };
+
+/** W-30: when the name's words are ignored by the agreement check. Row, rule, where it comes from.
+ *   ISIN kind        product text            name                       name words (fund, bond, gold bond)      source
+ *   -----------------------------------------------------------------------------------------------------------------------------
+ *   any              PMS, AIF or SIF         any                        ignored                                  LIVE (the live page reads the product only; "Delta Bond Opportunities Portfolio" is PMS)
+ *   INE...01 share   a share word            any                        ignored                                  DOC (E-16 "ISIN first") with the product agreeing
+ *   INE...01 share   no kind ("Holdings")    company-style (Ltd...)     ignored                                  DEFAULT awaiting the owner
+ *   none (blank)     a share word            company-style (Ltd...)     ignored                                  DEFAULT awaiting the owner
+ *   anything else: product, ISIN and name must agree, or the holding is "Other, not classified" with both readings (DEFAULT).
+ * A company-style name ends in Ltd, Limited, Pvt Ltd, Private Limited, Plc, Inc, Corp, Corporation or Co. (DEFAULT awaiting the owner). */
+export const COMPANY_NAME = /(^|[^a-z0-9])(ltd|limited|plc|inc|corp|corporation|co)\.?\s*$/i;
 const describe = (r: Reading): string => [...r.kinds].map((k) => (k === 'bond' && r.gold ? 'a gold bond' : KIND_TEXT[k])).join(' and ');
 
 /** Two readings disagree when each names a kind and they differ on fund or not, share against bond, or one is a gold bond. */
@@ -103,9 +119,7 @@ export function classifyProduct(input: ClassifyInput, rules: readonly ProductCla
   const ruleLabel = hc.kind === 'other' ? hc.label : null;
   const sovereign = words.sovereignGold;
   const goldInProduct = hasWord(product, sovereign.words);
-  const goldInName = hasWord(name, sovereign.words);
-  const isSovereign = goldInProduct || goldInName;
-  const unlabelled = (words.unlabelledTypes as Unlabelled[]).find((u) => hasWord(product, u.words) || hasWord(name, u.words));
+  const goldInNameRaw = hasWord(name, sovereign.words);
   const fundList = [...words.fundWords.mutualFund, ...words.fundWords.etf];
   const fundWord = hasWord(product, fundList);
   const nameFund = hasWord(name, fundList);
@@ -117,12 +131,32 @@ export function classifyProduct(input: ClassifyInput, rules: readonly ProductCla
   if (hc.kind === 'other' && hc.productClass === 'BOND') pk.add('bond');
   if ((hc.kind === 'other' && hc.productClass === 'EQUITY') || deText.directEquity) pk.add('share');
   if (goldInProduct) pk.add('bond');
-  const nk = new Set<Kind>();
-  if (nameFund) nk.add('fund');
-  if (hasWord(name, words.nameWords.bond) || goldInName) nk.add('bond');
+  if (hc.kind === 'other' && hc.label === 'Fixed deposits') pk.add('deposit');
+  if (hc.kind === 'other' && hc.label === 'REITs and InvITs') pk.add('reit');
   const ik = new Set<Kind>();
   const ikind = isinKind(input.isin);
   if (ikind !== null) ik.add(ikind);
+  // Where do the name's words count? (table SETTLED_BY above)
+  const pmsAifSif = hc.kind === 'fund' && hc.productClass !== 'MF';
+  const companyName = COMPANY_NAME.test(name.trim());
+  const productShare = pk.size === 1 && pk.has('share');
+  const shareIsin = ikind === 'share';
+  const noIsin = String(input.isin ?? '').trim() === '';
+  const nameSettled = pmsAifSif
+    || (productShare && shareIsin)
+    || (pk.size === 0 && shareIsin && companyName);
+  // Round 2: with no ISIN a company-style suffix settles BOND and GOLD words only. Fund words (the fund list plus "plan",
+  // "mutual", "AMC", "asset management") still clash: "Liquid Fund Software Ltd" (a company) cannot be told from "Liquid Fund -
+  // Alpha Asset Management Co. Ltd." (a fund house's scheme) by text, so both are "not classified". DEFAULT awaiting the owner.
+  const bondSettled = nameSettled || (productShare && noIsin && companyName);
+  const fundishExtra = productShare && noIsin && companyName && hasWord(name, ['plan', 'plans', 'mutual', 'amc', 'asset management']);
+  const goldInName = goldInNameRaw && !bondSettled;
+  const isSovereign = goldInProduct || goldInName;
+  const unlabelled = (words.unlabelledTypes as Unlabelled[]).find((u) => hasWord(product, u.words) || (!bondSettled && hasWord(name, u.words)));
+  const nk = new Set<Kind>();
+  if (!nameSettled && (nameFund || fundishExtra)) nk.add('fund');
+  // A fixed deposit or a REIT is compared with a name for a fund only (a bond word in its name is not a clash).
+  if (!bondSettled && (hasWord(name, words.nameWords.bond) || goldInName) && !pk.has('deposit') && !pk.has('reit')) nk.add('bond');
   const readings: Reading[] = [
     { source: 'product text', value: product.trim(), kinds: pk, gold: goldInProduct },
     { source: 'ISIN', value: String(input.isin ?? '').trim(), kinds: ik, gold: false },
@@ -187,13 +221,24 @@ export function classifyProduct(input: ClassifyInput, rules: readonly ProductCla
     if (derived && how !== 'conflict') { assetClass = derived; assetHow = 'derived'; assetSource = 'default'; }
     else assetReason = how === 'conflict' ? 'the readings of the product text, ISIN and name disagree' : ruleLabel === 'P2P lending' ? 'P2P lending takes its asset class (Debt) from the base file (MOD-04, 26 Nov 2026)' : 'the base file gives none and no default names one';
   }
-  const commodity = how === 'conflict' ? false : commodityText || how === 'sovereign-gold';
+  // The commodity flag follows the asset class, with ONE documented exception (PL-10): it is also true for a sovereign gold
+  // bond (owner ruling, excluded from look-through by design) and for a fund the live name/category rule flags, whatever
+  // the base file's asset class says. Then commodityReason says so. Never a flag on a share or a not-classified holding.
+  let commodity = assetClass === 'Commodity';
+  let commodityReason: string | undefined;
+  if (!commodity && how === 'sovereign-gold') {
+    commodity = true;
+    commodityReason = `a sovereign gold bond is a commodity (owner ruling) although the asset class is ${assetClass ?? 'not given'}`;
+  } else if (!commodity && how !== 'conflict' && productClass === 'MF' && commodityText) {
+    commodity = true;
+    commodityReason = `the live rule flags this fund as a commodity (gold or silver in its name or category) although the asset class is ${assetClass ?? 'not given'}`;
+  }
 
   return {
     productClass, label, how, ...(reason ? { reason } : {}), assetClass, assetHow, assetSource, ...(assetReason ? { assetReason } : {}),
     liquidity: readLiquidity(product, category),
     directEquity: how === 'direct-equity',
-    commodity,
+    commodity, ...(commodityReason ? { commodityReason } : {}),
     lookThrough,
   };
 }

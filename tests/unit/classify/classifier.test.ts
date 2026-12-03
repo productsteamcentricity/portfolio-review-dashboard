@@ -107,9 +107,9 @@ const CASES: Case[] = [
   { product: 'Mutual Funds', name: 'Mu Fund', isin: 'INE009A01021', label: NOT_CLASSIFIED, cls: null, assetClass: null, liquidity: 'Open Ended', ledger: ['PL-8'] },
   { product: 'Bonds', name: 'Mu NCD', isin: 'INE009A01021', label: NOT_CLASSIFIED, cls: null, assetClass: null, liquidity: 'Open Ended', ledger: ['PL-8'] },
   { product: 'Gold Bond', name: 'Gold Bond 2.50% 2032 Series IV', label: 'Sovereign gold bonds', cls: 'OTHER', assetClass: 'Commodity', liquidity: 'Open Ended', commodity: true, lookThrough: 'excluded-by-design', src: 'default', ledger: ['PL-4'] },
-  { product: 'Direct Equity', name: 'Gold Fields Ltd', label: 'Direct equity', cls: 'EQUITY', assetClass: 'Equity', liquidity: 'Open Ended', commodity: true, src: 'default' },
+  { product: 'Direct Equity', name: 'Gold Fields Ltd', label: 'Direct equity', cls: 'EQUITY', assetClass: 'Equity', liquidity: 'Open Ended', src: 'default', ledger: ['PL-10'] },
   { product: 'Holdings', name: 'Alpha Fund', isin: 'INF209K01157', label: NOT_CLASSIFIED, cls: null, assetClass: null, liquidity: 'Open Ended', ledger: ['PL-2'] },
-  { product: 'Gold', name: 'Alpha Gold Savings Fund', label: NOT_CLASSIFIED, cls: null, assetClass: null, liquidity: 'Open Ended', commodity: true, ledger: ['PL-2'] },
+  { product: 'Gold', name: 'Alpha Gold Savings Fund', label: NOT_CLASSIFIED, cls: null, assetClass: null, liquidity: 'Open Ended', ledger: ['PL-2', 'PL-10'] },
   { product: 'Holdings', name: 'Beta Ltd', isin: 'INE009A01021', label: 'Direct equity', cls: 'EQUITY', assetClass: 'Equity', liquidity: 'Open Ended', src: 'default', ledger: ['PL-6'] },
   { product: 'Diversified Equity', name: 'Zeta Strategy', label: 'SIF', cls: 'SIF', assetClass: null, liquidity: 'Open Ended' },
   { product: 'Unclassified', name: 'Eta Strategy', label: 'SIF', cls: 'SIF', assetClass: null, liquidity: 'Open Ended' },
@@ -240,7 +240,7 @@ describe('W-27: conflicts, defaults and parity of the kept and benchmark lookups
     assert.equal(r.assetSource, 'file');
   });
   test('the commodity check reads the product text; a gold word never makes a share or a bond a Commodity asset', () => {
-    assert.equal(classify('Gold', 'Alpha Savings Plan').commodity, true);
+    assert.equal(classify('Gold', 'Alpha Savings Plan').commodity, false, 'W-30: a not-classified holding has no commodity flag');
     assert.equal(classify('Silver ETF', 'Alpha Plan').assetClass, 'Commodity');
     assert.equal(classify('Direct Equity', 'Gold Fields Ltd').assetClass, 'Equity');
     assert.equal(classify('Bonds', 'Mu Gold Loan NCD').assetClass, 'Debt');
@@ -359,5 +359,134 @@ describe('W-27: conflicts, defaults and parity of the kept and benchmark lookups
       assert.equal(r.benchmark, null);
       assert.ok('reason' in r && /Multicap 50:25:25/.test(r.reason) && /Nifty 500/.test(r.reason));
     }
+  });
+});
+
+describe('W-30: the conflict rule is narrower, FD and REIT have a kind, one source for the commodity flag', () => {
+  const run = (product: string, name: string, isin?: string, extra: Record<string, string> = {}) => classifyProduct({ product, name, isin, ...extra }, RULES);
+  const SHARE_ISIN = 'INE009A01021';
+  const FUND_ISIN = 'INF209K01157';
+
+  test('1. a PMS or AIF product is not overridden by words in the scheme name (live: PMS)', () => {
+    for (const [p, n, label] of [['PMS', 'Delta Bond Opportunities Portfolio', 'PMS'], ['AIF Cat II', 'Alpha Bond Income Strategy', 'AIF'], ['SIF', 'Beta Gold Bond Strategy', 'SIF'], ['PMS', 'Gamma Government Securities Portfolio', 'PMS'], ['PMS', 'Sovereign Gold Bond Plus Portfolio', 'PMS']]) {
+      const r = run(p as string, n as string);
+      assert.equal(r.label, label, `${p} / ${n}`);
+      assert.notEqual(r.how, 'conflict');
+      assert.equal(liveProductClass(p as string, n as string), label, 'the live page agrees');
+    }
+  });
+  test('1. a direct share is settled by a company-style name (no ISIN) or by a share ISIN', () => {
+    for (const [p, n] of [['Stocks', 'Bond Street Retail Ltd'], ['Equity', 'Delta Capital SDL Ltd'], ['Direct Equity', 'Gold Bond Investments Ltd'], ['Shares', 'Sovereign Gold Bond Holdings Limited'], ['Stocks', 'Bond Street Retail Pvt. Ltd.']]) {
+      const r = run(p as string, n as string);
+      assert.equal(r.label, 'Direct equity', `${p} / ${n}`);
+      assert.equal(r.assetClass, 'Equity');
+      assert.equal(r.commodity, false);
+    }
+    assert.equal(run('Stocks', 'Bond Street Retail Ltd', SHARE_ISIN).label, 'Direct equity');
+    assert.equal(run('Holdings', 'Gold Bond Investments Ltd', SHARE_ISIN).label, 'Direct equity', 'no product kind, share ISIN, company-style name');
+    assert.equal(run('Stock', 'Alpha Liquid Fund', SHARE_ISIN).label, 'Direct equity', 'product and ISIN both say a share (E-16 ISIN first)');
+  });
+  test('round 2: with no ISIN a company suffix settles bond and gold words, never fund words (not classified, both readings)', () => {
+    for (const [p, n] of [['Stocks', 'Liquid Fund - Alpha Asset Management Co. Ltd.'], ['Equity', 'Alpha Corporate Bond Fund Ltd'], ['Stocks', 'Liquid Fund Software Ltd'], ['Stocks', 'Alpha Mutual Fund Holdings Ltd'], ['Stocks', 'Alpha Plan Services Ltd'], ['Stocks', 'Alpha AMC Co Ltd'], ['Stocks', 'Alpha Asset Management Co Ltd']]) {
+      const r = run(p as string, n as string);
+      assert.equal(r.label, NOT_CLASSIFIED, `${p} / ${n}`);
+      assert.equal(r.how, 'conflict');
+      assert.equal(r.assetClass, null);
+      assert.match(r.reason ?? '', /share.*fund/);
+    }
+    assert.equal(run('Stocks', 'Bond Street Retail Ltd').label, 'Direct equity');
+  });
+  test('round 2: the commodity flag is true for a sovereign gold bond and a live-flagged fund whatever the file class, with a reason', () => {
+    const a = run('SGB', 'SGB 2031', undefined, { assetLabel: 'Debt' });
+    assert.equal(a.label, 'Sovereign gold bonds'); assert.equal(a.assetClass, 'Debt');
+    assert.equal(a.commodity, true); assert.match(a.commodityReason ?? '', /sovereign gold bond/);
+    assert.equal(a.lookThrough, 'excluded-by-design');
+    const b = run('Mutual Funds', 'Alpha Gold Fund', undefined, { assetLabel: 'Equity' });
+    assert.equal(b.assetClass, 'Equity'); assert.equal(b.commodity, true); assert.match(b.commodityReason ?? '', /live rule/);
+    assert.equal(run('SGB', 'SGB 2031').commodityReason, undefined, 'no reason when flag and asset class agree');
+    assert.equal(run('Direct Equity', 'Gold Fields Ltd').commodity, false);
+    assert.equal(run('Gold', 'GOI 7.26% 2033').commodity, false);
+  });
+  test('1. a genuine conflict is still not classified, with both readings', () => {
+    const a = run('Stock', 'Lambda Liquid Fund');
+    assert.equal(a.label, NOT_CLASSIFIED); assert.equal(a.how, 'conflict');
+    assert.match(a.reason ?? '', /share.*fund/);
+    const b = run('Gold Bond', 'GOI 2.50% 2032');
+    assert.equal(b.label, NOT_CLASSIFIED); assert.match(b.reason ?? '', /gold bond.*bond or debenture/);
+    // a company-style name does not settle a share when an ISIN is given and it is not a share ISIN
+    assert.equal(run('Stock', 'Alpha Ltd', FUND_ISIN).label, NOT_CLASSIFIED);
+    // a company-style name does not settle a product that says fund or bond
+    assert.equal(run('Mutual Funds', 'Alpha Bond Ltd').label, NOT_CLASSIFIED);
+  });
+  test('the 12 conflict cases of the part 2 review still give no class', () => {
+    const twelve: [string, string, string | undefined][] = [
+      ['Stocks', 'Alpha Tech Ltd', FUND_ISIN], ['Mutual Funds', 'Alpha Bluechip', SHARE_ISIN], ['Gold ETF', 'Sovereign Gold Bond 2031', undefined],
+      ['SGB', 'Alpha Gold ETF', undefined], ['Bonds', 'Alpha Bond Fund', undefined], ['Unlisted Shares', 'GOI 2032 Bond', undefined],
+      ['Holdings', 'Alpha Silver ETF', SHARE_ISIN], ['Equity', 'Alpha Liquid', FUND_ISIN], ['PMS', 'Alpha Ltd', SHARE_ISIN],
+      ['Stock SIP', 'Alpha Ltd', SHARE_ISIN], ['Gold Bond', 'GOI 2.50% 2032', undefined], ['Stock', 'Lambda Liquid Fund', undefined],
+    ];
+    for (const [p, n, i] of twelve) {
+      const r = run(p, n, i);
+      assert.equal(r.label, NOT_CLASSIFIED, `${p} / ${n} / ${i ?? '-'}`);
+      assert.equal(r.productClass, null);
+      assert.equal(r.assetClass, null);
+      assert.equal(r.commodity, false);
+    }
+  });
+
+  test('2. a fixed deposit or REIT/InvIT product with a mutual fund name is a conflict', () => {
+    for (const [p, n, reading] of [['Fixed Deposit', 'Alpha Liquid Fund', /fixed deposit.*fund/], ['FD', 'Beta Bond Fund', /fixed deposit.*fund/], ['REIT', 'Alpha Liquid Fund', /REIT or InvIT.*fund/], ['InvIT', 'Gamma Mutual Fund', /REIT or InvIT.*fund/]] as [string, string, RegExp][]) {
+      const r = run(p, n);
+      assert.equal(r.label, NOT_CLASSIFIED, `${p} / ${n}`);
+      assert.equal(r.how, 'conflict');
+      assert.match(r.reason ?? '', reading);
+      assert.equal(r.assetClass, null);
+    }
+    assert.equal(run('Fixed Deposit', 'Bond Street Bank FD').label, 'Fixed deposits', 'a bond word in an FD name is not a clash');
+    assert.equal(run('REIT', 'Omicron Office REIT').label, 'REITs and InvITs');
+  });
+
+  test('3. the commodity flag is the asset class: never Equity with the flag, never a flag on a not-classified holding', () => {
+    assert.equal(run('Gold', 'GOI 7.26% 2033').commodity, false);
+    assert.equal(run('Direct Equity', 'Golden Hills Gold Ltd', SHARE_ISIN).commodity, false);
+    assert.equal(run('Direct Equity', 'Golden Hills Gold Ltd', SHARE_ISIN).assetClass, 'Equity');
+    assert.equal(run('Gold Bond', 'Gold Fields Ltd').commodity, true);
+    assert.equal(run('ETF', 'Eta Gold BeES', undefined, { category: 'Gold ETF' }).commodity, true);
+    assert.equal(run('SGB', 'SGB 2031 Series II').commodity, true);
+    const probes: [string, string, string | undefined, Record<string, string>][] = [
+      ['Gold', 'Alpha Savings Plan', undefined, {}], ['Silver ETF', 'Alpha Plan', undefined, {}], ['Stock', 'Gold Fund', undefined, {}], ['PMS', 'Gold Strategy', undefined, {}],
+      ['Mutual Funds', 'Alpha Gold Fund', undefined, { assetLabel: 'Equity' }], ['Holdings', 'Alpha Ltd', SHARE_ISIN, {}], ['Mutual Funds', 'Beta Fund', undefined, { assetLabel: 'Commodity' }],
+      ['Gold Bond', 'GOI 2.50% 2032', undefined, { assetLabel: 'Commodity' }], ['Direct Equity', 'Gold Fields Ltd', undefined, {}], ['Insurance Policy', 'Gold Life Plan', undefined, {}],
+    ];
+    for (const [p, n, i, x] of probes) {
+      const r = run(p, n, i, x);
+      assert.ok(r.commodity === (r.assetClass === 'Commodity') || r.commodityReason, `${p} / ${n}`);
+      if (r.commodity !== (r.assetClass === 'Commodity')) assert.ok(r.how === 'sovereign-gold' || r.productClass === 'MF', `${p} / ${n}: a difference only in the documented cases`);
+    }
+  });
+
+  test('every ordinary synthetic holding classifies (twenty, with the class that is expected)', () => {
+    const ordinary: [string, string, string | undefined, string][] = [
+      ['Stocks', 'Alpha Industries Ltd', undefined, 'Direct equity'], ['Equity', 'Beta Pharma Limited', SHARE_ISIN, 'Direct equity'], ['Direct Equity', 'Gamma Bond Street Retail Ltd', undefined, 'Direct equity'],
+      ['Shares', 'Delta Capital SDL Ltd', undefined, 'Direct equity'], ['Stocks', 'Epsilon Gold Bond Investments Ltd', SHARE_ISIN, 'Direct equity'],
+      ['PMS', 'Zeta Growth Portfolio', undefined, 'PMS'], ['PMS', 'Eta Bond Opportunities Portfolio', undefined, 'PMS'], ['AIF Cat II', 'Theta Credit Fund', undefined, 'AIF'],
+      ['AIF', 'Iota Gold Bond Strategy', undefined, 'AIF'], ['SIF', 'Kappa Liquid Strategy', undefined, 'SIF'],
+      ['Bonds', 'Lambda Finance NCD 2029', undefined, 'Rupee bonds and NCDs'], ['NCD', 'Mu Capital Debenture 2031', undefined, 'Rupee bonds and NCDs'], ['Bonds', 'GOI 7.26% 2033', undefined, 'Rupee bonds and NCDs'],
+      ['Fixed Deposit', 'Nu Bank FD', undefined, 'Fixed deposits'], ['FD', 'Xi Finance Ltd FD', undefined, 'Fixed deposits'], ['Fixed Deposit', 'Omicron Bond Street Bank', undefined, 'Fixed deposits'],
+      ['REIT', 'Pi Office REIT', undefined, 'REITs and InvITs'], ['InvIT', 'Rho Roads InvIT', undefined, 'REITs and InvITs'],
+      ['Sovereign Gold Bond', 'SGB 2031 Series II', undefined, 'Sovereign gold bonds'], ['Gold Bond', 'Gold Bond 2.50% 2032 Series IV', undefined, 'Sovereign gold bonds'],
+    ];
+    assert.equal(ordinary.length, 20);
+    for (const [p, n, i, label] of ordinary) {
+      const r = run(p, n, i);
+      assert.equal(r.label, label, `${p} / ${n}`);
+      assert.notEqual(r.how, 'conflict');
+    }
+  });
+
+  test('the ledger records PL-9 (corrected) and PL-10', () => {
+    const e = (id: string) => (LEDGER.entries as { id: string; live?: string }[]).find((x) => x.id === id);
+    assert.match(e('PL-9')?.live ?? '', /Debt whatever/);
+    assert.ok(e('PL-10'));
   });
 });
