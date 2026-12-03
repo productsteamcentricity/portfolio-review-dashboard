@@ -1,9 +1,10 @@
-// covers: E-33 E-34 E-35 E-36 E-37 E-38 E-39 KI-041 KI-055 KI-129 KI-343 KI-344 KI-345 KI-346 KI-347 KI-348 OD-7 M4
+// covers: E-23 E-33 E-34 E-35 E-36 E-37 E-38 E-39 E-40 KI-041 KI-055 KI-129 KI-343 KI-344 KI-345 KI-346 KI-347 KI-348 OD-7 OD-32 OD-34 M4
 // Parity of the equity and debt look-through (app/src/engine/lookthrough/*) with the legacy computeReview() analytics
 // (index.html 07_engine.js, through tools/engine-host.js), on the aggregation parity fixtures and on a sweep book of
 // about 280 holdings named after schemes of every analytics block, and on two-row books that each meet one difference
 // (edgeBooks). Both sides read the committed reference data. Three layers (lookthrough-compare.ts): which record each
-// holding uses, every figure with the legacy's records on both sides, and the exclusions by holding and reason class.
+// holding uses, every figure with the legacy's records on both sides, and the exclusions by holding and reason class. The
+// overlap (E-40) and the fund houses (E-23) are compared beside them (overlap-compare.ts).
 // Every difference must match an entry of tests/parity/lookthrough-ledger.json and every entry must be used.
 
 import { before, describe, test } from 'node:test';
@@ -12,12 +13,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bookBytes, loadLegacyHost, overviewVariants, sampleFixtures, SYNTHETIC_BOOK, syntheticFixtures } from '../fixtures/make-books.ts';
 import { committedLookthroughContext, committedRatingMap, edgeBooks, holdingsOf, sweepBook } from '../helpers/lookthrough.ts';
+import { compareAmc, compareOverlap, overlapBooks } from './overlap-compare.ts';
 import { compareExclusions, compareMaths, compareRecords, entriesFor, legacyReview, pairRows, type LtDiff, type LtLedger } from './lookthrough-compare.ts';
 import { REPO } from '../helpers/sheetjs.ts';
 
 const ledger = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'lookthrough-ledger.json'), 'utf8')) as LtLedger;
 const diffs: LtDiff[] = [];
-const compared: Array<{ id: string; holdings: number; equity: boolean; debt: boolean }> = [];
+const compared: Array<{ id: string; holdings: number; equity: boolean; debt: boolean; overlapPairs: number; houses: number }> = [];
 
 before(() => {
   const host = loadLegacyHost();
@@ -26,7 +28,7 @@ before(() => {
     ...syntheticFixtures(host.XLSX), ...sample.fixtures,
     ...overviewVariants(host.XLSX, SYNTHETIC_BOOK, 'syn'), ...overviewVariants(host.XLSX, sample.book, 'family-a'),
     { id: 'sweep', description: 'schemes of every analytics block', bytes: bookBytes(host.XLSX, sweepBook()) },
-    ...edgeBooks().map((e) => ({ id: e.id, description: e.description, bytes: bookBytes(host.XLSX, e.book) })),
+    ...[...edgeBooks(), ...overlapBooks()].map((e) => ({ id: e.id, description: e.description, bytes: bookBytes(host.XLSX, e.book) })),
   ].filter((f) => !/-hostile$/.test(f.id));
   const ctx = committedLookthroughContext();
   const map = committedRatingMap();
@@ -36,13 +38,16 @@ before(() => {
     const pairs = pairRows(holdings, rows);
     if (pairs.length === 0) continue;
     assert.equal(pairs.length, holdings.length, f.id);
-    compared.push({ id: f.id, holdings: pairs.length, equity: model.equityAnalytics.hasData, debt: model.debtAnalytics.hasData });
-    diffs.push(...compareRecords(f.id, pairs, ctx), ...compareMaths(f.id, pairs, model, ctx, map), ...compareExclusions(f.id, pairs, model, ctx));
+    const overlap = compareOverlap(f.id, pairs, rows, model, ctx);
+    compared.push({ id: f.id, holdings: pairs.length, equity: model.equityAnalytics.hasData, debt: model.debtAnalytics.hasData, overlapPairs: overlap.stats.pairs, houses: model.amc.rows.length });
+    diffs.push(...compareRecords(f.id, pairs, ctx), ...compareMaths(f.id, pairs, model, ctx, map), ...compareExclusions(f.id, pairs, model, ctx),
+      ...overlap.diffs, ...compareAmc(f.id, holdings, model));
   }
 });
 
 describe(`look-through parity (TZ=${process.env.TZ ?? 'system'})`, () => {
   test('the comparison has something to compare', () => {
+    assert.ok(compared.find((c) => c.id === 'sweep')!.overlapPairs > 20000 && compared.filter((c) => c.houses > 0).length >= 5 && compared.find((c) => c.id === 'edge-houses')!.houses >= 35, 'overlap pairs and fund houses');
     const both = compared.filter((c) => c.equity && c.debt).length;
     assert.ok(compared.length >= 40 && both >= 20, `${compared.length} fixtures, ${both} with both blocks`);
     assert.ok(compared.find((c) => c.id === 'sweep')!.holdings >= 270);

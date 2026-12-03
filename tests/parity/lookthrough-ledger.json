@@ -1,10 +1,10 @@
 {
   "schema": "parity-ledger-v1",
-  "area": "equity and debt look-through (E-33 to E-39)",
-  "legacy": "index.html 07_engine.js computeReview().equityAnalytics and .debtAnalytics, through tools/engine-host.js",
-  "new": "app/src/engine/lookthrough/*",
+  "area": "equity and debt look-through, overlap and fund houses (E-23, E-33 to E-40)",
+  "legacy": "index.html 07_engine.js computeReview().equityAnalytics, .debtAnalytics, .overlap and .amc, through tools/engine-host.js",
+  "new": "app/src/engine/lookthrough/*, app/src/engine/overlap.ts, app/src/engine/aggregate/amc.ts",
   "test": "tests/parity/lookthrough.parity.test.ts",
-  "notes": "Compared: the record of each holding; exposure, market cap, sectors, companies, positions, contributors, the seven rating groups, debt sectors, issuers, yield and duration; and the exclusions of each holding by sleeve and reason class (no-data, fund-of-funds, commodity, asset-class-unknown, value-not-positive; lookthrough-compare.ts compareExclusions), since the two builds word the reasons differently. New figures with no legacy counterpart (the three buckets, the folded lines, net equity, coverage) have hand-worked known answers in tests/unit/lookthrough/. The fixtures edge-* are two-row books (tests/helpers/lookthrough.ts edgeBooks), each meeting one difference, so that an entry without labels covers that one difference only. Not met by any fixture, because no record of the reference data is like it (0 of 244 hybrid records): a hybrid record with neither sleeve weight has no debt sleeve here, while the legacy counted the whole scheme as debt (07_engine.js, the hybrid branch); hybrid.ts debtSleeveWeight and its unit test cover it.",
+  "notes": "Compared: the record of each holding; exposure, market cap, sectors, companies, positions, contributors, the seven rating groups, debt sectors, issuers, yield and duration; and the exclusions of each holding by sleeve and reason class (no-data, fund-of-funds, commodity, asset-class-unknown, value-not-positive; lookthrough-compare.ts compareExclusions), since the two builds word the reasons differently. New figures with no legacy counterpart (the three buckets, the folded lines, net equity, coverage) have hand-worked known answers in tests/unit/lookthrough/. The fixtures edge-* are two-row books (tests/helpers/lookthrough.ts edgeBooks), each meeting one difference, so that an entry without labels covers that one difference only. Not met by any fixture, because no record of the reference data is like it (0 of 244 hybrid records): a hybrid record with neither sleeve weight has no debt sleeve here, while the legacy counted the whole scheme as debt (07_engine.js, the hybrid branch); hybrid.ts debtSleeveWeight and its unit test cover it. The overlap (overlap-compare.ts) is compared with the legacy's records on both sides: the funds of the matrix, their holders and label, and every pair; the sweep alone has over 20,000 pairs. A pair that differs is given its cause from the two source lists, not from the engine, and a difference those lines do not add up to has no entry. The fund houses are compared by value, share, name and breach at the live page's cap of 20%, on a book with every spelling of a house the two builds know (edge-houses): no difference there.",
   "entries": [
     {
       "id": "LT-01",
@@ -52,7 +52,8 @@
       "description": "\"Others\" is not a company (one fewer). An overseas company that reads like an Indian listed namesake is a company of its own (more, when a book holds both).",
       "fixtures": [
         "sweep",
-        "edge-sector-spaces"
+        "edge-sector-spaces",
+        "edge-overlap-overseas"
       ]
     },
     {
@@ -254,6 +255,74 @@
       ],
       "fixtures": [
         "edge-gold-unknown"
+      ]
+    },
+    {
+      "id": "LT-16",
+      "kind": "overlap-fund",
+      "class": "correction",
+      "reference": "KI-343; E-40",
+      "description": "An equity scheme with a commodity word in its name has a company list, so it is in the overlap matrix. The legacy left it out as a commodity.",
+      "labels": [
+        "ICICI Pru Commodities Fund-Reg(G)",
+        "ICICI Pru Nifty Commodities ETF",
+        "Kotak Nifty Commodities Index Fund-Reg(G)",
+        "Quant Commodities Fund-Reg(G)"
+      ],
+      "fixtures": [
+        "sweep"
+      ]
+    },
+    {
+      "id": "LT-17",
+      "kind": "overlap-others",
+      "class": "correction",
+      "reference": "KI-349; E-40",
+      "description": "The source's own line \"Others\" is not a company two funds have in common. The legacy adds the smaller of the two \"Others\" weights to the overlap (28 pairs of the eight PMS and AIF records with that line; the largest is 5.70 points, Stallion Asset Core Fund Portfolio and 3P INDIA EQUITY FUND 1: 10.89 in the legacy, 5.19 here).",
+      "fixtures": [
+        "sweep"
+      ]
+    },
+    {
+      "id": "LT-18",
+      "kind": "overlap-above-100",
+      "class": "correction",
+      "reference": "KI-350; E-40",
+      "description": "An overlap cannot be above 100. The legacy rounds 99.5 up to 100 but lets a sum above 100 stand (100.01 here), because the source lists a little more than 100% of some index funds; the new build reads 100 from 99.5 on.",
+      "fixtures": [
+        "sweep"
+      ]
+    },
+    {
+      "id": "LT-19",
+      "kind": "overlap-overseas",
+      "class": "correction",
+      "reference": "KI-347; E-40",
+      "description": "Cummins Inc and Cummins India are two companies. The legacy drops \"Inc\" and \"India\" from a name and counts them as one that both funds hold.",
+      "fixtures": [
+        "edge-overlap-overseas"
+      ]
+    },
+    {
+      "id": "LT-20",
+      "kind": "overlap-fund",
+      "class": "correction",
+      "reference": "KI-348; E-40",
+      "description": "A holding of zero or negative value is not held, so it brings no fund into the matrix; overlapNotCovered() lists it with its reason.",
+      "fixtures": [
+        "edge-zero-value",
+        "edge-negative-value"
+      ]
+    },
+    {
+      "id": "LT-21",
+      "kind": "amc-not-given",
+      "class": "correction",
+      "reference": "Q-49; E-23",
+      "description": "A mutual-fund book worth 0 or less has no shares. The legacy shows 0% of a book worth 0, and 100% of a book worth -0.6 Crore; the new build says the share is not applicable. The value is the same.",
+      "fixtures": [
+        "edge-zero-value",
+        "edge-negative-value"
       ]
     }
   ]
