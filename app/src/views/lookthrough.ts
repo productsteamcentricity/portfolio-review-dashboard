@@ -44,12 +44,13 @@ export const LT_NOTES = {
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
   /** The owner's rulings of 3 Dec 2026 (the floor) and 4 Dec 2026 ("Yes, all arbitrage funds": every arbitrage scheme, the
-   * amount off that scheme's debt and cash; W-42), stated as what is done. */
-  floor: 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.',
+   * amount off that scheme's debt and cash; W-42), stated as what is done. W-42b (review V-42 B1): which schemes count as arbitrage
+   * (by category, or by name) was not ruled and stays a marked default, said in the same note, wherever the note shows. */
+  floor: 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.',
   /** W-29 (review F3): "Hedged" for a floored scheme is gross less the net after the floor, not the vendor's legs. */
   hedgedFloor: 'For an arbitrage scheme taken at 0, Hedged is its gross equity less the net after the floor; the short legs the vendor lists are gross less the net before the floor, so they are larger by the floor.',
   /** W-29 (review F1): the debt look-through is the vendor's debt sleeve, unreduced; the allocation's debt line is not. */
-  debtVsAllocation: 'The debt look-through shows the debt and cash the source lists for each scheme, before the floor of arbitrage schemes; the allocation\'s Debt and cash line differs from it: lower by the floor of arbitrage schemes, higher by the equity of arbitrage schemes hedged by their category.',
+  debtVsAllocation: 'The debt look-through shows the debt and cash the source lists for each scheme, before the floor of arbitrage schemes; the allocation\'s Debt and cash line differs from it: lower by the floor of arbitrage schemes, higher by the equity of arbitrage schemes hedged by the arbitrage flag (by category or by name).',
   /** W-32 (review V-23 F5): what "Stock positions" counts: the live page's count, kept as is (E-35, "Total vs distinct companies"). */
   positions: 'Stock positions count each company line of each holding, as the live page does (parity row E-35, kept as is): a scheme two clients hold counts twice, and so does a company in two schemes. Different companies counts each company once.',
 } as const;
@@ -299,7 +300,7 @@ function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector'
   const where = anyFolded ? `in the total and in the table, as a row of its own or inside the row ${plainText(foldedRow!.label)}` : 'in the table and in the total';
   const lead = what === 'sector'
     ? `Not counted among the largest sectors (the top sectors together above), though ${where}`
-    : `Left out of the top 10 companies figure the observations use (this screen shows no ranking of companies), though ${where}`;
+    : `Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though ${where}`;
   const kinds = [...new Set(left.map((x) => x.why))];
   const ruled = kinds.filter((k) => words[k].ruled);
   const defaults = kinds.filter((k) => !words[k].ruled).map((k) => DEFAULT_WORDS[k]);
@@ -451,7 +452,7 @@ function debtAsOn(mf: Value<DayNumber> | undefined): string {
 /** W-32 (part 1 f): the sentences of the reconciliation of the debt exposure with the allocation's Debt and cash line. */
 export const LT_DEBT_RECONCILE = {
   same: 'The debt look-through and the allocation\'s Debt and cash line are the same figure here.',
-  differ: 'Both figures are shown. The debt look-through is the debt and cash the source lists for each scheme (net of negative cash where the vendor\'s rows give it); the allocation\'s Debt and cash line is that, less the floor of arbitrage schemes and with the equity of arbitrage schemes hedged by their category added. The lines between them are the engine\'s figures and add up from one to the other.',
+  differ: 'Both figures are shown. The debt look-through is the debt and cash the source lists for each scheme (net of negative cash where the vendor\'s rows give it); the allocation\'s Debt and cash line is that, less the floor of arbitrage schemes and with the equity of arbitrage schemes hedged by the arbitrage flag (by category or by name) added. The lines between them are the engine\'s figures and add up from one to the other.',
   hybridCash: 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them (the owner\'s rulings of 3 Dec 2026, "Reduce debt/cash" and "Net into the cash line").',
   flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash (the owner\'s ruling of 3 Dec 2026, "As debt and cash"); taking it as hedged whole, net equity 0, is a default, not yet confirmed by the owner.',
 } as const;
@@ -462,7 +463,7 @@ function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAlloca
   const nonZero = (x: Value<number>): boolean => x.kind === 'missing' || x.v !== 0;
   const between: LtCrLine[] = [];
   if (nonZero(r.floor)) between.push({ key: `${k}.floor`, label: 'Taken off: the floor of arbitrage schemes at net equity 0', cr: fig(ctx, `${k}.floor.cr`, r.floor, 'money', floorNote(ctx, al.arbitrageFloor.holdingIds)) });
-  if (nonZero(r.flag)) between.push({ key: `${k}.flag`, label: 'Added: equity of arbitrage schemes hedged by their category, no futures legs listed', cr: fig(ctx, `${k}.flag.cr`, r.flag, 'money', [note(ctx, 'lt-debt-flag', LT_DEBT_RECONCILE.flag)]) });
+  if (nonZero(r.flag)) between.push({ key: `${k}.flag`, label: 'Added: equity of arbitrage schemes hedged by the arbitrage flag (by category or by name), no futures legs listed', cr: fig(ctx, `${k}.flag.cr`, r.flag, 'money', [note(ctx, 'lt-debt-flag', LT_DEBT_RECONCILE.flag)]) });
   if (nonZero(r.other)) between.push({ key: `${k}.other`, label: 'Added: debt and cash of holdings outside the debt look-through (a value of zero or below)', cr: fig(ctx, `${k}.other.cr`, r.other, 'money') });
   const same = between.length === 0;
   /* W-33 (review V-26 F3): the lines are rounded one by one; when the printed lines do not add up to the printed line (a
@@ -511,14 +512,14 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
   if (a.netBelowZero.length > 0) netFlags.push('net-below-zero');
   /* the owner's ruling of 3 Dec 2026: the equity the arbitrage flag hedges is shown "As debt and cash", inside the debt line */
   const debtNotes = a.flagHedged.holdingIds.length > 0
-    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by their category, no legs listed, shown as debt and cash (the owner's ruling of 3 Dec 2026).`)]
+    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash (the owner's ruling of 3 Dec 2026).`)]
     : [];
   const r = (id: string, label: string, x: EquityAmount, flags: RowFlag[] = [], extra: string[] = []): LtRow =>
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
   const rows = [
     r('netEquity', 'Equity, net', a.netEquity, netFlags, netNotes),
-    /* W-42: the floor's offset is the owner's ruling of 4 Dec 2026; the line rests on a default only for the flag (Q-50) */
-    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
+    /* W-42: the floor's offset is the owner's ruling of 4 Dec 2026; the line rests on a default for the flag (Q-50) and for which schemes count as arbitrage (the floor note says so) */
+    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 || a.arbitrageFloor.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
     r('otherDerivatives', 'Other derivatives (swaps and others)', a.otherDerivatives),
     r('notLookedThrough', 'Not looked through', a.notLookedThrough),
     ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held (KI-342)', a.excess)] : []),

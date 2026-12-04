@@ -197,7 +197,7 @@ describe('look-through views on book K: the printed figures', () => {
       ['Not looked through', '0.50', '8.33%'],
     ]);
     assert.ok(pctNotes(a.rows, 'debt').includes('lt-flag-as-debt'));
-    assert.match(a.notes.find((n) => n.id === 'lt-flag-as-debt')!.text, /^Debt and cash includes 0\.70 Crore of equity of 1 arbitrage scheme hedged by their category/);
+    assert.match(a.notes.find((n) => n.id === 'lt-flag-as-debt')!.text, /^Debt and cash includes 0\.70 Crore of equity of 1 arbitrage scheme hedged by the arbitrage flag \(by category or by name\)/);
     assert.deepEqual([a.total.cr.display.text, a.total.pct.display.text], ['6.00', '100.00%']);
     assert.equal(pctOf(a.beside, 'grossEquity'), '46.67%');
   });
@@ -411,7 +411,7 @@ describe('W-29 Step 1: wording follow-ups', () => {
   /* W-42: the owner's ruling of 4 Dec 2026 ("Yes, all arbitrage funds") replaces W-29's default mark; the debt line still rests
      on a default here because of Psi, hedged by the flag (Q-50) */
   test('a (F1, W-42): taking the floor off debt and cash, for every arbitrage scheme, is stated as done (the owner\'s ruling of 4 Dec 2026)', () => {
-    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.');
+    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.');
     const a = s.allocation;
     for (const x of [a.arbitrageFloor.cr, a.debt.cr]) {
       assert.match(x.kind === 'value' ? x.prov.method : '', /\(the owner's ruling of 4 Dec 2026\)/);

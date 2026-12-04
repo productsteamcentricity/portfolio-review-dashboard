@@ -34,7 +34,7 @@ import { itemsOf, type Item } from '../../../app/src/engine/lookthrough/block.ts
 import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { present } from '../../../app/src/engine/value.ts';
-import { allocationVM, debtVM, equityVM, LT_NOTES, LT_NOT_RANKED_RULED } from '../../../app/src/views/lookthrough.ts';
+import { allocationVM, debtVM, equityVM, LT_DEBT_RECONCILE, LT_NOTES, LT_NOT_RANKED_RULED } from '../../../app/src/views/lookthrough.ts';
 
 const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
 const { EquityLookthrough } = await loadTsx(path.join(REPO, 'app/src/ui/components/lookthrough-equity.tsx')) as { EquityLookthrough: (p: unknown) => unknown };
@@ -81,18 +81,18 @@ describe('W-42 item 1: the floor covers every arbitrage scheme and comes off its
     }
   });
   test('the note is a plain statement of what is done; no floor wording on any screen carries a default mark, while the flag\'s default stays', () => {
-    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.');
+    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.');
     const { scope, opts } = debtScope(W23_FAMILY);
     const notes = [...equityVM(scope, opts).notes, ...allocationVM(scope, opts).notes, ...debtVM(scope, opts).notes];
     const floor = notes.find((x) => x.id === 'lt-arbitrage-floor')!;
     assert.equal(floor.text, LT_NOTES.floor);
-    assert.doesNotMatch(floor.text, /default|not yet confirmed|awaiting/);
+    assert.match(floor.text, /^Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme's own debt and cash\. Which schemes count as arbitrage schemes \(by their category, or by their name\) is a default, not yet confirmed by the owner\.$/);
     /* Psi is hedged by the flag (no legs listed): that part is still a default, marked */
     assert.match(notes.find((x) => x.id === 'lt-debt-flag')!.text, /is a default, not yet confirmed by the owner\.$/);
     assert.match(notes.find((x) => x.id === 'lt-default-q50')!.text, /a default, not yet confirmed by the owner\.$/);
     /* the debt line rests on a default only through the flag */
     const rho = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', 'Arbitrage Fund'), DELTA]);
-    assert.ok(!allocationVM(rho.scope, rho.opts).rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'));
+    assert.ok(allocationVM(rho.scope, rho.opts).rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'), 'B1: the debt line rests on which schemes count as arbitrage');
     for (const x of [rho.scope.allocation.arbitrageFloor.cr, rho.scope.allocation.debt.cr]) assert.doesNotMatch(x.kind === 'value' ? x.prov.method : '', /default/);
   });
 });
@@ -138,11 +138,11 @@ describe('W-42 items 2, 3, 4: the top three names its sectors; the catch-all lin
 });
 
 describe('W-42 items 5, 6: the company sentence names its figure; company lists that name no company say why', () => {
-  test('the sentence names the top 10 companies figure the observations use, and that this screen shows no ranking of companies', () => {
+  test('the sentence names the top 10 companies figure the observations use, and that this screen shows no top 10 companies figure', () => {
     const scope = scopeWith(BOOK_B(), (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies: [
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }] } } }));
     const { vm } = screen(scope);
-    assert.match(vm.companiesNotRanked!, /^Left out of the top 10 companies figure the observations use \(this screen shows no ranking of companies\), though in the table and in the total: Others 30\.00% \(a line that names no company\)\./);
+    assert.match(vm.companiesNotRanked!, /^Left out of the top 10 companies figure the observations use \(this screen lists the company lines in its table and shows no top 10 companies figure\), though in the table and in the total: Others 30\.00% \(a line that names no company\)\./);
     assert.doesNotMatch(vm.companiesNotRanked!, /largest companies/);
     assert.match(vm.companiesNotRanked!, /is a default, not yet confirmed by the owner\.$/);
   });
@@ -197,5 +197,66 @@ describe('W-42 item 9: the section\'s view-model cache keys on the holding names
     const hs = [{ id: 'h1', instrumentName: 'Sample Fund' }];
     assert.equal(S4.holdingNamesOf(hs), S4.holdingNamesOf(hs));
     assert.notEqual(S4.holdingNamesOf(hs).key, S4.holdingNamesOf([{ id: 'h1', instrumentName: 'Other Sample Fund' }]).key);
+  });
+});
+
+describe('W-42b (reviews V-42, V-41): B1, F2, F1 and markup', () => {
+  test('B1: every place that shows the floor amount or its note says which schemes count as arbitrage is a default; the ruling stays plain', () => {
+    const clause = /Which schemes count as arbitrage schemes \(by their category, or by their name\) is a default, not yet confirmed by the owner\.$/;
+    for (const cat of ['Arbitrage Fund', 'Equity Savings']) {
+      const { scope, opts } = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', cat), DELTA]);
+      const eq = equityVM(scope, opts), al = allocationVM(scope, opts), dv = debtVM(scope, opts);
+      const places: Array<[string, string[], Array<{ id: string; text: string }>]> = [
+        ['equity net row', eq.effective.find((x) => x.label === 'Effective equity, net')!.pct.notes, eq.notes],
+        ['allocation net row', al.rows.find((x) => x.label === 'Equity, net')!.pct.notes, al.notes],
+        ['allocation debt row', al.rows.find((x) => x.label === 'Debt and cash')!.pct.notes, al.notes],
+        ['debt screen floor line', dv.vsAllocation.lines.find((l) => l.key.endsWith('.floor'))!.cr.notes, dv.notes],
+      ];
+      for (const [where, ids, notes] of places) {
+        assert.ok(ids.includes('lt-arbitrage-floor'), `${where}: carries the floor note (${cat})`);
+        const text = notes.find((x) => x.id === 'lt-arbitrage-floor')!.text;
+        assert.match(text, clause, where);
+        assert.match(text, /^Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme's own debt and cash\. /, where);
+      }
+      /* the Debt and cash row of the allocation carries the default mark again (as before round one) when only the floor applies */
+      assert.ok(al.rows.find((x) => x.key === 'lt.allocation.debt')!.flags.includes('default'), cat);
+    }
+    /* the screen prints it */
+    const { scope, opts } = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', 'Equity Savings'), DELTA]);
+    const r = render({ type: EquityLookthrough, props: { vm: equityVM(scope, opts), allocation: allocationVM(scope, opts), scopeLabel: 'Family' } });
+    assert.ok(r.text.includes('is a default, not yet confirmed by the owner.') && r.text.includes('Which schemes count as arbitrage schemes (by their category, or by their name)'), r.text);
+  });
+  test('F2: no string says an arbitrage scheme is hedged "by their category"; the flag names both ways a scheme is identified', () => {
+    const src = fs.readFileSync(path.join(REPO, 'app/src/views/lookthrough.ts'), 'utf8');
+    assert.doesNotMatch(src, /hedged by their category/);
+    const { scope, opts } = debtScope([hybrid('Psi Arbitrage Fund-Reg(G)', 'Equity Savings', 2), DELTA]);
+    const al = allocationVM(scope, opts);
+    assert.equal(al.notes.find((x) => x.id === 'lt-flag-as-debt')!.text, 'Debt and cash includes 1.40 Crore of equity of 1 arbitrage scheme hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash (the owner\'s ruling of 3 Dec 2026).');
+    const dv = debtVM(scope, opts);
+    assert.ok(dv.vsAllocation.lines.some((l) => l.label === 'Added: equity of arbitrage schemes hedged by the arbitrage flag (by category or by name), no futures legs listed'));
+    assert.match(LT_DEBT_RECONCILE.differ, /hedged by the arbitrage flag \(by category or by name\) added\./);
+    assert.match(LT_NOTES.debtVsAllocation, /hedged by the arbitrage flag \(by category or by name\)\.$/);
+  });
+  test('F1: the company sentence and the table caption are true together', () => {
+    const scope = scopeWith(BOOK_B(), (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies: [{ key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }] } } }));
+    const { vm, r } = screen(scope);
+    assert.doesNotMatch(vm.companiesNotRanked!, /no ranking of companies/);
+    assert.match(vm.companiesNotRanked!, /^Left out of the top 10 companies figure the observations use \(this screen lists the company lines in its table and shows no top 10 companies figure\), though /);
+    assert.ok(r.text.includes('Top 20 company lines'));
+  });
+  test('markup in a fund, a sector and a company name prints as text in every string this piece added or changed', () => {
+    const M = '<img src=x onerror=alert(1)> & Co';
+    const mixes = { Romeo: [{ label: M, pct: 60 }, { label: 'IT', pct: 40 }], Sierra: [{ label: `${M} 2`, pct: -2 }, { label: 'Others', pct: 30 }, { label: 'Energy', pct: 72 }] };
+    const comps = (x: Item): Item => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies: [
+      { key: 'name:a', label: M, pct: 60, marketCap: null }, { key: 'name:b', label: `${M} 3`, pct: -5, marketCap: null }, { key: 'name:others', label: 'Others', pct: 30, marketCap: null }] } } });
+    const scope = scopeWith(BOOK_B(), (x) => comps(sectorsBy(mixes)(x)));
+    const vm = equityVM(scope, { unit: 'crore', holdingLabel: () => M });
+    const r = render({ type: EquityLookthrough, props: { vm, allocation: allocationVM(scope, { unit: 'crore', holdingLabel: () => M }), scopeLabel: M } });
+    assert.ok(vm.topThreeLabel.includes(M), vm.topThreeLabel);
+    assert.ok(vm.sectorsNotRanked!.includes(`${M} 2 -`), vm.sectorsNotRanked!);
+    assert.ok(vm.companiesNotRanked!.includes(`${M} 3 -`), vm.companiesNotRanked!);
+    for (const id of ['lt-equity-top3', 'lt-equity-sectors-not-ranked', 'lt-equity-companies-not-ranked']) assert.ok(r.byId.get(id)!.includes(M), id);
+    assert.ok(!r.elements.some((e) => e.startsWith('img')), 'no element made from the markup');
+    assert.ok(!r.elements.some((e) => e.startsWith('script')));
   });
 });
