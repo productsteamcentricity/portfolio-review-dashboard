@@ -65,8 +65,8 @@
 //     reference data), `decideMergerOrSwitch` decides each pattern candidate (cases a to e) and the decision is applied
 //     as an answer would be (a merger still only under the conditions of `computableMergers`); a candidate it cannot
 //     decide (case f) keeps the analyst's answer as above, and without one stays not computed with the reason naming
-//     what is missing. Defaults awaiting the owner, marked on each decision: the many-fund category list
-//     (MANY_FUND_CATEGORIES_DEFAULT), an analyst's answer the rule decides the other way not applied
+//     what is missing. Defaults awaiting the owner, marked on each decision: which kinds of scheme the caller flags as
+//     many-fund (SchemeFacts.manyFund; the engine keeps no category list), an analyst's answer the rule decides the other way not applied
 //     (`tax.switch-answer-overruled`, the candidate named), and the answer applied on case f. The takeover mark of case e
 //     is the existing answer "merger" on a candidate between two fund houses. Without the lookup nothing changes.
 // TR-21 (bonus stripping, s.94(8); Gate B of 5c9ae0a F2): a computed loss is flagged 'stripping-candidate' when some bonus
@@ -332,25 +332,25 @@ export type SwitchQuestion = {
  * `option` as the reference data writes them (for example "Regular" / "Direct", "Growth" / "IDCW"). Null: not known.
  * Labels compare after spaces are collapsed and case is ignored (engine/ids.ts normaliseLabel), nothing else.
  */
-export type SchemeFacts = { fundHouse: string | null; category: string | null; schemeId: string | null; plan: string | null; option: string | null };
-
-/**
- * Round 8a, a DEFAULT AWAITING THE OWNER (the Moderator's proposal, not the owner's ruling): the categories in which one
- * fund house runs several funds (sectoral or thematic, index funds and ETFs, fund of funds), where a move between two of
- * the house's funds of the category is a switch (the owner: "Treat these as a switch"). The labels are the category
- * values of the scheme reference data that name these groups (data/refdata MF_PERF and MF_PERF_DIRECT `sheet`, MF_RISK
- * `cat`), compared after spaces are collapsed and case is ignored. Callers may pass another list
- * (DeriveOptions.manyFundCategories).
- */
-export const MANY_FUND_CATEGORIES_DEFAULT: readonly string[] = ['Sector', 'Thematic Fund', 'Thematic/Sectoral', 'Index', 'Solution Oriented,ETFs,FOFs'];
+export type SchemeFacts = {
+  fundHouse: string | null; category: string | null; schemeId: string | null; plan: string | null; option: string | null;
+  /**
+   * Round 8a fix (B-1): the caller's fact "this scheme is of a kind where one fund house runs several funds" (the owner,
+   * on such kinds: "Treat these as a switch"); null (or absent) when not known. The engine keeps no list of category
+   * labels. Which kinds the caller is to flag is a DEFAULT AWAITING THE OWNER (the Moderator's proposal, not the owner's
+   * list): sector or thematic funds, index funds, ETFs and funds of funds.
+   */
+  manyFund?: boolean | null;
+};
 
 /** Round 8a: the case of the owner's rule that decided a candidate (see `decideMergerOrSwitch`). */
 export type MergerRuleCase = 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
 export type MergerRuleSide = { schemeName: string; fundHouse: string | null; category: string | null };
 /**
  * Round 8a: the rule's decision on one candidate. `defaultsUsed` names each default awaiting the owner it relied on:
- * 'many-fund-categories' (the list above was consulted), 'answer-overruled' (an analyst's answer the rule decides the
- * other way was not applied), 'answer-on-undecided' (on case f the analyst's answer was applied, as round 7b).
+ * 'many-fund-fact' (the caller's `manyFund` fact decided it, whose kinds are the Moderator's proposal), 'answer-overruled'
+ * (an analyst's answer the rule decides the other way was not applied), 'answer-on-undecided' (on case f the analyst's
+ * answer was applied, as round 7b).
  */
 export type MergerRuleDecision = {
   decision: 'merger' | 'switch' | 'not-computed';
@@ -363,19 +363,23 @@ export type MergerRuleDecision = {
   answerOverruled: boolean;
   /** For a candidate not decided (case f, or case e with conflicting marks): what is missing; null otherwise. */
   reason: string | null;
-  defaultsUsed: Array<'many-fund-categories' | 'answer-overruled' | 'answer-on-undecided'>;
+  defaultsUsed: MergerRuleDefault[];
 };
+export type MergerRuleDefault = 'many-fund-fact' | 'answer-overruled' | 'answer-on-undecided';
 
 /**
  * Round 8a: the owner's merger-or-switch rule of 4 Dec 2026 on a candidate in the export's merger pattern, in this order,
  * for each source scheme against the scheme switched into:
  *   a. the same scheme (schemeId), the same plan and option, under two names (a name change): MERGER;
  *   b. the same scheme, another plan or option (regular to direct, IDCW to growth): SWITCH;
- *   c. the same fund house, another scheme, exactly the same category, not a many-fund category: MERGER;
- *   d. the same fund house and a many-fund category, or the same house and another category: SWITCH;
+ *   c. the same fund house, another scheme, exactly the same category, neither scheme of a many-fund kind (both
+ *      `manyFund` false): MERGER;
+ *   d. the same fund house and either scheme of a many-fund kind (`manyFund` true), or the same house and another
+ *      category: SWITCH;
  *   e. two fund houses: MERGER only with the analyst's takeover mark (the answer "merger" on the candidate), else SWITCH;
  *   f. what the facts cannot classify (no facts; scheme identity, plan or option, fund house or category not known for
- *      either side; sources of a many-into-one candidate that differ in case): NOT COMPUTED, the reason naming it.
+ *      either side; the many-fund fact not given for either side where neither is true; sources of a many-into-one
+ *      candidate that differ in case): NOT COMPUTED, the reason naming it.
  * `answer`: the analyst's one usable answer on the candidate, or null; `answersUnusable`: answers were given but none is
  * usable (two different, or a value other than "merger" or "switch"), which on case e leaves the mark not known.
  */
@@ -383,43 +387,44 @@ export function decideMergerOrSwitch(
   sources: ReadonlyArray<{ schemeName: string; facts: SchemeFacts | null }>,
   into: { schemeName: string; facts: SchemeFacts | null },
   answer: 'merger' | 'switch' | null,
-  manyFund: readonly string[],
   answersUnusable = false,
 ): MergerRuleDecision {
   const side = (s: { schemeName: string; facts: SchemeFacts | null }): MergerRuleSide =>
     ({ schemeName: s.schemeName, fundHouse: s.facts?.fundHouse ?? null, category: s.facts?.category ?? null });
   const known = (x: string | null | undefined): x is string => x !== null && x !== undefined && normaliseLabel(x) !== '';
-  const many = new Set(manyFund.map((c) => normaliseLabel(c)));
-  type One = { decision: 'merger' | 'switch' | 'not-computed'; ruleCase: MergerRuleCase; reason: string | null; usedMany: boolean };
+  type One = { decision: 'merger' | 'switch' | 'not-computed'; ruleCase: MergerRuleCase; reason: string | null; defaults: MergerRuleDefault[] };
   const one = (s: { schemeName: string; facts: SchemeFacts | null }): One => {
-    const f = (reason: string): One => ({ decision: 'not-computed', ruleCase: 'f', reason, usedMany: false });
+    const f = (reason: string): One => ({ decision: 'not-computed', ruleCase: 'f', reason, defaults: [] });
     for (const x of [s, into]) if (x.facts === null) return f(`no scheme facts for "${x.schemeName}"`);
     const a = s.facts!; const b = into.facts!;
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.schemeId)) return f(`scheme identity not known for "${x.schemeName}"`);
     if (normaliseLabel(a.schemeId) === normaliseLabel(b.schemeId)) {
       for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.plan) || !known(fx.option)) return f(`plan or option not known for "${x.schemeName}"`);
       const same = normaliseLabel(a.plan) === normaliseLabel(b.plan) && normaliseLabel(a.option) === normaliseLabel(b.option);
-      return { decision: same ? 'merger' : 'switch', ruleCase: same ? 'a' : 'b', reason: null, usedMany: false };
+      return { decision: same ? 'merger' : 'switch', ruleCase: same ? 'a' : 'b', reason: null, defaults: [] };
     }
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.fundHouse)) return f(`fund house not known for "${x.schemeName}"`);
     if (normaliseLabel(a.fundHouse) !== normaliseLabel(b.fundHouse)) {
-      if (answersUnusable) return { decision: 'not-computed', ruleCase: 'e', reason: 'two fund houses, and the analyst\'s takeover mark is not usable (two different answers, or a value other than "merger" or "switch")', usedMany: false };
-      return { decision: answer === 'merger' ? 'merger' : 'switch', ruleCase: 'e', reason: null, usedMany: false };
+      if (answersUnusable) return { decision: 'not-computed', ruleCase: 'e', reason: 'two fund houses, and the analyst\'s takeover mark is not usable (two different answers, or a value other than "merger" or "switch")', defaults: [] };
+      return { decision: answer === 'merger' ? 'merger' : 'switch', ruleCase: 'e', reason: null, defaults: [] };
     }
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.category)) return f(`category not known for "${x.schemeName}"`);
-    if (normaliseLabel(a.category) !== normaliseLabel(b.category)) return { decision: 'switch', ruleCase: 'd', reason: null, usedMany: false };
-    const isMany = many.has(normaliseLabel(a.category));
-    return { decision: isMany ? 'switch' : 'merger', ruleCase: isMany ? 'd' : 'c', reason: null, usedMany: true };
+    if (normaliseLabel(a.category) !== normaliseLabel(b.category)) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: [] };
+    // Round 8a fix (B-1): the caller's many-fund fact, never a category label: either side true is a switch; neither
+    // true and either not given is not computed; both false goes on to case c.
+    if (a.manyFund === true || b.manyFund === true) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: ['many-fund-fact'] };
+    for (const [x, fx] of [[s, a], [into, b]] as const) if (fx.manyFund !== false) return f(`many-fund fact not given for "${x.schemeName}"`);
+    return { decision: 'merger', ruleCase: 'c', reason: null, defaults: ['many-fund-fact'] };
   };
   const each = sources.map(one);
   let r: One;
   const undecided = each.find((x) => x.decision === 'not-computed');
   if (undecided) r = undecided;
-  else if (each.length === 0) r = { decision: 'not-computed', ruleCase: 'f', reason: 'no source scheme', usedMany: false };
+  else if (each.length === 0) r = { decision: 'not-computed', ruleCase: 'f', reason: 'no source scheme', defaults: [] };
   else if (each.some((x) => x.ruleCase !== each[0]!.ruleCase || x.decision !== each[0]!.decision)) {
-    r = { decision: 'not-computed', ruleCase: 'f', reason: `the sources of this many-into-one candidate differ in case (${each.map((x) => x.ruleCase).join(', ')})`, usedMany: false };
-  } else r = { ...each[0]!, usedMany: each.some((x) => x.usedMany) };
-  const defaultsUsed: MergerRuleDecision['defaultsUsed'] = r.usedMany ? ['many-fund-categories'] : [];
+    r = { decision: 'not-computed', ruleCase: 'f', reason: `the sources of this many-into-one candidate differ in case (${each.map((x) => x.ruleCase).join(', ')})`, defaults: [] };
+  } else r = { ...each[0]!, defaults: [...new Set(each.flatMap((x) => x.defaults))] };
+  const defaultsUsed: MergerRuleDecision['defaultsUsed'] = [...r.defaults];
   let decision = r.decision;
   let analystMarkUsed = false;
   let answerOverruled = false;
@@ -482,7 +487,7 @@ const meetsPattern = (rows: readonly Transaction[]): boolean => {
  * "merger" or "switch" (round 7c; counted under `notApplied`). Candidates outside the pattern are as before.
  */
 export function applySwitchAnswers(used: readonly Transaction[], merger: MergerCandidates, answers: TaxInputs['switchAnswers'],
-  rule?: { schemeFactsOf: (schemeKey: string) => SchemeFacts | null; manyFundCategories: readonly string[] }): {
+  rule?: { schemeFactsOf: (schemeKey: string) => SchemeFacts | null }): {
   merger: MergerCandidates; mergerKeys: Set<string>; open: Set<Transaction>; questions: SwitchQuestion[];
   switchesAnswered: number; openPairs: number; unmatched: number; notApplied: number;
   /** Round 8a (with the rule only): the reason on the rows of a candidate the rule could not decide. */
@@ -526,7 +531,7 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
       for (const r of c.outs) if (!srcNames.has(byKey(r))) srcNames.set(byKey(r), r.instrumentName ?? '');
       const srcs = [...c.sources].map((k) => srcNames.get(k) ?? '').map((n) => ({ schemeName: n, facts: fact(n) }));
       const intoName = c.ins[0]?.instrumentName ?? '';
-      decided = decideMergerOrSwitch(srcs, { schemeName: intoName, facts: fact(intoName) }, answer, rule.manyFundCategories, g !== undefined && answer === null);
+      decided = decideMergerOrSwitch(srcs, { schemeName: intoName, facts: fact(intoName) }, answer, g !== undefined && answer === null);
     }
     const byRule = decided !== undefined && decided.decision !== 'not-computed' && !decided.analystMarkUsed;
     const eff: 'merger' | 'switch' | null = decided === undefined ? answer : decided.decision === 'not-computed' ? null : decided.decision;
@@ -685,8 +690,6 @@ export type DeriveOptions = {
    * pattern; without it (today's callers) every result is as before. Return null when the scheme is not known.
    */
   schemeFactsOf?: (schemeKey: string) => SchemeFacts | null;
-  /** Round 8a: the many-fund categories (default MANY_FUND_CATEGORIES_DEFAULT, a default awaiting the owner). */
-  manyFundCategories?: readonly string[];
 };
 
 const EPS = 1e-9;
@@ -759,7 +762,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   // Round 8a: with the scheme facts lookup, the owner's merger-or-switch rule decides the candidates in the pattern.
   const withRule = opts.schemeFactsOf !== undefined;
   const sw = applySwitchAnswers(used, found, opts.switchAnswers ?? [], withRule
-    ? { schemeFactsOf: opts.schemeFactsOf!, manyFundCategories: opts.manyFundCategories ?? MANY_FUND_CATEGORIES_DEFAULT } : undefined);
+    ? { schemeFactsOf: opts.schemeFactsOf! } : undefined);
   if (withRule) {
     counts.mergersByRule = 0;
     counts.switchesByRule = sw.switchesByRule;
@@ -1155,13 +1158,13 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     // same category), in counts only.
     const n = counts.mergersByRule;
     add('derived-mergers-by-rule', 'Warning',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as a merger by the owner's merger-or-switch rule (a name change of one scheme, or one fund house and exactly the same category, not a many-fund category). A merger is not a sale (s.47(xviii)): no gain on the switch out, and the cost and purchase dates carry over to the scheme switched into.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as a merger by the owner's merger-or-switch rule (a name change of one scheme, or one fund house and exactly the same category, neither scheme flagged as of a kind where one fund house runs several funds). A merger is not a sale (s.47(xviii)): no gain on the switch out, and the cost and purchase dates carry over to the scheme switched into.`,
       n);
   }
   if (counts.switchesByRule) {
     const n = counts.switchesByRule;
     add('derived-switches-by-rule', 'Information',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option of the same scheme, another category or a many-fund category of one fund house, or two fund houses without the analyst's takeover mark): the switch out is a sale.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option of the same scheme, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses without the analyst's takeover mark): the switch out is a sale.`,
       n);
   }
   if (overruled.length) {

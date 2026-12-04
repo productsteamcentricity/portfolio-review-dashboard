@@ -1573,8 +1573,9 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     flow(A, LARGE, [2024, 1, 15], 'Redemption', 120, 12000, { folio: 'F2' }),
   ];
   type Facts = NonNullable<ReturnType<NonNullable<DeriveOptions['schemeFactsOf']>>>;
-  const F = (fundHouse: string | null, category: string | null, schemeId: string | null, plan: string | null = 'Regular', option: string | null = 'Growth'): Facts =>
-    ({ fundHouse, category, schemeId, plan, option });
+  // Round 8a fix (B-1): `manyFund` is the caller's fact (false here unless a test says otherwise).
+  const F = (fundHouse: string | null, category: string | null, schemeId: string | null, plan: string | null = 'Regular', option: string | null = 'Growth',
+    manyFund: boolean | null = false): Facts => ({ fundHouse, category, schemeId, plan, option, manyFund });
   /** A lookup by scheme key (the normalised scheme name) over the two schemes of the candidate. */
   const facts = (old: Facts | null, nw: Facts | null): DeriveOptions['schemeFactsOf'] => {
     const m = new Map<string, Facts | null>([[OLD.toLowerCase(), old], [NEW.toLowerCase(), nw]]);
@@ -1630,7 +1631,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     complete(r, 2000);
     const d = ruleOf(r);
     assert.deepEqual([d.decision, d.ruleCase], ['merger', 'c']);
-    assert.ok(d.defaultsUsed.includes('many-fund-categories'), 'the many-fund list was consulted (a default awaiting the owner)');
+    assert.ok(d.defaultsUsed.includes('many-fund-fact'), 'the many-fund fact was used (a default awaiting the owner)');
   });
   test('c, spelling: a category differing only in case and spaces is the same; any other difference is another category (d)', () => {
     const same = withRule(F('Sample', 'Small cap Fund', 'S-1'), F('Sample', ' Small  Cap Fund', 'S-2'));
@@ -1645,18 +1646,39 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     complete(r, 7000);
     assert.deepEqual([ruleOf(r).decision, ruleOf(r).ruleCase], ['switch', 'd']);
   });
-  test('d, default awaiting the owner: the same house and a many-fund category (sector, thematic, index, ETFs and FoFs): SWITCH', () => {
-    for (const cat of ['Sector', 'Thematic Fund', 'Thematic/Sectoral', 'Index', 'Solution Oriented,ETFs,FOFs']) {
-      const r = withRule(F('Sample', cat, 'S-1'), F('Sample', cat, 'S-2'));
-      complete(r, 7000);
-      const d = ruleOf(r);
-      assert.deepEqual([d.decision, d.ruleCase], ['switch', 'd'], cat);
-      assert.ok(d.defaultsUsed.includes('many-fund-categories'), cat);
+  // Round 8a fix (B-1, the Gate B review of 40e047a): the many-fund test is the caller's fact `manyFund`, never a list of
+  // category labels (the reviewer's case: same house, both "Debt Oriented34", index funds, came out a merger).
+  test('d, B-1: either side flagged many-fund (manyFund true): SWITCH, 7,000 complete, whatever the category label', () => {
+    for (const cat of ['Debt Oriented34', 'Debt', 'Gold', 'Large Cap Fund']) {
+      for (const [mo, mn] of [[true, true], [true, false], [false, true], [true, null], [null, true]] as const) {
+        const r = withRule(F('Sample', cat, 'S-1', 'Regular', 'Growth', mo), F('Sample', cat, 'S-2', 'Regular', 'Growth', mn));
+        complete(r, 7000);
+        const d = ruleOf(r);
+        assert.deepEqual([d.decision, d.ruleCase], ['switch', 'd'], `${cat} ${mo} ${mn}`);
+        assert.ok(d.defaultsUsed.includes('many-fund-fact'), cat);
+      }
     }
-    // The list is an input: with an empty list the same pair is a merger (c).
-    const r = run(ROWS, BOOK, { schemeFactsOf: facts(F('Sample', 'Sector', 'S-1'), F('Sample', 'Sector', 'S-2')), manyFundCategories: [] });
+    // No label list in the engine: a "Sector" label with both sides false is a merger (c).
+    const r = withRule(F('Sample', 'Sector', 'S-1'), F('Sample', 'Sector', 'S-2'));
     assert.deepEqual([ruleOf(r).decision, ruleOf(r).ruleCase], ['merger', 'c']);
-    assert.ok([...realisedIrr.MANY_FUND_CATEGORIES_DEFAULT].length > 0);
+    complete(r, 2000);
+    assert.equal((realisedIrr as Record<string, unknown>)['MANY_FUND_CATEGORIES_DEFAULT'], undefined);
+  });
+  test('f, B-1: the many-fund fact not given for either side (null or absent), neither true: NOT COMPUTED, 2,000 PARTIAL', () => {
+    const absent = (f: Facts): Facts => { const { manyFund: _m, ...rest } = f; return rest as Facts; };
+    const cases: Array<[Facts, Facts, RegExp]> = [
+      [F('Sample', 'Contra', 'S-1', 'Regular', 'Growth', null), F('Sample', 'Contra', 'S-2'), /many-fund fact not given for "Sample Contra Fund/],
+      [F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2', 'Regular', 'Growth', null), /many-fund fact not given for "Sample Small Cap Fund/],
+      [F('Sample', 'Contra', 'S-1'), absent(F('Sample', 'Contra', 'S-2')), /many-fund fact not given for "Sample Small Cap Fund/],
+    ];
+    for (const [o, n, why] of cases) {
+      const r = withRule(o, n);
+      partial(r, 2000);
+      const d = ruleOf(r);
+      assert.deepEqual([d.decision, d.ruleCase], ['not-computed', 'f'], String(why));
+      assert.match(d.reason ?? '', why);
+      assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason, why);
+    }
   });
   test('e: two fund houses without the analyst\'s takeover mark: SWITCH, 7,000 complete', () => {
     const r = withRule(F('Sample', 'Contra', 'S-1'), F('Other', 'Contra', 'S-2'));
@@ -1731,7 +1753,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.equal(r.switchQuestions[0]!.rule, undefined);
     assert.ok(!('rule' in r.switchQuestions[0]!));
     for (const k of ['mergersByRule', 'switchesByRule', 'switchAnswersOverruled']) assert.ok(!(k in r.counts), k);
-    assert.equal(JSON.stringify(run(ROWS, BOOK, { manyFundCategories: [] })), JSON.stringify(r));
+    assert.equal(JSON.stringify(run(ROWS, BOOK, { schemeFactsOf: undefined })), JSON.stringify(r));
     partial(r, 2000);
   });
   test('a merger the carry conditions do not allow stays as round 7b leaves it: not computed (here B held units before)', () => {
@@ -1778,14 +1800,13 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
   test('decideMergerOrSwitch, the pure rule: the order a to f', () => {
     const d = realisedIrr.decideMergerOrSwitch;
     const s = (f: Facts | null, name = 'X') => ({ schemeName: name, facts: f });
-    const many = realisedIrr.MANY_FUND_CATEGORIES_DEFAULT;
-    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('H', 'Contra', 'S')), null, many).ruleCase, 'a');
-    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('H', 'Contra', 'S', 'Direct')), null, many).ruleCase, 'b');
-    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('H', 'Contra', 'T')), null, many).ruleCase, 'c');
-    assert.equal(d([s(F('H', 'Index', 'S'))], s(F('H', 'Index', 'T')), null, many).decision, 'switch');
-    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('K', 'Contra', 'T')), 'merger', many).decision, 'merger');
-    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('K', 'Contra', 'T')), null, many).decision, 'switch');
-    assert.equal(d([s(F('H', 'Contra', 'S'))], s(null), null, many).decision, 'not-computed');
+    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('H', 'Contra', 'S')), null).ruleCase, 'a');
+    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('H', 'Contra', 'S', 'Direct')), null).ruleCase, 'b');
+    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('H', 'Contra', 'T')), null).ruleCase, 'c');
+    assert.equal(d([s(F('H', 'Index', 'S', 'Regular', 'Growth', true))], s(F('H', 'Index', 'T')), null).decision, 'switch');
+    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('K', 'Contra', 'T')), 'merger').decision, 'merger');
+    assert.equal(d([s(F('H', 'Contra', 'S'))], s(F('K', 'Contra', 'T')), null).decision, 'switch');
+    assert.equal(d([s(F('H', 'Contra', 'S'))], s(null), null).decision, 'not-computed');
   });
 });
 
