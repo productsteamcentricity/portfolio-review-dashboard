@@ -1,6 +1,29 @@
 # Project state
 
-**Last updated:** 4 Dec 2026 (registers-13, records round 13, for MOD-07).
+**Last updated:** 4 Dec 2026 (registers-14, records round 14, for the Moderator).
+- **Records (4 Dec 2026, registers-14, docs only):** PRs #126 to #130 below; main `2d5af4c`; `/next/` 11,812,393 bytes,
+  SHA-256 `91d31971...78a7` (it was 11,806,776 bytes at registers-13); the live page unchanged (MD5 `04079A77...`). On the
+  preview now, as before, plus the notes of the two owner rulings on section 4; the merger-or-switch rule, the two client
+  readers and the three slide renderers are engines and exporters that no screen imports. Merge times are those of the
+  merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #126 | 04 Dec 02:28 | `0cd7ad5` | records round 13 (registers-13) | unchanged |
+  | #127 | 04 Dec 15:32 | `1d84712` | M7a tax round 8a: the owner's merger-or-switch rule; engine, not wired | unchanged |
+  | #128 | 04 Dec 15:43 | `3c7d4bf` | M2.3 client readers part 1: PMS and AIF statement look-through, direct bonds; engine, not wired | unchanged |
+  | #129 | 04 Dec 16:00 | `4903cfb` | M4b: the owner's rulings on the arbitrage floor and the catch-all sector line, review follow-ups | changed: 11,811,296 bytes (notes, labels and marks; no figure) |
+  | #130 | 04 Dec 16:09 | `2d5af4c` | M3b A34: slide renderers C-21 holdings, C-22 performance, C-24 contributors and laggards; not wired | bytes changed: 11,812,393; no screen |
+
+- **The owner's rulings of 4 Dec 2026** are rows of `docs/project-control/DECISION_LOG.md` section 2.4: the merger-or-switch
+  rule and its four clarifications (built in PR #127), the Excel library file ("IT confirms before go-live (Recommended)":
+  a release blocker, KI-369), the arbitrage floor and the catch-all sector line (built in PR #129). The choices the
+  Moderator made without a ruling stay marked "default awaiting the owner" (KNOWN_ISSUES KI-366 to KI-368, PENDING_USER_INPUT).
+- **Next on the new build (4 Dec 2026, after PR #130):** the deck picker must come first for the slides (a renderer for every
+  slide it offers, C-21 only with a client, C-24 only with IRR data and a chosen scope, the as-on date and the IRR hook
+  passed in, a test of the default picker); the tax wiring must give the scheme facts the merger rule needs (KI-366); the
+  client-upload screen part (U-11, U-12) must show the readers' reports (KI-367).
+
 - **Records (4 Dec 2026, registers-13, docs only):** PRs #92 to #125 below; main `5f7b6b5`; `/next/` 11,806,776 bytes,
   SHA-256 `c20ea0b2...da97` (it was 5,174,210 bytes at registers-12); the live page unchanged (MD5 `04079A77...`). No pull
   request was open when this record was cut. On the preview now: section 4 opens with the base file, a scope picker, the
@@ -266,6 +289,7 @@
 |---|---|---|
 | The second export: risk toolchain, sources of record, real-format test fixtures, answers | Previous owner (prompt sent via Teams, CR-0004) | Monthly MF_RISK refresh; testing fixes against real file formats; several owner questions |
 | The first MF Screener data pack and its holdings backfill | Screener owner (prompt in OneDrive `05 Data Requests`) | Real data for M10 (Screener metrics) and M12 (historical analytics, FoF look-through) |
+| IT confirms the Excel library file (SheetJS 0.20.2) before the new dashboard replaces the live one (the owner's ruling of 4 Dec 2026, "IT confirms before go-live (Recommended)"; KI-369) | IT, through the owner | The switch-over (a release blocker; nothing before it) |
 
 ## Next steps
 1. **Claude:** ship the audit's remaining "fix now" batches (CR-0005), one PR each, with known-answer tests.

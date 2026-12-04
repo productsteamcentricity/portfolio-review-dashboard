@@ -424,7 +424,7 @@ dashboard (D-033); every other question proceeds on its default.
   baseline tag; the workflow drill (each of W-1 to W-9 run end to end in the browser on synthetic books by an analyst,
   checked against `tests/integration/workflows/`); two real reviews produced from the new app and compared with the
   legacy outputs (private, not committed); owner sign-off; Pages switch (new at `/`, legacy at `/legacy/`) and removal
-  of the build channel marker; `buildtools/` retired; request to retire the previous owner's site (Q-08).
+  of the build channel marker; `buildtools/` retired; request to retire the previous owner's site (Q-08). **Release blocker (the owner's ruling of 4 Dec 2026, KI-369):** IT confirms the Excel library file (SheetJS 0.20.2) before the new dashboard replaces the live one; the Pages switch does not go ahead until the owner records that IT has confirmed it.
 
 ### M16 Phase 2 readiness pack (brief phase 16) (S)
 - **Scope.** Phase 2 requirements and dependencies in `PRD.md` and `HANDOVER.md`: the `ProposalSource` interface,
