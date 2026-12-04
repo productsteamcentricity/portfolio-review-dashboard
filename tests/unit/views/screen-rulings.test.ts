@@ -34,7 +34,7 @@ import { itemsOf, type Item } from '../../../app/src/engine/lookthrough/block.ts
 import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { present } from '../../../app/src/engine/value.ts';
-import { allocationVM, debtVM, equityVM, LT_DEBT_RECONCILE, LT_NOTES, LT_NOT_RANKED_RULED } from '../../../app/src/views/lookthrough.ts';
+import { allocationVM, debtVM, equityVM, LT_DEBT_RECONCILE, LT_NOTES, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE } from '../../../app/src/views/lookthrough.ts';
 
 const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
 const { EquityLookthrough } = await loadTsx(path.join(REPO, 'app/src/ui/components/lookthrough-equity.tsx')) as { EquityLookthrough: (p: unknown) => unknown };
@@ -81,18 +81,18 @@ describe('W-42 item 1: the floor covers every arbitrage scheme and comes off its
     }
   });
   test('the note is a plain statement of what is done; no floor wording on any screen carries a default mark, while the flag\'s default stays', () => {
-    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.');
+    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme, identified by its category or by its name, is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.');
     const { scope, opts } = debtScope(W23_FAMILY);
     const notes = [...equityVM(scope, opts).notes, ...allocationVM(scope, opts).notes, ...debtVM(scope, opts).notes];
     const floor = notes.find((x) => x.id === 'lt-arbitrage-floor')!;
     assert.equal(floor.text, LT_NOTES.floor);
-    assert.match(floor.text, /^Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme's own debt and cash\. Which schemes count as arbitrage schemes \(by their category, or by their name\) is a default, not yet confirmed by the owner\.$/);
+    assert.equal(floor.text, LT_NOTES.floor); assert.doesNotMatch(floor.text, /default|confirmed/);
     /* Psi is hedged by the flag (no legs listed): that part is still a default, marked */
     assert.match(notes.find((x) => x.id === 'lt-debt-flag')!.text, /is a default, not yet confirmed by the owner\.$/);
     assert.match(notes.find((x) => x.id === 'lt-default-q50')!.text, /a default, not yet confirmed by the owner\.$/);
     /* the debt line rests on a default only through the flag */
     const rho = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', 'Arbitrage Fund'), DELTA]);
-    assert.ok(allocationVM(rho.scope, rho.opts).rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'), 'B1: the debt line rests on which schemes count as arbitrage');
+    assert.ok(!allocationVM(rho.scope, rho.opts).rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'), 'W-52: which schemes count as arbitrage is ruled: the debt line carries no mark for the floor alone');
     for (const x of [rho.scope.allocation.arbitrageFloor.cr, rho.scope.allocation.debt.cr]) assert.doesNotMatch(x.kind === 'value' ? x.prov.method : '', /default/);
   });
 });
@@ -106,8 +106,8 @@ describe('W-42 items 2, 3, 4: the top three names its sectors; the catch-all lin
     assert.equal(r.byId.get('lt-equity-top3'), 'The two sectors together (Bank and Pharma; only two sector lines of the scope are ranked): 74.00%');
     assert.equal(vm.sectorsNotRanked, 'Not counted among the largest sectors (the top sectors together above), though in the table and in the total: '
       + 'Miscellaneous 20.00% (a catch-all line of the source); Sector not given by the source 8.00% (shares whose sector the source does not give); '
-      + 'Metals -2.00% (a line of 0 or below). ' + LT_NOT_RANKED_RULED + ' Leaving the line for shares whose sector the source does not give and '
-      + 'lines of 0 or below out of the ranking is a default, not yet confirmed by the owner.');
+      + 'Metals -2.00% (a line of 0 or below). ' + LT_NOT_RANKED_RULED + ' ' + LT_NOT_RANKED_RULED_MORE['not-given'] + ' ' + LT_NOT_RANKED_RULED_MORE['not-positive']);
+    assert.doesNotMatch(vm.sectorsNotRanked!, /default|confirmed/);
     assert.equal(r.byId.get('lt-equity-sectors-not-ranked'), vm.sectorsNotRanked);
     /* every line stays a row of the table */
     for (const [label, pct] of [['Miscellaneous', '20.00%'], ['Sector not given by the source', '8.00%'], ['Metals', '-2.00%']]) {
@@ -121,12 +121,12 @@ describe('W-42 items 2, 3, 4: the top three names its sectors; the catch-all lin
     assert.equal(vm.sectorsNotRanked, `Not counted among the largest sectors (the top sectors together above), though in the table and in the total: Others 12.00% (a catch-all line of the source). ${LT_NOT_RANKED_RULED}`);
     assert.doesNotMatch(vm.sectorsNotRanked!, /default/);
   });
-  test('the engine says the same: the ruled line by the ruling, the not-given line and the short line as defaults', () => {
+  test('the engine says the same: the ruled line by the ruling, the not-given line and the short line by the ruling too', () => {
     const e = equityOf(BOOK_B(), sectorsBy(MIX_B));
     assert.deepEqual(e.sectorTop3.notRanked, [{ key: 'Miscellaneous', why: 'catch-all' }, { key: 'Sector not given by the source', why: 'not-given' }, { key: 'Metals', why: 'not-positive' }]);
     const m = e.sectorTop3.pct.kind === 'value' ? e.sectorTop3.pct.prov.method : '';
     assert.match(m, /the source's catch-all sector lines \("Others", "Miscellaneous"\) in the base and never ranked \(the owner's ruling of 4 Dec 2026, "Never rank it"\)/);
-    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked \(a default awaiting the owner\)/);
+    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked \(the owner's ruling of 4 Dec 2026, "Yes, never rank those either"\)/);
     assert.match(m, /not ranked as a sector: Miscellaneous \(20\.00%\); not ranked, sector not given: Sector not given by the source \(8\.00%\); not ranked, short or zero: Metals \(-2\.00%\)$/);
   });
   test('one ranked sector beside a line left out says "only one"; with none left out, "the scope has one"', () => {
@@ -201,8 +201,7 @@ describe('W-42 item 9: the section\'s view-model cache keys on the holding names
 });
 
 describe('W-42b (reviews V-42, V-41): B1, F2, F1 and markup', () => {
-  test('B1: every place that shows the floor amount or its note says which schemes count as arbitrage is a default; the ruling stays plain', () => {
-    const clause = /Which schemes count as arbitrage schemes \(by their category, or by their name\) is a default, not yet confirmed by the owner\.$/;
+  test('W-52 (ruling 7, "Category or name"): every place that shows the floor amount or its note states the rule plainly, with no default clause and no mark', () => {
     for (const cat of ['Arbitrage Fund', 'Equity Savings']) {
       const { scope, opts } = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', cat), DELTA]);
       const eq = equityVM(scope, opts), al = allocationVM(scope, opts), dv = debtVM(scope, opts);
@@ -215,16 +214,14 @@ describe('W-42b (reviews V-42, V-41): B1, F2, F1 and markup', () => {
       for (const [where, ids, notes] of places) {
         assert.ok(ids.includes('lt-arbitrage-floor'), `${where}: carries the floor note (${cat})`);
         const text = notes.find((x) => x.id === 'lt-arbitrage-floor')!.text;
-        assert.match(text, clause, where);
-        assert.match(text, /^Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme's own debt and cash\. /, where);
+        assert.equal(text, 'Net equity of every arbitrage scheme, identified by its category or by its name, is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.', where);
+        assert.doesNotMatch(text, /default|confirmed/, where);
       }
-      /* the Debt and cash row of the allocation carries the default mark again (as before round one) when only the floor applies */
-      assert.ok(al.rows.find((x) => x.key === 'lt.allocation.debt')!.flags.includes('default'), cat);
+      assert.ok(!al.rows.find((x) => x.key === 'lt.allocation.debt')!.flags.includes('default'), `no mark on the Debt and cash row for the floor alone (${cat})`);
     }
-    /* the screen prints it */
     const { scope, opts } = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', 'Equity Savings'), DELTA]);
     const r = render({ type: EquityLookthrough, props: { vm: equityVM(scope, opts), allocation: allocationVM(scope, opts), scopeLabel: 'Family' } });
-    assert.ok(r.text.includes('is a default, not yet confirmed by the owner.') && r.text.includes('Which schemes count as arbitrage schemes (by their category, or by their name)'), r.text);
+    assert.ok(r.text.includes('identified by its category or by its name') && !r.text.includes('Which schemes count as arbitrage'), r.text);
   });
   test('F2: no string says an arbitrage scheme is hedged "by their category"; the flag names both ways a scheme is identified', () => {
     const src = fs.readFileSync(path.join(REPO, 'app/src/views/lookthrough.ts'), 'utf8');
@@ -258,5 +255,59 @@ describe('W-42b (reviews V-42, V-41): B1, F2, F1 and markup', () => {
     for (const id of ['lt-equity-top3', 'lt-equity-sectors-not-ranked', 'lt-equity-companies-not-ranked']) assert.ok(r.byId.get(id)!.includes(M), id);
     assert.ok(!r.elements.some((e) => e.startsWith('img')), 'no element made from the markup');
     assert.ok(!r.elements.some((e) => e.startsWith('script')));
+  });
+});
+describe('W-52 (ruling 8, "Yes, never rank those either"): not-given and zero-or-negative lines are ruled; a company line that names no company stays a default', () => {
+  test('sectors: the not-given line and a line of 0 or below carry the ruling, no default mark', () => {
+    const { vm } = screen(scopeWith(BOOK_B(), sectorsBy({ Romeo: [{ label: 'Bank', pct: 100 }], Sierra: [{ label: 'Pharma', pct: 60 }, { label: 'Metals', pct: -5 }, { label: 'Sector not given by the source', pct: 20 }] })));
+    assert.match(vm.sectorsNotRanked!, /Sector not given by the source \d+\.\d\d% \(shares whose sector the source does not give\); Metals -\d+\.\d\d% \(a line of 0 or below\)\. The line for shares whose sector the source does not give is never ranked \(the owner's ruling of 4 Dec 2026\)\. Lines of 0 or below are never ranked \(the owner's ruling of 4 Dec 2026\)\.$/);
+    assert.doesNotMatch(vm.sectorsNotRanked!, /default|confirmed|Leaving/);
+  });
+  test('companies: a line of 0 or below is ruled; the line that names no company keeps its default mark, apart', () => {
+    const co = (companies: Array<{ key: string; label: string; pct: number; marketCap: null }>) => screen(scopeWith(BOOK_B(), (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies } } }))).vm.companiesNotRanked!;
+    const both = co([{ key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }, { key: 'name:neg', label: 'Neg Ltd.', pct: -3, marketCap: null }]);
+    assert.match(both, /Lines of 0 or below are never ranked \(the owner's ruling of 4 Dec 2026\)\. Leaving lines that name no company out of the ranking is a default, not yet confirmed by the owner\.$/);
+    assert.equal((both.match(/default/g) ?? []).length, 1, both);
+    assert.doesNotMatch(both, /Leaving lines of 0 or below/);
+    const onlyNeg = co([{ key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }, { key: 'name:neg', label: 'Neg Ltd.', pct: -3, marketCap: null }]);
+    assert.match(onlyNeg, /Lines of 0 or below are never ranked \(the owner's ruling of 4 Dec 2026\)\.$/);
+    assert.doesNotMatch(onlyNeg, /default|confirmed/);
+    const onlyName = co([{ key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }]);
+    assert.match(onlyName, /Leaving lines that name no company out of the ranking is a default, not yet confirmed by the owner\.$/);
+  });
+});
+
+describe('W-52b (review V-48 B1): the engine\'s reason for a dash agrees with the screen sentence, which says the owner ruled', () => {
+  const ONLY = { Romeo: [{ label: 'Sector not given by the source', pct: 60 }, { label: 'Metals', pct: -5 }], Sierra: [{ label: 'Sector not given by the source', pct: 40 }] };
+  test('a scope whose only sector lines are "Sector not given" and a line of 0 or below: the dash\'s note states the ruling, no "default" about them', () => {
+    const { vm, r } = screen(scopeWith(BOOK_B(), sectorsBy(ONLY)));
+    assert.equal(vm.topThreeSectors.value.kind, 'missing');
+    const why = vm.notes.map((x) => x.text).filter((t) => t.startsWith('Why a dash'));
+    assert.ok(why.length > 0);
+    for (const t of why) {
+      assert.match(t, /the line for shares whose sector the source does not give, never ranked by the owner's ruling of 4 Dec 2026: Sector not given by the source/);
+      assert.match(t, /lines of 0 or below, never ranked by the owner's ruling of 4 Dec 2026: Metals/);
+      assert.doesNotMatch(t, /default|awaiting/);
+    }
+    assert.match(vm.sectorsNotRanked!, /owner's ruling of 4 Dec 2026/);
+    for (const t of [vm.sectorsNotRanked!, ...why]) assert.doesNotMatch(t, /default/);
+    assert.equal(r.byId.get('lt-equity-sectors-not-ranked'), vm.sectorsNotRanked);
+  });
+  test('the engine\'s rule and method strings state the ruling for the sector and the zero lines; the unruled no-name company line keeps its default mark', () => {
+    const e = equityOf(BOOK_B(), sectorsBy(MIX_B));
+    const m = e.sectorTop3.pct.kind === 'value' ? e.sectorTop3.pct.prov.method : '';
+    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked \(the owner's ruling of 4 Dec 2026, "Yes, never rank those either"\)/);
+    assert.doesNotMatch(m, /sector the source does not give[^;]*default/);
+    const co = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies: [
+      { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }, { key: 'name:neg', label: 'Neg Ltd.', pct: -3, marketCap: null }] } } }));
+    const cm = co.top10.pct.kind === 'value' ? co.top10.pct.prov.method : '';
+    assert.match(cm, /a line that names no company in the base and never ranked \(a default awaiting the owner\); lines of 0 or below in the base and never ranked \(the owner's ruling of 4 Dec 2026, "Yes, never rank those either"\)/);
+  });
+  test('companies: the reason names the unruled no-name kind as a default and the zero line as ruled', () => {
+    const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, sectors: [], companies: [
+      { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
+    const reason = e.top10.pct.kind === 'missing' ? e.top10.pct.reason : '';
+    assert.match(reason, /lines that name no company, not ranked by a default awaiting the owner: Others \(30\.00%\)/);
+    assert.match(reason, /lines of 0 or below, never ranked by the owner's ruling of 4 Dec 2026: Short Ltd\. \(-5\.00%\)$/);
   });
 });

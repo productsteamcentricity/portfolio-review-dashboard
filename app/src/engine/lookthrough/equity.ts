@@ -79,12 +79,12 @@ const TOP_N_COMPANIES = 10;
  * figure. Fewer components than `n` give all of them, with their number. The figure carries the sleeve's coverage when it
  * is below 1 (the partial mark of every look-through figure); with no exposure it is missing with the exposure's own reason.
  * W-38b (review V-34): the sum is figures.ts topShare, the screen's own (the figure equals the sum of the shown shares to the
- * last digit). A line figures.ts notRankedWhy leaves out (the source's catch-all sectors, the owner's ruling of 4 Dec 2026;
- * a sector not given, a company line that names no company, a line of 0 or below, defaults awaiting the owner) stays in the
+ * last digit). A line figures.ts notRankedWhy leaves out (the source's catch-all sectors, a sector not given and a line of 0 or below, the owner's rulings of 4 Dec 2026;
+ * a company line that names no company, a default awaiting the owner) stays in the
  * base and is never ranked, and the method names each with its share; `n` counts the ranked lines only. W-42 (review V-35):
  * `notRanked` returns those lines, so a screen reads the rule's result and never applies the rule again. The method also
  * carries the base's two defaults: the GROSS equity exposure, and an equity scheme counted whole. Defaults awaiting the owner,
- * never the owner's ruling.
+ * never the owner's ruling. Still a default here: the company line that names no company.
  */
 function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'company' | 'sector', noLine: string): EquityTopShare {
   const whyOf = (l: LookthroughLine) => notRankedWhy(series.dimension, l.label, l.pct.kind === 'value' ? l.pct.v : l.cr.kind === 'value' ? l.cr.v : null);
@@ -99,9 +99,10 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
   const notPositive = named('not-positive');
   const label = `${what} lines`;
   const rule = what === 'company'
-    ? 'a line that names no company and lines of 0 or below in the base and never ranked (a default awaiting the owner)'
+    ? 'a line that names no company in the base and never ranked (a default awaiting the owner); '
+      + 'lines of 0 or below in the base and never ranked (the owner\'s ruling of 4 Dec 2026, "Yes, never rank those either")'
     : 'the source\'s catch-all sector lines ("Others", "Miscellaneous") in the base and never ranked (the owner\'s ruling of 4 Dec 2026, "Never rank it"); '
-      + 'the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked (a default awaiting the owner)';
+      + 'the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked (the owner\'s ruling of 4 Dec 2026, "Yes, never rank those either")';
   const prov: Provenance = {
     ...b.prov,
     method: `engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, `
@@ -114,12 +115,12 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
   };
   if (b.exposure.kind === 'missing') return { n: 0, keys: [], pct: missing(b.exposure.status, b.exposure.reason, prov), notRanked };
   /* W-39 (review V-34b FU3): a scope whose component lines are all unranked has lines; its reason says so (no figure changes).
-     W-42: each kind is said with its standing (the owner's ruling for the source's catch-all sectors, else a default). */
+     W-42: each kind is said with its standing (the owner's ruling, except the company line that names no company: a default). */
   const kinds = what === 'company'
     ? [catchAll ? `lines that name no company, not ranked by a default awaiting the owner: ${catchAll}` : '']
     : [catchAll ? `the source's catch-all sectors, never ranked by the owner's ruling of 4 Dec 2026 ("Never rank it"): ${catchAll}` : '',
-      notGiven ? `the line for shares whose sector the source does not give, not ranked by a default awaiting the owner: ${notGiven}` : ''];
-  kinds.push(notPositive ? `lines of 0 or below, not ranked by a default awaiting the owner: ${notPositive}` : '');
+      notGiven ? `the line for shares whose sector the source does not give, never ranked by the owner's ruling of 4 Dec 2026: ${notGiven}` : ''];
+  kinds.push(notPositive ? `lines of 0 or below, never ranked by the owner's ruling of 4 Dec 2026: ${notPositive}` : '');
   const why = left.length === 0 ? noLine : `the scope's only ${label} are never ranked: ${kinds.filter((x) => x !== '').join('; ')}`;
   if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, why, prov), notRanked };
   const sum = topShare(series, n, ranked);

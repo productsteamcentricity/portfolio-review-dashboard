@@ -346,7 +346,7 @@ export type EquityLookthrough = LookthroughBlock & {
 /** W-42 (additive; review V-35): why a component line of an equity series is never one of the largest (engine/lookthrough/figures.ts
  * notRankedWhy, the one rule): 'catch-all' the source's catch-all sector line ("Others", "Miscellaneous"; the owner's ruling
  * of 4 Dec 2026, "Never rank it") or a company line that names no company; 'not-given' the line of shares whose sector the
- * source does not give; 'not-positive' a line of 0 or below. The last two, and the company rule, are defaults awaiting the owner. */
+ * source does not give; 'not-positive' a line of 0 or below. The last two are the owner's ruling of 4 Dec 2026 ("Yes, never rank those either"); only the company line that names no company is still a default awaiting the owner. */
 export type NotRankedWhy = 'catch-all' | 'not-given' | 'not-positive';
 
 /** W-42 (additive): a TopShare of the equity look-through with the component lines of its series left out of the ranking, in
@@ -440,6 +440,21 @@ export type DebtLookthrough = LookthroughBlock & {
   /** Yield to maturity, 'pct', and modified duration, 'years'. */
   ytm: DebtAverage;
   modifiedDuration: DebtAverage;
+  /**
+   * KI-039 (A14, additive; no view reads it yet; Q-80 c default: one issuer table, with the top-30 truncation reported as
+   * coverage). Per debt holding, the share of its scheme's debt that the source's issuer list (at most 30 issuers) covers,
+   * 'pct': the issuers' shares over the scheme's total as its record states it (the rating mix, given over every paper, cash
+   * included); missing, with the reason, when the record states no total or zero, or when the issuers add to more than it.
+   * `pct` is the value-weighted figure over the holdings that have one, by debt exposure, with `coverage` (the share of the
+   * debt exposure those holdings carry) when some have none; missing when none has one.
+   */
+  issuerCoverage: {
+    pct: Value<number>;
+    /** One per debt holding of the block, in review order. */
+    schemes: Array<{ holdingId: HoldingId; sourceKey: string | null; pct: Value<number> }>;
+    /** The holdings whose scheme has no figure, in review order. */
+    without: HoldingId[];
+  };
 };
 
 // ---------------------------------------------------------------------------------------------------------------
