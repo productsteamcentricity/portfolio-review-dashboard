@@ -130,6 +130,8 @@ test('in the workbook: after the allocation sheets, before the client sheets and
   assert.ok(names.indexOf('Client Allocation') < at || names.indexOf('Client Allocation') === -1);
   assert.ok(names.indexOf('Distributor Allocation') < at || names.indexOf('Distributor Allocation') === -1);
   assert.ok(at < names.indexOf('Audit Log'));
+  /* §14 order: 7 Equity Analytics, 8 Debt Analytics, 9 Overlap, next to each other */
+  assert.deepEqual(names.slice(at, at + 3), ['Equity Analytics', 'Debt Analytics', 'Overlap'].slice(0, names.includes('Overlap') ? 3 : 2).concat(names.includes('Overlap') ? [] : [names[at + 2]!]));
   const firstClient = names.indexOf(buildHoldingsVM(run.review).clients[0]!.title);
   if (firstClient >= 0) assert.ok(at < firstClient);
   const r = checkWorkbookBytes(bytes);

@@ -41,6 +41,7 @@ import type { PerformanceResult } from '../../engine/returns/performance.ts';
 import { performanceSheet } from './sheets/performance.ts';
 // M4c (A32): the look-through sheets, written only when the input carries the look-through.
 import { equityAnalyticsSheet, type LookthroughExport } from './sheets/equity-analytics.ts';
+import { debtAnalyticsSheet } from './sheets/debt-analytics.ts';
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 
 /** 'overview-workbook@1', written in the _manifest sheet. */
@@ -264,7 +265,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings (OD-21)' });
   if (vm.matrices.distributor.shown) sheets.push(SHEETS.distributors);
   else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings (OD-21)' });
-  if (input.lookthrough) sheets.push(SHEETS.equityAnalytics); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
+  if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   const clientSheets = input.clientHoldings ? clientSheetNames(input.clientHoldings.clients.map((c) => c.title)) : [];
   sheets.push(...clientSheets); // M3b (NB-02): architecture §14 sheet 11, one per client
   if (input.performance) sheets.push(SHEETS.performance); // M3b (NB-02): sheet 12
@@ -305,7 +306,7 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
     /* M4c (A32): a holding is named as in Holdings (as loaded) */
     const names = new Map(input.holdings.map((h) => [h.holdingId, h.instrument] as const));
     const label = (id: string): string => names.get(id) ?? 'Holding without a name';
-    sheets.push(equityAnalyticsSheet(input.lookthrough, label));
+    sheets.push(equityAnalyticsSheet(input.lookthrough, label), debtAnalyticsSheet(input.lookthrough, label));
   }
   if (input.clientHoldings) input.clientHoldings.clients.forEach((c, i) => sheets.push(clientHoldingsSheet(ctx, c, ctx.clientSheets[i]!))); // M3b (NB-02)
   if (input.performance) {
