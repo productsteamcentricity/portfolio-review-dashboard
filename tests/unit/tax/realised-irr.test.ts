@@ -1605,7 +1605,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     complete(r, 2000);
     assert.deepEqual(lotsOf(r, OLD), []);
     const d = ruleOf(r);
-    assert.deepEqual([d.decision, d.ruleCase, d.analystMarkUsed, d.answerOverruled], ['merger', 'a', false, false]);
+    assert.deepEqual([d.decision, d.ruleCase, d.analystMarkUsed, d.answerOverrode], ['merger', 'a', false, false]);
     assert.deepEqual(d.sources.map((s) => [s.fundHouse, s.category]), [['Sample', 'Contra']]);
     assert.deepEqual([d.into.fundHouse, d.into.category], ['Sample', 'Contra']);
     assert.equal(r.counts.mergersComputed, 1);
@@ -1631,27 +1631,26 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     complete(r, 2000);
     const d = ruleOf(r);
     assert.deepEqual([d.decision, d.ruleCase], ['merger', 'c']);
-    assert.ok(d.defaultsUsed.includes('many-fund-fact'), 'the many-fund fact was used (a default awaiting the owner)');
+    // Round 8b (ruling A): the many-fund kinds are the owner's, so no default mark.
+    assert.deepEqual(d.defaultsUsed, []);
   });
-  // Round 8a fix (B-2): the owner ruled on a plan or option change of the same scheme (a sale) and on another scheme of
-  // the same house and category (a merger), not on both at once: not computed, with the reason saying so.
-  test('f, B-2: another scheme of the same house and category, but the plan or option changes too: NOT COMPUTED, 2,000 PARTIAL', () => {
+  // Round 8a fix (B-2) left this not computed; round 8b (the owner's ruling "Treat it as a switch (Recommended)"): a plan
+  // or option change is always a sale, also when the scheme changes with it: SWITCH (case b), 7,000 complete.
+  test('b, 8b: another scheme of the same house and category, and the plan or option changes too: SWITCH, 7,000 complete', () => {
     for (const [p, o] of [['Direct', 'Growth'], ['Regular', 'IDCW']] as const) {
       const r = withRule(F('Sample', 'Large Cap Fund', 'S-1'), F('Sample', 'Large Cap Fund', 'S-2', p, o));
-      partial(r, 2000);
+      complete(r, 7000);
       const d = ruleOf(r);
-      assert.deepEqual([d.decision, d.ruleCase], ['not-computed', 'f'], `${p} ${o}`);
-      assert.match(d.reason ?? '', /plan or option changes together with the scheme.*nobody has ruled/);
-      assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason, /plan or option changes together with the scheme/);
+      assert.deepEqual([d.decision, d.ruleCase, d.reason], ['switch', 'b', null], `${p} ${o}`);
     }
     // Plan or option not known on a pair of two schemes: not computed too (never a merger by default).
     const n = withRule(F('Sample', 'Large Cap Fund', 'S-1', null), F('Sample', 'Large Cap Fund', 'S-2'));
     assert.deepEqual([ruleOf(n).decision, ruleOf(n).ruleCase], ['not-computed', 'f']);
     assert.match(ruleOf(n).reason ?? '', /plan or option not known for "Sample Contra Fund/);
     partial(n, 2000);
-    // A many-fund scheme is a switch whatever the plan (case d).
+    // A many-fund scheme whose plan changes too: a switch (round 8b: the plan change decides it first, case b).
     const m = withRule(F('Sample', 'Index', 'S-1', 'Regular', 'Growth', true), F('Sample', 'Index', 'S-2', 'Direct'));
-    assert.deepEqual([ruleOf(m).decision, ruleOf(m).ruleCase], ['switch', 'd']);
+    assert.deepEqual([ruleOf(m).decision, ruleOf(m).ruleCase], ['switch', 'b']);
     complete(m, 7000);
   });
   // Round 8a fix (F-1): cases a and b also need the same fund house; never a merger by the scheme identity alone.
@@ -1690,7 +1689,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
         complete(r, 7000);
         const d = ruleOf(r);
         assert.deepEqual([d.decision, d.ruleCase], ['switch', 'd'], `${cat} ${mo} ${mn}`);
-        assert.ok(d.defaultsUsed.includes('many-fund-fact'), cat);
+        assert.deepEqual(d.defaultsUsed, [], cat); // round 8b (ruling A): no default mark
       }
     }
     // No label list in the engine: a "Sector" label with both sides false is a merger (c).
@@ -1730,7 +1729,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.ok(m.issues.some((i) => i.ruleId === 'tax.derived-mergers-computed'), 'the merger is the analyst\'s mark');
     const s = withRule(F('Sample', 'Contra', 'S-1'), F('Other', 'Contra', 'S-2'), 'switch');
     complete(s, 7000);
-    assert.deepEqual([ruleOf(s).decision, ruleOf(s).ruleCase, ruleOf(s).answerOverruled], ['switch', 'e', false]);
+    assert.deepEqual([ruleOf(s).decision, ruleOf(s).ruleCase, ruleOf(s).answerOverrode], ['switch', 'e', false]);
   });
   test('f: no facts for a scheme, or a fund house, category or scheme identity missing: NOT COMPUTED, 2,000 PARTIAL, reason names it', () => {
     const cases: Array<[Facts | null, Facts | null, RegExp]> = [
@@ -1761,33 +1760,34 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     complete(s, 7000);
     assert.deepEqual([ruleOf(s).decision, ruleOf(s).ruleCase], ['switch', 'f']);
   });
-  test('default awaiting the owner: an answer the rule decides the other way is not applied, with a Warning naming the candidate', () => {
-    // d (same house, different category) answered "merger": the rule's switch applies, 7,000.
+  // Round 8a applied the rule over the answer (a default awaiting the owner); round 8b (the owner's ruling "The analyst's
+  // answer wins"): the answer overrides it, logged.
+  test('8b (was: overruled): an answer the rule decides the other way is applied, with a Warning naming the candidate', () => {
+    // d (same house, different category) answered "merger": the answer applies, 2,000.
     const r = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2'), 'merger');
-    complete(r, 7000);
+    complete(r, 2000);
     const d = ruleOf(r);
-    assert.deepEqual([d.decision, d.ruleCase, d.answerOverruled], ['switch', 'd', true]);
-    assert.ok(d.defaultsUsed.includes('answer-overruled'));
-    // `applied`: the rule's decision decided the figures; the answer itself is marked overruled.
+    assert.deepEqual([d.decision, d.ruleCase, d.answerOverrode], ['switch', 'd', true]);
+    assert.deepEqual(d.defaultsUsed, ['category-as-written']); // 'answer-overruled' gone (round 8b)
     assert.deepEqual(r.switchQuestions.map((q) => [q.answer, q.applied]), [['merger', true]]);
-    assert.equal(r.counts.switchAnswersOverruled, 1);
+    assert.equal(r.counts.switchAnswersOverrodeRule, 1);
     assert.equal(r.counts.switchAnswersNotApplied, 0);
-    const w = r.issues.find((i) => i.ruleId === 'tax.switch-answer-overruled')!;
+    const w = r.issues.find((i) => i.ruleId === 'tax.switch-answer-overrode-rule')!;
     assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
     assert.match(w.message, /10 Nov 2023/);
     assert.match(w.message, /Sample Contra Fund - Regular Plan - Growth/);
-    assert.match(w.message, /default awaiting the owner/);
+    assert.doesNotMatch(w.message, /default awaiting the owner/);
     assert.doesNotMatch(w.message, /15,?000|F1|Sample Client/);
-    // c answered "switch": the rule's merger applies, 2,000.
+    // c answered "switch": the answer applies, 7,000.
     const c = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2'), 'switch');
-    complete(c, 2000);
-    assert.deepEqual([ruleOf(c).decision, ruleOf(c).answerOverruled], ['merger', true]);
+    complete(c, 7000);
+    assert.deepEqual([ruleOf(c).decision, ruleOf(c).answerOverrode], ['merger', true]);
   });
   test('without the lookup: today\'s results exactly (no rule on the questions, no new counts)', () => {
     const r = run(ROWS, BOOK);
     assert.equal(r.switchQuestions[0]!.rule, undefined);
     assert.ok(!('rule' in r.switchQuestions[0]!));
-    for (const k of ['mergersByRule', 'switchesByRule', 'switchAnswersOverruled', 'mergersByRuleNotCarried']) assert.ok(!(k in r.counts), k);
+    for (const k of ['mergersByRule', 'switchesByRule', 'switchAnswersOverrodeRule', 'mergersByRuleNotCarried']) assert.ok(!(k in r.counts), k);
     assert.equal(JSON.stringify(run(ROWS, BOOK, { schemeFactsOf: undefined })), JSON.stringify(r));
     partial(r, 2000);
   });
@@ -1817,20 +1817,113 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason,
       /merger-or-switch rule decides a merger \(case c\); not carried because the units of "Sample Contra Fund[^"]*" switched out are not all of known cost and date/);
   });
-  test('F-3: the overruled Warning names unusable answers as such; the rule-switch text covers the answer "switch" on e', () => {
+  test('F-3 (8b): unusable answers are not applied (the rule decides); the rule-switch text covers the answer "switch" on e', () => {
     const key = KEY();
     const u = run(ROWS, BOOK, { schemeFactsOf: facts(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2')),
       switchAnswers: [{ candidateKey: key, answer: 'merger' }, { candidateKey: key, answer: 'switch' }] });
     complete(u, 7000);
-    const w = u.issues.find((i) => i.ruleId === 'tax.switch-answer-overruled')!;
-    assert.match(w.message, /answers given are not usable/);
-    assert.doesNotMatch(w.message, /the other way/);
+    // Round 8b: no longer the overruled Warning; counted and warned under not applied, saying the rule's decision applies.
+    const w = u.issues.find((i) => i.ruleId === 'tax.switch-answer-not-applied')!;
+    assert.match(w.message, /two different answers/);
+    assert.match(w.message, /the rule's decision applies/);
     const o = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2'), 'merger');
-    assert.match(o.issues.find((i) => i.ruleId === 'tax.switch-answer-overruled')!.message, /the analyst answered "merger"; the rule decides a switch \(case d\)/);
+    assert.match(o.issues.find((i) => i.ruleId === 'tax.switch-answer-overrode-rule')!.message, /the analyst answered "merger"; the rule had decided a switch \(case d\)/);
     const e = withRule(F('Sample', 'Contra', 'S-1'), F('Other', 'Contra', 'S-2'), 'switch');
     const s = e.issues.find((i) => i.ruleId === 'tax.derived-switches-by-rule')!.message;
     assert.doesNotMatch(s, /without the analyst's takeover mark/);
     assert.match(s, /not marked a takeover by the analyst \(no mark, or the answer "switch"\)/);
+  });
+
+  // Round 8b: the owner's rulings of 4 Dec 2026. A: the many-fund kinds are the owner's ("Add solution-oriented too"): no
+  // default mark. B: "Treat it as a switch (Recommended)": a plan or option change is always a sale, also when the scheme
+  // changes with it. C: "The analyst's answer wins": a valid answer overrides the rule case by case, logged.
+  test('8b A: a pair with manyFund true is a switch (7,000) with no default mark; case c carries no many-fund mark either', () => {
+    const r = withRule(F('Sample', 'Sector', 'S-1', 'Regular', 'Growth', true), F('Sample', 'Sector', 'S-2'));
+    complete(r, 7000);
+    assert.deepEqual([ruleOf(r).decision, ruleOf(r).ruleCase, ruleOf(r).defaultsUsed], ['switch', 'd', []]);
+    const c = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2'));
+    complete(c, 2000);
+    assert.deepEqual([ruleOf(c).decision, ruleOf(c).ruleCase, ruleOf(c).defaultsUsed], ['merger', 'c', []]);
+    // manyFund null stays not computed.
+    partial(withRule(F('Sample', 'Contra', 'S-1', 'Regular', 'Growth', null), F('Sample', 'Contra', 'S-2')), 2000);
+  });
+  test('8b B: Regular of X into Direct of Y (same house and category) is a switch, 7,000; an option change only, 7,000; plan missing, 2,000 PARTIAL', () => {
+    const plan = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2', 'Direct', 'Growth'));
+    complete(plan, 7000);
+    assert.deepEqual(lotsOf(plan, OLD).map((x) => [x.gap, v(x.realised)]), [[null, 5000]]);
+    assert.deepEqual([ruleOf(plan).decision, ruleOf(plan).ruleCase, ruleOf(plan).reason, ruleOf(plan).defaultsUsed], ['switch', 'b', null, []]);
+    assert.equal(plan.counts.switchesByRule, 1);
+    const option = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2', 'Regular', 'IDCW'));
+    complete(option, 7000);
+    assert.deepEqual([ruleOf(option).decision, ruleOf(option).ruleCase], ['switch', 'b']);
+    // Whatever the category and whatever manyFund says.
+    for (const [o, n] of [[F('Sample', 'Contra', 'S-1', 'Regular', 'Growth', null), F('Sample', 'Contra', 'S-2', 'Direct')],
+      [F('Sample', null, 'S-1'), F('Sample', 'Contra', 'S-2', 'Direct')], [F('Sample', 'Contra', 'S-1'), F('Sample', 'Flexi Cap', 'S-2', 'Direct')]] as const) {
+      const r = withRule(o, n);
+      complete(r, 7000);
+      assert.deepEqual([ruleOf(r).decision, ruleOf(r).ruleCase], ['switch', 'b']);
+    }
+    const missingPlan = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2', null, 'Growth'));
+    partial(missingPlan, 2000);
+    assert.deepEqual([ruleOf(missingPlan).decision, ruleOf(missingPlan).ruleCase], ['not-computed', 'f']);
+    assert.match(ruleOf(missingPlan).reason ?? '', /plan or option not known for "Sample Small Cap Fund/);
+  });
+  test('8b C: the analyst\'s answer overrides the rule (d answered "merger" = 2,000; c answered "switch" = 7,000), with a Warning', () => {
+    const m = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2'), 'merger');
+    complete(m, 2000);
+    const dm = ruleOf(m);
+    // The decision keeps what the rule decided; the answer overrode it.
+    // No override mark among the defaults (the override is the owner's ruling); the category one is round 8a's F-2.
+    assert.deepEqual([dm.decision, dm.ruleCase, dm.answerOverrode, dm.analystMarkUsed, dm.defaultsUsed], ['switch', 'd', true, true, ['category-as-written']]);
+    assert.deepEqual(m.switchQuestions.map((q) => [q.answer, q.applied]), [['merger', true]]);
+    assert.equal(m.counts.switchAnswersOverrodeRule, 1);
+    assert.equal(m.counts.switchAnswersNotApplied, 0);
+    assert.equal(m.counts.mergersComputed, 1);
+    assert.ok(!m.issues.some((i) => i.ruleId === 'tax.switch-answer-overruled'));
+    const w = m.issues.find((i) => i.ruleId === 'tax.switch-answer-overrode-rule')!;
+    assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
+    assert.match(w.message, /on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" into "Sample Small Cap Fund - Regular Plan - Growth": the analyst answered "merger"; the rule had decided a switch \(case d\)/);
+    assert.doesNotMatch(w.message, /15,?000|F1|Sample Client|default awaiting the owner/);
+    const s = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2'), 'switch');
+    complete(s, 7000);
+    assert.deepEqual([ruleOf(s).decision, ruleOf(s).ruleCase, ruleOf(s).answerOverrode], ['merger', 'c', true]);
+    assert.equal(s.counts.switchesAnswered, 1);
+    assert.match(s.issues.find((i) => i.ruleId === 'tax.switch-answer-overrode-rule')!.message, /the analyst answered "switch"; the rule had decided a merger \(case c\)/);
+    // B's case (Regular of X into Direct of Y) answered "merger": 2,000.
+    const b = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2', 'Direct'), 'merger');
+    complete(b, 2000);
+    assert.deepEqual([ruleOf(b).decision, ruleOf(b).ruleCase, ruleOf(b).answerOverrode], ['switch', 'b', true]);
+    // An answer that agrees with the rule is no override.
+    const agree = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2'), 'merger');
+    complete(agree, 2000);
+    assert.equal(ruleOf(agree).answerOverrode, false);
+    assert.ok(!agree.issues.some((i) => i.ruleId === 'tax.switch-answer-overrode-rule'));
+  });
+  test('8b C: an invalid answer (misspelt; two different) does not override: the rule decides, counted under not applied', () => {
+    const key = KEY();
+    const bad = [[{ candidateKey: key, answer: 'Merger' as 'merger' }], [{ candidateKey: key, answer: 'merger' as const }, { candidateKey: key, answer: 'switch' as const }]];
+    for (const answers of bad) {
+      const d = run(ROWS, BOOK, { schemeFactsOf: facts(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2')), switchAnswers: answers });
+      complete(d, 7000);
+      assert.deepEqual([ruleOf(d).decision, ruleOf(d).answerOverrode], ['switch', false]);
+      assert.equal(d.counts.switchAnswersNotApplied, 1);
+      assert.equal(d.counts.switchAnswersOverrodeRule, 0);
+      assert.ok(d.issues.some((i) => i.ruleId === 'tax.switch-answer-not-applied'));
+      assert.ok(!d.issues.some((i) => i.ruleId === 'tax.switch-answer-overrode-rule'));
+      const c = run(ROWS, BOOK, { schemeFactsOf: facts(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2')), switchAnswers: answers });
+      complete(c, 2000);
+      assert.equal(ruleOf(c).answerOverrode, false);
+    }
+  });
+  test('8b C: an answer "merger" overriding a switch the carry conditions do not allow: not computed, saying the analyst answered merger and why', () => {
+    const rows = [flow(A, NEW, [2020, 1, 1], 'Purchase', 50, -5000, { folio: 'F1' }), ...ROWS];
+    const r = run(rows, BOOK, { schemeFactsOf: facts(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2')),
+      switchAnswers: [{ candidateKey: KEY(), answer: 'merger' }] });
+    assert.deepEqual([ruleOf(r).decision, ruleOf(r).ruleCase, ruleOf(r).answerOverrode], ['switch', 'd', true]);
+    assert.equal(r.counts.mergersComputed, 0);
+    partial(r, 2000);
+    assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason,
+      /the analyst answered "merger", overriding the owner's merger-or-switch rule \(which decides a switch, case d\); not carried because the scheme switched into held units before that day/);
   });
 
   // Many into one: Contra 100 u at 100 (10,000) and Value 50 u at 100 (5,000), both switched out on 10 Nov 2023 at 150
