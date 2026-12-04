@@ -1,12 +1,17 @@
 // The presentation manifest (architecture §15; deck-design-system.md §6): sections, their components and each
 // component's inclusion rule. The same manifest drives the deck and the per-section downloads, so a download exists
-// only where at least one slide would be produced (the KI-124 class). M1.4 lists one component, C-08.
+// only where at least one slide would be produced (the KI-124 class). M1.4 listed one component, C-08; M3b (A34) adds
+// the renderers of C-21 holdings, C-22 performance and C-24 contributors and laggards, which read their own
+// view-models and are not drawn by the overview deck (deck.ts) until A31 wires them.
 
 import manifestJson from '../../config/slide-manifest.json' with { type: 'json' };
 import type { OverviewVM } from '../../views/overview-vm.ts';
 
-/** Inclusion rules known so far; later milestones add data-present, mode and scope rules. */
-export type InclusionRule = 'always';
+/**
+ * Inclusion rules known so far: 'always', or 'data' (present only when the review has the component's data, as the
+ * deck plan's facts state it: a performance bucket with holdings, IRR data). Later milestones add mode and scope rules.
+ */
+export type InclusionRule = 'always' | 'data';
 export type ComponentStatus = 'not started' | 'in progress' | 'parity';
 
 export type ManifestComponent = { id: string; name: string; include: InclusionRule; variants: string[]; status: ComponentStatus };
@@ -14,9 +19,21 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-08'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-21', 'C-22', 'C-24'];
 
-const RULES: readonly string[] = ['always'];
+/**
+ * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The
+ * Fund IRR tree page (C-24:tree, Annexure, Q-48) is not built; the C-24 renderer refuses it.
+ */
+export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree'];
+
+/**
+ * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the
+ * holdings, performance and returns view-models and reach a deck through the frame builder (A31).
+ */
+export const OVERVIEW_COMPONENTS: readonly string[] = ['C-08'];
+
+const RULES: readonly string[] = ['always', 'data'];
 const STATUSES: readonly string[] = ['not started', 'in progress', 'parity'];
 
 /** Problems with a manifest's shape; empty when it is valid. */
@@ -55,19 +72,19 @@ function load(m: unknown): SlideManifest {
 
 export const SLIDE_MANIFEST: SlideManifest = load(manifestJson);
 
-/** Whether a component's inclusion rule holds for this view-model. */
+/** Whether a component's inclusion rule holds for this view-model ('data': the overview view-model does not state it). */
 export function isIncluded(c: ManifestComponent, _vm: OverviewVM): boolean {
   return c.include === 'always';
 }
 
 export type PlannedComponent = { section: ManifestSection; component: ManifestComponent };
 
-/** The components that produce slides for this view-model, in manifest order. */
+/** The components of the overview deck that produce slides for this view-model, in manifest order. */
 export function plannedComponents(m: SlideManifest, vm: OverviewVM): PlannedComponent[] {
   const out: PlannedComponent[] = [];
   for (const section of m.sections) {
     for (const component of section.components) {
-      if (RENDERED_COMPONENTS.includes(component.id) && isIncluded(component, vm)) out.push({ section, component });
+      if (RENDERED_COMPONENTS.includes(component.id) && OVERVIEW_COMPONENTS.includes(component.id) && isIncluded(component, vm)) out.push({ section, component });
     }
   }
   return out;

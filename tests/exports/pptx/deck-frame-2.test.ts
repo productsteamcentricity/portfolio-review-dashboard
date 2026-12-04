@@ -207,8 +207,8 @@ test('(e) one source of truth: the plan derives rule, section and renderer list 
   assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);
   assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
   // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.
-  assert.deepEqual(RENDERED_COMPONENTS, ['C-08']);
-  assert.deepEqual(['C-01', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, false, false]);
+  assert.deepEqual(RENDERED_COMPONENTS, ['C-08', 'C-21', 'C-22', 'C-24']);
+  assert.deepEqual(['C-01', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, true, false, false]);
   // C-08's rule 'always' comes from slide-manifest.json: present with no statement.
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-08')!.dataPresent, true);
 });

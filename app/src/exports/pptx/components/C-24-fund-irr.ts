@@ -1,0 +1,261 @@
+// C-24 fund-irr, contributors and laggards (deck-design-system.md §4, §2.3, §6 section 6; parity row E-61; Q-77,
+// Q-48; KI-090): for one scope of the returns view-model (views/returns.ts: the family, a client or a distributor), every
+// list the view-model gives for the scope, in its order (contributors, laggards, drags), each line's allocation, XIRR
+// and contribution in percentage points as the screen's section 4 shows them (allocation x XIRR, an approximation, not an
+// attribution: the method is in the footnote). The slide never shows fewer lists than the screen: a line in two lists
+// (a contributor that is also a drag) is drawn in both, as the screen draws it. A list with no line shows the screen's
+// sentence for it ("<title>: <empty sentence>", ui/components/contributions-table.tsx). Lists that do not fit one slide
+// continue on further slides, "(n/N)" in the title and "(continued)" on the list's label; no list or line is dropped.
+// Included only when IRR data is present (the 'data' rule): without a returns view-model there is no slide. Every figure
+// is a Figure of the view-model; nothing here computes a value. The Annexure tree page (C-24:tree, Q-48) is not built:
+// the renderer refuses it. Not wired to a screen: A31 wires the deck.
+
+import type { Figure } from '../../../views/overview-vm.ts';
+import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
+import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
+import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { sectionLabel } from '../blocks.ts';
+import type { Measure } from '../measure.ts';
+import { inchBox } from '../units.ts';
+import type { ContentRenderer } from '../frame-build.ts';
+import {
+  addOverflow, C21_LAYOUT, displayText, fitFootnote, headerCell, markedRuns, measuredRowHeight, statusSentences, tableBorders, xmlSafeCopy,
+} from './C-21-holdings-sheet.ts';
+
+export const C24_ID = 'C-24';
+export const C24_TITLE = 'Contributors and Laggards';
+
+/**
+ * The lists the slide shows: every list of the scope's view-model, in its order. §4 names contributors and laggards
+ * only; the drags are drawn too because the screen lists them and the slide never shows fewer lists than the screen
+ * (review F1). Drawing the drags is a default awaiting the owner (owner question: leave the drags out / keep them).
+ */
+export const C24_LISTS: readonly ReturnsListId[] = ['contributors', 'laggards', 'drags'];
+
+/** The column heads of section 4's contributions table (ui/components/contributions-table.tsx). */
+export const C24_HEADERS = ['Instrument', 'Allocation', 'XIRR', 'Contribution'] as const;
+
+const n = (s: string): string => `${C24_ID} ${s}`;
+export const C24_NAMES = {
+  sectionLabel: (id: ReturnsListId): string => n(`${id} label`),
+  table: (id: ReturnsListId): string => n(`${id} table`),
+  empty: (id: ReturnsListId): string => n(`${id} empty`),
+} as const;
+
+const FIELDS = ['allocation', 'xirr', 'contribution'] as const;
+
+export const C24_LAYOUT = {
+  /**
+   * The two columns of the analytics grid (§1: 13 to 466 and 486 to 947): the lists two by two, side by side, in bands
+   * from the top (contributors beside laggards, then the drags under them). Column widths and the band layout: defaults
+   * awaiting the owner.
+   */
+  panels: [
+    { x: 13, colW: [233, 70, 70, 80] },
+    { x: 486, colW: [241, 70, 70, 80] },
+  ],
+  /** A band's section labels at its top; its tables 25.5 pt lower (the C-08 and C-21 spacing). */
+  top: 76,
+  labelH: 25.5,
+  labelTextW: 430,
+  /** Space between one band's lowest table and the next band's labels. */
+  bandGap: 12,
+  bottom: 495,
+  /** The empty sentence of a list: body type, at the label's place, at least this high. */
+  emptyH: 30,
+  /** Text boxes per slide (§8 item 7): title, footnote, preview marker, a label or an empty sentence per list (three). */
+  textBoxBudget: 6,
+} as const;
+
+export type C24Figure = { key: string; page: number; cell: string; list: ReturnsListId; text: string };
+export type C24Result = { pages: number; overflowNotes: string[]; figures: C24Figure[]; charts: [] };
+
+/** Whether the slide exists: IRR data present, a returns view-model with at least one scope. */
+export function c24Included(vm: ReturnsVM | null | undefined): boolean {
+  return !!vm && vm.scopes.length > 0;
+}
+
+function rowCells(r: ReturnsContributionRow): PptxTableCell[] {
+  const base = { color: colour('textBody'), fill: { color: colour('white') }, valign: 'middle' as const, border: tableBorders() };
+  const m = C21_LAYOUT.table.margin;
+  return [
+    { text: r.label, options: { ...base, align: 'left', margin: [m[0] as number, m[1] as number, m[2] as number, m[3] as number] } },
+    ...FIELDS.map((f): PptxTableCell => {
+      const d = r[f].display;
+      // §2.3, KI-090: a negative figure red (no black row here).
+      return { text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: d.negative ? colour('negative') : colour('textBody'), align: 'center' } };
+    }),
+  ];
+}
+
+/** The screen's sentence for a list with no line (contributions-table.tsx: the title in bold, then the sentence). */
+export function c24EmptyText(list: ReturnsList): string {
+  return `${list.title}: ${list.emptyText}`;
+}
+
+export type C24Options = { logo: Logo | null; measure: Measure; previewMarker: string | null };
+
+/** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */
+type Piece = { list: ReturnsList; panel: number; y: number; rows: ReturnsContributionRow[]; continued: boolean };
+
+type Measured = {
+  list: ReturnsList;
+  panel: number;
+  colW: readonly number[];
+  headerH: number;
+  heights: Map<ReturnsContributionRow, number>;
+  emptyH: number;
+};
+
+/**
+ * Lays the lists out over slides: bands of two lists side by side, from the top; a band whose rows do not all fit
+ * continues on the next slide (its lists with lines left, in their own panels), and the later bands wait for it.
+ * `fits(rows)` says whether a slide's rows can be printed together (its footnote); a list's next row goes on the slide
+ * only when it does. A slide always takes at least one row of the first list it holds.
+ */
+function layOut(ms: readonly Measured[], fits: (rows: readonly ReturnsContributionRow[]) => boolean): Piece[][] {
+  const L = C24_LAYOUT;
+  const bands: Measured[][] = [];
+  ms.forEach((m, i) => { if (i % 2 === 0) bands.push([m]); else (bands[bands.length - 1] as Measured[]).push(m); });
+  const next = new Map<ReturnsList, number>(ms.map((m) => [m.list, 0]));
+  const started = new Set<ReturnsList>();
+  const slides: Piece[][] = [];
+  let b = 0;
+  while (b < bands.length) {
+    const pieces: Piece[] = [];
+    const onSlide: ReturnsContributionRow[] = [];
+    let y: number = L.top;
+    while (b < bands.length) {
+      const band = (bands[b] as Measured[]).filter((m) => !started.has(m.list) || (next.get(m.list) as number) < m.list.rows.length);
+      const tableTop = y + L.labelH;
+      const placed: Piece[] = [];
+      let bandBottom = y;
+      let tooLow = false;
+      for (const m of band) {
+        if (m.list.rows.length === 0) {
+          if (y + m.emptyH > L.bottom + 1e-9 && pieces.length > 0) { tooLow = true; break; }
+          placed.push({ list: m.list, panel: m.panel, y, rows: [], continued: false });
+          bandBottom = Math.max(bandBottom, y + m.emptyH);
+          continue;
+        }
+        const from = next.get(m.list) as number;
+        let used = m.headerH;
+        const rows: ReturnsContributionRow[] = [];
+        for (let i = from; i < m.list.rows.length; i++) {
+          const r = m.list.rows[i] as ReturnsContributionRow;
+          const h = m.heights.get(r) as number;
+          const first = pieces.length === 0 && placed.every((x) => x.rows.length === 0) && rows.length === 0;
+          if (!first && (tableTop + used + h > L.bottom + 1e-9 || !fits([...onSlide, ...rows, r]))) break;
+          rows.push(r);
+          used += h;
+        }
+        if (rows.length === 0) continue;
+        placed.push({ list: m.list, panel: m.panel, y, rows, continued: started.has(m.list) });
+        bandBottom = Math.max(bandBottom, tableTop + used);
+      }
+      // A band that places no list's row (while one has rows left) waits for the next slide.
+      if (tooLow || (placed.every((x) => x.rows.length === 0) && band.some((m) => m.list.rows.length > 0))) {
+        if (pieces.length === 0) throw new Error('C-24: a list line fits no slide');
+        break;
+      }
+      for (const p of placed) {
+        pieces.push(p);
+        onSlide.push(...p.rows);
+        started.add(p.list);
+        next.set(p.list, (next.get(p.list) as number) + p.rows.length);
+      }
+      const left = band.some((m) => (next.get(m.list) as number) < m.list.rows.length);
+      if (left) break; // the band continues on the next slide; later bands wait
+      b += 1;
+      y = bandBottom + L.bandGap;
+      if (y + L.labelH >= L.bottom) break;
+    }
+    slides.push(pieces);
+  }
+  return slides;
+}
+
+export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: C24Options): C24Result {
+  const scope = xmlSafeCopy(source);
+  const { measure } = opts;
+  const L = C24_LAYOUT;
+  const lists = C24_LISTS.map((id) => scope.lists.find((l) => l.id === id)).filter((l): l is ReturnsList => l !== undefined);
+  // A list the view-model gives that this file does not name is still drawn, after the named ones.
+  for (const l of scope.lists) if (!lists.includes(l)) lists.push(l);
+  const margin = C21_LAYOUT.table.margin[3] as number;
+  const measured: Measured[] = lists.map((list, i) => {
+    const panel = i % 2;
+    const colW = (L.panels[panel] as { colW: readonly number[] }).colW;
+    const headerH = measuredRowHeight([...C24_HEADERS], colW, colW.map(() => margin), true, measure);
+    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(r[f].display))], colW, colW.map(() => margin), false, measure)]));
+    const w = colW.reduce((a, x) => a + x, 0);
+    const emptyH = Math.max(L.emptyH, measure.lines(c24EmptyText(list), typeSize('body'), false, w) * typeSize('body') * 1.2);
+    return { list, panel, colW, headerH, heights, emptyH };
+  });
+  const general = scope.notes.filter((x) => !x.id.startsWith('missing-'));
+  const footOf = (rows: readonly ReturnsContributionRow[]) => {
+    const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => r[f]));
+    const ids = new Set(shown.flatMap((f) => f.notes));
+    // The notes the page's figures refer to and the status sentences explain figures of the page: never to the slide
+    // notes (F5).
+    const explaining = [
+      ...scope.notes.filter((x) => ids.has(x.id)).map((x) => x.text),
+      // a figure whose own note names its status needs no other sentence
+      ...statusSentences(shown.filter((f) => f.notes.length === 0).map((f) => f.display)),
+    ];
+    return fitFootnote([
+      // The scope ("Family.", "Client: <label>.") is named as the footnote's first sentence: a default awaiting the
+      // owner (owner question: keep it in the footnote, or name it in the title or a label).
+      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText,
+      ...general.map((x) => x.text), ...explaining,
+    ], measure, explaining);
+  };
+  const slides = layOut(measured, (rows) => footOf(rows).fits);
+  const pages = slides.length;
+  const figures: C24Figure[] = [];
+  const overflowNotes: string[] = [];
+
+  slides.forEach((pieces, p) => {
+    const page = p + 1;
+    const foot = footOf(pieces.flatMap((x) => x.rows));
+    const slide = pptx.addSlide();
+    addChrome(slide, { title: C24_TITLE, page, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    addOverflow(slide, foot.overflow, overflowNotes);
+    for (const piece of pieces) {
+      const m = measured.find((x) => x.list === piece.list) as Measured;
+      const x = (L.panels[m.panel] as { x: number }).x;
+      const w = m.colW.reduce((a, c) => a + c, 0);
+      if (piece.rows.length === 0) {
+        slide.addText(c24EmptyText(piece.list), {
+          ...inchBox({ x, y: piece.y, w, h: m.emptyH }), fontFace: FONT, fontSize: typeSize('body'),
+          color: colour('textBody'), align: 'left', valign: 'top', margin: NO_MARGIN, objectName: C24_NAMES.empty(piece.list.id),
+        });
+        continue;
+      }
+      sectionLabel(slide, x, piece.y, L.labelTextW, {
+        text: piece.continued ? `${piece.list.title} (continued)` : piece.list.title, name: C24_NAMES.sectionLabel(piece.list.id),
+      });
+      const rowH = [m.headerH, ...piece.rows.map((r) => m.heights.get(r) as number)];
+      slide.addTable([C24_HEADERS.map(headerCell), ...piece.rows.map(rowCells)], {
+        ...inchBox({ x, y: piece.y + L.labelH, w, h: rowH.reduce((a, b) => a + b, 0) }),
+        colW: m.colW.map((c) => c / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
+        margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C24_NAMES.table(piece.list.id),
+      });
+      piece.rows.forEach((r, i) => {
+        FIELDS.forEach((f, c) => figures.push({ key: r[f].key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(r[f].display) }));
+      });
+    }
+  });
+  return { pages, overflowNotes, figures, charts: [] };
+}
+
+/** C-24 for one scope (by its key) as a content renderer of the frame builder; the tree page is refused. */
+export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure): ContentRenderer {
+  return (pptx, slide, ctx) => {
+    if (slide.id !== C24_ID) throw new Error(`the C-24 renderer cannot draw ${slide.id}: the Fund IRR tree page is not built`);
+    const scope = vm.scopes.find((s) => s.key === scopeKey);
+    if (!scope) throw new Error(`the returns view-model has no scope ${scopeKey}`);
+    const r = renderC24(pptx, scope, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure });
+    return { pages: r.pages, charts: r.charts };
+  };
+}
