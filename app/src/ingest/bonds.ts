@@ -10,7 +10,8 @@
 //      shares worked out against their total. Rules from parseAdditionalDebt (09_parsers.js:255-276), with the listed
 //      differences: the issuer goes through parseIssuer (E-10; the live page kept the cell as written); a rating label that
 //      is not rating-like REFUSES the file (NEW-10 fix; the live page bucketed anything); a blank % Allocation is read as
-//      100 only for an instrument with a single row (the live page's rule; the report counts them), while a blank among
+//      100 only for an instrument with a single row (the live page's rule, kept as a default awaiting the owner; the
+//      report counts them), while a blank among
 //      several rows, text that is not a number, and 0 or below are skipped and counted (the live page turned all of them
 //      into 100); a blank rating is "Unrated", a placeholder (NA, -, nil) is Unrated or, for a cash issuer, Cash & Equivalent;
 //   2. the vendor Debt Analytics layout (headings Scheme Name, Company Name, ...): read by readDebtAnalytics, the reader the
@@ -43,7 +44,8 @@ export type BondsReport = {
   /** Simple layout: rows used. Vendor layout: not counted by the shared reader (null). */
   rowsRead: number | null;
   rowsSkipped: Record<BondSkipReason, number> | null;
-  /** Simple layout: instruments whose single row had a blank % Allocation, read as 100 (the live page's rule). */
+  /** Simple layout: instruments whose single row had a blank % Allocation, read as 100 (the live page's rule, kept as a
+   * default awaiting the owner, like skipping a blank among several rows). */
   blankAllocationRead100: number;
   nearNames: string[][];
 };
@@ -141,6 +143,7 @@ function readSimple(rows: Aoa, sh: { h: number; rating: number; issuer: number }
   for (const [nm, list] of by) {
     const usable = list.filter((t) => {
       if (t.pct != null) return true;
+      // default awaiting the owner: a blank allocation is 100 for a one-row instrument and skipped among several rows
       if (list.length === 1) return true;
       skipped['allocation-blank-among-several-rows']++;
       return false;
