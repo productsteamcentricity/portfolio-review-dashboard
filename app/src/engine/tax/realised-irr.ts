@@ -65,10 +65,12 @@
 //     reference data), `decideMergerOrSwitch` decides each pattern candidate (cases a to e) and the decision is applied
 //     as an answer would be (a merger still only under the conditions of `computableMergers`); a candidate it cannot
 //     decide (case f) keeps the analyst's answer as above, and without one stays not computed with the reason naming
-//     what is missing. Defaults awaiting the owner, marked on each decision: which kinds of scheme the caller flags as
-//     many-fund (SchemeFacts.manyFund; the engine keeps no category list), an analyst's answer the rule decides the other way not applied
-//     (`tax.switch-answer-overruled`, the candidate named), and the answer applied on case f. The takeover mark of case e
-//     is the existing answer "merger" on a candidate between two fund houses. Without the lookup nothing changes.
+//     what is missing. Round 8b (the owner's rulings of 4 Dec 2026): the many-fund kinds the caller flags are the owner's
+//     (SchemeFacts.manyFund; the engine keeps no category list); a plan or option change within one fund house is a
+//     switch also when the scheme changes with it (case b); a valid analyst's answer the other way to the rule's decision
+//     overrides it, case by case, logged (`tax.switch-answer-overrode-rule`, the candidate named). Default awaiting the
+//     owner, marked on the decision: the answer applied on case f. The takeover mark of case e is the existing answer
+//     "merger" on a candidate between two fund houses. Without the lookup nothing changes.
 // TR-21 (bonus stripping, s.94(8); Gate B of 5c9ae0a F2): a computed loss is flagged 'stripping-candidate' when some bonus
 // row's date b of the instrument has b minus 3 months <= purchase <= b < sale <= b plus 9 months (calendar months, clamped
 // to the month end as rules.ts `anniversaryOf`). The IRR file has no record date, so the bonus row's date stands for it.
@@ -307,8 +309,11 @@ export type DerivedCounts = {
   mergersByRule?: number;
   /** Round 8a (only with the lookup): the source schemes of candidates the rule decided a switch (b, d, e unmarked). */
   switchesByRule?: number;
-  /** Round 8a (only with the lookup): answers the rule decides the other way, not applied (a default awaiting the owner). */
-  switchAnswersOverruled?: number;
+  /**
+   * Round 8b (only with the lookup; replaces round 8a's switchAnswersOverruled): valid answers the other way to the rule's
+   * decision on cases a to d, applied (the owner's ruling "The analyst's answer wins").
+   */
+  switchAnswersOverrodeRule?: number;
   /**
    * Round 8a fix F-3 (only with the lookup): the source schemes of candidates the rule decided a merger that the carry
    * conditions built (round 7b) do not allow: not computed, each lot saying why.
@@ -324,8 +329,8 @@ export type SwitchQuestion = {
   candidateKey: string; clientId: ClientId; day: DayNumber; schemeNames: string[]; answer: 'merger' | 'switch' | null; applied: boolean;
   /**
    * Round 8a: the owner's merger-or-switch rule's decision on the candidate; present only when the scheme facts lookup
-   * (DeriveOptions.schemeFactsOf) is given. `applied` is then true when the decision (the rule's, or for case f the
-   * analyst's answer) decided the figures.
+   * (DeriveOptions.schemeFactsOf) is given. `applied` is then true when the decision (the rule's, or the analyst's
+   * answer where it overrode the rule or on case f) decided the figures.
    */
   rule?: MergerRuleDecision;
 };
@@ -345,8 +350,9 @@ export type SchemeFacts = {
   /**
    * Round 8a fix (B-1): the caller's fact "this scheme is of a kind where one fund house runs several funds" (the owner,
    * on such kinds: "Treat these as a switch"); null (or absent) when not known. The engine keeps no list of category
-   * labels. Which kinds the caller is to flag is a DEFAULT AWAITING THE OWNER (the Moderator's proposal, not the owner's
-   * list): sector or thematic funds, index funds, ETFs and funds of funds.
+   * labels. Which kinds the caller is to flag is the owner's ruling of 4 Dec 2026 ("Add solution-oriented too"): sector
+   * and thematic funds, index funds, ETFs, funds of funds, gold funds, silver funds, international or global funds, and
+   * solution-oriented funds (retirement and children's funds).
    */
   manyFund?: boolean | null;
 };
@@ -356,43 +362,48 @@ export type MergerRuleCase = 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
 export type MergerRuleSide = { schemeName: string; fundHouse: string | null; category: string | null };
 /**
  * Round 8a: the rule's decision on one candidate. `defaultsUsed` names each default awaiting the owner it relied on:
- * 'many-fund-fact' (the caller's `manyFund` fact decided it, whose kinds are the Moderator's proposal),
- * 'category-as-written' (two categories that differ beyond case and spaces were read as two categories), 'answer-overruled'
- * (an analyst's answer the rule decides the other way was not applied), 'answer-on-undecided' (on case f the analyst's
- * answer was applied, as round 7b).
+ * 'category-as-written' (two categories that differ beyond case and spaces were read as two categories),
+ * 'answer-on-undecided' (on case f the analyst's answer was applied, as round 7b). Round 8b: the many-fund kinds and the
+ * analyst's override are the owner's rulings, no longer defaults ('many-fund-fact' and 'answer-overruled' are gone).
  */
 export type MergerRuleDecision = {
+  /** What the rule decided (round 8b: kept as the rule decided it when the analyst's answer overrode it). */
   decision: 'merger' | 'switch' | 'not-computed';
   ruleCase: MergerRuleCase;
   sources: MergerRuleSide[];
   into: MergerRuleSide;
-  /** The analyst's answer decided it: the takeover mark of case e, or an answer on case f. */
+  /** The analyst's answer decided it: the takeover mark of case e, an answer on case f, or an override (round 8b). */
   analystMarkUsed: boolean;
-  /** An analyst's answer was given that the rule decides the other way (not applied). */
-  answerOverruled: boolean;
+  /**
+   * Round 8b (replaces round 8a's answerOverruled; the owner's ruling "The analyst's answer wins"): a valid answer the
+   * other way to the rule's decision on cases a to d was given and decides the figures instead of `decision`.
+   */
+  answerOverrode: boolean;
   /** For a candidate not decided (case f, or case e with conflicting marks): what is missing; null otherwise. */
   reason: string | null;
   defaultsUsed: MergerRuleDefault[];
 };
-export type MergerRuleDefault = 'many-fund-fact' | 'category-as-written' | 'answer-overruled' | 'answer-on-undecided';
+export type MergerRuleDefault = 'category-as-written' | 'answer-on-undecided';
 
 /**
  * Round 8a: the owner's merger-or-switch rule of 4 Dec 2026 on a candidate in the export's merger pattern, in this order,
  * for each source scheme against the scheme switched into:
  *   a. the same scheme (schemeId) of the same fund house, the same plan and option, under two names (a name change): MERGER;
- *   b. the same scheme of the same fund house, another plan or option (regular to direct, IDCW to growth): SWITCH
- *      (one scheme identity under two fund houses: f);
+ *   b. the same fund house, another plan or option (regular to direct, IDCW to growth), of the same scheme or (round 8b,
+ *      the owner's ruling "Treat it as a switch (Recommended)") of another scheme, whatever the category and the
+ *      many-fund fact: SWITCH (one scheme identity under two fund houses: f);
  *   c. the same fund house, another scheme, exactly the same category, neither scheme of a many-fund kind (both
- *      `manyFund` false), the same plan and the same option: MERGER (another plan or option with it: f);
+ *      `manyFund` false), the same plan and the same option: MERGER;
  *   d. the same fund house and either scheme of a many-fund kind (`manyFund` true), or the same house and another
  *      category: SWITCH;
  *   e. two fund houses: MERGER only with the analyst's takeover mark (the answer "merger" on the candidate), else SWITCH;
  *   f. what the facts cannot classify (no facts; scheme identity, plan or option, fund house or category not known for
- *      either side; the many-fund fact not given for either side where neither is true; another scheme of the house
- *      and category whose plan or option also changes, which the owner has not ruled on; sources of a many-into-one
+ *      either side; the many-fund fact not given for either side where neither is true; sources of a many-into-one
  *      candidate that differ in case): NOT COMPUTED, the reason naming it.
  * `answer`: the analyst's one usable answer on the candidate, or null; `answersUnusable`: answers were given but none is
- * usable (two different, or a value other than "merger" or "switch"), which on case e leaves the mark not known.
+ * usable (two different, or a value other than "merger" or "switch"), which on case e leaves the mark not known and on
+ * cases a to d overrides nothing (the rule decides). Round 8b: a usable answer the other way on cases a to d overrides
+ * the rule (`answerOverrode`); on case f it applies as round 7b.
  */
 export function decideMergerOrSwitch(
   sources: ReadonlyArray<{ schemeName: string; facts: SchemeFacts | null }>,
@@ -424,21 +435,25 @@ export function decideMergerOrSwitch(
       if (answersUnusable) return { decision: 'not-computed', ruleCase: 'e', reason: 'two fund houses, and the analyst\'s takeover mark is not usable (two different answers, or a value other than "merger" or "switch")', defaults: [] };
       return { decision: answer === 'merger' ? 'merger' : 'switch', ruleCase: 'e', reason: null, defaults: [] };
     }
+    // Round 8b (the owner's ruling "Treat it as a switch (Recommended)"): a plan or option change is always a sale and a
+    // new purchase, also when the scheme changes with it: whatever the category and the many-fund fact. Plan or option
+    // not known on either side falls through (case c below needs both, else f).
+    if (known(a.plan) && known(a.option) && known(b.plan) && known(b.option)
+      && (normaliseLabel(a.plan) !== normaliseLabel(b.plan) || normaliseLabel(a.option) !== normaliseLabel(b.option))) {
+      return { decision: 'switch', ruleCase: 'b', reason: null, defaults: [] };
+    }
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.category)) return f(`category not known for "${x.schemeName}"`);
     // Round 8a fix (F-2): a category written otherwise (beyond case and spaces) is another category, a default awaiting
     // the owner: no equivalence table; the caller takes both sides' categories from one vocabulary.
     if (normaliseLabel(a.category) !== normaliseLabel(b.category)) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: ['category-as-written'] };
     // Round 8a fix (B-1): the caller's many-fund fact, never a category label: either side true is a switch; neither
-    // true and either not given is not computed; both false goes on to case c.
-    if (a.manyFund === true || b.manyFund === true) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: ['many-fund-fact'] };
+    // true and either not given is not computed; both false goes on to case c. Round 8b: the kinds flagged are the
+    // owner's ruling, so no default mark.
+    if (a.manyFund === true || b.manyFund === true) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: [] };
     for (const [x, fx] of [[s, a], [into, b]] as const) if (fx.manyFund !== false) return f(`many-fund fact not given for "${x.schemeName}"`);
-    // Round 8a fix (B-2): case c needs the same plan and the same option. The owner's words rule on a plan or option
-    // change of the same scheme (a sale) and on another scheme of the house and category (a merger), not on both at once.
+    // Case c needs the same plan and the same option, both known (a change was decided above as case b).
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.plan) || !known(fx.option)) return f(`plan or option not known for "${x.schemeName}"`);
-    if (normaliseLabel(a.plan) !== normaliseLabel(b.plan) || normaliseLabel(a.option) !== normaliseLabel(b.option)) {
-      return f(`the plan or option changes together with the scheme ("${s.schemeName}" ${a.plan}/${a.option} into "${into.schemeName}" ${b.plan}/${b.option}), and nobody has ruled whether that is a merger or a switch`);
-    }
-    return { decision: 'merger', ruleCase: 'c', reason: null, defaults: ['many-fund-fact'] };
+    return { decision: 'merger', ruleCase: 'c', reason: null, defaults: [] };
   };
   const each = sources.map(one);
   let r: One;
@@ -451,18 +466,19 @@ export function decideMergerOrSwitch(
   const defaultsUsed: MergerRuleDecision['defaultsUsed'] = [...r.defaults];
   let decision = r.decision;
   let analystMarkUsed = false;
-  let answerOverruled = false;
+  let answerOverrode = false;
   if (r.ruleCase === 'f') {
     // A default awaiting the owner: on a candidate the rule cannot decide, the analyst's answer applies as in round 7b.
     if (answer !== null) { decision = answer; analystMarkUsed = true; defaultsUsed.push('answer-on-undecided'); }
   } else if (r.ruleCase === 'e') {
     analystMarkUsed = r.decision === 'merger';
-  } else if ((answer !== null && answer !== r.decision) || answersUnusable) {
-    // A default awaiting the owner: the rule applies, the analyst's answer is not applied.
-    answerOverruled = true;
-    defaultsUsed.push('answer-overruled');
+  } else if (answer !== null && answer !== r.decision) {
+    // Round 8b (the owner's ruling "The analyst's answer wins"): a valid answer the other way overrides the rule; the
+    // decision keeps what the rule decided. Unusable answers override nothing (the rule decides; counted as not applied).
+    answerOverrode = true;
+    analystMarkUsed = true;
   }
-  return { decision, ruleCase: r.ruleCase, sources: sources.map(side), into: side(into), analystMarkUsed, answerOverruled, reason: r.reason, defaultsUsed };
+  return { decision, ruleCase: r.ruleCase, sources: sources.map(side), into: side(into), analystMarkUsed, answerOverrode, reason: r.reason, defaultsUsed };
 }
 
 /**
@@ -522,8 +538,13 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
   ruleMergerKeys: Set<string>;
   /** Round 8a fix (F-3): of each such candidate, its rows, its switch pairs and its case. */
   ruleMergers: Map<string, { rows: Transaction[]; pairs: number; ruleCase: MergerRuleCase }>;
+  /** Round 8b: the candidates an answer "merger" overrode the rule's switch on: their rows, the rule's case. */
+  overrideMergers: Map<string, { rows: Transaction[]; ruleCase: MergerRuleCase }>;
   switchesByRule: number;
-  overruled: SwitchQuestion[];
+  /** Round 8b: the questions whose answer overrode the rule (the owner's ruling "The analyst's answer wins"). */
+  overrode: SwitchQuestion[];
+  /** Round 8b: of `notApplied`, the unusable answers on candidates the rule decided (cases a to e): the rule applies. */
+  notAppliedRuleDecides: number;
 } {
   const given = new Map<string, Set<'merger' | 'switch'>>();
   for (const a of answers) { const s = given.get(a.candidateKey) ?? new Set(); s.add(a.answer); given.set(a.candidateKey, s); }
@@ -538,8 +559,9 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
   const effective = new Map<string, 'merger' | 'switch' | null>();
   const ruleMergerKeys = new Set<string>();
   const ruleMergers = new Map<string, { rows: Transaction[]; pairs: number; ruleCase: MergerRuleCase }>();
-  let switchesByRule = 0;
-  const overruled: SwitchQuestion[] = [];
+  const overrideMergers = new Map<string, { rows: Transaction[]; ruleCase: MergerRuleCase }>();
+  let switchesByRule = 0; let notAppliedRuleDecides = 0;
+  const overrode: SwitchQuestion[] = [];
   const byKey = (t: Transaction): string => derivedInstrumentKey(t.clientId, t.instrumentName);
   for (const c of candidateGroups(used, merger)) {
     seen.add(c.key);
@@ -561,19 +583,21 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
       decided = decideMergerOrSwitch(srcs, { schemeName: intoName, facts: fact(intoName) }, answer, g !== undefined && answer === null);
     }
     const byRule = decided !== undefined && decided.decision !== 'not-computed' && !decided.analystMarkUsed;
-    const eff: 'merger' | 'switch' | null = decided === undefined ? answer : decided.decision === 'not-computed' ? null : decided.decision;
-    if (g && answer === null && !decided?.answerOverruled) notApplied++;
+    // Round 8b: an answer that overrode the rule decides the figures (the decision keeps the rule's).
+    const eff: 'merger' | 'switch' | null = decided === undefined || decided.answerOverrode ? answer : decided.decision === 'not-computed' ? null : decided.decision;
+    if (g && answer === null) { notApplied++; if (eff !== null) notAppliedRuleDecides++; }
     effective.set(c.key, eff);
     const q: SwitchQuestion = { candidateKey: c.key, clientId: c.clientId, day: c.day, schemeNames: c.names, answer, applied: eff === 'switch' };
     if (decided !== undefined) q.rule = decided;
     questions.push(q);
-    if (decided?.answerOverruled) overruled.push(q);
+    if (decided?.answerOverrode) overrode.push(q);
     if (eff === 'switch') {
       for (const r of [...c.outs, ...c.ins]) { outs.delete(r); ins.delete(r); }
       if (byRule) switchesByRule += c.sources.size; else switchesAnswered += c.sources.size;
     } else if (eff === 'merger') {
       mergerKeys.add(c.key);
       if (byRule) { ruleMergerKeys.add(c.key); ruleMergers.set(c.key, { rows: [...c.outs, ...c.ins], pairs: c.sources.size, ruleCase: decided!.ruleCase }); }
+      if (decided?.answerOverrode) overrideMergers.set(c.key, { rows: [...c.outs, ...c.ins], ruleCase: decided.ruleCase });
     }
     else {
       for (const r of [...c.outs, ...c.ins]) {
@@ -584,7 +608,7 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
     }
   }
   const unmatched = [...given.keys()].filter((k) => !seen.has(k)).length;
-  return { merger: { ...merger, outs, ins }, mergerKeys, open, questions, switchesAnswered, openPairs: openPairs, unmatched, notApplied, openWhy, effective, ruleMergerKeys, ruleMergers, switchesByRule, overruled };
+  return { merger: { ...merger, outs, ins }, mergerKeys, open, questions, switchesAnswered, openPairs: openPairs, unmatched, notApplied, openWhy, effective, ruleMergerKeys, ruleMergers, overrideMergers, switchesByRule, overrode, notAppliedRuleDecides };
 }
 
 /**
@@ -803,7 +827,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   if (withRule) {
     counts.mergersByRule = 0;
     counts.switchesByRule = sw.switchesByRule;
-    counts.switchAnswersOverruled = sw.overruled.length;
+    counts.switchAnswersOverrodeRule = sw.overrode.length;
   }
   const merger = sw.merger;
   counts.switchesAnswered = sw.switchesAnswered;
@@ -815,9 +839,17 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   // computed as before, its lots saying the rule decided a merger and why it is not carried.
   const ruleWhy = new Map<Transaction, string>();
   const ruleNotCarried = (key: string, because: string): void => {
+    const tail = `not carried because ${because}. The cost and purchase dates are carried over only where the conditions built hold, so no gain is computed on these units`;
+    // Round 8b: an answer "merger" that overrode the rule's switch, not carried, says so the same way.
+    const o = sw.overrideMergers.get(key);
+    if (o !== undefined) {
+      const text = `the analyst answered "merger", overriding the owner's merger-or-switch rule (which decides a switch, case ${o.ruleCase}); ${tail}`;
+      for (const r of o.rows) ruleWhy.set(r, text);
+      return;
+    }
     const m = sw.ruleMergers.get(key);
     if (m === undefined) return;
-    const text = `the owner's merger-or-switch rule decides a merger (case ${m.ruleCase}); not carried because ${because}. The cost and purchase dates are carried over only where the conditions built hold, so no gain is computed on these units`;
+    const text = `the owner's merger-or-switch rule decides a merger (case ${m.ruleCase}); ${tail}`;
     for (const r of m.rows) ruleWhy.set(r, text);
   };
   for (const [k, because] of notCarried) ruleNotCarried(k, because);
@@ -1159,8 +1191,8 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   const effOf = (q: SwitchQuestion): 'merger' | 'switch' | null => sw.effective.get(q.candidateKey) ?? null;
   const switchQuestions = sw.questions.map((q) => (effOf(q) === 'merger' ? { ...q, applied: pushed.has(q.candidateKey) } : q));
   counts.switchAnswersNotApplied = sw.notApplied + switchQuestions.filter((q) => q.answer === 'merger' && effOf(q) === 'merger' && !q.applied).length;
-  const overruled = switchQuestions.filter((q) => q.rule?.answerOverruled);
-  return { source: DERIVED_SOURCE, lots, schemeYears, instruments, counts, issues: deriveIssues(lots, counts, sourceId, merger.chains.filter((c) => !orderChains.includes(c)), orderChains, overruled), baseClients, switchQuestions };
+  const overrode = switchQuestions.filter((q) => q.rule?.answerOverrode);
+  return { source: DERIVED_SOURCE, lots, schemeYears, instruments, counts, issues: deriveIssues(lots, counts, sourceId, merger.chains.filter((c) => !orderChains.includes(c)), orderChains, overrode, sw.notAppliedRuleDecides), baseClients, switchQuestions };
 }
 
 function sourceOf(lots: readonly DerivedLot[]): string[] {
@@ -1177,7 +1209,7 @@ export function derivedTotal(computed: number, lots: number, gapLots: number, so
 }
 
 function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, sourceId: SourceFileId | null, chains: readonly SwitchChain[] = [], orderChains: readonly SwitchChain[] = [],
-  overruled: readonly SwitchQuestion[] = []): ValidationResult[] {
+  overrode: readonly SwitchQuestion[] = [], notAppliedRuleDecides = 0): ValidationResult[] {
   const out: ValidationResult[] = [];
   if (sourceId === null) return out;
   const add = (rule: string, severity: ValidationResult['severity'], message: string, count: number): void => {
@@ -1228,21 +1260,20 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
   if (counts.switchesByRule) {
     const n = counts.switchesByRule;
     add('derived-switches-by-rule', 'Information',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option of the same scheme, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses not marked a takeover by the analyst (no mark, or the answer "switch")): the switch out is a sale.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option within one fund house, of the same scheme or another, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses not marked a takeover by the analyst (no mark, or the answer "switch")): the switch out is a sale.`,
       n);
   }
-  if (overruled.length) {
-    // Round 8a, a default awaiting the owner: the analyst's answer on a candidate the rule decides the other way is not
-    // applied; each candidate named by its day and schemes.
-    const n = overruled.length;
-    // Round 8a fix (F-3): an answer that disagrees is named as such; answers that cannot be used are named as such.
-    const named = overruled.map((q) => {
+  if (overrode.length) {
+    // Round 8b (the owner's ruling "The analyst's answer wins"; replaces round 8a's tax.switch-answer-overruled): the
+    // analyst's answer the other way to the rule's decision is applied, and logged here, each candidate named by its day
+    // and schemes with the way the rule had decided.
+    const n = overrode.length;
+    const named = overrode.map((q) => {
       const d = q.rule!;
-      const said = q.answer !== null ? `the analyst answered "${q.answer}"` : 'the answers given are not usable (two different answers, or a value other than "merger" or "switch")';
-      return `on ${formatDay(q.day)}, ${d.sources.map((s) => `"${s.schemeName}"`).join(' and ')} into "${d.into.schemeName}": ${said}; the rule decides ${d.decision === 'merger' ? 'a merger' : 'a switch'} (case ${d.ruleCase})`;
+      return `on ${formatDay(q.day)}, ${d.sources.map((s) => `"${s.schemeName}"`).join(' and ')} into "${d.into.schemeName}": the analyst answered "${q.answer}"; the rule had decided ${d.decision === 'merger' ? 'a merger' : 'a switch'} (case ${d.ruleCase})`;
     });
-    add('switch-answer-overruled', 'Warning',
-      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} not applied: the owner's merger-or-switch rule decides ${n === 1 ? 'its switch pair' : 'their switch pairs'}, and the rule applies (a default awaiting the owner): ${named.join('; ')}.`,
+    add('switch-answer-overrode-rule', 'Warning',
+      `${plural(n, 'answer to a merger question overrides', 'answers to merger questions override')} the owner's merger-or-switch rule and ${n === 1 ? 'is' : 'are'} applied (the owner's ruling: the analyst's answer wins); an answer "merger" is computed only where the cost and dates can be carried over, otherwise its lots say why: ${named.join('; ')}.`,
       n);
   }
   if (counts.switchesAnswered) {
@@ -1267,7 +1298,10 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
   if (counts.switchAnswersNotApplied) {
     const n = counts.switchAnswersNotApplied;
     add('switch-answer-not-applied', 'Warning',
-      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} recorded but not applied (two different answers for one switch pair, an answer value other than "merger" or "switch", a switch pair outside the export's merger pattern, or a merger whose cost and dates cannot be carried over from the file); ${n === 1 ? 'its' : 'their'} switch pair stays not computed.`,
+      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} recorded but not applied (two different answers for one switch pair, an answer value other than "merger" or "switch", a switch pair outside the export's merger pattern, or a merger whose cost and dates cannot be carried over from the file); ${notAppliedRuleDecides > 0
+        // Round 8b: an unusable answer overrides nothing; where the owner's rule decided the pair, the rule's decision applies.
+        ? `where the owner's merger-or-switch rule decides the switch pair (${notAppliedRuleDecides} of them), the rule's decision applies; otherwise the switch pair stays not computed.`
+        : `${n === 1 ? 'its' : 'their'} switch pair stays not computed.`}`,
       n);
   }
   if (counts.mergersByRuleNotCarried) {

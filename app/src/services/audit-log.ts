@@ -7,6 +7,8 @@ import type { AuditEntry } from '../model/audit.ts';
 import type { ValidationResult } from '../model/validation.ts';
 import type { BuildStamp } from '../model/review.ts';
 import type { Clock } from './clock.ts';
+import type { ObservationMode } from '../model/observation.ts';
+import { fnv1a64 } from '../engine/ids.ts';
 
 /** What an exported file name records in place of the family label (D-039). */
 export const FAMILY_LABEL_PLACEHOLDER = '<family label>';
@@ -49,6 +51,32 @@ const EDIT_SUMMARY: Record<'family-label' | 'client-labels' | 'as-on', (n: numbe
 /** An edit by the analyst: which field and how many values, never the values themselves. */
 export function auditEdit(now: Clock, field: 'family-label' | 'client-labels' | 'as-on', count: number): Omit<AuditEntry, 'id'> {
   return { at: now(), kind: 'edit', summary: EDIT_SUMMARY[field](count), detail: { field, count } };
+}
+
+const MODE_TEXT: Record<ObservationMode, string> = { RO: 'Portfolio Review Only', RB: 'Portfolio Review with Rebalancing' };
+
+/** A switch of the review mode (architecture §11 "Switching": recorded in the audit log; it never changes the review). */
+export function auditModeSwitch(now: Clock, from: ObservationMode, to: ObservationMode): Omit<AuditEntry, 'id'> {
+  return { at: now(), kind: 'mode-switch', summary: `The review mode was switched from ${MODE_TEXT[from]} to ${MODE_TEXT[to]}.`, detail: { from, to } };
+}
+
+/**
+ * An analyst's edit of an observation's text (architecture §10 "Every edit is an audit entry"; A28): the rule, edited or
+ * reverted, and the text before and after as FNV-1a 64-bit hashes with their lengths. Never the text itself: an observation
+ * names funds, houses and companies, which an entry never carries; and never a person.
+ */
+export function auditObservationEdit(
+  now: Clock, e: { ruleId: string; action: 'edited' | 'reverted'; before: string; after: string },
+): Omit<AuditEntry, 'id'> {
+  return {
+    at: now(),
+    kind: 'edit',
+    summary: `The analyst ${e.action === 'edited' ? 'edited' : 'reverted'} the text of a ${e.ruleId} observation.`,
+    detail: {
+      field: 'observation-text', ruleId: e.ruleId, action: e.action,
+      beforeHash: fnv1a64(e.before), afterHash: fnv1a64(e.after), beforeChars: e.before.length, afterChars: e.after.length,
+    },
+  };
 }
 
 /**

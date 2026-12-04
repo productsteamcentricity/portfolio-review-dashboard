@@ -23,6 +23,10 @@ import type { ScreenerPort } from './wiring.ts';
 import type { ScreenerState } from '../views/screener-slot.ts';
 import { NO_SCREENER } from '../views/screener-slot.ts';
 import { LIMITS } from '../ingest/screener-pack/contract.ts';
+import type { ObservationMode } from '../model/observation.ts';
+import type { ObservationEdit } from '../views/observations-vm.ts';
+import { rebalancingRefusal } from '../views/observations-vm.ts';
+import { auditModeSwitch, auditObservationEdit } from '../services/audit-log.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -79,7 +83,23 @@ export type AppState = {
   /** M10 (W-45): the MF Screener data pack slot. Not family data (D-026, §6.9): a new base file, Remove of the base file and
    * a failed review keep it; only the slot's own Remove changes what is stored. */
   screener: ScreenerState;
+  /** A28 (M5): section 3's review mode and the analyst's edits of observation text, keyed by views/observations-vm.ts
+   * editKeyOf. Cleared with the review (KI-001): a new base file, Remove, a failed review. */
+  observations: ObservationsState;
 };
+
+export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
+/** Portfolio Review Only (architecture §11: the default) and no edit. */
+export const NO_OBSERVATIONS: ObservationsState = Object.freeze({ mode: 'RO' as const, edits: Object.freeze({}) });
+
+/**
+ * A request for a review mode (architecture §11 "Switching"): refused while a check of `failing` is not met (With
+ * Rebalancing needs a valid scenario, M8); a switch changes the mode only, never the review, and is an audit entry.
+ */
+export function switchMode(obs: ObservationsState, to: ObservationMode, failing: readonly string[], now: () => string): { obs: ObservationsState; audit: Omit<AuditEntry, 'id'> | null } {
+  if (to === obs.mode || failing.length > 0) return { obs, audit: null };
+  return { obs: { ...obs, mode: to }, audit: auditModeSwitch(now, obs.mode, to) };
+}
 
 export type OverlapChoice = { selected: number[] | null; thresholdPct: number; chips: string[] };
 /** No choice: every fund, threshold 0, no chip. The threshold 0 is the live page's start (ovTh = 0). */
@@ -109,6 +129,11 @@ export type Action =
   | { type: 'overlap-funds'; selected: number[] | null }
   | { type: 'overlap-threshold'; pct: number }
   | { type: 'overlap-chips'; chips: string[]; selected: number[] | null }
+  // A28 (M5): section 3. The mode asked for; an analyst's text for one observation (its key, scope, rule, the fingerprint and
+  // the composer's text it was made on: the screen's view-model gives them); the composer's text back.
+  | { type: 'review-mode'; mode: ObservationMode }
+  | ({ type: 'observation-edit' } & Omit<ObservationEdit, 'editedAt'>)
+  | { type: 'observation-revert'; key: string }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -170,6 +195,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     scopeKey: 'family',
     overlap: NO_OVERLAP,
     screener: NO_SCREENER,
+    observations: NO_OBSERVATIONS,
   };
 }
 
@@ -223,6 +249,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     next = withReturns(state, next); // M3a returns (NB-03): the returns follow every review the store computes
     next = withScope(next); // M4b V3 (W-29): no review, no look-through and the family scope (KI-001)
     next = withOverlap(state, next); // M4b V5 (W-33): the overlap choice belongs to one scope of one look-through
+    // A28: no review, no mode choice and no edit (KI-001; a failed review included)
+    if (next.review === null && next.observations !== NO_OBSERVATIONS) next = { ...next, observations: NO_OBSERVATIONS };
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -429,6 +457,35 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'scope-picked':
         if (scopeKeys(state).has(a.key)) set({ ...state, scopeKey: a.key });
         return;
+      // A28 (M5): section 3. The audit entries join exportLog, the entries of this review beyond the engine's, which the
+      // exported files carry (renumbered audit:n with the engine's).
+      case 'review-mode': {
+        if (!state.review) return;
+        const failing = a.mode === 'RB' ? rebalancingRefusal().map((r) => r.check) : [];
+        const r = switchMode(state.observations, a.mode, failing, deps.wiring.now);
+        if (r.audit) set({ ...state, observations: r.obs, exportLog: [...state.exportLog, { ...r.audit, id: `mode:${state.exportLog.length + 1}` }] });
+        return;
+      }
+      case 'observation-edit': case 'observation-revert': {
+        if (!state.review) return;
+        const prev = state.observations.edits[a.key];
+        let edit: ObservationEdit | null = null;
+        if (a.type === 'observation-edit') {
+          const { type: _type, ...fields } = a;
+          edit = { ...fields, editedAt: deps.wiring.now() };
+        }
+        if (edit && edit.text.trim() === '') return; // an empty text is refused; "revert" gives the composer's text back
+        const revert = edit === null || edit.text === edit.textGenerated;
+        if (revert && !prev) return;
+        const edits = { ...state.observations.edits };
+        if (revert) delete edits[a.key];
+        else edits[a.key] = edit!;
+        const entry = auditObservationEdit(deps.wiring.now, {
+          ruleId: (edit ?? prev)!.ruleId, action: revert ? 'reverted' : 'edited', before: prev?.text ?? edit!.textGenerated, after: revert ? prev!.textGenerated : edit!.text,
+        });
+        set({ ...state, observations: { ...state.observations, edits }, exportLog: [...state.exportLog, { ...entry, id: `edit:${state.exportLog.length + 1}` }] });
+        return;
+      }
       case 'overlap-fund': case 'overlap-funds': case 'overlap-threshold': case 'overlap-chips': {
         const next = overlapReduce(state, a);
         if (next !== state.overlap) set({ ...state, overlap: next });

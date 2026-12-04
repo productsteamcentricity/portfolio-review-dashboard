@@ -24,6 +24,7 @@ import type {
   ObservationMode, ObservationRun, ObservationSection, ObservationSeverity, RuleResult, SwotQuadrant,
 } from '../model/observation.ts';
 import type { PresentValue, Unit } from '../model/value.ts';
+import type { ScopeKey, ScopeKind } from '../model/scope.ts';
 import { observationFingerprint } from './fingerprint.ts';
 import { OBSERVATION_THRESHOLDS, THRESHOLD_KEYS } from './thresholds.ts';
 import type { ThresholdKey, Thresholds, ThresholdTable } from './thresholds.ts';
@@ -87,6 +88,9 @@ export type RuleDefinition<S extends InputSpecs = InputSpecs, K extends Threshol
   version: number;
   family: string;
   modes: readonly ObservationMode[];
+  /** The scope kinds the rule is tested on; absent = every scope. Read by a screen to tell "not tested on this scope" from
+   * "silent" (review V-45 B2); the runner does not read it (the rule's own guard decides, so no result changes). */
+  scopes?: readonly ScopeKind[];
   section: ObservationSection;
   driver: ObservationDriver;
   /** Quadrants, primary first, at most two (§4 item 10); [] = not in the SWOT. */
@@ -129,6 +133,20 @@ const KEY_SET: ReadonlySet<string> = new Set(THRESHOLD_KEYS);
 /** Rule ids of the rule bank: a family code and two digits, for example DIV-03. */
 export const RULE_ID_RE = /^[A-Z]+-\d{2}$/;
 
+const SCOPE_KINDS: readonly ScopeKind[] = ['family', 'client', 'advisor'];
+const scopesOk = (s: readonly ScopeKind[]): boolean =>
+  Array.isArray(s) && s.length > 0 && new Set(s).size === s.length && s.every((x) => SCOPE_KINDS.includes(x));
+
+/** The kind of a scope key: "family", "client:..." or "advisor:..." (model/scope.ts ScopeKey). */
+export function scopeKindOf(scopeKey: ScopeKey): ScopeKind {
+  return scopeKey === 'family' ? 'family' : scopeKey.startsWith('client:') ? 'client' : 'advisor';
+}
+
+/** Whether a rule is tested on a scope: true unless its definition states `scopes` without that scope's kind. */
+export function ruleRunsOnScope(rule: Pick<AnyRule, 'scopes'>, scopeKey: ScopeKey): boolean {
+  return rule.scopes === undefined || rule.scopes.includes(scopeKindOf(scopeKey));
+}
+
 const swotOk = (q: readonly SwotQuadrant[]): boolean => q.length <= 2 && new Set(q).size === q.length && q.every((x) => QUADRANTS.includes(x));
 
 /** The problems of a rule's definition; [] when it may be registered. */
@@ -138,6 +156,7 @@ export function ruleProblems(rule: AnyRule): string[] {
   if (!Number.isInteger(rule.version) || rule.version < 1) p.push('version must be a positive integer');
   if (typeof rule.family !== 'string' || rule.family === '') p.push('family is missing');
   if (rule.modes.length === 0 || !rule.modes.every((m) => MODES.includes(m))) p.push('modes must be RO and/or RB');
+  if (rule.scopes !== undefined && !scopesOk(rule.scopes)) p.push('scopes: one or more distinct kinds of family, client, advisor');
   if (!SECTIONS.includes(rule.section)) p.push(`unknown section ${String(rule.section)}`);
   if (!DRIVERS.includes(rule.driver)) p.push(`unknown driver ${String(rule.driver)}`);
   if (!swotOk(rule.swot)) p.push('swot: at most two distinct quadrants of S, W, O, T');

@@ -115,6 +115,18 @@ describe('loadMonitor', () => {
         });
       }
     }
+    /* A28 item 6b: the refusal also says what was seen in the file, so an analyst can judge a wrong refusal */
+    test('a wrong-slot refusal names what the file shows: its return headers and its plan counts', () => {
+      const msg = (slot: keyof typeof kinds, file: keyof typeof files): string => {
+        const r = loadMonitor(slot, toBytes(files[file]()), 'x.xlsx', X);
+        assert.ok(isMonitorError(r) && r.reason === 'wrong-slot');
+        return r.message;
+      };
+      assert.ok(msg('mf-regular', 'mf-direct').endsWith('; seen in the file: a "1 Year" return column, no "1 Day" or "1 Week"; 3 scheme names ending "-Direct Plan" and 0 ending "-Reg"'), msg('mf-regular', 'mf-direct'));
+      assert.ok(msg('mf-direct', 'mf-regular').includes('; seen in the file: a "1 Year" return column, no "1 Day" or "1 Week"; 0 scheme names ending "-Direct Plan" and '), msg('mf-direct', 'mf-regular'));
+      assert.ok(msg('mf-regular', 'sif').endsWith('; seen in the file: a "1 Day" and a "1 Week" return column, no "1 Year" or longer'), msg('mf-regular', 'sif'));
+      assert.ok(msg('sif', 'mf-direct').includes('; seen in the file: a "1 Year" return column, no "1 Day" or "1 Week"; 3 scheme names'), msg('sif', 'mf-direct'));
+    });
     test('each file is accepted in its own slot', () => {
       for (const k of Object.keys(files) as Array<keyof typeof files>) assert.ok(!isMonitorError(loadMonitor(k, toBytes(files[k]()), 'x.xlsx', X)), k);
     });
