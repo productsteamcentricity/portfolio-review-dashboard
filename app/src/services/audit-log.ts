@@ -42,6 +42,19 @@ export function auditValidationDecision(now: Clock, r: ValidationResult, decisio
   return out;
 }
 
+/**
+ * M13, F2 (the owner, 4 Dec 2026, "Analyst acknowledges"): the analyst ticked that both High checks of catalogue 1 did not
+ * run. The rule ids, how many, and the fingerprint over the checks' reasons; never a person, an instrument or a message.
+ */
+export function auditNotRunAcknowledged(now: Clock, rec: { ruleIds: readonly string[]; fingerprint: string }): Omit<AuditEntry, 'id'> {
+  return {
+    at: now(),
+    kind: 'validation-decision',
+    summary: `The analyst acknowledged that ${rec.ruleIds.length} High checks did not run.`,
+    detail: { decision: 'acknowledged-not-run', ruleIds: rec.ruleIds.join(' '), count: rec.ruleIds.length, fingerprint: rec.fingerprint },
+  };
+}
+
 const EDIT_SUMMARY: Record<'family-label' | 'client-labels' | 'as-on', (n: number) => string> = {
   'family-label': () => 'The analyst set the family label.',
   'client-labels': (n) => `The analyst set ${n} client ${n === 1 ? 'label' : 'labels'}.`,

@@ -178,7 +178,9 @@ describe('checks that need a threshold the documents do not give (not registered
 });
 
 describe('an empty book', () => {
-  test('every check of both parts is not-run with a reason, and the gate is clear (not passed)', () => {
+  // M13 (W-51): F2 ruled by the owner on 4 Dec 2026 ("Analyst acknowledges"): with both High checks not run the gate now
+  // waits for the analyst's tick (severity-gate-f2.test.ts); before the ruling this test expected 'clear'.
+  test('every check of both parts is not-run with a reason, and the gate waits for the F2 tick (not passed)', () => {
     const empty: CatalogueInput = {
       holdings: [], totals: { cmv: missing(STATUS.NOT_AVAILABLE, 't') } as CatalogueInput['totals'],
       returns: null, lookthrough: null, weightedReturns: null, sourceId: sid,
@@ -190,7 +192,8 @@ describe('an empty book', () => {
       assert.ok(o.reason, o.ruleId);
     }
     const g = severityGateOf(all);
-    assert.equal(g.state, 'clear');
+    assert.equal(g.state, 'needs-acknowledgement');
+    assert.equal(g.notRunTick.needed, true);
     assert.equal(g.notRun.length, 9);
   });
 });

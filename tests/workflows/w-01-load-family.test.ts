@@ -34,6 +34,7 @@ import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { slideInventory } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { pngDataUri } from '../exports/pptx/sample-vm.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 
 const xlsx = loadSheetJS();
 const { JSZip } = loadPptxGenJS();
@@ -162,6 +163,7 @@ describe('W-1: open the page, upload the base file, set the date and logo, read 
   });
 
   test('download the slide and the workbook: the chosen logo is on every slide; each download is logged', async () => {
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportDeck();
     const deck = w.last.pptx!;
     assert.equal(deck.fileName, `Family_Asset_Allocation_${AS_ON.iso}_PREVIEW.pptx`);
@@ -177,6 +179,7 @@ describe('W-1: open the page, upload the base file, set the date and logo, read 
     const embedded = await zip.file(media[0]!)!.async('uint8array');
     assert.deepEqual(Buffer.from(embedded), Buffer.from(decodeBase64(logo.dataUri.split(',')[1]!)!), 'the image is the chosen logo, byte for byte');
 
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportWorkbook();
     const book = w.last.xlsx!;
     assert.equal(book.fileName, `Family_Portfolio_Overview_${AS_ON.iso}_PREVIEW.xlsx`);

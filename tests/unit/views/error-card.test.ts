@@ -21,6 +21,8 @@ import {
   type SectionErrorRecord,
 } from '../../../app/src/views/error-card.ts';
 import { exportGate } from '../../../app/src/views/validation-panel.ts';
+import { severityGateOf } from '../../../app/src/engine/validate/severity-gate.ts';
+import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'components', 'error-card.tsx');
 type Boundary = {
@@ -66,6 +68,7 @@ function accepted(): Store {
   store.dispatch({ type: 'accept' });
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
   assert.equal(store.get().upload.stage, 'review');
+  acknowledgeAllCatalogue(store); // M13 item 3: the catalogue's gate is part of the export gate
   return store;
 }
 
@@ -159,10 +162,10 @@ describe('the store and the downloads (U-56)', () => {
     const blocking = { id: 'b:1', ruleId: 'b', scope: { kind: 'file', sourceId: 's' }, message: 'B.', severity: 'Blocking', blocksPublication: true, resolution: 'none', status: 'open' } as const;
     const high = { ...blocking, id: 'h:2', ruleId: 'h', message: 'H.', severity: 'High', blocksPublication: false, resolution: 'analyst-decision' } as const;
     const err = sectionErrorOf(ANALYTICS, 'x');
-    const g = exportGate({ issues: [blocking, high] as never, gate: { blocking: 1, highOpen: 1, canExport: false, reasons: ['B.', 'H.'] }, sectionErrors: [err] });
+    const g = exportGate({ issues: [blocking, high] as never, gate: { blocking: 1, highOpen: 1, canExport: false, reasons: ['B.', 'H.'] }, sectionErrors: [err], catalogue: severityGateOf([]), catalogueError: null });
     assert.equal(g.canExport, false);
     assert.deepEqual(g.reasons, ['B.', sectionErrorReason(err), 'H.']);
-    const none = exportGate({ issues: [], gate: { blocking: 0, highOpen: 0, canExport: false, reasons: ['Other.'] }, sectionErrors: [] });
+    const none = exportGate({ issues: [], gate: { blocking: 0, highOpen: 0, canExport: false, reasons: ['Other.'] }, sectionErrors: [], catalogue: severityGateOf([]), catalogueError: null });
     assert.deepEqual(none, { blocking: 0, highOpen: 0, canExport: false, reasons: ['Other.'] });
   });
 });

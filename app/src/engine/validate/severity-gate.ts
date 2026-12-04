@@ -14,6 +14,13 @@
 // a result carries (`figures`), not only the printed share. A record whose result id is absent is listed (`orphanRecords`). A record holds no
 // person: only the result id, the fingerprint and when it was made (the caller supplies the time; nothing here reads a
 // clock). Nothing here changes or hides a result.
+//
+// F2 (the owner, 4 Dec 2026, 17:44 IST, "Analyst acknowledges (Recommended)"): when BOTH High checks of catalogue 1, the
+// unmatched holdings and the IRR reconciliation (F2_CHECKS), did not run, the review cannot be produced until the analyst
+// ticks that they know: `notRunTick`. The tick is a record over the two checks and their reasons (`acknowledgeNotRun`); a
+// changed reason gives another fingerprint, so the old tick no longer counts (it is returned as `staleRecord` for the
+// caller to drop). When only ONE of them did not run the ruling does not cover it: no tick is needed (default awaiting the
+// owner); the check is still listed in `notRun`. A Blocking result is untouched by the tick.
 
 import type { ValidationResult } from '../../model/validation.ts';
 import type { CheckOutcome } from './catalogue-1.ts';
@@ -43,7 +50,30 @@ export type SeverityGate = {
   orphanRecords: Acknowledgement[];
   /** Checks that did not run, with the reason (never reported as passed; they do not block). */
   notRun: Array<{ ruleId: string; reason: string }>;
+  /** F2: the tick that both High checks did not run. */
+  notRunTick: NotRunTick;
 };
+
+/** F2: the two High checks whose not running needs the analyst's tick (unmatched holdings; IRR reconciliation). */
+export const F2_CHECKS: readonly string[] = Object.freeze(['validate.unmatched-above-5pct', 'validate.irr-not-reconciled']);
+
+/** The analyst's tick that both F2 checks did not run: which checks, over which reasons (fingerprint), and when. No person. */
+export type NotRunAcknowledgement = { ruleIds: string[]; fingerprint: string; acknowledgedAt: string };
+
+export type NotRunTick = {
+  /** Both F2 checks did not run (only one: false, default awaiting the owner). */
+  needed: boolean;
+  /** The F2 checks that did not run, with their reasons (both when `needed`). */
+  checks: Array<{ ruleId: string; reason: string }>;
+  /** `notRunFingerprintOf(checks)` when needed, else null. */
+  fingerprint: string | null;
+  /** The record given, when it matches the checks and reasons now: the tick stands. */
+  record: NotRunAcknowledgement | null;
+  /** The record given, when it no longer matches (a reason changed, or no tick is needed now): it does not count. */
+  staleRecord: NotRunAcknowledgement | null;
+};
+
+const NO_TICK: NotRunTick = Object.freeze({ needed: false, checks: [], fingerprint: null, record: null, staleRecord: null }) as NotRunTick;
 
 /** FNV-1a, 64 bit, in hexadecimal: a stable text hash that needs no platform API. */
 function fnv1a64(text: string): string {
@@ -76,6 +106,19 @@ export function fingerprintOf(r: ValidationResult & { figures?: Readonly<Record<
   return fnv1a64(canonical({ id: r.id, ruleId: r.ruleId, severity: r.severity, scope: r.scope, count: r.count ?? null, message: r.message, figures: r.figures ?? null }));
 }
 
+/** The fingerprint of the F2 checks that did not run and their reasons, in the order of F2_CHECKS. */
+export function notRunFingerprintOf(checks: ReadonlyArray<{ ruleId: string; reason: string }>): string {
+  const ordered = F2_CHECKS.map((id) => checks.find((c) => c.ruleId === id)).filter((c) => c !== undefined);
+  return fnv1a64(canonical({ f2: ordered.map((c) => ({ ruleId: c.ruleId, reason: c.reason })) }));
+}
+
+/** The analyst's tick over a gate that needs it, to be stored by the caller; null when no tick is needed. */
+export function acknowledgeNotRun(gate: SeverityGate, at: string): NotRunAcknowledgement | null {
+  const t = gate.notRunTick;
+  if (!t.needed || t.fingerprint === null) return null;
+  return { ruleIds: t.checks.map((c) => c.ruleId), fingerprint: t.fingerprint, acknowledgedAt: at };
+}
+
 /** The acknowledgement record for a result, to be stored by the caller. `at` is given by the caller. */
 export function acknowledge(r: ValidationResult, at: string): Acknowledgement {
   return { resultId: r.id, fingerprint: fingerprintOf(r), acknowledgedAt: at };
@@ -84,7 +127,7 @@ export function acknowledge(r: ValidationResult, at: string): Acknowledgement {
 export function severityGate(results: readonly ValidationResult[], records: readonly Acknowledgement[] = []): SeverityGate {
   const gate: SeverityGate = {
     state: 'clear', canProduce: true, blocking: [], awaitingAcknowledgement: [], acknowledged: [],
-    warnings: [], information: [], staleRecords: [], orphanRecords: [], notRun: [],
+    warnings: [], information: [], staleRecords: [], orphanRecords: [], notRun: [], notRunTick: NO_TICK,
   };
   for (const r of results) {
     if (r.severity === 'High') {
@@ -111,9 +154,27 @@ export function severityGate(results: readonly ValidationResult[], records: read
   return gate;
 }
 
-/** The gate over catalogue outcomes: their results, and the checks that did not run listed beside them. */
-export function severityGateOf(outcomes: readonly CheckOutcome[], records: readonly Acknowledgement[] = [], extra: readonly ValidationResult[] = []): SeverityGate {
+/**
+ * The gate over catalogue outcomes: their results, and the checks that did not run listed beside them. `notRunRecord` is
+ * the analyst's F2 tick, if any: it counts only while both F2 checks did not run for the reasons it was made over.
+ */
+export function severityGateOf(outcomes: readonly CheckOutcome[], records: readonly Acknowledgement[] = [], extra: readonly ValidationResult[] = [],
+  notRunRecord: NotRunAcknowledgement | null = null): SeverityGate {
   const gate = severityGate([...extra, ...outcomes.flatMap((o) => o.results)], records);
   gate.notRun = outcomes.filter((o) => o.status === 'not-run').map((o) => ({ ruleId: o.ruleId, reason: o.reason ?? 'no reason given' }));
+  const checks = gate.notRun.filter((n) => F2_CHECKS.includes(n.ruleId));
+  // F2: both not run. Only one not run is not covered by the ruling: no tick (default awaiting the owner).
+  const needed = F2_CHECKS.every((id) => checks.some((c) => c.ruleId === id));
+  const fingerprint = needed ? notRunFingerprintOf(checks) : null;
+  const stands = notRunRecord !== null && needed && notRunRecord.fingerprint === fingerprint;
+  gate.notRunTick = {
+    needed, checks: needed ? checks : [], fingerprint,
+    record: stands ? notRunRecord : null,
+    staleRecord: notRunRecord !== null && !stands ? notRunRecord : null,
+  };
+  if (needed && !stands) {
+    gate.canProduce = false;
+    if (gate.state !== 'blocked') gate.state = 'needs-acknowledgement';
+  }
   return gate;
 }

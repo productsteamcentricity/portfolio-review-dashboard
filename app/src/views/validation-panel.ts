@@ -70,8 +70,10 @@ export function buildValidationPanel(issues: readonly ValidationResult[]): Valid
 
 // ---------------------------------------------------------------------------------------------------------------
 // M13: the export gate of the downloads (U-56, E-124). The review's own gate (`gateOf`, contract I-42) is taken as it is
-// and never loosened: its "no" stands whatever else holds. The other parts can only add refusals. The reasons, in order:
-// the Blocking results, the sections in error, then the open High results.
+// and never loosened: its "no" stands whatever else holds. The sections in error and the catalogue's gate (severity-gate.ts,
+// with the F2 tick) can only add refusals; the review's gate never clears theirs, nor they its. The reasons, in order
+// (ticket order: Blocking, the not-run tick, unacknowledged High): the review's and the catalogue's Blocking results (and the
+// catalogue failing to run), the sections in error, the F2 tick, then the review's and the catalogue's open High results.
 
 export type ExportGateInput = {
   /** The review's results, from which the Blocking and High reasons are read in the gate's own way. */
@@ -79,7 +81,21 @@ export type ExportGateInput = {
   /** The review's gate: gateOf(issues). */
   gate: ReviewGate;
   sectionErrors: readonly SectionErrorRecord[];
+  /** The catalogue's gate over its outcomes (null: the catalogue did not run, which refuses the files). */
+  catalogue: SeverityGate | null;
+  /** Why the catalogue did not run, when it threw. */
+  catalogueError: string | null;
 };
+
+/** The F2 reason on the downloads while the tick is needed and not given. Default awaiting the owner. */
+export function notRunTickReason(checks: ReadonlyArray<{ ruleId: string; reason: string }>): string {
+  return `${checks.length === 2 ? 'Two' : String(checks.length)} High checks did not run: ${checks.map((c) => `${whatOf(c.ruleId)} (${plainText(c.reason)})`).join('; ')}. Tick that you know this in section 1, Validation.`;
+}
+
+/** The reason while the catalogue has not run (default awaiting the owner: the documents do not say; the cautious choice). */
+export function catalogueMissingReason(error: string | null): string {
+  return error !== null ? `The validation catalogue could not run: ${plainText(error)}` : 'The validation catalogue has not run.';
+}
 
 export function exportGate(input: ExportGateInput): ReviewGate {
   const open = (sev: Severity): string[] => input.issues.filter((r) => r.severity === sev && r.status === 'open').map((r) => r.message);
@@ -87,11 +103,17 @@ export function exportGate(input: ExportGateInput): ReviewGate {
   const high = open('High');
   // Should the review's gate refuse for a reason not read here, its own reasons come first: nothing of it is dropped.
   const own = !input.gate.canExport && blocking.length + high.length === 0 ? input.gate.reasons : [];
-  const reasons = [...own, ...blocking, ...input.sectionErrors.map(sectionErrorReason), ...high];
+  const cat = input.catalogue;
+  const tick = cat !== null && cat.notRunTick.needed && cat.notRunTick.record === null ? [notRunTickReason(cat.notRunTick.checks)] : [];
+  const reasons = [
+    ...own, ...blocking, ...(cat ? cat.blocking.map((r) => r.message) : [catalogueMissingReason(input.catalogueError)]),
+    ...input.sectionErrors.map(sectionErrorReason), ...tick,
+    ...high, ...(cat ? cat.awaitingAcknowledgement.map((r) => r.message) : []),
+  ];
   return {
-    blocking: input.gate.blocking,
-    highOpen: input.gate.highOpen,
-    canExport: input.gate.canExport && input.sectionErrors.length === 0,
+    blocking: input.gate.blocking + (cat ? cat.blocking.length : 1),
+    highOpen: input.gate.highOpen + (cat ? cat.awaitingAcknowledgement.length : 0),
+    canExport: input.gate.canExport && input.sectionErrors.length === 0 && cat !== null && cat.canProduce,
     reasons,
   };
 }
@@ -140,6 +162,17 @@ export type CataloguePanelVM = {
   staleRecords: RecordVM[];
   orphanRecords: RecordVM[];
   wordingNote: string;
+  /** F2: the tick box, shown while both High checks did not run (null otherwise: no tick needed, none shown as standing). */
+  tick: NotRunTickVM | null;
+};
+
+/** F2 (the owner, 4 Dec 2026, "Analyst acknowledges (Recommended)"): one tick box naming both checks and why each did not run. */
+export type NotRunTickVM = {
+  label: string;
+  checks: Array<{ ruleId: string; text: string }>;
+  ticked: boolean;
+  /** "Ticked at <time>" once ticked, else the effect of not ticking. */
+  statusText: string;
 };
 
 const whatOf = (ruleId: string): string => CATALOGUE_1.find((c) => c.ruleId === ruleId)?.what ?? ruleId;
@@ -162,7 +195,7 @@ export function buildCataloguePanel(outcomes: readonly CheckOutcome[] | null, ga
   const empty = (): CatalogueGroupVM[] => SEVERITIES.map((severity) => ({ severity, effect: EFFECT_TEXT[severity], items: [] }));
   if (outcomes === null || gate === null) {
     return {
-      ran: false, error, state: null, groups: empty(), checks: [], notRun: [], staleRecords: [], orphanRecords: [], wordingNote: CATALOGUE_WORDING_NOTE,
+      ran: false, error, state: null, groups: empty(), checks: [], notRun: [], staleRecords: [], orphanRecords: [], wordingNote: CATALOGUE_WORDING_NOTE, tick: null,
       stateText: error !== null ? `The checks could not run: ${plainText(error)}` : 'The checks run once a review is accepted.',
     };
   }
@@ -192,5 +225,18 @@ export function buildCataloguePanel(outcomes: readonly CheckOutcome[] | null, ga
     staleRecords: gate.staleRecords.map((k) => rec(k, 'the result has changed since, so it needs a new acknowledgement')),
     orphanRecords: gate.orphanRecords.map((k) => rec(k, 'the result is no longer produced')),
     wordingNote: CATALOGUE_WORDING_NOTE,
+    tick: tickOf(gate),
+  };
+}
+
+function tickOf(gate: SeverityGate): NotRunTickVM | null {
+  const t = gate.notRunTick;
+  if (!t.needed) return null;
+  const at = t.record?.acknowledgedAt ?? null;
+  return {
+    label: 'I know that these two High checks did not run, and why:',
+    checks: t.checks.map((c) => ({ ruleId: c.ruleId, text: `${whatOf(c.ruleId)}: not run, ${plainText(c.reason)}.` })),
+    ticked: at !== null,
+    statusText: at !== null ? `Ticked at ${at}` : 'The deck and workbook are blocked until this is ticked.',
   };
 }

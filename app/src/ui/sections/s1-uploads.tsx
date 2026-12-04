@@ -179,7 +179,8 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
           ? <p class="muted">{loaded ? 'No result: the file passed every check of this milestone.' : 'Results appear once a base file is read.'}</p>
           : <ValidationPanel panel={panel} onAcknowledge={(resultId) => { acknowledged(); store.dispatch({ type: 'acknowledge', resultId }); }} />}
         {catalogue ? <CataloguePanel panel={catalogue}
-          onAcknowledge={(resultId) => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-acknowledge', resultId }); }} /> : null}
+          onAcknowledge={(resultId) => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-acknowledge', resultId }); }}
+          onTick={() => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-not-run-tick' }); }} /> : null}
       </Group>
 
       <Group id="group-sources" title="Source register">

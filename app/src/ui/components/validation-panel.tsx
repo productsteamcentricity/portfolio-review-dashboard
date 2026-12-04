@@ -42,13 +42,25 @@ export function ValidationPanel({ panel, onAcknowledge }: { panel: ValidationPan
 // E-124, U-67 (M13): the validation catalogue's results, beside the review's own. Prints views/validation-panel.ts
 // buildCataloguePanel; a Blocking result has no control (F5); a High result awaiting it has Acknowledge (a record and an
 // audit entry).
-export function CataloguePanel({ panel, onAcknowledge }: { panel: CataloguePanelVM; onAcknowledge: (id: string) => void }) {
+export function CataloguePanel({ panel, onAcknowledge, onTick }: { panel: CataloguePanelVM; onAcknowledge: (id: string) => void; onTick: () => void }) {
   return (
     <div class="catalogue" id="catalogue-results">
       <h4 class="catalogue-title">Validation catalogue</h4>
       <p class="catalogue-state" id="catalogue-state">{panel.stateText}</p>
       {panel.ran ? (
         <>
+          {panel.tick ? (
+            <div class="catalogue-tick" id="catalogue-tick">
+              {/* F2: one way, as Acknowledge: once ticked it stays ticked (an audit entry) until the review or a reason changes */}
+              <label>
+                <input type="checkbox" id="catalogue-not-run-tick" checked={panel.tick.ticked} disabled={panel.tick.ticked}
+                  onChange={() => { if (!panel.tick?.ticked) onTick(); }} />
+                <span>{panel.tick.label}</span>
+              </label>
+              <ul>{panel.tick.checks.map((c) => <li key={c.ruleId}>{c.text}</li>)}</ul>
+              <p class="issue-meta">{panel.tick.statusText}</p>
+            </div>
+          ) : null}
           {panel.groups.map((g) => (
             <div class="severity" key={g.severity} data-key={`catalogue-${g.severity}`}>
               <div class="severity-head">

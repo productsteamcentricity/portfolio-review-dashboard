@@ -15,6 +15,7 @@ import { AS_ON_30_SEP_2026, HIGH_RESULT, NOW, fakeWiring, memoryPrefs, sampleByt
 import { barFileStatus, slotView } from '../../../app/src/ui/upload-slot.ts';
 import { loadBaseFile } from '../../../app/src/ingest/load-base.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
+import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 
 const LOGO: LogoAsset = {
   id: 'uploaded', label: 'Uploaded logo', widthPx: 1, heightPx: 1,
@@ -259,18 +260,21 @@ describe('exports', () => {
     store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
     store.dispatch({ type: 'accept' });
     const engineAudit = store.get().review!.audit;
+    // M13 (W-51): the catalogue's gate joins the export gate; each acknowledgement is an entry of this review, carried too
+    acknowledgeAllCatalogue(store);
+    const acks = store.get().exportLog.length;
     await store.exportDeck();
     assert.equal(calls.exports[0]!.kind, 'pptx');
     assert.equal(calls.exports[0]!.logo, LOGO);
-    assert.deepEqual(calls.exports[0]!.review.audit.map((e) => e.id), engineAudit.map((_, i) => `audit:${i + 1}`));
-    assert.equal(store.get().exportLog.length, 1);
+    assert.deepEqual(calls.exports[0]!.review.audit.map((e) => e.id), [...engineAudit, ...Array(acks)].map((_, i) => `audit:${i + 1}`));
+    assert.equal(store.get().exportLog.length, acks + 1);
     assert.equal(store.get().busy, null);
     await store.exportWorkbook();
     const audit = calls.exports[1]!.review.audit;
-    assert.equal(audit.length, engineAudit.length + 1);
+    assert.equal(audit.length, engineAudit.length + acks + 1);
     assert.equal(audit[audit.length - 1]!.kind, 'export');
-    assert.equal(audit[audit.length - 1]!.id, `audit:${engineAudit.length + 1}`);
-    assert.equal(store.get().exportLog.length, 2);
+    assert.equal(audit[audit.length - 1]!.id, `audit:${engineAudit.length + acks + 1}`);
+    assert.equal(store.get().exportLog.length, acks + 2);
     // The review on screen keeps the engine's own audit.
     assert.equal(store.get().review!.audit, engineAudit);
   });

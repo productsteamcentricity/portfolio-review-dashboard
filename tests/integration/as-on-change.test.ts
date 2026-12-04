@@ -24,6 +24,7 @@ import { memoryPrefs } from '../helpers/sample-review.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { slideInventory } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 
 const SEP30 = { day: 20726, serial: 46295, text: '30 Sep 2026', iso: '2026-09-30' } as const;
 const OCT31 = { day: 20757, serial: 46326, text: '31 Oct 2026', iso: '2026-10-31' } as const;
@@ -92,6 +93,7 @@ describe('the as-on date through the store and the wiring (U-05)', () => {
     assert.deepEqual([s.vm!.meta.asOnDay, s.vm!.meta.asOnText], [SEP30.day, SEP30.text]);
     assert.equal(asOnEdits(s), 1, 'the audit records the as-on edit');
     assert.equal(s.review!.gate.canExport, true);
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportWorkbook();
     await store.exportDeck();
     assert.match(w.last.xlsx!.fileName, new RegExp(`_${SEP30.iso}_PREVIEW\\.xlsx$`));
@@ -130,6 +132,7 @@ describe('the as-on date through the store and the wiring (U-05)', () => {
     const cmv = after.vm!.kpis.find((k) => k.id === 'cmv')!.figure.value;
     assert.ok(cmv.kind === 'value' && close(cmv.v, STANDARD_CMV_CR));
 
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportWorkbook();
     await store.exportDeck();
     const readMe = readMeAsOn(w.last.xlsx!.bytes);
@@ -164,6 +167,7 @@ describe('the as-on date through the store and the wiring (U-05)', () => {
     const { w, store } = session();
     store.dispatch({ type: 'as-on', day: fromInput(OCT31.iso) });
     store.dispatch({ type: 'accept' });
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportDeck();
     const deckBefore = w.last.pptx;
     const withDate = store.get().review!.fingerprint;
@@ -185,7 +189,8 @@ describe('the as-on date through the store and the wiring (U-05)', () => {
     await assert.rejects(store.exportWorkbook());
     assert.equal(w.last.pptx, deckBefore, 'no deck was built');
     assert.equal(w.last.xlsx, null, 'no workbook was built');
-    assert.equal(store.get().exportLog.length, 1, 'only the export made while the date was set is logged');
+    // M13 (W-51): the log also holds the catalogue acknowledgement made before that export
+    assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 1, 'only the export made while the date was set is logged');
 
     // What a workbook of this review would carry (built through the wiring, past the store's gate): no date at all.
     await w.exportWorkbook(s.review!, s.vm!);

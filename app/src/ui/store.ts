@@ -33,12 +33,12 @@ import type { ReviewGate } from '../model/review.ts';
 // E-124 (M13): the validation catalogue part 1 over the accepted review, its severity gate and acknowledgement records.
 import type { CheckOutcome } from '../engine/validate/catalogue-1.ts';
 import { runCatalogue1 } from '../engine/validate/catalogue-1.ts';
-import type { Acknowledgement, SeverityGate } from '../engine/validate/severity-gate.ts';
-import { acknowledge, severityGateOf } from '../engine/validate/severity-gate.ts';
+import type { Acknowledgement, NotRunAcknowledgement, SeverityGate } from '../engine/validate/severity-gate.ts';
+import { acknowledge, acknowledgeNotRun, severityGateOf } from '../engine/validate/severity-gate.ts';
 import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
 import type { WeightedReturn } from '../model/returns.ts';
 import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
-import { auditValidationDecision } from '../services/audit-log.ts';
+import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -115,8 +115,11 @@ export type CatalogueState = {
   /** severity-gate.ts `acknowledge` records, kept across recomputations of the review: a record clears a High result only
    * while its fingerprint matches; the gate lists stale and orphan records. */
   records: readonly Acknowledgement[];
+  /** F2 (the owner, 4 Dec 2026): the analyst's tick that both High checks did not run. Dropped when it no longer matches
+   * (a reason changed, or a check now runs), so it is never shown as standing then. */
+  notRunRecord: NotRunAcknowledgement | null;
 };
-export const NO_CATALOGUE: CatalogueState = Object.freeze({ outcomes: null, error: null, records: Object.freeze([]) as readonly Acknowledgement[] });
+export const NO_CATALOGUE: CatalogueState = Object.freeze({ outcomes: null, error: null, records: Object.freeze([]) as readonly Acknowledgement[], notRunRecord: null });
 
 export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
 /** Portfolio Review Only (architecture §11: the default) and no edit. */
@@ -169,6 +172,8 @@ export type Action =
   | { type: 'section-shown'; sectionId: string }
   // E-124 (M13): the analyst acknowledges a High result of the catalogue (a record and an audit entry).
   | { type: 'catalogue-acknowledge'; resultId: string }
+  // F2 (M13): the analyst ticks that both High checks did not run (a record and an audit entry; one way, as Acknowledge).
+  | { type: 'catalogue-not-run-tick' }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -542,9 +547,20 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         const gate = catalogueGateOf(state);
         const r = gate?.awaitingAcknowledgement.find((x) => x.id === a.resultId);
         if (!r) return; // only a High result that awaits it; never a Blocking result (F5: no control clears one)
-        const record = acknowledge(r, deps.wiring.now());
-        const entry = auditValidationDecision(deps.wiring.now, r, 'acknowledged');
+        const at = deps.wiring.now();
+        const record = acknowledge(r, at);
+        const entry = auditValidationDecision(() => at, r, 'acknowledged');
         set({ ...state, catalogue: { ...state.catalogue, records: [...state.catalogue.records, record] }, exportLog: [...state.exportLog, { ...entry, id: `ack:${state.exportLog.length + 1}` }] });
+        return;
+      }
+      case 'catalogue-not-run-tick': {
+        const gate = catalogueGateOf(state);
+        if (!gate || gate.notRunTick.record !== null) return;
+        const at = deps.wiring.now();
+        const record = acknowledgeNotRun(gate, at);
+        if (!record) return;
+        const entry = auditNotRunAcknowledged(() => at, record);
+        set({ ...state, catalogue: { ...state.catalogue, notRunRecord: record }, exportLog: [...state.exportLog, { ...entry, id: `tick:${state.exportLog.length + 1}` }] });
         return;
       }
       case 'section-shown':
@@ -600,12 +616,13 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
 
 /**
  * M13: the gate the downloads follow. The review's own gate (gateOf, contract I-42, unchanged) is one part of it: when it
- * says no, the files are refused whatever else holds; the sections in error (U-56) can only add refusals. Without a
+ * says no, the files are refused whatever else holds; the sections in error (U-56) and the catalogue's gate (E-124, with the
+ * F2 tick) can only add refusals, and the review's gate cannot clear theirs. Without a
  * review nothing can be exported.
  */
 export function exportGateOf(s: AppState): ReviewGate {
   if (!s.review) return { blocking: 0, highOpen: 0, canExport: false, reasons: ['No accepted review.'] };
-  return exportGate({ issues: s.review.issues, gate: s.review.gate, sectionErrors: s.sectionErrors });
+  return exportGate({ issues: s.review.issues, gate: s.review.gate, sectionErrors: s.sectionErrors, catalogue: catalogueGateOf(s), catalogueError: s.catalogue.error });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -639,7 +656,10 @@ function withCatalogue(prev: AppState, next: AppState): AppState {
       holdings: review.holdings, totals: review.totals, returns: next.irr.returns, lookthrough: next.lookthrough.result,
       weightedReturns: weightedReturnsOf(next), sourceId: review.sources[0]!.id, ...(routes ? { matchRoutes: routes } : {}),
     });
-    return { ...next, catalogue: { ...next.catalogue, outcomes, error: null } };
+    const catalogue: CatalogueState = { ...next.catalogue, outcomes, error: null };
+    // F2: a tick that no longer matches (a reason changed, or a check now runs) is dropped: never shown as standing.
+    const stale = severityGateOf(outcomes, catalogue.records, [], catalogue.notRunRecord).notRunTick.staleRecord !== null;
+    return { ...next, catalogue: stale ? { ...catalogue, notRunRecord: null } : catalogue };
   } catch (err) {
     return { ...next, catalogue: { ...next.catalogue, outcomes: null, error: messageOf(err) } };
   }
@@ -647,7 +667,7 @@ function withCatalogue(prev: AppState, next: AppState): AppState {
 
 /** The catalogue's severity gate over its outcomes and the analyst's records; null without outcomes. */
 export function catalogueGateOf(s: AppState): SeverityGate | null {
-  return s.catalogue.outcomes ? severityGateOf(s.catalogue.outcomes, s.catalogue.records) : null;
+  return s.catalogue.outcomes ? severityGateOf(s.catalogue.outcomes, s.catalogue.records, [], s.catalogue.notRunRecord) : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
