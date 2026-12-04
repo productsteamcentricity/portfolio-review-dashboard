@@ -300,6 +300,13 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
 .upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 .file-input { max-width: 100%; font: inherit; font-size: 0.9rem; }
 
+/* M10 (W-45): the MF Screener data pack slot: label and value lines, the absence sentence. */
+.screener-lines { margin: 0.35rem 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 1rem; }
+.screener-line { display: contents; }
+.screener-lines dt { color: var(--c-textLabel); }
+.screener-lines dd { margin: 0; }
+.screener-absence { margin: 0.35rem 0; padding: 0.35rem 0.6rem; border-left: 3px solid var(--c-tan); background: var(--c-infoBg); }
+
 /* The stage strip: Upload, Validate, Preview, Review as small pills joined by arrows. */
 .stages { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.6rem 0; padding: 0; }
 .stage {
