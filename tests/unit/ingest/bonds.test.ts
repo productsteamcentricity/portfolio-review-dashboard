@@ -69,6 +69,17 @@ describe('direct bonds reader, simple layout', () => {
     for (const g of [...map.grades, ...map.labels]) assert.ok(isRatingLike(g.label), 'rating map label ' + g.label);
   });
 
+  test('rating labels (F2): India Ratings, an outlook and the plain words for no rating are accepted; a grade followed by free text is not', () => {
+    for (const ok of ['India Ratings AA+', 'INDIA RATINGS A1+', 'IndiaRatings AA', 'IND AA+', 'CRISIL AAA/Stable', 'AA+/Stable', 'ICRA AA-/Positive', 'CARE A+ / Negative', 'AAA/Developing', 'Not Rated', 'NOT  RATED', 'Unrated', 'AAA(CE)', 'AA (SO)', 'AA+ (IND)']) assert.ok(isRatingLike(ok), ok);
+    for (const bad of ['AAA (some name)', 'AAA (John Smith)', 'D (Ravi)', 'AAA/Maybe', 'Not rated yet', 'AA+/Stable soon']) assert.ok(!isRatingLike(bad), bad);
+    const r = read([BONDS_HEADER, ['Ind NCD', 100, 'India Ratings AA+', 'X Ltd.'], ['Out NCD', 100, 'CRISIL AAA/Stable', 'Y Ltd.'], ['NR NCD', 100, 'Not Rated', 'Z Ltd.']]);
+    assert.deepEqual(plain(r.records['Ind NCD']!.rating), { 'India Ratings AA+': 100 });
+    assert.deepEqual(Object.keys(r.records['Out NCD']!.rating), ['CRISIL AAA/Stable']);
+    assert.equal(r.report.recordsRead, 3);
+    const bad = readBonds([BONDS_HEADER, ['Free', 100, 'AAA (some name)', 'X Ltd.']]);
+    assert.ok(!bad.ok && bad.kind === 'ratings');
+  });
+
   test('allocation rules: blank on a single row is 100 (counted), blank among several, text and zero rows are skipped and counted', () => {
     const r = read([BONDS_HEADER,
       ['Solo', '', 'AAA', 'Alpha Ltd.'],

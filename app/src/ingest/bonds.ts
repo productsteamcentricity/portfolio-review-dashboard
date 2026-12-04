@@ -50,19 +50,22 @@ export type BondsRead = { ok: true; records: Record<string, BondRecord>; report:
 export const BONDS_FORMATS_TEXT = 'the simple bonds sheet (first heading starting "Instrument", second containing "Allocation", then "Rating" and "Issuer") or the vendor Debt Analytics sheet (headings Scheme Name, Company Name, In/Out, Holding(%), Sector, Asset, Rating, Rate Basket, Issuer Name, SEBI MCAP Type)';
 
 const NO_RATING = ['', 'NA', 'N/A', '-', '#N/A', 'NIL', 'NONE']; // the placeholders ratingBucket also treats as no rating
-const AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|IND|INDIA\s*RATINGS|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
-const GRADE = /^(?:(?:AAA|AA|A|BBB|BB|B|C|D)\s*[+-]?|A[1-4]\s*\+?|P[1-4])(?:\s*\([A-Za-z ]{1,12}\))?$/i;
-const LABELS = new Set(['SOV', 'SOVEREIGN', 'UNRATED', 'CASH & EQUIVALENT', 'DERIVATIVES', 'MUTUAL FUND UNITS', 'REITS & INVITS', 'DEPOSITS', 'EQUITY', 'ADR/GDR', 'RIGHTS', 'GOLD', 'SILVER']);
+const AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
+const GRADE = /^(?:(?:AAA|AA|A|BBB|BB|B|C|D)\s*[+-]?|A[1-4]\s*\+?|P[1-4])(?:\s*\((?:CE|SO|IND)\))?$/i;
+const OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
+const LABELS = new Set(['SOV', 'SOVEREIGN', 'UNRATED', 'NOT RATED', 'CASH & EQUIVALENT', 'DERIVATIVES', 'MUTUAL FUND UNITS', 'REITS & INVITS', 'DEPOSITS', 'EQUITY', 'ADR/GDR', 'RIGHTS', 'GOLD', 'SILVER']);
 
-/** True when a rating label looks like a rating: a grade (AAA, AA+, A1+, BBB-, D...) with an optional agency prefix and
- * an optional suffix in brackets (CE, SO, IND), or one of the labels the vendor files use (SOV, Unrated, Cash &
- * Equivalent...). The rating map, not this test, says where a label belongs; this only keeps a name, a number or a
+/** True when a rating label looks like a rating: a grade (AAA, AA+, A1+, BBB-, D...) with an optional agency prefix, an
+ * optional outlook after a slash (/Stable, /Positive, /Negative, /Developing) and an optional suffix in brackets (CE, SO,
+ * IND), or one of the labels the vendor files use (SOV, Unrated, Not Rated, Cash & Equivalent...). Text after the grade
+ * that is none of those (a name in brackets, free words) is not a rating. Still NOT accepted, for the owner to decide: NR,
+ * GOI, IVR / Infomerics, "Provisional ..." and PR1+ style labels. The rating map, not this test, says where a label belongs; this only keeps a name, a number or a
  * stray date out of the rating mix (default awaiting the owner: the agency list and the label list). */
 export function isRatingLike(label: unknown): boolean {
   const t = String(label ?? '').replace(/\s+/g, ' ').trim();
   if (t === '') return false;
   if (LABELS.has(t.toUpperCase())) return true;
-  return GRADE.test(t.replace(AGENCY, ''));
+  return GRADE.test(t.replace(AGENCY, '').replace(OUTLOOK, ''));
 }
 
 const zero = (): Record<BondSkipReason, number> => ({ 'no-instrument-name': 0, 'allocation-not-a-number': 0, 'allocation-zero-or-negative': 0, 'allocation-blank-among-several-rows': 0 });
