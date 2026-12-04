@@ -238,7 +238,7 @@ describe('CON-06 sector concentration', () => {
   test('one sector at 35.00 alone fires; the bank gives no wording, so the text is withheld and the evidence stands', () => {
     const c = composed(CON_06, m([35, 5, 4], 40, 44));
     assert.equal(c.shown.length, 0);
-    assert.equal(c.suppressed[0]!.suppressedReason, 'gate failed: the diagnosis part\'s placeholder {n} is not filled');
+    assert.equal(c.suppressed[0]!.suppressedReason, 'gate failed: the diagnosis part needs the fill n, which is not available'); // W-53c: never a raw placeholder
     assert.equal(c.suppressed[0]!.observation.evidence[0]!.value, 35);
     assert.equal(run1(CON_06, m([34.99, 5, 4], 39.99, 43.99)).kind, 'silent');
   });

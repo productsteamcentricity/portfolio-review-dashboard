@@ -640,11 +640,26 @@ async function runMode({ browser, mode, files, expect }) {
     for (const n of want.notFired.filter((x) => x.key.startsWith('not-fired:PERF-'))) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
     expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF observations and the PERF rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
   }
-  const sweepFam = files.sweepObservations.scopes[0].cards.find((c) => c.ruleId === 'PERF-06');
-  expect('section 3 on the sweep book, the family: a PERF-06 observation, its "switch" part shown as "wording awaiting the owner", its evidence naming a benchmark with both figures and the difference',
-    Boolean(sweepFam) && sweepFam.parts.includes('wording awaiting the owner') && / against .+ \d+\.\d\d%, \d+\.\d\d pp behind/.test(sweepFam.parts[0]), sweepFam);
+  // W-53c (review V-52 F3): on the PAGE's text of the family's PERF-06 cards: each evidence line names a fund and a
+  // benchmark with both figures, and its "pp behind" equals the two printed figures' difference (never 0.00); an attention
+  // card shows "wording awaiting the owner"; the editor's prefill (the textarea) never holds that line.
   await page.eval(CHOOSE_SCOPE(files.sweepObservations.scopes[0].label));
-  await sleep(300);
+  await sleep(400);
+  const pageFam = await page.eval(`(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('#app li.obs-card[data-key^="PERF-06@"]')) {
+      out.push({ key: el.getAttribute('data-key'), text: el.textContent.replace(/\\s+/g, ' ').trim(), prefill: el.querySelector('textarea')?.value ?? null });
+    }
+    return out;
+  })()`);
+  const LINE = /([^;:.]+?) (1Y|3Y|5Y): (-?\d+\.\d\d)% against (.+?) (-?\d+\.\d\d)%, (\d+\.\d\d) pp behind/g;
+  const lines = pageFam.flatMap((c) => [...c.text.matchAll(LINE)].map((m) => ({ fund: m[1].trim(), tenor: m[2], a: m[3], bench: m[4], b: m[5], d: m[6] })));
+  const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
+  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; "wording awaiting the owner" on an attention card and never in the editor's prefill`,
+    pageFam.length > 0 && lines.length > 0 && unreconciled.length === 0
+      && pageFam.some((c) => c.text.includes('Severity: attention.') && c.text.includes('wording awaiting the owner'))
+      && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording awaiting the owner')),
+    { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), sample: lines.slice(0, 2) });
 
   // 6. The end
   const c6 = await clean();

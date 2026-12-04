@@ -39,13 +39,15 @@ describe('M1: a part that fails the no-advice guard is withheld, the others prin
     assert.equal(WORDING_AWAITING_OWNER, 'wording awaiting the owner');
   });
 
-  test('one part fails: shown; evidence and diagnosis verbatim, the failing part replaced by the fixed line', () => {
+  test('one part fails: shown; evidence and diagnosis verbatim, the failing part left out of the text (the card shows the fixed line)', () => {
     const c = compose(rule('PERF-05', { diagnosis: '{name} lags.', evidence: 'It rests on one figure,', implication: 'so it warrants a switch review.' }));
     assert.equal(c.shown.length, 1);
     const x = c.shown[0]!;
-    assert.deepEqual(x.text!.parts, { evidence: 'It rests on one figure,', diagnosis: 'Sample Fund lags.', implication: WORDING_AWAITING_OWNER });
+    assert.deepEqual(x.text!.parts, { evidence: 'It rests on one figure,', diagnosis: 'Sample Fund lags.', implication: '' });
     assert.deepEqual(x.withheldParts, ['implication']);
-    assert.equal(x.text!.full, `Sample Fund lags. It rests on one figure, ${WORDING_AWAITING_OWNER}`);
+    assert.equal(x.text!.full, 'Sample Fund lags. It rests on one figure,', 'W-53c: the fixed line is never in the full text');
+    const card = observationsVM(c, {}, []).groups[0]!.items[0]!;
+    assert.deepEqual(card.parts.map((q) => [q.label, q.text]), [['Evidence', 'It rests on one figure,'], ['Diagnosis', 'Sample Fund lags.'], ['Implication', WORDING_AWAITING_OWNER]]);
     assert.doesNotMatch(x.text!.full, ADVICE_WORDS);
     const s = reviewOnlySnapshotSlots(c);
     assert.deepEqual(s.attention.map((a) => a.observation.ruleId), ['PERF-05']);
@@ -87,9 +89,9 @@ describe('M1 and M2 on PERF-06', () => {
     const x = c.shown[0]!;
     assert.equal(x.observation.severity, 'attention');
     assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lag on both the 1Y and 3Y readings.');
-    assert.equal(x.text!.parts.implication, WORDING_AWAITING_OWNER);
-    assert.equal(x.text!.parts.evidence, 'Alpha Fund 1Y: 8.00% against Sample Benchmark TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Sample Benchmark TRI 13.50%, 1.50 pp behind.');
+    assert.equal(x.text!.parts.implication, '');
     assert.deepEqual(x.withheldParts, ['implication']);
+    assert.equal(x.text!.parts.evidence, 'Alpha Fund 1Y: 8.00% against Sample Benchmark TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Sample Benchmark TRI 13.50%, 1.50 pp behind.');
     assert.deepEqual(x.lint, []);
   });
 
@@ -104,7 +106,7 @@ describe('M1 and M2 on PERF-06', () => {
 
   test('the difference to two decimals: 8.99 against 9.00 is 0.01 pp behind', () => {
     const c = run06({ 'perf.byFund.vsBenchmark': val([row('Beta', { r1y: 8.99, bm1y: 9 })]) });
-    assert.match(String(c.suppressed[0]!.observation.evidence[0]!.value), /8\.99% against Sample Benchmark TRI 9\.00%, 0\.01 pp behind$/);
+    assert.match(String(c.shown[0]!.observation.evidence[0]!.value), /8\.99% against Sample Benchmark TRI 9\.00%, 0\.01 pp behind$/);
   });
 });
 
@@ -121,6 +123,9 @@ const Q = (scope: string): PortfolioQuants => ({
 describe('L4: returns of another scope are refused', () => {
   test('quants, the MF 3Y and the DE 3Y of the same scope as the look-through: accepted', () => {
     const m = returnsMetricsOf({ quants: Q('client:c1'), mfR3y: FIG('client:c1'), deR3y: null }, 'client:c1');
+    assert.ok(Object.values(returnsMetricsOf({ quants: Q('client:c1'), mfR3y: null, deR3y: null }, '')).every((v) => v.kind === 'missing'), 'an empty scope key is refused (W-53c)');
+    const noScope = returnsMetricsOf({ quants: Q('client:c1'), mfR3y: FIG('client:c1'), deR3y: null }, undefined as never);
+    assert.ok(Object.values(noScope).every((v) => v.kind === 'missing' && v.reason.startsWith(SCOPES_DIFFER)), 'no scope given: refused, never skipped (W-53c)');
     assert.equal(m['perf.portfolio.r3y']!.kind, 'value');
   });
   for (const [what, r] of [

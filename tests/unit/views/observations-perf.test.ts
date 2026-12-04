@@ -66,16 +66,21 @@ const notFired = (c: Composition, id: string) => c.notFired.find((r) => r.ruleId
 describe('section 3 evaluates PERF-06, PERF-07 and PERF-10 on each scope', () => {
   test('the family: PERF-06 attention on Quebec with both tenors, both figures and the benchmark\'s name', () => {
     const c = run('family');
-    const p6 = c.shown.filter((x) => x.observation.ruleId === 'PERF-06');
+    const all6 = c.shown.filter((x) => x.observation.ruleId === 'PERF-06');
+    // W-53c: Papa (3Y 10.00 against Nifty 500 - TRI 12.00, 1Y ahead) is a watch, shown with its evidence
+    assert.deepEqual(all6.filter((x) => x.observation.severity === 'watch').map((x) => x.text!.parts.evidence),
+      ['Papa Flexi Cap Fund-Reg(G) 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind.']);
+    const p6 = all6.filter((x) => x.observation.severity === 'attention');
     assert.equal(p6.length, 1);
     const x = p6[0]!;
     assert.equal(x.observation.severity, 'attention');
     assert.equal(x.text!.parts.diagnosis, 'Quebec Large Cap Fund-Reg(G) lag on both the 1Y and 3Y readings.');
     assert.equal(x.text!.parts.evidence, 'Quebec Large Cap Fund-Reg(G) 1Y: 8.00% against Nifty 100 - TRI 9.00%, 1.00 pp behind; Quebec Large Cap Fund-Reg(G) 3Y: 12.00% against Nifty 100 - TRI 13.50%, 1.50 pp behind.');
-    assert.equal(x.text!.parts.implication, WORDING_AWAITING_OWNER);
+    assert.equal(x.text!.parts.implication, '', 'W-53c: withheld, left out of the text');
     const vm = observationsVM(c, {});
     const card = vm.groups.flatMap((g) => g.items).find((k) => k.ruleId === 'PERF-06')!;
     assert.deepEqual(card.parts.map((p) => p.label), ['Evidence', 'Diagnosis', 'Implication']);
+    assert.equal(card.parts[2]!.text, WORDING_AWAITING_OWNER, 'on the card only');
     assert.equal(card.severity, 'attention');
   });
 

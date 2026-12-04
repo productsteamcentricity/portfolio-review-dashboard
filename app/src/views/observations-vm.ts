@@ -181,7 +181,8 @@ export type ObservationsVM = {
   scopeKey: string;
   groups: { driver: Exclude<ObservationDriver, 'none'>; heading: string; note: string | null; items: ObservationCard[] }[];
   qualifiers: ObservationCard[];
-  /** `evidence`: the observation's evidence figures, listed for one withheld for its wording (WORDING_AWAITING_OWNER). */
+  /** `evidence`: the observation's evidence figures, listed for one not shown for its wording (WORDING_AWAITING_OWNER) or
+   * because no part could be filled ("gate failed"). */
   suppressed: { ruleId: string; reason: string; evidence: string[] }[];
   /** `line`: the rule, its outcome and the framework's reason (whose own leading outcome is not repeated). */
   notFired: { ruleId: string; outcome: 'silent' | 'not evaluated' | 'error'; reason: string; line: string; missing: string[] }[];
@@ -203,9 +204,14 @@ function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<s
   const o = c.observation;
   const key = editKeyOf(o, scopeKey);
   const p = c.text?.parts;
-  // A part whose template is empty (CON-01 words its figure in the diagnosis) is left out, never printed as an empty line.
+  // A part whose template is empty (CON-01 words its figure in the diagnosis) or that needs a fill that does not exist is
+  // left out, never printed as an empty line. A part withheld by the no-advice guard is on the card only, as the fixed
+  // line WORDING_AWAITING_OWNER: never in `text` (the editor's prefill, the stored edit, the exportable full text).
+  const held = new Set(c.withheldParts ?? []);
+  const part = (label: ObservationCard['parts'][number]['label'], key: 'evidence' | 'diagnosis' | 'implication' | 'action', t: string) =>
+    ({ label, text: held.has(key) ? WORDING_AWAITING_OWNER : t });
   const parts = (p
-    ? [{ label: 'Evidence', text: p.evidence }, { label: 'Diagnosis', text: p.diagnosis }, { label: 'Implication', text: p.implication }, { label: 'Action', text: p.action ?? '' }]
+    ? [part('Evidence', 'evidence', p.evidence), part('Diagnosis', 'diagnosis', p.diagnosis), part('Implication', 'implication', p.implication), part('Action', 'action', p.action ?? '')]
     : []).filter((x) => x.text.trim() !== '') as ObservationCard['parts'];
   const e = edits[key];
   const stale = e !== undefined && e.fingerprint !== o.fingerprint;
@@ -242,7 +248,7 @@ export function observationsVM(
     qualifiers,
     suppressed: c.suppressed.map((x) => {
       const reason = x.suppressedReason ?? '';
-      const evidence = reason === WORDING_AWAITING_OWNER ? x.observation.evidence.map(evidenceLine) : [];
+      const evidence = reason === WORDING_AWAITING_OWNER || reason.startsWith('gate failed') ? x.observation.evidence.map(evidenceLine) : [];
       return { ruleId: x.observation.ruleId, reason: evidence.length > 0 ? `${reason}; evidence: ${evidence.join('; ')}` : reason, evidence };
     }),
     notFired: c.notFired.filter((r) => !notRunHere(r)).map((r) => {

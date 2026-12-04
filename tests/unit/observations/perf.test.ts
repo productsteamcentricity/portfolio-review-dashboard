@@ -54,7 +54,7 @@ describe('PERF-06 persistent trailing laggards', () => {
     assert.equal(o!.affectedShare, 0.25);
     assert.deepEqual(fillTemplate(PERF_06_BANK_TEXT, o!.fills!), { text: 'Alpha Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.' });
     assert.deepEqual(shownTexts(PERF_06, m), [
-      'Alpha Fund lag on both the 1Y and 3Y readings. Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind. wording awaiting the owner',
+      'Alpha Fund lag on both the 1Y and 3Y readings. Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind.',
     ]);
   });
 
@@ -72,7 +72,9 @@ describe('PERF-06 persistent trailing laggards', () => {
     assert.equal(obs[0]!.affectedShare, 0, 'no shares supplied: 0, a default awaiting the owner');
     assert.deepEqual(fillTemplate(PERF_06_BANK_TEXT, obs[0]!.fills!), { unfilled: 'tenor_b' });
     const c = composed(PERF_06, m);
-    assert.deepEqual([c.shown.length, c.suppressed[0]!.suppressedReason], [0, 'gate failed: the diagnosis part\'s placeholder {tenor_b} is not filled'], 'no sentence for one tenor');
+    assert.deepEqual(c.shown.map((x) => [x.observation.severity, x.text!.parts.diagnosis, x.text!.parts.evidence]), [['watch', '',
+      'Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Beta Fund 1Y: 7.00% against Nifty 500 - TRI 9.00%, 2.00 pp behind.']],
+    'W-53c: no sentence for one tenor, so the diagnosis is left out; the watch shows its evidence');
   });
 
   test('behind on all three tenors: quoted on 3Y and 5Y; funds on the same pair share one finding', () => {
@@ -198,7 +200,7 @@ const FIG = (v: number, asOn: Value<DayNumber>): WeightedReturn => ({
 describe('the adapter\'s returns paths (copied, never computed)', () => {
   const perf = computePerformance(H, SRC());
   const q = portfolioQuants(H, perf, { scope: 'family' });
-  const metrics = returnsMetricsOf({ quants: q, mfR3y: FIG(12.5, day(OCT31)), deR3y: FIG(9, day(OCT31)) });
+  const metrics = returnsMetricsOf({ quants: q, mfR3y: FIG(12.5, day(OCT31)), deR3y: FIG(9, day(OCT31)) }, 'family');
 
   test('perf.byFund: one row per scheme key across clients, the engine\'s figures, a missing tenor absent (never 0)', () => {
     const rows = (metrics['perf.byFund'] as { v: Array<Record<string, unknown>> }).v;
@@ -220,17 +222,17 @@ describe('the adapter\'s returns paths (copied, never computed)', () => {
   });
 
   test('dates differ: no comparable fund, perf.byFund.vsBenchmark missing with "dates differ"; PERF-06 not evaluated', () => {
-    const m2 = returnsMetricsOf({ quants: portfolioQuants(H, computePerformance(H, SRC(OCT31 - 31)), { scope: 'family' }), mfR3y: null, deR3y: null });
+    const m2 = returnsMetricsOf({ quants: portfolioQuants(H, computePerformance(H, SRC(OCT31 - 31)), { scope: 'family' }), mfR3y: null, deR3y: null }, 'family');
     const v = m2['perf.byFund.vsBenchmark']!;
     assert.ok(v.kind === 'missing' && /dates differ/.test(v.reason));
     assert.equal(run1(PERF_06, m2).kind, 'not-evaluated');
   });
 
   test('a figure with no as-on date is missing (never assumed of the same month); no returns argument: every path missing', () => {
-    const m3 = returnsMetricsOf({ quants: q, mfR3y: FIG(12.5, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' }), deR3y: null });
+    const m3 = returnsMetricsOf({ quants: q, mfR3y: FIG(12.5, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' }), deR3y: null }, 'family');
     assert.equal(m3['perf.portfolio.r3y']!.kind, 'missing');
     assert.equal(run1(PERF_10, m3).kind, 'not-evaluated');
-    const none = returnsMetricsOf(undefined);
+    const none = returnsMetricsOf(undefined, 'family');
     for (const p of RETURNS_PATHS) assert.equal(none[p]!.kind, 'missing', p);
   });
 });

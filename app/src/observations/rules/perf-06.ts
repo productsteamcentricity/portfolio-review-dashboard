@@ -12,7 +12,8 @@
 // TEXT (review V-50 M1, W-53b): the bank's sentence split into the parts of §1's skeleton, word for word: the diagnosis
 // "{fund_list} lag on both the {tenor_a} and {tenor_b} readings." and the implication "so they warrant a switch review
 // rather than continued monitoring.". The implication fails the project's no-advice guard ("switch"), so the composer
-// withholds that part and prints "wording awaiting the owner" in its place (compose.ts); the diagnosis prints. The split
+// withholds that part (the card shows "wording awaiting the owner" in its place); the diagnosis prints. A watch (one
+// tenor behind) has no tenor_b: its diagnosis is left out and it shows its evidence (W-53c). The split
 // at the comma and the evidence part's wording are defaults awaiting the owner (the bank words no evidence part).
 // EVIDENCE (review V-50 M2): one item per fund per tenor it is behind on, naming the benchmark and giving both figures
 // and the difference in percentage points, each to two decimals (the bank's figures: "12.00", "13.50"); the evidence
@@ -54,13 +55,21 @@ export const isFundShares = (v: unknown): v is readonly FundShare[] => Array.isA
 export const PERF_TENORS = [['1Y', 'r1y', 'bm1y'], ['3Y', 'r3y', 'bm3y'], ['5Y', 'r5y', 'bm5y']] as const;
 export type PerfTenor = (typeof PERF_TENORS)[number][0];
 
-/** The tenors on which the fund is strictly behind its benchmark, where both are present (shortest first). */
+/** A return at the precision the evidence prints it (two decimals, the display rule excelFixed, D-039). */
+const printed = (v: number): number => Number(excelFixed(v, DEFAULT_DECIMALS));
+
+/**
+ * The tenors on which the fund is strictly behind its benchmark, where both are present (shortest first). Behind is
+ * judged at the PRINTED precision (W-53c, review F3): 11.996 against 12.004 prints 12.00 against 12.00 and is not
+ * behind, so no line ever reads "0.00 pp behind". The rule bank states no rounding convention for comparisons (§1
+ * Evidence: values unrounded; §4 has none): a default awaiting the owner.
+ */
 export function behindTenors(f: PerfFundRow): PerfTenor[] {
   const out: PerfTenor[] = [];
   for (const [t, r, bm] of PERF_TENORS) {
     const a = f[r];
     const b = f[bm];
-    if (a !== undefined && b !== undefined && a < b) out.push(t);
+    if (a !== undefined && b !== undefined && printed(a) < printed(b)) out.push(t);
   }
   return out;
 }
@@ -75,10 +84,12 @@ export const PERF_06_BANK_TEXT = '{fund_list} lag on both the {tenor_a} and {ten
 const FIELD: Readonly<Record<PerfTenor, 'r1y' | 'r3y' | 'r5y'>> = { '1Y': 'r1y', '3Y': 'r3y', '5Y': 'r5y' };
 const BM: Readonly<Record<PerfTenor, 'bm1y' | 'bm3y' | 'bm5y'>> = { '1Y': 'bm1y', '3Y': 'bm3y', '5Y': 'bm5y' };
 
-/** One tenor of one fund as the evidence states it: "<fund> 3Y: 12.00% against <benchmark> 13.50%, 1.50 pp behind". */
+/** One tenor of one fund as the evidence states it: "<fund> 3Y: 12.00% against <benchmark> 13.50%, 1.50 pp behind". The
+ * difference is taken between the two figures AS PRINTED, so it reconciles with them (12.004 against 13.506 prints 12.00,
+ * 13.51 and 1.51; default awaiting the owner, see behindTenors). */
 export function behindLine(f: PerfFundRow, t: PerfTenor): string {
-  const a = f[FIELD[t]]!;
-  const b = f[BM[t]]!;
+  const a = printed(f[FIELD[t]]!);
+  const b = printed(f[BM[t]]!);
   return `${f.name} ${t}: ${fmtPct(a)} against ${f.bench ?? 'its benchmark'} ${fmtPct(b)}, ${excelFixed(b - a, DEFAULT_DECIMALS)} pp behind`;
 }
 
@@ -145,7 +156,8 @@ export const PERF_06 = defineRule({
         subject: `behind on ${t}`,
         affectedShare: affected(fs),
         evidence: fs.map((f) => ev(f, t)),
-        // the bank words no sentence for one tenor: {tenor_b} is not filled, so the composer withholds the text ("gate failed")
+        // the bank words no sentence for one tenor: tenor_b is not filled, so the composer leaves the diagnosis out and the
+        // watch shows its evidence (W-53c)
         fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: t, evidence_list: fs.map((f) => behindLine(f, t)).join('; ') },
       });
     }

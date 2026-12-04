@@ -218,19 +218,18 @@ function otherScopes(r: ReturnsForObservations, scopeKey: string): string[] {
   return out;
 }
 
-/** The returns paths alone (observationInputOf adds them to the look-through paths). With `scopeKey` (the look-through's
- * scope) every argument must be of that scope (L4); `noReturnsWhy` says why there are no returns, when there are none. */
-export function returnsMetricsOf(r: ReturnsForObservations | undefined, scopeKey?: string, noReturnsWhy?: string): Record<string, Value<unknown>> {
+/** The returns paths alone (observationInputOf adds them to the look-through paths). `scopeKey` (the look-through's scope,
+ * required) must be every argument's scope (L4); `noReturnsWhy` says why there are no returns, when there are none. */
+export function returnsMetricsOf(r: ReturnsForObservations | undefined, scopeKey: string, noReturnsWhy?: string): Record<string, Value<unknown>> {
   if (r === undefined) {
     const why = noReturnsWhy ?? 'the caller passed no returns results (engine/returns) to the adapter';
     return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${p}: ${why}` } satisfies MissingValue]));
   }
-  if (scopeKey !== undefined) {
-    const other = otherScopes(r, scopeKey);
-    if (other.length > 0) {
-      const reason = `${SCOPES_DIFFER}: the look-through is of ${scopeKey}; ${other.join('; ')}`;
-      return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_COMPARABLE, reason } satisfies MissingValue]));
-    }
+  // the scope is required (W-53c, review F4): no call skips this check; an empty key matches no argument
+  const other = typeof scopeKey === 'string' && scopeKey !== '' ? otherScopes(r, scopeKey) : ['the look-through: no scope label'];
+  if (other.length > 0) {
+    const reason = `${SCOPES_DIFFER}: the look-through is of ${scopeKey || 'no scope label'}; ${other.join('; ')}`;
+    return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_COMPARABLE, reason } satisfies MissingValue]));
   }
   const q = r.quants;
   const asOfIso = isoOf(q.sources.returns.asOn);

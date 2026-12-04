@@ -7,8 +7,9 @@
 // (architecture §11), not from here. Registering the slots with the slide registry waits for contract I-35.
 // With Rebalancing (the action tags "In the plan" / "Next step") is M8: this builds Review Only only.
 
-// An observation with no text, or withheld because no part passes the no-advice guard (compose.ts WORDING_AWAITING_OWNER),
-// never fills a slot and does not count as fired for its family: the family keeps its neutral fact line (W-53b, M1).
+// An observation with no text, or not shown because no part passes the no-advice guard (compose.ts WORDING_AWAITING_OWNER)
+// or no part can be filled ("gate failed"), never fills a slot and does not count as fired for its family: the family
+// keeps its neutral fact line (W-53b M1, W-53c).
 
 import type { ComposedObservation, Composition } from './compose.ts';
 import { WORDING_AWAITING_OWNER } from './compose.ts';
@@ -50,7 +51,7 @@ export function reviewOnlySnapshotSlots(c: Composition): ReviewOnlySnapshotSlots
   const families = (Object.keys(SNAPSHOT_FAMILIES) as SnapshotFamily[]).map((family) => {
     const ids = SNAPSHOT_FAMILIES[family];
     const firedIds = [...c.shown, ...c.suppressed]
-      .filter((x) => ids.includes(x.observation.ruleId) && x.suppressedReason !== WORDING_AWAITING_OWNER)
+      .filter((x) => ids.includes(x.observation.ruleId) && x.suppressedReason !== WORDING_AWAITING_OWNER && !(x.suppressedReason ?? '').startsWith('gate failed'))
       .map((x) => x.observation.id);
     return { family, firedIds, neutralFactNeeded: firedIds.length === 0 };
   });
