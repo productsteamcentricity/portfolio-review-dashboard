@@ -3,7 +3,8 @@
 // (views/performance.ts), in its order, its groups in its order (the engine places ELSS, Dividend Yield, Contra and Value
 // inside Diversified, Global and FoF last, hybrid and debt by risk, Q-45) and its columns (no 2Y on Debt MF only), the
 // fund rows with their markers and the benchmark rows in the §2.3 style (honey fill, italic, brown text). Every column is
-// centred except Instrument Name. The footnote opens with the bucket's caption, which names its plan (Regular or Direct)
+// centred except Instrument Name. Each page's section label is the bucket's title, as the screen heads its table, so it
+// says which plan's returns it shows ("Equity MF, Direct plans, as on ..."). The footnote opens with the bucket's caption, which names its plan (Regular or Direct)
 // and the date of that plan's own data (KI-034), then the bucket's notes in the view-model's order (the returns note,
 // missing benchmark series, KI-073) and the status of every dash the page prints. Every figure is the view-model's text;
 // nothing here computes a value, and a benchmark series not in the data is the view-model's note, never an all-dash row.
@@ -122,7 +123,8 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
       addChrome(slide, { title: C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
       sectionLabel(slide, C22_LAYOUT.sectionLabel.x, C22_LAYOUT.sectionLabel.y, C22_LAYOUT.sectionLabel.textW, {
-        text: page.continued ? `${b.key} (continued)` : b.key, name: C22_NAMES.sectionLabel,
+        // The bucket's title, as the screen heads its table: it names the plan (Regular or Direct plans) and its date.
+        text: page.continued ? `${b.title} (continued)` : b.title, name: C22_NAMES.sectionLabel,
       });
       const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b.cols))];
       const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];

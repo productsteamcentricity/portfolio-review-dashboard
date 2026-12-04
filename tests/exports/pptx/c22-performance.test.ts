@@ -35,8 +35,10 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
   const vm = buildPerformanceVM(RES, 'regular');
   const { inv, result } = await deckOf((p) => renderC22(p, vm, opts));
   assert.equal(result.pages, vm.buckets.length);
-  assert.deepEqual(inv.slides.map(label), vm.buckets.map((b) => b.key));
-  assert.deepEqual(inv.slides.map(label), ['Equity MF', 'Hybrid MF', 'Debt MF', 'PMS', 'AIF', 'SIF', 'Direct Equity']);
+  // W-43b (F3): the label is the view-model's bucket title, as the screen heads the table: it names the plan.
+  assert.deepEqual(inv.slides.map(label), vm.buckets.map((b) => b.title));
+  assert.deepEqual(inv.slides.map((s) => label(s).split(',')[0]), ['Equity MF', 'Hybrid MF', 'Debt MF', 'PMS', 'AIF', 'SIF', 'Direct Equity']);
+  assert.equal(label(inv.slides[0]!), 'Equity MF, Regular plans, as on 31 Oct 2026');
   inv.slides.forEach((s, i) => {
     const b = vm.buckets[i]!;
     const t = s.tables[0]!;
@@ -83,6 +85,9 @@ test('Direct: the MF footnotes carry the Direct plans and their own date (KI-034
   const vm = buildPerformanceVM(RES, 'direct');
   const { inv } = await deckOf((p) => renderC22(p, vm, opts));
   assert.ok(foot(inv.slides[0]!).startsWith('Equity MF, Direct plans, as on 31 Oct 2026.'));
+  // W-43b (F3): the page's label says which plan's returns it shows; the row names stay the view-model's.
+  assert.equal(label(inv.slides[0]!), 'Equity MF, Direct plans, as on 31 Oct 2026');
+  assert.deepEqual(inv.slides[0]!.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text), vm.buckets[0]!.rows.map((r) => r.name + (r.kind === 'fund' && r.marker ? r.marker : '')));
   assert.ok(foot(inv.slides[3]!).startsWith('PMS, as-on date not given in the data.'));
 });
 
@@ -116,7 +121,7 @@ test('a bucket longer than a page runs over pages; a group row never ends a page
   const eqSlides = inv.slides.filter((s) => label(s).startsWith('Equity MF'));
   assert.ok(eqSlides.length >= 2);
   assert.deepEqual(eqSlides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), eqSlides.map((_s, i) => `PERFORMANCE (${i + 1}/${eqSlides.length})`));
-  assert.equal(label(eqSlides[1]!), 'Equity MF (continued)');
+  assert.equal(label(eqSlides[1]!), 'Equity MF, Regular plans, as on 31 Oct 2026 (continued)');
   const all = eqSlides.flatMap((s) => s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text));
   assert.deepEqual(all, vm.buckets[0]!.rows.map((r) => r.name));
   for (const s of eqSlides) {
