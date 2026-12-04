@@ -12,6 +12,7 @@ import type { SourceFile } from '../../model/source.ts';
 import { buildImportReport } from '../../views/import-report.ts';
 import { buildSourceRegister } from '../../views/source-register.ts';
 import { buildCataloguePanel, buildValidationPanel } from '../../views/validation-panel.ts';
+import { scopeOptions } from '../../views/scope-options.ts'; // W-51b: scope labels in the catalogue's messages
 import { Chip, Group } from '../components/group.tsx';
 import { UploadStages } from '../components/upload-stages.tsx';
 import { ImportReport } from '../components/import-report.tsx';
@@ -110,7 +111,10 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
   const issues = state.review ? state.review.issues : loaded ? loaded.base.issues : [];
   const panel = buildValidationPanel(issues);
   // M13 (E-124): the catalogue's results after an accepted review.
-  const catalogue = state.review ? buildCataloguePanel(state.catalogue.outcomes, catalogueGateOf(state), state.catalogue.error) : null;
+  const catalogue = state.review ? buildCataloguePanel(state.catalogue.outcomes, catalogueGateOf(state), state.catalogue.error, {
+    holdings: state.review.holdings, totalCmv: state.review.totals.cmv, unit: state.review.displayUnit,
+    scopeLabels: new Map(scopeOptions(state.lookthrough.result, state.irr.vm, state.review.clients).map((o) => [o.key, o.label])), // W-51b
+  }) : null;
   const clients: readonly Client[] = state.review ? state.review.clients : loaded ? loaded.base.clients : [];
   // An answered question and an acknowledged result take their buttons away: the focus moves to the next question
   // or result, else to the group's heading (L13).

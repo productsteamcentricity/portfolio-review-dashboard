@@ -9,7 +9,11 @@ import type { ReviewGate } from '../model/review.ts';
 import type { SectionErrorRecord } from './error-card.ts';
 import { sectionErrorReason } from './error-card.ts';
 import type { CheckOutcome } from '../engine/validate/catalogue-1.ts';
-import { CATALOGUE_1 } from '../engine/validate/catalogue-1.ts';
+import type { Holding } from '../model/holding.ts';
+import type { Value } from '../model/value.ts';
+import type { DisplayUnit } from '../model/review.ts';
+import { displayMoney, displayPct } from './format.ts';
+import { present } from '../engine/value.ts';
 import type { Acknowledgement, GateState, SeverityGate } from '../engine/validate/severity-gate.ts';
 
 export const EFFECT_TEXT: Readonly<Record<Severity, string>> = {
@@ -89,7 +93,7 @@ export type ExportGateInput = {
 
 /** The F2 reason on the downloads while the tick is needed and not given. Default awaiting the owner. */
 export function notRunTickReason(checks: ReadonlyArray<{ ruleId: string; reason: string }>): string {
-  return `${checks.length === 2 ? 'Two' : String(checks.length)} High checks did not run: ${checks.map((c) => `${whatOf(c.ruleId)} (${plainText(c.reason)})`).join('; ')}. Tick that you know this in section 1, Validation.`;
+  return `${checks.length === 2 ? 'Two' : String(checks.length)} High checks did not run: ${checks.map((c) => `${nameOf(c.ruleId)} (${plainText(c.reason)})`).join(' and ')}. Tick that you know this in section 1, Validation.`;
 }
 
 /** The reason while the catalogue has not run (default awaiting the owner: the documents do not say; the cautious choice). */
@@ -130,6 +134,83 @@ export const CATALOGUE_PANEL_WORDING = 'default awaiting the owner' as const;
 /** The line shown under the catalogue's results, so the default wording stays visible on screen. */
 export const CATALOGUE_WORDING_NOTE = 'The wording of these checks is a default awaiting the owner.';
 
+/**
+ * W-51b (V-55 finding 1): no file prints the catalogue's results yet (no export reads them), so the screen never says they
+ * are footnoted: it says what is true. Default awaiting the owner (owner question: wire the footnote of architecture §16).
+ */
+export const CATALOGUE_FILES_NOTE = 'These results show on this screen and gate the downloads; they are not yet printed in the deck or the workbook.';
+
+/** The effect of each severity in the catalogue (the review's own EFFECT_TEXT stays: the workbook lists the review's results). */
+export const CATALOGUE_EFFECT_TEXT: Readonly<Record<Severity, string>> = {
+  Blocking: 'Blocks the downloads until its cause is gone',
+  High: 'Export after acknowledgement',
+  Warning: 'Does not block the downloads',
+  Information: 'Does not block the downloads',
+};
+
+/**
+ * W-51b (V-55 finding 2): each check by a neutral name, never by its failure sentence (CATALOGUE_1 `what`) and never with an
+ * internal code. One constant each; defaults awaiting the owner.
+ */
+export const UNMATCHED_CHECK_NAME = 'the unmatched-holdings check';
+export const IRR_CHECK_NAME = 'the IRR reconciliation check';
+export const CHECK_NAMES: Readonly<Record<string, string>> = {
+  'validate.unmatched-above-5pct': UNMATCHED_CHECK_NAME,
+  'validate.irr-not-reconciled': IRR_CHECK_NAME,
+  'validate.lookthrough-partial': 'the look-through coverage check',
+  'validate.young-holding-xirr': 'the young-holding XIRR check',
+  'validate.weighted-return-coverage': 'the weighted-return coverage check',
+};
+const nameOf = (ruleId: string): string => CHECK_NAMES[ruleId] ?? 'a check of the catalogue';
+const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+/**
+ * W-51b (V-55 finding 4): a time of the injected clock (ISO 8601, UTC) in the page's date form (engine/dates.ts formatDay,
+ * "4 Dec 2026") with the time of day in UTC: "4 Dec 2026 at 10:05 UTC". Any other text is returned as it is.
+ */
+export function timeText(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
+  if (!m || !iso.endsWith('Z')) return iso;
+  const month = MONTHS[Number(m[2]) - 1];
+  return month ? `${Number(m[3])} ${month} ${m[1]} at ${m[4]}:${m[5]} UTC` : iso;
+}
+
+/** What the catalogue panel needs of the review to name holdings and scopes (W-51b, V-55 findings 4 and 5). */
+export type CatalogueContext = {
+  holdings: readonly Holding[];
+  /** The review's total market value (the unmatched check's denominator). */
+  totalCmv: Value<number>;
+  unit: DisplayUnit;
+  /** Scope key ("family", "client:<id>", "advisor:<id>") to the picker's label (views/scope-options.ts). */
+  scopeLabels: ReadonlyMap<string, string>;
+};
+
+/** "the scope <key>" in an engine message becomes "the scope "<label>"" (longest keys first). */
+function withScopeLabels(message: string, labels: ReadonlyMap<string, string> | undefined): string {
+  if (!labels) return message;
+  let out = message;
+  for (const [key, label] of [...labels].sort((a, b) => b[0].length - a[0].length)) {
+    out = out.split(`the scope ${key}`).join(`the scope "${plainText(label)}"`);
+  }
+  return out;
+}
+
+/** The holdings an unmatched-holdings result counted (its scope, in the engine's order): name as loaded, value, share. */
+function countedHoldings(r: ValidationResult, ctx: CatalogueContext | undefined): string[] | null {
+  if (r.ruleId !== 'validate.unmatched-above-5pct' || r.scope.kind !== 'holdings' || !ctx) return null;
+  const total = ctx.totalCmv;
+  return r.scope.holdingIds.map((id) => {
+    const h = ctx.holdings.find((x) => x.id === id);
+    if (!h) return `${id}: not found in the review`;
+    const value = displayMoney(h.cmv, ctx.unit).text;
+    const share = h.cmv.kind === 'value' && total.kind === 'value' && total.v > 0
+      ? displayPct(present((h.cmv.v / total.v) * 100, 'pct', { sources: [], method: 'view: holding CMV over the review total CMV' })).text
+      : 'share not available';
+    return `${plainText(h.instrumentName)}: ${value} ${ctx.unit === 'crore' ? 'Cr' : 'L'}, ${share} of the market value`;
+  });
+}
+
 /** F5 (owner, 4 Dec 2026, "Only the dashboard (Recommended)"): a Blocking result of the catalogue has no control. */
 export const BLOCKING_CLEARS_TEXT = 'Clears only when its cause is gone';
 
@@ -143,6 +224,8 @@ export type CatalogueItemVM = {
   canAcknowledge: boolean;
   /** When the analyst acknowledged it (the record's time), or null. */
   acknowledgedAt: string | null;
+  /** The unmatched-holdings result only: each holding it counted, as text; null otherwise. */
+  holdings: string[] | null;
 };
 export type CatalogueGroupVM = { severity: Severity; effect: string; items: CatalogueItemVM[] };
 export type CatalogueCheckVM = { ruleId: string; what: string; status: CheckOutcome['status']; statusText: string; notes: string[] };
@@ -162,6 +245,8 @@ export type CataloguePanelVM = {
   staleRecords: RecordVM[];
   orphanRecords: RecordVM[];
   wordingNote: string;
+  /** W-51b: the results are not yet in the files (CATALOGUE_FILES_NOTE). */
+  filesNote: string;
   /** F2: the tick box, shown while both High checks did not run (null otherwise: no tick needed, none shown as standing). */
   tick: NotRunTickVM | null;
 };
@@ -175,15 +260,19 @@ export type NotRunTickVM = {
   statusText: string;
 };
 
-const whatOf = (ruleId: string): string => CATALOGUE_1.find((c) => c.ruleId === ruleId)?.what ?? ruleId;
 const resultsText = (n: number): string => `${n} ${n === 1 ? 'result' : 'results'}`;
 
 /** The gate's state in words, with the number of checks that did not run. */
 export function gateStateText(gate: SeverityGate): string {
+  const tick = gate.notRunTick.needed && gate.notRunTick.record === null;
+  const high = gate.awaitingAcknowledgement.length > 0;
+  const waiting = high && tick ? 'Waiting for the analyst: the deck and workbook are blocked until each open High result is acknowledged and the tick below is given.'
+    : tick ? `Waiting for the analyst: ${gate.notRunTick.checks.map((c) => nameOf(c.ruleId)).join(' and ')} did not run, so the deck and workbook are blocked until the tick below is given.`
+      : 'Waiting for the analyst: the deck and workbook are blocked until each open High result is acknowledged.';
   const words: Record<GateState, string> = {
     blocked: 'Blocked: a Blocking result stands, and it clears only when its cause is gone.',
-    'needs-acknowledgement': 'Waiting for the analyst: the deck and workbook are blocked until each open High result is acknowledged.',
-    'warnings-only': 'Nothing here blocks the deck or workbook; the warnings are footnoted.',
+    'needs-acknowledgement': waiting,
+    'warnings-only': 'Nothing here blocks the deck or workbook.',
     clear: 'Nothing here blocks the deck or workbook.',
   };
   const n = gate.notRun.length;
@@ -191,11 +280,11 @@ export function gateStateText(gate: SeverityGate): string {
   return `${words[gate.state]}${notRun}`;
 }
 
-export function buildCataloguePanel(outcomes: readonly CheckOutcome[] | null, gate: SeverityGate | null, error: string | null): CataloguePanelVM {
-  const empty = (): CatalogueGroupVM[] => SEVERITIES.map((severity) => ({ severity, effect: EFFECT_TEXT[severity], items: [] }));
+export function buildCataloguePanel(outcomes: readonly CheckOutcome[] | null, gate: SeverityGate | null, error: string | null, ctx?: CatalogueContext): CataloguePanelVM {
+  const empty = (): CatalogueGroupVM[] => SEVERITIES.map((severity) => ({ severity, effect: CATALOGUE_EFFECT_TEXT[severity], items: [] }));
   if (outcomes === null || gate === null) {
     return {
-      ran: false, error, state: null, groups: empty(), checks: [], notRun: [], staleRecords: [], orphanRecords: [], wordingNote: CATALOGUE_WORDING_NOTE, tick: null,
+      ran: false, error, state: null, groups: empty(), checks: [], notRun: [], staleRecords: [], orphanRecords: [], wordingNote: CATALOGUE_WORDING_NOTE, filesNote: CATALOGUE_FILES_NOTE, tick: null,
       stateText: error !== null ? `The checks could not run: ${plainText(error)}` : 'The checks run once a review is accepted.',
     };
   }
@@ -207,24 +296,26 @@ export function buildCataloguePanel(outcomes: readonly CheckOutcome[] | null, ga
       const g = groups.find((x) => x.severity === r.severity)!;
       const at = acknowledgedAt.get(r.id) ?? null;
       g.items.push({
-        id: r.id, ruleId: r.ruleId, severity: r.severity, message: plainText(r.message),
-        statusText: r.severity === 'Blocking' ? `Open. ${BLOCKING_CLEARS_TEXT}` : at !== null ? `Acknowledged at ${at}` : awaiting.has(r.id) ? 'Open: acknowledge to export' : STATUS_TEXT[r.status],
+        id: r.id, ruleId: r.ruleId, severity: r.severity, message: plainText(withScopeLabels(r.message, ctx?.scopeLabels)),
+        statusText: r.severity === 'Blocking' ? `Open. ${BLOCKING_CLEARS_TEXT}` : at !== null ? `Acknowledged on ${timeText(at)}` : awaiting.has(r.id) ? 'Open: acknowledge to export' : STATUS_TEXT[r.status],
         canAcknowledge: r.severity === 'High' && awaiting.has(r.id),
         acknowledgedAt: at,
+        holdings: countedHoldings(r, ctx),
       });
     }
   }
   const checks = outcomes.map((o): CatalogueCheckVM => ({
-    ruleId: o.ruleId, what: whatOf(o.ruleId), status: o.status, notes: (o.notes ?? []).map(plainText),
+    ruleId: o.ruleId, what: capital(nameOf(o.ruleId)), status: o.status, notes: (o.notes ?? []).map(plainText),
     statusText: o.status === 'not-run' ? `Not run: ${plainText(o.reason ?? 'no reason given')}` : o.status === 'passed' ? 'Passed' : resultsText(o.results.length),
   }));
-  const rec = (k: Acknowledgement, what: string): RecordVM => ({ resultId: k.resultId, text: `${k.resultId}, acknowledged at ${k.acknowledgedAt}: ${what}` });
+  const rec = (k: Acknowledgement, what: string): RecordVM => ({ resultId: k.resultId, text: `A result of ${nameOf(k.resultId.split(':')[0] ?? '')}, acknowledged on ${timeText(k.acknowledgedAt)}: ${what}` });
   return {
     ran: true, error: null, state: gate.state, stateText: gateStateText(gate), groups, checks,
-    notRun: gate.notRun.map((n) => ({ ruleId: n.ruleId, what: whatOf(n.ruleId), reason: plainText(n.reason) })),
+    notRun: gate.notRun.map((n) => ({ ruleId: n.ruleId, what: capital(nameOf(n.ruleId)), reason: plainText(n.reason) })),
     staleRecords: gate.staleRecords.map((k) => rec(k, 'the result has changed since, so it needs a new acknowledgement')),
     orphanRecords: gate.orphanRecords.map((k) => rec(k, 'the result is no longer produced')),
     wordingNote: CATALOGUE_WORDING_NOTE,
+    filesNote: CATALOGUE_FILES_NOTE,
     tick: tickOf(gate),
   };
 }
@@ -235,8 +326,8 @@ function tickOf(gate: SeverityGate): NotRunTickVM | null {
   const at = t.record?.acknowledgedAt ?? null;
   return {
     label: 'I know that these two High checks did not run, and why:',
-    checks: t.checks.map((c) => ({ ruleId: c.ruleId, text: `${whatOf(c.ruleId)}: not run, ${plainText(c.reason)}.` })),
+    checks: t.checks.map((c) => ({ ruleId: c.ruleId, text: `${capital(nameOf(c.ruleId))} did not run: ${plainText(c.reason)}.` })),
     ticked: at !== null,
-    statusText: at !== null ? `Ticked at ${at}` : 'The deck and workbook are blocked until this is ticked.',
+    statusText: at !== null ? `Ticked on ${timeText(at)}` : 'The deck and workbook are blocked until this is ticked.',
   };
 }

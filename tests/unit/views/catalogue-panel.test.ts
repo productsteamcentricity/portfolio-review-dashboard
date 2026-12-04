@@ -49,7 +49,7 @@ describe('known answers on screen', () => {
     const o10 = checkUnmatched(input([holding('a', 90, 'exact'), holding('b', 10, 'unmatched')], 100, { a: 'MF', b: 'MF' }));
     const rec = acknowledge(o10.results[0]!, '2026-12-04T10:00:00.000Z');
     const ok = panelOf([o10], [rec]).groups.find((g) => g.severity === 'High')!.items[0]!;
-    assert.deepEqual([ok.canAcknowledge, ok.statusText], [false, 'Acknowledged at 2026-12-04T10:00:00.000Z']);
+    assert.deepEqual([ok.canAcknowledge, ok.statusText], [false, 'Acknowledged on 4 Dec 2026 at 10:00 UTC'] /* W-51b: the page's date form */);
     const o12 = checkUnmatched(input([holding('a', 88, 'exact'), holding('b', 12, 'unmatched')], 100, { a: 'MF', b: 'MF' }));
     const changed = panelOf([o12], [rec]);
     assert.equal(changed.groups.find((g) => g.severity === 'High')!.items[0]!.canAcknowledge, true);

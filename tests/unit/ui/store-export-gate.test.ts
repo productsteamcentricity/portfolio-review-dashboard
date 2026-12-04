@@ -46,12 +46,13 @@ describe('F2: both High checks not run', () => {
     const gate = exportGateOf(store.get());
     assert.equal(gate.canExport, false);
     assert.deepEqual(gate.reasons, [TICK_REASON]);
-    assert.match(TICK_REASON, /^Two High checks did not run: Included holdings with no instrument match .* \(matching has not run for every included holding\); The IRR file does not reconcile .* \(no IRR file read\)\. Tick that you know this in section 1, Validation\.$/);
+    // W-51b: neutral check names (V-55 finding 2)
+    assert.equal(TICK_REASON, 'Two High checks did not run: the unmatched-holdings check (matching has not run for every included holding) and the IRR reconciliation check (no IRR file read). Tick that you know this in section 1, Validation.');
     await assert.rejects(store.exportDeck(), /Export refused: Two High checks did not run/);
     const tick = panelOf(store).tick!;
     assert.equal(tick.ticked, false);
     assert.equal(tick.checks.length, 2);
-    assert.match(tick.checks[1]!.text, /: not run, no IRR file read\.$/);
+    assert.equal(tick.checks[1]!.text, 'The IRR reconciliation check did not run: no IRR file read.');
   });
 
   test('after the tick: allowed, one audit entry (rule ids, count, fingerprint; no person, no instrument)', async () => {

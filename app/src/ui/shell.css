@@ -564,3 +564,4 @@ table.data.overlap-matrix tbody td { position: relative; }
 .catalogue-tick { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--c-grey75); background: var(--c-white); }
 .catalogue-tick label { display: flex; gap: 0.5rem; align-items: baseline; }
 .catalogue-tick ul { margin: 0.25rem 0 0; padding-left: 2.2rem; font-size: 0.9rem; }
+.catalogue-holdings { flex: 1 1 100%; margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }

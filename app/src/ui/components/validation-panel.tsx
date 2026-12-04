@@ -47,6 +47,7 @@ export function CataloguePanel({ panel, onAcknowledge, onTick }: { panel: Catalo
     <div class="catalogue" id="catalogue-results">
       <h4 class="catalogue-title">Validation catalogue</h4>
       <p class="catalogue-state" id="catalogue-state">{panel.stateText}</p>
+      <p class="muted" id="catalogue-files-note">{panel.filesNote}</p>
       {panel.ran ? (
         <>
           {panel.tick ? (
@@ -74,6 +75,7 @@ export function CataloguePanel({ panel, onAcknowledge, onTick }: { panel: Catalo
                     <li class={`issue catalogue-card catalogue-card-${g.severity.toLowerCase()}`} key={i.id} data-key={i.id}>
                       <span class="issue-text">{i.message}</span>
                       <span class="issue-meta">{i.statusText}</span>
+                      {i.holdings ? <ul class="catalogue-holdings">{i.holdings.map((t, k) => <li key={k}>{t}</li>)}</ul> : null}
                       {i.canAcknowledge
                         ? <button type="button" class="btn btn-small" onClick={() => onAcknowledge(i.id)}>Acknowledge</button>
                         : null}
