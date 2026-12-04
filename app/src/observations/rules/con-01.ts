@@ -23,6 +23,7 @@ export const CON_01 = defineRule({
   version: 1,
   family: 'concentration',
   modes: ['RO', 'RB'],
+  scopes: ['family'],
   section: 'concentration',
   driver: 'risk',
   swot: ['W', 'T'],

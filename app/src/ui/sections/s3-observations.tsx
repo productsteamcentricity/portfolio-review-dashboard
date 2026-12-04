@@ -40,6 +40,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
             store.dispatch({ type: 'observation-edit', key: card.key, scopeKey: vm.scopeKey, ruleId: card.ruleId, fingerprint: card.fingerprint, textGenerated: card.text, text });
           },
           onRevert: (card) => store.dispatch({ type: 'observation-revert', key: card.key }),
+          onRemove: (key) => store.dispatch({ type: 'observation-revert', key }),
         }}
       />
     );

@@ -11,14 +11,20 @@
 // longer shown for its scope, the edit is kept and listed apart with the same flag. Default awaiting the owner: what counts
 // as "evidence changed" is any change of the fingerprint (observations/fingerprint.ts: the evidence's metric, value, unit,
 // source, as-on date and coverage, and the subject).
+//
+// A rule whose definition states the scopes it is tested on (framework.ts `scopes`, `ruleRunsOnScope`) and that did not
+// fire on a scope outside them is listed apart as "not tested on this scope", never as silent (review V-45 B2): its
+// engine result reads "silent: trigger not met" because the rule's own guard returns no finding there.
+// The SWOT is not on screen (reviews V-44 and V-45 B1): an empty quadrant has no status footnote and no rule-to-quadrant
+// wording yet, so "None identified" would read as a clean result. A later ticket builds it.
 
-import type { Observation, ObservationDriver, ObservationMode, ObservationSeverity, SwotQuadrant } from '../model/observation.ts';
+import type { Observation, ObservationDriver, ObservationMode, ObservationSeverity } from '../model/observation.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { ScopeKey } from '../model/scope.ts';
 import type { Value } from '../model/value.ts';
 import { STATUS } from '../model/status.ts';
 import { observationInputOf } from '../observations/adapter.ts';
-import { evaluateRules } from '../observations/framework.ts';
+import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
 import { RULES, shippedRules } from '../observations/rules/index.ts';
@@ -37,7 +43,9 @@ export const OBSERVATIONS_EMPTY = 'Nothing to show yet: upload and accept a base
 export const NO_LOOKTHROUGH_LEAD = 'The observation rules are not evaluated: this page carries no look-through data.';
 export const LOOKTHROUGH_FAILED_LEAD = 'The observation rules are not evaluated: the look-through could not be computed:';
 export const NO_AS_ON_LEAD = 'The observation rules are not run: the review has no as-on date';
-export const SWOT_EMPTY = 'None identified on the data supplied';
+/** Default awaiting the owner (wording of the W-48b ticket): a rule not run on the chosen scope. */
+export const NOT_TESTED_ON_SCOPE = 'not tested on this scope: this rule is tested on the family only';
+export const NOT_TESTED_HEADING = 'Not tested on this scope';
 const NO_LOOKTHROUGH_REASON = 'this page carries no look-through data';
 
 /** Architecture §11: the With Rebalancing mode needs a valid scenario. None exists before the analyst's plan (M8). */
@@ -108,6 +116,8 @@ export type ObservationCard = {
   key: string;
   id: string;
   ruleId: string;
+  /** The observation's subject (a house's key, a pair), as the engine gives it; null when the rule fires once. */
+  subject: string | null;
   severity: ObservationSeverity;
   /** The four parts in the rule bank's order (§1: Evidence, Diagnosis, Implication, Action), the composer's strings. */
   parts: { label: 'Evidence' | 'Diagnosis' | 'Implication' | 'Action'; text: string }[];
@@ -128,14 +138,14 @@ export type ObservationsVM = {
   suppressed: { ruleId: string; reason: string }[];
   /** `line`: the rule, its outcome and the framework's reason (whose own leading outcome is not repeated). */
   notFired: { ruleId: string; outcome: 'silent' | 'not evaluated' | 'error'; reason: string; line: string; missing: string[] }[];
+  /** Rules not run on this scope (their definition's `scopes`): never counted as silent or among `notFired`. */
+  notTested: { ruleId: string; line: string }[];
   problems: string[];
   orphanEdits: { key: string; ruleId: string; text: string; editedAt: string; note: string }[];
   /** The composition's own lint (sentences repeated across it included). */
   lint: string[];
-  swot: { quadrant: SwotQuadrant; title: string; pointers: string[]; empty: string | null }[];
 };
 
-const SWOT_TITLE: Readonly<Record<SwotQuadrant, string>> = { S: 'Strengths', W: 'Weaknesses', O: 'Opportunities', T: 'Threats' };
 const lintLines = (fs: readonly { rule: string; message: string }[]): string[] => fs.map((f) => `${f.rule}: ${f.message}`);
 
 function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<string, ObservationEdit>>): ObservationCard {
@@ -149,14 +159,21 @@ function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<s
   const e = edits[key];
   const stale = e !== undefined && e.fingerprint !== o.fingerprint;
   return {
-    key, id: o.id, ruleId: o.ruleId, severity: o.severity, parts, text: c.text?.full ?? null, fingerprint: o.fingerprint,
+    key, id: o.id, ruleId: o.ruleId, subject: o.subject ?? null, severity: o.severity, parts, text: c.text?.full ?? null, fingerprint: o.fingerprint,
     status: o.dataQuality.status, statusNotes: o.dataQuality.notes, lint: lintLines(c.lint),
     edit: e ? { text: e.text, editedAt: e.editedAt, stale, note: stale ? EVIDENCE_CHANGED : null, lint: lintLines(lintObservationText(e.text)) } : null,
   };
 }
 
-export function observationsVM(c: Composition, edits: Readonly<Record<string, ObservationEdit>>): ObservationsVM {
+export function observationsVM(
+  c: Composition, edits: Readonly<Record<string, ObservationEdit>>, rules: readonly AnyRule[] = RULES,
+): ObservationsVM {
   const scopeKey = c.scopeKey;
+  // A not-fired rule (silent or not evaluated) whose definition does not run on this scope; an error stays an error.
+  const notRunHere = (r: Composition['notFired'][number]): boolean => {
+    const rule = rules.find((x) => x.id === r.ruleId);
+    return r.kind !== 'error' && rule !== undefined && !ruleRunsOnScope(rule, scopeKey);
+  };
   const groups = NARRATIVE_DRIVERS.filter((d): d is Exclude<ObservationDriver, 'none'> => d !== 'none')
     .map((driver) => ({
       driver, heading: DRIVER_HEADING[driver], note: driver === 'both' ? BOTH_HEADING_NOTE : null,
@@ -173,7 +190,7 @@ export function observationsVM(c: Composition, edits: Readonly<Record<string, Ob
     groups,
     qualifiers,
     suppressed: c.suppressed.map((x) => ({ ruleId: x.observation.ruleId, reason: x.suppressedReason ?? '' })),
-    notFired: c.notFired.map((r) => {
+    notFired: c.notFired.filter((r) => !notRunHere(r)).map((r) => {
       const outcome = r.kind === 'not-evaluated' ? 'not evaluated' as const : r.kind;
       return {
       ruleId: r.ruleId,
@@ -183,11 +200,9 @@ export function observationsVM(c: Composition, edits: Readonly<Record<string, Ob
       missing: r.kind === 'not-evaluated' ? r.missing.map((m) => `${m.path}: ${m.status}: ${m.reason}`) : [],
       };
     }),
+    notTested: c.notFired.filter(notRunHere).map((r) => ({ ruleId: r.ruleId, line: `${r.ruleId}, ${NOT_TESTED_ON_SCOPE}` })),
     problems: c.problems.map((p) => `${p.ruleId}: ${p.problem}`),
     orphanEdits,
     lint: lintLines(c.lint),
-    swot: (['S', 'W', 'O', 'T'] as const).map((q) => ({
-      quadrant: q, title: SWOT_TITLE[q], pointers: c.swot[q].pointers.map((x) => x.text), empty: c.swot[q].empty ? SWOT_EMPTY : null,
-    })),
   };
 }

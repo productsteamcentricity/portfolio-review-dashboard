@@ -50,7 +50,9 @@
 // disabled with its three checks named; every scope picked in the same picker, and each observation's parts, its data-quality
 // status, the group headings and each rule not fired on screen are the view-model's strings (views/observations-vm.ts, in
 // Node on the same file); then an observation's text is edited with the keyboard (the edited text and its lint findings
-// shown, the generated parts kept) and taken back.
+// shown, the generated parts kept) and taken back. W-48b: no SWOT block; on a client's or an advisor's scope the family-only
+// rules are listed under "Not tested on this scope", never among the rules not fired; each editor's label names its rule;
+// an edited text with a 400-character unbroken word does not widen the page.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -160,6 +162,9 @@ const OBS = `(() => {
     ro: radio('RO'), rb: radio('RB'), refusal: text(document.getElementById('review-mode-refusal')),
     headings: [...document.querySelectorAll('.obs-group h4')].map(text), lead: text(document.getElementById('observations-lead')),
     keyed, edited: text(document.getElementById('obs-edited-risk-1')), editLint: text(document.getElementById('obs-edit-lint-risk-1')),
+    swot: Boolean(document.getElementById('group-swot')) || /None identified/.test(document.getElementById('app')?.textContent ?? ''),
+    summary: text(document.querySelector('#obs-card-risk-1 summary')),
+    pageWide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
   };
 })()`;
 const SET_EDIT = (n, value) => `(() => {
@@ -190,6 +195,8 @@ async function expectedObservations(bytes, fileName) {
       label: o.label, headings: vm.groups.map((g) => g.heading),
       cards: vm.groups.flatMap((g) => g.items).map((c) => ({ key: c.key, parts: c.parts.map((p) => p.text), status: `Data quality: ${c.status}.` })),
       notFired: vm.notFired.map((n) => ({ key: `not-fired:${n.ruleId}`, text: n.line })),
+      notTested: vm.notTested.map((n) => ({ key: `not-tested:${n.ruleId}`, text: n.line, notFiredKey: `not-fired:${n.ruleId}` })),
+      firstCard: vm.groups[0]?.items[0] ? { ruleId: vm.groups[0].items[0].ruleId, subject: vm.groups[0].items[0].subject } : null,
     };
   });
   return { scopes, refusal: rebalancingRefusal().map((r) => `${r.check}: ${r.reason}`) };
@@ -422,22 +429,30 @@ async function runMode({ browser, mode, files, expect }) {
       for (const p of [...c.parts, c.status]) if (!t.includes(p)) bad.push({ k: c.key, got: t, want: p });
     }
     for (const n of want.notFired) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
-    expect(`section 3, "${want.label}" picked: ${want.cards.length} observations (parts and data-quality status), the headings and ${want.notFired.length} rules not fired on screen are the view-model's strings`,
+    for (const n of want.notTested) {
+      if (got.keyed[n.key] !== n.text) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
+      if (n.notFiredKey in got.keyed) bad.push({ k: n.notFiredKey, shownAsNotFired: got.keyed[n.notFiredKey] });
+    }
+    if (got.swot) bad.push({ swot: 'a SWOT block or a "None identified" line is on screen' });
+    if (want.firstCard && got.summary !== `Edit the text of ${want.firstCard.ruleId}${want.firstCard.subject ? `, ${want.firstCard.subject}` : ''}`) bad.push({ summary: got.summary, want: want.firstCard });
+    expect(`section 3, "${want.label}" picked: ${want.cards.length} observations (parts and data-quality status), the headings, ${want.notFired.length} rules not fired and ${want.notTested.length} not tested on this scope are the view-model's strings; no SWOT; the editor names its rule`,
       picked && bad.length === 0, bad.slice(0, 5));
   }
   await page.eval(CHOOSE_SCOPE(files.observations.scopes[0].label));
   await sleep(400);
   const obsFam = files.observations.scopes[0];
   expect('section 3, the family: at least one observation to edit', obsFam.cards.length > 0, obsFam.cards.length);
+  expect('section 3: a client or an advisor scope lists at least one rule as "not tested on this scope"',
+    files.observations.scopes.slice(1).some((x) => x.notTested.length > 0), files.observations.scopes.map((x) => x.notTested.length));
   if (obsFam.cards.length > 0) {
-    const wording = 'An analyst wording — with a dash.';
+    const wording = `An analyst wording — with a dash. ${'X'.repeat(400)}`;
     await page.eval(SET_EDIT('risk-1', wording));
     await page.eval(FOCUS('#obs-save-risk-1'));
     await page.press('Enter');
     await sleep(400);
     const e1 = await page.eval(OBS);
-    expect('an edit saved with the keyboard: the edited text and its lint finding shown, the generated parts kept',
-      e1.edited === wording && (e1.editLint ?? '').startsWith('D-029 dash:') && obsFam.cards[0].parts.every((p) => (e1.keyed[obsFam.cards[0].key] ?? '').includes(p)), e1);
+    expect('an edit saved with the keyboard: the edited text and its lint finding shown, the generated parts kept; a 400-character word does not widen the page',
+      e1.pageWide === false && e1.edited === wording && (e1.editLint ?? '').startsWith('D-029 dash:') && obsFam.cards[0].parts.every((p) => (e1.keyed[obsFam.cards[0].key] ?? '').includes(p)), e1);
     await page.eval(FOCUS('#obs-revert-risk-1'));
     await page.press('Enter');
     await sleep(400);

@@ -19,7 +19,7 @@ import { shippedRules } from '../../../app/src/observations/rules/index.ts';
 import type { Value } from '../../../app/src/model/value.ts';
 import {
   BOTH_HEADING_NOTE, compositionFor, DRIVER_HEADING, editKeyOf, EVIDENCE_CHANGED, NO_LOOKTHROUGH_LEAD, observationsVM, rebalancingRefusal,
-  SWOT_EMPTY, type ObservationEdit,
+  NOT_TESTED_HEADING, NOT_TESTED_ON_SCOPE, type ObservationEdit,
 } from '../../../app/src/views/observations-vm.ts';
 
 const CR = 1e7;
@@ -158,13 +158,42 @@ describe('mode selector and headings', () => {
     assert.equal(DRIVER_HEADING.both, 'Both, as rebalancing considerations');
     assert.match(BOTH_HEADING_NOTE, /default awaiting the owner/);
   });
-  test('SWOT: four quadrants from the composer; an empty one says "None identified on the data supplied"', () => {
+  test('the SWOT is not on screen in this change: no quadrant and no "None identified" line (review V-44/V-45 B1)', () => {
     const vm = observationsVM(familyRun().composition, {});
-    assert.deepEqual(vm.swot.map((q) => q.title), ['Strengths', 'Weaknesses', 'Opportunities', 'Threats']);
-    const comp = familyRun().composition;
-    for (const [i, q] of (['S', 'W', 'O', 'T'] as const).entries()) {
-      assert.deepEqual(vm.swot[i]!.pointers, comp.swot[q].pointers.map((p) => p.text));
-      assert.equal(vm.swot[i]!.empty, comp.swot[q].empty ? SWOT_EMPTY : null);
+    assert.equal(Object.hasOwn(vm, 'swot'), false);
+    assert.doesNotMatch(JSON.stringify(vm), /None identified|Strengths|Weaknesses|Opportunities|Threats/);
+  });
+});
+
+describe('a rule not run on the scope is never "silent" (review V-45 B2; the owner\'s ruling "Family only")', () => {
+  // The reviewer's family: Alpha 5 of 11 = 45.45% of the family's MF book; Client A holds Alpha 4 of 5 = 80.00%.
+  const fam = [
+    row('Papa Flexi Cap Fund-Reg(G)', 4, A, 'North', 'Alpha Mutual Fund'), row('Quebec Large Cap Fund-Reg(G)', 1, A, 'South', 'Bravo Mutual Fund'),
+    row('Romeo Value Fund-Reg(G)', 1, B, 'South', 'Alpha Mutual Fund'), row('Index One Fund-Reg(G)', 1, B, 'South', 'Charlie Mutual Fund'),
+    row('Index Two Fund-Reg(G)', 1, B, 'South', 'Delta Mutual Fund'), row('Index Three Fund-Reg(G)', 1, B, 'South', 'Echo Mutual Fund'),
+    row('Over One Fund-Reg(G)', 1, B, 'South', 'Foxtrot Mutual Fund'), row('Sierra Nameless Fund-Reg(G)', 1, B, 'South', 'Golf Mutual Fund'),
+  ];
+  const lt = lookthroughForReview(reviewOf(fam), WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+  const vmOf = (key: string) => observationsVM(compositionFor({ result: lt, error: null }, key, 'RO', AS_OF).composition, {});
+
+  test('the family: CON-01 fires on Alpha at 45.45%; nothing is "not tested"', () => {
+    const vm = vmOf('family');
+    const con01 = vm.groups.flatMap((g) => g.items).filter((c) => c.ruleId === 'CON-01');
+    assert.deepEqual(con01.map((c) => c.parts.find((p) => p.label === 'Diagnosis')!.text), ['Alpha Mutual Fund runs 45.45% of the mutual fund book, past the 20% per-house cap.']);
+    assert.deepEqual(vm.notTested, []);
+  });
+
+  test('Client A (Alpha at 80.00%) and every client and advisor: CON-01 and CON-02 "not tested on this scope", never silent', () => {
+    const others = lt.scopes.filter((s) => s.basis.key !== 'family');
+    assert.ok(others.some((s) => s.basis.key.startsWith('client:')) && others.some((s) => s.basis.key.startsWith('advisor:')));
+    for (const s of others) {
+      const vm = vmOf(s.basis.key);
+      assert.deepEqual(vm.notTested.map((n) => n.ruleId), ['CON-01', 'CON-02'], s.basis.key);
+      assert.deepEqual(vm.notTested.map((n) => n.line), ['CON-01, not tested on this scope: this rule is tested on the family only', 'CON-02, not tested on this scope: this rule is tested on the family only']);
+      assert.equal(vm.notFired.some((n) => n.ruleId === 'CON-01' || n.ruleId === 'CON-02'), false, 'not counted among the rules not fired');
+      assert.equal(vm.groups.flatMap((g) => g.items).some((c) => c.ruleId === 'CON-01' || c.ruleId === 'CON-02'), false);
     }
+    assert.equal(NOT_TESTED_ON_SCOPE, 'not tested on this scope: this rule is tested on the family only');
+    assert.match(NOT_TESTED_HEADING, /^Not tested on this scope/);
   });
 });
