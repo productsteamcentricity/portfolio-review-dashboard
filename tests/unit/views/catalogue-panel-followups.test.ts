@@ -100,3 +100,22 @@ describe('item 7: scope labels and times', () => {
     assert.equal(ack.statusText, 'Acknowledged on 4 Dec 2026 at 23:59 UTC');
   });
 });
+
+// W-51c (code review, low): the unmatched-holdings list is printed by the component as text: a holding name carrying markup
+// stays text (Preact text nodes), with no element made from it.
+describe('the unmatched-holdings list on screen prints a name as text', () => {
+  test('a name with markup is text, not an element', async () => {
+    const path = await import('node:path');
+    const { h } = await import('preact');
+    const { REPO } = await import('../../helpers/sheetjs.ts');
+    const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
+    const evil = [holding('a', 'Matched Fund', 88, 'exact'), holding('x', '<img src=x onerror=alert(1)>', 12, 'unmatched')];
+    const inp = { ...input(), holdings: evil as CatalogueInput['holdings'], matchRoutes: new Map([['a', 'MF'], ['x', 'MF']]) as unknown as CatalogueInput['matchRoutes'] };
+    const o = [checkUnmatched(inp)];
+    const panel = buildCataloguePanel(o, severityGateOf(o), null, { ...ctx, holdings: evil as CatalogueContext['holdings'] });
+    const mod = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'validation-panel.tsx'));
+    const r = render(h(mod['CataloguePanel'] as never, { panel, onAcknowledge: () => {}, onTick: () => {} }));
+    assert.match(r.text, /<img src=x onerror=alert\(1\)>: 12\.00 Cr, 12\.00% of the market value/);
+    assert.ok(!r.elements.some((e) => e.startsWith('img')), 'no img element');
+  });
+});
