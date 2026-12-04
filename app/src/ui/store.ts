@@ -30,6 +30,15 @@ import { auditModeSwitch, auditObservationEdit } from '../services/audit-log.ts'
 import type { SectionErrorRecord } from '../views/error-card.ts'; // U-56 (M13)
 import { exportGate } from '../views/validation-panel.ts'; // U-56, E-124 (M13)
 import type { ReviewGate } from '../model/review.ts';
+// E-124 (M13): the validation catalogue part 1 over the accepted review, its severity gate and acknowledgement records.
+import type { CheckOutcome } from '../engine/validate/catalogue-1.ts';
+import { runCatalogue1 } from '../engine/validate/catalogue-1.ts';
+import type { Acknowledgement, SeverityGate } from '../engine/validate/severity-gate.ts';
+import { acknowledge, severityGateOf } from '../engine/validate/severity-gate.ts';
+import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
+import type { WeightedReturn } from '../model/returns.ts';
+import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
+import { auditValidationDecision } from '../services/audit-log.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -93,7 +102,21 @@ export type AppState = {
    * the deck and workbook downloads while it stands; it goes when the section next shows without error, and with the family
    * (a new base file, Remove). */
   sectionErrors: readonly SectionErrorRecord[];
+  /** E-124 (M13): the catalogue's outcomes over the accepted review (null without one), the reason it failed, and the
+   * analyst's acknowledgement records of its High results. Cleared with the review (KI-001): a new base file, Remove, a
+   * failed review. */
+  catalogue: CatalogueState;
 };
+
+export type CatalogueState = {
+  outcomes: CheckOutcome[] | null;
+  /** The catalogue threw: its message (no check ran). */
+  error: string | null;
+  /** severity-gate.ts `acknowledge` records, kept across recomputations of the review: a record clears a High result only
+   * while its fingerprint matches; the gate lists stale and orphan records. */
+  records: readonly Acknowledgement[];
+};
+export const NO_CATALOGUE: CatalogueState = Object.freeze({ outcomes: null, error: null, records: Object.freeze([]) as readonly Acknowledgement[] });
 
 export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
 /** Portfolio Review Only (architecture §11: the default) and no edit. */
@@ -144,6 +167,8 @@ export type Action =
   // U-56 (M13): a section's content threw (its boundary's record); a section showed without error.
   | { type: 'section-error'; error: SectionErrorRecord }
   | { type: 'section-shown'; sectionId: string }
+  // E-124 (M13): the analyst acknowledges a High result of the catalogue (a record and an audit entry).
+  | { type: 'catalogue-acknowledge'; resultId: string }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -207,6 +232,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     screener: NO_SCREENER,
     observations: NO_OBSERVATIONS,
     sectionErrors: NO_SECTION_ERRORS,
+    catalogue: NO_CATALOGUE,
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -263,6 +289,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     next = withOverlap(state, next); // M4b V5 (W-33): the overlap choice belongs to one scope of one look-through
     // A28: no review, no mode choice and no edit (KI-001; a failed review included)
     if (next.review === null && next.observations !== NO_OBSERVATIONS) next = { ...next, observations: NO_OBSERVATIONS };
+    next = withCatalogue(state, next); // M13: the catalogue follows the review and its inputs; no review, no catalogue
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -511,6 +538,15 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, sectionErrors: [...others, a.error] });
         return;
       }
+      case 'catalogue-acknowledge': {
+        const gate = catalogueGateOf(state);
+        const r = gate?.awaitingAcknowledgement.find((x) => x.id === a.resultId);
+        if (!r) return; // only a High result that awaits it; never a Blocking result (F5: no control clears one)
+        const record = acknowledge(r, deps.wiring.now());
+        const entry = auditValidationDecision(deps.wiring.now, r, 'acknowledged');
+        set({ ...state, catalogue: { ...state.catalogue, records: [...state.catalogue.records, record] }, exportLog: [...state.exportLog, { ...entry, id: `ack:${state.exportLog.length + 1}` }] });
+        return;
+      }
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
@@ -570,6 +606,48 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
 export function exportGateOf(s: AppState): ReviewGate {
   if (!s.review) return { blocking: 0, highOpen: 0, canExport: false, reasons: ['No accepted review.'] };
   return exportGate({ issues: s.review.issues, gate: s.review.gate, sectionErrors: s.sectionErrors });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// E-124 (M13): the validation catalogue part 1 (engine/validate/catalogue-1.ts) over the accepted review, the look-through,
+// the returns of the IRR file and the weighted fund returns of section 5, with the matcher's routes (MatchReport.entries,
+// review m13-val3 follow-up). Pure and cheap: run again whenever one of its inputs changes. The direct-equity CAGRs are not
+// in the store, so they are not handed in.
+
+/** The routes of the matcher's report, by holding id; undefined without a report (every unmatched holding then counts). */
+export function matchRoutesOf(s: AppState): ReadonlyMap<string, MatchRoute> | undefined {
+  return s.match ? new Map(s.match.entries.map((e) => [e.holdingId as string, e.route])) : undefined;
+}
+
+/** The weighted 3Y and 5Y fund returns of every scope that have a figure; [] without a mutual fund; null when not computed. */
+export function weightedReturnsOf(s: AppState): WeightedReturn[] | null {
+  const w = s.performance?.weighted;
+  if (s.performance === null || w === null) return null;
+  if (w === undefined) return [];
+  return w.flatMap((row) => WEIGHTED_TENORS.map((t) => row.byTenor[t].figure)).filter((f): f is WeightedReturn => f !== null);
+}
+
+function withCatalogue(prev: AppState, next: AppState): AppState {
+  const review = next.review;
+  if (review === null) return next.catalogue === NO_CATALOGUE ? next : { ...next, catalogue: NO_CATALOGUE };
+  const same = next.catalogue.outcomes !== null || next.catalogue.error !== null;
+  if (same && prev.review === review && prev.lookthrough.result === next.lookthrough.result && prev.irr.returns === next.irr.returns
+    && prev.performance === next.performance && prev.match === next.match && prev.catalogue === next.catalogue) return next;
+  try {
+    const routes = matchRoutesOf(next);
+    const outcomes = runCatalogue1({
+      holdings: review.holdings, totals: review.totals, returns: next.irr.returns, lookthrough: next.lookthrough.result,
+      weightedReturns: weightedReturnsOf(next), sourceId: review.sources[0]!.id, ...(routes ? { matchRoutes: routes } : {}),
+    });
+    return { ...next, catalogue: { ...next.catalogue, outcomes, error: null } };
+  } catch (err) {
+    return { ...next, catalogue: { ...next.catalogue, outcomes: null, error: messageOf(err) } };
+  }
+}
+
+/** The catalogue's severity gate over its outcomes and the analyst's records; null without outcomes. */
+export function catalogueGateOf(s: AppState): SeverityGate | null {
+  return s.catalogue.outcomes ? severityGateOf(s.catalogue.outcomes, s.catalogue.records) : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

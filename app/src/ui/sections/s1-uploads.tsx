@@ -5,18 +5,18 @@
 // L14, L15); the focus never falls to the body after an action (L13).
 
 import { useEffect, useRef } from 'preact/hooks';
-import type { AppState, Store } from '../store.ts';
+import { catalogueGateOf, type AppState, type Store } from '../store.ts'; // catalogueGateOf: M13 (E-124)
 import type { LogoAsset } from '../wiring.ts';
 import type { Client } from '../../model/ownership.ts';
 import type { SourceFile } from '../../model/source.ts';
 import { buildImportReport } from '../../views/import-report.ts';
 import { buildSourceRegister } from '../../views/source-register.ts';
-import { buildValidationPanel } from '../../views/validation-panel.ts';
+import { buildCataloguePanel, buildValidationPanel } from '../../views/validation-panel.ts';
 import { Chip, Group } from '../components/group.tsx';
 import { UploadStages } from '../components/upload-stages.tsx';
 import { ImportReport } from '../components/import-report.tsx';
 import { MonitorSlots } from '../components/monitor-slots.tsx';
-import { ValidationPanel } from '../components/validation-panel.tsx';
+import { CataloguePanel, ValidationPanel } from '../components/validation-panel.tsx';
 import { SourceRegister } from '../components/source-register.tsx';
 import { LabelsEditor } from '../components/labels-editor.tsx';
 import { AsOnInput } from '../components/as-on-input.tsx';
@@ -109,6 +109,8 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
   if (pack) sources.push(pack);
   const issues = state.review ? state.review.issues : loaded ? loaded.base.issues : [];
   const panel = buildValidationPanel(issues);
+  // M13 (E-124): the catalogue's results after an accepted review.
+  const catalogue = state.review ? buildCataloguePanel(state.catalogue.outcomes, catalogueGateOf(state), state.catalogue.error) : null;
   const clients: readonly Client[] = state.review ? state.review.clients : loaded ? loaded.base.clients : [];
   // An answered question and an acknowledged result take their buttons away: the focus moves to the next question
   // or result, else to the group's heading (L13).
@@ -118,6 +120,10 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
   ]);
   const acknowledged = useKeepFocus(() => [
     document.querySelector<HTMLElement>('#group-validation .issue button'),
+    document.getElementById('group-validation-heading'),
+  ]);
+  const catalogueAcknowledged = useKeepFocus(() => [
+    document.querySelector<HTMLElement>('#catalogue-results .issue button'),
     document.getElementById('group-validation-heading'),
   ]);
   return (
@@ -172,6 +178,8 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
         {panel.total === 0
           ? <p class="muted">{loaded ? 'No result: the file passed every check of this milestone.' : 'Results appear once a base file is read.'}</p>
           : <ValidationPanel panel={panel} onAcknowledge={(resultId) => { acknowledged(); store.dispatch({ type: 'acknowledge', resultId }); }} />}
+        {catalogue ? <CataloguePanel panel={catalogue}
+          onAcknowledge={(resultId) => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-acknowledge', resultId }); }} /> : null}
       </Group>
 
       <Group id="group-sources" title="Source register">

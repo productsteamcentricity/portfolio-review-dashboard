@@ -8,6 +8,9 @@ import { plainText } from './format.ts';
 import type { ReviewGate } from '../model/review.ts';
 import type { SectionErrorRecord } from './error-card.ts';
 import { sectionErrorReason } from './error-card.ts';
+import type { CheckOutcome } from '../engine/validate/catalogue-1.ts';
+import { CATALOGUE_1 } from '../engine/validate/catalogue-1.ts';
+import type { Acknowledgement, GateState, SeverityGate } from '../engine/validate/severity-gate.ts';
 
 export const EFFECT_TEXT: Readonly<Record<Severity, string>> = {
   Blocking: 'Blocks export until resolved',
@@ -90,5 +93,104 @@ export function exportGate(input: ExportGateInput): ReviewGate {
     highOpen: input.gate.highOpen,
     canExport: input.gate.canExport && input.sectionErrors.length === 0,
     reasons,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// E-124, U-67 (M13): the validation catalogue's results in the Validation group, beside the review's own results: cards
+// grouped by severity with the effect of each (architecture §16), every check that did not run with its reason (never
+// "passed"), the gate's state in words, the High results to acknowledge, and the stale and orphan records. The checks'
+// messages are the engine's (each a default awaiting the owner, CATALOGUE_1 `wording`); the sentences written here are
+// defaults awaiting the owner too (CATALOGUE_PANEL_WORDING).
+
+export const CATALOGUE_PANEL_WORDING = 'default awaiting the owner' as const;
+
+/** The line shown under the catalogue's results, so the default wording stays visible on screen. */
+export const CATALOGUE_WORDING_NOTE = 'The wording of these checks is a default awaiting the owner.';
+
+/** F5 (owner, 4 Dec 2026, "Only the dashboard (Recommended)"): a Blocking result of the catalogue has no control. */
+export const BLOCKING_CLEARS_TEXT = 'Clears only when its cause is gone';
+
+export type CatalogueItemVM = {
+  id: string;
+  ruleId: string;
+  severity: Severity;
+  message: string;
+  statusText: string;
+  /** True only for a High result awaiting acknowledgement. Never for a Blocking result (F5). */
+  canAcknowledge: boolean;
+  /** When the analyst acknowledged it (the record's time), or null. */
+  acknowledgedAt: string | null;
+};
+export type CatalogueGroupVM = { severity: Severity; effect: string; items: CatalogueItemVM[] };
+export type CatalogueCheckVM = { ruleId: string; what: string; status: CheckOutcome['status']; statusText: string; notes: string[] };
+export type RecordVM = { resultId: string; text: string };
+
+export type CataloguePanelVM = {
+  /** The catalogue's outcomes exist (a review is accepted and the catalogue ran). */
+  ran: boolean;
+  /** The catalogue threw: what it said. */
+  error: string | null;
+  state: GateState | null;
+  stateText: string;
+  /** Blocking, High, Warning, Information, always all four, in that order. */
+  groups: CatalogueGroupVM[];
+  checks: CatalogueCheckVM[];
+  notRun: Array<{ ruleId: string; what: string; reason: string }>;
+  staleRecords: RecordVM[];
+  orphanRecords: RecordVM[];
+  wordingNote: string;
+};
+
+const whatOf = (ruleId: string): string => CATALOGUE_1.find((c) => c.ruleId === ruleId)?.what ?? ruleId;
+const resultsText = (n: number): string => `${n} ${n === 1 ? 'result' : 'results'}`;
+
+/** The gate's state in words, with the number of checks that did not run. */
+export function gateStateText(gate: SeverityGate): string {
+  const words: Record<GateState, string> = {
+    blocked: 'Blocked: a Blocking result stands, and it clears only when its cause is gone.',
+    'needs-acknowledgement': 'Waiting for the analyst: the deck and workbook are blocked until each open High result is acknowledged.',
+    'warnings-only': 'Nothing here blocks the deck or workbook; the warnings are footnoted.',
+    clear: 'Nothing here blocks the deck or workbook.',
+  };
+  const n = gate.notRun.length;
+  const notRun = n === 0 ? '' : ` ${n} ${n === 1 ? 'check' : 'checks'} did not run (listed below; a check that did not run has not passed).`;
+  return `${words[gate.state]}${notRun}`;
+}
+
+export function buildCataloguePanel(outcomes: readonly CheckOutcome[] | null, gate: SeverityGate | null, error: string | null): CataloguePanelVM {
+  const empty = (): CatalogueGroupVM[] => SEVERITIES.map((severity) => ({ severity, effect: EFFECT_TEXT[severity], items: [] }));
+  if (outcomes === null || gate === null) {
+    return {
+      ran: false, error, state: null, groups: empty(), checks: [], notRun: [], staleRecords: [], orphanRecords: [], wordingNote: CATALOGUE_WORDING_NOTE,
+      stateText: error !== null ? `The checks could not run: ${plainText(error)}` : 'The checks run once a review is accepted.',
+    };
+  }
+  const acknowledgedAt = new Map(gate.acknowledged.map((a) => [a.result.id, a.record.acknowledgedAt]));
+  const awaiting = new Set(gate.awaitingAcknowledgement.map((r) => r.id));
+  const groups = empty();
+  for (const o of outcomes) {
+    for (const r of o.results) {
+      const g = groups.find((x) => x.severity === r.severity)!;
+      const at = acknowledgedAt.get(r.id) ?? null;
+      g.items.push({
+        id: r.id, ruleId: r.ruleId, severity: r.severity, message: plainText(r.message),
+        statusText: r.severity === 'Blocking' ? `Open. ${BLOCKING_CLEARS_TEXT}` : at !== null ? `Acknowledged at ${at}` : awaiting.has(r.id) ? 'Open: acknowledge to export' : STATUS_TEXT[r.status],
+        canAcknowledge: r.severity === 'High' && awaiting.has(r.id),
+        acknowledgedAt: at,
+      });
+    }
+  }
+  const checks = outcomes.map((o): CatalogueCheckVM => ({
+    ruleId: o.ruleId, what: whatOf(o.ruleId), status: o.status, notes: (o.notes ?? []).map(plainText),
+    statusText: o.status === 'not-run' ? `Not run: ${plainText(o.reason ?? 'no reason given')}` : o.status === 'passed' ? 'Passed' : resultsText(o.results.length),
+  }));
+  const rec = (k: Acknowledgement, what: string): RecordVM => ({ resultId: k.resultId, text: `${k.resultId}, acknowledged at ${k.acknowledgedAt}: ${what}` });
+  return {
+    ran: true, error: null, state: gate.state, stateText: gateStateText(gate), groups, checks,
+    notRun: gate.notRun.map((n) => ({ ruleId: n.ruleId, what: whatOf(n.ruleId), reason: plainText(n.reason) })),
+    staleRecords: gate.staleRecords.map((k) => rec(k, 'the result has changed since, so it needs a new acknowledgement')),
+    orphanRecords: gate.orphanRecords.map((k) => rec(k, 'the result is no longer produced')),
+    wordingNote: CATALOGUE_WORDING_NOTE,
   };
 }
