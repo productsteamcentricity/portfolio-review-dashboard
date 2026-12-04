@@ -41,15 +41,31 @@ export function mfMonitorAsOn(monitors: AppState['monitors']): Value<DayNumber> 
   return up?.loaded ? uploadedDay(up.loaded.date, 'MF Monitor') : asOnOf('MF_PERF');
 }
 
-/** W-29b (review F7), W-32: the three view-models of a scope, built once per scope result and display unit (the store reuses the
- * look-through result while its inputs are unchanged, so a render or an acknowledgement tick rebuilds nothing). */
-type ScopeVMs = { unit: string; mfAsOn: unknown; vm: EquityVM; allocation: AllocationVM; debt: DebtVM };
+/** W-29b (review F7), W-32: the three view-models of a scope, built once per scope result, display unit, MF Monitor date and
+ * holding names (the store reuses the look-through result while its inputs are unchanged, so a render or an acknowledgement
+ * tick rebuilds nothing). W-42 (review V-35): the holding names (`holdingLabel`) are in the key, by their content (`labelsKey`,
+ * holdingNamesOf), so a view-model never keeps names the review no longer gives. */
+type ScopeVMs = { unit: string; mfAsOn: unknown; labelsKey: string; vm: EquityVM; allocation: AllocationVM; debt: DebtVM };
 const vmCache = new WeakMap<ScopeLookthrough, ScopeVMs>();
-function viewModelsOf(scope: ScopeLookthrough, opts: LookthroughViewOptions): ScopeVMs {
+export function viewModelsOf(scope: ScopeLookthrough, opts: LookthroughViewOptions, labelsKey: string): ScopeVMs {
   const hit = vmCache.get(scope);
-  if (hit && hit.unit === opts.unit && JSON.stringify(hit.mfAsOn) === JSON.stringify(opts.mfAsOn)) return hit;
-  const out = { unit: opts.unit, mfAsOn: opts.mfAsOn, vm: equityVM(scope, opts), allocation: allocationVM(scope, opts), debt: debtVM(scope, opts) };
+  if (hit && hit.unit === opts.unit && hit.labelsKey === labelsKey && JSON.stringify(hit.mfAsOn) === JSON.stringify(opts.mfAsOn)) return hit;
+  const out = { unit: opts.unit, mfAsOn: opts.mfAsOn, labelsKey, vm: equityVM(scope, opts), allocation: allocationVM(scope, opts), debt: debtVM(scope, opts) };
   vmCache.set(scope, out);
+  return out;
+}
+
+/** W-42: the holding names of a review, as the view options' `holdingLabel` and as the key of its content, once per list of
+ * holdings (a render of the same review computes nothing again). */
+type HoldingNames = { label: (id: HoldingId) => string; key: string };
+const namesCache = new WeakMap<Review['holdings'], HoldingNames>();
+export function holdingNamesOf(holdings: Review['holdings']): HoldingNames {
+  let out = namesCache.get(holdings);
+  if (!out) {
+    const names = new Map<HoldingId, string>(holdings.map((h) => [h.id, h.instrumentName]));
+    out = { label: (id: HoldingId) => names.get(id) ?? 'Holding without a name', key: JSON.stringify([...names]) };
+    namesCache.set(holdings, out);
+  }
   return out;
 }
 
@@ -82,9 +98,9 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const key = state.scopeKey;
   const picked = options.find((o) => o.key === key) ?? options[0] ?? null;
   const scope = lt?.scopes.find((s) => s.basis.key === key) ?? null;
-  const names = new Map<HoldingId, string>(review.holdings.map((h) => [h.id, h.instrumentName]));
-  const opts = { unit: review.displayUnit, holdingLabel: (id: HoldingId) => names.get(id) ?? 'Holding without a name', mfAsOn: mfMonitorAsOn(state.monitors) };
-  const vms = scope ? viewModelsOf(scope, opts) : null;
+  const names = holdingNamesOf(review.holdings);
+  const opts = { unit: review.displayUnit, holdingLabel: names.label, mfAsOn: mfMonitorAsOn(state.monitors) };
+  const vms = scope ? viewModelsOf(scope, opts, names.key) : null;
   const vm = vms?.vm ?? null;
   const allocation = vms?.allocation ?? null;
   const debt = vms?.debt ?? null;

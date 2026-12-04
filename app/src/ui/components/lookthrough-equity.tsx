@@ -1,6 +1,7 @@
 // The equity look-through of one scope (plan M4b, piece V3; parity rows U-24, E-34, E-35, E-39, E-134): effective equity
 // gross, hedged and net; coverage beside the block; stock counts; market cap; the top 10 sector lines with the top three
-// together; the top 20 company lines (W-39: the source's catch-all lines are never ranked, a default the screen marks); the holdings included and left out. Every figure and sentence comes from views/lookthrough.ts
+// together; the top 20 company lines (W-39, W-42: the lines never ranked are named, with the owner's ruling for the source's
+// catch-all sectors and the default mark for the rest); the holdings included and left out. Every figure and sentence comes from views/lookthrough.ts
 // equityVM (the one source the slides and sheets will read too): this component prints, it never computes.
 // Dates: only the equity analytics record a date; the heading states it (W-29b, review F3) and that the other data record none;
 // each holding shows the date of its own record, and a holding whose block records none shows "not recorded" (never the equity

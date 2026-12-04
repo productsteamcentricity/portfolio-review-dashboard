@@ -12,14 +12,14 @@ import type { HoldingId } from '../model/ids.ts';
 import type { DayNumber } from '../model/value.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type {
-  EquityAmount, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, ScopeLookthrough, RatingBucketLine,
+  EquityAmount, EquityTopShare, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, NotRankedWhy, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
 import type {
   AllocationVM, DebtVM, EquityVM, Figure, LtBlockVM, LtContributor, LtCoverage, LtCrLine, LtDebtAverage, LtExclusion, LtLeftOut, LtLeftOutVM, LtRow, LtTable, Note, RowFlag,
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
-import { debtToAllocation, exclusionKind, notRankedWhy, seriesTotal, type NotRanked } from '../engine/lookthrough/figures.ts';
+import { debtToAllocation, exclusionKind, seriesTotal } from '../engine/lookthrough/figures.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
 
@@ -43,8 +43,9 @@ export const LT_NOTES = {
   grossBeside: 'Gross equity, short futures and sold options are shown beside the allocation and are not added to debt.',
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
-  /** The owner's ruling of 3 Dec 2026; applying it to every arbitrage scheme is the Moderator's default, awaiting the owner. */
-  floor: 'Net equity of an arbitrage scheme is taken as 0 when it is negative (the owner\'s ruling of 3 Dec 2026). Taking the amount off its debt and cash, and applying the rule to every scheme the arbitrage flag names, are defaults, not yet confirmed by the owner.',
+  /** The owner's rulings of 3 Dec 2026 (the floor) and 4 Dec 2026 ("Yes, all arbitrage funds": every arbitrage scheme, the
+   * amount off that scheme's debt and cash; W-42), stated as what is done. */
+  floor: 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.',
   /** W-29 (review F3): "Hedged" for a floored scheme is gross less the net after the floor, not the vendor's legs. */
   hedgedFloor: 'For an arbitrage scheme taken at 0, Hedged is its gross equity less the net after the floor; the short legs the vendor lists are gross less the net before the floor, so they are larger by the floor.',
   /** W-29 (review F1): the debt look-through is the vendor's debt sleeve, unreduced; the allocation's debt line is not. */
@@ -57,17 +58,20 @@ export const LT_NOTES = {
 export const LT_POSITIONS_LABEL = 'Stock positions, counted holding by holding (a scheme two clients hold counts twice)';
 /** W-32 (review V-23 F9): what the Share column of "Holdings included" is a share of. */
 export const LT_CONTRIBUTORS_SHARE_OF = { equity: 'Share of the gross equity looked through', debt: 'Share of the debt looked through' } as const;
-/** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors the scope has. W-39 (review
- * V-34b FU2): `sectors` counts the RANKED sector lines (figures.ts notRankedWhy), `notRanked` the sector lines left out of the
- * ranking, so a scope whose only lines are catch-alls does not read as one with no sector line. */
-export function topThreeLabel(sectors: number, notRanked = 0): string {
+/** W-32 (review V-23 F4): the words before the top sectors together, by the number of sectors ranked. W-39 (review V-34b FU2):
+ * `ranked` is the engine's count of the sector lines added (sectorTop3.n, at most three), `notRanked` the number of sector lines
+ * the engine left out of the ranking (sectorTop3.notRanked), so a scope whose only lines are catch-alls does not read as one
+ * with no sector line. W-42 (review V-36 F1, F2): the label names the sectors added (`names`, the engine's keys' labels), so it
+ * is never read as the first rows of the table; with fewer than three it says so, and says "ranked" when lines were left out. */
+export function topThreeLabel(ranked: number, notRanked = 0, names: readonly string[] = []): string {
   /* W-33 (review V-25 follow-up 3): worded from the count, also with none */
   /* W-37 (review V-28 F5): no colon of its own, so the screen's ": <figure>" after it is the only one */
-  if (sectors <= 0) return notRanked > 0 ? 'Top sectors (no sector line is ranked)' : 'Top sectors (the scope has no sector line)';
-  if (sectors === 1) return 'The one sector';
-  if (sectors === 2) return 'The two sectors together (the scope has two)';
-  if (sectors === 3) return 'The three sectors together (the scope has three)';
-  return 'Top three sectors together';
+  if (ranked <= 0) return notRanked > 0 ? 'Top sectors (no sector line is ranked)' : 'Top sectors (the scope has no sector line)';
+  const list = names.length === 0 ? '' : names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
+  const named = (count: string): string => (list === '' ? count : `${list}; ${count}`);
+  if (ranked === 1) return `The one sector (${named(notRanked > 0 ? 'only one sector line of the scope is ranked' : 'the scope has one')})`;
+  if (ranked === 2) return `The two sectors together (${named(notRanked > 0 ? 'only two sector lines of the scope are ranked' : 'the scope has two')})`;
+  return list === '' ? 'Top three sectors together' : `Top three sectors together (${list})`;
 }
 
 type Kind = 'money' | 'pct' | 'count' | 'ratio' | 'years';
@@ -248,30 +252,62 @@ function mixText(c: LtCoverage, cov: number | null): string {
   return `Shares of the gross equity that could be looked through, not of the scope's whole equity: coverage ${how}. p marks these shares.`;
 }
 
-/** W-39 (review V-34b FU2): why a line of a table is not counted among the largest, the engine's rule (figures.ts notRankedWhy,
- * the one equity.ts topOf applies to the observation figures). */
-const whyNotRanked = (s: LookthroughSeries, l: LookthroughLine): NotRanked | null =>
-  notRankedWhy(s.dimension, l.label, l.pct.kind === 'value' ? l.pct.v : l.cr.kind === 'value' ? l.cr.v : null);
+/** W-42 (item 2): what each kind of line left out of the ranking is, and its standing: the owner's ruling of 4 Dec 2026 ("Never
+ * rank it") for the source's catch-all sector lines; a default not yet confirmed by the owner for the rest. */
+const NOT_RANKED_WORDS: Record<'sector' | 'company', Record<NotRankedWhy, { one: string; many: string; ruled: boolean }>> = {
+  sector: {
+    'catch-all': { one: 'a catch-all line of the source', many: 'catch-all lines of the source', ruled: true },
+    'not-given': { one: 'shares whose sector the source does not give', many: 'shares whose sector the source does not give', ruled: false },
+    'not-positive': { one: 'a line of 0 or below', many: 'lines of 0 or below', ruled: false },
+  },
+  company: {
+    'catch-all': { one: 'a line that names no company', many: 'lines that name no company', ruled: false },
+    'not-given': { one: 'a line that names no company', many: 'lines that name no company', ruled: false },
+    'not-positive': { one: 'a line of 0 or below', many: 'lines of 0 or below', ruled: false },
+  },
+};
+/** W-42: the standing of each kind, said once after the lines. */
+export const LT_NOT_RANKED_RULED = 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked (the owner\'s ruling of 4 Dec 2026).';
+const DEFAULT_WORDS: Record<NotRankedWhy, string> = {
+  'catch-all': 'lines that name no company', 'not-given': 'the line for shares whose sector the source does not give', 'not-positive': 'lines of 0 or below',
+};
 
 /**
- * W-39 (review V-34b FU2): the sentence beside a table that names its rows left out of the ranking of the largest (the source's
- * catch-all lines, a line that names no company, a line of 0 or below), each with its share; null when there is none. They stay
- * in the table and in its total. The rule is the build's DEFAULT (the engine's, W-38b), not the owner's ruling: the sentence
- * says so.
+ * W-39 (review V-34b FU2): the sentence beside a table that names the lines of its series left out of the ranking of the largest,
+ * each with its share; null when there is none. W-42 (review V-35): the lines are the engine's (`top.notRanked`, equity.ts topOf),
+ * never classified here again; every such line of the series is named, also one folded into the table's "Other ..." row (item 8),
+ * and it says where it is. Sectors: the ranking is the top three on this screen. Companies (review V-36 F4): this screen shows no
+ * ranking of companies, so the sentence names the figure that leaves them out, the top 10 companies of the observations. The
+ * standing of each kind is said: the owner's ruling for the source's catch-all sectors, else a default.
  */
-function notRankedText(s: LookthroughSeries, what: 'sector' | 'company'): string | null {
-  const rows = s.shown.filter((l) => l.kind === 'component');
-  const group = (why: NotRanked, one: string, many: string): string | null => {
-    const ls = rows.filter((l) => whyNotRanked(s, l) === why);
-    if (ls.length === 0) return null;
-    return `${ls.map((l) => `${plainText(l.label)} ${displayPct(l.pct).text}`).join('; ')} (${ls.length === 1 ? one : many})`;
-  };
-  const parts = [
-    what === 'sector' ? group('catch-all', 'a catch-all line of the source', 'catch-all lines of the source') : group('catch-all', 'a line that names no company', 'lines that name no company'),
-    group('not-positive', 'a line of 0 or below', 'lines of 0 or below'),
-  ].filter((x): x is string => x !== null);
-  if (parts.length === 0) return null;
-  return `Not counted among the largest ${what === 'sector' ? 'sectors' : 'companies'}, though in the table and in the total: ${parts.join('; ')}. Leaving such lines out of the ranking is a default, not yet confirmed by the owner.`;
+function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector' | 'company'): string | null {
+  const byKey = new Map(s.lines.map((l) => [l.key, l] as const));
+  const left = top.notRanked.filter((x) => byKey.has(x.key));
+  if (left.length === 0) return null;
+  const foldedRow = s.shown.find((l) => l.kind === 'folded');
+  const folded = new Set(s.folded?.keys ?? []);
+  const anyFolded = foldedRow !== undefined && left.some((x) => folded.has(x.key));
+  const words = NOT_RANKED_WORDS[what];
+  const order: NotRankedWhy[] = ['catch-all', 'not-given', 'not-positive'];
+  const parts: string[] = [];
+  for (const why of order) {
+    const ls = left.filter((x) => x.why === why).map((x) => byKey.get(x.key)!);
+    if (ls.length === 0) continue;
+    const named = ls.map((l) => `${plainText(l.label)} ${displayPct(l.pct).text}${anyFolded && folded.has(l.key) ? `, inside the row ${plainText(foldedRow!.label)}` : ''}`);
+    parts.push(`${named.join('; ')} (${ls.length === 1 ? words[why].one : words[why].many})`);
+  }
+  const where = anyFolded ? `in the total and in the table, as a row of its own or inside the row ${plainText(foldedRow!.label)}` : 'in the table and in the total';
+  const lead = what === 'sector'
+    ? `Not counted among the largest sectors (the top sectors together above), though ${where}`
+    : `Left out of the top 10 companies figure the observations use (this screen shows no ranking of companies), though ${where}`;
+  const kinds = [...new Set(left.map((x) => x.why))];
+  const ruled = kinds.filter((k) => words[k].ruled);
+  const defaults = kinds.filter((k) => !words[k].ruled).map((k) => DEFAULT_WORDS[k]);
+  const standing = [
+    ruled.length > 0 ? LT_NOT_RANKED_RULED : '',
+    defaults.length > 0 ? `Leaving ${defaults.join(' and ')} out of the ranking is a default, not yet confirmed by the owner.` : '',
+  ].filter((x) => x !== '').join(' ');
+  return `${lead}: ${parts.join('; ')}. ${standing}`;
 }
 
 /** The equity look-through of one scope. */
@@ -313,12 +349,11 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     /* W-39 (review V-34b FU2): the engine's observation figure itself (equity.ts topOf: catch-all lines and lines of 0 or below
        in the base, never ranked; its coverage mark included), so the screen equals it to the last digit */
     topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', e.sectorTop3.pct, 'pct'),
-    topThreeLabel: topThreeLabel(
-      e.sectors.lines.filter((l) => l.kind === 'component' && whyNotRanked(e.sectors, l) === null).length,
-      e.sectors.lines.filter((l) => l.kind === 'component' && whyNotRanked(e.sectors, l) !== null).length,
-    ),
-    sectorsNotRanked: notRankedText(e.sectors, 'sector'),
-    companiesNotRanked: notRankedText(e.companies, 'company'),
+    /* W-42 (review V-35, V-36 F1, F2): the engine's count, keys and lines left out (equity.ts topOf), never the rule again */
+    topThreeLabel: topThreeLabel(e.sectorTop3.n, e.sectorTop3.notRanked.length,
+      e.sectorTop3.keys.map((k) => plainText(e.sectors.lines.find((l) => l.key === k)?.label ?? k))),
+    sectorsNotRanked: notRankedText(e.sectors, e.sectorTop3, 'sector'),
+    companiesNotRanked: notRankedText(e.companies, e.top10, 'company'),
     companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
     /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
     companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)
@@ -482,7 +517,8 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
   const rows = [
     r('netEquity', 'Equity, net', a.netEquity, netFlags, netNotes),
-    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 || a.arbitrageFloor.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
+    /* W-42: the floor's offset is the owner's ruling of 4 Dec 2026; the line rests on a default only for the flag (Q-50) */
+    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
     r('otherDerivatives', 'Other derivatives (swaps and others)', a.otherDerivatives),
     r('notLookedThrough', 'Not looked through', a.notLookedThrough),
     ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held (KI-342)', a.excess)] : []),
