@@ -119,7 +119,7 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
     document.getElementById('group-import-report-heading'),
   ]);
   const acknowledged = useKeepFocus(() => [
-    document.querySelector<HTMLElement>('#group-validation .issue button'),
+    document.querySelector<HTMLElement>('#review-results .issue button'), // M13: the review's own results, not the catalogue's
     document.getElementById('group-validation-heading'),
   ]);
   const catalogueAcknowledged = useKeepFocus(() => [
@@ -177,7 +177,7 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
         note={panel.total === 0 ? (loaded ? 'No result' : 'No file yet') : `${panel.blockingOpen} blocking, ${panel.highOpen} high open`}>
         {panel.total === 0
           ? <p class="muted">{loaded ? 'No result: the file passed every check of this milestone.' : 'Results appear once a base file is read.'}</p>
-          : <ValidationPanel panel={panel} onAcknowledge={(resultId) => { acknowledged(); store.dispatch({ type: 'acknowledge', resultId }); }} />}
+          : <div id="review-results"><ValidationPanel panel={panel} onAcknowledge={(resultId) => { acknowledged(); store.dispatch({ type: 'acknowledge', resultId }); }} /></div>}
         {catalogue ? <CataloguePanel panel={catalogue}
           onAcknowledge={(resultId) => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-acknowledge', resultId }); }}
           onTick={() => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-not-run-tick' }); }} /> : null}
