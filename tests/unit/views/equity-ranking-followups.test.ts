@@ -126,7 +126,7 @@ describe('W-39 item 9: the engine\'s reason for a top figure of a scope with onl
     const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, sectors: [], companies: [
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
     const reason = e.top10.pct.kind === 'missing' ? e.top10.pct.reason : '';
-    assert.equal(reason, 'the scope\'s only company lines are never ranked: lines that name no company, not ranked by a default awaiting the owner: Others (30.00%); lines of 0 or below, not ranked by a default awaiting the owner: Short Ltd. (-5.00%)');
+    assert.equal(reason, 'the scope\'s only company lines are never ranked: lines that name no company, not ranked by a default awaiting the owner: Others (30.00%); lines of 0 or below, never ranked by the owner\'s ruling of 4 Dec 2026: Short Ltd. (-5.00%)');
     assert.equal(e.sectorTop3.pct.kind === 'missing' ? e.sectorTop3.pct.reason : '', 'no holding of the scope has a sector split');
   });
 });

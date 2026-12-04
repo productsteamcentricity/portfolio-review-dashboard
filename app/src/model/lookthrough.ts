@@ -346,7 +346,7 @@ export type EquityLookthrough = LookthroughBlock & {
 /** W-42 (additive; review V-35): why a component line of an equity series is never one of the largest (engine/lookthrough/figures.ts
  * notRankedWhy, the one rule): 'catch-all' the source's catch-all sector line ("Others", "Miscellaneous"; the owner's ruling
  * of 4 Dec 2026, "Never rank it") or a company line that names no company; 'not-given' the line of shares whose sector the
- * source does not give; 'not-positive' a line of 0 or below. The last two, and the company rule, are defaults awaiting the owner. */
+ * source does not give; 'not-positive' a line of 0 or below. The last two are the owner's ruling of 4 Dec 2026 ("Yes, never rank those either"); only the company line that names no company is still a default awaiting the owner. */
 export type NotRankedWhy = 'catch-all' | 'not-given' | 'not-positive';
 
 /** W-42 (additive): a TopShare of the equity look-through with the component lines of its series left out of the ranking, in

@@ -53,15 +53,14 @@ export function topLines(s: LookthroughSeries, n: number, ranked?: (l: Lookthrou
  */
 export const CATCH_ALL_SECTORS: readonly string[] = ['Others', 'Miscellaneous'];
 /** W-42: the engine's line for a share whose sector the stock reference leaves blank (provider.ts BLANK_SECTOR) is treated
- * like a catch-all line: in the base, never ranked. The owner's ruling names only "Others" and "Miscellaneous", so this is
- * still a DEFAULT awaiting the owner. */
+ * like a catch-all line: in the base, never ranked. The owner's ruling of 4 Dec 2026 ("Yes, never rank those either") settles it. */
 export const NOT_GIVEN_SECTORS: readonly string[] = [BLANK_SECTOR];
 
 /**
  * Why a component line is never one of the largest of its series (the observation figures' top N, CON-04, CON-06), or null
  * when it may be: 'catch-all' (a sector of CATCH_ALL_SECTORS, the owner's ruling of 4 Dec 2026; a company line that names no
- * company, company.ts, a DEFAULT awaiting the owner), 'not-given' (a sector of NOT_GIVEN_SECTORS, a DEFAULT awaiting the owner)
- * and 'not-positive' (a line of 0 or below: a short position is no holding of size; a DEFAULT awaiting the owner, W-38b). All
+ * company, company.ts, still a DEFAULT awaiting the owner), 'not-given' (a sector of NOT_GIVEN_SECTORS) and 'not-positive' (a line of
+ * 0 or below: a short position is no holding of size): both the owner's ruling of 4 Dec 2026, "Yes, never rank those either". All
  * stay in the base. The one rule: equity.ts topOf applies it and returns its result (EquityTopShare.notRanked) for the screens.
  */
 export type NotRanked = NotRankedWhy;

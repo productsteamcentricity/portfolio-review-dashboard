@@ -254,7 +254,8 @@ function mixText(c: LtCoverage, cov: number | null): string {
 }
 
 /** W-42 (item 2): what each kind of line left out of the ranking is, and its standing: the owner's ruling of 4 Dec 2026 ("Never
- * rank it") for the source's catch-all sector lines; a default not yet confirmed by the owner for the rest. */
+ * rank it") for the source's catch-all sector lines and ("Yes, never rank those either") for not-given and zero-or-negative lines;
+ * a default not yet confirmed by the owner only for a company line that names no company. */
 const NOT_RANKED_WORDS: Record<'sector' | 'company', Record<NotRankedWhy, { one: string; many: string; ruled: boolean }>> = {
   sector: {
     'catch-all': { one: 'a catch-all line of the source', many: 'catch-all lines of the source', ruled: true },
@@ -285,7 +286,7 @@ const DEFAULT_WORDS: Record<NotRankedWhy, string> = {
  * never classified here again; every such line of the series is named, also one folded into the table's "Other ..." row (item 8),
  * and it says where it is. Sectors: the ranking is the top three on this screen. Companies (review V-36 F4): this screen shows no
  * ranking of companies, so the sentence names the figure that leaves them out, the top 10 companies of the observations. The
- * standing of each kind is said: the owner's ruling for the source's catch-all sectors, else a default.
+ * standing of each kind is said: the owner's ruling, except the company line that names no company, a default.
  */
 function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector' | 'company'): string | null {
   const byKey = new Map(s.lines.map((l) => [l.key, l] as const));
