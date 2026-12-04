@@ -9,7 +9,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry, evaluateRules } from '../../../app/src/observations/framework.ts';
 import type { AnyRule } from '../../../app/src/observations/framework.ts';
-import { composeRun } from '../../../app/src/observations/compose.ts';
+import { ADVICE_WORDS, composeRun } from '../../../app/src/observations/compose.ts';
+import { PERF_06 } from '../../../app/src/observations/rules/perf-06.ts';
 import { lintObservationText, lintPointer } from '../../../app/src/observations/lint.ts';
 import { RULES, shippedRules } from '../../../app/src/observations/rules/index.ts';
 import { CON_01 } from '../../../app/src/observations/rules/con-01.ts';
@@ -237,7 +238,7 @@ describe('CON-06 sector concentration', () => {
   test('one sector at 35.00 alone fires; the bank gives no wording, so the text is withheld and the evidence stands', () => {
     const c = composed(CON_06, m([35, 5, 4], 40, 44));
     assert.equal(c.shown.length, 0);
-    assert.equal(c.suppressed[0]!.suppressedReason, 'gate failed: the diagnosis part\'s placeholder {n} is not filled');
+    assert.equal(c.suppressed[0]!.suppressedReason, 'gate failed: the diagnosis part needs the fill n, which is not available'); // W-53c: never a raw placeholder
     assert.equal(c.suppressed[0]!.observation.evidence[0]!.value, 35);
     assert.equal(run1(CON_06, m([34.99, 5, 4], 39.99, 43.99)).kind, 'silent');
   });
@@ -307,7 +308,7 @@ describe('DIV-03 high-overlap pair', () => {
 
 describe('batch 1 together', () => {
   test('registered in the rule bank\'s order; the registry accepts every definition', () => {
-    assert.deepEqual(shippedRules().list().map((r) => r.id), ['DIV-03', 'CON-01', 'CON-02', 'CON-04', 'CON-06']);
+    assert.deepEqual(shippedRules().list().map((r) => r.id).slice(0, 5), ['DIV-03', 'CON-01', 'CON-02', 'CON-04', 'CON-06']);
     assert.doesNotThrow(() => createRegistry(RULES));
   });
 
@@ -316,7 +317,7 @@ describe('batch 1 together', () => {
       'DIV-03': ['risk', ['W', 'O']], 'CON-01': ['risk', ['W', 'T']], 'CON-02': ['risk', ['T']],
       'CON-04': ['risk', ['W', 'T']], 'CON-06': ['risk', ['W', 'T']],
     };
-    for (const r of RULES) assert.deepEqual([r.driver, [...r.swot]], want[r.id], r.id);
+    for (const r of RULES.filter((x) => !x.id.startsWith('PERF-'))) assert.deepEqual([r.driver, [...r.swot]], want[r.id], r.id); // PERF: perf.test.ts
   });
 
   test('no template advises: no should, consider, recommend, buy, sell or switch', () => {
@@ -324,7 +325,11 @@ describe('batch 1 together', () => {
       ...Object.values(r.templates ?? {}).flatMap((p) => (p ? Object.values(p) : [])),
       ...Object.values(r.pointerTemplates ?? {}),
     ]);
-    for (const t of all) assert.doesNotMatch(String(t), /\b(?:should|consider|recommend|buy|sell|switch)/i, String(t));
+    // W-53b (review V-50 M1): the one template part that advises is PERF-06's implication, the bank's own words, which the
+    // composer withholds by the same guard (compose.ts ADVICE_WORDS; tests/unit/observations/perf-fix.test.ts)
+    const advising = all.filter((t) => /\b(?:should|consider|recommend|buy|sell|switch)/i.test(String(t)));
+    assert.deepEqual(advising, [PERF_06.templates!.RO.implication]);
+    for (const t of all) assert.equal(ADVICE_WORDS.test(String(t)), advising.includes(t), String(t));
   });
 
   // One family book that fires every rule, composed together: every sentence and pointer passes the lint, and every
@@ -346,7 +351,7 @@ describe('batch 1 together', () => {
     const c = composeRun(evaluateRules(shippedRules(), input(book)), shippedRules());
     assert.deepEqual([...new Set(c.shown.map((x) => x.observation.ruleId))].sort(), ['CON-01', 'CON-04', 'CON-06', 'DIV-03']);
     // CON-02 is silent here: House A is above the cap, and CON-02's text says neither breaches it.
-    assert.deepEqual(c.notFired.map((r) => [r.ruleId, r.kind]), [['CON-02', 'silent']]);
+    assert.deepEqual(c.notFired.filter((r) => !r.ruleId.startsWith('PERF-')).map((r) => [r.ruleId, r.kind]), [['CON-02', 'silent']]); // PERF: perf.test.ts
     assert.deepEqual(c.lint, []);
     for (const x of c.shown) {
       assert.deepEqual(lintObservationText(x.text!.full), [], x.text!.full);

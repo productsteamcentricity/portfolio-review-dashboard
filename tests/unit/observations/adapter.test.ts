@@ -90,6 +90,8 @@ describe('the five registered rules on the real engines\' output', () => {
     const run = runOn(family);
     assert.deepEqual(run.results.map((r) => [r.ruleId, r.kind]), [
       ['DIV-03', 'not-evaluated'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
+      /* batch 3 (A26): no returns results passed to the adapter, so the PERF rules are not evaluated */
+      ['PERF-06', 'not-evaluated'], ['PERF-07', 'not-evaluated'], ['PERF-10', 'not-evaluated'],
     ]);
     const con01 = run.results[1]!;
     assert.ok(con01.kind === 'fired');
@@ -117,7 +119,7 @@ describe('the five registered rules on the real engines\' output', () => {
     /* W-38: CON-02, CON-04 and CON-06 now read engine figures and are evaluated */
     assert.deepEqual(['CON-02', 'CON-04', 'CON-06'].map(missingOf), ['silent', 'fired', 'fired']);
     const c = composeRun(run, RULES);
-    assert.deepEqual(c.notFired.map((r) => r.ruleId), ['DIV-03', 'CON-02']);
+    assert.deepEqual(c.notFired.map((r) => r.ruleId), ['DIV-03', 'CON-02', 'PERF-06', 'PERF-07', 'PERF-10']);
   });
 
   test('a client\'s scope: the same shares, no cap test, so CON-01 is silent (the owner\'s ruling "Family only")', () => {

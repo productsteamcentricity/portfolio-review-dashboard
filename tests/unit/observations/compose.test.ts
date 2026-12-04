@@ -144,10 +144,15 @@ describe('text and lint inside the composition', () => {
   const one = (t: ReturnType<typeof tpl>, mode: 'RO' | 'RB' = 'RO') =>
     compose([rule('DIV-02', 'construction', 'risk', [], [{ label: 'f', severity: 'watch', share: 0.1 }], { templates: t })], OBSERVATION_THRESHOLDS, mode);
 
-  test('a core part with an unfilled placeholder withholds the observation, with the reason', () => {
+  // W-53c (rule bank §4 item 1, "a sentence is emitted only if every placeholder is filled"): the part is left out; only
+  // when no part is left is the observation withheld, and its reason never carries a raw placeholder.
+  test('a core part with an unfilled placeholder is left out; with no part left the observation is withheld, with the reason', () => {
     const c = one(tpl({}));
-    assert.equal(c.shown.length, 0);
-    assert.equal(c.suppressed[0]!.suppressedReason, 'gate failed: the evidence part\'s placeholder {figure} is not filled');
+    assert.equal(c.shown[0]!.text!.full, 'Finding f. so it matters.');
+    assert.equal(c.shown[0]!.text!.parts.evidence, '');
+    const none = one(tpl({ diagnosis: 'Finding {missing}.', implication: '' }));
+    assert.equal(none.shown.length, 0);
+    assert.equal(none.suppressed[0]!.suppressedReason, 'gate failed: the diagnosis part needs the fill missing, which is not available; the evidence part needs the fill figure, which is not available');
   });
 
   test('an action with an unfilled placeholder is dropped; RB uses its own templates', () => {

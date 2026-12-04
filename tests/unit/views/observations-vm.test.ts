@@ -60,7 +60,9 @@ describe('section 3 view-model on the real engines\' output (the adapter\'s worl
   });
 
   test('not shown: DIV-03 not evaluated with the request named; CON-02 silent with its reason', () => {
-    const vm = observationsVM(familyRun().composition, {});
+    const all = observationsVM(familyRun().composition, {});
+    // the returns rules (PERF-06, PERF-07, PERF-10) are not evaluated without returns: tests/unit/views/observations-perf.test.ts
+    const vm = { ...all, notFired: all.notFired.filter((n) => !n.ruleId.startsWith('PERF-')) };
     assert.deepEqual(vm.notFired.map((n) => [n.ruleId, n.outcome]), [['DIV-03', 'not evaluated'], ['CON-02', 'silent']]);
     assert.match(vm.notFired[0]!.missing.join(' '), /^overlap\.funds: NOT AVAILABLE IN SUPPLIED DATA: not produced by any engine yet: /);
     assert.equal(vm.notFired[1]!.reason, 'trigger not met');

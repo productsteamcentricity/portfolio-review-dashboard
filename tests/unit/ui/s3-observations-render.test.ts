@@ -34,7 +34,8 @@ function accepted(): Store {
 const vmOf = (s: AppState) => {
   const asOn = s.review!.asOn;
   assert.equal(asOn.kind, 'value');
-  return observationsVM(compositionFor(s.lookthrough, s.scopeKey, s.observations.mode, dayToIso((asOn as { v: number }).v as never)).composition, s.observations.edits);
+  // the section's own call: with the store's performance tables and the review's holdings (W-53b)
+  return observationsVM(compositionFor(s.lookthrough, s.scopeKey, s.observations.mode, dayToIso((asOn as { v: number }).v as never), { performance: s.performance, holdings: s.review!.holdings }).composition, s.observations.edits);
 };
 
 describe('section 3 on screen (Node render)', () => {
