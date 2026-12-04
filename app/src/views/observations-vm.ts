@@ -33,7 +33,7 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
 import { observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
-import { excelFixed } from './format.ts';
+import { formatIndian } from './format.ts';
 import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
@@ -196,7 +196,7 @@ export type ObservationsVM = {
 
 /** One evidence figure as a line: a label as it is; a number to two decimals (the display rule) with its metric and unit. */
 const evidenceLine = (e: Observation['evidence'][number]): string =>
-  (typeof e.value === 'string' ? e.value : `${e.metric} ${excelFixed(e.value, DEFAULT_DECIMALS)} (${e.unit})`);
+  (typeof e.value === 'string' ? e.value : `${e.metric} ${formatIndian(e.value, DEFAULT_DECIMALS)} (${e.unit})`);
 
 const lintLines = (fs: readonly { rule: string; message: string }[]): string[] => fs.map((f) => `${f.rule}: ${f.message}`);
 

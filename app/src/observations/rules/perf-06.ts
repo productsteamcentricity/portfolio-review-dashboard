@@ -29,8 +29,8 @@
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
-import { fmtPct, isFiniteNum, isObj, isText, nameList } from './shared.ts';
-import { excelFixed } from '../../views/format.ts';
+import { isFiniteNum, isObj, isText, nameList } from './shared.ts';
+import { displayRounded, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 
 /** One fund as the adapter gives it (adapter.ts PerfFundRowOut). */
@@ -55,8 +55,12 @@ export const isFundShares = (v: unknown): v is readonly FundShare[] => Array.isA
 export const PERF_TENORS = [['1Y', 'r1y', 'bm1y'], ['3Y', 'r3y', 'bm3y'], ['5Y', 'r5y', 'bm5y']] as const;
 export type PerfTenor = (typeof PERF_TENORS)[number][0];
 
-/** A return at the precision the evidence prints it (two decimals, the display rule excelFixed, D-039). */
-const printed = (v: number): number => Number(excelFixed(v, DEFAULT_DECIMALS));
+/** A return at the precision the evidence prints it, SIGNED (W-53d, review V-50c B1): views/format.ts displayRounded, the
+ * display rule (D-039) on the size with the sign kept, so a tie goes away from zero (-2.005 gives -2.01) and a figure that
+ * rounds to zero is 0, never -0. */
+const printed = (v: number): number => displayRounded(v, DEFAULT_DECIMALS);
+/** A signed percentage as the performance tables print one (formatIndian: a hyphen-minus when negative, D-029). */
+const pctText = (v: number): string => `${formatIndian(v, DEFAULT_DECIMALS)}%`;
 
 /**
  * The tenors on which the fund is strictly behind its benchmark, where both are present (shortest first). Behind is
@@ -90,7 +94,8 @@ const BM: Readonly<Record<PerfTenor, 'bm1y' | 'bm3y' | 'bm5y'>> = { '1Y': 'bm1y'
 export function behindLine(f: PerfFundRow, t: PerfTenor): string {
   const a = printed(f[FIELD[t]]!);
   const b = printed(f[BM[t]]!);
-  return `${f.name} ${t}: ${fmtPct(a)} against ${f.bench ?? 'its benchmark'} ${fmtPct(b)}, ${excelFixed(b - a, DEFAULT_DECIMALS)} pp behind`;
+  // printed only when behind (b > a at the printed precision): the difference is positive
+  return `${f.name} ${t}: ${pctText(a)} against ${f.bench ?? 'its benchmark'} ${pctText(b)}, ${formatIndian(b - a, DEFAULT_DECIMALS)} pp behind`;
 }
 
 export const PERF_06 = defineRule({

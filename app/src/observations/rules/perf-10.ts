@@ -20,6 +20,12 @@
 
 import { defineRule, isNumber } from '../framework.ts';
 import { fmtPct } from './shared.ts';
+import { displayRounded } from '../../views/format.ts';
+import { DEFAULT_DECIMALS } from '../../config/formats.ts';
+
+/** A signed return for the text: rounded with its sign kept first, so a figure that rounds to zero prints "0.00%", never
+ * "-0.00%" (W-53d, review V-50c B1; fmtPct alone signs by the unrounded figure). */
+const retText = (v: number): string => fmtPct(displayRounded(v, DEFAULT_DECIMALS));
 
 const at9 = (x: number): number => Math.round(x * 1e9) / 1e9;
 
@@ -62,10 +68,10 @@ export const PERF_10 = defineRule({
       affectedShare: Math.min(1, Math.max(0, deShare / 100)),
       evidence: [deEv, mfEv, ctx.evidence('deShare', { unit: 'pct' })],
       fills: {
-        de_ret: fmtPct(de),
-        mf_ret: fmtPct(mf),
+        de_ret: retText(de),
+        mf_ret: retText(mf),
         coverage_clause: coverageClause,
-        eq_clause: eq === undefined ? '' : `, pulling blended equity to ${fmtPct(eq)}`,
+        eq_clause: eq === undefined ? '' : `, pulling blended equity to ${retText(eq)}`,
       },
     }];
   },
