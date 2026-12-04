@@ -373,12 +373,13 @@ export type MergerRuleDefault = 'many-fund-fact' | 'answer-overruled' | 'answer-
  *   a. the same scheme (schemeId), the same plan and option, under two names (a name change): MERGER;
  *   b. the same scheme, another plan or option (regular to direct, IDCW to growth): SWITCH;
  *   c. the same fund house, another scheme, exactly the same category, neither scheme of a many-fund kind (both
- *      `manyFund` false): MERGER;
+ *      `manyFund` false), the same plan and the same option: MERGER (another plan or option with it: f);
  *   d. the same fund house and either scheme of a many-fund kind (`manyFund` true), or the same house and another
  *      category: SWITCH;
  *   e. two fund houses: MERGER only with the analyst's takeover mark (the answer "merger" on the candidate), else SWITCH;
  *   f. what the facts cannot classify (no facts; scheme identity, plan or option, fund house or category not known for
- *      either side; the many-fund fact not given for either side where neither is true; sources of a many-into-one
+ *      either side; the many-fund fact not given for either side where neither is true; another scheme of the house
+ *      and category whose plan or option also changes, which the owner has not ruled on; sources of a many-into-one
  *      candidate that differ in case): NOT COMPUTED, the reason naming it.
  * `answer`: the analyst's one usable answer on the candidate, or null; `answersUnusable`: answers were given but none is
  * usable (two different, or a value other than "merger" or "switch"), which on case e leaves the mark not known.
@@ -414,6 +415,12 @@ export function decideMergerOrSwitch(
     // true and either not given is not computed; both false goes on to case c.
     if (a.manyFund === true || b.manyFund === true) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: ['many-fund-fact'] };
     for (const [x, fx] of [[s, a], [into, b]] as const) if (fx.manyFund !== false) return f(`many-fund fact not given for "${x.schemeName}"`);
+    // Round 8a fix (B-2): case c needs the same plan and the same option. The owner's words rule on a plan or option
+    // change of the same scheme (a sale) and on another scheme of the house and category (a merger), not on both at once.
+    for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.plan) || !known(fx.option)) return f(`plan or option not known for "${x.schemeName}"`);
+    if (normaliseLabel(a.plan) !== normaliseLabel(b.plan) || normaliseLabel(a.option) !== normaliseLabel(b.option)) {
+      return f(`the plan or option changes together with the scheme ("${s.schemeName}" ${a.plan}/${a.option} into "${into.schemeName}" ${b.plan}/${b.option}), and nobody has ruled whether that is a merger or a switch`);
+    }
     return { decision: 'merger', ruleCase: 'c', reason: null, defaults: ['many-fund-fact'] };
   };
   const each = sources.map(one);

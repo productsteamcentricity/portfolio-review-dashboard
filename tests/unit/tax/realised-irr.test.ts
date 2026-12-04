@@ -1633,6 +1633,27 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.deepEqual([d.decision, d.ruleCase], ['merger', 'c']);
     assert.ok(d.defaultsUsed.includes('many-fund-fact'), 'the many-fund fact was used (a default awaiting the owner)');
   });
+  // Round 8a fix (B-2): the owner ruled on a plan or option change of the same scheme (a sale) and on another scheme of
+  // the same house and category (a merger), not on both at once: not computed, with the reason saying so.
+  test('f, B-2: another scheme of the same house and category, but the plan or option changes too: NOT COMPUTED, 2,000 PARTIAL', () => {
+    for (const [p, o] of [['Direct', 'Growth'], ['Regular', 'IDCW']] as const) {
+      const r = withRule(F('Sample', 'Large Cap Fund', 'S-1'), F('Sample', 'Large Cap Fund', 'S-2', p, o));
+      partial(r, 2000);
+      const d = ruleOf(r);
+      assert.deepEqual([d.decision, d.ruleCase], ['not-computed', 'f'], `${p} ${o}`);
+      assert.match(d.reason ?? '', /plan or option changes together with the scheme.*nobody has ruled/);
+      assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason, /plan or option changes together with the scheme/);
+    }
+    // Plan or option not known on a pair of two schemes: not computed too (never a merger by default).
+    const n = withRule(F('Sample', 'Large Cap Fund', 'S-1', null), F('Sample', 'Large Cap Fund', 'S-2'));
+    assert.deepEqual([ruleOf(n).decision, ruleOf(n).ruleCase], ['not-computed', 'f']);
+    assert.match(ruleOf(n).reason ?? '', /plan or option not known for "Sample Contra Fund/);
+    partial(n, 2000);
+    // A many-fund scheme is a switch whatever the plan (case d).
+    const m = withRule(F('Sample', 'Index', 'S-1', 'Regular', 'Growth', true), F('Sample', 'Index', 'S-2', 'Direct'));
+    assert.deepEqual([ruleOf(m).decision, ruleOf(m).ruleCase], ['switch', 'd']);
+    complete(m, 7000);
+  });
   test('c, spelling: a category differing only in case and spaces is the same; any other difference is another category (d)', () => {
     const same = withRule(F('Sample', 'Small cap Fund', 'S-1'), F('Sample', ' Small  Cap Fund', 'S-2'));
     assert.deepEqual([ruleOf(same).decision, ruleOf(same).ruleCase], ['merger', 'c']);
