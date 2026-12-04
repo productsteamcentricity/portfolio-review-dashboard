@@ -1672,6 +1672,9 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     const other = withRule(F('Sample', 'Large Cap', 'S-1'), F('Sample', 'Large Cap Fund', 'S-2'));
     assert.deepEqual([ruleOf(other).decision, ruleOf(other).ruleCase], ['switch', 'd']);
     complete(other, 7000);
+    // Round 8a fix (F-2): "another category as written" is a default awaiting the owner, marked on the decision.
+    assert.ok(ruleOf(other).defaultsUsed.includes('category-as-written'));
+    assert.ok(!ruleOf(same).defaultsUsed.includes('category-as-written'));
   });
   test('d: the same fund house and a different category (Large Cap into Flexi Cap): SWITCH, 7,000 complete', () => {
     const r = withRule(F('Sample', 'Large Cap Fund', 'S-1'), F('Sample', 'Flexi Cap Fund', 'S-2'));

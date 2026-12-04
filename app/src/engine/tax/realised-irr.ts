@@ -331,6 +331,9 @@ export type SwitchQuestion = {
  * scheme apart from its plan and option (the same for its regular and direct plans and for every option); `plan` and
  * `option` as the reference data writes them (for example "Regular" / "Direct", "Growth" / "IDCW"). Null: not known.
  * Labels compare after spaces are collapsed and case is ignored (engine/ids.ts normaliseLabel), nothing else.
+ * `category`: the caller MUST take both sides' categories from ONE vocabulary (one field of one reference file); two
+ * categories that differ beyond case and spaces are read as two categories (a default awaiting the owner, marked
+ * 'category-as-written' on the decision), with no equivalence table.
  */
 export type SchemeFacts = {
   fundHouse: string | null; category: string | null; schemeId: string | null; plan: string | null; option: string | null;
@@ -348,7 +351,8 @@ export type MergerRuleCase = 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
 export type MergerRuleSide = { schemeName: string; fundHouse: string | null; category: string | null };
 /**
  * Round 8a: the rule's decision on one candidate. `defaultsUsed` names each default awaiting the owner it relied on:
- * 'many-fund-fact' (the caller's `manyFund` fact decided it, whose kinds are the Moderator's proposal), 'answer-overruled'
+ * 'many-fund-fact' (the caller's `manyFund` fact decided it, whose kinds are the Moderator's proposal),
+ * 'category-as-written' (two categories that differ beyond case and spaces were read as two categories), 'answer-overruled'
  * (an analyst's answer the rule decides the other way was not applied), 'answer-on-undecided' (on case f the analyst's
  * answer was applied, as round 7b).
  */
@@ -365,7 +369,7 @@ export type MergerRuleDecision = {
   reason: string | null;
   defaultsUsed: MergerRuleDefault[];
 };
-export type MergerRuleDefault = 'many-fund-fact' | 'answer-overruled' | 'answer-on-undecided';
+export type MergerRuleDefault = 'many-fund-fact' | 'category-as-written' | 'answer-overruled' | 'answer-on-undecided';
 
 /**
  * Round 8a: the owner's merger-or-switch rule of 4 Dec 2026 on a candidate in the export's merger pattern, in this order,
@@ -416,7 +420,9 @@ export function decideMergerOrSwitch(
       return { decision: answer === 'merger' ? 'merger' : 'switch', ruleCase: 'e', reason: null, defaults: [] };
     }
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.category)) return f(`category not known for "${x.schemeName}"`);
-    if (normaliseLabel(a.category) !== normaliseLabel(b.category)) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: [] };
+    // Round 8a fix (F-2): a category written otherwise (beyond case and spaces) is another category, a default awaiting
+    // the owner: no equivalence table; the caller takes both sides' categories from one vocabulary.
+    if (normaliseLabel(a.category) !== normaliseLabel(b.category)) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: ['category-as-written'] };
     // Round 8a fix (B-1): the caller's many-fund fact, never a category label: either side true is a switch; neither
     // true and either not given is not computed; both false goes on to case c.
     if (a.manyFund === true || b.manyFund === true) return { decision: 'switch', ruleCase: 'd', reason: null, defaults: ['many-fund-fact'] };
