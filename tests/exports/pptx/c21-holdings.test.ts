@@ -114,7 +114,7 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.equal(a.shapes.find((o) => o.name === 'chrome footnote')!.text, vm.clients[0]!.caption);
 });
 
-test('a 40-row client: sort, two pages, header and Grand Total on each, four merges, a negative Grand Total', async () => {
+test('a 40-row client: sort, three pages, header and Grand Total on each, four merges, a negative Grand Total', async () => {
   const { vm } = bigClient(20, 15);
   const rows = vm.clients[0]!.rows;
   assert.equal(rows.length, 40);
@@ -122,11 +122,14 @@ test('a 40-row client: sort, two pages, header and Grand Total on each, four mer
   // Known answer, by hand: header 3 lines (the measured "Current Market Value (Cr.)" in its 74 pt column) =
   // 3 x 10.8 + 6 = 38.4 pt; every other row one line = 16.8 pt. Room 495 - 101.5 = 393.5; less the header and the
   // Grand Total, 338.3 pt = 20 rows of 16.8 (336). Body rows 39: page 1 takes 20 (Equity, Mutual Funds, ranks 1 to
-  // 18), page 2 the other 19. Two pages.
-  assert.equal(result.pages, 2);
-  assert.deepEqual(inv.slides.map((s) => s.tables[0]!.rows.length), [22, 21]);
-  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), ['HOLDINGS (1/2)', 'HOLDINGS (2/2)']);
-  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text), ['Sample Client A', 'Sample Client A (continued)']);
+  // 18). W-43b (F4): a continuation page repeats its open asset and product rows, which take two of its 20 rows: page 2
+  // Equity, Mutual Funds repeated, ranks 19 and 20, Debt, Mutual Funds, Debt instruments 1 to 14 (2 + 18); page 3 Debt,
+  // Mutual Funds repeated and the last Debt instrument. Three pages (round one, without the repeats: two, 22 and 21 rows).
+  assert.equal(result.pages, 3);
+  assert.deepEqual(inv.slides.map((s) => s.tables[0]!.rows.length), [22, 22, 5]);
+  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), ['HOLDINGS (1/3)', 'HOLDINGS (2/3)', 'HOLDINGS (3/3)']);
+  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text), ['Sample Client A', 'Sample Client A (continued)', 'Sample Client A (continued)']);
+  assert.deepEqual(inv.slides.slice(1).map((s) => [1, 2].map((r) => cellText(s, r, 0))), [['Equity', 'Mutual Funds'], ['Debt', 'Mutual Funds']]);
   for (const s of inv.slides) {
     const t = s.tables[0]!;
     assert.deepEqual(t.rows[0]!.cells.map((c) => c.text), vm.columns.map((c) => c.label), 'header on every page');
@@ -135,13 +138,13 @@ test('a 40-row client: sort, two pages, header and Grand Total on each, four mer
     assertLint(s);
   }
   // Q-34, sort within product: the instruments were given scrambled; the slide lists them by CMV, highest first.
-  const eqCmv = [...inv.slides[0]!.tables[0]!.rows.slice(3, 21), ...inv.slides[1]!.tables[0]!.rows.slice(1, 3)].map((r) => r.cells[4]!.text);
+  const eqCmv = [...inv.slides[0]!.tables[0]!.rows.slice(3, 21), ...inv.slides[1]!.tables[0]!.rows.slice(3, 5)].map((r) => r.cells[4]!.text);
   assert.deepEqual(eqCmv, Array.from({ length: 20 }, (_x, i) => (0.10 + (20 - i) * 0.01).toFixed(2)));
   assert.equal(cellText(inv.slides[0]!, 3, 0), 'Synthetic Equity Fund 20');
   // Merges, by hand: page 1 holds Equity ranks 1 to 18: Alpha 1 and 2 (span 2), Beta 3 alone, Alpha 4 to 18 (span 15).
-  // Page 2: Alpha 19 and 20 (span 2: the same label as rank 18 is not merged across the page break), then the 15 Debt
-  // rows all Beta (span 15). Four merged cells.
-  assert.deepEqual(inv.slides.map(rowSpans), [[2, 15], [2, 15]]);
+  // Page 2: Alpha 19 and 20 (span 2: the same label as rank 18 is not merged across the page break), then 14 Debt rows
+  // all Beta (span 14); page 3 the last Debt row alone. Four merged cells (round one: [2, 15] on page 2, no page 3).
+  assert.deepEqual(inv.slides.map(rowSpans), [[2, 15], [2, 14], []]);
   assert.equal(result.merges.length, 4);
   // KI-090, §2.3: every instrument's gain is -0.02 in red; the Grand Total's -0.70 (35 x -0.02) stays white on black.
   const p1 = inv.slides[0]!.tables[0]!;
@@ -167,6 +170,46 @@ test('KI-122: a page never ends with a group header; the asset and product rows 
   const kinds = { isTotal: (r: string) => r === 'T', isGroupHeader: (r: string) => r === 'A' || r === 'P' };
   const pages = paginateTable(['A', 'P', 'i', 'A', 'P', 'i', 'i', 'T'], [10, 10, 10, 10, 10, 10, 10, 10], { top: 0, bottom: 70 }, { top: 0, bottom: 70 }, 10, kinds);
   assert.deepEqual(pages.map((p) => p.rows.join('')), ['APiT', 'APiiT']);
+});
+
+test('F4, paginateTable: with group depths, a continuation page repeats the open group rows, and they take room', () => {
+  const kinds = {
+    isTotal: (r: string) => r === 'T', isGroupHeader: (r: string) => r[0] === 'A' || r[0] === 'P',
+    groupDepth: (r: string) => (r[0] === 'A' ? 0 : 1),
+  };
+  const rows = ['A1', 'P1', 'i1', 'i2', 'i3', 'i4', 'i5', 'P2', 'i6', 'T'];
+  const pages = paginateTable(rows, rows.map(() => 10), { top: 0, bottom: 70 }, { top: 0, bottom: 70 }, 10, kinds);
+  // Room 70 - header 10 - total 10 = 50, five rows of 10: page 1 A1 P1 i1 i2 i3; page 2 repeats A1 P1 (20), leaving
+  // three rows, i4 i5 P2, and P2 (a group row never ends a page) moves on; page 3 repeats A1 only (P2 opens its own
+  // product), then P2 i6.
+  assert.deepEqual(pages.map((p) => p.rows.join(' ')), ['A1 P1 i1 i2 i3 T', 'A1 P1 i4 i5 T', 'A1 P2 i6 T']);
+  assert.deepEqual(pages.map((p) => p.repeated), [0, 2, 1]);
+});
+
+test('F4: a continuation page repeats its open group rows (asset, product) above its first row, text unchanged', async () => {
+  const FILL = { asset: 'BFBFBF', product: 'D9D9D9' } as const;
+  for (const [equity, debt] of [[20, 15], [16, 15], [30, 30]] as const) {
+    const { vm } = bigClient(equity, debt);
+    const { inv } = await deckOf((p) => renderC21(p, vm, opts));
+    assert.ok(inv.slides.length >= 2);
+    const first = new Map<string, string[]>(); // a group row's first text, by its name
+    for (const s of inv.slides) {
+      let asset: string | null = null;
+      let product: string | null = null;
+      for (const r of s.tables[0]!.rows.slice(1)) {
+        const texts = r.cells.map((c) => c.text);
+        const fill = r.cells[0]!.fill;
+        if (fill === FILL.asset) { asset = texts[0]!; product = null; }
+        else if (fill === FILL.product) { assert.ok(asset, `slide ${s.index}: product ${texts[0]} without its asset row`); product = texts[0]!; }
+        else if (fill === 'FFFFFF') assert.ok(asset && product, `slide ${s.index}: ${texts[0]} opens without its group rows`);
+        if (fill === FILL.asset || fill === FILL.product) {
+          const key = `${asset}/${fill === FILL.product ? texts[0] : ''}`;
+          if (first.has(key)) assert.deepEqual(texts, first.get(key), 'a repeated group row is unchanged');
+          else first.set(key, texts);
+        }
+      }
+    }
+  }
 });
 
 test('KI-110: a three-line name is measured, and no row passes the footnote line', async () => {

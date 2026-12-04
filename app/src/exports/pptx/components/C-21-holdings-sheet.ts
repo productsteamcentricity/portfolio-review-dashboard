@@ -5,7 +5,8 @@
 // nothing here computes, sorts or rounds a value. On the slide only, adjacent instrument rows of one page with the same
 // distributor label share one merged distributor cell (Q-34; never in Excel). The table runs over pages by measured row
 // heights, the header row and the Grand Total on every page, "(n/N)" in the title per client, no page ending with a
-// group header (KI-122) and no row below the footnote line (KI-110). Not wired to a screen: A31 wires the deck.
+// group header (KI-122), a continuation page opening with its asset and product rows repeated (text unchanged), and no
+// row below the footnote line (KI-110). Not wired to a screen: A31 wires the deck.
 //
 // The helpers below the component (borders, row height, footnote, status sentences, the XML-safe copy) are shared by
 // C-22 and C-24.
@@ -268,6 +269,8 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const pages = paginateTable(client.rows, heights, room, room, headerH, {
       isTotal: (r) => r.level === 'grand',
       isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
+      // A continuation page repeats its asset and product rows above its first row (review F4).
+      groupDepth: (r) => (r.level === 'asset' ? 0 : 1),
     });
     return { client, pages, heights: new Map(client.rows.map((r, i) => [r, heights[i] as number])) };
   });

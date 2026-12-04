@@ -122,7 +122,8 @@ test('a bucket longer than a page runs over pages; a group row never ends a page
   assert.ok(eqSlides.length >= 2);
   assert.deepEqual(eqSlides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), eqSlides.map((_s, i) => `PERFORMANCE (${i + 1}/${eqSlides.length})`));
   assert.equal(label(eqSlides[1]!), 'Equity MF, Regular plans, as on 31 Oct 2026 (continued)');
-  const all = eqSlides.flatMap((s) => s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text));
+  // W-43b (F4): a continuation page's first row is its group row repeated; without it, every view-model row once.
+  const all = eqSlides.flatMap((s, i) => s.tables[0]!.rows.slice(i === 0 ? 1 : 2).map((r) => r.cells[0]!.text));
   assert.deepEqual(all, vm.buckets[0]!.rows.map((r) => r.name));
   for (const s of eqSlides) {
     const rows = s.tables[0]!.rows;
@@ -130,6 +131,33 @@ test('a bucket longer than a page runs over pages; a group row never ends a page
     assert.equal(rows[0]!.cells[0]!.text, 'Instrument Name', 'the header on every page');
     assertContentArea(s);
   }
+});
+
+test('F4: a continuation page repeats its group row above its first fund or benchmark row, text unchanged', async () => {
+  const res = structuredClone(RES);
+  const g = res.regular[0]!.groups[1]!;
+  const f = g.funds[0]!;
+  g.funds = Array.from({ length: 30 }, (_x, i) => ({ ...f, name: `Synthetic Diversified Fund ${String(i + 1).padStart(2, '0')}` }));
+  const vm = buildPerformanceVM(res, 'regular');
+  const { inv } = await deckOf((p) => renderC22(p, vm, opts));
+  const eqSlides = inv.slides.filter((s) => label(s).startsWith('Equity MF'));
+  assert.ok(eqSlides.length >= 2);
+  const GROUP = 'DBC8B2';
+  let lastGroup: string[] | null = null;
+  const own: string[] = [];
+  eqSlides.forEach((s, i) => {
+    const body = s.tables[0]!.rows.slice(1);
+    assert.equal(body[0]!.cells[0]!.fill, GROUP, `page ${i + 1} opens with a ${body[0]!.cells[0]!.text} row, not its group`);
+    body.forEach((r, k) => {
+      const texts = r.cells.map((c) => c.text);
+      // the repeated group row: the same text as the group it continues
+      if (i > 0 && k === 0 && lastGroup && texts[0] === lastGroup[0]) { assert.deepEqual(texts, lastGroup); return; }
+      if (r.cells[0]!.fill === GROUP) lastGroup = texts;
+      own.push(texts[0]!);
+    });
+  });
+  // Every view-model row once, in order, besides the repeats.
+  assert.deepEqual(own, vm.buckets[0]!.rows.map((r) => r.name));
 });
 
 test('through the frame builder: the preview marker on every page; two builds byte-identical', async () => {

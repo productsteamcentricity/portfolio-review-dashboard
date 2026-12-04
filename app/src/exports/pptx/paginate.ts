@@ -61,16 +61,26 @@ export function paginateRows(
 // Any table (M3b: C-21 holdings, C-22 performance, C-24 contributors and laggards). paginateRows above stays as it
 // is for C-08; this is the same rule over rows of any shape, told apart by two predicates.
 
-export type Page<T> = { rows: T[]; continued: boolean };
+export type Page<T> = {
+  rows: T[];
+  continued: boolean;
+  /** How many of the first rows are group rows repeated from an earlier page (0 on a first page). */
+  repeated: number;
+};
 
-/** How a table's rows are told apart: the one total row that closes every page, and the group headers. */
-export type RowKinds<T> = { isTotal: (row: T) => boolean; isGroupHeader: (row: T) => boolean };
+/**
+ * How a table's rows are told apart: the one total row that closes every page, and the group headers. With
+ * `groupDepth` (0 for the outermost group, 1 for a group inside it, and so on), a continuation page repeats the group
+ * headers still open at its first row above it, text unchanged, so no row opens a page without its group.
+ */
+export type RowKinds<T> = { isTotal: (row: T) => boolean; isGroupHeader: (row: T) => boolean; groupDepth?: (row: T) => number };
 
 /**
  * Splits rows of any table over pages by their measured heights, as paginateRows does: the header row on every page,
  * the total row (at most one) taken out of the flow and closing every page, a row taller than a page alone on its
  * page, and no page ending with a group header while rows follow it (KI-122): a run of group headers at the end of a
- * page (an asset row and its product row, say) moves to the next page with the rows under it.
+ * page (an asset row and its product row, say) moves to the next page with the rows under it. With `kinds.groupDepth`,
+ * a continuation page opens with the group headers open at its first row (they take room like any row).
  */
 export function paginateTable<T>(
   rows: readonly T[],
@@ -81,8 +91,9 @@ export function paginateTable<T>(
   kinds: RowKinds<T>,
 ): Page<T>[] {
   if (rows.length !== heights.length) throw new RangeError(`${rows.length} rows but ${heights.length} heights`);
-  const body: Array<{ row: T; h: number }> = [];
-  let total: { row: T; h: number } | null = null;
+  type Sized = { row: T; h: number };
+  const body: Sized[] = [];
+  let total: Sized | null = null;
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r] as T;
     const h = heights[r] as number;
@@ -91,23 +102,42 @@ export function paginateTable<T>(
     else if (total) throw new RangeError('more than one total row');
     else total = { row, h };
   }
+  // The group headers open before each body row (outermost first), when the table has group depths.
+  const depth = kinds.groupDepth;
+  const openBefore: Sized[][] = [];
+  let open: Array<Sized & { d: number }> = [];
+  for (const b of body) {
+    openBefore.push(open.slice());
+    if (depth && kinds.isGroupHeader(b.row)) {
+      const d = depth(b.row);
+      open = [...open.filter((o) => o.d < d), { ...b, d }];
+    }
+  }
   const totalH = total ? total.h : 0;
   const pages: Page<T>[] = [];
   let i = 0;
   do {
     const room = pages.length === 0 ? first : next;
-    const capacity = room.bottom - room.top - headerHeight - totalH;
     const start = i;
+    // A continuation page repeats the groups open at its first row; a group header opening the page needs only those
+    // outside it.
+    let repeat: Sized[] = [];
+    if (depth && pages.length > 0) {
+      const head = (body[start] as Sized).row;
+      const d = kinds.isGroupHeader(head) ? depth(head) : Infinity;
+      repeat = (openBefore[start] as Array<Sized & { d: number }>).filter((o) => o.d < d);
+    }
+    const capacity = room.bottom - room.top - headerHeight - totalH - repeat.reduce((a, r) => a + r.h, 0);
     let used = 0;
     for (; i < body.length; i++) {
-      const h = (body[i] as { h: number }).h;
+      const h = (body[i] as Sized).h;
       if (i > start && used + h > capacity + 1e-9) break;
       used += h;
     }
-    while (i < body.length && i - start > 1 && kinds.isGroupHeader((body[i - 1] as { row: T }).row)) i -= 1;
-    const pageRows = body.slice(start, i).map((b) => b.row);
+    while (i < body.length && i - start > 1 && kinds.isGroupHeader((body[i - 1] as Sized).row)) i -= 1;
+    const pageRows = [...repeat.map((r) => r.row), ...body.slice(start, i).map((b) => b.row)];
     if (total) pageRows.push(total.row);
-    pages.push({ rows: pageRows, continued: pages.length > 0 });
+    pages.push({ rows: pageRows, continued: pages.length > 0, repeated: repeat.length });
   } while (i < body.length);
   return pages;
 }

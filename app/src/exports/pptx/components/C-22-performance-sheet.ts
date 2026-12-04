@@ -95,7 +95,10 @@ function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH:
     [nameText(r), ...b.cols.map((c) => { const d = cellOf(r, c); return d ? displayText(d) : ''; })], widths, lefts(r), rowStyle(r.kind).bold, measure,
   ));
   const room = { top: t.y, bottom: t.bottom };
-  const pages = paginateTable(b.rows, heights, room, room, headerH, { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group' });
+  const pages = paginateTable(b.rows, heights, room, room, headerH, {
+    // A continuation page repeats its group row above its first fund or benchmark row (review F4).
+    isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0,
+  });
   return { pages, heightOf: new Map(b.rows.map((r, i) => [r, heights[i] as number])) };
 }
 
