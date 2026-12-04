@@ -6,14 +6,16 @@
 // a scheme; what it leaves out is a line of its own, as a share of the whole debt exposure (KI-039: the issuers are never
 // scaled up to 100).
 
-import type { DebtAverage, DebtLookthrough } from '../../model/lookthrough.ts';
+import type { DebtAverage, DebtLookthrough, WeightRow } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
+import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
 import { addAmount, buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel, type Amount } from './others-rule.ts';
 import { GROUP_ORDER, groupAmounts, ratingBuckets, type RatingMap } from './ratings.ts';
 import { isCommodityHolding, type Block } from './provider.ts';
+import { SUM_TOLERANCE } from './hybrid.ts';
 
 export const REST_ISSUERS = 'Issuers the source does not list';
 export const REST_DEBT = 'Not classified by the source';
@@ -67,6 +69,46 @@ export function debtAverages(items: readonly Item[], mfPerf: Block | null, looke
   return { ytm: average('YTM', 'pct', 'yield to maturity'), modifiedDuration: average('ModDur', 'years', 'modified duration') };
 }
 
+export const ISSUER_SHARES_EXCEED_TEXT = "issuer shares exceed the scheme's debt";
+const ISSUER_PROV: Provenance = { sources: [], method: "engine: the issuers' shares over the scheme's debt as its record states it (its rating mix)" };
+
+/**
+ * KI-039 (Q-80 c default): the share of one scheme's debt its issuer list covers, 'pct'. The list is the source's top 30
+ * (ingest/vendor/analytics.ts); the total is the sum of the record's rating mix, which the source gives over every paper of
+ * the same debt, cash included. Issuers adding to the total within SUM_TOLERANCE (the engine's rounding tolerance, in
+ * percentage points): 100, whatever their number; less: their sum over the total (a short list is never assumed
+ * complete); more: not available, never capped. A total not stated or zero: not available, never 100.
+ */
+export function issuerCoverageOf(sleeve: { ratings: readonly WeightRow[]; issuers: readonly WeightRow[] }): Value<number> {
+  const total = sleeve.ratings.reduce((s, r) => s + r.pct, 0);
+  if (sleeve.ratings.length === 0) return missing(STATUS.NOT_AVAILABLE, "the scheme's record states no total for its debt (no rating mix)", ISSUER_PROV);
+  if (!(total > 0)) return missing(STATUS.NOT_AVAILABLE, "the scheme's record states a debt total of zero", ISSUER_PROV);
+  const sum = sleeve.issuers.reduce((s, r) => s + r.pct, 0);
+  if (sum > total + SUM_TOLERANCE) return missing(STATUS.NOT_AVAILABLE, ISSUER_SHARES_EXCEED_TEXT, ISSUER_PROV);
+  return present(Math.abs(sum - total) <= SUM_TOLERANCE ? 100 : (sum / total) * 100, 'pct', ISSUER_PROV);
+}
+
+/** KI-039: the issuer coverage of the block's members, value-weighted by debt exposure. */
+type IssuerCoverage = DebtLookthrough['issuerCoverage'];
+function issuerCoverage(members: readonly Item[]): IssuerCoverage {
+  let num = 0;
+  let den = 0;
+  let all = 0;
+  const schemes: IssuerCoverage['schemes'] = [];
+  const without: HoldingId[] = [];
+  for (const x of members) {
+    const pct = issuerCoverageOf(x.lt.debt!);
+    const exp = exposureOf(x, 'debt');
+    all += exp;
+    schemes.push({ holdingId: x.h.id, sourceKey: x.lt.sourceKey, pct });
+    if (pct.kind === 'value') { num += pct.v * exp; den += exp; } else without.push(x.h.id);
+  }
+  const prov = { sources: [], method: 'engine: the issuer coverage of each debt scheme, weighted by its debt exposure, over the schemes that have one' };
+  const pct: Value<number> = den > 0 ? present(num / den, 'pct', prov, den < all ? { coverage: den / all } : undefined)
+    : missing(members.length > 0 ? STATUS.NOT_AVAILABLE : STATUS.NOT_APPLICABLE, members.length > 0 ? 'no debt scheme of the scope has an issuer coverage' : 'the scope has no debt look-through', prov);
+  return { pct, schemes, without };
+}
+
 export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Block | null): DebtLookthrough {
   const b = blockOf(items, 'debt');
   const sector = new Map<string, Amount>();
@@ -91,5 +133,6 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
     sectors: buildSeries({ ...common, dimension: 'debt-sector', amounts: [...sector.values()], rule: under, foldedLabel: folded('sectors'), restLabel: REST_DEBT }),
     issuers: buildSeries({ ...common, dimension: 'issuer', amounts: [...issuer.values()], rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
     ...debtAverages(items, mfPerf, new Set(b.members.map((x) => x.h.id))),
+    issuerCoverage: issuerCoverage(b.members),
   };
 }

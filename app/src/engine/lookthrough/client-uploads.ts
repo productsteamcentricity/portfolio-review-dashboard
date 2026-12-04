@@ -1,0 +1,104 @@
+// The analyst's client look-through uploads merged into the look-through sources (plan M2.3, piece A14; parity rows E-09,
+// E-10, E-39; uploads U-11, U-12; KI-367; Q-80 a). Pure: the caller passes the embedded sources and what the readers
+// returned (ingest/soa-lookthrough.ts, ingest/bonds.ts); a NEW set of sources comes back and the input is left untouched.
+// Not wired to any screen (the slots, the store and the screens are piece A15).
+//
+// The PMS/AIF statement (SOA): each scheme the reader returned goes into EQUITY_ANALYTICS beside the embedded records,
+// marked `uploaded: true` with its class (`pcls`), so the provider (provider.ts recordIn) offers it first, and only to a
+// holding of its own class (CLAUDE.md rule 4). The rules:
+//   - an uploaded scheme never replaces an embedded record: when its name is already an embedded key, it is kept under the
+//     same name followed by UPLOAD_KEY_MARK, punctuation the matchers drop (engine/match/normalize.ts, pms.ts), so it is
+//     matched exactly as its own name; `added` says which key each scheme got;
+//   - two uploaded schemes whose names are one name once normalised (nameKey): neither is used, both are named "uploaded
+//     twice", never merged (Q-80 a: names are joined only through the product-bank pins). A holding that would have matched
+//     gets what the provider gives without them (the embedded record of its class, else no record);
+//   - a record without a readable class (PMS or AIF) is not added;
+//   - the statement states no as-on date: `asOn` is missing ("date not stated in the client statement"; default awaiting
+//     the owner, who may instead have the analyst type it on upload). The provider then gives such a holding its own missing
+//     date (provider.ts readRecord); no embedded block's date is ever lent to it;
+//   - the reader's list of schemes read as fractions (report.readAsFractions) is carried through untouched, for the screen.
+// The direct-bonds upload is NOT added: a directly held bond never reaches DEBT_ANALYTICS in the provider's route (route 4,
+// provider.ts lookthroughOf: `if (cls.kind === 'other') return exclude('class-without-data', cls.label)`; bonds and NCDs
+// are classes of PRODUCT_CLASS_RULES), and its records carry no class, so beside the embedded debt records they would be
+// offered first to every mutual-fund debt holding of the same name. Each is named with BONDS_NOT_ROUTED_TEXT. It needs a
+// route change, which is not this piece's.
+
+import type { DayNumber, Value } from '../../model/value.ts';
+import type { HoldingLookthrough } from '../../model/lookthrough.ts';
+import type { SoaRecord, SoaReport } from '../../ingest/soa-lookthrough.ts';
+import type { BondRecord, BondsReport } from '../../ingest/bonds.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing } from '../value.ts';
+import { nameKey } from '../match/normalize.ts';
+import type { Block, LookthroughSources } from './provider.ts';
+
+/** What the statement reader returned (LoadedSoa or a successful SoaRead carry both). */
+export type SoaUpload = { records: Readonly<Record<string, SoaRecord>>; report: Pick<SoaReport, 'readAsFractions'> };
+/** What the bonds reader returned. */
+export type BondsUpload = { records: Readonly<Record<string, BondRecord>>; report?: BondsReport };
+
+export type AddedUpload = {
+  /** The scheme's name as the statement gives it. */
+  scheme: string;
+  block: 'EQUITY_ANALYTICS';
+  /** Its key in the block: the scheme's name, or the name and UPLOAD_KEY_MARK when an embedded record has that name. */
+  key: string;
+  pcls: 'PMS' | 'AIF';
+};
+export type NotAddedUpload = { scheme: string; from: 'statement' | 'bonds'; reason: string };
+
+export type ClientUploadsMerge = {
+  sources: LookthroughSources;
+  /** In the statement's order. */
+  added: AddedUpload[];
+  /** In the statement's order, then the bonds file's. */
+  notAdded: NotAddedUpload[];
+  /** The statement reader's report.readAsFractions, untouched. */
+  readAsFractions: string[];
+  /** The as-on date of the uploaded records: missing (the statements state none). */
+  asOn: Value<DayNumber>;
+};
+
+/** Default awaiting the owner (the alternative: the analyst types the date on upload). */
+export const UPLOAD_DATE_MISSING_TEXT = 'date not stated in the client statement';
+export const UPLOADED_TWICE_TEXT = 'uploaded twice: another scheme of the upload has the same name once normalised, so neither is used (names are joined only through the product-bank pins)';
+export const NO_CLASS_TEXT = 'no readable class (PMS or AIF), so it is not used';
+export const BONDS_NOT_ROUTED_TEXT = 'not used: a directly held bond does not reach the debt look-through in the route of the look-through (bonds and NCDs have no look-through data); this needs a change of that route';
+/** Punctuation only: normalize() and pmsTok() turn it into spaces, so the key matches as the scheme's own name. */
+export const UPLOAD_KEY_MARK = ' (*)';
+
+const isClass = (x: unknown): x is 'PMS' | 'AIF' => x === 'PMS' || x === 'AIF';
+const normal = (s: string): string => nameKey(s) || s.trim().toLowerCase();
+
+/** The look-through sources with the client uploads beside the embedded records; the input is not changed. */
+export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null): ClientUploadsMerge {
+  const added: AddedUpload[] = [];
+  const notAdded: NotAddedUpload[] = [];
+  const schemes = Object.keys(soa?.records ?? {});
+  const count = new Map<string, number>();
+  for (const s of schemes) count.set(normal(s), (count.get(normal(s)) ?? 0) + 1);
+  const embedded: Block = sources.EQUITY_ANALYTICS ?? {};
+  const merged: Record<string, unknown> = { ...embedded };
+  for (const scheme of schemes) {
+    const rec = soa!.records[scheme]!;
+    if ((count.get(normal(scheme)) ?? 0) > 1) { notAdded.push({ scheme, from: 'statement', reason: UPLOADED_TWICE_TEXT }); continue; }
+    if (!isClass(rec.pcls)) { notAdded.push({ scheme, from: 'statement', reason: NO_CLASS_TEXT }); continue; }
+    let key = scheme;
+    while (Object.hasOwn(merged, key)) key += UPLOAD_KEY_MARK;
+    merged[key] = { ...rec, uploaded: true, pcls: rec.pcls };
+    added.push({ scheme, block: 'EQUITY_ANALYTICS', key, pcls: rec.pcls });
+  }
+  for (const scheme of Object.keys(bonds?.records ?? {})) notAdded.push({ scheme, from: 'bonds', reason: BONDS_NOT_ROUTED_TEXT });
+  return {
+    sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS },
+    added, notAdded,
+    readAsFractions: [...(soa?.report.readAsFractions ?? [])],
+    asOn: missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
+  };
+}
+
+/** The uploaded schemes no holding of the review used, by their names in the statement, in its order. */
+export function unusedUploads(merge: Pick<ClientUploadsMerge, 'added'>, lookthroughs: readonly HoldingLookthrough[]): string[] {
+  const used = new Set(lookthroughs.filter((x) => x.provider === 'soa-upload').map((x) => x.sourceKey));
+  return merge.added.filter((a) => !used.has(a.key)).map((a) => a.scheme);
+}
