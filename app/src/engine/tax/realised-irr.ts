@@ -309,6 +309,11 @@ export type DerivedCounts = {
   switchesByRule?: number;
   /** Round 8a (only with the lookup): answers the rule decides the other way, not applied (a default awaiting the owner). */
   switchAnswersOverruled?: number;
+  /**
+   * Round 8a fix F-3 (only with the lookup): the source schemes of candidates the rule decided a merger that the carry
+   * conditions built (round 7b) do not allow: not computed, each lot saying why.
+   */
+  mergersByRuleNotCarried?: number;
 };
 
 /**
@@ -515,6 +520,8 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
   effective: Map<string, 'merger' | 'switch' | null>;
   /** Round 8a: the candidates the rule itself decided a merger (cases a and c). */
   ruleMergerKeys: Set<string>;
+  /** Round 8a fix (F-3): of each such candidate, its rows, its switch pairs and its case. */
+  ruleMergers: Map<string, { rows: Transaction[]; pairs: number; ruleCase: MergerRuleCase }>;
   switchesByRule: number;
   overruled: SwitchQuestion[];
 } {
@@ -530,6 +537,7 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
   const openWhy = new Map<Transaction, string>();
   const effective = new Map<string, 'merger' | 'switch' | null>();
   const ruleMergerKeys = new Set<string>();
+  const ruleMergers = new Map<string, { rows: Transaction[]; pairs: number; ruleCase: MergerRuleCase }>();
   let switchesByRule = 0;
   const overruled: SwitchQuestion[] = [];
   const byKey = (t: Transaction): string => derivedInstrumentKey(t.clientId, t.instrumentName);
@@ -563,7 +571,10 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
     if (eff === 'switch') {
       for (const r of [...c.outs, ...c.ins]) { outs.delete(r); ins.delete(r); }
       if (byRule) switchesByRule += c.sources.size; else switchesAnswered += c.sources.size;
-    } else if (eff === 'merger') { mergerKeys.add(c.key); if (byRule) ruleMergerKeys.add(c.key); }
+    } else if (eff === 'merger') {
+      mergerKeys.add(c.key);
+      if (byRule) { ruleMergerKeys.add(c.key); ruleMergers.set(c.key, { rows: [...c.outs, ...c.ins], pairs: c.sources.size, ruleCase: decided!.ruleCase }); }
+    }
     else {
       for (const r of [...c.outs, ...c.ins]) {
         open.add(r);
@@ -573,7 +584,7 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
     }
   }
   const unmatched = [...given.keys()].filter((k) => !seen.has(k)).length;
-  return { merger: { ...merger, outs, ins }, mergerKeys, open, questions, switchesAnswered, openPairs: openPairs, unmatched, notApplied, openWhy, effective, ruleMergerKeys, switchesByRule, overruled };
+  return { merger: { ...merger, outs, ins }, mergerKeys, open, questions, switchesAnswered, openPairs: openPairs, unmatched, notApplied, openWhy, effective, ruleMergerKeys, ruleMergers, switchesByRule, overruled };
 }
 
 /**
@@ -610,8 +621,11 @@ type MergerCarry = {
   inst: string | null;
   carried: Array<{ u: number; px: number; day: DayNumber; at: RowRef; kind: TransactionKind }>;
   outUnits: number; outDone: number;
-  /** The gap lots the source's switch outs would give today, pushed if the merger cannot be computed after all. */
-  fallback: DerivedLot[];
+  /**
+   * The gap lots the source's switch outs would give today, made and pushed if the merger cannot be computed after all
+   * (round 8a fix F-3: made then, so a merger the rule decided carries the reason it is not carried).
+   */
+  fallback: Array<() => DerivedLot>;
   state: 'pending' | 'failed' | 'pushed';
 };
 
@@ -629,19 +643,23 @@ type MergerCarry = {
  * Any other candidate stays a 'merger-candidate' gap as before. Round 7b fix (B-1): only the candidates in
  * `answeredMerger` (the keys the analyst answered "merger", `applySwitchAnswers`) are considered at all.
  */
-export function computableMergers(used: readonly Transaction[], merger: MergerCandidates, gateFrom: DayNumber, answeredMerger: ReadonlySet<string>): Map<Transaction, MergerCarry> {
+export function computableMergers(used: readonly Transaction[], merger: MergerCandidates, gateFrom: DayNumber, answeredMerger: ReadonlySet<string>,
+  /** Round 8a fix (F-3): filled, when given, with the reason a candidate in `answeredMerger` is not carried, by its key. */
+  whyNot?: Map<string, string>): Map<Transaction, MergerCarry> {
   const byKey = (t: Transaction): string => derivedInstrumentKey(t.clientId, t.instrumentName);
   const out = new Map<Transaction, MergerCarry>();
   for (const c of candidateGroups(used, merger)) {
     // Round 7b fix (B-1): only a candidate the analyst answered "merger" (TaxInputs.switchAnswers).
     if (!answeredMerger.has(c.key)) continue;
-    if (c.sources.size !== 1 || c.day < gateFrom) continue;
+    const no = (why: string): void => { whyNot?.set(c.key, why); };
+    if (c.sources.size !== 1) { no('the carry-over is built for one scheme into one, not for many schemes into one'); continue; }
+    if (c.day < gateFrom) { no('the carry-over is built only for a day on or after the date from which a scheme merger and a plan consolidation are both not a transfer (TR-5 (b))'); continue; }
     const sourceKey = [...c.sources][0]!;
     const outs = used.filter((r) => merger.outs.has(r) && r.day === c.day && byKey(r) === sourceKey);
-    if (outs.length === 0 || outs.some((r) => merger.outs.get(r) !== c.succKey)) continue;
-    if (used.some((r) => r.direction === 'out' && r.day === c.day && byKey(r) === c.succKey)) continue;
+    if (outs.length === 0 || outs.some((r) => merger.outs.get(r) !== c.succKey)) { no('the source\'s switch outs that day do not all go to the scheme switched into'); continue; }
+    if (used.some((r) => r.direction === 'out' && r.day === c.day && byKey(r) === c.succKey)) { no('the scheme switched into is itself switched out the same day'); continue; }
     const p = mergerExportPattern([...outs, ...c.ins]);
-    if (!(p.sameDay && p.onePerFolio && p.filled)) continue;
+    if (!(p.sameDay && p.onePerFolio && p.filled)) { no('the source\'s rows do not meet the export\'s merger pattern'); continue; }
     let held: number | null = 0;
     for (const r of used) {
       if (byKey(r) !== c.succKey || r.day >= c.day || held === null) continue;
@@ -649,7 +667,7 @@ export function computableMergers(used: readonly Transaction[], merger: MergerCa
       const amt = Math.abs(r.amountRupees);
       held = px === null || amt <= EPS ? null : held + (r.direction === 'in' ? amt / px : -amt / px);
     }
-    if (held === null || Math.abs(held) > UNITS_TOLERANCE) continue;
+    if (held === null || Math.abs(held) > UNITS_TOLERANCE) { no(held === null ? 'the units the scheme switched into held before that day are not known' : 'the scheme switched into held units before that day'); continue; }
     const carry: MergerCarry = {
       key: c.key, sourceKey, succKey: c.succKey, day: c.day, outRows: outs, inRows: c.ins, inst: null, carried: [], outUnits: 0, outDone: 0, fallback: [], state: 'pending',
     };
@@ -791,7 +809,19 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   counts.switchesAnswered = sw.switchesAnswered;
   counts.mergerOrSwitchOpen = sw.openPairs;
   counts.switchAnswersUnmatched = sw.unmatched;
-  const carries = computableMergers(used, merger, PLAN_CONSOLIDATION_FROM, sw.mergerKeys);
+  const notCarried = new Map<string, string>();
+  const carries = computableMergers(used, merger, PLAN_CONSOLIDATION_FROM, sw.mergerKeys, notCarried);
+  // Round 8a fix (F-3): a merger the rule decided that the carry conditions built (round 7b) do not allow stays not
+  // computed as before, its lots saying the rule decided a merger and why it is not carried.
+  const ruleWhy = new Map<Transaction, string>();
+  const ruleNotCarried = (key: string, because: string): void => {
+    const m = sw.ruleMergers.get(key);
+    if (m === undefined) return;
+    const text = `the owner's merger-or-switch rule decides a merger (case ${m.ruleCase}); not carried because ${because}. The cost and purchase dates are carried over only where the conditions built hold, so no gain is computed on these units`;
+    for (const r of m.rows) ruleWhy.set(r, text);
+  };
+  for (const [k, because] of notCarried) ruleNotCarried(k, because);
+  const failCarry = (cm: MergerCarry, because: string): void => { cm.state = 'failed'; ruleNotCarried(cm.key, because); };
   // Round 7b fix (F-1 of the Gate B review of 8a423cf): a same-day chain (B1d) whose figure depends on the order of the
   // day's rows: the scheme switched into switches out more units that day than it held before the day (or its units
   // before the day are not known). The IRR file gives no time of day, so the more cautious order is used whatever the
@@ -903,10 +933,17 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
             }
             continue;
           }
-          if (cm.state === 'pending') { cm.state = 'failed'; lots.push(...cm.fallback); cm.fallback = []; }
+          if (cm.state === 'pending') {
+            failCarry(cm, cm.outDone !== cm.outRows.length || cm.carried.length === 0
+              ? 'the source\'s switch outs were not all worked before the switch in'
+              : ri === null ? 'the tax class of the scheme switched into at that day is not known'
+              : 'the two schemes are not of one tax class at that day');
+            lots.push(...cm.fallback.map((mk) => mk()));
+            cm.fallback = [];
+          }
         }
         const from = merger.ins.get(t);
-        if (from !== undefined) { successor = { day: t.day, partnerKeys: from }; successorOpen = sw.open.has(t); successorWhy = sw.openWhy.get(t); }
+        if (from !== undefined) { successor = { day: t.day, partnerKeys: from }; successorOpen = sw.open.has(t); successorWhy = sw.openWhy.get(t) ?? ruleWhy.get(t); }
         // B1, B2 (Gate B of aa67a45; Q-49): a transfer in, stock in, demerger in or bonus row is a lot not known, never
         // costed at its amount or dated by the row, until the owner rules how the IRR export writes such rows.
         const why = TRANSFER_IN_KINDS.has(t.kind) ? 'transfer' as const : BONUS_KINDS.has(t.kind) ? 'bonus' as const : px === null ? 'price' as const : null;
@@ -1039,8 +1076,10 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
         // Round 7b (Q-T5): the switch out of a merger computed is not a sale: no lot; its FIFO lots carry over. Its gap
         // lot as today is kept aside, pushed if the merger cannot be computed after all (then every row reads as today).
         const asSwitch = lots.splice(start);
-        const g = base({ units: px !== null && amt > EPS ? amt / px : null, sale: null, buy: null, cost: null, gap: 'merger-candidate' });
-        const gap = { ...g, mergerCandidate: { role: 'switch-out' as const, day: t.day, partnerKeys: [out ?? cmOut.succKey] }, asSwitch };
+        const gap = (): DerivedLot => {
+          const g = base({ units: px !== null && amt > EPS ? amt / px : null, sale: null, buy: null, cost: null, gap: 'merger-candidate', why: ruleWhy.get(t) });
+          return { ...g, mergerCandidate: { role: 'switch-out' as const, day: t.day, partnerKeys: [out ?? cmOut.succKey] }, asSwitch };
+        };
         const inst = ruleAt(t.day)?.rule.inst ?? null;
         if (fifo !== null && fifo.length > 0 && inst !== null && (cmOut.inst === null || cmOut.inst === inst)) {
           cmOut.inst = inst;
@@ -1050,8 +1089,11 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
           cmOut.fallback.push(gap);
           continue;
         }
-        cmOut.state = 'failed';
-        lots.push(...cmOut.fallback, gap);
+        failCarry(cmOut, fifo === null || fifo.length === 0
+          ? `the units of "${t.instrumentName ?? ''}" switched out are not all of known cost and date`
+          : inst === null ? `the tax class of "${t.instrumentName ?? ''}" at that day is not known`
+          : `the switch outs of "${t.instrumentName ?? ''}" that day are not of one tax class`);
+        lots.push(...cmOut.fallback.map((mk) => mk()), gap());
         cmOut.fallback = [];
         continue;
       }
@@ -1062,7 +1104,9 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
         const gapSale = marker.role === 'switch-out' || t.kind === 'transfer-out' || amt <= EPS ? null : amt;
         const undecided = marker.role === 'switch-out' ? sw.open.has(t) : successorOpen;
         const undecidedWhy = (marker.role === 'switch-out' ? sw.openWhy.get(t) : successorWhy) ?? MERGER_OR_SWITCH_TEXT;
-        const g = base({ units: px !== null && amt > EPS ? amt / px : null, sale: gapSale, buy: null, cost: null, gap: 'merger-candidate', why: undecided ? undecidedWhy : undefined });
+        // Round 8a fix (F-3): a merger the rule decided but not carried says so (its reason; undefined otherwise).
+        const notCarriedWhy = marker.role === 'switch-out' ? ruleWhy.get(t) : successorWhy;
+        const g = base({ units: px !== null && amt > EPS ? amt / px : null, sale: gapSale, buy: null, cost: null, gap: 'merger-candidate', why: undecided ? undecidedWhy : notCarriedWhy });
         lots.push({ ...g, mergerCandidate: marker, asSwitch });
       }
       // Gate B of 4001f8f: once the instrument's units are known to be back to 0, the merged units have all been sold, so
@@ -1110,6 +1154,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
   const baseClients = opts.holdings ? [...new Set(holdings.map((h) => h.clientId).filter((c): c is ClientId => c !== null))] : null;
   // Round 7b fix (B-1): an answer "merger" applies when its carry was pushed; otherwise it is recorded, not applied.
   const pushed = new Set([...carries.values()].filter((c) => c.state === 'pushed').map((c) => c.key));
+  if (withRule) counts.mergersByRuleNotCarried = [...sw.ruleMergers].filter(([k]) => !pushed.has(k)).reduce((a, [, m]) => a + m.pairs, 0);
   // Round 8a: with the rule, a merger the rule decided applies (and is `applied`) on the same condition.
   const effOf = (q: SwitchQuestion): 'merger' | 'switch' | null => sw.effective.get(q.candidateKey) ?? null;
   const switchQuestions = sw.questions.map((q) => (effOf(q) === 'merger' ? { ...q, applied: pushed.has(q.candidateKey) } : q));
@@ -1183,19 +1228,21 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
   if (counts.switchesByRule) {
     const n = counts.switchesByRule;
     add('derived-switches-by-rule', 'Information',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option of the same scheme, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses without the analyst's takeover mark): the switch out is a sale.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option of the same scheme, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses not marked a takeover by the analyst (no mark, or the answer "switch")): the switch out is a sale.`,
       n);
   }
   if (overruled.length) {
     // Round 8a, a default awaiting the owner: the analyst's answer on a candidate the rule decides the other way is not
     // applied; each candidate named by its day and schemes.
     const n = overruled.length;
+    // Round 8a fix (F-3): an answer that disagrees is named as such; answers that cannot be used are named as such.
     const named = overruled.map((q) => {
       const d = q.rule!;
-      return `on ${formatDay(q.day)}, ${d.sources.map((s) => `"${s.schemeName}"`).join(' and ')} into "${d.into.schemeName}", decided ${d.decision === 'merger' ? 'a merger' : 'a switch'} (case ${d.ruleCase})`;
+      const said = q.answer !== null ? `the analyst answered "${q.answer}"` : 'the answers given are not usable (two different answers, or a value other than "merger" or "switch")';
+      return `on ${formatDay(q.day)}, ${d.sources.map((s) => `"${s.schemeName}"`).join(' and ')} into "${d.into.schemeName}": ${said}; the rule decides ${d.decision === 'merger' ? 'a merger' : 'a switch'} (case ${d.ruleCase})`;
     });
     add('switch-answer-overruled', 'Warning',
-      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} not applied: the owner's merger-or-switch rule decides ${n === 1 ? 'its switch pair' : 'their switch pairs'} the other way, and the rule applies (a default awaiting the owner): ${named.join('; ')}.`,
+      `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} not applied: the owner's merger-or-switch rule decides ${n === 1 ? 'its switch pair' : 'their switch pairs'}, and the rule applies (a default awaiting the owner): ${named.join('; ')}.`,
       n);
   }
   if (counts.switchesAnswered) {
@@ -1223,7 +1270,15 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
       `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} recorded but not applied (two different answers for one switch pair, an answer value other than "merger" or "switch", a switch pair outside the export's merger pattern, or a merger whose cost and dates cannot be carried over from the file); ${n === 1 ? 'its' : 'their'} switch pair stays not computed.`,
       n);
   }
-  const otherCandidates = counts.mergerCandidates - counts.mergersComputed - counts.switchesAnswered - (counts.switchesByRule ?? 0) - counts.mergerOrSwitchOpen;
+  if (counts.mergersByRuleNotCarried) {
+    // Round 8a fix (F-3): the rule decided a merger, but the carry conditions built (round 7b) do not allow it.
+    const n = counts.mergersByRuleNotCarried;
+    add('derived-mergers-by-rule-not-carried', 'Warning',
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} decided a merger by the owner's merger-or-switch rule but not computed: the cost and purchase dates are carried over only where the conditions built hold (one scheme into one, the day, the scheme switched into not held before, the source's units of known cost and date, one tax class), and here they do not; each lot says why. No gain is computed on the units moved; the years concerned are not complete.`,
+      n);
+  }
+  const otherCandidates = counts.mergerCandidates - counts.mergersComputed - counts.switchesAnswered - (counts.switchesByRule ?? 0) - counts.mergerOrSwitchOpen
+    - (counts.mergersByRuleNotCarried ?? 0);
   if (otherCandidates > 0) {
     // Round 2c (MOD-05's merger condition): the question to the analyst, in counts only.
     const n = otherCandidates;

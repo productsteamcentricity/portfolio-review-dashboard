@@ -1787,7 +1787,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     const r = run(ROWS, BOOK);
     assert.equal(r.switchQuestions[0]!.rule, undefined);
     assert.ok(!('rule' in r.switchQuestions[0]!));
-    for (const k of ['mergersByRule', 'switchesByRule', 'switchAnswersOverruled']) assert.ok(!(k in r.counts), k);
+    for (const k of ['mergersByRule', 'switchesByRule', 'switchAnswersOverruled', 'mergersByRuleNotCarried']) assert.ok(!(k in r.counts), k);
     assert.equal(JSON.stringify(run(ROWS, BOOK, { schemeFactsOf: undefined })), JSON.stringify(r));
     partial(r, 2000);
   });
@@ -1798,6 +1798,39 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.equal(r.counts.mergersComputed, 0);
     assert.equal(lotsOf(r, OLD)[0]!.gap, 'merger-candidate');
     assert.deepEqual(r.switchQuestions.map((q) => [q.answer, q.applied]), [[null, false]]);
+    // Round 8a fix (F-3): the lot says the rule decided a merger and why it is not carried; the Warning is the rule's,
+    // not the question to the analyst.
+    partial(r, 2000);
+    assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason,
+      /merger-or-switch rule decides a merger \(case c\); not carried because the scheme switched into held units before that day/);
+    assert.equal(r.counts.mergersByRuleNotCarried, 1);
+    const w = r.issues.find((i) => i.ruleId === 'tax.derived-mergers-by-rule-not-carried');
+    assert.ok(w !== undefined && w.severity === 'Warning' && w.count === 1);
+    assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates'));
+  });
+  test('F-3: a rule merger whose carry fails while the ledgers run (the source\'s lots not known) says why', () => {
+    const rows: Cell[][] = [flow(A, OLD, [2019, 7, 1], 'Transfer In', 100, -10000, { folio: 'F1' }), ...ROWS.slice(1)];
+    const r = run(rows, BOOK, { schemeFactsOf: facts(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2')) });
+    assert.deepEqual([ruleOf(r).decision, ruleOf(r).ruleCase], ['merger', 'c']);
+    assert.equal(r.counts.mergersComputed, 0);
+    assert.equal(r.counts.mergersByRuleNotCarried, 1);
+    assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason,
+      /merger-or-switch rule decides a merger \(case c\); not carried because the units of "Sample Contra Fund[^"]*" switched out are not all of known cost and date/);
+  });
+  test('F-3: the overruled Warning names unusable answers as such; the rule-switch text covers the answer "switch" on e', () => {
+    const key = KEY();
+    const u = run(ROWS, BOOK, { schemeFactsOf: facts(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2')),
+      switchAnswers: [{ candidateKey: key, answer: 'merger' }, { candidateKey: key, answer: 'switch' }] });
+    complete(u, 7000);
+    const w = u.issues.find((i) => i.ruleId === 'tax.switch-answer-overruled')!;
+    assert.match(w.message, /answers given are not usable/);
+    assert.doesNotMatch(w.message, /the other way/);
+    const o = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Small Cap Fund', 'S-2'), 'merger');
+    assert.match(o.issues.find((i) => i.ruleId === 'tax.switch-answer-overruled')!.message, /the analyst answered "merger"; the rule decides a switch \(case d\)/);
+    const e = withRule(F('Sample', 'Contra', 'S-1'), F('Other', 'Contra', 'S-2'), 'switch');
+    const s = e.issues.find((i) => i.ruleId === 'tax.derived-switches-by-rule')!.message;
+    assert.doesNotMatch(s, /without the analyst's takeover mark/);
+    assert.match(s, /not marked a takeover by the analyst \(no mark, or the answer "switch"\)/);
   });
 
   // Many into one: Contra 100 u at 100 (10,000) and Value 50 u at 100 (5,000), both switched out on 10 Nov 2023 at 150
@@ -1831,6 +1864,11 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.deepEqual([ruleOf(mg).decision, ruleOf(mg).ruleCase], ['merger', 'c']);
     partial(mg, 2000);
     assert.equal(mg.counts.mergersComputed, 0);
+    // Round 8a fix (F-3): the reason says the rule decided a merger and the carry is not built for many into one.
+    assert.equal(mg.counts.mergersByRuleNotCarried, 2);
+    for (const n of [OLD, VALUE]) {
+      assert.match((lotsOf(mg, n)[0]!.realised as { reason: string }).reason, /rule decides a merger \(case c\); not carried because .*many schemes into one/);
+    }
   });
   test('decideMergerOrSwitch, the pure rule: the order a to f', () => {
     const d = realisedIrr.decideMergerOrSwitch;
