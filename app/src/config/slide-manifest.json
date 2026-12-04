@@ -18,6 +18,23 @@
       ]
     },
     {
+      "n": 6,
+      "id": "analytics-overlap",
+      "title": "Analytics and overlap",
+      "components": [
+        {
+          "id": "C-24",
+          "name": "fund-irr",
+          "include": "data",
+          "variants": [
+            "contributors",
+            "scope"
+          ],
+          "status": "in progress"
+        }
+      ]
+    },
+    {
       "n": 7,
       "id": "holdings-performance",
       "title": "Holdings and performance",

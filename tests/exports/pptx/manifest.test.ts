@@ -22,6 +22,8 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
     version: 1,
     sections: [{ n: 4, id: 'portfolio-overview', title: 'Portfolio overview', components: [
       { id: 'C-08', name: 'asset-allocation', include: 'always', variants: ['scope'], status: 'in progress' },
+    ] }, { n: 6, id: 'analytics-overlap', title: 'Analytics and overlap', components: [
+      { id: 'C-24', name: 'fund-irr', include: 'data', variants: ['contributors', 'scope'], status: 'in progress' },
     ] }, { n: 7, id: 'holdings-performance', title: 'Holdings and performance', components: [
       { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },
       { id: 'C-22', name: 'performance-sheet', include: 'data', variants: ['bucket', 'plan'], status: 'in progress' },

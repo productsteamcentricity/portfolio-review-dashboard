@@ -1,0 +1,119 @@
+// covers: E-61 KI-090 M3
+// Slide C-24 fund-irr, contributors and laggards (deck-design-system.md §4, §6; Q-77, Q-48) on the synthetic standard
+// family with its synthetic IRR file (tests/fixtures/make-irr-files.ts, irr-standard): the two lists of a scope beside
+// each other, each figure equal to the returns view-model's string, the method and coverage in the footnote, an empty
+// list's sentence, a negative contribution in red, no slide without IRR data, the tree page refused, the text lint and
+// content area, and the frame builder with its preview marker.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { LoadedIrrFile } from '../../../app/src/ingest/load-irr.ts';
+import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
+import { buildReturnsVM, ppFigure } from '../../../app/src/views/returns.ts';
+import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
+import { present } from '../../../app/src/engine/value.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { C24_NAMES, c24Included, c24Renderer, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { buildDeckManifest, planDrift } from '../../../app/src/exports/pptx/deck-manifest.ts';
+import { buildDeckFromIds } from '../../../app/src/exports/pptx/frame-build.ts';
+import { plannedComponents, SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
+import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
+import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
+import { irrFixtures } from '../../fixtures/make-irr-files.ts';
+import { assertContentArea, assertLint, deckOf, lib, MARKER } from './sheet-deck.ts';
+import { NOW, standardVM } from './sample-vm.ts';
+
+const w = nodeWiring();
+const { review } = reviewOf(w, fixtureById('syn-standard'));
+const loaded = w.loadIrrFile!(irrFixtures().find((f) => f.id === 'irr-standard')!.bytes, 'irr-standard.xlsx') as LoadedIrrFile;
+const VM = buildReturnsVM(returnsForReview(review, loaded.irr), review, { source: { ...loaded.source, stage: 'review' } });
+const opts = { logo: null, measure: cambria, previewMarker: null };
+const family = VM.scopes.find((s) => s.kind === 'family')!;
+const foot = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '';
+const tableOf = (s: Slide, name: string) => s.tables.find((t) => t.name === name);
+
+test('the family: five contributors beside one laggard, every figure the view-model\'s string', async () => {
+  const { inv, result } = await deckOf((p) => renderC24(p, family, opts));
+  assert.equal(result.pages, 1);
+  const s = inv.slides[0]!;
+  assert.equal(s.shapes.find((o) => o.name === 'chrome title')!.text, 'CONTRIBUTORS AND LAGGARDS');
+  const c = tableOf(s, C24_NAMES.table('contributors'))!;
+  const l = tableOf(s, C24_NAMES.table('laggards'))!;
+  assert.deepEqual(c.rows[0]!.cells.map((x) => x.text), ['Instrument', 'Allocation', 'XIRR', 'Contribution']);
+  // Known answer (the view-model's, hand-checked in the returns tests): the PMS leads with 27.14% x 16.00% = 4.34 pp;
+  // five contributors and the one other line as a laggard.
+  assert.deepEqual(c.rows.slice(1).map((r) => r.cells.map((x) => x.text)), family.lists[0]!.rows.map((r) => [r.label, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]));
+  assert.deepEqual(c.rows[1]!.cells.slice(1).map((x) => x.text), ['27.14%', '16.00%', '4.34 pp']);
+  assert.equal(l.rows.length, 2);
+  for (const f of result.figures) {
+    const [list, row, col] = f.cell.split(':') as [string, string, string];
+    const t = tableOf(s, C24_NAMES.table(list as 'contributors'))!;
+    assert.equal(t.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
+  }
+  assert.equal(result.figures.length, (5 + 1) * 3);
+  // Left and right columns of the analytics grid; centred figures; the borders of §2.3.
+  assert.equal(c.x, 13);
+  assert.equal(l.x, 486);
+  for (const t of [c, l]) for (const r of t.rows.slice(1)) {
+    assert.equal(r.cells[0]!.align, 'l');
+    for (const x of r.cells.slice(1)) assert.equal(x.align, 'ctr');
+    for (const x of r.cells) assert.deepEqual(x.borders.T, { width: 0.5, colour: 'D9D9D9' });
+  }
+  // The scope, the method and the coverage first in the footnote; the rest in the slide notes.
+  assert.ok(foot(s).startsWith('Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 6 holdings; none is left out.'), foot(s));
+  const all = `${foot(s)} ${s.notes}`;
+  for (const n of family.notes.filter((x) => !x.id.startsWith('missing-'))) assert.ok(all.includes(n.text), n.id);
+  assert.ok(s.shapes.filter((o) => o.hasText).length <= 7);
+  assertContentArea(s);
+  assertLint(s);
+});
+
+test('a client with no laggard: the list\'s sentence instead of a table', async () => {
+  const a = VM.scopes.find((s) => s.pickerLabel === 'Client: Sample Client A')!;
+  const { inv } = await deckOf((p) => renderC24(p, a, opts));
+  const s = inv.slides[0]!;
+  assert.equal(tableOf(s, C24_NAMES.table('laggards')), undefined);
+  assert.equal(s.shapes.find((o) => o.name === C24_NAMES.empty('laggards'))!.text, 'No other line.');
+  assert.equal(tableOf(s, C24_NAMES.table('contributors'))!.rows.length, 4);
+  assertContentArea(s);
+  assertLint(s);
+});
+
+test('KI-090: a negative contribution is red', async () => {
+  const scope = structuredClone(family) as ReturnsScopeVM;
+  const lag = scope.lists[1]!.rows[0]!;
+  lag.contribution = ppFigure(lag.contribution.key, present(-0.72, 'pct', { sources: [], method: 'synthetic' }));
+  const { inv } = await deckOf((p) => renderC24(p, scope, opts));
+  const cell = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!.rows[1]!.cells[3]!;
+  assert.equal(cell.text, '-0.72 pp');
+  assert.equal(cell.runs[0]!.colour, '931621');
+});
+
+test('no IRR data, no slide; the tree page is refused; the manifest rule is "data"', () => {
+  assert.equal(c24Included(null), false);
+  assert.equal(c24Included({ ...VM, scopes: [] }), false);
+  assert.equal(c24Included(VM), true);
+  const c24 = SLIDE_MANIFEST.sections.flatMap((s) => s.components).find((c) => c.id === 'C-24')!;
+  assert.equal(c24.include, 'data');
+  assert.equal(SLIDE_MANIFEST.sections.find((s) => s.components.includes(c24))!.id, 'analytics-overlap');
+  assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24')!.dataPresent, false);
+  assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
+  assert.deepEqual(plannedComponents(SLIDE_MANIFEST, standardVM()).map((p) => p.component.id), ['C-08']);
+  const r = c24Renderer(VM, family.key, cambria);
+  const tree = buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24:tree')!;
+  assert.throws(() => r(new lib.PptxGenJS(), tree, { logo: null, previewMarker: null }), /tree page is not built/);
+});
+
+test('through the frame builder: the preview marker; two builds byte-identical', async () => {
+  const m = buildDeckManifest({ mode: 'RO', data: { 'C-24': { present: true } }, rendered: ['C-24'] });
+  const o = {
+    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    content: { 'C-24': c24Renderer(VM, family.key, cambria) }, now: NOW,
+  };
+  const one = await buildDeckFromIds(m, ['C-24', 'C-05'], o, lib);
+  const two = await buildDeckFromIds(m, ['C-24', 'C-05'], o, lib);
+  assert.deepEqual(one.bytes, two.bytes);
+  const inv = await slideInventory(one.bytes, lib.JSZip);
+  const s = inv.slides.find((x) => x.tables.some((t) => t.name === C24_NAMES.table('contributors')))!;
+  assert.equal(s.shapes.find((x) => x.name === 'chrome preview marker')!.text, MARKER);
+});
