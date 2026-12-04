@@ -19,7 +19,7 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-21'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-21', 'C-22'];
 
 /**
  * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the
