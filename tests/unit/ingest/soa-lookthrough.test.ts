@@ -215,15 +215,42 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
   test('plain 0.8 + 0.8 stays percent as typed and is not listed', () => {
     assert.deepEqual(read(one('S', [0.8, 0.8]).rows).report.readAsFractions, []);
   });
-  test('mixed scheme: the rule judges the plain cells only. Formatted 0.5 with plain 0.25 / 0.75: the plain add to 1, so all three are fractions (50, 25, 75), listed, over 100 reported; formatted 0.5 with a plain 0.5: the plain add to 0.5, refused', () => {
-    const rows = [SOA_HEADER, ...twoRows('M', 0.25, 0.75), soaRow({ scheme: 'M', cat: 'AIF', company: 'Co F', hold: 0.5, mcap: 'Large Cap' })];
-    const r = read(rows, new Set(['3,4']));
-    assert.deepEqual(stocks(r, 'M'), [25, 50, 75]);
-    assert.deepEqual(r.report.readAsFractions, ['M']);
-    assert.equal(r.report.scale['M'], 'fraction');
-    assert.deepEqual(r.report.overHundred, [{ scheme: 'M', total: 150 }]);
-    const rows2 = [SOA_HEADER, ...twoRows('N', 0.5, 0.5).slice(0, 1), soaRow({ scheme: 'N', cat: 'AIF', company: 'Co F', hold: 0.5, mcap: 'Large Cap' })];
-    refused(read(rows2, new Set(['2,4'])), 'N');
+  // a mixed scheme: first row percent-formatted (cell "1,4"), the others plain; the near-1 test judges the WHOLE scheme
+  const mixed = (fmt: number, plains: number[]): ReturnType<typeof read> => {
+    const rows = [SOA_HEADER, soaRow({ scheme: 'M', company: 'Co F', hold: fmt, mcap: 'Large Cap' }), ...plains.map((h, i) => soaRow({ scheme: 'M', company: 'Co ' + i, hold: h, mcap: 'Large Cap' }))];
+    return read(rows, new Set(['1,4']));
+  };
+  test('mixed scheme (W-50b): the near-1 test judges the whole scheme, formatted cells as their fractions plus plain values as typed', () => {
+    // formatted 50% + plain 0.25 / 0.25 (whole sum 1.0): 50 / 25 / 25, listed
+    const a = mixed(0.5, [0.25, 0.25]);
+    assert.deepEqual(stocks(a, 'M'), [25, 25, 50]);
+    assert.equal(a.records['M']!.weight, 100);
+    assert.equal(a.report.scale['M'], 'fraction');
+    assert.deepEqual(a.report.readAsFractions, ['M']);
+    // formatted 50% + plain 0.5 (1.0): 50 / 50, listed
+    const b = mixed(0.5, [0.5]);
+    assert.deepEqual(stocks(b, 'M'), [50, 50]);
+    assert.deepEqual(b.report.readAsFractions, ['M']);
+    // refused, with no weights: formatted 99% + plain 1 (1.99), formatted 50% + plain 0.25 / 0.75 (1.5), formatted 99.5% + plain 0.5 (1.495), formatted 40% + plain 0.3 (0.7)
+    for (const [f, p] of [[0.99, [1]], [0.5, [0.25, 0.75]], [0.995, [0.5]], [0.4, [0.3]]] as Array<[number, number[]]>) {
+      const r = mixed(f, p);
+      refused(r, 'M');
+      assert.equal(r.report.schemesRead, 0, String(f));
+      assert.deepEqual(r.report.readAsFractions, [], String(f));
+      assert.deepEqual(r.report.overHundred, [], String(f));
+    }
+    // formatted 50% + plain 50: the plain value is above 1, so percent as typed (step 2): 50 / 50, mixed, not listed
+    const c = mixed(0.5, [50]);
+    assert.deepEqual(stocks(c, 'M'), [50, 50]);
+    assert.equal(c.report.scale['M'], 'mixed');
+    assert.deepEqual(c.report.readAsFractions, []);
+  });
+  test('changed edge (W-50b): 201 plain rows of 0.005 add to a float just over 1.005 (true sum exactly 1.005): percent as typed on the base, fractions (0.5 each, weight 100.5) now', () => {
+    const r = read(one('S', new Array<number>(201).fill(0.005)).rows);
+    assert.deepEqual(r.report.readAsFractions, ['S']);
+    assert.equal(r.records['S']!.weight, 100.5);
+    assert.deepEqual(stocks(r, 'S').slice(0, 1), [0.5]);
+    assert.deepEqual(r.report.overHundred, []);
   });
   test('rows adding to above 100 percent are returned as typed, never rescaled, and listed in the report', () => {
     const r = read([...one('Over', [60, 70]).rows, ...one('Fine', [60, 40]).rows.slice(1)]);
