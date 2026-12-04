@@ -103,8 +103,18 @@ describe('F2: both High checks not run', () => {
     again.dispatch({ type: 'catalogue-not-run-tick' });
     again.dispatch({ type: 'remove' });
     assert.equal(again.get().catalogue.notRunRecord, null);
-    const third = accepted(w);
-    assert.equal(exportGateOf(third.get()).canExport, false);
+    // W-51b (V-56 L4): a new base file in the SAME store needs the tick again
+    again.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: book.bytes });
+    again.dispatch({ type: 'accept' });
+    again.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
+    assert.equal(again.get().catalogue.notRunRecord, null);
+    assert.equal(catalogueGateOf(again.get())!.notRunTick.needed, true);
+    assert.equal(exportGateOf(again.get()).canExport, false);
+    again.dispatch({ type: 'catalogue-not-run-tick' });
+    again.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: book.bytes });
+    again.dispatch({ type: 'accept' });
+    again.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
+    assert.equal(exportGateOf(again.get()).canExport, false, 'after a tick, a new file in the same store asks again');
   });
 });
 

@@ -24,6 +24,8 @@ export type ErrorCardVM = {
   /** The error's message, as text (printed as a text node, so never read as markup). */
   message: string;
   rest: string;
+  /** W-51b: the label of the button that draws the section again. */
+  retry: string;
 };
 
 /** The message of anything thrown, as one line of plain text, cut at ERROR_MESSAGE_MAX characters. */
@@ -49,9 +51,10 @@ export function sectionErrorOf(section: { id: string; n: number; title: string }
 export function errorCardOf(e: SectionErrorRecord): ErrorCardVM {
   return {
     heading: `Section ${e.n}, ${e.title}, could not be shown`,
-    sentence: 'Something went wrong while this section was drawn, so its content is not shown. The deck and workbook downloads are blocked while it stands. To retry, open another section and come back to this one.',
+    sentence: 'Something went wrong while this section was drawn, so its content is not shown. The deck and workbook downloads are blocked while it stands. Press Try again to draw it again; a new accepted review also draws it again.',
     message: e.message,
     rest: 'The rest of the page still works: the other sections and the review are not affected.',
+    retry: 'Try again',
   };
 }
 

@@ -169,3 +169,97 @@ describe('the store and the downloads (U-56)', () => {
     assert.deepEqual(none, { blocking: 0, highOpen: 0, canExport: false, reasons: ['Other.'] });
   });
 });
+
+// W-51b (V-56 L2): recovery. Every card has "Try again", which resets that section's boundary (the card comes back if the
+// cause stands); a new accepted review resets every boundary in error (resetToken = AppState.reviewSerial); a failed review
+// does not. Section 1's base-file group (file input and Remove) is outside the boundary (App.tsx `pre`).
+describe('recovery from a section error (W-51b)', () => {
+  type Resettable = Boundary & { tryAgain(): void; props: Record<string, unknown>; componentDidUpdate(pp: Record<string, unknown>, ps: { error: SectionErrorRecord | null }): void };
+  async function failing(throwNow: () => boolean) {
+    const mod = await loadTsx(FILE);
+    const Ctor = mod['SectionBoundary'] as unknown as new (p: Record<string, unknown>) => Resettable;
+    const errors: SectionErrorRecord[] = [];
+    const shown: string[] = [];
+    function Maybe() { if (throwNow()) throw new Error('boom'); return h('p', null, 'Back.'); }
+    const props = { section: ANALYTICS, resetToken: 1, onError: (e: SectionErrorRecord) => errors.push(e), onShown: (id: string) => shown.push(id), children: h(Maybe, null) };
+    const b = new Ctor(props);
+    b.props = props;
+    // as Preact: a state change draws again, then componentDidUpdate runs with the previous props and state
+    const draw = (prevProps: Record<string, unknown>, prevState: { error: SectionErrorRecord | null }): string => {
+      let text: string;
+      try { text = render(b.render()).text; } catch (err) { b.componentDidCatch(err); text = render(b.render()).text; }
+      b.componentDidUpdate(prevProps, prevState);
+      return text;
+    };
+    b.setState = (u) => { const prev = b.state; b.state = { ...b.state, ...u }; draw(b.props, prev); };
+    try { render(b.render()); } catch (err) { b.componentDidCatch(err); }
+    b.componentDidMount();
+    return { b, errors, shown, text: () => render(b.render()).text };
+  }
+
+  test('the card has a Try again button', async () => {
+    const m = await failing(() => true);
+    assert.match(m.text(), /Try again/);
+  });
+
+  test('Try again with the cause gone: the content is back and the section is reported shown', async () => {
+    let cause = true;
+    const m = await failing(() => cause);
+    cause = false;
+    m.b.tryAgain();
+    assert.equal(m.text(), 'Back.');
+    assert.deepEqual(m.shown, ['analytics']);
+  });
+
+  test('Try again with the cause still there: the card comes back, nothing reported shown', async () => {
+    const m = await failing(() => true);
+    m.b.tryAgain();
+    assert.match(m.text(), /could not be shown/);
+    assert.deepEqual(m.shown, []);
+    assert.equal(m.errors.length, 2);
+  });
+
+  test('a new reset token (a new accepted review) resets the boundary; the same token does not', async () => {
+    let cause = true;
+    const m = await failing(() => cause);
+    cause = false;
+    const prev = m.b.props;
+    m.b.componentDidUpdate(prev, m.b.state);
+    assert.match(m.text(), /could not be shown/, 'same token: the card stays');
+    m.b.props = { ...prev, resetToken: 2 };
+    m.b.componentDidUpdate(prev, m.b.state);
+    assert.equal(m.text(), 'Back.');
+  });
+
+  test('the store: a new accepted review moves reviewSerial; a failed review and a label edit do not', () => {
+    const w = nodeWiring();
+    let fail = false;
+    const store = createStore({ wiring: { ...w, computeReview: (req) => { if (fail) throw new Error('engine failed'); return w.computeReview(req); } }, prefs: memoryPrefs().prefs, logos: [] });
+    assert.equal(store.get().reviewSerial, 0);
+    store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
+    store.dispatch({ type: 'accept' });
+    const s1 = store.get().reviewSerial;
+    assert.ok(s1 > 0);
+    store.dispatch({ type: 'family-label', label: 'Another Family' });
+    assert.equal(store.get().reviewSerial, s1, 'the same review, relabelled');
+    fail = true;
+    store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
+    assert.equal(store.get().review, null);
+    assert.equal(store.get().reviewSerial, s1, 'a failed review resets nothing');
+    fail = false;
+    store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
+    store.dispatch({ type: 'accept' });
+    assert.ok(store.get().reviewSerial > s1, 'a new file accepted: a new review');
+  });
+
+  test('section 1: the base-file group is drawn outside the boundary', async () => {
+    const s1 = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'sections', 's1-uploads.tsx'));
+    assert.equal(typeof s1['S1BaseFile'], 'function');
+    const fs = await import('node:fs');
+    const app = fs.readFileSync(path.join(REPO, 'app', 'src', 'ui', 'App.tsx'), 'utf8');
+    assert.match(app, /pre=\{active\.id === 'uploads' \? <S1BaseFile /);
+    const s1src = fs.readFileSync(path.join(REPO, 'app', 'src', 'ui', 'sections', 's1-uploads.tsx'), 'utf8');
+    const body = s1src.slice(s1src.indexOf('export function S1Uploads'));
+    assert.ok(!body.includes('group-base-file'), 'S1Uploads (inside the boundary) no longer draws the base-file group');
+  });
+});

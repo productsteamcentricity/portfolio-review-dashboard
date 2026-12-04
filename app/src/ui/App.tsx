@@ -14,7 +14,7 @@ import type { LogoAsset } from './wiring.ts';
 import type { ChartLib } from './chart-lib.ts';
 import { useStore } from './use-store.ts';
 import { ReviewBar } from './components/review-bar.tsx';
-import { S1Uploads } from './sections/s1-uploads.tsx';
+import { S1BaseFile, S1Uploads } from './sections/s1-uploads.tsx';
 import { S2Overview } from './sections/s2-overview.tsx';
 import { S3Observations } from './sections/s3-observations.tsx'; // A28 (M5)
 import { S4Analytics } from './sections/s4-analytics.tsx'; // M3a returns (NB-03)
@@ -147,7 +147,12 @@ function ArrivingTable({ section, built }: { section: Section; built: boolean })
   );
 }
 
-function SectionPanel({ section, focusRequest, content, store }: { section: Section; focusRequest: number; content: ComponentChildren | null; store: Store }) {
+function SectionPanel({ section, focusRequest, content, store, pre, resetToken }: {
+  section: Section; focusRequest: number; content: ComponentChildren | null; store: Store;
+  /** W-51b: drawn before the boundary, so it stays usable when the content fails (section 1's file input and Remove). */
+  pre: ComponentChildren | null;
+  resetToken: number;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = `${section.id}-title`;
   useEffect(() => {
@@ -170,7 +175,8 @@ function SectionPanel({ section, focusRequest, content, store }: { section: Sect
       {content !== null ? (
         <>
           {/* U-56 (M13): the content alone inside the boundary; keyed by the section, so coming back draws it again */}
-          <SectionBoundary key={section.id} section={section}
+          {pre}
+          <SectionBoundary key={section.id} section={section} resetToken={resetToken}
             onError={(error) => store.dispatch({ type: 'section-error', error })}
             onShown={(sectionId) => store.dispatch({ type: 'section-shown', sectionId })}>
             {content}
@@ -264,7 +270,8 @@ export function App({ build, store, logos, chart }: {
   return (
     <>
       <ReviewBar state={state} />
-      <SectionPanel section={active} focusRequest={focusRequest} content={content} store={store} />
+      <SectionPanel section={active} focusRequest={focusRequest} content={content} store={store}
+        pre={active.id === 'uploads' ? <S1BaseFile store={store} state={state} /> : null} resetToken={state.reviewSerial} />
       <footer class="app-footer">
         <p>
           Preview build, not for client use. It works offline: nothing on this page is sent anywhere.

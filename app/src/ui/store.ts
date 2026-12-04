@@ -106,6 +106,9 @@ export type AppState = {
    * analyst's acknowledgement records of its High results. Cleared with the review (KI-001): a new base file, Remove, a
    * failed review. */
   catalogue: CatalogueState;
+  /** W-51b: counts the accepted reviews (a review where there was none, or one of another fingerprint). Never goes back: a new
+   * family keeps counting; a failed review does not count. Section boundaries in error reset when it moves. */
+  reviewSerial: number;
 };
 
 export type CatalogueState = {
@@ -238,6 +241,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     observations: NO_OBSERVATIONS,
     sectionErrors: NO_SECTION_ERRORS,
     catalogue: NO_CATALOGUE,
+    reviewSerial: 0,
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -295,6 +299,10 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     // A28: no review, no mode choice and no edit (KI-001; a failed review included)
     if (next.review === null && next.observations !== NO_OBSERVATIONS) next = { ...next, observations: NO_OBSERVATIONS };
     next = withCatalogue(state, next); // M13: the catalogue follows the review and its inputs; no review, no catalogue
+    // W-51b: a new accepted review moves the serial (kept across a new family; a failed review does not move it)
+    const fresh = next.review !== null && (state.review === null || state.review.fingerprint !== next.review.fingerprint);
+    const serial = Math.max(state.reviewSerial, next.reviewSerial) + (fresh ? 1 : 0);
+    if (serial !== next.reviewSerial) next = { ...next, reviewSerial: serial };
     state = next;
     for (const fn of [...subscribers]) fn();
   };

@@ -9,7 +9,7 @@ import type { ComponentChildren } from 'preact';
 import type { SectionErrorRecord } from '../../views/error-card.ts';
 import { errorCardOf, sectionErrorOf } from '../../views/error-card.ts';
 
-export function ErrorCard({ error }: { error: SectionErrorRecord }) {
+export function ErrorCard({ error, onTryAgain }: { error: SectionErrorRecord; onTryAgain: () => void }) {
   const card = errorCardOf(error);
   const headingId = `error-card-${error.sectionId}-title`;
   return (
@@ -18,6 +18,7 @@ export function ErrorCard({ error }: { error: SectionErrorRecord }) {
       <p>{card.sentence}</p>
       <p class="error-card-message">Error: <code>{card.message}</code></p>
       <p class="error-card-rest">{card.rest}</p>
+      <button type="button" class="btn btn-small" id={`error-card-${error.sectionId}-retry`} onClick={onTryAgain}>{card.retry}</button>
     </div>
   );
 }
@@ -26,6 +27,8 @@ export type BoundaryProps = {
   section: { id: string; n: number; title: string };
   onError: (e: SectionErrorRecord) => void;
   onShown: (sectionId: string) => void;
+  /** W-51b: a new value (a new accepted review, AppState.reviewSerial) resets a boundary in error; a failed review keeps it. */
+  resetToken: number;
   children: ComponentChildren;
 };
 
@@ -46,7 +49,22 @@ export class SectionBoundary extends Component<BoundaryProps, { error: SectionEr
     if (!this.failed) this.props.onShown(this.props.section.id);
   }
 
+  /** W-51b: draws the content again; if the cause still stands, the card comes back. */
+  tryAgain = (): void => {
+    this.failed = false;
+    this.setState({ error: null });
+  };
+
+  override componentDidUpdate(prevProps: BoundaryProps, prevState: { error: SectionErrorRecord | null }): void {
+    if (prevProps.resetToken !== this.props.resetToken && this.state.error) {
+      this.tryAgain();
+      return;
+    }
+    // the content drew again without error after a reset: the section shows
+    if (prevState.error && !this.state.error && !this.failed) this.props.onShown(this.props.section.id);
+  }
+
   override render() {
-    return this.state.error ? <ErrorCard error={this.state.error} /> : this.props.children;
+    return this.state.error ? <ErrorCard error={this.state.error} onTryAgain={this.tryAgain} /> : this.props.children;
   }
 }

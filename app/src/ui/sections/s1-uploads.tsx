@@ -98,6 +98,16 @@ function UploadSlot({ state, store }: { state: AppState; store: Store }) {
   );
 }
 
+/** W-51b: the base file group (file input, Accept, Remove), drawn by App.tsx before section 1's boundary, so a failure of the
+ * rest of section 1 never takes the way to load or remove a file. */
+export function S1BaseFile({ store, state }: { store: Store; state: AppState }) {
+  return (
+    <Group id="group-base-file" title="Base file" note="Upload, Validate, Preview, Review">
+      <UploadSlot state={state} store={store} />
+    </Group>
+  );
+}
+
 export function S1Uploads({ store, state, logos }: { store: Store; state: AppState; logos: readonly LogoAsset[] }) {
   const loaded = state.upload.loaded;
   const report = loaded ? buildImportReport(loaded.source, loaded.base, state.match) : null;
@@ -132,10 +142,6 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
   ]);
   return (
     <>
-      <Group id="group-base-file" title="Base file" note="Upload, Validate, Preview, Review">
-        <UploadSlot state={state} store={store} />
-      </Group>
-
       {/* M3a returns (NB-03) */}
       <Group id="group-irr-file" title="Transactions (IRR) file" note="Upload, Validate, Preview, Review">
         <IrrSlot state={state} store={store} />
