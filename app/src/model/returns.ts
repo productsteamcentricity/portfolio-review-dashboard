@@ -200,3 +200,66 @@ export type WeightedReturn = {
    */
   parts?: Array<{ source: ReturnsSource; asOn: Value<DayNumber>; share: number }>;
 };
+
+// ---- Portfolio Quants, current (E-132; architecture row "Portfolio Quants"; inputs/mf-screener.md §3, §4; Q-20, Q-51;
+// D-026). Additive (A26): engine/returns/quants.ts produces these. Every figure is value-weighted over the funds that
+// have it, with `coverage` on the Value (0 to 1, absent when complete); a fund without the metric is left out of the
+// weights and counted, never 0.
+
+/** The metrics of a Quants row: 1Y, 3Y and 5Y returns (E-147's sources) and the 3Y risk ratios (MF_RISK). */
+export type QuantsMetric = 'r1y' | 'r3y' | 'r5y' | 'alpha' | 'sharpe' | 'sortino' | 'sd' | 'beta' | 'dc';
+
+/** The source and date of one metric group (returns; risk ratios), as deck A notes them. */
+export type QuantsSourceNote = { source: string; asOn: Value<DayNumber> };
+
+/** One fund's benchmark for its comparison (PERF-06, PERF-07): the row chosen, or why there is none. */
+export type QuantsFundBenchmark =
+  | { name: string; r: Partial<Record<'1Y' | '3Y' | '5Y', Value<number>>> }
+  | { name: null; why: string };
+
+/** One mutual fund of the scope: its holdings merged by the engine's own scheme key. */
+export type QuantsFund = {
+  /** The performance engine's scheme key: the vendor key, or `name:<instrument name>` for an unmatched holding. */
+  key: string;
+  name: string;
+  /** The category label as written on its holdings; null when they give none or give different ones (`categoryWhy`). */
+  category: string | null;
+  categoryWhy?: string;
+  holdingIds: HoldingId[];
+  /** The sum of the fund's holdings' market values (Crore); missing when one of them has no value. */
+  valueCr: Value<number>;
+  /** The fund's share of ALL mutual-fund holdings of the scope, a percent number; missing when the fund's value or the
+   * book's total is not known (never a share over a smaller total). */
+  sharePct: Value<number>;
+  r: Record<'1Y' | '3Y' | '5Y', Value<number>>;
+  /** As-on date of the fund's returns (its bucket's block). */
+  asOn: Value<DayNumber>;
+  benchmark: QuantsFundBenchmark;
+};
+
+/** A row of the category table, or the total. */
+export type QuantsRow = {
+  /** The category label as first written; null on the total row. */
+  category: string | null;
+  funds: number;
+  valueCr: Value<number>;
+  sharePct: Value<number>;
+  metrics: Record<QuantsMetric, Value<number>>;
+  /** Not computed here: score and rank only from the Screener pack (D-026), 3Y Roll from the pack's rolling summary. */
+  score: Value<number>;
+  rank: Value<number>;
+  roll3y: Value<number>;
+};
+
+export type PortfolioQuants = {
+  scope: ScopeKey;
+  funds: QuantsFund[];
+  rows: QuantsRow[];
+  total: QuantsRow;
+  sources: { returns: QuantsSourceNote; risk: QuantsSourceNote | null };
+  /** Equity overlap with Nifty 500: not computed here (the overlap engine's piece, A27). */
+  overlapNifty500: Value<number>;
+  /** PERF-10's "direct equity ... of equity": the direct-equity holdings' value over the equity holdings' value, a
+   * percent number (the base is a default awaiting the owner). */
+  directEquityShareOfEquity: Value<number>;
+};
