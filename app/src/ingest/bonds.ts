@@ -24,6 +24,10 @@ import { clean, num, r4, type Aoa } from './vendor/cells.ts';
 import { headingKey, isClientUploadError, nearNameGroups, readClientSheets, type ClientSheetJS, type ClientUploadError } from './client-workbook.ts';
 import { sha256Hex } from '../services/sha256.ts';
 
+/** One instrument (simple layout) or scheme (vendor layout). In the simple layout `weight` is the SUM of the typed
+ * % Allocation values (0.6 and 0.4 give 1, 60 and 40 give 100): it is NOT normalised to a percent and is not a share of
+ * anything, so a caller must not use it as a share without a check of its own. The rating and issuer shares are
+ * normalised against that sum. */
 export type BondRecord = DebtLookThrough & { uploaded: true };
 
 export type BondSkipReason = 'no-instrument-name' | 'allocation-not-a-number' | 'allocation-zero-or-negative' | 'allocation-blank-among-several-rows';
