@@ -6,7 +6,7 @@
 // a scheme; what it leaves out is a line of its own, as a share of the whole debt exposure (KI-039: the issuers are never
 // scaled up to 100).
 
-import type { DebtAverage, DebtLookthrough, IssuerCoverage, WeightRow } from '../../model/lookthrough.ts';
+import type { DebtAverage, DebtLookthrough, WeightRow } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
@@ -89,6 +89,7 @@ export function issuerCoverageOf(sleeve: { ratings: readonly WeightRow[]; issuer
 }
 
 /** KI-039: the issuer coverage of the block's members, value-weighted by debt exposure. */
+type IssuerCoverage = DebtLookthrough['issuerCoverage'];
 function issuerCoverage(members: readonly Item[]): IssuerCoverage {
   let num = 0;
   let den = 0;
