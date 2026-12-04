@@ -64,32 +64,60 @@ const KIND_TEXT: Readonly<Record<MonitorUploadKind | 'mf', string>> ={ 'mf-regul
 
 /**
  * What the file itself shows about its kind (KI-076, OD-11 "slot type checked"), or null when it shows nothing reliable.
- * Marks, read on the vendor's layouts and agreeing with the embedded blocks (SIF_PERF has returns for 1 day, 1 week, 1 month,
- * 3 months and since inception and none for 1 year; MF_PERF has 1 year):
+ * The marks are this build's own test, not a reading of the vendor's documentation: they were taken from the parsers
+ * (ingest/vendor/mf-monitor.ts, sif-monitor.ts), the synthetic monitors of the tests (tests/fixtures/make-monitors.ts) and
+ * the keys of the built-in data (SIF_PERF has returns for 1 day, 1 week, 1 month, 3 months and since inception and none for
+ * 1 year; MF_PERF has 1 year):
  *   - a SIF Monitor has a "1 Day" or "1 Week" column in its scheme header, an MF Monitor a "1 Year" (or longer) column;
  *   - of the MF issues, a Direct one names its schemes "...-Direct Plan", a Regular one "...-Reg(G)": the larger count wins
- *     (real blocks: MF_PERF_DIRECT 1715 against 0, MF_PERF 1445 against 13), a tie or none tells nothing.
+ *     (built-in blocks: MF_PERF_DIRECT 1715 against 0, MF_PERF 1445 against 13), a tie or none tells nothing.
  * 'mf' is an MF Monitor whose plan cannot be told.
  */
 export function monitorKindShown(sheetNames: readonly string[], getAoa: (sheet: string) => Aoa | undefined): MonitorUploadKind | 'mf' | null {
-  let sifMark = false, mfMark = false, direct = 0, regular = 0;
+  return kindOfMarks(monitorMarks(sheetNames, getAoa));
+}
+
+/** The return headers that mark a kind, as the file writes them in the vendor's case. */
+const SIF_HEADERS = ['1 Day', '1 Week'] as const;
+const MF_HEADERS = ['1 Year', '2 Years', '3 Years', '5 Years', '10 Years'] as const;
+type MonitorMarks = { sif: string[]; mf: string[]; direct: number; regular: number };
+
+/** The marks of monitorKindShown, as seen in the file: the headers found and the two plan counts. */
+function monitorMarks(sheetNames: readonly string[], getAoa: (sheet: string) => Aoa | undefined): MonitorMarks {
+  const sif = new Set<string>(), mf = new Set<string>();
+  let direct = 0, regular = 0;
   for (const sh of sheetNames) {
     const rows = getAoa(sh);
     if (!rows || !rows.length) continue;
     const h = findHeader(rows);
     if (h < 0) continue;
     const m = headerMap(rows[h]);
-    if (m.has('1 day') || m.has('1 week')) sifMark = true;
-    if (m.has('1 year') || m.has('2 years') || m.has('3 years') || m.has('5 years') || m.has('10 years')) mfMark = true;
+    for (const x of SIF_HEADERS) if (m.has(x.toLowerCase())) sif.add(x);
+    for (const x of MF_HEADERS) if (m.has(x.toLowerCase())) mf.add(x);
     for (let i = h + 1; i < rows.length; i++) {
       const nm = clean((rows[i] ?? [])[0]);
       if (/-Direct Plan$/i.test(nm)) direct++;
       else if (/-Reg(?![a-z])/i.test(nm)) regular++;
     }
   }
+  return { sif: SIF_HEADERS.filter((x) => sif.has(x)), mf: MF_HEADERS.filter((x) => mf.has(x)), direct, regular };
+}
+
+function kindOfMarks(k: MonitorMarks): MonitorUploadKind | 'mf' | null {
+  const sifMark = k.sif.length > 0, mfMark = k.mf.length > 0;
   if (sifMark && !mfMark) return 'sif';
-  if (mfMark && !sifMark) return direct > regular ? 'mf-direct' : regular > direct ? 'mf-regular' : 'mf';
+  if (mfMark && !sifMark) return k.direct > k.regular ? 'mf-direct' : k.regular > k.direct ? 'mf-regular' : 'mf';
   return null;
+}
+
+/** What a wrong-slot refusal says was seen (A28 item 6b): the first marking return header of each kind found, the absence of
+ * the other kind's, and for an MF Monitor the two plan counts. */
+function marksSeen(k: MonitorMarks, shown: MonitorUploadKind | 'mf'): string {
+  const cols = shown === 'sif'
+    ? `${k.sif.map((x) => `a "${x}"`).join(' and ')} return column, no "1 Year" or longer`
+    : `a "${k.mf[0]}" return column, no "1 Day" or "1 Week"`;
+  const plans = shown === 'sif' ? '' : `; ${k.direct} scheme names ending "-Direct Plan" and ${k.regular} ending "-Reg"`;
+  return `seen in the file: ${cols}${plans}`;
 }
 
 /** Reads one monitor file. `regular` (the Regular schemes in use) maps a Direct issue's unnamed sheets. */
@@ -119,9 +147,10 @@ export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName
     rows.set(n, aoa);
   }
   const getAoa = (s: string): Aoa | undefined => rows.get(s);
-  const shown = monitorKindShown(names, getAoa);
+  const marks = monitorMarks(names, getAoa);
+  const shown = kindOfMarks(marks);
   if (shown !== null && shown !== kind && !(shown === 'mf' && kind !== 'sif')) {
-    return { refused: true, reason: 'wrong-slot', message: `this looks like ${KIND_TEXT[shown]}, not ${KIND_TEXT[kind]}: pick it in the slot for ${KIND_TEXT[shown]}` };
+    return { refused: true, reason: 'wrong-slot', message: `this looks like ${KIND_TEXT[shown]}, not ${KIND_TEXT[kind]}: pick it in the slot for ${KIND_TEXT[shown]}; ${marksSeen(marks, shown)}` };
   }
   const base = { kind, fileName, bytes: bytes.length, sha256: sha256Hex(bytes) };
   if (kind === 'sif') {

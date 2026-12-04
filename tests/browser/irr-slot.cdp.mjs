@@ -46,6 +46,13 @@
 // engine's sectorTop3, the catch-all lines never ranked), the sentences naming the lines left out of the ranking, and the
 // overlap's data-date sentence (the funds with no date named); step 5d's 207-fund matrix now carries the hidden "n companies
 // in common" of every non-zero cell, and the page still has no sideways scroll.
+// A28 (M5): step 3c opens section 3 with the base file alone (as-on 30 Sep 2026): Portfolio Review Only on, With Rebalancing
+// disabled with its three checks named; every scope picked in the same picker, and each observation's parts, its data-quality
+// status, the group headings and each rule not fired on screen are the view-model's strings (views/observations-vm.ts, in
+// Node on the same file); then an observation's text is edited with the keyboard (the edited text and its lint findings
+// shown, the generated parts kept) and taken back. W-48b: no SWOT block; on a client's or an advisor's scope the family-only
+// rules are listed under "Not tested on this scope", never among the rules not fired; each editor's label names its rule;
+// an edited text with a 400-character unbroken word does not widen the page.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -145,6 +152,56 @@ const AMC = `(() => {
   const d = document.documentElement;
   return { scope: text('amc-scope'), cap: text('amc-cap'), exact: text('amc-exact'), table: text('amc-table'), outsideNote: text('amc-note-outside-book'), pageWide: d.scrollWidth > d.clientWidth, keyed };
 })()`;
+// A28: section 3: the mode radios, the refusal, the group headings, every keyed element's text.
+const OBS = `(() => {
+  const text = (el) => el ? el.textContent.replace(/\\s+/g, ' ').trim() : null;
+  const keyed = {};
+  for (const el of document.querySelectorAll('#app [data-key]')) keyed[el.getAttribute('data-key')] = text(el);
+  const radio = (m) => { const r = document.getElementById('review-mode-' + m); return r ? { checked: r.checked, disabled: r.disabled } : null; };
+  return {
+    ro: radio('RO'), rb: radio('RB'), refusal: text(document.getElementById('review-mode-refusal')),
+    headings: [...document.querySelectorAll('.obs-group h4')].map(text), lead: text(document.getElementById('observations-lead')),
+    keyed, edited: text(document.getElementById('obs-edited-risk-1')), editLint: text(document.getElementById('obs-edit-lint-risk-1')),
+    swot: Boolean(document.getElementById('group-swot')) || /None identified/.test(document.getElementById('app')?.textContent ?? ''),
+    summary: text(document.querySelector('#obs-card-risk-1 summary')),
+    pageWide: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  };
+})()`;
+const SET_EDIT = (n, value) => `(() => {
+  const d = document.querySelector('#obs-card-${n} details');
+  const t = document.getElementById('obs-text-${n}');
+  if (!d || !t) return false;
+  d.open = true;
+  t.value = ${JSON.stringify(value)};
+  return true;
+})()`;
+
+/** A28: section 3's view-model of every scope of a base file, computed in Node as the page computes it (as-on 30 Sep 2026). */
+async function expectedObservations(bytes, fileName) {
+  const { nodeWiring } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
+  const { memoryPrefs } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'sample-review.ts')).href);
+  const { createStore } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'ui', 'store.ts')).href);
+  const { ymdToDay } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'engine', 'dates.ts')).href);
+  const { scopeOptions } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'scope-options.ts')).href);
+  const { compositionFor, observationsVM, rebalancingRefusal } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'observations-vm.ts')).href);
+  const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+  store.dispatch({ type: 'file-picked', fileName, bytes });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
+  const st = store.get();
+  const scopes = scopeOptions(st.lookthrough.result, null, st.review.clients).map((o) => {
+    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30').composition, {});
+    return {
+      label: o.label, headings: vm.groups.map((g) => g.heading),
+      cards: vm.groups.flatMap((g) => g.items).map((c) => ({ key: c.key, parts: c.parts.map((p) => p.text), status: `Data quality: ${c.status}.` })),
+      notFired: vm.notFired.map((n) => ({ key: `not-fired:${n.ruleId}`, text: n.line })),
+      notTested: vm.notTested.map((n) => ({ key: `not-tested:${n.ruleId}`, text: n.line, notFiredKey: `not-fired:${n.ruleId}` })),
+      firstCard: vm.groups[0]?.items[0] ? { ruleId: vm.groups[0].items[0].ruleId, subject: vm.groups[0].items[0].subject } : null,
+    };
+  });
+  return { scopes, refusal: rebalancingRefusal().map((r) => `${r.check}: ${r.reason}`) };
+}
+
 // Chooses the option with this text in the scope picker, as the select's change event reports a choice.
 const CHOOSE_SCOPE = (label, id = 'analytics-scope') => `(() => {
   const sel = document.getElementById(${JSON.stringify(id)});
@@ -246,6 +303,7 @@ async function writeFixtures(dir) {
     files[id] = path.join(dir, `${id}.xlsx`);
     fs.writeFileSync(files[id], f.bytes);
     if (id === 'syn-standard') files.lookthrough = await expectedLookthrough(f.bytes, 'syn-standard.xlsx');
+    if (id === 'syn-standard') files.observations = await expectedObservations(f.bytes, 'syn-standard.xlsx'); // A28
   }
   // M4b V3 (W-29): the look-through sweep book (real scheme names of the public reference data, synthetic clients)
   const { sweepBook } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'lookthrough.ts')).href);
@@ -354,6 +412,53 @@ async function runMode({ browser, mode, files, expect }) {
   const l0 = await page.eval(LOOKTHROUGH);
   expect('section 4 opens with the base file alone: the picker, the equity look-through of the family, the own "nothing yet" sentence of the returns',
     (l0.exposure ?? '').startsWith(files.lookthrough[0].exposure) && l0.returnsEmpty === 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.', l0);
+  // 3c. A28 (M5): section 3, every scope; the mode selector; an edit with the keyboard
+  await tab('observations');
+  await page.waitFor(`Boolean(document.getElementById('review-mode-RO'))`, 10000);
+  const o0 = await page.eval(OBS);
+  expect('section 3: Portfolio Review Only on; With Rebalancing disabled, its three checks named as the view-model gives them',
+    o0.ro?.checked === true && o0.rb?.checked === false && o0.rb?.disabled === true && files.observations.refusal.every((r) => (o0.refusal ?? '').includes(r)), o0.refusal);
+  for (const want of files.observations.scopes) {
+    const picked = await page.eval(CHOOSE_SCOPE(want.label));
+    await sleep(400);
+    const got = await page.eval(OBS);
+    const bad = [];
+    if (JSON.stringify(got.headings.filter((x) => x !== 'Qualifiers')) !== JSON.stringify(want.headings)) bad.push({ headings: got.headings, want: want.headings });
+    for (const c of want.cards) {
+      const t = got.keyed[c.key] ?? '';
+      for (const p of [...c.parts, c.status]) if (!t.includes(p)) bad.push({ k: c.key, got: t, want: p });
+    }
+    for (const n of want.notFired) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
+    for (const n of want.notTested) {
+      if (got.keyed[n.key] !== n.text) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
+      if (n.notFiredKey in got.keyed) bad.push({ k: n.notFiredKey, shownAsNotFired: got.keyed[n.notFiredKey] });
+    }
+    if (got.swot) bad.push({ swot: 'a SWOT block or a "None identified" line is on screen' });
+    if (want.firstCard && got.summary !== `Edit the text of ${want.firstCard.ruleId}${want.firstCard.subject ? `, ${want.firstCard.subject}` : ''}`) bad.push({ summary: got.summary, want: want.firstCard });
+    expect(`section 3, "${want.label}" picked: ${want.cards.length} observations (parts and data-quality status), the headings, ${want.notFired.length} rules not fired and ${want.notTested.length} not tested on this scope are the view-model's strings; no SWOT; the editor names its rule`,
+      picked && bad.length === 0, bad.slice(0, 5));
+  }
+  await page.eval(CHOOSE_SCOPE(files.observations.scopes[0].label));
+  await sleep(400);
+  const obsFam = files.observations.scopes[0];
+  expect('section 3, the family: at least one observation to edit', obsFam.cards.length > 0, obsFam.cards.length);
+  expect('section 3: a client or an advisor scope lists at least one rule as "not tested on this scope"',
+    files.observations.scopes.slice(1).some((x) => x.notTested.length > 0), files.observations.scopes.map((x) => x.notTested.length));
+  if (obsFam.cards.length > 0) {
+    const wording = `An analyst wording — with a dash. ${'X'.repeat(400)}`;
+    await page.eval(SET_EDIT('risk-1', wording));
+    await page.eval(FOCUS('#obs-save-risk-1'));
+    await page.press('Enter');
+    await sleep(400);
+    const e1 = await page.eval(OBS);
+    expect('an edit saved with the keyboard: the edited text and its lint finding shown, the generated parts kept; a 400-character word does not widen the page',
+      e1.pageWide === false && e1.edited === wording && (e1.editLint ?? '').startsWith('D-029 dash:') && obsFam.cards[0].parts.every((p) => (e1.keyed[obsFam.cards[0].key] ?? '').includes(p)), e1);
+    await page.eval(FOCUS('#obs-revert-risk-1'));
+    await page.press('Enter');
+    await sleep(400);
+    const e2 = await page.eval(OBS);
+    expect('"Back to the generated text" removes the edit', e2.edited === null, e2.edited);
+  }
   await tab('uploads');
 
   // 4. The IRR file: pick, the notes and the notice, accept with the keyboard
