@@ -70,7 +70,9 @@ describe('client uploads parity with the live parseSOA and parseAdditionalDebt',
     const live = E.parsers.parseSOA(rows) as Record<string, { weight: number }>;
     assert.equal(live['Frac AIF']!.weight, 1, 'the live page read the fraction scheme as percent because another scheme was percent');
     assert.equal((soa(rows, holdingCells(rows, 'Frac AIF')) as Record<string, { weight: number }>)['Frac AIF']!.weight, 100);
-    assert.equal(soa(rows)['Frac AIF'], undefined, 'without a percent format the same plain 0.25 / 0.75 is refused, not guessed');
+    assert.equal((soa(rows)['Frac AIF'] as { weight: number }).weight, 100, 'without a percent format the same plain 0.25 / 0.75 adds to 100 %, so it is read as fractions (owner ruling 4 Dec 2026)');
+    const partial = [SOA_HEADER, ...alphaRows(), ...twoRows('Part AIF', 0.3, 0.3)];
+    assert.equal(soa(partial)['Part AIF'], undefined, 'plain 0.3 / 0.3 does not add to about 100 %: refused, not guessed');
   });
 
   test('statement: a scheme with only some blank category rows is read from the rows that have one; the live page needs an exact PMS/AIF row', () => {

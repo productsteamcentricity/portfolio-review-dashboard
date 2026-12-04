@@ -171,19 +171,59 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
     assert.deepEqual(stocks(r, 'S'), [0.5, 50]);
     assert.equal(r.report.scale['S'], 'percent');
   });
-  test('plain 0.25 / 0.75 (adds to exactly 1) is refused and reported by name; never a weight', () => {
+  test('plain 0.25 / 0.75 (adds to exactly 1) is read as fractions: 25 / 75, weight 100, listed in readAsFractions', () => {
     const r = read(one('S', [0.25, 0.75]).rows);
+    assert.deepEqual(stocks(r, 'S'), [25, 75]);
+    assert.equal(r.records['S']!.weight, 100);
+    assert.equal(r.report.scale['S'], 'fraction');
+    assert.deepEqual(r.report.readAsFractions, ['S']);
+    assert.deepEqual(r.report.unreadable, []);
+  });
+  test('plain 0.3 / 0.3 (adds to 0.6, not about 100 %) is refused and named; never a weight', () => {
+    const r = read(one('S', [0.3, 0.3]).rows);
     refused(r, 'S');
     assert.equal(r.report.scale['S'], undefined);
     assert.equal(r.report.schemesRead, 0);
+    assert.deepEqual(r.report.readAsFractions, []);
   });
-  test('plain 0.4 / 0.4 (adds to 0.8, a partial scheme) is refused: it could be fractions or percent', () => {
+  test('plain 0.4 / 0.4 (adds to 0.8) is still refused', () => {
     refused(read(one('S', [0.4, 0.4]).rows), 'S');
   });
-  test('a single plain 1 is refused; a single plain 100 is 100', () => {
-    refused(read(one('S', [1]).rows), 'S');
-    const r = read(one('S', [100]).rows);
+  test('a single plain 1 is read as 100 and listed; a single plain 100 is 100 and not listed', () => {
+    const r = read(one('S', [1]).rows);
     assert.deepEqual(stocks(r, 'S'), [100]);
+    assert.deepEqual(r.report.readAsFractions, ['S']);
+    const q = read(one('T', [100]).rows);
+    assert.deepEqual(stocks(q, 'T'), [100]);
+    assert.deepEqual(q.report.readAsFractions, []);
+  });
+  test('the tolerance is half a point, edges included: 0.5 + 0.495 (0.995) and 0.5 + 0.505 (1.005) are fractions; 0.5 + 0.49 (0.99) is refused; 0.5 + 0.51 (1.01) is percent as typed', () => {
+    const lo = read(one('S', [0.5, 0.495]).rows);
+    assert.deepEqual(stocks(lo, 'S'), [49.5, 50]);
+    assert.equal(lo.records['S']!.weight, 99.5);
+    assert.deepEqual(lo.report.readAsFractions, ['S']);
+    assert.deepEqual(stocks(read(one('S', [0.5, 0.505]).rows), 'S'), [50, 50.5]);
+    refused(read(one('S', [0.5, 0.49]).rows), 'S');
+    const hi = read(one('S', [0.5, 0.51]).rows);
+    assert.deepEqual(stocks(hi, 'S'), [0.5, 0.51]);
+    assert.deepEqual(hi.report.readAsFractions, []);
+  });
+  test('percent-formatted 0.25 / 0.75 is a fraction by its format and is NOT listed in readAsFractions', () => {
+    const { rows, cells } = one('S', [0.25, 0.75], true);
+    assert.deepEqual(read(rows, cells).report.readAsFractions, []);
+  });
+  test('plain 0.8 + 0.8 stays percent as typed and is not listed', () => {
+    assert.deepEqual(read(one('S', [0.8, 0.8]).rows).report.readAsFractions, []);
+  });
+  test('mixed scheme: the rule judges the plain cells only. Formatted 0.5 with plain 0.25 / 0.75: the plain add to 1, so all three are fractions (50, 25, 75), listed, over 100 reported; formatted 0.5 with a plain 0.5: the plain add to 0.5, refused', () => {
+    const rows = [SOA_HEADER, ...twoRows('M', 0.25, 0.75), soaRow({ scheme: 'M', cat: 'AIF', company: 'Co F', hold: 0.5, mcap: 'Large Cap' })];
+    const r = read(rows, new Set(['3,4']));
+    assert.deepEqual(stocks(r, 'M'), [25, 50, 75]);
+    assert.deepEqual(r.report.readAsFractions, ['M']);
+    assert.equal(r.report.scale['M'], 'fraction');
+    assert.deepEqual(r.report.overHundred, [{ scheme: 'M', total: 150 }]);
+    const rows2 = [SOA_HEADER, ...twoRows('N', 0.5, 0.5).slice(0, 1), soaRow({ scheme: 'N', cat: 'AIF', company: 'Co F', hold: 0.5, mcap: 'Large Cap' })];
+    refused(read(rows2, new Set(['2,4'])), 'N');
   });
   test('rows adding to above 100 percent are returned as typed, never rescaled, and listed in the report', () => {
     const r = read([...one('Over', [60, 70]).rows, ...one('Fine', [60, 40]).rows.slice(1)]);
@@ -195,7 +235,7 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
     assert.deepEqual(read(one('S', [33.3, 33.3, 33.7]).rows).report.overHundred, []);
   });
   test('an ambiguous scheme does not stop another scheme of the file; a percent-formatted cell beside plain percent cells is read each by its own format', () => {
-    const rows = [SOA_HEADER, ...twoRows('Amb', 0.25, 0.75), ...twoRows('Ok', 25, 75), ...twoRows('Mix', 0.5, 20)];
+    const rows = [SOA_HEADER, ...twoRows('Amb', 0.3, 0.3), ...twoRows('Ok', 25, 75), ...twoRows('Mix', 0.5, 20)];
     const mixCell = new Set(['5,4']); // the 0.5 of Mix, formatted as a percentage: 50
     const r = read(rows, mixCell);
     refused(r, 'Amb');
@@ -203,8 +243,8 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
     assert.deepEqual(stocks(r, 'Mix'), [20, 50]);
     assert.equal(r.report.scale['Mix'], 'mixed');
   });
-  test('the workbook path reads the number format: percent-formatted cells are fractions, plain 0.25 / 0.75 in the same file is refused (also when the sheet starts at B3)', () => {
-    const rows = [SOA_HEADER, ...twoRows('Fmt', 0.25, 0.75), ...twoRows('Plain', 0.25, 0.75)];
+  test('the workbook path reads the number format: percent-formatted cells are fractions, plain 0.3 / 0.3 in the same file is refused and plain 0.25 / 0.75 is read as fractions (also when the sheet starts at B3)', () => {
+    const rows = [SOA_HEADER, ...twoRows('Fmt', 0.25, 0.75), ...twoRows('Plain', 0.3, 0.3), ...twoRows('Frac', 0.25, 0.75)];
     for (const origin of ['A1', 'B3']) {
       const l = loadSoaLookthrough(bytes([['S', rows]], holdingCells(rows, 'Fmt'), origin), 'x.xlsx', X);
       assert.ok(!isClientUploadError(l), origin);
@@ -212,6 +252,8 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
       assert.deepEqual(l.records['Fmt']!.stocks.map((x) => x[1]).sort((a, b) => a - b), [25, 75], origin);
       assert.equal(l.records['Plain'], undefined, origin);
       assert.deepEqual(l.report.unreadable.map((u) => u.scheme), ['Plain'], origin);
+      assert.deepEqual(l.records['Frac']!.stocks.map((x) => x[1]).sort((a, b) => a - b), [25, 75], origin);
+      assert.deepEqual(l.report.readAsFractions, ['Frac'], origin);
     }
   });
 });
