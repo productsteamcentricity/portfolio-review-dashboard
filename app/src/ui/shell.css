@@ -528,3 +528,22 @@ table.data.overlap-matrix tbody td { position: relative; }
 .overlap-funds-actions { margin: 0.25rem 0; }
 .overlap-fund-list { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow: auto; columns: 22rem auto; font-size: 0.9rem; }
 .overlap-fund-list li { break-inside: avoid; }
+
+/* A28 (M5): section 3, the observations, the review mode and the observation editor. */
+.obs-modes { border: 0; margin: 0; padding: 0; min-width: 0; }
+.obs-group { margin: 0 0 1rem; }
+.obs-group h4 { margin: 0.25rem 0 0.5rem; }
+.obs-cards { margin: 0; padding-left: 1.4rem; }
+.obs-card { margin: 0 0 0.9rem; padding: 0.5rem 0.7rem; border-left: 3px solid var(--c-tan); background: var(--c-white); }
+.obs-head { margin: 0 0 0.3rem; }
+.obs-rule { font-weight: bold; color: var(--c-ink); }
+.obs-label { margin: 0.35rem 0 0.15rem; font-size: 0.8rem; font-weight: bold; color: var(--c-textLabel); }
+.obs-edited-text { margin: 0 0 0.35rem; padding: 0.3rem 0.5rem; background: var(--c-infoBg); }
+.obs-parts { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.75rem; }
+.obs-part { display: contents; }
+.obs-parts dt { font-weight: bold; color: var(--c-textLabel); }
+.obs-parts dd { margin: 0; }
+.obs-editor { margin: 0.4rem 0 0; }
+.obs-textarea { display: block; width: 100%; max-width: 60rem; font: inherit; margin: 0.25rem 0; box-sizing: border-box; }
+.obs-swot { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem 1.25rem; }
+.obs-quadrant h4 { margin: 0 0 0.35rem; }

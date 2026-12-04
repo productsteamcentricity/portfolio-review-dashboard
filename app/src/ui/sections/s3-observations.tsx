@@ -1,0 +1,56 @@
+// Section 3, Portfolio observations (A28, M5; parity rows U-22, U-59, U-61, E-121). The scope picker of section 4 (the same
+// store key, the same component), the review mode selector, then the observations of the picked scope: the run of the
+// registered rules over that scope's look-through, composed (views/observations-vm.ts), with the analyst's edits. Before a
+// review: one "nothing yet" sentence. Without look-through data: every rule "not evaluated", each with its reason.
+// Not here yet: the Review Snapshot facts strip and slots (C-07, A35), the slides C-13 and C-14, the Observations sheet.
+
+import type { AppState, Store } from '../store.ts';
+import { ScopePicker } from '../components/scope-picker.tsx';
+import { scopeOptions } from '../../views/scope-options.ts';
+import { ModeSelector } from '../components/mode-selector.tsx';
+import { ObservationList } from '../components/observation-list.tsx';
+import { compositionFor, NO_AS_ON_LEAD, observationsVM, OBSERVATIONS_EMPTY } from '../../views/observations-vm.ts';
+import { dayToIso } from '../../engine/dates.ts';
+
+export function S3Observations({ store, state }: { store: Store; state: AppState }) {
+  const review = state.review;
+  if (!review) {
+    return (
+      <div class="empty-state">
+        <p class="empty-lead" id="observations-empty">{OBSERVATIONS_EMPTY}</p>
+      </div>
+    );
+  }
+  const options = scopeOptions(state.lookthrough.result, state.irr.vm, review.clients);
+  const picked = options.find((o) => o.key === state.scopeKey) ?? options[0] ?? null;
+  const obs = state.observations;
+  const asOn = review.asOn;
+  let body;
+  if (asOn.kind === 'missing') {
+    body = <div class="empty-state"><p class="empty-lead" id="observations-no-as-on">{`${NO_AS_ON_LEAD}: ${asOn.reason}.`}</p></div>;
+  } else {
+    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, obs.mode, dayToIso(asOn.v));
+    const vm = observationsVM(composition, obs.edits);
+    body = (
+      <ObservationList
+        vm={vm} lead={lead} scopeLabel={picked?.label ?? ''}
+        fns={{
+          onSave: (card, text) => {
+            if (card.text === null) return;
+            store.dispatch({ type: 'observation-edit', key: card.key, scopeKey: vm.scopeKey, ruleId: card.ruleId, fingerprint: card.fingerprint, textGenerated: card.text, text });
+          },
+          onRevert: (card) => store.dispatch({ type: 'observation-revert', key: card.key }),
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      {options.length > 0
+        ? <ScopePicker options={options} value={picked?.key ?? 'family'} onPick={(k) => store.dispatch({ type: 'scope-picked', key: k })} />
+        : null}
+      <ModeSelector mode={obs.mode} onPick={(m) => store.dispatch({ type: 'review-mode', mode: m })} />
+      {body}
+    </>
+  );
+}
