@@ -17,11 +17,16 @@
 //       2. plain numbers: if any plain value of the scheme is above 1, the plain values are percent as typed;
 //       3. plain values all at or below 1 that add to more than 1 (plus the rounding tolerance) are percent as typed, since
 //          fractions cannot add to more than the whole (0.8 + 0.8 is 0.8 % and 0.8 %; 60 rows of 1.0 are 60 %);
-//       4. anything else (plain values all at or below 1 adding to 1 or less, a single row of 1 included) is AMBIGUOUS: the
-//          scheme is NOT returned, it is listed by name with the reason, and no weight is read from it.
-//     The tolerance (PERCENT_TOLERANCE) and the refusal in step 4 are a default awaiting the owner. Rows adding to more than
-//     100 % are returned as typed, never rescaled, and listed in the report (overHundred). `scale` in the report says how
-//     each returned scheme was read;
+//       4. plain values all at or below 1 that add to 1 or less (a single row of 1 included): the file cannot tell 25 % from
+//          0.25 %. Owner's ruling of 4 Dec 2026 ("Read as fractions near 100% (Recommended)"): when the sum is within the
+//          tolerance of 1 the plain values are read as FRACTIONS (x100) and the scheme is listed in the report
+//          (readAsFractions); in every other case (0.3 + 0.3 adds to 0.6) the scheme is REFUSED: NOT returned, listed by name
+//          with the reason, and no weight is read from it.
+//     In a scheme with percent-formatted and plain cells (mixed) steps 2 and 3 judge the plain cells; step 4 judges the WHOLE
+//     scheme: the formatted cells as their stored fractions (step 1) plus the plain values as typed must add to about 1, else
+//     the scheme is refused (formatted 99 % + plain 1 adds to 1.99: refused, never a plain row 100 times out). The tolerance "about 1"
+//     (PERCENT_TOLERANCE, half a point, edges included) is a default awaiting the owner; the refusal in step 4 is the owner's ruling. Rows adding to more than 100 % are returned as typed,
+//     never rescaled, and listed in the report (overHundred). `scale` in the report says how each returned scheme was read;
 //   - the class (NEW-31, KI-077) is the base file's substring rule on Product Category, upper-cased: contains PMS -> PMS, else
 //     contains AIF -> AIF ("PMS - Discretionary", "pms", "AIF Cat III" all read). A scheme whose rows give no class, give two
 //     classes, or give a category that is neither (a mutual fund, a SIF) is NOT returned: it is listed by name with the reason,
@@ -59,8 +64,13 @@ export type SoaReport = {
   /** Rows not used, by reason (rows of a scheme that is not returned are counted under its own entry, not here). */
   rowsSkipped: Record<SoaSkipReason, number>;
   /** How each returned scheme's Holding(%) was read: 'percent' (plain numbers as typed), 'fraction' (every cell
-   * percent-formatted, x100) or 'mixed' (some cells percent-formatted, the others plain percent as typed). */
+   * percent-formatted, or the plain cells read as fractions by step 4 of the unit rule; all x100) or 'mixed' (some cells
+   * percent-formatted, the plain ones percent as typed). */
   scale: Record<string, 'percent' | 'fraction' | 'mixed'>;
+  /** Returned schemes whose plain numbers (all at or below 1) were read as fractions by the owner's ruling of 4 Dec 2026,
+   * because the rows of the whole scheme added to about 1 (so a screen can say "read as fractions: the rows add to 100%").
+   * A scheme read as fractions only because its cells are percent-formatted is not listed. */
+  readAsFractions: string[];
   /** Returned schemes whose holdings add to more than 100 % (beyond PERCENT_TOLERANCE): returned as typed, not rescaled. */
   overHundred: Array<{ scheme: string; total: number }>;
   /** Schemes not returned, with the reason. */
@@ -71,13 +81,17 @@ export type SoaReport = {
 
 export type SoaRead = { ok: true; records: Record<string, SoaRecord>; report: SoaReport } | { ok: false; reason: string };
 
-/** Rounding tolerance of the unit rule, in the fraction scale (0.005 = half a percentage point): plain values at or below 1 count as adding
- * to more than the whole only above 1 + this, and a scheme is listed as over 100 % only above 100 + 100 x this. Default
- * awaiting the owner. */
+/** Rounding tolerance of the unit rule, in the fraction scale (0.005 = half a percentage point): in step 4 the scheme's rows
+ * (formatted cells as fractions plus plain values) count as adding to "about 1" (plain values read as fractions) when the sum
+ * is within this of 1, edges included; plain values add to more than the whole only beyond 1 + this (step 3); and a scheme is
+ * listed as over 100 % only above 100 + 100 x this. Default awaiting the owner (the owner gave no number for "about 1"). */
 export const PERCENT_TOLERANCE = 0.005;
+// float noise only: 0.5 + 0.495 must count as 0.995. It also moves step 3's upper edge: 201 rows of 0.005 add to a float just
+// over 1.005 (the true sum is exactly 1.005), which the base read as percent and this reads as fractions (W-50b, pinned by a test).
+const EDGE = 1e-9;
 
-/** The reason given for a scheme whose weights could be fractions or percent (default awaiting the owner: refuse; the other
- * option is to read such a scheme as fractions when its rows add to about 100 %). */
+/** The reason given for a scheme whose plain weights are all at or below 1 and do not add to about 1: they could be fractions
+ * or percent, so the scheme is refused (the owner's ruling of 4 Dec 2026). */
 export const SOA_AMBIGUOUS_TEXT = 'cannot tell whether the weights are fractions or percent: format the column as a percentage or type percent figures';
 
 /** The class of one Product Category text by the base file's rule (engine/match/product-class.ts holdingClass): contains
@@ -148,6 +162,7 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
   const scale: Record<string, 'percent' | 'fraction' | 'mixed'> = Object.create(null);
   const overHundred: SoaReport['overHundred'] = [];
   const unreadable: SoaReport['unreadable'] = [];
+  const readAsFractions: string[] = [];
   const skipped = stray;
   let rowsRead = 0;
   for (const [scheme, a] of by) {
@@ -162,17 +177,23 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
     const plainRows = a.rows.filter((x) => !x.pct);
     const plainMax = Math.max(0, ...plainRows.map((x) => x.hold));
     const plainSum = plainRows.reduce((s, x) => s + x.hold, 0);
-    // the unit rule (header): steps 2 and 3 settle the plain values as percent, otherwise they are ambiguous (step 4)
-    if (plainRows.length > 0 && !(plainMax > 1 || plainSum > 1 + PERCENT_TOLERANCE)) { unreadable.push({ scheme, reason: SOA_AMBIGUOUS_TEXT }); continue; }
+    // the unit rule (header): steps 2 and 3 settle the plain values as percent; otherwise (step 4) they are fractions when
+    // they add to about 1, and the scheme is refused when they do not
+    const plainPercent = plainRows.length > 0 && (plainMax > 1 || plainSum > 1 + PERCENT_TOLERANCE + EDGE);
+    // step 4 judges the WHOLE scheme: percent-formatted cells as their stored fractions plus plain values as typed (W-50b)
+    const wholeSum = a.rows.reduce((s, x) => s + x.hold, 0);
+    const plainFraction = plainRows.length > 0 && !plainPercent && Math.abs(wholeSum - 1) <= PERCENT_TOLERANCE + EDGE;
+    if (plainRows.length > 0 && !plainPercent && !plainFraction) { unreadable.push({ scheme, reason: SOA_AMBIGUOUS_TEXT }); continue; }
     for (const k of Object.keys(skipped) as SoaSkipReason[]) skipped[k] += a.skipped[k];
-    scale[scheme] = plainRows.length === 0 ? 'fraction' : plainRows.length === a.rows.length ? 'percent' : 'mixed';
+    scale[scheme] = plainPercent ? (plainRows.length === a.rows.length ? 'percent' : 'mixed') : 'fraction';
+    if (plainFraction) readAsFractions.push(scheme);
     const mcap = new Map<string, number>();
     const sector = new Map<string, number>();
     const stocks: Array<[string, number, string]> = [];
     let total = 0;
     let secTotal = 0;
     for (const x of a.rows) {
-      const h = x.pct ? x.hold * 100 : x.hold;
+      const h = x.pct || plainFraction ? x.hold * 100 : x.hold;
       const m = x.cash ? 'Others' : x.mcap;
       mcap.set(m, (mcap.get(m) ?? 0) + h);
       if (!x.cash) {
@@ -200,7 +221,7 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
   if (names.length === 0 && unreadable.length === 0) return { ok: false, reason: 'the statement has no scheme rows' };
   return {
     ok: true, records,
-    report: { schemesRead: names.length, rowsRead, rowsSkipped: skipped, scale, overHundred, unreadable, nearNames: nearNameGroups([...by.keys()]) },
+    report: { schemesRead: names.length, rowsRead, rowsSkipped: skipped, scale, readAsFractions, overHundred, unreadable, nearNames: nearNameGroups([...by.keys()]) },
   };
 }
 
