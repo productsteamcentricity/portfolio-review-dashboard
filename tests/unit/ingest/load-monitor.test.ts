@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isMonitorError, loadMonitor, refArea, type MonitorSheetJS } from '../../../app/src/ingest/load-monitor.ts';
 import { parseMfMonitor } from '../../../app/src/ingest/vendor/mf-monitor.ts';
-import { directMonitor, regularMonitor, type Workbook } from '../../fixtures/make-monitors.ts';
+import { directMonitor, regularMonitor, sifMonitor, type Workbook } from '../../fixtures/make-monitors.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 
 const X = loadSheetJS() as unknown as MonitorSheetJS & { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
@@ -94,5 +94,33 @@ describe('loadMonitor', () => {
        cells are counted after expansion, as before (the count after sheet_to_json still applies the limit) */
     assert.equal(refArea('A:A'), 0);
     assert.equal(refArea('A:XFD'), 0);
+  });
+
+  /* KI-076, OD-11 "slot type checked". The marks, on the vendor's own layouts (the embedded blocks agree: MF_PERF_DIRECT has
+     1715 of 1775 names ending "-Direct Plan" and none ending "-Reg", MF_PERF 1445 "-Reg" and 13 "-Direct Plan"; SIF_PERF
+     carries 1D, 1W, 1M, 3M and SI returns and no 1 Year): a SIF file has a "1 Day" or "1 Week" column, an MF file a
+     "1 Year" column; a Direct issue's schemes end "-Direct Plan", a Regular issue's "-Reg(...)". */
+  describe('the slot is checked against what the file shows', () => {
+    const kinds = { 'mf-regular': 'an MF Monitor (Regular)', 'mf-direct': 'an MF Monitor (Direct)', sif: 'a SIF Monitor' } as const;
+    const files = { 'mf-regular': () => regularMonitor(), 'mf-direct': () => directMonitor(), sif: () => sifMonitor() } as const;
+    for (const slot of Object.keys(kinds) as Array<keyof typeof kinds>) {
+      for (const file of Object.keys(files) as Array<keyof typeof files>) {
+        if (slot === file) continue;
+        test(`${file} file in the ${slot} slot is refused as wrong-slot, naming both kinds`, () => {
+          const r = loadMonitor(slot, toBytes(files[file]()), 'x.xlsx', X);
+          assert.ok(isMonitorError(r), 'refused');
+          assert.equal(r.reason, 'wrong-slot');
+          assert.ok(r.message.includes(kinds[file]), r.message);
+          assert.ok(r.message.includes(kinds[slot]), r.message);
+        });
+      }
+    }
+    test('each file is accepted in its own slot', () => {
+      for (const k of Object.keys(files) as Array<keyof typeof files>) assert.ok(!isMonitorError(loadMonitor(k, toBytes(files[k]()), 'x.xlsx', X)), k);
+    });
+    test('a file whose kind cannot be told (no scheme name carries either suffix, no return columns) is not refused for its slot', () => {
+      const w: Workbook = { names: ['Flexi Cap Fund'], sheets: { 'Flexi Cap Fund': [['As on 2026-Nov-02'], ['Scheme Name', 'AUM (Cr.)', '1 Month'], ['Alpha Gold ETF', 300, 2]] } };
+      for (const k of ['mf-regular', 'mf-direct'] as const) assert.ok(!isMonitorError(loadMonitor(k, toBytes(w), 'x.xlsx', X)), k);
+    });
   });
 });

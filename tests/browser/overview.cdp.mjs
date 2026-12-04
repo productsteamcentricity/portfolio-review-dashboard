@@ -281,6 +281,14 @@ async function writeFixtures(dir) {
   }
   files['syn-all-na'] = path.join(dir, 'syn-all-na.xlsx');
   fs.writeFileSync(files['syn-all-na'], writeXlsx(xlsx, wb));
+  /* W-46 (M2.3): the synthetic monitors of tests/fixtures/make-monitors.ts, to pick in the right and the wrong slot */
+  const { regularMonitor, directMonitor } = await import(pathToFileURL(path.join(ROOT, 'tests', 'fixtures', 'make-monitors.ts')).href);
+  for (const [id, w] of [['mon-regular', regularMonitor()], ['mon-direct', directMonitor()]]) {
+    const book = xlsx.utils.book_new();
+    for (const n of w.names) xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet(w.sheets[n] ?? [], { cellDates: true }), n);
+    files[id] = path.join(dir, id + '.xlsx');
+    fs.writeFileSync(files[id], writeXlsx(xlsx, book));
+  }
   files.notes = path.join(dir, 'notes.xlsx');
   fs.writeFileSync(files.notes, 'This is not a workbook.\n');
   files.huge = path.join(dir, 'huge.xlsx');
@@ -434,6 +442,24 @@ async function runMode({ browser, mode, files, opt, expect }) {
   }
   expect('after each refusal the review bar reads "Base file refused" and never the refused file\'s name (N12)',
     refusedBars.every((b) => b.bar === 'Base file refused' && !b.bar.includes(b.file)), refusedBars);
+
+  // 3b. W-46 (M2.3, KI-076): a wrong-slot monitor is refused with a sentence naming both kinds, the right slot reads it, Remove goes back
+  const MON = `(() => { const id = (k) => document.getElementById('monitor-' + k + '-status'); return { chip: document.querySelector('#monitor-mf-regular-input')?.closest('.upload-slot')?.querySelector('.chip')?.textContent ?? null, status: id('mf-regular')?.textContent.replace(/\\s+/g, ' ').trim() ?? null, removeDisabled: document.getElementById('monitor-mf-regular-remove')?.disabled ?? null }; })()`;
+  const monPick = async (file, want) => {
+    await page.setFiles('#monitor-mf-regular-input', [file]);
+    await page.waitFor(`(document.getElementById('monitor-mf-regular-status')?.textContent ?? '').includes(${JSON.stringify(want)})`, 20000);
+    return page.eval(MON);
+  };
+  const wrong = await monPick(files['mon-direct'], 'refused');
+  expect('W-4: a Direct monitor picked in the Regular slot is refused, naming both kinds; Remove is offered',
+    wrong.chip === 'Refused' && wrong.status.includes('this looks like an MF Monitor (Direct), not an MF Monitor (Regular)') && wrong.removeDisabled === false, wrong);
+  const right = await monPick(files['mon-regular'], 'data date 2 Nov 2026');
+  expect('W-4: the Regular monitor is read in its own slot, its data date shown as "2 Nov 2026", the chip "In use" or the warning "Not newer"',
+    (right.chip === 'In use' || right.chip === 'Not newer') && right.status.startsWith('MF Monitor, Regular plans: mon-regular.xlsx'), right);
+  await page.click(await page.eval(CENTRE('#monitor-mf-regular-remove')));
+  await page.waitFor(`document.querySelector('#monitor-mf-regular-input')?.closest('.upload-slot')?.querySelector('.chip')?.textContent === 'Embedded data'`, 10000);
+  const monRemoved = await page.eval(MON);
+  expect('W-4: Remove goes back to the embedded data', monRemoved.chip === 'Embedded data' && monRemoved.status.includes('no file') && monRemoved.removeDisabled === true, monRemoved);
 
   // 4. syn-standard read, before Accept
   const std = await pick(files['syn-standard']);
