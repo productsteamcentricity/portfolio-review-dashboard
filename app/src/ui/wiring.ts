@@ -38,6 +38,11 @@ import { buildLookthroughContext, type LookthroughContext } from '../engine/look
 import { lookthroughForReview } from '../engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../data/lookthrough-sources.ts';
+// M10 (W-45): the MF Screener data pack intake and the browser store (D-026; architecture §6.9).
+import type { PackDeps, PackProgress, PackZipLib } from '../ingest/screener-pack/types.ts';
+import type { ScreenerStore, StoreState } from '../services/screener-store.ts';
+import { browserScreenerBackend, createScreenerStore } from '../services/screener-store.ts';
+import { intakeScreenerPack, type IntakeResult } from '../services/screener-intake.ts';
 
 export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
@@ -126,4 +131,40 @@ export function browserWiring(build: BuildStamp): Wiring {
       return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(), amcCapPct: AMC_CAP_PCT });
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M10 (W-45): the MF Screener data pack. The page store reaches the pack's intake and the browser store only through this
+// port; main.tsx creates the browser one, the Node tests pass one over the memory backend.
+
+export type ScreenerPort = {
+  /** Reads a picked pack and offers it to the store (services/screener-intake.ts); a refusal is a result. */
+  intake(bytes: Uint8Array, fileName: string, onProgress?: PackProgress): Promise<IntakeResult>;
+  /** What the store holds. */
+  state(): Promise<StoreState>;
+  /** The analyst's Remove: the current pack only; the history stays. */
+  removeCurrent(): Promise<void>;
+};
+
+/** The port over a store and the reader's libraries. */
+export function screenerPort(store: ScreenerStore, deps: PackDeps): ScreenerPort {
+  return {
+    intake: (bytes, fileName, onProgress) => intakeScreenerPack(bytes, fileName, deps, store, onProgress),
+    state: () => store.state(),
+    removeCurrent: () => store.removeCurrent(),
+  };
+}
+
+/** SHA-256 in the page: the browser's digest when it has one, else the pure one (services/sha256.ts). */
+async function pageSha256(bytes: Uint8Array): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return sha256Hex(bytes);
+  const digest = new Uint8Array(await subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The page's port: the IndexedDB store `prd.next.v1.screener` and the vendored JSZip. */
+export function browserScreener(): ScreenerPort {
+  const store = createScreenerStore(browserScreenerBackend(), { now: systemClock, sha256: pageSha256 });
+  return screenerPort(store, { JSZip: JSZip as unknown as PackZipLib, sha256: pageSha256 });
 }

@@ -20,7 +20,7 @@
           "id": "screener-pack",
           "title": "MF Screener data pack",
           "milestone": "M10",
-          "text": "Upload the pack the Screener owner exports (pr-datapack_<cycle>.zip) once per Screener cycle. It will be checked in this browser and kept in this browser only, until a newer pack is loaded. It is never published, never committed and never sent anywhere (D-026). Until then, Screener scores and ranks are not shown."
+          "text": "Upload the pack the Screener owner exports (pr-datapack_<cycle>.zip) once per Screener cycle. It is checked in this browser and kept in this browser only, until a newer pack is loaded. It is never published, never committed and never sent anywhere (D-026). Screener scores and ranks are not shown on this page yet."
         }
       ]
     },

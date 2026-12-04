@@ -83,7 +83,7 @@ const GOTO = (id) => `new Promise((r) => { location.hash = '#${id}'; setTimeout(
   current: document.querySelector('nav a[aria-current="page"]')?.dataset.section ?? null,
   focused: document.activeElement?.id ?? null,
   title: document.title,
-  slot: document.getElementById('slot-screener-pack')?.textContent ?? null,
+  slot: document.getElementById('group-screener-pack')?.textContent ?? null,
 }), 300); })`;
 
 // Where the page is: the address, the panel on screen, the marked link and what has keyboard focus.
@@ -440,7 +440,7 @@ async function runSpike({ exe, work, opt, received, expect, results, setBrowser 
       expect('hash navigation shows section 7 and marks it current, focus on its heading',
         tax.heading === '7 Taxation' && tax.current === 'taxation' && tax.focused === 'taxation-title', tax);
       const up = await page.eval(GOTO('uploads'));
-      expect('section 1 shows the MF Screener data pack slot (M10)', up.slot && up.slot.includes('MF Screener data pack') && up.slot.includes('M10'));
+      expect('section 1 shows the MF Screener data pack slot (M10, W-45: its own group, "not loaded")', up.slot && up.slot.includes('MF Screener data pack') && up.slot.includes('MF Screener data pack not loaded'));
 
       // Keyboard and mouse, with real input events (QA defect D1). Section 1 is on screen and the address is #uploads.
       const link = (id) => `nav a[data-section="${id}"]`;

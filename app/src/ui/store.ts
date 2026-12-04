@@ -19,6 +19,10 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import type { ScreenerPort } from './wiring.ts';
+import type { ScreenerState } from '../views/screener-slot.ts';
+import { NO_SCREENER } from '../views/screener-slot.ts';
+import { LIMITS } from '../ingest/screener-pack/contract.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -72,6 +76,9 @@ export type AppState = {
    * OverlapResult; null: every fund), the "pairs at or above" threshold (percent number) and the quick-select chips on. Cleared
    * with the review (KI-001), when the scope changes and when the look-through is computed again (the indexes are its own). */
   overlap: OverlapChoice;
+  /** M10 (W-45): the MF Screener data pack slot. Not family data (D-026, §6.9): a new base file, Remove of the base file and
+   * a failed review keep it; only the slot's own Remove changes what is stored. */
+  screener: ScreenerState;
 };
 
 export type OverlapChoice = { selected: number[] | null; thresholdPct: number; chips: string[] };
@@ -114,6 +121,18 @@ export type Store = {
   downloadIrrTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
   downloadBaseTemplate(): void;
+  /** M10 (W-45): reads a picked MF Screener data pack and offers it to this browser's store. A pick while another pack is
+   * being read is refused by name; the slot stays usable. Nothing when the store was built without a Screener port. */
+  screenerPick(fileName: string, bytes: Uint8Array): Promise<void>;
+  /** A picked file's size, before the file is read into memory: true (and the refusal is shown) when it is over the reader's
+   * limit; the same sentence as the reader's own. While another pack is read it is a second pick, refused by name. */
+  screenerTooLarge(fileName: string, size: number): boolean;
+  /** The browser could not read the picked pack (gone from the disk, unreadable). */
+  screenerUnreadable(fileName: string): void;
+  /** Removes the current pack (history stays); refused while a pack is being read. */
+  screenerRemove(): Promise<void>;
+  /** Reads what this browser's store holds (on opening the page). */
+  screenerRefresh(): Promise<void>;
 };
 
 /** The label of an uploaded logo restored from the browser's storage. */
@@ -150,6 +169,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     lookthrough: NO_LOOKTHROUGH,
     scopeKey: 'family',
     overlap: NO_OVERLAP,
+    screener: NO_SCREENER,
   };
 }
 
@@ -191,7 +211,7 @@ export function reviewBar(state: AppState): { logo: LogoAsset | null; familyLabe
   };
 }
 
-export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonly LogoAsset[] }): Store {
+export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonly LogoAsset[]; screener?: ScreenerPort }): Store {
   let state = initialState(restoreLogo(deps.prefs, deps.logos), 0);
   /** The bytes of the file on screen, kept so that an answer can re-read them; never in the state or storage. */
   let kept: { bytes: Uint8Array; fileName: string } | null = null;
@@ -315,7 +335,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         kept = { bytes: a.bytes, fileName: a.fileName };
         // A new family: nothing of the previous one stays but the logo; the input remounts so that the same file can
         // be picked again (KI-089).
-        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey };
+        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener };
         fresh.upload = { stage: 'upload', fileName: a.fileName, size: a.bytes.length, loaded: null, error: null };
         set(fresh);
         set(load(fresh, a.bytes, a.fileName));
@@ -326,7 +346,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         // the family as a pick does, and the slot shows the refusal; the input remounts and takes the focus.
         session += 1;
         kept = null;
-        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey };
+        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener };
         fresh.upload = {
           stage: 'upload', fileName: a.fileName, size: a.size, loaded: null,
           error: { kind: 'unreadable', message: 'the browser could not read the file' },
@@ -349,7 +369,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'remove':
         session += 1;
         kept = null;
-        set({ ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey });
+        set({ ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener });
         return;
       case 'monitor-picked': {
         const slot: MonitorSlot = { fileName: a.fileName, size: a.bytes.length, loaded: null, error: null };
@@ -456,6 +476,94 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
+    ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M10 (W-45): the MF Screener data pack slot. The intake is asynchronous: the state is read again after every await, so a
+// family switch while a pack is read keeps both (the pack is not family data). Nothing is written to localStorage: the
+// pack goes only to the port's store (IndexedDB in the page).
+
+function screenerMethods(
+  get: () => AppState,
+  update: (f: (s: ScreenerState) => ScreenerState) => void,
+  port: ScreenerPort | undefined,
+): Pick<Store, 'screenerPick' | 'screenerTooLarge' | 'screenerUnreadable' | 'screenerRemove' | 'screenerRefresh'> {
+  const noPort = 'this build has no MF Screener data pack store';
+  const storedNow = async (): Promise<{ stored: ScreenerState['stored']; message: string | null }> => {
+    if (!port) return { stored: { current: null, history: [], problems: [] }, message: noPort };
+    try {
+      return { stored: await port.state(), message: null };
+    } catch (err) {
+      return { stored: { current: null, history: [], problems: [] }, message: `this browser's storage could not be read (${messageOf(err)})` };
+    }
+  };
+  // Counts the writes of `stored` by a pick or a Remove; the startup refresh drops its answer if the count moved.
+  let version = 0;
+  // The end of a read, whatever its outcome: reading and busy are cleared; a second file refused meanwhile is kept as the past-tense notice.
+  const readEnded = (sc: ScreenerState): Pick<ScreenerState, 'reading' | 'busy' | 'skipped'> => ({ reading: null, busy: null, skipped: sc.busy ?? sc.skipped });
+  return {
+    async screenerPick(fileName, bytes) {
+      if (get().screener.reading) {
+        update((sc) => ({ ...sc, busy: fileName, inputKey: sc.inputKey + 1 }));
+        return;
+      }
+      update((sc) => ({ ...sc, reading: { fileName, size: bytes.length, done: 0, total: 0, file: '' }, last: null, failure: null, busy: null, skipped: null, inputKey: sc.inputKey + 1 }));
+      version++;
+      if (!port) {
+        update((sc) => ({ ...sc, ...readEnded(sc), failure: { fileName, message: noPort } }));
+        return;
+      }
+      try {
+        const last = await port.intake(bytes, fileName, (done, total, file) => {
+          update((sc) => (sc.reading ? { ...sc, reading: { ...sc.reading, done, total, file } } : sc));
+        });
+        const now = await storedNow();
+        version++;
+        update((sc) => ({ ...sc, ...readEnded(sc), last, stored: now.stored, failure: now.message ? { fileName: null, message: now.message } : null }));
+      } catch (err) {
+        // the store's own failure (no IndexedDB, a backend error), never the pack's: the reader's refusals are results
+        const now = await storedNow();
+        version++;
+        update((sc) => ({ ...sc, ...readEnded(sc), stored: now.stored, failure: { fileName, message: `the pack could not be stored (${messageOf(err)})` } }));
+      }
+    },
+    screenerTooLarge(fileName, size) {
+      if (size <= LIMITS.maxZipBytes) return false;
+      if (get().screener.reading) {
+        update((sc) => ({ ...sc, busy: fileName, inputKey: sc.inputKey + 1 }));
+        return true;
+      }
+      update((sc) => ({ ...sc, last: null, busy: null, skipped: null, failure: { fileName, message: `the zip is larger than ${LIMITS.maxZipBytes / (1024 * 1024)} MB` }, inputKey: sc.inputKey + 1 }));
+      return true;
+    },
+    screenerUnreadable(fileName) {
+      if (get().screener.reading) {
+        update((sc) => ({ ...sc, busy: fileName, inputKey: sc.inputKey + 1 }));
+        return;
+      }
+      update((sc) => ({ ...sc, last: null, busy: null, skipped: null, failure: { fileName, message: 'the browser could not read the file' }, inputKey: sc.inputKey + 1 }));
+    },
+    async screenerRemove() {
+      const sc0 = get().screener;
+      if (!port || sc0.reading || !sc0.stored?.current) return;
+      try {
+        await port.removeCurrent();
+        const now = await storedNow();
+        version++;
+        update((sc) => ({ ...sc, last: null, busy: null, skipped: null, stored: now.stored, failure: now.message ? { fileName: null, message: now.message } : null }));
+      } catch (err) {
+        update((sc) => ({ ...sc, failure: { fileName: null, message: `the pack could not be removed (${messageOf(err)})` } }));
+      }
+    },
+    async screenerRefresh() {
+      const seen = version;
+      const now = await storedNow();
+      // A pick or a Remove that finished while this read was out has a newer snapshot: this older one is dropped.
+      if (seen !== version) return;
+      update((sc) => ({ ...sc, stored: now.stored, failure: now.message && !sc.reading ? { fileName: null, message: now.message } : sc.failure }));
+    },
   };
 }
 

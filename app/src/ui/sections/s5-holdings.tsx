@@ -8,6 +8,7 @@ import type { HoldingsColumnId } from '../../views/holdings.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { Group } from '../components/group.tsx';
 import { S5Performance } from './s5-performance.tsx';
+import { screenerAbsence } from '../../views/screener-slot.ts'; // M10 (W-45)
 
 const LEVEL_CLASS: Readonly<Record<string, string>> = { asset: 'row-asset', product: 'row-product', item: 'row-item', grand: 'row-total' };
 
@@ -16,8 +17,11 @@ export function S5Holdings({ state }: { store: Store; state: AppState }) {
   const irrReturns = state.irr.returns;
   const vm = useMemo(() => (review ? buildHoldingsVM(review, { irr: irrHookFrom(irrReturns) }) : null), [review, irrReturns]);
   const [hidden, setHidden] = useState<ReadonlySet<HoldingsColumnId>>(new Set());
+  // M10 (W-45): Screener scores and ranks arrive in this section (sections.json); without a stored pack it says so.
+  const absence = screenerAbsence(state.screener);
+  const absenceLine = absence ? <p class="screener-absence" id="s5-screener-absence">{absence}</p> : null;
   if (!review || !vm) {
-    return <p class="muted">The holdings appear once a base file is accepted in section 1.</p>;
+    return <>{absenceLine}<p class="muted">The holdings appear once a base file is accepted in section 1.</p></>;
   }
   const cols = vm.columns.filter((c) => !hidden.has(c.id));
   const toggle = (id: HoldingsColumnId): void => {
@@ -28,6 +32,7 @@ export function S5Holdings({ state }: { store: Store; state: AppState }) {
   };
   return (
     <>
+      {absenceLine}
       <Group id="group-holdings" title="Holdings" note={`${vm.clients.length} ${vm.clients.length === 1 ? 'client' : 'clients'}`}>
         <div class="chips" role="group" aria-label="Columns shown">
           {vm.columns.filter((c) => !c.locked).map((c) => (

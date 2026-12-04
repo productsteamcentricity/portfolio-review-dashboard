@@ -1,7 +1,8 @@
 // Section 1, Uploads and inputs (M1.4): the base file through its Upload, Validate, Preview and Review stages, the
 // import report, the analyst's inputs (as-on date, labels, logo), the disclaimer in use, the validation panel and
-// the source register. The MF Screener data pack slot (M10) is rendered by the panel, unchanged. The slot's words and
-// state come from ui/upload-slot.ts (L12, L14, L15); the focus never falls to the body after an action (L13).
+// the source register. The MF Screener data pack slot (M10, W-45) is its own group here, after the fund monitors; the stored
+// pack joins the source register at its stage (Review). The base file's words and state come from ui/upload-slot.ts (L12,
+// L14, L15); the focus never falls to the body after an action (L13).
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
@@ -26,6 +27,12 @@ import { focusFirst, useKeepFocus } from '../focus.ts';
 import { IrrSlot } from '../components/irr-slot.tsx'; // M3a returns (NB-03)
 import { irrSlotView } from '../../views/returns.ts'; // M3a returns (NB-03)
 import { TemplatesGroup } from '../components/templates-group.tsx'; // the blank file templates (NB-05)
+import { ScreenerSlot } from '../components/screener-slot.tsx'; // M10 (W-45)
+import { screenerSource } from '../../views/screener-slot.ts'; // M10 (W-45)
+import config from '../../config/sections.json' with { type: 'json' };
+
+/** The words of the MF Screener data pack slot (sections.json). */
+const SCREENER_SLOT_TEXT = config.sections.find((s) => s.id === 'uploads')?.slots?.find((x) => x.id === 'screener-pack')?.text ?? '';
 
 const BASE_FILE_ACCEPT = '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
 
@@ -97,6 +104,9 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
   // M3a returns (NB-03): the IRR file joins the register at the stage its strip shows.
   const irrStage = irrSlotView(state.irr, true).stage;
   if (state.irr.loaded && irrStage) sources.push({ ...state.irr.loaded.source, stage: irrStage });
+  // M10 (W-45): the stored MF Screener data pack (not family data), at its stage.
+  const pack = screenerSource(state.screener);
+  if (pack) sources.push(pack);
   const issues = state.review ? state.review.issues : loaded ? loaded.base.issues : [];
   const panel = buildValidationPanel(issues);
   const clients: readonly Client[] = state.review ? state.review.clients : loaded ? loaded.base.clients : [];
@@ -123,6 +133,11 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
 
       <Group id="group-monitors" title="Fund monitor files" note="Optional: the month's data is embedded">
         <MonitorSlots state={state} store={store} />
+      </Group>
+
+      {/* M10 (W-45): the MF Screener data pack (D-026) */}
+      <Group id="group-screener-pack" title="MF Screener data pack" note="Upload, Validate, Preview, Review">
+        <ScreenerSlot state={state} store={store} text={SCREENER_SLOT_TEXT} />
       </Group>
 
       {/* The blank file templates (NB-05) */}

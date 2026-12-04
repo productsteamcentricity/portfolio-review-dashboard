@@ -102,6 +102,9 @@ function useHeaderHeight(): void {
   }, []);
 }
 
+/** M10 (W-45): slots that a built section renders itself (section 1's MF Screener data pack group); no static card. */
+const LIVE_SLOTS: ReadonlySet<string> = new Set(['screener-pack']);
+
 function SlotCard({ slot }: { slot: Slot }) {
   const headingId = `slot-${slot.id}-title`;
   return (
@@ -165,7 +168,7 @@ function SectionPanel({ section, focusRequest, content }: { section: Section; fo
       {content !== null ? (
         <>
           {content}
-          {(section.slots ?? []).map((slot) => (
+          {(section.slots ?? []).filter((slot) => !LIVE_SLOTS.has(slot.id)).map((slot) => (
             <SlotCard key={slot.id} slot={slot} />
           ))}
           <div class="empty-state arriving-next">

@@ -37,7 +37,9 @@
 //   - no en or em dash in the static text, except a dash alone as the missing-value marker (D-029).
 //   - no MF Screener data pack content (D-026: Screener scores and ranks are never in a public page): no pack-shaped
 //     JSON (a quoted pack key followed by its value) and no synthetic fixture marker anywhere in the file. The pack
-//     reader's own code (unquoted keys, the contract version as a plain string) passes.
+//     reader's own code (unquoted keys, the contract version as a plain string) passes. M10 (W-45, 08 §5.5): no data
+//     block named for the Screener or its pack, and no string of the synthetic pack's funds.json scored or ranked
+//     records (their fund names and name variants; tests/fixtures/make-screener-pack.ts, read when present).
 // The sources must hold: no DOM sink or dynamic code, no network API, no remote URL except the Screener URL in
 // links.json (and the OOXML namespace names, only in app/src/exports/ooxml/namespaces.ts), and the pure layers
 // (model, ingest, engine, views, exports) read no browser global (U-53).
@@ -266,6 +268,43 @@ export function findPackContent(text) {
   return PACK_CONTENT_PATTERNS.filter((re) => re.test(text)).map((re) => re.source);
 }
 
+/** M10 (W-45): a data block whose id names the Screener or its pack (the pack is never embedded, D-026). */
+export const PACK_BLOCK_ID_RE = /screener|datapack/i;
+
+/**
+ * The strings of a pack's funds.json records that carry a score or a rank: each fund's name and name variants (the pack's
+ * own words, which no other source of the page carries). `funds` is the parsed funds.json.
+ */
+export function packFundStrings(funds) {
+  const out = new Set();
+  const records = funds && Array.isArray(funds.records) ? funds.records : [];
+  for (const r of records) {
+    if (!r || typeof r !== 'object') continue;
+    const scored = typeof r.centricity_score_frac === 'number' || typeof r.centricity_rank_in_category === 'number';
+    if (!scored) continue;
+    for (const n of [r.fund_name, ...(Array.isArray(r.name_variants) ? r.name_variants : [])]) if (typeof n === 'string' && n.length >= 8) out.add(n);
+  }
+  return [...out];
+}
+
+/** The strings of `strings` found in `text`. */
+export function findPackStrings(text, strings) {
+  return strings.filter((x) => text.includes(x));
+}
+
+/** The synthetic pack's funds.json strings (tests/fixtures/make-screener-pack.ts), or null when the fixture is absent. */
+export async function syntheticPackStrings(root = REPO_ROOT) {
+  const fixture = path.join(root, 'tests', 'fixtures', 'make-screener-pack.ts');
+  if (!fs.existsSync(fixture)) return null;
+  const { screenerPackFiles } = await import(pathToFileURL(fixture).href);
+  const strings = new Set();
+  for (const spec of [{}, { funds: 12 }]) {
+    const funds = JSON.parse(new TextDecoder().decode(screenerPackFiles(spec).get('funds.json')));
+    for (const x of packFundStrings(funds)) strings.add(x);
+  }
+  return [...strings];
+}
+
 /** Finds network APIs in a text; returns [{ id, line }]. */
 export function findNetworkApis(text, lineBase = 0) {
   const hits = [];
@@ -380,7 +419,7 @@ export function parseCsp(csp) {
  * or absolute (default app/vendor/MANIFEST.json), or null for none.
  * Returns { results: [{ ok, message }], info: { bytes, sha256, scripts, dataBlocks, namespaces, libraries } }.
  */
-export function checkBuiltPage(bytes, { screenerUrl, manifest = DEFAULT_MANIFEST, sizeBudget = SIZE_BUDGET_BYTES } = {}) {
+export function checkBuiltPage(bytes, { screenerUrl, manifest = DEFAULT_MANIFEST, sizeBudget = SIZE_BUDGET_BYTES, packStrings = null } = {}) {
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'utf8');
   const results = [];
   const check = (ok, message) => { results.push({ ok: Boolean(ok), message }); return Boolean(ok); };
@@ -549,6 +588,13 @@ export function checkBuiltPage(bytes, { screenerUrl, manifest = DEFAULT_MANIFEST
   check(apiHits.length === 0, `no network API in the app script${apiHits.length ? ` (found ${apiHits.slice(0, 8).join(', ')})` : ''}`);
   const packHits = findPackContent(html);
   check(packHits.length === 0, `no MF Screener pack content (D-026)${packHits.length ? ` (found ${packHits.join(', ')})` : ''}`);
+  const packBlocks = dataScripts.filter((s) => PACK_BLOCK_ID_RE.test(attr(s.tag, 'id') ?? '')).map((s) => attr(s.tag, 'id'));
+  check(packBlocks.length === 0, `no MF Screener data block (D-026)${packBlocks.length ? ` (found ${packBlocks.join(', ')})` : ''}`);
+  if (Array.isArray(packStrings)) {
+    const found = findPackStrings(html, packStrings);
+    check(packStrings.length > 0 && found.length === 0,
+      `no string of the synthetic pack's funds.json scored or ranked records (D-026; ${packStrings.length} strings)${found.length ? ` (found ${found.slice(0, 4).join(', ')})` : ''}`);
+  }
   const allowProblems = [];
   for (const [s, lib] of libraryOf) allowProblems.push(...allowanceDifferences(lib.name, libraryAllowance(s.content), lib.allow));
   check(allowProblems.length === 0,
@@ -749,13 +795,21 @@ async function main(argv) {
   const print = (r) => { console.log(`  ${r.ok ? 'PASS' : 'FAIL'}  ${r.message}`); if (!r.ok) fails += 1; };
 
   console.log(`\n=== built page: ${args.file} ===`);
-  const page = checkBuiltPage(bytes, { screenerUrl, manifest: args.manifest });
+  let packStrings = null;
+  try {
+    packStrings = await syntheticPackStrings();
+  } catch (e) {
+    console.error(`check-next: the synthetic MF Screener pack could not be built (${e.message})`);
+    return 2;
+  }
+  const page = checkBuiltPage(bytes, { screenerUrl, manifest: args.manifest, packStrings });
   console.log(`  INFO  ${page.info.bytes.toLocaleString('en-US')} bytes  SHA-256 ${page.info.sha256}`);
   console.log(`  INFO  ${page.info.scripts} inline script(s), ${page.info.dataBlocks} data block(s)`);
   if (page.info.libraries && page.info.libraries.length) {
     for (const l of page.info.libraries) console.log(`  INFO  vendored library ${l.name} ${l.version}  SHA-256 ${l.sha256}`);
   } else console.log('  INFO  no vendored library inlined');
   if (page.info.namespaces.length) console.log(`  INFO  XML namespace names in the app script (allowed): ${page.info.namespaces.join(', ')}`);
+  if (packStrings === null) console.log('  INFO  no synthetic MF Screener pack in this checkout: its funds.json strings are not checked');
   page.results.forEach(print);
 
   if (args.src) {

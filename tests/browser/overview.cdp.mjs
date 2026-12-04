@@ -396,9 +396,9 @@ async function runMode({ browser, mode, files, opt, expect }) {
   expect('before a file: the strip at Upload, "No file", Accept not available with "Choose a base file first.", no register row',
     s0.stage === 'Upload' && s0.chip === 'No file' && s0.acceptUnavailable && s0.reason === 'Choose a base file first.' && s0.register.length === 0, s0);
   const disclaimer = await page.eval(TEXT('#group-inputs'));
-  const screener = await page.eval(TEXT('#slot-screener-pack'));
-  expect('"Disclaimer in use" shows its status, and the MF Screener slot names M10',
-    /not available in supplied data/.test(disclaimer ?? '') && /M10/.test(screener ?? ''), { disclaimer, screener });
+  const screener = await page.eval(TEXT('#group-screener-pack'));
+  expect('"Disclaimer in use" shows its status, and the MF Screener slot says the pack is not loaded (M10, W-45)',
+    /not available in supplied data/.test(disclaimer ?? '') && /MF Screener data pack not loaded/.test(screener ?? ''), { disclaimer, screener });
   // The Templates group (U-06): both templates before any file; the base file template by a real click.
   const templates = await page.eval(`[...document.querySelectorAll('#group-templates button')].map((b) => b.textContent.trim())`);
   expect('the Templates group offers the base file and the transactions (IRR) file templates before any file',

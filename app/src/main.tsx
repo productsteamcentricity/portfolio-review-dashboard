@@ -1,12 +1,12 @@
 // Entry point of the new application (CR-0006). Bundled by scripts/build.mjs into one offline HTML file.
 // Reads the build-info data block (a non-executable JSON <script>, parsed with JSON.parse) into a BuildStamp, builds
-// the store over the browser wiring and the browser's preferences, and mounts the shell.
+// the store over the browser wiring, the browser's preferences and the MF Screener pack store, and mounts the shell.
 
 import { render } from 'preact';
 import type { BuildStamp } from './model/review.ts';
 import type { LogoAsset } from './ui/wiring.ts';
 import { App, type BuildInfo } from './ui/App.tsx';
-import { browserWiring } from './ui/wiring.ts';
+import { browserScreener, browserWiring } from './ui/wiring.ts';
 import { createStore } from './ui/store.ts';
 import { browserPrefs } from './services/storage.ts';
 import { chartLib } from './ui/chart-lib.ts';
@@ -40,7 +40,9 @@ const logos: LogoAsset[] = builtInLogos(brand.logos);
 const root = document.getElementById('app');
 if (root) {
   const build = stampOf(readBuildInfo());
-  const store = createStore({ wiring: browserWiring(build), prefs: browserPrefs(), logos });
+  // M10 (W-45): the MF Screener data pack's store in this browser (IndexedDB), read once on opening the page.
+  const store = createStore({ wiring: browserWiring(build), prefs: browserPrefs(), logos, screener: browserScreener() });
+  void store.screenerRefresh();
   render(<App build={build} store={store} logos={logos} chart={chartLib} />, root);
   root.dataset['ready'] = 'true';
 }
