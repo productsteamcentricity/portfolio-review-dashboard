@@ -9,6 +9,7 @@
 import type { MonitorBenchmark, MonitorScheme } from './vendor/mf-monitor.ts';
 import type { SifScheme } from './vendor/sif-monitor.ts';
 import type { Aoa } from './vendor/cells.ts';
+import { clean, findHeader, headerMap } from './vendor/cells.ts';
 import { parseMfMonitor } from './vendor/mf-monitor.ts';
 import { parseSifMonitor } from './vendor/sif-monitor.ts';
 import { sha256Hex } from '../services/sha256.ts';
@@ -42,7 +43,7 @@ export type LoadedMonitor = {
   blocks: MonitorBlocks;
 };
 
-export type MonitorLoadError = { refused: true; reason: 'too-large' | 'unreadable' | 'too-many-sheets' | 'too-many-cells' | 'not-a-monitor'; message: string };
+export type MonitorLoadError = { refused: true; reason: 'too-large' | 'unreadable' | 'too-many-sheets' | 'too-many-cells' | 'not-a-monitor' | 'wrong-slot'; message: string };
 
 export function isMonitorError(x: LoadedMonitor | MonitorLoadError): x is MonitorLoadError {
   return (x as MonitorLoadError).refused === true;
@@ -59,7 +60,37 @@ export function refArea(ref: unknown): number {
   return (Math.abs(c2 - c1) + 1) * (Math.abs(r2 - r1) + 1);
 }
 
-const KIND_TEXT: Readonly<Record<MonitorUploadKind, string>> ={ 'mf-regular': 'an MF Monitor (Regular)', 'mf-direct': 'an MF Monitor (Direct)', sif: 'a SIF Monitor' };
+const KIND_TEXT: Readonly<Record<MonitorUploadKind | 'mf', string>> ={ 'mf-regular': 'an MF Monitor (Regular)', 'mf-direct': 'an MF Monitor (Direct)', sif: 'a SIF Monitor', mf: 'an MF Monitor' };
+
+/**
+ * What the file itself shows about its kind (KI-076, OD-11 "slot type checked"), or null when it shows nothing reliable.
+ * Marks, read on the vendor's layouts and agreeing with the embedded blocks (SIF_PERF has returns for 1 day, 1 week, 1 month,
+ * 3 months and since inception and none for 1 year; MF_PERF has 1 year):
+ *   - a SIF Monitor has a "1 Day" or "1 Week" column in its scheme header, an MF Monitor a "1 Year" (or longer) column;
+ *   - of the MF issues, a Direct one names its schemes "...-Direct Plan", a Regular one "...-Reg(G)": the larger count wins
+ *     (real blocks: MF_PERF_DIRECT 1715 against 0, MF_PERF 1445 against 13), a tie or none tells nothing.
+ * 'mf' is an MF Monitor whose plan cannot be told.
+ */
+export function monitorKindShown(sheetNames: readonly string[], getAoa: (sheet: string) => Aoa | undefined): MonitorUploadKind | 'mf' | null {
+  let sifMark = false, mfMark = false, direct = 0, regular = 0;
+  for (const sh of sheetNames) {
+    const rows = getAoa(sh);
+    if (!rows || !rows.length) continue;
+    const h = findHeader(rows);
+    if (h < 0) continue;
+    const m = headerMap(rows[h]);
+    if (m.has('1 day') || m.has('1 week')) sifMark = true;
+    if (m.has('1 year') || m.has('2 years') || m.has('3 years') || m.has('5 years') || m.has('10 years')) mfMark = true;
+    for (let i = h + 1; i < rows.length; i++) {
+      const nm = clean((rows[i] ?? [])[0]);
+      if (/-Direct Plan$/i.test(nm)) direct++;
+      else if (/-Reg(?![a-z])/i.test(nm)) regular++;
+    }
+  }
+  if (sifMark && !mfMark) return 'sif';
+  if (mfMark && !sifMark) return direct > regular ? 'mf-direct' : regular > direct ? 'mf-regular' : 'mf';
+  return null;
+}
 
 /** Reads one monitor file. `regular` (the Regular schemes in use) maps a Direct issue's unnamed sheets. */
 export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName: string, xlsx: MonitorSheetJS, regular?: Readonly<Record<string, MonitorScheme>>): LoadedMonitor | MonitorLoadError {
@@ -88,6 +119,10 @@ export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName
     rows.set(n, aoa);
   }
   const getAoa = (s: string): Aoa | undefined => rows.get(s);
+  const shown = monitorKindShown(names, getAoa);
+  if (shown !== null && shown !== kind && !(shown === 'mf' && kind !== 'sif')) {
+    return { refused: true, reason: 'wrong-slot', message: `this looks like ${KIND_TEXT[shown]}, not ${KIND_TEXT[kind]}: pick it in the slot for ${KIND_TEXT[shown]}` };
+  }
   const base = { kind, fileName, bytes: bytes.length, sha256: sha256Hex(bytes) };
   if (kind === 'sif') {
     const p = parseSifMonitor(names, getAoa);
