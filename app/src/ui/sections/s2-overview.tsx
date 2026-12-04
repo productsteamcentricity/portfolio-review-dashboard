@@ -3,7 +3,7 @@
 // (views/overview.ts), which the slide and the workbook also read. M4b V6 (W-37): the fund houses of the page's scope follow the
 // allocation charts (components/amc-table.tsx, views/amc.ts on the engine's AmcConcentration).
 
-import type { AppState, Store } from '../store.ts';
+import { exportGateOf, type AppState, type Store } from '../store.ts'; // M13: exportGateOf joins the section errors and the catalogue
 import type { ChartLib } from '../chart-lib.ts';
 import { Group } from '../components/group.tsx';
 import { KpiTiles } from '../components/kpi-tiles.tsx';
@@ -66,7 +66,7 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
       </Group>
 
       <Group id="group-downloads" title="Downloads" note={vm.meta.previewMarker ?? undefined}>
-        <Downloads gate={review.gate} vm={vm} busy={state.busy} onDeck={() => store.exportDeck()} onWorkbook={() => store.exportWorkbook()} />
+        <Downloads gate={exportGateOf(state)} vm={vm} busy={state.busy} onDeck={() => store.exportDeck()} onWorkbook={() => store.exportWorkbook()} />
       </Group>
     </>
   );

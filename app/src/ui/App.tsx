@@ -19,6 +19,7 @@ import { S2Overview } from './sections/s2-overview.tsx';
 import { S3Observations } from './sections/s3-observations.tsx'; // A28 (M5)
 import { S4Analytics } from './sections/s4-analytics.tsx'; // M3a returns (NB-03)
 import { S5Holdings } from './sections/s5-holdings.tsx';
+import { SectionBoundary } from './components/error-card.tsx'; // U-56 (M13)
 
 export type Arriving = { milestone: string; what: string };
 export type Slot = { id: string; title: string; milestone: string; text: string };
@@ -146,7 +147,7 @@ function ArrivingTable({ section, built }: { section: Section; built: boolean })
   );
 }
 
-function SectionPanel({ section, focusRequest, content }: { section: Section; focusRequest: number; content: ComponentChildren | null }) {
+function SectionPanel({ section, focusRequest, content, store }: { section: Section; focusRequest: number; content: ComponentChildren | null; store: Store }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = `${section.id}-title`;
   useEffect(() => {
@@ -168,7 +169,12 @@ function SectionPanel({ section, focusRequest, content }: { section: Section; fo
       <p class="panel-summary">{section.summary}</p>
       {content !== null ? (
         <>
-          {content}
+          {/* U-56 (M13): the content alone inside the boundary; keyed by the section, so coming back draws it again */}
+          <SectionBoundary key={section.id} section={section}
+            onError={(error) => store.dispatch({ type: 'section-error', error })}
+            onShown={(sectionId) => store.dispatch({ type: 'section-shown', sectionId })}>
+            {content}
+          </SectionBoundary>
           {(section.slots ?? []).filter((slot) => !LIVE_SLOTS.has(slot.id)).map((slot) => (
             <SlotCard key={slot.id} slot={slot} />
           ))}
@@ -258,7 +264,7 @@ export function App({ build, store, logos, chart }: {
   return (
     <>
       <ReviewBar state={state} />
-      <SectionPanel section={active} focusRequest={focusRequest} content={content} />
+      <SectionPanel section={active} focusRequest={focusRequest} content={content} store={store} />
       <footer class="app-footer">
         <p>
           Preview build, not for client use. It works offline: nothing on this page is sent anywhere.

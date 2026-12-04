@@ -27,6 +27,9 @@ import type { ObservationMode } from '../model/observation.ts';
 import type { ObservationEdit } from '../views/observations-vm.ts';
 import { rebalancingRefusal } from '../views/observations-vm.ts';
 import { auditModeSwitch, auditObservationEdit } from '../services/audit-log.ts';
+import type { SectionErrorRecord } from '../views/error-card.ts'; // U-56 (M13)
+import { exportGate } from '../views/validation-panel.ts'; // U-56, E-124 (M13)
+import type { ReviewGate } from '../model/review.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -86,6 +89,10 @@ export type AppState = {
   /** A28 (M5): section 3's review mode and the analyst's edits of observation text, keyed by views/observations-vm.ts
    * editKeyOf. Cleared with the review (KI-001): a new base file, Remove, a failed review. */
   observations: ObservationsState;
+  /** U-56 (M13): the sections whose content threw, one record each (views/error-card.ts). Not validation results. Each blocks
+   * the deck and workbook downloads while it stands; it goes when the section next shows without error, and with the family
+   * (a new base file, Remove). */
+  sectionErrors: readonly SectionErrorRecord[];
 };
 
 export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
@@ -134,6 +141,9 @@ export type Action =
   | { type: 'review-mode'; mode: ObservationMode }
   | ({ type: 'observation-edit' } & Omit<ObservationEdit, 'editedAt'>)
   | { type: 'observation-revert'; key: string }
+  // U-56 (M13): a section's content threw (its boundary's record); a section showed without error.
+  | { type: 'section-error'; error: SectionErrorRecord }
+  | { type: 'section-shown'; sectionId: string }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -196,8 +206,10 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     overlap: NO_OVERLAP,
     screener: NO_SCREENER,
     observations: NO_OBSERVATIONS,
+    sectionErrors: NO_SECTION_ERRORS,
   };
 }
+const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
 
 function isLoadError(x: LoadedBaseFile | LoadError): x is LoadError {
   return !('source' in x);
@@ -491,6 +503,17 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         if (next !== state.overlap) set({ ...state, overlap: next });
         return;
       }
+      // U-56 (M13): nothing changes (and nothing is drawn again) when the record is already as stated.
+      case 'section-error': {
+        const others = state.sectionErrors.filter((e) => e.sectionId !== a.error.sectionId);
+        const same = state.sectionErrors.find((e) => e.sectionId === a.error.sectionId);
+        if (same && same.message === a.error.message && same.n === a.error.n && same.title === a.error.title) return;
+        set({ ...state, sectionErrors: [...others, a.error] });
+        return;
+      }
+      case 'section-shown':
+        if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
+        return;
       // M3a returns (NB-03)
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
         set(irrReduce(state, a, deps.wiring));
@@ -501,7 +524,9 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   const runExport = async (kind: 'pptx' | 'xlsx'): Promise<void> => {
     const s = state;
     if (!s.review || !s.vm) throw new Error('Export refused: no accepted review.');
-    if (!s.review.gate.canExport) throw new Error(`Export refused: ${s.review.gate.reasons.join(' ') || 'the review is not ready.'}`);
+    // M13: the export gate is the review's own (gateOf, I-42) joined with the sections in error and the catalogue's gate.
+    const gate = exportGateOf(s);
+    if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
     if (s.busy) throw new Error('Export refused: another export is running.');
     const mySession = session;
     // The files carry the engine's audit and every export of this review so far, numbered audit:n.
@@ -535,6 +560,16 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener),
   };
+}
+
+/**
+ * M13: the gate the downloads follow. The review's own gate (gateOf, contract I-42, unchanged) is one part of it: when it
+ * says no, the files are refused whatever else holds; the sections in error (U-56) can only add refusals. Without a
+ * review nothing can be exported.
+ */
+export function exportGateOf(s: AppState): ReviewGate {
+  if (!s.review) return { blocking: 0, highOpen: 0, canExport: false, reasons: ['No accepted review.'] };
+  return exportGate({ issues: s.review.issues, gate: s.review.gate, sectionErrors: s.sectionErrors });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

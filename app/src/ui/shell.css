@@ -546,3 +546,10 @@ table.data.overlap-matrix tbody td { position: relative; }
 .obs-parts dd { margin: 0; }
 .obs-editor { margin: 0.4rem 0 0; }
 .obs-textarea { display: block; width: 100%; max-width: 60rem; font: inherit; margin: 0.25rem 0; box-sizing: border-box; }
+
+/* M13 (U-56): the card a section shows when its content fails; E-124: the catalogue's results in the Validation group. */
+.error-card { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--c-crit); border-left-width: 4px; background: var(--c-critBg); min-width: 0; overflow-wrap: anywhere; }
+.error-card h3 { margin: 0 0 0.4rem; font-size: 1rem; color: var(--c-crit); }
+.error-card p { margin: 0 0 0.4rem; }
+.error-card-message code { white-space: pre-wrap; }
+.error-card-rest { font-size: 0.9rem; color: var(--c-textLabel); }

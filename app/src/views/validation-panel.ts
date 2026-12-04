@@ -5,6 +5,9 @@
 import type { Severity, ValidationResult, ValidationStatus } from '../model/validation.ts';
 import { SEVERITIES } from '../model/validation.ts';
 import { plainText } from './format.ts';
+import type { ReviewGate } from '../model/review.ts';
+import type { SectionErrorRecord } from './error-card.ts';
+import { sectionErrorReason } from './error-card.ts';
 
 export const EFFECT_TEXT: Readonly<Record<Severity, string>> = {
   Blocking: 'Blocks export until resolved',
@@ -60,4 +63,32 @@ export function buildValidationPanel(issues: readonly ValidationResult[]): Valid
   });
   const open = (s: Severity): number => groups.find((g) => g.severity === s)?.open ?? 0;
   return { groups, blockingOpen: open('Blocking'), highOpen: open('High'), total: issues.length };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// M13: the export gate of the downloads (U-56, E-124). The review's own gate (`gateOf`, contract I-42) is taken as it is
+// and never loosened: its "no" stands whatever else holds. The other parts can only add refusals. The reasons, in order:
+// the Blocking results, the sections in error, then the open High results.
+
+export type ExportGateInput = {
+  /** The review's results, from which the Blocking and High reasons are read in the gate's own way. */
+  issues: readonly ValidationResult[];
+  /** The review's gate: gateOf(issues). */
+  gate: ReviewGate;
+  sectionErrors: readonly SectionErrorRecord[];
+};
+
+export function exportGate(input: ExportGateInput): ReviewGate {
+  const open = (sev: Severity): string[] => input.issues.filter((r) => r.severity === sev && r.status === 'open').map((r) => r.message);
+  const blocking = open('Blocking');
+  const high = open('High');
+  // Should the review's gate refuse for a reason not read here, its own reasons come first: nothing of it is dropped.
+  const own = !input.gate.canExport && blocking.length + high.length === 0 ? input.gate.reasons : [];
+  const reasons = [...own, ...blocking, ...input.sectionErrors.map(sectionErrorReason), ...high];
+  return {
+    blocking: input.gate.blocking,
+    highOpen: input.gate.highOpen,
+    canExport: input.gate.canExport && input.sectionErrors.length === 0,
+    reasons,
+  };
 }
