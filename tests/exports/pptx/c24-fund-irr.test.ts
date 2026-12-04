@@ -142,6 +142,37 @@ test('F1: lists that do not fit one slide continue on a further slide, "(n/N)", 
   for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
 });
 
+test('F5: the notes that explain a figure never go to the slide notes; when they do not fit, the lists continue on a further slide', async () => {
+  // Six drags, each contribution explained by its own long note (about 190 characters): six notes cannot share one
+  // two-line footnote, so the drags run over further slides, each slide's footnote holding the notes of its own figures.
+  const scope = structuredClone(family) as ReturnsScopeVM;
+  const proto = scope.lists[0]!.rows[0]!;
+  const drags = scope.lists.find((l) => l.id === 'drags')!;
+  const noteText = (k: number): string => `Synthetic missing-value note ${k}: the contribution of this line is not available because its synthetic XIRR is missing from the supplied data of the test file here.`;
+  drags.rows = Array.from({ length: 6 }, (_x, i) => {
+    const r = structuredClone(proto);
+    r.key = `syn-drag-${i}`;
+    r.label = `Synthetic Drag Fund ${i + 1}`;
+    r.contribution = { ...r.contribution, notes: [`missing-syn-${i}`] };
+    return r;
+  });
+  scope.notes = [...scope.notes, ...drags.rows.map((_r, i) => ({ id: `missing-syn-${i}`, text: noteText(i + 1) }))] as typeof scope.notes;
+  const { inv, result } = await deckOf((p) => renderC24(p, scope, opts));
+  assert.ok(result.pages >= 2, `pages ${result.pages}`);
+  let seen = 0;
+  for (const s of inv.slides) {
+    const f = foot(s);
+    const t = tableOf(s, C24_NAMES.table('drags'));
+    for (const r of t?.rows.slice(1) ?? []) {
+      const k = Number(r.cells[0]!.text.replace('Synthetic Drag Fund ', ''));
+      seen += 1;
+      assert.ok(f.includes(noteText(k)), `slide ${s.index}: the note of drag ${k} is not in its footnote`);
+    }
+    for (let k = 1; k <= 6; k++) assert.ok(!s.notes.includes(noteText(k)), `slide ${s.index}: note ${k} in the slide notes`);
+  }
+  assert.equal(seen, 6);
+});
+
 test('KI-090: a negative contribution is red', async () => {
   const scope = structuredClone(family) as ReturnsScopeVM;
   const lag = scope.lists[1]!.rows[0]!;

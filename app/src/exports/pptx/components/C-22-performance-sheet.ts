@@ -87,8 +87,23 @@ function bodyRow(r: PerformanceRowVM, cols: readonly Tenor[]): PptxTableCell[] {
 
 export type C22Options = { logo: Logo | null; measure: Measure; previewMarker: string | null };
 
+/** The figures a page's rows print. */
+function pageCells(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): CellDisplay[] {
+  return rows.flatMap((r) => b.cols.map((c) => cellOf(r, c)).filter((d): d is CellDisplay => d !== null));
+}
+
+/**
+ * A page's footnote: the bucket's caption (its plan and its own data's date, KI-034), its notes, the dashes' statuses;
+ * the section's notes (holdings in no table) on the component's last page. The status sentences explain figures of the
+ * page, so they never go to the slide notes (F5).
+ */
+function footOf(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[], sectionNotes: readonly string[], measure: Measure) {
+  const status = statusSentences(pageCells(b, rows));
+  return fitFootnote([`${b.title}.`, ...b.notes, ...status, ...sectionNotes], measure, status);
+}
+
 /** The pages of one bucket's table. */
-function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH: number, measure: Measure) {
+function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH: number, measure: Measure, sectionNotes: readonly string[]) {
   const t = C22_LAYOUT.table;
   const lefts = (r: PerformanceRowVM | null): number[] => widths.map((_w, i) => (i === 0 && r ? t.indent[r.kind] : C21_LAYOUT.table.margin[3] as number));
   const heights = b.rows.map((r) => measuredRowHeight(
@@ -98,6 +113,8 @@ function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH:
   const pages = paginateTable(b.rows, heights, room, room, headerH, {
     // A continuation page repeats its group row above its first fund or benchmark row (review F4).
     isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0,
+    // the section's notes counted on every page: they move to the notes first, so they never make a page shorter
+    fits: (rows) => footOf(b, rows, sectionNotes, measure).fits,
   });
   return { pages, heightOf: new Map(b.rows.map((r, i) => [r, heights[i] as number])) };
 }
@@ -114,14 +131,11 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     const widths = [t.width - t.tenorW * b.cols.length, ...b.cols.map(() => t.tenorW)];
     const header = [C22_NAME_HEADER, ...b.cols];
     const headerH = measuredRowHeight(header, widths, widths.map(() => C21_LAYOUT.table.margin[3] as number), true, measure);
-    const { pages, heightOf } = bucketPages(b, widths, headerH, measure);
+    const { pages, heightOf } = bucketPages(b, widths, headerH, measure, vm.notes);
     pages.forEach((page, p) => {
       slideNo += 1;
-      const cells = page.rows.flatMap((r) => b.cols.map((c) => cellOf(r, c)).filter((d): d is CellDisplay => d !== null));
-      // The bucket's caption (its plan and its own data's date, KI-034), its notes, the dashes' statuses; the section's
-      // notes (holdings in no table) once, on the component's last page.
       const last = bi === lastBucket && p === pages.length - 1;
-      const foot = fitFootnote([`${b.title}.`, ...b.notes, ...statusSentences(cells), ...(last ? vm.notes : [])], measure);
+      const foot = footOf(b, page.rows, last ? vm.notes : [], measure);
       const slide = pptx.addSlide();
       addChrome(slide, { title: C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);

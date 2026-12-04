@@ -73,7 +73,17 @@ export type Page<T> = {
  * `groupDepth` (0 for the outermost group, 1 for a group inside it, and so on), a continuation page repeats the group
  * headers still open at its first row above it, text unchanged, so no row opens a page without its group.
  */
-export type RowKinds<T> = { isTotal: (row: T) => boolean; isGroupHeader: (row: T) => boolean; groupDepth?: (row: T) => number };
+export type RowKinds<T> = {
+  isTotal: (row: T) => boolean;
+  isGroupHeader: (row: T) => boolean;
+  groupDepth?: (row: T) => number;
+  /**
+   * Whether a page of these rows (repeated groups, body rows, total) can be printed: for example its footnote's
+   * explaining sentences fit (review F5). A row that would make it false starts the next page; a page always takes one
+   * body row.
+   */
+  fits?: (rows: readonly T[]) => boolean;
+};
 
 /**
  * Splits rows of any table over pages by their measured heights, as paginateRows does: the header row on every page,
@@ -129,9 +139,11 @@ export function paginateTable<T>(
     }
     const capacity = room.bottom - room.top - headerHeight - totalH - repeat.reduce((a, r) => a + r.h, 0);
     let used = 0;
+    const candidate = (end: number): T[] => [...repeat.map((r) => r.row), ...body.slice(start, end).map((b) => b.row), ...(total ? [total.row] : [])];
     for (; i < body.length; i++) {
       const h = (body[i] as Sized).h;
       if (i > start && used + h > capacity + 1e-9) break;
+      if (i > start && kinds.fits && !kinds.fits(candidate(i + 1))) break;
       used += h;
     }
     while (i < body.length && i - start > 1 && kinds.isGroupHeader((body[i - 1] as Sized).row)) i -= 1;

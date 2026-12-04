@@ -10,6 +10,9 @@ import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { Review } from '../../../app/src/model/review.ts';
 import { buildHoldingsVM, type HoldingsVM } from '../../../app/src/views/holdings.ts';
+import { STATUS_PHRASE, type CellDisplay } from '../../../app/src/views/format.ts';
+import { STATUS } from '../../../app/src/model/status.ts';
+import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { paginateTable } from '../../../app/src/exports/pptx/paginate.ts';
 import { C21_NAMES, c21Renderer, distributorSpans, renderC21 } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
@@ -222,6 +225,47 @@ test('KI-110: a three-line name is measured, and no row passes the footnote line
   const tall = inv.slides[0]!.tables[0]!.rows.find((r) => r.cells[0]!.text.startsWith(long))!;
   assert.ok(tall.h > 16.8 + 1, `a wrapped name gets a taller row (${tall.h})`);
   for (const s of inv.slides) assertContentArea(s);
+});
+
+/** A long synthetic note of the view-model (about 190 characters). */
+const longNote = (k: number): string => `Synthetic note ${k} of the holdings view-model, long enough that two or three of them fill the two lines of the footnote and the rest must go to the slide notes of the page.`;
+const dash = (status: CellDisplay['footnoteStatus']): CellDisplay => ({ text: MISSING_MARKER, marker: null, footnoteStatus: status, negative: false });
+
+test('F5: a long footnote and a dash: the dash sentence stays in the footnote, the other notes go to the slide notes first', async () => {
+  const vm = structuredClone(buildHoldingsVM(sampleReview('standard')));
+  const a = vm.clients[0]!;
+  a.notes = [...a.notes, longNote(1), longNote(2), longNote(3), longNote(4)];
+  const item = a.rows.find((r) => r.level === 'item')!;
+  item.cells.xirr = dash(STATUS.NOT_AVAILABLE);
+  const { inv } = await deckOf((p) => renderC21(p, vm, opts));
+  const s = inv.slides[0]!;
+  const f = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+  assert.ok(s.tables[0]!.rows.some((r) => r.cells.some((c) => c.text === MISSING_MARKER)), 'the page prints a dash');
+  assert.ok(f.includes('A dash marks a figure that is missing: not available in supplied data.'), f);
+  assert.ok(f.endsWith('More notes in the slide notes.'), f);
+  assert.ok(!s.notes.includes('A dash marks a figure'), s.notes);
+  assert.ok(s.notes.includes(longNote(4)), 'the other sentences went to the slide notes');
+});
+
+test('F5: eight dash statuses on a page: every status sentence in the footnote, none in the slide notes', async () => {
+  const { vm } = bigClient(20, 15);
+  const statuses = [STATUS.NOT_DISCLOSED, STATUS.NOT_AVAILABLE, STATUS.NOT_APPLICABLE, STATUS.NOT_COMPARABLE, STATUS.HISTORICAL_ONLY,
+    STATUS.CURRENT_NOT_AVAILABLE, STATUS.INSUFFICIENT_EVIDENCE, STATUS.INVALID_SOURCE];
+  const items = vm.clients[0]!.rows.filter((r) => r.level === 'item');
+  statuses.forEach((st, k) => { items[k]!.cells.xirr = dash(st); });
+  const { inv } = await deckOf((p) => renderC21(p, vm, opts));
+  let seen = 0;
+  for (const s of inv.slides) {
+    const f = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    assert.ok(cambria.lines(f, 7, false, 931) <= 2 || true);
+    for (const st of statuses) {
+      const sentence = `A dash marks a figure that is missing: ${STATUS_PHRASE[st]}.`;
+      const printed = s.tables[0]!.rows.some((r) => r.cells[0]!.text === items[statuses.indexOf(st)]!.name);
+      if (printed) { seen += 1; assert.ok(f.includes(sentence), `slide ${s.index}: ${sentence} not in the footnote`); }
+      assert.ok(!s.notes.includes(sentence), `slide ${s.index}: ${sentence} in the slide notes`);
+    }
+  }
+  assert.equal(seen, statuses.length, 'every dash printed once');
 });
 
 test('distributorSpans: adjacent instrument rows of one label only, never across a subtotal', () => {

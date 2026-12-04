@@ -196,14 +196,19 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const footOf = (rows: readonly ReturnsContributionRow[]) => {
     const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => r[f]));
     const ids = new Set(shown.flatMap((f) => f.notes));
-    return fitFootnote([
-      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText,
-      ...general.map((x) => x.text), ...scope.notes.filter((x) => ids.has(x.id)).map((x) => x.text),
+    // The notes the page's figures refer to and the status sentences explain figures of the page: never to the slide
+    // notes (F5).
+    const explaining = [
+      ...scope.notes.filter((x) => ids.has(x.id)).map((x) => x.text),
       // a figure whose own note names its status needs no other sentence
       ...statusSentences(shown.filter((f) => f.notes.length === 0).map((f) => f.display)),
-    ], measure);
+    ];
+    return fitFootnote([
+      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText,
+      ...general.map((x) => x.text), ...explaining,
+    ], measure, explaining);
   };
-  const slides = layOut(measured, () => true);
+  const slides = layOut(measured, (rows) => footOf(rows).fits);
   const pages = slides.length;
   const figures: C24Figure[] = [];
   const overflowNotes: string[] = [];

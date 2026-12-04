@@ -120,20 +120,29 @@ export function statusSentences(cells: readonly CellDisplay[], explained: readon
 
 /**
  * The footnote of one page from its sentences, each once: what fits the footnote's two lines, else as many as fit
- * followed by "More notes in the slide notes.", the rest going to the slide notes (as C-08 does).
+ * followed by "More notes in the slide notes.", the rest going to the slide notes (as C-08 does). The sentences in
+ * `explaining` (those that explain a dash, a marker or a missing figure the page prints, review F5) never go to the slide
+ * notes: they stay, in their place, and the other sentences move to the notes first. `fits` is false when the
+ * explaining sentences alone (with the "More notes" sentence) do not fit the two lines: the caller then puts fewer rows
+ * on the page (paginateTable's `fits`), so the page continues on a further slide.
  */
-export function fitFootnote(sentences: readonly string[], measure: Measure): { text: string; overflow: string[] } {
+export function fitFootnote(
+  sentences: readonly string[], measure: Measure, explaining: readonly string[] = [],
+): { text: string; overflow: string[]; fits: boolean } {
   const unique: string[] = [];
   for (const s of sentences) if (s !== '' && !unique.includes(s)) unique.push(s);
   const fits = (text: string): boolean => measure.lines(text, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES;
   const all = unique.join(' ');
-  if (fits(all)) return { text: all, overflow: [] };
-  const kept: string[] = [];
+  if (fits(all)) return { text: all, overflow: [], fits: true };
+  const must = (s: string): boolean => explaining.includes(s);
+  const kept = new Set(unique.filter(must));
+  const text = (): string => [...unique.filter((s) => kept.has(s)), MORE_NOTES].join(' ');
   for (const s of unique) {
-    if (!fits([...kept, s, MORE_NOTES].join(' '))) break;
-    kept.push(s);
+    if (must(s)) continue;
+    kept.add(s);
+    if (!fits(text())) { kept.delete(s); break; }
   }
-  return { text: [...kept, MORE_NOTES].join(' '), overflow: unique.slice(kept.length) };
+  return { text: text(), overflow: unique.filter((s) => !kept.has(s)), fits: fits(text()) };
 }
 
 /** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
@@ -262,7 +271,17 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const widths = cols.map((c) => c.width);
   const headerH = measuredRowHeight(cols.map((c) => c.label), widths, cols.map(() => t.margin[3] as number), true, measure);
 
-  type Plan = { client: (typeof vm.clients)[number]; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
+  type Client = (typeof vm.clients)[number];
+  // A page's footnote: the as-on date, the caption, the view-model's notes, the status of every dash or marker the page
+  // prints; the status sentences explain figures of the page, so they never go to the slide notes (F5).
+  const footOf = (client: Client, rows: readonly HoldingsRowVM[]) => {
+    const cells = rows.flatMap((r) => cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor').map((c) => r.cells[c.id as NumericId]));
+    // A marker the view-model's notes already explain (the holdings notes explain "p") needs no status sentence.
+    const explained = client.notes.some((s) => s.includes(`marked ${PARTIAL_MARKER} `)) ? [PARTIAL_MARKER] : [];
+    const status = statusSentences(cells, explained);
+    return fitFootnote([...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...status], measure, status);
+  };
+  type Plan = { client: Client; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
   const plans: Plan[] = vm.clients.map((client) => {
     const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => cellText(r, c.id)), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
     const room = { top: t.y, bottom: t.bottom };
@@ -271,6 +290,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
       // A continuation page repeats its asset and product rows above its first row (review F4).
       groupDepth: (r) => (r.level === 'asset' ? 0 : 1),
+      fits: (rows) => footOf(client, rows).fits,
     });
     return { client, pages, heights: new Map(client.rows.map((r, i) => [r, heights[i] as number])) };
   });
@@ -283,12 +303,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     pages.forEach((page, p) => {
       slideNo += 1;
       const spans = distributorSpans(page.rows);
-      const cells = page.rows.flatMap((r) => cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor').map((c) => r.cells[c.id as NumericId]));
-      // A marker the view-model's notes already explain (the holdings notes explain "p") needs no status sentence.
-      const explained = client.notes.some((s) => s.includes(`marked ${PARTIAL_MARKER} `)) ? [PARTIAL_MARKER] : [];
-      const foot = fitFootnote([
-        ...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...statusSentences(cells, explained),
-      ], measure);
+      const foot = footOf(client, page.rows);
       const slide = pptx.addSlide();
       addChrome(slide, { title: C21_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
