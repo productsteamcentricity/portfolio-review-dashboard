@@ -9,6 +9,8 @@ per-phase approval (owner card), or approves the phase.
 
 ## 1. New build to switch-over
 
+**Status, 4 Dec 2026 (registers-14):** main is `2d5af4c` (PR #130). Since registers-13: the owner's merger-or-switch rule is built in the tax engine (PR #127, not wired), two client readers (PMS and AIF statement look-through, direct bonds; PR #128, not wired), the owner's rulings on the arbitrage floor and the catch-all sector line on section 4 (PR #129, on the preview) and three slide renderers, C-21, C-22 and C-24 (PR #130, not wired). The preview is 11,812,393 bytes. **The deck-picker piece must do first:** supply a renderer for every slide it offers (C-21 is "always"), offer C-21 only when a client is chosen and C-24 only with IRR data and a chosen scope, pass the as-on text and the IRR hook, repeat C-21 subtotals on continuation pages marked or without figures, keep the notes that explain the "p", "a" and dagger markers on the slide, and test the default picker (KI-368). **The tax wiring must guarantee** one scheme identity across a scheme's plans and options and across fund houses, one fund-house key through renames, one category vocabulary, and `manyFund` for every scheme or null (KI-366). **Release blocker (the owner's ruling of 4 Dec 2026):** IT confirms the Excel library file (SheetJS 0.20.2) before the new dashboard replaces the live one (KI-369).
+
 **Status, 4 Dec 2026 (registers-13):** main is `5f7b6b5` (PR #125). The owner chose plan A, "A: core first" (3 Dec 2026): the core
 review on the preview by 17 Dec 2026, cost, IPS, Current vs Sample and MF Analysis in the week of 16 Dec, rebalancing about
 mid-January, Review Only use by analysts in early January, the full switch-over not before February; the owner's goal is to
@@ -50,7 +52,7 @@ notes of the look-through's last financial delta.
 | 6. M5b | Gates A-E | NB-03 or MOD-03 | after steps 4-5 | phase approval (D-030 approved) |
 | 7. M7a/M7b | Gates A-E, financial review | NB-03 | M7a reader after phase approval; M7a engine after M3a (I-32) | **M7a:** PD-16 items 1 to 7 (1, 2, 6, 7 calculation logic; 3 privacy; 4, 5 outside answers) [V DECISION_LOG.md:548-560]; LP-01 merged so I-21 is stable [V project-control/INTERFACE_CONTRACTS.md:57]. **M7b:** M2.1b and its owner blockers (correction-order question, PD-36, S2-Q3), PD-05, PD-10 |
 | 8. M8 | Gates A-E | to be assigned | after 6, 7 | PD-37 (default yes); phase approval. No M11 dependency: the roadmap's M8 scope names none [V roadmap:300-322] |
-| 9. M9b, M15 | AC-20; all 24 AC; owner sign-off | MOD-03 | last | REQ-021 sign-off, PD-26, PD-32 |
+| 9. M9b, M15 | AC-20; all 24 AC; owner sign-off | MOD-03 | last | REQ-021 sign-off, PD-26, PD-32, and the release blocker KI-369: IT confirms the Excel library file (SheetJS 0.20.2) before the new dashboard replaces the live one (the owner's ruling of 4 Dec 2026) |
 
 **Biggest risks on this path:**
 1. **M2.1 S2a (matcher corrections) sits behind the live page's queue.** Under D-028 a calculation correction goes to the

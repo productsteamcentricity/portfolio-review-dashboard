@@ -4,6 +4,69 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-14, 4 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #127 to #130 (4 Dec 2026), copied from the workers' record lines;
+  the owner's rulings of 4 Dec 2026 as rows of `docs/project-control/DECISION_LOG.md` section 2.4 (the choices the Moderator
+  made without a ruling stay marked "default awaiting the owner" and are in `docs/KNOWN_ISSUES.md` and
+  `docs/coordination/PENDING_USER_INPUT.md`); `docs/KNOWN_ISSUES.md` KI-351 and KI-354 reworded to what is still a default,
+  KI-366 to KI-369 added, KI-369 a release blocker (IT confirms the Excel library file before the new dashboard replaces
+  the live one); the coding map, interface contracts, parity matrix, critical path and `docs/PROJECT_STATE.md`.
+
+### Added and changed (new build, 4 Dec 2026: PRs #126 to #130; one engine rule, two readers, two screen rulings and three slide renderers; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge.
+- **#126 records round 13:** the entry "records, registers-13" below. Docs only; `/next/` unchanged.
+- **#127 M7a tax round 8a (engine only, not wired; `/next/` unchanged):** the owner's merger-or-switch rule of 4 Dec 2026.
+  When the capital-gains data shows one fund moved wholly into another on one day, `decideMergerOrSwitch`
+  (`engine/tax/realised-irr.ts`) decides merger or switch from scheme facts the caller hands in
+  (`DeriveOptions.schemeFactsOf`: fund house, category, scheme identity, plan, option, and `manyFund`); the engine reads no
+  reference data, and without the input every result is what it was. The cases in order: a, the same scheme, plan and
+  option under two names: merger; b, the same scheme with another plan or option: switch; c, the same house, another
+  scheme, exactly the same category, the same plan and option, neither of a many-fund kind: merger; d, the same house
+  with a many-fund kind or another category: switch; e, two houses: merger only when the analyst marked a takeover (the
+  existing switch answer "merger"), else switch; f, anything the facts cannot classify: not computed, with the reason
+  naming what is missing. A merger the rule decides is carried only where round 7b's conditions allow, otherwise the lots
+  say why. New result field `SwitchQuestion.rule`, counts `mergersByRule`, `switchesByRule`, `switchAnswersOverruled`,
+  `mergersByRuleNotCarried` and three issues. Hand-worked known answers (FY 2023-24): a merger 2,000; a switch 7,000; not
+  computed 2,000 PARTIAL; many into one as a switch 9,500. Defaults awaiting the owner: which kinds the caller flags as
+  many-fund; a plan or option changing together with the scheme (not computed); a category written differently beyond
+  case and spaces (another category); an analyst's answer the rule decides the other way (the rule applies, with a
+  Warning); an analyst's answer where the facts are missing (applied as in round 7b). Reviews: first pass NO-GO, fix
+  round, second pass GO. Statement merger events (`lot-class.ts`) are not covered. `/next/` unchanged.
+- **#128 M2.3 client readers, part 1 (engine only, not wired; `/next/` unchanged):** `ingest/soa-lookthrough.ts` (the PMS
+  and AIF statement look-through, E-09) and `ingest/bonds.ts` (direct bonds, E-10) with the shared `client-workbook.ts`.
+  Headings by name; the class by the base file's PMS or AIF text rule, a scheme whose class cannot be read named and not
+  returned; near-names reported, never joined; a performance-layout file refused. Weights are never guessed: a
+  percent-formatted cell is a fraction, a plain value above 1 or plain values adding to more than 1 mean percent as typed,
+  anything else is ambiguous and the scheme is named and not returned; rows above 100 are returned as typed and listed.
+  Bonds: a vendor Debt Analytics file read as that layout; a label that is not rating-like refuses the file (audit NEW-10),
+  labels kept as written; the weight is the typed sum, not normalised. Defaults awaiting the owner are marked in the code
+  (listed in KI-367). 41 tests in the three reader files; the corrections of NEW-10, NEW-31, KI-077 and KI-023 are in
+  these readers only. `/next/` unchanged.
+- **#129 M4b screen rulings (changes `/next/`; no figure on any screen changes):** two defaults became the owner's rulings
+  of 4 Dec 2026: the arbitrage floor covers every arbitrage fund and the floored amount comes off that fund's own debt
+  and cash ("Yes, all arbitrage funds (Recommended)"); the vendor's catch-all sector lines "Others" and "Miscellaneous" are
+  never ranked ("Never rank it (Recommended)"); their default marks are removed from the screens and the engine's
+  comments. Still marked as defaults on screen: which schemes count as arbitrage (by category or by name), "Sector not
+  given by the source" and lines of 0 or below not ranked, company lines that name no company left out of the top 10.
+  Review follow-ups built: the "Top three sectors together" label names its sectors; the largest-companies sentence says
+  what the screen shows; a company list holding only the catch-all line says why it has no company list; the rule for
+  unranked rows lives in the engine only (`EquityTopShare.notRanked`, additive, contract I-33; the `not-given` kind keeps
+  its own default mark); the section 4 view-model cache key includes the holding labels; "hedged by their category" now
+  reads "by the arbitrage flag (by category or by name)"; a render test prints markup in fund, sector and company names as
+  text. Two reviews (code, financial): both GO on the second pass. The preview is 11,811,296 bytes, SHA-256
+  `c023a6fa...8bdb`.
+- **#130 M3b A34 slide renderers C-21, C-22, C-24 (export lane, not wired; changes `/next/` bytes only):** C-21 holdings
+  sheet per client (rows in the view-model's order, the header and the grand total on every page, "(n/N)" titles, group
+  rows repeated on a continuation page with their subtotals); C-22 performance sheet per bucket, the page label naming its
+  plan and data date, a missing benchmark a dash with a status footnote; C-24 contributors, laggards and drags of a scope,
+  a slide only when IRR data is present. Additive paging helpers (`paginateTable`), a `data` inclusion rule, and the
+  overview deck kept to C-08, so the deck the preview already offers is byte-identical. No renderer computes: every slide
+  figure is the view-model's string (cross-output tests). Not built: the C-22 Direct Equity variant with 1, 3 and 5 year
+  growth and price dates (the view-model has no such figures), the C-24 tree page (not offered), the weighted-returns
+  table, a sentence saying what ranks the C-24 lists. Defaults awaiting the owner are marked in the code (listed in
+  KI-368). Two reviews (financial, code), both GO WITH FOLLOW-UPS on the second pass. The preview is 11,812,393 bytes,
+  SHA-256 `91d31971...78a7`.
+
 ### Changed (records, registers-13, 4 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #92 to #125 (3 and 4 Dec 2026), copied from the workers' record
   lines; the owner's rulings of 3 Dec 2026 as rows of `docs/project-control/DECISION_LOG.md` section 2.4 (the choices the
