@@ -9,7 +9,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findPackContent, PACK_CONTENT_PATTERNS } from '../../scripts/validation/check-next.mjs';
+import {
+  findPackContent, PACK_CONTENT_PATTERNS, PACK_BLOCK_ID_RE, packFundStrings, findPackStrings, syntheticPackStrings, checkBuiltPage, readScreenerUrl,
+} from '../../scripts/validation/check-next.mjs';
 import { ROOT, NEEDS_BUILD } from './helpers.mjs';
 
 const SYNTHETIC = {
@@ -95,5 +97,57 @@ describe('a pack JSON bundled by esbuild is found (needs npm ci)', { skip: NEEDS
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// M10 (W-45; 08 §5.5 check-next.mjs): no Screener data block and no string of the synthetic pack's funds.json scored or
+// ranked records in the built page.
+describe("the synthetic pack's funds.json strings and the data-block names (W-45)", () => {
+  test('packFundStrings takes the names of scored or ranked records only', () => {
+    const funds = { records: [
+      { fund_name: 'Fixture Scored Fund (synthetic)', name_variants: ['Fixture Scored (synthetic)'], centricity_score_frac: 0.5, centricity_rank_in_category: null },
+      { fund_name: 'Fixture Ranked Fund (synthetic)', centricity_score_frac: null, centricity_rank_in_category: 2 },
+      { fund_name: 'Fixture Unscored Fund (synthetic)', centricity_score_frac: null, centricity_rank_in_category: null },
+    ] };
+    assert.deepEqual(packFundStrings(funds), ['Fixture Scored Fund (synthetic)', 'Fixture Scored (synthetic)', 'Fixture Ranked Fund (synthetic)']);
+    assert.deepEqual(findPackStrings('x Fixture Ranked Fund (synthetic) y', packFundStrings(funds)), ['Fixture Ranked Fund (synthetic)']);
+  });
+
+  test('the synthetic pack gives its fund names (tests/fixtures/make-screener-pack.ts)', async () => {
+    const strings = await syntheticPackStrings();
+    assert.ok(strings.includes('Fixture AMC 1 Flexi Cap Fund (synthetic)'));
+    assert.ok(strings.includes('Fixture AMC 12 Flexi Cap (synthetic)'));
+    assert.equal(strings.length, 24);
+  });
+
+  test('a data block named for the Screener or its pack is matched', () => {
+    for (const id of ['screener-pack', 'MF_SCREENER', 'pr-datapack']) assert.ok(PACK_BLOCK_ID_RE.test(id), id);
+    for (const id of ['build-info', 'refdata-MF_PERF', 'third-party-licences']) assert.ok(!PACK_BLOCK_ID_RE.test(id), id);
+  });
+});
+
+describe('the built page holds no Screener data block and no synthetic pack string (needs npm ci)', { skip: NEEDS_BUILD }, () => {
+  const screenerUrl = readScreenerUrl(path.join(ROOT, 'app/src/config/links.json'));
+  let html;
+  let strings;
+  test('build', async () => {
+    const { buildNext } = await import('../../scripts/build.mjs');
+    html = (await buildNext()).html;
+    strings = await syntheticPackStrings();
+  });
+  const failing = (res) => res.results.filter((r) => !r.ok).map((r) => r.message);
+  test("today's page passes both checks", () => {
+    const res = checkBuiltPage(Buffer.from(html, 'utf8'), { screenerUrl, packStrings: strings });
+    const msgs = res.results.map((r) => r.message);
+    assert.ok(msgs.some((m) => m.startsWith('no MF Screener data block')));
+    assert.ok(msgs.some((m) => m.startsWith("no string of the synthetic pack's funds.json")));
+    assert.deepEqual(failing(res), []);
+  });
+  test('a planted data block or fund name fails', () => {
+    const at = html.lastIndexOf('</body>');
+    const block = html.slice(0, at) + '<script type="application/json" id="screener-pack">{}</script>' + html.slice(at);
+    assert.ok(failing(checkBuiltPage(Buffer.from(block, 'utf8'), { screenerUrl, packStrings: strings })).some((m) => /no MF Screener data block .*screener-pack/.test(m)));
+    const name = html.slice(0, at) + '<p>Fixture AMC 2 Flexi Cap Fund (synthetic)</p>' + html.slice(at);
+    assert.ok(failing(checkBuiltPage(Buffer.from(name, 'utf8'), { screenerUrl, packStrings: strings })).some((m) => /funds\.json scored or ranked records .*Fixture AMC 2/.test(m)));
   });
 });
