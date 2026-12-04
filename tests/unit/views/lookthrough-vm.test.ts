@@ -411,7 +411,7 @@ describe('W-29 Step 1: wording follow-ups', () => {
   /* W-42: the owner's ruling of 4 Dec 2026 ("Yes, all arbitrage funds") replaces W-29's default mark; the debt line still rests
      on a default here because of Psi, hedged by the flag (Q-50) */
   test('a (F1, W-42): taking the floor off debt and cash, for every arbitrage scheme, is stated as done (the owner\'s ruling of 4 Dec 2026)', () => {
-    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.');
+    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme, identified by its category or by its name, is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.');
     const a = s.allocation;
     for (const x of [a.arbitrageFloor.cr, a.debt.cr]) {
       assert.match(x.kind === 'value' ? x.prov.method : '', /\(the owner's ruling of 4 Dec 2026\)/);

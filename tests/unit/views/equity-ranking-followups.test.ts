@@ -90,7 +90,7 @@ describe('W-39 item 8: the screen\'s top three sectors rank by the engine\'s rul
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null },
       { key: 'name:beta', label: 'Beta Ltd.', pct: 10, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
     const { vm, r } = screen(scope);
-    assert.equal(vm.companiesNotRanked, 'Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though in the table and in the total: Others 30.00% (a line that names no company); Short Ltd. -5.00% (a line of 0 or below). Leaving lines that name no company and lines of 0 or below out of the ranking is a default, not yet confirmed by the owner.');
+    assert.equal(vm.companiesNotRanked, 'Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though in the table and in the total: Others 30.00% (a line that names no company); Short Ltd. -5.00% (a line of 0 or below). Lines of 0 or below are never ranked (the owner\'s ruling of 4 Dec 2026). Leaving lines that name no company out of the ranking is a default, not yet confirmed by the owner.');
     assert.equal(r.byId.get('lt-equity-companies-not-ranked'), vm.companiesNotRanked);
     assert.ok(vm.companies.rows.some((x) => x.label === 'Others'));
     assert.ok(r.text.includes('Top 20 company lines, '));

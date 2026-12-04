@@ -44,9 +44,9 @@ export const LT_NOTES = {
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
   /** The owner's rulings of 3 Dec 2026 (the floor) and 4 Dec 2026 ("Yes, all arbitrage funds": every arbitrage scheme, the
-   * amount off that scheme's debt and cash; W-42), stated as what is done. W-42b (review V-42 B1): which schemes count as arbitrage
-   * (by category, or by name) was not ruled and stays a marked default, said in the same note, wherever the note shows. */
-  floor: 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.',
+   * amount off that scheme's debt and cash; W-42), stated as what is done. W-52: the owner's ruling of 4 Dec 2026 ("Category or
+   * name (Recommended)") settles which schemes count as arbitrage (by category or by name): no default mark, a plain statement. */
+  floor: 'Net equity of every arbitrage scheme, identified by its category or by its name, is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.',
   /** W-29 (review F3): "Hedged" for a floored scheme is gross less the net after the floor, not the vendor's legs. */
   hedgedFloor: 'For an arbitrage scheme taken at 0, Hedged is its gross equity less the net after the floor; the short legs the vendor lists are gross less the net before the floor, so they are larger by the floor.',
   /** W-29 (review F1): the debt look-through is the vendor's debt sleeve, unreduced; the allocation's debt line is not. */
@@ -258,17 +258,23 @@ function mixText(c: LtCoverage, cov: number | null): string {
 const NOT_RANKED_WORDS: Record<'sector' | 'company', Record<NotRankedWhy, { one: string; many: string; ruled: boolean }>> = {
   sector: {
     'catch-all': { one: 'a catch-all line of the source', many: 'catch-all lines of the source', ruled: true },
-    'not-given': { one: 'shares whose sector the source does not give', many: 'shares whose sector the source does not give', ruled: false },
-    'not-positive': { one: 'a line of 0 or below', many: 'lines of 0 or below', ruled: false },
+    'not-given': { one: 'shares whose sector the source does not give', many: 'shares whose sector the source does not give', ruled: true },
+    'not-positive': { one: 'a line of 0 or below', many: 'lines of 0 or below', ruled: true },
   },
   company: {
     'catch-all': { one: 'a line that names no company', many: 'lines that name no company', ruled: false },
     'not-given': { one: 'a line that names no company', many: 'lines that name no company', ruled: false },
-    'not-positive': { one: 'a line of 0 or below', many: 'lines of 0 or below', ruled: false },
+    'not-positive': { one: 'a line of 0 or below', many: 'lines of 0 or below', ruled: true },
   },
 };
 /** W-42: the standing of each kind, said once after the lines. */
 export const LT_NOT_RANKED_RULED = 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked (the owner\'s ruling of 4 Dec 2026).';
+/** W-52: the owner's ruling of 4 Dec 2026 ("Yes, never rank those either"): the line for shares whose sector is not given and
+ * lines of 0 or below stay in the table and the total and are never ranked; said by the ruling, no default mark. */
+export const LT_NOT_RANKED_RULED_MORE: Record<'not-given' | 'not-positive', string> = {
+  'not-given': 'The line for shares whose sector the source does not give is never ranked (the owner\'s ruling of 4 Dec 2026).',
+  'not-positive': 'Lines of 0 or below are never ranked (the owner\'s ruling of 4 Dec 2026).',
+};
 const DEFAULT_WORDS: Record<NotRankedWhy, string> = {
   'catch-all': 'lines that name no company', 'not-given': 'the line for shares whose sector the source does not give', 'not-positive': 'lines of 0 or below',
 };
@@ -305,7 +311,7 @@ function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector'
   const ruled = kinds.filter((k) => words[k].ruled);
   const defaults = kinds.filter((k) => !words[k].ruled).map((k) => DEFAULT_WORDS[k]);
   const standing = [
-    ruled.length > 0 ? LT_NOT_RANKED_RULED : '',
+    ...ruled.map((k) => (k === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[k as 'not-given' | 'not-positive'])),
     defaults.length > 0 ? `Leaving ${defaults.join(' and ')} out of the ranking is a default, not yet confirmed by the owner.` : '',
   ].filter((x) => x !== '').join(' ');
   return `${lead}: ${parts.join('; ')}. ${standing}`;
@@ -518,8 +524,8 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
   const rows = [
     r('netEquity', 'Equity, net', a.netEquity, netFlags, netNotes),
-    /* W-42: the floor's offset is the owner's ruling of 4 Dec 2026; the line rests on a default for the flag (Q-50) and for which schemes count as arbitrage (the floor note says so) */
-    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 || a.arbitrageFloor.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
+    /* W-42, W-52: the floor's offset and which schemes count as arbitrage are the owner's rulings of 4 Dec 2026; the line rests on a default only for the flag (Q-50) */
+    r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
     r('otherDerivatives', 'Other derivatives (swaps and others)', a.otherDerivatives),
     r('notLookedThrough', 'Not looked through', a.notLookedThrough),
     ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held (KI-342)', a.excess)] : []),
