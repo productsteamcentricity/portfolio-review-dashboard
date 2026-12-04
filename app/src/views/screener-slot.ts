@@ -33,13 +33,16 @@ export type ScreenerState = {
   failure: { fileName: string | null; message: string } | null;
   /** A file picked while another was being read: refused, by name. */
   busy: string | null;
+  /** A file that was refused while another was read, after that read has ended: the notice stays (past tense) until the next
+   * pick or Remove. `busy` is cleared when the read ends. */
+  skipped: string | null;
   /** What this browser's store holds; null until it has been read. */
   stored: StoreState | null;
   /** Remounts the file input after a pick, so the same file can be picked again (KI-089). */
   inputKey: number;
 };
 
-export const NO_SCREENER: ScreenerState = Object.freeze({ reading: null, last: null, failure: null, busy: null, stored: null, inputKey: 0 });
+export const NO_SCREENER: ScreenerState = Object.freeze({ reading: null, last: null, failure: null, busy: null, skipped: null, stored: null, inputKey: 0 });
 
 /** The §6.9 absence sentence. */
 export const ABSENCE_SENTENCE = 'MF Screener data pack not loaded: scores, ranks and Screener ratios are not shown';
@@ -106,7 +109,10 @@ export type ScreenerSlotVM = {
   /** The stage strip: Upload while reading starts, Validate while read or refused there, Review once stored. */
   stage: UploadStage | null;
   progress: string | null;
+  /** A second file picked while this read runs (present tense). */
   busy: string | null;
+  /** A second file picked while an earlier read ran, which has ended since (past tense). */
+  skipped: string | null;
   /** The last pick's result, when stored or already loaded. */
   result: { heading: string; lines: Line[]; warnings: string[] } | null;
   refusal: { heading: string; reason: string; file: string | null; details: string[]; kept: string } | null;
@@ -204,7 +210,8 @@ export function screenerSlotView(s: ScreenerState): ScreenerSlotVM {
   const refusal = refused
     ? {
         heading: refused.stage === 'read' ? 'Refused at Validate: the pack breaks its contract.' : 'Refused: the pack was read but not stored.',
-        reason: refused.reason,
+        // the store's reasons name cycles as ISO dates; the slot's other lines use the house form
+        reason: refused.stage === 'store' ? refused.reason.replace(/\b\d{4}-\d{2}-\d{2}\b/g, cycleText) : refused.reason,
         file: refused.file,
         details: [...refused.details],
         kept: current ? `Nothing was stored; the pack of cycle ${cycleText(current.cycle)} is kept.` : 'Nothing was stored.',
@@ -223,6 +230,7 @@ export function screenerSlotView(s: ScreenerState): ScreenerSlotVM {
     stage,
     progress,
     busy: s.busy ? `${s.busy} was not read: another pack is being read. Pick it again when that one is done.` : null,
+    skipped: s.skipped ? `${s.skipped} was not read: another pack was being read at the time. It can be picked again.` : null,
     result,
     refusal,
     failure: s.failure ? `${s.failure.fileName ? `${s.failure.fileName}: ` : ''}${s.failure.message}` : null,

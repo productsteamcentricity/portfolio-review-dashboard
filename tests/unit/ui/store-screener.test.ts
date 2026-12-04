@@ -183,6 +183,140 @@ describe('async intake', () => {
   });
 });
 
+describe('W-45b: the notice about a second pick', () => {
+  /** A port whose intake waits for `release()`: the read stays open while a second file is picked. */
+  function gated(real: ScreenerPort, how: 'real' | 'throw') {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const port: ScreenerPort = {
+      intake: async (bytes, fileName, onProgress) => {
+        await gate;
+        if (how === 'throw') throw new Error('IndexedDB is not available in this browser');
+        return real.intake(bytes, fileName, onProgress);
+      },
+      state: () => real.state(),
+      removeCurrent: () => real.removeCurrent(),
+    };
+    return { port, release };
+  }
+  const junk = () => new Uint8Array([1, 2, 3, 4, 5]);
+  const storeOver = (port: ScreenerPort) => createStore({ wiring: fakeWiring().wiring, prefs: memoryPrefs().prefs, logos: [], screener: port });
+  const PRESENT = /^second\.zip was not read: another pack is being read\. Pick it again when that one is done\.$/;
+  const PAST = /^second\.zip was not read: another pack was being read at the time\. It can be picked again\.$/;
+
+  for (const [name, first, how] of [['stored', oct, 'real'], ['refused', junk, 'real'], ['throwing', oct, 'throw']] as const) {
+    test(`after a ${name} first read: its result stays, the sentence is in the past tense, busy is cleared`, async () => {
+      const { port: real } = setup();
+      const { port, release } = gated(real, how);
+      const store = storeOver(port);
+      const firstRead = store.screenerPick('first.zip', first());
+      await store.screenerPick('second.zip', nov());
+      assert.match(screenerSlotView(store.get().screener).busy ?? '', PRESENT, 'present tense while the first read runs');
+      assert.equal(screenerSlotView(store.get().screener).skipped, null);
+      release();
+      await firstRead;
+      const s = store.get().screener;
+      const vm = screenerSlotView(s);
+      assert.equal(s.reading, null);
+      assert.equal(s.busy, null, 'busy is cleared when the read ends');
+      assert.equal(vm.busy, null, 'no sentence in the present tense');
+      assert.match(vm.skipped ?? '', PAST);
+      if (name === 'stored') assert.equal(s.last?.status, 'stored');
+      if (name === 'refused') assert.equal(s.last?.status, 'refused');
+      if (name === 'throwing') assert.match(vm.failure ?? '', /^first\.zip: the pack could not be stored/);
+    });
+  }
+
+  test('the notice goes away on the next pick', async () => {
+    const { port: real } = setup();
+    const { port, release } = gated(real, 'real');
+    const store = storeOver(port);
+    const firstRead = store.screenerPick('first.zip', oct());
+    await store.screenerPick('second.zip', nov());
+    release();
+    await firstRead;
+    assert.match(screenerSlotView(store.get().screener).skipped ?? '', PAST);
+    await store.screenerPick('second.zip', nov());
+    assert.equal(screenerSlotView(store.get().screener).skipped, null);
+  });
+
+  test('the notice goes away on Remove', async () => {
+    const { port: real } = setup();
+    const { port, release } = gated(real, 'real');
+    const store = storeOver(port);
+    const firstRead = store.screenerPick('first.zip', oct());
+    await store.screenerPick('second.zip', nov());
+    release();
+    await firstRead;
+    assert.match(screenerSlotView(store.get().screener).skipped ?? '', PAST);
+    await store.screenerRemove();
+    assert.equal(screenerSlotView(store.get().screener).skipped, null);
+  });
+});
+
+describe('W-45b: the size is checked before the file is read into memory', () => {
+  const LIMIT_BYTES = 400 * 1024 * 1024;
+  test('a file over the limit is refused by its size alone: the reader\'s sentence, nothing read, nothing stored', async () => {
+    const { store } = setup();
+    await store.screenerRefresh();
+    assert.equal(store.screenerTooLarge('big.zip', LIMIT_BYTES + 1), true);
+    const vm = screenerSlotView(store.get().screener);
+    assert.equal(vm.failure, 'big.zip: the zip is larger than 400 MB');
+    assert.equal(vm.chip, 'Not read');
+    assert.equal(store.get().screener.stored?.current ?? null, null);
+  });
+  test('a file at the limit is not refused here (the reader decides)', async () => {
+    const { store } = setup();
+    assert.equal(store.screenerTooLarge('edge.zip', LIMIT_BYTES), false);
+    assert.equal(store.get().screener.failure, null);
+  });
+  test('while a pack is read the large file is a second pick, refused by name', async () => {
+    const { store } = setup();
+    const first = store.screenerPick('first.zip', oct());
+    assert.equal(store.screenerTooLarge('big.zip', LIMIT_BYTES + 1), true);
+    assert.equal(store.get().screener.busy, 'big.zip');
+    await first;
+    assert.equal(store.get().screener.stored?.current?.cycle, '2026-10-15');
+  });
+});
+
+describe('W-45b: the older-cycle refusal names the stored cycle in the house date form', () => {
+  test('"15 Oct 2026", and the cycle of the refused pack likewise; no ISO date on the slot', async () => {
+    const { store } = setup();
+    await store.screenerPick('a.zip', oct());
+    await store.screenerPick('older.zip', sep());
+    const vm = screenerSlotView(store.get().screener);
+    assert.ok(vm.refusal);
+    assert.match(vm.refusal.reason, /^This pack is for cycle 15 Sep 2026, older than the stored cycle 15 Oct 2026\. The stored pack is kept\.$/);
+    assert.doesNotMatch(vm.refusal.reason, /\d{4}-\d{2}-\d{2}/);
+  });
+});
+
+describe('W-45b: the startup refresh never overwrites a pick that finished first', () => {
+  test('a refresh that read the store before the pick, and answers after it, is dropped', async () => {
+    const { port: real } = setup();
+    let open: () => void = () => {};
+    const hold = new Promise<void>((r) => { open = r; });
+    let first = true;
+    const port: ScreenerPort = {
+      intake: (b, n, p) => real.intake(b, n, p),
+      state: async () => {
+        const snapshot = await real.state();
+        if (first) { first = false; await hold; }
+        return snapshot;
+      },
+      removeCurrent: () => real.removeCurrent(),
+    };
+    const store = createStore({ wiring: fakeWiring().wiring, prefs: memoryPrefs().prefs, logos: [], screener: port });
+    const refresh = store.screenerRefresh();
+    await store.screenerPick('a.zip', oct());
+    assert.equal(store.get().screener.stored?.current?.cycle, '2026-10-15');
+    open();
+    await refresh;
+    assert.equal(store.get().screener.stored?.current?.cycle, '2026-10-15', 'the older (empty) snapshot did not overwrite the pick');
+  });
+});
+
 describe('Remove', () => {
   test('removes the current pack only; the history stays', async () => {
     const { store } = setup();
@@ -231,7 +365,7 @@ describe('AC-16 on this screen', () => {
       const s = store.get().screener;
       assert.equal(s.last?.status, 'refused');
       const vm = screenerSlotView(s);
-      assert.ok(vm.refusal);
+    assert.ok(vm.refusal);
       assert.match(`${vm.refusal.reason} ${vm.refusal.file ?? ''} ${vm.refusal.details.join(' ')}`, re);
       assert.equal(vm.refusal.kept, 'Nothing was stored.');
       assert.equal(vm.stage, 'validate');
@@ -260,7 +394,7 @@ describe('AC-16 on this screen', () => {
     const s = store.get().screener;
     const vm = screenerSlotView(s);
     assert.equal(s.last?.status, 'refused');
-    assert.match(vm.refusal?.reason ?? '', /2026-10-15/);
+    assert.match(vm.refusal?.reason ?? '', /15 Oct 2026/); // W-45b: was /2026-10-15/ (the ISO date)
     assert.equal(vm.refusal?.kept, 'Nothing was stored; the pack of cycle 15 Oct 2026 is kept.');
     assert.equal(vm.chip, 'Refused: the stored pack is kept');
     assert.equal(s.stored?.current?.cycle, '2026-10-15');

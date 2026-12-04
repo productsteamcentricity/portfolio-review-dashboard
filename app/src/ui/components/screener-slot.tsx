@@ -6,7 +6,8 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
-import type { Line } from '../../views/screener-slot.ts';
+import type { Ref } from 'preact';
+import type { Line, ScreenerSlotVM } from '../../views/screener-slot.ts';
 import { screenerSlotView } from '../../views/screener-slot.ts';
 import { Chip } from './group.tsx';
 import { UploadStages } from './upload-stages.tsx';
@@ -41,6 +42,8 @@ export function ScreenerSlot({ state, store, text }: { state: AppState; store: S
   const onPick = async (el: HTMLInputElement) => {
     const file = el.files?.[0];
     if (!file) return;
+    // the size is known without reading the file: a file over the reader's limit is refused before it is read into memory
+    if (store.screenerTooLarge(file.name, file.size)) return;
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(await file.arrayBuffer());
@@ -50,6 +53,14 @@ export function ScreenerSlot({ state, store, text }: { state: AppState; store: S
     }
     await store.screenerPick(file.name, bytes);
   };
+  return <ScreenerSlotBody vm={vm} text={text} inputKey={sc.inputKey} inputRef={input} onPick={(el) => { void onPick(el); }} onRemove={() => { void store.screenerRemove(); }} />;
+}
+
+/** The slot's markup, without hooks: every string is a text child (escaped), never markup. */
+export function ScreenerSlotBody({ vm, text, inputKey, inputRef, onPick, onRemove }: {
+  vm: ScreenerSlotVM; text: string; inputKey: number; inputRef: Ref<HTMLInputElement> | undefined;
+  onPick: (el: HTMLInputElement) => void; onRemove: () => void;
+}) {
   return (
     <div class={vm.cls} id="screener-pack-slot">
       <p class="field-help">{text}</p>
@@ -57,12 +68,13 @@ export function ScreenerSlot({ state, store, text }: { state: AppState; store: S
         <label class="field-label" for="screener-pack-input">{'MF Screener data pack (pr-datapack_<cycle>.zip)'}</label>
         <Chip tone={vm.tone}>{vm.chip}</Chip>
       </div>
-      <input key={sc.inputKey} ref={input} id="screener-pack-input" class="file-input" type="file" accept={PACK_ACCEPT}
+      <input key={inputKey} ref={inputRef} id="screener-pack-input" class="file-input" type="file" accept={PACK_ACCEPT}
         aria-describedby="screener-pack-status"
-        onChange={(e) => { void onPick(e.currentTarget as HTMLInputElement); }} />
+        onChange={(e) => { onPick(e.currentTarget as HTMLInputElement); }} />
       <p id="screener-pack-status" role="status">
         {vm.progress ? <span>{vm.progress}</span> : null}
         {vm.busy ? <span class="problem"> {vm.busy}</span> : null}
+        {vm.skipped ? <span class="problem"> {vm.skipped}</span> : null}
         {vm.failure ? <span class="problem"> {vm.failure}</span> : null}
       </p>
       <UploadStages stage={vm.stage} label="Stages of the MF Screener data pack" />
@@ -99,7 +111,7 @@ export function ScreenerSlot({ state, store, text }: { state: AppState; store: S
       <div class="actions">
         {/* aria-disabled, not disabled: the button keeps the focus after Remove (L13). */}
         <button type="button" id="screener-pack-remove" class="btn" aria-disabled={vm.canRemove ? undefined : 'true'}
-          aria-describedby="screener-pack-remove-reason" onClick={() => { if (vm.canRemove) void store.screenerRemove(); }}>
+          aria-describedby="screener-pack-remove-reason" onClick={() => { if (vm.canRemove) onRemove(); }}>
           Remove the stored pack
         </button>
         <span class="gate-reason" id="screener-pack-remove-reason">{vm.removeReason}</span>
