@@ -7,7 +7,12 @@
 // (architecture §11), not from here. Registering the slots with the slide registry waits for contract I-35.
 // With Rebalancing (the action tags "In the plan" / "Next step") is M8: this builds Review Only only.
 
+// An observation with no text, or not shown because no part passes the no-advice guard (compose.ts WORDING_AWAITING_OWNER)
+// or no part can be filled ("gate failed"), never fills a slot and does not count as fired for its family: the family
+// keeps its neutral fact line (W-53b M1, W-53c).
+
 import type { ComposedObservation, Composition } from './compose.ts';
+import { WORDING_AWAITING_OWNER } from './compose.ts';
 
 /** §4 item 9: slot sizes. */
 export const SNAPSHOT_WORKING_MAX = 4;
@@ -38,13 +43,16 @@ export type ReviewOnlySnapshotSlots = {
 /** The Review Only slots of one composition. Throws for a With Rebalancing composition (M8). */
 export function reviewOnlySnapshotSlots(c: Composition): ReviewOnlySnapshotSlots {
   if (c.mode !== 'RO') throw new Error('the With Rebalancing snapshot is built in M8; this gives the Review Only slots');
-  const working = c.shown.filter((x) => x.observation.severity === 'positive').slice(0, SNAPSHOT_WORKING_MAX);
-  const attention = c.shown
+  const withText = c.shown.filter((x) => x.text !== null);
+  const working = withText.filter((x) => x.observation.severity === 'positive').slice(0, SNAPSHOT_WORKING_MAX);
+  const attention = withText
     .filter((x) => x.observation.severity === 'attention' || x.observation.severity === 'action')
     .slice(0, SNAPSHOT_ATTENTION_MAX);
   const families = (Object.keys(SNAPSHOT_FAMILIES) as SnapshotFamily[]).map((family) => {
     const ids = SNAPSHOT_FAMILIES[family];
-    const firedIds = [...c.shown, ...c.suppressed].filter((x) => ids.includes(x.observation.ruleId)).map((x) => x.observation.id);
+    const firedIds = [...c.shown, ...c.suppressed]
+      .filter((x) => ids.includes(x.observation.ruleId) && x.suppressedReason !== WORDING_AWAITING_OWNER && !(x.suppressedReason ?? '').startsWith('gate failed'))
+      .map((x) => x.observation.id);
     return { family, firedIds, neutralFactNeeded: firedIds.length === 0 };
   });
   return { working, attention, families };

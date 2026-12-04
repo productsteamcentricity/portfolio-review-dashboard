@@ -15,6 +15,12 @@
 // A rule whose definition states the scopes it is tested on (framework.ts `scopes`, `ruleRunsOnScope`) and that did not
 // fire on a scope outside them is listed apart as "not tested on this scope", never as silent (review V-45 B2): its
 // engine result reads "silent: trigger not met" because the rule's own guard returns no finding there.
+// Returns (W-53b; review V-50 item 8): PERF-06, PERF-07 and PERF-10 read the scope's returns. The store keeps ONE
+// performance result, computed on all the review's holdings (ui/store.ts performanceOf), with E-147's weighted 3Y for
+// the family and each client, and no E-148 (no stock price series is loaded on screen). For each scope, family, client or
+// advisor, the returns are built from that scope's complete included holdings (its look-through basis.holdingIds) through
+// the engine (portfolioQuants, perfCoversMore), and E-147's row of the same scope key; the adapter refuses any argument of
+// another scope. No arithmetic here.
 // The SWOT is not on screen (reviews V-44 and V-45 B1): an empty quadrant has no status footnote and no rule-to-quadrant
 // wording yet, so "None identified" would read as a clean result. A later ticket builds it.
 
@@ -22,10 +28,15 @@ import type { Observation, ObservationDriver, ObservationMode, ObservationSeveri
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { ScopeKey } from '../model/scope.ts';
 import type { Value } from '../model/value.ts';
+import type { Holding } from '../model/holding.ts';
+import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
-import { observationInputOf } from '../observations/adapter.ts';
+import { observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
+import { portfolioQuants } from '../engine/returns/quants.ts';
+import { formatIndian } from './format.ts';
+import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
-import { composeRun, NARRATIVE_DRIVERS, type ComposedObservation, type Composition } from '../observations/compose.ts';
+import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
 import { RULES, shippedRules } from '../observations/rules/index.ts';
 
@@ -77,25 +88,60 @@ export function editKeyOf(o: Pick<Observation, 'ruleId' | 'ruleVersion' | 'subje
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The returns of a scope (see the header)
+
+/** What the store holds for the returns rules: its performance result (null when not computed) and the review's holdings. */
+export type ReturnsState = { performance: PerformanceResult | null; holdings: readonly Holding[] };
+export const RETURNS_NOT_COMPUTED = 'the performance tables (section 5) are not computed for this review';
+export const DE_NOT_COMPUTED = 'E-148, the direct-equity CAGR, is not computed on screen: no stock price series is loaded';
+const MF_NOT_COMPUTED = 'E-147, the weighted mutual-fund return, is not computed: no fund return source was given';
+const MF_NOT_FOR_SCOPE = 'E-147 is computed for the family and each client only, not for this scope';
+
+/** The returns arguments of one scope, from the scope's own included holdings; or why there are none. */
+function returnsOfScope(scope: ScopeLookthrough, r: ReturnsState | undefined): { returns?: ReturnsForObservations; why?: string } {
+  if (r === undefined || r.performance === null) return { why: RETURNS_NOT_COMPUTED };
+  const ids = new Set(scope.basis.holdingIds);
+  const holdings = r.holdings.filter((h) => ids.has(h.id));
+  const key = scope.basis.key;
+  const quants = portfolioQuants(holdings, r.performance, { scope: key, risk: null, perfCoversMore: true });
+  const row = r.performance.weighted?.find((w) => w.scope === key) ?? null;
+  const mfR3y = row?.byTenor['3y'].figure ?? null;
+  const mfWhy = r.performance.weighted == null ? MF_NOT_COMPUTED : row === null ? MF_NOT_FOR_SCOPE : undefined;
+  return { returns: { quants, mfR3y, deR3y: null, deR3yWhy: DE_NOT_COMPUTED, ...(mfR3y === null && mfWhy ? { mfR3yWhy: mfWhy } : {}) } };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The run
 
 const memo = new WeakMap<object, Map<string, Composition>>();
 const NO_SCOPE = {};
+const objIds = new WeakMap<object, number>();
+let nextId = 0;
+const idOf = (x: object | null | undefined): string => {
+  if (x === null || x === undefined) return '-';
+  let n = objIds.get(x);
+  if (n === undefined) objIds.set(x, (n = ++nextId));
+  return String(n);
+};
 
-/** The composition of one scope in one mode on one date, computed once per look-through result. Without look-through data
- * every rule is run on an input whose metrics are all missing with that reason, so each says why it is "not evaluated". */
+/** The composition of one scope in one mode on one date, computed once per look-through result and returns state. Without
+ * look-through data every rule is run on an input whose metrics are all missing with that reason, so each says why it is
+ * "not evaluated". `returns`: the store's performance result and the review's holdings (see the header); without it the
+ * returns rules are "not evaluated", naming it. */
 export function compositionFor(
   lt: { result: ReviewLookthrough | null; error: string | null }, scopeKey: string, mode: ObservationMode, asOf: string,
+  returns?: ReturnsState,
 ): { composition: Composition; lead: string | null } {
   const scope: ScopeLookthrough | null = lt.result?.scopes.find((s) => s.basis.key === scopeKey) ?? lt.result?.scopes[0] ?? null;
   const lead = scope ? null : lt.error !== null ? `${LOOKTHROUGH_FAILED_LEAD} ${lt.error}` : NO_LOOKTHROUGH_LEAD;
   const holder: object = scope ?? NO_SCOPE;
-  const key = `${mode}|${asOf}|${lt.error ?? ''}`;
+  const key = `${mode}|${asOf}|${lt.error ?? ''}|${returns ? `${idOf(returns.performance)}:${idOf(returns.holdings)}` : 'none'}`;
   let byKey = memo.get(holder);
   if (!byKey) memo.set(holder, (byKey = new Map()));
   let composition = byKey.get(key);
   if (!composition) {
-    const input = scope ? observationInputOf(scope, mode, asOf) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
+    const r = scope ? returnsOfScope(scope, returns) : null;
+    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
     composition = composeRun(evaluateRules(shippedRules(), input), RULES);
     byKey.set(key, composition);
   }
@@ -135,7 +181,9 @@ export type ObservationsVM = {
   scopeKey: string;
   groups: { driver: Exclude<ObservationDriver, 'none'>; heading: string; note: string | null; items: ObservationCard[] }[];
   qualifiers: ObservationCard[];
-  suppressed: { ruleId: string; reason: string }[];
+  /** `evidence`: the observation's evidence figures, listed for one not shown for its wording (WORDING_AWAITING_OWNER) or
+   * because no part could be filled ("gate failed"). */
+  suppressed: { ruleId: string; reason: string; evidence: string[] }[];
   /** `line`: the rule, its outcome and the framework's reason (whose own leading outcome is not repeated). */
   notFired: { ruleId: string; outcome: 'silent' | 'not evaluated' | 'error'; reason: string; line: string; missing: string[] }[];
   /** Rules not run on this scope (their definition's `scopes`): never counted as silent or among `notFired`. */
@@ -146,15 +194,24 @@ export type ObservationsVM = {
   lint: string[];
 };
 
+/** One evidence figure as a line: a label as it is; a number to two decimals (the display rule) with its metric and unit. */
+const evidenceLine = (e: Observation['evidence'][number]): string =>
+  (typeof e.value === 'string' ? e.value : `${e.metric} ${formatIndian(e.value, DEFAULT_DECIMALS)} (${e.unit})`);
+
 const lintLines = (fs: readonly { rule: string; message: string }[]): string[] => fs.map((f) => `${f.rule}: ${f.message}`);
 
 function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<string, ObservationEdit>>): ObservationCard {
   const o = c.observation;
   const key = editKeyOf(o, scopeKey);
   const p = c.text?.parts;
-  // A part whose template is empty (CON-01 words its figure in the diagnosis) is left out, never printed as an empty line.
+  // A part whose template is empty (CON-01 words its figure in the diagnosis) or that needs a fill that does not exist is
+  // left out, never printed as an empty line. A part withheld by the no-advice guard is on the card only, as the fixed
+  // line WORDING_AWAITING_OWNER: never in `text` (the editor's prefill, the stored edit, the exportable full text).
+  const held = new Set(c.withheldParts ?? []);
+  const part = (label: ObservationCard['parts'][number]['label'], key: 'evidence' | 'diagnosis' | 'implication' | 'action', t: string) =>
+    ({ label, text: held.has(key) ? WORDING_AWAITING_OWNER : t });
   const parts = (p
-    ? [{ label: 'Evidence', text: p.evidence }, { label: 'Diagnosis', text: p.diagnosis }, { label: 'Implication', text: p.implication }, { label: 'Action', text: p.action ?? '' }]
+    ? [part('Evidence', 'evidence', p.evidence), part('Diagnosis', 'diagnosis', p.diagnosis), part('Implication', 'implication', p.implication), part('Action', 'action', p.action ?? '')]
     : []).filter((x) => x.text.trim() !== '') as ObservationCard['parts'];
   const e = edits[key];
   const stale = e !== undefined && e.fingerprint !== o.fingerprint;
@@ -189,7 +246,11 @@ export function observationsVM(
     scopeKey,
     groups,
     qualifiers,
-    suppressed: c.suppressed.map((x) => ({ ruleId: x.observation.ruleId, reason: x.suppressedReason ?? '' })),
+    suppressed: c.suppressed.map((x) => {
+      const reason = x.suppressedReason ?? '';
+      const evidence = reason === WORDING_AWAITING_OWNER || reason.startsWith('gate failed') ? x.observation.evidence.map(evidenceLine) : [];
+      return { ruleId: x.observation.ruleId, reason: evidence.length > 0 ? `${reason}; evidence: ${evidence.join('; ')}` : reason, evidence };
+    }),
     notFired: c.notFired.filter((r) => !notRunHere(r)).map((r) => {
       const outcome = r.kind === 'not-evaluated' ? 'not evaluated' as const : r.kind;
       return {

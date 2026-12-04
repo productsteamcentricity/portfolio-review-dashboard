@@ -6,7 +6,7 @@ import { cleanText } from './xml.ts';
 export const MAX_SHEET_NAME = 31;
 const FORBIDDEN = /[[\]:*?/\\]/g;
 
-/** The sheets of the overview workbook, in order (architecture §14 numbers 1, 2, 3, 5, 5a, 5b, 19, 20). */
+/** The sheets of the overview workbook, in order (architecture §14 numbers 1, 2, 3, 5, 5a, 5b, 7, 8, 9, 12, 13, 19, 20). */
 export const SHEETS = {
   readMe: 'Read Me and Controls',
   sources: 'Source Register',
@@ -14,6 +14,10 @@ export const SHEETS = {
   overview: 'Portfolio Overview',
   clients: 'Client Allocation',
   distributors: 'Distributor Allocation',
+  // M4c (A32): architecture §14 sheets 7, 8, 9, written only when the look-through is passed.
+  equityAnalytics: 'Equity Analytics',
+  debtAnalytics: 'Debt Analytics',
+  overlap: 'Overlap',
   // M3b (NB-02): architecture §14 sheet 12, written only when the performance tables are passed.
   performance: 'Performance',
   // M3a returns (NB-03): architecture §14 sheet 13, written only when a transactions (IRR) file is accepted.
