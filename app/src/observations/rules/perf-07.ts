@@ -63,6 +63,8 @@ export const PERF_07 = defineRule({
     for (const [k, c] of cats) {
       const weak = new Set<string>();
       const strongAll = new Set<string>();
+      // Defaults awaiting the owner (review V-50 L5): two funds of EQUAL share are never a pair (neither is "higher
+      // weight"), and a fund of zero value is a "lower-weight" fund like any other.
       for (const hi of c.funds) {
         for (const lo of c.funds) {
           if (hi.pct > lo.pct && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }

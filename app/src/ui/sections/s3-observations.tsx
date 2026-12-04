@@ -2,6 +2,8 @@
 // store key, the same component), the review mode selector, then the observations of the picked scope: the run of the
 // registered rules over that scope's look-through, composed (views/observations-vm.ts), with the analyst's edits. Before a
 // review: one "nothing yet" sentence. Without look-through data: every rule "not evaluated", each with its reason.
+// The returns rules (PERF-06, PERF-07, PERF-10) read the store's performance tables and the review's holdings; the
+// view-model builds each scope's returns from that scope's own holdings (views/observations-vm.ts, W-53b).
 // Not here yet: the Review Snapshot facts strip and slots (C-07, A35), the slides C-13 and C-14, the Observations sheet.
 
 import type { AppState, Store } from '../store.ts';
@@ -29,7 +31,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   if (asOn.kind === 'missing') {
     body = <div class="empty-state"><p class="empty-lead" id="observations-no-as-on">{`${NO_AS_ON_LEAD}: ${asOn.reason}.`}</p></div>;
   } else {
-    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, obs.mode, dayToIso(asOn.v));
+    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, obs.mode, dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings });
     const vm = observationsVM(composition, obs.edits);
     body = (
       <ObservationList

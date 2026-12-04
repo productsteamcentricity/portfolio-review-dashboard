@@ -16,6 +16,9 @@
 //     sheet only. Driver "none" (qualifiers) is not in the narrative.
 //   - SWOT (§4 item 10): each shown observation feeds each quadrant of its swot list with its pointer; each quadrant
 //     takes up to four, by materiality; an empty quadrant is marked empty (its line and footnote are the slide's).
+//   - No advice (review V-50 M1, W-53b): a part template that fails the project's no-advice guard (ADVICE_WORDS) is
+//     withheld, and that PART alone: the fixed line WORDING_AWAITING_OWNER stands in its place and the passing parts print
+//     as written. With no passing part the observation is not shown, its reason WORDING_AWAITING_OWNER.
 //   - What did not print is kept (review V-11 F2): the run's refused findings (`problems`) and every rule that ended in
 //     error, silent or not evaluated (`notFired`), so a screen built on the Composition alone cannot lose them.
 
@@ -39,6 +42,14 @@ export const SWOT_QUADRANT_MAX = 4;
 export const NARRATIVE_DRIVERS: readonly ObservationDriver[] = ['risk', 'return', 'both'];
 const QUADRANTS: readonly SwotQuadrant[] = ['S', 'W', 'O', 'T'];
 
+/** The project's no-advice guard on a text part: no should, consider, recommend, buy, sell or switch (the same words as
+ * the rules' template test). Read on the template, never on a fill (a fund's name is not advice). */
+export const ADVICE_WORDS = /\b(?:should|consider|recommend|buy|sell|switch)/i;
+/** Default awaiting the owner (W-53b ticket wording): the line printed in place of a part withheld by the guard, and the
+ * reason of an observation none of whose parts passes it. */
+export const WORDING_AWAITING_OWNER = 'wording awaiting the owner';
+export type TextPart = 'evidence' | 'diagnosis' | 'implication' | 'action';
+
 /** The precision materiality is compared and kept at: the documents give none; 9 places only remove float noise. */
 export const MATERIALITY_DECIMALS = 9;
 const MATERIALITY_SCALE = 10 ** MATERIALITY_DECIMALS;
@@ -59,8 +70,11 @@ export type ComposedObservation = {
   pointers: Partial<Record<SwotQuadrant, string>>;
   /** Lint findings on this observation's text and pointers (the text is left as it is). */
   lint: readonly ObservationLintFinding[];
-  /** Why it is not printed: suppressed by another rule, or a gate failed (an unfilled core placeholder). */
+  /** Why it is not printed: suppressed by another rule, a gate failed (an unfilled core placeholder), or no part passes
+   * the no-advice guard (WORDING_AWAITING_OWNER). */
   suppressedReason?: string;
+  /** The parts withheld by the no-advice guard (each printed as WORDING_AWAITING_OWNER); absent when none. */
+  withheldParts?: readonly TextPart[];
 };
 
 export type NarrativeGroup = { driver: ObservationDriver; items: readonly ComposedObservation[] };
@@ -96,23 +110,32 @@ export type Composition = {
 /** Fills a template (kept in framework.ts, which refuses an empty text with it; re-exported for the rules). */
 export { fillTemplate };
 
-function composeText(rule: AnyRule | undefined, o: Observation, mode: ObservationMode): { text: ComposedText | null; withheld?: string } {
+function composeText(rule: AnyRule | undefined, o: Observation, mode: ObservationMode): { text: ComposedText | null; withheld?: string; withheldParts: TextPart[] } {
   const tpl: PartTemplates | undefined = rule?.templates ? (mode === 'RB' ? rule.templates.RB ?? rule.templates.RO : rule.templates.RO) : undefined;
-  if (tpl === undefined) return { text: null };
+  const withheldParts: TextPart[] = [];
+  if (tpl === undefined) return { text: null, withheldParts };
   const fills = o.fills ?? {};
   const parts: ComposedText['parts'] = { evidence: '', diagnosis: '', implication: '' };
+  let passing = 0;
+  // The gates first, as before (an unfilled core placeholder withholds the observation; an action with one is dropped),
+  // then the no-advice guard on each part that would print.
   for (const f of ['diagnosis', 'evidence', 'implication'] as const) {
     const r = fillTemplate(tpl[f], fills);
-    if ('unfilled' in r) return { text: null, withheld: `gate failed: the ${f} part's placeholder {${r.unfilled}} is not filled` };
+    if ('unfilled' in r) return { text: null, withheld: `gate failed: the ${f} part's placeholder {${r.unfilled}} is not filled`, withheldParts };
+    if (ADVICE_WORDS.test(tpl[f])) { parts[f] = WORDING_AWAITING_OWNER; withheldParts.push(f); continue; }
     parts[f] = r.text;
+    if (tpl[f].trim() !== '') passing += 1;
   }
   if (tpl.action !== undefined) {
     const r = fillTemplate(tpl.action, fills);
-    if ('text' in r && r.text.trim() !== '') parts.action = r.text;
+    if ('text' in r && r.text.trim() !== '') {
+      if (ADVICE_WORDS.test(tpl.action)) { parts.action = WORDING_AWAITING_OWNER; withheldParts.push('action'); } else { parts.action = r.text; passing += 1; }
+    }
   }
+  if (withheldParts.length > 0 && passing === 0) return { text: null, withheld: WORDING_AWAITING_OWNER, withheldParts };
   const full = [parts.diagnosis, parts.evidence, parts.implication, parts.action ?? '']
     .map((s) => s.trim()).filter((s) => s !== '').join(' ');
-  return { text: { parts, full } };
+  return { text: { parts, full }, withheldParts };
 }
 
 function composePointers(rule: AnyRule | undefined, o: Observation): Partial<Record<SwotQuadrant, string>> {
@@ -144,13 +167,13 @@ export function composeRun(
     firedRules.push(res.ruleId);
     for (const [idx, o] of res.observations.entries()) {
       const rule = byId.get(o.ruleId);
-      const { text, withheld } = composeText(rule, o, run.mode);
+      const { text, withheld, withheldParts } = composeText(rule, o, run.mode);
       const pointers = composePointers(rule, o);
       const lint = [
         ...(text ? lintObservationText(text.full) : []),
         ...Object.values(pointers).flatMap((p) => lintPointer(p)),
       ];
-      const c: ComposedObservation = { observation: o, materiality: materialityOf(o), text, pointers, lint };
+      const c: ComposedObservation = { observation: o, materiality: materialityOf(o), text, pointers, lint, ...(withheldParts.length > 0 ? { withheldParts } : {}) };
       if (withheld !== undefined) c.suppressedReason = withheld;
       rows.push({ c, reg, idx });
     }

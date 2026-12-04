@@ -43,15 +43,19 @@ const gap: Value<unknown> = { kind: 'missing', status: STATUS.NOT_AVAILABLE, rea
 const row = (key: string, o: Record<string, unknown>) => ({ key, name: `${key} Fund`, category: 'Flexi Cap Fund', bench: 'Nifty 500 - TRI', ...o });
 
 describe('PERF-06 persistent trailing laggards', () => {
-  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention on two tenors; the bank\'s sentence filled, not printed (owner question)', () => {
+  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention on two tenors; the bank\'s diagnosis printed, its "switch" part withheld (owner question)', () => {
     const m = { 'perf.byFund.vsBenchmark': val([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]), 'quants.fundShare': val([{ key: 'Alpha', pct: 25 }]) };
     const [o] = fired(run1(PERF_06, m));
     assert.equal(o!.severity, 'attention');
-    assert.deepEqual(o!.evidence.map((e) => [e.metric, e.value]), [['perf.byFund[Alpha].r1y', 8], ['perf.byFund[Alpha].r3y', 12]]);
+    assert.deepEqual(o!.evidence.map((e) => [e.metric, e.value]), [
+      ['perf.byFund[Alpha].r1y-vs-bm1y', 'Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind'],
+      ['perf.byFund[Alpha].r3y-vs-bm3y', 'Alpha Fund 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind'],
+    ]);
     assert.equal(o!.affectedShare, 0.25);
     assert.deepEqual(fillTemplate(PERF_06_BANK_TEXT, o!.fills!), { text: 'Alpha Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.' });
-    assert.equal(PERF_06.templates, undefined, 'no template until the owner rules on "switch"');
-    assert.deepEqual(shownTexts(PERF_06, m), [undefined]);
+    assert.deepEqual(shownTexts(PERF_06, m), [
+      'Alpha Fund lag on both the 1Y and 3Y readings. Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind. wording awaiting the owner',
+    ]);
   });
 
   test('3Y 13.50 vs 13.50 is not behind: silent', () => {
@@ -67,6 +71,8 @@ describe('PERF-06 persistent trailing laggards', () => {
     assert.equal(obs[0]!.evidence.length, 2, 'one item per fund on the tenor');
     assert.equal(obs[0]!.affectedShare, 0, 'no shares supplied: 0, a default awaiting the owner');
     assert.deepEqual(fillTemplate(PERF_06_BANK_TEXT, obs[0]!.fills!), { unfilled: 'tenor_b' });
+    const c = composed(PERF_06, m);
+    assert.deepEqual([c.shown.length, c.suppressed[0]!.suppressedReason], [0, 'gate failed: the diagnosis part\'s placeholder {tenor_b} is not filled'], 'no sentence for one tenor');
   });
 
   test('behind on all three tenors: quoted on 3Y and 5Y; funds on the same pair share one finding', () => {

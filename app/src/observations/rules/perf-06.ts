@@ -9,7 +9,14 @@
 // as-on date). "Behind" is the fund's return STRICTLY below the benchmark's on a tenor where both are present; a missing
 // tenor is neither behind nor ahead. With no comparable tenor in any fund the input is missing, so the rule is "not
 // evaluated" with the reason.
-// TEXT: none while the owner rules on the bank's word "switch" (see PERF_06_BANK_TEXT below).
+// TEXT (review V-50 M1, W-53b): the bank's sentence split into the parts of §1's skeleton, word for word: the diagnosis
+// "{fund_list} lag on both the {tenor_a} and {tenor_b} readings." and the implication "so they warrant a switch review
+// rather than continued monitoring.". The implication fails the project's no-advice guard ("switch"), so the composer
+// withholds that part and prints "wording awaiting the owner" in its place (compose.ts); the diagnosis prints. The split
+// at the comma and the evidence part's wording are defaults awaiting the owner (the bank words no evidence part).
+// EVIDENCE (review V-50 M2): one item per fund per tenor it is behind on, naming the benchmark and giving both figures
+// and the difference in percentage points, each to two decimals (the bank's figures: "12.00", "13.50"); the evidence
+// part lists the same lines.
 // Findings (defaults awaiting the owner: the bank gives no grouping):
 //   - attention: the funds behind on at least `persistence_tenors` tenors, one finding per pair of tenors named in the
 //     text ({tenor_a} and {tenor_b}: the two longest tenors the fund is behind on, so a fund behind on all three is
@@ -21,7 +28,9 @@
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
-import { isFiniteNum, isObj, isText, nameList } from './shared.ts';
+import { fmtPct, isFiniteNum, isObj, isText, nameList } from './shared.ts';
+import { excelFixed } from '../../views/format.ts';
+import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 
 /** One fund as the adapter gives it (adapter.ts PerfFundRowOut). */
 export type PerfFundRow = {
@@ -57,13 +66,21 @@ export function behindTenors(f: PerfFundRow): PerfTenor[] {
 }
 
 /**
- * The rule bank's RO sentence (§6.5), word for word. NOT a template: its "warrant a switch review" is refused by the
- * project's guard against advice words in templates ("should, consider, recommend, buy, sell or switch"), so PERF-06
- * prints no sentence until the owner rules (owner question of A26). The fills are built for it already.
+ * The rule bank's RO sentence (§6.5), word for word. Its "warrant a switch review" fails the project's no-advice guard
+ * (compose.ts ADVICE_WORDS), so the templates below carry it in two parts and the composer withholds the implication
+ * until the owner rules (owner question of A26).
  */
 export const PERF_06_BANK_TEXT = '{fund_list} lag on both the {tenor_a} and {tenor_b} readings, so they warrant a switch review rather than continued monitoring.';
 
 const FIELD: Readonly<Record<PerfTenor, 'r1y' | 'r3y' | 'r5y'>> = { '1Y': 'r1y', '3Y': 'r3y', '5Y': 'r5y' };
+const BM: Readonly<Record<PerfTenor, 'bm1y' | 'bm3y' | 'bm5y'>> = { '1Y': 'bm1y', '3Y': 'bm3y', '5Y': 'bm5y' };
+
+/** One tenor of one fund as the evidence states it: "<fund> 3Y: 12.00% against <benchmark> 13.50%, 1.50 pp behind". */
+export function behindLine(f: PerfFundRow, t: PerfTenor): string {
+  const a = f[FIELD[t]]!;
+  const b = f[BM[t]]!;
+  return `${f.name} ${t}: ${fmtPct(a)} against ${f.bench ?? 'its benchmark'} ${fmtPct(b)}, ${excelFixed(b - a, DEFAULT_DECIMALS)} pp behind`;
+}
 
 export const PERF_06 = defineRule({
   id: 'PERF-06',
@@ -79,18 +96,27 @@ export const PERF_06 = defineRule({
     shares: { path: 'quants.fundShare', is: isFundShares, optional: true },
   },
   thresholds: ['persistence_tenors'],
-  // No template while the owner rules on PERF_06_BANK_TEXT (its "switch" is refused by the project's no-advice guard,
-  // tests/unit/observations/rules-batch-1.test.ts): the findings carry their evidence and fills, and no sentence.
+  templates: {
+    RO: {
+      diagnosis: '{fund_list} lag on both the {tenor_a} and {tenor_b} readings.',
+      // default awaiting the owner: the bank words no evidence part; this lists the evidence items' lines
+      evidence: '{evidence_list}.',
+      // the bank's own words; withheld by the composer's no-advice guard until the owner rules ("switch")
+      implication: 'so they warrant a switch review rather than continued monitoring.',
+    },
+  },
   evaluate(ctx) {
     const need = ctx.t.persistence_tenors;
     const share = new Map((ctx.values.shares ?? []).map((s) => [s.key, s.pct]));
     const affected = (fs: readonly PerfFundRow[]): number => Math.min(1, Math.max(0, fs.reduce((a, f) => a + (share.get(f.key) ?? 0), 0) / 100));
-    const ev = (f: PerfFundRow, t: PerfTenor) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}`, value: f[FIELD[t]]!, unit: 'pct' });
+    const ev = (f: PerfFundRow, t: PerfTenor) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}-vs-${BM[t]}`, value: behindLine(f, t), unit: 'label' });
     const attention = new Map<string, { a: PerfTenor; b: PerfTenor; funds: Array<{ f: PerfFundRow; behind: PerfTenor[] }> }>();
     const watch = new Map<PerfTenor, PerfFundRow[]>();
     for (const f of ctx.values.funds) {
       const behind = behindTenors(f);
       if (behind.length === 0) continue;
+      // `>= 2` beside the threshold: the bank's sentence names two tenors, so a persistence_tenors of 1 still needs two
+      // to fill it (inert at the approved 2; review V-50 L6)
       if (behind.length >= need && behind.length >= 2) {
         const a = behind[behind.length - 2]!;
         const b = behind[behind.length - 1]!;
@@ -110,7 +136,7 @@ export const PERF_06 = defineRule({
         subject: `behind on ${k}`,
         affectedShare: affected(fs),
         evidence: g.funds.flatMap((x) => x.behind.map((t) => ev(x.f, t))),
-        fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: g.a, tenor_b: g.b },
+        fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: g.a, tenor_b: g.b, evidence_list: g.funds.flatMap((x) => x.behind.map((t) => behindLine(x.f, t))).join('; ') },
       });
     }
     for (const [t, fs] of watch) {
@@ -119,7 +145,8 @@ export const PERF_06 = defineRule({
         subject: `behind on ${t}`,
         affectedShare: affected(fs),
         evidence: fs.map((f) => ev(f, t)),
-        fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: t },
+        // the bank words no sentence for one tenor: {tenor_b} is not filled, so the composer withholds the text ("gate failed")
+        fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: t, evidence_list: fs.map((f) => behindLine(f, t)).join('; ') },
       });
     }
     return findings;

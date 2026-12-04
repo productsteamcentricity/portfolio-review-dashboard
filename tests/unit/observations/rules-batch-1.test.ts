@@ -9,7 +9,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry, evaluateRules } from '../../../app/src/observations/framework.ts';
 import type { AnyRule } from '../../../app/src/observations/framework.ts';
-import { composeRun } from '../../../app/src/observations/compose.ts';
+import { ADVICE_WORDS, composeRun } from '../../../app/src/observations/compose.ts';
+import { PERF_06 } from '../../../app/src/observations/rules/perf-06.ts';
 import { lintObservationText, lintPointer } from '../../../app/src/observations/lint.ts';
 import { RULES, shippedRules } from '../../../app/src/observations/rules/index.ts';
 import { CON_01 } from '../../../app/src/observations/rules/con-01.ts';
@@ -324,7 +325,11 @@ describe('batch 1 together', () => {
       ...Object.values(r.templates ?? {}).flatMap((p) => (p ? Object.values(p) : [])),
       ...Object.values(r.pointerTemplates ?? {}),
     ]);
-    for (const t of all) assert.doesNotMatch(String(t), /\b(?:should|consider|recommend|buy|sell|switch)/i, String(t));
+    // W-53b (review V-50 M1): the one template part that advises is PERF-06's implication, the bank's own words, which the
+    // composer withholds by the same guard (compose.ts ADVICE_WORDS; tests/unit/observations/perf-fix.test.ts)
+    const advising = all.filter((t) => /\b(?:should|consider|recommend|buy|sell|switch)/i.test(String(t)));
+    assert.deepEqual(advising, [PERF_06.templates!.RO.implication]);
+    for (const t of all) assert.equal(ADVICE_WORDS.test(String(t)), advising.includes(t), String(t));
   });
 
   // One family book that fires every rule, composed together: every sentence and pointer passes the lint, and every

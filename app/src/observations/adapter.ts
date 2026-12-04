@@ -1,6 +1,6 @@
 // The metric adapter (module M5b; docs/new-build/observation-rule-bank.md §2, "Paths are the contract between engine/
-// and observations/"): one scope's engine results, copied into the metric paths the registered rules read. NOT wired:
-// no screen calls it yet.
+// and observations/"): one scope's engine results, copied into the metric paths the registered rules read. Section 3
+// calls it (views/observations-vm.ts compositionFor), once per scope.
 //
 // What it does, and only that:
 //   - COPIES figures: every number below is the engine's own Value, unrounded, with its provenance; nothing is summed,
@@ -37,6 +37,9 @@
 //   perf.portfolio.r3y           E-147's 3Y figure for the scope (PerformanceResult.weighted row, byTenor['3y'].figure)
 //   de.portfolio.r3y             E-148's 3Y figure (directEquityCagr(..., '3y', scope).figure)
 //   de.shareOfEquity             PortfolioQuants.directEquityShareOfEquity
+// One scope (review V-50 L4, W-53b): `quants`, the MF 3Y and the direct-equity 3Y must each carry the look-through
+// scope's key; a mismatch or a missing scope label makes every returns path missing, SCOPES_DIFFER, so the three rules
+// are "not evaluated" (never a family figure on a client).
 // A dated path (perf.portfolio.r3y, de.portfolio.r3y) with no as-on date, or built from tables of different months, is
 // missing: PERF-10 compares the two months and never assumes them equal. Without the returns argument every one of
 // these paths is missing, naming it, so the rules that read them are "not evaluated".
@@ -125,7 +128,7 @@ function overlapPairs(s: ScopeLookthrough): Value<unknown> {
  * The ObservationInput of one scope. `asOf` is the review's as-on date as an ISO date (the caller's: the engine keeps it
  * as a DayNumber). Pure: the same scope gives the same input.
  */
-export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMode, asOf: string, returns?: ReturnsForObservations): ObservationInput {
+export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMode, asOf: string, returns?: ReturnsForObservations, noReturnsWhy?: string): ObservationInput {
   const eq = scope.equity;
   const share = eq.coverage.share;
   const metrics: Record<string, Value<unknown>> = {
@@ -140,7 +143,7 @@ export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMod
     'lookthrough.equity.sectorTop3Pct': withCoverage(eq.sectorTop3.pct, share),
   };
   for (const path of Object.keys(ENGINE_REQUESTS)) metrics[path] = requested(path);
-  Object.assign(metrics, returnsMetricsOf(returns));
+  Object.assign(metrics, returnsMetricsOf(returns, scope.basis.key, noReturnsWhy));
   return { scopeKey: scope.basis.key, mode, asOf, metrics };
 }
 
@@ -153,7 +156,14 @@ export type ReturnsForObservations = {
   mfR3y: WeightedReturn | null;
   /** E-148's 3Y figure for the scope; null when the caller has none. */
   deR3y: WeightedReturn | null;
+  /** Why `mfR3y` is null, when the caller knows (carried into the missing path's reason). */
+  mfR3yWhy?: string;
+  /** Why `deR3y` is null, when the caller knows. */
+  deR3yWhy?: string;
 };
+
+/** The reason every returns path carries when the arguments are not all of the look-through's scope (L4). */
+export const SCOPES_DIFFER = 'inputs are from different scopes';
 
 /** One fund as perf.byFund gives it (rules/perf-06.ts PerfFundRow): a missing figure is absent, never 0. */
 export type PerfFundRowOut = {
@@ -186,8 +196,8 @@ function isoOf(d: Value<DayNumber>): string | undefined {
 }
 
 /** A weighted figure with its as-on date carried, or missing when it has none or mixes months (never assumed equal). */
-function datedFigure(fig: WeightedReturn | null, path: string): Value<number> {
-  if (fig === null) return { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${path}: the caller supplied no figure` };
+function datedFigure(fig: WeightedReturn | null, path: string, why?: string): Value<number> {
+  if (fig === null) return { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${path}: the caller supplied no figure${why ? ` (${why})` : ''}` };
   const v = fig.value;
   if (v.kind === 'missing') return v;
   const iso = isoOf(fig.asOn);
@@ -198,10 +208,29 @@ function datedFigure(fig: WeightedReturn | null, path: string): Value<number> {
   return { ...v, prov: { ...v.prov, asOf: iso } };
 }
 
-/** The returns paths alone (observationInputOf adds them to the look-through paths). */
-export function returnsMetricsOf(r: ReturnsForObservations | undefined): Record<string, Value<unknown>> {
+/** The scope labels of the arguments that are not `scopeKey` (an absent or empty label counts as not). */
+function otherScopes(r: ReturnsForObservations, scopeKey: string): string[] {
+  const out: string[] = [];
+  const label = (x: unknown): string => (typeof x === 'string' && x !== '' ? x : 'no scope label');
+  if (r.quants.scope !== scopeKey) out.push(`quants: ${label(r.quants.scope)}`);
+  if (r.mfR3y !== null && r.mfR3y.scope !== scopeKey) out.push(`perf.portfolio.r3y: ${label(r.mfR3y.scope)}`);
+  if (r.deR3y !== null && r.deR3y.scope !== scopeKey) out.push(`de.portfolio.r3y: ${label(r.deR3y.scope)}`);
+  return out;
+}
+
+/** The returns paths alone (observationInputOf adds them to the look-through paths). With `scopeKey` (the look-through's
+ * scope) every argument must be of that scope (L4); `noReturnsWhy` says why there are no returns, when there are none. */
+export function returnsMetricsOf(r: ReturnsForObservations | undefined, scopeKey?: string, noReturnsWhy?: string): Record<string, Value<unknown>> {
   if (r === undefined) {
-    return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${p}: the caller passed no returns results (engine/returns) to the adapter` } satisfies MissingValue]));
+    const why = noReturnsWhy ?? 'the caller passed no returns results (engine/returns) to the adapter';
+    return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${p}: ${why}` } satisfies MissingValue]));
+  }
+  if (scopeKey !== undefined) {
+    const other = otherScopes(r, scopeKey);
+    if (other.length > 0) {
+      const reason = `${SCOPES_DIFFER}: the look-through is of ${scopeKey}; ${other.join('; ')}`;
+      return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_COMPARABLE, reason } satisfies MissingValue]));
+    }
   }
   const q = r.quants;
   const asOfIso = isoOf(q.sources.returns.asOn);
@@ -221,8 +250,8 @@ export function returnsMetricsOf(r: ReturnsForObservations | undefined): Record<
     'perf.byFund': byFund,
     'perf.byFund.vsBenchmark': vsBench,
     'quants.fundShare': shares,
-    'perf.portfolio.r3y': datedFigure(r.mfR3y, 'perf.portfolio.r3y'),
-    'de.portfolio.r3y': datedFigure(r.deR3y, 'de.portfolio.r3y'),
+    'perf.portfolio.r3y': datedFigure(r.mfR3y, 'perf.portfolio.r3y', r.mfR3yWhy),
+    'de.portfolio.r3y': datedFigure(r.deR3y, 'de.portfolio.r3y', r.deR3yWhy),
     'de.shareOfEquity': q.directEquityShareOfEquity,
   };
 }

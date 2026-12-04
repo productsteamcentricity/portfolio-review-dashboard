@@ -150,11 +150,18 @@ export function coverageNote(v: Value<number>): string | null {
 /**
  * E-132 for one scope. `holdings` are the scope's holdings (those computePerformance was given); `perf` is that
  * call's result; `risk` is MF_RISK keyed by scheme key, or null when it is not supplied (every ratio then missing).
+ * `perfCoversMore` (W-53b, section 3): `perf` was computed on MORE holdings than `holdings` (the family's, as the store
+ * keeps it) and `holdings` are ALL the included holdings of one scope: each performance row is read for its holdings in
+ * `holdings` only, and a row with none of them is not a fund of the scope. The figures are the scheme's and the
+ * group's, so the result equals a run on the scope's own tables, with one cautious difference: a group the family's
+ * tables give several benchmark rows (categories of other holders placed in it) may leave a fund's benchmark "not
+ * identified" where the scope's own tables would give the one row (never another benchmark's figure).
+ * Without it, a row's holding outside `holdings` makes its value missing (a guard against a partial scope).
  */
 export function portfolioQuants(
   holdings: readonly Holding[],
   perf: PerformanceResult,
-  opts: { scope: ScopeKey; risk?: MfRiskTable | null },
+  opts: { scope: ScopeKey; risk?: MfRiskTable | null; perfCoversMore?: boolean },
 ): PortfolioQuants {
   const inScope = holdings.filter(isIncluded);
   const byId = new Map<HoldingId, Holding>(inScope.map((h) => [h.id, h]));
@@ -176,14 +183,18 @@ export function portfolioQuants(
     order.push(key);
   };
 
+  const idsOf = (ids: readonly HoldingId[]): readonly HoldingId[] => (opts.perfCoversMore ? ids.filter((id) => byId.has(id)) : ids);
   for (const bucket of perf.regular) {
     if (!bucket.key.endsWith(' MF')) continue;
+    if (opts.perfCoversMore && !bucket.groups.some((g) => g.funds.some((row) => idsOf(row.holdingIds).length > 0))) continue;
     returnsAsOn ??= bucket.asOn;
     for (const g of bucket.groups) {
       for (const row of g.funds) {
+        const ids = idsOf(row.holdingIds);
+        if (ids.length === 0 && opts.perfCoversMore) continue;
         const key = row.key ?? `name:${row.name}`;
-        const cat = categoryOf(row.holdingIds, byId);
-        add(key, row.name, row.holdingIds, () => ({
+        const cat = categoryOf(ids, byId);
+        add(key, row.name, ids, () => ({
           r: tenorsOf(row),
           asOn: bucket.asOn,
           benchmark: fundBenchmark(g, cat.category, bucket),

@@ -24,6 +24,8 @@
 //      XIRR "7.76%" (worked by hand in tests/unit/engine/review-returns.test.ts: A's Bluechip alone, -10,000 on 1 Apr
 //      2023, -5,000 on 1 Apr 2024, +17,000 on 31 Mar 2025, r = 7.7634%) and its tree holds the Bluechip instrument; the
 //      family's partial benchmark coverage and the dates line (Gate B R2 and R3) are shown;
+//   5g. W-53b: section 3 on the sweep book: every scope's PERF observations and PERF rules not fired are the view-model's
+//      strings; the family shows a PERF-06 card with its implication "wording awaiting the owner";
 //   6. no CSP violation, console error or exception at the end, and no request but the page (and blob or data URLs).
 // M4b V3 (W-29): section 4 has one scope picker (#analytics-scope) for the look-through and the returns. Step 3 also checks
 // that section 4 opens with the base file alone (the picker and the equity look-through, the returns' own "nothing yet"
@@ -190,10 +192,11 @@ async function expectedObservations(bytes, fileName) {
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
   const st = store.get();
   const scopes = scopeOptions(st.lookthrough.result, null, st.review.clients).map((o) => {
-    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30').composition, {});
+    // W-53b: the section's own call, with the store's performance tables and the review's holdings
+    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30', { performance: st.performance, holdings: st.review.holdings }).composition, {});
     return {
       label: o.label, headings: vm.groups.map((g) => g.heading),
-      cards: vm.groups.flatMap((g) => g.items).map((c) => ({ key: c.key, parts: c.parts.map((p) => p.text), status: `Data quality: ${c.status}.` })),
+      cards: vm.groups.flatMap((g) => g.items).map((c) => ({ key: c.key, ruleId: c.ruleId, severity: c.severity, parts: c.parts.map((p) => p.text), status: `Data quality: ${c.status}.` })),
       notFired: vm.notFired.map((n) => ({ key: `not-fired:${n.ruleId}`, text: n.line })),
       notTested: vm.notTested.map((n) => ({ key: `not-tested:${n.ruleId}`, text: n.line, notFiredKey: `not-fired:${n.ruleId}` })),
       firstCard: vm.groups[0]?.items[0] ? { ruleId: vm.groups[0].items[0].ruleId, subject: vm.groups[0].items[0].subject } : null,
@@ -312,6 +315,7 @@ async function writeFixtures(dir) {
   files['lt-sweep'] = path.join(dir, 'lt-sweep.xlsx');
   fs.writeFileSync(files['lt-sweep'], sweep);
   files.sweepLookthrough = await expectedLookthrough(sweep, 'lt-sweep.xlsx');
+  files.sweepObservations = await expectedObservations(sweep, 'lt-sweep.xlsx'); // W-53b
   return files;
 }
 
@@ -613,6 +617,34 @@ async function runMode({ browser, mode, files, expect }) {
 
   // 5f. M4b V6 (W-37): the sweep book's fund houses, the family and one client (the previous family's rows gone)
   await sameAmc([files.sweepLookthrough[0], files.sweepLookthrough.find((x) => x.label.startsWith('Client: '))], 'sweep book');
+
+  // 5g. W-53b: section 3 on the sweep book (real scheme names of the public reference data): the returns rules evaluated on
+  // screen. Each scope's PERF observations (parts, severity, data quality) and PERF rules not fired are the view-model's,
+  // computed in Node with the store's performance tables; on the family at least one PERF-06 card, its implication
+  // "wording awaiting the owner" (review V-50 M1) and its evidence naming a benchmark with both figures (M2).
+  await tab('uploads');
+  await page.eval(SET_DATE('2026-09-30'));
+  await sleep(300);
+  await tab('observations');
+  await page.waitFor(`Boolean(document.getElementById('review-mode-RO'))`, 10000);
+  for (const want of files.sweepObservations.scopes) {
+    const picked = await page.eval(CHOOSE_SCOPE(want.label));
+    await sleep(400);
+    const got = await page.eval(OBS);
+    const bad = [];
+    const perfCards = want.cards.filter((c) => c.ruleId.startsWith('PERF-'));
+    for (const c of perfCards) {
+      const t = got.keyed[c.key] ?? '';
+      for (const p of [...c.parts, c.status, `Severity: ${c.severity}.`]) if (!t.includes(p)) bad.push({ k: c.key, got: t.slice(0, 300), want: p });
+    }
+    for (const n of want.notFired.filter((x) => x.key.startsWith('not-fired:PERF-'))) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
+    expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF observations and the PERF rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
+  }
+  const sweepFam = files.sweepObservations.scopes[0].cards.find((c) => c.ruleId === 'PERF-06');
+  expect('section 3 on the sweep book, the family: a PERF-06 observation, its "switch" part shown as "wording awaiting the owner", its evidence naming a benchmark with both figures and the difference',
+    Boolean(sweepFam) && sweepFam.parts.includes('wording awaiting the owner') && / against .+ \d+\.\d\d%, \d+\.\d\d pp behind/.test(sweepFam.parts[0]), sweepFam);
+  await page.eval(CHOOSE_SCOPE(files.sweepObservations.scopes[0].label));
+  await sleep(300);
 
   // 6. The end
   const c6 = await clean();
