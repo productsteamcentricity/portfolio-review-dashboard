@@ -6,7 +6,7 @@
 // source gives for the stocks only). A company's exposure is its weight in the whole holding times the market value, so
 // the company list leaves that cash, and what the source does not list, on a line of its own.
 
-import type { EffectiveEquity, EquityAmount, EquityLookthrough, LookthroughLine, LookthroughSeries, TopShare } from '../../model/lookthrough.ts';
+import type { EffectiveEquity, EquityAmount, EquityLookthrough, EquityTopShare, LookthroughLine, LookthroughSeries } from '../../model/lookthrough.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
@@ -22,6 +22,10 @@ export const REST_COMPANIES = 'Cash and other assets the source does not list by
  * records of the October 2026 data), so the line is no cash; its figure is unchanged. */
 export const REST_COMPANIES_NEGATIVE = 'The source\'s company weights add up to more than the equity exposure';
 export const REST_SECTORS = 'Not classified by the source';
+/** W-42 (review V-36 F5): the reason of a company figure when no holding of the scope lists a company: a holding whose list
+ * holds only lines that name no company (cash, the source's own "Others", which the provider keeps off the list) has a list
+ * but no company in it, so the reason says both, never only "no company list". No figure changes. */
+export const NO_COMPANY_LISTED = 'no holding of the scope lists a company: each has no company list, or one whose only lines name no company (cash, the source\'s own "Others") or give no weight';
 
 export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): EquityLookthrough {
   const b = blockOf(items, 'equity');
@@ -43,7 +47,7 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
   }
   const count = (n: number, what: string): Value<number> => (company.size > 0
     ? present(n, 'count', { ...b.prov, method: `engine: ${what}` })
-    : missing(STATUS.NOT_AVAILABLE, 'no holding of the scope has a company list', b.prov));
+    : missing(STATUS.NOT_AVAILABLE, NO_COMPANY_LISTED, b.prov));
   const common = { basis: 'equity-exposure' as const, exposure: b.total, prov: b.prov };
   const sectors = buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS });
   const companies = buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES, negativeRestLabel: REST_COMPANIES_NEGATIVE });
@@ -59,7 +63,7 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
       byName: count([...company.keys()].filter((k) => k.startsWith('name:')).length, 'distinct companies without an ISIN in the reference data'),
     },
     effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0)),
-    top10: topOf(b, companies, TOP_N_COMPANIES, 'company', 'no holding of the scope has a company list'),
+    top10: topOf(b, companies, TOP_N_COMPANIES, 'company', NO_COMPANY_LISTED),
     sectorTop2: topOf(b, sectors, 2, 'sector', 'no holding of the scope has a sector split'),
     sectorTop3: topOf(b, sectors, 3, 'sector', 'no holding of the scope has a sector split'),
   };
@@ -75,40 +79,54 @@ const TOP_N_COMPANIES = 10;
  * figure. Fewer components than `n` give all of them, with their number. The figure carries the sleeve's coverage when it
  * is below 1 (the partial mark of every look-through figure); with no exposure it is missing with the exposure's own reason.
  * W-38b (review V-34): the sum is figures.ts topShare, the screen's own (the figure equals the sum of the shown shares to the
- * last digit). A catch-all line and a line of 0 or below (figures.ts notRankedWhy) stay in the base and are never ranked, and
- * the method names each with its share; `n` counts the ranked lines only. The method also carries the base's two defaults:
- * the GROSS equity exposure, and an equity scheme counted whole. Defaults awaiting the owner, never the owner's ruling.
+ * last digit). A line figures.ts notRankedWhy leaves out (the source's catch-all sectors, the owner's ruling of 4 Dec 2026;
+ * a sector not given, a company line that names no company, a line of 0 or below, defaults awaiting the owner) stays in the
+ * base and is never ranked, and the method names each with its share; `n` counts the ranked lines only. W-42 (review V-35):
+ * `notRanked` returns those lines, so a screen reads the rule's result and never applies the rule again. The method also
+ * carries the base's two defaults: the GROSS equity exposure, and an equity scheme counted whole. Defaults awaiting the owner,
+ * never the owner's ruling.
  */
-function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'company' | 'sector', noLine: string): TopShare {
+function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'company' | 'sector', noLine: string): EquityTopShare {
   const whyOf = (l: LookthroughLine) => notRankedWhy(series.dimension, l.label, l.pct.kind === 'value' ? l.pct.v : l.cr.kind === 'value' ? l.cr.v : null);
   const ranked = (l: LookthroughLine): boolean => whyOf(l) === null;
   const lines = topLines(series, n, ranked);
   const left = series.lines.filter((l) => l.kind === 'component' && !ranked(l));
+  const notRanked = left.map((l) => ({ key: l.key, why: whyOf(l)! }));
   const named = (why: NotRanked): string => left.filter((l) => whyOf(l) === why)
     .map((l) => `${l.label} (${l.pct.kind === 'value' ? `${l.pct.v.toFixed(2)}%` : 'share not available'})`).join(', ');
   const catchAll = named('catch-all');
+  const notGiven = named('not-given');
   const notPositive = named('not-positive');
   const label = `${what} lines`;
+  const rule = what === 'company'
+    ? 'a line that names no company and lines of 0 or below in the base and never ranked (a default awaiting the owner)'
+    : 'the source\'s catch-all sector lines ("Others", "Miscellaneous") in the base and never ranked (the owner\'s ruling of 4 Dec 2026, "Never rank it"); '
+      + 'the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked (a default awaiting the owner)';
   const prov: Provenance = {
     ...b.prov,
     method: `engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, `
       + `over the gross equity exposure, not net of hedges (a default awaiting the owner); an equity scheme counted whole, its cash included `
       + `(the Moderator's default, pending the owner); the line for what the source does not ${what === 'company' ? 'list by company' : 'classify by sector'} in the base and out of the figure; `
-      + `${what === 'company' ? 'a line that names no company' : 'the source\'s catch-all sectors'} and lines of 0 or below in the base and never ranked (a default awaiting the owner)`
+      + rule
       + (catchAll ? `; not ranked as ${what === 'company' ? 'a company' : 'a sector'}: ${catchAll}` : '')
+      + (notGiven ? `; not ranked, sector not given: ${notGiven}` : '')
       + (notPositive ? `; not ranked, short or zero: ${notPositive}` : ''),
   };
-  if (b.exposure.kind === 'missing') return { n: 0, keys: [], pct: missing(b.exposure.status, b.exposure.reason, prov) };
-  /* W-39 (review V-34b FU3): a scope whose component lines are all unranked has lines; its reason says so (no figure changes) */
-  const why = left.length === 0 ? noLine
-    : `the scope's only ${label} are ${what === 'company' ? 'lines that name no company' : 'the source\'s catch-all sectors'} or lines of 0 or below, `
-      + `which are never ranked (a default awaiting the owner): ${[catchAll, notPositive].filter((x) => x !== '').join(', ')}`;
-  if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, why, prov) };
+  if (b.exposure.kind === 'missing') return { n: 0, keys: [], pct: missing(b.exposure.status, b.exposure.reason, prov), notRanked };
+  /* W-39 (review V-34b FU3): a scope whose component lines are all unranked has lines; its reason says so (no figure changes).
+     W-42: each kind is said with its standing (the owner's ruling for the source's catch-all sectors, else a default). */
+  const kinds = what === 'company'
+    ? [catchAll ? `lines that name no company, not ranked by a default awaiting the owner: ${catchAll}` : '']
+    : [catchAll ? `the source's catch-all sectors, never ranked by the owner's ruling of 4 Dec 2026 ("Never rank it"): ${catchAll}` : '',
+      notGiven ? `the line for shares whose sector the source does not give, not ranked by a default awaiting the owner: ${notGiven}` : ''];
+  kinds.push(notPositive ? `lines of 0 or below, not ranked by a default awaiting the owner: ${notPositive}` : '');
+  const why = left.length === 0 ? noLine : `the scope's only ${label} are never ranked: ${kinds.filter((x) => x !== '').join('; ')}`;
+  if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, why, prov), notRanked };
   const sum = topShare(series, n, ranked);
-  if (sum.kind === 'missing') return { n: 0, keys: [], pct: missing(sum.status, sum.reason, prov) };
+  if (sum.kind === 'missing') return { n: 0, keys: [], pct: missing(sum.status, sum.reason, prov), notRanked };
   const share = b.coverage.share;
   const extra = share.kind === 'value' && share.v < 1 ? { coverage: share.v } : undefined;
-  return { n: lines.length, keys: lines.map((l) => l.key), pct: present(sum.v, 'pct', prov, extra) };
+  return { n: lines.length, keys: lines.map((l) => l.key), pct: present(sum.v, 'pct', prov, extra), notRanked };
 }
 
 /**

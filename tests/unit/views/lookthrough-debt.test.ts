@@ -62,7 +62,7 @@ describe('W-32: the debt screen prints the view-model', () => {
     const { vm, r } = screen(BOOK_K);
     assert.deepEqual(vm.vsAllocation.lines.map((l) => r.byId.get(l.key)), [
       'Debt look-through: the debt and cash the source lists 2.70',
-      'Added: equity of arbitrage schemes hedged by their category, no futures legs listed 0.70',
+      'Added: equity of arbitrage schemes hedged by the arbitrage flag (by category or by name), no futures legs listed 0.70',
       'Debt and cash in the market value split (the allocation) 3.40',
     ]);
     assert.equal(r.byId.get('lt-debt-vs-allocation-text'), LT_DEBT_RECONCILE.differ);

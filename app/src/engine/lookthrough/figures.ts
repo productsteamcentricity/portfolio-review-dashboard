@@ -4,7 +4,7 @@
 
 import type {
   EquityAmount, HoldingLookthrough, LookthroughAllocation, LookthroughExclusion, LookthroughExclusionCode, LookthroughLine,
-  LookthroughSeries, SleeveExcessTreatment,
+  LookthroughSeries, NotRankedWhy, SleeveExcessTreatment,
 } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
@@ -48,19 +48,27 @@ export function topLines(s: LookthroughSeries, n: number, ranked?: (l: Lookthrou
 /**
  * W-38b (review V-34 B1): the source's catch-all sector lines. The vendor's own "Others" (also the label a blank sector of
  * its analytics rows takes, ingest/vendor/analytics.ts) and "Miscellaneous" (the October 2026 EQUITY_ANALYTICS, HYBRID_ANALYTICS
- * and STOCK_INFO sector labels), and the engine's line for a share whose sector the stock reference leaves blank. They are
- * a part of the exposure, not one sector: in the base, never ranked as one of the largest sectors. DEFAULT awaiting the owner.
+ * and STOCK_INFO sector labels). They are a part of the exposure, not one sector: in the base, never ranked as one of the
+ * largest sectors. The owner's ruling of 4 Dec 2026, "Never rank it" (W-42).
  */
-export const CATCH_ALL_SECTORS: readonly string[] = ['Others', 'Miscellaneous', BLANK_SECTOR];
+export const CATCH_ALL_SECTORS: readonly string[] = ['Others', 'Miscellaneous'];
+/** W-42: the engine's line for a share whose sector the stock reference leaves blank (provider.ts BLANK_SECTOR) is treated
+ * like a catch-all line: in the base, never ranked. The owner's ruling names only "Others" and "Miscellaneous", so this is
+ * still a DEFAULT awaiting the owner. */
+export const NOT_GIVEN_SECTORS: readonly string[] = [BLANK_SECTOR];
 
 /**
  * Why a component line is never one of the largest of its series (the observation figures' top N, CON-04, CON-06), or null
- * when it may be: 'catch-all' (a sector of CATCH_ALL_SECTORS; a company line that names no company, company.ts) and 'not-positive'
- * (a line of 0 or below: a short position is no holding of size). Both stay in the base. DEFAULT awaiting the owner (W-38b).
+ * when it may be: 'catch-all' (a sector of CATCH_ALL_SECTORS, the owner's ruling of 4 Dec 2026; a company line that names no
+ * company, company.ts, a DEFAULT awaiting the owner), 'not-given' (a sector of NOT_GIVEN_SECTORS, a DEFAULT awaiting the owner)
+ * and 'not-positive' (a line of 0 or below: a short position is no holding of size; a DEFAULT awaiting the owner, W-38b). All
+ * stay in the base. The one rule: equity.ts topOf applies it and returns its result (EquityTopShare.notRanked) for the screens.
  */
-export type NotRanked = 'catch-all' | 'not-positive';
+export type NotRanked = NotRankedWhy;
 export function notRankedWhy(dimension: LookthroughSeries['dimension'], label: string, pct: number | null): NotRanked | null {
-  if (dimension === 'equity-sector' && CATCH_ALL_SECTORS.some((c) => c.toLowerCase() === label.trim().toLowerCase())) return 'catch-all';
+  const is = (list: readonly string[]): boolean => list.some((c) => c.toLowerCase() === label.trim().toLowerCase());
+  if (dimension === 'equity-sector' && is(CATCH_ALL_SECTORS)) return 'catch-all';
+  if (dimension === 'equity-sector' && is(NOT_GIVEN_SECTORS)) return 'not-given';
   if (dimension === 'company' && namesNoCompany(label)) return 'catch-all';
   if (pct !== null && !(pct > 0)) return 'not-positive';
   return null;
@@ -98,7 +106,7 @@ export function sleeveExcess(holdings: readonly HoldingLookthrough[]): { holding
 
 /** W-32 (part 1 f; the engine review of W-29): how the debt look-through's exposure (the debt and cash sleeve the source lists,
  * net of negative cash where the vendor rows rule) becomes the allocation's "Debt and cash" line: less what the floor of
- * arbitrage schemes takes off (a default awaiting the owner), plus the equity the arbitrage flag hedges (the owner's ruling of
+ * arbitrage schemes takes off (the owner's ruling of 4 Dec 2026, "Yes, all arbitrage funds"), plus the equity the arbitrage flag hedges (the owner's ruling of
  * 3 Dec 2026, "As debt and cash"), plus the debt sleeve of holdings outside the debt block (a holding of negative value adds
  * to the line but not to the exposure). The four parts add up to the line, Crore; `other` is 0 within NOISE_CR when nothing
  * is outside the block. Missing parts give missing figures, never 0. */
@@ -125,9 +133,10 @@ export const NOISE_CR = 1e-12;
 /** The scope's market value split by look-through (contract I-33 LookthroughAllocation). Each holding's gross, hedged and net
  * equity come from net.ts holdingNet, the source the equity screen uses too. The owner's rulings of 3 Dec 2026: an arbitrage
  * scheme's net equity below 0 is floored at 0; the equity the arbitrage flag hedges (no legs listed) is shown "As debt and cash"
- * (in `debt`; `flagHedged` keeps the amount as a detail). Where the amount the floor adds is taken from (the scheme's own debt
- * and cash, so the scheme still adds up to its value) is NOT the owner's ruling: DEFAULT AWAITING THE OWNER (W-29). `treatment` is for the
- * tests of both renderings; the engine uses the one in force. */
+ * (in `debt`; `flagHedged` keeps the amount as a detail). The floor covers every arbitrage scheme, and the amount it adds is
+ * taken off that scheme's own debt and cash, so the scheme still adds up to its value: the owner's ruling of 4 Dec 2026, "Yes,
+ * all arbitrage funds" (W-42; a default of W-29 until then). `treatment` is for the tests of both renderings; the engine uses
+ * the one in force. */
 export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>, treatment: SleeveExcessTreatment = SLEEVE_EXCESS_TREATMENT): LookthroughAllocation {
   const excess = { ...sleeveExcess(items.map((x) => x.lt)), treatment };
   const inExcess = new Set(excess.holdingIds);
@@ -175,9 +184,9 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
   return {
     netEquity: amount(t.net, `gross equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026)`),
     netEquityUnfloored: amount(t.unfloored, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges, before the floor of arbitrage schemes'),
-    arbitrageFloor: { ...amount(t.floor, 'what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash (a default awaiting the owner)'), holdingIds: flooredIds },
+    arbitrageFloor: { ...amount(t.floor, `what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash (the owner's ruling of 4 Dec 2026)`), holdingIds: flooredIds },
     flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash (the owner's ruling of 3 Dec 2026)`), holdingIds: flagIds },
-    debt: amount(t.debt, 'the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes (a default awaiting the owner)'),
+    debt: amount(t.debt, `the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes (the owner's ruling of 4 Dec 2026)`),
     otherDerivatives: amount(t.other, 'interest-rate swaps and other negative derivative rows, not an equity hedge'),
     notLookedThrough: amount(t.rest, 'market value in no sleeve: excluded holdings and parts not explained'),
     notLookedThroughBy: {

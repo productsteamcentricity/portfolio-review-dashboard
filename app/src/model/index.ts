@@ -49,10 +49,10 @@ export type {
   RealisedGain, TaxClass, TaxInputs, TaxPosition, TaxSubType, Term,
 } from './tax.ts';
 export type {
-  AmcConcentration, AmcLine, CompanyWeight, DebtAverage, DebtLookthrough, EffectiveEquity, EquityAmount, EquityLookthrough,
+  AmcConcentration, AmcLine, CompanyWeight, DebtAverage, DebtLookthrough, EffectiveEquity, EquityAmount, EquityLookthrough, EquityTopShare,
   FoldRule, HoldingLookthrough, LookthroughBasis, LookthroughBlock, LookthroughContributor, LookthroughCoverage,
   LookthroughDimension, LookthroughExclusion, LookthroughExclusionCode, LookthroughLine, LookthroughLineKind,
-  LookthroughProvider, LookthroughSeries, LookthroughSleeve, NonCreditId, OverlapFund, OverlapPair, OverlapResult,
+  LookthroughProvider, LookthroughSeries, LookthroughSleeve, NonCreditId, NotRankedWhy, OverlapFund, OverlapPair, OverlapResult,
   OverlapSelection, RatingBucketId, RatingBucketLine, RatingBuckets, RatingGroupId, RatingMapping, ReviewLookthrough,
   ScopeLookthrough, SleeveSum, SleeveSumRule, UnassignedHoldings, WeightRow, LookthroughAllocation, AllocationLeftOut, SleeveExcessTreatment, TopShare,
 } from './lookthrough.ts';

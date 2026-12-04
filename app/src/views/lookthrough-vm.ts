@@ -87,16 +87,21 @@ export type EquityVM = LtBlockVM & {
   mix: { shareOf: string; text: string };
   marketCap: LtTable;
   sectors: LtTable;
-  /** The three largest sectors together: the engine's `sectorTop3` (W-39), the source's catch-all lines and lines of 0 or below
-   * never ranked (a default awaiting the owner). */
+  /** The three largest sectors together: the engine's `sectorTop3` (W-39): the source's catch-all lines never ranked (the
+   * owner's ruling of 4 Dec 2026, "Never rank it"); the line of shares whose sector is not given and lines of 0 or below never
+   * ranked (defaults awaiting the owner). */
   topThreeSectors: Figure;
-  /** W-32 (review V-23 F4): the words before `topThreeSectors`, from the number of sectors ("Top three sectors together", "The
-   * two sectors together", "The one sector"), never "three" when there are fewer. */
+  /** W-32 (review V-23 F4): the words before `topThreeSectors`, from the number of sectors ranked ("Top three sectors together",
+   * "The two sectors together", "The one sector"), never "three" when there are fewer. W-42: they name the sectors added, and
+   * say when fewer than three are ranked. */
   topThreeLabel: string;
-  /** W-39 (review V-34b FU2): the rows of the sector table left out of the ranking of the largest (the source's catch-all lines,
-   * lines of 0 or below), each with its share, and that the rule is a default not yet confirmed by the owner; null when none. */
+  /** W-39 (review V-34b FU2): the sector lines left out of the ranking of the largest (the engine's `sectorTop3.notRanked`: the
+   * source's catch-all lines, the line of shares whose sector is not given, lines of 0 or below), each with its share and, W-42,
+   * also when folded into the table's "Other sectors" row; with the standing of each kind (the owner's ruling, or a default not
+   * yet confirmed by the owner); null when none. */
   sectorsNotRanked: string | null;
-  /** W-39: the same for the company table (lines that name no company, lines of 0 or below). */
+  /** W-39: the same for the company table (the engine's `top10.notRanked`: lines that name no company, lines of 0 or below);
+   * W-42: it names the figure that leaves them out (the top 10 companies of the observations), which this screen does not show. */
   companiesNotRanked: string | null;
   companies: LtTable;
   /** The market-cap class of each company row, by row key. */

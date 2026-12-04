@@ -197,7 +197,7 @@ describe('look-through views on book K: the printed figures', () => {
       ['Not looked through', '0.50', '8.33%'],
     ]);
     assert.ok(pctNotes(a.rows, 'debt').includes('lt-flag-as-debt'));
-    assert.match(a.notes.find((n) => n.id === 'lt-flag-as-debt')!.text, /^Debt and cash includes 0\.70 Crore of equity of 1 arbitrage scheme hedged by their category/);
+    assert.match(a.notes.find((n) => n.id === 'lt-flag-as-debt')!.text, /^Debt and cash includes 0\.70 Crore of equity of 1 arbitrage scheme hedged by the arbitrage flag \(by category or by name\)/);
     assert.deepEqual([a.total.cr.display.text, a.total.pct.display.text], ['6.00', '100.00%']);
     assert.equal(pctOf(a.beside, 'grossEquity'), '46.67%');
   });
@@ -408,10 +408,15 @@ describe('W-29 Step 1: wording follow-ups', () => {
     hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 1.5), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' }),
     row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 4, { cat: 'Corporate Bond Fund' })];
   const s = scopeOf(FAMILY);
-  test('a (F1): taking the floor off debt and cash is printed and documented as a default, not as the owner\'s ruling', () => {
-    assert.match(LT_NOTES.floor, /Taking the amount off its debt and cash, and applying the rule to every scheme the arbitrage flag names, are defaults, not yet confirmed by the owner\./);
+  /* W-42: the owner's ruling of 4 Dec 2026 ("Yes, all arbitrage funds") replaces W-29's default mark; the debt line still rests
+     on a default here because of Psi, hedged by the flag (Q-50) */
+  test('a (F1, W-42): taking the floor off debt and cash, for every arbitrage scheme, is stated as done (the owner\'s ruling of 4 Dec 2026)', () => {
+    assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash. Which schemes count as arbitrage schemes (by their category, or by their name) is a default, not yet confirmed by the owner.');
     const a = s.allocation;
-    for (const x of [a.arbitrageFloor.cr, a.debt.cr]) assert.match(x.kind === 'value' ? x.prov.method : '', /a default awaiting the owner/);
+    for (const x of [a.arbitrageFloor.cr, a.debt.cr]) {
+      assert.match(x.kind === 'value' ? x.prov.method : '', /\(the owner's ruling of 4 Dec 2026\)/);
+      assert.doesNotMatch(x.kind === 'value' ? x.prov.method : '', /a default awaiting the owner/);
+    }
     const v = allocationVM(s, O);
     assert.ok(v.rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'));
   });
@@ -679,12 +684,12 @@ describe('W-32 Part 1: the first screen\'s follow-ups', async () => {
   });
   test('c (F4): two sectors never read as "three": 100.00% for the two together; three or more keep "Top three"; one is "the one sector"', () => {
     const k = equityVM(scopeOf(BOOK_K), O);
-    assert.deepEqual([k.topThreeLabel, k.topThreeSectors.display.text], ['The two sectors together (the scope has two)', '100.00%']);
+    assert.deepEqual([k.topThreeLabel, k.topThreeSectors.display.text], ['The two sectors together (Bank and IT; the scope has two)', '100.00%']);
     const r = render({ type: EquityLookthrough, props: { vm: k, allocation: allocationVM(scopeOf(BOOK_K), O), scopeLabel: 'Family' } });
-    assert.equal(r.byId.get('lt-equity-top3'), 'The two sectors together (the scope has two): 100.00%');
+    assert.equal(r.byId.get('lt-equity-top3'), 'The two sectors together (Bank and IT; the scope has two): 100.00%');
     const mu = equityVM(scopeOf([row('Mu Diversified Equity Fund-Reg(G)', 'Equity', 1)]), O);
-    assert.deepEqual([mu.topThreeLabel, mu.topThreeSectors.display.text], ['Top three sectors together', '61.00%']);
-    assert.equal(equityVM(scopeOf([HDFC]), O).topThreeLabel, 'The one sector');
+    assert.deepEqual([mu.topThreeLabel, mu.topThreeSectors.display.text], ['Top three sectors together (Bank, IT and Finance)', '61.00%']);
+    assert.equal(equityVM(scopeOf([HDFC]), O).topThreeLabel, 'The one sector (Bank; the scope has one)');
   });
   test('e (V-22 follow-up 3): the picker\'s options and their "(i of n)" come from a view-model, not a component', async () => {
     const { scopeOptions } = await import('../../../app/src/views/scope-options.ts');

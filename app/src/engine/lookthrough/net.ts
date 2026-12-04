@@ -4,8 +4,8 @@
 // The owner's ruling of 3 Dec 2026 on arbitrage schemes: "take net equity as 0 when it is negative and whatever the number is
 // when it is positive". An arbitrage scheme whose short legs are larger than the shares it holds has its net equity floored
 // at 0. The amount the floor adds is taken off the scheme's debt and cash in the allocation, so the scheme still adds up to
-// its value: that offset is NOT part of the owner's ruling, it is a DEFAULT AWAITING THE OWNER (W-29). The figure before the
-// floor is kept beside it. A scheme that is not arbitrage is never floored: its net equity
+// its value, and the floor covers every arbitrage scheme: the owner's ruling of 4 Dec 2026, "Yes, all arbitrage funds" (W-42;
+// a default of W-29 until then). The figure before the floor is kept beside it. A scheme that is not arbitrage is never floored: its net equity
 // below 0 is kept and flagged (`belowZero`).
 
 import type { Item } from './block.ts';
@@ -16,9 +16,8 @@ import { isHedgedScheme } from './hybrid.ts';
 export const ARBITRAGE_NET_FLOOR_PCT = 0;
 
 /**
- * Which schemes the floor applies to. The owner named eight funds; applying the ruling to every scheme the arbitrage flag
- * calls arbitrage (hybrid.ts isHedgedScheme: by category, own name or the analytics record's name) is the Moderator's
- * DEFAULT AWAITING THE OWNER.
+ * Which schemes the floor applies to: every scheme the arbitrage flag calls arbitrage (hybrid.ts isHedgedScheme: by category,
+ * own name or the analytics record's name). The owner's ruling of 4 Dec 2026, "Yes, all arbitrage funds" (W-42).
  */
 export const isFlooredScheme = (x: Item): boolean => isHedgedScheme(x.h.categoryLabel, x.h.instrumentName, x.lt.sourceKey ?? '');
 
@@ -35,8 +34,8 @@ export type HoldingNet = {
   netUnfloored: number;
   /** Net equity after the floor; equal to `netUnfloored` for any scheme that is not arbitrage or not below the floor. */
   net: number;
-  /** net - netUnfloored, 0 or above: what the floor added, taken off the holding's debt and cash in the allocation (that
-   * offset is a default awaiting the owner, not the ruling). */
+  /** net - netUnfloored, 0 or above: what the floor added, taken off the holding's debt and cash in the allocation (the
+   * owner's ruling of 4 Dec 2026). */
   floor: number;
   /** Net equity below 0 after the floor: the one definition of "net below zero" (a scheme that is not arbitrage whose legs are
    * larger than its shares). */

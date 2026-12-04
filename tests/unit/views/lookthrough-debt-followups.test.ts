@@ -71,9 +71,13 @@ describe('W-33 part 1 c: wording of the debt screen', () => {
     assert.equal(screen([DELTA]).r.byId.get('lt-debt-coverage'), 'Coverage 100.00% of 2.00 Crore (by market value)');
   });
   test('"Top three sectors together" is worded from the count, also with none', () => {
-    assert.deepEqual([0, 1, 2, 3, 4].map(topThreeLabel), [
-      'Top sectors (the scope has no sector line)', 'The one sector', 'The two sectors together (the scope has two)',
-      'The three sectors together (the scope has three)', 'Top three sectors together',
+    /* W-42 (review V-36 F1, F2): the label names its sectors; "the scope has n" when nothing was left out of the ranking */
+    assert.deepEqual([0, 1, 2, 3].map((n) => topThreeLabel(n)), [
+      'Top sectors (the scope has no sector line)', 'The one sector (the scope has one)', 'The two sectors together (the scope has two)',
+      'Top three sectors together',
+    ]);
+    assert.deepEqual([[1, ['Bank']], [2, ['Bank', 'IT']], [3, ['Bank', 'IT', 'Energy']]].map(([n, names]) => topThreeLabel(n as number, 0, names as string[])), [
+      'The one sector (Bank; the scope has one)', 'The two sectors together (Bank and IT; the scope has two)', 'Top three sectors together (Bank, IT and Energy)',
     ]);
     const { scope, opts } = debtScope([DELTA]);
     assert.equal(equityVM(scope, opts).topThreeLabel, 'Top sectors (the scope has no sector line)');

@@ -335,13 +335,23 @@ export type EquityLookthrough = LookthroughBlock & {
    * together, as a share of the equity exposure (the base of every company line), or all of them when the scope lists fewer
    * than 10 (line 392, "the top N"). The 'not-itemised' line (cash and what the source does not list by company) stays in the
    * base and out of the figure. Carries the sleeve's coverage when it is below 1. */
-  top10: TopShare;
+  top10: EquityTopShare;
   /** W-38 (additive; CON-06): the two and the three largest SECTOR lines of `sectors.lines` together, as a share of the equity
    * exposure; the 'not-itemised' line ("Not classified by the source") stays in the base and out of the figure. With fewer
    * sectors than the name says, `n` says how many are added (two sectors give a top three of n = 2). */
-  sectorTop2: TopShare;
-  sectorTop3: TopShare;
+  sectorTop2: EquityTopShare;
+  sectorTop3: EquityTopShare;
 };
+
+/** W-42 (additive; review V-35): why a component line of an equity series is never one of the largest (engine/lookthrough/figures.ts
+ * notRankedWhy, the one rule): 'catch-all' the source's catch-all sector line ("Others", "Miscellaneous"; the owner's ruling
+ * of 4 Dec 2026, "Never rank it") or a company line that names no company; 'not-given' the line of shares whose sector the
+ * source does not give; 'not-positive' a line of 0 or below. The last two, and the company rule, are defaults awaiting the owner. */
+export type NotRankedWhy = 'catch-all' | 'not-given' | 'not-positive';
+
+/** W-42 (additive): a TopShare of the equity look-through with the component lines of its series left out of the ranking, in
+ * the series' order (largest first), so a screen reads the rule's result and never applies the rule again. */
+export type EquityTopShare = TopShare & { notRanked: Array<{ key: string; why: NotRankedWhy }> };
 
 /**
  * W-38 (additive): the combined share of the largest `n` lines of one kind, for the observation rules. `n` is the figure's own
