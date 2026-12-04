@@ -1654,6 +1654,17 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.deepEqual([ruleOf(m).decision, ruleOf(m).ruleCase], ['switch', 'd']);
     complete(m, 7000);
   });
+  // Round 8a fix (F-1): cases a and b also need the same fund house; never a merger by the scheme identity alone.
+  test('f, F-1: one scheme identity under two fund houses, or the fund house not known: NOT COMPUTED, 2,000 PARTIAL', () => {
+    const two = withRule(F('Sample', 'Contra', 'S-1'), F('Other', 'Contra', 'S-1'));
+    assert.deepEqual([ruleOf(two).decision, ruleOf(two).ruleCase], ['not-computed', 'f']);
+    assert.match(ruleOf(two).reason ?? '', /scheme identity .*two fund houses/);
+    partial(two, 2000);
+    const unknown = withRule(F(null, 'Contra', 'S-1'), F('Sample', 'Contra', 'S-1'));
+    assert.deepEqual([ruleOf(unknown).decision, ruleOf(unknown).ruleCase], ['not-computed', 'f']);
+    assert.match(ruleOf(unknown).reason ?? '', /fund house not known for "Sample Contra Fund/);
+    partial(unknown, 2000);
+  });
   test('c, spelling: a category differing only in case and spaces is the same; any other difference is another category (d)', () => {
     const same = withRule(F('Sample', 'Small cap Fund', 'S-1'), F('Sample', ' Small  Cap Fund', 'S-2'));
     assert.deepEqual([ruleOf(same).decision, ruleOf(same).ruleCase], ['merger', 'c']);

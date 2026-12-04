@@ -370,8 +370,9 @@ export type MergerRuleDefault = 'many-fund-fact' | 'answer-overruled' | 'answer-
 /**
  * Round 8a: the owner's merger-or-switch rule of 4 Dec 2026 on a candidate in the export's merger pattern, in this order,
  * for each source scheme against the scheme switched into:
- *   a. the same scheme (schemeId), the same plan and option, under two names (a name change): MERGER;
- *   b. the same scheme, another plan or option (regular to direct, IDCW to growth): SWITCH;
+ *   a. the same scheme (schemeId) of the same fund house, the same plan and option, under two names (a name change): MERGER;
+ *   b. the same scheme of the same fund house, another plan or option (regular to direct, IDCW to growth): SWITCH
+ *      (one scheme identity under two fund houses: f);
  *   c. the same fund house, another scheme, exactly the same category, neither scheme of a many-fund kind (both
  *      `manyFund` false), the same plan and the same option: MERGER (another plan or option with it: f);
  *   d. the same fund house and either scheme of a many-fund kind (`manyFund` true), or the same house and another
@@ -400,6 +401,11 @@ export function decideMergerOrSwitch(
     const a = s.facts!; const b = into.facts!;
     for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.schemeId)) return f(`scheme identity not known for "${x.schemeName}"`);
     if (normaliseLabel(a.schemeId) === normaliseLabel(b.schemeId)) {
+      // Round 8a fix (F-1): cases a and b need the same fund house too; one identity under two houses is never a merger.
+      for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.fundHouse)) return f(`fund house not known for "${x.schemeName}"`);
+      if (normaliseLabel(a.fundHouse) !== normaliseLabel(b.fundHouse)) {
+        return f(`the scheme identity of "${s.schemeName}" and "${into.schemeName}" is the same but they are of two fund houses ("${a.fundHouse}", "${b.fundHouse}")`);
+      }
       for (const [x, fx] of [[s, a], [into, b]] as const) if (!known(fx.plan) || !known(fx.option)) return f(`plan or option not known for "${x.schemeName}"`);
       const same = normaliseLabel(a.plan) === normaliseLabel(b.plan) && normaliseLabel(a.option) === normaliseLabel(b.option);
       return { decision: same ? 'merger' : 'switch', ruleCase: same ? 'a' : 'b', reason: null, defaults: [] };
