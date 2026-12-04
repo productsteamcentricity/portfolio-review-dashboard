@@ -25,6 +25,7 @@ import { AS_ON_30_SEP_2026, fixtureById, nodeWiring } from '../helpers/node-wiri
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { irrFixtures } from '../fixtures/make-irr-files.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 
 const base = fixtureById('syn-standard');
 const irrBytes = irrFixtures().find((f) => f.id === 'irr-matched')!.bytes;
@@ -151,6 +152,7 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
   });
 
   test('the workbook download carries the Fund IRR sheet before Audit Log', async () => {
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportWorkbook();
     assert.ok(workbook !== null);
     const wb = readXlsx(workbook);
@@ -162,7 +164,7 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     assert.ok(adviser, 'the adviser scope has its headline row');
     const fundXirr = adviser[4]; // column E, Fund XIRR (%)
     assert.ok(typeof fundXirr === 'number' && Math.abs(fundXirr - 7.7634) < 0.0005, `Centricity fund XIRR ${String(fundXirr)}`);
-    assert.equal(store.get().exportLog.length, 1);
+    assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 1); // M13 (W-51): beside the catalogue acknowledgement
   });
 
   test('Remove clears the IRR file only; a new base file clears it too', () => {

@@ -546,3 +546,22 @@ table.data.overlap-matrix tbody td { position: relative; }
 .obs-parts dd { margin: 0; }
 .obs-editor { margin: 0.4rem 0 0; }
 .obs-textarea { display: block; width: 100%; max-width: 60rem; font: inherit; margin: 0.25rem 0; box-sizing: border-box; }
+
+/* M13 (U-56): the card a section shows when its content fails; E-124: the catalogue's results in the Validation group. */
+.error-card { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--c-crit); border-left-width: 4px; background: var(--c-critBg); min-width: 0; overflow-wrap: anywhere; }
+.error-card h3 { margin: 0 0 0.4rem; font-size: 1rem; color: var(--c-crit); }
+.error-card p { margin: 0 0 0.4rem; }
+.error-card-message code { white-space: pre-wrap; }
+.error-card-rest { font-size: 0.9rem; color: var(--c-textLabel); }
+.catalogue { margin: 1rem 0 0; padding: 0.75rem 0 0; border-top: 1px solid var(--c-grey75); }
+.catalogue-title { margin: 0 0 0.35rem; font-size: 1rem; }
+.catalogue-state { margin: 0 0 0.75rem; font-weight: bold; }
+.catalogue-card-blocking { border-left: 3px solid var(--c-crit); padding-left: 0.5rem; }
+.catalogue-card-high { border-left: 3px solid var(--c-tan); padding-left: 0.5rem; }
+.catalogue-checks { margin: 0.5rem 0; }
+.catalogue-notes { margin: 0.25rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--c-textLabel); }
+.catalogue-records { margin: 0.5rem 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+.catalogue-tick { margin: 0.75rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--c-grey75); background: var(--c-white); }
+.catalogue-tick label { display: flex; gap: 0.5rem; align-items: baseline; }
+.catalogue-tick ul { margin: 0.25rem 0 0; padding-left: 2.2rem; font-size: 0.9rem; }
+.catalogue-holdings { flex: 1 1 100%; margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }

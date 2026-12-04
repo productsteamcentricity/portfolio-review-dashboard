@@ -636,6 +636,15 @@ async function runMode({ browser, mode, files, opt, expect }) {
   await page.screenshot(path.join(out, '1440-section-5.png'));
   await tab('overview');
   await sleep(400);
+  // W-51b (M13): the validation catalogue's High result (syn-standard's 6 fictitious funds are unmatched, 100.0% of the market
+  // value) blocks the downloads until the analyst acknowledges it in section 1; acknowledged with a real click, as the analyst would.
+  await tab('uploads');
+  await page.click(await page.eval(CENTRE('#catalogue-results .catalogue-card-high button')));
+  await sleep(400);
+  await tab('overview');
+  await sleep(400);
+  expect('after the catalogue High result is acknowledged in section 1, the deck download is available',
+    await page.eval(`document.getElementById('download-deck')?.getAttribute('aria-disabled') !== 'true'`), await page.eval(`document.getElementById('downloads-gate')?.textContent ?? null`));
 
   // 8. Downloads (real clicks) [L13]
   const before8 = page.requests.length;
@@ -695,13 +704,13 @@ async function runMode({ browser, mode, files, opt, expect }) {
   // fund whose name only begins with "Total" stays a holding with a High result to acknowledge (KI-142).
   await pick(files['syn-total-rows']);
   await accept();
-  const ackButton = await page.eval(`Boolean(document.querySelector('#group-validation .issue button'))`);
+  const ackButton = await page.eval(`Boolean(document.querySelector('#review-results .issue button'))`);
   expect('syn-total-rows: a High result with Acknowledge', ackButton, ackButton);
   if (ackButton) {
-    await page.click(await page.eval(CENTRE('#group-validation .issue button')));
+    await page.click(await page.eval(CENTRE('#review-results .issue button')));
     await sleep(500);
     const fa = await page.eval(FOCUSED);
-    const left = await page.eval(`document.querySelectorAll('#group-validation .issue button').length`);
+    const left = await page.eval(`document.querySelectorAll('#review-results .issue button').length`);
     expect('after Acknowledge the focus moves to the validation heading, not the body', left === 0 && fa === 'group-validation-heading', { fa, left });
   }
   await tab('overview');

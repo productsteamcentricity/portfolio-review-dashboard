@@ -13,6 +13,7 @@ import { AS_ON_30_SEP_2026, fixtureById, nodeWiring } from '../helpers/node-wiri
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { irrFixtures } from '../fixtures/make-irr-files.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 
 const base = fixtureById('syn-standard');
 const irrBytes = irrFixtures().find((f) => f.id === 'irr-standard')!.bytes;
@@ -21,6 +22,7 @@ describe('section 5 and the client sheets with an accepted IRR file', () => {
   const w = nodeWiring();
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
   const equityRow = async () => {
+    acknowledgeAllCatalogue(store); // M13 (W-51): the catalogue's gate joins the export gate
     await store.exportWorkbook();
     const t = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), 'Sample Client A'));
     const head = t[0]!;
