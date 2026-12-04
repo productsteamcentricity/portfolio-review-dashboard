@@ -6,6 +6,7 @@
 // content area, and the frame builder with its preview marker.
 
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import type { LoadedIrrFile } from '../../../app/src/ingest/load-irr.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
@@ -171,6 +172,21 @@ test('F5: the notes that explain a figure never go to the slide notes; when they
     for (let k = 1; k <= 6; k++) assert.ok(!s.notes.includes(noteText(k)), `slide ${s.index}: note ${k} in the slide notes`);
   }
   assert.equal(seen, 6);
+});
+
+test('F8: the C-21 title and the C-24 scope placement are marked in the code as defaults awaiting the owner', () => {
+  const src = (f: string): string => readFileSync(new URL(`../../../app/src/exports/pptx/components/${f}`, import.meta.url), 'utf8');
+  /** The comment lines just above the first line that contains `code`. */
+  const commentAbove = (text: string, code: string): string => {
+    const lines = text.split(String.fromCharCode(10));
+    const at = lines.findIndex((l) => l.includes(code));
+    assert.ok(at > 0, code);
+    const out: string[] = [];
+    for (let i = at - 1; i >= 0 && /^\s*(\/\/|\/\*\*|\*)/.test(lines[i]!); i--) out.unshift(lines[i]!);
+    return out.join(' ');
+  };
+  assert.match(commentAbove(src('C-21-holdings-sheet.ts'), 'export const C21_TITLE'), /default awaiting the owner/);
+  assert.match(commentAbove(src('C-24-fund-irr.ts'), '`${scope.pickerLabel}.`'), /default awaiting the owner/);
 });
 
 test('KI-090: a negative contribution is red', async () => {

@@ -28,7 +28,10 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
 
 export const C21_ID = 'C-21';
-/** The slide title (the deck plan's name of the component); the client is named in the section label. */
+/**
+ * The slide title (the deck plan's name of the component); the client is named in the section label. A default
+ * awaiting the owner (owner question: keep "Holdings" with the client in the section label, or the client in the title).
+ */
 export const C21_TITLE = 'Holdings';
 
 const n = (s: string): string => `${C21_ID} ${s}`;

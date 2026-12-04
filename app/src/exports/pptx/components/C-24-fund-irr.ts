@@ -203,6 +203,8 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
       // a figure whose own note names its status needs no other sentence
       ...statusSentences(shown.filter((f) => f.notes.length === 0).map((f) => f.display)),
     ];
+    // The scope ("Family.", "Client: <label>.") is named as the footnote's first sentence: a default awaiting the owner
+    // (owner question: keep it in the footnote, or name it in the title or a label).
     return fitFootnote([
       `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText,
       ...general.map((x) => x.text), ...explaining,
