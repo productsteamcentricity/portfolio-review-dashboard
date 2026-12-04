@@ -22,6 +22,12 @@ export type SlideManifest = { version: number; sections: ManifestSection[] };
 export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-21', 'C-22', 'C-24'];
 
 /**
+ * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The
+ * Fund IRR tree page (C-24:tree, Annexure, Q-48) is not built; the C-24 renderer refuses it.
+ */
+export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree'];
+
+/**
  * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the
  * holdings, performance and returns view-models and reach a deck through the frame builder (A31).
  */

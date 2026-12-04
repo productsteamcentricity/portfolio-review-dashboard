@@ -12,7 +12,7 @@
 // manifest.ts is bundled into the page through the deck wiring, so it is read here, never edited (the page stays
 // byte-identical). The order is the design system's default (Q-32, Q-40 "Proceeding on default"), awaiting the owner.
 
-import { RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
+import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
 export const DECK_MODES: readonly DeckMode[] = ['RO', 'RB'];
@@ -88,11 +88,12 @@ export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-0
 
 /**
  * Whether a slide has a renderer: a frame slide always; a content component when it is in `rendered`, by default
- * manifest.ts RENDERED_COMPONENTS (the one list of content renderers).
+ * manifest.ts RENDERED_COMPONENTS (the one list of content renderers), unless the slide is one its renderer does not
+ * draw (manifest.ts NOT_BUILT_SLIDES, for example the C-24 tree page).
  */
 export function isBuilt(id: string, rendered: readonly string[] = RENDERED_COMPONENTS): boolean {
   const component = id.split(':')[0] as string;
-  return FRAME_COMPONENTS.includes(component) || rendered.includes(component);
+  return FRAME_COMPONENTS.includes(component) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
 }
 
 /**

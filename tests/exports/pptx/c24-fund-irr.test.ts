@@ -15,7 +15,8 @@ import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { C24_NAMES, c24Included, c24Renderer, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
-import { buildDeckManifest, planDrift } from '../../../app/src/exports/pptx/deck-manifest.ts';
+import { buildDeckManifest, isBuilt, planDrift } from '../../../app/src/exports/pptx/deck-manifest.ts';
+import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { buildDeckFromIds } from '../../../app/src/exports/pptx/frame-build.ts';
 import { plannedComponents, SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -212,6 +213,27 @@ test('no IRR data, no slide; the tree page is refused; the manifest rule is "dat
   const r = c24Renderer(VM, family.key, cambria);
   const tree = buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24:tree')!;
   assert.throws(() => r(new lib.PptxGenJS(), tree, { logo: null, previewMarker: null }), /tree page is not built/);
+});
+
+test('the tree page C-24:tree is not built: the default full selection never offers it, and a full deck builds (review, medium)', async () => {
+  assert.equal(isBuilt('C-24'), true);
+  assert.equal(isBuilt('C-24:tree'), false);
+  const m = buildDeckManifest({ mode: 'RO', data: { 'C-24': { present: true }, 'C-24:tree': { present: true } } });
+  assert.equal(m.slides.find((x) => x.id === 'C-24:tree')!.built, false);
+  const sel = resolveSelection(m, { scope: 'full' });
+  assert.ok(sel.ids.includes('C-24'));
+  assert.ok(!sel.ids.includes('C-24:tree'), sel.ids.join(' '));
+  // The two sections that hold C-24 and its tree page: the tree page is not offered, and the deck builds (before, the
+  // tree page reached the C-24 renderer and the whole build threw).
+  const two = resolveSelection(m, { scope: 'sections', sectionIds: ['analytics-overlap', 'annexure'] });
+  assert.ok(!two.ids.includes('C-24:tree'), two.ids.join(' '));
+  const ids = two.ids;
+  const o = {
+    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    content: { 'C-24': c24Renderer(VM, family.key, cambria) }, now: NOW,
+  };
+  const deck = await buildDeckFromIds(m, ids, o, lib);
+  assert.ok(deck.bytes.length > 0);
 });
 
 test('through the frame builder: the preview marker; two builds byte-identical', async () => {
