@@ -307,7 +307,7 @@ describe('DIV-03 high-overlap pair', () => {
 
 describe('batch 1 together', () => {
   test('registered in the rule bank\'s order; the registry accepts every definition', () => {
-    assert.deepEqual(shippedRules().list().map((r) => r.id), ['DIV-03', 'CON-01', 'CON-02', 'CON-04', 'CON-06']);
+    assert.deepEqual(shippedRules().list().map((r) => r.id).slice(0, 5), ['DIV-03', 'CON-01', 'CON-02', 'CON-04', 'CON-06']);
     assert.doesNotThrow(() => createRegistry(RULES));
   });
 
@@ -316,7 +316,7 @@ describe('batch 1 together', () => {
       'DIV-03': ['risk', ['W', 'O']], 'CON-01': ['risk', ['W', 'T']], 'CON-02': ['risk', ['T']],
       'CON-04': ['risk', ['W', 'T']], 'CON-06': ['risk', ['W', 'T']],
     };
-    for (const r of RULES) assert.deepEqual([r.driver, [...r.swot]], want[r.id], r.id);
+    for (const r of RULES.filter((x) => !x.id.startsWith('PERF-'))) assert.deepEqual([r.driver, [...r.swot]], want[r.id], r.id); // PERF: perf.test.ts
   });
 
   test('no template advises: no should, consider, recommend, buy, sell or switch', () => {
@@ -346,7 +346,7 @@ describe('batch 1 together', () => {
     const c = composeRun(evaluateRules(shippedRules(), input(book)), shippedRules());
     assert.deepEqual([...new Set(c.shown.map((x) => x.observation.ruleId))].sort(), ['CON-01', 'CON-04', 'CON-06', 'DIV-03']);
     // CON-02 is silent here: House A is above the cap, and CON-02's text says neither breaches it.
-    assert.deepEqual(c.notFired.map((r) => [r.ruleId, r.kind]), [['CON-02', 'silent']]);
+    assert.deepEqual(c.notFired.filter((r) => !r.ruleId.startsWith('PERF-')).map((r) => [r.ruleId, r.kind]), [['CON-02', 'silent']]); // PERF: perf.test.ts
     assert.deepEqual(c.lint, []);
     for (const x of c.shown) {
       assert.deepEqual(lintObservationText(x.text!.full), [], x.text!.full);

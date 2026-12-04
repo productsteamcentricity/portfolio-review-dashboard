@@ -181,6 +181,8 @@ describe('the adapter reads the engines\' new figures; which rules now evaluate'
     const run = evaluateRules(shippedRules(), input);
     assert.deepEqual(run.results.map((r) => [r.ruleId, r.kind]), [
       ['DIV-03', 'not-evaluated'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
+      /* batch 3 (A26): no returns results passed to the adapter, so the PERF rules are not evaluated */
+      ['PERF-06', 'not-evaluated'], ['PERF-07', 'not-evaluated'], ['PERF-10', 'not-evaluated'],
     ]);
     const div03 = run.results[0]!;
     assert.deepEqual(div03.kind === 'not-evaluated' && div03.missing.map((m) => m.path), ['overlap.funds']);

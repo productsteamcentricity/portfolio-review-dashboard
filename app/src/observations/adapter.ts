@@ -25,13 +25,30 @@
 // A top share over fewer lines than its name (one house; fewer than 10 companies; two sectors) is the engine's figure over
 // the lines there are (TopShare.n): the rules never print it as more (CON-02 needs a second house, CON-04 prints the top N
 // from the company count, CON-06 names a third sector only when there is one).
+// Paths filled from the returns engines (A26, additive; the caller passes them, see ReturnsForObservations):
+//   perf.byFund                  PortfolioQuants.funds: each mutual fund (engine scheme key, one row across clients):
+//                                name, category label, 1Y/3Y/5Y and its benchmark's, the benchmark only where the
+//                                engine identified one of the same as-on date (else `benchWhy`); a missing return is
+//                                left out of the row, never 0
+//   perf.byFund.vsBenchmark      the same rows, only the funds with at least one tenor where both the fund's and the
+//                                benchmark's return are present (PERF-06); missing, naming why, when no fund has one
+//   quants.fundShare             PortfolioQuants.funds[].sharePct (share of ALL mutual-fund holdings of the scope); a
+//                                list with one share missing is missing as a whole (PERF-07 is then not evaluated)
+//   perf.portfolio.r3y           E-147's 3Y figure for the scope (PerformanceResult.weighted row, byTenor['3y'].figure)
+//   de.portfolio.r3y             E-148's 3Y figure (directEquityCagr(..., '3y', scope).figure)
+//   de.shareOfEquity             PortfolioQuants.directEquityShareOfEquity
+// A dated path (perf.portfolio.r3y, de.portfolio.r3y) with no as-on date, or built from tables of different months, is
+// missing: PERF-10 compares the two months and never assumes them equal. Without the returns argument every one of
+// these paths is missing, naming it, so the rules that read them are "not evaluated".
 // Path no engine produces (request below): overlap.funds (each fund's weight, `weightPct`: the rule bank's "fund weights"
 // of DIV-03 name no base, so it is not built; an owner question of W-38).
 
 import type { ObservationInput, ObservationMode } from '../model/observation.ts';
 import type { LookthroughLine, ScopeLookthrough } from '../model/lookthrough.ts';
 import { STATUS } from '../model/status.ts';
-import type { MissingValue, PresentValue, Provenance, Unit, Value } from '../model/value.ts';
+import type { DayNumber, MissingValue, PresentValue, Provenance, Unit, Value } from '../model/value.ts';
+import type { PortfolioQuants, QuantsFund, WeightedReturn } from '../model/returns.ts';
+import { dayToIso } from '../engine/dates.ts';
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
 export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({
@@ -108,7 +125,7 @@ function overlapPairs(s: ScopeLookthrough): Value<unknown> {
  * The ObservationInput of one scope. `asOf` is the review's as-on date as an ISO date (the caller's: the engine keeps it
  * as a DayNumber). Pure: the same scope gives the same input.
  */
-export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMode, asOf: string): ObservationInput {
+export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMode, asOf: string, returns?: ReturnsForObservations): ObservationInput {
   const eq = scope.equity;
   const share = eq.coverage.share;
   const metrics: Record<string, Value<unknown>> = {
@@ -123,5 +140,89 @@ export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMod
     'lookthrough.equity.sectorTop3Pct': withCoverage(eq.sectorTop3.pct, share),
   };
   for (const path of Object.keys(ENGINE_REQUESTS)) metrics[path] = requested(path);
+  Object.assign(metrics, returnsMetricsOf(returns));
   return { scopeKey: scope.basis.key, mode, asOf, metrics };
+}
+
+// ---- The returns paths (A26; PERF-06, PERF-07, PERF-10). Copied from the engines' results; nothing computed here.
+
+/** The returns results of the same scope, as the caller computed them (engine/returns). */
+export type ReturnsForObservations = {
+  quants: PortfolioQuants;
+  /** E-147's 3Y figure for the scope; null when the caller has none. */
+  mfR3y: WeightedReturn | null;
+  /** E-148's 3Y figure for the scope; null when the caller has none. */
+  deR3y: WeightedReturn | null;
+};
+
+/** One fund as perf.byFund gives it (rules/perf-06.ts PerfFundRow): a missing figure is absent, never 0. */
+export type PerfFundRowOut = {
+  key: string; name: string; category: string | null;
+  r1y?: number; r3y?: number; r5y?: number;
+  bench: string | null; benchWhy?: string;
+  bm1y?: number; bm3y?: number; bm5y?: number;
+};
+
+export const RETURNS_PATHS = ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.fundShare', 'perf.portfolio.r3y', 'de.portfolio.r3y', 'de.shareOfEquity'] as const;
+
+const TENOR_FIELDS = [['1Y', 'r1y', 'bm1y'], ['3Y', 'r3y', 'bm3y'], ['5Y', 'r5y', 'bm5y']] as const;
+
+function fundRowOut(f: QuantsFund): PerfFundRowOut {
+  const row: PerfFundRowOut = { key: f.key, name: f.name, category: f.category, bench: f.benchmark.name };
+  if (f.benchmark.name === null) row.benchWhy = f.benchmark.why;
+  for (const [t, r, bm] of TENOR_FIELDS) {
+    const fv = f.r[t];
+    if (fv.kind === 'value') row[r] = fv.v;
+    const b = f.benchmark.name !== null ? f.benchmark.r[t] : undefined;
+    if (b && b.kind === 'value') row[bm] = b.v;
+  }
+  return row;
+}
+
+const comparable = (r: PerfFundRowOut): boolean => TENOR_FIELDS.some(([, a, b]) => r[a] !== undefined && r[b] !== undefined);
+
+function isoOf(d: Value<DayNumber>): string | undefined {
+  return d.kind === 'value' ? dayToIso(d.v) : undefined;
+}
+
+/** A weighted figure with its as-on date carried, or missing when it has none or mixes months (never assumed equal). */
+function datedFigure(fig: WeightedReturn | null, path: string): Value<number> {
+  if (fig === null) return { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${path}: the caller supplied no figure` };
+  const v = fig.value;
+  if (v.kind === 'missing') return v;
+  const iso = isoOf(fig.asOn);
+  if (iso === undefined) return { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${path}: the figure has no as-on date, so its month cannot be compared` };
+  const months = new Set((fig.parts ?? []).map((p) => isoOf(p.asOn)?.slice(0, 7) ?? 'undated'));
+  months.add(iso.slice(0, 7));
+  if (months.size > 1) return { kind: 'missing', status: STATUS.NOT_COMPARABLE, reason: `${path}: the figure is built from tables of different months or an undated one` };
+  return { ...v, prov: { ...v.prov, asOf: iso } };
+}
+
+/** The returns paths alone (observationInputOf adds them to the look-through paths). */
+export function returnsMetricsOf(r: ReturnsForObservations | undefined): Record<string, Value<unknown>> {
+  if (r === undefined) {
+    return Object.fromEntries(RETURNS_PATHS.map((p) => [p, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${p}: the caller passed no returns results (engine/returns) to the adapter` } satisfies MissingValue]));
+  }
+  const q = r.quants;
+  const asOfIso = isoOf(q.sources.returns.asOn);
+  const prov: Provenance = { sources: ['MF_PERF', 'BENCH_RET'], method: `${METHOD} PortfolioQuants.funds (engine/returns/quants.ts)`, ...(asOfIso ? { asOf: asOfIso } : {}) };
+  const rows = q.funds.map(fundRowOut);
+  const none = (why: string): MissingValue => ({ kind: 'missing', status: STATUS.NOT_APPLICABLE, reason: why });
+  const byFund: Value<unknown> = rows.length === 0 ? none('perf.byFund: no mutual fund in the scope') : present(rows, 'pct', prov);
+  const cmp = rows.filter(comparable);
+  const whyNot = rows.filter((x) => !comparable(x)).slice(0, 3).map((x) => `${x.name}: ${x.benchWhy ?? 'no tenor with both returns present'}`).join('; ');
+  const vsBench: Value<unknown> = rows.length === 0 ? none('perf.byFund.vsBenchmark: no mutual fund in the scope')
+    : cmp.length === 0 ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `perf.byFund.vsBenchmark: no fund has a tenor where both its return and its benchmark's are present (${whyNot})` }
+      : present(cmp, 'pct', prov);
+  const shareGap = firstGap(q.funds.map((f) => f.sharePct), 'quants.fundShare, a fund\'s share');
+  const shares: Value<unknown> = q.funds.length === 0 ? none('quants.fundShare: no mutual fund in the scope')
+    : shareGap ?? present(q.funds.map((f) => ({ key: f.key, pct: (f.sharePct as PresentValue<number>).v })), 'pct', { sources: [], method: `${METHOD} PortfolioQuants.funds[].sharePct` });
+  return {
+    'perf.byFund': byFund,
+    'perf.byFund.vsBenchmark': vsBench,
+    'quants.fundShare': shares,
+    'perf.portfolio.r3y': datedFigure(r.mfR3y, 'perf.portfolio.r3y'),
+    'de.portfolio.r3y': datedFigure(r.deR3y, 'de.portfolio.r3y'),
+    'de.shareOfEquity': q.directEquityShareOfEquity,
+  };
 }
