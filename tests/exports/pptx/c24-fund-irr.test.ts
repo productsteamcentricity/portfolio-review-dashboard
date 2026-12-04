@@ -182,7 +182,7 @@ test('F8: the C-21 title and the C-24 scope placement are marked in the code as 
     const at = lines.findIndex((l) => l.includes(code));
     assert.ok(at > 0, code);
     const out: string[] = [];
-    for (let i = at - 1; i >= 0 && /^\s*(\/\/|\/\*\*|\*)/.test(lines[i]!); i--) out.unshift(lines[i]!);
+    for (let i = at - 1; i >= 0 && /^\s*(\/\/|\/\*\*|\*)/.test(lines[i]!); i--) out.unshift(lines[i]!.replace(/^\s*(\/\/|\/\*\*|\*\/|\*)/, '').trim());
     return out.join(' ');
   };
   assert.match(commentAbove(src('C-21-holdings-sheet.ts'), 'export const C21_TITLE'), /default awaiting the owner/);
