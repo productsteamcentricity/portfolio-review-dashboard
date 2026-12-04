@@ -10,11 +10,13 @@ import assert from 'node:assert/strict';
 import type { CellSpec, SheetSpec } from '../../../app/src/exports/xlsx/spec.ts';
 import type { ReviewLookthrough } from '../../../app/src/model/lookthrough.ts';
 import type { Value } from '../../../app/src/model/value.ts';
-import { debtAnalyticsSheet, ISSUER_COVERAGE_NOT_COMPUTED } from '../../../app/src/exports/xlsx/sheets/debt-analytics.ts';
-import { LT_SHEET_HEADERS as H } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { LT_DEBT_AVERAGE_BASIS, LT_DEBT_YTM_MEANING, LT_NOTES } from '../../../app/src/views/lookthrough.ts';
+import type { DayNumber } from '../../../app/src/model/value.ts';
+import { debtAnalyticsSheet, ISSUER_COVERAGE_NOT_COMPUTED, MF_DATE_NOT_PASSED } from '../../../app/src/exports/xlsx/sheets/debt-analytics.ts';
+import { LT_SHEET_HEADERS as H, SCOPE_NOTE } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { debtVM, LT_DEBT_AVERAGE_BASIS, LT_DEBT_YTM_MEANING, LT_NOTES } from '../../../app/src/views/lookthrough.ts';
+import { dayToExcelSerial, formatDay } from '../../../app/src/engine/dates.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
-import { sample } from './analytics-sample.ts';
+import { BOOK_WITH_FOXTROT, FOXTROT, sample } from './analytics-sample.ts';
 
 const S = sample();
 const family = S.lt.scopes.find((s) => s.basis.scope.kind === 'family')!;
@@ -64,10 +66,11 @@ test('rating groups, ratings, sectors and issuers: every engine line, the sub-2%
       assert.equal(cell(sheet, rs[i]!, H.pct), num(l.pct));
     });
   }
-  /* Tiny Ltd. at 1.5% is folded on the screen and kept here, with the fold default in its Note */
+  /* Tiny Ltd., 1.5% of Delta's 20 Cr = 0.3 Cr of the 30 Cr of debt = 1.00%, is folded on the screen and kept here, with the
+     fold default in its Note */
   assert.ok(d.issuers.folded?.keys.includes('Tiny Ltd.'));
   const tiny = rowsOf(sheet, 'Issuer').find((r) => cell(sheet, r, H.name) === 'Tiny Ltd.')!;
-  assert.ok(Math.abs((cell(sheet, tiny, H.pct) as number) - 1.5) < 1e-9);
+  assert.ok(Math.abs((cell(sheet, tiny, H.pct) as number) - 1) < 1e-9);
   assert.ok(String(cell(sheet, tiny, H.note)).includes(LT_NOTES.q47));
   assert.ok(!sheet.rows.some((r) => cell(sheet, r, H.kind) === 'folded'), 'no folded line: the sheet keeps the full detail');
 });
@@ -85,28 +88,79 @@ test('YTM and modified duration: the engine\'s figures, with their basis and cov
   assert.equal(cell(sheet, cov, H.value), num(d.coverage.share));
 });
 
-test('KI-039: without the engine\'s figure a Note row says the top-30 issuer coverage is not computed; with it, the figure', () => {
-  const rows = rowsOf(sheet, 'Issuer list coverage');
-  assert.equal(rows.length, 1);
-  assert.equal(cell(sheet, rows[0]!, H.kind), 'Note');
-  assert.equal(cell(sheet, rows[0]!, H.pct), null);
-  assert.equal(cell(sheet, rows[0]!, H.status), STATUS.NOT_AVAILABLE);
-  assert.ok(String(cell(sheet, rows[0]!, H.note)).includes(ISSUER_COVERAGE_NOT_COMPUTED));
-  /* a later engine (client readers part 2) carries issuerCoverage: the row reads it as it is */
-  const pct: Value<number> = { kind: 'value', v: 87.5, unit: 'pct', prov: { sources: [], method: 'test' }, coverage: 0.9 };
-  const withIt: ReviewLookthrough = { ...S.lt, scopes: S.lt.scopes.map((s) => (s === family ? { ...s, debt: { ...s.debt, issuerCoverage: { pct, schemes: [], without: [] } } } : s)) };
-  const sh = debtAnalyticsSheet({ result: withIt, error: null }, S.label);
-  const r = rowsOf(sh, 'Issuer list coverage');
-  assert.equal(r.length, 1);
-  assert.equal(cell(sh, r[0]!, H.pct), 87.5);
-  assert.equal(cell(sh, r[0]!, H.status), STATUS.PARTIAL);
-  const none: Value<number> = { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no record states a total' };
-  const withMissing: ReviewLookthrough = { ...S.lt, scopes: S.lt.scopes.map((s) => (s === family ? { ...s, debt: { ...s.debt, issuerCoverage: { pct: none, schemes: [], without: [] } } } : s)) };
-  const sm = debtAnalyticsSheet({ result: withMissing, error: null }, S.label);
-  const m = rowsOf(sm, 'Issuer list coverage')[0]!;
-  assert.equal(cell(sm, m, H.pct), null, 'never 100% for a missing figure');
-  assert.ok(String(cell(sm, m, H.note)).includes('No record states a total'));
+test('KI-039, the engine\'s figure: Delta 100 (its issuers add to its total), Echo 97.00 (10 + 29 x 3 of 100), the family (100 x 20 + 97 x 10) / 30 = 99.00, whole', () => {
+  const ic = d.issuerCoverage;
+  const top = rowsOf(sheet, 'Issuer list coverage');
+  assert.equal(top.length, 1);
+  assert.equal(cell(sheet, top[0]!, H.pct), num(ic.pct));
+  assert.ok(Math.abs((cell(sheet, top[0]!, H.pct) as number) - 99) < 1e-9);
+  assert.equal(cell(sheet, top[0]!, H.status), null, 'every debt scheme has a figure: no partial mark');
+  assert.ok(String(cell(sheet, top[0]!, H.shareOf)).includes('debt'));
+  const schemes = rowsOf(sheet, 'Issuer list coverage, by scheme');
+  assert.equal(schemes.length, ic.schemes.length);
+  ic.schemes.forEach((s, i) => {
+    assert.equal(cell(sheet, schemes[i]!, H.name), S.label(s.holdingId));
+    assert.equal(cell(sheet, schemes[i]!, H.pct), num(s.pct));
+  });
+  assert.deepEqual(schemes.map((r) => Math.round((cell(sheet, r, H.pct) as number) * 100) / 100), [100, 97]);
+  assert.ok(!sheet.rows.some((r) => String(cell(sheet, r, H.note)).includes(ISSUER_COVERAGE_NOT_COMPUTED)));
 });
+
+test('KI-039: a scheme with no stated total is a "not available" Note row with its reason; the family figure 99.00 then carries its coverage 0.75', () => {
+  const F = sample(BOOK_WITH_FOXTROT);
+  const fd = F.lt.scopes.find((s) => s.basis.scope.kind === 'family')!.debt;
+  const sh = debtAnalyticsSheet({ result: F.lt, error: null }, F.label);
+  const top = rowsOf(sh, 'Issuer list coverage')[0]!;
+  assert.equal(cell(sh, top, H.pct), num(fd.issuerCoverage.pct));
+  assert.ok(Math.abs((cell(sh, top, H.pct) as number) - 99) < 1e-9);
+  assert.equal(cell(sh, top, H.status), STATUS.PARTIAL, 'a partly covered figure never reads as whole');
+  assert.equal(cell(sh, top, H.value), (fd.issuerCoverage.pct as { coverage?: number }).coverage);
+  assert.ok(Math.abs((cell(sh, top, H.value) as number) - 0.75) < 1e-9);
+  const fox = rowsOf(sh, 'Issuer list coverage, by scheme').find((r) => cell(sh, r, H.name) === FOXTROT)!;
+  assert.equal(cell(sh, fox, H.kind), 'Note');
+  assert.equal(cell(sh, fox, H.pct), null, 'never 100 and never 0');
+  assert.equal(cell(sh, fox, H.status), STATUS.NOT_AVAILABLE);
+  assert.ok(String(cell(sh, fox, H.note)).includes('states no total'));
+  assert.deepEqual(fd.issuerCoverage.without.map(F.label), [FOXTROT]);
+});
+
+test('KI-039: a result with the issuerCoverage field removed (an older engine) keeps the Note row "not computed"', () => {
+  const { issuerCoverage: _drop, ...older } = d;
+  const result: ReviewLookthrough = { ...S.lt, scopes: S.lt.scopes.map((s) => (s === family ? { ...s, debt: older as typeof d } : s)) };
+  const sh = debtAnalyticsSheet({ result, error: null }, S.label);
+  const rows = rowsOf(sh, 'Issuer list coverage');
+  assert.equal(rows.length, 1);
+  assert.equal(cell(sh, rows[0]!, H.kind), 'Note');
+  assert.equal(cell(sh, rows[0]!, H.pct), null);
+  assert.equal(cell(sh, rows[0]!, H.status), STATUS.NOT_AVAILABLE);
+  assert.ok(String(cell(sh, rows[0]!, H.note)).includes(ISSUER_COVERAGE_NOT_COMPUTED));
+  assert.equal(rowsOf(sh, 'Issuer list coverage, by scheme').length, 0);
+});
+
+test('F1: a Note row at the top names the scope (Family) and that the family only is a default awaiting the owner', () => {
+  assert.equal(cell(sheet, sheet.rows[0]!, H.block), 'Scope');
+  assert.equal(cell(sheet, sheet.rows[0]!, H.kind), 'Note');
+  assert.ok(String(cell(sheet, sheet.rows[0]!, H.note)).includes(SCOPE_NOTE));
+  assert.equal(cell(sheet, sheet.rows[0]!, H.name), 'Family');
+});
+
+test('F2: the MF Monitor\'s own date is printed beside yield and duration, as the screen states it', () => {
+  const day = 20758 as DayNumber;
+  const asOn: Value<DayNumber> = { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: 'test' } };
+  const sh = debtAnalyticsSheet({ result: S.lt, error: null, mfAsOn: asOn }, S.label);
+  const vm = debtVM(family, { unit: 'crore', holdingLabel: S.label, mfAsOn: asOn });
+  assert.ok(vm.asOn.includes(formatDay(day)));
+  for (const name of ['Yield to maturity', 'Modified duration']) {
+    const r = rowsOf(sh, 'Yield').find((x) => cell(sh, x, H.name) === name)!;
+    assert.ok(String(cell(sh, r, H.note)).includes(vm.asOn), name);
+    assert.equal(cell(sh, r, H.asOn), dayToExcelSerial(day), name);
+  }
+  /* without the date in the input the sheet says the date is not passed to it, never that the yield has none */
+  const ytm0 = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === 'Yield to maturity')!;
+  assert.ok(String(cell(sheet, ytm0, H.note)).includes(MF_DATE_NOT_PASSED));
+  assert.equal(cell(sheet, ytm0, H.asOn), null);
+});
+
 
 test('no look-through, or a failed one: one Note row', () => {
   for (const input of [{ result: null, error: null }, { result: null, error: 'the rating map is missing' }]) {

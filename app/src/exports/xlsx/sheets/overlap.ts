@@ -19,7 +19,7 @@ import { numCell, strCell, statusOf } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
-import { familyScopeOf } from './equity-analytics.ts';
+import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
 import { LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_GROSS_NOTE } from '../../../views/overlap.ts';
 
@@ -65,6 +65,8 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
   if ('note' in got) {
     rows.push({ row: strCell('Note'), fundA: strCell(got.note.name), status: strCell(STATUS.NOT_AVAILABLE), note: strCell((got.note.notes ?? []).join(' ')) });
   } else {
+    /* W-55b (V-53 F1): the scope this sheet shows, and its standing (a default awaiting the owner) */
+    rows.push({ row: strCell('Note'), fundA: strCell(`Scope: ${got.scope.basis.label}`), note: strCell(SCOPE_NOTE) });
     const o = got.scope.overlap;
     for (const f of o.funds) {
       const inPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;

@@ -26,8 +26,21 @@ import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { equityVM, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
 
-/** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed. */
-export type LookthroughExport = { result: ReviewLookthrough | null; error: string | null };
+/** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed;
+ * W-55b (V-53 F2): with the MF Monitor's own date, as the screen reads it (s4-analytics mfMonitorAsOn), for the yield and the
+ * duration; absent: the Debt Analytics sheet says the date is not passed to the workbook. */
+export type LookthroughExport = { result: ReviewLookthrough | null; error: string | null; mfAsOn?: Value<DayNumber> };
+
+/** W-55b (V-53 F1): the scope a sheet shows, and its standing. DEFAULT AWAITING THE OWNER (A32 owner question 1). */
+export const SCOPE_NOTE = 'This sheet shows the family scope (every client together). Showing the family only is a default, not yet confirmed by the owner.';
+
+/** The Note row at the top of each look-through sheet: the scope's own name (ScopeBasis.label, "Family") and SCOPE_NOTE. */
+export function scopeLine(scope: ScopeLookthrough): LtLine {
+  return { block: 'Scope', name: scope.basis.label, kind: 'Note', notes: [SCOPE_NOTE] };
+}
+
+/** W-55b (V-53 F3): the engine's observation figures this sheet leaves out (the screen does not show them). */
+export const LEFT_OUT_NOTE = 'The ten largest companies together and the two largest sectors together (figures of the observations, not shown on the screen) are not in this sheet; whether to add them is with the owner.';
 
 export const LT_SHEET_HEADERS = {
   block: 'Block', name: 'Name', kind: 'Kind', cr: 'Crore', pct: 'Share (%)', shareOf: 'Share Of', value: 'Value', unit: 'Unit',
@@ -142,8 +155,8 @@ export function exclusionLines(xs: readonly LookthroughExclusion[], label: (id: 
 }
 
 /** The coverage block: what is looked through, of what, and the share (a ratio of the engine, 0 to 1). */
-export function coverageLines(c: ScopeLookthrough['equity']['coverage']): LtLine[] {
-  const by = c.by === 'holdings' ? ['The share is by number of holdings, not by market value: a holding that belongs to the sleeve has a negative value.'] : [];
+export function coverageLines(c: ScopeLookthrough['equity']['coverage'], extra: readonly string[] = []): LtLine[] {
+  const by = [...(c.by === 'holdings' ? ['The share is by number of holdings, not by market value: a holding that belongs to the sleeve has a negative value.'] : []), ...extra];
   return [
     { block: 'Coverage', name: 'Market value looked through', cr: c.coveredCr },
     { block: 'Coverage', name: 'Market value that belongs to the look-through', cr: c.eligibleCr },
@@ -187,9 +200,12 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
     { block: 'Count', name: LT_POSITIONS_LABEL, value: e.positions.total, unit: 'count', notes: [LT_NOTES.positions] },
     { block: 'Count', name: 'Different companies', value: e.positions.unique, unit: 'count' },
     { block: 'Count', name: 'Different companies told apart by name only (no ISIN in the reference data)', value: e.positions.byName, unit: 'count' },
-    ...coverageLines(e.coverage),
+    /* W-55b (V-53 F3): the observation figures the screen does not show are said to be left out */
+    { block: 'Top sectors', name: 'Not in this sheet', kind: 'Note', notes: [LEFT_OUT_NOTE] },
+    /* W-55b (V-53 F4): the screen's sentence beside the mix tables (whole or partial coverage) */
+    ...coverageLines(e.coverage, [vm.mix.text]),
     ...e.contributors.map((c): LtLine => ({ block: 'Holding included', name: label(c.holdingId), cr: c.cr, pct: c.pct, shareOf: LT_CONTRIBUTORS_SHARE_OF.equity, asOn: c.asOn })),
     ...exclusionLines(e.exclusions, label),
   ];
-  return ltSheet(SHEETS.equityAnalytics, lines);
+  return ltSheet(SHEETS.equityAnalytics, [scopeLine(scope), ...lines]);
 }

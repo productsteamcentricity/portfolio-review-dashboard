@@ -9,8 +9,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CellSpec, SheetSpec } from '../../../app/src/exports/xlsx/spec.ts';
 import type { Value } from '../../../app/src/model/value.ts';
-import { equityAnalyticsSheet, LT_SHEET_HEADERS } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { LT_MIX_SHARE_OF, LT_NOTES, LT_POSITIONS_LABEL } from '../../../app/src/views/lookthrough.ts';
+import { equityAnalyticsSheet, LEFT_OUT_NOTE, LT_SHEET_HEADERS, SCOPE_NOTE } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { equityVM, LT_MIX_SHARE_OF, LT_NOTES, LT_POSITIONS_LABEL } from '../../../app/src/views/lookthrough.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { sample } from './analytics-sample.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../../app/src/exports/xlsx/overview-workbook.ts';
@@ -139,6 +139,16 @@ test('in the workbook: after the allocation sheets, before the client sheets and
   const t = sheetTable(sheetByName(readXlsx(bytes), 'Equity Analytics'));
   assert.deepEqual(t[0], Object.values(H));
   assert.ok(!readXlsx(buildOverviewWorkbook(base)).sheets.some((s) => s.name === 'Equity Analytics'));
+});
+
+test('F1, F3, F4: the scope Note row at the top; the figures left out said; the screen\'s coverage sentence beside the share', () => {
+  assert.equal(cell(sheet, sheet.rows[0]!, H.block), 'Scope');
+  assert.equal(cell(sheet, sheet.rows[0]!, H.name), 'Family');
+  assert.equal(cell(sheet, sheet.rows[0]!, H.note), SCOPE_NOTE);
+  assert.ok(sheet.rows.some((r) => cell(sheet, r, H.note) === LEFT_OUT_NOTE));
+  const vm = equityVM(family, { unit: 'crore', holdingLabel: S.label });
+  const share = rowsOf(sheet, 'Coverage').find((r) => cell(sheet, r, H.name) === 'Coverage share')!;
+  assert.ok(String(cell(sheet, share, H.note)).includes(vm.mix.text));
 });
 
 test('no look-through, or a failed one: the sheet is written with one Note row, never empty, never zeros', () => {

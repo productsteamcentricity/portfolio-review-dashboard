@@ -11,25 +11,30 @@
 // the holdings included and each excluded holding as a Note row with its reason code.
 //
 // KI-039 (top-30 issuers): the share of each scheme's debt that the source's issuer list covers is the engine's
-// `issuerCoverage` (client readers part 2, A14), not on this base: the row "Issuer list coverage" reads it when the result
-// carries it, else is a Note row saying it is not computed. Never 100% by assumption.
+// `issuerCoverage` (client readers part 2, A14, on main since 4 Dec 2026): the row "Issuer list coverage" prints its
+// value-weighted figure with its own coverage, then one row per debt scheme (a scheme without a figure is a Note row with the
+// engine's reason). A result without the field (an older engine) gives one Note row "not computed". Never 100% by assumption.
 //
 // Scope: the family only (DEFAULT AWAITING THE OWNER, see equity-analytics.ts).
 
 import type { SheetSpec } from '../spec.ts';
-import type { Value } from '../../../model/value.ts';
 import type { DebtLookthrough, RatingBucketLine } from '../../../model/lookthrough.ts';
 import type { LookthroughExport, LtLine } from './equity-analytics.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
-import { coverageLines, exclusionLines, familyScopeOf, ltSheet, seriesLines, vmNotes } from './equity-analytics.ts';
+import { coverageLines, exclusionLines, familyScopeOf, ltSheet, scopeLine, seriesLines, vmNotes } from './equity-analytics.ts';
+
+const sentence = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
 import { debtVM, LT_CONTRIBUTORS_SHARE_OF, LT_DEBT_NO_DATE, LT_DEBT_YTM_MEANING, LT_NOTES } from '../../../views/lookthrough.ts';
 
-/** KI-039: the Note of the issuer list coverage row while the engine does not compute it. */
+/** KI-039: the Note of the issuer list coverage row for a result that carries no `issuerCoverage` (an older engine). */
 export const ISSUER_COVERAGE_NOT_COMPUTED = 'Top-30 issuer coverage not computed (KI-039): the source lists at most 30 issuers of a scheme.';
 
-/** The engine's KI-039 figure, when the result carries it (client readers part 2; optional until then). */
-type WithIssuerCoverage = DebtLookthrough & { issuerCoverage?: { pct: Value<number> } };
+/** W-55b (V-53 F2): said beside the yield and the duration when the workbook input carries no MF Monitor date. */
+export const MF_DATE_NOT_PASSED = 'The MF Monitor\'s own date for the yield and the duration is not passed to this workbook (the screen states it).';
+
+/** A result as an older engine built it, without `issuerCoverage` (main carries it since client readers part 2). */
+type MaybeIssuerCoverage = Omit<DebtLookthrough, 'issuerCoverage'> & Partial<Pick<DebtLookthrough, 'issuerCoverage'>>;
 
 const DEBT = 'debt looked through';
 const CREDIT = 'credit exposure (the three buckets)';
@@ -38,8 +43,11 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
   const got = familyScopeOf(lt, 'Debt look-through');
   if ('note' in got) return ltSheet(SHEETS.debtAnalytics, [got.note]);
   const scope = got.scope;
-  const d = scope.debt as WithIssuerCoverage;
-  const vm = debtVM(scope, { unit: 'crore', holdingLabel: label });
+  const d = scope.debt;
+  const vm = debtVM(scope, { unit: 'crore', holdingLabel: label, ...(lt.mfAsOn ? { mfAsOn: lt.mfAsOn } : {}) });
+  /* W-55b (V-53 F2): the screen's own date sentence (views/lookthrough.ts debtAsOn) when the date is passed */
+  const dateNote = lt.mfAsOn ? sentence(vm.asOn) : MF_DATE_NOT_PASSED;
+  const mfDay = lt.mfAsOn ? { asOn: lt.mfAsOn } : {};
   const bk = d.buckets;
   const bucketNotes = (id: string): string[] => vmNotes(vm.buckets.rows.find((r) => r.key === `lt.debt.buckets.${id}`)?.pct, vm.notes);
   const bucket = (l: RatingBucketLine): LtLine => ({
@@ -53,7 +61,25 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
   };
   const partial = (x: DebtLookthrough['ytm']): string[] => (x.outside.lookedThrough.kind === 'value' && x.outside.lookedThrough.v < 1 ? [STATUS.PARTIAL] : []);
   const avgNotes = (a: typeof vm.ytm): string[] => [a.basis, ...vmNotes(a.figure, vm.notes)];
-  const ic = d.issuerCoverage;
+  const ic = (d as MaybeIssuerCoverage).issuerCoverage;
+  /* KI-039 (W-55b): the engine's figure as it is: the value-weighted share of the schemes' debt their issuer lists cover, its
+     own coverage (the share of the debt whose schemes have a figure) beside it, then each scheme; a scheme without a figure
+     is a Note row with the engine's reason (blank, never 100, never 0) */
+  const icCov = ic && ic.pct.kind === 'value' ? ic.pct.coverage : undefined;
+  const issuerLines: LtLine[] = ic ? [
+    {
+      block: 'Issuer list coverage', name: 'Issuer list coverage', pct: ic.pct,
+      shareOf: 'the debt of the schemes with a figure, weighted by debt exposure', ...(icCov !== undefined ? { value: icCov, unit: 'ratio (0 to 1): debt with a figure' } : {}),
+      notes: [
+        'The share of each scheme\'s debt that its issuer list covers (the source lists at most 30 issuers of a scheme), over the total its record states (its rating mix) (KI-039).',
+        ...(icCov !== undefined ? ['Partial: the schemes with a figure carry the share of the debt in Value; the schemes without one are listed below.'] : []),
+      ],
+    },
+    ...ic.schemes.map((s): LtLine => ({
+      block: 'Issuer list coverage, by scheme', name: label(s.holdingId), ...(s.pct.kind === 'missing' ? { kind: 'Note' } : {}),
+      pct: s.pct, shareOf: 'the scheme\'s debt as its record states it (its rating mix)',
+    })),
+  ] : [{ block: 'Issuer list coverage', name: 'Issuer list coverage', kind: 'Note', status: [STATUS.NOT_AVAILABLE], notes: [ISSUER_COVERAGE_NOT_COMPUTED] }];
 
   const lines: LtLine[] = [
     { block: 'Exposure', name: 'Debt exposure', cr: d.exposure, notes: vmNotes(vm.exposure, vm.notes) },
@@ -68,18 +94,16 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
     ...seriesLines('Rating', d.ratings, DEBT, folded(d.ratings)),
     ...seriesLines('Sector', d.sectors, DEBT, folded(d.sectors)),
     ...seriesLines('Issuer', d.issuers, DEBT, folded(d.issuers)),
-    ic
-      ? { block: 'Issuer list coverage', name: 'Issuer list coverage', pct: ic.pct, shareOf: 'the debt of the schemes with the figure' }
-      : { block: 'Issuer list coverage', name: 'Issuer list coverage', kind: 'Note', status: [STATUS.NOT_AVAILABLE], notes: [ISSUER_COVERAGE_NOT_COMPUTED] },
-    { block: 'Yield', name: 'Yield to maturity', value: d.ytm.value, unit: 'percent', status: partial(d.ytm), notes: [LT_DEBT_YTM_MEANING, ...avgNotes(vm.ytm)] },
+    ...issuerLines,
+    { block: 'Yield', name: 'Yield to maturity', value: d.ytm.value, unit: 'percent', ...mfDay, status: partial(d.ytm), notes: [LT_DEBT_YTM_MEANING, ...avgNotes(vm.ytm), dateNote] },
     { block: 'Yield', name: 'Yield to maturity: market value it rests on', cr: d.ytm.base },
-    { block: 'Yield', name: 'Modified duration', value: d.modifiedDuration.value, unit: 'years', status: partial(d.modifiedDuration), notes: avgNotes(vm.modifiedDuration) },
+    { block: 'Yield', name: 'Modified duration', value: d.modifiedDuration.value, unit: 'years', ...mfDay, status: partial(d.modifiedDuration), notes: [...avgNotes(vm.modifiedDuration), dateNote] },
     { block: 'Yield', name: 'Modified duration: market value it rests on', cr: d.modifiedDuration.base },
-    /* the MF Monitor's own date is not in the workbook input, so only the debt analytics' standing is said */
-    { block: 'Yield', name: 'Note', kind: 'Note', notes: [`${LT_DEBT_NO_DATE}.`] },
+    /* the debt analytics' own standing; with the MF Monitor's date the screen's sentence says both */
+    { block: 'Yield', name: 'Note', kind: 'Note', notes: [lt.mfAsOn ? dateNote : `${LT_DEBT_NO_DATE}.`] },
     ...coverageLines(d.coverage),
     ...d.contributors.map((c): LtLine => ({ block: 'Holding included', name: label(c.holdingId), cr: c.cr, pct: c.pct, shareOf: LT_CONTRIBUTORS_SHARE_OF.debt, asOn: c.asOn })),
     ...exclusionLines(d.exclusions, label),
   ];
-  return ltSheet(SHEETS.debtAnalytics, lines);
+  return ltSheet(SHEETS.debtAnalytics, [scopeLine(scope), ...lines]);
 }

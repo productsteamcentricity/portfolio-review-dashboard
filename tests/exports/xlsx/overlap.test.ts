@@ -14,6 +14,7 @@ import { OVERLAP_HEADERS as H, overlapSheet, INDEX_OVERLAP_NOT_COMPUTED } from '
 import { HEAT_BAND_FROM_PCT, OVERLAP_GROSS_NOTE } from '../../../app/src/views/overlap.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { sample } from './analytics-sample.ts';
+import { SCOPE_NOTE } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 
 const S = sample();
 const family = S.lt.scopes.find((s) => s.basis.scope.kind === 'family')!;
@@ -101,6 +102,12 @@ test('a pair without a figure, the funds without a company list and an unavailab
   const u = rowsOf(su, 'Note').find((r) => cell(su, r, H.status) === STATUS.NOT_APPLICABLE)!;
   assert.ok(String(cell(su, u, H.note)).includes('The scope holds fewer than two funds with equity'));
   assert.equal(rowsOf(su, 'Pair').length, 0);
+});
+
+test('F1: the first row names the scope (Family) and that the family only is a default awaiting the owner', () => {
+  assert.equal(cell(sheet, sheet.rows[0]!, H.row), 'Note');
+  assert.equal(cell(sheet, sheet.rows[0]!, H.fundA), 'Scope: Family');
+  assert.equal(cell(sheet, sheet.rows[0]!, H.note), SCOPE_NOTE);
 });
 
 test('no look-through, or a failed one: one Note row', () => {
