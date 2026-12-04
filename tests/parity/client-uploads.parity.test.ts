@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { loadLegacyEngine } from '../helpers/legacy-engine.ts';
 import { indexHtmlBlocks } from '../helpers/sheetjs.ts';
-import { BONDS_HEADER, SOA_HEADER, alphaRows, bondsFile, soaFile, soaRow, twoRows } from '../fixtures/make-client-uploads.ts';
+import { BONDS_HEADER, SOA_HEADER, alphaRows, bondsFile, holdingCells, soaFile, soaRow, twoRows } from '../fixtures/make-client-uploads.ts';
 import { readSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
 import { readBonds } from '../../app/src/ingest/bonds.ts';
 
@@ -41,14 +41,14 @@ describe('client uploads parity with the live parseSOA and parseAdditionalDebt',
     if (!strict) { t.diagnostic(`reported, not failed (live parsers changed): ${label}`); return; }
     assert.deepEqual(sorted(next), sorted(legacy), label);
   };
-  const soa = (rows: unknown[][]): Record<string, unknown> => { const r = readSoaLookthrough(rows); assert.ok(r.ok); return r.ok ? r.records : {}; };
+  const soa = (rows: unknown[][], pc?: Set<string>): Record<string, unknown> => { const r = readSoaLookthrough(rows, pc); assert.ok(r.ok); return r.ok ? r.records : {}; };
   const bonds = (rows: unknown[][]): Record<string, unknown> => { const r = readBonds(rows); assert.ok(r.ok); return r.ok ? r.records : {}; };
 
-  test('statement: percent schemes, cash, a file of fractions (same figures)', (t) => {
+  test('statement: percent schemes, cash, a file of percent-formatted fractions (same figures)', (t) => {
     const percent = [SOA_HEADER, ...alphaRows(), ...twoRows('Beta AIF Percent', 25, 75)];
     check(t, 'percent', withUpload(E.parsers.parseSOA(percent)), soa(percent));
     const fractions = [SOA_HEADER, ...twoRows('Frac PMS', 0.25, 0.75, 'PMS'), ...twoRows('Frac AIF', 0.4, 0.6, 'AIF')];
-    check(t, 'fractions', withUpload(E.parsers.parseSOA(fractions)), soa(fractions));
+    check(t, 'fractions', withUpload(E.parsers.parseSOA(fractions)), soa(fractions, new Set([...holdingCells(fractions, 'Frac PMS'), ...holdingCells(fractions, 'Frac AIF')])));
   });
 
   test('statement correction NEW-31 / KI-077: "PMS - Discretionary" keeps class PMS (the live page left it without a class); an unreadable class is not returned', () => {
@@ -65,11 +65,12 @@ describe('client uploads parity with the live parseSOA and parseAdditionalDebt',
     assert.deepEqual(sorted(rest), sorted({ ...liveRest, uploaded: true }));
   });
 
-  test('statement correction (ticket A13): the percent/fraction decision is per scheme, not per file', () => {
+  test('statement correction (ticket A13): the percent/fraction decision is per scheme, not per file, and never guessed from plain numbers', () => {
     const rows = [SOA_HEADER, ...alphaRows(), ...twoRows('Frac AIF', 0.25, 0.75)];
     const live = E.parsers.parseSOA(rows) as Record<string, { weight: number }>;
     assert.equal(live['Frac AIF']!.weight, 1, 'the live page read the fraction scheme as percent because another scheme was percent');
-    assert.equal((soa(rows) as Record<string, { weight: number }>)['Frac AIF']!.weight, 100);
+    assert.equal((soa(rows, holdingCells(rows, 'Frac AIF')) as Record<string, { weight: number }>)['Frac AIF']!.weight, 100);
+    assert.equal(soa(rows)['Frac AIF'], undefined, 'without a percent format the same plain 0.25 / 0.75 is refused, not guessed');
   });
 
   test('statement: a scheme with only some blank category rows is read from the rows that have one; the live page needs an exact PMS/AIF row', () => {

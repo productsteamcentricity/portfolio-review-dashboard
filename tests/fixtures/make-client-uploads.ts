@@ -27,6 +27,15 @@ export function twoRows(scheme: string, a: number, b: number, cat = 'AIF'): unkn
   ];
 }
 
+/** The cells ("row,column" keys, row 0 = the first row given, the header) of the Holding(%) column of one scheme, to be
+ * marked as percent-formatted when handed to the reader. */
+export function holdingCells(rows: unknown[][], scheme: string): Set<string> {
+  const out = new Set<string>();
+  const col = SOA_HEADER.indexOf('Holding(%)'), sc = SOA_HEADER.indexOf('Scheme Name');
+  rows.forEach((r, i) => { if (r[sc] === scheme) out.add(i + ',' + col); });
+  return out;
+}
+
 export function soaFile(): unknown[][] {
   return [SOA_HEADER, ...alphaRows(), ...twoRows('Beta AIF Percent', 25, 75), ...twoRows('Gamma AIF Fraction', 0.25, 0.75)];
 }
