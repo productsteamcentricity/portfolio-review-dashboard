@@ -81,8 +81,12 @@ test('a slide with no statement is absent with a reason, never present; an empty
   assert.throws(() => buildDeckManifest({ mode: 'XX' as 'RO', data: {} }), /unknown deck mode/);
 });
 
+// The picker and selection tests below fix the renderer list at M1.4's (C-08), so the Q-40 rules are checked on a
+// known list; the registered list (manifest.ts RENDERED_COMPONENTS) is checked in deck-frame-2.test.ts (e).
+const M14: readonly string[] = ['C-08'];
+
 test('the picker: groups by section, defaults, counts, unavailable entries with reasons', () => {
-  const p = buildPicker(buildDeckManifest({ mode: 'RO', data }));
+  const p = buildPicker(buildDeckManifest({ mode: 'RO', data, rendered: M14 }));
   assert.equal(p.groups.length, 10);
   const g = (id: string) => p.groups.find((x) => x.sectionId === id)!;
   // Built today: C-01, C-03, C-05, C-06 and C-08. Present but not built: C-02, C-07, C-15, C-20, C-21, C-22, C-25.
@@ -107,7 +111,7 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
 });
 
 test('selection under the Q-40 default rules', () => {
-  const m = buildDeckManifest({ mode: 'RO', data });
+  const m = buildDeckManifest({ mode: 'RO', data, rendered: M14 });
   // Full deck: what can be produced now, in order; every other slide is reported with its reason.
   const full = resolveSelection(m, { scope: 'full' });
   assert.deepEqual(full.ids, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
@@ -128,7 +132,7 @@ test('selection under the Q-40 default rules', () => {
 });
 
 test('two sections never put a divider beside a divider: a divider needs a producible slide', () => {
-  const m = buildDeckManifest({ mode: 'RB', data: { 'C-27': { present: true } } });
+  const m = buildDeckManifest({ mode: 'RB', data: { 'C-27': { present: true } }, rendered: M14 });
   // Rebalancing has data (C-27) but no renderer: its divider is not offered, so no divider ends the deck.
   const full = resolveSelection(m, { scope: 'full' });
   assert.ok(!full.ids.includes('C-03:rebalancing'));

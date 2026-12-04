@@ -1,0 +1,322 @@
+// C-21 holdings-sheet (deck-design-system.md §4, §2.3, §5 "Slide 25" and "Holding sheet sorted", §7; parity rows E-57,
+// DA-23, BR-7.1, BR-9.5, BR-9.6; Q-34, D-031; KI-110, KI-122, KI-090): per client, the asset, product and instrument
+// rows of section 5's holdings view-model (views/holdings.ts) with its columns, in its order (the engine sorts the
+// instruments by market value within each product, Q-34), and the Grand Total. Every figure is the view-model's text;
+// nothing here computes, sorts or rounds a value. On the slide only, adjacent instrument rows of one page with the same
+// distributor label share one merged distributor cell (Q-34; never in Excel). The table runs over pages by measured row
+// heights, the header row and the Grand Total on every page, "(n/N)" in the title per client, no page ending with a
+// group header (KI-122) and no row below the footnote line (KI-110). Not wired to a screen: A31 wires the deck.
+//
+// The helpers below the component (borders, row height, footnote, status sentences, the XML-safe copy) are shared by
+// C-22 and C-24.
+
+import type { CellDisplay } from '../../../views/format.ts';
+import { STATUS_PHRASE } from '../../../views/format.ts';
+import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
+import type { MissingStatus } from '../../../model/status.ts';
+import { STATUS } from '../../../model/status.ts';
+import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../../config/formats.ts';
+import type { PptxBorder, PptxCellOptions, PptxPresentation, PptxTableCell, PptxTextRun } from '../pptxgen-types.ts';
+import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, typeSize, type Logo } from '../chrome.ts';
+import { sectionLabel } from '../blocks.ts';
+import { paginateTable, type Page } from '../paginate.ts';
+import type { Measure } from '../measure.ts';
+import { xmlSafe } from '../postprocess.ts';
+import { inchBox } from '../units.ts';
+import type { ContentRenderer } from '../frame-build.ts';
+import { MORE_NOTES } from './C-08-asset-allocation.ts';
+
+export const C21_ID = 'C-21';
+/** The slide title (the deck plan's name of the component); the client is named in the section label. */
+export const C21_TITLE = 'Holdings';
+
+const n = (s: string): string => `${C21_ID} ${s}`;
+export const C21_NAMES = { sectionLabel: n('section label'), table: n('table') } as const;
+
+type NumericId = Exclude<HoldingsColumnId, 'name' | 'purchaseDate' | 'distributor'>;
+
+/**
+ * Column widths in points over the content width (934 pt). Default awaiting the owner: the documents give the columns,
+ * not their widths. The Instrument Name column takes what the other chosen columns leave.
+ */
+export const C21_COLUMN_WIDTH: Readonly<Record<Exclude<HoldingsColumnId, 'name'>, number>> = {
+  purchaseDate: 62, distributor: 96, invested: 68, cmv: 74, gain: 68, allocation: 64, xirr: 56, bmXirr: 62, absReturn: 66,
+};
+
+export const C21_LAYOUT = {
+  sectionLabel: { x: 13, y: 76, textW: 900 },
+  table: {
+    x: 13, y: 101.5, bottom: 495, width: 934,
+    /** Line height of 9 pt Cambria (1.2 em) and the cell's top and bottom margins: row height = lines x 10.8 + 6. */
+    lineHeight: 10.8,
+    margin: [3, 5, 3, 5] as [number, number, number, number],
+    /** Left margin of the Instrument Name cell by row level. Product 14 pt (§2.3); the instrument's 23 pt is a default awaiting the owner. */
+    indent: { asset: 5, product: 14, item: 23, grand: 5 } as Record<HoldingsRowVM['level'], number>,
+    border: 0.5,
+  },
+  /** Text boxes per slide (§8 item 7): title, footnote, preview marker, section label. */
+  textBoxBudget: 4,
+  /** The Grand Total repeats on every page of a client's table (§8 item 7). */
+  repeats: [{ rows: 'grand', reason: 'the Grand Total on every page of the paginated table' }],
+} as const;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shared table helpers (C-21, C-22, C-24)
+
+/** 0.5 pt grey85 on every cell edge (§2.3; D-031, the "slide 25" item). */
+export function tableBorders(): [PptxBorder, PptxBorder, PptxBorder, PptxBorder] {
+  const b: PptxBorder = { type: 'solid', pt: C21_LAYOUT.table.border, color: colour('grey85') };
+  return [b, b, b, b];
+}
+
+/** A cell's text with its marker, as measured and as printed. */
+export function displayText(d: CellDisplay): string {
+  return d.text + (d.marker ?? '');
+}
+
+/** The runs of a text followed by superscript markers (a figure's "s" or "p", a name's dagger). */
+export function markedRuns(text: string, markers: readonly string[]): string | PptxTextRun[] {
+  const m = markers.join('');
+  return m === '' ? text : [{ text }, { text: m, options: { superscript: true } }];
+}
+
+/**
+ * Height in points of a table row: the most lines any cell's text takes in its column (9 pt Cambria, wrapped at
+ * words), times the line height, plus the top and bottom margins. `lefts` is each cell's left margin.
+ */
+export function measuredRowHeight(
+  texts: readonly string[], widths: readonly number[], lefts: readonly number[], bold: boolean, measure: Measure,
+): number {
+  const t = C21_LAYOUT.table;
+  const lines = texts.reduce((most, text, c) => {
+    const box = (widths[c] as number) - (lefts[c] as number) - (t.margin[1] as number);
+    return Math.max(most, measure.lines(text, typeSize('table'), bold, box));
+  }, 1);
+  return lines * t.lineHeight + (t.margin[0] as number) + (t.margin[2] as number);
+}
+
+/** The sentence that names a status of the page's cells, in the words of views/notes.ts (the overview's notes). */
+export function statusSentence(status: MissingStatus): string {
+  if (status === STATUS.PARTIAL) return `${PARTIAL_MARKER} marks a figure with partial coverage.`;
+  if (status === STATUS.STALE) return `${STALE_MARKER} marks a figure from stale data.`;
+  return `A dash marks a figure that is missing: ${STATUS_PHRASE[status]}.`;
+}
+
+/**
+ * The status sentences of the cells a page prints, in first-seen order: a dash names its status (OD-13, OD-29); a
+ * marked figure names "s" or "p" unless a view-model note on the page already explains that marker (`explained`).
+ */
+export function statusSentences(cells: readonly CellDisplay[], explained: readonly string[] = []): string[] {
+  const out: string[] = [];
+  for (const c of cells) {
+    if (c.footnoteStatus === null) continue;
+    if (c.text !== MISSING_MARKER && c.marker !== null && explained.includes(c.marker)) continue;
+    const s = statusSentence(c.footnoteStatus);
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+/**
+ * The footnote of one page from its sentences, each once: what fits the footnote's two lines, else as many as fit
+ * followed by "More notes in the slide notes.", the rest going to the slide notes (as C-08 does).
+ */
+export function fitFootnote(sentences: readonly string[], measure: Measure): { text: string; overflow: string[] } {
+  const unique: string[] = [];
+  for (const s of sentences) if (s !== '' && !unique.includes(s)) unique.push(s);
+  const fits = (text: string): boolean => measure.lines(text, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES;
+  const all = unique.join(' ');
+  if (fits(all)) return { text: all, overflow: [] };
+  const kept: string[] = [];
+  for (const s of unique) {
+    if (!fits([...kept, s, MORE_NOTES].join(' '))) break;
+    kept.push(s);
+  }
+  return { text: [...kept, MORE_NOTES].join(' '), overflow: unique.slice(kept.length) };
+}
+
+/** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
+export function xmlSafeCopy<T>(vm: T): T {
+  const copy = (v: unknown, key: string): unknown => {
+    if (typeof v === 'string') return key === 'key' ? v : xmlSafe(v);
+    if (Array.isArray(v)) return v.map((x) => copy(x, ''));
+    if (v && typeof v === 'object') {
+      const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+      for (const [k, x] of Object.entries(v)) out[k] = copy(x, k);
+      return out;
+    }
+    return v;
+  };
+  return copy(vm, '') as T;
+}
+
+/** A header cell: ink fill, white bold, centred (§2.3). */
+export function headerCell(text: string): PptxTableCell {
+  return { text, options: { bold: true, color: colour('white'), fill: { color: colour('ink') }, align: 'center', valign: 'middle', border: tableBorders() } };
+}
+
+/** Writes the slide notes of a page and records them once in `all`. */
+export function addOverflow(slide: { addNotes(s: string): unknown }, overflow: readonly string[], all: string[]): void {
+  if (overflow.length === 0) return;
+  slide.addNotes(overflow.join(' '));
+  for (const s of overflow) if (!all.includes(s)) all.push(s);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// C-21
+
+/** Where a figure is printed: page (1-based, across the component), client, view-model row and column, table cell. */
+export type C21Figure = { page: number; client: string; row: number; column: NumericId; cell: string; text: string };
+/** A merged distributor cell: its page, client, first table row (header = 0) and how many rows it spans. */
+export type C21Merge = { page: number; client: string; row: number; span: number; label: string };
+export type C21Result = { pages: number; overflowNotes: string[]; figures: C21Figure[]; merges: C21Merge[]; charts: [] };
+
+type Style = { fill: string; text: string; bold: boolean };
+
+function rowStyle(level: HoldingsRowVM['level']): Style {
+  if (level === 'asset') return { fill: colour('grey75'), text: colour('ink'), bold: true };
+  if (level === 'product') return { fill: colour('grey85'), text: colour('ink'), bold: true };
+  if (level === 'grand') return { fill: colour('ink'), text: colour('white'), bold: true };
+  return { fill: colour('white'), text: colour('ink'), bold: false };
+}
+
+type Col = { id: HoldingsColumnId; label: string; width: number };
+
+/** The columns drawn: the view-model's, in its order, those chosen (Instrument Name always), with their widths. */
+export function c21Columns(vm: HoldingsVM, chosen?: readonly HoldingsColumnId[]): Col[] {
+  const cols = vm.columns.filter((c) => c.locked || !chosen || chosen.includes(c.id));
+  const others = cols.filter((c) => c.id !== 'name').reduce((a, c) => a + C21_COLUMN_WIDTH[c.id as Exclude<HoldingsColumnId, 'name'>], 0);
+  return cols.map((c) => ({ id: c.id, label: c.label, width: c.id === 'name' ? C21_LAYOUT.table.width - others : C21_COLUMN_WIDTH[c.id as Exclude<HoldingsColumnId, 'name'>] }));
+}
+
+function cellText(r: HoldingsRowVM, id: HoldingsColumnId): string {
+  if (id === 'name') return r.name + r.markers.join('');
+  if (id === 'purchaseDate') return r.purchaseDate;
+  if (id === 'distributor') return r.distributor;
+  return displayText(r.cells[id]);
+}
+
+function lefts(r: HoldingsRowVM | null, cols: readonly Col[]): number[] {
+  const t = C21_LAYOUT.table;
+  return cols.map((c) => (c.id === 'name' && r ? t.indent[r.level] : (t.margin[3] as number)));
+}
+
+/** The merge runs of one page: for each row index (in `rows`), the span of its distributor cell (0: covered). */
+export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
+  const spans = rows.map(() => 1);
+  let i = 0;
+  while (i < rows.length) {
+    const r = rows[i] as HoldingsRowVM;
+    let j = i + 1;
+    if (r.level === 'item' && r.distributor !== '') {
+      while (j < rows.length && (rows[j] as HoldingsRowVM).level === 'item' && (rows[j] as HoldingsRowVM).distributor === r.distributor) j++;
+    }
+    spans[i] = j - i;
+    for (let k = i + 1; k < j; k++) spans[k] = 0;
+    i = j;
+  }
+  return spans;
+}
+
+function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number): PptxTableCell[] {
+  const s = rowStyle(r.level);
+  const t = C21_LAYOUT.table;
+  const out: PptxTableCell[] = [];
+  for (const c of cols) {
+    if (c.id === 'distributor' && span === 0) continue; // covered by the merged cell above
+    const base: PptxCellOptions & { rowspan?: number } = {
+      bold: s.bold, color: s.text, fill: { color: s.fill }, valign: 'middle', border: tableBorders(),
+    };
+    if (c.id === 'name') {
+      out.push({ text: markedRuns(r.name, r.markers), options: { ...base, align: 'left', margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, t.indent[r.level]] } });
+    } else if (c.id === 'purchaseDate' || c.id === 'distributor') {
+      const text = c.id === 'purchaseDate' ? r.purchaseDate : r.distributor;
+      out.push({ text, options: { ...base, align: 'center', ...(c.id === 'distributor' && span > 1 ? { rowspan: span } : {}) } });
+    } else {
+      const d = r.cells[c.id];
+      // §2.3, KI-090: red marks a negative; on the black Grand Total row it stays white and its minus sign shows it.
+      const text = d.negative && r.level !== 'grand' ? colour('negative') : s.text;
+      out.push({ text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: text, align: 'center' } });
+    }
+  }
+  return out;
+}
+
+export type C21Options = {
+  logo: Logo | null;
+  measure: Measure;
+  previewMarker: string | null;
+  /** Columns chosen besides Instrument Name (the §4 "column choice"); all the view-model's when left out. */
+  columns?: readonly HoldingsColumnId[];
+  /** The review's as-on date as the overview view-model gives it ("30 Sep 2026"), opening each footnote; none when null. */
+  asOnText?: string | null;
+};
+
+export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21Options): C21Result {
+  const vm = xmlSafeCopy({ columns: source.columns, clients: source.clients.map((c) => ({ key: c.key, title: c.title, caption: c.caption, rows: c.rows, notes: c.notes })) });
+  const asOn = opts.asOnText ? xmlSafe(opts.asOnText) : null;
+  const { measure } = opts;
+  const t = C21_LAYOUT.table;
+  const cols = c21Columns(vm as HoldingsVM, opts.columns);
+  const widths = cols.map((c) => c.width);
+  const headerH = measuredRowHeight(cols.map((c) => c.label), widths, cols.map(() => t.margin[3] as number), true, measure);
+
+  type Plan = { client: (typeof vm.clients)[number]; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
+  const plans: Plan[] = vm.clients.map((client) => {
+    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => cellText(r, c.id)), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
+    const room = { top: t.y, bottom: t.bottom };
+    const pages = paginateTable(client.rows, heights, room, room, headerH, {
+      isTotal: (r) => r.level === 'grand',
+      isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
+    });
+    return { client, pages, heights: new Map(client.rows.map((r, i) => [r, heights[i] as number])) };
+  });
+
+  const figures: C21Figure[] = [];
+  const merges: C21Merge[] = [];
+  const overflowNotes: string[] = [];
+  let slideNo = 0;
+  for (const { client, pages, heights } of plans) {
+    pages.forEach((page, p) => {
+      slideNo += 1;
+      const spans = distributorSpans(page.rows);
+      const cells = page.rows.flatMap((r) => cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor').map((c) => r.cells[c.id as NumericId]));
+      // A marker the view-model's notes already explain (the holdings notes explain "p") needs no status sentence.
+      const explained = client.notes.some((s) => s.includes(`marked ${PARTIAL_MARKER} `)) ? [PARTIAL_MARKER] : [];
+      const foot = fitFootnote([
+        ...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...statusSentences(cells, explained),
+      ], measure);
+      const slide = pptx.addSlide();
+      addChrome(slide, { title: C21_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      addOverflow(slide, foot.overflow, overflowNotes);
+      sectionLabel(slide, C21_LAYOUT.sectionLabel.x, C21_LAYOUT.sectionLabel.y, C21_LAYOUT.sectionLabel.textW, {
+        text: page.continued ? `${client.title} (continued)` : client.title, name: C21_NAMES.sectionLabel,
+      });
+      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number))];
+      const rowH = [headerH, ...page.rows.map((r) => heights.get(r) as number)];
+      slide.addTable(rows, {
+        ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, b) => a + b, 0) }),
+        colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
+        margin: t.margin, autoPage: false, objectName: C21_NAMES.table,
+      });
+      page.rows.forEach((r, i) => {
+        const vmRow = client.rows.indexOf(r);
+        cols.forEach((c, ci) => {
+          if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor') return;
+          figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: displayText(r.cells[c.id]) });
+        });
+        if ((spans[i] as number) > 1) merges.push({ page: slideNo, client: client.key, row: i + 1, span: spans[i] as number, label: r.distributor });
+      });
+    });
+  }
+  return { pages: slideNo, overflowNotes, figures, merges, charts: [] };
+}
+
+/** C-21 as a content renderer of the frame builder (frame-build.ts): the deck's slide is C-21 itself. */
+export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText'> = {}): ContentRenderer {
+  return (pptx, slide, ctx) => {
+    if (slide.id !== C21_ID) throw new Error(`the C-21 renderer cannot draw ${slide.id}`);
+    const r = renderC21(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });
+    return { pages: r.pages, charts: r.charts };
+  };
+}

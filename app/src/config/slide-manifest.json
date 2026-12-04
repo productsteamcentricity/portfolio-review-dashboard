@@ -16,6 +16,23 @@
           "status": "in progress"
         }
       ]
+    },
+    {
+      "n": 7,
+      "id": "holdings-performance",
+      "title": "Holdings and performance",
+      "components": [
+        {
+          "id": "C-21",
+          "name": "holdings-sheet",
+          "include": "always",
+          "variants": [
+            "client",
+            "columns"
+          ],
+          "status": "in progress"
+        }
+      ]
     }
   ]
 }

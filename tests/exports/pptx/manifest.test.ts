@@ -22,6 +22,8 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
     version: 1,
     sections: [{ n: 4, id: 'portfolio-overview', title: 'Portfolio overview', components: [
       { id: 'C-08', name: 'asset-allocation', include: 'always', variants: ['scope'], status: 'in progress' },
+    ] }, { n: 7, id: 'holdings-performance', title: 'Holdings and performance', components: [
+      { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },
     ] }],
   });
   assert.deepEqual(checkManifest(raw), []);
