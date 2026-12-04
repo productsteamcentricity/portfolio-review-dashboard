@@ -133,6 +133,23 @@ test('a bucket longer than a page runs over pages; a group row never ends a page
   }
 });
 
+test('KI-122 on C-22: for every length of the Diversified group, no page ends with a group row', async () => {
+  // Diversified with 10 to 30 funds: for some of these lengths the next group's row (Mid Cap Funds) falls on the last
+  // place of page 1 without the rule, so the test fails when the rule is removed (code review, low).
+  for (let k = 10; k <= 30; k++) {
+    const res = structuredClone(RES);
+    const g = res.regular[0]!.groups[1]!;
+    const f = g.funds[0]!;
+    g.funds = Array.from({ length: k }, (_x, i) => ({ ...f, name: `Synthetic Diversified Fund ${String(i + 1).padStart(2, '0')}` }));
+    const vm = buildPerformanceVM(res, 'regular');
+    const { inv } = await deckOf((p) => renderC22(p, vm, opts));
+    for (const s of inv.slides.filter((x) => label(x).startsWith('Equity MF'))) {
+      const rows = s.tables[0]!.rows;
+      assert.notEqual(rows[rows.length - 1]!.cells[0]!.fill, 'DBC8B2', `${k} funds: slide ${s.index} ends with the group row ${rows[rows.length - 1]!.cells[0]!.text}`);
+    }
+  }
+});
+
 test('F4: a continuation page repeats its group row above its first fund or benchmark row, text unchanged', async () => {
   const res = structuredClone(RES);
   const g = res.regular[0]!.groups[1]!;

@@ -306,7 +306,8 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   for (const { client, pages, heights } of plans) {
     pages.forEach((page, p) => {
       slideNo += 1;
-      const spans = distributorSpans(page.rows);
+      // Merges only where the distributor column is drawn: without it the result lists none (code review).
+      const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
       const foot = footOf(client, page.rows);
       const slide = pptx.addSlide();
       addChrome(slide, { title: C21_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });

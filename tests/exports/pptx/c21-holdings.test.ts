@@ -268,6 +268,14 @@ test('F5: eight dash statuses on a page: every status sentence in the footnote, 
   assert.equal(seen, statuses.length, 'every dash printed once');
 });
 
+test('merges are listed only when the distributor column is drawn', async () => {
+  const vm = buildHoldingsVM(sampleReview('standard'));
+  const without = vm.columns.map((c) => c.id).filter((id) => id !== 'distributor' && id !== 'name');
+  const { inv, result } = await deckOf((p) => renderC21(p, vm, { ...opts, columns: without }));
+  assert.deepEqual(inv.slides.map(rowSpans), [[], []]);
+  assert.deepEqual(result.merges, []);
+});
+
 test('distributorSpans: adjacent instrument rows of one label only, never across a subtotal', () => {
   const row = (level: 'asset' | 'product' | 'item' | 'grand', distributor: string) => ({ level, distributor }) as never;
   assert.deepEqual(distributorSpans([row('item', 'X'), row('item', 'X'), row('product', ''), row('item', 'X'), row('item', ''), row('item', '')]), [2, 0, 1, 1, 1, 1]);
