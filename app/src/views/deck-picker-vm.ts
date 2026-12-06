@@ -43,6 +43,8 @@ export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR va
 export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
 export const R_RELEASE = 'Decks are made by a preview build only until the approved disclaimer is supplied (Q-07)';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
+/** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
+export const SCOPE_GAP_LEAD = 'Not in a deck for this scope:';
 
 export type DeckScopeKind = 'family' | 'client' | 'advisor';
 export type DeckScope = {
@@ -184,6 +186,11 @@ export type DeckPickerScreenVM = {
   downloads: DeckDownloadVM[];
   /** Why no deck can be made at all in this build (a release build), else null. */
   blocked: string | null;
+  /**
+   * W-56b F4: the BUILT slides this scope's decks leave out, one line per reason: "Not in a deck for this scope: <titles>
+   * (<reason>)." Shown above the buttons, in plain sight. The deck file says nothing of it (owner question).
+   */
+  scopeGaps: string[];
   gate: ReviewGate;
 };
 
@@ -246,6 +253,13 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
     download('picked', 'Download the selected slides (PowerPoint)', 'Preparing the selected slides', { scope: 'picked', ids: picks }, { kind: 'picked' }),
     ...plan.picker.downloads.map((d) => download(`section:${d.sectionId}`, `Download ${d.title} (PowerPoint)`, `Preparing ${d.title}`, { scope: 'section', sectionId: d.sectionId }, { kind: 'section', title: d.title })),
   ];
+  const gaps = new Map<string, string[]>();
+  for (const s of plan.manifest.slides) {
+    if (s.role !== 'content' || !s.built || s.dataPresent) continue;
+    const reason = s.reason ?? '';
+    gaps.set(reason, [...(gaps.get(reason) ?? []), s.title]);
+  }
+  const scopeGaps = [...gaps].map(([reason, titles]) => `${SCOPE_GAP_LEAD} ${titles.join(', ')} (${reason}).`);
   return {
     title: PICKER_TITLE,
     placeNote: PICKER_PLACE_NOTE,
@@ -256,6 +270,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
     picks,
     downloads,
     blocked: release ? R_RELEASE : null,
+    scopeGaps,
     gate: inp.gate,
   };
 }

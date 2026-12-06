@@ -73,6 +73,9 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
         ))}
       </ul>
       <p id="deck-selected" aria-live="polite">{vm.selectedText}</p>
+      {vm.scopeGaps.length > 0 ? (
+        <ul class="gate-reasons" id="deck-scope-gaps">{vm.scopeGaps.map((g) => <li key={g}>{g}</li>)}</ul>
+      ) : null}
       <div class="actions">
         {vm.downloads.map((d) => {
           const off = !gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null;

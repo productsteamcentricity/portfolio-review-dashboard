@@ -22,7 +22,7 @@ import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import {
-  DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, NOTE_C22_DE, R_C08_SCOPE, R_C21_SCOPE, R_C22_DE_ONLY, R_C22_SCOPE, R_C24_NONE,
+  DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, NOTE_C22_DE, SCOPE_GAP_LEAD, R_C08_SCOPE, R_C21_SCOPE, R_C22_DE_ONLY, R_C22_SCOPE, R_C24_NONE,
 } from '../../app/src/views/deck-picker-vm.ts';
 import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
@@ -582,4 +582,12 @@ test('F3: a marker note only beside its marker; a dash names itself as a dash; t
     }
   }
   assert.ok(dashReasons > 0, 'the case has a dash with its reason (the reviewer\'s Grand Total XIRR)');
+});
+
+test('F4: the built slides a scope leaves out are named above the buttons, apart from the slides not built', () => {
+  const { store } = storeOf('syn-standard', { irr: true });
+  assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} Holdings (${R_C21_SCOPE}).`]);
+  store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
+  assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
+  assert.ok(screen(store).scopeGaps.every((g) => !g.includes(REASON_NOT_BUILT)));
 });
