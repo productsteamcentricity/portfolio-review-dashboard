@@ -229,7 +229,8 @@ export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'sect
 /** A31: what the slide plan needs of the state; null without an accepted review. */
 export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode };
+  // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors) };
 }
 
 /** A31: the MF Monitor's own date, as section 4 reads it (s4-analytics.tsx mfMonitorAsOn, which a Node test cannot import): the

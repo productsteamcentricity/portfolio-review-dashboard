@@ -2,7 +2,8 @@
 // component's inclusion rule. The same manifest drives the deck and the per-section downloads, so a download exists
 // only where at least one slide would be produced (the KI-124 class). M1.4 listed one component, C-08; M3b (A34) adds
 // the renderers of C-21 holdings, C-22 performance and C-24 contributors and laggards, which read their own
-// view-models and are not drawn by the overview deck (deck.ts) until A31 wires them.
+// view-models and are not drawn by the overview deck (deck.ts) until A31 wires them. A33 (M4c) adds C-11 AMC allocation,
+// C-15 equity analytics, C-16 debt analytics and C-17 overlap matrix (the current variants), drawn by the screen's deck.
 
 import manifestJson from '../../config/slide-manifest.json' with { type: 'json' };
 import type { OverviewVM } from '../../views/overview-vm.ts';
@@ -19,13 +20,14 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-21', 'C-22', 'C-24'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-11', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The
- * Fund IRR tree page (C-24:tree, Annexure, Q-48) is not built; the C-24 renderer refuses it.
+ * Fund IRR tree page (C-24:tree, Annexure, Q-48) is not built; the C-24 renderer refuses it. A33 (M4c): the
+ * post-rebalancing variants of C-15, C-16 and C-17 (Rebalancing section, RB mode) are not built; their renderers refuse them.
  */
-export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree'];
+export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-15:post', 'C-16:post', 'C-17:post'];
 
 /**
  * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the

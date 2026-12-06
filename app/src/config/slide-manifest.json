@@ -14,6 +14,15 @@
             "scope"
           ],
           "status": "in progress"
+        },
+        {
+          "id": "C-11",
+          "name": "amc-allocation",
+          "include": "data",
+          "variants": [
+            "scope"
+          ],
+          "status": "in progress"
         }
       ]
     },
@@ -22,6 +31,36 @@
       "id": "analytics-overlap",
       "title": "Analytics and overlap",
       "components": [
+        {
+          "id": "C-15",
+          "name": "analytics-equity",
+          "include": "data",
+          "variants": [
+            "current",
+            "scope"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-16",
+          "name": "analytics-debt",
+          "include": "data",
+          "variants": [
+            "current",
+            "scope"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-17",
+          "name": "overlap-matrix",
+          "include": "data",
+          "variants": [
+            "current",
+            "selection"
+          ],
+          "status": "in progress"
+        },
         {
           "id": "C-24",
           "name": "fund-irr",

@@ -214,12 +214,14 @@ export const C15_TITLE = 'Equity Analytics';
 export const C15_COLUMNS = {
   counts: [353, 100],
   share: [173, 70, 70, 140],
-  companies: [221, 80, 80, 80],
+  companies: [213, 80, 80, 80],
 } as const;
 
-/** Whether the slide exists: the scope's equity look-through gives at least one market-cap, sector or company line. */
+/** Whether the slide exists: equity looked through above 0 with a market-cap, sector or company line (deck-picker-vm.ts tests
+ * the same facts on the engine's result). */
 export function c15Included(vm: EquityVM | null | undefined): boolean {
-  return !!vm && (vm.marketCap.rows.length > 0 || vm.sectors.rows.length > 0 || vm.companies.rows.length > 0);
+  return !!vm && vm.exposure.value.kind === 'value' && vm.exposure.value.v > 0
+    && (vm.marketCap.rows.length > 0 || vm.sectors.rows.length > 0 || vm.companies.rows.length > 0);
 }
 
 export type C15Options = {

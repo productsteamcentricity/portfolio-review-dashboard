@@ -30,9 +30,10 @@ export const C16_TITLE = 'Debt Analytics';
 /** Column widths in points: defaults awaiting the owner. */
 export const C16_COLUMNS = { key: [353, 100], share: [173, 70, 70, 140] } as const;
 
-/** Whether the slide exists: the scope's debt look-through gives its buckets or a rating or issuer line. */
+/** Whether the slide exists: debt looked through above 0 with a rating or issuer line (deck-picker-vm.ts tests the same facts
+ * on the engine's result). */
 export function c16Included(vm: DebtVM | null | undefined): boolean {
-  return !!vm && (vm.buckets.rows.length > 0 || vm.ratings.rows.length > 0 || vm.issuers.rows.length > 0);
+  return !!vm && vm.exposure.value.kind === 'value' && vm.exposure.value.v > 0 && (vm.ratings.rows.length > 0 || vm.issuers.rows.length > 0);
 }
 
 export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string };
