@@ -10,13 +10,18 @@
 //     holds them (no rounding here: the engines round). Null, absent or not a finite number = no return, never 0; a
 //     negative return is a return. The pack's per-field `status` reason for a missing return is carried in
 //     `noReturn`, for a screen to print. No Screener score, rank or cycle status is read (D-026).
-//   - The table's as-on date: the `returns_as_on_date` the mapped funds all give when it is one and the same date;
-//     else, when funds differ or any lacks one, the manifest's `as_on.returns`; else missing (a table with a missing
-//     date never fills another and is never filled, the existing rule). The raw date is used, not a month-end label.
+//   - ONE DATE PER TABLE, AND NO FUND FROM ANOTHER DATE (W-57b; default awaiting the owner). The table's as-on D is the
+//     `returns_as_on_date` that every mapped fund giving a date gives, when it is one and the same date; when they differ,
+//     the manifest's `as_on.returns`; else missing (a table with a missing date never fills another and is never
+//     filled, the existing rule). A fund keeps its returns only when its own date equals D, or when it gives no date and
+//     the manifest's date equals D; every other fund has NO return on every tenor, with the reason in `noReturn`. Never a
+//     mixed-date table. The raw date is used, not a month-end label (default awaiting the owner; the contract for a
+//     table's date is the month-end label, so a pack dated 30 Oct never fills a 31 Oct monitor: safe).
 //   - Prices (packPriceSource): `stock_prices_month_end.json`, series by ISIN, from `adj_close_inr` ONLY; a point
-//     without a usable adjusted close is left out, never `close_inr` in its place (default awaiting the owner). Points
-//     are sorted by date; an unparseable or repeated date refuses that series, and so does a repeated ISIN key in the
-//     file (never merged). Every refusal is named with a reason a screen can print. As-on: the manifest's
+//     without a usable adjusted close is left out, never `close_inr` in its place (default awaiting the owner), and
+//     `leftOut` names its date and why. Points are sorted by date; an unparseable or repeated date refuses that series,
+//     and so does a repeated ISIN key in the file (never merged), and so do two kept points in one calendar month (one
+//     price per month; default awaiting the owner; a point's day is otherwise not tested). Every refusal is named with a reason a screen can print. As-on: the manifest's
 //     `as_on.stocks_price` when present, else the latest point date in the file.
 // Pure: no globals. The pack is class N (D-026): its bytes are read here and never stored.
 
@@ -26,7 +31,7 @@ import type { AcceptedPack } from '../../ingest/screener-pack/types.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
-import { ymdToDay } from '../dates.ts';
+import { MONTHS, dayToIso, dayToYmd, ymdToDay } from '../dates.ts';
 
 export const FUNDS_FILE = 'funds.json';
 export const PRICES_FILE = 'stock_prices_month_end.json';
@@ -39,6 +44,12 @@ export function isoDay(text: unknown): DayNumber | null {
   if (typeof text !== 'string') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   return m ? ymdToDay(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+}
+
+/** Vendor text inside a reason: control characters stripped, cut to 60 characters (W-57b F4). */
+export function cleanText(x: unknown): string {
+  const t = Array.from(String(x ?? ''), (c) => { const k = c.charCodeAt(0); return k < 32 || (k >= 127 && k < 160) ? ' ' : c; }).join('');
+  return t.length > 60 ? `${t.slice(0, 60)}...` : t;
 }
 
 function fileText(pack: AcceptedPack, name: string): string | null {
@@ -96,17 +107,18 @@ export function packFundSource(pack: AcceptedPack, codesByName: Readonly<Record<
     else byCode.set(code, r);
   }
 
-  const funds: Record<string, FundReturnRecord> = {};
   const unmapped: PackFundSourceResult['unmapped'] = [];
   const noReturn: PackFundSourceResult['noReturn'] = {};
-  const dates: Array<string | null> = [];
+  type Mapped = { name: string; r: Record<string, number | null>; own: string | null };
+  const mapped: Mapped[] = [];
   for (const name of Object.keys(codesByName)) {
     const raw = codesByName[name];
     if (raw === null || raw === undefined || String(raw) === '') { unmapped.push({ name, reason: 'no scheme code for this name' }); continue; }
     const code = String(raw);
-    if (dupCodes.has(code)) { unmapped.push({ name, reason: `scheme code ${code} appears twice in the pack` }); continue; }
+    // default awaiting the owner: a code that appears twice in the pack leaves the name out (never a guess between two records)
+    if (dupCodes.has(code)) { unmapped.push({ name, reason: `scheme code ${cleanText(code)} appears twice in the pack` }); continue; }
     const rec = byCode.get(code);
-    if (!rec) { unmapped.push({ name, reason: `scheme code ${code} is not in the pack` }); continue; }
+    if (!rec) { unmapped.push({ name, reason: `scheme code ${cleanText(code)} is not in the pack` }); continue; }
     const ret = isObj(rec.returns) ? rec.returns : {};
     const status = isObj(rec.status) ? rec.status : {};
     const r: Record<string, number | null> = {};
@@ -114,28 +126,40 @@ export function packFundSource(pack: AcceptedPack, codesByName: Readonly<Record<
       const x = ret[field];
       if (typeof x === 'number' && Number.isFinite(x)) { r[key] = x; continue; }
       r[key] = null;
-      const why = typeof status[field] === 'string' ? (status[field] as string) : x === null || x === undefined ? 'no value in the pack' : 'not a number in the pack';
+      const why = typeof status[field] === 'string' ? cleanText(status[field]) : x === null || x === undefined ? 'no value in the pack' : 'not a number in the pack';
       (noReturn[name] ??= {})[tenor] = why;
     }
-    funds[name] = { r };
-    dates.push(typeof ret.returns_as_on_date === 'string' ? ret.returns_as_on_date : null);
+    mapped.push({ name, r, own: typeof ret.returns_as_on_date === 'string' && ret.returns_as_on_date !== '' ? ret.returns_as_on_date : null });
   }
-  if (Object.keys(funds).length === 0) {
+  if (mapped.length === 0) {
     return { source: null, refused: 'no vendor name maps to a fund in the pack', asOnBasis: 'missing', unmapped, noReturn };
   }
 
-  const first = dates[0] ?? null;
-  const allSame = first !== null && dates.every((d) => d === first);
+  // One date per table (default awaiting the owner): D is the common date of the funds that give one, when they agree
+  // and all parse; else the manifest's returns date; else missing.
+  const given = [...new Set(mapped.flatMap((m) => (m.own === null ? [] : [m.own])))];
+  const manifest = manifestDate(pack, 'returns');
   let asOnDay: DayNumber | null = null;
   let basis: PackFundSourceResult['asOnBasis'] = 'missing';
-  if (allSame && isoDay(first) !== null) { asOnDay = isoDay(first); basis = 'returns_as_on_date'; }
-  else {
-    const m = manifestDate(pack, 'returns');
-    if (m !== null) { asOnDay = m; basis = 'manifest'; }
-  }
+  if (given.length === 1 && isoDay(given[0]) !== null) { asOnDay = isoDay(given[0]); basis = 'returns_as_on_date'; }
+  else if (manifest !== null) { asOnDay = manifest; basis = 'manifest'; }
   const asOn: Value<DayNumber> = asOnDay === null
     ? missing(STATUS.NOT_AVAILABLE, 'the pack gives no single returns date: the funds differ or lack one, and the manifest has none')
     : dateValue(asOnDay, pack, basis === 'manifest' ? 'MF Screener data pack: manifest as_on.returns' : 'MF Screener data pack: returns_as_on_date');
+
+  // No fund from another date (default awaiting the owner): a fund keeps its returns only when its own date is D, or it
+  // gives none and the manifest's date is D; every other fund has no return on any tenor, with the reason printed.
+  const funds: Record<string, FundReturnRecord> = {};
+  for (const m of mapped) {
+    const ownDay = m.own === null ? null : isoDay(m.own);
+    const keeps = asOnDay !== null && (m.own === null ? manifest === asOnDay : ownDay === asOnDay);
+    if (keeps) { funds[m.name] = { r: m.r }; continue; }
+    const why = asOnDay === null
+      ? (m.own === null ? "the pack gives no date for this fund's returns" : `the pack dates this fund's returns ${cleanText(m.own)} and gives no single date for the table`)
+      : m.own === null ? "the pack gives no date for this fund's returns" : `the pack dates this fund's returns ${cleanText(m.own)}, not ${dayToIso(asOnDay)}`;
+    funds[m.name] = { r: { '1Y': null, '3Y': null, '5Y': null } };
+    noReturn[m.name] = { '1y': why, '3y': why, '5y': why };
+  }
   const table: FundReturnTable = { asOn, funds };
   return { source: { source: 'screener-pack', plans: { regular: table }, sourceIds: [pack.summary.sha256] }, refused: null, asOnBasis: basis, unmapped, noReturn };
 }
@@ -148,8 +172,11 @@ export type PackPriceSourceResult = {
   fileRefusal: string | null;
   /** Series refused, by ISIN, each with a reason a screen can print. */
   refused: Array<{ isin: string; reason: string }>;
-  /** Points left out for want of a usable adjusted close, by ISIN (never replaced by `close_inr`). */
-  leftOut: Record<string, number>;
+  /**
+   * Points left out, by ISIN: the date of each and why (never replaced by `close_inr`), so a screen can say a month is
+   * missing instead of quietly using the month before.
+   */
+  leftOut: Record<string, Array<{ date: string; why: string }>>;
 };
 
 /** The keys of the `records` object of a JSON text, in file order, repeats kept (JSON.parse would merge them). */
@@ -182,7 +209,7 @@ export function recordKeysOf(text: string): string[] {
 export function packPriceSource(pack: AcceptedPack): PackPriceSourceResult {
   const series: Record<string, PricePoint[]> = {};
   const refused: PackPriceSourceResult['refused'] = [];
-  const leftOut: Record<string, number> = {};
+  const leftOut: PackPriceSourceResult['leftOut'] = {};
   const finish = (fileRefusal: string | null, asOn: Value<DayNumber>): PackPriceSourceResult => ({
     source: { source: 'screener-pack', asOn, series, sourceIds: [pack.summary.sha256], frequency: 'month-end' },
     fileRefusal, refused, leftOut,
@@ -213,19 +240,31 @@ export function packPriceSource(pack: AcceptedPack): PackPriceSourceResult {
     const out: PricePoint[] = [];
     const days = new Set<DayNumber>();
     let bad: string | null = null;
-    let skipped = 0;
+    const skipped: Array<{ date: string; why: string }> = [];
     for (const p of points) {
       const d = isObj(p) ? isoDay(p.date) : null;
-      if (d === null) { bad = `a point has a date that is not a date (${isObj(p) ? JSON.stringify(p.date ?? null) : 'not a point'})`; break; }
-      if (days.has(d)) { bad = `two points have the same date (${String(isObj(p) ? p.date : '')})`; break; }
+      if (d === null) { bad = `a point has a date that is not a date (${isObj(p) ? cleanText(JSON.stringify(p.date ?? null)) : 'not a point'})`; break; }
+      if (days.has(d)) { bad = `two points have the same date (${cleanText(isObj(p) ? p.date : '')})`; break; }
       days.add(d);
       if (latest === null || d > latest) latest = d;
       const adj = isObj(p) ? p.adj_close_inr : undefined;
+      // default awaiting the owner: a point without a positive finite adjusted close is left out, never replaced by close_inr
       if (typeof adj === 'number' && Number.isFinite(adj) && adj > 0) out.push({ day: d, price: adj });
-      else skipped++;
+      else skipped.push({ date: dayToIso(d), why: adj === null || adj === undefined ? 'no adjusted close' : 'the adjusted close is not a positive finite number' });
     }
     if (bad !== null) { refused.push({ isin, reason: `${bad}; its series is not used` }); continue; }
-    if (skipped > 0) leftOut[isin] = skipped;
+    // default awaiting the owner: one price per calendar month; two kept points in a month refuse the series (never first or last picked)
+    const months = new Set<string>();
+    let twice: string | null = null;
+    for (const q of out) {
+      const { y, m } = dayToYmd(q.day);
+      const key = `${y}-${m}`;
+      if (months.has(key)) { twice = `${MONTHS[m - 1]!} ${y}`; break; }
+      months.add(key);
+    }
+    if (twice !== null) { refused.push({ isin, reason: `two prices in ${twice}; its series is not used` }); continue; }
+    if (skipped.length > 0) leftOut[isin] = skipped;
+    // default awaiting the owner: a series with no usable point is omitted (the engine then treats the stock as having none)
     if (out.length === 0) continue;
     out.sort((a, b) => a.day - b.day);
     series[isin] = out;
@@ -233,6 +272,7 @@ export function packPriceSource(pack: AcceptedPack): PackPriceSourceResult {
 
   const m = manifestDate(pack, 'stocks_price');
   if (m !== null) return finish(null, dateValue(m, pack, 'MF Screener data pack: manifest as_on.stocks_price'));
+  // default awaiting the owner: without a manifest stocks_price date, the as-on is the latest point date in the file
   if (latest !== null) return finish(null, dateValue(latest, pack, 'MF Screener data pack: latest price date in the file'));
   return finish(null, noDate('the pack gives no price date'));
 }

@@ -8,7 +8,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { screenerPackFiles, type PackSpec } from '../../fixtures/make-screener-pack.ts';
-import { packFundSource, packPriceSource, recordKeysOf } from '../../../app/src/engine/returns/pack-sources.ts';
+import { cleanText, packFundSource, packPriceSource, recordKeysOf } from '../../../app/src/engine/returns/pack-sources.ts';
 import { weightedFundReturn, type FundHoldingInput, type FundReturnSource } from '../../../app/src/engine/returns/portfolio-returns.ts';
 import { directEquityCagr, type PriceSource, type StockHoldingInput } from '../../../app/src/engine/returns/stock-cagr.ts';
 import type { AcceptedPack } from '../../../app/src/ingest/screener-pack/types.ts';
@@ -94,18 +94,52 @@ describe('packFundSource', () => {
     assert.equal(bad.source!.plans.regular!.funds['Vendor A']!.r['3Y'], null);
     assert.equal(bad.noReturn['Vendor A']!['3y'], 'not a number in the pack');
   });
-  test('as-on: funds with different dates use the manifest; a fund without a date counts as different; none anywhere is missing', () => {
-    const differ = packFundSource(pack({ edit: (f) => { (fundsOf(f)[1]!.returns as Json).returns_as_on_date = '2026-09-30'; } }), codes);
-    assert.equal(differ.asOnBasis, 'manifest');
+  test('as-on: undated funds follow the manifest; both undated and no manifest is a missing date and no return', () => {
     const absent = packFundSource(pack({ edit: (f) => { delete (fundsOf(f)[1]!.returns as Json).returns_as_on_date; } }), codes);
-    assert.equal(absent.asOnBasis, 'manifest');
-    const none = packFundSource(pack({ edit: (f) => { delete (fundsOf(f)[1]!.returns as Json).returns_as_on_date; }, editManifest: (m) => { m.as_on = {}; } }), codes);
+    assert.equal(absent.asOnBasis, 'returns_as_on_date'); // one date given (15 Oct), manifest 15 Oct: the undated fund keeps its return
+    assert.equal(absent.source!.plans.regular!.funds['Vendor B']!.r['3Y'], 13);
+    const noManifest = packFundSource(pack({ edit: (f) => { delete (fundsOf(f)[1]!.returns as Json).returns_as_on_date; }, editManifest: (m) => { m.as_on = {}; } }), codes);
+    assert.equal(noManifest.source!.plans.regular!.funds['Vendor A']!.r['3Y'], 12);
+    assert.equal(noManifest.source!.plans.regular!.funds['Vendor B']!.r['3Y'], null);
+    assert.equal(noManifest.noReturn['Vendor B']!['3y'], "the pack gives no date for this fund's returns");
+    const none = packFundSource(pack({ edit: (f) => { for (const x of fundsOf(f)) delete (x.returns as Json).returns_as_on_date; }, editManifest: (m) => { m.as_on = {}; } }), codes);
     assert.equal(none.asOnBasis, 'missing');
     assert.equal(none.source!.plans.regular!.asOn.kind, 'missing');
-    // a table without a date never fills another table (the fund stays without a return)
+    assert.deepEqual(Object.values(none.source!.plans.regular!.funds).map((x) => x.r['3Y']), [null, null]);
     const emb: FundReturnSource = { source: 'embedded-mf-monitor', plans: { regular: { asOn: present(D(2026, 10, 15), 'date', P), funds: { 'Vendor A': { r: { '3Y': 6 } } } } } };
     const out = weightedFundReturn([fh('h1', 'Vendor A', 50), fh('h2', 'Vendor B', 50)], [emb, none.source!], '3y', 'family');
     assert.deepEqual(out.items.map((i) => i.excluded), [null, 'no-return']);
+  });
+  test('B1 known answer: funds dated 30 Sep (3Y 50) and 15 Oct (3Y 10), 50/50, manifest 15 Oct: 10.00 at 50%, never 30.00', () => {
+    const r = packFundSource(pack({ edit: (f) => {
+      (fundsOf(f)[0]!.returns as Json).return_3y_pct = 10;
+      Object.assign(fundsOf(f)[1]!.returns as Json, { return_3y_pct: 50, returns_as_on_date: '2026-09-30' });
+    } }), codes);
+    assert.equal(r.asOnBasis, 'manifest');
+    assert.equal(r.noReturn['Vendor B']!['3y'], "the pack dates this fund's returns 2026-09-30, not 2026-10-15");
+    const out = weightedFundReturn([fh('h1', 'Vendor A', 50), fh('h2', 'Vendor B', 50)], [r.source!], '3y', 'family');
+    near(v(out.figure!.value), 10);
+    assert.deepEqual(out.figure!.coverage, { share: 0.5, basis: 'mf-value', included: 1, excluded: 1 });
+  });
+  test('B1 known answer: manifest 31 Oct, a fund dated 15 Oct, embedded monitor 31 Oct lacking it: the fund does not fill the monitor, never 40.00', () => {
+    const r = packFundSource(pack({ editManifest: (m) => { (m.as_on as Json).returns = '2026-10-31'; }, edit: (f) => {
+      (fundsOf(f)[0]!.returns as Json).returns_as_on_date = '2026-10-31';
+      (fundsOf(f)[1]!.returns as Json).return_3y_pct = 50;
+    } }), codes);
+    assert.equal(r.source!.plans.regular!.asOn.kind === 'value' && r.source!.plans.regular!.asOn.v, D(2026, 10, 31));
+    const emb: FundReturnSource = { source: 'embedded-mf-monitor', plans: { regular: { asOn: present(D(2026, 10, 31), 'date', P), funds: { 'Vendor A': { r: { '3Y': 30 } } } } } };
+    const out = weightedFundReturn([fh('h1', 'Vendor A', 50), fh('h2', 'Vendor B', 50)], [emb, r.source!], '3y', 'family');
+    near(v(out.figure!.value), 30);
+    assert.deepEqual(out.items.map((i) => i.excluded), [null, 'no-return']);
+    assert.match(r.noReturn['Vendor B']!['3y']!, /dates this fund's returns 2026-10-15, not 2026-10-31/);
+  });
+  test('F4: vendor text inside a reason is cut to 60 characters and stripped of control characters', () => {
+    const long = '2026-10-15' + 'x'.repeat(80);
+    const r = packFundSource(pack({ edit: (f) => { Object.assign(fundsOf(f)[1]!.returns as Json, { returns_as_on_date: long }); } }), codes);
+    const why = r.noReturn['Vendor B']!['3y']!;
+    assert.ok(why.includes('x'.repeat(40)) && !why.includes('x'.repeat(60)));
+    assert.equal(cleanText('a\u0007b\nc'), 'a b c');
+    assert.equal(cleanText('y'.repeat(100)).length, 63);
   });
   test('exact code only: unknown name, unknown code, no code; two names with one code are both kept', () => {
     const r = packFundSource(pack(), { 'Vendor A': 700001, 'Vendor A2': '700001', 'Vendor X': 999999, 'Vendor Y': null, 'Fixture AMC 2 Flexi Cap Fund (synthetic)': undefined });
@@ -166,9 +200,10 @@ describe('packPriceSource', () => {
     near(v(out.lines[1]!.cagr), 10);
   });
   test('a point without an adjusted close is left out, never close_inr in its place', () => {
-    const r = packPriceSource(pack(withPrices({ [ISIN1]: { points: [pt('2025-10-31', 100), pt('2026-09-30', undefined, 999), pt('2026-10-31', null, 888), pt('2026-08-31', Number.NaN as number, 777)], latest: null } })));
+    const r = packPriceSource(pack(withPrices({ [ISIN1]: { points: [pt('2025-10-31', 100), pt('2026-09-30', undefined, 999), pt('2026-10-31', null, 888), pt('2026-08-31', -5, 777)], latest: null } })));
     assert.deepEqual(r.source.series[ISIN1]!.map((p) => p.price), [100]);
-    assert.equal(r.leftOut[ISIN1], 3);
+    assert.deepEqual(r.leftOut[ISIN1]!.map((x) => x.date), ['2026-09-30', '2026-10-31', '2026-08-31']);
+    assert.deepEqual(r.leftOut[ISIN1]!.map((x) => x.why), ['no adjusted close', 'no adjusted close', 'the adjusted close is not a positive finite number']);
     assert.equal(directEquityCagr([sh('s1', ISIN1, 10)], [r.source], D(2026, 10, 31), '1y', 'family').figure!.value.kind, 'missing');
   });
   test('an unparseable date or a repeated date refuses that series, named; the others stay', () => {
@@ -181,6 +216,19 @@ describe('packPriceSource', () => {
     assert.match(r.refused[0]!.reason, /not a date/);
     assert.match(r.refused[1]!.reason, /same date/);
     assert.deepEqual(Object.keys(r.source.series), ['INEFIX000003']);
+  });
+  test('F1: two prices in one calendar month refuse the series, named; the clean 100 -> 121 series still gives 21.00%', () => {
+    const r = packPriceSource(pack(withPrices({
+      [ISIN1]: { points: [pt('2025-10-15', 90), pt('2025-10-31', 100), pt('2026-10-15', 110), pt('2026-10-31', 121)], latest: null },
+      [ISIN2]: { points: [pt('2025-10-31', 100), pt('2026-10-31', 121)], latest: null },
+    })));
+    assert.deepEqual(r.refused, [{ isin: ISIN1, reason: 'two prices in Oct 2025; its series is not used' }]);
+    assert.equal(r.source.series[ISIN1], undefined);
+    near(v(directEquityCagr([sh('s1', ISIN2, 10)], [r.source], D(2026, 10, 31), '1y', 'family').figure!.value), 21);
+    // a point without an adjusted close does not count as a kept point
+    const ok = packPriceSource(pack(withPrices({ [ISIN1]: { points: [pt('2025-10-15', undefined, 90), pt('2025-10-31', 100), pt('2026-10-31', 121)], latest: null } })));
+    assert.deepEqual(ok.refused, []);
+    assert.deepEqual(ok.leftOut[ISIN1], [{ date: '2025-10-15', why: 'no adjusted close' }]);
   });
   test('a duplicate ISIN in the file refuses that series, never merged', () => {
     const r = packPriceSource(pack(withPrices(known), (n, t) => {
