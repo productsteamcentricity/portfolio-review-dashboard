@@ -21,7 +21,7 @@ import type { Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { foldNoteText, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
+import { BAR_SCALE_0_100, foldNoteText, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
 
 export const C16_ID = 'C-16';
 /** The slide title (deck A's "Debt analytics"): a default awaiting the owner. */
@@ -90,7 +90,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
       sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
       `Yield: ${vm.ytm.basis}`, `Duration: ${vm.modifiedDuration.basis}`, LT_DEBT_YTM_MEANING,
     ],
-    general: [],
+    general: [BAR_SCALE_0_100],
     notes: vm.notes, rowNotes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });

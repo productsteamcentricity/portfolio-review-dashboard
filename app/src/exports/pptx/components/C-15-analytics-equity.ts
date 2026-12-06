@@ -126,6 +126,9 @@ function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
  * W-62b follow-up 5: the most room the on-slide notes box may take, in points, so a table always has room (default awaiting the
  * owner: two fifths of the content height).
  */
+/** W-62b follow-up 7: the scale of the share bars of C-15 and C-16 (a default awaiting the owner, as the bars are). */
+export const BAR_SCALE_0_100 = "Each bar runs from 0 to 100% of its table's basis.";
+
 export const MAX_NOTE_BOX = (FLOW_LAYOUT.bottom - FLOW_LAYOUT.top) * 0.4;
 
 /**
@@ -299,7 +302,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     id: C15_ID, title: C15_TITLE,
     tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
     lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text],
-    general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
+    general: [BAR_SCALE_0_100, ...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
     notes: vm.notes, rowNotes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });

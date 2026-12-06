@@ -51,6 +51,8 @@ describe('C-11 AMC allocation', () => {
     const foot = s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-11 notes').map((o) => o.text).join(' ');
     assert.ok(foot.includes('Family.') && foot.includes('Portfolio as on 30 Sep 2026.') && foot.includes(vm.capSentence), foot);
     assert.ok(s.xml.includes(MARKER));
+    // W-62b follow-up 7: the bars' scale is said (on the slide or in its notes).
+    assert.ok(`${foot} ${s.notes}`.includes('Each bar runs from 0 to the larger of the largest share and the 20.00% cap.'));
   });
 
   test('a client scope (no cap test): shares only, no cap column, no cap line, no red bar', async () => {
