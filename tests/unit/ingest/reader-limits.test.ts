@@ -1,6 +1,7 @@
 // W-65: the workbook readers check the sheet limit BEFORE parsing the sheets, with the same reason and words as the
 // check after the parse (which stays), and keep today's outcome for everything else. Workbooks are synthetic and built
 // here (xlsx-zip-fixture.ts); none is committed.
+// covers: E-01 E-10 U-12 M2.3 (the sheet limit before the parse in workbook.ts, load-monitor.ts, client-workbook.ts)
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
