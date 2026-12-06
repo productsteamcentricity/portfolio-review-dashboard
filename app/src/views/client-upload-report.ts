@@ -175,7 +175,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   }
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
-  if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k))) });
+  if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k), r.scale[k] ?? 'percent', r.readAsFractions.includes(k))) });
   if (r.unreadable.length) {
     notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${safe(u.scheme)}: ${sentence(u.reason)}`) });
   }
@@ -198,11 +198,26 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
  * (the reader's share(mcap, total)), its sector mix shares of the rows other than cash, its company lines as typed. The worked
  * figure is the scheme's largest company line, typed and as a share of T: an illustration of the reader's rule, not a figure
  * of section 4. Default awaiting the owner (shares of the typed total / keep as typed with the gap "not stated" / refuse). */
-function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over: boolean): string {
+function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over: boolean, scale: 'percent' | 'fraction' | 'mixed', plainFractions: boolean): string {
   const w = rec.weight;
+  // W-63c F1: a total that is not finite, or too large for toFixed to print plainly (1e21 and above), is never printed
+  if (!Number.isFinite(w) || !(w > 0) || w >= 1e21) {
+    const why = Number.isFinite(w) && w > 0 ? 'it is too large to print as a percentage' : 'it is not a finite number';
+    return `${safe(scheme)}: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`;
+  }
   const top = rec.stocks[0];
-  const worked = top ? ` (a row typed ${top[1].toFixed(2)} reads ${((top[1] / w) * 100).toFixed(2)})` : '';
+  const worked = top ? ` (${rowRead(top[1], scale, plainFractions)}reads ${((top[1] / w) * 100).toFixed(2)})` : '';
   return `${safe(scheme)}: the rows add to ${w.toFixed(2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
+}
+
+/** W-63c G1: what was typed in a row and how the reader read it, from the reader's flags for its scheme: percent as typed; plain
+ * values read as fractions (readAsFractions); percent-formatted cells (a fraction stored, scale 'fraction' without the flag); in a
+ * mixed scheme the row's own kind is not in the record, so no typed value is named. `v` is the row as read (percent). */
+function rowRead(v: number, scale: 'percent' | 'fraction' | 'mixed', plainFractions: boolean): string {
+  const typed = String(Number((v / 100).toFixed(6)));
+  if (scale === 'percent') return `a row typed ${v.toFixed(2)} `;
+  if (scale === 'mixed') return `a row read as ${v.toFixed(2)}%, `;
+  return plainFractions ? `a row typed ${typed}, read as ${v.toFixed(2)}%, ` : `a row of ${typed} in a percent-formatted cell, read as ${v.toFixed(2)}%, `;
 }
 
 /** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it). */

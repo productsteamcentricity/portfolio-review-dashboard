@@ -21,13 +21,13 @@ import {
   BONDS_NOT_USED_TEXT, CLIENT_SLOT_HELP, SAME_NAME_TEXT, SOA_DATE_TEXT, TWICE_EXPLAINED, clientUploadSlotView, isTooLarge, tooLargeRefusal,
   type ClientSlotContext, type ClientSlotVM,
 } from '../../../app/src/views/client-upload-report.ts';
-import { SOA_HEADER, alphaRows, bondsFile, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
+import { SOA_HEADER, alphaRows, bondsFile, holdingCells, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-function soaLoaded(rows: unknown[][]): LoadedSoa {
-  const r = readSoaLookthrough(rows);
+function soaLoaded(rows: unknown[][], percentCells?: Set<string>): LoadedSoa {
+  const r = readSoaLookthrough(rows, percentCells);
   assert.ok(r.ok);
   return { fileName: 's.xlsx', bytes: 100, sha256: '0'.repeat(64), sheet: 'Statement', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
 }
@@ -118,6 +118,44 @@ describe('B1, B2: every scheme whose rows do not add to 100 says so, with a work
     ]);
     assert.ok(!all(vm).includes('not rescaled'));
   });
+});
+
+describe('W-63c G1: the worked figure says what was typed and how it was read, from the reader flag of the scheme', () => {
+  const fmt = (scheme: string, a: number, b: number, c: number) => [
+    soaRow({ cat: 'AIF', scheme, company: 'Large F Ltd.', hold: a, sector: 'Bank', mcap: 'Large Cap' }),
+    soaRow({ cat: 'AIF', scheme, company: 'Small F Ltd.', hold: b, sector: 'IT', mcap: 'Small Cap' }),
+    soaRow({ cat: 'AIF', scheme, company: 'TREPS', hold: c }),
+  ];
+  const rows = [SOA_HEADER, ...fmt('F90 AIF', 0.6, 0.2, 0.1), ...fmt('F150 AIF', 1.05, 0.3, 0.15), ...twoRows('Plain Frac AIF', 0.696, 0.3)];
+  const cells = new Set([...holdingCells(rows, 'F90 AIF'), ...holdingCells(rows, 'F150 AIF')]);
+  const loaded = soaLoaded(rows, cells);
+  const vm = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded));
+  const tail = ', its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).';
+  test('percent-formatted cells adding to 0.9 and to 1.5; plain values read as fractions', () => {
+    assert.deepEqual(loaded.report.readAsFractions, ['Plain Frac AIF']);
+    assert.deepEqual(lines(vm, 'not-100'), [
+      `F90 AIF: the rows add to 90.00%. On section 4 its market-cap mix is shares of that total (a row of 0.6 in a percent-formatted cell, read as 60.00%, reads 66.67)${tail}`,
+      `F150 AIF: the rows add to 150.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row of 1.05 in a percent-formatted cell, read as 105.00%, reads 70.00)${tail}`,
+      `Plain Frac AIF: the rows add to 99.60%. On section 4 its market-cap mix is shares of that total (a row typed 0.696, read as 69.60%, reads 69.88)${tail}`,
+    ]);
+  });
+  test('a mixed scheme names no typed value: a row read as a percentage', () => {
+    const mixed = [SOA_HEADER, soaRow({ cat: 'AIF', scheme: 'Mix AIF', company: 'One Ltd.', hold: 0.5, mcap: 'Large Cap' }), soaRow({ cat: 'AIF', scheme: 'Mix AIF', company: 'Two Ltd.', hold: 60, mcap: 'Small Cap' })];
+    const l = soaLoaded(mixed, new Set(['1,' + SOA_HEADER.indexOf('Holding(%)')]));
+    assert.equal(l.report.scale['Mix AIF'], 'mixed');
+    assert.match(lines(clientUploadSlotView('soa', slot(l), ctxOf(l)), 'not-100')![0]!, /^Mix AIF: the rows add to 110\.00%, more than 100%\. On section 4 its market-cap mix is shares of that total \(a row read as 60\.00%, reads 54\.55\),/);
+  });
+});
+
+describe('W-63c F1: a total that is not finite, or too large to print, is never printed as a figure', () => {
+  for (const [hold, why] of [[1e308, 'it is not a finite number'], [2e300, 'it is too large to print as a percentage']] as const) {
+    test(`rows of ${hold}: ${why}`, () => {
+      const l = soaLoaded([SOA_HEADER, ...twoRows('Huge AIF', hold, hold)]);
+      const vm = clientUploadSlotView('soa', slot(l), ctxOf(l));
+      assert.deepEqual(lines(vm, 'not-100'), [`Huge AIF: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`]);
+      assert.ok(!/Infinity|NaN|e\+/.test(JSON.stringify(vm)), JSON.stringify(vm.notes));
+    });
+  }
 });
 
 describe('the slot states', () => {
