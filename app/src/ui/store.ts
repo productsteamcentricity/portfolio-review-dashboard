@@ -20,6 +20,7 @@ import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
 import type { ScreenerPort } from './wiring.ts';
+import type { AcceptedPack } from '../ingest/screener-pack/types.ts';
 import type { ScreenerState } from '../views/screener-slot.ts';
 import { NO_SCREENER } from '../views/screener-slot.ts';
 import { LIMITS } from '../ingest/screener-pack/contract.ts';
@@ -444,14 +445,34 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     }
     return u;
   };
+  /** W-67: the current MF Screener data pack as the performance line reads it (not family data: kept across families). */
+  let returnsPack: AcceptedPack | null = null;
+  let packReads = 0;
   /** The performance tables; a failure leaves them out (section 5 says so) and never blocks the review. */
   const performanceOf = (review: Review, monitors: AppState['monitors']): PerformanceResult | null => {
     if (!deps.wiring.performance) return null;
     try {
-      return deps.wiring.performance(review.holdings, uploadsOf(monitors));
+      return returnsPack ? deps.wiring.performance(review.holdings, uploadsOf(monitors), returnsPack) : deps.wiring.performance(review.holdings, uploadsOf(monitors));
     } catch {
       return null;
     }
+  };
+  /** W-67: after a pack is stored, replaced or removed (or the store is first read), the current pack is read again and
+   * the review's performance recomputed (the catalogue and every reader follow through set). The last read wins. */
+  const packChanged = async (): Promise<void> => {
+    const port = deps.screener;
+    if (!port?.currentPack) return;
+    const seq = ++packReads;
+    let next: AcceptedPack | null = null;
+    try {
+      next = await port.currentPack();
+    } catch {
+      next = null;
+    }
+    if (seq !== packReads) return;
+    if ((next?.summary.sha256 ?? null) === (returnsPack?.summary.sha256 ?? null)) return;
+    returnsPack = next;
+    if (state.review) set({ ...state, performance: performanceOf(state.review, state.monitors) });
   };
   /** M4b V3 (W-29): the look-through of every scope; a failure leaves it out with the reason and never blocks the review. */
   const lookthroughOf = (review: Review, monitors: AppState['monitors'], uploads: ClientUploads | undefined): LookthroughState => {
@@ -782,7 +803,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
-    ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener),
+    ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),
   };
 }
 
@@ -857,6 +878,7 @@ function screenerMethods(
   get: () => AppState,
   update: (f: (s: ScreenerState) => ScreenerState) => void,
   port: ScreenerPort | undefined,
+  storedChanged: () => Promise<void> = async () => undefined,
 ): Pick<Store, 'screenerPick' | 'screenerTooLarge' | 'screenerUnreadable' | 'screenerRemove' | 'screenerRefresh'> {
   const noPort = 'this build has no MF Screener data pack store';
   const storedNow = async (): Promise<{ stored: ScreenerState['stored']; message: string | null }> => {
@@ -890,11 +912,13 @@ function screenerMethods(
         const now = await storedNow();
         version++;
         update((sc) => ({ ...sc, ...readEnded(sc), last, stored: now.stored, failure: now.message ? { fileName: null, message: now.message } : null }));
+        await storedChanged(); // W-67: the performance line reads the current pack again
       } catch (err) {
         // the store's own failure (no IndexedDB, a backend error), never the pack's: the reader's refusals are results
         const now = await storedNow();
         version++;
         update((sc) => ({ ...sc, ...readEnded(sc), stored: now.stored, failure: { fileName, message: `the pack could not be stored (${messageOf(err)})` } }));
+        await storedChanged();
       }
     },
     screenerTooLarge(fileName, size) {
@@ -921,6 +945,7 @@ function screenerMethods(
         const now = await storedNow();
         version++;
         update((sc) => ({ ...sc, last: null, busy: null, skipped: null, stored: now.stored, failure: now.message ? { fileName: null, message: now.message } : null }));
+        await storedChanged(); // W-67
       } catch (err) {
         update((sc) => ({ ...sc, failure: { fileName: null, message: `the pack could not be removed (${messageOf(err)})` } }));
       }
@@ -931,6 +956,7 @@ function screenerMethods(
       // A pick or a Remove that finished while this read was out has a newer snapshot: this older one is dropped.
       if (seen !== version) return;
       update((sc) => ({ ...sc, stored: now.stored, failure: now.message && !sc.reading ? { fileName: null, message: now.message } : sc.failure }));
+      await storedChanged(); // W-67: a pack kept from an earlier session feeds the performance line
     },
   };
 }

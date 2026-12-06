@@ -17,9 +17,10 @@ import { asOnOf, readBlock, type BlockText, domBlockText } from './refdata.ts';
 import { priceDayOf } from './price-days.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import type { AcceptedPack } from '../ingest/screener-pack/types.ts';
+import type { ScreenerStore } from '../services/screener-store.ts';
 import type { Holding } from '../model/holding.ts';
 import type { ReturnsSource } from '../model/returns.ts';
-import { packFundSource, type PackFundSourceResult } from '../engine/returns/pack-sources.ts';
+import { FUNDS_FILE, packFundSource, type PackFundSourceResult } from '../engine/returns/pack-sources.ts';
 import { computePerformance, WEIGHTED_TENORS, type PerformanceResult, type WeightedTenor } from '../engine/returns/performance.ts';
 
 /**
@@ -190,5 +191,32 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
       SIF: up.SIF_PERF ? 'uploaded' : priceDayOf('SIF_PERF', asOnOf('SIF_PERF', text)),
     },
     rules: rules === null ? [] : parseProductClassRules(rules),
+  };
+}
+
+/**
+ * W-67: the store's current pack as an accepted pack for the performance line: its summary from the stored record and
+ * its funds.json only (the one file the fund-return source reads). Null without a current pack. A current pack that
+ * kept no funds.json gives a pack without it (the engine then says so); a funds.json that cannot be read (the store
+ * removes a damaged pack) gives null.
+ */
+export async function currentPackOf(store: Pick<ScreenerStore, 'state' | 'readFile'>): Promise<AcceptedPack | null> {
+  const m = (await store.state()).current;
+  if (!m) return null;
+  const files: AcceptedPack['files'] = [];
+  const entry = m.files.find((f) => f.name === FUNDS_FILE);
+  if (entry) {
+    const read = await store.readFile(m.sha256, FUNDS_FILE);
+    if (!read.ok) return null;
+    files.push({ name: FUNDS_FILE, bytes: read.bytes, sha256: entry.sha256, records: m.counts[FUNDS_FILE] ?? null });
+  }
+  return {
+    summary: {
+      sha256: m.sha256, fileName: m.fileName, kind: m.kind, contractVersion: m.contractVersion, cycle: m.cycle, exporterVersion: m.exporterVersion,
+      counts: { ...m.counts }, provisional: m.provisional, holdingsMonthEnds: [...m.holdingsMonthEnds], backfillCycles: [...m.backfillCycles],
+      asOn: { ...m.asOn }, warnings: [...m.warnings],
+    },
+    files,
+    validationReport: null,
   };
 }

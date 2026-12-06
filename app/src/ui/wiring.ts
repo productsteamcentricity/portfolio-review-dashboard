@@ -27,8 +27,8 @@ import { deckFileName, workbookFileName } from '../views/labels.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
 import { loadIrrFile, type LoadedIrrFile } from '../ingest/load-irr.ts';
 import { readBlock } from '../data/refdata.ts';
-import { fundReturnSourcesFrom, performanceSourcesFrom, type MonitorUploads } from '../data/performance-sources.ts';
-import { computePerformance, type PerformanceResult } from '../engine/returns/performance.ts';
+import { currentPackOf, performanceWithPack, type MonitorUploads } from '../data/performance-sources.ts';
+import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { Holding } from '../model/holding.ts';
 import { buildMatchContext, matchLoaded, type MatchContext, type MatchReport } from '../engine/match/resolve-holdings.ts';
 import { loadMonitor, type LoadedMonitor, type MonitorBlocks, type MonitorLoadError, type MonitorSheetJS, type MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -42,7 +42,7 @@ import { lookthroughForReview } from '../engine/lookthrough/review-lookthrough.t
 import { AMC_CAP_PCT } from '../engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../data/lookthrough-sources.ts';
 // M10 (W-45): the MF Screener data pack intake and the browser store (D-026; architecture §6.9).
-import type { PackDeps, PackProgress, PackZipLib } from '../ingest/screener-pack/types.ts';
+import type { AcceptedPack, PackDeps, PackProgress, PackZipLib } from '../ingest/screener-pack/types.ts';
 import type { ScreenerStore, StoreState } from '../services/screener-store.ts';
 import { browserScreenerBackend, createScreenerStore } from '../services/screener-store.ts';
 import { intakeScreenerPack, type IntakeResult } from '../services/screener-intake.ts';
@@ -86,8 +86,9 @@ export type Wiring = {
   downloadIrrTemplate?(): void;
   /** NB-05: saves the blank base file template; optional, so the test fakes stay valid. */
   downloadBaseTemplate?(): void;
-  /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks. */
-  performance?(holdings: readonly Holding[], uploads: MonitorUploads): PerformanceResult;
+  /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks.
+   * W-67: the accepted MF Screener data pack, when there is one, is the last fund-return source (data/performance-sources.ts). */
+  performance?(holdings: readonly Holding[], uploads: MonitorUploads, pack?: AcceptedPack | null): PerformanceResult;
   /** M4b V3 (W-29): the look-through of every scope of an accepted review; null when the page carries no look-through data.
    * Optional, so the test fakes stay valid. */
   lookthrough?(review: Review, overrides?: MonitorBlocks, uploads?: ClientUploads): ReviewLookthrough | null;
@@ -163,7 +164,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
-    performance: (holdings, uploads) => computePerformance(holdings, performanceSourcesFrom(uploads), { fundSources: fundReturnSourcesFrom(uploads) }),
+    performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null),
     lookthrough: (review, overrides, uploads) => {
       const ctx = pageLookthroughContext(overrides, uploads);
       /* W-29b (review F4): a missing or refused rating map throws with its reason (the store keeps it for the screen) */
@@ -192,6 +193,9 @@ export type ScreenerPort = {
   state(): Promise<StoreState>;
   /** The analyst's Remove: the current pack only; the history stays. */
   removeCurrent(): Promise<void>;
+  /** W-67: the current pack's funds.json as an accepted pack (for the performance line); null without a current pack or
+   * when its funds.json cannot be read. Optional, so the test ports stay valid. */
+  currentPack?(): Promise<AcceptedPack | null>;
 };
 
 /** The port over a store and the reader's libraries. */
@@ -200,6 +204,7 @@ export function screenerPort(store: ScreenerStore, deps: PackDeps): ScreenerPort
     intake: (bytes, fileName, onProgress) => intakeScreenerPack(bytes, fileName, deps, store, onProgress),
     state: () => store.state(),
     removeCurrent: () => store.removeCurrent(),
+    currentPack: () => currentPackOf(store),
   };
 }
 

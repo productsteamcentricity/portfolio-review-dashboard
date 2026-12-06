@@ -30,8 +30,7 @@ import { refdataBlock } from './legacy-engine.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO } from './sheetjs.ts';
-import { fundReturnSourcesFrom, performanceSourcesFrom } from '../../app/src/data/performance-sources.ts';
-import { computePerformance } from '../../app/src/engine/returns/performance.ts';
+import { performanceWithPack } from '../../app/src/data/performance-sources.ts';
 import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
 import { buildLookthroughContext, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
@@ -128,7 +127,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     // M3a returns (NB-03): the transactions (IRR) file reader, as the browser wiring has it.
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, xlsx, { now }),
     matchHoldings: (loaded, overrides) => matchLoaded(loaded, committedMatchContext(overrides)),
-    performance: (holdings, uploads) => computePerformance(holdings, performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), { fundSources: fundReturnSourcesFrom(uploads, FILE_BLOCK_TEXT) }),
+    performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)
     loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
     lookthrough: (review, overrides) => {
       const ctx = nodeLookthroughContext(overrides);
