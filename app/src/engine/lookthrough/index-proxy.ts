@@ -333,3 +333,24 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
   }
   return rows;
 }
+
+// ---- one scope's results, for the observations' adapter ---------------------------------------------------------------
+
+/** The results of one scope against every index. `scope` is the look-through scope's key (`ScopeBasis.key`): the adapter
+ * refuses results of another scope, so a family figure never reaches a client's or an adviser's view. */
+export type IndexResults = {
+  scope: string;
+  byIndex: ReadonlyArray<{ proxy: IndexProxy; overlap: IndexComparison; rows: ActiveShareRow[] }>;
+};
+
+/** The scope's overlap with each proxied index, and the active share of each fund and sleeve of the scope. `equity` and
+ * `items` must be of the one scope `scopeKey` (the caller's look-through result and the items it was built from). */
+export function indexResultsOf(
+  scopeKey: string, equity: Pick<EquityLookthrough, 'companies' | 'coverage'>, items: readonly Item[], proxies: readonly IndexProxy[],
+  opts: { coverageSilent?: number; bookAsOn?: DayNumber } = {},
+): IndexResults {
+  return {
+    scope: scopeKey,
+    byIndex: proxies.map((proxy) => ({ proxy, overlap: indexOverlap(equity, proxy, opts), rows: proxy.holdings === null ? [] : activeShareRows(items, proxy, opts) })),
+  };
+}
