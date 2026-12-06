@@ -78,9 +78,9 @@ describe('W-64 K1: the not-compared list is grouped by reason, five names each, 
     assert.deepEqual(notJudgedGroups(rows)[0]!.names, ['A', 'B', 'C', 'F', 'D', 'E']);
   });
 
-  test('every reason with five or fewer funds: the list is as before, each fund named with its reason, in row order', () => {
+  test('W-64b F1/F2: the largest reason first; a reason of one fund as "name: reason", of more as "K funds: reason (names)"', () => {
     const rows = [row('Z One'), row('A Two', { equityScheme: false, why: `${NOT_EQUITY_WITH_INDEX} (x)` }), row('M Three')];
-    assert.equal(notJudgedList(rows), `Z One: ${UNKNOWN}; A Two: ${NOT_EQUITY_WITH_INDEX} (x); M Three: ${UNKNOWN}`);
+    assert.equal(notJudgedList(rows), `2 funds: ${UNKNOWN} (M Three, Z One); A Two: ${NOT_EQUITY_WITH_INDEX} (x)`);
     assert.equal(NAMES_PER_REASON, 5);
   });
 
@@ -116,10 +116,9 @@ describe('W-64 K1: the not-compared list is grouped by reason, five names each, 
   test('family-a: the family DIV-08 note names every fund (every reason has five or fewer), K3 wording included', () => {
     const fam = run(fixtureById('family-a').bytes).find((s) => s.kind === 'family')!;
     assert.equal(divNote(fam, 'DIV-08'), 'DIV-08 on this scope: tested on 4 of 5 active equity funds; not compared: Sample Unknown Opportunities Fund: no look-through record for this fund; '
-      + 'outside this rule: 360 ONE Multi Asset Allocation Fund-Reg(G): not an equity scheme with an index of its own (its asset class or category is not that of an unhedged equity scheme); '
-      + '2Point2 Capital - Long term Value: no documented index for its category (no benchmark is documented for "Mid & Small Cap"); '
+      + 'outside this rule: 2 funds: not an equity scheme with an index of its own (its asset class or category is not that of an unhedged equity scheme) (360 ONE Multi Asset Allocation Fund-Reg(G), Altiva Equity Ex-Top 100 Long-Short Fund-Reg(G)); '
       + 'Alchemy Leaders of Tomorrow: no documented index for its category (no benchmark is documented for "Listed AIF"); '
-      + 'Altiva Equity Ex-Top 100 Long-Short Fund-Reg(G): not an equity scheme with an index of its own (its asset class or category is not that of an unhedged equity scheme); '
+      + '2Point2 Capital - Long term Value: no documented index for its category (no benchmark is documented for "Mid & Small Cap"); '
       + 'the large-cap clause (negative three-year alpha) was not tested: no engine gives a three-year alpha per fund to the observations.');
   });
 });

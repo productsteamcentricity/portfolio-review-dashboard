@@ -36,7 +36,7 @@ import type { Value } from '../model/value.ts';
 import type { Holding } from '../model/holding.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
-import { observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
+import { fundOrderValues, observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
 import { indexResultsOf, type IndexProxy, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 import { itemsOf } from '../engine/lookthrough/block.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
@@ -135,9 +135,9 @@ export function indexStateOf(proxies: readonly IndexProxy[] | null, holdings: re
 
 const byIdMemo = new WeakMap<object, ReadonlyMap<HoldingId, HoldingLookthrough>>();
 /** W-60b C3: a scope's index results, once per scope object and index state (they do not depend on the mode or the date). */
-const ixMemo = new WeakMap<object, Map<string, { results?: IndexResults; why?: string }>>();
+const ixMemo = new WeakMap<object, Map<string, { results?: IndexResults; why?: string; values?: ReadonlyMap<string, number> }>>();
 /** The index results of one scope from its own included holdings, or why there are none. */
-function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined, ixKey: string): { results?: IndexResults; why?: string } {
+function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined, ixKey: string): { results?: IndexResults; why?: string; values?: ReadonlyMap<string, number> } {
   let byKey = ixMemo.get(scope);
   if (!byKey) ixMemo.set(scope, (byKey = new Map()));
   const hit = byKey.get(ixKey);
@@ -147,7 +147,7 @@ function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: In
   return out;
 }
 
-function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string } {
+function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string; values?: ReadonlyMap<string, number> } {
   if (ix === undefined) return { why: INDEX_NOT_PASSED };
   if ('why' in ix) return { why: ix.why };
   let byId = byIdMemo.get(result);
@@ -155,7 +155,8 @@ function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix
   const ids = new Set(scope.basis.holdingIds);
   try {
     const items = itemsOf(ix.holdings.filter((h) => ids.has(h.id)), byId);
-    return { results: indexResultsOf(scope.basis.key, scope.equity, items, ix.proxies) };
+    // W-64b L2: each fund's holding value in the scope, an ordering key for the not-compared names only (adapter.ts fundOrderValues)
+    return { results: indexResultsOf(scope.basis.key, scope.equity, items, ix.proxies), values: fundOrderValues(items) };
   } catch (err) {
     return { why: `the index comparison could not be computed (${err instanceof Error ? err.message : String(err)})` };
   }
@@ -195,7 +196,7 @@ export function compositionFor(
   if (!composition) {
     const r = scope ? returnsOfScope(scope, returns) : null;
     const ix = scope && lt.result ? indexOfScope(scope, lt.result, index, ixKey) : null;
-    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
+    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why, ix?.values) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
     composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics);
     byKey.set(key, composition);
   }

@@ -126,7 +126,7 @@ describe('W-60c H2: "tested on N of M" counts every fund the rule should judge',
     const card = vm.groups.flatMap((g) => g.items).find((c) => c.ruleId === 'DIV-08')!;
     const line = card.statusNotes.find((n) => n.startsWith('DIV-08 on this scope:'))!;
     assert.match(line, /^DIV-08 on this scope: tested on 4 of 5 active equity funds; not compared: Sample Unknown Opportunities Fund: no look-through record for this fund; outside this rule: /);
-    assert.match(line, /360 ONE Multi Asset Allocation Fund-Reg\(G\): not an equity scheme with an index of its own/);
+    assert.match(line, /2 funds: not an equity scheme with an index of its own \([^)]*\) \(360 ONE Multi Asset Allocation Fund-Reg\(G\), /); // W-64b F1: grouped by reason
   });
 
   test('a fund whose category cannot be read is counted and listed as "category not known", never dropped', () => {
