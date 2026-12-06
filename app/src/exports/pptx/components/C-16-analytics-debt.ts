@@ -1,0 +1,101 @@
+// C-16 analytics-debt (deck-design-system.md §4, §2.3, §2.4 "Sub-2% rule" and "One dimension, one basis", §5; parity rows
+// E-58, DA-16, BR-6.3; AC-07, AC-08; deck A slide 16): the debt look-through of ONE scope as section 4 shows it
+// (views/lookthrough.ts debtVM): the debt exposure, the yield to maturity and the modified duration with their basis and
+// coverage; the three credit buckets with the lines beside them (never inside them) and the line in default; the three buckets
+// alone as shares of the credit exposure; the ratings as the source gives them; the issuers. Lines under 2% are folded into
+// "Others" by the engine (the view-model's folded row): the slide prints that row with its note and the components it took
+// (AC-07), and no note when nothing is folded (AC-08). A figure the view-model gives as missing prints the dash and the
+// footnote names its status, never 0. Included only when the scope has a debt look-through. Every figure is the view-model's;
+// the only arithmetic is the length of a share bar from the row's `bar`.
+//
+// Issuer shares are the view-model's (each issuer over the whole debt looked through): the top-30 rescaling of KI-039 is not
+// applied. Defaults awaiting the owner: the three-bucket chart is a bar column in the table (the deck's chart support draws pies
+// only; a native doughnut is a follow-up); the tables chosen (rating groups and debt sectors, on screen, are not on the slide);
+// the column widths; the title.
+
+import type { DebtVM, LtTable } from '../../../views/lookthrough-vm.ts';
+import { LT_DEBT_YTM_MEANING } from '../../../views/lookthrough.ts';
+import { unitHeader, unitName } from '../../../views/format.ts';
+import type { PptxPresentation } from '../pptxgen-types.ts';
+import type { Logo } from '../chrome.ts';
+import type { Measure } from '../measure.ts';
+import type { ContentRenderer } from '../frame-build.ts';
+import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { ltRows, renderFlow, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
+
+export const C16_ID = 'C-16';
+/** The slide title (deck A's "Debt analytics"): a default awaiting the owner. */
+export const C16_TITLE = 'Debt Analytics';
+
+/** Column widths in points: defaults awaiting the owner. */
+export const C16_COLUMNS = { key: [353, 100], share: [173, 70, 70, 140] } as const;
+
+/** Whether the slide exists: the scope's debt look-through gives its buckets or a rating or issuer line. */
+export function c16Included(vm: DebtVM | null | undefined): boolean {
+  return !!vm && (vm.buckets.rows.length > 0 || vm.ratings.rows.length > 0 || vm.issuers.rows.length > 0);
+}
+
+export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string };
+
+/** The note of a fold and the components it took, each with its share (AC-07: the full detail stays on the slide). */
+export function foldSentence(t: LtTable): string | null {
+  if (t.foldNote === null) return null;
+  if (t.foldedRows.length === 0) return t.foldNote;
+  return `${t.foldNote} Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`;
+}
+
+export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Options): FlowResult {
+  if (!c16Included(source)) throw new Error('C-16: the scope has no debt look-through');
+  const vm = xmlSafeCopy(source);
+  const u = unitHeader(vm.unit);
+  const share = (id: string, label: string, head: string, t: LtTable): FlowTable => ({ id, label, heads: [head, u, 'Share'], colW: [...C16_COLUMNS.share], rows: ltRows(t, true), bars: true });
+  const key: FlowTable = {
+    id: 'key', label: 'Debt exposure, yield and duration', heads: ['Line', 'Figure'], colW: [...C16_COLUMNS.key],
+    rows: [
+      { key: 'exposure', cells: [{ text: `Debt exposure (${unitName(vm.unit)})` }, { figure: vm.exposure }] },
+      { key: 'ytm', cells: [{ text: 'Yield to maturity' }, { figure: vm.ytm.figure }] },
+      { key: 'duration', cells: [{ text: 'Modified duration (years)' }, { figure: vm.modifiedDuration.figure }] },
+    ],
+  };
+  const inDefault: FlowTable = {
+    id: 'inDefault', label: 'In default', heads: ['Line', u, 'Share'], colW: [263, 95, 95],
+    rows: [{ key: vm.inDefault.key, cells: [{ text: vm.inDefault.label }, { figure: vm.inDefault.cr }, { figure: vm.inDefault.pct }] }],
+  };
+  const credit: FlowTable = {
+    id: 'bucketsOfCredit', label: 'The three buckets alone, shares of the credit exposure', heads: ['Bucket', u, 'Share'], colW: [...C16_COLUMNS.share],
+    rows: vm.bucketsOfCredit.map((r) => ({ key: r.key, cells: [{ text: r.label }, { figure: r.cr }, { figure: r.pct }], bar: r.bar })), bars: true,
+  };
+  const rowNotes = new Map<string, string>();
+  for (const t of [vm.ratings, vm.issuers]) {
+    const f = t.rows.find((r) => r.kind === 'folded');
+    const s = foldSentence(t);
+    if (f && s) rowNotes.set(f.key, s);
+  }
+  return renderFlow(pptx, {
+    id: C16_ID, title: C16_TITLE,
+    tables: [
+      key,
+      share('buckets', 'Three credit buckets and the lines beside them, shares of the debt looked through', 'Line', vm.buckets),
+      inDefault,
+      credit,
+      share('ratings', 'Ratings as the source gives them, shares of the debt looked through', 'Rating', vm.ratings),
+      share('issuers', 'Issuers, shares of the debt looked through', 'Issuer', vm.issuers),
+    ],
+    lead: [
+      `${opts.scopeLabel}.`, `${vm.asOn}.`, `Coverage: ${vm.coverage.text}.`, ...(vm.coverage.outside ? [vm.coverage.outside] : []),
+      `Yield: ${vm.ytm.basis}`, `Duration: ${vm.modifiedDuration.basis}`, LT_DEBT_YTM_MEANING,
+    ],
+    general: [],
+    notes: vm.notes, rowNotes,
+    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
+  });
+}
+
+/** C-16 for one scope's view-model, as a content renderer of the frame builder; the post-rebalancing variant is refused. */
+export function c16Renderer(vm: DebtVM, scopeLabel: string, measure: Measure): ContentRenderer {
+  return (pptx, slide, ctx) => {
+    if (slide.id !== 'C-16:current') throw new Error(`the C-16 renderer cannot draw ${slide.id}: the post-rebalancing variant is not built`);
+    const r = renderC16(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel });
+    return { pages: r.pages, charts: r.charts };
+  };
+}
