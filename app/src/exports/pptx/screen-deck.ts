@@ -26,6 +26,8 @@ import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13Renderer } from './components/C-13-observations-narrative.ts';
+import { c14Renderer } from './components/C-14-swot.ts';
+import { RULES } from '../../observations/rules/index.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
@@ -99,6 +101,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
       return c17Renderer(vm, scopeLabel, cambria)(pptx, slide, ctx);
     },
     'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria)(pptx, slide, ctx),
+    'C-14': (pptx, slide, ctx) => {
+      const o = observations('C-14');
+      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+    },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };
 }

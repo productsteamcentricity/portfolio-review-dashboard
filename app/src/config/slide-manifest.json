@@ -39,6 +39,13 @@
             "continuation"
           ],
           "status": "in progress"
+        },
+        {
+          "id": "C-14",
+          "name": "swot",
+          "include": "data",
+          "variants": [],
+          "status": "in progress"
         }
       ]
     },
