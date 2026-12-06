@@ -9,7 +9,7 @@
 //   F1 at most 6 reasons per list (largest first), then "and R other reasons (K funds)"; five names inside a DIV-09 sleeve's list too;
 //      every printed name cut at 120 characters with "...". Counts still add up.
 //   F2 the list does not depend on the order the rows come in.
-//   F3 no export serialises a whole observation, composition or view-model.
+//   F3 no export reads an observation's fills / card_notes or serialises a whole observation, composition or view-model (importing the view-model is allowed).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -166,13 +166,36 @@ describe('W-64b F2: the list does not depend on the row order', () => {
   });
 });
 
-describe('W-64b F3: no export serialises a whole observation, composition or view-model', () => {
+describe('W-64b F3: no export reads an observation internal field or serialises a whole observation, card or composition', () => {
+  // The default markers (category index, proxy fund, wording) live in Observation.fills.card_notes (CARD_NOTES_FILL) and are card-only
+  // lines (review item L2). An export may import the observations view-model (slides that print the observations must), but it must
+  // never read `fills` / `card_notes` / CARD_NOTES_FILL and never serialise a whole observation, card, composition or view-model.
+  // A source scan cannot catch every alias (a renamed variable, a spread, a helper that stringifies for the caller): it is a tripwire.
   const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
-  test('no export file imports the observations or their view-model, nor JSON.stringify-s an observation', () => {
-    for (const f of files('app/src/exports').filter((x) => /\.(ts|tsx|mjs|js)$/.test(x))) {
+  const exportFiles = (): string[] => files('app/src/exports').filter((x) => /\.(ts|tsx|mjs|js)$/.test(x));
+  const READS_FILLS: Array<[RegExp, string]> = [
+    [/\.\s*fills\b/, 'property access .fills (also ?.fills)'],
+    [/(?<!\b[A-Z]\w*)\[\s*['"`]fills['"`]\s*\]/, "bracket access ['fills'] (a type index such as Result['fills'] is not a read)"],
+    [/\{[^{}]*\bfills\b[^{}]*\}\s*=/, 'destructuring { fills }'],
+    [/\bcard_notes\b/, 'card_notes'],
+    [/\bCARD_NOTES_FILL\b/, 'CARD_NOTES_FILL'],
+  ];
+  const STRINGIFIES = /JSON\.stringify\([^)]*\b(obs\w*|observation\w*|composition\w*|cards?|card\w*|vm\w*)\b/i;
+  test('no export file reads .fills, card_notes or CARD_NOTES_FILL', () => {
+    for (const f of exportFiles()) {
       const t = readFileSync(f, 'utf8');
-      assert.doesNotMatch(t, /from ['"][^'"]*(observations-vm|\/observations\/(compose|framework|adapter|rules\/))/, `${f} imports the observations`);
-      assert.doesNotMatch(t, /JSON\.stringify\([^)]*\b(obs\w*|observation\w*|composition|vm|card\w*)\b/i, `${f} serialises an observation`);
+      for (const [re, what] of READS_FILLS) assert.doesNotMatch(t, re, `${f} reads an observation internal field (${what})`);
     }
+  });
+  test('no export file passes an observation, card, composition or view-model to JSON.stringify', () => {
+    for (const f of exportFiles()) assert.doesNotMatch(readFileSync(f, 'utf8'), STRINGIFIES, `${f} serialises an observation`);
+  });
+  test('the scan itself bites: each pattern matches a sample read, and an import of the view-model passes', () => {
+    for (const bad of ['x.fills', 'x?.fills', "x['fills']", 'const { fills } = o;', 'const { a, fills } = o;', "o.fills?.['card_notes']", 'CARD_NOTES_FILL'])
+      assert.ok(READS_FILLS.some(([re]) => re.test(bad)), bad);
+    for (const bad of ['JSON.stringify(obs)', 'JSON.stringify(composition)', 'JSON.stringify(card, null, 2)', 'JSON.stringify(cards)', 'JSON.stringify(vm)', 'JSON.stringify(observationsVM)'])
+      assert.match(bad, STRINGIFIES, bad);
+    for (const ok of ["import { observationsVM } from '../../views/observations-vm.ts';", 'const filled = 1;', 'JSON.stringify(rows)'])
+      assert.ok(!READS_FILLS.some(([re]) => re.test(ok)) && !STRINGIFIES.test(ok), ok);
   });
 });
