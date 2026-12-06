@@ -5,13 +5,31 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
-import { baseAccepted } from '../store.ts';
+import { baseAccepted, clientPickIdentity } from '../store.ts';
 import type { ClientSlotVM, ClientUploadKind } from '../../views/client-upload-report.ts';
 import { clientUploadSlotView, isTooLarge } from '../../views/client-upload-report.ts';
 import { Chip } from './group.tsx';
 import { focusFirst } from '../focus.ts';
 
 const ACCEPT = '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
+
+/** W-63b C2: one pick, without hooks (tested in Node): the size is checked before the file is read into memory; the review the
+ * pick was made for travels with it, so a pick that finishes after a new base file, Remove or a failed review is dropped. */
+export async function pickClientFile(kind: ClientUploadKind, file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }, store: Pick<Store, 'get' | 'dispatch'>): Promise<void> {
+  const at = clientPickIdentity(store.get());
+  if (isTooLarge(file.size)) {
+    store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'too-large', at });
+    return;
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'unreadable', at });
+    return;
+  }
+  store.dispatch({ type: 'client-upload-picked', kind, fileName: file.name, bytes, at });
+}
 
 export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKind; state: AppState; store: Store }) {
   const cu = state.clientUploads;
@@ -33,19 +51,7 @@ export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKin
     const file = el.files?.[0];
     if (!file) return;
     mine.current = true;
-    // the size is known without reading the file: a file over the readers' limit is refused before it is read into memory
-    if (isTooLarge(file.size)) {
-      store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'too-large' });
-      return;
-    }
-    let bytes: Uint8Array;
-    try {
-      bytes = new Uint8Array(await file.arrayBuffer());
-    } catch {
-      store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'unreadable' });
-      return;
-    }
-    store.dispatch({ type: 'client-upload-picked', kind, fileName: file.name, bytes });
+    await pickClientFile(kind, file, store);
   };
   return (
     <ClientUploadSlotBody vm={vm} inputKey={`${state.inputKey}:${cu.inputKey}`} inputRef={input}

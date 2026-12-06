@@ -151,6 +151,12 @@ export type ClientUploadsState = {
 };
 export const NO_CLIENT_UPLOADS: ClientUploadsState = Object.freeze({ soa: null, bonds: null, merge: null, serial: 0, inputKey: 0 });
 
+/** W-63b C2: the review a client upload is picked for: the base file input (it moves on a new base file and Remove) and the
+ * accepted-review serial (it moves on a new review, a failed one recovered included). */
+export function clientPickIdentity(s: AppState): string {
+  return `${s.inputKey}:${s.reviewSerial}`;
+}
+
 /** A15: the records in use, for the wiring; undefined when there is none (the look-through is then exactly as before). */
 export function clientUploadsOf(cu: ClientUploadsState): ClientUploads | undefined {
   const soa = cu.soa?.loaded ?? null;
@@ -229,8 +235,10 @@ export type Action =
   | { type: 'deck-pick-section'; sectionId: string; on: boolean }
   // A15 (M2.3): a client upload picked (read now); one the browser could not read, or over the size limit (refused before it
   // is read into memory); Remove.
-  | { type: 'client-upload-picked'; kind: ClientUploadKind; fileName: string; bytes: Uint8Array }
-  | { type: 'client-upload-failed'; kind: ClientUploadKind; fileName: string; size: number; why: 'unreadable' | 'too-large' }
+  // W-63b C2: `at` is clientPickIdentity at the pick; a pick that finishes after it changed (a new base file, Remove, a failed or
+  // new review) is dropped
+  | { type: 'client-upload-picked'; kind: ClientUploadKind; fileName: string; bytes: Uint8Array; at?: string }
+  | { type: 'client-upload-failed'; kind: ClientUploadKind; fileName: string; size: number; why: 'unreadable' | 'too-large'; at?: string }
   | { type: 'client-upload-remove'; kind: ClientUploadKind }
   | IrrAction; // M3a returns (NB-03)
 
@@ -1076,6 +1084,7 @@ function withOverlap(prev: AppState, next: AppState): AppState {
 
 function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-upload-picked' | 'client-upload-failed' | 'client-upload-remove' }>, wiring: Wiring): AppState {
   if (!baseAccepted(s)) return s;
+  if (a.type !== 'client-upload-remove' && a.at !== undefined && a.at !== clientPickIdentity(s)) return s; // C2: stale pick
   const cu = s.clientUploads;
   let slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null;
   switch (a.type) {

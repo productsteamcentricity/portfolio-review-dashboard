@@ -16,7 +16,10 @@ import assert from 'node:assert/strict';
 import type { AppState } from '../../app/src/ui/store.ts';
 import type { ClientSheetJS } from '../../app/src/ingest/client-workbook.ts';
 import type { NodeWiring } from '../helpers/node-wiring.ts';
-import { createStore, deckInputsOf, exportGateOf } from '../../app/src/ui/store.ts';
+import { clientPickIdentity, createStore, deckInputsOf, exportGateOf } from '../../app/src/ui/store.ts';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadTsx } from '../helpers/render-tsx.ts';
 import { AS_ON_30_SEP_2026, FILE_BLOCK_TEXT, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
@@ -195,6 +198,50 @@ describe('W-63b F3: the refusal wording', () => {
     const { store } = reviewed();
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
     assert.equal(soaSlot(store.get()).notes.find((n) => n.id === 'unused')!.lines.at(-1), 'An uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.');
+  });
+});
+
+const SLOT_TSX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'src', 'ui', 'components', 'client-upload-slot.tsx');
+type PickFn = (kind: 'soa' | 'bonds', file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }, store: ReturnType<typeof createStore>) => Promise<void>;
+const pickOf = async (): Promise<PickFn> => (await loadTsx(SLOT_TSX))['pickClientFile'] as PickFn;
+
+describe('W-63b C2: a pick that finishes after the review changed is dropped', () => {
+  test('a stale identity is dropped by the store; a current one is read', () => {
+    const { store } = reviewed();
+    const at = clientPickIdentity(store.get());
+    store.dispatch({ type: 'remove' });
+    store.dispatch({ type: 'file-picked', fileName: 'b.xlsx', bytes: BOOK() });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT(), at });
+    assert.equal(store.get().clientUploads.soa, null, 'dropped: picked in the previous family');
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT(), at: clientPickIdentity(store.get()) });
+    assert.ok(store.get().clientUploads.soa?.loaded);
+  });
+  test('through the slot’s pick: the file is read while a new base file is picked; the upload is dropped', async () => {
+    const pick = await pickOf();
+    const { store } = reviewed();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const bytes = STATEMENT();
+    const done = pick('soa', { name: 's.xlsx', size: bytes.length, arrayBuffer: async () => { await gate; return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer; } }, store);
+    store.dispatch({ type: 'file-picked', fileName: 'b.xlsx', bytes: BOOK() });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    release();
+    await done;
+    assert.equal(store.get().clientUploads.soa, null);
+  });
+  test('C3: a file over the limit is refused before it is read: arrayBuffer and the reader are never called', async () => {
+    const pick = await pickOf();
+    const w = uploadWiring();
+    let reads = 0;
+    w.loadSoa = () => { reads++; throw new Error('never'); };
+    const { store } = reviewed(w);
+    let buffers = 0;
+    await pick('soa', { name: 'big.xlsx', size: 40 * 1024 * 1024 + 1, arrayBuffer: async () => { buffers++; return new ArrayBuffer(0); } }, store);
+    assert.deepEqual([buffers, reads], [0, 0]);
+    assert.equal(store.get().clientUploads.soa?.error?.reason, 'too-large');
   });
 });
 
