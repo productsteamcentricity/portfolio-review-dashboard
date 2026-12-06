@@ -1,0 +1,106 @@
+// covers: E-121 E-40 U-60 M5b W-71 DIV-03
+// W-71 item 5: slide C-07 and section 3 after DIV-03 is fed, on a synthetic deck through the REAL adapter, rules, composer and
+// view-models (views/observations-vm.ts compositionFor; views/overlap.ts as the deck builds the strip's overlap, screen-deck.ts).
+// The book (synthetic world of tests/helpers/lookthrough-world.ts), in Crore: Papa 30.00, Quebec 20.00, Delta (debt) 150.00:
+// scope 200.00, weights 15.00 and 10.00. The pair's figure is set by hand to each case (the engine's own is 30.00):
+//   27.36: DIV-03 evaluated and silent (below 35, D-030); the strip prints "Highest overlap pair 27.36%"; no "not evaluated"
+//   41.20: one DIV-03 card (watch: below 50), "41.20%" on the card equal to the strip's figure; its action withheld
+//   no look-through: DIV-03 not evaluated with the reason; the strip prints no overlap figure.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { BookRow } from '../../fixtures/make-books.ts';
+import type { ReviewLookthrough, ScopeLookthrough } from '../../../app/src/model/lookthrough.ts';
+import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
+import { reviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
+import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { selectOverlap } from '../../../app/src/engine/overlap.ts';
+import { present } from '../../../app/src/engine/value.ts';
+import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
+import { compositionFor, observationsVM } from '../../../app/src/views/observations-vm.ts';
+import { WORDING_AWAITING_OWNER } from '../../../app/src/observations/compose.ts';
+import { RULES } from '../../../app/src/observations/rules/index.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { c07Facts, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { deckOf, MARKER } from './sheet-deck.ts';
+import { standardVM } from './sample-vm.ts';
+
+const CR = 1e7;
+let folio = 0;
+const row = (name: string, cr: number, over: Partial<BookRow> = {}): BookRow => bookRow({ name, asset: 'Equity', mv: cr * CR, folio: `C${++folio}`, ...over });
+const PAPA = 'Papa Flexi Cap Fund-Reg(G)';
+const QUEBEC = 'Quebec Large Cap Fund-Reg(G)';
+const review = reviewOf([row(PAPA, 30), row(QUEBEC, 20), row('Delta Corporate Bond Fund-Reg(G)', 150, { asset: 'Debt' })]);
+const LT = lookthroughForReview(review, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+const AS_OF = '2026-09-30';
+const opts = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026' };
+const PROV = { sources: ['test'], method: 'set by hand for the case' };
+
+/** The look-through with the family's one pair set to `pct` (each case's figure). */
+function withPair(pct: number): ReviewLookthrough {
+  const scopes = LT.scopes.map((s): ScopeLookthrough => (s.basis.scope.kind !== 'family' ? s : {
+    ...s, overlap: { ...s.overlap, pairs: s.overlap.pairs.map((p) => ({ ...p, pct: present(pct, 'pct', PROV) })) },
+  }));
+  return { ...LT, scopes };
+}
+
+async function slideOf(lt: ReviewLookthrough | null) {
+  const index = { proxies: [], holdings: review.holdings };
+  const { composition } = compositionFor({ result: lt, error: null }, 'family', 'RO', AS_OF, undefined, index);
+  const vm = observationsVM(composition, {});
+  const fam = lt?.scopes.find((s) => s.basis.scope.kind === 'family') ?? null;
+  const overlap = fam ? buildOverlapVM({ result: fam.overlap, selection: selectOverlap(fam.overlap, { selected: [0, 1], thresholdPct: 0 }), holdings: review.holdings }) : null;
+  const facts = c07Facts({ overview: standardVM(), scope: 'family', overlap, overlapWhy: fam ? null : 'this page carries no look-through for this scope' });
+  const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm, composition, facts, rules: RULES }, opts));
+  const s = inv.slides[0]!;
+  const rows = s.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
+  const notes = s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-07 notes').map((o) => o.text).join(' ');
+  const f10 = result.facts.find((f) => f.id === 'F10')!;
+  const f10Label = s.shapes.find((o) => o.name === 'C-07 F10 label')!.text;
+  return { vm, composition, rows, notes, f10, f10Label, all: s.shapes.map((o) => o.text).join(' | ') };
+}
+
+describe('W-71 item 5: C-07 and section 3 after the feed', () => {
+  test('27.36: DIV-03 evaluated and silent; neither the slide nor section 3 says "not evaluated" for overlap', async () => {
+    const x = await slideOf(withPair(27.36));
+    assert.deepEqual([x.f10Label, x.f10.text], ['Highest overlap pair', '27.36%']);
+    const ol = x.rows.find((r) => r.startsWith('Overlap'))!;
+    assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet (default awaiting the owner). Not built: DIV-04, DIV-05.');
+    assert.doesNotMatch(x.all, /Overlap: not evaluated|DIV-03, not evaluated|None identified/);
+    const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
+    assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund without a company list is outside the comparison');
+  });
+
+  test('41.20: one DIV-03 card, watch; the card\'s 41.20% equals the strip\'s "Highest overlap pair"; the action withheld', async () => {
+    const x = await slideOf(withPair(41.2));
+    assert.deepEqual([x.f10Label, x.f10.text], ['Highest overlap pair', '41.20%']);
+    const cards = x.vm.groups.flatMap((g) => g.items).filter((c) => c.ruleId === 'DIV-03');
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0]!.severity, 'watch');
+    const ev = cards[0]!.parts.find((p) => p.label === 'Evidence')!.text;
+    assert.equal(ev, `${PAPA} and ${QUEBEC} share 41.20% of their holdings.`);
+    assert.ok(ev.includes(x.f10.text));
+    assert.equal(cards[0]!.parts.find((p) => p.label === 'Action')!.text, WORDING_AWAITING_OWNER);
+    const ol = x.rows.find((r) => r.includes('share 41.20% of their holdings'))!;
+    assert.ok(ol, x.rows.join(' | '));
+    assert.equal(ol, `Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings. Diagnosis: Two active fees are being paid for substantially the same portfolio. `
+      + `Implication: The second fund adds little diversification. Action: ${WORDING_AWAITING_OWNER}${String.fromCharCode(10)}`
+      + 'Data quality: OK. Compared: the 2 funds with a company list; no holding of a fund without a company list is outside the comparison. '
+      + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
+    assert.ok(!ol.includes('Consolidating'), ol);
+    assert.ok(x.notes.includes(`A part of DIV-03 is withheld (${WORDING_AWAITING_OWNER}); the other parts are printed.`), x.notes);
+    assert.doesNotMatch(x.all, /DIV-03, not evaluated|Overlap: not evaluated|not produced by any engine/);
+  });
+
+  test('no look-through at all: DIV-03 not evaluated with the reason; the strip prints no overlap figure', async () => {
+    const x = await slideOf(null);
+    assert.equal(x.f10Label, 'Overlap');
+    assert.equal(x.f10.text, String.fromCharCode(0x2014));
+    const ol = x.rows.find((r) => r.startsWith('Overlap'))!;
+    assert.ok(ol.startsWith('Overlap: not evaluated. DIV-03, not evaluated: missing input pairs (overlap.pairs: NOT AVAILABLE IN SUPPLIED DATA), funds (overlap.funds: NOT AVAILABLE IN SUPPLIED DATA)'), ol);
+    assert.ok(x.notes.includes('A dash marks a fact left blank, this page carries no look-through for this scope: Overlap.'), x.notes);
+    assert.doesNotMatch(x.all, /\d+\.\d\d% of their holdings|Highest overlap pair/);
+    const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
+    assert.ok(line.missing.every((m) => m.includes('this page carries no look-through data')), line.missing.join(' | '));
+  });
+});
