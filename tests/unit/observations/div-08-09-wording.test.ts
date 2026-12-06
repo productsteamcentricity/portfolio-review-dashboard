@@ -16,7 +16,7 @@ import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { observationsVM } from '../../../app/src/views/observations-vm.ts';
 import type { Observation, ObservationRun, ObservationSeverity } from '../../../app/src/model/observation.ts';
 import type { Value } from '../../../app/src/model/value.ts';
-import { FUNDS_BY_CATEGORY_INDEX } from '../../../app/src/observations/adapter.ts';
+import { FUNDS_BY_CATEGORY_INDEX, SLEEVES_BY_CATEGORY_INDEX } from '../../../app/src/observations/adapter.ts';
 
 const TICKET_ADVICE = /\b(?:switch|exit|sell|replace|reduc|consolidat|review for exit)/i;
 const PLACEHOLDER = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
@@ -84,4 +84,53 @@ describe('W-60 item 5: DIV-08 and DIV-09 wording', () => {
     assert.doesNotMatch(full, /−|minus/);
     assert.deepEqual(lintObservationText(full), []);
   });
+});
+
+// W-60b C2 (Gate B V-58 F3): the placeholder test on the rules' REAL fills. Each rule runs on rows that exercise every clause
+// (alpha, the cash and unmatched part, the proxy's coverage, the book clause); every placeholder of every template must be a key
+// of the fills the rule produced (so a missing fill fails here, not only a silent drop), and every severity and mode composes with
+// no part dropped and no raw placeholder.
+describe('W-60b C2: DIV-08 and DIV-09 on their real fills, every severity and mode', () => {
+  const v = (x: unknown): Value<unknown> => ({ kind: 'value', v: x, unit: 'pct', prov: { sources: [], method: 't' } });
+  const base = { kind: 'fund', funds: 1, passive: false, equityScheme: true, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: '2026-10-31' };
+  const cases: Array<[AnyRule, Record<string, Value<unknown>>]> = [
+    [DIV_08, {
+      [FUNDS_BY_CATEGORY_INDEX]: v([
+        { ...base, key: 'L', label: 'L Large Cap Fund', category: 'Large Cap Fund', index: 'Nifty 100', activeShare: 30, overlap: 70, unkeyedShare: 0.05, coverage: 0.7 },
+        { ...base, key: 'M', label: 'M Value Fund', category: 'Value / Contra Fund', activeShare: 41, overlap: 59 },
+        { ...base, key: 'N', label: 'N Mid Cap Fund', category: 'Mid Cap Fund', index: 'Nifty Midcap 150', why: 'not available: no proxy fund' },
+      ]),
+      'risk.byFund.alpha3y': v([{ key: 'L', alpha: -1 }]),
+    }],
+    [DIV_09, {
+      [SLEEVES_BY_CATEGORY_INDEX]: v([{ ...base, kind: 'sleeve', key: 'S', label: 'Flexi Cap Fund', category: 'Flexi Cap Fund', funds: 2, activeShare: 40, overlap: 60, unkeyedShare: 0.05, coverage: 0.7,
+        members: [{ key: 'a', label: 'A', activeShare: 52, overlap: 48 }, { key: 'b', label: 'B', activeShare: 55, overlap: 45 }] }]),
+      'index.overlap[Nifty 500]': v(61.5), 'index.scopeUnkeyed[Nifty 500]': v({ book: 0.2, proxy: 0 }),
+    }],
+  ];
+  for (const [rule, metrics] of cases) {
+    test(`${rule.id}: every placeholder filled by the rule itself; no part dropped at any severity or mode`, () => {
+      const res = evaluateRules([rule], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics }).results[0]!;
+      assert.equal(res.kind, 'fired', JSON.stringify(res));
+      const obs = res.kind === 'fired' ? res.observations : [];
+      const keys = [...new Set(templatesOf(rule).flatMap((t) => [...t.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]!)))];
+      for (const o of obs) for (const k of keys) assert.ok(Object.hasOwn(o.fills ?? {}, k), `${rule.id}: the rule gives no fill ${k}`);
+      for (const mode of ['RO', 'RB'] as const) {
+        for (const severity of ['action', 'attention', 'watch', 'positive'] as const) {
+          const observations = obs.map((o) => ({ ...o, mode, severity }));
+          const run = { scopeKey: 'family', mode, asOf: '2026-10-31', thresholdsVersion: 1, results: [{ ...res, observations }] } as unknown as ObservationRun;
+          const c = composeRun(run, [rule]);
+          assert.equal(c.suppressed.length, 0, `${rule.id} ${mode} ${severity}`);
+          for (const x of c.shown) {
+            const tpl = rule.templates!.RO;
+            for (const part of ['evidence', 'diagnosis', 'implication'] as const) {
+              if (tpl[part] !== '') assert.notEqual(x.text!.parts[part], '', `${rule.id} ${mode} ${severity}: the ${part} was dropped`);
+            }
+            assert.doesNotMatch(x.text!.full, PLACEHOLDER);
+          }
+          for (const card of observationsVM(c, {}, [rule]).groups.flatMap((g) => g.items)) for (const p of card.parts) assert.doesNotMatch(p.text, PLACEHOLDER);
+        }
+      }
+    });
+  }
 });
