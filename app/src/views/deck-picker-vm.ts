@@ -120,6 +120,19 @@ export function deckObservationsOf(inp: DeckInputs, scopeKey: string): DeckObser
   return { composition, vm: observationsVM(composition, inp.observations.edits) };
 }
 
+/**
+ * W-66b F3: why no observation slide when none fired: R_OBS_NONE only when every rule was evaluated (and stayed silent); else
+ * the counts of section 3's own lists, each outcome under its own name.
+ */
+export function noneFiredReason(vm: Pick<ObservationsVM, 'notFired' | 'notTested'>): string {
+  const counts = new Map<string, number>();
+  for (const r of vm.notFired) { const k = String(r.outcome) === 'silent' ? 'did not fire' : String(r.outcome); counts.set(k, (counts.get(k) ?? 0) + 1); }
+  if (vm.notTested.length > 0) counts.set('not tested on this scope', vm.notTested.length);
+  if ([...counts.keys()].every((k) => k === 'did not fire')) return R_OBS_NONE;
+  const n = vm.notFired.length + vm.notTested.length;
+  return `No observation of this scope fired; of the ${n} rules: ${[...counts].map(([k, c]) => `${c} ${k}`).join(', ')} (section 3 lists them)`;
+}
+
 /** A35: why each of C-07, C-13 and C-14 is absent for the scope and mode, or nothing when it can be drawn. */
 function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -128,7 +141,7 @@ function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   else if ('why' in o) out.set('C-07', o.why);
   if ('why' in o) { out.set('C-13', o.why); out.set('C-14', o.why); return out; }
   const cards = o.vm.groups.flatMap((g) => g.items);
-  if (o.composition.shown.length === 0) { out.set('C-13', R_OBS_NONE); out.set('C-14', R_OBS_NONE); return out; }
+  if (o.composition.shown.length === 0) { const r = noneFiredReason(o.vm); out.set('C-13', r); out.set('C-14', r); return out; }
   if (cards.length === 0) out.set('C-13', R_OBS_NONE);
   else if (!cards.some((c) => !('leftOut' in deckTextOf(c)))) out.set('C-13', R_OBS_NO_TEXT);
   if (!Object.values(o.composition.swot).some((q) => q.pointers.length > 0)) out.set('C-14', R_C14_NONE);

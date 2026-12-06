@@ -3,33 +3,43 @@
 // Rebalancing variant is not built; deck-picker-vm.ts says so). From the top:
 //   - the verdict banner: no verdict is written in this build (the synthesis rule SYN-01 is not built), and the banner says
 //     so (default awaiting the owner); never a sentence of this module's own about the portfolio;
-//   - the facts strip (architecture §11, F1 to F11), two rows of tiles: each fact a view-model figure as the screen prints it
-//     (its display, marker and notes), else the dash with its reason on the slide ("not computed in this build");
-//   - "What is working": up to 4 cards, observations/snapshot.ts reviewOnlySnapshotSlots `working`;
+//   - the facts strip (architecture §11, F1 to F11), two rows of tiles: each fact a view-model's figure for THIS scope as the
+//     screen prints it (its display string, marker and notes); a fact no view-model gives is the dash with a TRUE reason on the
+//     slide ("not shown on this slide yet", or why the scope has none) (W-66b B1);
+//   - "What is working": up to 4 cards (observations/snapshot.ts reviewOnlySnapshotSlots `working`); the positives beyond are
+//     counted on the slide (W-66b B6);
 //   - "What needs attention": up to 6 rows that always cover the three families (concentration, overlap, fund quality): the
 //     slots' `attention` in the composition's order, and for each family not among them a row of its own: its first fired
-//     observation shown, else its status (no rule of it fired, or not evaluated; the neutral fact line of the rule bank is
-//     not built, owner wording); a row that does not fit the slide is left off and counted on the slide, never a family's row.
-// A card's text follows C-13's rule (deckTextOf: a stale or lint-failing edit is set aside with a note on the slide).
-// Every figure is the view-model's; the only arithmetic is the layout.
+//     observation shown (a pointer line when that card is under "What is working", W-66b B6), else its status, which leads with
+//     what the app did: not evaluated / not tested (the engine's reason), and says "no rule of this family fired" only when
+//     every built rule of it was evaluated; rules of the family not built are named (W-66b B5).
+// Each card carries its data quality and status notes as section 3 prints them (W-66b B2). A card's text follows C-13's
+// rule (deckTextOf). A card text too long for the one C-07 is cut at a sentence end and says it continues on the
+// Observations slide (default awaiting the owner, W-66b C-F1); the deck is refused only when no layout exists.
+// Every figure is the view-model's; the only arithmetic is the layout. Observation modules read: views/observations-vm.ts
+// (the card's display fields), observations/snapshot.ts (the slots), the composition's shown and suppressed observations'
+// id, ruleId, severity, text presence and suppressedReason; never an observation's fills.
 
 import type { Figure, OverviewVM } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
 import type { EquityVM } from '../../../views/lookthrough-vm.ts';
+import type { AmcVM, OverlapVM } from '../../../views/overlap-vm.ts';
+import type { HoldingsClientVM } from '../../../views/holdings.ts';
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
 import type { Composition } from '../../../observations/compose.ts';
-import { reviewOnlySnapshotSlots, SNAPSHOT_ATTENTION_MAX, SNAPSHOT_FAMILIES, type SnapshotFamily } from '../../../observations/snapshot.ts';
+import { reviewOnlySnapshotSlots, SNAPSHOT_ATTENTION_MAX, SNAPSHOT_FAMILIES, SNAPSHOT_WORKING_MAX, type SnapshotFamily } from '../../../observations/snapshot.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
-import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
+import type { PptxPresentation, PptxSlide, PptxTextRun } from '../pptxgen-types.ts';
+import { SHAPE } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
-import { insightBox, KPI, kpiTile, sectionLabel } from '../blocks.ts';
+import { displayRuns, insightBox, KPI, kpiGeometry, sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, displayText, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeNotes, sentence } from './C-15-analytics-equity.ts';
-import { deckTextOf, hasWithheld, leftOutSentence, observationLead, withheldSentence } from './C-13-observations-narrative.ts';
+import { cardName, dataQualityText, deckTextOf, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
 /** The slide title (the deck plan's "Review snapshot"): a default awaiting the owner. */
@@ -42,10 +52,16 @@ export const C07_WORKING = 'What is working';
 export const C07_ATTENTION = 'What needs attention';
 /** Default awaiting the owner: the "What is working" area with no positive observation to print. */
 export const C07_NO_WORKING = 'No positive observation with a text to print on the data supplied.';
-export const C07_NOT_COMPUTED = 'not computed in this build';
+/** W-66b B1: the reason of a fact the deck receives no view-model figure for. */
+export const C07_NOT_SHOWN = 'not shown on this slide yet';
+/** Default awaiting the owner: the tile of a fact whose text is in the notes under the cards. */
+export const C07_IN_NOTES = 'In the notes below';
 export const FAMILY_TITLE: Readonly<Record<SnapshotFamily, string>> = { concentration: 'Concentration', overlap: 'Overlap', 'fund-quality': 'Fund quality' };
 /** Default awaiting the owner: the status row of a family with no fired rule (the rule bank's neutral fact line is not built). */
 export const NEUTRAL_NOT_BUILT = 'its neutral fact line is not built yet (default awaiting the owner)';
+/** W-66b C-F1, default awaiting the owner: the end of a card text cut to fit the one C-07. */
+export const CONTINUED_C13 = ' (continued on the Observations slide; default awaiting the owner)';
+export const CONTINUED_S3 = ' (continued in section 3 of the screen; default awaiting the owner)';
 
 export const C07_LAYOUT = {
   banner: { x: 13, y: 76, w: 934, h: 36 },
@@ -58,56 +74,159 @@ export const C07_LAYOUT = {
   gap: 4,
 } as const;
 
-/** One fact of the strip: a view-model figure, or null with the reason of its dash. */
-export type C07Fact = { id: string; label: string; figure: Figure | null; why: string | null };
-export type C07Facts = { facts: C07Fact[]; notes: string[] };
+// ---------------------------------------------------------------------------------------------------------------
+// The facts strip
 
-/**
- * The facts strip (architecture §11) from the view-models the screen has: F1 to F3 the overview's KPIs (the family's: a
- * client or an adviser gets the dash with that reason); F6 the scope's equity look-through, the top three sectors together;
- * every other fact the dash, not computed in this build. `notes`: the sentences the printed figures need.
- */
-export function c07Facts(overview: OverviewVM, equity: EquityVM | null, family: boolean): C07Facts {
-  const kpi = (id: string): Figure | null => overview.kpis.find((k) => k.id === id)?.figure ?? null;
-  const kpiLabel = (id: string, fallback: string): string => overview.kpis.find((k) => k.id === id)?.label ?? fallback;
-  const notFamily = 'the overview figures are the family\'s; for a client or an adviser they are not computed in this build';
-  const fromOverview = (id: string, fid: string, fallback: string): C07Fact => {
-    const f = family ? kpi(id) : null;
-    return { id: fid, label: kpiLabel(id, fallback), figure: f, why: f ? null : family ? C07_NOT_COMPUTED : notFamily };
-  };
-  const dash = (id: string, label: string): C07Fact => ({ id, label, figure: null, why: C07_NOT_COMPUTED });
-  const eq = equity && equity.exposure.value.kind === 'value' && equity.exposure.value.v > 0 ? xmlSafeCopy(equity) : null;
-  const facts: C07Fact[] = [
-    fromOverview('cmv', 'F1', 'Current value'), fromOverview('invested', 'F2', 'Invested value'), fromOverview('gain', 'F3', 'Unrealised gain/loss'),
-    dash('F4', 'Asset allocation'), dash('F5', 'Market-cap exposure'),
-    eq ? { id: 'F6', label: 'Sector exposure', figure: eq.topThreeSectors, why: null } : { id: 'F6', label: 'Sector exposure', figure: null, why: 'this scope has no equity looked through' },
-    dash('F7', 'Performance against benchmark'), dash('F8', 'Risk-adjusted metrics'), dash('F9', 'Concentration'), dash('F10', 'Overlap'), dash('F11', 'Fund quality'),
-  ];
+/** One fact of the strip: a figure's display, or a short text of display strings (F4, F5), or null with its reason. */
+export type C07Fact = { id: string; label: string; display: CellDisplay | null; text?: string; why: string | null };
+export type C07Facts = { facts: C07Fact[]; notes: string[]; displays: CellDisplay[] };
+
+/** The view-models the deck has for the scope (screen-deck.ts builds each as the screen does). */
+export type C07Sources = {
+  overview: OverviewVM;
+  scope: 'family' | 'client' | 'advisor';
+  /** The client's holdings sheet (its grand total row), for a client scope. */
+  client?: HoldingsClientVM | null;
+  equity?: EquityVM | null;
+  amc?: AmcVM | null;
+  overlap?: OverlapVM | null;
+};
+
+const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
+const fig = (id: string, label: string, f: Figure): C07Fact => ({ id, label, display: f.display, why: null });
+const labelOf = (overview: OverviewVM, id: string, fallback: string): string => overview.kpis.find((k) => k.id === id)?.label ?? fallback;
+
+/** W-66b B1: the facts strip (architecture §11) from the view-models the deck receives for this scope (see the header). */
+export function c07Facts(src: C07Sources): C07Facts {
+  const ov = src.overview;
   const notes: string[] = [];
-  const ov = new Set(facts.slice(0, 3).flatMap((f) => f.figure?.notes ?? []));
-  notes.push(...overview.notes.filter((n) => ov.has(n.id)).map((n) => n.text));
+  const displays: CellDisplay[] = [];
+  const keep = (f: C07Fact): C07Fact => { if (f.display) displays.push(f.display); return f; };
+  // F1 to F3: the family's KPIs; a client's grand total row of its holdings sheet; an adviser has no totals view-model.
+  let f123: C07Fact[];
+  if (src.scope === 'family') {
+    const kpi = (id: string) => ov.kpis.find((k) => k.id === id);
+    f123 = (['cmv', 'invested', 'gain'] as const).map((id, i) => {
+      const k = kpi(id);
+      return k ? fig(`F${i + 1}`, k.label, k.figure) : dashOf(`F${i + 1}`, labelOf(ov, id, id), 'the overview gives no such figure');
+    });
+    const ids = new Set(['cmv', 'invested', 'gain'].flatMap((id) => kpi(id)?.figure.notes ?? []));
+    notes.push(...ov.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
+    const abs = kpi('absReturn');
+    if (abs) { notes.push(`${abs.label}: ${displayText(abs.figure.display)}.`); displays.push(abs.figure.display); }
+  } else if (src.scope === 'client' && src.client) {
+    const grand = src.client.rows.find((r) => r.level === 'grand');
+    const cell = (id: 'cmv' | 'invested' | 'gain', i: number): C07Fact => (grand
+      ? { id: `F${i + 1}`, label: labelOf(ov, id, id), display: grand.cells[id], why: null }
+      : dashOf(`F${i + 1}`, labelOf(ov, id, id), 'the client\'s holdings sheet has no total row'));
+    f123 = [cell('cmv', 0), cell('invested', 1), cell('gain', 2)];
+    notes.push(`${xmlSafe(src.client.title)}: the totals of the client's holdings sheet.`);
+    if (grand) {
+      notes.push(`${labelOf(ov, 'absReturn', 'Absolute return')}: ${displayText(grand.cells.absReturn)}.`);
+      displays.push(grand.cells.absReturn);
+      const markers = [grand.cells.cmv, grand.cells.invested, grand.cells.gain, grand.cells.absReturn].flatMap((d) => (d.marker ? [d.marker] : []));
+      notes.push(...markerNotes(src.client.notes, markers).map(xmlSafe));
+    }
+  } else {
+    const why = src.scope === 'advisor' ? 'an adviser\'s totals are not shown on this slide yet' : 'the client\'s holdings sheet is not available';
+    f123 = [dashOf('F1', labelOf(ov, 'cmv', 'Current value'), why), dashOf('F2', labelOf(ov, 'invested', 'Invested value'), why), dashOf('F3', labelOf(ov, 'gain', 'Unrealised gain/loss'), why)];
+  }
+  f123.forEach(keep);
+  // F4: the family's asset allocation (the overview's asset rows), as section 2 and C-08 print it.
+  let f4: C07Fact;
+  const assets = ov.allocation.rows.filter((r) => r.kind === 'asset');
+  if (src.scope !== 'family') f4 = dashOf('F4', 'Asset allocation', 'the asset allocation is drawn for the family only in this build');
+  else if (assets.length === 0) f4 = dashOf('F4', 'Asset allocation', 'the overview has no asset line');
+  else { f4 = { id: 'F4', label: 'Asset allocation (share of value)', display: null, text: assets.map((r) => `${xmlSafe(r.label)} ${displayText(r.pct.display)}`).join(', '), why: null }; displays.push(...assets.map((r) => r.pct.display)); }
+  // F5, F6: the scope's equity look-through, as section 4 prints it.
+  const eq = src.equity && src.equity.exposure.value.kind === 'value' && src.equity.exposure.value.v > 0 ? xmlSafeCopy(src.equity) : null;
+  const noEq = 'this scope has no equity looked through';
+  const caps = eq ? eq.marketCap.rows : [];
+  const f5: C07Fact = eq && caps.length > 0
+    ? { id: 'F5', label: 'Market-cap exposure', display: null, text: caps.map((r) => `${r.label} ${displayText(r.pct.display)}`).join(', '), why: null }
+    : dashOf('F5', 'Market-cap exposure', eq ? 'the equity look-through has no market-cap line' : noEq);
+  if (eq && caps.length > 0) displays.push(...caps.map((r) => r.pct.display));
+  const f6: C07Fact = eq ? keep(fig('F6', 'Sector exposure', eq.topThreeSectors)) : dashOf('F6', 'Sector exposure', noEq);
   if (eq) {
-    notes.push(`Sector exposure: ${eq.topThreeLabel}, ${eq.mix.shareOf}.`, sentence(eq.asOn), sentence(`Coverage: ${eq.coverage.text}`));
-    const ids = new Set(eq.topThreeSectors.notes);
+    notes.push(eq.mix.text, sentence(eq.asOn), sentence(`Coverage: ${eq.coverage.text}`));
+    notes.push(`Sector exposure: ${eq.topThreeLabel}, ${eq.mix.shareOf}.`);
+    const ids = new Set([...eq.topThreeSectors.notes, ...caps.flatMap((r) => r.pct.notes)]);
     notes.push(...eq.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
     if (eq.sectorsNotRanked) notes.push(eq.sectorsNotRanked);
   }
-  return { facts, notes };
+  // F9: the largest fund house's share of the scope's mutual-fund book (section 4's AMC view-model, C-11).
+  const amc = src.amc ? xmlSafeCopy(src.amc) : null;
+  const top = amc?.rows.find((r) => r.kind === 'house') ?? null;
+  const f9 = amc && top ? keep(fig('F9', 'Largest fund house share', top.pct)) : dashOf('F9', 'Concentration', 'this scope has no fund house share');
+  if (amc && top) {
+    notes.push(`Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${sentence(amc.capSentence)} The top 10 stock share is not shown on this slide yet.`);
+    const ids = new Set(top.pct.notes);
+    notes.push(...amc.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
+  }
+  // F10: the highest pair of the funds ticked in section 4, at or above its threshold (the overlap view-model, C-17).
+  const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
+  const pair = ol?.pairs[0] ?? null;
+  const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
+    : dashOf('F10', 'Overlap', ol ? `no pair of the funds ticked in section 4 is at or above its threshold (${ol.meta.thresholdText})` : 'fewer than two funds of this scope have a company list');
+  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the funds ticked in section 4 at or above ${ol.meta.thresholdText}.`, sentence(ol.asOn));
+  const facts: C07Fact[] = [
+    ...f123, f4, f5, f6,
+    dashOf('F7', 'Performance against benchmark', C07_NOT_SHOWN), dashOf('F8', 'Risk-adjusted metrics', C07_NOT_SHOWN),
+    f9, f10, dashOf('F11', 'Fund quality', C07_NOT_SHOWN),
+  ];
+  return { facts, notes, displays };
+}
+
+/** The sentences giving the reason of each dash of the strip, one a reason. */
+export function dashSentences(facts: readonly C07Fact[]): string[] {
+  const byWhy = new Map<string, string[]>();
+  for (const f of facts) if (!f.display && f.text === undefined && f.why) byWhy.set(f.why, [...(byWhy.get(f.why) ?? []), f.label]);
+  return [...byWhy].map(([why, labels]) => (why === C07_NOT_SHOWN ? `A dash marks a fact ${C07_NOT_SHOWN}: ${labels.join(', ')}.` : `A dash marks a fact left blank, ${why}: ${labels.join(', ')}.`));
 }
 
 const DASH: CellDisplay = { text: MISSING_MARKER, marker: null, footnoteStatus: null, negative: false };
 
-type Row = { kind: 'card'; card: ObservationCard; text: string | null; edited: boolean; family: SnapshotFamily | null } | { kind: 'status'; text: string; family: SnapshotFamily };
+/** A fact tile (blocks.ts kpiTile's geometry): a figure at the KPI size, or a short text of display strings at 8 pt. */
+function factTile(slide: PptxSlide, x: number, y: number, f: { display: CellDisplay | null; text: string | null; label: string; name: string }): void {
+  const g = kpiGeometry(x, y);
+  slide.addShape(SHAPE.rect, { ...inchBox(g.tile), fill: { color: colour('cream') }, line: { color: colour('grey85'), width: 0.75 }, objectName: `${f.name} tile` });
+  slide.addShape(SHAPE.rect, { ...inchBox(g.strip), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: `${f.name} strip` });
+  const d = f.display ?? DASH;
+  slide.addText(f.text !== null ? f.text : displayRuns(d), {
+    ...inchBox(g.value), fontFace: FONT, fontSize: f.text !== null ? typeSize('dense') : typeSize('kpiValue'), bold: f.text === null,
+    color: f.text === null && d.negative ? colour('negative') : colour('ink'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: `${f.name} value`,
+  });
+  slide.addText(f.label, {
+    ...inchBox(g.label), fontFace: FONT, fontSize: typeSize('kpiLabel'), color: colour('textLabel'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: `${f.name} label`,
+  });
+}
 
-export type C07Input = { vm: ObservationsVM; composition: Composition; facts: C07Facts };
+// ---------------------------------------------------------------------------------------------------------------
+// The slide
+
+type Row =
+  | { kind: 'card'; card: ObservationCard; text: string | null; edited: boolean; setAside: SetAside | null; family: SnapshotFamily | null }
+  | { kind: 'status'; text: string; family: SnapshotFamily };
+
+export type C07Input = {
+  vm: ObservationsVM;
+  composition: Composition;
+  facts: C07Facts;
+  /** The rules of the run (their ids): a family's rules not among them are not built (W-66b B5). */
+  rules: readonly { id: string }[];
+  /** W-66b F2: why the deck has no Observations slide (C-13), or null when it has one. */
+  noObservations?: string | null;
+};
 export type C07Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
 export type C07Result = {
   pages: 1;
   working: string[];
   /** The attention rows printed: a card's key, or "status:<family>". */
   attention: string[];
-  /** Families each covered by a printed row. */
+  /** Families each covered by a printed row (a pointer to a "working" card counts). */
   covered: SnapshotFamily[];
+  /** Card keys whose text was cut to fit (W-66b C-F1). */
+  cut: string[];
   facts: { id: string; text: string }[];
   footnotes: string[];
   boxes: string[][];
@@ -115,51 +234,72 @@ export type C07Result = {
   charts: [];
 };
 
+/** W-66b B5: the status row of a family none of whose observations is printed (see the header). */
+function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly { id: string }[]): string {
+  const ids = SNAPSHOT_FAMILIES[fam];
+  const built = ids.filter((id) => rules.some((r) => r.id === id));
+  const notBuilt = ids.filter((id) => !built.includes(id));
+  const title = FAMILY_TITLE[fam];
+  const notRun = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) !== 'silent');
+  const notTested = vm.notTested.filter((r) => built.includes(r.ruleId)).map((r) => r.ruleId);
+  const silent = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) === 'silent').map((r) => r.ruleId);
+  const tailNotBuilt = notBuilt.length ? ` Not built: ${notBuilt.join(', ')}.` : '';
+  const out: string[] = [];
+  if (notRun.length > 0 || notTested.length > 0) {
+    // Each outcome under its own name, with the engine's reason (the view-model's line), never read as a clean result.
+    const leads = [...new Set(notRun.map((r) => String(r.outcome)))];
+    out.push(`${title}: ${[...leads, ...(notTested.length ? ['not tested on this scope'] : [])].join('; ')}.`);
+    out.push(...notRun.map((r) => sentence(r.line)));
+    if (notTested.length) out.push(`Not tested on this scope: ${notTested.join(', ')}.`);
+    if (silent.length) out.push(`Evaluated and did not fire: ${silent.join(', ')}.`);
+  } else if (built.length > 0) {
+    out.push(`${title}: no rule of this family fired on the data supplied (evaluated: ${silent.join(', ') || built.join(', ')}); ${NEUTRAL_NOT_BUILT}.`);
+  } else {
+    out.push(`${title}: no rule of this family is built yet.`);
+  }
+  return out.join(' ') + tailNotBuilt;
+}
+
 export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Options): C07Result {
   if (input.composition.mode !== 'RO') throw new Error('C-07: the With Rebalancing variant is not built');
   const { measure } = opts;
   const vm = xmlSafeCopy(input.vm);
   const L = C07_LAYOUT;
   const slots = reviewOnlySnapshotSlots(input.composition);
-  const cards = new Map([...vm.groups.flatMap((g) => g.items), ...vm.qualifiers].map((c) => [c.id, c]));
+  const allCards = [...vm.groups.flatMap((g) => g.items), ...vm.qualifiers];
+  const cards = new Map(allCards.map((c) => [c.id, c]));
+  const narrative = new Set(vm.groups.flatMap((g) => g.items.map((c) => c.key)));
   const leftOut: { ruleId: string; reason: string }[] = [];
   const leftKeys = new Set<string>();
-  const asides: string[] = [];
-  const withheld: string[] = [];
-  const textOf = (c: ObservationCard): { text: string; edited: boolean } | null => {
+  const textOf = (c: ObservationCard): { text: string; edited: boolean; setAside: SetAside | null } | null => {
     const t = deckTextOf(c);
-    if ('leftOut' in t) { leftOut.push({ ruleId: c.ruleId, reason: t.leftOut }); leftKeys.add(c.key); return null; }
-    if (t.setAside) asides.push(t.setAside);
-    if (!t.edited && hasWithheld(c)) withheld.push(c.ruleId);
-    return { text: t.text, edited: t.edited };
+    if ('leftOut' in t) { if (!leftKeys.has(c.key)) leftOut.push({ ruleId: c.ruleId, reason: t.leftOut }); leftKeys.add(c.key); return null; }
+    return t;
   };
   const familyOf = (ruleId: string): SnapshotFamily | null => (Object.keys(SNAPSHOT_FAMILIES) as SnapshotFamily[]).find((f) => SNAPSHOT_FAMILIES[f].includes(ruleId)) ?? null;
+  const isAttention = (sev: string) => sev === 'attention' || sev === 'action';
 
   // What is working: the slots' positives (at most 4), each with a text.
-  const working = slots.working.map((x) => cards.get(x.observation.id)).filter((c): c is ObservationCard => !!c)
-    .map((c) => ({ card: c, t: textOf(c) })).flatMap((x) => (x.t ? [{ card: x.card, text: x.t.text }] : []));
+  type Work = { card: ObservationCard; text: string; edited: boolean; setAside: SetAside | null };
+  const working: Work[] = slots.working.map((x) => cards.get(x.observation.id)).filter((c): c is ObservationCard => !!c)
+    .flatMap((c) => { const t = textOf(c); return t ? [{ card: c, ...t }] : []; });
+  const workKeys = new Set(working.map((w) => w.card.key));
+  const positiveKeys = input.composition.shown.filter((x) => x.text !== null && x.observation.severity === 'positive')
+    .map((x) => cards.get(x.observation.id)?.key).filter((k): k is string => !!k && !leftKeys.has(k));
 
-  // What needs attention: a row per family not covered by the slots' rows, then the slots' rows up to six in all.
+  // What needs attention.
   const attention: Row[] = slots.attention.map((x) => cards.get(x.observation.id)).filter((c): c is ObservationCard => !!c)
-    .map((c) => ({ kind: 'card' as const, card: c, text: null, edited: false, family: familyOf(c.ruleId) }));
-  // A family is covered by a printed row of it; a family not covered gets a row of its own: its first fired observation
-  // shown, else its status. Rows of the slots that would push a family's own row past six give way (each family kept).
-  const statusOf = (fam: SnapshotFamily, firedIds: readonly string[], left: ObservationCard | null): Row => {
-    const ids = SNAPSHOT_FAMILIES[fam];
+    .map((c) => ({ kind: 'card' as const, card: c, text: null, edited: false, setAside: null, family: familyOf(c.ruleId) }));
+  const familyRowOf = (fam: SnapshotFamily, firedIds: readonly string[]): Row => {
+    const first = firedIds.map((id) => cards.get(id)).find((c): c is ObservationCard => !!c);
     const title = FAMILY_TITLE[fam];
-    if (left) return { kind: 'status', family: fam, text: `${title}: ${left.ruleId} fired; its text is left out (${leftOut.find((l) => l.ruleId === left.ruleId)?.reason ?? 'no text'}).` };
+    if (first && workKeys.has(first.key)) return { kind: 'status', family: fam, text: `${title}: ${cardName(first)} fired; it is under "${C07_WORKING}" (default awaiting the owner).` };
+    if (first) return { kind: 'card', card: first, text: null, edited: false, setAside: null, family: fam };
     const hidden = input.composition.suppressed.filter((x) => firedIds.includes(x.observation.id));
     if (hidden.length > 0) {
       return { kind: 'status', family: fam, text: `${title}: ${[...new Set(hidden.map((x) => x.observation.ruleId))].join(', ')} fired and ${hidden.length === 1 ? 'is' : 'are'} not shown (${xmlSafe(hidden[0]!.suppressedReason ?? '')}).` };
     }
-    const notEval = vm.notFired.filter((r) => ids.includes(r.ruleId) && r.outcome !== 'silent').map((r) => r.ruleId);
-    const notTested = vm.notTested.filter((r) => ids.includes(r.ruleId)).map((r) => r.ruleId);
-    return { kind: 'status', family: fam, text: `${title}: no rule of this family fired on the data supplied; ${NEUTRAL_NOT_BUILT}.${notEval.length ? ` Not evaluated: ${notEval.join(', ')}.` : ''}${notTested.length ? ` Not tested on this scope: ${notTested.join(', ')}.` : ''}` };
-  };
-  const withText = (r: Row): Row => {
-    if (r.kind !== 'card') return r;
-    const t = textOf(r.card);
-    return { ...r, text: t?.text ?? null, edited: t?.edited ?? false };
+    return { kind: 'status', family: fam, text: familyStatus(fam, vm, input.rules) };
   };
   const familyRows: Row[] = [];
   let kept: Row[] = [];
@@ -167,60 +307,108 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
     kept = attention.slice(0, Math.max(0, SNAPSHOT_ATTENTION_MAX - familyRows.length));
     const missing = slots.families.filter((f) => !kept.some((r) => r.family === f.family) && !familyRows.some((r) => r.family === f.family));
     if (missing.length === 0) break;
-    for (const f of missing) {
-      const first = f.firedIds.map((id) => cards.get(id)).find((c): c is ObservationCard => !!c);
-      familyRows.push(first ? { kind: 'card', card: first, text: null, edited: false, family: f.family } : statusOf(f.family, f.firedIds, null));
-    }
+    for (const f of missing) familyRows.push(familyRowOf(f.family, f.firedIds));
   }
+  const withText = (r: Row): Row => {
+    if (r.kind !== 'card') return r;
+    const t = textOf(r.card);
+    return { ...r, text: t?.text ?? null, edited: t?.edited ?? false, setAside: t?.setAside ?? null };
+  };
   const rows: Row[] = [...kept, ...familyRows].map(withText);
-  // A family whose only row has no text that can be printed keeps a status row saying so.
   const printable = rows.flatMap((r): Row[] => {
     if (r.kind === 'status' || r.text !== null) return [r];
     const fam = r.family;
     if (fam === null || rows.some((x) => x !== r && x.family === fam && (x.kind === 'status' || x.text !== null))) return [];
-    return [statusOf(fam, [], r.card)];
+    return [{ kind: 'status', family: fam, text: `${FAMILY_TITLE[fam]}: ${cardName(r.card)} fired; its text is left out (${leftOut.find((l) => l.ruleId === r.card.ruleId)?.reason ?? 'no text'}).` }];
   });
-  // Every observation needing attention (with a text) that no printed row carries is counted on the slide.
-  const attentionKeys = input.composition.shown
-    .filter((x) => x.text !== null && (x.observation.severity === 'attention' || x.observation.severity === 'action'))
+  const attentionKeys = input.composition.shown.filter((x) => x.text !== null && isAttention(x.observation.severity))
     .map((x) => cards.get(x.observation.id)?.key).filter((k): k is string => !!k && !leftKeys.has(k));
-  const extraOf = (rs: readonly Row[]): number => attentionKeys.filter((k) => !rs.some((r) => r.kind === 'card' && r.card.key === k)).length;
 
-  // The notes that stay on the slide.
-  const f = input.facts;
-  const dashes = new Map<string, string[]>();
-  for (const x of f.facts) if (!x.figure) dashes.set(x.why ?? C07_NOT_COMPUTED, [...(dashes.get(x.why ?? C07_NOT_COMPUTED) ?? []), x.label]);
-  const dashNotes = [...dashes].map(([why, labels]) => `A dash marks a fact ${why === C07_NOT_COMPUTED ? C07_NOT_COMPUTED : `left blank: ${why}`}: ${labels.join(', ')}.`);
-  const figs = f.facts.flatMap((x) => (x.figure ? [x.figure.display] : []));
-  const notOnSlide = (n: number) => `${n} further ${n === 1 ? 'observation needing attention is' : 'observations needing attention are'} not on this slide (six rows at most, each family kept).`;
-
-  const protectedOf = (extra: number): string[] => [
-    ...observationLead(opts.scopeLabel, opts.asOnText),
-    ...dashNotes, ...statusSentences(figs), ...f.notes.map((s) => xmlSafe(s)),
-    ...asides, ...((): string[] => { const w = withheldSentence([...new Set(withheld)]); return w ? [w] : []; })(),
-    ...((): string[] => { const s = leftOutSentence(leftOut, 'this slide'); return s ? [s] : []; })(),
-    ...(extra > 0 ? [notOnSlide(extra)] : []),
-  ];
-
-  const size = typeSize('dense');
-  const textH = (t: string, w: number): number => measure.lines(t, size, false, w - 2 * L.pad) * L.lineHeight + 2 * L.pad;
-  const rowText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
-  // A row that does not fit is left off (never a family's own row); the count goes on the slide.
+  // Layout state: the attention rows shown, the working cards shown, and the cut heights of card texts.
   let shown = printable;
-  let foot = placeNotes(protectedOf(extraOf(shown)), [], [], measure, MAX_NOTE_BOX);
-  const contentTop = L.labelsY + FLOW_LAYOUT.labelH;
-  const fits = (rs: Row[], ft: typeof foot): boolean => {
-    const bottom = FLOW_LAYOUT.bottom - noteBoxHeight(ft.box, measure);
-    const a = rs.reduce((s, r) => s + textH(rowText(r), L.attention.w) + L.gap, 0);
-    const w = (working.length ? working.map((x) => textH(x.text, L.working.w) + L.gap) : [textH(C07_NO_WORKING, L.working.w)]).reduce((s, h) => s + h, 0);
-    return contentTop + a <= bottom + 1e-9 && contentTop + w <= bottom + 1e-9;
+  let work = working;
+  const cutH = new Map<string, number>();
+  const size = typeSize('dense');
+  const dqSize = typeSize('footnote');
+  const linesH = (t: string, w: number, sz: number) => measure.lines(t, sz, false, w - 2 * L.pad) * (sz === size ? L.lineHeight : sz * 1.2);
+  const mainText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
+  const contOf = (key: string) => (narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
+  /** A text cut at a sentence end (else a word end) so its box is at most `maxH` high, with the continuation line. */
+  const cutText = (t: string, key: string, w: number, maxH: number): string => {
+    if (linesH(t, w, size) <= maxH + 1e-9) return t;
+    const cont = contOf(key);
+    const sentences = t.split(/(?<=[.!?])\s+/);
+    let acc = '';
+    for (const s of sentences) { const next = acc ? `${acc} ${s}` : s; if (linesH(next + cont, w, size) > maxH + 1e-9) break; acc = next; }
+    if (acc === '') {
+      for (const word of t.split(/\s+/)) { const next = acc ? `${acc} ${word}` : word; if (linesH(next + cont, w, size) > maxH + 1e-9) break; acc = next; }
+    }
+    return acc + cont;
   };
-  while (!fits(shown, foot)) {
-    // The last row that is not the only row of its family gives way.
-    const k = [...shown].reverse().findIndex((r) => r.family === null || shown.some((x) => x !== r && x.family === r.family));
-    if (k < 0) throw new Error('C-07: the rows of the three families do not fit the slide');
-    shown = shown.filter((_r, i) => i !== shown.length - 1 - k);
-    foot = placeNotes(protectedOf(extraOf(shown)), [], [], measure, MAX_NOTE_BOX);
+  const shownText = (key: string, t: string, w: number): string => (cutH.has(key) ? cutText(t, key, w, cutH.get(key)!) : t);
+  const rowKey = (r: Row) => (r.kind === 'card' ? r.card.key : `status:${r.family}`);
+  const rowH = (r: Row): number => linesH(shownText(rowKey(r), mainText(r), L.attention.w), L.attention.w, size)
+    + (r.kind === 'card' ? linesH(dataQualityText(r.card), L.attention.w, dqSize) : 0) + 2 * L.pad;
+  const workH = (x: Work): number => linesH(shownText(x.card.key, x.text, L.working.w), L.working.w, size) + linesH(dataQualityText(x.card), L.working.w, dqSize) + 2 * L.pad;
+
+  // The notes that stay on the slide, from the layout state. A fact text too long for its tile (two lines) goes to the notes,
+  // and the tile says so.
+  const f = input.facts;
+  const tileFits = (t: string) => measure.lines(t, size, false, KPI.w - 2 * KPI.pad) <= 2;
+  const factNotes = f.facts.flatMap((x) => (x.text !== undefined && !tileFits(x.text) ? [`${xmlSafe(x.label)}: ${x.text}.`] : []));
+  const protectedOf = (): string[] => {
+    const printedCards: { card: ObservationCard; setAside: SetAside | null; edited: boolean }[] = [
+      ...work.map((x) => ({ card: x.card, setAside: x.setAside, edited: x.edited })),
+      ...shown.flatMap((r) => (r.kind === 'card' ? [{ card: r.card, setAside: r.setAside, edited: r.edited }] : [])),
+    ];
+    const extraAtt = attentionKeys.filter((k) => !shown.some((r) => r.kind === 'card' && r.card.key === k)).length;
+    const extraPos = positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).length;
+    const posWhere = positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).every((k) => narrative.has(k)) ? 'on the Observations slide' : 'in section 3 of the screen';
+    const withheld = withheldSentence([...new Set(printedCards.filter((x) => !x.edited && hasWithheld(x.card)).map((x) => x.card.ruleId))]);
+    const left = leftOutSentence(leftOut, 'this slide');
+    return [
+      ...observationLead(opts.scopeLabel, opts.asOnText),
+      ...(input.noObservations ? [`This deck has no Observations slide: ${sentence(xmlSafe(input.noObservations))}`] : []),
+      ...dashSentences(f.facts), ...factNotes, ...statusSentences(f.displays), ...f.notes.map((s) => xmlSafe(s)),
+      ...setAsideSentences(printedCards.flatMap((x) => (x.setAside ? [{ kind: x.setAside, card: x.card }] : []))),
+      ...(withheld ? [withheld] : []), ...(left ? [left] : []),
+      ...(extraPos > 0 ? [`${extraPos} further positive ${extraPos === 1 ? 'observation is' : 'observations are'} not on this slide (${SNAPSHOT_WORKING_MAX} at most), ${posWhere}.`] : []),
+      ...(extraAtt > 0 ? [`${extraAtt} further ${extraAtt === 1 ? 'observation needing attention is' : 'observations needing attention are'} not on this slide (six rows at most, each family kept).`] : []),
+    ];
+  };
+  const contentTop = L.labelsY + FLOW_LAYOUT.labelH;
+  const footOf = () => placeNotes(protectedOf(), [], [], measure, MAX_NOTE_BOX);
+  const room = (ft: ReturnType<typeof footOf>) => FLOW_LAYOUT.bottom - noteBoxHeight(ft.box, measure) - contentTop;
+  const colH = (hs: number[]) => hs.reduce((a, h) => a + h + L.gap, 0);
+  const onlyOfFamily = (r: Row) => r.family !== null && !shown.some((x) => x !== r && x.family === r.family);
+  let foot = footOf();
+  const minRowH = (key: string, w: number, dq: string | null) => linesH(contOf(key), w, size) + (dq ? linesH(dq, w, dqSize) : 0) + 2 * L.pad + L.lineHeight;
+  for (let guard = 0; guard < 500; guard++) {
+    const free = room(foot);
+    if (free < 0) throw new Error('C-07: the notes that must stay on the slide leave no room for its rows');
+    const aH = colH(shown.map(rowH));
+    const wH = work.length ? colH(work.map(workH)) : linesH(C07_NO_WORKING, L.working.w, size) + 2 * L.pad;
+    if (aH <= free + 1e-9 && wH <= free + 1e-9) break;
+    if (aH > free + 1e-9) {
+      // First a row that is not the last of its family gives way; then the tallest card text is cut.
+      const k = [...shown].reverse().findIndex((r) => !onlyOfFamily(r));
+      if (k >= 0) shown = shown.filter((_r, i) => i !== shown.length - 1 - k);
+      else {
+        const card = shown.filter((r): r is Extract<Row, { kind: 'card' }> => r.kind === 'card').sort((a, b) => rowH(b) - rowH(a))[0];
+        if (!card) throw new Error('C-07: the three families\' status rows and the notes that must stay on the slide do not fit');
+        const target = rowH(card) - (aH - free) - 2 * L.pad - linesH(dataQualityText(card.card), L.attention.w, dqSize);
+        if (target + 2 * L.pad < minRowH(card.card.key, L.attention.w, dataQualityText(card.card)) - L.lineHeight || cutH.get(card.card.key) === target) throw new Error('C-07: the rows of the three families do not fit even when their texts are cut, with the notes that must stay on the slide');
+        cutH.set(card.card.key, Math.max(target, linesH(contOf(card.card.key), L.attention.w, size)));
+      }
+    } else if (work.length > 1) {
+      work = work.slice(0, -1);
+    } else {
+      const x = work[0]!;
+      const target = workH(x) - (wH - free) - 2 * L.pad - linesH(dataQualityText(x.card), L.working.w, dqSize);
+      if (cutH.get(x.card.key) === target) throw new Error('C-07: the "What is working" card does not fit even when cut');
+      cutH.set(x.card.key, Math.max(target, linesH(contOf(x.card.key), L.working.w, size)));
+    }
+    foot = footOf();
   }
 
   const slide = pptx.addSlide();
@@ -240,9 +428,9 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
   f.facts.forEach((x, i) => {
     const row = Math.floor(i / L.tiles.perRow);
     const col = i % L.tiles.perRow;
-    const display = x.figure ? x.figure.display : DASH;
-    kpiTile(slide, 13 + col * (KPI.w + L.tiles.colGap), L.tiles.y + row * (KPI.h + L.tiles.rowGap), { display, label: xmlSafe(x.label), name: `${C07_ID} ${x.id}` });
-    factsOut.push({ id: x.id, text: displayText(display) });
+    const text = x.text !== undefined && tileFits(x.text) ? x.text : x.text !== undefined ? C07_IN_NOTES : null;
+    factTile(slide, 13 + col * (KPI.w + L.tiles.colGap), L.tiles.y + row * (KPI.h + L.tiles.rowGap), { display: x.display, text, label: xmlSafe(x.label), name: `${C07_ID} ${x.id}` });
+    factsOut.push({ id: x.id, text: text ?? displayText(x.display ?? DASH) });
   });
   sectionLabel(slide, L.working.x, L.labelsY, L.working.w - 13, { text: C07_WORKING, name: `${C07_ID} working label` });
   sectionLabel(slide, L.attention.x, L.labelsY, L.attention.w - 13, { text: C07_ATTENTION, name: `${C07_ID} attention label` });
@@ -252,20 +440,31 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
       align: 'left', valign: 'top', margin: [L.pad, L.pad, L.pad, L.pad], objectName: name,
     });
   };
+  const dqRun = (c: ObservationCard): PptxTextRun => ({ text: dataQualityText(c), options: { fontSize: dqSize, italic: true, color: colour('textFootnote') } });
   let y = contentTop;
-  if (working.length === 0) box(L.working.x, y, L.working.w, textH(C07_NO_WORKING, L.working.w), C07_NO_WORKING, `${C07_ID} working none`, true);
-  working.forEach((x, i) => { const h = textH(x.text, L.working.w); box(L.working.x, y, L.working.w, h, x.text, `${C07_ID} working ${i + 1}`); y += h + L.gap; });
+  if (work.length === 0) box(L.working.x, y, L.working.w, linesH(C07_NO_WORKING, L.working.w, size) + 2 * L.pad, C07_NO_WORKING, `${C07_ID} working none`, true);
+  work.forEach((x, i) => {
+    const h = workH(x);
+    box(L.working.x, y, L.working.w, h, [{ text: shownText(x.card.key, x.text, L.working.w), options: { breakLine: true } }, dqRun(x.card)], `${C07_ID} working ${i + 1}`);
+    y += h + L.gap;
+  });
   y = contentTop;
   shown.forEach((r, i) => {
-    const t = rowText(r);
-    const h = textH(t, L.attention.w);
-    box(L.attention.x, y, L.attention.w, h, r.kind === 'status' || r.edited ? t : partsRuns(r.card), `${C07_ID} attention ${i + 1}`, r.kind === 'status');
+    const h = rowH(r);
+    const name = `${C07_ID} attention ${i + 1}`;
+    if (r.kind === 'status') box(L.attention.x, y, L.attention.w, h, r.text, name, true);
+    else {
+      const body: PptxTextRun[] = cutH.has(r.card.key) || r.edited ? [{ text: shownText(r.card.key, mainText(r), L.attention.w) }] : partsRuns(r.card);
+      const last = body[body.length - 1]!;
+      body[body.length - 1] = { ...last, options: { ...(last.options ?? {}), breakLine: true } };
+      box(L.attention.x, y, L.attention.w, h, [...body, dqRun(r.card)], name);
+    }
     y += h + L.gap;
   });
   const covered = (Object.keys(SNAPSHOT_FAMILIES) as SnapshotFamily[]).filter((fam) => shown.some((r) => r.family === fam));
   return {
-    pages: 1, working: working.map((x) => x.card.key), attention: shown.map((r) => (r.kind === 'card' ? r.card.key : `status:${r.family}`)),
-    covered, facts: factsOut, footnotes: [foot.text], boxes: [foot.box], overflowNotes, charts: [],
+    pages: 1, working: work.map((x) => x.card.key), attention: shown.map(rowKey), covered, cut: [...cutH.keys()],
+    facts: factsOut, footnotes: [foot.text], boxes: [foot.box], overflowNotes, charts: [],
   };
 }
 

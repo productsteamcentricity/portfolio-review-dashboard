@@ -109,11 +109,23 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
       return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
-      // The facts strip from the view-models the screen has: the overview (the family's) and the scope's equity look-through.
+      // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the
+      // overview (the family), the client's holdings sheet (section 5), the equity look-through and fund houses (section 4),
+      // and the overlap of the funds ticked in section 4 (as C-17).
       const o = observations('C-07');
       const x = deckLookthroughOf(inp, plan.scope.key);
-      const facts = c07Facts(inp.overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null, plan.scope.kind === 'family');
-      return c07Renderer({ vm: o.vm, composition: o.composition, facts }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      const client = plan.scope.kind === 'client'
+        ? buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns) }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
+      const sel = x && x.overlap.unavailable === null ? deckOverlapSelection(x, inp.overlap) : [];
+      const overlap = x && sel.length >= 2
+        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+        : null;
+      const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap });
+      // W-66b F2: a deck with no Observations slide says so on C-07.
+      const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
+      const noObservations = c13 && !c13.dataPresent ? c13.reason : null;
+      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };

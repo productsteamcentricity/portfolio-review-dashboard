@@ -704,9 +704,10 @@ test('F4: the built slides a scope leaves out are named above the buttons, apart
   // A33: syn-standard has no look-through record, so the three analytics slides are named with their reasons too.
   const lt = [`${SCOPE_GAP_LEAD} Equity analytics (${R_C15_NONE}).`, `${SCOPE_GAP_LEAD} Debt analytics (${R_C16_NONE}).`, `${SCOPE_GAP_LEAD} Overlap matrix (${R_C17_NONE}).`];
   // A35: no fired rule has a SWOT pointer (family); the client has no fired observation (C-13 and C-14, one reason).
+  // W-66b F3: the reason says how many rules were not evaluated or not tested (section 3's own lists for that client).
   assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} SWOT (${R_C14_NONE}).`, ...lt, `${SCOPE_GAP_LEAD} Holdings (${R_C21_SCOPE}).`]);
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
-  assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations, SWOT (${R_OBS_NONE}).`, ...lt, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
+  assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations, SWOT (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
   assert.ok(screen(store).scopeGaps.every((g) => !g.includes(REASON_NOT_BUILT)));
 });
 
@@ -1108,8 +1109,61 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     assert.ok(all.includes(fresh), 'the fresh edit as typed');
     assert.ok(!all.includes('since changed'), 'the stale edit is not printed');
     assert.ok(all.includes(b!.text!), 'its generated text is');
-    assert.ok(c13.some((s) => notesOn(s, 'C-13').includes(`An analyst edit was set aside: evidence changed (${b!.ruleId})`)));
+    assert.ok(c13.some((s) => notesOn(s, 'C-13').includes(`1 analyst edit was set aside: evidence changed (${b!.subject ? `${b!.ruleId} (${b!.subject})` : b!.ruleId})`)), c13.map((s) => notesOn(s, 'C-13')).join(' | '));
     for (const s of c13) assert.doesNotThrow(() => parseXml(s.xml));
+  });
+
+  test('W-66b B1, B5: C-07 of family-a for the family, a client and an adviser: each fact its view-model string or a true reason', async () => {
+    const tile = (s: Slide, id: string) => s.shapes.find((o) => o.name === `C-07 ${id} value`)!.text;
+    const keys = ['family', firstClientKey(storeOf('family-a').store), storeOf('family-a').store.get().lookthrough.result!.scopes.find((x) => x.basis.key.startsWith('advisor:'))!.basis.key];
+    for (const key of keys) {
+      const { store, w } = storeOf('family-a');
+      if (key !== 'family') store.dispatch({ type: 'scope-picked', key });
+      const out = await store.exportFrameDeck({ kind: 'full' });
+      assert.ok(out.kind === 'deck', key);
+      const [s] = await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot');
+      assert.ok(s, key);
+      const st = store.get();
+      const on = notesOn(s!, 'C-07');
+      assert.ok(!/not computed/.test(on), `${key}: ${on}`);
+      const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
+      const eq = equityVM(lt, screenLookthroughOptions({ ...deckInputsOf(st)!, irrReturns: st.irr.returns }));
+      const dt = (d: { text: string; marker: string | null }) => d.text + (d.marker ?? '');
+      assert.equal(tile(s!, 'F6'), dt(eq.topThreeSectors.display), `${key} F6`);
+      const caps = eq.marketCap.rows.map((r) => `${r.label} ${dt(r.pct.display)}`).join(', ');
+      assert.ok(tile(s!, 'F5') === caps || (tile(s!, 'F5') === 'In the notes below' && on.includes(caps)), `${key} F5`);
+      if (key === 'family') {
+        assert.equal(tile(s!, 'F1'), dt(st.vm!.kpis.find((k) => k.id === 'cmv')!.figure.display));
+      } else if (key.startsWith('client:')) {
+        const grand = buildHoldingsVM(st.review!, { irr: irrHookFrom(st.irr.returns) }).clients.find((c) => key.includes(c.key))!.rows.find((r) => r.level === 'grand')!;
+        assert.equal(tile(s!, 'F1'), dt(grand.cells.cmv), `${key} F1`);
+        assert.equal(tile(s!, 'F3'), dt(grand.cells.gain), `${key} F3`);
+      } else {
+        assert.equal(tile(s!, 'F1'), String.fromCharCode(0x2014));
+        assert.ok(on.includes("an adviser's totals are not shown on this slide yet"), on);
+      }
+      // B5: DIV-03 is not evaluated on family-a (no fund overlap input): the overlap row leads with it.
+      const rows = s!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
+      const ol = rows.find((r) => r.startsWith('Overlap'))!;
+      assert.ok(ol.startsWith('Overlap: not evaluated. DIV-03, not evaluated'), `${key}: ${ol}`);
+      assert.ok(ol.endsWith('Not built: DIV-04, DIV-05.'), ol);
+    }
+  });
+
+  test("W-66b C-F1: the reviewer's case, a 2,520-character edit on CON-01 of family-a: the full deck builds, C-07 prints it (cut or whole)", async () => {
+    const { store, w } = storeOf('family-a');
+    const o = deckObservationsOf(deckInputsOf(store.get())!, 'family');
+    assert.ok('vm' in o);
+    const a = o.vm.groups.flatMap((g) => g.items).find((c) => c.ruleId === 'CON-01')!;
+    const long = Array.from({ length: 60 }, (_x, k) => `Sentence ${k + 1} of the analyst note on this house.`).join(' ').slice(0, 2520);
+    store.dispatch({ type: 'observation-edit', key: a.key, scopeKey: 'family', ruleId: a.ruleId, fingerprint: a.fingerprint, textGenerated: a.text!, text: long.replace(/\s+\S*$/, '.') });
+    const out = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(out.kind === 'deck', JSON.stringify(out).slice(0, 300));
+    const [s] = await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot');
+    const row = s!.shapes.filter((o2) => /^C-07 attention \d$/.test(o2.name)).map((o2) => o2.text).find((t) => t.startsWith('Sentence 1 '))!;
+    assert.ok(row, 'the edit is on C-07');
+    assert.ok(row.includes('(continued on the Observations slide; default awaiting the owner)') || row.includes(long.slice(0, 2400)), row.slice(-160));
+    assertContentArea(s!);
   });
 
   test('the overview deck (buildOverviewDeck) is byte-identical to the base for syn-standard and family-a', async () => {

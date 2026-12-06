@@ -4,12 +4,15 @@
 // observations needing attention, overlap with no fired rule and fund quality fired only as "watch" give 6 rows: the first
 // four attention rows, the overlap status row and the fund-quality card, and "3 further" counted on the slide; a stale edit
 // prints the generated parts with its note; the facts strip prints the overview's own figures and dashes with reasons.
+// W-66b: each card's data quality on the slide (B2); the set-aside count (B3); family rows lead with "not evaluated" and name
+// the rules not built (B5); the 5th positive counted, a positive family card printed once (B6); no Observations slide said
+// (F2); a 2,520-character edit on the only concentration row is cut, not refused (C-F1).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C07_NO_VERDICT, C07_NOT_COMPUTED, c07Facts, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
-import { SET_ASIDE_STALE } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C07_IN_NOTES, C07_NO_VERDICT, C07_NOT_SHOWN, c07Facts, CONTINUED_C13, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
 import { standardVM } from './sample-vm.ts';
@@ -35,12 +38,16 @@ function run() {
   return { c, vm: vmOf(c, [editOf(c, 5, 'A concentration edit made on figures since changed.', true)]) };
 }
 
+const facts = () => c07Facts({ overview: standardVM(), scope: 'family' });
+const draw = (c: ReturnType<typeof composition>, vm: ReturnType<typeof vmOf>, extra: object = {}) =>
+  deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: facts(), rules: RULES, ...extra }, opts));
+const rowsOf = (s: { shapes: { name: string; text: string }[] }) => s.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
+
 describe('C-07 Review snapshot (Review Only)', () => {
-  test('4 working cards, 6 attention rows covering the three families, 3 further counted, the stale edit set aside', async () => {
+  test('4 working cards (the 5th counted), 6 rows covering the families, 3 further counted, the stale edit set aside, data quality on each card', async () => {
     const { c, vm } = run();
     const overview = standardVM();
-    const facts = c07Facts(overview, null, true);
-    const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts }, opts));
+    const { inv, result } = await draw(c, vm);
     assert.equal(inv.slides.length, 1);
     const s = inv.slides[0]!;
     const keyOf = (k: number) => vm.groups.flatMap((g) => g.items).find((x) => x.id === c.shown[k]!.observation.id)!.key;
@@ -50,41 +57,85 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const on = onSlide(s);
     assert.ok(on.startsWith('Family. Portfolio as on 30 Sep 2026.'), on);
     assert.ok(on.includes('3 further observations needing attention are not on this slide'), on);
-    assert.ok(on.includes(`${SET_ASIDE_STALE} (CON-01)`), on);
-    const rows = s.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
+    assert.ok(on.includes('1 further positive observation is not on this slide (4 at most), on the Observations slide.'), on);
+    assert.ok(on.includes('1 analyst edit was set aside: evidence changed (CON-01)'), on);
+    const rows = rowsOf(s);
     assert.equal(rows.length, 6);
     assert.ok(rows[0]!.startsWith('Diagnosis: ') && rows[0]!.includes(c.shown[5]!.text!.full), rows[0]);
+    assert.ok(rows[0]!.includes('Data quality: OK.'), rows[0]);
     assert.ok(!rows.join(' ').includes('since changed'), 'the stale edit is not printed');
-    assert.ok(rows[4]!.startsWith('Overlap: no rule of this family fired on the data supplied') && rows[4]!.includes('Not evaluated: DIV-03.'), rows[4]);
+    // B5: DIV-03 (the overlap family's only built rule) not evaluated: the row leads with it; DIV-04, DIV-05 named as not built.
+    assert.equal(rows[4], 'Overlap: not evaluated. DIV-03, not evaluated: no overlap data. Not built: DIV-04, DIV-05.');
     assert.equal(s.shapes.find((o) => o.name === 'C-07 verdict text')!.text, `OUR VIEW  ${C07_NO_VERDICT}`);
-    // Facts: F1 to F3 the overview's own displays; F6 and the rest a dash with the reason on the slide.
+    // B1: F1 to F3 and F4 the overview's own strings; the facts no view-model gives say "not shown on this slide yet".
     const kpi = (id: string) => overview.kpis.find((k) => k.id === id)!.figure.display;
     assert.equal(result.facts[0]!.text, kpi('cmv').text + (kpi('cmv').marker ?? ''));
     assert.equal(result.facts[2]!.text, kpi('gain').text + (kpi('gain').marker ?? ''));
-    assert.equal(s.shapes.find((o) => o.name === 'C-07 F1 label')!.text, overview.kpis.find((k) => k.id === 'cmv')!.label);
-    assert.ok(on.includes(`A dash marks a fact ${C07_NOT_COMPUTED}: Asset allocation, Market-cap exposure, Performance against benchmark, Risk-adjusted metrics, Concentration, Overlap, Fund quality.`), on);
-    assert.ok(on.includes('A dash marks a fact left blank: this scope has no equity looked through: Sector exposure.'), on);
+    const assets = overview.allocation.rows.filter((r) => r.kind === 'asset').map((r) => `${r.label} ${r.pct.display.text}${r.pct.display.marker ?? ''}`).join(', ');
+    // The five asset lines take more than the tile's two lines: the tile points to the notes, which carry them.
+    assert.equal(s.shapes.find((o) => o.name === 'C-07 F4 value')!.text, C07_IN_NOTES);
+    assert.ok(on.includes(`Asset allocation (share of value): ${assets}.`), on);
+    assert.ok(on.includes(`A dash marks a fact ${C07_NOT_SHOWN}: Performance against benchmark, Risk-adjusted metrics, Fund quality.`), on);
+    assert.ok(on.includes('A dash marks a fact left blank, this scope has no equity looked through: Market-cap exposure, Sector exposure.'), on);
+    assert.ok(!/not computed/.test(on));
+    const abs = overview.kpis.find((k) => k.id === 'absReturn')!;
+    assert.ok(on.includes(`${abs.label}: ${abs.figure.display.text}`), on);
     assertContentArea(s);
     assertLint(s);
     assert.ok(s.xml.includes(MARKER));
   });
 
-  test('a family covered only by the sixth attention row keeps it when the other two families need rows of their own', async () => {
-    const c = composition([...Array.from({ length: 5 }, (_x, k): Spec => ({ ruleId: `ALL-0${k + 1}` })), { ruleId: 'CON-01' }]);
-    const vm = vmOf(c);
-    const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: c07Facts(standardVM(), null, true) }, opts));
-    const keyOf = (k: number) => vm.groups.flatMap((g) => g.items).find((x) => x.id === c.shown[k]!.observation.id)!.key;
-    assert.deepEqual(result.attention, [keyOf(0), keyOf(1), keyOf(2), 'status:overlap', 'status:fund-quality', keyOf(5)]);
-    assert.deepEqual(result.covered, ['concentration', 'overlap', 'fund-quality']);
-    assert.ok(onSlide(inv.slides[0]!).includes('2 further observations needing attention are not on this slide'));
+  test('B2: a STALE DATA card prints its status and notes in its row', async () => {
+    const c = composition([{ ruleId: 'CON-01', status: 'STALE DATA', notes: ['input funds is stale, as on 2026-06-30'] }]);
+    const { inv } = await draw(c, vmOf(c));
+    assert.ok(rowsOf(inv.slides[0]!)[0]!.includes('Data quality: STALE DATA. input funds is stale, as on 2026-06-30.'));
   });
 
-  test('a client scope: the overview facts are dashes with their reason; the RB composition is refused', async () => {
+  test('B5: every built rule evaluated and silent: "no rule of this family fired", with the rules evaluated and not built', async () => {
+    const c = composition([{ ruleId: 'CON-01' }], { notFired: [{ kind: 'silent', ruleId: 'DIV-03', reason: 'silent: trigger not met' }] as never });
+    const { inv } = await draw(c, vmOf(c));
+    const rows = rowsOf(inv.slides[0]!);
+    assert.ok(rows.includes('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet (default awaiting the owner). Not built: DIV-04, DIV-05.'), rows.join(' | '));
+  });
+
+  test('B6: a positive card of a family rule is printed once, under "What is working"; the family row points to it', async () => {
+    const c = composition([{ ruleId: 'CON-05', severity: 'positive', subject: 'x' }, { ruleId: 'PERF-06', driver: 'return' }]);
+    const vm = vmOf(c);
+    const { inv, result } = await draw(c, vm);
+    const s = inv.slides[0]!;
+    const all = s.shapes.map((o) => o.text).join(' | ');
+    assert.equal(all.split(c.shown[0]!.text!.full).length - 1, 1, 'printed once');
+    assert.ok(rowsOf(s).includes('Concentration: CON-05 (x) fired; it is under "What is working" (default awaiting the owner).'), rowsOf(s).join(' | '));
+    assert.equal(result.working.length, 1);
+  });
+
+  test('F2: a deck with no Observations slide says so on C-07', async () => {
+    const c = composition([{ ruleId: 'CON-01' }]);
+    const { inv } = await draw(c, vmOf(c), { noObservations: 'No fired observation of this scope has a text that can be printed' });
+    assert.ok(onSlide(inv.slides[0]!).includes('This deck has no Observations slide: No fired observation of this scope has a text that can be printed.'));
+  });
+
+  test('C-F1: a 5,000-character edit on the only concentration row is cut at a sentence end and continues on C-13; no refusal', async () => {
+    const c = composition([{ ruleId: 'CON-01' }, { ruleId: 'PERF-06', driver: 'return' }]);
+    const long = Array.from({ length: 90 }, (_x, k) => `Sentence ${String(k + 1).padStart(2, '0')} of a long analyst edit, kept as typed here.`).join(' ');
+    assert.ok(long.length >= 5000, `${long.length}`);
+    const vm = vmOf(c, [editOf(c, 0, long)]);
+    const { inv, result } = await draw(c, vm);
+    const key = vm.groups.flatMap((g) => g.items)[0]!.key;
+    assert.deepEqual(result.cut, [key]);
+    const row = rowsOf(inv.slides[0]!)[0]!;
+    assert.ok(row.includes(`kept as typed here.${CONTINUED_C13}`), row.slice(-200));
+    assert.ok(row.startsWith('Sentence 01'));
+    assertContentArea(inv.slides[0]!);
+  });
+
+  test('a client scope without a holdings sheet and an adviser: the totals are dashes with true reasons; RB refused', async () => {
     const { c, vm } = run();
-    const facts = c07Facts(standardVM(), null, false);
-    assert.ok(facts.facts.slice(0, 3).every((f) => f.figure === null && /family's/.test(f.why!)));
-    const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts }, opts));
-    assert.ok(onSlide(inv.slides[0]!).includes('the overview figures are the family\'s'));
-    assert.throws(() => renderC07({} as never, { vm, composition: { ...c, mode: 'RB' }, facts }, opts), /With Rebalancing variant is not built/);
+    const adv = c07Facts({ overview: standardVM(), scope: 'advisor' });
+    assert.ok(adv.facts.slice(0, 3).every((f) => f.display === null && f.why === 'an adviser\'s totals are not shown on this slide yet'));
+    assert.equal(adv.facts[3]!.why, 'the asset allocation is drawn for the family only in this build');
+    const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: adv, rules: RULES }, opts));
+    assert.ok(onSlide(inv.slides[0]!).includes('an adviser\'s totals are not shown on this slide yet'));
+    assert.throws(() => renderC07({} as never, { vm, composition: { ...c, mode: 'RB' }, facts: adv, rules: RULES }, opts), /With Rebalancing variant is not built/);
   });
 });
