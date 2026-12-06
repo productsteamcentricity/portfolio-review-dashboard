@@ -160,7 +160,7 @@ describe('PERF-10 direct equity against managed sleeves', () => {
 
 describe('batch 3 together', () => {
   test('registered after batch 1; well-formed; driver and quadrants equal §6.10; every text passes the lint', () => {
-    assert.deepEqual(RULES.map((r) => r.id).slice(-3), ['PERF-06', 'PERF-07', 'PERF-10']);
+    assert.deepEqual(RULES.map((r) => r.id).slice(5, 8), ['PERF-06', 'PERF-07', 'PERF-10']); // W-60: DIV-08 and DIV-09 are appended after them
     for (const r of [PERF_06, PERF_07, PERF_10]) assert.deepEqual(ruleProblems(r), [], r.id);
     assert.deepEqual([PERF_06, PERF_07, PERF_10].map((r) => [r.driver, [...r.swot]]), [['return', ['T']], ['return', ['W']], ['return', ['W']]]);
     const texts = [

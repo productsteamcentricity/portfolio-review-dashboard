@@ -21,6 +21,11 @@
 // advisor, the returns are built from that scope's complete included holdings (its look-through basis.holdingIds) through
 // the engine (portfolioQuants, perfCoversMore), and E-147's row of the same scope key; the adapter refuses any argument of
 // another scope. No arithmetic here.
+// Index proxies (W-60, A27 second half): DIV-08 and DIV-09 read each scope's comparison with the index-fund proxies. The page's
+// proxies (engine/lookthrough/index-proxy.ts proxiesOf over the embedded blocks, data/index-proxy-sources.ts) and the review's
+// holdings come in as an argument; for each scope, family, client or advisor, the index results are built from THAT scope's own
+// included holdings (its look-through basis.holdingIds) and its own equity look-through (indexResultsOf), and the adapter refuses
+// a result of another scope. Without proxies the two rules are "not evaluated", naming why. No arithmetic here.
 // The SWOT is not on screen (reviews V-44 and V-45 B1): an empty quadrant has no status footnote and no rule-to-quadrant
 // wording yet, so "None identified" would read as a clean result. A later ticket builds it.
 
@@ -32,13 +37,17 @@ import type { Holding } from '../model/holding.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
 import { observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
+import { indexResultsOf, type IndexProxy, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
+import { itemsOf } from '../engine/lookthrough/block.ts';
+import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import type { HoldingId } from '../model/ids.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { formatIndian } from './format.ts';
 import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
-import { RULES, shippedRules } from '../observations/rules/index.ts';
+import { CARD_NOTES_FILL, OUTCOME_NOTES, RULES, shippedRules } from '../observations/rules/index.ts';
 
 export const MODE_LABEL: Readonly<Record<ObservationMode, string>> = Object.freeze({
   RO: 'Portfolio Review Only', RB: 'Portfolio Review with Rebalancing',
@@ -111,6 +120,46 @@ function returnsOfScope(scope: ScopeLookthrough, r: ReturnsState | undefined): {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The index results of a scope (see the header)
+
+/** What the section passes for DIV-08 and DIV-09: the page's index proxies and the review's holdings, or why there are none. */
+export type IndexState = { proxies: readonly IndexProxy[]; holdings: readonly Holding[] } | { why: string };
+export const NO_INDEX_PROXIES = 'this page carries no equity analytics to choose the index-fund proxies from';
+export const INDEX_NOT_PASSED = 'the index-fund proxies were not passed to section 3';
+/** The state from the page's proxies (null when the page has none) and the review's holdings. */
+export function indexStateOf(proxies: readonly IndexProxy[] | null, holdings: readonly Holding[]): IndexState {
+  return proxies === null ? { why: NO_INDEX_PROXIES } : { proxies, holdings };
+}
+
+const byIdMemo = new WeakMap<object, ReadonlyMap<HoldingId, HoldingLookthrough>>();
+/** W-60b C3: a scope's index results, once per scope object and index state (they do not depend on the mode or the date). */
+const ixMemo = new WeakMap<object, Map<string, { results?: IndexResults; why?: string }>>();
+/** The index results of one scope from its own included holdings, or why there are none. */
+function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined, ixKey: string): { results?: IndexResults; why?: string } {
+  let byKey = ixMemo.get(scope);
+  if (!byKey) ixMemo.set(scope, (byKey = new Map()));
+  const hit = byKey.get(ixKey);
+  if (hit) return hit;
+  const out = indexOfScopeOnce(scope, result, ix);
+  byKey.set(ixKey, out);
+  return out;
+}
+
+function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string } {
+  if (ix === undefined) return { why: INDEX_NOT_PASSED };
+  if ('why' in ix) return { why: ix.why };
+  let byId = byIdMemo.get(result);
+  if (!byId) byIdMemo.set(result, (byId = new Map(result.holdings.map((x) => [x.holdingId, x]))));
+  const ids = new Set(scope.basis.holdingIds);
+  try {
+    const items = itemsOf(ix.holdings.filter((h) => ids.has(h.id)), byId);
+    return { results: indexResultsOf(scope.basis.key, scope.equity, items, ix.proxies) };
+  } catch (err) {
+    return { why: `the index comparison could not be computed (${err instanceof Error ? err.message : String(err)})` };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The run
 
 const memo = new WeakMap<object, Map<string, Composition>>();
@@ -127,25 +176,42 @@ const idOf = (x: object | null | undefined): string => {
 /** The composition of one scope in one mode on one date, computed once per look-through result and returns state. Without
  * look-through data every rule is run on an input whose metrics are all missing with that reason, so each says why it is
  * "not evaluated". `returns`: the store's performance result and the review's holdings (see the header); without it the
- * returns rules are "not evaluated", naming it. */
+ * returns rules are "not evaluated", naming it. `index`: the page's index proxies and the review's holdings (W-60); without it
+ * DIV-08 and DIV-09 are "not evaluated", naming it. */
 export function compositionFor(
   lt: { result: ReviewLookthrough | null; error: string | null }, scopeKey: string, mode: ObservationMode, asOf: string,
-  returns?: ReturnsState,
+  returns?: ReturnsState, index?: IndexState,
 ): { composition: Composition; lead: string | null } {
   const scope: ScopeLookthrough | null = lt.result?.scopes.find((s) => s.basis.key === scopeKey) ?? lt.result?.scopes[0] ?? null;
   const lead = scope ? null : lt.error !== null ? `${LOOKTHROUGH_FAILED_LEAD} ${lt.error}` : NO_LOOKTHROUGH_LEAD;
   const holder: object = scope ?? NO_SCOPE;
-  const key = `${mode}|${asOf}|${lt.error ?? ''}|${returns ? `${idOf(returns.performance)}:${idOf(returns.holdings)}` : 'none'}`;
+  const ixKey = index === undefined ? 'none' : 'why' in index ? `why:${index.why}` : `${idOf(index.proxies)}:${idOf(index.holdings)}`;
+  const key = `${mode}|${asOf}|${lt.error ?? ''}|${returns ? `${idOf(returns.performance)}:${idOf(returns.holdings)}` : 'none'}|${ixKey}`;
   let byKey = memo.get(holder);
   if (!byKey) memo.set(holder, (byKey = new Map()));
   let composition = byKey.get(key);
   if (!composition) {
     const r = scope ? returnsOfScope(scope, returns) : null;
-    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
-    composition = composeRun(evaluateRules(shippedRules(), input), RULES);
+    const ix = scope && lt.result ? indexOfScope(scope, lt.result, index, ixKey) : null;
+    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
+    composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics);
     byKey.set(key, composition);
   }
   return { composition, lead };
+}
+
+const NL_CHAR = String.fromCharCode(10);
+
+/** W-60b H1: a silent result of a rule with an outcome note (rules/index.ts OUTCOME_NOTES) carries what the rule did not test. */
+function withOutcomeNotes(c: Composition, metrics: Record<string, Value<unknown>>): Composition {
+  let changed = false;
+  const notFired = c.notFired.map((r) => {
+    const note = r.kind === 'silent' ? OUTCOME_NOTES[r.ruleId]?.(metrics) ?? null : null;
+    if (note === null) return r;
+    changed = true;
+    return { ...r, reason: `${r.reason}; ${note}` };
+  });
+  return changed ? { ...c, notFired } : c;
 }
 
 function noData(error: string | null): Record<string, Value<unknown>> {
@@ -217,7 +283,8 @@ function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<s
   const stale = e !== undefined && e.fingerprint !== o.fingerprint;
   return {
     key, id: o.id, ruleId: o.ruleId, subject: o.subject ?? null, severity: o.severity, parts, text: c.text?.full ?? null, fingerprint: o.fingerprint,
-    status: o.dataQuality.status, statusNotes: o.dataQuality.notes, lint: lintLines(c.lint),
+    // W-60b M2: a rule's card-only lines (its CARD_NOTES_FILL fill, read by no template) join the card's notes, never its text
+    status: o.dataQuality.status, statusNotes: [...o.dataQuality.notes, ...(o.fills?.[CARD_NOTES_FILL] ?? '').split(NL_CHAR).filter((x) => x !== '')], lint: lintLines(c.lint),
     edit: e ? { text: e.text, editedAt: e.editedAt, stale, note: stale ? EVIDENCE_CHANGED : null, lint: lintLines(lintObservationText(e.text)) } : null,
   };
 }

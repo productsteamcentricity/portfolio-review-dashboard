@@ -4,6 +4,8 @@
 // review: one "nothing yet" sentence. Without look-through data: every rule "not evaluated", each with its reason.
 // The returns rules (PERF-06, PERF-07, PERF-10) read the store's performance tables and the review's holdings; the
 // view-model builds each scope's returns from that scope's own holdings (views/observations-vm.ts, W-53b).
+// DIV-08 and DIV-09 (W-60) read the page's index-fund proxies (data/index-proxy-sources.ts) and the review's holdings; the
+// view-model builds each scope's index comparison from that scope's own holdings.
 // Not here yet: the Review Snapshot facts strip and slots (C-07, A35), the slides C-13 and C-14, the Observations sheet.
 
 import type { AppState, Store } from '../store.ts';
@@ -11,7 +13,8 @@ import { ScopePicker } from '../components/scope-picker.tsx';
 import { scopeOptions } from '../../views/scope-options.ts';
 import { ModeSelector } from '../components/mode-selector.tsx';
 import { ObservationList } from '../components/observation-list.tsx';
-import { compositionFor, NO_AS_ON_LEAD, observationsVM, OBSERVATIONS_EMPTY } from '../../views/observations-vm.ts';
+import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, OBSERVATIONS_EMPTY } from '../../views/observations-vm.ts';
+import { pageIndexProxies } from '../../data/index-proxy-sources.ts';
 import { dayToIso } from '../../engine/dates.ts';
 
 export function S3Observations({ store, state }: { store: Store; state: AppState }) {
@@ -31,7 +34,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   if (asOn.kind === 'missing') {
     body = <div class="empty-state"><p class="empty-lead" id="observations-no-as-on">{`${NO_AS_ON_LEAD}: ${asOn.reason}.`}</p></div>;
   } else {
-    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, obs.mode, dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings });
+    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, obs.mode, dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
     const vm = observationsVM(composition, obs.edits);
     body = (
       <ObservationList

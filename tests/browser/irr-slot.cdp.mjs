@@ -25,6 +25,9 @@
 //      2023, -5,000 on 1 Apr 2024, +17,000 on 31 Mar 2025, r = 7.7634%) and its tree holds the Bluechip instrument; the
 //      family's partial benchmark coverage and the dates line (Gate B R2 and R3) are shown;
 //   5g. W-53b: section 3 on the sweep book: every scope's PERF observations and PERF rules not fired are the view-model's
+//      (W-60: DIV-08 and DIV-09 too, on the index-fund proxies of the embedded blocks; step 5 compares every rule's cards)
+//   5h. W-60b: family-a: a FIRED DIV-08 card on the page (fund, figure, category index, proxy and date; the default lines on the
+//      card only, never in the editor's prefill)
 //      strings; the family shows a PERF-06 card with its implication "wording awaiting the owner";
 //   6. no CSP violation, console error or exception at the end, and no request but the page (and blob or data URLs).
 // M4b V3 (W-29): section 4 has one scope picker (#analytics-scope) for the look-through and the returns. Step 3 also checks
@@ -185,15 +188,18 @@ async function expectedObservations(bytes, fileName) {
   const { createStore } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'ui', 'store.ts')).href);
   const { ymdToDay } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'engine', 'dates.ts')).href);
   const { scopeOptions } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'scope-options.ts')).href);
-  const { compositionFor, observationsVM, rebalancingRefusal } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'observations-vm.ts')).href);
+  const { compositionFor, indexStateOf, observationsVM, rebalancingRefusal } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'observations-vm.ts')).href);
+  const { FILE_BLOCK_TEXT } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
+  const { pageIndexProxies } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'data', 'index-proxy-sources.ts')).href);
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName, bytes });
   store.dispatch({ type: 'accept' });
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
   const st = store.get();
   const scopes = scopeOptions(st.lookthrough.result, null, st.review.clients).map((o) => {
-    // W-53b: the section's own call, with the store's performance tables and the review's holdings
-    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30', { performance: st.performance, holdings: st.review.holdings }).composition, {});
+    // W-53b: the section's own call, with the store's performance tables and the review's holdings; W-60: and the page's
+    // index-fund proxies, chosen from the committed blocks the page embeds
+    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30', { performance: st.performance, holdings: st.review.holdings }, indexStateOf(pageIndexProxies(FILE_BLOCK_TEXT), st.review.holdings)).composition, {});
     return {
       label: o.label, headings: vm.groups.map((g) => g.heading),
       cards: vm.groups.flatMap((g) => g.items).map((c) => ({ key: c.key, ruleId: c.ruleId, severity: c.severity, parts: c.parts.map((p) => p.text), status: `Data quality: ${c.status}.` })),
@@ -316,6 +322,12 @@ async function writeFixtures(dir) {
   fs.writeFileSync(files['lt-sweep'], sweep);
   files.sweepLookthrough = await expectedLookthrough(sweep, 'lt-sweep.xlsx');
   files.sweepObservations = await expectedObservations(sweep, 'lt-sweep.xlsx'); // W-53b
+  // W-60b C1: family-a fires DIV-08 on the embedded index-fund proxies (a large-cap fund against the Nifty 100)
+  const { fixtureById } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
+  const famA = fixtureById('family-a').bytes;
+  files['family-a'] = path.join(dir, 'family-a.xlsx');
+  fs.writeFileSync(files['family-a'], famA);
+  files.familyAObservations = await expectedObservations(famA, 'family-a.xlsx');
   return files;
 }
 
@@ -632,13 +644,13 @@ async function runMode({ browser, mode, files, expect }) {
     await sleep(400);
     const got = await page.eval(OBS);
     const bad = [];
-    const perfCards = want.cards.filter((c) => c.ruleId.startsWith('PERF-'));
+    const perfCards = want.cards.filter((c) => /^(PERF-|DIV-0[89]$)/.test(c.ruleId)); // W-60: and DIV-08, DIV-09 on the embedded proxies
     for (const c of perfCards) {
       const t = got.keyed[c.key] ?? '';
       for (const p of [...c.parts, c.status, `Severity: ${c.severity}.`]) if (!t.includes(p)) bad.push({ k: c.key, got: t.slice(0, 300), want: p });
     }
-    for (const n of want.notFired.filter((x) => x.key.startsWith('not-fired:PERF-'))) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
-    expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF observations and the PERF rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
+    for (const n of want.notFired.filter((x) => /^not-fired:(PERF-|DIV-0[89]$)/.test(x.key))) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
+    expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF and DIV-08/09 observations and those rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
   }
   // W-53c (review V-52 F3): on the PAGE's text of the family's PERF-06 cards: each evidence line names a fund and a
   // benchmark with both figures, and its "pp behind" equals the two printed figures' difference (never 0.00); an attention
@@ -660,6 +672,38 @@ async function runMode({ browser, mode, files, expect }) {
       && pageFam.some((c) => c.text.includes('Severity: attention.') && c.text.includes('wording awaiting the owner'))
       && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording awaiting the owner')),
     { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), sample: lines.slice(0, 2) });
+
+  // 5h. W-60b C1: family-a, whose family fires DIV-08 on the embedded proxies: the FIRED card on the page carries the view-model's
+  // parts (the fund, its active share, the category index, the proxy fund and its date), the two default lines appear on the card,
+  // and neither default line is in the editor's prefill (the text an analyst edits or exports).
+  await tab('uploads');
+  await page.eval(FOCUS('#base-file-input'));
+  await page.setFiles('#base-file-input', [files['family-a']]);
+  await page.waitFor(`(() => { const s = document.getElementById('base-file-status'); const c = document.querySelector('#group-base-file .chip'); return Boolean(s && s.textContent.includes('family-a.xlsx') && c && c.textContent !== 'No file'); })()`, 30000);
+  await sleep(400);
+  await page.eval(FOCUS('#accept-file'));
+  await page.press('Enter');
+  await page.waitFor(`(${BASE_CHIP}) === 'Accepted'`, 60000);
+  await page.eval(SET_DATE('2026-09-30'));
+  await sleep(300);
+  await tab('observations');
+  await page.waitFor(`Boolean(document.getElementById('review-mode-RO'))`, 10000);
+  await page.eval(CHOOSE_SCOPE(files.familyAObservations.scopes[0].label));
+  await sleep(400);
+  const div08Want = files.familyAObservations.scopes[0].cards.filter((c) => c.ruleId === 'DIV-08');
+  const div08Page = await page.eval(`(() => [...document.querySelectorAll('#app li.obs-card[data-key^="DIV-08@"]')].map((el) => ({
+    key: el.getAttribute('data-key'), text: el.textContent.replace(/\\s+/g, ' ').trim(), prefill: el.querySelector('textarea')?.value ?? null })))()`);
+  const DEFAULT_LINES = ["The category index is the index of the category's documented benchmark: a default awaiting the owner.", 'The proxy fund (the largest index fund or ETF of that index by AUM, Q-30) is a default awaiting the owner.'];
+  const badA = [];
+  for (const w of div08Want) {
+    const got = div08Page.find((x) => x.key === w.key);
+    if (!got) { badA.push({ k: w.key, missing: true }); continue; }
+    for (const p of [...w.parts, ...DEFAULT_LINES]) if (!got.text.includes(p)) badA.push({ k: w.key, want: p, got: got.text.slice(0, 300) });
+    if (!/active share \d+\.\d\d% of its portfolio against the Nifty \d+[^,]*, its category index \(index proxied by [^,]+, holdings of \d{4}-\d\d-\d\d\)/.test(got.text)) badA.push({ k: w.key, pattern: 'fund, figure, index, proxy and date' });
+    if (got.prefill !== null && /default awaiting/.test(got.prefill)) badA.push({ k: w.key, prefill: got.prefill.slice(0, 200) });
+  }
+  expect(`section 3 on family-a, the family: ${div08Want.length} FIRED DIV-08 card(s) on the page, with the fund, its active share, the category index, the proxy fund and its date, the two default lines on the card and never in the editor's prefill`,
+    div08Want.length > 0 && badA.length === 0, { keys: div08Page.map((x) => x.key), bad: badA.slice(0, 4) });
 
   // 6. The end
   const c6 = await clean();

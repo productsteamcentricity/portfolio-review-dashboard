@@ -193,7 +193,7 @@ describe('batch 2 together', () => {
     for (const r of BATCH2) assert.deepEqual(ruleProblems(r), [], r.id);
     assert.deepEqual(UNREGISTERED_RULES.map((u) => u.rule.id), ['CON-03', 'CON-05', 'CON-07', 'CON-08', 'CON-09']);
     for (const u of UNREGISTERED_RULES) assert.match(u.reason, /^no engine gives /);
-    assert.deepEqual(RULES.map((r) => r.id), ['DIV-03', 'CON-01', 'CON-02', 'CON-04', 'CON-06', 'PERF-06', 'PERF-07', 'PERF-10']);
+    assert.deepEqual(RULES.map((r) => r.id), ['DIV-03', 'CON-01', 'CON-02', 'CON-04', 'CON-06', 'PERF-06', 'PERF-07', 'PERF-10', 'DIV-08', 'DIV-09']); // W-60: appended
   });
 
   test('driver and quadrants as §6.10 (lines 585, 586, 591)', () => {
