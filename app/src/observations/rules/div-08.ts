@@ -9,37 +9,40 @@
 // Driver return, SWOT W (§6.10). Threshold fund_active_share_low_pct (40, D-030), read from the table, never a literal.
 //
 // Figures read, never computed: `index.fundsByCategoryIndex` (adapter.ts; engine/lookthrough/index-proxy.ts categoryIndexRows):
-// each equity fund of the scope with its category, its passive flag, its category's index (the documented benchmark's), the
-// proxy fund and its date, and the engine's active share and overlap against that proxy, or the engine's reason for none.
-//   - Active funds only: a passive fund (default awaiting the owner, index-proxy.ts PASSIVE_NOTE) is never judged.
-//   - "under" is strictly below, judged at the printed precision (two decimals, as the PERF rules after their fix): 39.996 prints
-//     40.00 and does not fire; 39.99 fires.
-//   - The large-cap clause reads a 3Y alpha per fund from `risk.byFund.alpha3y` (rows { key, alpha }, keyed as the fund rows).
-//     No engine produces that path yet (the per-fund risk ratios are not copied to the observations), so the clause is NOT
-//     evaluated: the framework notes "optional input alpha not used" on every card, the text drops the alpha clause (§4
-//     item 1), and a large-cap fund's evidence says the clause is not evaluated (ALPHA_NOT_EVALUATED). With the path, a large-cap active fund (category key "largecap") whose alpha prints below 0.00 fires.
-//   - A fund whose figure is not available (no proxy for its category index, no category index, coverage below the engine's
-//     coverage_silent, no company list) is not judged; when no active fund of the scope has a figure, the adapter gives the path
-//     as missing with the engine's reasons, so the rule is "not evaluated", never silent and never a number.
-// TEXT: the bank's sentence is the diagnosis, word for word, with ", and its three-year alpha is {alpha}" an optional clause
-// ({alpha_clause}). The evidence part (default awaiting the owner: the bank words none) names the fund, its active share at two
-// decimals, the index, the proxy fund and its date with the note that the proxy choice is itself a default awaiting the owner,
-// and the share of the fund's equity that could not be compared when there is one; the §4 item 2 coverage clause below
-// coverage_qualify. No sentence of the bank advises (compose.ts ADVICE_WORDS), so nothing is withheld; the guard stays in force.
-// Defaults awaiting the owner: severity watch (the bank gives none); one observation per fund; affected share 0 (the row carries
-// no share of the book); the alpha printed with two decimals and no unit.
+// each fund of the scope with its category, its passive and equity-scheme flags, its category's index (the documented
+// benchmark's), the proxy fund and its date, and the engine's active share and overlap against that proxy, or the reason for none.
+//   - JUDGED (adapter.ts isFundCandidate + notJudgedWhy, the one definition the adapter's "not evaluated" uses): an active fund
+//     (a passive one, index-proxy.ts PASSIVE_NOTE, is never judged) that is an unhedged EQUITY scheme whose category has a documented
+//     index of its own (W-60b, Gate B V-57 B1: hybrid, arbitrage, debt, commodity, fund-of-funds and index-less categories are "not an
+//     equity scheme with an index of its own"; a default awaiting the owner, index-proxy.ts isEquityScheme), with a figure. For an
+//     equity scheme both sides' weights are shares of the fund's whole portfolio (the record's market-cap mix adds to 100), so
+//     "of its portfolio" in the bank's sentence is true.
+//   - "under" is strictly below, judged at the printed precision (two decimals): 39.996 prints 40.00 and does not fire.
+//   - The large-cap clause reads a 3Y alpha per fund from `risk.byFund.alpha3y` (rows { key, alpha }). No engine produces that
+//     path yet, so the clause is NOT tested: the outcome says so whenever the scope holds a large-cap active equity fund (W-60b H1).
+//   - WHAT WAS TESTED (W-60b H1): when a candidate was not judged, the outcome says "tested on N of M active equity funds" and
+//     names the others with their reasons: on a fired card as a card-only line, on a silent result through OUTCOME_NOTES
+//     (rules/index.ts, read by the section's view-model). When none is judged the adapter gives the path as missing, so the rule
+//     is "not evaluated" with every reason.
+// TEXT: the bank's sentence is the diagnosis, word for word, with ", and its three-year alpha is {alpha}" an optional clause. The
+// evidence part (wording a default awaiting the owner) names the fund, its active share of its portfolio at two decimals, the
+// category index, the proxy fund and its date, and ONCE the part of the fund that is cash or holdings not matched to a listed
+// company (it counts as different from the index); the §4 item 2 qualifier only for the proxy's own unmatched part. The default
+// markers (category index, proxy fund, wording) are CARD-ONLY lines (W-60b M2): carried in the fill CARD_NOTES_FILL, which no
+// template reads, so they are never in the text an analyst edits or exports; the view-model shows them with the card's notes.
+// Defaults awaiting the owner: severity watch; one observation per fund; affected share 0; the alpha printed with two decimals.
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
-import { coverageClause, fmtPct, isFiniteNum, isObj, isText } from './shared.ts';
+import { fmtPct, isFiniteNum, isObj, isText } from './shared.ts';
 import { displayRounded, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { categoryKey } from '../../engine/classify/benchmarks.ts';
-import { FUNDS_BY_CATEGORY_INDEX } from '../adapter.ts';
+import { FUNDS_BY_CATEGORY_INDEX, isFundCandidate, notJudgedList, notJudgedWhy } from '../adapter.ts';
 
 /** One row of the category-index paths (adapter.ts CategoryIndexRowOut), as the rules read it. */
 export type CategoryRow = {
-  key: string; label: string; kind: 'fund' | 'sleeve'; funds: number; category: string | null; passive: boolean;
+  key: string; label: string; kind: 'fund' | 'sleeve'; funds: number; category: string | null; passive: boolean; equityScheme: boolean;
   index: string | null; proxyFund: string | null; proxyAsOn: string | null;
   activeShare?: number; overlap?: number; coverage?: number; unkeyedShare?: number; why?: string;
   members?: Array<{ key: string; label: string; activeShare?: number; overlap?: number; why?: string }>;
@@ -53,7 +56,8 @@ const textOrNull = (v: unknown): boolean => v === null || isText(v);
 const isMember = (v: unknown): boolean => isObj(v) && isText(v.key) && isText(v.label) && pct0to100(v.activeShare) && pct0to100(v.overlap);
 export const isCategoryRow = (v: unknown): v is CategoryRow =>
   isObj(v) && isText(v.key) && isText(v.label) && (v.kind === 'fund' || v.kind === 'sleeve') && isFiniteNum(v.funds)
-  && textOrNull(v.category) && typeof v.passive === 'boolean' && textOrNull(v.index) && textOrNull(v.proxyFund) && textOrNull(v.proxyAsOn)
+  && textOrNull(v.category) && typeof v.passive === 'boolean' && typeof v.equityScheme === 'boolean'
+  && textOrNull(v.index) && textOrNull(v.proxyFund) && textOrNull(v.proxyAsOn)
   && pct0to100(v.activeShare) && pct0to100(v.overlap) && share0to1(v.coverage) && share0to1(v.unkeyedShare)
   && (v.activeShare === undefined) === (v.overlap === undefined)
   && (v.members === undefined || (Array.isArray(v.members) && v.members.every(isMember)));
@@ -67,19 +71,46 @@ export const printed = (v: number): number => displayRounded(v, DEFAULT_DECIMALS
 /** A percent figure for the text, judged and printed at the same precision. */
 export const pctText = (v: number): string => fmtPct(printed(v));
 
-/** The proxy note of the evidence: "index proxied by <fund>, holdings of <date>", the choice marked a default. */
+/** The fill that carries a card's card-only lines (one per line, joined by a line feed). No template reads it, so the lines never
+ * enter the composed text; views/observations-vm.ts shows them among the card's notes. */
+export const CARD_NOTES_FILL = 'card_notes';
+/** Card-only default markers (W-60b M2), defaults awaiting the owner. */
+export const CATEGORY_INDEX_DEFAULT = 'The category index is the index of the category\'s documented benchmark: a default awaiting the owner.';
+export const PROXY_DEFAULT = 'The proxy fund (the largest index fund or ETF of that index by AUM, Q-30) is a default awaiting the owner.';
+export const EVIDENCE_WORDING_DEFAULT = 'The wording of the evidence, including the cash and unmatched part, is a default awaiting the owner.';
+export const ALPHA_NOT_TESTED = 'the large-cap clause (negative three-year alpha) was not tested: no engine gives a three-year alpha per fund to the observations';
+
+/** The proxy as the evidence names it: "index proxied by <fund>, holdings of <date>". */
 export function proxyNote(r: Pick<CategoryRow, 'proxyFund' | 'proxyAsOn'>): string {
-  return `index proxied by ${r.proxyFund ?? 'no fund'}, holdings of ${r.proxyAsOn ?? 'no recorded date'}; the proxy choice is a default awaiting the owner`;
+  return `index proxied by ${r.proxyFund ?? 'no fund'}, holdings of ${r.proxyAsOn ?? 'no recorded date'}`;
 }
 
-/** "; 12.00% of the fund's equity could not be compared" when part of it has no company key; '' when none (or it prints 0.00). */
+/** W-60b M1: the part of the fund (sleeve) with no company key is cash or holdings not matched to a listed company: it adds nothing
+ * to the overlap, so it counts as different from the index. '' when none (or it prints 0.00). */
 export function unkeyedClause(share: number | undefined, whose: string): string {
   if (share === undefined || printed(share * 100) <= 0) return '';
-  return `; ${pctText(share * 100)} of ${whose} equity could not be compared`;
+  return `; ${pctText(share * 100)} of ${whose} is cash or holdings that cannot be matched to a listed company, and counts as different from the index`;
+}
+/** §4 item 2, said once: below coverage_qualify, and only when the PROXY's unmatched part is what lowers the coverage (the row's own
+ * part is already in unkeyedClause). */
+export function proxyCoverageClause(coverage: number | undefined, unkeyed: number | undefined, qualify: number): string {
+  if (coverage === undefined || coverage >= qualify || coverage >= 1 - (unkeyed ?? 0) - 1e-9) return '';
+  return `; only ${pctText(coverage * 100)} of the proxy fund's portfolio is matched to listed companies`;
+}
+
+/** W-60b H1: what DIV-08 did not test on a scope, or null when it tested every candidate and the alpha clause does not apply. */
+export function div08OutcomeNote(rows: readonly CategoryRow[], alphaPresent: boolean): string | null {
+  const cands = rows.filter(isFundCandidate);
+  const equity = cands.filter((r) => r.equityScheme);
+  const tested = cands.filter((r) => notJudgedWhy(r) === null);
+  const parts: string[] = [];
+  const not = notJudgedList(cands);
+  if (not !== '') parts.push(`tested on ${tested.length} of ${equity.length} active equity funds; not compared: ${not}`);
+  if (!alphaPresent && equity.some((r) => categoryKey(r.category) === 'largecap')) parts.push(ALPHA_NOT_TESTED);
+  return parts.length === 0 ? null : parts.join('; ');
 }
 
 export const DIV_08_BANK_TEXT = '{fund} holds about {index_like_pct} of its portfolio in line with the {index}, and its three-year alpha is {alpha}: active fees for index-like holdings.';
-export const ALPHA_NOT_EVALUATED = 'the large-cap clause (negative three-year alpha) is not evaluated: no engine gives a three-year alpha per fund to the observations';
 
 export const DIV_08 = defineRule({
   id: 'DIV-08',
@@ -99,18 +130,18 @@ export const DIV_08 = defineRule({
       // the bank's sentence, word for word; the alpha clause is optional (§4 item 1)
       diagnosis: '{fund} holds about {index_like_pct} of its portfolio in line with the {index}{alpha_clause}: active fees for index-like holdings.',
       // default awaiting the owner: the bank words no evidence part (its footnote: the proxy fund and date)
-      evidence: '{fund}: active share {active_share} against the {index} ({proxy_note}){unkeyed_clause}{coverage_clause}{alpha_note}.',
+      evidence: '{fund}: active share {active_share} of its portfolio against the {index}, its category index ({proxy_note}){unkeyed_clause}{proxy_coverage_clause}.',
       implication: '',
     },
   },
   evaluate(ctx) {
     const { fund_active_share_low_pct: low, coverage_qualify: qualify } = ctx.t;
     const alphaBy = new Map((ctx.values.alpha ?? []).map((a) => [a.key, a.alpha]));
+    const outcome = div08OutcomeNote(ctx.values.funds, ctx.values.alpha !== undefined);
     const findings: Finding[] = [];
     for (const f of ctx.values.funds) {
-      if (f.kind !== 'fund' || f.passive || f.activeShare === undefined || f.overlap === undefined || f.index === null) continue;
-      const as = printed(f.activeShare);
-      const under = as < low; // the bank: "under"
+      if (!isFundCandidate(f) || notJudgedWhy(f) !== null || f.activeShare === undefined || f.overlap === undefined || f.index === null) continue;
+      const under = printed(f.activeShare) < low; // the bank: "under"
       const alpha = alphaBy.get(f.key);
       const largeCap = categoryKey(f.category) === 'largecap';
       const negAlpha = largeCap && alpha !== undefined && printed(alpha) < 0;
@@ -132,9 +163,9 @@ export const DIV_08 = defineRule({
           alpha_clause: alpha !== undefined && largeCap ? `, and its three-year alpha is ${formatIndian(printed(alpha), DEFAULT_DECIMALS)}` : '',
           active_share: pctText(f.activeShare),
           proxy_note: proxyNote(f),
-          unkeyed_clause: unkeyedClause(f.unkeyedShare, 'the fund\'s'),
-          coverage_clause: coverageClause(f.coverage, qualify, 'the compared equity'),
-          alpha_note: largeCap && alpha === undefined ? `; ${ALPHA_NOT_EVALUATED}` : '',
+          unkeyed_clause: unkeyedClause(f.unkeyedShare, 'the fund'),
+          proxy_coverage_clause: proxyCoverageClause(f.coverage, f.unkeyedShare, qualify),
+          [CARD_NOTES_FILL]: [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT, EVIDENCE_WORDING_DEFAULT, ...(outcome === null ? [] : [`DIV-08 on this scope: ${outcome}.`])].join('\n'),
         },
       });
     }

@@ -14,7 +14,8 @@ import assert from 'node:assert/strict';
 import { evaluateRules } from '../../../app/src/observations/framework.ts';
 import { composeRun } from '../../../app/src/observations/compose.ts';
 import { lintObservationText } from '../../../app/src/observations/lint.ts';
-import { DIV_09, DIV_09_BANK_E, DIV_09_BANK_I } from '../../../app/src/observations/rules/div-09.ts';
+import { DIV_09, DIV_09_BANK_E, DIV_09_BANK_I, div09OutcomeNote } from '../../../app/src/observations/rules/div-09.ts';
+import { CARD_NOTES_FILL } from '../../../app/src/observations/rules/div-08.ts';
 import type { CategoryRow } from '../../../app/src/observations/rules/div-08.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../app/src/observations/thresholds.ts';
 import type { Value } from '../../../app/src/model/value.ts';
@@ -29,7 +30,7 @@ import { RULES } from '../../../app/src/observations/rules/index.ts';
 
 const val = <T>(v: T): Value<T> => ({ kind: 'value', v, unit: 'pct', prov: { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: 'test', asOf: '2026-10-31' } });
 const sleeve = (as: number, funds: number[], o: Partial<CategoryRow> = {}): CategoryRow => ({
-  key: 'Value / Contra Fund', label: 'Value / Contra Fund', kind: 'sleeve', funds: funds.length, category: 'Value / Contra Fund', passive: false,
+  key: 'Value / Contra Fund', label: 'Value / Contra Fund', kind: 'sleeve', funds: funds.length, category: 'Value / Contra Fund', passive: false, equityScheme: true,
   index: 'Nifty 500', proxyFund: 'Test Nifty 500 Index Fund-Reg(G)', proxyAsOn: '2026-10-31', activeShare: as, overlap: 100 - as,
   members: funds.map((f, i) => ({ key: `f${i}`, label: `F${i} Fund`, activeShare: f, overlap: 100 - f })), ...o,
 });
@@ -62,8 +63,8 @@ describe('DIV-09 on typed rows', () => {
     const x = c.shown[0]!;
     assert.equal(x.text!.parts.diagnosis, DIV_09_BANK_E.replace('{n}', '2').replace('{category}', 'Value / Contra').replace('{min_as}', '35.00%').replace('{max_as}', '72.87%').replace('{index}', 'Nifty 500').replace('{sleeve_as}', '42.87%'));
     assert.equal(x.text!.parts.diagnosis, 'Individually the 2 Value / Contra funds are 35.00% to 72.87% different from the Nifty 500; combined, the sleeve is only 42.87% different.');
-    assert.equal(x.text!.parts.implication, `${DIV_09_BANK_I.replace('{dup_share}', '57.13%')} By weight, 61.50% of the equity book is held exactly as the Nifty 500 holds it (20.00% of the equity book could not be compared).`);
-    assert.equal(x.text!.parts.evidence, 'The Value / Contra sleeve: active share 42.87% against the Nifty 500 (index proxied by Test Nifty 500 Index Fund-Reg(G), holdings of 2026-10-31; the proxy choice is a default awaiting the owner); 26.44% of the sleeve\'s equity could not be compared across the 73.56% of the compared equity with look-through data.');
+    assert.equal(x.text!.parts.implication, `${DIV_09_BANK_I.replace('{dup_share}', '57.13%')} By weight, 61.50% of the equity book is held exactly as the Nifty 500 holds it (20.00% of the equity book is cash or holdings that cannot be matched to a listed company).`);
+    assert.equal(x.text!.parts.evidence, 'The Value / Contra sleeve: active share 42.87% of its pooled portfolio against the Nifty 500, its category index (index proxied by Test Nifty 500 Index Fund-Reg(G), holdings of 2026-10-31); 26.44% of the sleeve is cash or holdings that cannot be matched to a listed company, and counts as different from the index.');
     assert.deepEqual(lintObservationText(x.text!.full), []);
     assert.equal(x.withheldParts, undefined, 'no sentence of DIV-09 advises');
     assert.deepEqual([x.observation.driver, x.observation.swot, x.observation.severity], ['return', ['W'], 'watch']);
@@ -77,6 +78,8 @@ describe('DIV-09 on typed rows', () => {
     assert.doesNotMatch(composed([sleeve(40, [52, 55])]).shown[0]!.text!.full, /By weight/);
   });
 
+  // On typed rows the rule itself skips them; through the adapter, when no sleeve is judged, the rule is NOT EVALUATED (W-60b B2,
+  // tested below on the engine), and a mixed scope says "tested on N of M" on the card.
   test('not judged: a passive sleeve, a one-fund sleeve, a sleeve missing a fund\'s figure or with membersWhy', () => {
     assert.equal(run([sleeve(10, [10, 12], { passive: true })]).results[0]!.kind, 'silent');
     assert.equal(run([sleeve(10, [10])]).results[0]!.kind, 'silent');
@@ -84,6 +87,16 @@ describe('DIV-09 on typed rows', () => {
     gap.members![1] = { key: 'f1', label: 'F1 Fund', why: 'coverage 0.4 is below coverage_silent 0.5' };
     assert.equal(run([gap]).results[0]!.kind, 'silent');
     assert.equal(run([sleeve(10, [10, 12], { membersWhy: '1 of the 2 funds gives different category labels' })]).results[0]!.kind, 'silent');
+    assert.equal(run([sleeve(10, [10, 12], { equityScheme: false, index: null, why: 'not an equity scheme with an index of its own' })]).results[0]!.kind, 'silent', 'W-60b B1: a sleeve with a non-equity fund');
+  });
+
+  test('W-60b H1: a scope with one sleeve judged and one skipped: the card says "tested on 1 of 2" and names the fund without a figure', () => {
+    const gap = sleeve(40, [52, 55], { key: 'Flexi Cap Fund', label: 'Flexi Cap Fund', category: 'Flexi Cap Fund' });
+    gap.members![1] = { key: 'f1', label: 'F1 Fund', why: 'coverage 0.48 is below coverage_silent 0.5' };
+    const c = composed([sleeve(40, [52, 55]), gap]);
+    assert.equal(c.shown.length, 1);
+    assert.match(c.shown[0]!.observation.fills![CARD_NOTES_FILL]!, /DIV-09 on this scope: tested on 1 of 2 sleeves of two or more active funds; not compared: Flexi Cap Fund: its fund F1 Fund has no figure of its own: coverage 0\.48 is below coverage_silent 0\.5\./);
+    assert.equal(div09OutcomeNote([sleeve(40, [52, 55])]), null, 'every sleeve tested: nothing to add');
   });
 
   test('a figure above 100 or below 0 is refused (not evaluated), never printed', () => {
@@ -155,6 +168,31 @@ describe('DIV-09 through the engine, per scope', () => {
       assert.equal(r.kind, 'not-evaluated', id);
     }
     const r9 = c.notFired.find((x) => x.ruleId === 'DIV-09')!;
-    assert.ok(r9.kind === 'not-evaluated' && /no category sleeve of the scope has a company list|no active category sleeve/.test(r9.missing[0]!.reason), JSON.stringify(r9));
+    assert.ok(r9.kind === 'not-evaluated' && /no category sleeve of two or more active funds in the scope/.test(r9.missing[0]!.reason), JSON.stringify(r9));
   });
+});
+
+// W-60b B2 (Gate B V-57, the reviewer's case): Papa 1 Cr and Quebec 3 Cr, both labelled Flexi Cap. The sleeve has a figure, but
+// Quebec alone lists 48% of its portfolio by company: coverage 0.48, below coverage_silent 0.5, so Quebec has no figure of its
+// own and the sleeve's sentence cannot name both funds. The sleeve is not judged: DIV-09 is NOT EVALUATED, naming Quebec, on the
+// family, the client and the adviser; never "silent".
+describe('W-60b B2: a sleeve skipped for a fund without a figure is not evaluated, never silent', () => {
+  const bookB2 = [
+    bookRow({ name: 'Papa Flexi Cap Fund-Reg(G)', asset: 'Equity', client: A, dist: 'North', amc: 'HDFC', cat: 'Flexi Cap Fund', folio: 'H1', mv: 1 * CR }),
+    bookRow({ name: 'Quebec Large Cap Fund-Reg(G)', asset: 'Equity', client: A, dist: 'North', amc: 'HDFC', cat: 'Flexi Cap Fund', folio: 'H2', mv: 3 * CR }),
+  ];
+  const r2 = reviewOf(bookB2);
+  const lt2 = lookthroughForReview(r2, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+  const byId2 = new Map(lt2.holdings.map((x) => [x.holdingId, x]));
+  for (const scope of lt2.scopes) {
+    test(`${scope.basis.label}: DIV-09 not evaluated, naming Quebec and its coverage`, () => {
+      const items = itemsOf(r2.holdings.filter((h) => scope.basis.holdingIds.includes(h.id)), byId2);
+      const results = indexResultsOf(scope.basis.key, scope.equity, items, INDEX_NAMES.map((i) => (i === 'Nifty 500' ? proxy500 : noProxy(i))));
+      const sl = categoryIndexRows(results).find((x) => x.kind === 'sleeve')!;
+      assert.equal(sl.comparison!.activeShare.kind, 'value', 'the sleeve itself has a figure');
+      const r = evaluateRules(RULES, observationInputOf(scope, 'RO', '2026-10-31', undefined, undefined, results)).results.find((x) => x.ruleId === 'DIV-09')!;
+      assert.equal(r.kind, 'not-evaluated', JSON.stringify(r));
+      assert.ok(r.kind === 'not-evaluated' && /Flexi Cap Fund: its fund Quebec Large Cap Fund-Reg\(G\) has no figure of its own: coverage 0\.48/.test(r.missing[0]!.reason), JSON.stringify(r));
+    });
+  }
 });

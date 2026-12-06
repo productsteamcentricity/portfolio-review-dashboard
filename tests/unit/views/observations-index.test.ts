@@ -21,6 +21,7 @@ import { evaluateRules } from '../../../app/src/observations/framework.ts';
 import { shippedRules } from '../../../app/src/observations/rules/index.ts';
 import { compositionFor, indexStateOf, type IndexState, INDEX_NOT_PASSED, NO_INDEX_PROXIES, observationsVM } from '../../../app/src/views/observations-vm.ts';
 import { pageIndexProxies } from '../../../app/src/data/index-proxy-sources.ts';
+import { ALPHA_NOT_TESTED, CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT } from '../../../app/src/observations/rules/div-08.ts';
 import type { Composition } from '../../../app/src/observations/compose.ts';
 
 const CR = 1e7;
@@ -70,8 +71,24 @@ describe('section 3 feeds DIV-08 and DIV-09 from each scope\'s own look-through'
     }
   });
 
-  test('DIV-09: no sleeve pools two funds here, so it is silent where a sleeve has a figure', () => {
-    assert.equal(outcome(run(null), 'DIV-09'), 'silent');
+  test('DIV-09: no sleeve pools two funds here, so it is NOT EVALUATED (W-60b B2: silent only when every sleeve was tested)', () => {
+    const r = run(null).notFired.find((x) => x.ruleId === 'DIV-09')!;
+    assert.ok(r.kind === 'not-evaluated' && /no category sleeve of two or more active funds in the scope/.test(r.missing[0]!.reason), JSON.stringify(r));
+  });
+
+  // W-60b H1: Papa (Flexi Cap, judged, 72.87: silent) and Quebec (Large Cap: its index, the Nifty 100, has no proxy here). The silent
+  // line says it tested 1 of 2 active equity funds, names Quebec with the reason, and says the large-cap alpha clause was not tested.
+  test('W-60b H1: a silent DIV-08 line says what it did not test, never a bare "silent"', () => {
+    const rv = reviewOf([
+      bookRow({ name: 'Papa Flexi Cap Fund-Reg(G)', asset: 'Equity', client: A, dist: 'North', amc: 'Sample House', cat: 'Flexi Cap Fund', folio: 'Y1', mv: 1 * CR }),
+      bookRow({ name: 'Quebec Large Cap Fund-Reg(G)', asset: 'Equity', client: A, dist: 'North', amc: 'Sample House', cat: 'Large Cap Fund', folio: 'Y2', mv: 1 * CR }),
+    ]);
+    const lt = lookthroughForReview(rv, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+    const vm = observationsVM(compositionFor({ result: lt, error: null }, 'family', 'RO', AS_OF, undefined, indexStateOf(PROXIES, rv.holdings)).composition, {});
+    const line = vm.notFired.find((x) => x.ruleId === 'DIV-08')!;
+    assert.equal(line.outcome, 'silent');
+    assert.match(line.line, /^DIV-08, silent: trigger not met; tested on 1 of 2 active equity funds; not compared: Quebec Large Cap Fund-Reg\(G\): not available: no proxy fund/);
+    assert.ok(line.line.includes(ALPHA_NOT_TESTED), line.line);
   });
 
   test('the scope refusal stays in force: the family\'s index result on client A\'s view is refused, both rules not evaluated', () => {
@@ -102,10 +119,12 @@ describe('section 3 feeds DIV-08 and DIV-09 from each scope\'s own look-through'
     }
   });
 
-  test('the card: the evidence line names the proxy and its date, a default awaiting the owner; no placeholder', () => {
+  test('the card: the evidence names the index, the proxy and its date; the two defaults are card-only lines (W-60b M2); no placeholder', () => {
     const card = observationsVM(run(A), {}).groups.flatMap((g) => g.items).find((x) => x.ruleId === 'DIV-08')!;
     const ev = card.parts.find((p) => p.label === 'Evidence')!.text;
-    assert.match(ev, /index proxied by Test Nifty 500 Index Fund-Reg\(G\), holdings of 2026-10-31; the proxy choice is a default awaiting the owner/);
+    assert.match(ev, /against the Nifty 500, its category index \(index proxied by Test Nifty 500 Index Fund-Reg\(G\), holdings of 2026-10-31\)/);
+    assert.ok(card.statusNotes.includes(CATEGORY_INDEX_DEFAULT) && card.statusNotes.includes(PROXY_DEFAULT), JSON.stringify(card.statusNotes));
+    assert.doesNotMatch(card.text ?? '', /default awaiting/, 'never in the text an analyst edits or exports');
     for (const p of card.parts) assert.doesNotMatch(p.text, /\{[A-Za-z_]+\}/);
   });
 });

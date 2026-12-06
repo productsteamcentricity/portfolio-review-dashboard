@@ -47,7 +47,7 @@ import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
-import { RULES, shippedRules } from '../observations/rules/index.ts';
+import { CARD_NOTES_FILL, OUTCOME_NOTES, RULES, shippedRules } from '../observations/rules/index.ts';
 
 export const MODE_LABEL: Readonly<Record<ObservationMode, string>> = Object.freeze({
   RO: 'Portfolio Review Only', RB: 'Portfolio Review with Rebalancing',
@@ -132,8 +132,20 @@ export function indexStateOf(proxies: readonly IndexProxy[] | null, holdings: re
 }
 
 const byIdMemo = new WeakMap<object, ReadonlyMap<HoldingId, HoldingLookthrough>>();
+/** W-60b C3: a scope's index results, once per scope object and index state (they do not depend on the mode or the date). */
+const ixMemo = new WeakMap<object, Map<string, { results?: IndexResults; why?: string }>>();
 /** The index results of one scope from its own included holdings, or why there are none. */
-function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string } {
+function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined, ixKey: string): { results?: IndexResults; why?: string } {
+  let byKey = ixMemo.get(scope);
+  if (!byKey) ixMemo.set(scope, (byKey = new Map()));
+  const hit = byKey.get(ixKey);
+  if (hit) return hit;
+  const out = indexOfScopeOnce(scope, result, ix);
+  byKey.set(ixKey, out);
+  return out;
+}
+
+function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string } {
   if (ix === undefined) return { why: INDEX_NOT_PASSED };
   if ('why' in ix) return { why: ix.why };
   let byId = byIdMemo.get(result);
@@ -180,12 +192,26 @@ export function compositionFor(
   let composition = byKey.get(key);
   if (!composition) {
     const r = scope ? returnsOfScope(scope, returns) : null;
-    const ix = scope && lt.result ? indexOfScope(scope, lt.result, index) : null;
+    const ix = scope && lt.result ? indexOfScope(scope, lt.result, index, ixKey) : null;
     const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
-    composition = composeRun(evaluateRules(shippedRules(), input), RULES);
+    composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics);
     byKey.set(key, composition);
   }
   return { composition, lead };
+}
+
+const NL_CHAR = String.fromCharCode(10);
+
+/** W-60b H1: a silent result of a rule with an outcome note (rules/index.ts OUTCOME_NOTES) carries what the rule did not test. */
+function withOutcomeNotes(c: Composition, metrics: Record<string, Value<unknown>>): Composition {
+  let changed = false;
+  const notFired = c.notFired.map((r) => {
+    const note = r.kind === 'silent' ? OUTCOME_NOTES[r.ruleId]?.(metrics) ?? null : null;
+    if (note === null) return r;
+    changed = true;
+    return { ...r, reason: `${r.reason}; ${note}` };
+  });
+  return changed ? { ...c, notFired } : c;
 }
 
 function noData(error: string | null): Record<string, Value<unknown>> {
@@ -257,7 +283,8 @@ function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<s
   const stale = e !== undefined && e.fingerprint !== o.fingerprint;
   return {
     key, id: o.id, ruleId: o.ruleId, subject: o.subject ?? null, severity: o.severity, parts, text: c.text?.full ?? null, fingerprint: o.fingerprint,
-    status: o.dataQuality.status, statusNotes: o.dataQuality.notes, lint: lintLines(c.lint),
+    // W-60b M2: a rule's card-only lines (its CARD_NOTES_FILL fill, read by no template) join the card's notes, never its text
+    status: o.dataQuality.status, statusNotes: [...o.dataQuality.notes, ...(o.fills?.[CARD_NOTES_FILL] ?? '').split(NL_CHAR).filter((x) => x !== '')], lint: lintLines(c.lint),
     edit: e ? { text: e.text, editedAt: e.editedAt, stale, note: stale ? EVIDENCE_CHANGED : null, lint: lintLines(lintObservationText(e.text)) } : null,
   };
 }

@@ -33,7 +33,7 @@ describe('W-60 item 5: DIV-08 and DIV-09 wording', () => {
 
   test('the guard is in force for them: an advising template part would be withheld and shown as "wording awaiting the owner" on the card only', () => {
     const advising: AnyRule = { ...DIV_08, templates: { RO: { ...DIV_08.templates!.RO, implication: 'so the fund should be sold.' } } };
-    const metrics: Record<string, Value<unknown>> = { [FUNDS_BY_CATEGORY_INDEX]: { kind: 'value', v: [{ key: 'R', label: 'R Fund', kind: 'fund', funds: 1, category: 'Value / Contra Fund', passive: false, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: '2026-10-31', activeShare: 35, overlap: 65 }], unit: 'pct', prov: { sources: [], method: 't' } } };
+    const metrics: Record<string, Value<unknown>> = { [FUNDS_BY_CATEGORY_INDEX]: { kind: 'value', v: [{ key: 'R', label: 'R Fund', kind: 'fund', funds: 1, category: 'Value / Contra Fund', passive: false, equityScheme: true, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: '2026-10-31', activeShare: 35, overlap: 65 }], unit: 'pct', prov: { sources: [], method: 't' } } };
     const c = composeRun(evaluateRules([advising], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics }), [advising]);
     const x = c.shown[0]!;
     assert.deepEqual(x.withheldParts, ['implication']);
@@ -76,7 +76,7 @@ describe('W-60 item 5: DIV-08 and DIV-09 wording', () => {
   });
 
   test('a negative alpha prints with a hyphen-minus, never a Unicode minus or the word "minus"; the text passes the lint', () => {
-    const rows = [{ key: 'L', label: 'L Large Cap Fund', kind: 'fund', funds: 1, category: 'Large Cap Fund', passive: false, index: 'Nifty 100', proxyFund: 'P', proxyAsOn: '2026-10-31', activeShare: 55, overlap: 45 }];
+    const rows = [{ key: 'L', label: 'L Large Cap Fund', kind: 'fund', funds: 1, category: 'Large Cap Fund', passive: false, equityScheme: true, index: 'Nifty 100', proxyFund: 'P', proxyAsOn: '2026-10-31', activeShare: 55, overlap: 45 }];
     const val = (v: unknown): Value<unknown> => ({ kind: 'value', v, unit: 'pct', prov: { sources: [], method: 't' } });
     const c = composeRun(evaluateRules([DIV_08], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics: { [FUNDS_BY_CATEGORY_INDEX]: val(rows), 'risk.byFund.alpha3y': val([{ key: 'L', alpha: -0.5 }]) } }), [DIV_08]);
     const full = c.shown[0]!.text!.full;

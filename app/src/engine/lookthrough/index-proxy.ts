@@ -38,6 +38,7 @@ import { OBSERVATION_THRESHOLDS } from '../../observations/thresholds.ts';
 import { companyIdentity, namesNoCompany, buildStockIndex, type StockIndex } from './company.ts';
 import { blockOf, type Item } from './block.ts';
 import { benchmarkOf, indexKey } from '../classify/benchmarks.ts';
+import { isHedgedScheme } from './hybrid.ts';
 
 type Block = Readonly<Record<string, unknown>>;
 
@@ -297,8 +298,20 @@ export type ActiveShareRow = {
   funds: number;
   /** W-60: the category label as written on the fund's holdings (null when they give none or different ones); a sleeve's own label. */
   category: string | null;
+  /** W-60b: every holding of the fund (of each fund of the sleeve) is an equity scheme (equityScheme below). */
+  equityScheme: boolean;
   comparison: IndexComparison;
 };
+
+/** W-60b (Gate B V-57 B1), a default awaiting the owner: an EQUITY scheme for the active-share rules is a holding whose asset class is
+ * Equity, that is not hedged (hybrid.ts isHedgedScheme: arbitrage by category, name or record) and whose category does not read as a
+ * hybrid, fund-of-funds, international or long-short (SIF) category. Hybrid, arbitrage, debt, commodity and fund-of-funds schemes are
+ * never judged: their equity weights are shares of a part of the fund (or hedged), not of its portfolio. */
+const NON_EQUITY_CATEGORY = /hybrid|fund of funds|\bfofs?\b|long[ -]?short|\bsif\b|international|global|overseas/i;
+export function isEquityScheme(x: Item): boolean {
+  return x.h.assetClass === 'Equity' && !isHedgedScheme(x.h.categoryLabel, x.h.instrumentName, x.lt.sourceKey ?? '')
+    && !NON_EQUITY_CATEGORY.test(x.h.categoryLabel ?? '');
+}
 
 function poolWeights(members: readonly Item[]): { weights: Map<string, number>; coverage: number } | null {
   let total = 0;
@@ -339,7 +352,7 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
     // default awaiting the owner: a fund's own look-through coverage is 1 (it has a company list); its unkeyed part lowers the coverage in compareToProxy
     const cats = new Set(xs.map((x) => x.h.categoryLabel ?? ''));
     const category = cats.size === 1 && !cats.has('') ? xs[0]!.h.categoryLabel : null;
-    if (p) rows.push({ key, label: xs[0]!.h.instrumentName, kind: 'fund', funds: 1, category, comparison: compareToProxy(p.weights, 1, proxy, `fund ${xs[0]!.h.instrumentName}`, opts) });
+    if (p) rows.push({ key, label: xs[0]!.h.instrumentName, kind: 'fund', funds: 1, category, equityScheme: xs.every(isEquityScheme), comparison: compareToProxy(p.weights, 1, proxy, `fund ${xs[0]!.h.instrumentName}`, opts) });
   }
   const bySleeve = new Map<string, Item[]>();
   for (const x of members) {
@@ -355,7 +368,7 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
     const all = items.filter((x) => x.cmv > 0 && x.h.categoryLabel === label && x.lt.provider !== 'direct-equity' && x.lt.expected.includes('equity'));
     const allCr = all.reduce((t, x) => t + x.cmv, 0);
     const coverage = allCr > 0 ? Math.min(1, xs.filter((x) => x.cmv > 0).reduce((t, x) => t + x.cmv, 0) / allCr) : 0;
-    if (p) rows.push({ key: label, label, kind: 'sleeve', funds, category: label, comparison: compareToProxy(p.weights, coverage, proxy, `the ${label} sleeve`, opts) });
+    if (p) rows.push({ key: label, label, kind: 'sleeve', funds, category: label, equityScheme: xs.every(isEquityScheme), comparison: compareToProxy(p.weights, coverage, proxy, `the ${label} sleeve`, opts) });
   }
   return rows;
 }
@@ -406,6 +419,9 @@ export function categoryIndexOf(category: string | null, indexes: readonly strin
   return hit === undefined ? { why: `no category index: the documented benchmark of "${category.trim()}", ${b.benchmark}, is not one of the proxied indexes` } : { index: hit };
 }
 
+/** W-60b: the reason of a fund or sleeve that is not judged because it has no equity index of its own (B1). */
+export const NOT_EQUITY_WITH_INDEX = 'not an equity scheme with an index of its own';
+
 export type CategoryIndexRow = {
   key: string;
   label: string;
@@ -413,6 +429,7 @@ export type CategoryIndexRow = {
   funds: number;
   category: string | null;
   passive: boolean;
+  equityScheme: boolean;
   /** The category's proxied index; null with `why`. */
   index: string | null;
   /** The proxy fund and its record's date; null when the index has none. */
@@ -433,9 +450,11 @@ export function categoryIndexRows(r: IndexResults, indexes: readonly string[] = 
   const out: CategoryIndexRow[] = [];
   for (const row of seen.values()) {
     const passive = row.kind === 'fund' ? isPassiveName(row.category) || isPassiveName(row.label) : isPassiveName(row.category);
-    const base = { key: row.key, label: row.label, kind: row.kind, funds: row.funds, category: row.category, passive };
+    const base = { key: row.key, label: row.label, kind: row.kind, funds: row.funds, category: row.category, passive, equityScheme: row.equityScheme };
+    // W-60b B1: only an equity scheme whose category has a documented index of its own is compared (a default awaiting the owner)
+    if (!row.equityScheme) { out.push({ ...base, index: null, proxy: null, comparison: null, why: `${NOT_EQUITY_WITH_INDEX} (its asset class or category is not that of an unhedged equity scheme)` }); continue; }
     const ci = categoryIndexOf(row.category, indexes);
-    if ('why' in ci) { out.push({ ...base, index: null, proxy: null, comparison: null, why: ci.why }); continue; }
+    if ('why' in ci) { out.push({ ...base, index: null, proxy: null, comparison: null, why: `${NOT_EQUITY_WITH_INDEX} (${ci.why})` }); continue; }
     const e = r.byIndex.find((x) => x.proxy.index === ci.index);
     if (e === undefined) { out.push({ ...base, index: ci.index, proxy: null, comparison: null, why: `${ci.index}: no result for this index` }); continue; }
     const c = e.proxy.choice;
