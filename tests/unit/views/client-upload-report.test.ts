@@ -69,7 +69,10 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
       'Alpha: percent as typed.', 'Gamma AIF Fraction: fractions, each times 100.', 'Over AIF: percent as typed.', 'Near AIF: percent as typed.', 'near aif: percent as typed.',
     ]);
     assert.deepEqual(lines(vm, 'fractions'), ['Gamma AIF Fraction']);
-    assert.deepEqual(lines(vm, 'over-hundred'), ['Over AIF: 130%.']);
+    assert.equal(lines(vm, 'over-hundred'), null, 'B1: no "kept as typed, not rescaled" list');
+    assert.deepEqual(lines(vm, 'not-100'), [
+      'Over AIF: the rows add to 130.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row typed 70.00 reads 53.85), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).',
+    ]);
     assert.deepEqual(lines(vm, 'unreadable')!.map((l) => l.split(':')[0]), ['Odd AIF', 'Kilo MF']);
     assert.match(lines(vm, 'unreadable')![0]!, /cannot tell whether the weights are fractions or percent/);
     assert.match(lines(vm, 'unreadable')![1]!, /Product Category "Mutual Fund" is neither PMS nor AIF\.$/);
@@ -91,6 +94,29 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
     assert.ok(!/[–—]/.test(all(vm)));
     assert.match(CLIENT_SLOT_HELP.soa, /It is NOT the PMS\/AIF performance file/);
     assert.match(CLIENT_SLOT_HELP.bonds, /It is NOT the PMS\/AIF performance file/);
+  });
+});
+
+describe('B1, B2: every scheme whose rows do not add to 100 says so, with a worked figure from the scheme', () => {
+  const rows = [
+    SOA_HEADER,
+    soaRow({ scheme: 'Ninety PMS', company: 'Large One Ltd.', hold: 60, sector: 'Bank', mcap: 'Large Cap' }),
+    soaRow({ scheme: 'Ninety PMS', company: 'Small One Ltd.', hold: 20, sector: 'IT', mcap: 'Small Cap' }),
+    soaRow({ scheme: 'Ninety PMS', company: 'TREPS', hold: 10 }),
+    soaRow({ scheme: 'Wide PMS', company: 'Large Two Ltd.', hold: 105, sector: 'Bank', mcap: 'Large Cap' }),
+    soaRow({ scheme: 'Wide PMS', company: 'Small Two Ltd.', hold: 30, sector: 'IT', mcap: 'Small Cap' }),
+    soaRow({ scheme: 'Wide PMS', company: 'TREPS', hold: 15 }),
+    ...alphaRows('Alpha'),
+  ];
+  const loaded = soaLoaded(rows);
+  const vm = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded));
+  test('90 and 150 each get their line (60.00 typed reads 66.67; 105.00 reads 70.00); a scheme adding to 100 gets none', () => {
+    assert.equal(loaded.records['Ninety PMS']!.mcap['Large Cap'], 66.6667, 'the share the reader gives, as section 4 shows it');
+    assert.deepEqual(lines(vm, 'not-100'), [
+      'Ninety PMS: the rows add to 90.00%. On section 4 its market-cap mix is shares of that total (a row typed 60.00 reads 66.67), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).',
+      'Wide PMS: the rows add to 150.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row typed 105.00 reads 70.00), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).',
+    ]);
+    assert.ok(!all(vm).includes('not rescaled'));
   });
 });
 

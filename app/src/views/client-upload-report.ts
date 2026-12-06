@@ -106,7 +106,7 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
   }
   if (kind === 'soa') {
     const notes = soaNotes(slot.loaded as LoadedSoa, ctx);
-    const warn = notes.some((n) => ['unreadable', 'over-hundred', 'twice', 'not-added'].includes(n.id));
+    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added'].includes(n.id));
     return { ...base, chip: warn ? 'In use, see the notes' : 'In use', tone: warn ? 'warn' : 'ok', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
   }
   return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
@@ -130,9 +130,9 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   if (r.readAsFractions.length) {
     notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(plainText) });
   }
-  if (r.overHundred.length) {
-    notes.push({ id: 'over-hundred', heading: 'Rows adding to more than 100% (kept as typed, not rescaled)', lines: r.overHundred.map((o) => `${plainText(o.scheme)}: ${o.total}%.`) });
-  }
+  // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
+  const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
+  if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k))) });
   if (r.unreadable.length) {
     notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${plainText(u.scheme)}: ${sentence(u.reason)}`) });
   }
@@ -149,6 +149,17 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: unused.map(plainText) });
   notes.push({ id: 'date', heading: 'Date', lines: [SOA_DATE_TEXT] });
   return notes;
+}
+
+/** B1, B2: a scheme whose rows add to T (the reader's record weight, as typed): its market-cap mix on section 4 is shares of T
+ * (the reader's share(mcap, total)), its sector mix shares of the rows other than cash, its company lines as typed. The worked
+ * figure is the scheme's largest company line, typed and as a share of T: an illustration of the reader's rule, not a figure
+ * of section 4. Default awaiting the owner (shares of the typed total / keep as typed with the gap "not stated" / refuse). */
+function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over: boolean): string {
+  const w = rec.weight;
+  const top = rec.stocks[0];
+  const worked = top ? ` (a row typed ${top[1].toFixed(2)} reads ${((top[1] / w) * 100).toFixed(2)})` : '';
+  return `${plainText(scheme)}: the rows add to ${w.toFixed(2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
 }
 
 /** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it). */
