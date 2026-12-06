@@ -8,7 +8,7 @@ import type { DayNumber, Value } from '../model/value.ts';
 import type { MonitorBlocks } from '../ingest/load-monitor.ts';
 import type { PerformanceSources } from '../engine/returns/performance.ts';
 import type { FundReturnSource, FundReturnTable } from '../engine/returns/portfolio-returns.ts';
-import { monitorAsOn } from '../engine/returns/portfolio-returns.ts';
+import { monitorAsOn, TENOR_KEY } from '../engine/returns/portfolio-returns.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from '../engine/value.ts';
 import { parseDayText } from '../engine/dates.ts';
@@ -127,6 +127,10 @@ export type PackReturnsNote = {
   head: { source: ReturnsSource; asOn: Value<DayNumber> } | null;
   /** Vendor names of the review's funds whose return at the tenor comes from the pack (the family row's items). */
   filled: Record<WeightedTenor, string[]>;
+  /** W-67b F1: vendor names of the review's Regular-plan funds the pack has a return for at the tenor that is NOT used,
+   * because an earlier table of the same date lists the fund without that return (the engine's rule; default awaiting
+   * the owner). Each is among the family figure's "without a <tenor> return" items. */
+  setAside: Record<WeightedTenor, string[]>;
   /** Names with a Regular code (joined), and how many of them are in the pack. */
   joined: number;
   inPack: number;
@@ -153,6 +157,24 @@ export function performanceWithPack(holdings: readonly Holding[], uploads: Monit
   const filled = Object.fromEntries(WEIGHTED_TENORS.map((t) => [t, family
     ? [...new Set(family.byTenor[t].items.filter((it) => it.source === 'screener-pack').map((it) => vendorOf.get(it.holdingId as string) ?? ''))]
     : []])) as Record<WeightedTenor, string[]>;
+  // the pack's table is read for a fund only when it is in the chain: no earlier Regular table, or the same date as its head
+  const packTable = r.source?.plans.regular;
+  const headDay = headTable?.plans.regular?.asOn;
+  const inChain = packTable !== undefined && (headDay === undefined || (headDay.kind === 'value' && packTable.asOn.kind === 'value' && headDay.v === packTable.asOn.v));
+  const regularKey = new Map(holdings.flatMap((h) => {
+    const key = h.instrument?.vendorKey ?? null;
+    // a Direct-plan holding of a Regular key is read from a Direct table (engine weightedRows): never the pack's
+    return key === null || (isDirectKey(h.instrumentName) && !isDirectKey(key)) ? [] : [[h.id as string, key] as const];
+  }));
+  const setAside = Object.fromEntries(WEIGHTED_TENORS.map((t) => {
+    if (!family || !inChain) return [t, []];
+    const xs = family.byTenor[t].items.flatMap((it) => {
+      const key = it.excluded === 'no-return' ? regularKey.get(it.holdingId as string) : undefined;
+      const x = key === undefined ? undefined : packTable!.funds[key]?.r[TENOR_KEY[t]];
+      return typeof x === 'number' && Number.isFinite(x) ? [key!] : [];
+    });
+    return [t, [...new Set(xs)]];
+  })) as Record<WeightedTenor, string[]>;
   const joined = Object.keys(r.codes.codesByName).length;
   const note: PackReturnsNote = {
     cycle: r.cycle,
@@ -161,6 +183,7 @@ export function performanceWithPack(holdings: readonly Holding[], uploads: Monit
     asOnBasis: r.asOnBasis,
     head: headTable ? { source: headTable.source, asOn: headTable.plans.regular!.asOn } : null,
     filled,
+    setAside,
     joined,
     inPack: joined - r.unmapped.length,
     unmapped: r.unmapped,

@@ -25,7 +25,7 @@
 import type { BucketKey, FundRow, PerfBucket, PerformanceResult, SinceInception, Tenor, WeightedReturnRow } from '../engine/returns/performance.ts';
 import type { CellDisplay } from './format.ts';
 import type { DayNumber, Value } from '../model/value.ts';
-import { displayPct, plainText, plural } from './format.ts';
+import { displayPct, formatIndian, plainText, plural } from './format.ts';
 import { formatDay, ymdToDay } from '../engine/dates.ts';
 import { STATUS } from '../model/status.ts';
 import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
@@ -36,6 +36,7 @@ import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
 import type { PackReturnsNote, PerformanceWithPack } from '../data/performance-sources.ts';
 import type { ReturnsSource } from '../model/returns.ts';
 import { cycleText } from './screener-slot.ts';
+import { cleanText } from '../engine/returns/pack-sources.ts';
 
 export type PerformancePlan = 'regular' | 'direct';
 /** The owner's sentence (28 Nov 2026), under every performance table and in the workbook's Read Me. */
@@ -107,40 +108,61 @@ const HEAD_NAME: Readonly<Record<ReturnsSource, string>> = {
   'analyst-price-file': "analyst's price file",
 };
 
+/** A count with its digits grouped as elsewhere on the page ("1,249"; W-67b, financial F5). */
+const countText = (n: number): string => formatIndian(n, 0);
+const counted = (n: number, one: string, many: string): string => `${countText(n)} ${n === 1 ? one : many}`;
+
 /** At most five items, then "and K more" (W-67). */
 export function fiveThenMore(xs: readonly string[]): string {
-  return xs.length <= 5 ? names(xs) : `${xs.slice(0, 5).map(plainText).join(', ')} and ${xs.length - 5} more`;
+  return xs.length <= 5 ? names(xs) : `${xs.slice(0, 5).map(plainText).join(', ')} and ${countText(xs.length - 5)} more`;
 }
 
-/** The pack's lines under the weighted table, in the engine's own words (W-67 items 4 and 5). */
+const TWICE = /appears twice in the pack$/;
+
+/**
+ * The pack's lines under the weighted table, in the engine's own words (W-67 items 4 and 5; W-67b). The rule sentence is
+ * weightedFundReturn's chain: a plan's first table, then only later tables of that table's date; a fund absent from a
+ * table goes to the next one, a fund a table lists (with or without the return) has its answer there.
+ */
 export function packNotes(p: PackReturnsNote): string[] {
-  const head = `${PACK_NAME} (cycle ${plainText(cycleText(p.cycle))})`;
+  const head = `${PACK_NAME} (cycle ${plainText(cycleText(cleanText(p.cycle).trim()))})`;
   const out: string[] = [];
   if (p.refused !== null) out.push(`${head}: not used for fund returns: ${plainText(p.refused)}.`);
   else {
     const basis = p.asOnBasis === 'manifest' ? "the pack manifest's returns date, as the funds' own dates differ or are not given" : "the date the pack gives its funds' returns";
     const headText = p.head ? `the ${HEAD_NAME[p.head.source]} table, ${dateText(p.head.asOn)}` : null;
-    if (p.asOn && p.asOn.kind === 'value') {
-      out.push(`${head}: a source of Regular-plan fund returns after the MF Monitor, as on ${formatDay(p.asOn.v)} (${basis}). It gives a fund its return only when no earlier source lists the fund, and only when its date is the date of the first source's table${headText ? ` (${headText})` : ''}.`);
-    } else {
-      out.push(`${head}: a source of Regular-plan fund returns after the MF Monitor, with no date (${plainText(p.asOn && p.asOn.kind === 'missing' ? p.asOn.reason : 'not given')}), so it gives no fund its return: a table without a date never fills another.`);
-    }
+    const dated = p.asOn && p.asOn.kind === 'value'
+      ? `as on ${formatDay(p.asOn.v)} (${basis})`
+      : `with no date (${plainText(p.asOn && p.asOn.kind === 'missing' ? p.asOn.reason : 'not given')})`;
+    const lead = `${head}: a source of Regular-plan fund returns after the MF Monitor, ${dated}.`;
+    if (headText === null) out.push(`${lead} No earlier table of Regular-plan returns is loaded, so its table is the first: it gives each fund it lists its own answer.`);
+    else if (p.asOn && p.asOn.kind === 'value') out.push(`${lead} It gives a fund its return only when its date is the date of the first source's table (${headText}) and no earlier table of that date lists the fund; a table of another date is not used.`);
+    else out.push(`${lead} So it gives no fund its return: a table without a date is never read after the first source's table (${headText}).`);
     const filledAny = WEIGHTED_TENORS.some((t) => p.filled[t].length > 0);
     for (const t of WEIGHTED_TENORS) {
       const xs = p.filled[t];
-      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return from the ${PACK_NAME} for ${plural(xs.length, 'fund', 'funds')}: ${fiveThenMore(xs)}.`);
+      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return from the ${PACK_NAME} for ${counted(xs.length, 'fund', 'funds')}: ${fiveThenMore(xs)}.`);
     }
     if (!filledAny) {
       const differs = p.asOn?.kind === 'value' && p.head?.asOn.kind === 'value' && p.asOn.v !== p.head.asOn.v;
       out.push(`No fund's 3Y or 5Y return in this table comes from the ${PACK_NAME}.${differs && headText ? ` Its date is not the date of ${headText}.` : ''}`);
     }
+    for (const t of WEIGHTED_TENORS) {
+      const xs = p.setAside[t];
+      // W-67b F1: the engine's rule (an explicit "no return" is never overridden); default awaiting the owner
+      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return in the ${PACK_NAME} not used for ${counted(xs.length, 'fund', 'funds')}, as an earlier table of the same date lists ${xs.length === 1 ? 'it' : 'each of them'} without a ${TENOR_KEY[t]} return (default awaiting the owner): ${fiveThenMore(xs)}.`);
+    }
   }
   if (p.refused === null || p.unmapped.length > 0) {
-    const miss = p.unmapped.length > 0 ? `: ${fiveThenMore(p.unmapped.map((u) => `${u.name} (${u.reason})`))}` : '';
-    out.push(`Joined by AMFI scheme code: ${plural(p.joined, 'Regular-plan name has', 'Regular-plan names have')} a code; ${p.inPack} ${p.inPack === 1 ? 'is' : 'are'} in the pack and ${p.unmapped.length} ${p.unmapped.length === 1 ? 'is' : 'are'} not${miss}.`);
+    const twice = p.unmapped.filter((u) => TWICE.test(u.reason));
+    const notIn = p.unmapped.filter((u) => !TWICE.test(u.reason));
+    const listed = (xs: typeof p.unmapped): string => (xs.length > 0 ? `: ${fiveThenMore(xs.map((u) => `${u.name} (${u.reason})`))}` : '');
+    const be = (n: number): string => (n === 1 ? 'is' : 'are');
+    const twiceText = twice.length > 0 ? `; ${countText(twice.length)} ${be(twice.length)} left out because ${twice.length === 1 ? 'its scheme code appears' : 'their scheme codes appear'} twice in the pack${listed(twice)}` : '';
+    out.push(`Joined by AMFI scheme code: ${counted(p.joined, 'Regular-plan name has', 'Regular-plan names have')} a code; ${countText(p.inPack)} ${be(p.inPack)} in the pack; ${countText(notIn.length)} ${be(notIn.length)} not${listed(notIn)}${twiceText}.`);
   }
   if (p.codesLeftOut.length > 0) {
-    out.push(`${plural(p.codesLeftOut.length, 'name of the scheme-code list is', 'names of the scheme-code list are')} left out of the join: ${fiveThenMore(p.codesLeftOut.map((x) => `${x.name} (${x.reason})`))}.`);
+    out.push(`${counted(p.codesLeftOut.length, 'name of the scheme-code list is', 'names of the scheme-code list are')} left out of the join: ${fiveThenMore(p.codesLeftOut.map((x) => `${x.name} (${x.reason})`))}.`);
   }
   if (p.noReturn.length > 0) {
     const reasonOf = (r: PackReturnsNote['noReturn'][number]['reasons']): string => {
@@ -148,7 +170,7 @@ export function packNotes(p: PackReturnsNote): string[] {
       const vs = ks.map((k) => r[k]!);
       return ks.length === 3 && vs.every((v) => v === vs[0]) ? vs[0]! : ks.map((k) => `${k.toUpperCase()}: ${r[k]}`).join('; ');
     };
-    out.push(`The pack gives no return at one tenor or more for ${p.noReturn.length} of the ${p.inPack} ${p.inPack === 1 ? 'fund' : 'funds'} in it: ${fiveThenMore(p.noReturn.map((x) => `${x.name} (${reasonOf(x.reasons)})`))}.`);
+    out.push(`The pack gives no return the table can use, at one tenor or more, for ${countText(p.noReturn.length)} of the ${counted(p.inPack, 'fund', 'funds')} in it: ${fiveThenMore(p.noReturn.map((x) => `${x.name} (${reasonOf(x.reasons)})`))}.`);
   }
   out.push(PACK_DIRECT_LINE);
   return out;
