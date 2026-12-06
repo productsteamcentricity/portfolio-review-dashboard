@@ -18,6 +18,13 @@
 //   lookthrough.equity.companies           EquityLookthrough.companies.lines (full detail, not the folded `shown`)
 //   lookthrough.equity.sectors             EquityLookthrough.sectors.lines
 //   overlap.pairs                          OverlapResult.pairs (or OverlapResult.unavailable, as it is)
+//   overlap.funds                          W-71: OverlapResult.funds, each fund's index, sourceKey, label and weightPct (the engine's
+//                                          weight in the scope, a default base awaiting the owner); a list with one weight missing is
+//                                          missing as a whole with the engine's reason, which names the fund. `passive` is copied from
+//                                          the category-index row of the same record (index-proxy.ts categoryIndexRows, its word test)
+//                                          when the caller passes the index results of THIS scope; else null (not known)
+//   overlap.notCovered                     W-71: { holdings }: the length of OverlapResult.notCovered (holdings of funds without a
+//                                          company list, outside the matrix), copied
 //   amc.top2Pct                            AmcConcentration.top2.pct (W-38: the two largest houses over the mutual-fund book)
 //   lookthrough.equity.top10Pct            EquityLookthrough.top10.pct, with the equity coverage (W-38)
 //   lookthrough.equity.sectorTop2Pct       EquityLookthrough.sectorTop2.pct, with the equity coverage (W-38)
@@ -59,8 +66,7 @@
 // A dated path (perf.portfolio.r3y, de.portfolio.r3y) with no as-on date, or built from tables of different months, is
 // missing: PERF-10 compares the two months and never assumes them equal. Without the returns argument every one of
 // these paths is missing, naming it, so the rules that read them are "not evaluated".
-// Path no engine produces (request below): overlap.funds (each fund's weight, `weightPct`: the rule bank's "fund weights"
-// of DIV-03 name no base, so it is not built; an owner question of W-38).
+// Paths no engine produces: none since W-71 (ENGINE_REQUESTS is empty; the mechanism stays for the next one).
 
 import type { ObservationInput, ObservationMode } from '../model/observation.ts';
 import type { LookthroughLine, ScopeLookthrough } from '../model/lookthrough.ts';
@@ -71,9 +77,7 @@ import { dayToIso } from '../engine/dates.ts';
 import { categoryIndexRows, INDEX_NAMES, NO_PROXY_REASON, NOT_EQUITY_WITH_INDEX, type ActiveShareRow, type CategoryIndexRow, type HeldFund, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
-export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({
-  'overlap.funds': 'the overlap engine (engine/overlap.ts) gives no fund weight (OverlapFund.weightPct): the rule bank\'s "fund weights" (DIV-03) name no base, an owner question',
-});
+export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({});
 
 const METHOD = 'observations adapter: copied from';
 
@@ -141,6 +145,37 @@ function overlapPairs(s: ScopeLookthrough): Value<unknown> {
   return present(rows, 'pct', listProv(o.pairs.map((p) => p.pct), 'OverlapResult.pairs'));
 }
 
+/** One fund of overlap.funds (rules/div-03.ts FundIn): the engine's fields, copied; `passive` null when not known. */
+export type OverlapFundOut = { index: number; sourceKey: string; label: string; weightPct: number; passive: boolean | null };
+
+/** W-71: each fund's passive flag from the category-index rows of the SAME scope (keyed provider|record, as the rows are); null
+ * when the caller passed no index results or results of another scope (the index paths are then refused, SCOPES_DIFFER). */
+function passiveOf(r: IndexResults | undefined, scopeKey: string): ReadonlyMap<string, boolean> | null {
+  if (r === undefined || typeof scopeKey !== 'string' || scopeKey === '' || r.scope !== scopeKey) return null;
+  return new Map(categoryIndexRows(r).filter((x) => x.kind === 'fund').map((x) => [x.key, x.passive] as const));
+}
+
+/** overlap.funds (W-71): copied from OverlapResult.funds; one missing weight makes the list missing with the engine's reason. */
+function overlapFunds(s: ScopeLookthrough, passive: ReadonlyMap<string, boolean> | null): Value<unknown> {
+  const o = s.overlap;
+  if (o.unavailable !== null) return o.unavailable;
+  const weights: Value<number>[] = o.funds.map((f) => f.weightPct ?? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `the overlap engine gives no weight for ${f.label}` });
+  const gap = firstGap(weights, 'OverlapResult.funds, a fund\'s weight');
+  if (gap) return gap;
+  const rows: OverlapFundOut[] = o.funds.map((f, i) => ({
+    index: f.index, sourceKey: f.sourceKey, label: f.label, weightPct: (weights[i] as PresentValue<number>).v,
+    passive: passive?.get(`${f.provider}|${f.sourceKey}`) ?? null,
+  }));
+  return present(rows, 'pct', listProv(weights, 'OverlapResult.funds (weightPct)'));
+}
+
+/** overlap.notCovered (W-71): the number of holdings the engine lists as outside the matrix (OverlapResult.notCovered). */
+function overlapNotCovered(s: ScopeLookthrough): Value<unknown> {
+  const o = s.overlap;
+  if (o.unavailable !== null) return o.unavailable;
+  return present({ holdings: o.notCovered.length }, 'count', { sources: [], method: `${METHOD} OverlapResult.notCovered (its length)` });
+}
+
 /**
  * The ObservationInput of one scope. `asOf` is the review's as-on date as an ISO date (the caller's: the engine keeps it
  * as a DayNumber). Pure: the same scope gives the same input.
@@ -154,6 +189,8 @@ export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMod
     'lookthrough.equity.companies': withCoverage(seriesOf(eq.companies.lines, eq.exposure, 'EquityLookthrough.companies.lines'), share),
     'lookthrough.equity.sectors': withCoverage(seriesOf(eq.sectors.lines, eq.exposure, 'EquityLookthrough.sectors.lines'), share),
     'overlap.pairs': overlapPairs(scope),
+    'overlap.funds': overlapFunds(scope, passiveOf(indexResults, scope.basis.key)),
+    'overlap.notCovered': overlapNotCovered(scope),
     'amc.top2Pct': scope.amc.top2.pct,
     'lookthrough.equity.top10Pct': withCoverage(eq.top10.pct, share),
     'lookthrough.equity.sectorTop2Pct': withCoverage(eq.sectorTop2.pct, share),

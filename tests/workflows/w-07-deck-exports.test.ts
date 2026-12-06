@@ -1142,10 +1142,14 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
         assert.equal(tile(s!, 'F1'), String.fromCharCode(0x2014));
         assert.ok(on.includes("an adviser's totals are not shown on this slide yet"), on);
       }
-      // B5: DIV-03 is not evaluated on family-a (no fund overlap input): the overlap row leads with it.
+      // B5, W-71: DIV-03 is fed (the overlap engine's fund weights) and evaluated on family-a; no pair reaches 35%, so the overlap
+      // row says no rule of the family fired, naming DIV-03 as evaluated, and never "not evaluated" beside the strip's overlap pair.
       const rows = s!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
       const ol = rows.find((r) => r.startsWith('Overlap'))!;
-      assert.ok(ol.startsWith('Overlap: not evaluated. DIV-03, not evaluated'), `${key}: ${ol}`);
+      // the review's fault case: the strip's "Highest overlap pair" 27.36% (below 35) beside a row that now reads "evaluated"
+      if (key === 'family') assert.equal(tile(s!, 'F10'), '27.36%');
+      assert.ok(ol.startsWith('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03)'), `${key}: ${ol}`);
+      assert.doesNotMatch(ol, /not evaluated|not produced by any engine/, `${key}: ${ol}`);
       assert.ok(ol.endsWith('Not built: DIV-04, DIV-05.'), ol);
     }
   });

@@ -4,7 +4,7 @@
 // the qualifiers apart, each observation's four parts and data-quality status, then what did not print (suppressed, not
 // fired, problems). An analyst's edit keeps the evidence; an edit whose evidence fingerprint changed is kept and flagged.
 // Synthetic books only: the world of tests/helpers/lookthrough-world.ts (as tests/unit/observations/adapter.test.ts) and typed
-// metrics for DIV-03, whose fund weights no engine produces yet.
+// metrics for DIV-03 (whose fund weights the overlap engine gives since W-71: tests/unit/observations/div-03-feed.test.ts).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,15 +59,16 @@ describe('section 3 view-model on the real engines\' output (the adapter\'s worl
     ]);
   });
 
-  test('not shown: DIV-03 not evaluated with the request named; CON-02 silent with its reason', () => {
+  test('not shown: DIV-03 silent with what it compared (W-71); CON-02 silent with its reason', () => {
     const all = observationsVM(familyRun().composition, {});
     // the returns rules (PERF-06, PERF-07, PERF-10) are not evaluated without returns: tests/unit/views/observations-perf.test.ts
     // W-60: DIV-08 and DIV-09 are not evaluated without the index proxies: tests/unit/views/observations-index.test.ts
     const vm = { ...all, notFired: all.notFired.filter((n) => !n.ruleId.startsWith('PERF-') && !/^DIV-0[89]$/.test(n.ruleId)) };
-    assert.deepEqual(vm.notFired.map((n) => [n.ruleId, n.outcome]), [['DIV-03', 'not evaluated'], ['CON-02', 'silent']]);
-    assert.match(vm.notFired[0]!.missing.join(' '), /^overlap\.funds: NOT AVAILABLE IN SUPPLIED DATA: not produced by any engine yet: /);
+    assert.deepEqual(vm.notFired.map((n) => [n.ruleId, n.outcome]), [['DIV-03', 'silent'], ['CON-02', 'silent']]);
+    // the family's pairs are 30.00, 25.00 and 10.00 (Papa, Quebec, Hotel); the fund of funds has no company list (one holding)
+    assert.equal(vm.notFired[0]!.line, 'DIV-03, silent: trigger not met; no pair of the 3 funds with a company list is at or above 35.00%; 1 holding of a fund without a company list is outside the comparison');
     assert.equal(vm.notFired[1]!.reason, 'trigger not met');
-    assert.deepEqual(vm.notFired.map((n) => n.line.slice(0, 42)), ['DIV-03, not evaluated: missing input funds', 'CON-02, silent: trigger not met'], 'the outcome is not repeated');
+    assert.deepEqual(vm.notFired.map((n) => n.line.slice(0, 31)), ['DIV-03, silent: trigger not met', 'CON-02, silent: trigger not met'], 'the outcome is not repeated');
     assert.deepEqual(vm.problems, []);
   });
 
@@ -88,7 +89,7 @@ describe('section 3 view-model on the real engines\' output (the adapter\'s worl
 });
 
 describe('the known answer of DIV-03: fires at 35.00%, silent at 34.99% (roadmap M5)', () => {
-  const funds = figure([0, 1].map((i) => ({ index: i, sourceKey: `scheme-${i}`, label: `Fund ${'AB'[i]}`, weightPct: 10 })));
+  const funds = figure([0, 1].map((i) => ({ index: i, sourceKey: `scheme-${i}`, label: `Fund ${'AB'[i]}`, weightPct: 10, passive: false })));
   const at = (pct: number) => composeRun(evaluateRules(shippedRules(), {
     scopeKey: 'family', mode: 'RO', asOf: AS_OF,
     metrics: { 'overlap.pairs': figure([{ a: 0, b: 1, pct, commonCompanies: 30 }]), 'overlap.funds': funds } as Record<string, Value<unknown>>,

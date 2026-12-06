@@ -69,8 +69,9 @@ describe('the adapter copies the engines\' figures and their coverage', () => {
   });
 
   test('every figure no engine produces is NOT AVAILABLE with the request named, never a figure made here', () => {
-    /* W-38: the four top shares are now engine figures (tests/unit/observations/engine-metrics.test.ts); the fund weights wait */
-    assert.deepEqual(Object.keys(ENGINE_REQUESTS).sort(), ['overlap.funds']);
+    /* W-38: the four top shares are now engine figures (tests/unit/observations/engine-metrics.test.ts); W-71: so are the fund
+       weights (overlap.funds, tests/unit/observations/div-03-feed.test.ts): no request is left */
+    assert.deepEqual(Object.keys(ENGINE_REQUESTS).sort(), []);
     for (const path of Object.keys(ENGINE_REQUESTS)) {
       const m = input.metrics[path]!;
       assert.equal(m.kind, 'missing', path);
@@ -89,7 +90,8 @@ describe('the five registered rules on the real engines\' output', () => {
   test('family: CON-01 fires on HDFC and SBI with the engine\'s figures, word for word', () => {
     const run = runOn(family);
     assert.deepEqual(run.results.map((r) => [r.ruleId, r.kind]), [
-      ['DIV-03', 'not-evaluated'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
+      /* W-71: DIV-03 is fed; the family's highest pair is Papa and Quebec, 30.00, below 35 */
+      ['DIV-03', 'silent'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
       /* batch 3 (A26): no returns results passed to the adapter, so the PERF rules are not evaluated */
       ['PERF-06', 'not-evaluated'], ['PERF-07', 'not-evaluated'], ['PERF-10', 'not-evaluated'],
       /* W-60 (A27): no index results passed to the adapter, so DIV-08 and DIV-09 are not evaluated */
@@ -116,8 +118,7 @@ describe('the five registered rules on the real engines\' output', () => {
       const r = run.results.find((x) => x.ruleId === id)!;
       return r.kind === 'not-evaluated' ? r.missing.map((m) => [m.path, m.status]) : r.kind;
     };
-    const NA = 'NOT AVAILABLE IN SUPPLIED DATA';
-    assert.deepEqual(missingOf('DIV-03'), [['overlap.funds', NA]]);
+    assert.deepEqual(missingOf('DIV-03'), 'silent', 'W-71: the fund weights come from the overlap engine now');
     /* W-38: CON-02, CON-04 and CON-06 now read engine figures and are evaluated */
     assert.deepEqual(['CON-02', 'CON-04', 'CON-06'].map(missingOf), ['silent', 'fired', 'fired']);
     const c = composeRun(run, RULES);

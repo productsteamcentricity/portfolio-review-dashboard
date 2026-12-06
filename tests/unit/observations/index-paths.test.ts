@@ -71,7 +71,13 @@ describe('the index paths of one scope', () => {
     for (const p of INDEX_PATHS) assert.ok(p in input.metrics, p);
     assert.equal(INDEX_PATHS.length, 18);
     const plain = observationInputOf(family, 'RO', '2026-10-31');
-    for (const k of Object.keys(plain.metrics).filter((x) => !x.startsWith('index.'))) assert.deepEqual(input.metrics[k], plain.metrics[k], k);
+    // W-71: overlap.funds reads each fund's passive flag from the index results (null without them); nothing else of it changes
+    const noPassive = (x: unknown) => (x && typeof x === 'object' && 'v' in x && Array.isArray((x as { v: unknown }).v)
+      ? { ...x, v: ((x as { v: Array<Record<string, unknown>> }).v).map(({ passive: _p, ...rest }) => rest) } : x);
+    for (const k of Object.keys(plain.metrics).filter((x) => !x.startsWith('index.'))) {
+      if (k === 'overlap.funds') assert.deepEqual(noPassive(input.metrics[k]), noPassive(plain.metrics[k]), k);
+      else assert.deepEqual(input.metrics[k], plain.metrics[k], k);
+    }
   });
 
   test('a fund whose figure is missing is a row with `why`, never 0', () => {
