@@ -15,6 +15,9 @@ export type Spec = {
   pointers?: Partial<Record<SwotQuadrant, string>>;
   swot?: SwotQuadrant[];
   fingerprint?: string;
+  /** W-66b B2: the observation's data quality. */
+  status?: Observation['dataQuality']['status'];
+  notes?: string[];
 };
 
 export function composed(s: Spec, k: number): ComposedObservation {
@@ -23,7 +26,7 @@ export function composed(s: Spec, k: number): ComposedObservation {
     id: `${s.ruleId}@1:family:${fp}`, ruleId: s.ruleId, ruleVersion: 1, family: 'test', mode: 'RO', section: 'concentration',
     severity: s.severity ?? 'attention', driver: s.driver ?? 'risk', swot: s.swot ?? (s.pointers ? Object.keys(s.pointers) as SwotQuadrant[] : []),
     ...(s.subject ? { subject: s.subject } : {}), affectedShare: 0.5, evidence: [], fingerprint: fp, thresholds: { version: 1, values: {} },
-    dataQuality: { status: 'OK', notes: [] },
+    dataQuality: { status: s.status ?? 'OK', notes: s.notes ?? [] },
   };
   const text = s.text === null ? null : s.text ?? `Made up finding number ${k + 1} of rule ${s.ruleId} on the synthetic book.`;
   return {

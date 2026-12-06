@@ -7,7 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C13_PER_SLIDE, c13Included, renderC13, SET_ASIDE_STALE } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C13_PER_SLIDE, c13Included, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { DRIVER_HEADING } from '../../../app/src/views/observations-vm.ts';
 import { parseXml } from '../../helpers/slide-inventory.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
@@ -56,7 +56,7 @@ describe('C-13 observations narrative', () => {
     assert.ok(text.includes(c.shown[0]!.text!.full), 'the generated text is printed instead');
     assert.ok(text.includes(fresh), 'the fresh edit is printed exactly');
     assert.ok(!text.includes(c.shown[1]!.text!.full));
-    assert.ok(onSlide(s).includes(`${SET_ASIDE_STALE} (CON-01)`), onSlide(s));
+    assert.ok(onSlide(s).includes('1 analyst edit was set aside: evidence changed (CON-01); the generated text is printed'), onSlide(s));
     const risk = s.shapes.find((o) => o.name === 'C-13 risk bullets')!;
     const ret = s.shapes.find((o) => o.name === 'C-13 return bullets')!;
     assert.ok(risk.y < ret.y);
@@ -88,5 +88,42 @@ describe('C-13 observations narrative', () => {
     const vm = vmOf(composition([{ ruleId: 'DQ-01', driver: 'none' }]));
     assert.equal(c13Included(vm), false);
     assert.throws(() => renderC13({ addSlide: () => { throw new Error('no'); } } as never, vm, opts), /no fired observation/);
+  });
+
+  test('W-66b B2: each bullet carries its data quality and status notes (STALE DATA card, DIV-08 basis lines), every page', async () => {
+    const basis = ['Basis: the index fund proxy of the scope (default awaiting the owner).', 'The proxy is chosen by assets under management.'];
+    const c = composition([
+      { ruleId: 'PERF-06', driver: 'return', status: 'STALE DATA', notes: ['input funds is stale, as on 2026-06-30'] },
+      { ruleId: 'DIV-08', driver: 'return', status: 'PARTIAL COVERAGE', notes: basis },
+      { ruleId: 'CON-01' },
+    ]);
+    const { inv } = await deckOf((pptx) => renderC13(pptx, vmOf(c), opts));
+    const text = inv.slides.map(bullets).join(' | ');
+    assert.ok(text.includes('Data quality: STALE DATA. input funds is stale, as on 2026-06-30.'), text);
+    assert.ok(text.includes(`Data quality: PARTIAL COVERAGE. ${basis.join(' ')}`), text);
+    assert.ok(text.includes('Data quality: OK.'));
+    // Forced overflow: 8 cards with many status notes page on (fewer a slide); every card and every note printed once.
+    const many = composition(Array.from({ length: 8 }, (_x, k) => ({ ruleId: 'CON-01', subject: `h${k}`, status: 'STALE DATA' as const,
+      notes: Array.from({ length: 12 }, (_y, j) => `Made up status note ${j + 1} of card ${k + 1}, long enough to take most of a line on the slide at this size.`) })));
+    const vm = vmOf(many);
+    const r = await deckOf((pptx) => renderC13(pptx, vm, opts));
+    assert.ok(r.result.pages > 1, `${r.result.pages}`);
+    assert.deepEqual(r.result.printed.flat(), vm.groups.flatMap((g) => g.items.map((x) => x.key)));
+    const all = r.inv.slides.map(bullets).join(' | ');
+    for (let k = 1; k <= 8; k++) assert.equal(all.split(`Made up status note 12 of card ${k},`).length - 1, 1, `card ${k}`);
+    for (const s of r.inv.slides) { assertContentArea(s); assertLint(s); }
+  });
+
+  test('W-66b B3: the set-aside sentence counts and names every edit: 2 stale on 2 CON-01 cards; 25 stale edits add to 25', async () => {
+    const c = composition([{ ruleId: 'CON-01', subject: 'house-a' }, { ruleId: 'CON-01', subject: 'house-b' }]);
+    const vm = vmOf(c, [editOf(c, 0, 'Edit one made on old figures.', true), editOf(c, 1, 'Edit two made on old figures.', true)]);
+    const { inv } = await deckOf((pptx) => renderC13(pptx, vm, opts));
+    assert.ok(onSlide(inv.slides[0]!).includes('2 analyst edits were set aside: evidence changed (CON-01 (house-a); CON-01 (house-b)); the generated text is printed'), onSlide(inv.slides[0]!));
+    const c25 = composition(Array.from({ length: 25 }, (_x, k) => ({ ruleId: 'CON-01', subject: `h${k}` })));
+    const vm25 = vmOf(c25, Array.from({ length: 25 }, (_x, k) => editOf(c25, k, `Old edit ${k}.`, true)));
+    const r = await deckOf((pptx) => renderC13(pptx, vm25, opts));
+    const counts = r.inv.slides.map((s) => Number((/(\d+) analyst edits? (?:was|were) set aside/.exec(onSlide(s)) ?? ['', '0'])[1]));
+    assert.equal(counts.reduce((a, b) => a + b, 0), 25, counts.join(','));
+    assert.deepEqual(counts, r.result.printed.map((p) => p.length));
   });
 });

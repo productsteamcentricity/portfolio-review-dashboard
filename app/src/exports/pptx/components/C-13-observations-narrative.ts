@@ -39,21 +39,47 @@ export const SET_ASIDE_STALE = 'An analyst edit was set aside: evidence changed'
 export const SET_ASIDE_LINT = 'An analyst edit was set aside: it does not pass the text lint';
 export const SET_ASIDE_TAIL = 'the generated text is printed (default awaiting the owner)';
 
-export type DeckText = { text: string; edited: boolean; setAside: string | null } | { leftOut: string };
+export type SetAside = 'stale' | 'lint';
+export type DeckText = { text: string; edited: boolean; setAside: SetAside | null } | { leftOut: string };
 
 const lintClean = (t: string): boolean => lintText([{ text: t, context: 'text' }]).length === 0;
 
 /** The text a slide prints for a card (see the header). The card must already be XML-safe. */
 export function deckTextOf(card: ObservationCard): DeckText {
-  let setAside: string | null = null;
+  let setAside: SetAside | null = null;
   if (card.edit) {
-    if (card.edit.stale) setAside = `${SET_ASIDE_STALE} (${card.ruleId}); ${SET_ASIDE_TAIL}.`;
-    else if (card.edit.lint.length > 0 || !lintClean(card.edit.text) || card.edit.text.trim() === '') setAside = `${SET_ASIDE_LINT} (${card.ruleId}); ${SET_ASIDE_TAIL}.`;
+    if (card.edit.stale) setAside = 'stale';
+    else if (card.edit.lint.length > 0 || !lintClean(card.edit.text) || card.edit.text.trim() === '') setAside = 'lint';
     else return { text: card.edit.text, edited: true, setAside: null };
   }
   if (card.text === null || card.text.trim() === '') return { leftOut: 'no text' };
   if (!lintClean(card.text)) return { leftOut: 'its text does not pass the deck text lint' };
   return { text: card.text, edited: false, setAside };
+}
+
+/** A card as a slide names it: its rule and, when the rule fires more than once, its subject (the view-model's). */
+export function cardName(card: Pick<ObservationCard, 'ruleId' | 'subject'>): string {
+  return card.subject ? `${card.ruleId} (${card.subject})` : card.ruleId;
+}
+
+/**
+ * W-66b B3: the set-aside sentences of one slide: one a reason, with the exact number of edits set aside on the slide and
+ * every card named, in print order (two stale edits on two CON-01 cards read as two).
+ */
+export function setAsideSentences(list: readonly { kind: SetAside; card: Pick<ObservationCard, 'ruleId' | 'subject'> }[]): string[] {
+  const out: string[] = [];
+  for (const [kind, lead] of [['stale', 'evidence changed'], ['lint', 'it does not pass the text lint']] as const) {
+    const names = list.filter((x) => x.kind === kind).map((x) => cardName(x.card));
+    if (names.length === 0) continue;
+    const n = names.length === 1 ? '1 analyst edit was set aside' : `${names.length} analyst edits were set aside`;
+    out.push(`${n}: ${lead} (${names.join('; ')}); ${SET_ASIDE_TAIL}.`);
+  }
+  return out;
+}
+
+/** W-66b B2: a card's data quality as section 3 prints it ("Data quality: <status>.") and its status notes, in order. */
+export function dataQualityText(card: Pick<ObservationCard, 'status' | 'statusNotes'>): string {
+  return [`Data quality: ${card.status}.`, ...card.statusNotes.map((n) => sentence(n))].join(' ');
 }
 
 /** The sentence counting the cards left out, by reason, naming the rules; null when none. */
@@ -86,10 +112,10 @@ export const C13_ID = 'C-13';
 export const C13_TITLE = 'Observations';
 /** Bullets a slide at most (rule bank §4 item 5: 6 to 8 a slide; the ticket's 8). */
 export const C13_PER_SLIDE = 8;
-export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, bulletGap: 3, groupGap: 10 } as const;
+export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10 } as const;
 const BULLET = String.fromCharCode(0x2022);
 
-type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; setAside: string | null; withheld: boolean };
+type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; quality: string; setAside: SetAside | null; withheld: boolean };
 
 export type C13Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
 export type C13Result = {
@@ -120,7 +146,7 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
     for (const card of g.items) {
       const t = deckTextOf(card);
       if ('leftOut' in t) { leftOut.push({ ruleId: card.ruleId, reason: t.leftOut }); continue; }
-      entries.push({ driver: g.driver, heading: g.heading, note: g.note, card, text: t.text, setAside: t.setAside, withheld: !t.edited && hasWithheld(card) });
+      entries.push({ driver: g.driver, heading: g.heading, note: g.note, card, text: t.text, quality: dataQualityText(card), setAside: t.setAside, withheld: !t.edited && hasWithheld(card) });
     }
   }
   if (entries.length === 0) throw new Error(`C-13: no observation of the scope has a text that can be printed (${leftOut.map((l) => l.ruleId).join(', ')})`);
@@ -128,35 +154,28 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
   const left = leftOutSentence(leftOut, 'this slide');
   const protectedOf = (es: readonly Entry[]): string[] => {
     const notes = [...new Set(es.flatMap((e) => (e.note ? [e.note] : [])))];
-    const asides = es.flatMap((e) => (e.setAside ? [e.setAside] : []));
+    const asides = setAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside, card: e.card }] : [])));
     const withheld = withheldSentence([...new Set(es.filter((e) => e.withheld).map((e) => e.card.ruleId))]);
     return [...lead, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
   };
-  const reserve = noteBoxHeight(placeNotes(protectedOf(entries), [], [], measure, Number.POSITIVE_INFINITY).box, measure);
+  // W-66b F4: the room for the notes is kept per page, from that page's own notes.
+  const reserveOf = (es: readonly Entry[]): number => noteBoxHeight(placeNotes(protectedOf(es), [], [], measure, MAX_NOTE_BOX).box, measure);
   const top = FLOW_LAYOUT.top;
-  const bottom = FLOW_LAYOUT.bottom - reserve;
-  if (bottom - top < FLOW_LAYOUT.labelH + 3 * L.lineHeight) throw new Error('C-13: the notes that must stay on the slide leave no room for a bullet');
   const textW = L.w - L.bulletIndent;
-  const bulletH = (e: Entry): number => measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight + L.bulletGap;
+  const dqSize = typeSize('footnote');
+  // W-66b B2: each bullet carries its card's data quality and status notes under it, as section 3 prints them.
+  const bulletH = (e: Entry): number => measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight
+    + measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight + L.bulletGap;
+  const heightOf = (es: readonly Entry[]): number => es.reduce((y, e, i) => y + (i === 0 ? FLOW_LAYOUT.labelH : e.driver !== es[i - 1]!.driver ? L.groupGap + FLOW_LAYOUT.labelH : 0) + bulletH(e), 0);
+  const fitsPage = (es: readonly Entry[]): boolean => top + heightOf(es) <= FLOW_LAYOUT.bottom - reserveOf(es) + 1e-9;
 
-  // Pages: at most C13_PER_SLIDE bullets, and only what fits above the notes; a heading repeats "(continued)" on the next page.
+  // Pages: at most C13_PER_SLIDE bullets, and only what fits above that page's notes; a heading repeats "(continued)".
   const pages: Entry[][] = [];
   let page: Entry[] = [];
-  let y = top;
-  let lastDriver: string | null = null;
   for (const e of entries) {
-    const h = bulletH(e);
-    const head = e.driver !== lastDriver || page.length === 0 ? (page.length === 0 ? 0 : L.groupGap) + FLOW_LAYOUT.labelH : 0;
-    if (page.length >= C13_PER_SLIDE || (page.length > 0 && y + head + h > bottom)) {
-      pages.push(page);
-      page = [];
-      y = top;
-    }
-    const head2 = page.length === 0 ? FLOW_LAYOUT.labelH : e.driver !== lastDriver ? L.groupGap + FLOW_LAYOUT.labelH : 0;
-    if (y + head2 + h > bottom) throw new Error(`C-13: the observation ${e.card.ruleId} does not fit an empty slide`);
-    y += head2 + h;
+    if (page.length > 0 && (page.length >= C13_PER_SLIDE || !fitsPage([...page, e]))) { pages.push(page); page = []; }
+    if (!fitsPage([e])) throw new Error(`C-13: the observation ${cardName(e.card)} and the notes that must stay with it do not fit an empty slide`);
     page.push(e);
-    lastDriver = e.driver;
   }
   if (page.length > 0) pages.push(page);
 
@@ -167,7 +186,8 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
   const seenHeading = new Set<string>();
   pages.forEach((es, p) => {
     const slide = pptx.addSlide();
-    const foot = placeNotes(protectedOf(es), [], [], measure, MAX_NOTE_BOX + reserve);
+    const foot = placeNotes(protectedOf(es), [], [], measure, MAX_NOTE_BOX);
+    const reserve = noteBoxHeight(foot.box, measure);
     addChrome(slide, { title: C13_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
@@ -194,7 +214,10 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
       sectionLabel(slide, L.x, yy, L.w - 13, { text: continued ? `${s.heading} (continued)` : s.heading, name: `${C13_ID} ${s.driver} heading` });
       yy += FLOW_LAYOUT.labelH;
       const h = s.items.reduce((a, e) => a + bulletH(e), 0);
-      const runs: PptxTextRun[] = s.items.map((e, i) => ({ text: `${BULLET} ${e.text}`, options: i < s.items.length - 1 ? { breakLine: true } : {} }));
+      const runs: PptxTextRun[] = s.items.flatMap((e, i) => [
+        { text: `${BULLET} ${e.text}`, options: { breakLine: true } },
+        { text: e.quality, options: { fontSize: dqSize, italic: true, color: colour('textFootnote'), ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
+      ]);
       slide.addText(runs, {
         ...inchBox({ x: L.x, y: yy, w: L.w, h }), fontFace: FONT, fontSize: size, color: colour('textBody'),
         align: 'left', valign: 'top', margin: [L.bulletIndent, 0, 0, 0], objectName: `${C13_ID} ${s.driver} bullets`,
