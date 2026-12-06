@@ -16,6 +16,10 @@
 //     (D-023 point 3). Every figure carries its coverage footnote (portfolio-returns.ts footnoteOf), one note per figure;
 //     a figure with no source at all is the dash with "no source"; the switch does not change it (each fund is read
 //     from its own plan's table).
+//   - W-67 (M10u): with an accepted MF Screener data pack, under the weighted table: the pack as a named source with
+//     the date the engine gives its table, the funds whose return comes from it, the engine's lists (names not in the
+//     pack, funds without a return with the engine's reason, a refusal), each counted, five names then "and K more";
+//     the Direct-plan line (default awaiting the owner). No score or rank (D-026). No pack, no line.
 // Sentences never contain an en or em dash (D-029).
 
 import type { BucketKey, FundRow, PerfBucket, PerformanceResult, SinceInception, Tenor, WeightedReturnRow } from '../engine/returns/performance.ts';
@@ -29,6 +33,9 @@ import { footnoteOf, TENOR_KEY, WEIGHTED_RETURN_LABEL } from '../engine/returns/
 import { missing } from '../engine/value.ts';
 import { PARTIAL_MARKER } from '../config/formats.ts';
 import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
+import type { PackReturnsNote, PerformanceWithPack } from '../data/performance-sources.ts';
+import type { ReturnsSource } from '../model/returns.ts';
+import { cycleText } from './screener-slot.ts';
 
 export type PerformancePlan = 'regular' | 'direct';
 /** The owner's sentence (28 Nov 2026), under every performance table and in the workbook's Read Me. */
@@ -90,7 +97,64 @@ export function withoutClientNote(r: WeightedReturnRow): string | null {
   return `${plural(n, 'mutual-fund holding has', 'mutual-fund holdings have')} no client in the base file: ${n === 1 ? 'it is' : 'they are'} in the Family row's holdings and in no client row's.`;
 }
 
-function weightedVM(rows: readonly WeightedReturnRow[] | null | undefined, labels: Readonly<Record<string, string>>): WeightedReturnsVM | null {
+export const PACK_NAME = 'MF Screener data pack';
+/** The Direct-plan line (W-67 item 5): the engine builds no Direct table from the pack. */
+export const PACK_DIRECT_LINE = `Direct plans: the ${PACK_NAME} gives no Direct-plan returns here; only Regular-plan names are joined to it (default awaiting the owner).`;
+const HEAD_NAME: Readonly<Record<ReturnsSource, string>> = {
+  'uploaded-mf-monitor': 'uploaded MF Monitor',
+  'embedded-mf-monitor': 'MF Monitor (embedded monthly data)',
+  'screener-pack': PACK_NAME,
+  'analyst-price-file': "analyst's price file",
+};
+
+/** At most five items, then "and K more" (W-67). */
+export function fiveThenMore(xs: readonly string[]): string {
+  return xs.length <= 5 ? names(xs) : `${xs.slice(0, 5).map(plainText).join(', ')} and ${xs.length - 5} more`;
+}
+
+/** The pack's lines under the weighted table, in the engine's own words (W-67 items 4 and 5). */
+export function packNotes(p: PackReturnsNote): string[] {
+  const head = `${PACK_NAME} (cycle ${plainText(cycleText(p.cycle))})`;
+  const out: string[] = [];
+  if (p.refused !== null) out.push(`${head}: not used for fund returns: ${plainText(p.refused)}.`);
+  else {
+    const basis = p.asOnBasis === 'manifest' ? "the pack manifest's returns date, as the funds' own dates differ or are not given" : "the date the pack gives its funds' returns";
+    const headText = p.head ? `the ${HEAD_NAME[p.head.source]} table, ${dateText(p.head.asOn)}` : null;
+    if (p.asOn && p.asOn.kind === 'value') {
+      out.push(`${head}: a source of Regular-plan fund returns after the MF Monitor, as on ${formatDay(p.asOn.v)} (${basis}). It gives a fund its return only when no earlier source lists the fund, and only when its date is the date of the first source's table${headText ? ` (${headText})` : ''}.`);
+    } else {
+      out.push(`${head}: a source of Regular-plan fund returns after the MF Monitor, with no date (${plainText(p.asOn && p.asOn.kind === 'missing' ? p.asOn.reason : 'not given')}), so it gives no fund its return: a table without a date never fills another.`);
+    }
+    const filledAny = WEIGHTED_TENORS.some((t) => p.filled[t].length > 0);
+    for (const t of WEIGHTED_TENORS) {
+      const xs = p.filled[t];
+      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return from the ${PACK_NAME} for ${plural(xs.length, 'fund', 'funds')}: ${fiveThenMore(xs)}.`);
+    }
+    if (!filledAny) {
+      const differs = p.asOn?.kind === 'value' && p.head?.asOn.kind === 'value' && p.asOn.v !== p.head.asOn.v;
+      out.push(`No fund's 3Y or 5Y return in this table comes from the ${PACK_NAME}.${differs && headText ? ` Its date is not the date of ${headText}.` : ''}`);
+    }
+  }
+  if (p.refused === null || p.unmapped.length > 0) {
+    const miss = p.unmapped.length > 0 ? `: ${fiveThenMore(p.unmapped.map((u) => `${u.name} (${u.reason})`))}` : '';
+    out.push(`Joined by AMFI scheme code: ${plural(p.joined, 'Regular-plan name has', 'Regular-plan names have')} a code; ${p.inPack} ${p.inPack === 1 ? 'is' : 'are'} in the pack and ${p.unmapped.length} ${p.unmapped.length === 1 ? 'is' : 'are'} not${miss}.`);
+  }
+  if (p.codesLeftOut.length > 0) {
+    out.push(`${plural(p.codesLeftOut.length, 'name of the scheme-code list is', 'names of the scheme-code list are')} left out of the join: ${fiveThenMore(p.codesLeftOut.map((x) => `${x.name} (${x.reason})`))}.`);
+  }
+  if (p.noReturn.length > 0) {
+    const reasonOf = (r: PackReturnsNote['noReturn'][number]['reasons']): string => {
+      const ks = (['1y', '3y', '5y'] as const).filter((k) => r[k] !== undefined);
+      const vs = ks.map((k) => r[k]!);
+      return ks.length === 3 && vs.every((v) => v === vs[0]) ? vs[0]! : ks.map((k) => `${k.toUpperCase()}: ${r[k]}`).join('; ');
+    };
+    out.push(`The pack gives no return at one tenor or more for ${p.noReturn.length} of the ${p.inPack} ${p.inPack === 1 ? 'fund' : 'funds'} in it: ${fiveThenMore(p.noReturn.map((x) => `${x.name} (${reasonOf(x.reasons)})`))}.`);
+  }
+  out.push(PACK_DIRECT_LINE);
+  return out;
+}
+
+function weightedVM(rows: readonly WeightedReturnRow[] | null | undefined, labels: Readonly<Record<string, string>>, pack?: PackReturnsNote): WeightedReturnsVM | null {
   if (!rows || rows.length === 0) return null;
   const notes: string[] = [];
   const out = rows.map((r) => {
@@ -111,6 +175,7 @@ function weightedVM(rows: readonly WeightedReturnRow[] | null | undefined, label
   if (out.some((r) => r.cells.some((c) => c.marker === PARTIAL_MARKER))) {
     notes.push(`A figure marked ${PARTIAL_MARKER} covers only part of the mutual-fund value; its note gives the share and what was left out.`);
   }
+  if (pack) notes.push(...packNotes(pack));
   return { title: WEIGHTED_TITLE, cols: WEIGHTED_TENORS.map((t) => TENOR_KEY[t]), rows: out, notes };
 }
 
@@ -199,7 +264,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
   return { key: b.key, title, cols: b.cols, rows, notes };
 }
 
-export function buildPerformanceVM(res: PerformanceResult | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>> } = {}): PerformanceVM {
+export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>> } = {}): PerformanceVM {
   if (!res) return { plan: 'regular', directAvailable: false, buckets: [], notes: [], empty: 'The performance tables appear once a base file is accepted in section 1.', weighted: null };
   const direct = plan === 'direct' && res.direct !== null;
   const list = direct ? res.direct! : res.regular;
@@ -219,6 +284,6 @@ export function buildPerformanceVM(res: PerformanceResult | null, plan: Performa
     buckets: list.map((b) => bucketVM(b, direct ? 'direct' : 'regular', direct)),
     notes,
     empty: list.length === 0 ? 'No holding has a performance table.' : null,
-    weighted: weightedVM(res.weighted, opts.clientLabels ?? {}),
+    weighted: weightedVM(res.weighted, opts.clientLabels ?? {}, res.pack),
   };
 }
