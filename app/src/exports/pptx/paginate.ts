@@ -156,6 +156,10 @@ export function paginateTable<T>(
       used += h;
     }
     while (i < body.length && i - start > 1 && kinds.isGroupHeader((body[i - 1] as Sized).row)) i -= 1;
+    // W-56c H1 (e, f), totalOnce only: a page never holds only group rows; it takes the first row under them.
+    if (once && i < body.length && body.slice(start, i).every((b) => kinds.isGroupHeader(b.row))) {
+      while (i < body.length && kinds.isGroupHeader((body[i - 1] as Sized).row)) i += 1;
+    }
     const pageRows = [...repeat.map((r) => r.row), ...body.slice(start, i).map((b) => b.row)];
     if (total && withTotal(i)) pageRows.push(total.row);
     pages.push({ rows: pageRows, continued: pages.length > 0, repeated: repeat.length });

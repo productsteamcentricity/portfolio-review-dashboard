@@ -39,7 +39,7 @@ import { C24_SOURCE } from '../../app/src/exports/pptx/components/C-24-fund-irr.
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
-import { deckOf } from '../exports/pptx/sheet-deck.ts';
+import { assertContentArea, deckOf } from '../exports/pptx/sheet-deck.ts';
 
 const lib = loadPptxGenJS();
 const AS_ON = ymdToDay(2026, 9, 30);
@@ -68,6 +68,8 @@ const screen = (store: Store) => {
   return deckPickerScreen(deckPlanOf(deckInputsOf(s)!), { overview: s.vm!, picks: s.deckPicks, gate: exportGateOf(s) });
 };
 const inv = async (bytes: Uint8Array): Promise<Slide[]> => (await slideInventory(bytes, lib.JSZip)).slides;
+/** W-56c H1: what a C-21 slide says under its table: the footnote and the notes box above the footnote line. */
+const onSlideNotes = (s: Slide): string => ['chrome footnote', 'C-21 notes'].map((n) => s.shapes.find((o) => o.name === n)?.text ?? '').join(' ');
 const slideText = (s: Slide): string => [...s.shapes.map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), s.notes].join('\n');
 const firstClientKey = (store: Store): string => store.get().lookthrough.result!.scopes.find((x) => x.basis.key.startsWith('client:'))!.basis.key;
 
@@ -390,14 +392,15 @@ function reviewerClient(markers: boolean): HoldingsVM {
   return { ...vm, clients: [{ ...client, notes: [...fill, ...client.notes] }] };
 }
 
-// The reviewer's two cases ran over 4 and 9 pages with the Grand Total on each; without it on the earlier pages the second
-// takes 8.
-for (const [markers, minPages] of [[false, 4], [true, 8]] as const) {
+// The reviewer's two cases ran over 4 and 9 pages at 09fe9a5. W-56c H1: the protected notes no longer cut the rows of a page
+// (the notes box above the footnote line takes what it needs, per page), so both run over 4 pages, as their 59 rows need.
+for (const [markers, minPages] of [[false, 4], [true, 4]] as const) {
   test(`B1, F1: C-21 in the deck, ${minPages}+ pages: each subtotal and the Grand Total print once; the sums add up`, async () => {
     const vm = reviewerClient(markers);
     const client = vm.clients[0]!;
-    const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends' }));
-    assert.ok(deck.slides.length >= minPages, `${deck.slides.length} pages`);
+    const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends', asOnText: '30 Sep 2026' }));
+    assert.equal(deck.slides.length, minPages, `${deck.slides.length} pages`);
+    for (const s of deck.slides) assertContentArea(s);
     const cmvCol = vm.columns.findIndex((c) => c.id === 'cmv');
     const groups = new Set(client.rows.filter((r) => r.level === 'asset' || r.level === 'product').map((r) => r.name));
     const num = (t: string): number => Number(t.replace(/[^0-9.\-]/g, ''));
@@ -421,8 +424,17 @@ for (const [markers, minPages] of [[false, 4], [true, 8]] as const) {
         }
         if (t !== '') { items += num(t); sumAll += num(t); }
       }
-      const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+      const foot = onSlideNotes(s);
       assert.ok(foot.includes(SUBTOTAL_NOTE), `page ${p + 1}: the subtotal note on every page`);
+      // W-56c H1: every page prints a figure of a holding, the as-on date and the caption.
+      assert.ok(rows.some((r) => r.cells[0]!.text.startsWith('Synthetic') && r.cells[cmvCol]!.text !== ''), `page ${p + 1}: a holding's figure`);
+      assert.ok(foot.includes('Portfolio as on 30 Sep 2026.') && foot.includes(client.caption), `page ${p + 1}: the as-on date and the caption`);
+      assert.ok(!s.notes.includes(client.caption) && !s.notes.includes('Portfolio as on'), `page ${p + 1}: neither only in the speaker notes`);
+      // W-56c H3: notes come from what is printed: a "p" note only with a printed p, a dash note only with a printed dash.
+      const printedCells = rows.flatMap((r) => r.cells.slice(1).map((c) => c.text));
+      if (/marked p\b|p marks/.test(foot)) assert.ok(printedCells.some((x) => /\dp$/.test(x)), `page ${p + 1}: a p note without a p`);
+      if (/A dash marks/.test(foot)) assert.ok(printedCells.includes('—'), `page ${p + 1}: a dash note without a dash`);
+      for (const r of rows) if (r.cells[0]!.text.endsWith(CONTINUED)) assert.ok(!/[†‡§]/.test(r.cells[0]!.text), `page ${p + 1}: a blank row prints no marker`);
     });
     assert.equal(grandRows, 1);
     // By hand: the printed figures add up to the items + every group subtotal once + ONE Grand Total, and the Grand Total
@@ -571,7 +583,7 @@ test('F3: a marker note only beside its marker; a dash names itself as a dash; t
   const client = vm.clients.find((c) => c.key === key.slice('client:'.length).split(',')[0])!;
   let dashReasons = 0;
   for (const s of slides) {
-    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    const foot = onSlideNotes(s);
     const cells = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells.slice(1).map((c) => c.text));
     const names = s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text);
     if (/p marks a figure/.test(foot) || /marked p\b/.test(foot)) assert.ok(cells.some((t) => /\dp$/.test(t)), `slide ${s.index}: a p note without a p`);
@@ -724,4 +736,19 @@ test('F6 (code): a picked deck after a recompute that keeps the picks: a pick no
   const out = await store.exportFrameDeck({ kind: 'picked' });
   assert.ok(out.kind === 'deck');
   assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-05']);
+});
+
+test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figures, the as-on date and the caption on it', async () => {
+  const { store, w } = storeOf('syn-standard', { irr: true });
+  store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
+  await store.exportFrameDeck({ kind: 'section', sectionId: 'holdings-performance' });
+  const pages = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
+  assert.equal(pages.length, 1);
+  const s = pages[0]!;
+  const notes = onSlideNotes(s);
+  assert.ok(notes.includes('Portfolio as on 30 Sep 2026.'));
+  assert.ok(notes.includes(XIRR_CAPTION.irr));
+  assert.ok(!s.notes.includes(XIRR_CAPTION.irr));
+  assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Sample Bluechip')));
+  assertContentArea(s);
 });
