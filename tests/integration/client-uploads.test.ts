@@ -220,7 +220,7 @@ describe('W-63b C2: a pick that finishes after the review changed is dropped', (
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT(), at: clientPickIdentity(store.get()) });
     assert.ok(store.get().clientUploads.soa?.loaded);
   });
-  test('through the slot’s pick: the file is read while a new base file is picked; the upload is dropped', async () => {
+  test('through the pick of the slot: the file is read while a new base file is picked; the upload is dropped', async () => {
     const pick = await pickOf();
     const { store } = reviewed();
     let release!: () => void;

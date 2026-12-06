@@ -91,7 +91,7 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
     assert.match(SOA_DATE_TEXT, /date not stated in the client statement.*\(default awaiting the owner/);
   });
   test('no en or em dash in any string (D-029); the slot says which input it is not', () => {
-    assert.ok(!/[–—]/.test(all(vm)));
+    assert.ok(![0x2013, 0x2014].some((c) => all(vm).includes(String.fromCharCode(c))), 'no en or em dash');
     assert.match(CLIENT_SLOT_HELP.soa, /It is NOT the PMS\/AIF performance file/);
     assert.match(CLIENT_SLOT_HELP.bonds, /It is NOT the PMS\/AIF performance file/);
   });
@@ -193,13 +193,21 @@ describe('the slot states', () => {
 });
 
 describe('W-63b C3: safe text, and a merge that failed', () => {
-  test('control and direction characters are taken out; a very long file name is cut', () => {
-    const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Al‮pha')]);
-    const vm = clientUploadSlotView('soa', { ...slot(loaded), fileName: `x‮${'a'.repeat(5000)}.xlsx` }, ctxOf(loaded));
-    assert.ok(!/[ --‎‏‪-‮⁦-⁩]/.test(JSON.stringify(vm).replace(/\[nrt"\]/g, '')));
+  test('control, direction and zero-width characters are taken out; a very long file name is cut (W-63b C3, W-63c)', () => {
+    const ch = (...codes: number[]): string => String.fromCharCode(...codes);
+    // every code point the slot takes out: C0 (not the whitespace ones), DEL and C1, the Arabic letter mark, the zero-width
+    // characters and direction marks, the bidi embeddings, overrides and isolates, the word joiner, the BOM
+    const all = [0x00, 0x07, 0x1f, 0x7f, 0x9f, 0x061c, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060, 0x2066, 0x2069, 0xfeff];
+    const bad = ch(...all);
+    const loaded = soaLoaded([SOA_HEADER, ...alphaRows(`Al${ch(0x202e)}pha${ch(0x07)}`)]);
+    const vm = clientUploadSlotView('soa', { ...slot(loaded), fileName: `x${bad}${'a'.repeat(5000)}.xlsx` }, ctxOf(loaded));
+    const shown = [vm.status!, ...vm.notes.flatMap((n) => n.lines)].join(' ');
+    for (const c of all) assert.ok(!shown.includes(ch(c)), `U+${c.toString(16).padStart(4, '0')} is taken out`);
     assert.ok(vm.status!.length < 200, `cut: ${vm.status!.length}`);
-    assert.match(vm.status!, /^Read, not used by any holding\. x a{100,}\.\.\. \(5007 characters\), 2\.0 KB\.$/);
-    assert.deepEqual(lines(vm, 'scale'), ['Al pha: percent as typed.']);
+    assert.match(vm.status!, /^Read, not used by any holding\. xa{100,}\.\.\. \(5006 characters\), 2\.0 KB\.$/);
+    assert.deepEqual(lines(vm, 'scale'), ['Alpha: percent as typed.']);
+    const named = clientUploadSlotView('soa', { ...slot(loaded), fileName: `a${ch(0x200b)}b${ch(0xfeff)}c${ch(0x061c)}.xlsx` }, ctxOf(loaded));
+    assert.match(named.status!, /\. abc\.xlsx, 2\.0 KB\.$/);
   });
   test('the merge threw: the upload could not be used, and why (never "no look-through data")', () => {
     const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Alpha')]);
@@ -240,7 +248,7 @@ describe('the slot markup prints text, never markup', () => {
     assert.ok(!out.elements.some((e) => e.endsWith(' style')), 'no inline style');
     assert.match(out.byId.get('client-soa-help') ?? '', /NOT the PMS\/AIF performance file/);
   });
-  test('C1: the outcome is inside the role=status region: the chip word, and a refusal’s sentence', async () => {
+  test('C1: the outcome is inside the role=status region: the chip word, and the sentence of a refusal', async () => {
     const m = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'client-upload-slot.tsx'));
     const Body = m['ClientUploadSlotBody'] as (p: unknown) => unknown;
     const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Alpha')]);

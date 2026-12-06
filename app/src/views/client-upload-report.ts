@@ -97,11 +97,23 @@ export const UNREADABLE_REFUSAL: ClientUploadError = Object.freeze({ refused: tr
 function sizeOf(n: number): string {
   return n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
-/** W-63b C3: the text of a file or a reader string made safe to show: control and direction characters (C0, C1, the bidi marks
- * and overrides) become spaces, then whitespace is collapsed (format.ts plainText). */
-const CONTROLS = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+/** W-63b C3, W-63c: the code points taken out of any shown file or reader string: C0 controls other than the whitespace ones
+ * (those collapse to one space), DEL and C1, the Arabic letter mark, the zero-width characters and direction marks, the bidi
+ * embeddings, overrides and isolates, the word joiner and the byte order mark. Written as numbers, never as typed characters. */
+const STRIP: ReadonlyArray<readonly [number, number]> = [
+  [0x00, 0x08], [0x0e, 0x1f], [0x7f, 0x9f], [0x061c, 0x061c], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x2060], [0x2066, 0x2069], [0xfeff, 0xfeff],
+];
+function stripped(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (!STRIP.some(([a, b]) => c >= a && c <= b)) out += ch;
+  }
+  return out;
+}
+/** The text made safe to show: those code points taken out, then whitespace collapsed (format.ts plainText). */
 function safe(s: string): string {
-  return plainText(String(s).replace(CONTROLS, ' '));
+  return plainText(stripped(String(s)));
 }
 /** A file name longer than FILE_NAME_MAX characters is cut, with its length said. */
 const FILE_NAME_MAX = 120;
