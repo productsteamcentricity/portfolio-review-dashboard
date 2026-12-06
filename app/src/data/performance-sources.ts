@@ -15,6 +15,34 @@ import { parseDayText } from '../engine/dates.ts';
 import { parseProductClassRules } from '../engine/match/product-class.ts';
 import { asOnOf, readBlock, type BlockText, domBlockText } from './refdata.ts';
 import { priceDayOf } from './price-days.ts';
+import { isDirectKey } from '../engine/match/rekey.ts';
+
+/**
+ * W-67 item 1: the vendor Regular name -> AMFI scheme code map the pack join uses (engine/returns/pack-sources.ts joins
+ * by this exact code, never by a similar name), from the embedded FUND_RANKS_CODES. Only clean entries are kept: a name
+ * that names a Direct plan (its code is a Direct plan's code), a code that is not one number, and a code given for more
+ * than one name are left out, each with its reason (on the October 2026 data: 13 Direct-only scheme names of 1,262).
+ */
+export type PackCodeMap = { codesByName: Record<string, string>; total: number; leftOut: Array<{ name: string; reason: string }> };
+
+export function packCodesByName(text: BlockText = domBlockText): PackCodeMap {
+  const block = (readBlock('FUND_RANKS_CODES', text) ?? {}) as Record<string, unknown>;
+  const entries = Object.entries(block);
+  const codeOf = (v: unknown): string | null => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : null);
+  const uses = new Map<string, number>();
+  for (const [, v] of entries) { const c = codeOf(v); if (c !== null) uses.set(c, (uses.get(c) ?? 0) + 1); }
+  const codesByName: Record<string, string> = {};
+  const leftOut: PackCodeMap['leftOut'] = [];
+  for (const [name, v] of entries) {
+    const c = codeOf(v);
+    // Direct plans are not joined to the pack (default awaiting the owner; the engine builds no Direct table)
+    if (isDirectKey(name)) leftOut.push({ name, reason: 'the name is a Direct plan' });
+    else if (c === null || !/^\d+$/.test(c)) leftOut.push({ name, reason: 'its scheme code is not one number' });
+    else if ((uses.get(c) ?? 0) > 1) leftOut.push({ name, reason: 'its scheme code is also given for another name' });
+    else codesByName[name] = c;
+  }
+  return { codesByName, total: entries.length, leftOut };
+}
 
 /** The uploaded monitors' blocks and the data date each file states, as written. */
 export type MonitorUploads = { blocks: MonitorBlocks; dates: Partial<Record<keyof MonitorBlocks, string>> };
