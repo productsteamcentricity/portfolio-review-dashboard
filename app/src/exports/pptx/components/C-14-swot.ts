@@ -4,10 +4,11 @@
 // so the slide reads the composition the deck's observation run gives (the same run as section 3). Nothing here picks,
 // orders or words a pointer.
 //
-// An empty quadrant says "None identified on the data supplied" and, on the slide, its status: what the rules that feed the
-// quadrant (each rule's `swot`, rule bank §6.10) did on this run: fired with no pointer for it, did not fire, not evaluated,
-// not tested on this scope. That status wording is a default awaiting the owner, as are the quadrant titles. A pointer that
-// fails the deck's text lint is left out and counted; pointers beyond the four of a quadrant are counted on the slide.
+// A quadrant with no pointer says "None identified on the data supplied" only when no fired observation feeds it; when
+// fired observations feed it with no SWOT wording yet, the box counts and names them and says where they are (W-66b B4).
+// Under the slide's footnote: what the other rules that feed it did (each outcome under its own name, W-66b C-F2). That
+// wording is a default awaiting the owner, as are the quadrant titles. A pointer that fails the deck's text lint is left out
+// and counted; pointers beyond the four of a quadrant are counted on the slide.
 
 import type { SwotQuadrant } from '../../../model/observation.ts';
 import type { Composition } from '../../../observations/compose.ts';
@@ -39,6 +40,8 @@ const BULLET = String.fromCharCode(0x2022);
 export type C14Input = {
   composition: Pick<Composition, 'swot' | 'shown' | 'suppressed'>;
   vm: Pick<ObservationsVM, 'notFired' | 'notTested'>;
+  /** The ids of the observations printed on the Observations slide (C-13), so an empty quadrant can point to them. */
+  narrativeIds?: ReadonlySet<string>;
   /** The rules of the run (their `swot`): rule bank §6.10. */
   rules: readonly Pick<AnyRule, 'id' | 'swot'>[];
 };
@@ -52,23 +55,49 @@ export function c14Included(c: Pick<Composition, 'swot'> | null | undefined): bo
 
 const list = (ids: readonly string[]): string => [...new Set(ids)].join(', ');
 
-/** The status sentence of an empty quadrant: what the rules feeding it did on this run (see the header). */
+/**
+ * W-66b B4: the box of a quadrant with no pointer printed. "None identified on the data supplied" ONLY when no fired
+ * observation feeds the quadrant; a fired observation that feeds it with no SWOT wording yet is said so, counted and named
+ * (default awaiting the owner, the wording).
+ */
+export function emptyBoxText(q: SwotQuadrant, input: C14Input, narrativeKeys?: ReadonlySet<string>): string {
+  const feeding = input.composition.shown.filter((c) => c.observation.swot.includes(q));
+  const noWording = feeding.filter((c) => c.pointers[q] === undefined);
+  const failing = feeding.filter((c) => c.pointers[q] !== undefined);
+  const hidden = input.composition.suppressed.filter((c) => c.observation.swot.includes(q));
+  const out: string[] = [];
+  if (noWording.length > 0) {
+    const n = noWording.length;
+    const onC13 = narrativeKeys ? noWording.every((c) => narrativeKeys.has(c.observation.id)) : false;
+    out.push(`${n} fired ${n === 1 ? 'observation belongs' : 'observations belong'} here (${list(noWording.map((c) => c.observation.ruleId))}); ${n === 1 ? 'its' : 'their'} SWOT wording is not written yet (default awaiting the owner). ${onC13 ? `${n === 1 ? 'It is' : 'They are'} on the Observations slide.` : `${n === 1 ? 'It is' : 'They are'} listed in section 3 of the screen.`}`);
+  }
+  if (failing.length > 0) out.push(`${failing.length} fired ${failing.length === 1 ? 'observation has its pointer' : 'observations have their pointers'} here left out: not passing the deck text lint (${list(failing.map((c) => c.observation.ruleId))}).`);
+  if (hidden.length > 0) out.push(`${hidden.length} fired ${hidden.length === 1 ? 'observation of this quadrant is' : 'observations of this quadrant are'} not shown (${list(hidden.map((c) => c.observation.ruleId))}); section 3 gives the reason.`);
+  return out.length > 0 ? out.join(' ') : C14_EMPTY;
+}
+
+/**
+ * The status sentence of an empty quadrant: what the rules feeding it that did not fire did on this run. W-66b C-F2: each
+ * outcome under its own name, as the view-model gives it ("silent" reads "did not fire"); an outcome this code does not know
+ * is printed as it is, never under another outcome's label.
+ */
 export function emptyStatus(q: SwotQuadrant, input: C14Input): string {
   const feeding = input.rules.filter((r) => r.swot.includes(q)).map((r) => r.id);
-  const fired = list(input.composition.shown.filter((c) => c.observation.swot.includes(q) && c.pointers[q] === undefined).map((c) => c.observation.ruleId));
-  const hidden = list(input.composition.suppressed.filter((c) => c.observation.swot.includes(q)).map((c) => c.observation.ruleId));
-  const silent = list(input.vm.notFired.filter((r) => r.outcome === 'silent' && feeding.includes(r.ruleId)).map((r) => r.ruleId));
-  const notEval = list(input.vm.notFired.filter((r) => r.outcome !== 'silent' && feeding.includes(r.ruleId)).map((r) => r.ruleId));
+  const byOutcome = new Map<string, string[]>();
+  for (const r of input.vm.notFired) {
+    if (!feeding.includes(r.ruleId)) continue;
+    const label = String(r.outcome) === 'silent' ? 'did not fire' : String(r.outcome);
+    byOutcome.set(label, [...(byOutcome.get(label) ?? []), r.ruleId]);
+  }
   const notTested = list(input.vm.notTested.filter((r) => feeding.includes(r.ruleId)).map((r) => r.ruleId));
   const parts = [
-    ...(fired ? [`fired with no pointer for it: ${fired}`] : []),
-    ...(hidden ? [`fired and not shown: ${hidden}`] : []),
-    ...(silent ? [`did not fire: ${silent}`] : []),
-    ...(notEval ? [`not evaluated: ${notEval}`] : []),
+    ...[...byOutcome].map(([label, ids]) => `${label}: ${list(ids)}`),
     ...(notTested ? [`not tested on this scope: ${notTested}`] : []),
   ];
   const title = C14_QUADRANT_TITLE[q];
-  return parts.length === 0 ? `${title}: no rule of this build feeds this quadrant.` : `${title}, the rules that feed it: ${parts.join('; ')}.`;
+  const fired = input.composition.shown.some((c) => c.observation.swot.includes(q)) || input.composition.suppressed.some((c) => c.observation.swot.includes(q));
+  if (parts.length === 0) return fired ? `${title}: every other rule of this build that feeds it fired.` : `${title}: no rule of this build feeds this quadrant.`;
+  return `${title}, the rules that feed it and did not fire: ${parts.join('; ')}.`;
 }
 
 export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Options): C14Result {
@@ -118,7 +147,7 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
     const y = L.top + Math.floor(i / 2) * (cellH + L.gap);
     sectionLabel(slide, col.x, y, col.w - 13, { text: C14_QUADRANT_TITLE[q], name: `${C14_ID} ${q} label` });
     const boxH = cellH - L.labelH;
-    const texts = printed[q].length > 0 ? printed[q].map((t) => `${BULLET} ${t}`) : [C14_EMPTY];
+    const texts = printed[q].length > 0 ? printed[q].map((t) => `${BULLET} ${t}`) : [xmlSafe(emptyBoxText(q, input, input.narrativeIds))];
     const need = texts.reduce((a, t) => a + measure.lines(t, size, false, col.w - 16) * 10.8 + 3, 0);
     if (need > boxH + 1e-9) throw new Error(`C-14: the ${C14_QUADRANT_TITLE[q]} pointers do not fit their quadrant`);
     const runs: PptxTextRun[] = texts.map((t, k) => ({ text: t, options: { ...(k < texts.length - 1 ? { breakLine: true } : {}), ...(printed[q].length === 0 ? { italic: true } : {}) } }));

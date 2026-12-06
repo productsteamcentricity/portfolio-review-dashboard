@@ -7,7 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C14_EMPTY, C14_STATUS_NOTE, c14Included, emptyStatus, renderC14, type C14Input } from '../../../app/src/exports/pptx/components/C-14-swot.ts';
+import { C14_EMPTY, C14_STATUS_NOTE, c14Included, emptyBoxText, emptyStatus, renderC14, type C14Input } from '../../../app/src/exports/pptx/components/C-14-swot.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 import { composition, vmOf } from './obs-sample.ts';
 
@@ -42,14 +42,16 @@ describe('C-14 SWOT', () => {
     assert.ok(result.printed.W[0]!.includes('pointer 1') && result.printed.W[3]!.includes('pointer 4'));
     const w = s.shapes.find((o) => o.name === 'C-14 W pointers')!.text;
     assert.ok(!w.includes('pointer 5'));
-    for (const q of ['S', 'O', 'T']) assert.equal(s.shapes.find((o) => o.name === `C-14 ${q} pointers`)!.text, C14_EMPTY, q);
+    for (const q of ['S', 'O']) assert.equal(s.shapes.find((o) => o.name === `C-14 ${q} pointers`)!.text, C14_EMPTY, q);
+    // W-66b B4: DIV-03 fired and feeds T with no pointer: T does not read "None identified".
+    assert.equal(s.shapes.find((o) => o.name === 'C-14 T pointers')!.text, '1 fired observation belongs here (DIV-03); its SWOT wording is not written yet (default awaiting the owner). It is listed in section 3 of the screen.');
     const on = onSlide(s);
     assert.ok(on.startsWith('Family. Portfolio as on 30 Sep 2026.'), on);
     assert.ok(on.includes('Weaknesses: 1 further pointer is not on the slide (four a quadrant, by materiality).'), on);
     // T: DIV-03 fired with no T pointer; PERF-06 did not fire; DIV-08 not evaluated; CON-09 not tested. CON-01's
     // observations feed W only (the observation's own quadrants, a finding may narrow its rule's), so they are not counted for T.
     const t = emptyStatus('T', inp);
-    assert.equal(t, 'Threats, the rules that feed it: fired with no pointer for it: DIV-03; did not fire: PERF-06; not evaluated: DIV-08; not tested on this scope: CON-09.');
+    assert.equal(t, 'Threats, the rules that feed it and did not fire: did not fire: PERF-06; not evaluated: DIV-08; not tested on this scope: CON-09.');
     assert.ok(on.includes(t), on);
     assert.ok(on.includes(emptyStatus('S', inp)) && on.includes(C14_STATUS_NOTE));
     assert.ok(on.includes(emptyStatus('O', inp)));
@@ -63,5 +65,34 @@ describe('C-14 SWOT', () => {
     const c = composition([{ ruleId: 'CON-01', swot: ['W', 'T'] }]);
     assert.equal(c14Included(c), false);
     assert.throws(() => renderC14({} as never, { composition: c, vm: vmOf(c), rules: [] }, opts), /no quadrant has a pointer/);
+  });
+
+  test('W-66b B4: the CON-04 case through composeRun: Weaknesses never reads "None identified"; it names CON-04 and points to C-13', async () => {
+    const { composeRun } = await import('../../../app/src/observations/compose.ts');
+    const { RULES } = await import('../../../app/src/observations/rules/index.ts');
+    const obs = (k: number) => ({
+      id: `CON-04@1:family:fp1_${String(k).padStart(16, '0')}`, ruleId: 'CON-04', ruleVersion: 1, family: 'concentration', mode: 'RO', section: 'concentration',
+      severity: 'attention', driver: 'risk', swot: ['W', 'T'], subject: `stock${k}`, affectedShare: 0.5 - k / 100, evidence: [],
+      fingerprint: `fp1_${String(k).padStart(16, '0')}`, thresholds: { version: 1, values: {} }, dataQuality: { status: 'OK', notes: [] },
+      fills: { top_n: '10', top10_pct: `${60 + k}.00%`, coverage_clause: '', stock: `Made Up Co ${k}`, stock_pct: `${12 + k}.50%` },
+    });
+    const c = composeRun({ scopeKey: 'family', mode: 'RO', asOf: '2026-09-30', results: [{ kind: 'fired', ruleId: 'CON-04', observations: [0, 1, 2, 3, 4].map(obs) }] } as never, RULES);
+    const vm = vmOf(c);
+    assert.ok(c.swot.T.pointers.length > 0 && c.swot.W.pointers.length === 0, JSON.stringify(c.swot));
+    const narrativeIds = new Set(vm.groups.flatMap((g) => g.items.map((x) => x.id)));
+    const { inv } = await deckOf((pptx) => renderC14(pptx, { composition: c, vm, rules: RULES, narrativeIds }, opts));
+    const w = inv.slides[0]!.shapes.find((o) => o.name === 'C-14 W pointers')!.text;
+    assert.equal(w, '5 fired observations belong here (CON-04); their SWOT wording is not written yet (default awaiting the owner). They are on the Observations slide.');
+    assert.notEqual(emptyBoxText('S', { composition: c, vm, rules: RULES }), w);
+    assert.equal(emptyBoxText('S', { composition: c, vm, rules: RULES }), C14_EMPTY);
+  });
+
+  test('W-66b C-F2: an outcome is printed under its own name ("not applicable", "error", an unknown one), never as "not evaluated"', () => {
+    const inp = input();
+    const stub = (outcome: string, ruleId: string) => ({ ruleId, outcome: outcome as never, reason: 'x', line: '', missing: [] });
+    const vm = { ...inp.vm, notFired: [stub('not applicable', 'PERF-06'), stub('error', 'DIV-08'), stub('a future outcome', 'CON-09')], notTested: [] };
+    const t = emptyStatus('T', { ...inp, vm });
+    assert.equal(t, 'Threats, the rules that feed it and did not fire: not applicable: PERF-06; error: DIV-08; a future outcome: CON-09.');
+    assert.ok(!t.includes('not evaluated'));
   });
 });

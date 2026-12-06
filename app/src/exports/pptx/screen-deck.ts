@@ -25,7 +25,7 @@ import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
-import { c13Renderer } from './components/C-13-observations-narrative.ts';
+import { c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
 import { c07Facts, c07Renderer } from './components/C-07-review-snapshot.ts';
 import { RULES } from '../../observations/rules/index.ts';
@@ -104,7 +104,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
     'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria)(pptx, slide, ctx),
     'C-14': (pptx, slide, ctx) => {
       const o = observations('C-14');
-      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to.
+      const narrativeIds = new Set(o.vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c))).map((c) => c.id));
+      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // The facts strip from the view-models the screen has: the overview (the family's) and the scope's equity look-through.
