@@ -18,11 +18,12 @@ import { CON_04 } from './con-04.ts';
 import { CON_06 } from './con-06.ts';
 import { DIV_03 } from './div-03.ts';
 import { DIV_08 } from './div-08.ts';
+import { DIV_09 } from './div-09.ts';
 import { PERF_06 } from './perf-06.ts';
 import { PERF_07 } from './perf-07.ts';
 import { PERF_10 } from './perf-10.ts';
 
-export const RULES: readonly AnyRule[] = [DIV_03, CON_01, CON_02, CON_04, CON_06, PERF_06, PERF_07, PERF_10, DIV_08];
+export const RULES: readonly AnyRule[] = [DIV_03, CON_01, CON_02, CON_04, CON_06, PERF_06, PERF_07, PERF_10, DIV_08, DIV_09];
 
 /** The registry of the shipped rules; it refuses a malformed rule or a repeated id. */
 export function shippedRules(): RuleRegistry {

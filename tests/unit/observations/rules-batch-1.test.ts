@@ -316,7 +316,7 @@ describe('batch 1 together', () => {
     const want: Record<string, [string, string[]]> = {
       'DIV-03': ['risk', ['W', 'O']], 'CON-01': ['risk', ['W', 'T']], 'CON-02': ['risk', ['T']],
       'CON-04': ['risk', ['W', 'T']], 'CON-06': ['risk', ['W', 'T']],
-      'DIV-08': ['return', ['W']], // W-60
+      'DIV-08': ['return', ['W']], 'DIV-09': ['return', ['W']], // W-60
     };
     for (const r of RULES.filter((x) => !x.id.startsWith('PERF-'))) assert.deepEqual([r.driver, [...r.swot]], want[r.id], r.id); // PERF: perf.test.ts
   });
