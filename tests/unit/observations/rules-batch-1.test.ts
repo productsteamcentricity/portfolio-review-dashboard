@@ -316,6 +316,7 @@ describe('batch 1 together', () => {
     const want: Record<string, [string, string[]]> = {
       'DIV-03': ['risk', ['W', 'O']], 'CON-01': ['risk', ['W', 'T']], 'CON-02': ['risk', ['T']],
       'CON-04': ['risk', ['W', 'T']], 'CON-06': ['risk', ['W', 'T']],
+      'DIV-08': ['return', ['W']], // W-60
     };
     for (const r of RULES.filter((x) => !x.id.startsWith('PERF-'))) assert.deepEqual([r.driver, [...r.swot]], want[r.id], r.id); // PERF: perf.test.ts
   });
@@ -351,7 +352,7 @@ describe('batch 1 together', () => {
     const c = composeRun(evaluateRules(shippedRules(), input(book)), shippedRules());
     assert.deepEqual([...new Set(c.shown.map((x) => x.observation.ruleId))].sort(), ['CON-01', 'CON-04', 'CON-06', 'DIV-03']);
     // CON-02 is silent here: House A is above the cap, and CON-02's text says neither breaches it.
-    assert.deepEqual(c.notFired.filter((r) => !r.ruleId.startsWith('PERF-')).map((r) => [r.ruleId, r.kind]), [['CON-02', 'silent']]); // PERF: perf.test.ts
+    assert.deepEqual(c.notFired.filter((r) => !r.ruleId.startsWith('PERF-') && !/^DIV-0[89]$/.test(r.ruleId)).map((r) => [r.ruleId, r.kind]), [['CON-02', 'silent']]); // PERF: perf.test.ts; DIV-08, DIV-09 (W-60): div-08.test.ts, div-09.test.ts
     assert.deepEqual(c.lint, []);
     for (const x of c.shown) {
       assert.deepEqual(lintObservationText(x.text!.full), [], x.text!.full);

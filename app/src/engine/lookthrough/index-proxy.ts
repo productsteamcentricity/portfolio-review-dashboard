@@ -37,6 +37,7 @@ import { dayToIso } from '../dates.ts';
 import { OBSERVATION_THRESHOLDS } from '../../observations/thresholds.ts';
 import { companyIdentity, namesNoCompany, buildStockIndex, type StockIndex } from './company.ts';
 import { blockOf, type Item } from './block.ts';
+import { benchmarkOf, indexKey } from '../classify/benchmarks.ts';
 
 type Block = Readonly<Record<string, unknown>>;
 
@@ -294,6 +295,8 @@ export type ActiveShareRow = {
   kind: 'fund' | 'sleeve';
   /** Number of funds pooled (1 for a fund). */
   funds: number;
+  /** W-60: the category label as written on the fund's holdings (null when they give none or different ones); a sleeve's own label. */
+  category: string | null;
   comparison: IndexComparison;
 };
 
@@ -334,7 +337,9 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
   for (const [key, xs] of byFund) {
     const p = poolWeights(xs);
     // default awaiting the owner: a fund's own look-through coverage is 1 (it has a company list); its unkeyed part lowers the coverage in compareToProxy
-    if (p) rows.push({ key, label: xs[0]!.h.instrumentName, kind: 'fund', funds: 1, comparison: compareToProxy(p.weights, 1, proxy, `fund ${xs[0]!.h.instrumentName}`, opts) });
+    const cats = new Set(xs.map((x) => x.h.categoryLabel ?? ''));
+    const category = cats.size === 1 && !cats.has('') ? xs[0]!.h.categoryLabel : null;
+    if (p) rows.push({ key, label: xs[0]!.h.instrumentName, kind: 'fund', funds: 1, category, comparison: compareToProxy(p.weights, 1, proxy, `fund ${xs[0]!.h.instrumentName}`, opts) });
   }
   const bySleeve = new Map<string, Item[]>();
   for (const x of members) {
@@ -350,7 +355,7 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
     const all = items.filter((x) => x.cmv > 0 && x.h.categoryLabel === label && x.lt.provider !== 'direct-equity' && x.lt.expected.includes('equity'));
     const allCr = all.reduce((t, x) => t + x.cmv, 0);
     const coverage = allCr > 0 ? Math.min(1, xs.filter((x) => x.cmv > 0).reduce((t, x) => t + x.cmv, 0) / allCr) : 0;
-    if (p) rows.push({ key: label, label, kind: 'sleeve', funds, comparison: compareToProxy(p.weights, coverage, proxy, `the ${label} sleeve`, opts) });
+    if (p) rows.push({ key: label, label, kind: 'sleeve', funds, category: label, comparison: compareToProxy(p.weights, coverage, proxy, `the ${label} sleeve`, opts) });
   }
   return rows;
 }
@@ -374,4 +379,77 @@ export function indexResultsOf(
     scope: scopeKey,
     byIndex: proxies.map((proxy) => ({ proxy, overlap: indexOverlap(equity, proxy, opts), rows: proxy.holdings === null ? [] : activeShareRows(items, proxy, opts) })),
   };
+}
+
+// ---- each fund and each sleeve against its CATEGORY's index (W-60: DIV-08 and DIV-09) ----------------------------------
+//
+// The category's index is the index of the category's DOCUMENTED benchmark (engine/classify/benchmarks.ts, the E-92 table copied
+// from the reference data), when that index is one of INDEX_NAMES: "Large Cap Fund" -> "Nifty 100 - TRI" -> Nifty 100. A category
+// with no documented benchmark, with two different ones (Multi Cap: Nifty 500 and Nifty 500 Multicap 50:25:25), or whose benchmark
+// is not a proxied index gives no index, with the reason; never the nearest index. A selection, no figure: each comparison is the
+// one activeShareRows made against that index's proxy, as it is. Using the documented benchmark as "the category index" of the
+// rule bank (DIV-08) is a default awaiting the owner.
+// Passive (DIV-08 "active funds only"): a fund whose category label or own name holds the whole word "Index" or "ETF" (a default
+// awaiting the owner: the data carries no passive flag; the Screener pack's is_passive is not read here); a sleeve whose label does.
+
+/** Default awaiting the owner: the word test for a passive fund or sleeve (see above). */
+export const PASSIVE_NOTE = 'default awaiting the owner: a fund is passive when its category or its name holds the word Index or ETF';
+const PASSIVE_WORDS = /(^| )(index|etf)( |$)/;
+export const isPassiveName = (s: string | null): boolean => s !== null && PASSIVE_WORDS.test(words(s));
+
+/** The proxied index of a category, or why there is none. */
+export function categoryIndexOf(category: string | null, indexes: readonly string[] = INDEX_NAMES): { index: string } | { why: string } {
+  if (category === null || category.trim() === '') return { why: 'its category is not given (or its holdings give different ones), so its category index is not known' };
+  const b = benchmarkOf(category);
+  if (b.benchmark === null) return { why: `no category index: ${b.reason}` };
+  const hit = indexes.find((i) => indexKey(i) === b.indexKey);
+  return hit === undefined ? { why: `no category index: the documented benchmark of "${category.trim()}", ${b.benchmark}, is not one of the proxied indexes` } : { index: hit };
+}
+
+export type CategoryIndexRow = {
+  key: string;
+  label: string;
+  kind: 'fund' | 'sleeve';
+  funds: number;
+  category: string | null;
+  passive: boolean;
+  /** The category's proxied index; null with `why`. */
+  index: string | null;
+  /** The proxy fund and its record's date; null when the index has none. */
+  proxy: { fund: string; asOn: string | null } | null;
+  /** The comparison against the category's index (its figure, or the engine's reason for none); null with `why`. */
+  comparison: IndexComparison | null;
+  why?: string;
+  /** A sleeve's funds against the same index (each fund's own comparison); `membersWhy` when not every fund of it has a row. */
+  members?: ReadonlyArray<{ key: string; label: string; comparison: IndexComparison }>;
+  membersWhy?: string;
+};
+
+/** Each fund and each sleeve of ONE scope's results (indexResultsOf) against its category's index. Funds and sleeves are those
+ * of any index with a proxy (every proxy sees the same funds); none when no index has one. */
+export function categoryIndexRows(r: IndexResults, indexes: readonly string[] = INDEX_NAMES): CategoryIndexRow[] {
+  const seen = new Map<string, ActiveShareRow>();
+  for (const e of r.byIndex) for (const row of e.rows) if (!seen.has(`${row.kind}|${row.key}`)) seen.set(`${row.kind}|${row.key}`, row);
+  const out: CategoryIndexRow[] = [];
+  for (const row of seen.values()) {
+    const passive = row.kind === 'fund' ? isPassiveName(row.category) || isPassiveName(row.label) : isPassiveName(row.category);
+    const base = { key: row.key, label: row.label, kind: row.kind, funds: row.funds, category: row.category, passive };
+    const ci = categoryIndexOf(row.category, indexes);
+    if ('why' in ci) { out.push({ ...base, index: null, proxy: null, comparison: null, why: ci.why }); continue; }
+    const e = r.byIndex.find((x) => x.proxy.index === ci.index);
+    if (e === undefined) { out.push({ ...base, index: ci.index, proxy: null, comparison: null, why: `${ci.index}: no result for this index` }); continue; }
+    const c = e.proxy.choice;
+    if (c.kind === 'none') { out.push({ ...base, index: ci.index, proxy: null, comparison: null, why: c.reason }); continue; }
+    const proxy = { fund: c.fundKey, asOn: e.proxy.asOn.kind === 'value' ? dayToIso(e.proxy.asOn.v) : null };
+    const mine = e.rows.find((x) => x.kind === row.kind && x.key === row.key);
+    if (mine === undefined) { out.push({ ...base, index: ci.index, proxy, comparison: null, why: `${ci.index}: the proxy fund ${c.fundKey} has no company list` }); continue; }
+    const res: CategoryIndexRow = { ...base, index: ci.index, proxy, comparison: mine.comparison };
+    if (row.kind === 'sleeve') {
+      const members = e.rows.filter((x) => x.kind === 'fund' && x.category === row.label).map((x) => ({ key: x.key, label: x.label, comparison: x.comparison }));
+      res.members = members;
+      if (members.length !== row.funds) res.membersWhy = `${row.funds - members.length} of the ${row.funds} funds of the ${row.label} sleeve give different category labels across their holdings, so they have no figure of their own here`;
+    }
+    out.push(res);
+  }
+  return out;
 }
