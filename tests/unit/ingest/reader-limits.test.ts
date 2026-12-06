@@ -250,11 +250,11 @@ function indexOfName(b: Uint8Array, name: string): number {
   return -1;
 }
 
-/** A zip of the entries of `zip` (read back with SheetJS's zip reader) plus `extra`. */
+/** A zip of the entries of `zip` (read back with SheetJS's zip reader, without its placeholder entry) plus `extra`. */
 function zipWith(zip: Uint8Array, extra: Array<[string, string]>): Uint8Array {
   const cfb = (xlsx as unknown as { CFB: { read(d: Uint8Array, o: object): { FullPaths: string[]; FileIndex: Array<{ type: number; content: Uint8Array }> } } }).CFB.read(zip, { type: 'array' });
   const files: Array<[string, string | Uint8Array]> = [];
-  cfb.FullPaths.forEach((p, i) => { const e = cfb.FileIndex[i]!; if (e.type === 2) files.push([p.replace(/^[^/]*\//, ''), new Uint8Array(e.content)]); });
+  cfb.FullPaths.forEach((p, i) => { const e = cfb.FileIndex[i]!; if (e.type === 2 && p.charCodeAt(p.indexOf('/') + 1) !== 1) files.push([p.replace(/^[^/]*\//, ''), new Uint8Array(e.content)]); });
   return zipFiles([...files, ...extra]);
 }
 
@@ -303,5 +303,27 @@ describe('W-65c: hostile zips (child process, 20 s per case)', () => {
         if (typeof r.full === 'number') assert.equal(r.pre, r.full, `${r.id}: full parse ${r.full}`);
       }
     }
+  });
+});
+
+// W-65d: names outside the white-list give null (today's path, one full read), whatever the library would make of them.
+describe('W-65d: entry-name white-list', () => {
+  test('"xl//workbook.xml", "Root Entry/xl/workbook.xml" and a non-ASCII name: null, one full read', async () => {
+    const { hostileCases } = await import('./hostile-zips.ts');
+    const picked = hostileCases().filter(([id]) => /variant-(first|last) (xl\/\/|Root Entry)|non-ascii/.test(id));
+    assert.equal(picked.length, 17);
+    for (const [id, b] of picked) {
+      assert.equal(sheetCountBeforeParse(xlsx, b), null, id);
+      const { rec, calls } = recording();
+      readClientSheets(b, rec);
+      assert.deepEqual(calls.map((c) => c.names), [false], id);
+    }
+  });
+
+  test('plain names still take the fast path: a 41-sheet workbook with a zero-length directory entry and spaces', () => {
+    const b = zipFiles([['xl/', new Uint8Array(0)], ['xl/media/a picture.png', 'x']]);
+    assert.equal(sheetCountBeforeParse(xlsx, b), null); // no [Content_Types].xml: not OOXML
+    const over = xlsxBytes(sheetNames(BASE_MAX + 1), [], true);
+    assert.equal(sheetCountBeforeParse(xlsx, over), BASE_MAX + 1);
   });
 });

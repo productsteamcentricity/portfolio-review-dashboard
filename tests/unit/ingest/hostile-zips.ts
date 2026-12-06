@@ -44,7 +44,7 @@ const cases: Array<[string, Uint8Array]> = [];
 const add = (id: string, b: Uint8Array) => cases.push([id, b]);
 add('control-3', zip(std(3))); add('control-41', zip(std(41))); add('control-151', zip(std(151)));
 // case and slash variants of workbook.xml in front of / behind the real one
-for (const v of ['XL/WORKBOOK.XML', 'xl/Workbook.xml', 'xl\\workbook.xml', '/xl/workbook.xml', 'Xl/workbook.xml']) {
+for (const v of ['XL/WORKBOOK.XML', 'xl/Workbook.xml', 'xl\\workbook.xml', '/xl/workbook.xml', 'Xl/workbook.xml', 'xl//workbook.xml', 'Root Entry/xl/workbook.xml']) {
   for (const [a, b] of [[3, 41], [41, 3], [3, 151], [151, 3]] as const) {
     const s = std(Math.max(a, b)); const wbI = 2;
     const variant: E = { name: v, data: wbXml(names(a, 'V')) };
@@ -143,5 +143,7 @@ for (const [real, hidden] of [[3, 151], [3, 41]] as const) {
 // duplicate exact names, docProps huge
 { const s = std(3); s.splice(3, 0, { name: 'xl/workbook.xml', data: wbXml(names(151)) }); add('dup exact workbook.xml (3 then 151)', zip(s)); }
 { const s = std(151); s.splice(3, 0, { name: 'xl/workbook.xml', data: wbXml(names(3)) }); add('dup exact workbook.xml (151 then 3)', zip(s)); }
+// a non-ASCII entry name (latin1 byte 0xE4) in an otherwise plain 151-sheet workbook
+add('non-ascii-name-151', zip([...std(151), { name: 'xl/media/bild-' + String.fromCharCode(0xe4) + '.png', data: 'x' }]));
 return cases;
 }

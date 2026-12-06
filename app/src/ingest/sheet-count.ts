@@ -42,9 +42,21 @@ const u16 = (b: Uint8Array, o: number): number => b[o]! | (b[o + 1]! << 8);
 const u32 = (b: Uint8Array, o: number): number => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
 const latin1 = (b: Uint8Array): string => { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]!); return s; };
 
-/** A name as SheetJS looks it up (case-insensitive, "\" as "/", no leading "/"). */
-const lookupName = (n: string): string => n.toLowerCase().replace(/\\/g, '/').replace(/^\/+/, '');
-const KEEP_LOOKUP = new Set([...KEEP].map(lookupName));
+/**
+ * W-65d: a WHITE-LIST over every entry name, so that no name can be one that SheetJS's lookup resolves to another (it
+ * lowercases, reads a backslash as "/" and drops a leading "Root Entry/"; other variants may exist). Deliberately
+ * narrow: an unusual but legitimate workbook only loses the speed-up (null: today's single parse). A name passes only
+ * when it uses A-Z, a-z, 0-9, "_", "-", ".", "[", "]", " " and "/"; has no empty path segment (so no leading "/" and no
+ * "//"), no "." or ".." segment, and no trailing "/" except on a directory entry of zero length; and does not start
+ * with "root entry/" in any case. Uniqueness ignoring case and the kept parts' exact names are checked in keptEntries.
+ */
+const NAME_CHARS = /^[A-Za-z0-9_.\[\] \/-]+$/;
+function plainName(name: string, emptyEntry: boolean): boolean {
+  if (!NAME_CHARS.test(name) || name.toLowerCase().startsWith('root entry/')) return false;
+  const segs = (emptyEntry && name.endsWith('/') ? name.slice(0, -1) : name).split('/');
+  return segs.every((g) => g !== '' && g !== '.' && g !== '..');
+}
+const KEEP_LOWER = new Set([...KEEP].map((n) => n.toLowerCase()));
 const EOCD_SIG = 0x06054b50;
 
 /** True when an extra field (APPNOTE 4.5) is malformed or carries a zip64 block (id 1), whose sizes SheetJS would use. */
@@ -72,8 +84,8 @@ function badExtra(b: Uint8Array, at: number, len: number): boolean {
  *     sizes are equal and a deflated entry's uncompressed size is at most what DEFLATE can produce (1032 bytes per
  *     compressed byte, plus 1 KB), so nothing inflates to a size it cannot have; no zip64 extra field; the entries'
  *     header-and-data ranges do not overlap each other or the directory;
- *   - no two names collide as SheetJS looks them up (case, "\", leading "/"), and a kept part appears only under its
- *     exact expected name.
+ *   - every name is on the white-list (plainName above), no two names are equal ignoring case, and a kept part appears
+ *     only under its exact expected name.
  */
 function keptEntries(b: Uint8Array): Kept[] | null {
   if (b.length < 22) return null;
@@ -115,10 +127,11 @@ function keptEntries(b: Uint8Array): Kept[] | null {
     const start = local + 30 + nlen + lx;
     if (start + csize > cdOff) return null;
     ranges.push([local, start + csize]);
-    const look = lookupName(name);
-    if (names.has(look)) return null;
-    names.add(look);
-    if (KEEP_LOOKUP.has(look) && !KEEP.has(name)) return null;
+    if (!plainName(name, csize === 0 && usize === 0)) return null;
+    const lower = name.toLowerCase();
+    if (names.has(lower)) return null;
+    names.add(lower);
+    if (KEEP_LOWER.has(lower) && !KEEP.has(name)) return null;
     if (name === '[Content_Types].xml') contentTypes = true;
     if (KEEP.has(name)) kept.push({ name: nameBytes, flags, method, time, date, crc, csize, usize, data: b.subarray(start, start + csize) });
   }
