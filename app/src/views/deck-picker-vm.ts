@@ -10,11 +10,16 @@
 //   - C-22 performance: when the review has performance tables, the family scope only (the tables are the family's);
 //     Direct Equity is never in a deck (its 1Y, 3Y and 5Y CAGR variant is not built); the Regular plans' tables;
 //   - C-24 contributors and laggards: when IRR data is loaded and has the scope;
+//   - A33 (M4c): C-15 equity analytics, C-16 debt analytics and C-17 overlap matrix for the scope picked in section 4 when
+//     THAT scope's look-through has what the slide needs (else unavailable with the reason); C-17 for the funds ticked and the
+//     threshold set in section 4's overlap; C-11 AMC allocation for every scope (the fund-house view-model is built per scope;
+//     the cap is tested on the family only, OD-1) when the scope's book has a mutual fund;
 //   - every other slide: "not built yet" (manifest.ts RENDERED_COMPONENTS and NOT_BUILT_SLIDES stay the one authority).
 // Edited observation text (section 3) is in no slide yet: the observation slides are a later piece.
 
 import type { Review, ReviewGate } from '../model/review.ts';
-import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
+import type { DayNumber, Value } from '../model/value.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -41,6 +46,14 @@ export const R_C24_NONE = 'No IRR data: accept a transactions (IRR) file in sect
 export const R_C24_SCOPE = 'The IRR data has no line for this scope';
 export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built (default awaiting the owner).';
 export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
+/** A33 (M4c): the reasons of the four analytics slides. Defaults awaiting the owner (their wording and the rules above). */
+export const R_LT_NONE = 'This page carries no look-through data, or it could not be computed (section 4 says why)';
+export const R_LT_SCOPE = 'The look-through has no line for this scope';
+export const R_C15_NONE = 'This scope has no equity looked through';
+export const R_C16_NONE = 'This scope has no debt looked through';
+export const R_C17_NONE = 'Fewer than two funds of this scope have a company list, so there is no overlap';
+export const R_C17_SELECTION = 'Fewer than two funds are ticked in the overlap of section 4';
+export const R_C11_NONE = 'This scope holds no mutual fund, so there is no fund-house share';
 export const R_RELEASE = 'Decks are made by a preview build only until the approved disclaimer is supplied (Q-07)';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
 /** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
@@ -68,7 +81,44 @@ export type DeckInputs = {
   lookthrough: ReviewLookthrough | null;
   scopeKey: string;
   mode: DeckMode;
+  /** A33: section 4's overlap choice (the funds ticked, null for all, and the threshold), as the screen holds it. */
+  overlap: { selected: number[] | null; thresholdPct: number };
+  /** A33: the MF Monitor's own date, the yield and duration's (section 4's mfMonitorAsOn); null when not known. */
+  mfAsOn: Value<DayNumber> | null;
 };
+
+/** A33: the look-through of the deck's scope, or null. */
+export function deckLookthroughOf(inp: Pick<DeckInputs, 'lookthrough'>, scopeKey: string): ScopeLookthrough | null {
+  return inp.lookthrough?.scopes.find((s) => s.basis.key === scopeKey) ?? null;
+}
+
+/** A33: the overlap funds C-17 draws: the funds ticked on screen (all when none was chosen) that the scope's overlap has. */
+export function deckOverlapSelection(lt: ScopeLookthrough, overlap: DeckInputs['overlap']): number[] {
+  const all = lt.overlap.funds.map((f) => f.index);
+  return overlap.selected === null ? all : overlap.selected.filter((i) => all.includes(i));
+}
+
+const positive = (v: Value<number>): boolean => v.kind === 'value' && v.v > 0;
+
+/** A33: why each of C-11, C-15, C-16 and C-17 is absent for the scope, or nothing when it can be drawn. */
+function analyticsAbsent(inp: DeckInputs, key: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const lt = deckLookthroughOf(inp, key);
+  if (!lt) {
+    const r = inp.lookthrough ? R_LT_SCOPE : R_LT_NONE;
+    for (const id of ['C-11', 'C-15:current', 'C-16:current', 'C-17:current']) out.set(id, r);
+    return out;
+  }
+  // The same facts as the renderers' inclusion rules (c15Included, c16Included, c17Included, c11Included), on the engine's result.
+  const e = lt.equity;
+  if (!positive(e.exposure) || (e.marketCap.shown.length + e.sectors.shown.length + e.companies.shown.length) === 0) out.set('C-15:current', R_C15_NONE);
+  const d = lt.debt;
+  if (!positive(d.exposure) || (d.ratings.shown.length + d.issuers.shown.length) === 0) out.set('C-16:current', R_C16_NONE);
+  if (lt.overlap.unavailable !== null || lt.overlap.funds.length < 2) out.set('C-17:current', R_C17_NONE);
+  else if (deckOverlapSelection(lt, inp.overlap).length < 2) out.set('C-17:current', R_C17_SELECTION);
+  if (lt.amc.houses.length === 0 && lt.amc.notGiven === null) out.set('C-11', R_C11_NONE);
+  return out;
+}
 
 export function deckScopeOf(inp: Pick<DeckInputs, 'review' | 'returns' | 'lookthrough' | 'scopeKey'>): DeckScope {
   const key = inp.scopeKey;
@@ -125,7 +175,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   else notes['C-22'] = perf.directEquityLeftOut ? `${NOTE_C22_PLAN} ${NOTE_C22_DE}` : NOTE_C22_PLAN;
   if (!inp.returns) absent.set('C-24', R_C24_NONE);
   else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
-  for (const id of ['C-08', 'C-21', 'C-22', 'C-24']) if (!absent.has(id)) data[id] = { present: true };
+  for (const [id, reason] of analyticsAbsent(inp, scope.key)) absent.set(id, reason);
+  for (const id of ['C-08', 'C-21', 'C-22', 'C-24', 'C-11', 'C-15:current', 'C-16:current', 'C-17:current']) if (!absent.has(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

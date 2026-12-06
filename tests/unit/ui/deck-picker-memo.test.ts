@@ -1,0 +1,76 @@
+// covers: W-7 U-45 U-46
+// W-62b C-B1: the screen says what will download. The deck picker (ui/components/deck-picker.tsx) keeps its slide plan in a
+// useMemo; every store field the plan reads (deckInputsOf in ui/store.ts) must be among the memo's dependencies, or the
+// picker shows a state the download no longer has. Checked two ways: (1) the memo's dependency list, read from the source,
+// holds the state path of every input the plan reads (the MF Monitor date is read by the C-16 slide only, at download time,
+// never by the plan); (2) a memo run as preact runs it (the dependencies compared one by one, the plan rebuilt only when
+// one changed), on family-a: untick section 4's overlap to one fund, and the picker's C-17 state and its count change at
+// once, and the full download holds exactly the slides the screen offered; tick three again and both come back.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { REPO } from '../../helpers/sheetjs.ts';
+import { createStore, deckInputsOf, exportGateOf, type AppState } from '../../../app/src/ui/store.ts';
+import { deckPickerScreen, deckPlanOf, R_C17_SELECTION, type DeckPlan } from '../../../app/src/views/deck-picker-vm.ts';
+import { fixtureById, nodeWiring } from '../../helpers/node-wiring.ts';
+import { memoryPrefs } from '../../helpers/sample-review.ts';
+import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
+import { ymdToDay } from '../../../app/src/engine/dates.ts';
+
+const src = (p: string): string => fs.readFileSync(path.join(REPO, p), 'utf8');
+const picker = src('app/src/ui/components/deck-picker.tsx');
+const memo = /useMemo\(\(\) => \(inputs \? deckPlanOf\(inputs\) : null\),\s*\[([^\]]*)\]\)/.exec(picker);
+const deps = (memo?.[1] ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '');
+/** The state path of each input deckInputsOf passes ("overlap: s.overlap" -> overlap -> state.overlap). */
+const body = /export function deckInputsOf\(s: AppState\)[^{]*\{([\s\S]*?)\n\}/.exec(src('app/src/ui/store.ts'))?.[1] ?? '';
+const fields = [...(/return \{([^}]*)\}/.exec(body)?.[1] ?? '').matchAll(/(\w+): ([^,]+)/g)].map((m) => ({ field: m[1]!, expr: m[2]!.trim() }));
+
+test('the memo lists the state path of every input the plan reads', () => {
+  assert.ok(memo, 'the memo is found in deck-picker.tsx');
+  assert.ok(fields.length >= 9, fields.map((f) => f.field).join(' '));
+  for (const f of fields) {
+    if (f.field === 'mfAsOn') continue; // read by the C-16 slide at download time, never by the plan
+    const p = f.expr.replace(/^s\./, 'state.');
+    assert.ok(deps.includes(p), `${f.field} (${f.expr}) is not a dependency of the picker's memo: ${deps.join(', ')}`);
+  }
+  assert.ok(deps.includes('state.overlap'));
+});
+
+test('a memo run as preact runs it: an overlap tick changes the C-17 state and the count at once; the download equals the screen', async () => {
+  const at = (state: AppState, dep: string): unknown => dep.replace(/^state\./, '').split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state);
+  let last: { values: unknown[]; plan: DeckPlan } | null = null;
+  const planOf = (state: AppState): DeckPlan => {
+    const values = deps.map((d) => at(state, d));
+    if (!last || values.some((v, i) => !Object.is(v, last!.values[i]))) last = { values, plan: deckPlanOf(deckInputsOf(state)!) };
+    return last.plan;
+  };
+  const w = nodeWiring();
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+  const f = fixtureById('family-a');
+  store.dispatch({ type: 'file-picked', fileName: 'family-a.xlsx', bytes: f.bytes });
+  for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
+  acknowledgeAllCatalogue(store);
+  const screen = () => { const s = store.get(); return deckPickerScreen(planOf(s), { overview: s.vm!, picks: s.deckPicks, gate: exportGateOf(s) }); };
+  const c17 = () => screen().sections.flatMap((x) => x.rows).find((r) => r.id === 'C-17:current')!;
+  const full = async () => { const out = await store.exportFrameDeck({ kind: 'full' }); assert.ok(out.kind === 'deck'); return out.slideIds; };
+
+  assert.equal(c17().stateText, 'Can be picked');
+  const before = screen().selectedText;
+  assert.deepEqual(await full(), screen().downloads.find((d) => d.id === 'full')!.selection.ids);
+  store.dispatch({ type: 'overlap-funds', selected: [0] });
+  assert.equal(c17().stateText, `Unavailable: ${R_C17_SELECTION}`, 'the picker follows the tick at once');
+  assert.notEqual(screen().selectedText, before, 'the count follows the tick at once');
+  const offered = screen().downloads.find((d) => d.id === 'full')!.selection.ids;
+  assert.ok(!offered.includes('C-17:current'));
+  assert.deepEqual(await full(), offered, 'the full download holds exactly the slides the screen offered');
+  store.dispatch({ type: 'overlap-funds', selected: [0, 1, 2] });
+  assert.equal(c17().stateText, 'Can be picked');
+  assert.equal(screen().selectedText, before);
+  const again = screen().downloads.find((d) => d.id === 'full')!.selection.ids;
+  assert.ok(again.includes('C-17:current'));
+  assert.deepEqual(await full(), again);
+});
