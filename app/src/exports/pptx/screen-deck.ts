@@ -19,7 +19,7 @@ import { RENDERED_COMPONENTS } from './manifest.ts';
 import { renderC08 } from './components/C-08-asset-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
 import { c22Renderer } from './components/C-22-performance-sheet.ts';
-import { c24Renderer } from './components/C-24-fund-irr.ts';
+import { C24_SOURCE, c24Renderer } from './components/C-24-fund-irr.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import { frameDeckFileName } from '../../views/labels.ts';
@@ -49,7 +49,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     'C-24': (pptx, slide, ctx) => {
       if (!inp.returns) throw new Error('C-24: no IRR data');
-      return c24Renderer(inp.returns, plan.scope.key, cambria)(pptx, slide, ctx);
+      return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceNote: C24_SOURCE })(pptx, slide, ctx);
     },
   };
 }

@@ -93,7 +93,14 @@ export function c24EmptyText(list: ReturnsList): string {
   return `${list.title}: ${list.emptyText}`;
 }
 
-export type C24Options = { logo: Logo | null; measure: Measure; previewMarker: string | null };
+export type C24Options = {
+  logo: Logo | null; measure: Measure; previewMarker: string | null;
+  /** W-56b F2: a sentence naming where the slide's XIRR comes from, after the coverage (the screen's deck passes C24_SOURCE). */
+  sourceNote?: string | null;
+};
+
+/** W-56b F2: C-24's XIRR source, said on the slide, as C-21's caption says its own (owner question: one source for both). */
+export const C24_SOURCE = "XIRR: from the IRR file's transactions for this scope, not the base file's figures.";
 
 /** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */
 type Piece = { list: ReturnsList; panel: number; y: number; rows: ReturnsContributionRow[]; continued: boolean };
@@ -206,7 +213,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     return fitFootnote([
       // The scope ("Family.", "Client: <label>.") is named as the footnote's first sentence: a default awaiting the
       // owner (owner question: keep it in the footnote, or name it in the title or a label).
-      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText,
+      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText, ...(opts.sourceNote ? [opts.sourceNote] : []),
       ...general.map((x) => x.text), ...explaining,
     ], measure, explaining);
   };
@@ -250,12 +257,12 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
 }
 
 /** C-24 for one scope (by its key) as a content renderer of the frame builder; the tree page is refused. */
-export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure): ContentRenderer {
+export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure, extra: Pick<C24Options, 'sourceNote'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C24_ID) throw new Error(`the C-24 renderer cannot draw ${slide.id}: the Fund IRR tree page is not built`);
     const scope = vm.scopes.find((s) => s.key === scopeKey);
     if (!scope) throw new Error(`the returns view-model has no scope ${scopeKey}`);
-    const r = renderC24(pptx, scope, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure });
+    const r = renderC24(pptx, scope, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });
     return { pages: r.pages, charts: r.charts };
   };
 }

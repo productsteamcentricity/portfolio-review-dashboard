@@ -32,7 +32,8 @@ import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allo
 import { CONTINUED, CONTINUED_WHOLE, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
-import { buildHoldingsVM, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { C24_SOURCE } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
@@ -530,4 +531,28 @@ test('B2: C-08 keeps the note of a marker it prints ("p") on the slide when the 
   assert.ok(s.notes.length > 0, 'the footnote overflows to the speaker notes');
   assert.ok(foot.includes(pNote.text), 'the p note stays on the slide');
   assert.ok(!s.notes.includes(pNote.text), 'and is not only in the speaker notes');
+});
+
+test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a client deck each name their source', async () => {
+  const { store, w } = storeOf('syn-standard', { irr: true });
+  for (const irr of [null, store.get().irr.returns]) {
+    const vm = buildHoldingsVM(store.get().review!, { irr: irrHookFrom(irr) });
+    for (const c of vm.clients) {
+      const items = c.sheet.rows.filter((r) => r.level === 'item');
+      const subs = c.sheet.rows.filter((r) => r.level !== 'item');
+      assert.ok(items.every((r) => r.xirrSource === 'holding'), 'every holding row is the base file\'s figure');
+      const fromIrr = subs.filter((r) => r.xirrSource === 'irr').length;
+      const want = fromIrr === 0 ? XIRR_CAPTION.base : fromIrr === subs.length ? XIRR_CAPTION.irr : XIRR_CAPTION.mixed;
+      assert.ok(subs.every((r) => r.xirrSource === 'irr' || r.xirrSource === 'cmv-weighted'));
+      assert.equal(c.caption, want);
+      assert.match(c.caption, /each holding's row is the base file's figure/);
+    }
+  }
+  store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
+  const out = await store.exportFrameDeck({ kind: 'full' });
+  assert.ok(out.kind === 'deck');
+  const slides = await inv((w as NodeWiring).last.pptx!.bytes);
+  const foots = slides.map((s) => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '');
+  assert.ok(foots.some((f) => f.includes(C24_SOURCE)), 'C-24 names its XIRR source');
+  assert.ok(foots.some((f) => f.includes('each holding\'s row is the base file\'s figure')), 'C-21 names its sources');
 });
