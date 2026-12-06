@@ -13,6 +13,7 @@ import { clean, findHeader, headerMap } from './vendor/cells.ts';
 import { parseMfMonitor } from './vendor/mf-monitor.ts';
 import { parseSifMonitor } from './vendor/sif-monitor.ts';
 import { sha256Hex } from '../services/sha256.ts';
+import { overSheetLimit, sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
 
 export type MonitorUploadKind = 'mf-regular' | 'mf-direct' | 'sif';
 
@@ -123,6 +124,9 @@ function marksSeen(k: MonitorMarks, shown: MonitorUploadKind | 'mf'): string {
 /** Reads one monitor file. `regular` (the Regular schemes in use) maps a Direct issue's unnamed sheets. */
 export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName: string, xlsx: MonitorSheetJS, regular?: Readonly<Record<string, MonitorScheme>>): LoadedMonitor | MonitorLoadError {
   if (bytes.length > MONITOR_LIMITS.maxBytes) return { refused: true, reason: 'too-large', message: `the file is ${bytes.length} bytes, above the limit of ${MONITOR_LIMITS.maxBytes}` };
+  // W-65: the sheet limit first from the names-only pass, before any sheet is parsed (the after-parse check stays).
+  const declared = sheetCountBeforeParse(xlsx, bytes);
+  if (overSheetLimit(declared, MONITOR_LIMITS.maxSheets)) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(declared, MONITOR_LIMITS.maxSheets) };
   let wb: { SheetNames: string[]; Sheets: Record<string, unknown> };
   try {
     wb = xlsx.read(bytes, { type: 'array', cellDates: true, cellNF: false, cellText: false, cellFormula: false });
@@ -130,7 +134,7 @@ export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName
     return { refused: true, reason: 'unreadable', message: `the file could not be read as an Excel workbook (${(err as Error).message})` };
   }
   const names = Array.isArray(wb.SheetNames) ? wb.SheetNames.map((n) => String(n)) : [];
-  if (names.length > MONITOR_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: `the workbook has ${names.length} sheets, above the limit of ${MONITOR_LIMITS.maxSheets}` };
+  if (names.length > MONITOR_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(names.length, MONITOR_LIMITS.maxSheets) };
   const rows = new Map<string, Aoa>();
   let cells = 0;
   for (const n of names) {

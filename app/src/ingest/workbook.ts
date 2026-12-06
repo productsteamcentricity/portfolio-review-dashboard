@@ -9,6 +9,8 @@
 // It interprets no business meaning. SheetJS is passed in (the page's vendored copy, or the test helper's), so this
 // module has no globals and no dependency.
 
+import { overSheetLimit, sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
+
 /** A cell: null when empty. */
 export type Cell =
   | null
@@ -64,11 +66,18 @@ export class WorkbookReadError extends Error {
 
 const A1_RE = /^[A-Z]{1,3}[0-9]{1,7}$/;
 
+const tooManySheets = (n: number, max: number): WorkbookReadError =>
+  new WorkbookReadError('too-many-sheets', sheetLimitMessage(n, max));
+
 /** Reads a workbook from its bytes. Throws WorkbookReadError when it cannot be read or breaks a limit. */
 export function readWorkbook(xlsx: SheetJSLike, bytes: Uint8Array, limits: ReadLimits = {}): Workbook {
   if (limits.maxBytes !== undefined && bytes.length > limits.maxBytes) {
     throw new WorkbookReadError('too-large', `the file is ${bytes.length} bytes, above the limit of ${limits.maxBytes}`);
   }
+  // The sheet limit first from the names-only pass (sheet-count.ts), so a workbook of thousands of sheets is refused
+  // before they are parsed; same reason and words as the check after the parse, which stays.
+  const declared = sheetCountBeforeParse(xlsx, bytes);
+  if (overSheetLimit(declared, limits.maxSheets)) throw tooManySheets(declared, limits.maxSheets!);
   let wb: SheetJSWorkbook;
   try {
     wb = xlsx.read(bytes, { type: 'array', cellDates: false, cellNF: true, cellText: false, cellFormula: true });
@@ -79,7 +88,7 @@ export function readWorkbook(xlsx: SheetJSLike, bytes: Uint8Array, limits: ReadL
   // returned to the caller.
   const names: string[] = Array.isArray(wb.SheetNames) ? [...wb.SheetNames].map((n) => String(n)) : [];
   if (limits.maxSheets !== undefined && names.length > limits.maxSheets) {
-    throw new WorkbookReadError('too-many-sheets', `the workbook has ${names.length} sheets, above the limit of ${limits.maxSheets}`);
+    throw tooManySheets(names.length, limits.maxSheets);
   }
   const date1904 = Boolean(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
   const meta = (wb.Workbook && Array.isArray(wb.Workbook.Sheets)) ? wb.Workbook.Sheets : [];
