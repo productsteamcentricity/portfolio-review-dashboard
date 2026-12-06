@@ -85,11 +85,14 @@ try {
   {
     const none = nextDownload(3000);
     await page.click(await page.eval(CENTRE('#deck-download-full')));
-    await page.eval(FOCUS('#deck-download-section-portfolio-overview'));
+    // W-56c (code FU-4): the focus result is checked, so the Enter check cannot pass without the button focused (a
+    // refused button is aria-disabled, not disabled: it takes the focus).
+    const focused = await page.eval(FOCUS('#deck-download-section-portfolio-overview'));
     await page.press('Enter');
     let started = true;
     try { await none; } catch { started = false; }
-    check(!started && /above the 5% limit/.test(await page.eval(TEXT('#deck-gate'))), '1. a click and Enter on a refused button: no file, the reasons shown');
+    check(focused === true && !started && /above the 5% limit/.test(await page.eval(TEXT('#deck-gate'))),
+      '1. a click and Enter on a refused (focused) button: no file, the reasons shown', { focused, started });
   }
   check(/Not in a deck for this scope: Holdings/.test(await page.eval(TEXT('#deck-scope-gaps'))), '1. the built slides this scope leaves out are named above the buttons', await page.eval(TEXT('#deck-scope-gaps')));
   await go('uploads');

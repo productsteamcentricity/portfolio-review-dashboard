@@ -37,8 +37,8 @@ import { buildLookthroughContext, type LookthroughContext } from '../../app/src/
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
+// A31 (M9a, W-7): the picker's decks
 import { buildScreenDeck, DECK_STALE } from '../../app/src/exports/pptx/screen-deck.ts';
- // A31 (M9a, W-7): the picker's decks
 
 /** The page's refdata blocks from the committed files (data/refdata/<NAME>.json), as data/refdata.ts reads them. */
 const BLOCK_FILES: Readonly<Record<string, string>> = {
