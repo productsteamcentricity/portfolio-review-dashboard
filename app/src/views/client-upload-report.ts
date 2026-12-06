@@ -16,6 +16,7 @@ import type { BondSkipReason, LoadedBonds } from '../ingest/bonds.ts';
 import { BOND_SKIP_TEXT } from '../ingest/bonds.ts';
 import type { AddedUpload, ClientUploadsMerge } from '../engine/lookthrough/client-uploads.ts';
 import { nameKey } from '../engine/match/normalize.ts';
+import { LT_UPLOAD_CELL_NO_DATE } from './lookthrough.ts'; // W-63c N1: section 4's own cell text
 import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT, unusedUploads } from '../engine/lookthrough/client-uploads.ts';
 import { plainText, plural } from './format.ts';
 
@@ -52,7 +53,7 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
  * debt look-through (engine/lookthrough/client-uploads.ts BONDS_NOT_ROUTED_TEXT). */
 export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through (default awaiting the owner): the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
 /** The uploaded statement's date: the statements state none (A14's default, awaiting the owner). */
-export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded schemes have no data date (default awaiting the owner; the alternative is that the analyst types the date on upload). Section 4 shows a holding that uses one with its data date "not recorded"; no other date stands in for it.`;
+export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded schemes have no data date (default awaiting the owner; the alternative is that the analyst types the date on upload). Section 4 marks a holding that uses one "${LT_UPLOAD_CELL_NO_DATE}" where its date is shown; no other date stands in for it.`;
 export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
 export const KEPT_NOTHING = 'Nothing of the file is kept.';

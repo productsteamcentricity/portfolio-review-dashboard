@@ -39,7 +39,8 @@ import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { clientUploadSlotView, sameNameAsEmbedded, SAME_NAME_TEXT } from '../../app/src/views/client-upload-report.ts';
 import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { equityVM, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { SOA_DATE_TEXT } from '../../app/src/views/client-upload-report.ts';
 
 const X = loadSheetJS() as unknown as { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
 function xlsxOf(sheets: Record<string, unknown[][]>): Uint8Array {
@@ -245,6 +246,29 @@ describe('W-63b C2: a pick that finishes after the review changed is dropped', (
   });
 });
 
+describe('W-63c: every sentence of the slot that describes section 4 is checked against section 4', () => {
+  test('a scheme adding to 90: market-cap mix shares of 90 (60.00 typed reads 66.67), sector mix shares of the rows other than cash, company lines as typed', () => {
+    const store = createStore({ wiring: uploadWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'b.xlsx', bytes: bookBytes(loadSheetJS(), [bookRow({ name: 'Ninety PMS', asset: 'Equity', product: 'PMS', mv: CR, folio: 'N1' })]) });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER,
+      ['PMS', 'Ninety PMS', 'Large One Ltd.', '', 60, 'Bank', 'INE000000000', 'Large Cap'],
+      ['PMS', 'Ninety PMS', 'Small One Ltd.', '', 20, 'IT', 'INE000000000', 'Small Cap'],
+      ['PMS', 'Ninety PMS', 'TREPS', '', 10, '', 'INE000000000', '']] }) });
+    const s = store.get();
+    const line = soaSlot(s).notes.find((n) => n.id === 'not-100')!.lines[0]!;
+    assert.match(line, /market-cap mix is shares of that total \(a row typed 60\.00 reads 66\.67\), its sector mix is shares of its rows other than cash, and its company lines are as typed/);
+    const vm = equityVM(s.lookthrough.result!.scopes.find((x) => x.basis.key === 'family')!, { unit: s.review!.displayUnit });
+    const t = (rows: Array<{ label: string; pct: { display: { text: string } } }>) => Object.fromEntries(rows.map((r) => [r.label, r.pct.display.text]));
+    assert.deepEqual(t(vm.marketCap.rows), { 'Large Cap': '66.67%', 'Small Cap': '22.22%', Others: '11.11%' }, 'shares of 90');
+    assert.deepEqual(t(vm.sectors.rows), { Bank: '75.00%', IT: '25.00%' }, 'shares of the 80 other than cash');
+    const companies = t(vm.companies.rows);
+    assert.equal(companies['Large One Ltd.'], '60.00%', 'as typed');
+    assert.equal(companies['Small One Ltd.'], '20.00%', 'as typed');
+  });
+});
+
 describe('W-63b F1: section 4 marks a holding whose look-through comes from the uploaded statement', () => {
   test('the contributor reads "uploaded statement, date not stated" (from the provider and the missing date the engine gives); the dates note says why; none before or after Remove', () => {
     const { store } = reviewed();
@@ -256,6 +280,10 @@ describe('W-63b F1: section 4 marks a holding whose look-through comes from the 
     const after = vmOf();
     assert.deepEqual(after.contributors.map((c) => [c.label, c.uploadMark]), [['Alpha', 'uploaded statement, date not stated']]);
     assert.equal(after.uploadNote, LT_UPLOAD_DATES_TEXT);
+    // W-63c N1: the slot's date sentence holds section 4's own cell text, from the same constant, so they cannot drift apart
+    assert.equal(after.contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
+    assert.ok(SOA_DATE_TEXT.includes(`Section 4 marks a holding that uses one "${LT_UPLOAD_CELL_NO_DATE}"`), SOA_DATE_TEXT);
+    assert.ok(!SOA_DATE_TEXT.includes('not recorded'));
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
     assert.deepEqual(JSON.stringify(vmOf()), JSON.stringify(before));
   });
