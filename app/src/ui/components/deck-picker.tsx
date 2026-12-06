@@ -50,7 +50,7 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
   const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
   const inputs = deckInputsOf(state);
   const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
-    [state.review, state.vm, state.performance, state.irr.vm, state.lookthrough.result, state.scopeKey, state.observations.mode]);
+    [state.review, state.vm, state.performance, state.irr.vm, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap]);
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
