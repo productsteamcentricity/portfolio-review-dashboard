@@ -8,9 +8,10 @@
 // Heat fills: the DECK DESIGN SYSTEM's bands (§2.1: under 15%, 15% to under 35%, 35% to under 50%, 50% and above; diagonal
 // on white), whose 35% and 50% match D-030's pair thresholds. The SCREEN draws other bands (views/overlap.ts
 // HEAT_BAND_FROM_PCT 0, 10, 25, 50, itself a default awaiting the owner), so a legend under the matrix prints these bands'
-// limits. Using 15/35/50 here is a DEFAULT AWAITING THE OWNER (owner question: one set of bands for screen and slide). A
-// band is read from the engine's unrounded figure, as the screen reads its own (a pair at 34.996% prints 35.00% and takes
-// the 15 to 35 fill). A pair the engine gives no figure for prints the dash on white; a pair at 0.00% says "No company in
+// limits. Using 15/35/50 here is a DEFAULT AWAITING THE OWNER (owner question: one set of bands for screen and slide).
+// W-62b follow-up 2: a band is read from the figure AS PRINTED (two decimals), so the fill never contradicts the text: a pair
+// at 34.996% prints 35.00% and takes the 35 to under 50 fill (DEFAULT AWAITING THE OWNER; the screen reads the unrounded
+// figure for its own bands). A pair the engine gives no figure for prints the dash on white; a pair at 0.00% says "No company in
 // common" when it has none, as the screen does. Every figure is the view-model's; nothing is computed.
 
 import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/overlap-vm.ts';
@@ -51,13 +52,15 @@ export const C17_LAYOUT = {
   legend: { gap: 6, swatchW: 110 },
 } as const;
 
-/** The fill of a pair cell, from the engine's unrounded figure; null for white (no figure). */
+/** The fill of a pair cell, from its figure as printed ("35.00%"); null for white (no figure, a dash). */
 export function c17Fill(cell: Pick<OverlapCellVM, 'kind' | 'figure'>): string | null {
   if (cell.kind === 'self') return C17_DIAGONAL;
-  const v = cell.figure?.value;
-  if (!v || v.kind !== 'value') return null;
+  const f = cell.figure;
+  if (!f || f.value.kind !== 'value') return null;
+  const printed = Number(f.display.text.replace(/[%,]/g, ''));
+  if (!Number.isFinite(printed)) return null;
   let fill: string = C17_BANDS[0].fill;
-  for (const b of C17_BANDS) if (v.v >= b.from) fill = b.fill;
+  for (const b of C17_BANDS) if (printed >= b.from) fill = b.fill;
   return fill;
 }
 

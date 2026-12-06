@@ -39,6 +39,10 @@ describe('C-17 overlap matrix', () => {
     assert.equal(c17Fill(pctCell(34.99)), C17_BANDS[1].fill);
     assert.equal(c17Fill(pctCell(35)), C17_BANDS[2].fill);
     assert.equal(c17Fill(pctCell(50)), C17_BANDS[3].fill);
+    // W-62b follow-up 2: read as printed: 34.996 prints 35.00% and takes the 35 to under 50 fill; 34.994 prints 34.99%.
+    assert.equal(c17Fill(pctCell(34.996)), C17_BANDS[2].fill);
+    assert.equal(c17Fill(pctCell(34.994)), C17_BANDS[1].fill);
+    assert.equal(c17Fill(pctCell(14.996)), C17_BANDS[1].fill);
     assert.equal(c17Fill({ kind: 'self', figure: null }), C17_DIAGONAL);
     assert.equal(c17Fill({ kind: 'pair', figure: { ...pctCell(1).figure!, value: { kind: 'missing', status: 'not available', reason: 'x' } as never } }), null);
   });
