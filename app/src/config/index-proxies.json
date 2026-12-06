@@ -1,0 +1,5 @@
+{
+  "ruleVersion": 1,
+  "status": "default awaiting the owner (Q-30 names no fund)",
+  "indexes": ["Nifty 50", "Nifty 100", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250", "Nifty LargeMidcap 250"]
+}
