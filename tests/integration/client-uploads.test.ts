@@ -36,6 +36,7 @@ import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { clientUploadSlotView } from '../../app/src/views/client-upload-report.ts';
 import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { equityVM, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
 
 const X = loadSheetJS() as unknown as { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
 function xlsxOf(sheets: Record<string, unknown[][]>): Uint8Array {
@@ -145,6 +146,22 @@ describe('A15: the PMS/AIF statement through the store', () => {
     const vm = clientUploadSlotView('bonds', s.clientUploads.bonds, { baseAccepted: true, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: null, holdings: s.review!.holdings });
     assert.equal(vm.chip, 'Read, not used');
     assert.match(vm.notes.find((n) => n.id === 'use')!.lines[0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
+  });
+});
+
+describe('W-63b F1: section 4 marks a holding whose look-through comes from the uploaded statement', () => {
+  test('the contributor reads "uploaded statement, date not stated" (from the provider and the missing date the engine gives); the dates note says why; none before or after Remove', () => {
+    const { store } = reviewed();
+    const vmOf = () => { const s = store.get(); return equityVM(s.lookthrough.result!.scopes.find((x) => x.basis.key === 'family')!, { unit: s.review!.displayUnit }); };
+    const before = vmOf();
+    assert.ok(before.contributors.every((c) => c.uploadMark === undefined));
+    assert.equal(before.uploadNote, undefined);
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    const after = vmOf();
+    assert.deepEqual(after.contributors.map((c) => [c.label, c.uploadMark]), [['Alpha', 'uploaded statement, date not stated']]);
+    assert.equal(after.uploadNote, LT_UPLOAD_DATES_TEXT);
+    store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    assert.deepEqual(JSON.stringify(vmOf()), JSON.stringify(before));
   });
 });
 

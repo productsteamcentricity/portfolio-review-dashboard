@@ -182,6 +182,8 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
     holdingId: x.holdingId, label: ctx.label(x.holdingId, x.sourceKey), provider: x.provider,
     asOnText: x.asOn.kind === 'value' ? formatDay(x.asOn.v) : null,
     cr: fig(ctx, `${k}.contributors.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `${k}.contributors.${i}.pct`, x.pct, 'pct'),
+    // W-63b F1: the engine's provider says the record is the uploaded statement; its date is the engine's (missing: not stated)
+    ...(x.provider === 'soa-upload' ? { uploadMark: `${LT_UPLOAD_MARK}, ${x.asOn.kind === 'value' ? formatDay(x.asOn.v) : 'date not stated'}` } : {}),
   }));
   const exclusions: LtExclusion[] = b.exclusions.map((x, i) => ({
     holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code, x.cmv), reason: x.reason,
@@ -224,6 +226,10 @@ function context(o: LookthroughViewOptions, scope?: ScopeLookthrough): Ctx {
   if (neg.length > 0) ctx.negative = neg.map((x) => `${ctx.label(x.holdingId, null)}, ${displayMoney(x.cr, o.unit).text} ${unitName(o.unit)}`).join('; ');
   return ctx;
 }
+
+/** W-63b F1: the mark of a holding read from the client statement uploaded in section 1, and the sentence that explains it. */
+export const LT_UPLOAD_MARK = 'uploaded statement';
+export const LT_UPLOAD_DATES_TEXT = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1, which states no date, so it reads "date not stated" (default awaiting the owner); no other date stands in for it.';
 
 /** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of
  * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none. */
@@ -350,6 +356,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     effective,
     why: whyIds.map((id) => ctx.notes.get(id)!),
     asOn: asOnHeading(base.contributors),
+    ...(base.contributors.some((c) => c.uploadMark !== undefined) ? { uploadNote: LT_UPLOAD_DATES_TEXT } : {}), // W-63b F1
     basisNote: basis,
     mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),

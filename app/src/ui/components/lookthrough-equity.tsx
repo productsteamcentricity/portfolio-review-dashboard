@@ -74,6 +74,7 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
         <ContributorsTable id="lt-equity-contributors" block={vm} unit={unit} />
         <LeftOutView id="lt-equity-exclusions" leftOut={allocation.leftOut} unit={unit} />
         <p class="muted" id="lt-equity-dates">{LT_DATES_TEXT}</p>
+        {vm.uploadNote ? <p class="muted" id="lt-equity-upload-dates">{vm.uploadNote}</p> : null}
       </Group>
 
       <Group id="group-lt-equity-notes" title="Equity look-through notes">
