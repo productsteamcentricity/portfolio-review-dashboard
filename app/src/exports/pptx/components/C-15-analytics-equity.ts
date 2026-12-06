@@ -24,6 +24,7 @@ import { sectionLabel } from '../blocks.ts';
 import { flowBlocks, type FlowBlock, type FlowColumn } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
+import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, markedRuns, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
@@ -72,7 +73,8 @@ export function sentence(s: string): string {
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
-const cellText = (c: FlowCell): string => ('figure' in c ? displayText(c.figure.display) : c.text);
+// W-62b C-B2: every text cell XML-safe (a view-model's strings are already; a text built here is made so too).
+const cellText = (c: FlowCell): string => ('figure' in c ? displayText(c.figure.display) : xmlSafe(c.text));
 
 export type FlowFigure = { key: string; page: number; table: string; row: number; col: number; text: string };
 export type FlowResult = { pages: number; overflowNotes: string[]; figures: FlowFigure[]; charts: []; footnotes: string[]; boxes: string[][] };
@@ -100,7 +102,7 @@ function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
   const fill = { color: total ? colour('ink') : colour('white') };
   const base = { fill, bold: total, valign: 'middle' as const, border: tableBorders(), margin: [m[0], m[1], m[2], m[3]] as [number, number, number, number] };
   const cells: PptxTableCell[] = r.cells.map((c, i) => {
-    if ('text' in c) return { text: c.text, options: { ...base, color: total ? colour('white') : colour('textBody'), align: i === 0 ? 'left' : 'center' } };
+    if ('text' in c) return { text: xmlSafe(c.text), options: { ...base, color: total ? colour('white') : colour('textBody'), align: i === 0 ? 'left' : 'center' } };
     const d: CellDisplay = c.figure.display;
     // §2.3: a negative figure red; on the black total row it stays white and its minus sign marks it.
     const color = total ? colour('white') : d.negative ? colour('negative') : colour('textBody');
@@ -126,16 +128,17 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
   });
   // The footnote of a page: the lead sentences, the notes of the figures it prints, the status of each dash or marker it
   // prints and the notes of its rows, all protected (never only in the slide notes); the rest when it fits.
+  const lead = spec.lead.map(xmlSafe); // W-62b C-B2: a scope label passed by any caller
   const footOf = (rows: readonly FlowRow[]) => {
     const figs = rows.flatMap((r) => r.cells.flatMap((c) => ('figure' in c ? [c.figure] : [])));
     const ids = new Set(figs.flatMap((f) => f.notes));
     const explaining = [
-      ...spec.lead,
+      ...lead,
       ...rows.flatMap((r) => (spec.rowNotes?.has(r.key) ? [spec.rowNotes.get(r.key) as string] : [])),
       ...spec.notes.filter((n) => ids.has(n.id)).map((n) => n.text),
       ...statusSentences(figs.map((f) => f.display)),
     ];
-    return splitFootnote([...spec.lead, ...explaining, ...spec.general], measure, explaining);
+    return splitFootnote([...lead, ...explaining, ...spec.general], measure, explaining);
   };
   // The room every page keeps for the notes box: the box the whole component's protected sentences would need.
   const reserve = noteBoxHeight(footOf(spec.tables.flatMap((t) => t.rows)).box, measure);

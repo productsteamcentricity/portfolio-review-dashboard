@@ -21,6 +21,7 @@ import { sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
+import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
@@ -69,7 +70,8 @@ export type C17Options = { logo: Logo | null; measure: Measure; previewMarker: s
 export type C17Figure = { key: string; page: number; row: number; col: number; text: string };
 export type C17Result = { pages: number; overflowNotes: string[]; figures: C17Figure[]; charts: []; fills: Array<{ key: string; fill: string | null }>; footnotes: string[] };
 
-const cellText = (c: OverlapCellVM): string => (c.kind === 'self' ? c.text : `${displayText(c.figure!.display)}${c.commonShown && c.commonText ? ` ${c.commonText}` : ''}`);
+// W-62b C-B2: XML-safe whatever the view-model held.
+const cellText = (c: OverlapCellVM): string => xmlSafe(c.kind === 'self' ? c.text : `${displayText(c.figure!.display)}${c.commonShown && c.commonText ? ` ${c.commonText}` : ''}`);
 
 /** W-62b F-B1: the funds left out of the matrix, by name, and why that is not a 0% overlap (the view-model's note). */
 export function notCoveredSentence(vm: Pick<OverlapVM, 'notCovered' | 'notes'>): string {
@@ -88,7 +90,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const label = (f: OverlapFundVM): string => `${f.number}. ${f.label}${f.listedMark ? ` (${f.listedMark})` : ''}`;
   const largest = vm.pairs[0];
   const lead = [
-    sentence(opts.scopeLabel), sentence(vm.asOn),
+    sentence(xmlSafe(opts.scopeLabel)), sentence(vm.asOn),
     `${overlapCountSentence(vm)} (the funds ticked and the threshold set in section 4).`,
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
     ...vm.notes.filter((n) => n.id === 'overlap-def').map((n) => n.text),

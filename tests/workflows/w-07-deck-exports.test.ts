@@ -19,7 +19,7 @@ import { irrFixtures } from '../fixtures/make-irr-files.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
-import { slideInventory, type Slide } from '../helpers/slide-inventory.ts';
+import { parseXml, slideInventory, type Slide } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import {
   DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, NOTE_C22_DE, SCOPE_GAP_LEAD, R_C08_SCOPE, R_C21_SCOPE, R_C22_DE_ONLY, R_C22_SCOPE, R_C24_NONE,
@@ -976,6 +976,31 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
       }
     }
     assert.ok(checked >= 3, `C-17 slides checked: ${checked}`);
+  });
+
+  test('W-62b C-B2: a scope label and fund names with control characters, <b>&"\' and a leading = give slide XML that parses', async () => {
+    const { store } = storeOf('family-a');
+    const key = firstClientKey(store);
+    store.dispatch({ type: 'scope-picked', key });
+    const st = store.get();
+    const hostile = '=Client <b>&"\'\u0001\u0007';
+    const base = deckInputsOf(st)!;
+    const lookthrough = { ...base.lookthrough!, scopes: base.lookthrough!.scopes.map((x) => (x.basis.key !== key ? x : {
+      ...x, basis: { ...x.basis, label: hostile },
+      overlap: { ...x.overlap, funds: x.overlap.funds.map((f) => ({ ...f, label: `=${f.label} <b>&"'\u0001` })) },
+    })) };
+    const inputs = { ...base, lookthrough, irrReturns: st.irr.returns };
+    const out = await buildScreenDeck(inputs, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+    assert.ok(out.kind === 'deck');
+    for (const id of ['C-11', 'C-15:current', 'C-16:current', 'C-17:current']) assert.ok(out.slideIds.includes(id), id);
+    const slides = await inv(out.bytes);
+    for (const sl of slides) {
+      assert.ok(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(sl.xml), `slide ${sl.index}: no control character in the XML`);
+      assert.ok(!sl.xml.includes('<b>&'), `slide ${sl.index}: no raw markup`);
+      assert.doesNotThrow(() => parseXml(sl.xml), `slide ${sl.index} parses`);
+    }
+    const text = slides.map(slideText).join(' ');
+    assert.ok(text.includes('=Client <b>&"\''), 'the label printed as text, control characters stripped');
   });
 
   test('no look-through, or a scope without a mutual fund: unavailable with the reasons; the renderers are in the screen\'s map', () => {

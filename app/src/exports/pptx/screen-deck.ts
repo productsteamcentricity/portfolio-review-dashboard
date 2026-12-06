@@ -13,6 +13,7 @@ import type { ReviewReturns } from '../../engine/returns/review-returns.ts';
 import type { PptxLib } from './deck.ts';
 import type { Logo } from './chrome.ts';
 import { cambria } from './measure.ts';
+import { xmlSafe } from './postprocess.ts';
 import { buildSelectedDeck, type ContentRenderer, type SelectedDeck } from './frame-build.ts';
 import type { Selection, SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
@@ -55,6 +56,8 @@ export function screenLookthroughOptions(inp: ScreenDeckInput): LookthroughViewO
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
 export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<string, ContentRenderer> {
   const asOnText = inp.overview.meta.asOnText;
+  // W-62b C-B2: the scope's words (a client's or an adviser's name from the base file) made XML-safe once, for every slide.
+  const scopeLabel = xmlSafe(plan.scope.label);
   // A33: the look-through of the deck's scope only: a figure of another scope never reaches these slides.
   const lt = (id: string): ScopeLookthrough => {
     const x = deckLookthroughOf(inp, plan.scope.key);
@@ -78,16 +81,16 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
       if (!inp.returns) throw new Error('C-24: no IRR data');
       return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
-    'C-15': (pptx, slide, ctx) => c15Renderer(equityVM(lt('C-15'), screenLookthroughOptions(inp)), plan.scope.label, cambria)(pptx, slide, ctx),
-    'C-16': (pptx, slide, ctx) => c16Renderer(debtVM(lt('C-16'), screenLookthroughOptions(inp)), plan.scope.label, cambria)(pptx, slide, ctx),
+    'C-15': (pptx, slide, ctx) => c15Renderer(equityVM(lt('C-15'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx),
+    'C-16': (pptx, slide, ctx) => c16Renderer(debtVM(lt('C-16'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx),
     'C-17': (pptx, slide, ctx) => {
       // The funds ticked and the threshold set in section 4 (overlapViewOf in s4-analytics.tsx builds the screen's the same way).
       const x = lt('C-17');
       const selection = selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct });
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c17Renderer(vm, plan.scope.label, cambria)(pptx, slide, ctx);
+      return c17Renderer(vm, scopeLabel, cambria)(pptx, slide, ctx);
     },
-    'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), plan.scope.label, asOnText, cambria)(pptx, slide, ctx),
+    'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };
 }
 
