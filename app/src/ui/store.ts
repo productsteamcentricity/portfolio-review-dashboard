@@ -45,6 +45,7 @@ import type { LookthroughExport } from '../exports/xlsx/overview-workbook.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { deckPlanOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
+import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { uploadedDay } from '../data/performance-sources.ts';
@@ -281,7 +282,8 @@ export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'sect
 export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors) };
+  // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies() };
 }
 
 /** A31: the MF Monitor's own date, as section 4 reads it (s4-analytics.tsx mfMonitorAsOn, which a Node test cannot import): the

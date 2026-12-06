@@ -17,7 +17,8 @@
 //   4. nothing selected (every picked slide ticked off): the reason is shown and a click starts no download;
 //   5. no console error, exception or log error; no request but the page itself;
 //   6. A33 (M4c): AMC allocation can be picked (syn-standard's funds have a fund house); Equity analytics, Debt analytics and
-//      Overlap matrix are unavailable with their reasons (syn-standard's made-up schemes have no look-through record).
+//      Overlap matrix are unavailable with their reasons (syn-standard's made-up schemes have no look-through record);
+//   7. A35 (M5): Review snapshot and Observations can be picked; SWOT unavailable with its reason.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -111,6 +112,18 @@ try {
     check(amc && /AMC allocation/.test(g) && /Equity analytics/.test(g) && /Unavailable: This scope has no equity looked through/.test(g)
       && /Unavailable: This scope has no debt looked through/.test(g) && /Unavailable: Fewer than two funds of this scope have a company list/.test(g),
       '6. AMC allocation can be picked; Equity analytics, Debt analytics and Overlap matrix unavailable with their reasons', { amc, g: g.slice(0, 300) });
+  }
+
+  // 7 (A35): Review snapshot (Review Only mode) and Observations (CON-01 fired for the family) can be picked; the SWOT is
+  // unavailable with its reason (no fired rule of syn-standard has a SWOT pointer).
+  {
+    const g = await page.eval(TEXT('#group-presentation'));
+    const on = (id) => page.eval(`(() => { const el = document.getElementById('deck-pick-${id}'); return Boolean(el) && !el.disabled; })()`);
+    const c07 = await on('C-07');
+    const c13 = await on('C-13');
+    const c14 = await on('C-14');
+    check(c07 && c13 && !c14 && /Unavailable: No fired observation of this scope has a SWOT pointer/.test(g),
+      '7. Review snapshot and Observations can be picked; SWOT unavailable with its reason', { c07, c13, c14 });
   }
 
   // 2

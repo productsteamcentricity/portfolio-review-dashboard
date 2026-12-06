@@ -20,10 +20,16 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
   const raw = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'slide-manifest.json'), 'utf8'));
   assert.deepEqual(raw, {
     version: 1,
-    sections: [{ n: 4, id: 'portfolio-overview', title: 'Portfolio overview', components: [
+    sections: [{ n: 3, id: 'review-snapshot', title: 'Review snapshot', components: [
+      // A35 (M5): C-07 (the Review Only variant), C-13 and C-14 registered
+      { id: 'C-07', name: 'review-snapshot', include: 'data', variants: ['RO'], status: 'in progress' },
+    ] }, { n: 4, id: 'portfolio-overview', title: 'Portfolio overview', components: [
       { id: 'C-08', name: 'asset-allocation', include: 'always', variants: ['scope'], status: 'in progress' },
       // A33 (M4c): C-11, C-15, C-16 and C-17 registered
       { id: 'C-11', name: 'amc-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
+    ] }, { n: 5, id: 'observations', title: 'Observations', components: [
+      { id: 'C-13', name: 'observations-narrative', include: 'data', variants: ['continuation'], status: 'in progress' },
+      { id: 'C-14', name: 'swot', include: 'data', variants: [], status: 'in progress' },
     ] }, { n: 6, id: 'analytics-overlap', title: 'Analytics and overlap', components: [
       { id: 'C-15', name: 'analytics-equity', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
       { id: 'C-16', name: 'analytics-debt', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
