@@ -11,7 +11,7 @@ import { readWorkbook, WorkbookReadError } from '../../../app/src/ingest/workboo
 import { BASE_FILE_LIMITS } from '../../../app/src/ingest/load-base.ts';
 import { isZip, sheetCountBeforeParse, sheetLimitMessage } from '../../../app/src/ingest/sheet-count.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
-import { sheetNames, sheetXml, xlsxBytes } from './xlsx-zip-fixture.ts';
+import { sheetNames, sheetXml, xlsxBytes, zipFiles } from './xlsx-zip-fixture.ts';
 
 const xlsx = loadSheetJS();
 const BASE_MAX = BASE_FILE_LIMITS.maxSheets!;
@@ -141,3 +141,119 @@ describe('cell limits: no byte-count pre-check (none is provable)', () => {
     assert.equal(mon.reason, 'not-a-monitor');
   });
 });
+
+// W-65b: the pre-pass runs for OOXML zips only (a directory naming "[Content_Types].xml"), and on a copy of the zip that
+// holds only the parts the names-only pass reads, so no sheet part is inflated twice.
+type ReadCall = { names: boolean; bytes: number };
+function recording(): { rec: typeof xlsx; calls: ReadCall[] } {
+  const calls: ReadCall[] = [];
+  const rec = { ...xlsx, read(data: Uint8Array, opts: Record<string, unknown>) { calls.push({ names: Boolean(opts.bookSheets), bytes: data.length }); return xlsx.read(data, opts); } };
+  return { rec, calls };
+}
+const written = (bookType: string, sheets: Array<[string, unknown[][]]>): Uint8Array => {
+  const wb = xlsx.utils.book_new();
+  for (const [n, rows] of sheets) xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), n);
+  const out = xlsx.write(wb, { type: 'array', bookType, compression: true });
+  return out instanceof Uint8Array ? out : new Uint8Array(out as ArrayBuffer);
+};
+const plain = (x: unknown): unknown => JSON.parse(JSON.stringify(x));
+
+describe('W-65b: only OOXML zips get the pre-pass', () => {
+  test('an .ods (a zip without [Content_Types].xml) is read ONCE, with today\'s result', () => {
+    const ods = written('ods', [['Holdings', [['Scheme', 'Weight'], ['Alpha', 1]]]]);
+    assert.equal(isZip(ods), true);
+    assert.equal(sheetCountBeforeParse(xlsx, ods), null);
+    const { rec, calls } = recording();
+    const r = readClientSheets(ods, rec);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.names, false);
+    assert.ok(!isClientUploadError(r));
+    assert.deepEqual(plain(r.sheets.map((s) => [s.name, s.rows])), [['Holdings', [['Scheme', 'Weight'], ['Alpha', 1]]]]);
+    const one = recording();
+    const wb = readWorkbook(one.rec, ods, BASE_FILE_LIMITS);
+    assert.equal(one.calls.length, 1);
+    assert.equal(wb.sheets[0]!.name, 'Holdings');
+    const mon = recording();
+    assert.ok(isMonitorError(loadMonitor('mf-regular', ods, 'f.ods', mon.rec)));
+    assert.equal(mon.calls.length, 1);
+  });
+
+  test('a Numbers-like zip and a zip that is no workbook are read once and refused as today ("unreadable")', () => {
+    for (const z of [zipFiles([['Index/Document.iwa', 'x'], ['Metadata/Properties.plist', 'y']], true), zipFiles([['notes.txt', 'hello']])]) {
+      assert.equal(sheetCountBeforeParse(xlsx, z), null);
+      const { rec, calls } = recording();
+      const r = readClientSheets(z, rec);
+      assert.equal(calls.length, 1);
+      assert.ok(isClientUploadError(r));
+      assert.equal(r.reason, 'unreadable');
+      const b = recording();
+      assert.throws(() => readWorkbook(b.rec, z, BASE_FILE_LIMITS), (e: unknown) => e instanceof WorkbookReadError && e.reason === 'unreadable');
+      assert.equal(b.calls.length, 1);
+    }
+  });
+
+  for (const bookType of ['xlsx', 'xlsm', 'xlsb']) {
+    test(`${bookType}: the pre-pass counts exactly and refuses one over the limit without a full parse`, () => {
+      const over = written(bookType, sheetNames(BASE_MAX + 1).map((n) => [n, [[1]]]));
+      const names = xlsx.read(over, { type: 'array', bookSheets: true }).SheetNames.length;
+      assert.equal(sheetCountBeforeParse(xlsx, over), names);
+      const { rec, calls } = recording();
+      assertBaseRefused(timed(() => readWorkbook(rec, over, BASE_FILE_LIMITS)).out, BASE_MAX + 1);
+      assert.deepEqual(calls.map((c) => c.names), [true]);
+      assert.ok(calls[0]!.bytes < over.length, 'the names pass is given the reduced zip, not the whole file');
+      const at = written(bookType, sheetNames(BASE_MAX).map((n) => [n, [[1]]]));
+      assert.equal(readWorkbook(xlsx, at, BASE_FILE_LIMITS).sheets.length, BASE_MAX);
+    });
+  }
+
+  test('more sheet files than workbook.xml declares: judged by the declared count, as the base does', () => {
+    const files = xlsxBytes(sheetNames(3));
+    // 200 extra undeclared sheet files appended to an otherwise valid 3-sheet workbook
+    const extra = Array.from({ length: 200 }, (_, i): [string, string] => [`xl/worksheets/extra${i}.xml`, sheetXml([[i]])]);
+    const z = zipWith(files, extra);
+    assert.equal(sheetCountBeforeParse(xlsx, z), 3);
+    assert.equal(readWorkbook(xlsx, z, BASE_FILE_LIMITS).sheets.length, 3);
+  });
+
+  test('anything unexpected in the zip gives null (today\'s path): encrypted flag, zip64 marker, lying directory, truncation', () => {
+    const good = xlsxBytes(sheetNames(BASE_MAX + 1), [], true);
+    assert.equal(sheetCountBeforeParse(xlsx, good), BASE_MAX + 1);
+    const cdOff = new DataView(good.buffer, good.byteOffset).getUint32(good.length - 22 + 16, true);
+    const mutate = (f: (b: Uint8Array, v: DataView) => void): Uint8Array => { const b = good.slice(); f(b, new DataView(b.buffer)); return b; };
+    assert.equal(sheetCountBeforeParse(xlsx, mutate((b, v) => v.setUint16(cdOff + 8, v.getUint16(cdOff + 8, true) | 1, true))), null);
+    assert.equal(sheetCountBeforeParse(xlsx, mutate((b, v) => v.setUint32(cdOff + 20, 0xffffffff, true))), null);
+    assert.equal(sheetCountBeforeParse(xlsx, mutate((b, v) => v.setUint32(cdOff + 42, good.length, true))), null);
+    assert.equal(sheetCountBeforeParse(xlsx, mutate((b, v) => v.setUint32(b.length - 22 + 16, good.length, true))), null);
+    assert.equal(sheetCountBeforeParse(xlsx, good.slice(0, good.length - 30)), null);
+    // a corrupt deflate stream in the workbook part: the names pass throws, so null
+    const wbAt = indexOfName(good, 'xl/workbook.xml');
+    assert.equal(sheetCountBeforeParse(xlsx, mutate((b) => { for (let i = 0; i < 8; i++) b[wbAt + 'xl/workbook.xml'.length + i] = 0xff; })), null);
+  });
+
+  test('10,000 COMPRESSED empty sheets are refused in under 1.5 s by each reader', () => {
+    const b = xlsxBytes(sheetNames(10000), [], true);
+    for (const run of [() => readWorkbook(xlsx, b, BASE_FILE_LIMITS), () => loadMonitor('mf-regular', b, 'f.xlsx', xlsx), () => readClientSheets(b, xlsx)]) {
+      const t = timed(run);
+      const o = t.out as { reason?: string };
+      assert.equal(o.reason, 'too-many-sheets');
+      assert.ok(t.ms < 1500, `took ${Math.round(t.ms)} ms`);
+    }
+  });
+});
+
+/** The local header offset of the first entry named `name` (its name starts 30 bytes after it). */
+function indexOfName(b: Uint8Array, name: string): number {
+  const n = new TextEncoder().encode(name);
+  for (let i = 0; i + 30 + n.length <= b.length; i++) {
+    if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 3 && b[i + 3] === 4 && n.every((c, k) => b[i + 30 + k] === c)) return i + 30;
+  }
+  return -1;
+}
+
+/** A zip of the entries of `zip` (read back with SheetJS's zip reader) plus `extra`. */
+function zipWith(zip: Uint8Array, extra: Array<[string, string]>): Uint8Array {
+  const cfb = (xlsx as unknown as { CFB: { read(d: Uint8Array, o: object): { FullPaths: string[]; FileIndex: Array<{ type: number; content: Uint8Array }> } } }).CFB.read(zip, { type: 'array' });
+  const files: Array<[string, string | Uint8Array]> = [];
+  cfb.FullPaths.forEach((p, i) => { const e = cfb.FileIndex[i]!; if (e.type === 2) files.push([p.replace(/^[^/]*\//, ''), new Uint8Array(e.content)]); });
+  return zipFiles([...files, ...extra]);
+}
