@@ -14,13 +14,22 @@ import type { LoadedSoa, SoaSkipReason } from '../ingest/soa-lookthrough.ts';
 import { SOA_SKIP_TEXT } from '../ingest/soa-lookthrough.ts';
 import type { BondSkipReason, LoadedBonds } from '../ingest/bonds.ts';
 import { BOND_SKIP_TEXT } from '../ingest/bonds.ts';
-import type { ClientUploadsMerge } from '../engine/lookthrough/client-uploads.ts';
+import type { AddedUpload, ClientUploadsMerge } from '../engine/lookthrough/client-uploads.ts';
+import { nameKey } from '../engine/match/normalize.ts';
 import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT, unusedUploads } from '../engine/lookthrough/client-uploads.ts';
 import { plainText, plural } from './format.ts';
 
 export type ClientUploadKind = 'soa' | 'bonds';
-/** What the engine did with the uploads (withClientUploads without its sources). */
-export type ClientUploadsMeta = Omit<ClientUploadsMerge, 'sources'>;
+/** What the engine did with the uploads (withClientUploads without its sources), and (W-63b F2) the uploaded schemes whose
+ * name, once normalised, is an embedded scheme's (sameNameAsEmbedded). */
+export type ClientUploadsMeta = Omit<ClientUploadsMerge, 'sources'> & { sameName?: string[] };
+
+/** W-63b F2: the uploaded schemes whose name, once normalised as the look-through matches names (nameKey: letter case, spacing,
+ * punctuation and words such as plan or growth set aside), is the name of an embedded equity record. Exact equals included. */
+export function sameNameAsEmbedded(added: readonly AddedUpload[], embedded: { EQUITY_ANALYTICS?: Readonly<Record<string, unknown>> | null }): string[] {
+  const keys = new Set(Object.keys(embedded.EQUITY_ANALYTICS ?? {}).map((k) => nameKey(k)).filter((k) => k !== ''));
+  return added.filter((a) => keys.has(nameKey(a.scheme))).map((a) => a.scheme);
+}
 /** One client upload: read (`loaded`), or refused with the reason (`error`); nothing of a refused file is kept. */
 export type ClientUploadSlot<T> = { fileName: string; size: number; loaded: T | null; error: ClientUploadError | null };
 
@@ -40,7 +49,7 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
 export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through (default awaiting the owner): the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
 /** The uploaded statement's date: the statements state none (A14's default, awaiting the owner). */
 export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded schemes have no data date (default awaiting the owner; the alternative is that the analyst types the date on upload). Section 4 shows a holding that uses one with its data date "not recorded"; no other date stands in for it.`;
-export const SAME_NAME_TEXT = 'An embedded scheme has the same name: the uploaded statement is offered first (default awaiting the owner).';
+export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
 export const KEPT_NOTHING = 'Nothing of the file is kept.';
 const HEDGE_NOTE = ' (a negative row, such as a hedge, is left out, so its scheme is read gross)';
@@ -177,7 +186,7 @@ function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNot
   for (const a of m.added) {
     const users = ctx.lookthrough.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === a.key).map((h) => names.get(h.holdingId) ?? 'a holding');
     if (users.length === 0) continue;
-    lines.push(`${plainText(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme ? ` ${SAME_NAME_TEXT}` : ''}`);
+    lines.push(`${plainText(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
   }
   if (lines.length === 0) lines.push(m.added.length ? 'No holding of this review uses an uploaded scheme.' : 'No scheme of the statement could be added to the look-through.');
   return { id: 'use', heading, lines };

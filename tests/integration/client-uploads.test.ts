@@ -33,7 +33,7 @@ import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provid
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
-import { clientUploadSlotView } from '../../app/src/views/client-upload-report.ts';
+import { clientUploadSlotView, sameNameAsEmbedded, SAME_NAME_TEXT } from '../../app/src/views/client-upload-report.ts';
 import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { equityVM, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
@@ -56,8 +56,9 @@ function uploadWiring(): NodeWiring {
     loadSoa: (b, f) => loadSoaLookthrough(b, f, xlsx),
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
-      const { sources: _s, ...meta } = withClientUploads(lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!, u.soa, u.bonds);
-      return meta;
+      const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds);
+      return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
@@ -147,6 +148,31 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.equal(vm.chip, 'Read, not used');
     assert.match(vm.notes.find((n) => n.id === 'use')!.lines[0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
   });
+});
+
+describe('W-63b F2: a name equal to an embedded scheme but for letter case or spacing', () => {
+  const ABK = 'Abakkus All Cap Approach'; // an embedded PMS record of the committed data
+  const bookOf = () => bookBytes(loadSheetJS(), [bookRow({ name: ABK, asset: 'Equity', product: 'PMS', mv: CR, folio: 'P9' })]);
+  const run = (scheme: string) => {
+    const store = createStore({ wiring: uploadWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'b.xlsx', bytes: bookOf() });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows(scheme)] }) });
+    const s = store.get();
+    const h = s.review!.holdings[0]!;
+    const lt = s.lookthrough.result!.holdings.find((x) => x.holdingId === h.id)!;
+    return { s, lt };
+  };
+  for (const scheme of [ABK, 'abakkus all cap  APPROACH']) {
+    test(`"${scheme}": the engine takes it as the embedded scheme's name and the holding uses the upload; the note says so`, () => {
+      const { s, lt } = run(scheme);
+      assert.equal(lt.provider, 'soa-upload', 'the engine offers the upload first');
+      assert.deepEqual(Object.fromEntries((lt.equity?.marketCap ?? []).map((r) => [r.label, Math.round(r.pct * 1e6) / 1e6])), { 'Large Cap': 70, 'Small Cap': 20, Others: 10 });
+      const use = soaSlot(s).notes.find((n) => n.id === 'use')!.lines[0]!;
+      assert.ok(use.endsWith(SAME_NAME_TEXT), use);
+    });
+  }
 });
 
 describe('W-63b F1: section 4 marks a holding whose look-through comes from the uploaded statement', () => {

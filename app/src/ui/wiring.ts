@@ -50,7 +50,8 @@ import { intakeScreenerPack, type IntakeResult } from '../services/screener-inta
 import { loadSoaLookthrough, type LoadedSoa } from '../ingest/soa-lookthrough.ts';
 import { loadBonds, type LoadedBonds } from '../ingest/bonds.ts';
 import type { ClientSheetJS, ClientUploadError } from '../ingest/client-workbook.ts';
-import { withClientUploads, type BondsUpload, type ClientUploadsMerge, type SoaUpload } from '../engine/lookthrough/client-uploads.ts';
+import { withClientUploads, type BondsUpload, type SoaUpload } from '../engine/lookthrough/client-uploads.ts';
+import { sameNameAsEmbedded, type ClientUploadsMeta } from '../views/client-upload-report.ts';
 
 /** A15: the client uploads in use (what the readers returned); either may be absent. */
 export type ClientUploads = { soa: SoaUpload | null; bonds: BondsUpload | null };
@@ -95,7 +96,7 @@ export type Wiring = {
   loadBonds?(bytes: Uint8Array, fileName: string): LoadedBonds | ClientUploadError;
   /** A15: what withClientUploads does with the uploads on the page's sources (its sources left out); null when the page carries
    * no look-through data. */
-  clientUploadsMerge?(uploads: ClientUploads): Omit<ClientUploadsMerge, 'sources'> | null;
+  clientUploadsMerge?(uploads: ClientUploads): ClientUploadsMeta | null;
 };
 
 /** The match context from the page's refdata blocks, an uploaded monitor standing in for its block; built once for the
@@ -175,7 +176,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       const embedded = lookthroughSourcesFrom();
       if (embedded === null) return null;
       const { sources: _sources, ...meta } = withClientUploads(embedded, uploads.soa, uploads.bonds);
-      return meta;
+      return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) }; // W-63b F2
     },
   };
 }
