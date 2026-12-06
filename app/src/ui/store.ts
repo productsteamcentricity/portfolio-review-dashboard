@@ -48,6 +48,13 @@ import { deckPlanOf, effectivePicks, togglePicks, type DeckInputs } from '../vie
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { uploadedDay } from '../data/performance-sources.ts';
+// A15 (M2.3, U-11, U-12): the client look-through uploads (the PMS/AIF statement and direct bonds) of one family's review.
+import type { LoadedSoa } from '../ingest/soa-lookthrough.ts';
+import type { LoadedBonds } from '../ingest/bonds.ts';
+import type { ClientUploads } from './wiring.ts';
+import type { ClientUploadKind, ClientUploadSlot, ClientUploadsMeta } from '../views/client-upload-report.ts';
+import { isClientUploadError } from '../ingest/client-workbook.ts';
+import { EMPTY_REFUSAL, tooLargeRefusal, UNREADABLE_REFUSAL } from '../views/client-upload-report.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -123,7 +130,44 @@ export type AppState = {
   deckPicks: string[] | null;
   /** A31: the deck download being prepared ('full', 'picked', 'section:<id>'); `busy` is 'pptx' meanwhile. */
   deckBusy: string | null;
+  /** A15 (M2.3, U-11, U-12): the client look-through uploads. Family data: they need an accepted review, and they are cleared
+   * with the review (KI-001): a new base file, Remove, a failed review. */
+  clientUploads: ClientUploadsState;
 };
+
+/** A15: the PMS/AIF statement and the direct-bonds file of the review on screen, read or refused; what the engine did with
+ * them; and `serial`, which moves (and never goes back, a new family included) whenever the records in use change: an upload
+ * read, replaced, refused in place of one read, or removed, and their clearing. The deck picker's picks reset when it moves,
+ * as on an as-on change, and a deck is saved only if it has not moved since the click (runDeck's review identity). */
+export type ClientUploadsState = {
+  soa: ClientUploadSlot<LoadedSoa> | null;
+  bonds: ClientUploadSlot<LoadedBonds> | null;
+  /** withClientUploads without its sources (what was added, what not and why, the date); null without an upload in use or
+   * without look-through data. */
+  merge: ClientUploadsMeta | null;
+  /** W-63b C3: the merge threw: its message (the upload is then not used); null otherwise. */
+  mergeError?: string | null;
+  /** W-63c: a pick dropped in the same family because the review changed while the file was read (an as-on date, say): the slot
+   * says so until its next action. */
+  notice?: { kind: ClientUploadKind; text: string } | null;
+  serial: number;
+  /** Remounts the two file inputs, so the same file can be picked again (KI-089). */
+  inputKey: number;
+};
+export const NO_CLIENT_UPLOADS: ClientUploadsState = Object.freeze({ soa: null, bonds: null, merge: null, serial: 0, inputKey: 0 });
+
+/** W-63b C2: the review a client upload is picked for: the base file input (it moves on a new base file and Remove) and the
+ * accepted-review serial (it moves on a new review, a failed one recovered included). */
+export function clientPickIdentity(s: AppState): string {
+  return `${s.inputKey}:${s.reviewSerial}`;
+}
+
+/** A15: the records in use, for the wiring; undefined when there is none (the look-through is then exactly as before). */
+export function clientUploadsOf(cu: ClientUploadsState): ClientUploads | undefined {
+  const soa = cu.soa?.loaded ?? null;
+  const bonds = cu.bonds?.loaded ?? null;
+  return soa === null && bonds === null ? undefined : { soa, bonds };
+}
 
 export type CatalogueState = {
   outcomes: CheckOutcome[] | null;
@@ -194,6 +238,13 @@ export type Action =
   // A31 (U-46): a slide ticked or not; every selectable slide of a section ticked or not.
   | { type: 'deck-pick'; id: string; on: boolean }
   | { type: 'deck-pick-section'; sectionId: string; on: boolean }
+  // A15 (M2.3): a client upload picked (read now); one the browser could not read, or over the size limit (refused before it
+  // is read into memory); Remove.
+  // W-63b C2: `at` is clientPickIdentity at the pick; a pick that finishes after it changed (a new base file, Remove, a failed or
+  // new review) is dropped
+  | { type: 'client-upload-picked'; kind: ClientUploadKind; fileName: string; bytes: Uint8Array; at?: string }
+  | { type: 'client-upload-failed'; kind: ClientUploadKind; fileName: string; size: number; why: 'unreadable' | 'too-large'; at?: string }
+  | { type: 'client-upload-remove'; kind: ClientUploadKind }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -287,6 +338,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     reviewSerial: 0,
     deckPicks: null,
     deckBusy: null,
+    clientUploads: NO_CLIENT_UPLOADS, // A15: a new family starts without client uploads (KI-001)
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -350,7 +402,16 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     if (serial !== next.reviewSerial) next = { ...next, reviewSerial: serial };
     // A31 (KI-017, KI-019): the picks belong to one review of one as-on date and one scope; a new base file and Remove start
     // from initialState, so they reset too.
-    if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey)) next = { ...next, deckPicks: null };
+    // A15 (KI-001): no review, no client uploads (a new base file, Remove, a failed review)
+    if (next.review === null && (next.clientUploads.soa !== null || next.clientUploads.bonds !== null)) {
+      next = { ...next, clientUploads: { ...NO_CLIENT_UPLOADS, serial: next.clientUploads.serial, inputKey: next.clientUploads.inputKey + 1 } };
+    }
+    // A15: the records in use changed: the serial moves (never back) and the picks reset as on an as-on change
+    const uploadsMoved = (next.clientUploads.soa?.loaded ?? null) !== (state.clientUploads.soa?.loaded ?? null)
+      || (next.clientUploads.bonds?.loaded ?? null) !== (state.clientUploads.bonds?.loaded ?? null);
+    const upSerial = Math.max(state.clientUploads.serial, next.clientUploads.serial) + (uploadsMoved ? 1 : 0);
+    if (upSerial !== next.clientUploads.serial) next = { ...next, clientUploads: { ...next.clientUploads, serial: upSerial } };
+    if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey || uploadsMoved)) next = { ...next, deckPicks: null };
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -393,24 +454,27 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     }
   };
   /** M4b V3 (W-29): the look-through of every scope; a failure leaves it out with the reason and never blocks the review. */
-  const lookthroughOf = (review: Review, monitors: AppState['monitors']): LookthroughState => {
+  const lookthroughOf = (review: Review, monitors: AppState['monitors'], uploads: ClientUploads | undefined): LookthroughState => {
     if (!deps.wiring.lookthrough) return NO_LOOKTHROUGH;
     try {
-      return { result: deps.wiring.lookthrough(review, overridesOf(monitors)), error: null };
+      // A15: the client uploads go to the engine (withClientUploads in the wiring); without one the call is as before
+      return { result: uploads ? deps.wiring.lookthrough(review, overridesOf(monitors), uploads) : deps.wiring.lookthrough(review, overridesOf(monitors)), error: null };
     } catch (err) {
       return { result: null, error: messageOf(err) };
     }
   };
   /** W-29b (review F7): the look-through is computed again only when one of its inputs changes: the loaded base file (its
    * match included), the monitors, the labels (the scopes' names), the as-on date, the answers, or the included holdings and
-   * their values. An acknowledgement tick changes none of them and reuses the result. */
-  let ltMemo: { loaded: unknown; monitors: unknown; labels: unknown; asOn: unknown; answers: unknown; holdings: string; out: LookthroughState } | null = null;
+   * their values, and (A15) the client uploads in use. An acknowledgement tick changes none of them and reuses the result. */
+  let ltMemo: { loaded: unknown; monitors: unknown; labels: unknown; asOn: unknown; answers: unknown; holdings: string; soa: unknown; bonds: unknown; out: LookthroughState } | null = null;
   const lookthroughFor = (s: AppState, review: Review): LookthroughState => {
     const holdings = review.holdings.map((h) => `${h.id}|${h.inclusion.status}|${h.cmv.kind === 'value' ? h.cmv.v : '-'}`).join(';');
     const m = ltMemo;
-    if (m && m.loaded === s.upload.loaded && m.monitors === s.monitors && m.labels === s.labels && m.asOn === s.asOn && m.answers === s.answers && m.holdings === holdings) return m.out;
-    const out = lookthroughOf(review, s.monitors);
-    ltMemo = { loaded: s.upload.loaded, monitors: s.monitors, labels: s.labels, asOn: s.asOn, answers: s.answers, holdings, out };
+    const uploads = clientUploadsOf(s.clientUploads);
+    const soa = uploads?.soa ?? null, bonds = uploads?.bonds ?? null;
+    if (m && m.loaded === s.upload.loaded && m.monitors === s.monitors && m.labels === s.labels && m.asOn === s.asOn && m.answers === s.answers && m.holdings === holdings && m.soa === soa && m.bonds === bonds) return m.out;
+    const out = lookthroughOf(review, s.monitors, uploads);
+    ltMemo = { loaded: s.upload.loaded, monitors: s.monitors, labels: s.labels, asOn: s.asOn, answers: s.answers, holdings, soa, bonds, out };
     return out;
   };
   /** After a monitor changes: the loaded file matched again against the data now in use. */
@@ -630,6 +694,12 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
+      // A15 (M2.3): the client uploads; the review is computed again, so the look-through takes them (or drops them)
+      case 'client-upload-picked': case 'client-upload-failed': case 'client-upload-remove': {
+        const next = clientUploadReduce(state, a, deps.wiring);
+        if (next !== state) set(recompute(next));
+        return;
+      }
       // M3a returns (NB-03)
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
         set(irrReduce(state, a, deps.wiring));
@@ -676,7 +746,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     const mySession = session;
     // W-56c FU-1: the review's identity at the click (the one the picks reset on: base file, as-on date, scope); the
     // deck is saved, and audited, only if it is the same at the save.
-    const identityOf = (x: AppState): string | null => (x.review === null ? null : JSON.stringify([x.review.fingerprint, x.asOn, x.scopeKey]));
+    // A15: and the client uploads in use (their serial), so a deck clicked before an upload or a Remove is not saved after it.
+    const identityOf = (x: AppState): string | null => (x.review === null ? null : JSON.stringify([x.review.fingerprint, x.asOn, x.scopeKey, x.clientUploads.serial]));
     const clicked = identityOf(s);
     const same = (): boolean => session === mySession && identityOf(state) === clicked;
     const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
@@ -1011,4 +1082,53 @@ function withOverlap(prev: AppState, next: AppState): AppState {
   if (next.overlap === NO_OVERLAP) return next;
   const same = next.review !== null && next.lookthrough.result === prev.lookthrough.result && next.scopeKey === prev.scopeKey;
   return same ? next : { ...next, overlap: NO_OVERLAP };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A15 (M2.3, U-11, U-12): the client look-through uploads. Read as the monitors are (a file read is in use at once; a refused
+// one keeps nothing and takes the place of the one before), but only while a review stands: they are this family's data.
+
+function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-upload-picked' | 'client-upload-failed' | 'client-upload-remove' }>, wiring: Wiring): AppState {
+  if (!baseAccepted(s)) return s;
+  const cu = s.clientUploads;
+  if (a.type !== 'client-upload-remove' && a.at !== undefined && a.at !== clientPickIdentity(s)) {
+    // C2: a stale pick is dropped. W-63c: in the same family (the base file input unchanged) the slot says so, never silently
+    if (a.at.split(':')[0] !== String(s.inputKey)) return s;
+    const text = `${a.fileName} was not read: the review changed while the file was being read (for example its as-on date). Pick it again.`;
+    return { ...s, clientUploads: { ...cu, notice: { kind: a.kind, text }, inputKey: cu.inputKey + 1 } };
+  }
+  let slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null;
+  switch (a.type) {
+    case 'client-upload-remove':
+      if (cu[a.kind] === null) return s;
+      slot = null;
+      break;
+    case 'client-upload-failed':
+      slot = { fileName: a.fileName, size: a.size, loaded: null, error: a.why === 'too-large' ? tooLargeRefusal(a.size) : UNREADABLE_REFUSAL };
+      break;
+    case 'client-upload-picked': {
+      let r: LoadedSoa | LoadedBonds | ReturnType<typeof tooLargeRefusal> | undefined;
+      if (a.bytes.length === 0) r = EMPTY_REFUSAL; // W-63b F3: said plainly, not the layout sentence
+      else try {
+        r = a.kind === 'soa' ? wiring.loadSoa?.(a.bytes, a.fileName) : wiring.loadBonds?.(a.bytes, a.fileName);
+      } catch (err) {
+        r = { refused: true, reason: 'unreadable', message: messageOf(err) };
+      }
+      if (r === undefined) r = { refused: true, reason: 'unreadable', message: 'client uploads cannot be read in this build' };
+      slot = isClientUploadError(r) ? { fileName: a.fileName, size: a.bytes.length, loaded: null, error: r } : { fileName: a.fileName, size: a.bytes.length, loaded: r, error: null };
+      break;
+    }
+  }
+  // W-63b F3: a refused file in place of one in use says that one is no longer used
+  if (slot !== null && slot.loaded === null && cu[a.kind]?.loaded) slot = { ...slot, replacedAccepted: true };
+  const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1, notice: cu.notice?.kind === a.kind ? null : (cu.notice ?? null) } as ClientUploadsState;
+  const uploads = clientUploadsOf(next);
+  let merge: ClientUploadsMeta | null = null;
+  let mergeError: string | null = null;
+  try {
+    merge = uploads && wiring.clientUploadsMerge ? wiring.clientUploadsMerge(uploads) : null;
+  } catch (err) {
+    mergeError = messageOf(err); // C3: the slot says the upload could not be used, and why
+  }
+  return { ...s, clientUploads: { ...next, merge, mergeError } };
 }

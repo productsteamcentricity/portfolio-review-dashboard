@@ -30,6 +30,7 @@ import { irrSlotView } from '../../views/returns.ts'; // M3a returns (NB-03)
 import { TemplatesGroup } from '../components/templates-group.tsx'; // the blank file templates (NB-05)
 import { ScreenerSlot } from '../components/screener-slot.tsx'; // M10 (W-45)
 import { screenerSource } from '../../views/screener-slot.ts'; // M10 (W-45)
+import { ClientUploadSlot } from '../components/client-upload-slot.tsx'; // A15 (M2.3, U-11, U-12)
 import config from '../../config/sections.json' with { type: 'json' };
 
 /** The words of the MF Screener data pack slot (sections.json). */
@@ -149,6 +150,12 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
 
       <Group id="group-monitors" title="Fund monitor files" note="Optional: the month's data is embedded">
         <MonitorSlots state={state} store={store} />
+      </Group>
+
+      {/* A15 (M2.3, U-11, U-12): the client look-through uploads, two separate inputs; this family's data */}
+      <Group id="group-client-uploads" title="Client look-through uploads" note="Optional: cleared with this family's review">
+        <ClientUploadSlot kind="soa" state={state} store={store} />
+        <ClientUploadSlot kind="bonds" state={state} store={store} />
       </Group>
 
       {/* M10 (W-45): the MF Screener data pack (D-026) */}

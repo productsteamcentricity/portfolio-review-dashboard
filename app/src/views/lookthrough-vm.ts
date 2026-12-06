@@ -55,7 +55,12 @@ export type LtCoverage = {
   outside: string | null;
 };
 
-export type LtContributor = { holdingId: HoldingId; label: string; provider: LookthroughProvider; asOnText: string | null; cr: Figure; pct: Figure };
+export type LtContributor = {
+  holdingId: HoldingId; label: string; provider: LookthroughProvider; asOnText: string | null; cr: Figure; pct: Figure;
+  /** W-63b F1: set only for a holding whose record is the analyst's uploaded statement (the engine's provider 'soa-upload'):
+   * "uploaded statement, date not stated" (or its date), printed where the holding's date is shown. */
+  uploadMark?: string;
+};
 export type LtExclusion = { holdingId: HoldingId; label: string; code: LookthroughExclusionCode; kind: ExclusionKind; reason: string; cmv: Figure };
 
 /** The parts both screens share. */
@@ -79,6 +84,8 @@ export type EquityVM = LtBlockVM & {
   why: string[];
   /** W-29b (review F3): the heading's date line: the equity analytics' recorded date, and that the other data record none. */
   asOn: string;
+  /** W-63b F1: why a holding reads "uploaded statement, date not stated"; only when one does. */
+  uploadNote?: string;
   /** The id of the note that names the basis of the market-cap, sector and company shares (gross equity) against the
    * allocation's (net equity), so a screen can print it; also on each of those tables' total row. */
   basisNote: string;

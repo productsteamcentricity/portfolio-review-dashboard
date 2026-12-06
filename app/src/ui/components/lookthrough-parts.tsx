@@ -98,7 +98,7 @@ export function ContributorsTable({ id, block, unit }: { id: string; block: LtBl
           {block.contributors.map((c) => (
             <tr key={c.holdingId}>
               <th scope="row">{c.label}</th>
-              <td>{c.asOnText ?? 'not recorded'}</td>
+              <td>{c.uploadMark ?? c.asOnText ?? 'not recorded'}</td>
               <FigureCell figure={c.cr} />
               <FigureCell figure={c.pct} />
             </tr>

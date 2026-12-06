@@ -1,0 +1,272 @@
+// The two client look-through slots of section 1 (plan M2.3, piece A15; uploads U-11 PMS/AIF statement, U-12 direct bonds;
+// parity rows E-09, E-10; KI-367, KI-001): the words of each slot from what the reader returned (ingest/soa-lookthrough.ts,
+// ingest/bonds.ts) and what the engine did with it (engine/lookthrough/client-uploads.ts withClientUploads, unusedUploads).
+// Selection and labelling only: no look-through arithmetic here (every figure on section 4 is the engine's). Every list the
+// reader returns is shown, as plain text the component prints as text nodes (escaped). The reader's record keys (`sourceKey`,
+// a name that may carry the " (*)" mark) are never printed: a scheme is named as the statement names it.
+// Sentences never contain an en or em dash (D-029).
+
+import type { Holding } from '../model/holding.ts';
+import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import type { ClientUploadError } from '../ingest/client-workbook.ts';
+import { CLIENT_LIMITS } from '../ingest/client-workbook.ts';
+import type { LoadedSoa, SoaSkipReason } from '../ingest/soa-lookthrough.ts';
+import { SOA_SKIP_TEXT } from '../ingest/soa-lookthrough.ts';
+import type { BondSkipReason, LoadedBonds } from '../ingest/bonds.ts';
+import { BOND_SKIP_TEXT } from '../ingest/bonds.ts';
+import type { AddedUpload, ClientUploadsMerge } from '../engine/lookthrough/client-uploads.ts';
+import { nameKey } from '../engine/match/normalize.ts';
+import { LT_UPLOAD_CELL_NO_DATE } from './lookthrough.ts'; // W-63c N1: section 4's own cell text
+import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT, unusedUploads } from '../engine/lookthrough/client-uploads.ts';
+import { plainText, plural } from './format.ts';
+
+export type ClientUploadKind = 'soa' | 'bonds';
+/** What the engine did with the uploads (withClientUploads without its sources), and (W-63b F2) the uploaded schemes whose
+ * name, once normalised, is an embedded scheme's (sameNameAsEmbedded). */
+export type ClientUploadsMeta = Omit<ClientUploadsMerge, 'sources'> & { sameName?: string[] };
+
+/** W-63b F2: the uploaded schemes whose name, once normalised as the look-through matches names (nameKey: letter case, spacing,
+ * punctuation and words such as plan or growth set aside), is the name of an embedded equity record. Exact equals included. */
+export function sameNameAsEmbedded(added: readonly AddedUpload[], embedded: { EQUITY_ANALYTICS?: Readonly<Record<string, unknown>> | null }): string[] {
+  const keys = new Set(Object.keys(embedded.EQUITY_ANALYTICS ?? {}).map((k) => nameKey(k)).filter((k) => k !== ''));
+  return added.filter((a) => keys.has(nameKey(a.scheme))).map((a) => a.scheme);
+}
+/** One client upload: read (`loaded`), or refused with the reason (`error`); nothing of a refused file is kept. */
+export type ClientUploadSlot<T> = {
+  fileName: string; size: number; loaded: T | null; error: ClientUploadError | null;
+  /** W-63b F3: this refused file took the place of one that was read and in use. */
+  replacedAccepted?: boolean;
+};
+
+export const CLIENT_SLOT_TITLE: Readonly<Record<ClientUploadKind, string>> = {
+  soa: 'PMS/AIF statement (look-through)',
+  bonds: 'Direct bonds',
+};
+
+/** Which input each slot is, and which it is NOT (U-11: "split client look-through from PMS/AIF performance"). */
+export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
+  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
+  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer, or a vendor Debt Analytics sheet). It is NOT the PMS/AIF performance file, which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
+};
+
+/** Default awaiting the owner (the Moderator's addition 3): true today, the engine does not route a directly held bond to the
+ * debt look-through (engine/lookthrough/client-uploads.ts BONDS_NOT_ROUTED_TEXT). */
+export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through (default awaiting the owner): the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
+/** The uploaded statement's date: the statements state none (A14's default, awaiting the owner). */
+export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded schemes have no data date (default awaiting the owner; the alternative is that the analyst types the date on upload). Section 4 marks a holding that uses one "${LT_UPLOAD_CELL_NO_DATE}" where its date is shown; no other date stands in for it.`;
+export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
+export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
+export const KEPT_NOTHING = 'Nothing of the file is kept.';
+export const REPLACED_TEXT = 'The file accepted before in this slot is no longer used either.';
+export const NO_USABLE_ROW_TEXT = 'A row is not usable when its Holding(%) is blank, not a number, zero or negative.';
+export const CLASS_RULE_TEXT = 'An uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.';
+export const EMPTY_REFUSAL: ClientUploadError = Object.freeze({ refused: true, reason: 'unreadable', message: 'the file is empty' });
+const HEDGE_NOTE = ' (a negative row, such as a hedge, is left out, so its scheme is read gross)';
+
+/** The chip's tone (the values of ui/components/group.tsx ChipTone). */
+export type ChipTone = 'ok' | 'warn' | 'crit' | 'idle';
+
+export type ClientNoteList = { id: string; heading: string; lines: string[] };
+
+export type ClientSlotVM = {
+  kind: ClientUploadKind;
+  title: string;
+  help: string;
+  chip: string;
+  tone: ChipTone;
+  cls: string;
+  /** No accepted review: the slot cannot be used (the uploads belong to one family's review). */
+  disabledReason: string | null;
+  /** "<chip>. <file>, <size>." of the file picked (the outcome first, announced: C1), or null. */
+  status: string | null;
+  refusal: { sentence: string; details: string[]; kept: string } | null;
+  /** The reader's report and what the engine did with it, list by list. */
+  notes: ClientNoteList[];
+  canRemove: boolean;
+};
+
+/** A file over the readers' size limit, refused before it is read into memory: the reader's own sentence. */
+export function tooLargeRefusal(size: number): ClientUploadError {
+  return { refused: true, reason: 'too-large', message: `the file is ${size} bytes, above the limit of ${CLIENT_LIMITS.maxBytes}` };
+}
+export function isTooLarge(size: number): boolean {
+  return size > CLIENT_LIMITS.maxBytes;
+}
+export const UNREADABLE_REFUSAL: ClientUploadError = Object.freeze({ refused: true, reason: 'unreadable', message: 'the browser could not read the file' });
+
+function sizeOf(n: number): string {
+  return n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+/** W-63b C3, W-63c: the code points taken out of any shown file or reader string: C0 controls other than the whitespace ones
+ * (those collapse to one space), DEL and C1, the Arabic letter mark, the zero-width characters and direction marks, the bidi
+ * embeddings, overrides and isolates, the word joiner and the byte order mark. Written as numbers, never as typed characters. */
+const STRIP: ReadonlyArray<readonly [number, number]> = [
+  [0x00, 0x08], [0x0e, 0x1f], [0x7f, 0x9f], [0x061c, 0x061c], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x2060], [0x2066, 0x2069], [0xfeff, 0xfeff],
+];
+function stripped(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (!STRIP.some(([a, b]) => c >= a && c <= b)) out += ch;
+  }
+  return out;
+}
+/** The text made safe to show: those code points taken out, then whitespace collapsed (format.ts plainText). */
+function safe(s: string): string {
+  return plainText(stripped(String(s)));
+}
+/** A file name longer than FILE_NAME_MAX characters is cut, with its length said. */
+const FILE_NAME_MAX = 120;
+function fileName(s: string): string {
+  const t = safe(s);
+  return t.length <= FILE_NAME_MAX ? t : `${t.slice(0, FILE_NAME_MAX)}... (${t.length} characters)`;
+}
+const q = (s: string): string => `"${safe(s)}"`;
+const sentence = (s: string): string => { const t = safe(s); return /[.?!]$/.test(t) ? t : `${t}.`; };
+
+export type ClientSlotContext = {
+  baseAccepted: boolean;
+  merge: ClientUploadsMeta | null;
+  lookthrough: ReviewLookthrough | null;
+  lookthroughError: string | null;
+  /** W-63b C3: the merge of the uploads threw (the store keeps its message); absent or null otherwise. */
+  mergeError?: string | null;
+  /** W-63c: the store's notice for this slot (a pick dropped because the review changed meanwhile); shown with the status. */
+  notice?: string | null;
+  holdings: readonly Pick<Holding, 'id' | 'instrumentName'>[];
+};
+
+export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): ClientSlotVM {
+  const vm = slotView(kind, slot, ctx);
+  if (!ctx.notice) return vm;
+  const notice = safe(ctx.notice);
+  return { ...vm, status: vm.status ? `${notice} ${vm.status}` : notice };
+}
+
+function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): ClientSlotVM {
+  const title = CLIENT_SLOT_TITLE[kind];
+  const base = { kind, title, help: CLIENT_SLOT_HELP[kind], refusal: null, notes: [] as ClientNoteList[] };
+  if (!ctx.baseAccepted) {
+    return { ...base, chip: 'Base file first', tone: 'idle', cls: 'upload-slot', status: null, canRemove: false,
+      disabledReason: 'Accept a base file first: this upload belongs to one family\'s review, and a new base file, Remove or a failed review clears it.' };
+  }
+  if (!slot) return { ...base, chip: 'No file', tone: 'idle', cls: 'upload-slot', status: null, canRemove: false, disabledReason: null };
+  const file = `${fileName(slot.fileName)}, ${sizeOf(slot.size)}.`;
+  if (slot.error || !slot.loaded) {
+    const status = `Refused. ${file}`;
+    const e = slot.error ?? UNREADABLE_REFUSAL;
+    return { ...base, chip: 'Refused', tone: 'crit', cls: 'upload-slot is-error', status, canRemove: true, disabledReason: null,
+      refusal: {
+        sentence: `Refused: ${sentence(e.message)}`,
+        details: [...(e.detail ?? []).map(safe), ...((e.detail ?? []).some((d) => d.endsWith('no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
+        kept: slot.replacedAccepted ? `${KEPT_NOTHING} ${REPLACED_TEXT}` : KEPT_NOTHING,
+      } };
+  }
+  if (kind === 'soa') {
+    const notes = soaNotes(slot.loaded as LoadedSoa, ctx);
+    // B3 (Gate B): "In use" only when a holding uses an uploaded scheme; "see the notes" when others are not used, not read,
+    // or not adding to 100
+    const m = ctx.merge, lt = ctx.lookthrough;
+    const used = m !== null && lt !== null && m.added.some((a) => lt.holdings.some((h) => h.provider === 'soa-upload' && h.sourceKey === a.key));
+    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused'].includes(n.id));
+    const chip = !used ? 'Read, not used by any holding' : warn ? 'In use, see the notes' : 'In use';
+    const status = `${chip}. ${file}`; // C1 (Gate B): the outcome is announced with the status
+    return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
+  }
+  return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status: `Read, not used. ${file}`, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
+}
+
+function skippedLines<K extends string>(skipped: Record<K, number> | null, text: Readonly<Record<K, string>>, extra: Partial<Record<K, string>> = {}): string[] {
+  if (!skipped) return [];
+  const out = (Object.keys(text) as K[]).filter((k) => (skipped[k] ?? 0) > 0).map((k) => `${plural(skipped[k], 'row', 'rows')} skipped: ${text[k]}${extra[k] ?? ''}.`);
+  return out.length ? out : ['No row skipped.'];
+}
+
+function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
+  const r = s.report;
+  const notes: ClientNoteList[] = [];
+  notes.push({ id: 'counts', heading: 'Read', lines: [
+    `${plural(r.schemesRead, 'scheme', 'schemes')} read, ${plural(r.rowsRead, 'row', 'rows')} used, from the sheet ${q(s.sheet)}.`,
+    ...skippedLines<SoaSkipReason>(r.rowsSkipped, SOA_SKIP_TEXT, { 'holding-zero-or-negative': HEDGE_NOTE }),
+  ] });
+  const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
+  notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${safe(k)}: ${scaleText[r.scale[k]!]}.`) });
+  if (r.readAsFractions.length) {
+    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(safe) });
+  }
+  // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
+  const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
+  if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k), r.scale[k] ?? 'percent', r.readAsFractions.includes(k))) });
+  if (r.unreadable.length) {
+    notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${safe(u.scheme)}: ${sentence(u.reason)}`) });
+  }
+  if (r.nearNames.length) {
+    notes.push({ id: 'near-names', heading: 'Spellings that may be one scheme (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
+  }
+  const m = ctx.merge;
+  const twice = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason === UPLOADED_TWICE_TEXT) : [];
+  if (twice.length) notes.push({ id: 'twice', heading: 'Uploaded twice (neither is used)', lines: [twice.map((t) => q(t.scheme)).join(', '), TWICE_EXPLAINED] });
+  const other = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason !== UPLOADED_TWICE_TEXT) : [];
+  if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${safe(n.scheme)}: ${sentence(n.reason)}`) });
+  notes.push(useNote(m, ctx));
+  const unused = m && ctx.lookthrough ? unusedUploads(m, ctx.lookthrough.holdings) : [];
+  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: [...unused.map(safe), CLASS_RULE_TEXT] });
+  notes.push({ id: 'date', heading: 'Date', lines: [SOA_DATE_TEXT] });
+  return notes;
+}
+
+/** B1, B2: a scheme whose rows add to T (the reader's record weight, as typed): its market-cap mix on section 4 is shares of T
+ * (the reader's share(mcap, total)), its sector mix shares of the rows other than cash, its company lines as typed. The worked
+ * figure is the scheme's largest company line, typed and as a share of T: an illustration of the reader's rule, not a figure
+ * of section 4. Default awaiting the owner (shares of the typed total / keep as typed with the gap "not stated" / refuse). */
+function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over: boolean, scale: 'percent' | 'fraction' | 'mixed', plainFractions: boolean): string {
+  const w = rec.weight;
+  // W-63c F1: a total that is not finite, or too large for toFixed to print plainly (1e21 and above), is never printed
+  if (!Number.isFinite(w) || !(w > 0) || w >= 1e21) {
+    const why = Number.isFinite(w) && w > 0 ? 'it is too large to print as a percentage' : 'it is not a finite number';
+    return `${safe(scheme)}: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`;
+  }
+  const top = rec.stocks[0];
+  const worked = top ? ` (${rowRead(top[1], scale, plainFractions)}reads ${((top[1] / w) * 100).toFixed(2)})` : '';
+  return `${safe(scheme)}: the rows add to ${w.toFixed(2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
+}
+
+/** W-63c G1: what was typed in a row and how the reader read it, from the reader's flags for its scheme: percent as typed; plain
+ * values read as fractions (readAsFractions); percent-formatted cells (a fraction stored, scale 'fraction' without the flag); in a
+ * mixed scheme the row's own kind is not in the record, so no typed value is named. `v` is the row as read (percent). */
+function rowRead(v: number, scale: 'percent' | 'fraction' | 'mixed', plainFractions: boolean): string {
+  const typed = String(Number((v / 100).toFixed(6)));
+  if (scale === 'percent') return `a row typed ${v.toFixed(2)} `;
+  if (scale === 'mixed') return `a row read as ${v.toFixed(2)}%, `;
+  return plainFractions ? `a row typed ${typed}, read as ${v.toFixed(2)}%, ` : `a row of ${typed} in a percent-formatted cell, read as ${v.toFixed(2)}%, `;
+}
+
+/** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it). */
+function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNoteList {
+  const heading = 'Used in the look-through';
+  if (!m && ctx.mergeError) return { id: 'use', heading, lines: [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`] };
+  if (!m) return { id: 'use', heading, lines: ['The page carries no look-through data, so the statement is not used.'] };
+  if (!ctx.lookthrough) return { id: 'use', heading, lines: [ctx.lookthroughError ? `The look-through could not be computed (${safe(ctx.lookthroughError)}), so no holding uses the statement.` : 'The look-through is not computed, so no holding uses the statement.'] };
+  const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
+  const lines: string[] = [];
+  for (const a of m.added) {
+    const users = ctx.lookthrough.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === a.key).map((h) => names.get(h.holdingId) ?? 'a holding');
+    if (users.length === 0) continue;
+    lines.push(`${safe(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
+  }
+  if (lines.length === 0) lines.push(m.added.length ? 'No holding of this review uses an uploaded scheme.' : 'No scheme of the statement could be added to the look-through.');
+  return { id: 'use', heading, lines };
+}
+
+function bondsNotes(b: LoadedBonds): ClientNoteList[] {
+  const r = b.report;
+  const read = r.layout === 'simple'
+    ? `${plural(r.recordsRead, 'instrument', 'instruments')} read, ${plural(r.rowsRead ?? 0, 'row', 'rows')} used, from the sheet ${q(b.sheet)} (the simple bonds layout).`
+    : `${plural(r.recordsRead, 'scheme', 'schemes')} read from the sheet ${q(b.sheet)} (the vendor Debt Analytics layout; that reader does not count rows).`;
+  const lines = [read, ...skippedLines<BondSkipReason>(r.rowsSkipped, BOND_SKIP_TEXT)];
+  if (r.blankAllocationRead100 > 0) lines.push(`${plural(r.blankAllocationRead100, 'instrument', 'instruments')} with a single row and a blank % Allocation read as 100 (default awaiting the owner).`);
+  const notes: ClientNoteList[] = [{ id: 'counts', heading: 'Read', lines }];
+  if (r.nearNames.length) notes.push({ id: 'near-names', heading: 'Spellings that may be one instrument (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
+  notes.push({ id: 'use', heading: 'Used in the look-through', lines: [BONDS_NOT_USED_TEXT] });
+  return notes;
+}
