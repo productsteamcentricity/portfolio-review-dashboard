@@ -326,7 +326,15 @@ export function xmlSafeVM(vm: OverviewVM): OverviewVM {
 export function renderC08(
   pptx: PptxPresentation,
   source: OverviewVM,
-  opts: { logo: Logo | null; measure: Measure },
+  opts: {
+    logo: Logo | null;
+    measure: Measure;
+    /**
+     * A31 (review follow-up 3, F8): the frame builder's marker (ctx.previewMarker), the one mode of the deck. Left out,
+     * the view-model's own marker stands (the overview deck, deck.ts); given (a string or null), it replaces it.
+     */
+    previewMarker?: string | null;
+  },
 ): C08Result {
   const vm = xmlSafeVM(source);
   const { measure } = opts;
@@ -337,6 +345,7 @@ export function renderC08(
     rowHeight([r.label, ...TABLE_FIGURES.map((f) => figureText(r[f]))], rowStyle(r.kind).bold, leftMargin(r.kind), measure),
   );
   const heightOf = new Map(rows.map((r, i) => [r, heights[i] as number]));
+  const marker = opts.previewMarker === undefined ? vm.meta.previewMarker : opts.previewMarker === null ? null : xmlSafe(opts.previewMarker);
   const tablePages = paginateRows(rows, heights, { top: t.y, bottom: t.bottom }, { top: t.continuedY, bottom: t.bottom }, headerHeight);
   const pages = tablePages.length;
   const figures: FigureLocation[] = [];
@@ -353,7 +362,7 @@ export function renderC08(
     ];
     const foot = footnoteFor(vm, pageFigures, measure);
     const slide = pptx.addSlide();
-    addChrome(slide, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: vm.meta.previewMarker, footnote: foot.text });
+    addChrome(slide, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: marker, footnote: foot.text });
     if (foot.overflow.length) {
       slide.addNotes(foot.overflow.join(' '));
       for (const s of foot.overflow) if (!overflowNotes.includes(s)) overflowNotes.push(s);

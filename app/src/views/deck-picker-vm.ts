@@ -1,0 +1,261 @@
+// A31 (plan M9a, workflow W-7; U-45, U-46, U-47, U-68; Q-40; KI-017, KI-019): the deck picker on screen. The review's
+// facts for the slide plan (DeckFacts and the scope rules below), the plan (deck-manifest.ts), the picker
+// (deck-picker.ts) and every download's selection, in the screen's words. A view-model: the component prints what it
+// gives and computes nothing. The deck itself is built by exports/pptx/screen-deck.ts from the same plan.
+//
+// Rules of this screen (the moderator's ticket, rule B; each a DEFAULT AWAITING THE OWNER where the documents are silent):
+//   - the deck's scope is the scope picked at the top of section 4 (family, a client or an adviser);
+//   - C-08 asset allocation: the family only (the overview view-model is the family's; no client variant is built);
+//   - C-21 holdings: one client only; for the family (and an adviser) unavailable with the reason;
+//   - C-22 performance: when the review has performance tables, the family scope only (the tables are the family's);
+//     Direct Equity is never in a deck (its 1Y, 3Y and 5Y CAGR variant is not built); the Regular plans' tables;
+//   - C-24 contributors and laggards: when IRR data is loaded and has the scope;
+//   - every other slide: "not built yet" (manifest.ts RENDERED_COMPONENTS and NOT_BUILT_SLIDES stay the one authority).
+// Edited observation text (section 3) is in no slide yet: the observation slides are a later piece.
+
+import type { Review, ReviewGate } from '../model/review.ts';
+import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import type { PerformanceResult } from '../engine/returns/performance.ts';
+import type { OverviewVM } from './overview-vm.ts';
+import type { ReturnsVM } from './returns-vm.ts';
+import { buildDeckManifest, isBuilt, REASON_EMPTY_SECTION, type DataStatus, type DeckManifest, type DeckMode } from '../exports/pptx/deck-manifest.ts';
+import { buildPicker, REASON_NOT_BUILT, resolveSelection, type PickerState, type PickerVM, type Selection, type SelectionRequest } from '../exports/pptx/deck-picker.ts';
+import { buildPerformanceVM, type PerformanceVM } from './performance.ts';
+import { PREVIEW_MARKER } from './overview.ts';
+import { scopeOptions } from './scope-options.ts';
+import { frameDeckFileName } from './labels.ts';
+
+/** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
+export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
+
+/** Where the picker sits: the documents name no place on the new page (U-68 says "right panel"; there is none since D-037). */
+export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits on the page.';
+export const PICKER_TITLE = 'Presentation';
+
+export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';
+export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
+export const R_C22_NONE = 'No holding has a performance table';
+export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a deck: its 1Y, 3Y and 5Y CAGR variant is not built';
+export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
+export const R_C24_NONE = 'No IRR data: accept a transactions (IRR) file in section 1';
+export const R_C24_SCOPE = 'The IRR data has no line for this scope';
+export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built (default awaiting the owner).';
+export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
+export const R_RELEASE = 'Decks are made by a preview build only until the approved disclaimer is supplied (Q-07)';
+export const NOTHING_TO_PICK = 'No slide can be picked yet.';
+
+export type DeckScopeKind = 'family' | 'client' | 'advisor';
+export type DeckScope = {
+  /** The I-45 scope key ("family", "client:<ids>", "advisor:<ids>"). */
+  key: string;
+  kind: DeckScopeKind;
+  /** The picker's words ("Family", "Client: <label>"). Client data: on screen only. */
+  label: string;
+  /** The client ids of a client scope. */
+  clientIds: string[];
+  /** The file-name part (frameDeckFileName): null for the family, "Client_<n>" or "Adviser_<n>" (the place in the base file). */
+  filePart: string | null;
+};
+
+/** What the plan needs of the store. */
+export type DeckInputs = {
+  review: Review;
+  overview: OverviewVM;
+  performance: PerformanceResult | null;
+  returns: ReturnsVM | null;
+  lookthrough: ReviewLookthrough | null;
+  scopeKey: string;
+  mode: DeckMode;
+};
+
+export function deckScopeOf(inp: Pick<DeckInputs, 'review' | 'returns' | 'lookthrough' | 'scopeKey'>): DeckScope {
+  const key = inp.scopeKey;
+  const kind: DeckScopeKind = key.startsWith('client:') ? 'client' : key.startsWith('advisor:') ? 'advisor' : 'family';
+  const ids = kind === 'family' ? [] : key.slice(key.indexOf(':') + 1).split(',');
+  const option = scopeOptions(inp.lookthrough, inp.returns, inp.review.clients).find((o) => o.key === key);
+  const label = option?.label ?? (kind === 'family' ? 'Family' : kind === 'client' ? 'Client' : 'Adviser');
+  const at = kind === 'client' ? inp.review.clients.findIndex((c) => c.id === ids[0]) : kind === 'advisor' ? inp.review.distributors.findIndex((d) => d.id === ids[0]) : -1;
+  const word = kind === 'client' ? 'Client' : 'Adviser';
+  const filePart = kind === 'family' ? null : at >= 0 ? `${word}_${at + 1}` : word;
+  return { key, kind, label, clientIds: kind === 'client' ? ids : [], filePart };
+}
+
+/** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
+export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
+  const all = buildPerformanceVM(performance, 'regular');
+  const buckets = all.buckets.filter((b) => b.key !== 'Direct Equity');
+  return { vm: { ...all, buckets }, directEquityLeftOut: buckets.length !== all.buckets.length };
+}
+
+/** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). */
+function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckManifest {
+  const sections = m.sections.map((sec) => {
+    const own = sec.slides.map((s) => (absent.has(s.id) ? { ...s, dataPresent: false, reason: absent.get(s.id) as string } : { ...s }));
+    const hasContent = own.some((s) => s.role === 'content' && s.dataPresent);
+    const slides = own.map((s) => (s.role === 'divider' ? { ...s, dataPresent: hasContent, reason: hasContent ? null : REASON_EMPTY_SECTION } : s));
+    return { ...sec, hasContent, slides };
+  });
+  return { mode: m.mode, sections, slides: sections.flatMap((s) => s.slides) };
+}
+
+export type DeckPlan = {
+  manifest: DeckManifest;
+  picker: PickerVM;
+  scope: DeckScope;
+  /** A line under a slide of the picker, by slide id (for example C-22's Direct Equity note). */
+  notes: Readonly<Record<string, string>>;
+};
+
+/** The slide plan of the review for the deck's scope: the facts, the scope rules, the picker. */
+export function deckPlanOf(inp: DeckInputs): DeckPlan {
+  const scope = deckScopeOf(inp);
+  const data: Record<string, DataStatus> = {};
+  for (const s of buildDeckManifest({ mode: inp.mode, data: {} }).slides) {
+    if (s.role === 'content' && !isBuilt(s.id)) data[s.id] = { present: false, reason: REASON_NOT_BUILT };
+  }
+  const absent = new Map<string, string>();
+  const notes: Record<string, string> = {};
+  if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
+  if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
+  const perf = deckPerformanceVM(inp.performance);
+  if (scope.kind !== 'family') absent.set('C-22', R_C22_SCOPE);
+  else if (perf.vm.buckets.length === 0) absent.set('C-22', perf.directEquityLeftOut ? R_C22_DE_ONLY : R_C22_NONE);
+  else notes['C-22'] = perf.directEquityLeftOut ? `${NOTE_C22_PLAN} ${NOTE_C22_DE}` : NOTE_C22_PLAN;
+  if (!inp.returns) absent.set('C-24', R_C24_NONE);
+  else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
+  for (const id of ['C-08', 'C-21', 'C-22', 'C-24']) if (!absent.has(id)) data[id] = { present: true };
+  const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  return { manifest, picker: buildPicker(manifest), scope, notes };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The screen's words
+
+export const STATE_TEXT: Readonly<Record<PickerState, string>> = {
+  selectable: 'Can be picked',
+  always: 'Always in a deck',
+  automatic: 'Follows the picks',
+  unavailable: 'Unavailable',
+};
+
+export type PickerRowVM = {
+  id: string;
+  title: string;
+  state: PickerState;
+  /** "Can be picked", "Always in a deck", "Follows the picks", "Unavailable: <reason>". */
+  stateText: string;
+  checked: boolean;
+  /** Only a selectable slide has a working tick. */
+  disabled: boolean;
+  note: string | null;
+};
+export type PickerSectionVM = {
+  sectionId: string;
+  title: string;
+  /** The section's tick over its selectable slides; 'none' when it has none (no tick is shown). */
+  tick: 'on' | 'off' | 'mixed' | 'none';
+  tickLabel: string;
+  rows: PickerRowVM[];
+};
+export type DeckDownloadVM = {
+  /** 'full', 'picked', 'section:<id>'. */
+  id: string;
+  label: string;
+  busyLabel: string;
+  req: SelectionRequest;
+  fileName: string;
+  selection: Selection;
+  /** The slides of the deck by title, in deck order; empty when there is no deck. */
+  slidesText: string;
+  /** Why this download gives no file ("Nothing selected: ..."), else null. The gate's reasons are shown once, apart. */
+  emptyText: string | null;
+  /** Every requested slide left out, "<title>: <reason>", and every required slide that cannot be made: never dropped. */
+  left: string[];
+  missingRequired: string[];
+};
+export type DeckPickerScreenVM = {
+  title: string;
+  placeNote: string;
+  scopeText: string;
+  markerText: string;
+  sections: PickerSectionVM[];
+  selectedText: string;
+  picks: string[];
+  downloads: DeckDownloadVM[];
+  /** Why no deck can be made at all in this build (a release build), else null. */
+  blocked: string | null;
+  gate: ReviewGate;
+};
+
+/** The picks in force: the analyst's, else the defaults (every selectable slide). */
+export function effectivePicks(plan: DeckPlan, picks: readonly string[] | null): string[] {
+  return picks === null ? [...plan.picker.defaultSelection] : [...picks];
+}
+
+/** The picks after a tick: one slide, or every selectable slide of a section; in deck order, each once. */
+export function togglePicks(plan: DeckPlan, picks: readonly string[] | null, t: { id: string; on: boolean } | { sectionId: string; on: boolean }): string[] {
+  const now = new Set(effectivePicks(plan, picks));
+  const group = 'sectionId' in t ? plan.picker.groups.find((g) => g.sectionId === t.sectionId) : null;
+  const ids = 'sectionId' in t ? (group?.entries.filter((e) => e.state === 'selectable').map((e) => e.id) ?? []) : [t.id];
+  for (const id of ids) {
+    const e = plan.picker.groups.flatMap((g) => g.entries).find((x) => x.id === id);
+    if (!e || e.state !== 'selectable') continue;
+    if (t.on) now.add(id); else now.delete(id);
+  }
+  return plan.manifest.slides.filter((s) => now.has(s.id)).map((s) => s.id);
+}
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; picks: readonly string[] | null; gate: ReviewGate }): DeckPickerScreenVM {
+  const picks = effectivePicks(plan, inp.picks);
+  const picked = new Set(picks);
+  const titleOf = (id: string): string => plan.manifest.slides.find((s) => s.id === id)?.title ?? id;
+  const sections: PickerSectionVM[] = plan.picker.groups.map((g) => {
+    const rows: PickerRowVM[] = g.entries.map((e) => ({
+      id: e.id,
+      title: e.role === 'divider' ? `${e.title} divider` : e.title,
+      state: e.state,
+      stateText: e.state === 'unavailable' ? `${STATE_TEXT.unavailable}: ${e.reason ?? ''}` : STATE_TEXT[e.state],
+      checked: e.state === 'selectable' ? picked.has(e.id) : e.state === 'always',
+      disabled: e.state !== 'selectable',
+      note: plan.notes[e.id] ?? null,
+    }));
+    const own = rows.filter((r) => r.state === 'selectable');
+    const on = own.filter((r) => r.checked).length;
+    const tick = own.length === 0 ? 'none' : on === own.length ? 'on' : on === 0 ? 'off' : 'mixed';
+    return { sectionId: g.sectionId, title: g.title, tick, tickLabel: `Every slide of ${g.title} that can be picked`, rows };
+  });
+  const n = sections.flatMap((s) => s.rows).filter((r) => r.state === 'selectable' && r.checked).length;
+  const selectable = plan.picker.totals.selectable;
+  const release = inp.overview.meta.previewMarker === null;
+  const download = (id: string, label: string, busyLabel: string, req: SelectionRequest, what: Parameters<typeof frameDeckFileName>[1]): DeckDownloadVM => {
+    const selection = resolveSelection(plan.manifest, req);
+    return {
+      id, label, busyLabel, req,
+      fileName: frameDeckFileName(inp.overview, what, plan.scope.filePart),
+      selection,
+      slidesText: selection.ids.map(titleOf).join(', '),
+      emptyText: selection.empty,
+      left: selection.left.map((l) => `${titleOf(l.id)}: ${l.reason}`),
+      missingRequired: selection.missingRequired.map((l) => `${titleOf(l.id)}: ${l.reason}`),
+    };
+  };
+  const downloads: DeckDownloadVM[] = [
+    download('full', 'Download the full deck (PowerPoint)', 'Preparing the full deck', { scope: 'full' }, { kind: 'full' }),
+    download('picked', 'Download the selected slides (PowerPoint)', 'Preparing the selected slides', { scope: 'picked', ids: picks }, { kind: 'picked' }),
+    ...plan.picker.downloads.map((d) => download(`section:${d.sectionId}`, `Download ${d.title} (PowerPoint)`, `Preparing ${d.title}`, { scope: 'section', sectionId: d.sectionId }, { kind: 'section', title: d.title })),
+  ];
+  return {
+    title: PICKER_TITLE,
+    placeNote: PICKER_PLACE_NOTE,
+    scopeText: `Deck scope: ${plan.scope.label} (the scope picked at the top of section 4; default awaiting the owner).`,
+    markerText: release ? '' : `Every slide carries "${DECK_PREVIEW_MARKER}".`,
+    sections,
+    selectedText: selectable === 0 ? NOTHING_TO_PICK : `${plural(n, 'slide', 'slides')} selected of ${selectable} that can be picked.`,
+    picks,
+    downloads,
+    blocked: release ? R_RELEASE : null,
+    gate: inp.gate,
+  };
+}

@@ -1,0 +1,479 @@
+// covers: W-7 U-45 U-46 U-47 U-68 KI-017 KI-019 AC-20 M9a
+// Workflow W-7 (export the full deck, a picked subset, or one section) end to end through the real store and the page's
+// build path (exports/pptx/screen-deck.ts, the same as ui/wiring.ts), on synthetic files: syn-standard with the
+// irr-standard transactions file, and the sample families family-a and family-b. W-7's rows in
+// docs/new-build/08-regression-test-plan.md §3.1: full deck order per the manifest; a picked deck has exactly the picked
+// slides plus the Q-40 rules; every section download has at least one content slide; family A then family B: nothing of A
+// in B's deck. With the ticket's rules: the combined export gate, the scope rules of C-08, C-21, C-22 and C-24, the picks
+// reset (KI-019), the C-08 marker through ctx.previewMarker, C-21's subtotals once, the protected marker notes, and the
+// workbook's look-through sheets.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Holding } from '../../app/src/model/holding.ts';
+import type { Wiring } from '../../app/src/ui/wiring.ts';
+import { createStore, deckInputsOf, exportGateOf, lookthroughExportOf, type Store } from '../../app/src/ui/store.ts';
+import { fixtureById, nodeWiring, type NodeWiring } from '../helpers/node-wiring.ts';
+import { memoryPrefs, sampleReview } from '../helpers/sample-review.ts';
+import { irrFixtures } from '../fixtures/make-irr-files.ts';
+import { ymdToDay } from '../../app/src/engine/dates.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
+import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
+import { slideInventory, type Slide } from '../helpers/slide-inventory.ts';
+import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
+import {
+  DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, NOTE_C22_DE, R_C08_SCOPE, R_C21_SCOPE, R_C22_DE_ONLY, R_C22_SCOPE, R_C24_NONE,
+} from '../../app/src/views/deck-picker-vm.ts';
+import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
+import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
+import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
+import { screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
+import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { cambria } from '../../app/src/exports/pptx/measure.ts';
+import { buildHoldingsVM, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildPerformanceVM } from '../../app/src/views/performance.ts';
+import { PREVIEW_MARKER } from '../../app/src/views/overview.ts';
+import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
+import { deckOf } from '../exports/pptx/sheet-deck.ts';
+
+const lib = loadPptxGenJS();
+const AS_ON = ymdToDay(2026, 9, 30);
+const DAGGER = String.fromCharCode(0x2020);
+const DOUBLE_DAGGER = String.fromCharCode(0x2021);
+
+function storeOf(id: string, o: { irr?: boolean; wiring?: Wiring; label?: string } = {}): { store: Store; w: Wiring } {
+  const w = o.wiring ?? nodeWiring();
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+  const f = fixtureById(id);
+  store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: f.bytes });
+  for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: AS_ON });
+  if (o.label) store.dispatch({ type: 'family-label', label: o.label });
+  if (o.irr) {
+    store.dispatch({ type: 'irr-picked', fileName: 'irr-standard.xlsx', bytes: irrFixtures().find((x) => x.id === 'irr-standard')!.bytes });
+    store.dispatch({ type: 'irr-accept' });
+  }
+  acknowledgeAllCatalogue(store);
+  assert.equal(store.get().upload.stage, 'review');
+  return { store, w };
+}
+const screen = (store: Store) => {
+  const s = store.get();
+  return deckPickerScreen(deckPlanOf(deckInputsOf(s)!), { overview: s.vm!, picks: s.deckPicks, gate: exportGateOf(s) });
+};
+const inv = async (bytes: Uint8Array): Promise<Slide[]> => (await slideInventory(bytes, lib.JSZip)).slides;
+const slideText = (s: Slide): string => [...s.shapes.map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), s.notes].join('\n');
+const firstClientKey = (store: Store): string => store.get().lookthrough.result!.scopes.find((x) => x.basis.key.startsWith('client:'))!.basis.key;
+
+describe('W-7: the full deck, in the manifest order', () => {
+  test('family scope, syn-standard with IRR data: the known id list, saved, audited, every slide marked', async () => {
+    const { store, w } = storeOf('syn-standard', { irr: true });
+    const before = store.get().exportLog.length;
+    const out = await store.exportFrameDeck({ kind: 'full' });
+    assert.equal(out.kind, 'deck');
+    if (out.kind !== 'deck') return;
+    // Known answer, by hand from deck-design-system.md §6 and Q-40: cover (the title C-02 is not built), the Portfolio
+    // overview divider and C-08, the Analytics divider and C-24 (IRR data for the family), the Holdings and performance
+    // divider and C-22 (performance tables; C-21 is one client's only), the disclaimer, the closing.
+    assert.deepEqual(out.slideIds, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-03:analytics-overlap', 'C-24', 'C-03:holdings-performance', 'C-22', 'C-05', 'C-06']);
+    const kept = (w as NodeWiring).last.pptx!;
+    assert.equal(kept.fileName, 'Family_Portfolio_Review_2026-09-30_PREVIEW.pptx');
+    assert.ok(kept.bytes.length > 0);
+    const slides = await inv(kept.bytes);
+    assert.ok(slides.length >= out.slideIds.length);
+    for (const s of slides) assert.ok(s.xml.includes(DECK_PREVIEW_MARKER), `slide ${s.index} shows the marker`);
+    assert.equal(DECK_PREVIEW_MARKER, PREVIEW_MARKER);
+    // One audit entry: the file name (family label redacted), its SHA-256 and the slides it holds.
+    const log = store.get().exportLog;
+    assert.equal(log.length, before + 1);
+    const e = log[log.length - 1]!;
+    assert.equal(e.kind, 'export');
+    assert.equal(e.detail['slides'], out.slideIds.join(' '));
+    assert.equal(e.detail['sha256'], out.result.sha256);
+    assert.match(String(e.detail['fileName']), /_Portfolio_Review_2026-09-30_PREVIEW\.pptx$/);
+    assert.equal(store.get().busy, null);
+    assert.equal(store.get().deckBusy, null);
+  });
+
+  test('family-a without IRR data: cover, Portfolio overview, Holdings and performance (C-22), disclaimer, closing', async () => {
+    const { store } = storeOf('family-a');
+    const vm = screen(store);
+    const full = vm.downloads.find((d) => d.id === 'full')!;
+    assert.deepEqual(full.selection.ids, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-22', 'C-05', 'C-06']);
+    // Nothing dropped: every slide not in the deck is listed with its reason.
+    const rows = vm.sections.flatMap((s) => s.rows);
+    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length);
+    assert.ok(full.left.includes(`Contributors and laggards: ${R_C24_NONE}`));
+    assert.ok(full.left.includes(`Holdings: ${R_C21_SCOPE}`));
+    assert.ok(full.left.includes(`Title: ${REASON_NOT_BUILT}`));
+    // Direct Equity is left out of C-22 and the picker says so.
+    assert.ok(rows.find((r) => r.id === 'C-22')!.note!.includes(NOTE_C22_DE));
+  });
+
+  test('one client: C-21 for that client, C-24 for its IRR line; C-08 and C-22 unavailable with their reasons', async () => {
+    const { store, w } = storeOf('syn-standard', { irr: true });
+    const key = firstClientKey(store);
+    store.dispatch({ type: 'scope-picked', key });
+    assert.equal(store.get().scopeKey, key);
+    const vm = screen(store);
+    const rows = vm.sections.flatMap((s) => s.rows);
+    assert.equal(rows.find((r) => r.id === 'C-08')!.stateText, `Unavailable: ${R_C08_SCOPE}`);
+    assert.equal(rows.find((r) => r.id === 'C-22')!.stateText, `Unavailable: ${R_C22_SCOPE}`);
+    assert.equal(rows.find((r) => r.id === 'C-21')!.stateText, 'Can be picked');
+    const out = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(out.kind === 'deck');
+    // Known answer: cover, Analytics divider, C-24, Holdings and performance divider, C-21, disclaimer, closing.
+    assert.deepEqual(out.slideIds, ['C-01', 'C-03:analytics-overlap', 'C-24', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']);
+    const kept = (w as NodeWiring).last.pptx!;
+    assert.match(kept.fileName, /^Family_Portfolio_Review_Client_\d_2026-09-30_PREVIEW\.pptx$/);
+    // The holdings slide shows that client only: its section label is the client's title.
+    const clientId = key.slice('client:'.length).split(',')[0]!;
+    const title = buildHoldingsVM(store.get().review!).clients.find((c) => c.key === clientId)!.title;
+    const labels = (await inv(kept.bytes)).flatMap((s) => s.shapes.filter((o) => o.name === 'C-21 section label').map((o) => o.text));
+    assert.ok(labels.length > 0 && labels.every((t) => t === title || t === `${title} (continued)`), labels.join(' | '));
+  });
+});
+
+describe('W-7: picked decks and section downloads (Q-40)', () => {
+  test('C-08 alone: its divider, C-08 and the disclaimer; the picks are exactly the slides asked for', async () => {
+    const { store } = storeOf('syn-standard', { irr: true });
+    for (const id of ['C-01', 'C-24', 'C-22', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false });
+    const vm = screen(store);
+    assert.deepEqual(vm.picks, ['C-08']);
+    assert.equal(vm.selectedText, '1 slide selected of 5 that can be picked.');
+    const out = await store.exportFrameDeck({ kind: 'picked' });
+    assert.ok(out.kind === 'deck');
+    assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-05']);
+    assert.equal(out.result.fileName, 'Family_Selected_Slides_2026-09-30_PREVIEW.pptx');
+    // The section tick: on for Portfolio overview, off for Analytics, none where nothing can be picked.
+    const tick = (id: string) => vm.sections.find((s) => s.sectionId === id)!.tick;
+    assert.deepEqual([tick('portfolio-overview'), tick('analytics-overlap'), tick('annexure'), tick('closing')], ['on', 'off', 'none', 'off']);
+  });
+
+  test('a section tick picks every selectable slide of it; partly picked reads mixed', async () => {
+    const { store } = storeOf('syn-standard', { irr: true });
+    store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: false });
+    store.dispatch({ type: 'deck-pick-section', sectionId: 'closing', on: false });
+    assert.deepEqual(screen(store).picks, ['C-08', 'C-24', 'C-22']);
+    store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: true });
+    assert.deepEqual(screen(store).picks, ['C-01', 'C-08', 'C-24', 'C-22']);
+    // A slide that cannot be picked is never added by a tick.
+    store.dispatch({ type: 'deck-pick', id: 'C-21', on: true });
+    store.dispatch({ type: 'deck-pick', id: 'C-05', on: false });
+    assert.deepEqual(screen(store).picks, ['C-01', 'C-08', 'C-24', 'C-22']);
+  });
+
+  test('every section download holds at least one content slide, its own and the disclaimer only', async () => {
+    const { store } = storeOf('syn-standard', { irr: true });
+    const vm = screen(store);
+    const sections = vm.downloads.filter((d) => d.id.startsWith('section:'));
+    assert.deepEqual(sections.map((d) => d.id), ['section:portfolio-overview', 'section:analytics-overlap', 'section:holdings-performance']);
+    const plan = deckPlanOf(deckInputsOf(store.get())!);
+    for (const d of sections) {
+      const out = await store.exportFrameDeck({ kind: 'section', sectionId: d.id.slice('section:'.length) });
+      assert.ok(out.kind === 'deck');
+      const roles = out.slideIds.map((id) => plan.manifest.slides.find((s) => s.id === id)!.role);
+      assert.ok(roles.includes('content'), d.id);
+      assert.deepEqual(roles.filter((r) => r !== 'content'), ['disclaimer'], `${d.id}: no divider, cover or closing (Q-40)`);
+      assert.equal(out.result.fileName, d.fileName);
+    }
+  });
+
+  test('nothing selected: the reason is shown and no file is made', async () => {
+    const { store, w } = storeOf('syn-standard', { irr: true });
+    for (const id of ['C-01', 'C-08', 'C-24', 'C-22']) store.dispatch({ type: 'deck-pick', id, on: false });
+    const picked = screen(store).downloads.find((d) => d.id === 'picked')!;
+    assert.equal(picked.emptyText, NOTHING_SELECTED);
+    assert.deepEqual(picked.selection.ids, []);
+    const log = store.get().exportLog.length;
+    (w as NodeWiring).last.pptx = null;
+    const out = await store.exportFrameDeck({ kind: 'picked' });
+    assert.deepEqual(out, { kind: 'nothing-selected', reason: NOTHING_SELECTED });
+    assert.equal((w as NodeWiring).last.pptx, null);
+    assert.equal(store.get().exportLog.length, log);
+  });
+});
+
+describe('W-7: the gate, the picks reset, the current review', () => {
+  test('every deck download goes through exportGateOf and shows its reasons, in its order', async () => {
+    const w = nodeWiring();
+    const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'as-on', day: AS_ON });
+    const gate = exportGateOf(store.get());
+    assert.equal(gate.canExport, false);
+    assert.deepEqual(screen(store).gate.reasons, gate.reasons);
+    for (const d of [{ kind: 'full' }, { kind: 'picked' }, { kind: 'section', sectionId: 'portfolio-overview' }] as const) {
+      await assert.rejects(store.exportFrameDeck(d), (err: Error) => err.message === `Export refused: ${gate.reasons.join(' ')}`);
+    }
+    acknowledgeAllCatalogue(store);
+    assert.equal(exportGateOf(store.get()).canExport, true);
+    assert.equal((await store.exportFrameDeck({ kind: 'full' })).kind, 'deck');
+  });
+
+  test('KI-019: picks reset on a new base file, Remove, a failed review, an as-on change and a scope change', () => {
+    const picked = (store: Store) => { store.dispatch({ type: 'deck-pick', id: 'C-01', on: false }); assert.notEqual(store.get().deckPicks, null); };
+    // a new base file
+    let { store } = storeOf('syn-standard');
+    picked(store);
+    store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
+    assert.equal(store.get().deckPicks, null);
+    // Remove
+    ({ store } = storeOf('syn-standard'));
+    picked(store);
+    store.dispatch({ type: 'remove' });
+    assert.equal(store.get().deckPicks, null);
+    // a failed review: the engine throws on the next computation
+    const w = nodeWiring();
+    let fail = false;
+    const failing: Wiring = { ...w, computeReview: (req) => { if (fail) throw new Error('synthetic engine failure'); return w.computeReview(req); } };
+    ({ store } = storeOf('syn-standard', { wiring: failing }));
+    picked(store);
+    fail = true;
+    store.dispatch({ type: 'family-label', label: 'Another Label' });
+    assert.equal(store.get().review, null);
+    assert.equal(store.get().deckPicks, null);
+    // an as-on change
+    ({ store } = storeOf('syn-standard'));
+    picked(store);
+    store.dispatch({ type: 'as-on', day: ymdToDay(2026, 10, 31) });
+    assert.equal(store.get().deckPicks, null);
+    // a scope change
+    ({ store } = storeOf('syn-standard'));
+    picked(store);
+    store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
+    assert.equal(store.get().deckPicks, null);
+    // an acknowledgement or a label edit keeps them
+    ({ store } = storeOf('syn-standard'));
+    picked(store);
+    store.dispatch({ type: 'family-label', label: 'Kept Label' });
+    assert.notEqual(store.get().deckPicks, null);
+  });
+
+  test('a deck is built from the current review: a new as-on date and label are in the next deck', async () => {
+    const { store, w } = storeOf('syn-standard', { irr: true, label: 'First Label' });
+    await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
+    assert.equal((w as NodeWiring).last.pptx!.fileName, 'First_Label_Portfolio_overview_2026-09-30_PREVIEW.pptx');
+    store.dispatch({ type: 'as-on', day: ymdToDay(2026, 10, 31) });
+    store.dispatch({ type: 'family-label', label: 'Second Label' });
+    acknowledgeAllCatalogue(store);
+    await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
+    const kept = (w as NodeWiring).last.pptx!;
+    assert.equal(kept.fileName, 'Second_Label_Portfolio_overview_2026-10-31_PREVIEW.pptx');
+    const text = (await inv(kept.bytes)).map(slideText).join('\n');
+    assert.ok(text.includes('31 Oct 2026'));
+    assert.ok(!text.includes('30 Sep 2026'));
+  });
+
+  test('family A then family B: nothing of A in B\'s deck (slide text and speaker notes)', async () => {
+    const { store, w } = storeOf('family-a', { label: 'Alpha Synthetic Family' });
+    const a = store.get().review!;
+    await store.exportFrameDeck({ kind: 'full' });
+    const aText = (await inv((w as NodeWiring).last.pptx!.bytes)).map(slideText).join('\n');
+    assert.ok(aText.length > 0);
+    const f = fixtureById('family-b');
+    store.dispatch({ type: 'file-picked', fileName: 'family-b.xlsx', bytes: f.bytes });
+    for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'as-on', day: AS_ON });
+    store.dispatch({ type: 'family-label', label: 'Beta Synthetic Family' });
+    acknowledgeAllCatalogue(store);
+    const b = store.get().review!;
+    await store.exportFrameDeck({ kind: 'full' });
+    const bDeck = (w as NodeWiring).last.pptx!;
+    const bText = (await inv(bDeck.bytes)).map(slideText).join('\n');
+    const bNames = new Set(b.holdings.map((h) => h.instrumentName));
+    const onlyA = [...new Set(a.holdings.map((h) => h.instrumentName))].filter((n) => !bNames.has(n));
+    assert.ok(onlyA.length > 0, 'the two families differ');
+    for (const n of onlyA) assert.ok(!bText.includes(n), `B's deck holds A's ${n}`);
+    for (const c of a.clients) if (!b.clients.some((x) => x.label === c.label)) assert.ok(!bText.includes(c.label), `B's deck holds A's client ${c.label}`);
+    assert.ok(!bText.includes('Alpha Synthetic'));
+    assert.ok(!bDeck.fileName.includes('Alpha'));
+    // The file's properties too.
+    const zip = await lib.JSZip.loadAsync(bDeck.bytes);
+    assert.ok(!(await zip.file('docProps/core.xml')!.async('string')).includes('Alpha'));
+  });
+});
+
+describe('W-7: renderers and the marker', () => {
+  test('every slide the plan can offer has a renderer; none is silently dropped', () => {
+    const { store } = storeOf('syn-standard', { irr: true });
+    for (const key of ['family', firstClientKey(store)]) {
+      store.dispatch({ type: 'scope-picked', key });
+      const inputs = { ...deckInputsOf(store.get())!, irrReturns: store.get().irr.returns };
+      const plan = deckPlanOf(inputs);
+      const content = screenRenderers(inputs, plan);
+      for (const c of RENDERED_COMPONENTS) assert.equal(typeof content[c], 'function', c);
+      for (const s of plan.manifest.slides) {
+        if (s.role !== 'content') continue;
+        const offered = plan.picker.groups.flatMap((g) => g.entries).find((e) => e.id === s.id)!;
+        if (offered.state !== 'unavailable') assert.ok(content[s.component], `${s.id} offered without a renderer`);
+        else assert.ok(offered.reason, `${s.id} unavailable without a reason`);
+      }
+      // The full selection leaves out exactly the unavailable slides, each with its reason.
+      const full = resolveSelection(plan.manifest, { scope: 'full' });
+      assert.ok(full.ids.includes('C-05'));
+      assert.equal(full.left.length + full.ids.length, plan.manifest.slides.length);
+    }
+  });
+
+  test('a Direct Equity only review: C-22 unavailable with the CAGR reason', () => {
+    const { store } = storeOf('family-a');
+    const s = store.get();
+    const perf = s.performance!;
+    const only = { ...perf, regular: perf.regular.filter((b) => b.key === 'Direct Equity') };
+    const plan = deckPlanOf({ ...deckInputsOf(s)!, performance: only });
+    const e = plan.picker.groups.flatMap((g) => g.entries).find((x) => x.id === 'C-22')!;
+    assert.equal(e.state, 'unavailable');
+    assert.equal(e.reason, R_C22_DE_ONLY);
+  });
+
+  test('follow-up 3 / F8: C-08 draws ctx.previewMarker; a final build without approved text is still refused', async () => {
+    const { store } = storeOf('syn-standard');
+    const s = store.get();
+    const noMarker = { ...s.vm!, meta: { ...s.vm!.meta, previewMarker: null } };
+    const { inv: withCtx } = await deckOf((p) => renderC08(p, noMarker, { logo: null, measure: cambria, previewMarker: PREVIEW_MARKER }));
+    assert.ok(withCtx.slides.every((x) => x.shapes.some((o) => o.name === 'chrome preview marker' && o.text === PREVIEW_MARKER)));
+    const { inv: none } = await deckOf((p) => renderC08(p, s.vm!, { logo: null, measure: cambria, previewMarker: null }));
+    assert.ok(none.slides.every((x) => !x.shapes.some((o) => o.name === 'chrome preview marker')));
+    // The screen's renderers in a final build with no approved disclaimer (Q-07): refused.
+    const inputs = { ...deckInputsOf(s)!, irrReturns: null };
+    const plan = deckPlanOf(inputs);
+    const opts = { title: 't', logo: null, artwork: null, coverText: null, mode: 'final' as const, disclaimer: null, previewMarker: null, content: screenRenderers(inputs, plan) as Record<string, ContentRenderer>, now: () => '2026-10-24T00:00:00.000Z' };
+    await assert.rejects(buildSelectedDeck(plan.manifest, { scope: 'full' }, opts, lib), /final deck is refused/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// C-21 subtotals once, and the protected marker notes on an overflowing page
+
+/** A client of many rows (Equity with `equity` funds, Debt with `debt`), from the standard sample book. */
+function bigClient(equity: number, debt: number): HoldingsVM {
+  const base = sampleReview('standard');
+  const eqT = base.holdings.find((h) => h.instrumentName.startsWith('Sample Bluechip')) as Holding;
+  const dtT = base.holdings.find((h) => h.instrumentName.startsWith('Sample Corporate Bond')) as Holding;
+  const make = (t: Holding, tag: string, count: number): Holding[] => Array.from({ length: count }, (_x, i) => {
+    const cmv = Math.round((0.10 + (i + 1) * 0.01) * 100) / 100;
+    return { ...t, id: `${t.id}-${tag}${i}` as Holding['id'], instrumentName: `Synthetic ${tag} Fund ${String(i + 1).padStart(2, '0')}`, cmv: { ...t.cmv, kind: 'value', v: cmv } as Holding['cmv'] };
+  });
+  const review = { ...base, holdings: [...make(eqT, 'Equity', equity), ...make(dtT, 'Debt', debt)] };
+  const vm = buildHoldingsVM(review);
+  return { ...vm, clients: vm.clients.slice(0, 1) };
+}
+
+test('C-21 subtotals once: a repeated group row reads "(continued)" with no figure; each subtotal prints on one page, where its group ends', async () => {
+  const vm = bigClient(30, 30);
+  const client = vm.clients[0]!;
+  const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends' }));
+  assert.ok(deck.slides.length >= 3);
+  const groups = client.rows.filter((r) => r.level === 'asset' || r.level === 'product').map((r) => r.name);
+  const printed = new Map<string, number[]>();
+  deck.slides.forEach((s, p) => {
+    let blank = false;
+    for (const r of s.tables[0]!.rows.slice(1, -1)) {
+      const name = r.cells[0]!.text;
+      const base = name.endsWith(CONTINUED) ? name.slice(0, -CONTINUED.length) : name;
+      if (!groups.includes(base)) continue;
+      const figures = r.cells.slice(1).map((c) => c.text).filter((t) => t !== '');
+      if (name.endsWith(CONTINUED)) assert.ok(p > 0, 'only a continuation page repeats');
+      if (figures.length > 0) printed.set(base, [...(printed.get(base) ?? []), p]); else blank = true;
+    }
+    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    assert.equal(foot.includes(SUBTOTAL_NOTE), blank, `slide ${s.index}: the note exactly where a subtotal is not printed`);
+  });
+  // Equity and Debt each have one asset and one product row (names repeat: "Mutual Funds" under each asset).
+  const total = [...printed.values()].reduce((a, ps) => a + ps.length, 0);
+  assert.equal(total, client.rows.filter((r) => r.level === 'asset' || r.level === 'product').length, 'each subtotal printed exactly once');
+  // The Equity asset's figures are on the page where the Equity group ends (the page holding the last Equity fund).
+  const lastEquity = deck.slides.findIndex((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text === 'Synthetic Equity Fund 01'));
+  assert.deepEqual(printed.get('Equity'), [lastEquity]);
+  // Left out, the subtotals print on every page, text unchanged (W-43b F4).
+  const { inv: every } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null }));
+  assert.ok(every.slides.every((s) => !s.tables[0]!.rows.some((r) => r.cells[0]!.text.endsWith(CONTINUED))));
+});
+
+const FILLER = Array.from({ length: 8 }, (_x, i) => `Synthetic long note number ${i + 1} that takes room in the footnote band of the slide and must move to the speaker notes when it does not fit.`);
+
+test('protected marker notes, C-21: the dagger, double dagger and "p" notes stay on an overflowing page', async () => {
+  const vm = buildHoldingsVM(sampleReview('standard'));
+  const c = vm.clients[0]!;
+  const rows = c.rows.map((r, i) => {
+    if (r.level === 'asset') return { ...r, markers: [DAGGER] };
+    if (r.level === 'item' && i === c.rows.findIndex((x) => x.level === 'item')) {
+      const id = Object.keys(r.cells)[0] as keyof typeof r.cells;
+      return { ...r, markers: [DOUBLE_DAGGER], cells: { ...r.cells, [id]: { ...r.cells[id], marker: 'p' } } };
+    }
+    return r;
+  });
+  const notes = {
+    dagger: `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
+    double: `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
+    p: 'A figure marked p counts only part of its row\'s holdings; the notes above give the counts.',
+  };
+  const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
+  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null }));
+  for (const s of deck.slides) {
+    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    assert.ok(s.notes.length > 0, 'the page overflows to the speaker notes');
+    for (const n of Object.values(notes)) assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 20)}" stays on the slide`);
+  }
+});
+
+test('protected marker notes, C-22: the "a" and dagger notes stay on an overflowing page', async () => {
+  const { store } = storeOf('family-a');
+  const perf = buildPerformanceVM(store.get().performance, 'regular');
+  const b = perf.buckets.find((x) => x.rows.some((r) => r.kind === 'fund'))!;
+  const fi = b.rows.findIndex((r) => r.kind === 'fund');
+  const fund = b.rows[fi]!;
+  assert.ok(fund.kind === 'fund');
+  const t = b.cols[0]!;
+  const cell = fund.cells[t] ?? { text: '1.00', marker: null, negative: false, footnoteStatus: null };
+  const marked = { ...fund, marker: DAGGER, cells: { ...fund.cells, [t]: { ...cell, marker: 'a' } } };
+  const notes = { a: 'a: 1 fund is under one year old, so its since-inception return is shown as an absolute return (synthetic).', dagger: `${DAGGER} 1 scheme has only a Direct plan: the figures are that plan's (synthetic).` };
+  const bucket = { ...b, rows: b.rows.map((r, i) => (i === fi ? marked : r)), notes: [...FILLER, notes.a, notes.dagger] };
+  const { inv: deck } = await deckOf((p) => renderC22(p, { ...perf, buckets: [bucket] }, { logo: null, measure: cambria, previewMarker: null }));
+  const page = deck.slides.find((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith(fund.name)))!;
+  const foot = page.shapes.find((o) => o.name === 'chrome footnote')!.text;
+  assert.ok(page.notes.length > 0, 'the page overflows to the speaker notes');
+  for (const n of Object.values(notes)) assert.ok(foot.includes(n), `"${n.slice(0, 20)}" stays on the slide`);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The workbook (the moderator's rule C)
+
+describe('the workbook: the look-through sheets', () => {
+  test('with a look-through in the store: Equity Analytics, Debt Analytics, Overlap in §14 order, each naming the Family scope', async () => {
+    const { store, w } = storeOf('syn-standard');
+    assert.ok(lookthroughExportOf(store.get()));
+    await store.exportWorkbook();
+    const wb = readXlsx((w as NodeWiring).last.xlsx!.bytes);
+    const names = wb.sheets.map((s) => s.name);
+    const at = names.indexOf('Equity Analytics');
+    assert.ok(at > 0);
+    assert.deepEqual(names.slice(at, at + 3), ['Equity Analytics', 'Debt Analytics', 'Overlap']);
+    for (const n of ['Equity Analytics', 'Debt Analytics']) {
+      const t = sheetTable(sheetByName(wb, n));
+      assert.equal(t[1]![1], 'Family', `${n}: its first row names the scope`);
+    }
+    assert.ok(sheetTable(sheetByName(wb, 'Overlap'))[1]!.includes('Scope: Family'), JSON.stringify(sheetTable(sheetByName(wb, 'Overlap')).slice(0, 3)));
+    const readMe = sheetTable(sheetByName(wb, 'Read Me')).map((r) => r[0]);
+    for (const n of ['Equity Analytics sheet', 'Debt Analytics sheet', 'Overlap sheet']) assert.ok(readMe.includes(n), n);
+  });
+
+  test('with none: the workbook is byte-identical to the export without the look-through input', async () => {
+    const { lookthrough: _lt, ...rest } = nodeWiring();
+    const calls: unknown[][] = [];
+    const w: Wiring = { ...rest, exportWorkbook: (...args) => { calls.push(args); return rest.exportWorkbook(...args); } };
+    const { store } = storeOf('syn-standard', { wiring: w });
+    assert.equal(lookthroughExportOf(store.get()), null);
+    await store.exportWorkbook();
+    const [review, vm, returns, extra] = calls[0] as Parameters<Wiring['exportWorkbook']>;
+    assert.ok(!('lookthrough' in (extra ?? {})));
+    const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}) });
+    assert.deepEqual((rest as NodeWiring).last.xlsx!.bytes, before);
+  });
+});

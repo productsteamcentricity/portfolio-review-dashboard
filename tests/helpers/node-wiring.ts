@@ -37,6 +37,7 @@ import { buildLookthroughContext, type LookthroughContext } from '../../app/src/
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
+import { buildScreenDeck } from '../../app/src/exports/pptx/screen-deck.ts'; // A31 (M9a, W-7): the picker's decks
 
 /** The page's refdata blocks from the committed files (data/refdata/<NAME>.json), as data/refdata.ts reads them. */
 const BLOCK_FILES: Readonly<Record<string, string>> = {
@@ -85,7 +86,7 @@ export const NODE_BUILD: BuildStamp = {
   ],
 };
 
-export type Kept = { fileName: string; bytes: Uint8Array; deck?: DeckBuild };
+export type Kept = { fileName: string; bytes: Uint8Array; deck?: DeckBuild; slideIds?: string[] };
 export type NodeWiring = Wiring & { last: { pptx: Kept | null; xlsx: Kept | null } };
 
 /** The Wiring of the page, in Node: the last exported bytes per kind are kept on `last` instead of downloaded. */
@@ -109,10 +110,17 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return finish('pptx', vm, deck.bytes, fileName);
     },
     exportWorkbook: async (review, vm, returns, extra) => {
-      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}) });
+      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}) });
       const fileName = workbookFileName(vm);
       last.xlsx = { fileName, bytes };
       return finish('xlsx', vm, bytes, fileName);
+    },
+    // A31 (M9a, W-7): as the browser wiring has it.
+    exportFrameDeck: async (input, req, logo) => {
+      const deck = await buildScreenDeck(input, req, { logo, now }, lib);
+      if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
+      last.pptx = { fileName: deck.fileName, bytes: deck.bytes, slideIds: deck.slideIds };
+      return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds };
     },
     now,
     // M3a returns (NB-03): the transactions (IRR) file reader, as the browser wiring has it.

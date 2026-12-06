@@ -12,7 +12,10 @@ import type { SheetJSLike } from '../ingest/workbook.ts';
 import { loadBaseFile } from '../ingest/load-base.ts';
 import { computeReview } from '../engine/review.ts';
 import { buildOverviewDeck, type PptxLib } from '../exports/pptx/deck.ts';
-import { buildOverviewWorkbook, workbookInputFrom } from '../exports/xlsx/overview-workbook.ts';
+import { buildOverviewWorkbook, workbookInputFrom, type LookthroughExport } from '../exports/xlsx/overview-workbook.ts';
+// A31 (M9a, W-7): the deck of the screen's picker (full, picked, one section), one build path with the Node tests.
+import { buildScreenDeck, type ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
+import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { buildHoldingsVM, irrHookFrom } from '../views/holdings.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import { sha256Hex } from '../services/sha256.ts';
@@ -46,6 +49,8 @@ import { intakeScreenerPack, type IntakeResult } from '../services/screener-inta
 
 export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
+/** A31: a deck of the picker, saved, with the plan ids it holds in deck order; or no file, with the reason. */
+export type FrameDeckExport = { kind: 'deck'; result: ExportResult; slideIds: string[] } | { kind: 'nothing-selected'; reason: string };
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
   computeReview(req: ReviewRequest): Review;
@@ -53,7 +58,9 @@ export type Wiring = {
   /** `returns` (M3a, NB-03): the Fund IRR sheet when present. `extra.performance` (M3b, NB-02): the store's performance
    * tables, written as the Performance sheet. `extra.irrReturns`: the accepted IRR file's returns, so the client sheets'
    * subtotals come from the IRR file as section 5's do (MOD-05's review N2). */
-  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null }): Promise<ExportResult>;
+  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null }): Promise<ExportResult>;
+  /** A31 (M9a, W-7): a deck of the picker (full, picked, one section). Optional, so the test fakes stay valid. */
+  exportFrameDeck?(input: ScreenDeckInput, req: SelectionRequest, logo: LogoAsset | null): Promise<FrameDeckExport>;
   now(): string;
   /** M3a returns (NB-03): reads a transactions (IRR) file; optional, so the test fakes stay valid. TODO(I-41): the IRR file joins ReviewRequest. */
   loadIrrFile?(bytes: Uint8Array, fileName: string): LoadedIrrFile | LoadError;
@@ -116,7 +123,13 @@ export function browserWiring(build: BuildStamp): Wiring {
     exportDeck: async (_review, vm, logo) => finish('pptx', vm, await buildOverviewDeck(vm, { logo, now }, lib), deckFileName(vm)),
     exportWorkbook: async (review, vm, returns, extra) => finish('xlsx', vm, buildOverviewWorkbook({
       ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
+      ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
     }), workbookFileName(vm)),
+    exportFrameDeck: async (input, req, logo) => {
+      const deck = await buildScreenDeck(input, req, { logo, now }, lib);
+      if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
+      return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds };
+    },
     now,
     // M3a returns (NB-03). TODO(I-41): the loaded IRR file becomes ReviewRequest.irr, and its returns Review.returns (computeReview)
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now }),

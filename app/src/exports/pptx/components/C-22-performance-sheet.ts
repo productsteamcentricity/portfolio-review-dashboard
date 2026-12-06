@@ -22,7 +22,7 @@ import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
-  addOverflow, C21_LAYOUT, displayText, fitFootnote, headerCell, markedRuns, measuredRowHeight, statusSentences, tableBorders, xmlSafeCopy,
+  addOverflow, C21_LAYOUT, displayText, fitFootnote, headerCell, markedRuns, markerNotes, measuredRowHeight, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 
 export const C22_ID = 'C-22';
@@ -98,8 +98,11 @@ function pageCells(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): C
  * page, so they never go to the slide notes (F5).
  */
 function footOf(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[], sectionNotes: readonly string[], measure: Measure) {
-  const status = statusSentences(pageCells(b, rows));
-  return fitFootnote([`${b.title}.`, ...b.notes, ...status, ...sectionNotes], measure, status);
+  const cells = pageCells(b, rows);
+  const status = statusSentences(cells);
+  // A31: the notes that explain a marker the page prints (a fund's dagger, a cell's "a" or "p") stay on the slide too.
+  const markers = [...rows.map((r) => (r.kind === 'fund' ? r.marker ?? '' : '')), ...cells.map((c) => c.marker ?? '')];
+  return fitFootnote([`${b.title}.`, ...b.notes, ...status, ...sectionNotes], measure, [...markerNotes(b.notes, markers), ...status]);
 }
 
 /** The pages of one bucket's table. */

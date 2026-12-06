@@ -565,3 +565,15 @@ table.data.overlap-matrix tbody td { position: relative; }
 .catalogue-tick label { display: flex; gap: 0.5rem; align-items: baseline; }
 .catalogue-tick ul { margin: 0.25rem 0 0; padding-left: 2.2rem; font-size: 0.9rem; }
 .catalogue-holdings { flex: 1 1 100%; margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+
+/* A31 (M9a, W-7): the deck picker of section 2 */
+.deck-sections { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.6rem; }
+.deck-section-title { font-weight: bold; }
+.deck-slides { list-style: none; margin: 0.25rem 0 0; padding-left: 1.4rem; font-size: 0.9rem; }
+.deck-slide { display: flex; flex-wrap: wrap; gap: 0.2rem 0.75rem; align-items: baseline; margin: 0.1rem 0; }
+.deck-state, .deck-note { font-size: 0.85rem; color: var(--c-textLabel); }
+.deck-unavailable label { color: var(--c-textLabel); }
+.deck-downloads { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.deck-download-name { font-weight: bold; font-size: 0.9rem; }
+.deck-downloads p { margin: 0.1rem 0; }
+.deck-left summary { cursor: pointer; font-size: 0.85rem; color: var(--c-textLabel); }

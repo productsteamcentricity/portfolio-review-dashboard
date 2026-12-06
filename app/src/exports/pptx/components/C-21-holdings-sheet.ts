@@ -149,6 +149,19 @@ export function fitFootnote(
   return { text: text(), overflow: unique.filter((s) => !kept.has(s)), fits: fits(text()) };
 }
 
+/**
+ * A31 (moderator's rule B): the notes of `notes` that explain a marker the page prints (`markers`: "p", "a", the
+ * daggers): a note that opens with the marker ("† The rows marked ...", "a: 2 funds are ...") or names it ("A figure
+ * marked p ..."). They are protected sentences, as the status sentences are: on overflow they stay on the slide, in
+ * their place, and never move to the speaker notes alone.
+ */
+export function markerNotes(notes: readonly string[], markers: readonly string[]): string[] {
+  const ms = [...new Set(markers.filter((m) => m !== ''))];
+  const names = (n: string, m: string): boolean =>
+    n.startsWith(`${m} `) || n.startsWith(`${m}:`) || [' ', ';', ',', '.'].some((end) => n.includes(`marked ${m}${end}`));
+  return notes.filter((n) => ms.some((m) => names(n, m)));
+}
+
 /** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
 export function xmlSafeCopy<T>(vm: T): T {
   const copy = (v: unknown, key: string): unknown => {
@@ -232,7 +245,7 @@ export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
   return spans;
 }
 
-function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number): PptxTableCell[] {
+function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, shown: { continued: boolean; blank: boolean } = { continued: false, blank: false }): PptxTableCell[] {
   const s = rowStyle(r.level);
   const t = C21_LAYOUT.table;
   const out: PptxTableCell[] = [];
@@ -242,12 +255,15 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number): PptxTabl
       bold: s.bold, color: s.text, fill: { color: s.fill }, valign: 'middle', border: tableBorders(),
     };
     if (c.id === 'name') {
-      out.push({ text: markedRuns(r.name, r.markers), options: { ...base, align: 'left', margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, t.indent[r.level]] } });
+      const runs = markedRuns(r.name, r.markers);
+      const named = !shown.continued ? runs : typeof runs === 'string' ? `${runs}${CONTINUED}` : [...runs, { text: CONTINUED }];
+      out.push({ text: named, options: { ...base, align: 'left', margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, t.indent[r.level]] } });
     } else if (c.id === 'purchaseDate' || c.id === 'distributor') {
       const text = c.id === 'purchaseDate' ? r.purchaseDate : r.distributor;
       out.push({ text, options: { ...base, align: 'center', ...(c.id === 'distributor' && span > 1 ? { rowspan: span } : {}) } });
     } else {
       const d = r.cells[c.id];
+      if (shown.blank) { out.push({ text: '', options: { ...base, align: 'center' } }); continue; }
       // §2.3, KI-090: red marks a negative; on the black Grand Total row it stays white and its minus sign shows it.
       const text = d.negative && r.level !== 'grand' ? colour('negative') : s.text;
       out.push({ text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: text, align: 'center' } });
@@ -264,7 +280,30 @@ export type C21Options = {
   columns?: readonly HoldingsColumnId[];
   /** The review's as-on date as the overview view-model gives it ("30 Sep 2026"), opening each footnote; none when null. */
   asOnText?: string | null;
+  /**
+   * A31 (moderator's rule B): the subtotals of the asset and product rows. 'every-page' (left out): a continuation page
+   * repeats the group rows with their figures, text unchanged (W-43b F4). 'where-group-ends': a reader adding across pages
+   * never counts a subtotal twice: a repeated group row reads "<name> (continued)", and a group row prints its figures
+   * once, on the page where its group ends (blank on the others), with SUBTOTAL_NOTE in the footnote of a page that shows
+   * a group row without its figures. DEFAULT AWAITING THE OWNER (the alternative: the figures once, on the page where the
+   * group starts).
+   */
+  subtotals?: 'every-page' | 'where-group-ends';
 };
+
+/** A31: the label suffix of a group row repeated on a continuation page (subtotals 'where-group-ends'). */
+export const CONTINUED = ' (continued)';
+/** A31: the footnote of a page with a group row printed without its figures. Default awaiting the owner (its wording). */
+export const SUBTOTAL_NOTE = 'A group that runs on to another page shows its subtotal once, on the page where the group ends.';
+
+/** The index in `rows` of the last row of the group a group row opens (itself when the group has no row). */
+function groupEnd(rows: readonly HoldingsRowVM[], at: number): number {
+  const level = (rows[at] as HoldingsRowVM).level;
+  const closes = (r: HoldingsRowVM): boolean => r.level === 'grand' || r.level === 'asset' || (level === 'product' && r.level === 'product');
+  let end = at;
+  for (let i = at + 1; i < rows.length && !closes(rows[i] as HoldingsRowVM); i++) end = i;
+  return end;
+}
 
 export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21Options): C21Result {
   const vm = xmlSafeCopy({ columns: source.columns, clients: source.clients.map((c) => ({ key: c.key, title: c.title, caption: c.caption, rows: c.rows, notes: c.notes })) });
@@ -272,29 +311,37 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const { measure } = opts;
   const t = C21_LAYOUT.table;
   const cols = c21Columns(vm as HoldingsVM, opts.columns);
+  const once = opts.subtotals === 'where-group-ends';
+  const isGroup = (r: HoldingsRowVM): boolean => r.level === 'asset' || r.level === 'product';
   const widths = cols.map((c) => c.width);
   const headerH = measuredRowHeight(cols.map((c) => c.label), widths, cols.map(() => t.margin[3] as number), true, measure);
 
   type Client = (typeof vm.clients)[number];
   // A page's footnote: the as-on date, the caption, the view-model's notes, the status of every dash or marker the page
   // prints; the status sentences explain figures of the page, so they never go to the slide notes (F5).
-  const footOf = (client: Client, rows: readonly HoldingsRowVM[]) => {
+  // `blank`: a group row of the page prints without its figures (subtotals 'where-group-ends'), so SUBTOTAL_NOTE explains it.
+  const footOf = (client: Client, rows: readonly HoldingsRowVM[], blank = false) => {
     const cells = rows.flatMap((r) => cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor').map((c) => r.cells[c.id as NumericId]));
     // A marker the view-model's notes already explain (the holdings notes explain "p") needs no status sentence.
     const explained = client.notes.some((s) => s.includes(`marked ${PARTIAL_MARKER} `)) ? [PARTIAL_MARKER] : [];
     const status = statusSentences(cells, explained);
-    return fitFootnote([...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...status], measure, status);
+    // A31: the notes that explain a marker the page prints stay on the slide, as the status sentences do.
+    const markers = [...rows.flatMap((r) => r.markers), ...cells.map((c) => c.marker ?? '')];
+    const protectedNotes = [...markerNotes(client.notes, markers), ...(blank ? [SUBTOTAL_NOTE] : []), ...status];
+    return fitFootnote([...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...(blank ? [SUBTOTAL_NOTE] : []), ...status], measure, protectedNotes);
   };
   type Plan = { client: Client; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
   const plans: Plan[] = vm.clients.map((client) => {
-    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => cellText(r, c.id)), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
+    // A group row is measured with " (continued)" when it may be repeated so (subtotals 'where-group-ends').
+    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => (once && c.id === 'name' && isGroup(r) ? `${cellText(r, c.id)}${CONTINUED}` : cellText(r, c.id))), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
     const room = { top: t.y, bottom: t.bottom };
     const pages = paginateTable(client.rows, heights, room, room, headerH, {
       isTotal: (r) => r.level === 'grand',
       isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
       // A continuation page repeats its asset and product rows above its first row (review F4).
       groupDepth: (r) => (r.level === 'asset' ? 0 : 1),
-      fits: (rows) => footOf(client, rows).fits,
+      // With subtotals 'where-group-ends' any page holding a group row may need SUBTOTAL_NOTE: counted whenever it could be.
+      fits: (rows) => footOf(client, rows, once && rows.some(isGroup)).fits,
     });
     return { client, pages, heights: new Map(client.rows.map((r, i) => [r, heights[i] as number])) };
   });
@@ -304,18 +351,28 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const overflowNotes: string[] = [];
   let slideNo = 0;
   for (const { client, pages, heights } of plans) {
+    // The page (index in `pages`) on which each group row's group ends: there, and only there, it prints its figures.
+    const endPage = new Map<HoldingsRowVM, number>();
+    if (once) {
+      client.rows.forEach((r, i) => {
+        if (!isGroup(r)) return;
+        const last = client.rows[groupEnd(client.rows, i)] as HoldingsRowVM;
+        endPage.set(r, pages.findIndex((pg) => pg.rows.slice(pg.repeated).includes(last)));
+      });
+    }
     pages.forEach((page, p) => {
       slideNo += 1;
+      const shown = page.rows.map((r, i) => ({ continued: once && i < page.repeated, blank: once && isGroup(r) && endPage.get(r) !== p }));
       // Merges only where the distributor column is drawn: without it the result lists none (code review).
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
-      const foot = footOf(client, page.rows);
+      const foot = footOf(client, page.rows, shown.some((x) => x.blank));
       const slide = pptx.addSlide();
       addChrome(slide, { title: C21_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
       sectionLabel(slide, C21_LAYOUT.sectionLabel.x, C21_LAYOUT.sectionLabel.y, C21_LAYOUT.sectionLabel.textW, {
         text: page.continued ? `${client.title} (continued)` : client.title, name: C21_NAMES.sectionLabel,
       });
-      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number))];
+      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, shown[i]))];
       const rowH = [headerH, ...page.rows.map((r) => heights.get(r) as number)];
       slide.addTable(rows, {
         ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, b) => a + b, 0) }),
@@ -325,7 +382,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       page.rows.forEach((r, i) => {
         const vmRow = client.rows.indexOf(r);
         cols.forEach((c, ci) => {
-          if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor') return;
+          if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor' || shown[i]!.blank) return;
           figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: displayText(r.cells[c.id]) });
         });
         if ((spans[i] as number) > 1) merges.push({ page: slideNo, client: client.key, row: i + 1, span: spans[i] as number, label: r.distributor });
@@ -336,7 +393,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
 }
 
 /** C-21 as a content renderer of the frame builder (frame-build.ts): the deck's slide is C-21 itself. */
-export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText'> = {}): ContentRenderer {
+export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText' | 'subtotals'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C21_ID) throw new Error(`the C-21 renderer cannot draw ${slide.id}`);
     const r = renderC21(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });
