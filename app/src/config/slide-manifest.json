@@ -27,6 +27,22 @@
       ]
     },
     {
+      "n": 5,
+      "id": "observations",
+      "title": "Observations",
+      "components": [
+        {
+          "id": "C-13",
+          "name": "observations-narrative",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        }
+      ]
+    },
+    {
       "n": 6,
       "id": "analytics-overlap",
       "title": "Analytics and overlap",

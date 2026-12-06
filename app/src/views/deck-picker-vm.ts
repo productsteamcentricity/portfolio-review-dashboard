@@ -15,7 +15,11 @@
 //     threshold set in section 4's overlap; C-11 AMC allocation for every scope (the fund-house view-model is built per scope;
 //     the cap is tested on the family only, OD-1) when the scope's book has a mutual fund;
 //   - every other slide: "not built yet" (manifest.ts RENDERED_COMPONENTS and NOT_BUILT_SLIDES stay the one authority).
-// Edited observation text (section 3) is in no slide yet: the observation slides are a later piece.
+//   - A35 (M5): C-13 observations and C-14 SWOT for the scope picked when THAT scope has a fired observation (the same run
+//     as section 3: compositionFor with the store's look-through, performance and the page's index proxies, then
+//     observationsVM with the analyst's edits); C-14 only when a quadrant has a pointer (an empty SWOT is not offered);
+//     C-07 Review snapshot in Review Only mode only, exactly one per deck; in Review with Rebalancing mode it is
+//     unavailable with its reason (the RB variant is not built). Defaults awaiting the owner, as the rules above.
 
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
@@ -29,6 +33,11 @@ import { buildPerformanceVM, type PerformanceVM } from './performance.ts';
 import { PREVIEW_MARKER } from './overview.ts';
 import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
+import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
+import type { Composition } from '../observations/compose.ts';
+import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
+import { dayToIso } from '../engine/dates.ts';
+import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -54,6 +63,11 @@ export const R_C16_NONE = 'This scope has no debt looked through';
 export const R_C17_NONE = 'Fewer than two funds of this scope have a company list, so there is no overlap';
 export const R_C17_SELECTION = 'Fewer than two funds are ticked in the overlap of section 4';
 export const R_C11_NONE = 'This scope holds no mutual fund, so there is no fund-house share';
+/** A35 (M5): the reasons of the observation slides. Defaults awaiting the owner (their wording and the rules above). */
+export const R_OBS_NONE = 'No observation of this scope fired on the data supplied, so there is no observations slide';
+export const R_OBS_NO_TEXT = 'No fired observation of this scope has a text that can be printed';
+export const R_C14_NONE = 'No fired observation of this scope has a SWOT pointer, so the SWOT would show four empty quadrants';
+export const R_C07_RB = 'The Review with Rebalancing variant of the snapshot is not built';
 export const R_RELEASE = 'Decks are made by a preview build only until the approved disclaimer is supplied (Q-07)';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
 /** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
@@ -85,7 +99,41 @@ export type DeckInputs = {
   overlap: { selected: number[] | null; thresholdPct: number };
   /** A33: the MF Monitor's own date, the yield and duration's (section 4's mfMonitorAsOn); null when not known. */
   mfAsOn: Value<DayNumber> | null;
+  /** A35: section 3's analyst edits (the store's observations state; its mode is `mode`). */
+  observations: { edits: Readonly<Record<string, ObservationEdit>> };
+  /** A35: why the look-through could not be computed (the store's), so the observation run reads as section 3's. */
+  lookthroughError: string | null;
+  /** A35: the page's index-fund proxies (data/index-proxy-sources.ts), null when the page has none: DIV-08 and DIV-09. */
+  indexProxies: readonly IndexProxy[] | null;
 };
+
+/** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
+export type DeckObservations = { composition: Composition; vm: ObservationsVM } | { why: string };
+
+export function deckObservationsOf(inp: DeckInputs, scopeKey: string): DeckObservations {
+  const asOn = inp.review.asOn;
+  if (asOn.kind === 'missing') return { why: `${NO_AS_ON_LEAD}: ${asOn.reason}` };
+  const { composition } = compositionFor(
+    { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, inp.mode, dayToIso(asOn.v),
+    { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
+  );
+  return { composition, vm: observationsVM(composition, inp.observations.edits) };
+}
+
+/** A35: why each of C-07, C-13 and C-14 is absent for the scope and mode, or nothing when it can be drawn. */
+function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const o = deckObservationsOf(inp, key);
+  if (inp.mode !== 'RO') out.set('C-07', R_C07_RB);
+  else if ('why' in o) out.set('C-07', o.why);
+  if ('why' in o) { out.set('C-13', o.why); out.set('C-14', o.why); return out; }
+  const cards = o.vm.groups.flatMap((g) => g.items);
+  if (o.composition.shown.length === 0) { out.set('C-13', R_OBS_NONE); out.set('C-14', R_OBS_NONE); return out; }
+  if (cards.length === 0) out.set('C-13', R_OBS_NONE);
+  else if (!cards.some((c) => !('leftOut' in deckTextOf(c)))) out.set('C-13', R_OBS_NO_TEXT);
+  if (!Object.values(o.composition.swot).some((q) => q.pointers.length > 0)) out.set('C-14', R_C14_NONE);
+  return out;
+}
 
 /** A33: the look-through of the deck's scope, or null. */
 export function deckLookthroughOf(inp: Pick<DeckInputs, 'lookthrough'>, scopeKey: string): ScopeLookthrough | null {
@@ -176,7 +224,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   if (!inp.returns) absent.set('C-24', R_C24_NONE);
   else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
   for (const [id, reason] of analyticsAbsent(inp, scope.key)) absent.set(id, reason);
-  for (const id of ['C-08', 'C-21', 'C-22', 'C-24', 'C-11', 'C-15:current', 'C-16:current', 'C-17:current']) if (!absent.has(id)) data[id] = { present: true };
+  for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
+  for (const id of ['C-07', 'C-08', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

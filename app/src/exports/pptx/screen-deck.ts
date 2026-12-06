@@ -1,6 +1,6 @@
 // A31 (plan M9a, workflow W-7): the deck the screen's picker downloads. One build path for the page (ui/wiring.ts) and
 // the Node tests: the slide plan of views/deck-picker-vm.ts, the content renderers of every slide the plan can offer
-// (C-08, C-21, C-22, C-24; A33: C-11, C-15, C-16, C-17), and frame-build.ts's buildSelectedDeck (never buildDeckFromIds: review follow-up 4), in
+// (C-08, C-21, C-22, C-24; A33: C-11, C-15, C-16, C-17; A35: C-13, C-14, C-07), and frame-build.ts's buildSelectedDeck (never buildDeckFromIds: review follow-up 4), in
 // mode 'preview' with the one marker DECK_PREVIEW_MARKER. The approved disclaimer is not supplied (Q-07), so a release
 // (final) deck is never built here. Every view-model is made from the input's review at the time of the call, so a deck
 // holds nothing of an earlier review (architecture §15 "Export isolation").
@@ -25,13 +25,14 @@ import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
+import { c13Renderer } from './components/C-13-observations-narrative.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
 import { selectOverlap } from '../../engine/overlap.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
-import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckOverlapSelection, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
+import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import { frameDeckFileName } from '../../views/labels.ts';
 
 /** W-56b C4: the words of a deck not saved because its review was removed or replaced while it was built. */
@@ -64,6 +65,13 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
     if (!x) throw new Error(`${id}: the look-through has no scope ${plan.scope.key}`);
     return x;
   };
+  // A35: the observations of the deck's scope, run once for the deck as section 3 runs them (with the analyst's edits).
+  let obs: DeckObservations | null = null;
+  const observations = (id: string): Extract<DeckObservations, { vm: unknown }> => {
+    obs ??= deckObservationsOf(inp, plan.scope.key);
+    if ('why' in obs) throw new Error(`${id}: ${obs.why}`);
+    return obs;
+  };
   return {
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
@@ -90,6 +98,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
       return c17Renderer(vm, scopeLabel, cambria)(pptx, slide, ctx);
     },
+    'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria)(pptx, slide, ctx),
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };
 }
