@@ -16,11 +16,18 @@ import type { Measure } from '../measure.ts';
 import { xmlSafe, type ChartLabels, type LabelPosition } from '../postprocess.ts';
 // W-56b B2: the one rule of protected footnote sentences, shared with C-21 and C-22 (called only at render time).
 import { fitFootnote, markerNotes } from './C-21-holdings-sheet.ts';
+import { MISSING_MARKER } from '../../../config/formats.ts';
 import { inchBox, type Box } from '../units.ts';
 
 export const C08_ID = 'C-08';
 export const C08_TITLE = 'Asset Allocation';
 export const MORE_NOTES = 'More notes in the slide notes.';
+/**
+ * W-56c H2: the last line of a footnote whose protected notes (the as-on date, the notes of the markers and the reasons
+ * of the dashes the page prints) do not all fit its two lines; the rest go to the slide notes. Bounded fallback: a
+ * default awaiting the owner.
+ */
+export const DASH_FALLBACK = 'Further reasons for a dash are in the notes under this slide.';
 
 type KpiSlot = Extract<KpiId, 'invested' | 'cmv' | 'gain'>;
 type ChartId = PieChart['id'];
@@ -188,18 +195,25 @@ function bodyCells(row: AllocationRow): PptxTableCell[] {
  * which the market value and the Grand Total refer to, so screen and slide say the same. What does not fit the
  * footnote's two lines goes to the slide notes.
  */
-export function footnoteFor(vm: OverviewVM, figures: readonly Figure[], measure: Measure): { text: string; overflow: string[] } {
+export function footnoteFor(vm: OverviewVM, figures: readonly Figure[], measure: Measure): { text: string; overflow: string[]; fits: boolean } {
   const ids = new Set(figures.flatMap((f) => f.notes));
   const sentences: string[] = [];
   const add = (s: string): void => { if (!sentences.includes(s)) sentences.push(s); };
   if (vm.meta.asOnText) add(`Portfolio as on ${vm.meta.asOnText}.`);
   for (const note of vm.notes) if (ids.has(note.id)) add(note.text);
-  // W-56b B2: a note explaining a marker the page prints ("p", "s") is protected: it stays on the slide on overflow, and
-  // the other sentences move to the slide notes first. The reasons of a dash are not protected here: one dash may cite
-  // many notes, and the footnote's two lines (the existing C-08 test) would not hold them.
-  const protectedNotes = markerNotes(sentences, figures.map((f) => f.display.marker ?? ''));
-  const r = fitFootnote(sentences, measure, protectedNotes);
-  return { text: r.text, overflow: r.overflow };
+  // W-56b B2, W-56c H2: protected, in this order: the as-on date, a note explaining a marker the page prints ("p",
+  // "s"), and the reasons of a dash the page prints (the notes a dashed figure refers to; identical reasons are one
+  // sentence, as every sentence is). They stay on the slide on overflow; the other sentences move to the slide notes
+  // first. If the protected ones alone exceed the two lines, those that fit stay, DASH_FALLBACK closes the footnote and
+  // the rest go to the slide notes (bounded fallback).
+  const asOn = vm.meta.asOnText ? [`Portfolio as on ${vm.meta.asOnText}.`] : [];
+  const dashIds = new Set(figures.filter((f) => f.display.text === MISSING_MARKER).flatMap((f) => f.notes));
+  const dashReasons = vm.notes.filter((x) => dashIds.has(x.id)).map((x) => x.text);
+  const protectedNotes = [...asOn, ...markerNotes(sentences, figures.map((f) => f.display.marker ?? '')), ...dashReasons];
+  const r = fitFootnote(sentences, measure, protectedNotes, DASH_FALLBACK);
+  // W-56c FU-2: the footnote is proven to fit its band; never drawn past it.
+  if (measure.lines(r.text, typeSize('footnote'), false, CHROME.footnote.w) > FOOTNOTE_LINES) throw new Error('C-08: the footnote does not fit its two lines');
+  return { text: r.text, overflow: r.overflow, fits: r.fits };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { C08_LAYOUT, labelPosition, MORE_NOTES, pieLabelLines } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { C08_LAYOUT, DASH_FALLBACK, labelPosition, MORE_NOTES, pieLabelLines } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { contrastRatio } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import {
@@ -669,7 +669,12 @@ test('L20: the excluded holdings are the view-model\'s note alone, and no senten
   }
 });
 
-test('a footnote over two lines keeps what fits, ends "More notes in the slide notes." and moves the rest to the notes', async () => {
+// W-56c H2 changed this test. Before: the 8 notes, all reasons of the one dashed figure (gain), were ordinary sentences,
+// so the footnote kept those that fit, ended "More notes in the slide notes." and moved the rest. Now the reasons of a
+// dash the slide prints are protected like the notes of a marker: the as-on date and the reasons that fit stay, and
+// since they do not all fit the two lines the footnote ends with DASH_FALLBACK (not MORE_NOTES), the rest going to the
+// slide notes. Still: two lines at most, every note once, in order, nothing dropped.
+test('a dash whose reasons exceed the two lines: the reasons that fit stay, the footnote ends with the bounded fallback, the rest go to the notes', async () => {
   const parts = standardParts();
   const notes = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, text: `Synthetic note ${i + 1} explains a status of a figure on this slide in one plain sentence.` }));
   parts.notes = notes;
@@ -677,12 +682,51 @@ test('a footnote over two lines keeps what fits, ends "More notes in the slide n
   const { inv, c08 } = await buildDeck(standardVM(parts));
   const s = inv.slides[0] as Slide;
   const foot = shapeNamed(s, 'chrome footnote').text;
-  assert.ok(foot.endsWith(MORE_NOTES));
+  assert.ok(foot.startsWith('Portfolio as on 30 Sep 2026.'), 'the as-on date first');
+  assert.ok(foot.endsWith(DASH_FALLBACK));
+  assert.ok(!foot.includes(MORE_NOTES));
   assert.ok(cambria.lines(foot, 8, false, 931) <= 2, 'two lines at most');
   assert.ok(c08.overflowNotes.length > 0);
   const shown = notes.filter((n) => foot.includes(n.text));
+  assert.ok(shown.length > 0, 'the reasons that fit stay on the slide');
   assert.deepEqual([...shown, ...c08.overflowNotes.map((t) => notes.find((n) => n.text === t)!)], notes, 'every note once, in order');
   assert.equal(s.notes, c08.overflowNotes.join(' '));
+});
+
+test('W-56c H2: the reason of a dash stays on the slide when other notes overflow; identical reasons are one sentence', async () => {
+  const parts = standardParts();
+  const fill = Array.from({ length: 8 }, (_, i) => ({ id: `f${i}`, text: `Synthetic general note ${i + 1} about a figure of this slide in one plain sentence.` }));
+  const reason = { id: 'why', text: 'A dash marks a figure that is missing: not available in supplied data.' };
+  const same = { id: 'why-again', text: reason.text };
+  parts.notes = [...fill, reason, same];
+  parts.kpi.cmv = fig('totals.cmv', 4, '4.00', { notes: fill.map((f) => f.id) });
+  parts.kpi.gain = missing('totals.gain', 'NOT AVAILABLE IN SUPPLIED DATA', ['why', 'why-again']);
+  const { inv } = await buildDeck(standardVM(parts));
+  const s = inv.slides[0] as Slide;
+  const foot = shapeNamed(s, 'chrome footnote').text;
+  assert.ok(foot.includes(reason.text), 'the dash reason is on the slide');
+  assert.equal(foot.split(reason.text).length, 2, 'once');
+  assert.ok(foot.endsWith(MORE_NOTES), 'the reason fits: the ordinary overflow line');
+  assert.ok(!s.notes.includes(reason.text));
+});
+
+test('W-56c FU-2: more protected notes than the band holds: the fallback line shows, nothing is drawn outside the band, no note is dropped', async () => {
+  const parts = standardParts();
+  const reasons = Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, text: `Synthetic reason ${i + 1}: this figure is missing because a synthetic source gives no value.` }));
+  parts.notes = reasons;
+  parts.kpi.gain = missing('totals.gain', 'NOT AVAILABLE IN SUPPLIED DATA', reasons.slice(0, 6).map((n) => n.id));
+  parts.kpi.cmv = missing('totals.cmv', 'NOT AVAILABLE IN SUPPLIED DATA', reasons.slice(6).map((n) => n.id));
+  const { inv, c08 } = await buildDeck(standardVM(parts));
+  const s = inv.slides[0] as Slide;
+  const box = shapeNamed(s, 'chrome footnote');
+  assert.ok(box.text.endsWith(DASH_FALLBACK));
+  assert.ok(cambria.lines(box.text, 8, false, 931) <= 2, 'the footnote fits its two lines');
+  assert.ok(box.y >= 495 - 0.05 && box.y + box.h <= 540 + 0.05, 'the footnote box stays in its band');
+  for (const o of s.shapes) if (!o.name.startsWith('chrome ')) assert.ok(o.y + o.h <= 495 + 0.05, `${o.name} above the footnote line`);
+  const shown = reasons.filter((n) => box.text.includes(n.text));
+  const moved = reasons.filter((n) => s.notes.includes(n.text));
+  assert.deepEqual([...shown, ...moved], reasons, 'every reason once: on the slide or in the notes under it');
+  assert.deepEqual(c08.overflowNotes, moved.map((n) => n.text));
 });
 
 test('a continuation page footnotes only the notes of its own rows', async () => {
