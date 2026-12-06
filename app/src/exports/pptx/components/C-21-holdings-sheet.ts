@@ -400,7 +400,9 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const status = statusSentences(cells, explained);
     // A31: the notes that explain a marker the page prints stay on the slide, as the status sentences do; W-56b F3: a marker
     // note only on a page with its marker, and the reason of a printed dash protected too.
-    const markers = [...rows.flatMap((r) => r.markers), ...cells.map((c) => c.marker ?? '')];
+    const printed = [...rows.flatMap((r) => r.markers), ...cells.map((c) => c.marker ?? '')];
+    // W-56c F7: the "p" note sends the reader to the dagger notes for the counts; a page printing "p" keeps them too.
+    const markers = printed.includes(PARTIAL_MARKER) ? [...printed, String.fromCharCode(0x2020), String.fromCharCode(0x2021)] : printed;
     const notes = notesForPage(client.notes, markers);
     const numeric = cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor');
     const dashedRows = rows.filter((r) => numeric.some((c) => r.cells[c.id as NumericId].text === MISSING_MARKER)).map((r) => r.name);

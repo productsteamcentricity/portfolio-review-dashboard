@@ -476,6 +476,30 @@ test('protected marker notes, C-21: the dagger, double dagger and "p" notes stay
   }
 });
 
+test('W-56c F7: a page printing "p" (and no dagger) keeps the dagger notes the "p" note sends the reader to', async () => {
+  const vm = buildHoldingsVM(sampleReview('standard'));
+  const c = vm.clients[0]!;
+  const first = c.rows.findIndex((x) => x.level === 'item');
+  const rows = c.rows.map((r, i) => {
+    if (i !== first) return { ...r, markers: [] };
+    const id = Object.keys(r.cells)[0] as keyof typeof r.cells;
+    return { ...r, markers: [], cells: { ...r.cells, [id]: { ...r.cells[id], marker: 'p' } } };
+  });
+  const notes = {
+    dagger: `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
+    double: `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
+    p: `A figure marked p counts only part of its row's holdings; the ${DAGGER} and ${DOUBLE_DAGGER} notes above give the counts.`,
+  };
+  const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
+  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends' }));
+  for (const s of deck.slides) {
+    const foot = onSlideNotes(s);
+    if (!foot.includes(notes.p)) continue;
+    assert.ok(foot.includes(notes.dagger) && foot.includes(notes.double), `slide ${s.index}: the notes the p note names are on the slide`);
+  }
+  assert.ok(deck.slides.some((s) => onSlideNotes(s).includes(notes.p)));
+});
+
 test('protected marker notes, C-22: the "a" and dagger notes stay on an overflowing page', async () => {
   const { store } = storeOf('family-a');
   const perf = buildPerformanceVM(store.get().performance, 'regular');
