@@ -68,7 +68,7 @@ import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, PresentValue, Provenance, Unit, Value } from '../model/value.ts';
 import type { PortfolioQuants, QuantsFund, WeightedReturn } from '../model/returns.ts';
 import { dayToIso } from '../engine/dates.ts';
-import { categoryIndexRows, INDEX_NAMES, NO_PROXY_REASON, type ActiveShareRow, type CategoryIndexRow, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
+import { categoryIndexRows, INDEX_NAMES, NO_PROXY_REASON, NOT_EQUITY_WITH_INDEX, type ActiveShareRow, type CategoryIndexRow, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
 export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({
@@ -161,7 +161,7 @@ export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMod
   };
   for (const path of Object.keys(ENGINE_REQUESTS)) metrics[path] = requested(path);
   Object.assign(metrics, returnsMetricsOf(returns, scope.basis.key, noReturnsWhy));
-  Object.assign(metrics, indexMetricsOf(indexResults, scope.basis.key, noIndexWhy));
+  Object.assign(metrics, indexMetricsOf(indexResults, scope.basis.key, noIndexWhy, fundValuesOf(scope)));
   return { scopeKey: scope.basis.key, mode, asOf, metrics };
 }
 
@@ -305,6 +305,9 @@ export type CategoryIndexRowOut = ComparisonOut & {
   /** W-60b B1: an unhedged equity scheme (engine isEquityScheme); false = never judged, "not an equity scheme with an index of its own". */
   equityScheme: boolean;
   index: string | null; proxyFund: string | null; proxyAsOn: string | null;
+  /** W-64 K1 (additive): a FUND row's market value in the scope, Crore, copied from the look-through's overlap fund of the same
+   * record (OverlapFund.cmv); absent when the fund has none (no look-through record). Read only to order the names of a list. */
+  marketValue?: number;
   /** A sleeve's funds against the same index; `membersWhy` when not every fund of the sleeve has a row. */
   members?: Array<ComparisonOut & { key: string; label: string }>;
   membersWhy?: string;
@@ -331,12 +334,14 @@ function comparisonOut(c: IndexComparison): ComparisonOut {
   return { why: a.kind === 'missing' ? a.reason : o.kind === 'missing' ? o.reason : 'not computed' };
 }
 
-function categoryRowOut(r: CategoryIndexRow): CategoryIndexRowOut {
+function categoryRowOut(r: CategoryIndexRow, fundValues?: ReadonlyMap<string, number>): CategoryIndexRowOut {
   const out: CategoryIndexRowOut = {
     key: r.key, label: r.label, kind: r.kind, funds: r.funds, category: r.category, passive: r.passive, equityScheme: r.equityScheme, index: r.index,
     proxyFund: r.proxy?.fund ?? null, proxyAsOn: r.proxy?.asOn ?? null,
     ...(r.comparison === null ? { why: r.why ?? 'not computed' } : comparisonOut(r.comparison)),
   };
+  const mv = r.kind === 'fund' ? fundValues?.get(r.key) : undefined;
+  if (mv !== undefined) out.marketValue = mv;
   if (r.members !== undefined) out.members = r.members.map((m) => ({ key: m.key, label: m.label, ...comparisonOut(m.comparison) }));
   if (r.membersWhy !== undefined) out.membersWhy = r.membersWhy;
   return out;
@@ -344,14 +349,28 @@ function categoryRowOut(r: CategoryIndexRow): CategoryIndexRowOut {
 
 // W-60b (Gate B V-57 B2, F1): what each rule JUDGES, one definition read by the adapter (path missing when nothing is judged) and by
 // the rules (DIV-08, DIV-09) and their outcome notes, so "silent" always means every candidate was tested and none met the rule.
-type RowLike = Pick<CategoryIndexRowOut, 'kind' | 'passive' | 'index' | 'activeShare' | 'why' | 'funds' | 'members' | 'membersWhy' | 'label'> & { equityScheme?: boolean; category?: string | null };
+type RowLike = Pick<CategoryIndexRowOut, 'kind' | 'passive' | 'index' | 'activeShare' | 'why' | 'funds' | 'members' | 'membersWhy' | 'label'> & { equityScheme?: boolean; category?: string | null; marketValue?: number };
 /** A DIV-08 candidate: an active (not passive) fund. */
 export const isFundCandidate = (r: RowLike): boolean => r.kind === 'fund' && !r.passive;
 /** A DIV-09 candidate: an active sleeve of two or more funds (one fund is DIV-08's; default awaiting the owner). */
 export const isSleeveCandidate = (r: RowLike): boolean => r.kind === 'sleeve' && !r.passive && r.funds >= 2;
+const categoryKnown = (r: RowLike): boolean => typeof r.category === 'string' && r.category.trim() !== '';
+/** W-64 K2: the rule does not APPLY to the row (the data is there): not an unhedged equity scheme, or an equity holding whose known
+ * category has no documented index of its own (e.g. Multi Cap with two benchmarks). Not a missing input. */
+export const ruleDoesNotApply = (r: RowLike): boolean => r.equityScheme === false || (r.index === null && categoryKnown(r));
+/** W-64 K3: an equity holding (an equity mutual fund, PMS or AIF alike: the rows carry no product) whose category has no documented
+ * index is not "not an equity scheme": its reason says what is true. Wording a default awaiting the owner. */
+export const NO_DOCUMENTED_INDEX = 'no documented index for its category';
+function noDocumentedIndexWhy(why: string | undefined): string {
+  const prefix = `${NOT_EQUITY_WITH_INDEX} (`;
+  if (why === undefined || !why.startsWith(prefix) || !why.endsWith(')')) return why ?? NO_DOCUMENTED_INDEX;
+  const inner = why.slice(prefix.length, -1).replace(/^no category index: /, '');
+  return `${NO_DOCUMENTED_INDEX} (${inner})`;
+}
 /** Why a candidate is not judged; null when it is: an equity scheme with its own category index and every figure the rule prints. */
 export function notJudgedWhy(r: RowLike): string | null {
-  if (r.index === null || r.equityScheme === false) return r.why ?? 'not an equity scheme with an index of its own';
+  if (r.equityScheme !== false && r.index === null && categoryKnown(r)) return noDocumentedIndexWhy(r.why);
+  if (r.index === null || r.equityScheme === false) return r.why ?? NOT_EQUITY_WITH_INDEX;
   if (r.activeShare === undefined) return r.why ?? 'not computed';
   if (r.kind === 'sleeve') {
     if (r.membersWhy !== undefined) return r.membersWhy;
@@ -365,10 +384,40 @@ export function notJudgedWhy(r: RowLike): string | null {
 /** W-60c H2: a candidate the rule SHOULD judge (counted in "tested on N of M"): an unhedged equity scheme whose category has an index
  * of its own, or whose category cannot be read ("category not known", never dropped). */
 export const isInRuleScope = (r: RowLike): boolean => r.equityScheme !== false && (r.index !== null || r.category === null || r.category === undefined || r.category.trim() === '');
-/** "A: reason; B: reason" for the not-judged candidates, at most `max` named. */
-export function notJudgedList(rows: readonly RowLike[], max = 5): string {
-  const out = rows.map((x) => [x.label, notJudgedWhy(x)] as const).filter(([, w]) => w !== null).map(([l, w]) => `${l}: ${w}`);
-  return out.slice(0, max).join('; ') + (out.length > max ? `; and ${out.length - max} more` : '');
+/** W-64 K1: at most this many names per reason in a list; the others are counted ("and K more"). Default awaiting the owner. */
+export const NAMES_PER_REASON = 5;
+/** One reason of a not-judged list: its exact reason, how many rows give it, and their names, the largest market value first (rows
+ * with none after, ties and the rest by name). */
+export type NotJudgedGroup = { reason: string; count: number; names: string[] };
+/** W-64 K1: the not-judged rows grouped by their exact reason, in the order each reason first appears; no row is dropped, so the
+ * counts add to the number of rows not judged. */
+export function notJudgedGroups(rows: readonly RowLike[]): NotJudgedGroup[] {
+  const by = new Map<string, RowLike[]>();
+  for (const x of rows) {
+    const w = notJudgedWhy(x);
+    if (w === null) continue;
+    by.set(w, [...(by.get(w) ?? []), x]);
+  }
+  const byName = (a: RowLike, b: RowLike): number => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+  const order = (a: RowLike, b: RowLike): number => {
+    if (a.marketValue !== undefined && b.marketValue !== undefined && a.marketValue !== b.marketValue) return b.marketValue - a.marketValue;
+    if ((a.marketValue === undefined) !== (b.marketValue === undefined)) return a.marketValue === undefined ? 1 : -1;
+    return byName(a, b);
+  };
+  return [...by].map(([reason, xs]) => ({ reason, count: xs.length, names: [...xs].sort(order).map((x) => x.label) }));
+}
+/** The not-judged candidates as text. When every reason has at most `max` rows: "A: reason; B: reason", in row order, every row
+ * named. Otherwise each reason in turn: up to `max` rows as "A: reason", or, above `max`, "K funds: reason (A, B, C, D, E and
+ * K-5 more)" with the largest market values named. */
+export function notJudgedList(rows: readonly RowLike[], max = NAMES_PER_REASON): string {
+  const groups = notJudgedGroups(rows);
+  if (groups.every((g) => g.count <= max)) {
+    return rows.map((x) => [x.label, notJudgedWhy(x)] as const).filter(([, w]) => w !== null).map(([l, w]) => `${l}: ${w}`).join('; ');
+  }
+  const noun = rows.some((x) => x.kind === 'sleeve') ? 'sleeves' : 'funds';
+  return groups.map((g) => (g.count <= max
+    ? g.names.map((n) => `${n}: ${g.reason}`).join('; ')
+    : `${g.count} ${noun}: ${g.reason} (${g.names.slice(0, max).join(', ')} and ${g.count - max} more)`)).join('; ');
 }
 
 /** One of the two category-index paths: missing when the scope has no such row, or when no candidate is judged (each rule is then
@@ -384,7 +433,10 @@ function categoryPath(rows: readonly CategoryIndexRowOut[], kind: 'fund' | 'slee
     const reason = candidates.length === 0
       ? (kind === 'fund' ? 'no active fund in the scope (every fund is an index fund or ETF)' : 'no category sleeve of two or more active funds in the scope')
       : `no active ${what}${kind === 'sleeve' ? ' of two or more funds' : ''} of the scope could be compared with its category index (${notJudgedList(candidates)})`;
-    return { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason };
+    // W-64 K2: NOT APPLICABLE when the data is there and the rule does not apply to any candidate (none, or each outside the rule);
+    // NOT AVAILABLE only when an input is missing (a fund without look-through, an unknown category, no proxy)
+    const status = candidates.every(ruleDoesNotApply) ? STATUS.NOT_APPLICABLE : STATUS.NOT_AVAILABLE;
+    return { kind: 'missing', status, reason };
   }
   return present([...rows], 'pct', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} categoryIndexRows (engine/lookthrough/index-proxy.ts); the category index is the documented benchmark's, a default awaiting the owner` });
 }
@@ -402,9 +454,18 @@ function activeShareRowOut(r: ActiveShareRow): IndexActiveShareRowOut {
   return out;
 }
 
+/** W-64 K1: each fund's market value in the scope (OverlapFund.cmv, the engine's), keyed as the index rows are (provider|record);
+ * a fund without a present value is left out. Copied, never summed. */
+export function fundValuesOf(scope: ScopeLookthrough): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const f of scope.overlap.funds) if (f.cmv.kind === 'value') out.set(`${f.provider}|${f.sourceKey}`, f.cmv.v);
+  return out;
+}
+
 /** The index paths alone (observationInputOf adds them). `scopeKey` (the look-through's scope, required) must be the results'
- * scope; `noIndexWhy` says why there are no results, when there are none. */
-export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, noIndexWhy?: string): Record<string, Value<unknown>> {
+ * scope; `noIndexWhy` says why there are no results, when there are none; `fundValues` (W-64 K1, optional) each fund's market
+ * value, read only to order names. */
+export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, noIndexWhy?: string, fundValues?: ReadonlyMap<string, number>): Record<string, Value<unknown>> {
   const all = (status: MissingValue['status'], why: string): Record<string, Value<unknown>> =>
     Object.fromEntries([...INDEX_PATHS, ...INDEX_UNKEYED_PATHS, ...CATEGORY_INDEX_PATHS].map((p) => [p, { kind: 'missing', status, reason: `${p}: ${why}` } satisfies MissingValue]));
   if (r === undefined) return all(STATUS.NOT_AVAILABLE, noIndexWhy ?? 'the caller passed no index results (engine/lookthrough/index-proxy.ts) to the adapter');
@@ -437,7 +498,7 @@ export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, no
         ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: e.proxy.holdings === null ? `${i}: the proxy fund has no company list` : `${i}: no equity fund of the scope has a company list` }
         : present(rows, 'pct', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} activeShareRows (engine/lookthrough/index-proxy.ts); ${e.proxy.footnote}` });
   }
-  const cat = categoryIndexRows(r).map(categoryRowOut);
+  const cat = categoryIndexRows(r).map((x) => categoryRowOut(x, fundValues));
   out[FUNDS_BY_CATEGORY_INDEX] = categoryPath(cat.filter((x) => x.kind === 'fund'), 'fund', r);
   out[SLEEVES_BY_CATEGORY_INDEX] = categoryPath(cat.filter((x) => x.kind === 'sleeve'), 'sleeve', r);
   return out;

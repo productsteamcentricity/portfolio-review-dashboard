@@ -27,8 +27,10 @@
 //   - W-60c H2: M in "tested on N of M" is every active equity scheme the rule should judge HELD in the scope (adapter.ts
 //     isInRuleScope: an equity scheme of a category with an index of its own, or whose category cannot be read), with or without a
 //     company list (the engine's `held` funds: a fund with no look-through record is a row with its reason); N those compared; each
-//     of the M - N is named with its reason, none dropped; funds outside the rule (not equity schemes of such a category) are named
-//     after them, "outside this rule".
+//     of the M - N is accounted for with its reason, none dropped; funds outside the rule (not equity schemes of such a category) are
+//     listed after them, "outside this rule".
+//   - W-64 K1: both lists are grouped by reason (adapter.ts notJudgedList): a reason with more than five funds prints its count, five
+//     names (largest market value first) and "and K more"; the counts add to M - N. Five names is a default awaiting the owner.
 // TEXT: the bank's sentence is the diagnosis, word for word, with ", and its three-year alpha is {alpha}" an optional clause. The
 // evidence part (wording a default awaiting the owner) names the fund, its active share of its portfolio at two decimals, the
 // category index, the proxy fund and its date, and ONCE the part of the fund that is cash or holdings not matched to a listed
@@ -51,6 +53,8 @@ export type CategoryRow = {
   key: string; label: string; kind: 'fund' | 'sleeve'; funds: number; category: string | null; passive: boolean; equityScheme: boolean;
   index: string | null; proxyFund: string | null; proxyAsOn: string | null;
   activeShare?: number; overlap?: number; coverage?: number; unkeyedShare?: number; proxyUnkeyedShare?: number; why?: string;
+  /** W-64 K1: the fund's market value in the scope (adapter.ts), read only to order names. */
+  marketValue?: number;
   members?: Array<{ key: string; label: string; activeShare?: number; overlap?: number; why?: string }>;
   membersWhy?: string;
 };
@@ -66,6 +70,7 @@ export const isCategoryRow = (v: unknown): v is CategoryRow =>
   && textOrNull(v.index) && textOrNull(v.proxyFund) && textOrNull(v.proxyAsOn)
   && pct0to100(v.activeShare) && pct0to100(v.overlap) && share0to1(v.coverage) && share0to1(v.unkeyedShare) && share0to1(v.proxyUnkeyedShare)
   && (v.activeShare === undefined) === (v.overlap === undefined)
+  && (v.marketValue === undefined || (isFiniteNum(v.marketValue) && v.marketValue >= 0))
   && (v.members === undefined || (Array.isArray(v.members) && v.members.every(isMember)));
 export const isCategoryRows = (v: unknown): v is readonly CategoryRow[] => Array.isArray(v) && v.every(isCategoryRow);
 
@@ -112,7 +117,8 @@ export function div08OutcomeNote(rows: readonly CategoryRow[], alphaPresent: boo
   // "category not known"); N those compared; each of the M - N is named with its reason, none dropped
   const inScope = cands.filter(isInRuleScope);
   const tested = inScope.filter((r) => notJudgedWhy(r) === null);
-  const notCompared = notJudgedList(inScope, Infinity);
+  // W-64 K1: grouped by reason, at most five names per reason (adapter.ts notJudgedList); every fund is counted
+  const notCompared = notJudgedList(inScope);
   const outside = notJudgedList(cands.filter((r) => !isInRuleScope(r)));
   const parts: string[] = [];
   if (notCompared !== '' || outside !== '') {
