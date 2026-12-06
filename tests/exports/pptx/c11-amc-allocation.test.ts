@@ -64,6 +64,21 @@ describe('C-11 AMC allocation', () => {
     assert.ok(s.shapes.some((o) => o.name === 'chrome footnote' && o.text.includes(vm.capSentence)));
   });
 
+  test('W-62b follow-up 1: a negative mutual-fund row and holdings outside the book are said on the slide with the view-model figures; none, no note', async () => {
+    const book = [...BOOK(), bookRow({ name: 'Made Up Negative Fund', asset: 'Equity', amc: 'Alpha', mv: -0.5 * CR, folio: 'N1' }),
+      bookRow({ name: 'Made Up PMS', asset: 'Equity', amc: 'Alpha', product: 'PMS', mv: 4 * CR, folio: 'P1' })];
+    const hs = reviewOf(book).holdings.filter((h) => h.inclusion.status === 'included');
+    const vm = buildAmcVM({ amc: computeAmc(hs, AMC_CAP_PCT, amcHouseNames(hs)), holdings: hs });
+    assert.equal(vm.excluded.length, 1);
+    assert.equal(vm.outsideBook.holdingCount, 1);
+    const foot = (inv: Awaited<ReturnType<typeof draw>>['inv']) => inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-11 notes').map((o) => o.text)).join(' ');
+    const with_ = foot((await draw(vm)).inv);
+    assert.ok(with_.includes(`Mutual-fund rows of negative value, left out of the book and of every share: Made Up Negative Fund ${vm.excluded[0]!.cmv.display.text} Crore`), with_);
+    assert.ok(with_.includes(`Outside the mutual-fund book, in no share and outside the cap: 1 holding, ${vm.outsideBook.cmv.display.text} Crore.`), with_);
+    const plain = foot((await draw(vmOf(AMC_CAP_PCT))).inv);
+    assert.ok(!/negative value, left out|Outside the mutual-fund book/.test(plain));
+  });
+
   test('flowBlocks: a block continues in the next column with its label and header again; the total closes the last piece only', () => {
     const rows = Array.from({ length: 10 }, (_x, i) => ({ i, total: i === 9 }));
     const pages = flowBlocks([{ id: 'a', labelH: 10, headerH: 10, rows, heights: rows.map(() => 10), isTotal: (r) => r.total }],

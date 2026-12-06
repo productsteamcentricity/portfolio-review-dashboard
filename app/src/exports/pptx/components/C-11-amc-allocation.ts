@@ -13,7 +13,8 @@
 
 import type { AmcRowVM, AmcVM } from '../../../views/overlap-vm.ts';
 import { amcBookSentence } from '../../../views/amc.ts';
-import { unitHeader } from '../../../views/format.ts';
+import { unitHeader, unitName } from '../../../views/format.ts';
+import { displayText } from './C-21-holdings-sheet.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import type { Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -63,11 +64,29 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
       sentence(opts.scopeLabel), ...(opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : []), vm.capSentence,
       ...(tested ? [`The vertical line marks the ${vm.cap.text as string} cap; a red bar is a house above it.`] : []),
       `${amcBookSentence(vm)}.`,
+      ...bookEdges(vm),
     ],
     general: [],
     notes: vm.notes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });
+}
+
+/**
+ * W-62b follow-up 1: what the book leaves out, in the screen's words (amc-table.tsx) with the view-model's own figures: the
+ * mutual-fund rows of negative value left out of the book and of every share, and the holdings outside the book. Protected
+ * (they say what the shares are of); nothing when neither exists.
+ */
+export function bookEdges(vm: AmcVM): string[] {
+  const u = unitName(vm.meta.unit);
+  const out: string[] = [];
+  if (vm.excluded.length > 0) {
+    out.push(`Mutual-fund rows of negative value, left out of the book and of every share: ${vm.excluded.map((x) => `${x.label} ${displayText(x.cmv.display)} ${u} (${x.reason})`).join('; ')}.`);
+  }
+  if (vm.outsideBook.holdingCount > 0) {
+    out.push(`Outside the mutual-fund book, in no share and outside the cap: ${vm.outsideBook.holdingCount === 1 ? '1 holding' : `${vm.outsideBook.holdingCount} holdings`}, ${displayText(vm.outsideBook.cmv.display)} ${u}.`);
+  }
+  return out;
 }
 
 export function c11Renderer(vm: AmcVM, scopeLabel: string, asOnText: string | null, measure: Measure): ContentRenderer {
