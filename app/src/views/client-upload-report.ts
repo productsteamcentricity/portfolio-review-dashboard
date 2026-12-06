@@ -76,7 +76,7 @@ export type ClientSlotVM = {
   cls: string;
   /** No accepted review: the slot cannot be used (the uploads belong to one family's review). */
   disabledReason: string | null;
-  /** "<file>, <size>." of the file picked, or null. */
+  /** "<chip>. <file>, <size>." of the file picked (the outcome first, announced: C1), or null. */
   status: string | null;
   refusal: { sentence: string; details: string[]; kept: string } | null;
   /** The reader's report and what the engine did with it, list by list. */
@@ -115,8 +115,9 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
       disabledReason: 'Accept a base file first: this upload belongs to one family\'s review, and a new base file, Remove or a failed review clears it.' };
   }
   if (!slot) return { ...base, chip: 'No file', tone: 'idle', cls: 'upload-slot', status: null, canRemove: false, disabledReason: null };
-  const status = `${plainText(slot.fileName)}, ${sizeOf(slot.size)}.`;
+  const file = `${plainText(slot.fileName)}, ${sizeOf(slot.size)}.`;
   if (slot.error || !slot.loaded) {
+    const status = `Refused. ${file}`;
     const e = slot.error ?? UNREADABLE_REFUSAL;
     return { ...base, chip: 'Refused', tone: 'crit', cls: 'upload-slot is-error', status, canRemove: true, disabledReason: null,
       refusal: {
@@ -133,9 +134,10 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
     const used = m !== null && lt !== null && m.added.some((a) => lt.holdings.some((h) => h.provider === 'soa-upload' && h.sourceKey === a.key));
     const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused'].includes(n.id));
     const chip = !used ? 'Read, not used by any holding' : warn ? 'In use, see the notes' : 'In use';
+    const status = `${chip}. ${file}`; // C1 (Gate B): the outcome is announced with the status
     return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
   }
-  return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
+  return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status: `Read, not used. ${file}`, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
 }
 
 function skippedLines<K extends string>(skipped: Record<K, number> | null, text: Readonly<Record<K, string>>, extra: Partial<Record<K, string>> = {}): string[] {

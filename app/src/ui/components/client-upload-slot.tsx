@@ -70,10 +70,10 @@ export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove 
       <input key={inputKey} ref={inputRef} id={`${id}-input`} class="file-input" type="file" accept={ACCEPT}
         disabled={vm.disabledReason !== null} aria-describedby={vm.disabledReason ? `${id}-disabled ${id}-status` : `${id}-help ${id}-status`}
         onChange={(e) => { onPick(e.currentTarget as HTMLInputElement); }} />
-      <p id={`${id}-status`} role="status">{vm.status}</p>
+      {/* C1 (Gate B): the outcome (the chip's word, a refusal's sentence) is inside the status region, so it is announced */}
+      <p id={`${id}-status`} role="status">{vm.status}{vm.refusal ? <span class="problem"> {vm.refusal.sentence}</span> : null}</p>
       {vm.refusal ? (
         <div class="client-upload-refusal" id={`${id}-refusal`}>
-          <p class="problem">{vm.refusal.sentence}</p>
           {vm.refusal.details.length ? <ul class="plain-list">{vm.refusal.details.map((d, i) => <li key={`d${i}`}>{d}</li>)}</ul> : null}
           <p class="muted">{vm.refusal.kept}</p>
         </div>

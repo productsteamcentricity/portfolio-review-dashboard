@@ -183,4 +183,13 @@ describe('the slot markup prints text, never markup', () => {
     assert.ok(!out.elements.some((e) => e.endsWith(' style')), 'no inline style');
     assert.match(out.byId.get('client-soa-help') ?? '', /NOT the PMS\/AIF performance file/);
   });
+  test('C1: the outcome is inside the role=status region: the chip word, and a refusal’s sentence', async () => {
+    const m = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'client-upload-slot.tsx'));
+    const Body = m['ClientUploadSlotBody'] as (p: unknown) => unknown;
+    const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Alpha')]);
+    const ok = render(Body({ vm: clientUploadSlotView('soa', slot(loaded), ctxOf(loaded)), inputKey: '0', inputRef: undefined, onPick: () => {}, onRemove: () => {} }));
+    assert.equal(ok.byId.get('client-soa-status'), 'Read, not used by any holding. client file.xlsx, 2.0 KB.');
+    const bad = render(Body({ vm: clientUploadSlotView('soa', slot(null, tooLargeRefusal(41943041)), ctxOf(loaded)), inputKey: '0', inputRef: undefined, onPick: () => {}, onRemove: () => {} }));
+    assert.equal(bad.byId.get('client-soa-status'), 'Refused. client file.xlsx, 2.0 KB. Refused: the file is 41943041 bytes, above the limit of 41943040.');
+  });
 });
