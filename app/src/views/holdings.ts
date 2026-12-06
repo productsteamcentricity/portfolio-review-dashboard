@@ -134,17 +134,25 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean)
   };
 }
 
+/**
+ * W-56b F2: where each row's XIRR and BMXIRR come from, by row kind, as the screen and the C-21 slide say it (the caption).
+ * A holding's row is always the base file's own figure (holdings-sheet.ts xirrSource 'holding'); the asset, product and
+ * Grand Total rows are the IRR file's ('irr') or the base file's weighted by market value ('cmv-weighted'). No figure or
+ * source changes here: the words follow the sources.
+ */
+export const XIRR_CAPTION = {
+  base: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are the base file's figures, weighted by market value.",
+  irr: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are from the IRR file's transactions for this client.",
+  mixed: `XIRR and BMXIRR: each holding's row is the base file's figure; the subtotals marked ${SECTION} are from the IRR file's transactions for this client, the other subtotals the base file's figures, weighted by market value.`,
+} as const;
+
 function clientVM(s: ClientHoldingsSheet, review: Review, index: number): HoldingsClientVM {
   const analyst = s.clientId ? review.labels.clients[s.clientId] : undefined;
   const title = plainText(analyst ?? s.clientLabel ?? NOT_GIVEN.client.label);
   const subtotals = s.rows.filter((r) => r.level !== 'item');
   const fromIrr = subtotals.filter((r) => r.xirrSource === 'irr').length;
   const mixed = fromIrr > 0 && fromIrr < subtotals.length;
-  const caption = mixed
-    ? `XIRR and BMXIRR: the subtotals marked ${SECTION} are from the IRR file's transactions for this client; the others are the base file's figures, weighted by market value.`
-    : fromIrr > 0
-      ? 'XIRR and BMXIRR: from the IRR file\'s transactions for this client.'
-      : 'XIRR and BMXIRR: the base file\'s figures, weighted by market value.';
+  const caption = mixed ? XIRR_CAPTION.mixed : fromIrr > 0 ? XIRR_CAPTION.irr : XIRR_CAPTION.base;
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];

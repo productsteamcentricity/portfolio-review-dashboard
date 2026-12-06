@@ -1,0 +1,131 @@
+// A31 (plan M9a, workflow W-7; U-45, U-46, U-47, U-68): the deck picker and the deck downloads of section 2. It prints
+// what views/deck-picker-vm.ts gives and computes nothing: the sections with their slides and each slide's state, a
+// section tick (indeterminate when partly picked), "n slides selected", then the full deck, the selected slides and one
+// download per section that has a slide to produce. Every download follows the same export gate as section 2's other
+// downloads (exportGateOf) and shows its reasons; a download with nothing to put in a deck says why and gives no file;
+// what a deck leaves out, and why, is listed under it. While a deck is prepared every button is busy (L13).
+
+import { useMemo, useState } from 'preact/hooks';
+import { deckInputsOf, exportGateOf, type AppState, type DeckDownload, type Store } from '../store.ts';
+import { deckPickerScreen, deckPlanOf, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
+
+function downloadOf(d: DeckDownloadVM): DeckDownload {
+  return d.id === 'full' ? { kind: 'full' } : d.id === 'picked' ? { kind: 'picked' } : { kind: 'section', sectionId: d.id.slice('section:'.length) };
+}
+const domId = (id: string): string => id.replace(/[^A-Za-z0-9]+/g, '-');
+
+function SectionPicks({ section, onPick, onSection }: { section: PickerSectionVM; onPick: (id: string, on: boolean) => void; onSection: (on: boolean) => void }) {
+  return (
+    <li class="deck-section">
+      {section.tick === 'none'
+        ? <span class="deck-section-title">{section.title}</span>
+        : (
+          <label class="deck-section-title">
+            <input type="checkbox" id={`deck-section-${domId(section.sectionId)}`} checked={section.tick === 'on'}
+              aria-label={section.tickLabel}
+              ref={(el) => { if (el) el.indeterminate = section.tick === 'mixed'; }}
+              onChange={(e) => onSection((e.currentTarget as HTMLInputElement).checked)} />
+            {' '}{section.title}
+          </label>
+        )}
+      <ul class="deck-slides">
+        {section.rows.map((r) => (
+          <li key={r.id} class={`deck-slide deck-${r.state}`}>
+            <label>
+              <input type="checkbox" id={`deck-pick-${domId(r.id)}`} checked={r.checked} disabled={r.disabled}
+                onChange={(e) => onPick(r.id, (e.currentTarget as HTMLInputElement).checked)} />
+              {' '}{r.title}
+            </label>
+            <span class="deck-state">{r.stateText}</span>
+            {r.note ? <span class="deck-note">{r.note}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+export function DeckPicker({ store, state }: { store: Store; state: AppState }) {
+  // W-56b C4: a message belongs to the picks, the scope and the review it was given for; any change of them clears it.
+  const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
+  const inputs = deckInputsOf(state);
+  const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
+    [state.review, state.vm, state.performance, state.irr.vm, state.lookthrough.result, state.scopeKey, state.observations.mode]);
+  if (!plan || !state.vm) return null;
+  const gate = exportGateOf(state);
+  const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
+  const run = (d: DeckDownloadVM) => {
+    if (!gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null) return;
+    setMessage(null);
+    const at = { picks: state.deckPicks, scope: state.scopeKey, review: state.review };
+    store.exportFrameDeck(downloadOf(d))
+      .then((out) => setMessage(out.kind === 'deck' ? { error: false, text: `Saved ${out.result.fileName}.`, ...at } : { error: true, text: out.reason, ...at }))
+      .catch((err: unknown) => setMessage({ error: true, text: err instanceof Error ? err.message : String(err), ...at }));
+  };
+  return (
+    <div class="deck-picker" id="deck-picker">
+      <p class="muted" id="deck-place-note">{vm.placeNote}</p>
+      <p id="deck-scope">{vm.scopeText}</p>
+      {vm.markerText ? <p class="muted" id="deck-marker">{vm.markerText}</p> : null}
+      <ul class="deck-sections" aria-label="Slides of the deck">
+        {vm.sections.map((s) => (
+          <SectionPicks key={s.sectionId} section={s}
+            onPick={(id, on) => store.dispatch({ type: 'deck-pick', id, on })}
+            onSection={(on) => store.dispatch({ type: 'deck-pick-section', sectionId: s.sectionId, on })} />
+        ))}
+      </ul>
+      <p id="deck-selected" aria-live="polite">{vm.selectedText}</p>
+      {vm.scopeGaps.length > 0 ? (
+        <ul class="gate-reasons" id="deck-scope-gaps">{vm.scopeGaps.map((g) => <li key={g}>{g}</li>)}</ul>
+      ) : null}
+      <div class="actions">
+        {vm.downloads.map((d) => {
+          const off = !gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null;
+          return (
+            <button type="button" key={d.id} id={`deck-download-${domId(d.id)}`} class={d.id === 'full' ? 'btn btn-primary' : 'btn'}
+              aria-disabled={off ? 'true' : undefined} aria-busy={state.deckBusy === d.id ? 'true' : undefined}
+              aria-describedby="deck-gate" onClick={() => run(d)}>
+              {state.deckBusy === d.id ? d.busyLabel : d.label}
+            </button>
+          );
+        })}
+      </div>
+      <div id="deck-gate">
+        {vm.blocked !== null ? <p class="gate-reason">{vm.blocked}.</p> : null}
+        {gate.canExport ? null : (
+          <>
+            <p class="gate-reason">Exports are blocked until these are resolved:</p>
+            <ul class="gate-reasons">
+              {gate.reasons.map((r, i) => <li key={`${i}:${r}`}>{r}</li>)}
+            </ul>
+          </>
+        )}
+      </div>
+      <ul class="deck-downloads">
+        {vm.downloads.map((d) => (
+          <li key={d.id} id={`deck-detail-${domId(d.id)}`}>
+            <span class="deck-download-name">{d.label}</span>
+            {d.emptyText !== null
+              ? <p class="gate-reason">{d.emptyText}.</p>
+              : (
+                <>
+                  <p class="gate-reason">File: {d.fileName}</p>
+                  <p class="gate-reason">Slides: {d.slidesText}.</p>
+                </>
+              )}
+            {d.missingRequired.length > 0 ? (
+              <ul class="gate-reasons">{d.missingRequired.map((m) => <li key={m}>{m}</li>)}</ul>
+            ) : null}
+            {d.left.length > 0 ? (
+              <details class="deck-left">
+                <summary>Not in this deck ({d.left.length})</summary>
+                <ul class="gate-reasons">{d.left.map((l, i) => <li key={`${i}:${l}`}>{l}</li>)}</ul>
+              </details>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {message && message.picks === state.deckPicks && message.scope === state.scopeKey && message.review === state.review ? <p class={message.error ? 'field-error' : 'gate-reason'} role={message.error ? 'alert' : 'status'}>{message.text}</p> : null}
+    </div>
+  );
+}

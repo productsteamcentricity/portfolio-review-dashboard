@@ -44,3 +44,15 @@ export function deckFileName(vm: OverviewVM): string {
 export function workbookFileName(vm: OverviewVM): string {
   return `${stem(vm, 'Portfolio_Overview')}.xlsx`;
 }
+
+/**
+ * A31 (U-45, U-46, U-47; AC-02 "file names carry the scope"): the file name of a deck from the screen's picker.
+ * "<family>_Portfolio_Review[_<scope>]_<YYYY-MM-DD or no-date>[_PREVIEW].pptx" for the full deck; a subset names what it
+ * holds in place of "Portfolio_Review": "Selected_Slides" for the picked slides, the section's title for a section
+ * ("Portfolio_Overview"). `scopePart` is null for the family and "Client_<n>" or "Adviser_<n>" otherwise (the place in the
+ * base file, never a name). DEFAULT AWAITING THE OWNER: the subset and scope words of the name.
+ */
+export function frameDeckFileName(vm: OverviewVM, what: { kind: 'full' } | { kind: 'picked' } | { kind: 'section'; title: string }, scopePart: string | null): string {
+  const name = what.kind === 'full' ? 'Portfolio_Review' : what.kind === 'picked' ? 'Selected_Slides' : fileSlug(what.title);
+  return `${stem(vm, scopePart ? `${name}_${scopePart}` : name)}.pptx`;
+}

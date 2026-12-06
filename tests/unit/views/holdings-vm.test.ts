@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import type { Review } from '../../../app/src/model/review.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
-import { buildHoldingsVM, irrHookFrom } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION } from '../../../app/src/views/holdings.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../../app/src/exports/xlsx/overview-workbook.ts';
 import { buildOverviewVM } from '../../../app/src/views/overview.ts';
@@ -62,9 +62,9 @@ describe('buildHoldingsVM on syn-standard', () => {
   });
 
   test('the XIRR caption per client (KI-121): CMV-weighted without an IRR file, the IRR file when the hook answers', () => {
-    assert.ok(vm.clients.every((c) => c.caption === 'XIRR and BMXIRR: the base file\'s figures, weighted by market value.'));
+    assert.ok(vm.clients.every((c) => c.caption === XIRR_CAPTION.base));
     const withIrr = buildHoldingsVM(review, { irr: () => ({ fund: present(9, 'pct'), bench: present(8, 'pct') }) });
-    assert.ok(withIrr.clients.every((c) => c.caption === 'XIRR and BMXIRR: from the IRR file\'s transactions for this client.'));
+    assert.ok(withIrr.clients.every((c) => c.caption === XIRR_CAPTION.irr));
     assert.equal(withIrr.clients[0]!.rows.at(-1)!.cells.xirr.text, '9.00%');
   });
 
@@ -136,7 +136,7 @@ describe('the IRR hook (MOD-05\'s review N2): syn-standard with the irr-standard
     assert.doesNotMatch(eq.cells.xirr.text, /[0-9]/);
     assert.doesNotMatch(eq.cells.bmXirr.text, /[0-9]/);
     assert.equal(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.cells.xirr.text, '9.97%');
-    assert.equal(a!.caption, 'XIRR and BMXIRR: from the IRR file\'s transactions for this client.');
+    assert.equal(a!.caption, XIRR_CAPTION.irr);
     assert.deepEqual(a!.notes, [
       'Equity and Equity / Mutual Funds: XIRR and BMXIRR from the IRR file are blank. XIRR covers 1 of 2 holdings on this line: 1 holding has no flow in the IRR file.',
       'Debt and Debt / Mutual Funds: BMXIRR from the IRR file is blank. There are no benchmark flows.',
@@ -146,7 +146,7 @@ describe('the IRR hook (MOD-05\'s review N2): syn-standard with the irr-standard
   });
 
   test('a table that mixes the two bases marks each IRR subtotal with the section sign and says so in the caption (N2b)', () => {
-    assert.equal(b!.caption, `XIRR and BMXIRR: the subtotals marked ${SECTION} are from the IRR file's transactions for this client; the others are the base file's figures, weighted by market value.`);
+    assert.equal(b!.caption, XIRR_CAPTION.mixed);
     assert.deepEqual(b!.rows.filter((r) => r.markers.includes(SECTION)).map((r) => `${r.level}:${r.name}`), ['asset:Hybrid', 'product:Mutual Funds', 'grand:Grand Total']);
     assert.deepEqual(b!.sheet.rows.filter((r) => r.level !== 'item').map((r) => r.xirrSource), ['cmv-weighted', 'cmv-weighted', 'irr', 'irr', 'cmv-weighted', 'cmv-weighted', 'irr']);
   });
@@ -210,7 +210,7 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     /* one source in the table: every subtotal is the IRR file's, so no basis marker and the plain caption */
     assert.deepEqual(a.sheet.rows.filter((r) => r.level !== 'item').map((r) => r.xirrSource), ['irr', 'irr', 'irr', 'irr', 'irr']);
     assert.ok(a.rows.every((r) => !r.markers.includes(SECTION)));
-    assert.equal(a.caption, 'XIRR and BMXIRR: from the IRR file\'s transactions for this client.');
+    assert.equal(a.caption, XIRR_CAPTION.irr);
   });
 
   test('M1: a line none of whose holdings has a flow still keeps the base file\'s figure; a line with one holding under another label and one left out names both', () => {

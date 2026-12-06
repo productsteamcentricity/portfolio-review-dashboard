@@ -75,15 +75,16 @@ export function c24Included(vm: ReturnsVM | null | undefined): boolean {
   return !!vm && vm.scopes.length > 0;
 }
 
-function rowCells(r: ReturnsContributionRow): PptxTableCell[] {
+function rowCells(r: ReturnsContributionRow, marked: boolean): PptxTableCell[] {
   const base = { color: colour('textBody'), fill: { color: colour('white') }, valign: 'middle' as const, border: tableBorders() };
   const m = C21_LAYOUT.table.margin;
   return [
     { text: r.label, options: { ...base, align: 'left', margin: [m[0] as number, m[1] as number, m[2] as number, m[3] as number] } },
     ...FIELDS.map((f): PptxTableCell => {
       const d = r[f].display;
+      const ms = [...(d.marker ? [d.marker] : []), ...(marked && f === 'xirr' ? [C24_BASE_MARKER] : [])];
       // §2.3, KI-090: a negative figure red (no black row here).
-      return { text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: d.negative ? colour('negative') : colour('textBody'), align: 'center' } };
+      return { text: markedRuns(d.text, ms), options: { ...base, color: d.negative ? colour('negative') : colour('textBody'), align: 'center' } };
     }),
   ];
 }
@@ -93,7 +94,28 @@ export function c24EmptyText(list: ReturnsList): string {
   return `${list.title}: ${list.emptyText}`;
 }
 
-export type C24Options = { logo: Logo | null; measure: Measure; previewMarker: string | null };
+export type C24Options = {
+  logo: Logo | null; measure: Measure; previewMarker: string | null;
+  /**
+   * W-56c N1: name on each slide where its XIRR figures come from, from the lines it prints (each line's xirrSource);
+   * the screen's deck sets it.
+   */
+  sourceSentence?: boolean;
+  /** W-56c F6: the review's as-on date, the footnote's first sentence (protected); the screen's deck passes it. */
+  asOnText?: string | null;
+};
+
+/**
+ * W-56c N1: the source sentences of C-24, chosen per slide from the lines it prints. A line's XIRR comes from the IRR
+ * file's transactions, except the holdings without flows (D11), whose XIRR is the base file's. When a scope has both
+ * kinds, the lines using the base file's XIRR (in whole or in part) carry the marker on their XIRR, named by the
+ * sentence. The wording and the marker letter: defaults awaiting the owner.
+ */
+export const C24_BASE_MARKER = 'b';
+export const C24_SOURCE_IRR = "XIRR: computed from the IRR file's transactions.";
+export const C24_SOURCE_BASE = 'XIRR: as given in the base file.';
+export const C24_SOURCE_MIXED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows (D11).`;
+const D11_NOTE = 'holdings-without-flows';
 
 /** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */
 type Piece = { list: ReturnsList; panel: number; y: number; rows: ReturnsContributionRow[]; continued: boolean };
@@ -183,11 +205,24 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   // A list the view-model gives that this file does not name is still drawn, after the named ones.
   for (const l of scope.lists) if (!lists.includes(l)) lists.push(l);
   const margin = C21_LAYOUT.table.margin[3] as number;
+  // W-56c N1: a scope with both kinds of line marks the lines using the base file's XIRR.
+  const allRows = lists.flatMap((l) => l.rows);
+  const usesBase = (r: ReturnsContributionRow): boolean => r.xirrSource === 'base' || r.xirrSource === 'mixed';
+  const marking = opts.sourceSentence === true
+    && allRows.some((r) => r.xirrSource === 'mixed' || (usesBase(r) && allRows.some((x) => x.xirrSource === 'irr')));
+  const isMarked = (r: ReturnsContributionRow): boolean => marking && usesBase(r);
+  const sourceOf = (rows: readonly ReturnsContributionRow[]): string[] => {
+    if (opts.sourceSentence !== true || rows.length === 0 || rows.some((r) => r.xirrSource === undefined)) return [];
+    if (rows.some(isMarked)) return [C24_SOURCE_MIXED];
+    if (rows.every((r) => r.xirrSource === 'irr')) return [C24_SOURCE_IRR];
+    if (rows.every((r) => r.xirrSource === 'base')) return [C24_SOURCE_BASE];
+    return [];
+  };
   const measured: Measured[] = lists.map((list, i) => {
     const panel = i % 2;
     const colW = (L.panels[panel] as { colW: readonly number[] }).colW;
     const headerH = measuredRowHeight([...C24_HEADERS], colW, colW.map(() => margin), true, measure);
-    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(r[f].display))], colW, colW.map(() => margin), false, measure)]));
+    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(r[f].display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : ''))], colW, colW.map(() => margin), false, measure)]));
     const w = colW.reduce((a, x) => a + x, 0);
     const emptyH = Math.max(L.emptyH, measure.lines(c24EmptyText(list), typeSize('body'), false, w) * typeSize('body') * 1.2);
     return { list, panel, colW, headerH, heights, emptyH };
@@ -198,7 +233,14 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     const ids = new Set(shown.flatMap((f) => f.notes));
     // The notes the page's figures refer to and the status sentences explain figures of the page: never to the slide
     // notes (F5).
+    // W-56c N1: the source sentence and, when a printed line uses the base file's XIRR, the D11 note naming those
+    // holdings are protected: they stay on the slide.
+    const source = sourceOf(rows);
+    if (source.length > 0 && rows.some(usesBase)) ids.add(D11_NOTE);
+    const asOn = opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : [];
     const explaining = [
+      ...asOn,
+      ...source,
       ...scope.notes.filter((x) => ids.has(x.id)).map((x) => x.text),
       // a figure whose own note names its status needs no other sentence
       ...statusSentences(shown.filter((f) => f.notes.length === 0).map((f) => f.display)),
@@ -206,7 +248,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     return fitFootnote([
       // The scope ("Family.", "Client: <label>.") is named as the footnote's first sentence: a default awaiting the
       // owner (owner question: keep it in the footnote, or name it in the title or a label).
-      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText,
+      ...asOn, `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText, ...source,
       ...general.map((x) => x.text), ...explaining,
     ], measure, explaining);
   };
@@ -236,13 +278,13 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
         text: piece.continued ? `${piece.list.title} (continued)` : piece.list.title, name: C24_NAMES.sectionLabel(piece.list.id),
       });
       const rowH = [m.headerH, ...piece.rows.map((r) => m.heights.get(r) as number)];
-      slide.addTable([C24_HEADERS.map(headerCell), ...piece.rows.map(rowCells)], {
+      slide.addTable([C24_HEADERS.map(headerCell), ...piece.rows.map((r) => rowCells(r, isMarked(r)))], {
         ...inchBox({ x, y: piece.y + L.labelH, w, h: rowH.reduce((a, b) => a + b, 0) }),
         colW: m.colW.map((c) => c / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
         margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C24_NAMES.table(piece.list.id),
       });
       piece.rows.forEach((r, i) => {
-        FIELDS.forEach((f, c) => figures.push({ key: r[f].key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(r[f].display) }));
+        FIELDS.forEach((f, c) => figures.push({ key: r[f].key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(r[f].display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : '') }));
       });
     }
   });
@@ -250,12 +292,12 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
 }
 
 /** C-24 for one scope (by its key) as a content renderer of the frame builder; the tree page is refused. */
-export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure): ContentRenderer {
+export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure, extra: Pick<C24Options, 'sourceSentence' | 'asOnText'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C24_ID) throw new Error(`the C-24 renderer cannot draw ${slide.id}: the Fund IRR tree page is not built`);
     const scope = vm.scopes.find((s) => s.key === scopeKey);
     if (!scope) throw new Error(`the returns view-model has no scope ${scopeKey}`);
-    const r = renderC24(pptx, scope, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure });
+    const r = renderC24(pptx, scope, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });
     return { pages: r.pages, charts: r.charts };
   };
 }

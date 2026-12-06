@@ -60,6 +60,12 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
       + 'and its row\'s Note says so; where the data does not allow that, or does not state how the figure is worked (a SIF), '
       + 'the cell is blank with the reason in the Note.');
   }
+  if (ctx.input.lookthrough) {
+    // A31: one line per look-through sheet (architecture §14 sheets 7, 8, 9), as the sheets above are described.
+    add('Equity Analytics sheet', 'The equity look-through of section 4 for the family scope, named in its first row.');
+    add('Debt Analytics sheet', 'The debt look-through of section 4 for the family scope, named in its first row.');
+    add('Overlap sheet', 'The fund overlap of section 4 for the family scope, named in its first row.');
+  }
   add('Sheets in this workbook', ctx.sheets.filter((s) => s !== SHEETS.manifest).join(', '));
   for (const l of ctx.leftOut) add('Sheet left out', `${l.sheet}: ${l.reason}.`);
   for (const n of vm.notes) add('Note', n.text);

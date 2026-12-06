@@ -18,7 +18,7 @@ import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../../config/formats.ts';
 import type { PptxBorder, PptxCellOptions, PptxPresentation, PptxTableCell, PptxTextRun } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, typeSize, type Logo } from '../chrome.ts';
+import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import { paginateTable, type Page } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -36,7 +36,7 @@ export const C21_ID = 'C-21';
 export const C21_TITLE = 'Holdings';
 
 const n = (s: string): string => `${C21_ID} ${s}`;
-export const C21_NAMES = { sectionLabel: n('section label'), table: n('table') } as const;
+export const C21_NAMES = { sectionLabel: n('section label'), table: n('table'), notes: n('notes') } as const;
 
 type NumericId = Exclude<HoldingsColumnId, 'name' | 'purchaseDate' | 'distributor'>;
 
@@ -61,6 +61,8 @@ export const C21_LAYOUT = {
   },
   /** Text boxes per slide (§8 item 7): title, footnote, preview marker, section label. */
   textBoxBudget: 4,
+  /** W-56c H1: the gap in points between the table and the on-slide notes box above the footnote line (default awaiting the owner). */
+  noteBoxGap: 4,
   /** The Grand Total repeats on every page of a client's table (§8 item 7). */
   repeats: [{ rows: 'grand', reason: 'the Grand Total on every page of the paginated table' }],
 } as const;
@@ -116,7 +118,8 @@ export function statusSentences(cells: readonly CellDisplay[], explained: readon
   for (const c of cells) {
     if (c.footnoteStatus === null) continue;
     if (c.text !== MISSING_MARKER && c.marker !== null && explained.includes(c.marker)) continue;
-    const s = statusSentence(c.footnoteStatus);
+    // W-56b F3: a dash names its status as a dash, never as a marker the page does not print ("p marks ...").
+    const s = c.text === MISSING_MARKER ? `A dash marks a figure that is missing: ${STATUS_PHRASE[c.footnoteStatus]}.` : statusSentence(c.footnoteStatus);
     if (!out.includes(s)) out.push(s);
   }
   return out;
@@ -131,7 +134,7 @@ export function statusSentences(cells: readonly CellDisplay[], explained: readon
  * on the page (paginateTable's `fits`), so the page continues on a further slide.
  */
 export function fitFootnote(
-  sentences: readonly string[], measure: Measure, explaining: readonly string[] = [],
+  sentences: readonly string[], measure: Measure, explaining: readonly string[] = [], fallback: string | null = null,
 ): { text: string; overflow: string[]; fits: boolean } {
   const unique: string[] = [];
   for (const s of sentences) if (s !== '' && !unique.includes(s)) unique.push(s);
@@ -141,12 +144,59 @@ export function fitFootnote(
   const must = (s: string): boolean => explaining.includes(s);
   const kept = new Set(unique.filter(must));
   const text = (): string => [...unique.filter((s) => kept.has(s)), MORE_NOTES].join(' ');
+  if (fallback !== null && !fits(text())) {
+    // W-56c H1, H2 (bounded fallback, default awaiting the owner): the protected sentences alone do not fit the two lines.
+    // They are kept in their priority order (the order of `explaining`) while they fit with `fallback`, which then closes
+    // the footnote; the rest go to the slide notes. Nothing else is kept.
+    const pri: string[] = [];
+    for (const s of explaining) if (unique.includes(s) && !pri.includes(s)) pri.push(s);
+    const keep = new Set<string>();
+    const ftext = (): string => [...unique.filter((s) => keep.has(s)), fallback].join(' ');
+    for (const s of pri) { keep.add(s); if (!fits(ftext())) { keep.delete(s); break; } }
+    return { text: ftext(), overflow: unique.filter((s) => !keep.has(s)), fits: false };
+  }
   for (const s of unique) {
     if (must(s)) continue;
     kept.add(s);
     if (!fits(text())) { kept.delete(s); break; }
   }
   return { text: text(), overflow: unique.filter((s) => !kept.has(s)), fits: fits(text()) };
+}
+
+/**
+ * A31 (moderator's rule B): the notes of `notes` that explain a marker the page prints (`markers`: "p", "a", the
+ * daggers): a note that opens with the marker ("† The rows marked ...", "a: 2 funds are ...") or names it ("A figure
+ * marked p ..."). They are protected sentences, as the status sentences are: on overflow they stay on the slide, in
+ * their place, and never move to the speaker notes alone.
+ */
+export function markerNotes(notes: readonly string[], markers: readonly string[]): string[] {
+  const ms = [...new Set(markers.filter((m) => m !== ''))];
+  const names = (n: string, m: string): boolean =>
+    n.startsWith(`${m} `) || n.startsWith(`${m}:`) || [' ', ';', ',', '.'].some((end) => n.includes(`marked ${m}${end}`));
+  return notes.filter((n) => ms.some((m) => names(n, m)));
+}
+
+/** W-56b F3: every marker a note may explain (the daggers, the section sign, "p", "s", "a"). */
+export const KNOWN_MARKERS: readonly string[] = [String.fromCharCode(0x2020), String.fromCharCode(0x2021), String.fromCharCode(0x00a7), PARTIAL_MARKER, STALE_MARKER, 'a'];
+
+/** W-56b F3: the notes a page prints: a note explaining a marker only when the page prints that marker; the others all. */
+export function notesForPage(notes: readonly string[], pageMarkers: readonly string[]): string[] {
+  const explains = new Set(markerNotes(notes, KNOWN_MARKERS));
+  const mine = new Set(markerNotes(notes, pageMarkers));
+  return notes.filter((n) => !explains.has(n) || mine.has(n));
+}
+
+/**
+ * W-56b F3: the notes giving the reason of a dash the page prints: a note "<row path>: XIRR ... blank" whose path names a
+ * row of the page with a dashed cell. Protected: the reason of a dash never goes to the speaker notes alone.
+ */
+export function dashReasonNotes(notes: readonly string[], dashedRows: readonly string[]): string[] {
+  return notes.filter((n) => {
+    const at = n.indexOf(': ');
+    if (at < 0 || !/\b(blank|missing|not shown)\b/.test(n.slice(at))) return false;
+    const path = n.slice(0, at);
+    return dashedRows.some((name) => name !== '' && path.includes(name));
+  });
 }
 
 /** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
@@ -232,7 +282,7 @@ export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
   return spans;
 }
 
-function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number): PptxTableCell[] {
+function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, shown: { suffix: string; blank: boolean } = { suffix: '', blank: false }): PptxTableCell[] {
   const s = rowStyle(r.level);
   const t = C21_LAYOUT.table;
   const out: PptxTableCell[] = [];
@@ -242,12 +292,16 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number): PptxTabl
       bold: s.bold, color: s.text, fill: { color: s.fill }, valign: 'middle', border: tableBorders(),
     };
     if (c.id === 'name') {
-      out.push({ text: markedRuns(r.name, r.markers), options: { ...base, align: 'left', margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, t.indent[r.level]] } });
+      // W-56c H3: a row printed without figures prints no marker either (its note would explain nothing on the page).
+      const runs = shown.blank ? r.name : markedRuns(r.name, r.markers);
+      const named = shown.suffix === '' ? runs : typeof runs === 'string' ? `${runs}${shown.suffix}` : [...runs, { text: shown.suffix }];
+      out.push({ text: named, options: { ...base, align: 'left', margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, t.indent[r.level]] } });
     } else if (c.id === 'purchaseDate' || c.id === 'distributor') {
       const text = c.id === 'purchaseDate' ? r.purchaseDate : r.distributor;
       out.push({ text, options: { ...base, align: 'center', ...(c.id === 'distributor' && span > 1 ? { rowspan: span } : {}) } });
     } else {
       const d = r.cells[c.id];
+      if (shown.blank) { out.push({ text: '', options: { ...base, align: 'center' } }); continue; }
       // §2.3, KI-090: red marks a negative; on the black Grand Total row it stays white and its minus sign shows it.
       const text = d.negative && r.level !== 'grand' ? colour('negative') : s.text;
       out.push({ text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: text, align: 'center' } });
@@ -264,7 +318,61 @@ export type C21Options = {
   columns?: readonly HoldingsColumnId[];
   /** The review's as-on date as the overview view-model gives it ("30 Sep 2026"), opening each footnote; none when null. */
   asOnText?: string | null;
+  /**
+   * A31 (moderator's rule B; W-56b B1, F1): the subtotals and the Grand Total. 'every-page' (left out): a continuation
+   * page repeats the group rows with their figures, text unchanged (W-43b F4), and the Grand Total closes every page.
+   * 'where-group-ends': a reader adding the printed figures down the pages counts each subtotal and the Grand Total once:
+   * a group row prints its figures once, on the page where its group ends (blank on the others); a repeated group row reads
+   * "<name> (continued)" without figures, or "<name> (continued): subtotal of the whole group" with them on the page where
+   * the group ends; the Grand Total closes the last page only; every page of a table that runs over more than one page
+   * carries SUBTOTAL_NOTE (protected). DEFAULT AWAITING THE OWNER (alternatives: the figures where the group starts, or on
+   * every page).
+   */
+  subtotals?: 'every-page' | 'where-group-ends';
 };
+
+/**
+ * W-56c H1 (d): the protected sentences of a page, in priority order, split between the footnote's two lines and an
+ * on-slide notes box drawn just above the footnote line; the table's room on that page is what the box leaves
+ * (`noteBoxHeight`), so a protected sentence is never only in the speaker notes. The other sentences go to the speaker
+ * notes when they do not fit. Returns the footnote text, the box's sentences and the speaker notes' sentences.
+ */
+export function splitFootnote(sentences: readonly string[], measure: Measure, priority: readonly string[]): { text: string; box: string[]; overflow: string[] } {
+  const r = fitFootnote(sentences, measure, priority);
+  if (r.fits) return { text: r.text, box: [], overflow: r.overflow };
+  const unique: string[] = [];
+  for (const s of sentences) if (s !== '' && !unique.includes(s)) unique.push(s);
+  const must = new Set(priority.filter((s) => unique.includes(s)));
+  const others = unique.filter((s) => !must.has(s));
+  const fits = (text: string): boolean => measure.lines(text, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES;
+  const keep = new Set<string>();
+  const text = (): string => [...unique.filter((s) => keep.has(s)), ...(others.length ? [MORE_NOTES] : [])].join(' ');
+  for (const s of priority) { if (!must.has(s) || keep.has(s)) continue; keep.add(s); if (!fits(text())) { keep.delete(s); break; } }
+  return { text: text(), box: unique.filter((s) => must.has(s) && !keep.has(s)), overflow: others };
+}
+
+/** W-56c H1: the height in points of the on-slide notes box (footnote type, its line height), 0 when it is empty. */
+export function noteBoxHeight(box: readonly string[], measure: Measure): number {
+  if (box.length === 0) return 0;
+  const lineH = CHROME.footnote.h / FOOTNOTE_LINES;
+  return measure.lines(box.join(' '), typeSize('footnote'), false, CHROME.footnote.w) * lineH + C21_LAYOUT.noteBoxGap;
+}
+
+/** A31: the label suffix of a group row repeated on a continuation page (subtotals 'where-group-ends'). */
+export const CONTINUED = ' (continued)';
+/** A31: the footnote of a page with a group row printed without its figures. Default awaiting the owner (its wording). */
+export const SUBTOTAL_NOTE = "A group's subtotal and the grand total are printed once: the subtotal on the page where the group ends, the grand total on the last page.";
+/** W-56b F1: the suffix of a repeated group row on the page where its group ends, where it carries the group's figures. */
+export const CONTINUED_WHOLE = ' (continued): subtotal of the whole group';
+
+/** The index in `rows` of the last row of the group a group row opens (itself when the group has no row). */
+function groupEnd(rows: readonly HoldingsRowVM[], at: number): number {
+  const level = (rows[at] as HoldingsRowVM).level;
+  const closes = (r: HoldingsRowVM): boolean => r.level === 'grand' || r.level === 'asset' || (level === 'product' && r.level === 'product');
+  let end = at;
+  for (let i = at + 1; i < rows.length && !closes(rows[i] as HoldingsRowVM); i++) end = i;
+  return end;
+}
 
 export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21Options): C21Result {
   const vm = xmlSafeCopy({ columns: source.columns, clients: source.clients.map((c) => ({ key: c.key, title: c.title, caption: c.caption, rows: c.rows, notes: c.notes })) });
@@ -272,29 +380,61 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const { measure } = opts;
   const t = C21_LAYOUT.table;
   const cols = c21Columns(vm as HoldingsVM, opts.columns);
+  const once = opts.subtotals === 'where-group-ends';
+  const isGroup = (r: HoldingsRowVM): boolean => r.level === 'asset' || r.level === 'product';
   const widths = cols.map((c) => c.width);
   const headerH = measuredRowHeight(cols.map((c) => c.label), widths, cols.map(() => t.margin[3] as number), true, measure);
 
   type Client = (typeof vm.clients)[number];
   // A page's footnote: the as-on date, the caption, the view-model's notes, the status of every dash or marker the page
   // prints; the status sentences explain figures of the page, so they never go to the slide notes (F5).
-  const footOf = (client: Client, rows: readonly HoldingsRowVM[]) => {
+  // `blank`: the table runs over more than one page in 'where-group-ends' mode, so SUBTOTAL_NOTE stands on the page.
+  // W-56c H1, H3: `hidden` are the rows the page prints without figures (blank group rows): they feed no note. The
+  // as-on date and the caption come first, then the notes of the markers and dashes printed, then SUBTOTAL_NOTE; the other
+  // notes may go to the slide notes; past two lines the bounded fallback closes the footnote (C21_FALLBACK).
+  const footOf = (client: Client, all: readonly HoldingsRowVM[], blank = false, hidden: ReadonlySet<HoldingsRowVM> = new Set()) => {
+    const rows = all.filter((r) => !hidden.has(r));
     const cells = rows.flatMap((r) => cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor').map((c) => r.cells[c.id as NumericId]));
     // A marker the view-model's notes already explain (the holdings notes explain "p") needs no status sentence.
     const explained = client.notes.some((s) => s.includes(`marked ${PARTIAL_MARKER} `)) ? [PARTIAL_MARKER] : [];
     const status = statusSentences(cells, explained);
-    return fitFootnote([...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...status], measure, status);
+    // A31: the notes that explain a marker the page prints stay on the slide, as the status sentences do; W-56b F3: a marker
+    // note only on a page with its marker, and the reason of a printed dash protected too.
+    const printed = [...rows.flatMap((r) => r.markers), ...cells.map((c) => c.marker ?? '')];
+    // W-56c F7: the "p" note sends the reader to the dagger notes for the counts; a page printing "p" keeps them too.
+    const markers = printed.includes(PARTIAL_MARKER) ? [...printed, String.fromCharCode(0x2020), String.fromCharCode(0x2021)] : printed;
+    const notes = notesForPage(client.notes, markers);
+    const numeric = cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor');
+    const dashedRows = rows.filter((r) => numeric.some((c) => r.cells[c.id as NumericId].text === MISSING_MARKER)).map((r) => r.name);
+    const lead = [...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption];
+    const protectedNotes = [...lead, ...markerNotes(notes, markers), ...dashReasonNotes(notes, dashedRows), ...status, ...(blank ? [SUBTOTAL_NOTE] : [])];
+    const sentences = [...lead, ...notes, ...(blank ? [SUBTOTAL_NOTE] : []), ...status];
+    if (once) return splitFootnote(sentences, measure, protectedNotes);
+    // The default mode (left out: 'every-page') keeps W-56 F5's rule: protected sentences in the footnote, fewer rows.
+    const r = fitFootnote(sentences, measure, protectedNotes);
+    return { text: r.text, box: [] as string[], overflow: r.overflow, fits: r.fits };
   };
   type Plan = { client: Client; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
   const plans: Plan[] = vm.clients.map((client) => {
-    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => cellText(r, c.id)), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
+    // A group row is measured with " (continued)" when it may be repeated so (subtotals 'where-group-ends').
+    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => (once && c.id === 'name' && isGroup(r) ? `${cellText(r, c.id)}${CONTINUED_WHOLE}` : cellText(r, c.id))), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
     const room = { top: t.y, bottom: t.bottom };
+    const heightOf = new Map(client.rows.map((r, i) => [r, heights[i] as number]));
     const pages = paginateTable(client.rows, heights, room, room, headerH, {
       isTotal: (r) => r.level === 'grand',
       isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
       // A continuation page repeats its asset and product rows above its first row (review F4).
       groupDepth: (r) => (r.level === 'asset' ? 0 : 1),
-      fits: (rows) => footOf(client, rows).fits,
+      // With subtotals 'where-group-ends' any page may need SUBTOTAL_NOTE: counted on every page.
+      // W-56c H1: a row breaks the page for the footnote only when the page fitted without it: when the protected
+      // sentences overflow even so, the bounded fallback holds them and the rows keep coming (no page of one row each).
+      // W-56c H1 (d): the rows' room on a page is what its on-slide notes box leaves.
+      fits: (rows) => {
+        if (!once) return (footOf(client, rows) as { fits?: boolean }).fits !== false;
+        const used = headerH + rows.reduce((a, r) => a + (heightOf.get(r) as number), 0);
+        return used + noteBoxHeight(footOf(client, rows, once).box, measure) <= t.bottom - t.y + 1e-9;
+      },
+      totalOnce: once,
     });
     return { client, pages, heights: new Map(client.rows.map((r, i) => [r, heights[i] as number])) };
   });
@@ -304,18 +444,39 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const overflowNotes: string[] = [];
   let slideNo = 0;
   for (const { client, pages, heights } of plans) {
+    // The page (index in `pages`) on which each group row's group ends: there, and only there, it prints its figures.
+    const endPage = new Map<HoldingsRowVM, number>();
+    if (once) {
+      client.rows.forEach((r, i) => {
+        if (!isGroup(r)) return;
+        const last = client.rows[groupEnd(client.rows, i)] as HoldingsRowVM;
+        endPage.set(r, pages.findIndex((pg) => pg.rows.slice(pg.repeated).includes(last)));
+      });
+    }
     pages.forEach((page, p) => {
       slideNo += 1;
+      const shown = page.rows.map((r, i) => {
+        const blank = once && isGroup(r) && endPage.get(r) !== p;
+        return { suffix: once && i < page.repeated ? (blank ? CONTINUED : CONTINUED_WHOLE) : '', blank };
+      });
       // Merges only where the distributor column is drawn: without it the result lists none (code review).
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
-      const foot = footOf(client, page.rows);
+      const foot = footOf(client, page.rows, once && pages.length > 1, new Set(page.rows.filter((_r, i) => shown[i]!.blank)));
       const slide = pptx.addSlide();
       addChrome(slide, { title: C21_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
+      if (foot.box.length > 0) {
+        // W-56c H1: the protected sentences the footnote cannot hold, on the slide just above the footnote line.
+        const h = noteBoxHeight(foot.box, measure) - C21_LAYOUT.noteBoxGap;
+        slide.addText(foot.box.join(' '), {
+          ...inchBox({ x: CHROME.footnote.x, y: t.bottom - h, w: CHROME.footnote.w, h }), fontFace: FONT, fontSize: typeSize('footnote'), italic: true,
+          color: colour('textFootnote'), align: 'left', valign: 'bottom', margin: NO_MARGIN, objectName: C21_NAMES.notes,
+        });
+      }
       sectionLabel(slide, C21_LAYOUT.sectionLabel.x, C21_LAYOUT.sectionLabel.y, C21_LAYOUT.sectionLabel.textW, {
         text: page.continued ? `${client.title} (continued)` : client.title, name: C21_NAMES.sectionLabel,
       });
-      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number))];
+      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, shown[i]))];
       const rowH = [headerH, ...page.rows.map((r) => heights.get(r) as number)];
       slide.addTable(rows, {
         ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, b) => a + b, 0) }),
@@ -325,7 +486,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       page.rows.forEach((r, i) => {
         const vmRow = client.rows.indexOf(r);
         cols.forEach((c, ci) => {
-          if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor') return;
+          if (c.id === 'name' || c.id === 'purchaseDate' || c.id === 'distributor' || shown[i]!.blank) return;
           figures.push({ page: slideNo, client: client.key, row: vmRow, column: c.id, cell: `table:${i + 1}:${ci}`, text: displayText(r.cells[c.id]) });
         });
         if ((spans[i] as number) > 1) merges.push({ page: slideNo, client: client.key, row: i + 1, span: spans[i] as number, label: r.distributor });
@@ -336,7 +497,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
 }
 
 /** C-21 as a content renderer of the frame builder (frame-build.ts): the deck's slide is C-21 itself. */
-export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText'> = {}): ContentRenderer {
+export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText' | 'subtotals'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C21_ID) throw new Error(`the C-21 renderer cannot draw ${slide.id}`);
     const r = renderC21(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });

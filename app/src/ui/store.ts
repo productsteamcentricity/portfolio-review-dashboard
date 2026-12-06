@@ -39,6 +39,15 @@ import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
 import type { WeightedReturn } from '../model/returns.ts';
 import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
+// A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
+import type { FrameDeckExport } from './wiring.ts';
+import type { LookthroughExport } from '../exports/xlsx/overview-workbook.ts';
+import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
+import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
+import { deckPlanOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
+import type { Value } from '../model/value.ts';
+import { asOnOf } from '../data/refdata.ts';
+import { uploadedDay } from '../data/performance-sources.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -109,6 +118,11 @@ export type AppState = {
   /** W-51b: counts the accepted reviews (a review where there was none, or one of another fingerprint). Never goes back: a new
    * family keeps counting; a failed review does not count. Section boundaries in error reset when it moves. */
   reviewSerial: number;
+  /** A31 (U-46): the deck picker's picks, plan slide ids in deck order; null for the defaults (every selectable slide). Reset
+   * (KI-017, KI-019) on a new base file, Remove, a failed review, an as-on change and a scope change. */
+  deckPicks: string[] | null;
+  /** A31: the deck download being prepared ('full', 'picked', 'section:<id>'); `busy` is 'pptx' meanwhile. */
+  deckBusy: string | null;
 };
 
 export type CatalogueState = {
@@ -177,6 +191,9 @@ export type Action =
   | { type: 'catalogue-acknowledge'; resultId: string }
   // F2 (M13): the analyst ticks that both High checks did not run (a record and an audit entry; one way, as Acknowledge).
   | { type: 'catalogue-not-run-tick' }
+  // A31 (U-46): a slide ticked or not; every selectable slide of a section ticked or not.
+  | { type: 'deck-pick'; id: string; on: boolean }
+  | { type: 'deck-pick-section'; sectionId: string; on: boolean }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -185,6 +202,9 @@ export type Store = {
   subscribe(fn: () => void): () => void;
   exportDeck(): Promise<void>;
   exportWorkbook(): Promise<void>;
+  /** A31 (U-45, U-46, U-47, W-7): a deck of the picker, built from the review and the picks at the time of the call, through
+   * the same gate as the other downloads (exportGateOf). "Nothing selected" gives no file and resolves with its reason. */
+  exportFrameDeck(download: DeckDownload): Promise<FrameDeckExport>;
   /** PLAN-05 (NB-03): saves the blank transactions (IRR) file template, at any stage; nothing when the wiring has none. */
   downloadIrrTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
@@ -202,6 +222,28 @@ export type Store = {
   /** Reads what this browser's store holds (on opening the page). */
   screenerRefresh(): Promise<void>;
 };
+
+/** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
+export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'section'; sectionId: string };
+
+/** A31: what the slide plan needs of the state; null without an accepted review. */
+export function deckInputsOf(s: AppState): DeckInputs | null {
+  if (!s.review || !s.vm) return null;
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode };
+}
+
+/** A31: the MF Monitor's own date, as section 4 reads it (s4-analytics.tsx mfMonitorAsOn, which a Node test cannot import): the
+ * uploaded file's when one stands in for the embedded block, else the block's. */
+export function mfAsOnOf(monitors: AppState['monitors']): Value<DayNumber> {
+  const up = Object.values(monitors).find((m) => m?.loaded?.blocks.MF_PERF);
+  return up?.loaded ? uploadedDay(up.loaded.date, 'MF Monitor') : asOnOf('MF_PERF');
+}
+
+/** A31 (C): the look-through the workbook writes (its three sheets), with the MF Monitor's date; null when the store has none. */
+export function lookthroughExportOf(s: AppState): LookthroughExport | null {
+  if (s.lookthrough.result === null && s.lookthrough.error === null) return null;
+  return { ...s.lookthrough, mfAsOn: mfAsOnOf(s.monitors) };
+}
 
 /** The label of an uploaded logo restored from the browser's storage. */
 export const UPLOADED_LOGO_ID = 'uploaded';
@@ -242,6 +284,8 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     sectionErrors: NO_SECTION_ERRORS,
     catalogue: NO_CATALOGUE,
     reviewSerial: 0,
+    deckPicks: null,
+    deckBusy: null,
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -303,6 +347,9 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     const fresh = next.review !== null && (state.review === null || state.review.fingerprint !== next.review.fingerprint);
     const serial = Math.max(state.reviewSerial, next.reviewSerial) + (fresh ? 1 : 0);
     if (serial !== next.reviewSerial) next = { ...next, reviewSerial: serial };
+    // A31 (KI-017, KI-019): the picks belong to one review of one as-on date and one scope; a new base file and Remove start
+    // from initialState, so they reset too.
+    if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey)) next = { ...next, deckPicks: null };
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -571,6 +618,14 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, catalogue: { ...state.catalogue, notRunRecord: record }, exportLog: [...state.exportLog, { ...entry, id: `tick:${state.exportLog.length + 1}` }] });
         return;
       }
+      case 'deck-pick': case 'deck-pick-section': {
+        const inputs = deckInputsOf(state);
+        if (!inputs) return;
+        const plan = deckPlanOf(inputs);
+        const picks = togglePicks(plan, state.deckPicks, a.type === 'deck-pick' ? { id: a.id, on: a.on } : { sectionId: a.sectionId, on: a.on });
+        if (JSON.stringify(picks) !== JSON.stringify(effectivePicks(plan, state.deckPicks))) set({ ...state, deckPicks: picks });
+        return;
+      }
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
@@ -595,7 +650,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = kind === 'pptx'
         ? await deps.wiring.exportDeck(review, s.vm, s.logo)
-        : await deps.wiring.exportWorkbook(review, s.vm, s.irr.vm, { performance: s.performance, irrReturns: s.irr.returns }); // M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(review, s.vm, s.irr.vm, { performance: s.performance, irrReturns: s.irr.returns, ...lookthroughExtra(s) }); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (session === mySession) {
         const entry: AuditEntry = { ...result.audit, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null });
@@ -605,9 +660,46 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     }
   };
 
+  /** A31: a deck of the picker. The plan and the picks are read from the state now: never a stale list. */
+  const runDeck = async (download: DeckDownload): Promise<FrameDeckExport> => {
+    const s = state;
+    const inputs = deckInputsOf(s);
+    if (!s.review || !inputs) throw new Error('Export refused: no accepted review.');
+    const gate = exportGateOf(s);
+    if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
+    if (s.busy) throw new Error('Export refused: another export is running.');
+    if (!deps.wiring.exportFrameDeck) throw new Error('Export refused: this build makes no deck of the picker.');
+    const req: SelectionRequest = download.kind === 'full' ? { scope: 'full' }
+      : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
+        : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
+    const mySession = session;
+    // W-56c FU-1: the review's identity at the click (the one the picks reset on: base file, as-on date, scope); the
+    // deck is saved, and audited, only if it is the same at the save.
+    const identityOf = (x: AppState): string | null => (x.review === null ? null : JSON.stringify([x.review.fingerprint, x.asOn, x.scopeKey]));
+    const clicked = identityOf(s);
+    const same = (): boolean => session === mySession && identityOf(state) === clicked;
+    const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
+    const input: ScreenDeckInput = { ...inputs, review, irrReturns: s.irr.returns };
+    set({ ...s, busy: 'pptx', deckBusy: download.kind === 'section' ? `section:${download.sectionId}` : download.kind });
+    try {
+      // W-56b C4, W-56c FU-1: a deck whose review was removed, replaced or changed (as-on date, scope) meanwhile is not
+      // saved (the wiring asks before saving) and writes no audit entry.
+      const out = await deps.wiring.exportFrameDeck(input, req, s.logo, same);
+      if (out.kind === 'deck' && same()) {
+        // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16).
+        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' ') }, id: `export:${state.exportLog.length + 1}` };
+        set({ ...state, exportLog: [...state.exportLog, entry], busy: null, deckBusy: null });
+      }
+      return out;
+    } finally {
+      if (state.busy !== null && session === mySession) set({ ...state, busy: null, deckBusy: null });
+    }
+  };
+
   return {
     get: () => state,
     dispatch,
+    exportFrameDeck: runDeck,
     subscribe(fn) {
       subscribers.add(fn);
       return () => {
@@ -620,6 +712,12 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener),
   };
+}
+
+/** A31 (C): the workbook's look-through input, when the store has one (else nothing: the workbook is as before). */
+function lookthroughExtra(s: AppState): { lookthrough?: LookthroughExport } {
+  const lt = lookthroughExportOf(s);
+  return lt ? { lookthrough: lt } : {};
 }
 
 /**
