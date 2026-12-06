@@ -58,6 +58,12 @@ export type ReturnsContributionRow = {
   xirr: Figure;
   /** Allocation x XIRR in percentage points; its display ends in " pp" ("1.23 pp"). */
   contribution: Figure;
+  /**
+   * W-56c N1: where the line's XIRR comes from (engine/returns/scope.ts step 6, D11): 'irr' when every holding of the line
+   * has flows in the transactions file (their transaction XIRR), 'base' when none has (the base file's XIRR), 'mixed' when
+   * the line holds both. Left out by view-models made by hand.
+   */
+  xirrSource?: 'irr' | 'base' | 'mixed';
 };
 
 export type ReturnsListId = 'contributors' | 'laggards' | 'drags';

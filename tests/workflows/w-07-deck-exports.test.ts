@@ -35,7 +35,8 @@ import { CONTINUED, CONTINUED_WHOLE, renderC21, SUBTOTAL_NOTE } from '../../app/
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, type HoldingsVM } from '../../app/src/views/holdings.ts';
-import { C24_SOURCE } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { renderC24, C24_BASE_MARKER, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { buildReturnsVM } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
@@ -567,8 +568,67 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
   assert.ok(out.kind === 'deck');
   const slides = await inv((w as NodeWiring).last.pptx!.bytes);
   const foots = slides.map((s) => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '');
-  assert.ok(foots.some((f) => f.includes(C24_SOURCE)), 'C-24 names its XIRR source');
+  assert.ok(foots.some((f) => [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED].some((x) => f.includes(x))), 'C-24 names its XIRR source');
   assert.ok(foots.some((f) => f.includes('each holding\'s row is the base file\'s figure')), 'C-21 names its sources');
+});
+
+test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the slide; the D11 note stays on the slide', async () => {
+  const { store, w } = storeOf('syn-standard', { irr: true });
+  const out = await store.exportFrameDeck({ kind: 'full' });
+  assert.ok(out.kind === 'deck');
+  const vm = store.get().irr.returns!;
+  const fam = buildReturnsVM(vm, store.get().review!).scopes.find((x) => x.key === 'family')!;
+  const rows = fam.lists.flatMap((l) => l.rows);
+  const kinds = new Set(rows.map((r) => r.xirrSource));
+  assert.ok(kinds.has('irr') && (kinds.has('base') || kinds.has('mixed')), 'the family scope has both kinds of line (the reviewer case)');
+  const d11 = fam.notes.find((x) => x.id === 'holdings-without-flows')!.text;
+  const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.tables.some((t) => t.name.startsWith('C-24 ')));
+  assert.ok(slides.length > 0);
+  let base = 0;
+  for (const s of slides) {
+    const foot = onSlideNotes(s);
+    assert.ok(!foot.includes("not the base file's figures"), 'the false sentence is gone');
+    for (const t of s.tables.filter((x) => x.name.startsWith('C-24 '))) {
+      for (const r of t.rows.slice(1)) {
+        const label = r.cells[0]!.text;
+        const row = rows.find((x) => x.label === label)!;
+        assert.ok(row, label);
+        const xirr = r.cells[2]!.text;
+        const usesBase = row.xirrSource === 'base' || row.xirrSource === 'mixed';
+        // each figure is tied by the sentence or the marker to its true source
+        if (usesBase) {
+          base += 1;
+          assert.equal(xirr, row.xirr.display.text + C24_BASE_MARKER, `${label} is marked`);
+          assert.ok(foot.includes(C24_SOURCE_MIXED), 'the sentence names the marked rows');
+          assert.ok(foot.includes(d11), 'the D11 note is on the slide');
+        } else {
+          assert.equal(xirr, row.xirr.display.text, `${label} carries no marker`);
+          assert.ok(foot.includes(C24_SOURCE_IRR) || foot.includes(C24_SOURCE_MIXED));
+        }
+      }
+    }
+    // nothing about a figure's source is only in the speaker notes
+    assert.ok(!s.notes.includes(d11) || foot.includes(d11));
+    assert.ok(!s.notes.includes('XIRR: '));
+  }
+  assert.ok(base >= 3, 'the base-file lines (Flexi Cap, Gold, the PMS) are printed and marked');
+});
+
+test('W-56c N1: a page of IRR-file lines only, or of base-file lines only, says so in one sentence and prints no marker', async () => {
+  const { store } = storeOf('syn-standard', { irr: true });
+  const rvm = buildReturnsVM(store.get().irr.returns!, store.get().review!);
+  const fam = rvm.scopes.find((x) => x.key === 'family')!;
+  for (const kind of ['irr', 'base'] as const) {
+    const scope = { ...fam, lists: fam.lists.map((l) => ({ ...l, rows: l.rows.filter((r) => r.xirrSource === kind) })) };
+    const { inv: deck } = await deckOf((p) => renderC24(p, scope, { logo: null, measure: cambria, previewMarker: PREVIEW_MARKER, sourceSentence: true }));
+    assert.ok(deck.slides.length > 0);
+    for (const s of deck.slides) {
+      const foot = onSlideNotes(s);
+      assert.ok(foot.includes(kind === 'irr' ? C24_SOURCE_IRR : C24_SOURCE_BASE), kind);
+      assert.ok(!foot.includes(C24_SOURCE_MIXED));
+      for (const t of s.tables) for (const r of t.rows.slice(1)) assert.ok(!r.cells[2]!.text.endsWith(C24_BASE_MARKER), 'no marker');
+    }
+  }
 });
 
 test('F3: a marker note only beside its marker; a dash names itself as a dash; the reason of a dash stays on the slide', async () => {

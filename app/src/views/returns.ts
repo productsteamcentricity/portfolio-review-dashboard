@@ -171,8 +171,13 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
 
   const c = r.contributions;
   const rowByKey = new Map<string, ReturnsContributionRow>();
+  // W-56c N1: the holdings without flows keep the base file's XIRR (D11); the line's source follows its holdings.
+  const noFlow = new Set<string>(r.reconciliation.holdingsWithoutFlows as readonly string[]);
   c.rows.forEach((row, i) => {
+    const base = row.holdingIds.filter((id) => noFlow.has(id as string)).length;
+    const xirrSource = base === 0 ? 'irr' as const : base === row.holdingIds.length ? 'base' as const : 'mixed' as const;
     rowByKey.set(row.key, {
+      xirrSource,
       key: row.key,
       label: cellLabel(row.label),
       allocation: pctFigure(book, `returns.${key}.contrib.${i}.allocation`, row.allocationPct),
