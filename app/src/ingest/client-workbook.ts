@@ -5,7 +5,7 @@
 
 import { MONITOR_LIMITS, refArea, type MonitorSheetJS } from './load-monitor.ts';
 import type { Aoa } from './vendor/cells.ts';
-import { sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
+import { overSheetLimit, sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
 
 export type ClientSheetJS = MonitorSheetJS;
 
@@ -61,7 +61,7 @@ export function readClientSheets(bytes: Uint8Array, xlsx: ClientSheetJS): Client
   if (bytes.length > CLIENT_LIMITS.maxBytes) return { refused: true, reason: 'too-large', message: `the file is ${bytes.length} bytes, above the limit of ${CLIENT_LIMITS.maxBytes}` };
   // W-65: the sheet limit first from the names-only pass, before any sheet is parsed (the after-parse check stays).
   const declared = sheetCountBeforeParse(xlsx, bytes);
-  if (declared !== null && declared > CLIENT_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(declared, CLIENT_LIMITS.maxSheets) };
+  if (overSheetLimit(declared, CLIENT_LIMITS.maxSheets)) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(declared, CLIENT_LIMITS.maxSheets) };
   let wb: { SheetNames: string[]; Sheets: Record<string, unknown> };
   try {
     wb = xlsx.read(bytes, { type: 'array', cellDates: true, cellNF: true, cellText: false, cellFormula: false });

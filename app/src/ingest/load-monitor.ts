@@ -13,7 +13,7 @@ import { clean, findHeader, headerMap } from './vendor/cells.ts';
 import { parseMfMonitor } from './vendor/mf-monitor.ts';
 import { parseSifMonitor } from './vendor/sif-monitor.ts';
 import { sha256Hex } from '../services/sha256.ts';
-import { sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
+import { overSheetLimit, sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
 
 export type MonitorUploadKind = 'mf-regular' | 'mf-direct' | 'sif';
 
@@ -126,7 +126,7 @@ export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName
   if (bytes.length > MONITOR_LIMITS.maxBytes) return { refused: true, reason: 'too-large', message: `the file is ${bytes.length} bytes, above the limit of ${MONITOR_LIMITS.maxBytes}` };
   // W-65: the sheet limit first from the names-only pass, before any sheet is parsed (the after-parse check stays).
   const declared = sheetCountBeforeParse(xlsx, bytes);
-  if (declared !== null && declared > MONITOR_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(declared, MONITOR_LIMITS.maxSheets) };
+  if (overSheetLimit(declared, MONITOR_LIMITS.maxSheets)) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(declared, MONITOR_LIMITS.maxSheets) };
   let wb: { SheetNames: string[]; Sheets: Record<string, unknown> };
   try {
     wb = xlsx.read(bytes, { type: 'array', cellDates: true, cellNF: false, cellText: false, cellFormula: false });
