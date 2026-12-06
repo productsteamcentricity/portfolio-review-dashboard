@@ -27,7 +27,7 @@ import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
-import { sentence } from './C-15-analytics-equity.ts';
+import { boundNotes, MAX_NOTE_BOX, sentence } from './C-15-analytics-equity.ts';
 
 export const C17_ID = 'C-17';
 /** The slide title (deck A's "Overlap matrix"): a default awaiting the owner. */
@@ -111,7 +111,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const footOf = (cells: readonly OverlapCellVM[], funds: readonly OverlapFundVM[]) => {
     const ids = new Set([...cells.flatMap((c) => c.figure?.notes ?? []), ...funds.filter((f) => f.listedInPart).flatMap((f) => f.listedPct.notes)]);
     const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map((n) => n.text), ...statusSentences(cells.flatMap((c) => (c.figure ? [c.figure.display] : [])))];
-    return splitFootnote([...lead, ...explaining, ...general, ...vm.notes.map((n) => n.text)], measure, explaining);
+    return boundNotes(splitFootnote([...lead, ...explaining, ...general, ...vm.notes.map((n) => n.text)], measure, explaining), measure, MAX_NOTE_BOX);
   };
   const reserve = noteBoxHeight(footOf(vm.matrix.cells.flat(), idx.map(fundOf)).box, measure);
   const lw = [L.width - C17_LEGEND.length * L.legend.swatchW, ...C17_LEGEND.map(() => L.legend.swatchW)];

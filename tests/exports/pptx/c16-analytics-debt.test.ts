@@ -23,6 +23,7 @@ const vmOf = (): DebtVM => debtVM(scope, { ...opts, mfAsOn: MF_DATE });
 const draw = (vm: DebtVM) => deckOf((pptx) => renderC16(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' }));
 type Inv = Awaited<ReturnType<typeof draw>>['inv'];
 const cells = (inv: Inv): string[] => inv.slides.flatMap((s) => s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))));
+const onSlideText = (inv: Inv): string => onSlide(inv);
 const onSlide = (inv: Inv): string => inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-16 notes').map((o) => o.text)).join(' ');
 
 /** An issuer table of the given shares (synthetic labels), folded as the engine folds under 2% when `fold` is given. */
@@ -94,6 +95,21 @@ describe('C-16 debt analytics', () => {
     // The lines beside the buckets are table lines of the bucket table, never in the three-bucket table.
     const credit = inv.slides.flatMap((s) => s.tables).find((t) => t.name === 'C-16 bucketsOfCredit table')!;
     assert.equal(credit.rows.length, 1 + vm.bucketsOfCredit.length);
+  });
+
+  test('W-62b follow-up 5: 500 folded issuers: the notes box keeps to its room, no table overlaps it, the long list goes to the slide notes', async () => {
+    const vm = vmOf();
+    const parts = Array.from({ length: 500 }, (_x, i) => `${(0.01 + i / 100000).toFixed(2)}%`);
+    const { inv } = await draw({ ...vm, issuers: issuers(vm, ['60.00%', '30.00%'], { pct: '8.00%', parts }) });
+    for (const s of inv.slides) {
+      assertContentArea(s);
+      const box = s.shapes.find((o) => o.name === 'C-16 notes');
+      if (!box) continue;
+      for (const t of s.tables) assert.ok(t.y + t.h <= box.y + 0.05, `slide ${s.index}: ${t.name} ends at ${t.y + t.h}, the notes box starts at ${box.y}`);
+    }
+    const onSlide = onSlideText(inv);
+    assert.ok(onSlide.includes('Other issuers under 2%: 500 issuers together, 8.00%.'), 'the fold note itself stays on the slide');
+    assert.ok(inv.slides.some((s) => s.notes.includes('Folded: Small Issuer 1 Ltd.')), 'the list of 500 is in the slide notes');
   });
 
   test('no debt look-through: no slide', () => {

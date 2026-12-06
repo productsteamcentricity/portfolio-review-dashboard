@@ -38,12 +38,15 @@ export function c16Included(vm: DebtVM | null | undefined): boolean {
 
 export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string };
 
-/** The note of a fold and the components it took, each with its share (AC-07: the full detail stays on the slide). */
-export function foldSentence(t: LtTable): string | null {
-  if (t.foldNote === null) return null;
+/**
+ * The note of a fold, then the components it took, each with its share (AC-07: the full detail on the slide). Two sentences, the
+ * note first, so the room guard of the notes box (boundNotes) moves a very long list to the slide notes before the note.
+ */
+export function foldSentences(t: LtTable): string[] {
+  if (t.foldNote === null) return [];
   const note = foldNoteText(t.foldNote);
-  if (t.foldedRows.length === 0) return note;
-  return `${note} Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`;
+  if (t.foldedRows.length === 0) return [note];
+  return [note, `Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`];
 }
 
 export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Options): FlowResult {
@@ -67,11 +70,11 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     id: 'bucketsOfCredit', label: 'The three buckets alone, shares of the credit exposure', heads: ['Bucket', u, 'Share'], colW: [...C16_COLUMNS.share],
     rows: vm.bucketsOfCredit.map((r) => ({ key: r.key, cells: [{ text: r.label }, { figure: r.cr }, { figure: r.pct }], bar: r.bar })), bars: true,
   };
-  const rowNotes = new Map<string, string>();
+  const rowNotes = new Map<string, string[]>();
   for (const t of [vm.ratings, vm.issuers]) {
     const f = t.rows.find((r) => r.kind === 'folded');
-    const s = foldSentence(t);
-    if (f && s) rowNotes.set(f.key, s);
+    const s = foldSentences(t);
+    if (f && s.length > 0) rowNotes.set(f.key, s);
   }
   return renderFlow(pptx, {
     id: C16_ID, title: C16_TITLE,

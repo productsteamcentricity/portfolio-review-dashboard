@@ -29,6 +29,7 @@ import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, markedRuns, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
+import { MORE_NOTES } from './C-08-asset-allocation.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared flow (C-11, C-15, C-16)
@@ -99,7 +100,7 @@ export type FlowSpec = {
   /** The view-model's notes; a note is protected on a page that prints a figure referring to it. */
   notes: readonly Note[];
   /** Sentences protected on a page that prints the row (a fold note beside its folded row). */
-  rowNotes?: ReadonlyMap<string, string>;
+  rowNotes?: ReadonlyMap<string, string | readonly string[]>;
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
@@ -119,6 +120,26 @@ function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
   });
   if (t.bars) cells.push({ text: '', options: { ...base, color: colour('textBody'), align: 'left' } });
   return cells;
+}
+
+/**
+ * W-62b follow-up 5: the most room the on-slide notes box may take, in points, so a table always has room (default awaiting the
+ * owner: two fifths of the content height).
+ */
+export const MAX_NOTE_BOX = (FLOW_LAYOUT.bottom - FLOW_LAYOUT.top) * 0.4;
+
+/**
+ * W-62b follow-up 5: the room guard of the notes box. When the protected sentences need a box taller than `maxH`, the last of
+ * them (the lowest priority, the protected order) move to the slide notes until the box fits, and the box closes with the
+ * pointer to the slide notes (the shared overflow rule: protected sentences first, the rest to the notes).
+ */
+export function boundNotes(foot: { text: string; box: string[]; overflow: string[] }, measure: Measure, maxH: number): { text: string; box: string[]; overflow: string[] } {
+  if (noteBoxHeight(foot.box, measure) <= maxH + 1e-9) return foot;
+  const box = [...foot.box];
+  const moved: string[] = [];
+  const pointer = foot.text.includes(MORE_NOTES) ? [] : [MORE_NOTES];
+  while (box.length > 0 && noteBoxHeight([...box, ...pointer], measure) > maxH + 1e-9) moved.unshift(box.pop() as string);
+  return { text: foot.text, box: [...box, ...pointer], overflow: [...moved, ...foot.overflow] };
 }
 
 /** Draws the tables of `spec` down the two columns over as many slides as they need; returns the pages and where each figure is. */
@@ -143,11 +164,11 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
     const ids = new Set(figs.flatMap((f) => f.notes));
     const explaining = [
       ...lead,
-      ...rows.flatMap((r) => (spec.rowNotes?.has(r.key) ? [spec.rowNotes.get(r.key) as string] : [])),
+      ...rows.flatMap((r) => (spec.rowNotes?.has(r.key) ? [spec.rowNotes.get(r.key) as string | readonly string[]].flat() : [])),
       ...spec.notes.filter((n) => ids.has(n.id)).map((n) => n.text),
       ...statusSentences(figs.map((f) => f.display)),
     ];
-    return splitFootnote([...lead, ...explaining, ...spec.general], measure, explaining);
+    return boundNotes(splitFootnote([...lead, ...explaining, ...spec.general], measure, explaining), measure, MAX_NOTE_BOX);
   };
   // The room every page keeps for the notes box: the box the whole component's protected sentences would need.
   const reserve = noteBoxHeight(footOf(spec.tables.flatMap((t) => t.rows)).box, measure);
