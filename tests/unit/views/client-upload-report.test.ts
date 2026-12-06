@@ -1,0 +1,149 @@
+// covers: E-09 E-10 U-11 U-12 KI-367 M2.3
+// The words of the two client look-through slots (app/src/views/client-upload-report.ts, plan M2.3 piece A15) on synthetic
+// rows (tests/fixtures/make-client-uploads.ts): every list the readers return is shown (scale, read as fractions, over 100%,
+// not read, spellings, rows skipped by reason with the hedge note), an uploaded-twice pair is said plainly, a name equal to an
+// embedded scheme says which one the holding used, the engine's record key (" (*)") is never printed, a refusal shows the
+// reader's sentence and details and keeps nothing; the bonds slot says "read and checked; not yet used". The slot's markup
+// (ui/components/client-upload-slot.tsx) prints every string as text: a scheme named like markup stays text.
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { LoadedSoa } from '../../../app/src/ingest/soa-lookthrough.ts';
+import type { LoadedBonds } from '../../../app/src/ingest/bonds.ts';
+import type { HoldingLookthrough, ReviewLookthrough } from '../../../app/src/model/lookthrough.ts';
+import { readSoaLookthrough } from '../../../app/src/ingest/soa-lookthrough.ts';
+import { readBonds } from '../../../app/src/ingest/bonds.ts';
+import { withClientUploads } from '../../../app/src/engine/lookthrough/client-uploads.ts';
+import type { LookthroughSources } from '../../../app/src/engine/lookthrough/provider.ts';
+import {
+  BONDS_NOT_USED_TEXT, CLIENT_SLOT_HELP, SAME_NAME_TEXT, SOA_DATE_TEXT, TWICE_EXPLAINED, clientUploadSlotView, isTooLarge, tooLargeRefusal,
+  type ClientSlotContext, type ClientSlotVM,
+} from '../../../app/src/views/client-upload-report.ts';
+import { SOA_HEADER, alphaRows, bondsFile, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
+import { loadTsx, render } from '../../helpers/render-tsx.ts';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+function soaLoaded(rows: unknown[][]): LoadedSoa {
+  const r = readSoaLookthrough(rows);
+  assert.ok(r.ok);
+  return { fileName: 's.xlsx', bytes: 100, sha256: '0'.repeat(64), sheet: 'Statement', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
+}
+const SOURCES: LookthroughSources = { EQUITY_ANALYTICS: { Alpha: { pcls: 'PMS', mcap: { 'Mid Cap': 100 } } }, HYBRID_ANALYTICS: {}, DEBT_ANALYTICS: {}, STOCK_INFO: {}, STOCK_RET: {}, MF_PERF: {}, asOn: {} };
+const ctxOf = (soa: LoadedSoa, holdings: Array<{ id: string; name: string; key: string | null }> = []): ClientSlotContext => {
+  const { sources: _s, ...merge } = withClientUploads(SOURCES, soa, null);
+  const lt = { scopes: [], unassigned: {} as never, holdings: holdings.map((h) => ({ holdingId: h.id, provider: h.key ? 'soa-upload' : 'none', sourceKey: h.key }) as unknown as HoldingLookthrough) } as unknown as ReviewLookthrough;
+  return { baseAccepted: true, merge, lookthrough: lt, lookthroughError: null, holdings: holdings.map((h) => ({ id: h.id as never, instrumentName: h.name })) };
+};
+const slot = (loaded: LoadedSoa | LoadedBonds | null, error: null | ReturnType<typeof tooLargeRefusal> = null) => ({ fileName: 'client file.xlsx', size: 2048, loaded, error });
+const lines = (vm: ClientSlotVM, id: string): string[] | null => vm.notes.find((n) => n.id === id)?.lines ?? null;
+const all = (vm: ClientSlotVM): string => JSON.stringify(vm);
+
+describe('the PMS/AIF statement slot: every list of the reader', () => {
+  const rows = [
+    SOA_HEADER,
+    ...alphaRows('Alpha'),
+    ...twoRows('Gamma AIF Fraction', 0.25, 0.75),
+    ...twoRows('Over AIF', 60, 70),
+    ...twoRows('Odd AIF', 0.3, 0.3),
+    soaRow({ cat: 'Mutual Fund', scheme: 'Kilo MF', company: 'Kilo Ltd.', hold: 100 }),
+    soaRow({ cat: 'AIF', scheme: 'Over AIF', company: 'Hedge Leg', hold: -5 }),
+    soaRow({ cat: 'AIF', scheme: 'Over AIF', company: '', hold: 5 }),
+    ...twoRows('Near  AIF', 50, 50),
+    ...twoRows('near aif', 40, 60),
+  ];
+  const loaded = soaLoaded(rows);
+  const vm = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded, [{ id: 'h1', name: 'Alpha', key: 'Alpha (*)' }]));
+
+  test('counts and rows skipped by reason, with the hedge note', () => {
+    assert.deepEqual(lines(vm, 'counts'), [
+      '5 schemes read, 12 rows used, from the sheet "Statement".',
+      '1 row skipped: no Corrected Name or Company Name.',
+      '1 row skipped: Holding(%) zero or below (a negative row, such as a hedge, is left out, so its scheme is read gross).',
+    ]);
+  });
+  test('how each scheme was read, the fractions list, over 100%, not read, spellings', () => {
+    assert.deepEqual(lines(vm, 'scale'), [
+      'Alpha: percent as typed.', 'Gamma AIF Fraction: fractions, each times 100.', 'Over AIF: percent as typed.', 'Near AIF: percent as typed.', 'near aif: percent as typed.',
+    ]);
+    assert.deepEqual(lines(vm, 'fractions'), ['Gamma AIF Fraction']);
+    assert.deepEqual(lines(vm, 'over-hundred'), ['Over AIF: 130%.']);
+    assert.deepEqual(lines(vm, 'unreadable')!.map((l) => l.split(':')[0]), ['Odd AIF', 'Kilo MF']);
+    assert.match(lines(vm, 'unreadable')![0]!, /cannot tell whether the weights are fractions or percent/);
+    assert.match(lines(vm, 'unreadable')![1]!, /Product Category "Mutual Fund" is neither PMS nor AIF\.$/);
+    assert.deepEqual(lines(vm, 'near-names'), ['"Near AIF", "near aif"']);
+  });
+  test('uploaded twice: said plainly, with how it differs from the spellings list; neither used', () => {
+    assert.deepEqual(lines(vm, 'twice'), ['"Near AIF", "near aif"', TWICE_EXPLAINED]);
+    assert.equal(vm.chip, 'In use, see the notes');
+    assert.equal(vm.tone, 'warn');
+  });
+  test('a name equal to an embedded scheme: the holding used the uploaded one, said so; the key " (*)" is never printed', () => {
+    assert.deepEqual(lines(vm, 'use'), [`Alpha (PMS): used by Alpha; section 4 shows its provider as "uploaded statement". ${SAME_NAME_TEXT}`]);
+    assert.ok(!all(vm).includes('(*)'), 'the engine\'s key is not shown');
+    assert.deepEqual(lines(vm, 'unused'), ['Gamma AIF Fraction', 'Over AIF']);
+    assert.deepEqual(lines(vm, 'date'), [SOA_DATE_TEXT]);
+    assert.match(SOA_DATE_TEXT, /date not stated in the client statement.*\(default awaiting the owner/);
+  });
+  test('no en or em dash in any string (D-029); the slot says which input it is not', () => {
+    assert.ok(!/[–—]/.test(all(vm)));
+    assert.match(CLIENT_SLOT_HELP.soa, /It is NOT the PMS\/AIF performance file/);
+    assert.match(CLIENT_SLOT_HELP.bonds, /It is NOT the PMS\/AIF performance file/);
+  });
+});
+
+describe('the slot states', () => {
+  const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Alpha')]);
+  test('without an accepted review: disabled with the reason', () => {
+    const vm = clientUploadSlotView('soa', null, { ...ctxOf(loaded), baseAccepted: false });
+    assert.equal(vm.chip, 'Base file first');
+    assert.match(vm.disabledReason!, /^Accept a base file first/);
+  });
+  test('refused: the reader\'s sentence and details, nothing kept', () => {
+    const vm = clientUploadSlotView('soa', slot(null, { refused: true, reason: 'no-records', message: 'no scheme could be read', detail: ['Odd: a  reason'] }), ctxOf(loaded));
+    assert.deepEqual(vm.refusal, { sentence: 'Refused: no scheme could be read.', details: ['Odd: a reason'], kept: 'Nothing of the file is kept.' });
+    assert.equal(vm.notes.length, 0);
+  });
+  test('the size limit is checked before reading, with the reader\'s own sentence', () => {
+    assert.equal(isTooLarge(40 * 1024 * 1024), false);
+    assert.equal(isTooLarge(40 * 1024 * 1024 + 1), true);
+    assert.equal(tooLargeRefusal(41943041).message, 'the file is 41943041 bytes, above the limit of 41943040');
+  });
+  test('no look-through data: the statement is said not used', () => {
+    const vm = clientUploadSlotView('soa', slot(loaded), { ...ctxOf(loaded), merge: null, lookthrough: null });
+    assert.deepEqual(lines(vm, 'use'), ['The page carries no look-through data, so the statement is not used.']);
+  });
+});
+
+describe('the direct-bonds slot', () => {
+  test('read and checked; not yet used in the look-through (default awaiting the owner); the counts and the blank-allocation default', () => {
+    const r = readBonds([...bondsFile(), ['Echo NCD', null, 'AA', 'Echo Ltd'], ['echo ncd', 50, 'AA', 'Echo Ltd'], ['', 10, 'AA', 'X']]);
+    assert.ok(r.ok);
+    const b: LoadedBonds = { fileName: 'b.xlsx', bytes: 10, sha256: '0'.repeat(64), sheet: 'Bonds', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
+    const vm = clientUploadSlotView('bonds', slot(b), ctxOf(soaLoaded([SOA_HEADER, ...alphaRows('Alpha')])));
+    assert.equal(vm.chip, 'Read, not used');
+    assert.deepEqual(lines(vm, 'counts'), [
+      '5 instruments read, 6 rows used, from the sheet "Bonds" (the simple bonds layout).',
+      '1 row skipped: no Instrument Name.',
+      '1 instrument with a single row and a blank % Allocation read as 100 (default awaiting the owner).',
+    ]);
+    assert.deepEqual(lines(vm, 'near-names'), ['"Echo NCD", "echo ncd"']);
+    assert.deepEqual(lines(vm, 'use'), [BONDS_NOT_USED_TEXT]);
+  });
+});
+
+describe('the slot markup prints text, never markup', () => {
+  test('a scheme named like markup stays text', async () => {
+    const m = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'client-upload-slot.tsx'));
+    const Body = m['ClientUploadSlotBody'] as (p: unknown) => unknown;
+    const loaded = soaLoaded([SOA_HEADER, ...alphaRows('<img src=x onerror=alert(1)>')]);
+    const vm = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded));
+    const out = render(Body({ vm, inputKey: '0:0', inputRef: undefined, onPick: () => {}, onRemove: () => {} }));
+    assert.match(out.text, /<img src=x onerror=alert\(1\)>: percent as typed\./);
+    assert.ok(!out.elements.some((e) => e.startsWith('img')), 'no element made from the text');
+    assert.ok(!out.elements.some((e) => e.endsWith(' style')), 'no inline style');
+    assert.match(out.byId.get('client-soa-help') ?? '', /NOT the PMS\/AIF performance file/);
+  });
+});

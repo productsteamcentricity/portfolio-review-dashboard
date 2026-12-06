@@ -1,0 +1,98 @@
+// The two client look-through slots of section 1 (plan M2.3, piece A15; uploads U-11 PMS/AIF statement, U-12 direct bonds):
+// pick a file (its size checked before it is read into memory), the reader's report list by list or its refusal, and Remove.
+// Disabled with the reason until a base file is accepted. Every word comes from views/client-upload-report.ts, printed as text
+// nodes (escaped): no arithmetic here.
+
+import { useEffect, useRef } from 'preact/hooks';
+import type { AppState, Store } from '../store.ts';
+import { baseAccepted } from '../store.ts';
+import type { ClientSlotVM, ClientUploadKind } from '../../views/client-upload-report.ts';
+import { clientUploadSlotView, isTooLarge } from '../../views/client-upload-report.ts';
+import { Chip } from './group.tsx';
+import { focusFirst } from '../focus.ts';
+
+const ACCEPT = '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
+
+export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKind; state: AppState; store: Store }) {
+  const cu = state.clientUploads;
+  const vm = clientUploadSlotView(kind, cu[kind], {
+    baseAccepted: baseAccepted(state), merge: cu.merge, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
+    holdings: state.review?.holdings ?? [],
+  });
+  const input = useRef<HTMLInputElement>(null);
+  // A pick and Remove remount the input (a new key, KI-089); the focus goes to this slot's new input, not the body (L13).
+  const seenKey = useRef(cu.inputKey);
+  const mine = useRef(false);
+  useEffect(() => {
+    if (seenKey.current === cu.inputKey) return;
+    seenKey.current = cu.inputKey;
+    if (mine.current) focusFirst([input.current]);
+    mine.current = false;
+  }, [cu.inputKey]);
+  const onPick = async (el: HTMLInputElement) => {
+    const file = el.files?.[0];
+    if (!file) return;
+    mine.current = true;
+    // the size is known without reading the file: a file over the readers' limit is refused before it is read into memory
+    if (isTooLarge(file.size)) {
+      store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'too-large' });
+      return;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'unreadable' });
+      return;
+    }
+    store.dispatch({ type: 'client-upload-picked', kind, fileName: file.name, bytes });
+  };
+  return (
+    <ClientUploadSlotBody vm={vm} inputKey={`${state.inputKey}:${cu.inputKey}`} inputRef={input}
+      onPick={(el) => { void onPick(el); }} onRemove={() => { mine.current = true; store.dispatch({ type: 'client-upload-remove', kind }); }} />
+  );
+}
+
+/** The slot's markup, without hooks: every string is a text child (escaped), never markup. */
+export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove }: {
+  vm: ClientSlotVM; inputKey: string; inputRef: { current: HTMLInputElement | null } | undefined;
+  onPick: (el: HTMLInputElement) => void; onRemove: () => void;
+}) {
+  const id = `client-${vm.kind}`;
+  return (
+    <div class={`${vm.cls} client-upload`} id={`${id}-slot`}>
+      <div class="upload-row">
+        <label class="field-label" for={`${id}-input`}>{vm.title}</label>
+        <Chip tone={vm.tone}>{vm.chip}</Chip>
+      </div>
+      <p class="field-help" id={`${id}-help`}>{vm.help}</p>
+      {vm.disabledReason ? <p class="muted" id={`${id}-disabled`}>{vm.disabledReason}</p> : null}
+      <input key={inputKey} ref={inputRef} id={`${id}-input`} class="file-input" type="file" accept={ACCEPT}
+        disabled={vm.disabledReason !== null} aria-describedby={vm.disabledReason ? `${id}-disabled ${id}-status` : `${id}-help ${id}-status`}
+        onChange={(e) => { onPick(e.currentTarget as HTMLInputElement); }} />
+      <p id={`${id}-status`} role="status">{vm.status}</p>
+      {vm.refusal ? (
+        <div class="client-upload-refusal" id={`${id}-refusal`}>
+          <p class="problem">{vm.refusal.sentence}</p>
+          {vm.refusal.details.length ? <ul class="plain-list">{vm.refusal.details.map((d, i) => <li key={`d${i}`}>{d}</li>)}</ul> : null}
+          <p class="muted">{vm.refusal.kept}</p>
+        </div>
+      ) : null}
+      {vm.notes.length ? (
+        <div class="client-upload-notes" id={`${id}-notes`}>
+          {vm.notes.map((n) => (
+            <div key={n.id} class="client-upload-note" id={`${id}-note-${n.id}`}>
+              <p class="client-upload-note-heading">{n.heading}</p>
+              <ul class="plain-list">{n.lines.map((l, i) => <li key={`l${i}`}>{l}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div class="actions">
+        <button type="button" id={`${id}-remove`} class="btn" disabled={!vm.canRemove} onClick={onRemove}>
+          Remove
+        </button>
+      </div>
+    </div>
+  );
+}

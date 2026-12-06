@@ -1,0 +1,238 @@
+// covers: E-09 E-10 U-11 U-12 W-3 KI-001 KI-367 M2.3
+// The client look-through uploads of section 1 (plan M2.3, piece A15) through the store and a wiring built as the browser's is
+// (the readers, withClientUploads before the look-through context; the Node wiring of tests/helpers/node-wiring.ts extended
+// here, since ui/wiring.ts imports the vendored libraries). Synthetic files only (tests/fixtures/make-client-uploads.ts).
+// Known answers, worked by hand:
+//   - the statement's PMS scheme "Alpha" holds 40 / 30 / 20 / cash 10: market cap Large 40 + 30 = 70, Small 20, Others
+//     (cash) 10; a review holding only the PMS "Alpha" (1 Cr) then shows exactly that, provider "uploaded statement";
+//   - Beta AIF Percent and Gamma AIF Fraction are read but no holding uses them: listed "not used by any holding";
+//   - Remove gives back the embedded result exactly (the review's look-through deep-equal to the one before the upload);
+//   - a workbook with a sheet named "PMS" and no statement headings is refused, naming the performance input;
+//   - the bonds file is read and checked, and no figure changes (the engine has no route for a directly held bond).
+// No date is computed anywhere: the uploaded statement's date stays "date not stated".
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AppState } from '../../app/src/ui/store.ts';
+import type { ClientSheetJS } from '../../app/src/ingest/client-workbook.ts';
+import type { NodeWiring } from '../helpers/node-wiring.ts';
+import { createStore, deckInputsOf, exportGateOf } from '../../app/src/ui/store.ts';
+import { AS_ON_30_SEP_2026, FILE_BLOCK_TEXT, nodeWiring } from '../helpers/node-wiring.ts';
+import { memoryPrefs } from '../helpers/sample-review.ts';
+import { loadSheetJS } from '../helpers/sheetjs.ts';
+import { bookBytes } from '../fixtures/make-books.ts';
+import { bookRow } from '../helpers/lookthrough.ts';
+import { committedMatchContext } from '../helpers/match-blocks.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
+import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
+import { SOA_HEADER, alphaRows, bondsFile, twoRows } from '../fixtures/make-client-uploads.ts';
+import { loadSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
+import { loadBonds } from '../../app/src/ingest/bonds.ts';
+import { withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
+import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
+import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
+import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
+import { clientUploadSlotView } from '../../app/src/views/client-upload-report.ts';
+import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
+import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+
+const X = loadSheetJS() as unknown as { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
+function xlsxOf(sheets: Record<string, unknown[][]>): Uint8Array {
+  const wb = X.utils['book_new']!();
+  for (const [n, rows] of Object.entries(sheets)) X.utils['book_append_sheet']!(wb, X.utils['aoa_to_sheet']!(rows), n);
+  return new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }));
+}
+const STATEMENT = (): Uint8Array => xlsxOf({ Statement: [SOA_HEADER, ...alphaRows('Alpha'), ...twoRows('Beta AIF Percent', 25, 75), ...twoRows('Gamma AIF Fraction', 0.25, 0.75)] });
+const BONDS = (): Uint8Array => xlsxOf({ Bonds: bondsFile() });
+
+/** The Node wiring with the A15 hooks, composed as ui/wiring.ts composes them. */
+function uploadWiring(): NodeWiring {
+  const w = nodeWiring();
+  const xlsx = loadSheetJS() as unknown as ClientSheetJS;
+  return {
+    ...w,
+    loadSoa: (b, f) => loadSoaLookthrough(b, f, xlsx),
+    loadBonds: (b, f) => loadBonds(b, f, xlsx),
+    clientUploadsMerge: (u) => {
+      const { sources: _s, ...meta } = withClientUploads(lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!, u.soa, u.bonds);
+      return meta;
+    },
+    lookthrough: (review, overrides, uploads) => {
+      if (!uploads) return w.lookthrough!(review, overrides);
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds).sources;
+      const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
+      return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
+    },
+  };
+}
+
+const CR = 1e7;
+const BOOK = (): Uint8Array => bookBytes(loadSheetJS(), [bookRow({ name: 'Alpha', asset: 'Equity', product: 'PMS', mv: CR, folio: 'P1' })]);
+function reviewed(w: NodeWiring = uploadWiring()) {
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+  store.dispatch({ type: 'file-picked', fileName: 'book.xlsx', bytes: BOOK() });
+  store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+  store.dispatch({ type: 'accept' });
+  assert.ok(store.get().review, 'the review is accepted');
+  return { w, store };
+}
+const alphaLt = (s: AppState) => {
+  const h = s.review!.holdings.find((x) => x.instrumentName === 'Alpha')!;
+  return s.lookthrough.result!.holdings.find((x) => x.holdingId === h.id)!;
+};
+const mix = (s: AppState) => Object.fromEntries((alphaLt(s).equity?.marketCap ?? []).map((r) => [r.label, Math.round(r.pct * 1e6) / 1e6]));
+const soaSlot = (s: AppState) => clientUploadSlotView('soa', s.clientUploads.soa, {
+  baseAccepted: s.review !== null, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, holdings: s.review?.holdings ?? [],
+});
+const note = (vm: ReturnType<typeof soaSlot>, id: string) => vm.notes.find((n) => n.id === id)?.lines ?? null;
+
+describe('A15: the PMS/AIF statement through the store', () => {
+  test('known answer: Large 70, Small 20, Others 10 for the PMS "Alpha", provider "uploaded statement"; Remove restores the embedded result', () => {
+    const { store } = reviewed();
+    const before = store.get();
+    assert.notEqual(alphaLt(before).provider, 'soa-upload');
+    const embedded = JSON.stringify(before.lookthrough.result);
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: STATEMENT() });
+    const s = store.get();
+    assert.ok(s.clientUploads.soa?.loaded, 'read and in use');
+    assert.equal(alphaLt(s).provider, 'soa-upload');
+    assert.match(JSON.stringify(alphaLt(s).resolvedPct), /uploaded statement/, 'the engine names the source "uploaded statement"');
+    assert.deepEqual(mix(s), { 'Large Cap': 70, 'Small Cap': 20, Others: 10 });
+    assert.equal(alphaLt(s).asOn.kind, 'missing', 'no date computed: the statement states none');
+    const vm = soaSlot(s);
+    assert.equal(vm.chip, 'In use');
+    assert.deepEqual(note(vm, 'unused'), ['Beta AIF Percent', 'Gamma AIF Fraction'], 'read, used by no holding');
+    assert.match(note(vm, 'use')![0]!, /^Alpha \(PMS\): used by Alpha; section 4 shows its provider as "uploaded statement"\.$/);
+    assert.deepEqual(note(vm, 'fractions'), ['Gamma AIF Fraction']);
+    assert.match(note(vm, 'date')![0]!, /date not stated in the client statement.*default awaiting the owner/);
+    store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    assert.equal(store.get().clientUploads.soa, null);
+    assert.equal(JSON.stringify(store.get().lookthrough.result), embedded, 'the embedded result exactly');
+  });
+
+  test('a workbook with a sheet named "PMS" is refused naming the performance input; nothing is kept and no figure changes', () => {
+    const { store } = reviewed();
+    const embedded = JSON.stringify(store.get().lookthrough.result);
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'perf.xlsx', bytes: xlsxOf({ PMS: [['Scheme', '1Y'], ['Alpha', 12]] }) });
+    const s = store.get();
+    assert.equal(s.clientUploads.soa?.loaded, null);
+    assert.equal(s.clientUploads.merge, null);
+    const vm = soaSlot(s);
+    assert.equal(vm.chip, 'Refused');
+    assert.match(vm.refusal!.sentence, /^Refused: this looks like a PMS\/AIF performance file .*load it in the PMS\/AIF performance input/);
+    assert.equal(vm.refusal!.kept, 'Nothing of the file is kept.');
+    assert.equal(JSON.stringify(s.lookthrough.result), embedded);
+  });
+
+  test('a file over the size limit is refused before it is read, with the reader\'s sentence; the slot needs an accepted review', () => {
+    const store = createStore({ wiring: uploadWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    assert.equal(store.get().clientUploads.soa, null, 'no review: the pick is ignored');
+    assert.equal(soaSlot(store.get()).chip, 'Base file first');
+    const r = reviewed().store;
+    r.dispatch({ type: 'client-upload-failed', kind: 'soa', fileName: 'big.xlsx', size: 50 * 1024 * 1024, why: 'too-large' });
+    assert.equal(soaSlot(r.get()).refusal!.sentence, `Refused: the file is ${50 * 1024 * 1024} bytes, above the limit of ${40 * 1024 * 1024}.`);
+  });
+
+  test('the bonds file is read and checked, said not used, and changes no figure', () => {
+    const { store } = reviewed();
+    const embedded = JSON.stringify(store.get().lookthrough.result);
+    store.dispatch({ type: 'client-upload-picked', kind: 'bonds', fileName: 'bonds.xlsx', bytes: BONDS() });
+    const s = store.get();
+    assert.ok(s.clientUploads.bonds?.loaded);
+    assert.equal(JSON.stringify(s.lookthrough.result), embedded);
+    const vm = clientUploadSlotView('bonds', s.clientUploads.bonds, { baseAccepted: true, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: null, holdings: s.review!.holdings });
+    assert.equal(vm.chip, 'Read, not used');
+    assert.match(vm.notes.find((n) => n.id === 'use')!.lines[0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
+  });
+});
+
+describe('A15: state rules (KI-001, W-9, the deck picker, the exports)', () => {
+  const upload = (store: ReturnType<typeof createStore>) => {
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    store.dispatch({ type: 'client-upload-picked', kind: 'bonds', fileName: 'b.xlsx', bytes: BONDS() });
+    assert.ok(store.get().clientUploads.soa?.loaded && store.get().clientUploads.bonds?.loaded);
+  };
+
+  test('a new base file (a family switch) clears both uploads and their reports', () => {
+    const { store } = reviewed();
+    upload(store);
+    store.dispatch({ type: 'file-picked', fileName: 'other.xlsx', bytes: BOOK() });
+    const s = store.get();
+    assert.deepEqual([s.clientUploads.soa, s.clientUploads.bonds, s.clientUploads.merge], [null, null, null]);
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    assert.notEqual(alphaLt(store.get()).provider, 'soa-upload', 'nothing of the previous family stays');
+  });
+
+  test('Remove of the base file clears them', () => {
+    const { store } = reviewed();
+    upload(store);
+    store.dispatch({ type: 'remove' });
+    assert.deepEqual([store.get().clientUploads.soa, store.get().clientUploads.bonds, store.get().clientUploads.merge], [null, null, null]);
+  });
+
+  test('a failed review clears them', () => {
+    const w = uploadWiring();
+    const { store } = reviewed(w);
+    upload(store);
+    const compute = w.computeReview;
+    w.computeReview = () => { throw new Error('synthetic engine failure'); };
+    store.dispatch({ type: 'family-label', label: 'Another Label' });
+    w.computeReview = compute;
+    const s = store.get();
+    assert.equal(s.review, null);
+    assert.equal(s.upload.error?.kind, 'review-failed');
+    assert.deepEqual([s.clientUploads.soa, s.clientUploads.bonds, s.clientUploads.merge], [null, null, null]);
+  });
+
+  test('an upload read or removed moves the review identity (serial) and resets the deck picks, as an as-on change does', () => {
+    const { store } = reviewed();
+    const pick = () => {
+      const plan = deckPlanOf(deckInputsOf(store.get())!);
+      const first = effectivePicks(plan, null)[0]!;
+      store.dispatch({ type: 'deck-pick', id: first, on: false });
+      assert.notEqual(store.get().deckPicks, null, 'a pick stands');
+    };
+    const s0 = store.get().clientUploads.serial;
+    pick();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    assert.equal(store.get().deckPicks, null, 'reset by the upload');
+    const s1 = store.get().clientUploads.serial;
+    assert.ok(s1 > s0);
+    pick();
+    store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    assert.equal(store.get().deckPicks, null, 'reset by Remove');
+    assert.ok(store.get().clientUploads.serial > s1);
+    const s2 = store.get().clientUploads.serial;
+    store.dispatch({ type: 'remove' });
+    assert.ok(store.get().clientUploads.serial >= s2, 'never goes back, a new family included');
+  });
+
+  test('a deck clicked before an upload is not saved after it (the save check\'s identity holds the serial)', async () => {
+    const { store } = reviewed();
+    acknowledgeAllCatalogue(store);
+    if (!exportGateOf(store.get()).canExport) return assert.fail(`the synthetic review cannot export: ${exportGateOf(store.get()).reasons.join(' ')}`);
+    const p = store.exportFrameDeck({ kind: 'full' });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    const out = await p;
+    assert.equal(out.kind, 'stale');
+  });
+
+  test('the workbook built after an upload carries the uploaded look-through (Equity Analytics: Large 70, Small 20, Others 10); the export gate is the same', async () => {
+    const { w, store } = reviewed();
+    acknowledgeAllCatalogue(store);
+    const gateBefore = exportGateOf(store.get()).canExport;
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    acknowledgeAllCatalogue(store);
+    assert.equal(exportGateOf(store.get()).canExport, gateBefore);
+    await store.exportWorkbook();
+    const rows = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), 'Equity Analytics'));
+    const head = rows[0]!;
+    const c = (h: string) => head.indexOf(h);
+    const mc = rows.filter((r) => r[c(LT_SHEET_HEADERS.block)] === 'Market cap' && String(r[0] ?? '') !== '');
+    const got = Object.fromEntries(mc.map((r) => [r[c(LT_SHEET_HEADERS.name)], Math.round((r[c(LT_SHEET_HEADERS.pct)] as number) * 1e6) / 1e6]));
+    assert.deepEqual(got, { 'Large Cap': 70, 'Small Cap': 20, Others: 10 });
+  });
+});

@@ -46,6 +46,14 @@ import type { PackDeps, PackProgress, PackZipLib } from '../ingest/screener-pack
 import type { ScreenerStore, StoreState } from '../services/screener-store.ts';
 import { browserScreenerBackend, createScreenerStore } from '../services/screener-store.ts';
 import { intakeScreenerPack, type IntakeResult } from '../services/screener-intake.ts';
+// A15 (M2.3, U-11, U-12): the client look-through uploads, read and merged into the look-through sources (A14).
+import { loadSoaLookthrough, type LoadedSoa } from '../ingest/soa-lookthrough.ts';
+import { loadBonds, type LoadedBonds } from '../ingest/bonds.ts';
+import type { ClientSheetJS, ClientUploadError } from '../ingest/client-workbook.ts';
+import { withClientUploads, type BondsUpload, type ClientUploadsMerge, type SoaUpload } from '../engine/lookthrough/client-uploads.ts';
+
+/** A15: the client uploads in use (what the readers returned); either may be absent. */
+export type ClientUploads = { soa: SoaUpload | null; bonds: BondsUpload | null };
 
 export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
@@ -81,7 +89,13 @@ export type Wiring = {
   performance?(holdings: readonly Holding[], uploads: MonitorUploads): PerformanceResult;
   /** M4b V3 (W-29): the look-through of every scope of an accepted review; null when the page carries no look-through data.
    * Optional, so the test fakes stay valid. */
-  lookthrough?(review: Review, overrides?: MonitorBlocks): ReviewLookthrough | null;
+  lookthrough?(review: Review, overrides?: MonitorBlocks, uploads?: ClientUploads): ReviewLookthrough | null;
+  /** A15 (U-11, U-12): the readers of the PMS/AIF statement and the direct-bonds file; optional, so the test fakes stay valid. */
+  loadSoa?(bytes: Uint8Array, fileName: string): LoadedSoa | ClientUploadError;
+  loadBonds?(bytes: Uint8Array, fileName: string): LoadedBonds | ClientUploadError;
+  /** A15: what withClientUploads does with the uploads on the page's sources (its sources left out); null when the page carries
+   * no look-through data. */
+  clientUploadsMerge?(uploads: ClientUploads): Omit<ClientUploadsMerge, 'sources'> | null;
 };
 
 /** The match context from the page's refdata blocks, an uploaded monitor standing in for its block; built once for the
@@ -101,16 +115,21 @@ function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
 }
 
 /** The look-through context: the blocks parsed once, the context built once for the embedded data and once per set of
- * uploads (the uploaded MF Monitor and SIF Monitor blocks, by identity); null when the page has no look-through data. */
-let ltContext: { mf: unknown; sif: unknown; ctx: LookthroughContext | null } | null = null;
-function pageLookthroughContext(overrides?: MonitorBlocks): LookthroughContext | null {
+ * uploads (the uploaded MF Monitor and SIF Monitor blocks and, A15, the client uploads, by identity); null when the page has
+ * no look-through data. */
+let ltContext: { mf: unknown; sif: unknown; soa: unknown; bonds: unknown; ctx: LookthroughContext | null } | null = null;
+function pageLookthroughContext(overrides?: MonitorBlocks, uploads?: ClientUploads): LookthroughContext | null {
   const mf = overrides?.MF_PERF;
   const sif = overrides?.SIF_PERF;
-  if (ltContext && ltContext.mf === mf && ltContext.sif === sif) return ltContext.ctx;
-  const sources = lookthroughSourcesFrom(overrides);
+  const soa = uploads?.soa ?? null;
+  const bonds = uploads?.bonds ?? null;
+  if (ltContext && ltContext.mf === mf && ltContext.sif === sif && ltContext.soa === soa && ltContext.bonds === bonds) return ltContext.ctx;
+  const embedded = lookthroughSourcesFrom(overrides);
+  // A15: the engine's merge (A14) puts the uploaded statement beside the embedded records; the page does no arithmetic
+  const sources = embedded !== null && (soa !== null || bonds !== null) ? withClientUploads(embedded, soa, bonds).sources : embedded;
   const match = pageMatchContext(overrides);
   const ctx = sources === null || match === null ? null : buildLookthroughContext(sources, match);
-  ltContext = { mf, sif, ctx };
+  ltContext = { mf, sif, soa, bonds, ctx };
   return ctx;
 }
 
@@ -144,10 +163,19 @@ export function browserWiring(build: BuildStamp): Wiring {
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
     performance: (holdings, uploads) => computePerformance(holdings, performanceSourcesFrom(uploads), { fundSources: fundReturnSourcesFrom(uploads) }),
-    lookthrough: (review, overrides) => {
-      const ctx = pageLookthroughContext(overrides);
+    lookthrough: (review, overrides, uploads) => {
+      const ctx = pageLookthroughContext(overrides, uploads);
       /* W-29b (review F4): a missing or refused rating map throws with its reason (the store keeps it for the screen) */
       return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(), amcCapPct: AMC_CAP_PCT });
+    },
+    // A15 (U-11, U-12)
+    loadSoa: (bytes, fileName) => loadSoaLookthrough(bytes, fileName, XLSX as unknown as ClientSheetJS),
+    loadBonds: (bytes, fileName) => loadBonds(bytes, fileName, XLSX as unknown as ClientSheetJS),
+    clientUploadsMerge: (uploads) => {
+      const embedded = lookthroughSourcesFrom();
+      if (embedded === null) return null;
+      const { sources: _sources, ...meta } = withClientUploads(embedded, uploads.soa, uploads.bonds);
+      return meta;
     },
   };
 }

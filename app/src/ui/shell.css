@@ -582,3 +582,10 @@ table.data.overlap-matrix tbody td { position: relative; }
 .nc-headline { margin: 0 0 0.25rem; font-weight: bold; }
 .nc-table td, .nc-table th { overflow-wrap: anywhere; }
 .nc-no-value { margin: 0.25rem 0 0.5rem; padding-left: 1.2rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+
+/* A15 (M2.3, U-11, U-12): the client look-through uploads of section 1 */
+.client-upload + .client-upload { margin-top: 0.75rem; }
+.client-upload-notes { margin: 0.25rem 0 0.5rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+.client-upload-note { margin: 0.35rem 0 0; }
+.client-upload-note-heading { margin: 0; font-weight: bold; }
+.client-upload-refusal ul { overflow-wrap: anywhere; }
