@@ -19,7 +19,7 @@ import type { Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { renderFlow, type FlowResult, type FlowRow, type FlowTable } from './C-15-analytics-equity.ts';
+import { renderFlow, sentence, type FlowResult, type FlowRow, type FlowTable } from './C-15-analytics-equity.ts';
 
 export const C11_ID = 'C-11';
 /** The slide title (deck A's "AMC allocation"): a default awaiting the owner. */
@@ -60,7 +60,7 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
   return renderFlow(pptx, {
     id: C11_ID, title: C11_TITLE, tables: [table],
     lead: [
-      `${opts.scopeLabel}.`, ...(opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : []), vm.capSentence,
+      sentence(opts.scopeLabel), ...(opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : []), vm.capSentence,
       ...(tested ? [`The vertical line marks the ${vm.cap.text as string} cap; a red bar is a house above it.`] : []),
       `${amcBookSentence(vm)}.`,
     ],

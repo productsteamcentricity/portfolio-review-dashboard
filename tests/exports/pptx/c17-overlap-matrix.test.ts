@@ -11,7 +11,7 @@ import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
 import type { OverlapCellVM, OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C17_BANDS, C17_DIAGONAL, C17_INDEX_LINE, C17_LEGEND_LEAD, c17Fill, c17Included, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { notCoveredSentence, C17_BANDS, C17_DIAGONAL, C17_INDEX_LINE, C17_LEGEND_LEAD, c17Fill, c17Included, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 
 const s = sample();
@@ -73,6 +73,21 @@ describe('C-17 overlap matrix', () => {
     assert.equal(result.figures.length, 12 * 11, 'every pair cell, the diagonal carries no figure');
     assert.equal(new Set(result.figures.map((f) => f.key)).size, 12 * 11);
     for (const sl of inv.slides) { assertContentArea(sl); assert.ok(sl.xml.includes(MARKER)); }
+  });
+
+  test('W-62b F-B1: forced overflow: the gross basis and the coverage stay on the slide; the extra notes go to the slide notes', async () => {
+    const vm = vmOf();
+    const long = Array.from({ length: 12 }, (_x, i) => ({ id: `extra-${i}`, text: `A long synthetic note number ${i} that has nothing to do with any figure on this slide and only fills the footnote.` }));
+    const nc = { key: 'overlap.notcovered.x', holdingId: 'x' as never, label: 'Made Up Debt Fund', cmv: vm.matrix.cells[0]![1]!.figure!, reason: 'no company list' };
+    const v2: OverlapVM = { ...vm, notCovered: [nc], notes: [...vm.notes.filter((n) => n.id !== 'not-covered'), { id: 'not-covered', text: 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.' }, ...long] };
+    const { inv } = await draw(v2);
+    for (const sl of inv.slides) {
+      const onSlide = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
+      assert.ok(onSlide.includes(vm.measureNote), 'the gross basis on the slide');
+      assert.ok(onSlide.includes(notCoveredSentence(v2)), 'the coverage on the slide');
+      assert.ok(sl.notes.includes('A long synthetic note number 11'), 'the general notes overflow to the slide notes');
+      assertContentArea(sl);
+    }
   });
 
   test('fewer than two funds ticked: no slide', () => {

@@ -66,6 +66,12 @@ export const FLOW_LAYOUT = {
   barPad: 3,
 } as const;
 
+/** W-62b: a text as one sentence: a full stop added only when it does not already end one (no ".."). */
+export function sentence(s: string): string {
+  const t = s.trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
 const cellText = (c: FlowCell): string => ('figure' in c ? displayText(c.figure.display) : c.text);
 
 export type FlowFigure = { key: string; page: number; table: string; row: number; col: number; text: string };
@@ -259,7 +265,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   return renderFlow(pptx, {
     id: C15_ID, title: C15_TITLE,
     tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
-    lead: [`${opts.scopeLabel}.`, `${vm.asOn}.`, `Coverage: ${vm.coverage.text}.`, vm.mix.text],
+    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text],
     general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
     notes: vm.notes, rowNotes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,

@@ -25,6 +25,7 @@ import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
+import { sentence } from './C-15-analytics-equity.ts';
 
 export const C17_ID = 'C-17';
 /** The slide title (deck A's "Overlap matrix"): a default awaiting the owner. */
@@ -70,6 +71,12 @@ export type C17Result = { pages: number; overflowNotes: string[]; figures: C17Fi
 
 const cellText = (c: OverlapCellVM): string => (c.kind === 'self' ? c.text : `${displayText(c.figure!.display)}${c.commonShown && c.commonText ? ` ${c.commonText}` : ''}`);
 
+/** W-62b F-B1: the funds left out of the matrix, by name, and why that is not a 0% overlap (the view-model's note). */
+export function notCoveredSentence(vm: Pick<OverlapVM, 'notCovered' | 'notes'>): string {
+  const why = vm.notes.find((n) => n.id === 'not-covered')?.text ?? '';
+  return `Not in the matrix, no company list: ${vm.notCovered.map((x) => x.label).join('; ')}. ${why}`.trim();
+}
+
 export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Options): C17Result {
   if (!c17Included(source)) throw new Error('C-17: fewer than two funds with an overlap');
   const vm = xmlSafeCopy(source);
@@ -81,13 +88,17 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const label = (f: OverlapFundVM): string => `${f.number}. ${f.label}${f.listedMark ? ` (${f.listedMark})` : ''}`;
   const largest = vm.pairs[0];
   const lead = [
-    `${opts.scopeLabel}.`, `${vm.asOn}.`,
+    sentence(opts.scopeLabel), sentence(vm.asOn),
     `${overlapCountSentence(vm)} (the funds ticked and the threshold set in section 4).`,
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
     ...vm.notes.filter((n) => n.id === 'overlap-def').map((n) => n.text),
     C17_INDEX_LINE,
+    // W-62b F-B1: the basis of the pair figures (hybrid and arbitrage funds measured gross, a default awaiting the owner) and
+    // what the matrix covers (the funds left out for lack of a company list) are protected: never only in the slide notes.
+    vm.measureNote,
+    ...(vm.notCovered.length ? [notCoveredSentence(vm)] : []),
   ];
-  const general = [vm.measureNote, ...(vm.notCovered.length ? [`Not in the matrix, no company list: ${vm.notCovered.map((x) => x.label).join('; ')}.`] : [])];
+  const general: string[] = [];
   const footOf = (cells: readonly OverlapCellVM[], funds: readonly OverlapFundVM[]) => {
     const figs = [...cells.flatMap((c) => (c.figure ? [c.figure] : [])), ...funds.map((f) => f.listedPct)];
     const ids = new Set([...cells.flatMap((c) => c.figure?.notes ?? []), ...funds.filter((f) => f.listedInPart).flatMap((f) => f.listedPct.notes)]);

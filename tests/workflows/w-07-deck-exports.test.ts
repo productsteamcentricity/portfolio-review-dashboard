@@ -30,6 +30,9 @@ import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/p
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
 import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
 import { debtVM, equityVM } from '../../app/src/views/lookthrough.ts';
+import { buildOverlapVM } from '../../app/src/views/overlap.ts';
+import { selectOverlap } from '../../app/src/engine/overlap.ts';
+import { notCoveredSentence } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { addChrome } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
@@ -949,6 +952,30 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     store.dispatch({ type: 'overlap-funds', selected: [0] });
     const row = screen(store).sections.flatMap((x) => x.rows).find((r) => r.id === 'C-17:current')!;
     assert.equal(row.stateText, `Unavailable: ${R_C17_SELECTION}`);
+  });
+
+  test('W-62b F-B1: C-17 basis (gross measure) and coverage (funds without a company list) stay on the slide, family, client and adviser', async () => {
+    const { store, w } = storeOf('family-a');
+    const keys = store.get().lookthrough.result!.scopes.map((x) => x.basis.key);
+    const scopes = ['family', keys.find((k) => k.startsWith('client:'))!, keys.find((k) => k.startsWith('advisor:'))!];
+    let checked = 0;
+    for (const key of scopes) {
+      assert.ok(key, 'family-a has a client and an adviser scope');
+      store.dispatch({ type: 'scope-picked', key });
+      const out = await store.exportFrameDeck({ kind: 'full' });
+      assert.ok(out.kind === 'deck');
+      if (!out.slideIds.includes('C-17:current')) continue;
+      const st = store.get();
+      const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
+      const vm = buildOverlapVM({ result: lt.overlap, selection: selectOverlap(lt.overlap, { selected: lt.overlap.funds.map((f) => f.index), thresholdPct: st.overlap.thresholdPct }), holdings: st.review!.holdings, unit: st.review!.displayUnit });
+      for (const s of await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Overlap Matrix')) {
+        const onSlide = s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
+        assert.ok(onSlide.includes(vm.measureNote), `${key} slide ${s.index}: the gross basis on the slide`);
+        if (vm.notCovered.length) assert.ok(onSlide.includes(notCoveredSentence(vm)), `${key} slide ${s.index}: the coverage on the slide`);
+        checked++;
+      }
+    }
+    assert.ok(checked >= 3, `C-17 slides checked: ${checked}`);
   });
 
   test('no look-through, or a scope without a mutual fund: unavailable with the reasons; the renderers are in the screen\'s map', () => {
