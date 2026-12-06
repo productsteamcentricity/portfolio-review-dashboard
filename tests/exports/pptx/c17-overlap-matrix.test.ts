@@ -98,12 +98,14 @@ describe('C-17 overlap matrix', () => {
     }
   });
 
-  test('W-62b follow-up 4: 300 funds are laid out in under 5 s (the renderer, before the file is written); every pair printed once', () => {
+  test('W-62b follow-up 4: 300 funds are laid out in under 5 s of CPU (the renderer, before the file is written); every pair printed once', () => {
     const vm = wide(vmOf(), 300);
     const pptx = new lib.PptxGenJS();
-    const t0 = performance.now();
+    // CPU time of this process, not wall time: the full suite runs test files side by side.
+    const t0 = process.cpuUsage();
     const r = renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' });
-    const ms = performance.now() - t0;
+    const used = process.cpuUsage(t0);
+    const ms = (used.user + used.system) / 1000;
     assert.ok(ms < 5000, `${Math.round(ms)} ms`);
     assert.equal(r.figures.length, 300 * 299);
   });

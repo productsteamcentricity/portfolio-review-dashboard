@@ -59,7 +59,7 @@ export function c17Fill(cell: Pick<OverlapCellVM, 'kind' | 'figure'>): string | 
   if (cell.kind === 'self') return C17_DIAGONAL;
   const f = cell.figure;
   if (!f || f.value.kind !== 'value') return null;
-  const printed = Number(f.display.text.replace(/[%,]/g, ''));
+  const printed = Number(f.display.text.replace(/[%,]/g, () => ''));
   if (!Number.isFinite(printed)) return null;
   let fill: string = C17_BANDS[0].fill;
   for (const b of C17_BANDS) if (printed >= b.from) fill = b.fill;
