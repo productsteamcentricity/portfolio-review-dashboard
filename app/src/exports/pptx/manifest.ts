@@ -21,7 +21,7 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-08', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-07', 'C-08', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The

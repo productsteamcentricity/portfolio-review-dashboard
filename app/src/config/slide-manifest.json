@@ -2,6 +2,22 @@
   "version": 1,
   "sections": [
     {
+      "n": 3,
+      "id": "review-snapshot",
+      "title": "Review snapshot",
+      "components": [
+        {
+          "id": "C-07",
+          "name": "review-snapshot",
+          "include": "data",
+          "variants": [
+            "RO"
+          ],
+          "status": "in progress"
+        }
+      ]
+    },
+    {
       "n": 4,
       "id": "portfolio-overview",
       "title": "Portfolio overview",
