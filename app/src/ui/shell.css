@@ -577,3 +577,8 @@ table.data.overlap-matrix tbody td { position: relative; }
 .deck-download-name { font-weight: bold; font-size: 0.9rem; }
 .deck-downloads p { margin: 0.1rem 0; }
 .deck-left summary { cursor: pointer; font-size: 0.85rem; color: var(--c-textLabel); }
+
+/* A17 (M2.2, W-61): the "Other, not classified" notice of section 2 */
+.nc-headline { margin: 0 0 0.25rem; font-weight: bold; }
+.nc-table td, .nc-table th { overflow-wrap: anywhere; }
+.nc-no-value { margin: 0.25rem 0 0.5rem; padding-left: 1.2rem; font-size: 0.9rem; overflow-wrap: anywhere; }

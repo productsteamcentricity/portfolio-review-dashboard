@@ -15,6 +15,7 @@ import { Downloads } from '../components/downloads.tsx';
 import { DeckPicker } from '../components/deck-picker.tsx'; // A31 (M9a, W-7): the deck picker and the deck downloads
 import { PICKER_PLACE_NOTE, PICKER_TITLE } from '../../views/deck-picker-vm.ts';
 import { AmcSection } from '../components/amc-table.tsx';
+import { NotClassifiedNotice } from '../components/not-classified.tsx'; // A17 (M2.2): the "Other, not classified" notice
 import { matrixNote } from '../matrix-text.ts';
 import { emptyLiquiditySentence } from '../overview-text.ts';
 
@@ -70,6 +71,9 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
       <Group id="group-downloads" title="Downloads" note={vm.meta.previewMarker ?? undefined}>
         <Downloads gate={exportGateOf(state)} vm={vm} busy={state.busy} onDeck={() => store.exportDeck()} onWorkbook={() => store.exportWorkbook()} />
       </Group>
+
+      {/* A17: the notice of holdings the classifier could not name; above the Presentation group, inside section 2's boundary. Reports only. */}
+      <NotClassifiedNotice review={review} />
 
       {/* A31: the documents name no place for the picker on the new page; at the foot of section 2, beside the downloads
           (default awaiting the owner, said on screen). Inside section 2's error boundary. */}
