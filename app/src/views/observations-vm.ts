@@ -36,7 +36,7 @@ import type { Value } from '../model/value.ts';
 import type { Holding } from '../model/holding.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
-import { observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
+import { fundOrderValues, observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
 import { indexResultsOf, type IndexProxy, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 import { itemsOf } from '../engine/lookthrough/block.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
@@ -67,6 +67,8 @@ export const NO_AS_ON_LEAD = 'The observation rules are not run: the review has 
 export const NOT_TESTED_ON_SCOPE = 'not tested on this scope: this rule is tested on the family only';
 export const NOT_TESTED_HEADING = 'Not tested on this scope';
 const NO_LOOKTHROUGH_REASON = 'this page carries no look-through data';
+/** W-64 K2: the rules whose NOT APPLICABLE inputs are shown as "not applicable: <reason>" (the wording a default awaiting the owner). */
+const PLAIN_NOT_APPLICABLE: ReadonlySet<string> = new Set(['DIV-08', 'DIV-09']);
 
 /** Architecture §11: the With Rebalancing mode needs a valid scenario. None exists before the analyst's plan (M8). */
 export const RB_CHECKS: readonly string[] = Object.freeze([
@@ -133,9 +135,9 @@ export function indexStateOf(proxies: readonly IndexProxy[] | null, holdings: re
 
 const byIdMemo = new WeakMap<object, ReadonlyMap<HoldingId, HoldingLookthrough>>();
 /** W-60b C3: a scope's index results, once per scope object and index state (they do not depend on the mode or the date). */
-const ixMemo = new WeakMap<object, Map<string, { results?: IndexResults; why?: string }>>();
+const ixMemo = new WeakMap<object, Map<string, { results?: IndexResults; why?: string; values?: ReadonlyMap<string, number> }>>();
 /** The index results of one scope from its own included holdings, or why there are none. */
-function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined, ixKey: string): { results?: IndexResults; why?: string } {
+function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined, ixKey: string): { results?: IndexResults; why?: string; values?: ReadonlyMap<string, number> } {
   let byKey = ixMemo.get(scope);
   if (!byKey) ixMemo.set(scope, (byKey = new Map()));
   const hit = byKey.get(ixKey);
@@ -145,7 +147,7 @@ function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: In
   return out;
 }
 
-function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string } {
+function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string; values?: ReadonlyMap<string, number> } {
   if (ix === undefined) return { why: INDEX_NOT_PASSED };
   if ('why' in ix) return { why: ix.why };
   let byId = byIdMemo.get(result);
@@ -153,7 +155,8 @@ function indexOfScopeOnce(scope: ScopeLookthrough, result: ReviewLookthrough, ix
   const ids = new Set(scope.basis.holdingIds);
   try {
     const items = itemsOf(ix.holdings.filter((h) => ids.has(h.id)), byId);
-    return { results: indexResultsOf(scope.basis.key, scope.equity, items, ix.proxies) };
+    // W-64b L2: each fund's holding value in the scope, an ordering key for the not-compared names only (adapter.ts fundOrderValues)
+    return { results: indexResultsOf(scope.basis.key, scope.equity, items, ix.proxies), values: fundOrderValues(items) };
   } catch (err) {
     return { why: `the index comparison could not be computed (${err instanceof Error ? err.message : String(err)})` };
   }
@@ -193,7 +196,7 @@ export function compositionFor(
   if (!composition) {
     const r = scope ? returnsOfScope(scope, returns) : null;
     const ix = scope && lt.result ? indexOfScope(scope, lt.result, index, ixKey) : null;
-    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
+    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why, ix?.values) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
     composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics);
     byKey.set(key, composition);
   }
@@ -251,7 +254,7 @@ export type ObservationsVM = {
    * because no part could be filled ("gate failed"). */
   suppressed: { ruleId: string; reason: string; evidence: string[] }[];
   /** `line`: the rule, its outcome and the framework's reason (whose own leading outcome is not repeated). */
-  notFired: { ruleId: string; outcome: 'silent' | 'not evaluated' | 'error'; reason: string; line: string; missing: string[] }[];
+  notFired: { ruleId: string; outcome: 'silent' | 'not evaluated' | 'not applicable' | 'error'; reason: string; line: string; missing: string[] }[];
   /** Rules not run on this scope (their definition's `scopes`): never counted as silent or among `notFired`. */
   notTested: { ruleId: string; line: string }[];
   problems: string[];
@@ -319,6 +322,12 @@ export function observationsVM(
       return { ruleId: x.observation.ruleId, reason: evidence.length > 0 ? `${reason}; evidence: ${evidence.join('; ')}` : reason, evidence };
     }),
     notFired: c.notFired.filter((r) => !notRunHere(r)).map((r) => {
+      // W-64 K2: DIV-08 / DIV-09 whose every missing input is NOT APPLICABLE (the data is there; the rule does not apply) say so in
+      // plain words, with the reason; every other not-evaluated line keeps its format (an owner question for all rules)
+      if (r.kind === 'not-evaluated' && PLAIN_NOT_APPLICABLE.has(r.ruleId) && r.missing.length > 0 && r.missing.every((m) => m.status === STATUS.NOT_APPLICABLE)) {
+        const reason = r.missing.map((m) => m.reason).join('; ');
+        return { ruleId: r.ruleId, outcome: 'not applicable' as const, reason, line: `${r.ruleId}, not applicable: ${reason}`, missing: [] };
+      }
       const outcome = r.kind === 'not-evaluated' ? 'not evaluated' as const : r.kind;
       return {
       ruleId: r.ruleId,
