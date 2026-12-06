@@ -16,7 +16,7 @@
 import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/overlap-vm.ts';
 import { overlapCountSentence } from '../../../views/overlap.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -147,7 +147,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
           const bg = fill ?? colour('white');
           const ink = contrastRatio(colour('textBody'), bg) >= 4.5 ? colour('textBody') : colour('white');
           if (cell.figure) figures.push({ key: cell.figure.key, page, row: r + 1, col: c + 1, text: displayText(cell.figure.display) });
-          return { text: cellText(cell), options: { ...base, color: ink, fill: { color: bg.replace('#', '') }, align: 'center' } };
+          return { text: cellText(cell), options: { ...base, color: ink, fill: { color: normaliseColour(bg) }, align: 'center' } };
         }),
       ]),
     ];
@@ -161,7 +161,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     const ly = room.top + h + L.legend.gap;
     const legend: PptxTableCell[] = [
       { text: C17_LEGEND_LEAD, options: { ...base, color: colour('textBody'), fill: { color: colour('white') }, align: 'left' } },
-      ...C17_BANDS.map((b): PptxTableCell => ({ text: b.label, options: { ...base, color: contrastRatio(colour('textBody'), b.fill) >= 4.5 ? colour('textBody') : colour('white'), fill: { color: b.fill.replace('#', '') }, align: 'center' } })),
+      ...C17_BANDS.map((b): PptxTableCell => ({ text: b.label, options: { ...base, color: contrastRatio(colour('textBody'), b.fill) >= 4.5 ? colour('textBody') : colour('white'), fill: { color: normaliseColour(b.fill) }, align: 'center' } })),
     ];
     slide.addTable([legend], {
       ...inchBox({ x: L.x, y: ly, w: L.width, h: lh }), colW: lw.map((c) => c / 72), rowH: [lh / 72],
