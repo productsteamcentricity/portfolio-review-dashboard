@@ -93,6 +93,7 @@ try {
   // 1
   check(await page.eval(`document.getElementById('client-soa-input')?.disabled === true && document.getElementById('client-bonds-input')?.disabled === true`), '1. before a review both inputs are disabled');
   check(/^Accept a base file first/.test(await page.eval(TEXT('#client-soa-disabled'))), '1. the reason is given', await page.eval(TEXT('#client-soa-disabled')));
+  check(await page.eval(`![...document.querySelectorAll('label')].some((l) => /PMS[/]AIF performance/i.test(l.textContent ?? ''))`), '1. no PMS/AIF performance input on the page ("not on this page yet" holds)');
   check(/It is NOT the PMS\/AIF performance file/.test(await page.eval(TEXT('#client-soa-help'))) && /It is NOT the PMS\/AIF performance file/.test(await page.eval(TEXT('#client-bonds-help'))), '1. each slot says which input it is not');
   await load();
   check(await page.eval(`document.getElementById('client-soa-input')?.disabled === false`), '1. after Accept the statement input takes a file');
@@ -113,6 +114,7 @@ try {
   check(await page.eval(TEXT('#client-soa-note-use')) === 'Used in the look-throughAlpha (PMS): used by Alpha (the look-through\'s source for it: the uploaded statement).', '2. the use line', await page.eval(TEXT('#client-soa-note-use')));
   check(await page.eval(TEXT('#client-soa-note-unused')) === 'Not used by any holdingBeta AIF PercentGamma AIF FractionAn uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.', '2. not used by any holding', await page.eval(TEXT('#client-soa-note-unused')));
   check(/date not stated in the client statement.*default awaiting the owner/.test(await page.eval(TEXT('#client-soa-note-date'))), '2. the date line');
+  check((await page.eval(TEXT('#client-soa-note-date'))).includes('Section 4 marks a holding that uses one "uploaded statement, date not stated"'), '2. the date line names the cell of section 4 (W-63c N1)');
   check(!notes.includes('(*)'), '2. no engine key printed');
 
   // 3
