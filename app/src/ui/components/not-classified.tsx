@@ -6,7 +6,7 @@ import type { Review } from '../../model/review.ts';
 import type { ProductClassRule } from '../../engine/match/product-class.ts';
 import { parseProductClassRules } from '../../engine/match/product-class.ts';
 import { notClassifiedOf } from '../../engine/classify/review-classes.ts';
-import { buildNotClassifiedVM, NC_TITLE, type NotClassifiedVM } from '../../views/not-classified.ts';
+import { buildNotClassifiedVM, NC_TITLE, type NotClassifiedRowVM, type NotClassifiedVM } from '../../views/not-classified.ts';
 import { readBlock } from '../../data/refdata.ts';
 import { Group } from './group.tsx';
 
@@ -32,31 +32,43 @@ export function notClassifiedViewOf(review: Review, rules: readonly ProductClass
   return vm;
 }
 
+function NcTable({ id, vm, rows }: { id: string; vm: NotClassifiedVM; rows: NotClassifiedRowVM[] }) {
+  return (
+    <div class="table-scroll" tabIndex={0} role="region" aria-label="Holdings that could not be classified">
+      <table class="data nc-table" id={id}>
+        <caption class="sr-only">Holdings that could not be classified</caption>
+        <thead>
+          <tr><th scope="col">Name</th><th scope="col" class="num">{vm.valueHeader}</th><th scope="col" class="num">{vm.shareHeader}</th><th scope="col">Reason</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} data-key={r.key}>
+              <td>{r.name}</td>
+              <td class={r.negative ? 'num neg' : 'num'}>{r.valueText}</td>
+              <td class={r.negative ? 'num neg' : 'num'}>{r.shareText}</td>
+              <td>{r.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function NotClassifiedBody({ vm }: { vm: NotClassifiedVM }) {
   return (
     <>
       <p class="nc-headline" id="not-classified-headline">{vm.headline}</p>
       <p class="muted" id="not-classified-scope">{vm.scope}</p>
-      {vm.rows.length > 0 ? (
-        <div class="table-scroll" tabIndex={0} role="region" aria-label="Holdings that could not be classified">
-        <table class="data nc-table" id="not-classified-table">
-          <caption class="sr-only">Holdings that could not be classified</caption>
-          <thead>
-            <tr><th scope="col">Name</th><th scope="col" class="num">{vm.valueHeader}</th><th scope="col" class="num">{vm.shareHeader}</th><th scope="col">Reason</th></tr>
-          </thead>
-          <tbody>
-            {vm.rows.map((r) => (
-              <tr key={r.key} data-key={r.key}>
-                <td>{r.name}</td>
-                <td class={r.negative ? 'num neg' : 'num'}>{r.valueText}</td>
-                <td class={r.negative ? 'num neg' : 'num'}>{r.shareText}</td>
-                <td>{r.reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+      {vm.rows.length > 0 ? <NcTable id="not-classified-table" vm={vm} rows={vm.rows} /> : null}
+      {vm.moreRows.length > 0 ? (
+        <details id="not-classified-more">
+          <summary>{vm.moreLabel}</summary>
+          <NcTable id="not-classified-more-table" vm={vm} rows={vm.moreRows} />
+        </details>
       ) : null}
+      {vm.foldNote !== null ? <p class="muted" id="not-classified-fold">{vm.foldNote}</p> : null}
+      {vm.withoutValueLine !== null ? <p id="not-classified-no-value-line">{vm.withoutValueLine}</p> : null}
       {vm.withoutValue.length > 0 ? (
         <div id="not-classified-no-value">
           <p class="muted">{vm.withoutValueNote}</p>

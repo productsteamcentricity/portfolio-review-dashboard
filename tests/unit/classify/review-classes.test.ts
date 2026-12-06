@@ -70,15 +70,23 @@ describe('notClassifiedOf', () => {
     assert.deepEqual(r.rows, []);
   });
 
-  test('Gossip Ventures with product Stock: the classifier\'s reading is asserted, not decided here', () => {
-    const hs = bookHoldings(xlsx, [
+  test('every holding listed or not agrees with classifyProduct called directly (W-61b 4)', () => {
+    const rows: BookRow[] = [
       bookRow({ name: 'Gossip Ventures', asset: 'Equity', product: 'Stock', mv: 1 * CR, folio: 'G1' }),
-      bookRow({ name: 'Made Up Fund 2', asset: 'Equity', mv: 9 * CR, folio: 'F2' }),
-    ]);
-    const reading = classifyProduct({ product: 'Stock', name: 'Gossip Ventures', category: '', assetLabel: 'Equity' }, RULES);
+      bookRow({ name: 'Made Up Note 1', asset: 'Debt', product: 'Structured Product', mv: 1 * CR, folio: 'G2' }),
+      bookRow({ name: 'Made Up Wrapper 2', asset: 'Debt', product: 'Mystery Wrapper', mv: 1 * CR, folio: 'G3' }),
+      bookRow({ name: 'Made Up Fund 4', asset: 'Equity', mv: 7 * CR, folio: 'G4' }),
+    ];
+    const hs = bookHoldings(xlsx, rows);
     const r = notClassifiedOf(hs, RULES, computeTotals(hs));
-    const listed = r.rows.some((x) => x.name === 'Gossip Ventures');
-    assert.equal(listed, reading.label === NOT_CLASSIFIED);
+    for (const h of hs) {
+      const reading = classifyProduct({ product: h.product, name: h.instrumentName, category: h.categoryLabel, assetLabel: h.assetLabel, isin: h.isin ?? null }, RULES);
+      const listed = [...r.rows, ...r.withoutValue].find((x) => x.holdingId === String(h.id));
+      if (reading.label === NOT_CLASSIFIED) assert.equal(listed?.reason, reading.reason, h.instrumentName);
+      else assert.equal(listed, undefined, h.instrumentName);
+    }
+    // two of the four are not classified whatever the reading of "Gossip Ventures" (PL-1, PL-8), which this test does not decide
+    assert.ok(r.count >= 2 && r.count <= 3);
   });
 
   test('a holding with no market value is listed apart, never as 0%', () => {
