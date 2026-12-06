@@ -289,7 +289,15 @@ export const SLEEVES_BY_CATEGORY_INDEX = 'index.sleevesByCategoryIndex';
 const CATEGORY_INDEX_PATHS: readonly string[] = [FUNDS_BY_CATEGORY_INDEX, SLEEVES_BY_CATEGORY_INDEX];
 
 /** The figures of one comparison as a row carries them: present where the engine has them, else `why` (never 0). */
-export type ComparisonOut = { activeShare?: number; overlap?: number; coverage?: number; unkeyedShare?: number; why?: string };
+export type ComparisonOut = {
+  activeShare?: number; overlap?: number; coverage?: number;
+  /** Share (0 to 1) of the row's OWN equity with no company key (the engine's `unkeyed.book`). */
+  unkeyedShare?: number;
+  /** W-60c B3: share (0 to 1) of the PROXY fund's equity with no company key (the engine's `unkeyed.proxy`); the only figure a
+   * sentence about the proxy's coverage may print. */
+  proxyUnkeyedShare?: number;
+  why?: string;
+};
 /** One row of index.fundsByCategoryIndex / index.sleevesByCategoryIndex. `index` null with `why` when the category has no proxied
  * index; `proxyFund` and `proxyAsOn` (ISO, null when the data records none) name the proxy. */
 export type CategoryIndexRowOut = ComparisonOut & {
@@ -317,6 +325,7 @@ function comparisonOut(c: IndexComparison): ComparisonOut {
     const out: ComparisonOut = { activeShare: a.v, overlap: o.v };
     if (a.coverage !== undefined) out.coverage = a.coverage;
     if (c.unkeyed.book !== null) out.unkeyedShare = c.unkeyed.book;
+    if (c.unkeyed.proxy !== null) out.proxyUnkeyedShare = c.unkeyed.proxy;
     return out;
   }
   return { why: a.kind === 'missing' ? a.reason : o.kind === 'missing' ? o.reason : 'not computed' };
@@ -347,7 +356,7 @@ export function notJudgedWhy(r: RowLike): string | null {
   if (r.kind === 'sleeve') {
     if (r.membersWhy !== undefined) return r.membersWhy;
     const members = r.members ?? [];
-    if (members.length !== r.funds) return `${r.funds - members.length} of its ${r.funds} funds have no figure of their own`;
+    if (members.length !== r.funds) return `${members.length} of the ${r.funds} funds held in the sleeve have a figure of their own`;
     const gap = members.find((m) => m.activeShare === undefined);
     if (gap) return `its fund ${gap.label} has no figure of its own: ${gap.why ?? 'not computed'}`;
   }

@@ -39,6 +39,7 @@ import { companyIdentity, namesNoCompany, buildStockIndex, type StockIndex } fro
 import { blockOf, type Item } from './block.ts';
 import { benchmarkOf, indexKey } from '../classify/benchmarks.ts';
 import { isHedgedScheme } from './hybrid.ts';
+import { readDirectEquity } from '../classify/direct-equity.ts';
 
 type Block = Readonly<Record<string, unknown>>;
 
@@ -380,7 +381,34 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
 export type IndexResults = {
   scope: string;
   byIndex: ReadonlyArray<{ proxy: IndexProxy; overlap: IndexComparison; rows: ActiveShareRow[] }>;
+  /** W-60c H2: every fund HELD in the scope that the active-share rules consider (not a direct share; asset class Equity or an
+   * expected equity sleeve), with or without a company list, so a fund without look-through is named, never dropped. Absent on a
+   * result built by hand (read as none). */
+  held?: readonly HeldFund[];
 };
+
+/** W-60c: one fund held in the scope, as the active-share rules count it. `key` is the engine's `provider|sourceKey` when the
+ * holding has a record (the key of its ActiveShareRow), else `name:<instrument name>`. */
+export type HeldFund = { key: string; label: string; category: string | null; equityScheme: boolean; hasCompanies: boolean; why: string | null };
+
+/** W-60c H2: the funds held in a scope (the items of one scope) that the active-share rules consider. A direct share is never one
+ * (provider 'direct-equity', or classify/direct-equity.ts readDirectEquity); a holding counts when its asset class is Equity or it
+ * expects an equity sleeve. Grouped by record (or by name without one); `why` says why a fund has no company list. */
+export function heldFundsOf(items: readonly Item[]): HeldFund[] {
+  const by = new Map<string, Item[]>();
+  for (const x of items) {
+    if (!(x.cmv > 0) || x.lt.provider === 'direct-equity' || readDirectEquity(x.h.product, x.h.isin ?? null).directEquity) continue;
+    if (x.h.assetClass !== 'Equity' && !x.lt.expected.includes('equity')) continue;
+    const key = x.lt.sourceKey !== null ? `${x.lt.provider}|${x.lt.sourceKey}` : `name:${x.h.instrumentName}`;
+    by.set(key, [...(by.get(key) ?? []), x]);
+  }
+  return [...by].map(([key, xs]) => {
+    const cats = new Set(xs.map((x) => x.h.categoryLabel ?? ''));
+    const hasCompanies = xs.some((x) => x.lt.equity !== null && x.lt.equity.companies.length > 0);
+    const why = hasCompanies ? null : xs[0]!.lt.sourceKey === null ? 'no look-through record for this fund' : 'its look-through record lists no company';
+    return { key, label: xs[0]!.h.instrumentName, category: cats.size === 1 && !cats.has('') ? xs[0]!.h.categoryLabel : null, equityScheme: xs.every(isEquityScheme), hasCompanies, why };
+  });
+}
 
 /** The scope's overlap with each proxied index, and the active share of each fund and sleeve of the scope. `equity` and
  * `items` must be of the one scope `scopeKey` (the caller's look-through result and the items it was built from). */
@@ -391,6 +419,7 @@ export function indexResultsOf(
   return {
     scope: scopeKey,
     byIndex: proxies.map((proxy) => ({ proxy, overlap: indexOverlap(equity, proxy, opts), rows: proxy.holdings === null ? [] : activeShareRows(items, proxy, opts) })),
+    held: heldFundsOf(items),
   };
 }
 
@@ -421,6 +450,8 @@ export function categoryIndexOf(category: string | null, indexes: readonly strin
 
 /** W-60b: the reason of a fund or sleeve that is not judged because it has no equity index of its own (B1). */
 export const NOT_EQUITY_WITH_INDEX = 'not an equity scheme with an index of its own';
+/** W-60c H2: the reason of a fund whose category cannot be read (never dropped). */
+export const CATEGORY_NOT_KNOWN = 'category not known';
 
 export type CategoryIndexRow = {
   key: string;
@@ -447,28 +478,61 @@ export type CategoryIndexRow = {
 export function categoryIndexRows(r: IndexResults, indexes: readonly string[] = INDEX_NAMES): CategoryIndexRow[] {
   const seen = new Map<string, ActiveShareRow>();
   for (const e of r.byIndex) for (const row of e.rows) if (!seen.has(`${row.kind}|${row.key}`)) seen.set(`${row.kind}|${row.key}`, row);
+  // W-60c H2: every fund HELD in the scope (r.held) is a row, with or without a company list; a hand-built result without `held`
+  // gives the funds of its rows only
+  const held = r.held ?? [];
+  const heldIn = (category: string): HeldFund[] => held.filter((f) => f.category === category);
+  const named = (fs: readonly HeldFund[]): string => fs.map((f) => `${f.label} (${f.why ?? 'the engine gives no comparison for this fund'})`).join(', ');
   const out: CategoryIndexRow[] = [];
+  const withIndex = (base: Omit<CategoryIndexRow, 'index' | 'proxy' | 'comparison'>, rowKey: string, kind: 'fund' | 'sleeve'): CategoryIndexRow => {
+    // W-60b B1: only an equity scheme whose category has a documented index of its own is compared (a default awaiting the owner)
+    if (!base.equityScheme) return { ...base, index: null, proxy: null, comparison: null, why: `${NOT_EQUITY_WITH_INDEX} (its asset class or category is not that of an unhedged equity scheme)` };
+    // W-60c H2: a fund whose category cannot be read is listed as "category not known", never dropped
+    if (base.category === null || base.category.trim() === '') return { ...base, index: null, proxy: null, comparison: null, why: `${CATEGORY_NOT_KNOWN}: its holdings give no category, or different ones` };
+    const ci = categoryIndexOf(base.category, indexes);
+    if ('why' in ci) return { ...base, index: null, proxy: null, comparison: null, why: `${NOT_EQUITY_WITH_INDEX} (${ci.why})` };
+    const e = r.byIndex.find((x) => x.proxy.index === ci.index);
+    if (e === undefined) return { ...base, index: ci.index, proxy: null, comparison: null, why: `${ci.index}: no result for this index` };
+    const c = e.proxy.choice;
+    if (c.kind === 'none') return { ...base, index: ci.index, proxy: null, comparison: null, why: c.reason };
+    const proxy = { fund: c.fundKey, asOn: e.proxy.asOn.kind === 'value' ? dayToIso(e.proxy.asOn.v) : null };
+    const mine = e.rows.find((x) => x.kind === kind && x.key === rowKey);
+    const noProxyList = e.proxy.holdings === null ? `${ci.index}: the proxy fund ${c.fundKey} has no company list` : null;
+    if (mine === undefined) {
+      if (noProxyList !== null) return { ...base, index: ci.index, proxy, comparison: null, why: noProxyList };
+      if (kind === 'fund') return { ...base, index: ci.index, proxy, comparison: null, why: held.find((f) => f.key === rowKey)?.why ?? 'the engine gives no comparison for this fund' };
+      // W-60c B3 (b): a sleeve none of whose funds has a figure of its own
+      return { ...base, index: ci.index, proxy, comparison: null, why: `0 of the ${base.funds} funds held in the sleeve have a figure of their own: ${named(heldIn(base.label))}` };
+    }
+    const res: CategoryIndexRow = { ...base, index: ci.index, proxy, comparison: mine.comparison };
+    if (kind === 'sleeve') {
+      const members = e.rows.filter((x) => x.kind === 'fund' && x.category === base.label).map((x) => ({ key: x.key, label: x.label, comparison: x.comparison }));
+      res.members = members;
+      // W-60c B3 (b, c): a fund of the category held without a figure of its own (no look-through record, no company) makes the sleeve
+      // not judged; the reason gives both counts and names each such fund with its reason
+      const missing = heldIn(base.label).filter((f) => !members.some((m) => m.key === f.key));
+      if (missing.length > 0) res.membersWhy = `${members.length} of the ${base.funds} funds held in the sleeve have a figure of their own; without one: ${named(missing)}`;
+      else if (members.length !== base.funds) res.membersWhy = `${members.length} of the ${base.funds} funds held in the sleeve have a figure of their own; the others give different category labels across their holdings`;
+    }
+    return res;
+  };
   for (const row of seen.values()) {
     const passive = row.kind === 'fund' ? isPassiveName(row.category) || isPassiveName(row.label) : isPassiveName(row.category);
-    const base = { key: row.key, label: row.label, kind: row.kind, funds: row.funds, category: row.category, passive, equityScheme: row.equityScheme };
-    // W-60b B1: only an equity scheme whose category has a documented index of its own is compared (a default awaiting the owner)
-    if (!row.equityScheme) { out.push({ ...base, index: null, proxy: null, comparison: null, why: `${NOT_EQUITY_WITH_INDEX} (its asset class or category is not that of an unhedged equity scheme)` }); continue; }
-    const ci = categoryIndexOf(row.category, indexes);
-    if ('why' in ci) { out.push({ ...base, index: null, proxy: null, comparison: null, why: `${NOT_EQUITY_WITH_INDEX} (${ci.why})` }); continue; }
-    const e = r.byIndex.find((x) => x.proxy.index === ci.index);
-    if (e === undefined) { out.push({ ...base, index: ci.index, proxy: null, comparison: null, why: `${ci.index}: no result for this index` }); continue; }
-    const c = e.proxy.choice;
-    if (c.kind === 'none') { out.push({ ...base, index: ci.index, proxy: null, comparison: null, why: c.reason }); continue; }
-    const proxy = { fund: c.fundKey, asOn: e.proxy.asOn.kind === 'value' ? dayToIso(e.proxy.asOn.v) : null };
-    const mine = e.rows.find((x) => x.kind === row.kind && x.key === row.key);
-    if (mine === undefined) { out.push({ ...base, index: ci.index, proxy, comparison: null, why: `${ci.index}: the proxy fund ${c.fundKey} has no company list` }); continue; }
-    const res: CategoryIndexRow = { ...base, index: ci.index, proxy, comparison: mine.comparison };
-    if (row.kind === 'sleeve') {
-      const members = e.rows.filter((x) => x.kind === 'fund' && x.category === row.label).map((x) => ({ key: x.key, label: x.label, comparison: x.comparison }));
-      res.members = members;
-      if (members.length !== row.funds) res.membersWhy = `${row.funds - members.length} of the ${row.funds} funds of the ${row.label} sleeve give different category labels across their holdings, so they have no figure of their own here`;
-    }
-    out.push(res);
+    // W-60c B3 (c): a sleeve counts every fund HELD in its category in the scope, not only those with a company list
+    const inCat = row.kind === 'sleeve' ? heldIn(row.label) : [];
+    const funds = row.kind === 'sleeve' ? Math.max(row.funds, inCat.length) : row.funds;
+    const equityScheme = row.kind === 'sleeve' ? row.equityScheme && inCat.every((f) => f.equityScheme) : row.equityScheme;
+    out.push(withIndex({ key: row.key, label: row.label, kind: row.kind, funds, category: row.category, passive, equityScheme }, row.key, row.kind));
+  }
+  // W-60c H2: a fund held with no row (no look-through record, a record listing no company, no proxy list) is a row with its reason
+  for (const f of held.filter((x) => !seen.has(`fund|${x.key}`))) {
+    out.push(withIndex({ key: f.key, label: f.label, kind: 'fund', funds: 1, category: f.category, passive: isPassiveName(f.category) || isPassiveName(f.label), equityScheme: f.equityScheme }, f.key, 'fund'));
+  }
+  // W-60c B3 (b): a category of two or more held funds none of which has a company list is a sleeve too, named as not compared
+  for (const cat of new Set(held.map((f) => f.category).filter((c): c is string => c !== null && c.trim() !== ''))) {
+    const inCat = heldIn(cat);
+    if (inCat.length < 2 || seen.has(`sleeve|${cat}`)) continue;
+    out.push(withIndex({ key: cat, label: cat, kind: 'sleeve', funds: inCat.length, category: cat, passive: isPassiveName(cat), equityScheme: inCat.every((f) => f.equityScheme) }, cat, 'sleeve'));
   }
   return out;
 }

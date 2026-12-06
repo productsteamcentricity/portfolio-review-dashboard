@@ -27,7 +27,8 @@
 // TEXT: the bank's sentence is the diagnosis, word for word, with ", and its three-year alpha is {alpha}" an optional clause. The
 // evidence part (wording a default awaiting the owner) names the fund, its active share of its portfolio at two decimals, the
 // category index, the proxy fund and its date, and ONCE the part of the fund that is cash or holdings not matched to a listed
-// company (it counts as different from the index); the §4 item 2 qualifier only for the proxy's own unmatched part. The default
+// company (it counts as different from the index); the §4 item 2 qualifier only for the proxy's own unmatched part, and
+// (W-60c B3) only from the engine's `unkeyed.proxy` (the row's proxyUnkeyedShare), never inferred from the combined coverage. The default
 // markers (category index, proxy fund, wording) are CARD-ONLY lines (W-60b M2): carried in the fill CARD_NOTES_FILL, which no
 // template reads, so they are never in the text an analyst edits or exports; the view-model shows them with the card's notes.
 // Defaults awaiting the owner: severity watch; one observation per fund; affected share 0; the alpha printed with two decimals.
@@ -44,7 +45,7 @@ import { FUNDS_BY_CATEGORY_INDEX, isFundCandidate, notJudgedList, notJudgedWhy }
 export type CategoryRow = {
   key: string; label: string; kind: 'fund' | 'sleeve'; funds: number; category: string | null; passive: boolean; equityScheme: boolean;
   index: string | null; proxyFund: string | null; proxyAsOn: string | null;
-  activeShare?: number; overlap?: number; coverage?: number; unkeyedShare?: number; why?: string;
+  activeShare?: number; overlap?: number; coverage?: number; unkeyedShare?: number; proxyUnkeyedShare?: number; why?: string;
   members?: Array<{ key: string; label: string; activeShare?: number; overlap?: number; why?: string }>;
   membersWhy?: string;
 };
@@ -58,7 +59,7 @@ export const isCategoryRow = (v: unknown): v is CategoryRow =>
   isObj(v) && isText(v.key) && isText(v.label) && (v.kind === 'fund' || v.kind === 'sleeve') && isFiniteNum(v.funds)
   && textOrNull(v.category) && typeof v.passive === 'boolean' && typeof v.equityScheme === 'boolean'
   && textOrNull(v.index) && textOrNull(v.proxyFund) && textOrNull(v.proxyAsOn)
-  && pct0to100(v.activeShare) && pct0to100(v.overlap) && share0to1(v.coverage) && share0to1(v.unkeyedShare)
+  && pct0to100(v.activeShare) && pct0to100(v.overlap) && share0to1(v.coverage) && share0to1(v.unkeyedShare) && share0to1(v.proxyUnkeyedShare)
   && (v.activeShare === undefined) === (v.overlap === undefined)
   && (v.members === undefined || (Array.isArray(v.members) && v.members.every(isMember)));
 export const isCategoryRows = (v: unknown): v is readonly CategoryRow[] => Array.isArray(v) && v.every(isCategoryRow);
@@ -91,11 +92,12 @@ export function unkeyedClause(share: number | undefined, whose: string): string 
   if (share === undefined || printed(share * 100) <= 0) return '';
   return `; ${pctText(share * 100)} of ${whose} is cash or holdings that cannot be matched to a listed company, and counts as different from the index`;
 }
-/** §4 item 2, said once: below coverage_qualify, and only when the PROXY's unmatched part is what lowers the coverage (the row's own
- * part is already in unkeyedClause). */
-export function proxyCoverageClause(coverage: number | undefined, unkeyed: number | undefined, qualify: number): string {
-  if (coverage === undefined || coverage >= qualify || coverage >= 1 - (unkeyed ?? 0) - 1e-9) return '';
-  return `; only ${pctText(coverage * 100)} of the proxy fund's portfolio is matched to listed companies`;
+/** W-60c B3 (a): the PROXY's own unmatched part, from the engine's `unkeyed.proxy` (the row's `proxyUnkeyedShare`) and nothing else;
+ * never merged with the row's own part (unkeyedClause) or inferred from the combined coverage. Said (§4 item 2) only when the
+ * proxy's matched part, 1 minus that share, is below coverage_qualify; '' otherwise or when the engine gives no figure. */
+export function proxyUnkeyedClause(proxyShare: number | undefined, qualify: number): string {
+  if (proxyShare === undefined || 1 - proxyShare >= qualify) return '';
+  return `; ${pctText(proxyShare * 100)} of the proxy fund's portfolio is cash or holdings that cannot be matched to a listed company`;
 }
 
 /** W-60b H1: what DIV-08 did not test on a scope, or null when it tested every candidate and the alpha clause does not apply. */
@@ -130,7 +132,7 @@ export const DIV_08 = defineRule({
       // the bank's sentence, word for word; the alpha clause is optional (§4 item 1)
       diagnosis: '{fund} holds about {index_like_pct} of its portfolio in line with the {index}{alpha_clause}: active fees for index-like holdings.',
       // default awaiting the owner: the bank words no evidence part (its footnote: the proxy fund and date)
-      evidence: '{fund}: active share {active_share} of its portfolio against the {index}, its category index ({proxy_note}){unkeyed_clause}{proxy_coverage_clause}.',
+      evidence: '{fund}: active share {active_share} of its portfolio against the {index}, its category index ({proxy_note}){unkeyed_clause}{proxy_unkeyed_clause}.',
       implication: '',
     },
   },
@@ -164,7 +166,7 @@ export const DIV_08 = defineRule({
           active_share: pctText(f.activeShare),
           proxy_note: proxyNote(f),
           unkeyed_clause: unkeyedClause(f.unkeyedShare, 'the fund'),
-          proxy_coverage_clause: proxyCoverageClause(f.coverage, f.unkeyedShare, qualify),
+          proxy_unkeyed_clause: proxyUnkeyedClause(f.proxyUnkeyedShare, qualify),
           [CARD_NOTES_FILL]: [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT, EVIDENCE_WORDING_DEFAULT, ...(outcome === null ? [] : [`DIV-08 on this scope: ${outcome}.`])].join('\n'),
         },
       });

@@ -16,7 +16,12 @@ import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
 import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { indexResultsOf, INDEX_NAMES, chooseProxy, type IndexProxy } from '../../../app/src/engine/lookthrough/index-proxy.ts';
-import { INDEX_PATHS, INDEX_UNKEYED_PATHS, indexMetricsOf, indexPath, observationInputOf, SCOPES_DIFFER } from '../../../app/src/observations/adapter.ts';
+import { composeRun } from '../../../app/src/observations/compose.ts';
+import { evaluateRules } from '../../../app/src/observations/framework.ts';
+import { OBSERVATION_THRESHOLDS } from '../../../app/src/observations/thresholds.ts';
+import { pctText } from '../../../app/src/observations/rules/div-08.ts';
+import { DIV_09 } from '../../../app/src/observations/rules/div-09.ts';
+import { FUNDS_BY_CATEGORY_INDEX, INDEX_PATHS, INDEX_UNKEYED_PATHS, indexMetricsOf, indexPath, observationInputOf, SCOPES_DIFFER, SLEEVES_BY_CATEGORY_INDEX } from '../../../app/src/observations/adapter.ts';
 
 const CR = 1e7;
 const A = 'Sample Client A';
@@ -80,5 +85,43 @@ describe('W-60 item 1: the scope\'s unkeyed share on the index paths', () => {
       assert.ok(x.kind === 'missing' && x.reason.includes(SCOPES_DIFFER), `${p}: ${JSON.stringify(x)}`);
     }
     void B;
+  });
+});
+
+// W-60c B3 (a): the rows of the category-index paths carry the PROXY's unmatched part from the engine's unkeyed.proxy, apart from
+// the row's own (unkeyed.book). Here the proxy lists 90% of its equity by company: 0.10 on every row, whatever the row's coverage.
+describe('W-60c B3 (a): proxyUnkeyedShare on the category rows is the engine\'s unkeyed.proxy', () => {
+  test('the Flexi Cap sleeve and its funds: proxyUnkeyedShare 0.10 (copied), unkeyedShare the row\'s own', () => {
+    // coverage_silent 0.3 here (an engine option), so Quebec (0.48 of its equity listed) has a figure and the sleeve is present
+    const low = indexResultsOf(family.basis.key, family.equity, itemsFor(review.holdings), proxies, { coverageSilent: 0.3 });
+    const m = observationInputOf(family, 'RO', '2026-10-31', undefined, undefined, low).metrics;
+    const rows = [...v<Array<{ kind: string; key: string; proxyUnkeyedShare?: number; unkeyedShare?: number; coverage?: number }>>(m[FUNDS_BY_CATEGORY_INDEX]!), ...v<Array<{ kind: string; key: string; proxyUnkeyedShare?: number; unkeyedShare?: number }>>(m[SLEEVES_BY_CATEGORY_INDEX]!)];
+    const engine = low.byIndex.find((e) => e.proxy.index === 'Nifty 500')!.rows;
+    assert.ok(rows.length >= 3, JSON.stringify(rows));
+    for (const r of rows) {
+      const e = engine.find((x) => x.kind === r.kind && x.key === r.key)!;
+      assert.equal(r.proxyUnkeyedShare, e.comparison.unkeyed.proxy, r.key);
+      assert.equal(r.unkeyedShare, e.comparison.unkeyed.book ?? undefined, r.key);
+      assert.ok(Math.abs(r.proxyUnkeyedShare! - 0.1) < 1e-9, `${r.key}: ${r.proxyUnkeyedShare}`);
+    }
+  });
+
+  // A proxy that really is partly unmatched: it lists 70% of its equity by company (keyedShare 0.7), so 30.00% of the proxy's
+  // portfolio cannot be matched, below coverage_qualify 0.8. The sleeve (Papa 1 cr + Quebec 3 cr, both with a company list) is
+  // made to fire by a table whose sleeve threshold is 100 (a test table; the shipped value is unchanged). The proxy sentence prints
+  // the engine's unkeyed.proxy, 30.00%, and the sleeve's own part (unkeyed.book, 49.00%) in its own clause; the combined coverage
+  // is never printed.
+  test('a sleeve whose proxy is partly unmatched: the proxy sentence prints the engine\'s proxy figure (30.00%)', () => {
+    const proxy70: IndexProxy = { ...proxy500, holdings: { ...proxy500.holdings!, keyedShare: 0.7 } };
+    const r70 = indexResultsOf(family.basis.key, family.equity, itemsFor(review.holdings), INDEX_NAMES.map((i) => (i === 'Nifty 500' ? proxy70 : noProxy(i))), { coverageSilent: 0.3 });
+    const input = observationInputOf(family, 'RO', '2026-10-31', undefined, undefined, r70);
+    const table = { ...OBSERVATION_THRESHOLDS, values: { ...OBSERVATION_THRESHOLDS.values, sleeve_active_share_low_pct: 100 } };
+    const c = composeRun(evaluateRules([DIV_09], input, table), [DIV_09]);
+    const engine = r70.byIndex.find((e) => e.proxy.index === 'Nifty 500')!.rows.find((x) => x.kind === 'sleeve')!.comparison;
+    assert.ok(Math.abs(engine.unkeyed.proxy! - 0.3) < 1e-9, String(engine.unkeyed.proxy));
+    const t = c.shown[0]!.text!.parts.evidence;
+    assert.match(t, new RegExp(`; ${pctText(engine.unkeyed.book! * 100).replace('.', '\\.')} of the sleeve is cash or holdings that cannot be matched to a listed company, and counts as different from the index; 30\\.00% of the proxy fund's portfolio is cash or holdings that cannot be matched to a listed company\\.$`));
+    const cov = engine.activeShare.kind === 'value' ? engine.activeShare.coverage : undefined;
+    assert.ok(cov !== undefined && !t.includes(pctText(cov * 100)), `the combined coverage ${cov} is not printed: ${t}`);
   });
 });

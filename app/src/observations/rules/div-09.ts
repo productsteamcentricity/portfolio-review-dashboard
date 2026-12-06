@@ -26,6 +26,11 @@
 //     path as missing naming each sleeve and the fund without a figure, so the rule is "not evaluated", never "silent"; when some
 //     are judged and others not, the outcome says "tested on N of M" and names the others (card-only line, or OUTCOME_NOTES on a
 //     silent result). A scope with no equity fund is "not evaluated" likewise.
+//   - W-60c B3: {n} and every count of funds is the number HELD in the category in the scope (the engine's `held` funds, with or
+//     without a company list); a sleeve holding a fund with no figure of its own (no look-through record, or none for any reason)
+//     is not judged, its reason giving both counts and naming each such fund with its reason. The proxy's unmatched part is the
+//     engine's `unkeyed.proxy` only (div-08.ts proxyUnkeyedClause), never inferred from the sleeve's coverage, which includes the
+//     sleeve's own missing look-through.
 // TEXT: the bank's E sentence is the diagnosis (it carries the claim; the framework requires a diagnosis) and its I sentence the
 // implication, word for word, with the book clause appended to it as an optional clause on the first sleeve only (a sentence of
 // eight or more words is never repeated, §5). {category} is the category label with a trailing "Fund" or "Funds" dropped. The
@@ -40,7 +45,7 @@ import { isFiniteNum, isObj } from './shared.ts';
 import { displayRounded } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { isSleeveCandidate, notJudgedList, notJudgedWhy, SLEEVES_BY_CATEGORY_INDEX } from '../adapter.ts';
-import { CARD_NOTES_FILL, CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, isCategoryRows, pctText, printed, PROXY_DEFAULT, proxyCoverageClause, proxyNote, unkeyedClause, type CategoryRow } from './div-08.ts';
+import { CARD_NOTES_FILL, CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, isCategoryRows, pctText, printed, PROXY_DEFAULT, proxyNote, proxyUnkeyedClause, unkeyedClause, type CategoryRow } from './div-08.ts';
 
 export const BOOK_INDEX = 'Nifty 500';
 const isBookUnkeyed = (v: unknown): v is { book: number; proxy: number } =>
@@ -81,7 +86,7 @@ export const DIV_09 = defineRule({
     RO: {
       diagnosis: DIV_09_BANK_E,
       // default awaiting the owner: the bank words no evidence part
-      evidence: 'The {category} sleeve: active share {sleeve_as} of its pooled portfolio against the {index}, its category index ({proxy_note}){unkeyed_clause}{proxy_coverage_clause}.',
+      evidence: 'The {category} sleeve: active share {sleeve_as} of its pooled portfolio against the {index}, its category index ({proxy_note}){unkeyed_clause}{proxy_unkeyed_clause}.',
       implication: `${DIV_09_BANK_I}{book_clause}`,
     },
   },
@@ -127,7 +132,7 @@ export const DIV_09 = defineRule({
           dup_share: pctText(s.overlap),
           proxy_note: proxyNote(s),
           unkeyed_clause: unkeyedClause(s.unkeyedShare, 'the sleeve'),
-          proxy_coverage_clause: proxyCoverageClause(s.coverage, s.unkeyedShare, qualify),
+          proxy_unkeyed_clause: proxyUnkeyedClause(s.proxyUnkeyedShare, qualify),
           book_clause: bookClause,
           [CARD_NOTES_FILL]: [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT, EVIDENCE_WORDING_DEFAULT, ...(outcome === null ? [] : [`DIV-09 on this scope: ${outcome}.`])].join('\n'),
         },

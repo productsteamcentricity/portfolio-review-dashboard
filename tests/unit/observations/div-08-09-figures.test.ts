@@ -17,7 +17,7 @@ const val = (v: unknown): Value<unknown> => ({ kind: 'value', v, unit: 'pct', pr
 const PCTS = /-?\d+(?:\.\d+)?%/g;
 const pcts = (t: string): number[] => [...t.matchAll(PCTS)].map((m) => Number(m[0].slice(0, -1)));
 
-const fund = { key: 'R', label: 'R Fund', kind: 'fund', funds: 1, category: 'Value / Contra Fund', passive: false, equityScheme: true, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: '2026-10-31', activeShare: 34.996, overlap: 65.004, coverage: 0.70001, unkeyedShare: 0.12874 };
+const fund = { key: 'R', label: 'R Fund', kind: 'fund', funds: 1, category: 'Value / Contra Fund', passive: false, equityScheme: true, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: '2026-10-31', activeShare: 34.996, overlap: 65.004, coverage: 0.70001, unkeyedShare: 0.12874, proxyUnkeyedShare: 0.30001 };
 const sleeve = {
   key: 'S', label: 'Flexi Cap Fund', kind: 'sleeve', funds: 2, category: 'Flexi Cap Fund', passive: false, equityScheme: true, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: '2026-10-31',
   activeShare: 42.874, overlap: 57.126, coverage: 0.73563, unkeyedShare: 0.26437,
@@ -25,12 +25,13 @@ const sleeve = {
 };
 
 describe('W-60 item 6: printed figures', () => {
-  test('DIV-08: every percentage printed is one of the row\'s figures, rounded once (35.00, 65.00, 12.87, 70.00)', () => {
+  test('DIV-08: every percentage printed is one of the row\'s figures, rounded once (35.00, 65.00, 12.87, 30.00)', () => {
     const c = composeRun(evaluateRules([DIV_08], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics: { [FUNDS_BY_CATEGORY_INDEX]: val([fund]) } }), [DIV_08]);
     const t = c.shown[0]!.text!.full;
-    const allowed = new Set([fund.activeShare, fund.overlap, fund.unkeyedShare * 100, fund.coverage * 100].map((x) => pctText(x)));
+    // W-60c B3 (a): the proxy's part is the engine's unkeyed.proxy (30.00%), never the combined coverage (70.00%)
+    const allowed = new Set([fund.activeShare, fund.overlap, fund.unkeyedShare * 100, fund.proxyUnkeyedShare * 100].map((x) => pctText(x)));
     for (const m of t.match(PCTS)!) assert.ok(allowed.has(m), `${m} in ${t}`);
-    assert.deepEqual([...new Set(t.match(PCTS))].sort(), ['12.87%', '35.00%', '65.00%', '70.00%']);
+    assert.deepEqual([...new Set(t.match(PCTS))].sort(), ['12.87%', '30.00%', '35.00%', '65.00%']);
     assert.equal(c.shown[0]!.observation.evidence[0]!.value, fund.activeShare, 'the evidence is the engine\'s figure, unrounded');
   });
 
@@ -56,7 +57,7 @@ describe('W-60 item 6: printed figures', () => {
   });
 
   test('an active share of exactly 0.00 or 100.00 prints as it is (the ends are figures, not errors)', () => {
-    const c = composeRun(evaluateRules([DIV_08], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics: { [FUNDS_BY_CATEGORY_INDEX]: val([{ ...fund, activeShare: 0, overlap: 100, coverage: undefined, unkeyedShare: 0 }]) } }), [DIV_08]);
+    const c = composeRun(evaluateRules([DIV_08], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics: { [FUNDS_BY_CATEGORY_INDEX]: val([{ ...fund, activeShare: 0, overlap: 100, coverage: undefined, unkeyedShare: 0, proxyUnkeyedShare: 0 }]) } }), [DIV_08]);
     const t = c.shown[0]!.text!.full;
     assert.match(t, /holds about 100\.00% of its portfolio in line/);
     assert.match(t, /active share 0\.00% of its portfolio against/);

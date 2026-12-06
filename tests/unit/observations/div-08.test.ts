@@ -74,12 +74,14 @@ describe('DIV-08 on typed rows', () => {
     assert.deepEqual([x.observation.driver, x.observation.swot], ['return', ['W']]);
   });
 
-  test('§4 item 2 said once: the fund\'s own unmatched part in its clause only; the proxy\'s, when it lowers the coverage, in one more', () => {
+  test('W-60c B3 (a): the fund\'s own unmatched part in its clause; the proxy\'s only from the engine\'s unkeyed.proxy, never from the coverage', () => {
     const own = composed([fund('Romeo', { coverage: 0.7, unkeyedShare: 0.3 })]).shown[0]!.text!.parts.evidence;
     assert.match(own, /30\.00% of the fund is cash or holdings/);
-    assert.doesNotMatch(own, /proxy fund's portfolio is matched/);
-    const proxy = composed([fund('Romeo', { coverage: 0.7, unkeyedShare: 0.1 })]).shown[0]!.text!.parts.evidence;
-    assert.match(proxy, /; only 70\.00% of the proxy fund's portfolio is matched to listed companies\.$/);
+    assert.doesNotMatch(own, /proxy fund's portfolio/);
+    const inferred = composed([fund('Romeo', { coverage: 0.7, unkeyedShare: 0.1 })]).shown[0]!.text!.parts.evidence;
+    assert.doesNotMatch(inferred, /proxy fund's portfolio|70\.00%/, 'no proxy figure from the engine: nothing is inferred from the coverage');
+    const proxy = composed([fund('Romeo', { coverage: 0.7, unkeyedShare: 0.1, proxyUnkeyedShare: 0.25 })]).shown[0]!.text!.parts.evidence;
+    assert.match(proxy, /; 25\.00% of the proxy fund's portfolio is cash or holdings that cannot be matched to a listed company\.$/);
   });
 
   test('the large-cap clause: no alpha = not evaluated, said so on a large-cap card; with alpha below 0.00 it fires alone', () => {
