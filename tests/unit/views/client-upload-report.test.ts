@@ -122,6 +122,17 @@ describe('B1, B2: every scheme whose rows do not add to 100 says so, with a work
 
 describe('the slot states', () => {
   const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Alpha')]);
+  test('B3: the chip is true: used by no holding, used and clean, used with others not used', () => {
+    const none = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded));
+    assert.deepEqual([none.chip, none.tone], ['Read, not used by any holding', 'warn']);
+    const used = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded, [{ id: 'h1', name: 'Alpha', key: 'Alpha (*)' }]));
+    assert.deepEqual([used.chip, used.tone], ['In use', 'ok']);
+    const two = soaLoaded([SOA_HEADER, ...alphaRows('Alpha'), ...twoRows('Beta AIF Percent', 25, 75)]);
+    const some = clientUploadSlotView('soa', slot(two), ctxOf(two, [{ id: 'h1', name: 'Alpha', key: 'Alpha (*)' }]));
+    assert.deepEqual([some.chip, some.tone], ['In use, see the notes', 'warn']);
+    const noLt = clientUploadSlotView('soa', slot(loaded), { ...ctxOf(loaded), lookthrough: null });
+    assert.equal(noLt.chip, 'Read, not used by any holding');
+  });
   test('without an accepted review: disabled with the reason', () => {
     const vm = clientUploadSlotView('soa', null, { ...ctxOf(loaded), baseAccepted: false });
     assert.equal(vm.chip, 'Base file first');

@@ -101,7 +101,7 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.deepEqual(mix(s), { 'Large Cap': 70, 'Small Cap': 20, Others: 10 });
     assert.equal(alphaLt(s).asOn.kind, 'missing', 'no date computed: the statement states none');
     const vm = soaSlot(s);
-    assert.equal(vm.chip, 'In use');
+    assert.equal(vm.chip, 'In use, see the notes', 'used, with two schemes no holding uses');
     assert.deepEqual(note(vm, 'unused'), ['Beta AIF Percent', 'Gamma AIF Fraction'], 'read, used by no holding');
     assert.match(note(vm, 'use')![0]!, /^Alpha \(PMS\): used by Alpha \(the look-through's source for it: the uploaded statement\)\.$/);
     assert.deepEqual(note(vm, 'fractions'), ['Gamma AIF Fraction']);

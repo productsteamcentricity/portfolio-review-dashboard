@@ -106,8 +106,13 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
   }
   if (kind === 'soa') {
     const notes = soaNotes(slot.loaded as LoadedSoa, ctx);
-    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added'].includes(n.id));
-    return { ...base, chip: warn ? 'In use, see the notes' : 'In use', tone: warn ? 'warn' : 'ok', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
+    // B3 (Gate B): "In use" only when a holding uses an uploaded scheme; "see the notes" when others are not used, not read,
+    // or not adding to 100
+    const m = ctx.merge, lt = ctx.lookthrough;
+    const used = m !== null && lt !== null && m.added.some((a) => lt.holdings.some((h) => h.provider === 'soa-upload' && h.sourceKey === a.key));
+    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused'].includes(n.id));
+    const chip = !used ? 'Read, not used by any holding' : warn ? 'In use, see the notes' : 'In use';
+    return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
   }
   return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
 }
