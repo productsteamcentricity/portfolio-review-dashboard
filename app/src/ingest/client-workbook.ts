@@ -5,6 +5,7 @@
 
 import { MONITOR_LIMITS, refArea, type MonitorSheetJS } from './load-monitor.ts';
 import type { Aoa } from './vendor/cells.ts';
+import { sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
 
 export type ClientSheetJS = MonitorSheetJS;
 
@@ -58,6 +59,9 @@ export type ClientSheets = { ok: true; sheets: ClientSheet[] } | ClientUploadErr
  * expanded (a sparse sheet declared as A1:XFD1048576 would otherwise become rows of empty cells first). */
 export function readClientSheets(bytes: Uint8Array, xlsx: ClientSheetJS): ClientSheets {
   if (bytes.length > CLIENT_LIMITS.maxBytes) return { refused: true, reason: 'too-large', message: `the file is ${bytes.length} bytes, above the limit of ${CLIENT_LIMITS.maxBytes}` };
+  // W-65: the sheet limit first from the names-only pass, before any sheet is parsed (the after-parse check stays).
+  const declared = sheetCountBeforeParse(xlsx, bytes);
+  if (declared !== null && declared > CLIENT_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(declared, CLIENT_LIMITS.maxSheets) };
   let wb: { SheetNames: string[]; Sheets: Record<string, unknown> };
   try {
     wb = xlsx.read(bytes, { type: 'array', cellDates: true, cellNF: true, cellText: false, cellFormula: false });
@@ -65,7 +69,7 @@ export function readClientSheets(bytes: Uint8Array, xlsx: ClientSheetJS): Client
     return { refused: true, reason: 'unreadable', message: `the file could not be read as an Excel workbook (${(err as Error).message})` };
   }
   const names = Array.isArray(wb.SheetNames) ? wb.SheetNames.map((n) => String(n)) : [];
-  if (names.length > CLIENT_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: `the workbook has ${names.length} sheets, above the limit of ${CLIENT_LIMITS.maxSheets}` };
+  if (names.length > CLIENT_LIMITS.maxSheets) return { refused: true, reason: 'too-many-sheets', message: sheetLimitMessage(names.length, CLIENT_LIMITS.maxSheets) };
   const sheets: ClientSheet[] = [];
   let cells = 0;
   for (const n of names) {
