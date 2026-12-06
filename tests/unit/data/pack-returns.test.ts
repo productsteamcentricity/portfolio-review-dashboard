@@ -1,4 +1,4 @@
-// covers: E-147 M10u (W-67: the MF Screener data pack as the last source of fund returns on section 5)
+// covers: E-147 M10u (this ticket: the MF Screener data pack as the last source of fund returns on section 5)
 // Item 1, the name-to-code map the pack join uses (data/performance-sources.ts packCodesByName), checked over the
 // embedded FUND_RANKS_CODES: every name kept is a Regular-plan name and every code kept is one scheme code, given for
 // no other name. On the October 2026 data: 1,262 names; 13 name a Direct plan (Direct-only schemes) and are left out;

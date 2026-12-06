@@ -1,4 +1,4 @@
-// covers: U-41 E-147 M10u D-026 (W-67 items 4 and 5: the MF Screener data pack's lines under section 5's weighted table)
+// covers: U-41 E-147 M10u D-026 (this ticket items 4 and 5: the MF Screener data pack's lines under section 5's weighted table)
 // Through the real engine and view-model, synthetic pack and holdings (returns and dates only; codes 700001 upward are
 // outside the AMFI range). Every line about a figure is true for the figure printed: the pack named with the date the
 // engine gives its table; the funds whose return comes from it; the engine's lists counted (names in the join = in the

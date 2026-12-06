@@ -1,4 +1,4 @@
-// covers: E-147 M10u KI-001 (W-67 item 3: accepting, replacing or removing an MF Screener data pack recomputes section 5)
+// covers: E-147 M10u KI-001 (this ticket item 3: accepting, replacing or removing an MF Screener data pack recomputes section 5)
 // The page store over the memory pack store (services/screener-store.ts) and the port's currentPack (data/
 // performance-sources.ts currentPackOf), with the page's performance line (performanceWithPack). The sample review's funds
 // are not in the reference data, so the performance line here weighs one synthetic fund (Fixture B, 1 Cr) that the

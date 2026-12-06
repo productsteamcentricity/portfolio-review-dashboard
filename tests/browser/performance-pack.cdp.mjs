@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// covers: E-147 M10u D-026 (W-67: the MF Screener data pack as the last source of fund returns, section 5 on the built page)
+// covers: E-147 M10u D-026 (this ticket: the MF Screener data pack as the last source of fund returns, section 5 on the built page)
 // performance-pack.cdp.mjs: the built page (app/dist/index.html, run `node scripts/build.mjs` first) in headless Edge or
 // Chrome with a fresh profile, deleted at the end. A synthetic base file (syn-standard) and a synthetic pack
 // (tests/fixtures/make-screener-pack.ts, with every score, rank and parameter field taken out before it is written: the
