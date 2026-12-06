@@ -116,7 +116,8 @@ export function statusSentences(cells: readonly CellDisplay[], explained: readon
   for (const c of cells) {
     if (c.footnoteStatus === null) continue;
     if (c.text !== MISSING_MARKER && c.marker !== null && explained.includes(c.marker)) continue;
-    const s = statusSentence(c.footnoteStatus);
+    // W-56b F3: a dash names its status as a dash, never as a marker the page does not print ("p marks ...").
+    const s = c.text === MISSING_MARKER ? `A dash marks a figure that is missing: ${STATUS_PHRASE[c.footnoteStatus]}.` : statusSentence(c.footnoteStatus);
     if (!out.includes(s)) out.push(s);
   }
   return out;
@@ -160,6 +161,29 @@ export function markerNotes(notes: readonly string[], markers: readonly string[]
   const names = (n: string, m: string): boolean =>
     n.startsWith(`${m} `) || n.startsWith(`${m}:`) || [' ', ';', ',', '.'].some((end) => n.includes(`marked ${m}${end}`));
   return notes.filter((n) => ms.some((m) => names(n, m)));
+}
+
+/** W-56b F3: every marker a note may explain (the daggers, the section sign, "p", "s", "a"). */
+export const KNOWN_MARKERS: readonly string[] = [String.fromCharCode(0x2020), String.fromCharCode(0x2021), String.fromCharCode(0x00a7), PARTIAL_MARKER, STALE_MARKER, 'a'];
+
+/** W-56b F3: the notes a page prints: a note explaining a marker only when the page prints that marker; the others all. */
+export function notesForPage(notes: readonly string[], pageMarkers: readonly string[]): string[] {
+  const explains = new Set(markerNotes(notes, KNOWN_MARKERS));
+  const mine = new Set(markerNotes(notes, pageMarkers));
+  return notes.filter((n) => !explains.has(n) || mine.has(n));
+}
+
+/**
+ * W-56b F3: the notes giving the reason of a dash the page prints: a note "<row path>: XIRR ... blank" whose path names a
+ * row of the page with a dashed cell. Protected: the reason of a dash never goes to the speaker notes alone.
+ */
+export function dashReasonNotes(notes: readonly string[], dashedRows: readonly string[]): string[] {
+  return notes.filter((n) => {
+    const at = n.indexOf(': ');
+    if (at < 0 || !/\b(blank|missing|not shown)\b/.test(n.slice(at))) return false;
+    const path = n.slice(0, at);
+    return dashedRows.some((name) => name !== '' && path.includes(name));
+  });
 }
 
 /** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
@@ -329,10 +353,14 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     // A marker the view-model's notes already explain (the holdings notes explain "p") needs no status sentence.
     const explained = client.notes.some((s) => s.includes(`marked ${PARTIAL_MARKER} `)) ? [PARTIAL_MARKER] : [];
     const status = statusSentences(cells, explained);
-    // A31: the notes that explain a marker the page prints stay on the slide, as the status sentences do.
+    // A31: the notes that explain a marker the page prints stay on the slide, as the status sentences do; W-56b F3: a marker
+    // note only on a page with its marker, and the reason of a printed dash protected too.
     const markers = [...rows.flatMap((r) => r.markers), ...cells.map((c) => c.marker ?? '')];
-    const protectedNotes = [...markerNotes(client.notes, markers), ...(blank ? [SUBTOTAL_NOTE] : []), ...status];
-    return fitFootnote([...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...client.notes, ...(blank ? [SUBTOTAL_NOTE] : []), ...status], measure, protectedNotes);
+    const notes = notesForPage(client.notes, markers);
+    const numeric = cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor');
+    const dashedRows = rows.filter((r) => numeric.some((c) => r.cells[c.id as NumericId].text === MISSING_MARKER)).map((r) => r.name);
+    const protectedNotes = [...markerNotes(notes, markers), ...dashReasonNotes(notes, dashedRows), ...(blank ? [SUBTOTAL_NOTE] : []), ...status];
+    return fitFootnote([...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption, ...notes, ...(blank ? [SUBTOTAL_NOTE] : []), ...status], measure, protectedNotes);
   };
   type Plan = { client: Client; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
   const plans: Plan[] = vm.clients.map((client) => {

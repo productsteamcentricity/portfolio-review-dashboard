@@ -556,3 +556,30 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
   assert.ok(foots.some((f) => f.includes(C24_SOURCE)), 'C-24 names its XIRR source');
   assert.ok(foots.some((f) => f.includes('each holding\'s row is the base file\'s figure')), 'C-21 names its sources');
 });
+
+test('F3: a marker note only beside its marker; a dash names itself as a dash; the reason of a dash stays on the slide', async () => {
+  const { store, w } = storeOf('syn-standard', { irr: true });
+  const key = firstClientKey(store);
+  store.dispatch({ type: 'scope-picked', key });
+  const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'holdings-performance' });
+  assert.ok(out.kind === 'deck');
+  const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
+  assert.ok(slides.length > 0);
+  const vm = buildHoldingsVM(store.get().review!, { irr: irrHookFrom(store.get().irr.returns) });
+  const client = vm.clients.find((c) => c.key === key.slice('client:'.length).split(',')[0])!;
+  let dashReasons = 0;
+  for (const s of slides) {
+    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    const cells = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells.slice(1).map((c) => c.text));
+    const names = s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text);
+    if (/p marks a figure/.test(foot) || /marked p\b/.test(foot)) assert.ok(cells.some((t) => /\dp$/.test(t)), `slide ${s.index}: a p note without a p`);
+    for (const m of [DAGGER, DOUBLE_DAGGER]) if (foot.includes(`${m} `)) assert.ok(names.some((n) => n.includes(m)), `slide ${s.index}: a ${m} note without its marker`);
+    // The reasons of the dashes this page prints: in the footnote, never only in the speaker notes.
+    const dashed = s.tables[0]!.rows.slice(1).filter((r) => r.cells.slice(1).some((c) => c.text === '—')).map((r) => r.cells[0]!.text.replace(/[†‡§]/g, ''));
+    for (const n of client.notes.filter((x) => /: (XIRR|BMXIRR)[^.]* blank/.test(x))) {
+      const path = n.slice(0, n.indexOf(': '));
+      if (dashed.some((d) => path.includes(d))) { dashReasons++; assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 40)}" stays on the slide`); }
+    }
+  }
+  assert.ok(dashReasons > 0, 'the case has a dash with its reason (the reviewer\'s Grand Total XIRR)');
+});
