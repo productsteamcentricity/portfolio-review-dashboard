@@ -8,13 +8,47 @@ import type { DayNumber, Value } from '../model/value.ts';
 import type { MonitorBlocks } from '../ingest/load-monitor.ts';
 import type { PerformanceSources } from '../engine/returns/performance.ts';
 import type { FundReturnSource, FundReturnTable } from '../engine/returns/portfolio-returns.ts';
-import { monitorAsOn } from '../engine/returns/portfolio-returns.ts';
+import { monitorAsOn, TENOR_KEY } from '../engine/returns/portfolio-returns.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from '../engine/value.ts';
 import { parseDayText } from '../engine/dates.ts';
 import { parseProductClassRules } from '../engine/match/product-class.ts';
 import { asOnOf, readBlock, type BlockText, domBlockText } from './refdata.ts';
 import { priceDayOf } from './price-days.ts';
+import { isDirectKey } from '../engine/match/rekey.ts';
+import type { AcceptedPack } from '../ingest/screener-pack/types.ts';
+import type { ScreenerStore } from '../services/screener-store.ts';
+import type { Holding } from '../model/holding.ts';
+import type { ReturnsSource } from '../model/returns.ts';
+import { FUNDS_FILE, packFundSource, type PackFundSourceResult } from '../engine/returns/pack-sources.ts';
+import { computePerformance, WEIGHTED_TENORS, type PerformanceResult, type WeightedTenor } from '../engine/returns/performance.ts';
+
+/**
+ * W-67 item 1: the vendor Regular name -> AMFI scheme code map the pack join uses (engine/returns/pack-sources.ts joins
+ * by this exact code, never by a similar name), from the embedded FUND_RANKS_CODES. Only clean entries are kept: a name
+ * that names a Direct plan (its code is a Direct plan's code), a code that is not one number, and a code given for more
+ * than one name are left out, each with its reason (on the October 2026 data: 13 Direct-only scheme names of 1,262).
+ */
+export type PackCodeMap = { codesByName: Record<string, string>; total: number; leftOut: Array<{ name: string; reason: string }> };
+
+export function packCodesByName(text: BlockText = domBlockText): PackCodeMap {
+  const block = (readBlock('FUND_RANKS_CODES', text) ?? {}) as Record<string, unknown>;
+  const entries = Object.entries(block);
+  const codeOf = (v: unknown): string | null => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : null);
+  const uses = new Map<string, number>();
+  for (const [, v] of entries) { const c = codeOf(v); if (c !== null) uses.set(c, (uses.get(c) ?? 0) + 1); }
+  const codesByName: Record<string, string> = {};
+  const leftOut: PackCodeMap['leftOut'] = [];
+  for (const [name, v] of entries) {
+    const c = codeOf(v);
+    // Direct plans are not joined to the pack (default awaiting the owner; the engine builds no Direct table)
+    if (isDirectKey(name)) leftOut.push({ name, reason: 'the name is a Direct plan' });
+    else if (c === null || !/^\d+$/.test(c)) leftOut.push({ name, reason: 'its scheme code is not one number' });
+    else if ((uses.get(c) ?? 0) > 1) leftOut.push({ name, reason: 'its scheme code is also given for another name' });
+    else codesByName[name] = c;
+  }
+  return { codesByName, total: entries.length, leftOut };
+}
 
 /** The uploaded monitors' blocks and the data date each file states, as written. */
 export type MonitorUploads = { blocks: MonitorBlocks; dates: Partial<Record<keyof MonitorBlocks, string>> };
@@ -36,10 +70,11 @@ export function uploadedDay(text: string | undefined, what: string): Value<DayNu
 /**
  * E-147's fund-return sources in their order (NB-04's portfolio-returns.ts): the uploaded MF Monitors (Regular and/or
  * Direct), each table labelled with its month-end as-on date and its true price day (PD-57, PD-58: monitorAsOn), then
- * the embedded MF_PERF and MF_PERF_DIRECT with their VINTAGE dates. The MF Screener data pack is not a source in test
- * build 1 (it is not wired; M10u).
+ * the embedded MF_PERF and MF_PERF_DIRECT with their VINTAGE dates, then (W-67, M10u) the accepted MF Screener data
+ * pack, LAST: its Regular-plan table (engine/returns/pack-sources.ts) only fills a fund that no earlier table of the same
+ * date lists, as the engine's rules allow. A pack the engine refuses adds no source.
  */
-export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, dates: {} }, text: BlockText = domBlockText): FundReturnSource[] {
+export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, dates: {} }, text: BlockText = domBlockText, pack: AcceptedPack | PackReturns | null = null): FundReturnSource[] {
   const up = uploads.blocks;
   type Funds = FundReturnTable['funds'];
   const out: FundReturnSource[] = [];
@@ -53,7 +88,109 @@ export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, da
   if (reg) embedded.regular = { asOn: asOnOf('MF_PERF', text), funds: reg as unknown as Funds };
   if (dir) embedded.direct = { asOn: asOnOf('MF_PERF_DIRECT', text), funds: dir as unknown as Funds };
   if (embedded.regular || embedded.direct) out.push({ source: 'embedded-mf-monitor', plans: embedded });
+  if (pack) {
+    const r = 'summary' in pack ? packReturnsFrom(pack, text) : pack;
+    if (r.source) out.push(r.source);
+  }
   return out;
+}
+
+/** The accepted pack as read for fund returns: the engine's result, the code map it was joined with, the pack's cycle. */
+export type PackReturns = PackFundSourceResult & { codes: PackCodeMap; cycle: string };
+
+/** Read once per pack and block source (W-67b, code F2): a pure function of the pack's bytes and the blocks, so a
+ * recompute (a label edit, an as-on change) reuses the first read; a new pack (each store read) is read anew. */
+const PACK_READS = new WeakMap<AcceptedPack, Map<BlockText, PackReturns>>();
+
+export function packReturnsFrom(pack: AcceptedPack, text: BlockText = domBlockText): PackReturns {
+  const byText = PACK_READS.get(pack) ?? new Map<BlockText, PackReturns>();
+  PACK_READS.set(pack, byText);
+  const done = byText.get(text);
+  if (done) return done;
+  const codes = packCodesByName(text);
+  const r: PackReturns = { ...packFundSource(pack, codes.codesByName), codes, cycle: pack.summary.cycle };
+  byText.set(text, r);
+  return r;
+}
+
+/**
+ * What section 5 prints about the pack (views/performance.ts): the engine's own result and reasons, the Regular table
+ * the pack must share its date with, and the funds whose weighted-return figure takes its return from the pack.
+ */
+export type PackReturnsNote = {
+  cycle: string;
+  refused: string | null;
+  /** The pack table's as-on date as the engine gives it, and where it came from. */
+  asOn: Value<DayNumber> | null;
+  asOnBasis: PackFundSourceResult['asOnBasis'];
+  /** The first Regular table before the pack (the chain's head): a table of another date never fills it. */
+  head: { source: ReturnsSource; asOn: Value<DayNumber> } | null;
+  /** Vendor names of the review's funds whose return at the tenor comes from the pack (the family row's items). */
+  filled: Record<WeightedTenor, string[]>;
+  /** W-67b F1: vendor names of the review's Regular-plan funds the pack has a return for at the tenor that is NOT used,
+   * because an earlier table of the same date lists the fund without that return (the engine's rule; default awaiting
+   * the owner). Each is among the family figure's "without a <tenor> return" items. */
+  setAside: Record<WeightedTenor, string[]>;
+  /** Names with a Regular code (joined), and how many of them are in the pack. */
+  joined: number;
+  inPack: number;
+  unmapped: Array<{ name: string; reason: string }>;
+  noReturn: Array<{ name: string; reasons: Partial<Record<'1y' | '3y' | '5y', string>> }>;
+  codesLeftOut: PackCodeMap['leftOut'];
+};
+
+/** A PerformanceResult with the pack's note when a pack is accepted (absent otherwise, so no pack = today's result). */
+export type PerformanceWithPack = PerformanceResult & { pack?: PackReturnsNote };
+
+/**
+ * The performance line of the page (ui/wiring.ts): computePerformance with the fund-return sources, the accepted pack
+ * last; with a pack, its note. Without a pack it is exactly the call of before W-67.
+ */
+export function performanceWithPack(holdings: readonly Holding[], uploads: MonitorUploads, pack: AcceptedPack | null, text: BlockText = domBlockText): PerformanceWithPack {
+  const r = pack ? packReturnsFrom(pack, text) : null;
+  const fundSources = fundReturnSourcesFrom(uploads, text, r);
+  const res = computePerformance(holdings, performanceSourcesFrom(uploads, text), { fundSources });
+  if (r === null) return res;
+  const headTable = fundSources.find((s) => s.source !== 'screener-pack' && s.plans.regular);
+  const family = res.weighted?.[0];
+  const vendorOf = new Map(holdings.map((h) => [h.id as string, h.instrument?.vendorKey ?? h.instrumentName]));
+  const filled = Object.fromEntries(WEIGHTED_TENORS.map((t) => [t, family
+    ? [...new Set(family.byTenor[t].items.filter((it) => it.source === 'screener-pack').map((it) => vendorOf.get(it.holdingId as string) ?? ''))]
+    : []])) as Record<WeightedTenor, string[]>;
+  // the pack's table is read for a fund only when it is in the chain: no earlier Regular table, or the same date as its head
+  const packTable = r.source?.plans.regular;
+  const headDay = headTable?.plans.regular?.asOn;
+  const inChain = packTable !== undefined && (headDay === undefined || (headDay.kind === 'value' && packTable.asOn.kind === 'value' && headDay.v === packTable.asOn.v));
+  const regularKey = new Map(holdings.flatMap((h) => {
+    const key = h.instrument?.vendorKey ?? null;
+    // a Direct-plan holding of a Regular key is read from a Direct table (engine weightedRows): never the pack's
+    return key === null || (isDirectKey(h.instrumentName) && !isDirectKey(key)) ? [] : [[h.id as string, key] as const];
+  }));
+  const setAside = Object.fromEntries(WEIGHTED_TENORS.map((t) => {
+    if (!family || !inChain) return [t, []];
+    const xs = family.byTenor[t].items.flatMap((it) => {
+      const key = it.excluded === 'no-return' ? regularKey.get(it.holdingId as string) : undefined;
+      const x = key === undefined ? undefined : packTable!.funds[key]?.r[TENOR_KEY[t]];
+      return typeof x === 'number' && Number.isFinite(x) ? [key!] : [];
+    });
+    return [t, [...new Set(xs)]];
+  })) as Record<WeightedTenor, string[]>;
+  const joined = Object.keys(r.codes.codesByName).length;
+  const note: PackReturnsNote = {
+    cycle: r.cycle,
+    refused: r.refused,
+    asOn: r.source?.plans.regular?.asOn ?? null,
+    asOnBasis: r.asOnBasis,
+    head: headTable ? { source: headTable.source, asOn: headTable.plans.regular!.asOn } : null,
+    filled,
+    setAside,
+    joined,
+    inPack: joined - r.unmapped.length,
+    unmapped: r.unmapped,
+    noReturn: Object.entries(r.noReturn).map(([name, reasons]) => ({ name, reasons })),
+    codesLeftOut: r.codes.leftOut,
+  };
+  return { ...res, pack: note };
 }
 
 export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, dates: {} }, text: BlockText = domBlockText): PerformanceSources {
@@ -87,5 +224,32 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
       SIF: up.SIF_PERF ? 'uploaded' : priceDayOf('SIF_PERF', asOnOf('SIF_PERF', text)),
     },
     rules: rules === null ? [] : parseProductClassRules(rules),
+  };
+}
+
+/**
+ * W-67: the store's current pack as an accepted pack for the performance line: its summary from the stored record and
+ * its funds.json only (the one file the fund-return source reads). Null without a current pack. A current pack that
+ * kept no funds.json gives a pack without it (the engine then says so); a funds.json that cannot be read (the store
+ * removes a damaged pack) gives null.
+ */
+export async function currentPackOf(store: Pick<ScreenerStore, 'state' | 'readFile'>): Promise<AcceptedPack | null> {
+  const m = (await store.state()).current;
+  if (!m) return null;
+  const files: AcceptedPack['files'] = [];
+  const entry = m.files.find((f) => f.name === FUNDS_FILE);
+  if (entry) {
+    const read = await store.readFile(m.sha256, FUNDS_FILE);
+    if (!read.ok) return null;
+    files.push({ name: FUNDS_FILE, bytes: read.bytes, sha256: entry.sha256, records: m.counts[FUNDS_FILE] ?? null });
+  }
+  return {
+    summary: {
+      sha256: m.sha256, fileName: m.fileName, kind: m.kind, contractVersion: m.contractVersion, cycle: m.cycle, exporterVersion: m.exporterVersion,
+      counts: { ...m.counts }, provisional: m.provisional, holdingsMonthEnds: [...m.holdingsMonthEnds], backfillCycles: [...m.backfillCycles],
+      asOn: { ...m.asOn }, warnings: [...m.warnings],
+    },
+    files,
+    validationReport: null,
   };
 }
