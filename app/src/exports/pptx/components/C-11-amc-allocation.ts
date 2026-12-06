@@ -65,8 +65,9 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
       ...(tested ? [`The vertical line marks the ${vm.cap.text as string} cap; a red bar is a house above it.`] : []),
       `${amcBookSentence(vm)}.`,
       ...bookEdges(vm),
+      tested ? `Each bar runs from 0 to the larger of the largest share and the ${vm.cap.text as string} cap.` : 'Each bar runs from 0 to the largest share.',
     ],
-    general: [tested ? `Each bar runs from 0 to the larger of the largest share and the ${vm.cap.text as string} cap.` : 'Each bar runs from 0 to the largest share.'],
+    general: [],
     notes: vm.notes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });

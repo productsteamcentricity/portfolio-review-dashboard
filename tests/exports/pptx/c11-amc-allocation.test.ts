@@ -81,6 +81,22 @@ describe('C-11 AMC allocation', () => {
     assert.ok(!/negative value, left out|Outside the mutual-fund book/.test(plain));
   });
 
+  test('W-62c (c): forced overflow: the cap sentence, the book, the scale and the notes of printed figures stay on the slide; no overlap', async () => {
+    const vm = vmOf(AMC_CAP_PCT);
+    const extra = Array.from({ length: 14 }, (_x, k) => ({ id: `long-${k}`, text: `Synthetic note ${k} of a house share: it must stay on the slide whatever its length, as the rule says, never only in the notes.` }));
+    const r0 = vm.rows[0]!;
+    const v2: AmcVM = { ...vm, notes: [...vm.notes, ...extra], rows: [{ ...r0, pct: { ...r0.pct, notes: [...r0.pct.notes, ...extra.map((e) => e.id)] } }, ...vm.rows.slice(1)] };
+    const { inv } = await draw(v2);
+    const page = inv.slides[0]!;
+    const t = page.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-11 notes').map((o) => o.text).join(' ');
+    for (const x of ['Family.', 'Portfolio as on 30 Sep 2026.', vm.capSentence, 'Each bar runs from 0 to the larger', ...extra.map((e) => e.text)]) assert.ok(t.includes(x), x.slice(0, 50));
+    for (const s of inv.slides) {
+      assertContentArea(s);
+      const box = s.shapes.find((o) => o.name === 'C-11 notes');
+      if (box) for (const tb of s.tables) assert.ok(tb.y + tb.h <= box.y + 0.05, `slide ${s.index}: ${tb.name} overlaps the notes box`);
+    }
+  });
+
   test('flowBlocks: a block continues in the next column with its label and header again; the total closes the last piece only', () => {
     const rows = Array.from({ length: 10 }, (_x, i) => ({ i, total: i === 9 }));
     const pages = flowBlocks([{ id: 'a', labelH: 10, headerH: 10, rows, heights: rows.map(() => 10), isTotal: (r) => r.total }],

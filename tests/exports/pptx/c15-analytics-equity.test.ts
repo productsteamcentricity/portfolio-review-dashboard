@@ -65,6 +65,23 @@ describe('C-15 equity analytics', () => {
     assert.ok(!all.some((t) => /under 2%/.test(t)));
   });
 
+  test('W-62c (c): forced overflow: scope, date, coverage, basis, bar scale and every note of a printed figure stay on the slide; no overlap', async () => {
+    const vm = vmOf();
+    const extra = Array.from({ length: 14 }, (_x, k) => ({ id: `long-${k}`, text: `Synthetic note ${k} of a market-cap figure: it must stay on the slide whatever its length, as the rule says, never only in the notes.` }));
+    const r0 = vm.marketCap.rows[0]!;
+    const v2: EquityVM = { ...vm, companiesNotRanked: 'A long general sentence. '.repeat(30).trim(), notes: [...vm.notes, ...extra],
+      marketCap: { ...vm.marketCap, rows: [{ ...r0, pct: { ...r0.pct, notes: [...r0.pct.notes, ...extra.map((e) => e.id)] } }, ...vm.marketCap.rows.slice(1)] } };
+    const { inv } = await draw(v2);
+    const page = inv.slides.find((s) => s.tables.some((t) => t.name === 'C-15 marketCap table'))!;
+    const t = page.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-15 notes').map((o) => o.text).join(' ');
+    for (const x of ['Family.', `${vm.asOn}`, `Coverage: ${vm.coverage.text}.`, vm.mix.text, 'Each bar runs from 0 to 100%', ...extra.map((e) => e.text)]) assert.ok(t.includes(x), x.slice(0, 50));
+    for (const s of inv.slides) {
+      assertContentArea(s);
+      const box = s.shapes.find((o) => o.name === 'C-15 notes');
+      if (box) for (const tb of s.tables) assert.ok(tb.y + tb.h <= box.y + 0.05, `slide ${s.index}: ${tb.name} overlaps the notes box`);
+    }
+  });
+
   test('no equity look-through: no slide (the renderer refuses, the inclusion rule is false)', () => {
     const vm = vmOf();
     const none: EquityVM = { ...vm, marketCap: { ...vm.marketCap, rows: [], total: null }, sectors: { ...vm.sectors, rows: [], total: null }, companies: { ...vm.companies, rows: [], total: null } };

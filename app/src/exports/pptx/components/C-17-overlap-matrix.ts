@@ -27,7 +27,7 @@ import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
-import { boundNotes, MAX_NOTE_BOX, sentence } from './C-15-analytics-equity.ts';
+import { MAX_NOTE_BOX, MIN_TABLE_ROOM, placeNotes, sentence, type Detail } from './C-15-analytics-equity.ts';
 
 export const C17_ID = 'C-17';
 /** The slide title (deck A's "Overlap matrix"): a default awaiting the owner. */
@@ -84,6 +84,13 @@ export function notCoveredSentence(vm: Pick<OverlapVM, 'notCovered' | 'notes'>):
   return `Not in the matrix, no company list: ${vm.notCovered.map((x) => x.label).join('; ')}. ${why}`.trim();
 }
 
+/** W-62c: the line that stands for the names of the funds left out: their count and why, the names in the notes under the slide. */
+export function notCoveredPointer(vm: Pick<OverlapVM, 'notCovered' | 'notes'>): string {
+  const why = vm.notes.find((n) => n.id === 'not-covered')?.text ?? '';
+  const n = vm.notCovered.length;
+  return `Not in the matrix, no company list: ${n === 1 ? '1 fund' : `${n} funds`}; their names are in the notes under this slide. ${why}`.trim();
+}
+
 export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Options): C17Result {
   if (!c17Included(source)) throw new Error('C-17: fewer than two funds with an overlap');
   const vm = xmlSafeCopy(source);
@@ -105,19 +112,23 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     // W-62b F-B1: the basis of the pair figures (hybrid and arbitrage funds measured gross, a default awaiting the owner) and
     // what the matrix covers (the funds left out for lack of a company list) are protected: never only in the slide notes.
     vm.measureNote,
-    ...(vm.notCovered.length ? [notCoveredSentence(vm)] : []),
   ];
+  // W-62c: the funds left out stay on the slide: by name, or (when the names do not fit) by count behind a pointer.
+  const details: Detail[] = vm.notCovered.length ? [{ full: notCoveredSentence(vm), pointer: notCoveredPointer(vm) }] : [];
   const general: string[] = [];
+  let cap: number = MAX_NOTE_BOX;
   const footOf = (cells: readonly OverlapCellVM[], funds: readonly OverlapFundVM[]) => {
     const ids = new Set([...cells.flatMap((c) => c.figure?.notes ?? []), ...funds.filter((f) => f.listedInPart).flatMap((f) => f.listedPct.notes)]);
     const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map((n) => n.text), ...statusSentences(cells.flatMap((c) => (c.figure ? [c.figure.display] : [])))];
-    return boundNotes(splitFootnote([...lead, ...explaining, ...general, ...vm.notes.map((n) => n.text)], measure, explaining), measure, MAX_NOTE_BOX);
+    return placeNotes(explaining, details, [...general, ...vm.notes.map((n) => n.text)], measure, cap);
   };
   const reserve = noteBoxHeight(footOf(vm.matrix.cells.flat(), idx.map(fundOf)).box, measure);
+  cap = Math.min(MAX_NOTE_BOX, reserve);
   const lw = [L.width - C17_LEGEND.length * L.legend.swatchW, ...C17_LEGEND.map(() => L.legend.swatchW)];
   const lh = measuredRowHeight([C17_LEGEND_LEAD, ...C17_LEGEND.map((b) => b.label)], lw, lw.map(() => margin), false, measure);
   const legendH = L.legend.gap + lh;
   const room = { top: L.top + L.labelH, bottom: L.bottom - reserve - legendH };
+  if (room.bottom - room.top < MIN_TABLE_ROOM) throw new Error('C-17: the notes that must stay on the slide leave no room for the matrix');
   // Blocks of columns; in each, the rows paginated by their measured heights.
   const blocks: number[][] = [];
   for (let i = 0; i < idx.length; i += L.cols) blocks.push(idx.slice(i, i + L.cols).map((_x, k) => i + k));

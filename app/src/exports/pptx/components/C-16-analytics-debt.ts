@@ -21,7 +21,7 @@ import type { Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { BAR_SCALE_0_100, foldNoteText, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
+import { BAR_SCALE_0_100, foldNoteText, type Detail, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
 
 export const C16_ID = 'C-16';
 /** The slide title (deck A's "Debt analytics"): a default awaiting the owner. */
@@ -39,14 +39,22 @@ export function c16Included(vm: DebtVM | null | undefined): boolean {
 export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string };
 
 /**
- * The note of a fold, then the components it took, each with its share (AC-07: the full detail on the slide). Two sentences, the
- * note first, so the room guard of the notes box (boundNotes) moves a very long list to the slide notes before the note.
+ * The note of a fold (protected: its count and total), then the components it took, each with its share (AC-07: the full
+ * detail). W-62c: the list is a name list (placeNotes): in full on the slide when it fits, else behind foldPointer.
  */
 export function foldSentences(t: LtTable): string[] {
   if (t.foldNote === null) return [];
   const note = foldNoteText(t.foldNote);
   if (t.foldedRows.length === 0) return [note];
   return [note, `Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`];
+}
+
+/** W-62c: the line that stands for a long list of folded names: their count; the total is in the fold note beside it. */
+export function foldPointer(t: LtTable): string {
+  const n = t.foldedRows.length;
+  const noun = t.dimension === 'issuer' ? ['issuer', 'issuers'] : t.dimension === 'credit-rating' ? ['rating', 'ratings'] : ['line', 'lines'];
+  const folded = t.rows.find((r) => r.kind === 'folded')?.label ?? 'Others';
+  return `The names of the ${n === 1 ? `1 ${noun[0]}` : `${n} ${noun[1]}`} in "${folded}" are in the notes under this slide.`;
 }
 
 export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Options): FlowResult {
@@ -70,11 +78,13 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     id: 'bucketsOfCredit', label: 'The three buckets alone, shares of the credit exposure', heads: ['Bucket', u, 'Share'], colW: [...C16_COLUMNS.share],
     rows: vm.bucketsOfCredit.map((r) => ({ key: r.key, cells: [{ text: r.label }, { figure: r.cr }, { figure: r.pct }], bar: r.bar })), bars: true,
   };
-  const rowNotes = new Map<string, string[]>();
+  const rowNotes = new Map<string, string>();
+  const rowDetails = new Map<string, Detail>();
   for (const t of [vm.ratings, vm.issuers]) {
     const f = t.rows.find((r) => r.kind === 'folded');
-    const s = foldSentences(t);
-    if (f && s.length > 0) rowNotes.set(f.key, s);
+    const [note, list] = foldSentences(t);
+    if (f && note) rowNotes.set(f.key, note);
+    if (f && list) rowDetails.set(f.key, { full: list, pointer: foldPointer(t) });
   }
   return renderFlow(pptx, {
     id: C16_ID, title: C16_TITLE,
@@ -88,10 +98,10 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     ],
     lead: [
       sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
-      `Yield: ${vm.ytm.basis}`, `Duration: ${vm.modifiedDuration.basis}`, LT_DEBT_YTM_MEANING,
+      `Yield: ${vm.ytm.basis}`, `Duration: ${vm.modifiedDuration.basis}`, LT_DEBT_YTM_MEANING, BAR_SCALE_0_100,
     ],
-    general: [BAR_SCALE_0_100],
-    notes: vm.notes, rowNotes,
+    general: [],
+    notes: vm.notes, rowNotes, rowDetails,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });
 }

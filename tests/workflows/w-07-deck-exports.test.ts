@@ -32,7 +32,8 @@ import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, scre
 import { debtVM, equityVM } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
-import { notCoveredSentence } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { notCoveredPointer, notCoveredSentence, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new Uint8Array(x as ArrayBuffer));
 import { addChrome } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
@@ -1003,6 +1004,36 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     }
     const text = slides.map(slideText).join(' ');
     assert.ok(text.includes('=Client <b>&"\''), 'the label printed as text, control characters stripped');
+  });
+
+  test('W-62c (b): C-17, client scope, forced overflow: 300 funds left out stay on the slide by count, their names behind a pointer; basis kept', async () => {
+    const { store } = storeOf('family-a');
+    const key = firstClientKey(store);
+    store.dispatch({ type: 'scope-picked', key });
+    const st = store.get();
+    const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
+    const vm = buildOverlapVM({ result: lt.overlap, selection: selectOverlap(lt.overlap, { selected: lt.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: st.review!.holdings, unit: st.review!.displayUnit });
+    const cmv = vm.funds[0]!.cmv;
+    // 80 names still fit the box (they print in full); 300 do not.
+    const many = Array.from({ length: 300 }, (_x, k) => ({ key: `overlap.notcovered.m${k}`, holdingId: `m${k}` as never, label: `Made Up Debt Fund ${k + 1} With A Long Name`, cmv, reason: 'no company list' }));
+    const long = Array.from({ length: 10 }, (_x, k) => ({ id: `long-${k}`, text: `A long general note ${k} that only fills the footnote of this slide and explains no figure printed on it at all.` }));
+    const notes = vm.notes.some((n) => n.id === 'not-covered') ? vm.notes : [...vm.notes, { id: 'not-covered', text: 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.' }];
+    const v2 = { ...vm, notCovered: [...vm.notCovered, ...many], notes: [...notes, ...long] };
+    const plan = deckPlanOf(deckInputsOf(st)!);
+    const { slides } = await (async () => {
+      const pptx = new lib.PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
+      renderC17(pptx, v2, { logo: null, measure: cambria, previewMarker: DECK_PREVIEW_MARKER, scopeLabel: plan.scope.label });
+      return slideInventory(asBytes(await pptx.write({ outputType: 'uint8array' })), lib.JSZip);
+    })();
+    for (const s of slides) {
+      const on = s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
+      assert.ok(on.includes(notCoveredPointer(v2)), `slide ${s.index}: the count of the funds left out on the slide`);
+      assert.ok(on.includes(`${v2.notCovered.length} funds`));
+      assert.ok(on.includes(vm.measureNote) && on.startsWith(plan.scope.label), `slide ${s.index}: basis and scope on the slide`);
+      assert.ok(s.notes.includes('Made Up Debt Fund 300 With A Long Name'), `slide ${s.index}: the names in the notes under the slide`);
+      const box = s.shapes.find((o) => o.name === 'C-17 notes');
+      if (box) for (const t of s.tables) assert.ok(t.y + t.h <= box.y + 0.05, `slide ${s.index}: ${t.name} overlaps the notes box`);
+    }
   });
 
   test('no look-through, or a scope without a mutual fund: unavailable with the reasons; the renderers are in the screen\'s map', () => {

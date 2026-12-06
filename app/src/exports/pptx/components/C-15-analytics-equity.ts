@@ -101,6 +101,8 @@ export type FlowSpec = {
   notes: readonly Note[];
   /** Sentences protected on a page that prints the row (a fold note beside its folded row). */
   rowNotes?: ReadonlyMap<string, string | readonly string[]>;
+  /** W-62c: long name lists, by row key, printed on the page that prints the row (or their pointer: placeNotes). */
+  rowDetails?: ReadonlyMap<string, Detail>;
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
@@ -122,27 +124,34 @@ function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
   return cells;
 }
 
-/**
- * W-62b follow-up 5: the most room the on-slide notes box may take, in points, so a table always has room (default awaiting the
- * owner: two fifths of the content height).
- */
 /** W-62b follow-up 7: the scale of the share bars of C-15 and C-16 (a default awaiting the owner, as the bars are). */
 export const BAR_SCALE_0_100 = "Each bar runs from 0 to 100% of its table's basis.";
 
+/**
+ * W-62c: the most room the notes box gives to LONG NAME LISTS (default awaiting the owner: two fifths of the content height).
+ * It never applies to the protected sentences (scope, date, coverage, basis, a default mark, the reason for a dash or a
+ * marker): they always stay on the slide, and when they alone need more room the tables give up rows to a further page.
+ */
 export const MAX_NOTE_BOX = (FLOW_LAYOUT.bottom - FLOW_LAYOUT.top) * 0.4;
+/** W-62c: the least room a page keeps for its tables (label, header and a row), so a notes box never overlaps a table. */
+export const MIN_TABLE_ROOM = 80;
+
+/** W-62c: a long name list (the folded issuers, the funds left out) and the line that stands for it on the slide. */
+export type Detail = { full: string; pointer: string };
 
 /**
- * W-62b follow-up 5: the room guard of the notes box. When the protected sentences need a box taller than `maxH`, the last of
- * them (the lowest priority, the protected order) move to the slide notes until the box fits, and the box closes with the
- * pointer to the slide notes (the shared overflow rule: protected sentences first, the rest to the notes).
+ * W-62c: the notes of a page. Every protected sentence stays on the slide (the footnote's two lines, then the notes box above
+ * the footnote line, however tall). A name list is printed in full when the box still fits `maxBoxH`; otherwise the slide
+ * prints its pointer (which keeps the count; the total is in the protected note beside it) and the list goes to the notes
+ * under the slide. The general sentences go to those notes when they do not fit.
  */
-export function boundNotes(foot: { text: string; box: string[]; overflow: string[] }, measure: Measure, maxH: number): { text: string; box: string[]; overflow: string[] } {
-  if (noteBoxHeight(foot.box, measure) <= maxH + 1e-9) return foot;
-  const box = [...foot.box];
-  const moved: string[] = [];
-  const pointer = foot.text.includes(MORE_NOTES) ? [] : [MORE_NOTES];
-  while (box.length > 0 && noteBoxHeight([...box, ...pointer], measure) > maxH + 1e-9) moved.unshift(box.pop() as string);
-  return { text: foot.text, box: [...box, ...pointer], overflow: [...moved, ...foot.overflow] };
+export function placeNotes(protectedS: readonly string[], details: readonly Detail[], general: readonly string[], measure: Measure, maxBoxH: number): { text: string; box: string[]; overflow: string[] } {
+  const full = details.map((d) => d.full);
+  const a = splitFootnote([...protectedS, ...full, ...general], measure, [...protectedS, ...full]);
+  if (details.length === 0 || noteBoxHeight(a.box, measure) <= maxBoxH + 1e-9) return a;
+  const ptr = details.map((d) => d.pointer);
+  const b = splitFootnote([...protectedS, ...ptr, ...general], measure, [...protectedS, ...ptr]);
+  return { text: b.text, box: b.box, overflow: [...full, ...b.overflow] };
 }
 
 /** Draws the tables of `spec` down the two columns over as many slides as they need; returns the pages and where each figure is. */
@@ -162,6 +171,7 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
   // The footnote of a page: the lead sentences, the notes of the figures it prints, the status of each dash or marker it
   // prints and the notes of its rows, all protected (never only in the slide notes); the rest when it fits.
   const lead = spec.lead.map(xmlSafe); // W-62b C-B2: a scope label passed by any caller
+  let cap: number = MAX_NOTE_BOX;
   const footOf = (rows: readonly FlowRow[]) => {
     const figs = rows.flatMap((r) => r.cells.flatMap((c) => ('figure' in c ? [c.figure] : [])));
     const ids = new Set(figs.flatMap((f) => f.notes));
@@ -171,10 +181,14 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
       ...spec.notes.filter((n) => ids.has(n.id)).map((n) => n.text),
       ...statusSentences(figs.map((f) => f.display)),
     ];
-    return boundNotes(splitFootnote([...lead, ...explaining, ...spec.general], measure, explaining), measure, MAX_NOTE_BOX);
+    const details = rows.flatMap((r) => (spec.rowDetails?.has(r.key) ? [spec.rowDetails.get(r.key) as Detail] : []));
+    return placeNotes(explaining, details, spec.general, measure, cap);
   };
-  // The room every page keeps for the notes box: the box the whole component's protected sentences would need.
+  // The room every page keeps for the notes box: the box the whole component's notes need (W-62c: then a page prints a name
+  // list in full only when its box stays within that room, so no page needs more).
   const reserve = noteBoxHeight(footOf(spec.tables.flatMap((t) => t.rows)).box, measure);
+  cap = Math.min(MAX_NOTE_BOX, reserve);
+  if (L.bottom - reserve - L.top < MIN_TABLE_ROOM) throw new Error(`${spec.id}: the notes that must stay on the slide leave no room for a table`);
   const columns: FlowColumn[] = L.columns.map((c) => ({ x: c.x, top: L.top, bottom: L.bottom - reserve }));
   const blocks: FlowBlock<FlowRow>[] = sized.map((s) => ({ id: s.t.id, labelH: L.labelH, headerH: s.headerH, rows: s.t.rows, heights: s.heights, isTotal: (r) => r.total === true }));
   const pages = flowBlocks(blocks, columns, columns, L.gap);
@@ -301,8 +315,8 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   return renderFlow(pptx, {
     id: C15_ID, title: C15_TITLE,
     tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
-    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text],
-    general: [BAR_SCALE_0_100, ...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
+    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text, BAR_SCALE_0_100],
+    general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
     notes: vm.notes, rowNotes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });

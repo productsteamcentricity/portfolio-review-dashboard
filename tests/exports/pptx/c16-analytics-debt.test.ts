@@ -72,7 +72,8 @@ describe('C-16 debt analytics', () => {
     assert.deepEqual(v1.issuers.rows.map((r) => [r.label, r.pct.display.text]), [['Issuer A Ltd.', '60.00%'], ['Issuer B Ltd.', '30.00%'], ['Issuer C Ltd.', '8.00%'], ['Other issuers under 2%', '2.00%']]);
     const folded = await draw(v1);
     assert.ok(cells(folded.inv).includes('Other issuers under 2%') && cells(folded.inv).includes('2.00%'));
-    assert.ok(onSlide(folded.inv).includes('Other issuers under 2%: 2 issuers together, 2.00%. Folded: Issuer D Ltd. 1.50%; Issuer E Ltd. 0.50%.'), onSlide(folded.inv));
+    assert.ok(onSlide(folded.inv).includes('Other issuers under 2%: 2 issuers together, 2.00%.'), onSlide(folded.inv));
+    assert.ok(onSlide(folded.inv).includes('Folded: Issuer D Ltd. 1.50%; Issuer E Ltd. 0.50%.'), 'a short list is printed in full on the slide');
     const v2 = vmFor([60, 30, 10]);
     assert.equal(v2.issuers.foldNote, null);
     assert.equal(v2.ratings.foldNote, null);
@@ -122,6 +123,44 @@ describe('C-16 debt analytics', () => {
     const onSlide = onSlideText(inv);
     assert.ok(onSlide.includes('Other issuers under 2%: 500 issuers together, 8.00%.'), 'the fold note itself stays on the slide');
     assert.ok(inv.slides.some((s) => s.notes.includes('Folded: Small Issuer 1 Ltd.')), 'the list of 500 is in the slide notes');
+  });
+
+  test('W-62c (a): 500 folded issuers through the engine and a missing yield: the dash, its reason and both default marks stay; the names go behind a pointer', async () => {
+    const amounts = [{ key: 'big', label: 'Issuer Big Ltd.', cr: 0.7 }, ...Array.from({ length: 500 }, (_x, k) => ({ key: `s${k}`, label: `Small Issuer ${k + 1} Ltd.`, cr: 0.3 / 500 }))];
+    const series = buildSeries({ dimension: 'issuer', basis: 'debt-exposure', exposure: 1, amounts, rule: { kind: 'under', thresholdPct: DEBT_OTHERS_THRESHOLD_PCT }, foldedLabel: underLabel('issuers', DEBT_OTHERS_THRESHOLD_PCT), restLabel: 'Not listed', prov: { sources: [], method: 'test' } });
+    const vm = debtVM({ ...scope, debt: { ...scope.debt, issuers: series } }, { ...opts, mfAsOn: MF_DATE });
+    assert.equal(vm.ytm.figure.display.text, MISSING_MARKER, 'the case has a missing yield');
+    assert.equal(vm.issuers.foldedRows.length, 500);
+    const { inv } = await draw(vm);
+    const text = onSlide(inv);
+    for (const t of ['A dash marks a figure that is missing', 'Why a dash: No pure debt mutual fund of the scope has a yield to maturity',
+      'The three credit buckets and the lines beside them are a default, not yet confirmed by the owner.',
+      'Folding lines under 2% of the debt exposure is a default, not yet confirmed by the owner.',
+      'Other issuers under 2%: 500 issuers together, 30.00%.', 'The names of the 500 issuers in "Other issuers under 2%" are in the notes under this slide.',
+      'Family.', `Coverage: ${vm.coverage.text}.`, 'Each bar runs from 0 to 100%']) assert.ok(text.includes(t), `on the slide: ${t}`);
+    assert.ok(!text.includes('Small Issuer 1 Ltd.'), 'the names are not on the slide');
+    assert.ok(inv.slides.some((s) => s.notes.includes('Folded: Small Issuer 1 Ltd.')), 'the names are in the notes under the slide');
+    assert.ok(cells(inv).includes('Other issuers under 2%') && cells(inv).includes('30.00%'), 'the Others line stays');
+    for (const s of inv.slides) {
+      assertContentArea(s);
+      const box = s.shapes.find((o) => o.name === 'C-16 notes');
+      if (box) for (const t of s.tables) assert.ok(t.y + t.h <= box.y + 0.05, `slide ${s.index}: ${t.name} overlaps the notes box`);
+    }
+  });
+
+  test('W-62c: protected notes larger than the cap: the cap yields, the tables continue on a further page, nothing overlaps', async () => {
+    const vm = vmOf();
+    const extra = Array.from({ length: 14 }, (_x, k) => ({ id: `long-${k}`, text: `Synthetic protected note ${k}: it explains the debt exposure figure and must stay on the slide whatever its length, as the rule says.` }));
+    const v2: DebtVM = { ...vm, exposure: { ...vm.exposure, notes: [...vm.exposure.notes, ...extra.map((e) => e.id)] }, notes: [...vm.notes, ...extra] };
+    const { inv } = await draw(v2);
+    const first = inv.slides[0]!;
+    const t = first.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-16 notes').map((o) => o.text).join(' ');
+    for (const e of extra) assert.ok(t.includes(e.text), e.id);
+    for (const s of inv.slides) {
+      assertContentArea(s);
+      const box = s.shapes.find((o) => o.name === 'C-16 notes');
+      if (box) for (const tb of s.tables) assert.ok(tb.y + tb.h <= box.y + 0.05, `slide ${s.index}: ${tb.name} overlaps the notes box`);
+    }
   });
 
   test('no debt look-through: no slide', () => {
