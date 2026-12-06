@@ -89,6 +89,7 @@ const alphaLt = (s: AppState) => {
 };
 const mix = (s: AppState) => Object.fromEntries((alphaLt(s).equity?.marketCap ?? []).map((r) => [r.label, Math.round(r.pct * 1e6) / 1e6]));
 const soaSlot = (s: AppState) => clientUploadSlotView('soa', s.clientUploads.soa, {
+  notice: s.clientUploads.notice?.kind === 'soa' ? s.clientUploads.notice.text : null,
   baseAccepted: s.review !== null, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, holdings: s.review?.holdings ?? [],
 });
 const note = (vm: ReturnType<typeof soaSlot>, id: string) => vm.notes.find((n) => n.id === id)?.lines ?? null;
@@ -266,6 +267,41 @@ describe('W-63c: every sentence of the slot that describes section 4 is checked 
     const companies = t(vm.companies.rows);
     assert.equal(companies['Large One Ltd.'], '60.00%', 'as typed');
     assert.equal(companies['Small One Ltd.'], '20.00%', 'as typed');
+  });
+});
+
+describe('W-63c: picks in one slot, and a pick dropped by an as-on change', () => {
+  test('two picks whose reads finish in reverse order: the LATEST pick is shown and used', async () => {
+    const pick = await pickOf();
+    const { store } = reviewed();
+    const held = (bytes: Uint8Array) => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      return { release, file: (name: string) => ({ name, size: bytes.length, arrayBuffer: async () => { await gate; return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer; } }) };
+    };
+    const first = held(xlsxOf({ S: [SOA_HEADER, ...twoRows('First AIF', 50, 50)] }));
+    const second = held(STATEMENT());
+    const p1 = pick('soa', first.file('first.xlsx'), store);
+    const p2 = pick('soa', second.file('second.xlsx'), store);
+    second.release();
+    await p2;
+    first.release();
+    await p1;
+    const s = store.get();
+    assert.equal(s.clientUploads.soa?.fileName, 'second.xlsx');
+    assert.deepEqual(Object.keys(s.clientUploads.soa!.loaded!.records), ['Alpha', 'Beta AIF Percent', 'Gamma AIF Fraction']);
+    assert.equal(alphaLt(s).provider, 'soa-upload', 'the latest pick is the one used');
+  });
+  test('a pick dropped because the as-on date changed meanwhile says so on the slot', () => {
+    const { store } = reviewed();
+    const at = clientPickIdentity(store.get());
+    store.dispatch({ type: 'as-on', day: (AS_ON_30_SEP_2026 - 1) as typeof AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT(), at });
+    const s = store.get();
+    assert.equal(s.clientUploads.soa, null, 'not read');
+    assert.equal(soaSlot(s).status, 's.xlsx was not read: the review changed while the file was being read (for example its as-on date). Pick it again.');
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT(), at: clientPickIdentity(store.get()) });
+    assert.match(soaSlot(store.get()).status!, /^In use, see the notes\. s\.xlsx, /, 'the notice goes with the next pick');
   });
 });
 

@@ -147,6 +147,9 @@ export type ClientUploadsState = {
   merge: ClientUploadsMeta | null;
   /** W-63b C3: the merge threw: its message (the upload is then not used); null otherwise. */
   mergeError?: string | null;
+  /** W-63c: a pick dropped in the same family because the review changed while the file was read (an as-on date, say): the slot
+   * says so until its next action. */
+  notice?: { kind: ClientUploadKind; text: string } | null;
   serial: number;
   /** Remounts the two file inputs, so the same file can be picked again (KI-089). */
   inputKey: number;
@@ -1086,8 +1089,13 @@ function withOverlap(prev: AppState, next: AppState): AppState {
 
 function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-upload-picked' | 'client-upload-failed' | 'client-upload-remove' }>, wiring: Wiring): AppState {
   if (!baseAccepted(s)) return s;
-  if (a.type !== 'client-upload-remove' && a.at !== undefined && a.at !== clientPickIdentity(s)) return s; // C2: stale pick
   const cu = s.clientUploads;
+  if (a.type !== 'client-upload-remove' && a.at !== undefined && a.at !== clientPickIdentity(s)) {
+    // C2: a stale pick is dropped. W-63c: in the same family (the base file input unchanged) the slot says so, never silently
+    if (a.at.split(':')[0] !== String(s.inputKey)) return s;
+    const text = `${a.fileName} was not read: the review changed while the file was being read (for example its as-on date). Pick it again.`;
+    return { ...s, clientUploads: { ...cu, notice: { kind: a.kind, text }, inputKey: cu.inputKey + 1 } };
+  }
   let slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null;
   switch (a.type) {
     case 'client-upload-remove':
@@ -1112,7 +1120,7 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
   }
   // W-63b F3: a refused file in place of one in use says that one is no longer used
   if (slot !== null && slot.loaded === null && cu[a.kind]?.loaded) slot = { ...slot, replacedAccepted: true };
-  const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1 } as ClientUploadsState;
+  const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1, notice: cu.notice?.kind === a.kind ? null : (cu.notice ?? null) } as ClientUploadsState;
   const uploads = clientUploadsOf(next);
   let merge: ClientUploadsMeta | null = null;
   let mergeError: string | null = null;

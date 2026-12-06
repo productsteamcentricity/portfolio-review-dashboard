@@ -15,8 +15,14 @@ const ACCEPT = '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.s
 
 /** W-63b C2: one pick, without hooks (tested in Node): the size is checked before the file is read into memory; the review the
  * pick was made for travels with it, so a pick that finishes after a new base file, Remove or a failed review is dropped. */
+const latestPick = new WeakMap<object, Record<ClientUploadKind, number>>();
 export async function pickClientFile(kind: ClientUploadKind, file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }, store: Pick<Store, 'get' | 'dispatch'>): Promise<void> {
   const at = clientPickIdentity(store.get());
+  // W-63c: a per-slot pick number; a read that finishes after a later pick of the same slot is dropped (the latest pick wins)
+  const n = latestPick.get(store) ?? { soa: 0, bonds: 0 };
+  latestPick.set(store, n);
+  const mine = ++n[kind];
+  const isLatest = (): boolean => n[kind] === mine;
   if (isTooLarge(file.size)) {
     store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'too-large', at });
     return;
@@ -25,15 +31,16 @@ export async function pickClientFile(kind: ClientUploadKind, file: { name: strin
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'unreadable', at });
+    if (isLatest()) store.dispatch({ type: 'client-upload-failed', kind, fileName: file.name, size: file.size, why: 'unreadable', at });
     return;
   }
-  store.dispatch({ type: 'client-upload-picked', kind, fileName: file.name, bytes, at });
+  if (isLatest()) store.dispatch({ type: 'client-upload-picked', kind, fileName: file.name, bytes, at });
 }
 
 export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKind; state: AppState; store: Store }) {
   const cu = state.clientUploads;
   const vm = clientUploadSlotView(kind, cu[kind], {
+    notice: cu.notice?.kind === kind ? cu.notice.text : null,
     baseAccepted: baseAccepted(state), merge: cu.merge, mergeError: cu.mergeError ?? null, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
     holdings: state.review?.holdings ?? [],
   });

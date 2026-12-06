@@ -119,10 +119,19 @@ export type ClientSlotContext = {
   lookthroughError: string | null;
   /** W-63b C3: the merge of the uploads threw (the store keeps its message); absent or null otherwise. */
   mergeError?: string | null;
+  /** W-63c: the store's notice for this slot (a pick dropped because the review changed meanwhile); shown with the status. */
+  notice?: string | null;
   holdings: readonly Pick<Holding, 'id' | 'instrumentName'>[];
 };
 
 export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): ClientSlotVM {
+  const vm = slotView(kind, slot, ctx);
+  if (!ctx.notice) return vm;
+  const notice = safe(ctx.notice);
+  return { ...vm, status: vm.status ? `${notice} ${vm.status}` : notice };
+}
+
+function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): ClientSlotVM {
   const title = CLIENT_SLOT_TITLE[kind];
   const base = { kind, title, help: CLIENT_SLOT_HELP[kind], refusal: null, notes: [] as ClientNoteList[] };
   if (!ctx.baseAccepted) {
