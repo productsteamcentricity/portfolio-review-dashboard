@@ -257,3 +257,51 @@ function zipWith(zip: Uint8Array, extra: Array<[string, string]>): Uint8Array {
   cfb.FullPaths.forEach((p, i) => { const e = cfb.FileIndex[i]!; if (e.type === 2) files.push([p.replace(/^[^/]*\//, ''), new Uint8Array(e.content)]); });
   return zipFiles([...files, ...extra]);
 }
+
+// W-65c: every hostile zip of review V-67 (delta) gives null (then exactly one full read, today's path) or the count of the
+// names-only pass on the whole file. They run in a child process with a 20-second timer per case, so a hang fails the test
+// instead of freezing the suite.
+describe('W-65c: hostile zips (child process, 20 s per case)', () => {
+  test('null with one full read, or the whole-file names count; never a hang', async () => {
+    const { spawn } = await import('node:child_process');
+    const runner = new URL('./hostile-zip-runner.ts', import.meta.url);
+    const child = spawn(process.execPath, [runner.pathname.replace(/^\/([A-Za-z]:)/, '$1')], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const rows: Array<Record<string, unknown>> = [];
+    let current = '(start)';
+    let buf = '';
+    let ended = false;
+    let timer: NodeJS.Timeout | undefined;
+    const arm = (): void => { clearTimeout(timer); timer = setTimeout(() => child.kill('SIGKILL'), 20_000); };
+    arm();
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr += String(d); });
+    await new Promise<void>((resolve) => {
+      child.stdout.on('data', (d) => {
+        buf += String(d);
+        let i: number;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          if (line.startsWith('START ')) { current = line.slice(6); arm(); }
+          else if (line === 'END') ended = true;
+          else if (line.startsWith('{')) rows.push(JSON.parse(line) as Record<string, unknown>);
+        }
+      });
+      child.on('close', () => { clearTimeout(timer); resolve(); });
+    });
+    assert.ok(ended, `the runner did not finish: stopped at "${current}" ${stderr.slice(0, 300)}`);
+    assert.ok(rows.length >= 70, `only ${rows.length} cases`);
+    for (const r of rows) {
+      if (r.pre === null) {
+        // null: exactly one full read and today's outcome (a names pass may have run on the small copy and failed)
+        const calls = r.calls as Record<string, string[]> | undefined;
+        if (calls) for (const [name, c] of Object.entries(calls)) {
+          assert.equal(c.filter((k) => k === 'full').length, 1, `${r.id}: ${name} full reads`);
+          assert.equal((r.same as Record<string, boolean>)[name], true, `${r.id}: ${name} outcome differs from today's path`);
+        }
+      } else {
+        assert.equal(r.pre, r.whole, `${r.id}: pre-check ${String(r.pre)}, whole-file names pass ${String(r.whole)}`);
+        if (typeof r.full === 'number') assert.equal(r.pre, r.full, `${r.id}: full parse ${r.full}`);
+      }
+    }
+  });
+});

@@ -18,9 +18,8 @@
 // Only an early refusal: the readers keep their after-parse checks as the authority, and use this count only to refuse
 // with the same reason and words as those checks. Null (today's single full parse, unchanged) for: input that is not a
 // zip (.xls, text); a zip whose directory does not name "[Content_Types].xml" (.ods, Numbers and other zips: SheetJS
-// ignores bookSheets for those and would parse them in full twice); and anything unexpected in the zip (zip64, an
-// encrypted entry, a method other than STORE or DEFLATE, a directory or offset that does not fit the file, duplicate
-// kept names, an inflate or parse error in the names pass).
+// ignores bookSheets for those and would parse them in full twice); and any irregularity in the zip (keptEntries lists
+// them: the copy is an optimisation for plain workbooks only), or an inflate or parse error in the names pass.
 //
 // The cell limits have no such pre-check: no count of bytes in the zip proves a number of cells (a sheet's XML may hold
 // any number of bytes that are not cells, such as long text or whitespace), and the count itself needs the sheet parsed.
@@ -43,48 +42,89 @@ const u16 = (b: Uint8Array, o: number): number => b[o]! | (b[o + 1]! << 8);
 const u32 = (b: Uint8Array, o: number): number => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
 const latin1 = (b: Uint8Array): string => { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]!); return s; };
 
+/** A name as SheetJS looks it up (case-insensitive, "\" as "/", no leading "/"). */
+const lookupName = (n: string): string => n.toLowerCase().replace(/\\/g, '/').replace(/^\/+/, '');
+const KEEP_LOOKUP = new Set([...KEEP].map(lookupName));
+const EOCD_SIG = 0x06054b50;
+
+/** True when an extra field (APPNOTE 4.5) is malformed or carries a zip64 block (id 1), whose sizes SheetJS would use. */
+function badExtra(b: Uint8Array, at: number, len: number): boolean {
+  let q = at;
+  while (q < at + len) {
+    if (q + 4 > at + len) return true;
+    const id = u16(b, q), size = u16(b, q + 2);
+    if (id === 0x0001 || q + 4 + size > at + len) return true;
+    q += 4 + size;
+  }
+  return false;
+}
+
 /**
  * The zip's entries named in KEEP, read from its central directory (APPNOTE 4.3.12, 4.3.16), or null when the zip is
- * not an OOXML package or anything about it is unexpected.
+ * not an OOXML package or ANYTHING about it is irregular (W-65c: the copy is for plain workbooks only; when in doubt,
+ * null). Null unless all of:
+ *   - the end record's comment ends exactly at the end of the file, and no other end-record signature lies after it
+ *     (SheetJS scans back from the last 4 bytes and would take that one); one disk; no zip64 locator or 0xFFFF/0xFFFFFFFF
+ *     fields; the directory parses completely, holds exactly the declared number of entries and ends where the end
+ *     record starts;
+ *   - for EVERY entry: its local header (which SheetJS reads) has the directory's name, method, flags, CRC and sizes; no
+ *     encryption (bit 0), data descriptor (bit 3) or masked header (bit 13); method STORE or DEFLATE; a stored entry's
+ *     sizes are equal and a deflated entry's uncompressed size is at most what DEFLATE can produce (1032 bytes per
+ *     compressed byte, plus 1 KB), so nothing inflates to a size it cannot have; no zip64 extra field; the entries'
+ *     header-and-data ranges do not overlap each other or the directory;
+ *   - no two names collide as SheetJS looks them up (case, "\", leading "/"), and a kept part appears only under its
+ *     exact expected name.
  */
 function keptEntries(b: Uint8Array): Kept[] | null {
   if (b.length < 22) return null;
   let eocd = -1;
   for (let o = b.length - 22, stop = Math.max(0, b.length - 22 - 0xffff); o >= stop; o--) {
-    if (u32(b, o) === 0x06054b50) { eocd = o; break; }
+    if (u32(b, o) === EOCD_SIG && o + 22 + u16(b, o + 20) === b.length) { eocd = o; break; }
   }
   if (eocd < 0) return null;
+  for (let o = b.length - 4; o > eocd; o--) if (u32(b, o) === EOCD_SIG) return null;
   if (eocd >= 20 && u32(b, eocd - 20) === 0x07064b50) return null; // zip64 locator
   const disk = u16(b, eocd + 4), cdDisk = u16(b, eocd + 6), onDisk = u16(b, eocd + 8), total = u16(b, eocd + 10);
   const cdSize = u32(b, eocd + 12), cdOff = u32(b, eocd + 16);
   if (disk !== 0 || cdDisk !== 0 || onDisk !== total || total === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) return null;
-  if (cdOff + cdSize > eocd) return null;
+  if (cdOff + cdSize !== eocd) return null;
   const kept: Kept[] = [];
-  const seen = new Set<string>();
+  const names = new Set<string>();
+  const ranges: Array<[number, number]> = [];
   let contentTypes = false;
   let p = cdOff;
   for (let i = 0; i < total; i++) {
-    if (p + 46 > cdOff + cdSize || u32(b, p) !== 0x02014b50) return null;
+    if (p + 46 > eocd || u32(b, p) !== 0x02014b50) return null;
     const flags = u16(b, p + 8), method = u16(b, p + 10), time = u16(b, p + 12), date = u16(b, p + 14);
     const crc = u32(b, p + 16), csize = u32(b, p + 20), usize = u32(b, p + 24);
     const nlen = u16(b, p + 28), xlen = u16(b, p + 30), clen = u16(b, p + 32), local = u32(b, p + 42);
-    if (p + 46 + nlen + xlen + clen > cdOff + cdSize) return null;
+    if (p + 46 + nlen + xlen + clen > eocd || badExtra(b, p + 46 + nlen, xlen)) return null;
     const nameBytes = b.subarray(p + 46, p + 46 + nlen);
     const name = latin1(nameBytes);
     p += 46 + nlen + xlen + clen;
-    if (name === '[Content_Types].xml') contentTypes = true;
-    if (!KEEP.has(name)) continue;
-    if (seen.has(name)) return null;
-    seen.add(name);
-    if ((flags & 1) !== 0 || (method !== 0 && method !== 8)) return null;
+    // every entry, kept or not
+    if ((flags & 0x2009) !== 0 || (method !== 0 && method !== 8)) return null;
     if (csize === 0xffffffff || usize === 0xffffffff || local === 0xffffffff) return null;
-    if (local + 30 > cdOff || u32(b, local) !== 0x04034b50 || u16(b, local + 26) !== nlen) return null;
-    const start = local + 30 + nlen + u16(b, local + 28);
-    if (start + csize > cdOff) return null;
+    if (method === 0 ? usize !== csize : usize > csize * 1032 + 1024) return null;
+    if (local + 30 > cdOff || u32(b, local) !== 0x04034b50) return null;
+    if (u16(b, local + 6) !== flags || u16(b, local + 8) !== method || u32(b, local + 14) !== crc ||
+        u32(b, local + 18) !== csize || u32(b, local + 22) !== usize || u16(b, local + 26) !== nlen) return null;
+    const lx = u16(b, local + 28);
+    if (local + 30 + nlen + lx > cdOff || badExtra(b, local + 30 + nlen, lx)) return null;
     for (let k = 0; k < nlen; k++) if (b[local + 30 + k] !== nameBytes[k]) return null;
-    kept.push({ name: nameBytes, flags: flags & ~0x0008, method, time, date, crc, csize, usize, data: b.subarray(start, start + csize) });
+    const start = local + 30 + nlen + lx;
+    if (start + csize > cdOff) return null;
+    ranges.push([local, start + csize]);
+    const look = lookupName(name);
+    if (names.has(look)) return null;
+    names.add(look);
+    if (KEEP_LOOKUP.has(look) && !KEEP.has(name)) return null;
+    if (name === '[Content_Types].xml') contentTypes = true;
+    if (KEEP.has(name)) kept.push({ name: nameBytes, flags, method, time, date, crc, csize, usize, data: b.subarray(start, start + csize) });
   }
-  if (p !== cdOff + cdSize) return null;
+  if (p !== eocd) return null;
+  ranges.sort((x, y) => x[0] - y[0]);
+  for (let i = 1; i < ranges.length; i++) if (ranges[i]![0] < ranges[i - 1]![1]) return null;
   return contentTypes ? kept : null;
 }
 
