@@ -83,6 +83,11 @@ export type RowKinds<T> = {
    * body row.
    */
   fits?: (rows: readonly T[]) => boolean;
+  /**
+   * A31 (W-56b B1): the total row closes the LAST page only (earlier pages end without it), so a reader adding the
+   * printed figures down the pages counts it once. Left out: the total closes every page (the default, unchanged).
+   */
+  totalOnce?: boolean;
 };
 
 /**
@@ -124,6 +129,7 @@ export function paginateTable<T>(
     }
   }
   const totalH = total ? total.h : 0;
+  const once = kinds.totalOnce === true;
   const pages: Page<T>[] = [];
   let i = 0;
   do {
@@ -137,18 +143,21 @@ export function paginateTable<T>(
       const d = kinds.isGroupHeader(head) ? depth(head) : Infinity;
       repeat = (openBefore[start] as Array<Sized & { d: number }>).filter((o) => o.d < d);
     }
-    const capacity = room.bottom - room.top - headerHeight - totalH - repeat.reduce((a, r) => a + r.h, 0);
+    const capacity = room.bottom - room.top - headerHeight - (once ? 0 : totalH) - repeat.reduce((a, r) => a + r.h, 0);
     let used = 0;
-    const candidate = (end: number): T[] => [...repeat.map((r) => r.row), ...body.slice(start, end).map((b) => b.row), ...(total ? [total.row] : [])];
+    // With totalOnce the total belongs to a page only when that page takes the last body row.
+    const withTotal = (end: number): boolean => total !== null && (!once || end === body.length);
+    const candidate = (end: number): T[] => [...repeat.map((r) => r.row), ...body.slice(start, end).map((b) => b.row), ...(withTotal(end) && total ? [total.row] : [])];
     for (; i < body.length; i++) {
       const h = (body[i] as Sized).h;
-      if (i > start && used + h > capacity + 1e-9) break;
+      const extra = once && i + 1 === body.length ? totalH : 0;
+      if (i > start && used + h + extra > capacity + 1e-9) break;
       if (i > start && kinds.fits && !kinds.fits(candidate(i + 1))) break;
       used += h;
     }
     while (i < body.length && i - start > 1 && kinds.isGroupHeader((body[i - 1] as Sized).row)) i -= 1;
     const pageRows = [...repeat.map((r) => r.row), ...body.slice(start, i).map((b) => b.row)];
-    if (total) pageRows.push(total.row);
+    if (total && withTotal(i)) pageRows.push(total.row);
     pages.push({ rows: pageRows, continued: pages.length > 0, repeated: repeat.length });
   } while (i < body.length);
   return pages;

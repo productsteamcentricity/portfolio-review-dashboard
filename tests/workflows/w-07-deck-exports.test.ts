@@ -29,7 +29,7 @@ import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/p
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
 import { screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
-import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { CONTINUED, CONTINUED_WHOLE, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { buildHoldingsVM, type HoldingsVM } from '../../app/src/views/holdings.ts';
@@ -365,36 +365,73 @@ function bigClient(equity: number, debt: number): HoldingsVM {
   return { ...vm, clients: vm.clients.slice(0, 1) };
 }
 
-test('C-21 subtotals once: a repeated group row reads "(continued)" with no figure; each subtotal prints on one page, where its group ends', async () => {
-  const vm = bigClient(30, 30);
-  const client = vm.clients[0]!;
-  const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends' }));
-  assert.ok(deck.slides.length >= 3);
-  const groups = client.rows.filter((r) => r.level === 'asset' || r.level === 'product').map((r) => r.name);
-  const printed = new Map<string, number[]>();
-  deck.slides.forEach((s, p) => {
-    let blank = false;
-    for (const r of s.tables[0]!.rows.slice(1, -1)) {
-      const name = r.cells[0]!.text;
-      const base = name.endsWith(CONTINUED) ? name.slice(0, -CONTINUED.length) : name;
-      if (!groups.includes(base)) continue;
-      const figures = r.cells.slice(1).map((c) => c.text).filter((t) => t !== '');
-      if (name.endsWith(CONTINUED)) assert.ok(p > 0, 'only a continuation page repeats');
-      if (figures.length > 0) printed.set(base, [...(printed.get(base) ?? []), p]); else blank = true;
-    }
-    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.equal(foot.includes(SUBTOTAL_NOTE), blank, `slide ${s.index}: the note exactly where a subtotal is not printed`);
+/** The reviewer's client (V-54): 22 equity funds, 12 PMS, 25 debt funds of one client; `markers` adds missing XIRR,
+ * missing invested values, losses and filler notes, so the pages overflow. */
+function reviewerClient(markers: boolean): HoldingsVM {
+  const base = sampleReview('standard');
+  const pick = (p: string) => base.holdings.find((h) => h.instrumentName.startsWith(p)) as Holding;
+  const eqT = pick('Sample Bluechip'), dtT = pick('Sample Corporate Bond'), pmsT = pick('Sample Value Strategy');
+  const o = markers ? { noXirr: [1, 3], noInv: [2], loss: [4, 5] } : { noXirr: [] as number[], noInv: [] as number[], loss: [4] };
+  const make = (t: Holding, tag: string, n: number): Holding[] => Array.from({ length: n }, (_x, i) => {
+    const cmv = Math.round((0.10 + (i + 1) * 0.01) * 100) / 100;
+    const h = { ...t, clientId: eqT.clientId, clientLabel: eqT.clientLabel, id: `${t.id}-${tag}${i}` as Holding['id'], instrumentName: `Synthetic ${tag} ${String(i + 1).padStart(2, '0')}`, cmv: { ...t.cmv, kind: 'value', v: cmv } as Holding['cmv'] } as Holding;
+    if (o.loss.includes(i)) (h as { invested: unknown }).invested = { ...t.invested, kind: 'value', v: cmv + 0.05 };
+    if (o.noXirr.includes(i)) (h as { xirr: unknown }).xirr = { kind: 'missing', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason: 'synthetic' };
+    if (o.noInv.includes(i)) (h as { invested: unknown }).invested = { kind: 'missing', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason: 'synthetic' };
+    return h;
   });
-  // Equity and Debt each have one asset and one product row (names repeat: "Mutual Funds" under each asset).
-  const total = [...printed.values()].reduce((a, ps) => a + ps.length, 0);
-  assert.equal(total, client.rows.filter((r) => r.level === 'asset' || r.level === 'product').length, 'each subtotal printed exactly once');
-  // The Equity asset's figures are on the page where the Equity group ends (the page holding the last Equity fund).
-  const lastEquity = deck.slides.findIndex((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text === 'Synthetic Equity Fund 01'));
-  assert.deepEqual(printed.get('Equity'), [lastEquity]);
-  // Left out, the subtotals print on every page, text unchanged (W-43b F4).
-  const { inv: every } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null }));
-  assert.ok(every.slides.every((s) => !s.tables[0]!.rows.some((r) => r.cells[0]!.text.endsWith(CONTINUED))));
-});
+  const review = { ...base, holdings: [...make(eqT, 'EqMF', 22), ...make(pmsT, 'EqPMS', 12), ...make(dtT, 'Debt', 25)] };
+  const vm = buildHoldingsVM(review);
+  const client = vm.clients.find((c) => c.key === eqT.clientId)!;
+  const fill = markers ? Array.from({ length: 6 }, (_x, i) => `Synthetic filler note ${i + 1}, long enough to take room in the footnote band so the page overflows into the speaker notes of the slide.`) : [];
+  return { ...vm, clients: [{ ...client, notes: [...fill, ...client.notes] }] };
+}
+
+// The reviewer's two cases ran over 4 and 9 pages with the Grand Total on each; without it on the earlier pages the second
+// takes 8.
+for (const [markers, minPages] of [[false, 4], [true, 8]] as const) {
+  test(`B1, F1: C-21 in the deck, ${minPages}+ pages: each subtotal and the Grand Total print once; the sums add up`, async () => {
+    const vm = reviewerClient(markers);
+    const client = vm.clients[0]!;
+    const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends' }));
+    assert.ok(deck.slides.length >= minPages, `${deck.slides.length} pages`);
+    const cmvCol = vm.columns.findIndex((c) => c.id === 'cmv');
+    const groups = new Set(client.rows.filter((r) => r.level === 'asset' || r.level === 'product').map((r) => r.name));
+    const num = (t: string): number => Number(t.replace(/[^0-9.\-]/g, ''));
+    let items = 0; let subtotals = 0; let grand = 0; let grandRows = 0; let sumAll = 0;
+    const assetSubs: number[] = [];
+    deck.slides.forEach((s, p) => {
+      const last = p === deck.slides.length - 1;
+      const rows = s.tables[0]!.rows.slice(1);
+      const hasGrand = rows.some((r) => r.cells[0]!.text.startsWith('Grand Total'));
+      assert.equal(hasGrand, last, `page ${p + 1}: the Grand Total only on the last page`);
+      for (const r of rows) {
+        const name = r.cells[0]!.text.replace(/[†‡§]/g, '');
+        const t = r.cells[cmvCol]!.text;
+        if (name.startsWith('Grand Total')) { grandRows++; grand = num(t); sumAll += num(t); continue; }
+        const base = name.endsWith(CONTINUED_WHOLE) ? name.slice(0, -CONTINUED_WHOLE.length) : name.endsWith(CONTINUED) ? name.slice(0, -CONTINUED.length) : name;
+        if (groups.has(base)) {
+          if (name.endsWith(CONTINUED)) assert.equal(t, '', `page ${p + 1}: "${name}" has no figure`);
+          if (name.endsWith(CONTINUED_WHOLE)) assert.notEqual(t, '', `page ${p + 1}: "${name}" carries the figures`);
+          if (t !== '') { subtotals += num(t); sumAll += num(t); if (base === 'Equity' || base === 'Debt') assetSubs.push(num(t)); }
+          continue;
+        }
+        if (t !== '') { items += num(t); sumAll += num(t); }
+      }
+      const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+      assert.ok(foot.includes(SUBTOTAL_NOTE), `page ${p + 1}: the subtotal note on every page`);
+    });
+    assert.equal(grandRows, 1);
+    // By hand: the printed figures add up to the items + every group subtotal once + ONE Grand Total, and the Grand Total
+    // equals the asset subtotals (Equity, Debt) added.
+    assert.equal(Math.round(sumAll * 100), Math.round((items + subtotals + grand) * 100));
+    assert.equal(assetSubs.length, 2);
+    assert.equal(Math.round(grand * 100), Math.round((assetSubs[0]! + assetSubs[1]!) * 100));
+    // The default mode is unchanged: the Grand Total on every page.
+    const { inv: every } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null }));
+    assert.ok(every.slides.every((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Grand Total'))));
+  });
+}
 
 const FILLER = Array.from({ length: 8 }, (_x, i) => `Synthetic long note number ${i + 1} that takes room in the footnote band of the slide and must move to the speaker notes when it does not fit.`);
 
