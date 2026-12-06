@@ -201,14 +201,14 @@ test('(d) nothing ticked but the cover: "nothing selected", not a deck', async (
 
 test('(e) one source of truth: the plan derives rule, section and renderer list from manifest.ts and stops on drift', () => {
   assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
-  const altered = (over: object): SlideManifest => ({ version: 1, sections: [{ ...(SLIDE_MANIFEST.sections[0] as SlideManifest['sections'][0]), ...over }] });
+  const altered = (over: object): SlideManifest => ({ version: 1, sections: [{ ...(SLIDE_MANIFEST.sections.find((x) => x.id === 'portfolio-overview') as SlideManifest['sections'][0]), ...over }] }); // A35: by id (review-snapshot is first now)
   assert.deepEqual(planDrift(altered({ n: 5 })), ['section portfolio-overview: number 5 in the manifest, 4 in the plan']);
   assert.deepEqual(planDrift(altered({ title: 'Overview' })), ['section portfolio-overview: title Overview in the manifest, Portfolio overview in the plan']);
   assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);
   assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
   // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.
-  assert.deepEqual(RENDERED_COMPONENTS, ['C-08', 'C-11', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24']); // A33 adds C-11, C-15, C-16, C-17
-  assert.deepEqual(['C-01', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, true, false, false]);
+  assert.deepEqual(RENDERED_COMPONENTS, ['C-07', 'C-08', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24']); // A33 adds C-11, C-15, C-16, C-17; A35 C-07, C-13, C-14
+  assert.deepEqual(['C-01', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, true, true, false]); // A35: C-07 built
   // C-08's rule 'always' comes from slide-manifest.json: present with no statement.
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-08')!.dataPresent, true);
 });
