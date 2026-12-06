@@ -16,6 +16,11 @@ import { parseProductClassRules } from '../engine/match/product-class.ts';
 import { asOnOf, readBlock, type BlockText, domBlockText } from './refdata.ts';
 import { priceDayOf } from './price-days.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
+import type { AcceptedPack } from '../ingest/screener-pack/types.ts';
+import type { Holding } from '../model/holding.ts';
+import type { ReturnsSource } from '../model/returns.ts';
+import { packFundSource, type PackFundSourceResult } from '../engine/returns/pack-sources.ts';
+import { computePerformance, WEIGHTED_TENORS, type PerformanceResult, type WeightedTenor } from '../engine/returns/performance.ts';
 
 /**
  * W-67 item 1: the vendor Regular name -> AMFI scheme code map the pack join uses (engine/returns/pack-sources.ts joins
@@ -64,10 +69,11 @@ export function uploadedDay(text: string | undefined, what: string): Value<DayNu
 /**
  * E-147's fund-return sources in their order (NB-04's portfolio-returns.ts): the uploaded MF Monitors (Regular and/or
  * Direct), each table labelled with its month-end as-on date and its true price day (PD-57, PD-58: monitorAsOn), then
- * the embedded MF_PERF and MF_PERF_DIRECT with their VINTAGE dates. The MF Screener data pack is not a source in test
- * build 1 (it is not wired; M10u).
+ * the embedded MF_PERF and MF_PERF_DIRECT with their VINTAGE dates, then (W-67, M10u) the accepted MF Screener data
+ * pack, LAST: its Regular-plan table (engine/returns/pack-sources.ts) only fills a fund that no earlier table of the same
+ * date lists, as the engine's rules allow. A pack the engine refuses adds no source.
  */
-export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, dates: {} }, text: BlockText = domBlockText): FundReturnSource[] {
+export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, dates: {} }, text: BlockText = domBlockText, pack: AcceptedPack | PackReturns | null = null): FundReturnSource[] {
   const up = uploads.blocks;
   type Funds = FundReturnTable['funds'];
   const out: FundReturnSource[] = [];
@@ -81,7 +87,76 @@ export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, da
   if (reg) embedded.regular = { asOn: asOnOf('MF_PERF', text), funds: reg as unknown as Funds };
   if (dir) embedded.direct = { asOn: asOnOf('MF_PERF_DIRECT', text), funds: dir as unknown as Funds };
   if (embedded.regular || embedded.direct) out.push({ source: 'embedded-mf-monitor', plans: embedded });
+  if (pack) {
+    const r = 'summary' in pack ? packReturnsFrom(pack, text) : pack;
+    if (r.source) out.push(r.source);
+  }
   return out;
+}
+
+/** The accepted pack as read for fund returns: the engine's result, the code map it was joined with, the pack's cycle. */
+export type PackReturns = PackFundSourceResult & { codes: PackCodeMap; cycle: string };
+
+export function packReturnsFrom(pack: AcceptedPack, text: BlockText = domBlockText): PackReturns {
+  const codes = packCodesByName(text);
+  return { ...packFundSource(pack, codes.codesByName), codes, cycle: pack.summary.cycle };
+}
+
+/**
+ * What section 5 prints about the pack (views/performance.ts): the engine's own result and reasons, the Regular table
+ * the pack must share its date with, and the funds whose weighted-return figure takes its return from the pack.
+ */
+export type PackReturnsNote = {
+  cycle: string;
+  refused: string | null;
+  /** The pack table's as-on date as the engine gives it, and where it came from. */
+  asOn: Value<DayNumber> | null;
+  asOnBasis: PackFundSourceResult['asOnBasis'];
+  /** The first Regular table before the pack (the chain's head): a table of another date never fills it. */
+  head: { source: ReturnsSource; asOn: Value<DayNumber> } | null;
+  /** Vendor names of the review's funds whose return at the tenor comes from the pack (the family row's items). */
+  filled: Record<WeightedTenor, string[]>;
+  /** Names with a Regular code (joined), and how many of them are in the pack. */
+  joined: number;
+  inPack: number;
+  unmapped: Array<{ name: string; reason: string }>;
+  noReturn: Array<{ name: string; reasons: Partial<Record<'1y' | '3y' | '5y', string>> }>;
+  codesLeftOut: PackCodeMap['leftOut'];
+};
+
+/** A PerformanceResult with the pack's note when a pack is accepted (absent otherwise, so no pack = today's result). */
+export type PerformanceWithPack = PerformanceResult & { pack?: PackReturnsNote };
+
+/**
+ * The performance line of the page (ui/wiring.ts): computePerformance with the fund-return sources, the accepted pack
+ * last; with a pack, its note. Without a pack it is exactly the call of before W-67.
+ */
+export function performanceWithPack(holdings: readonly Holding[], uploads: MonitorUploads, pack: AcceptedPack | null, text: BlockText = domBlockText): PerformanceWithPack {
+  const r = pack ? packReturnsFrom(pack, text) : null;
+  const fundSources = fundReturnSourcesFrom(uploads, text, r);
+  const res = computePerformance(holdings, performanceSourcesFrom(uploads, text), { fundSources });
+  if (r === null) return res;
+  const headTable = fundSources.find((s) => s.source !== 'screener-pack' && s.plans.regular);
+  const family = res.weighted?.[0];
+  const vendorOf = new Map(holdings.map((h) => [h.id as string, h.instrument?.vendorKey ?? h.instrumentName]));
+  const filled = Object.fromEntries(WEIGHTED_TENORS.map((t) => [t, family
+    ? [...new Set(family.byTenor[t].items.filter((it) => it.source === 'screener-pack').map((it) => vendorOf.get(it.holdingId as string) ?? ''))]
+    : []])) as Record<WeightedTenor, string[]>;
+  const joined = Object.keys(r.codes.codesByName).length;
+  const note: PackReturnsNote = {
+    cycle: r.cycle,
+    refused: r.refused,
+    asOn: r.source?.plans.regular?.asOn ?? null,
+    asOnBasis: r.asOnBasis,
+    head: headTable ? { source: headTable.source, asOn: headTable.plans.regular!.asOn } : null,
+    filled,
+    joined,
+    inPack: joined - r.unmapped.length,
+    unmapped: r.unmapped,
+    noReturn: Object.entries(r.noReturn).map(([name, reasons]) => ({ name, reasons })),
+    codesLeftOut: r.codes.leftOut,
+  };
+  return { ...res, pack: note };
 }
 
 export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, dates: {} }, text: BlockText = domBlockText): PerformanceSources {
