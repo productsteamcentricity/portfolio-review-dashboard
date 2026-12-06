@@ -459,8 +459,8 @@ describe('the workbook: the look-through sheets', () => {
       const t = sheetTable(sheetByName(wb, n));
       assert.equal(t[1]![1], 'Family', `${n}: its first row names the scope`);
     }
-    assert.ok(sheetTable(sheetByName(wb, 'Overlap'))[1]!.includes('Scope: Family'), JSON.stringify(sheetTable(sheetByName(wb, 'Overlap')).slice(0, 3)));
-    const readMe = sheetTable(sheetByName(wb, 'Read Me')).map((r) => r[0]);
+    assert.ok(sheetTable(sheetByName(wb, 'Overlap'))[1]!.includes('Scope: Family'), 'Overlap: its first row names the scope');
+    const readMe = sheetTable(sheetByName(wb, 'Read Me and Controls')).map((r) => r[0]);
     for (const n of ['Equity Analytics sheet', 'Debt Analytics sheet', 'Overlap sheet']) assert.ok(readMe.includes(n), n);
   });
 
