@@ -142,24 +142,44 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
   // What needs attention: a row per family not covered by the slots' rows, then the slots' rows up to six in all.
   const attention: Row[] = slots.attention.map((x) => cards.get(x.observation.id)).filter((c): c is ObservationCard => !!c)
     .map((c) => ({ kind: 'card' as const, card: c, text: null, edited: false, family: familyOf(c.ruleId) }));
-  const familyRows: Row[] = [];
-  for (const f of slots.families) {
-    if (attention.some((r) => r.family === f.family)) continue;
-    const firstShown = f.firedIds.map((id) => cards.get(id)).find((c): c is ObservationCard => !!c);
-    if (firstShown) { familyRows.push({ kind: 'card', card: firstShown, text: null, edited: false, family: f.family }); continue; }
-    const ids = SNAPSHOT_FAMILIES[f.family];
-    const hidden = input.composition.suppressed.filter((x) => f.firedIds.includes(x.observation.id));
+  // A family is covered by a printed row of it; a family not covered gets a row of its own: its first fired observation
+  // shown, else its status. Rows of the slots that would push a family's own row past six give way (each family kept).
+  const statusOf = (fam: SnapshotFamily, firedIds: readonly string[], left: ObservationCard | null): Row => {
+    const ids = SNAPSHOT_FAMILIES[fam];
+    const title = FAMILY_TITLE[fam];
+    if (left) return { kind: 'status', family: fam, text: `${title}: ${left.ruleId} fired; its text is left out (${leftOut.find((l) => l.ruleId === left.ruleId)?.reason ?? 'no text'}).` };
+    const hidden = input.composition.suppressed.filter((x) => firedIds.includes(x.observation.id));
+    if (hidden.length > 0) {
+      return { kind: 'status', family: fam, text: `${title}: ${[...new Set(hidden.map((x) => x.observation.ruleId))].join(', ')} fired and ${hidden.length === 1 ? 'is' : 'are'} not shown (${xmlSafe(hidden[0]!.suppressedReason ?? '')}).` };
+    }
     const notEval = vm.notFired.filter((r) => ids.includes(r.ruleId) && r.outcome !== 'silent').map((r) => r.ruleId);
     const notTested = vm.notTested.filter((r) => ids.includes(r.ruleId)).map((r) => r.ruleId);
-    const title = FAMILY_TITLE[f.family];
-    const text = hidden.length > 0
-      ? `${title}: ${[...new Set(hidden.map((x) => x.observation.ruleId))].join(', ')} fired and ${hidden.length === 1 ? 'is' : 'are'} not shown (${xmlSafe(hidden[0]!.suppressedReason ?? '')}).`
-      : `${title}: no rule of this family fired on the data supplied; ${NEUTRAL_NOT_BUILT}.${notEval.length ? ` Not evaluated: ${notEval.join(', ')}.` : ''}${notTested.length ? ` Not tested on this scope: ${notTested.join(', ')}.` : ''}`;
-    familyRows.push({ kind: 'status', text, family: f.family });
+    return { kind: 'status', family: fam, text: `${title}: no rule of this family fired on the data supplied; ${NEUTRAL_NOT_BUILT}.${notEval.length ? ` Not evaluated: ${notEval.join(', ')}.` : ''}${notTested.length ? ` Not tested on this scope: ${notTested.join(', ')}.` : ''}` };
+  };
+  const withText = (r: Row): Row => {
+    if (r.kind !== 'card') return r;
+    const t = textOf(r.card);
+    return { ...r, text: t?.text ?? null, edited: t?.edited ?? false };
+  };
+  const familyRows: Row[] = [];
+  let kept: Row[] = [];
+  for (;;) {
+    kept = attention.slice(0, Math.max(0, SNAPSHOT_ATTENTION_MAX - familyRows.length));
+    const missing = slots.families.filter((f) => !kept.some((r) => r.family === f.family) && !familyRows.some((r) => r.family === f.family));
+    if (missing.length === 0) break;
+    for (const f of missing) {
+      const first = f.firedIds.map((id) => cards.get(id)).find((c): c is ObservationCard => !!c);
+      familyRows.push(first ? { kind: 'card', card: first, text: null, edited: false, family: f.family } : statusOf(f.family, f.firedIds, null));
+    }
   }
-  const rows: Row[] = [...attention.slice(0, Math.max(0, SNAPSHOT_ATTENTION_MAX - familyRows.length)), ...familyRows];
-  for (const r of rows) if (r.kind === 'card') { const t = textOf(r.card); r.text = t?.text ?? null; r.edited = t?.edited ?? false; }
-  const printable = rows.filter((r) => r.kind === 'status' || r.text !== null);
+  const rows: Row[] = [...kept, ...familyRows].map(withText);
+  // A family whose only row has no text that can be printed keeps a status row saying so.
+  const printable = rows.flatMap((r): Row[] => {
+    if (r.kind === 'status' || r.text !== null) return [r];
+    const fam = r.family;
+    if (fam === null || rows.some((x) => x !== r && x.family === fam && (x.kind === 'status' || x.text !== null))) return [];
+    return [statusOf(fam, [], r.card)];
+  });
   // Every observation needing attention (with a text) that no printed row carries is counted on the slide.
   const attentionKeys = input.composition.shown
     .filter((x) => x.text !== null && (x.observation.severity === 'attention' || x.observation.severity === 'action'))
@@ -196,7 +216,8 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
     return contentTop + a <= bottom + 1e-9 && contentTop + w <= bottom + 1e-9;
   };
   while (!fits(shown, foot)) {
-    const k = [...shown].reverse().findIndex((r) => !familyRows.includes(r));
+    // The last row that is not the only row of its family gives way.
+    const k = [...shown].reverse().findIndex((r) => r.family === null || shown.some((x) => x !== r && x.family === r.family));
     if (k < 0) throw new Error('C-07: the rows of the three families do not fit the slide');
     shown = shown.filter((_r, i) => i !== shown.length - 1 - k);
     foot = placeNotes(protectedOf(extraOf(shown)), [], [], measure, MAX_NOTE_BOX);

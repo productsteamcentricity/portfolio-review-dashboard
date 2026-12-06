@@ -69,6 +69,16 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.ok(s.xml.includes(MARKER));
   });
 
+  test('a family covered only by the sixth attention row keeps it when the other two families need rows of their own', async () => {
+    const c = composition([...Array.from({ length: 5 }, (_x, k): Spec => ({ ruleId: `ALL-0${k + 1}` })), { ruleId: 'CON-01' }]);
+    const vm = vmOf(c);
+    const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: c07Facts(standardVM(), null, true) }, opts));
+    const keyOf = (k: number) => vm.groups.flatMap((g) => g.items).find((x) => x.id === c.shown[k]!.observation.id)!.key;
+    assert.deepEqual(result.attention, [keyOf(0), keyOf(1), keyOf(2), 'status:overlap', 'status:fund-quality', keyOf(5)]);
+    assert.deepEqual(result.covered, ['concentration', 'overlap', 'fund-quality']);
+    assert.ok(onSlide(inv.slides[0]!).includes('2 further observations needing attention are not on this slide'));
+  });
+
   test('a client scope: the overview facts are dashes with their reason; the RB composition is refused', async () => {
     const { c, vm } = run();
     const facts = c07Facts(standardVM(), null, false);
