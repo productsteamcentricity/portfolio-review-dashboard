@@ -1,4 +1,4 @@
-// covers: E-121 E-40 U-60 M5b W-71 DIV-03
+// covers: E-121 E-40 U-60 M5b W71 DIV-03
 // W-71 item 5: slide C-07 and section 3 after DIV-03 is fed, on a synthetic deck through the REAL adapter, rules, composer and
 // view-models (views/observations-vm.ts compositionFor; views/overlap.ts as the deck builds the strip's overlap, screen-deck.ts).
 // The book (synthetic world of tests/helpers/lookthrough-world.ts), in Crore: Papa 30.00, Quebec 20.00, Delta (debt) 150.00:

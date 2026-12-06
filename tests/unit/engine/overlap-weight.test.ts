@@ -1,4 +1,4 @@
-// covers: E-40 E-25 M5b W-71 DIV-03
+// covers: E-40 E-25 M5b W71 DIV-03
 // W-71 item 1: OverlapFund.weightPct, each fund's market value as a percent of the SCOPE's total market value (ScopeBasis.cmv,
 // the denominator of every weight of the scope, the same sum as the holdings sheet's Allocation % total for a client). Base: a
 // default awaiting the owner (the rule bank's "fund weights" of DIV-03 name none). Known answers by hand, in Crore:

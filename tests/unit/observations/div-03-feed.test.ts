@@ -1,4 +1,4 @@
-// covers: E-40 I-34 M5b W-71 DIV-03 D-030
+// covers: E-40 I-34 M5b W71 DIV-03 D-030
 // W-71 items 2 to 4: DIV-03 "High-overlap pair" is fed. The adapter copies the overlap engine's funds (index, sourceKey, label,
 // weightPct) into overlap.funds, nothing computed, with each fund's passive flag copied from the category-index rows of the same
 // record (null: not known); DIV-03 fires as the rule bank says (line 277: "any pair at or above `overlap_pair_high_pct`;
