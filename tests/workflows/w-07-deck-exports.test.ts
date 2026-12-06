@@ -1166,6 +1166,55 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     assertContentArea(s!);
   });
 
+  test('W-66c N2: the pointers follow the deck built: full deck, picked deck without C-13, the per-section deck, C-07 alone', async () => {
+    const { store, w } = storeOf('family-a');
+    const o = deckObservationsOf(deckInputsOf(store.get())!, 'family');
+    assert.ok('vm' in o);
+    const a = o.vm.groups.flatMap((g) => g.items).find((c) => c.ruleId === 'CON-01')!;
+    const long = Array.from({ length: 90 }, (_x, k) => `Sentence ${k + 1} of the analyst note on this house.`).join(' ');
+    store.dispatch({ type: 'observation-edit', key: a.key, scopeKey: 'family', ruleId: a.ruleId, fingerprint: a.fingerprint, textGenerated: a.text!, text: long });
+    const c07Of = async (): Promise<Slide> => (await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!;
+    const textOf = (s: Slide) => s.shapes.map((x) => x.text).join(' | ');
+    const IN = '(continued on the Observations slide; default awaiting the owner)';
+    const OUT = '(the full text is in section 3 of the review, not in this deck; default awaiting the owner)';
+    const NONE = 'This deck has no Observations slide: it is not among the slides of this deck; the observations are in section 3 of the review.';
+    let out = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
+    let t = textOf(await c07Of());
+    assert.ok(t.includes(IN) && !t.includes(OUT) && !t.includes(NONE), 'full deck: C-13 is in it');
+    out = await store.exportFrameDeck({ kind: 'section', sectionId: 'review-snapshot' });
+    assert.ok(out.kind === 'deck' && !out.slideIds.includes('C-13'));
+    t = textOf(await c07Of());
+    assert.ok(t.includes(OUT) && !t.includes(IN) && t.includes(NONE), 'per-section deck');
+    store.dispatch({ type: 'deck-pick', id: 'C-13', on: false });
+    out = await store.exportFrameDeck({ kind: 'picked' });
+    assert.ok(out.kind === 'deck' && out.slideIds.includes('C-07') && !out.slideIds.includes('C-13'));
+    t = textOf(await c07Of());
+    assert.ok(t.includes(OUT) && !t.includes(IN) && t.includes(NONE), 'picked deck without C-13');
+    for (const id of screen(store).picks.filter((x) => x !== 'C-07')) store.dispatch({ type: 'deck-pick', id, on: false });
+    out = await store.exportFrameDeck({ kind: 'picked' });
+    assert.ok(out.kind === 'deck' && out.slideIds.filter((x) => x.startsWith('C-') && !['C-05'].includes(x)).join() === 'C-07', out.kind === 'deck' ? out.slideIds.join() : '');
+    t = textOf(await c07Of());
+    assert.ok(t.includes(OUT) && t.includes(NONE), 'C-07 alone');
+  });
+
+  test('W-66c N3: the F10 dash says the true reason: 1 of 5 funds ticked; a scope with one fund that has a company list', async () => {
+    const { store, w } = storeOf('family-a');
+    store.dispatch({ type: 'overlap-funds', selected: [0] });
+    const out = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(out.kind === 'deck');
+    let on = notesOn((await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!, 'C-07');
+    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds are ticked for the overlap in section 4: Overlap.'), on);
+    assert.ok(!on.includes('company list'), on);
+    const st = store.get();
+    const base = deckInputsOf(st)!;
+    const lookthrough = { ...base.lookthrough!, scopes: base.lookthrough!.scopes.map((x) => (x.basis.key !== 'family' ? x : { ...x, overlap: { ...x.overlap, funds: x.overlap.funds.slice(0, 1) } })) };
+    const one = await buildScreenDeck({ ...base, lookthrough, overlap: { selected: null, thresholdPct: base.overlap.thresholdPct }, irrReturns: st.irr.returns }, { scope: 'section', sectionId: 'review-snapshot' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+    assert.ok(one.kind === 'deck');
+    on = notesOn((await slidesOf(one.bytes, 'Review Snapshot'))[0]!, 'C-07');
+    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds of this scope have a company list: Overlap.'), on);
+  });
+
   test('the overview deck (buildOverviewDeck) is byte-identical to the base for syn-standard and family-a', async () => {
     const { buildOverviewDeck } = await import('../../app/src/exports/pptx/deck.ts');
     const { createHash } = await import('node:crypto');

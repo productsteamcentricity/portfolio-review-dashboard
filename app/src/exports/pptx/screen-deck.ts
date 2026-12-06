@@ -15,7 +15,7 @@ import type { Logo } from './chrome.ts';
 import { cambria } from './measure.ts';
 import { xmlSafe } from './postprocess.ts';
 import { buildSelectedDeck, type ContentRenderer, type SelectedDeck } from './frame-build.ts';
-import type { Selection, SelectionRequest } from './deck-picker.ts';
+import { resolveSelection, type Selection, type SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
 import { renderC08 } from './components/C-08-asset-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
@@ -58,7 +58,10 @@ export function screenLookthroughOptions(inp: ScreenDeckInput): LookthroughViewO
 }
 
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
-export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<string, ContentRenderer> {
+export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: readonly string[]): Record<string, ContentRenderer> {
+  // W-66c N2: the slides of THIS deck (the picks, a section, or the full deck), so a pointer names only a slide it holds.
+  const ids = deckIds ?? resolveSelection(plan.manifest, { scope: 'full' }).ids;
+  const c13InDeck = ids.includes('C-13');
   const asOnText = inp.overview.meta.asOnText;
   // W-62b C-B2: the scope's words (a client's or an adviser's name from the base file) made XML-safe once, for every slide.
   const scopeLabel = xmlSafe(plan.scope.label);
@@ -106,7 +109,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
       const o = observations('C-14');
       // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to.
       const narrativeIds = new Set(o.vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c))).map((c) => c.id));
-      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the
@@ -117,15 +120,21 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
       const client = plan.scope.kind === 'client'
         ? buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns) }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
       const sel = x && x.overlap.unavailable === null ? deckOverlapSelection(x, inp.overlap) : [];
+      // W-66c N3: the true reason of an F10 dash: the scope's overlap itself, or fewer than two funds ticked in section 4.
+      const overlapWhy = !x ? 'this page carries no look-through for this scope'
+        : x.overlap.unavailable !== null ? `the overlap of this scope is not available: ${xmlSafe(x.overlap.unavailable.reason)}`
+          : x.overlap.funds.length < 2 ? 'fewer than two funds of this scope have a company list'
+            : sel.length < 2 ? 'fewer than two funds are ticked for the overlap in section 4' : null;
       const overlap = x && sel.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
       const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap });
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap, overlapWhy });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
-      const noObservations = c13 && !c13.dataPresent ? c13.reason : null;
-      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      const noObservations = c13 && !c13.dataPresent ? c13.reason
+        : !c13InDeck ? 'it is not among the slides of this deck; the observations are in section 3 of the review' : null;
+      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };
@@ -152,7 +161,7 @@ export async function buildScreenDeck(
 ): Promise<ScreenDeck> {
   if (inp.overview.meta.previewMarker === null) throw new Error('A release deck needs the approved disclaimer (Q-07), which is not supplied yet');
   const plan = deckPlanOf(inp);
-  const content = { ...screenRenderers(inp, plan), ...(opts.renderers ?? {}) };
+  const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids), ...(opts.renderers ?? {}) };
   for (const c of RENDERED_COMPONENTS) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     title: `${inp.overview.meta.familyLabel} Portfolio review`,

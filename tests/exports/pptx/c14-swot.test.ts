@@ -84,6 +84,8 @@ describe('C-14 SWOT', () => {
     const w = inv.slides[0]!.shapes.find((o) => o.name === 'C-14 W pointers')!.text;
     assert.equal(w, '5 fired observations belong here (CON-04); their SWOT wording is not written yet (default awaiting the owner). They are on the Observations slide.');
     assert.notEqual(emptyBoxText('S', { composition: c, vm, rules: RULES }), w);
+    // W-66c N2: without C-13 in the deck, the box says where they are without pointing to an absent slide.
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false }), '5 fired observations belong here (CON-04); their SWOT wording is not written yet (default awaiting the owner). They are in section 3 of the review, not in this deck.');
     assert.equal(emptyBoxText('S', { composition: c, vm, rules: RULES }), C14_EMPTY);
   });
 

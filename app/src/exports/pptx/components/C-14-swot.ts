@@ -42,6 +42,8 @@ export type C14Input = {
   vm: Pick<ObservationsVM, 'notFired' | 'notTested'>;
   /** The ids of the observations printed on the Observations slide (C-13), so an empty quadrant can point to them. */
   narrativeIds?: ReadonlySet<string>;
+  /** W-66c N2: whether THIS deck holds the Observations slide; default true. */
+  observationsInDeck?: boolean;
   /** The rules of the run (their `swot`): rule bank §6.10. */
   rules: readonly Pick<AnyRule, 'id' | 'swot'>[];
 };
@@ -68,8 +70,11 @@ export function emptyBoxText(q: SwotQuadrant, input: C14Input, narrativeKeys?: R
   const out: string[] = [];
   if (noWording.length > 0) {
     const n = noWording.length;
-    const onC13 = narrativeKeys ? noWording.every((c) => narrativeKeys.has(c.observation.id)) : false;
-    out.push(`${n} fired ${n === 1 ? 'observation belongs' : 'observations belong'} here (${list(noWording.map((c) => c.observation.ruleId))}); ${n === 1 ? 'its' : 'their'} SWOT wording is not written yet (default awaiting the owner). ${onC13 ? `${n === 1 ? 'It is' : 'They are'} on the Observations slide.` : `${n === 1 ? 'It is' : 'They are'} listed in section 3 of the screen.`}`);
+    const inDeck = input.observationsInDeck !== false;
+    const onC13 = inDeck && narrativeKeys ? noWording.every((c) => narrativeKeys.has(c.observation.id)) : false;
+    const it = n === 1 ? 'It is' : 'They are';
+    const where = onC13 ? `${it} on the Observations slide.` : inDeck ? `${it} listed in section 3 of the screen.` : `${it} in section 3 of the review, not in this deck.`;
+    out.push(`${n} fired ${n === 1 ? 'observation belongs' : 'observations belong'} here (${list(noWording.map((c) => c.observation.ruleId))}); ${n === 1 ? 'its' : 'their'} SWOT wording is not written yet (default awaiting the owner). ${where}`);
   }
   if (failing.length > 0) out.push(`${failing.length} fired ${failing.length === 1 ? 'observation has its pointer' : 'observations have their pointers'} here left out: not passing the deck text lint (${list(failing.map((c) => c.observation.ruleId))}).`);
   if (hidden.length > 0) out.push(`${hidden.length} fired ${hidden.length === 1 ? 'observation of this quadrant is' : 'observations of this quadrant are'} not shown (${list(hidden.map((c) => c.observation.ruleId))}); section 3 gives the reason.`);

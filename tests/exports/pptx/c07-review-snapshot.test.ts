@@ -11,12 +11,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C07_IN_NOTES, C07_NO_VERDICT, C07_NOT_SHOWN, c07Facts, CONTINUED_C13, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C07_IN_NOTES, CONTINUED_NOT_IN_DECK, C07_NO_VERDICT, C07_NOT_SHOWN, c07Facts, CONTINUED_C13, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
 import { standardVM } from './sample-vm.ts';
-import { composition, editOf, vmOf, type Spec } from './obs-sample.ts';
+import { composed, composition, editOf, vmOf, type Spec } from './obs-sample.ts';
 
 const opts = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026' };
 const onSlide = (s: { shapes: { name: string; text: string }[] }): string => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-07 notes').map((o) => o.text).join(' ');
@@ -137,5 +137,43 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: adv, rules: RULES }, opts));
     assert.ok(onSlide(inv.slides[0]!).includes('an adviser\'s totals are not shown on this slide yet'));
     assert.throws(() => renderC07({} as never, { vm, composition: { ...c, mode: 'RB' }, facts: adv, rules: RULES }, opts), /With Rebalancing variant is not built/);
+  });
+
+  test('W-66c N1: a gate-failed CON-04 is named as fired, with the gate reason; never "no rule of this family fired"', async () => {
+    const gate = 'gate failed: the diagnosis part needs the fill stock, which is not available';
+    const con04 = { ...composed({ ruleId: 'CON-04', subject: 'stock0' }, 9), text: null, suppressedReason: gate };
+    const c = composition([{ ruleId: 'PERF-06', driver: 'return' }], {
+      suppressed: [con04],
+      notFired: [{ kind: 'silent', ruleId: 'CON-01', reason: 'silent: trigger not met' }, { kind: 'silent', ruleId: 'CON-02', reason: 'silent: trigger not met' }, { kind: 'silent', ruleId: 'CON-06', reason: 'silent: trigger not met' }] as never,
+    });
+    const { inv } = await draw(c, vmOf(c));
+    const row = rowsOf(inv.slides[0]!).find((r) => r.startsWith('Concentration'))!;
+    assert.equal(row, `Concentration: CON-04 fired; its text is not printed (${gate}).`);
+    assert.ok(!/no rule of this family fired/.test(row));
+  });
+
+  test('W-66c N2: without C-13 in the deck, a cut text and the positives line point to section 3 of the review, not to a slide', async () => {
+    const c = composition([...Array.from({ length: 5 }, (_x, k): Spec => ({ ruleId: `POS-0${k + 1}`, severity: 'positive' })), { ruleId: 'CON-01' }, { ruleId: 'PERF-06', driver: 'return' }]);
+    const long = Array.from({ length: 90 }, (_x, k) => `Sentence ${k + 1} of a long analyst edit, kept as typed here.`).join(' ');
+    const vm = vmOf(c, [editOf(c, 5, long)]);
+    const { inv, result } = await draw(c, vm, { observationsInDeck: false, noObservations: 'it is not among the slides of this deck; the observations are in section 3 of the review' });
+    assert.equal(result.cut.length, 1);
+    const s = inv.slides[0]!;
+    assert.ok(rowsOf(s)[0]!.includes(`here.${CONTINUED_NOT_IN_DECK}`), rowsOf(s)[0]!.slice(-200));
+    const on = onSlide(s);
+    assert.ok(!/Observations slide\)|on the Observations slide/.test(rowsOf(s).join(' ') + on.replace('This deck has no Observations slide', '')), on);
+    assert.ok(on.includes('1 further positive observation is not on this slide (4 at most), they are in section 3 of the review, not in this deck.'), on);
+    assert.ok(on.includes('This deck has no Observations slide: it is not among the slides of this deck; the observations are in section 3 of the review.'), on);
+  });
+
+  test('W-66c C-H: three family cards with 1,500-character edits are all cut to fit; the deck is not refused', async () => {
+    const c = composition([{ ruleId: 'CON-01' }, { ruleId: 'DIV-03' }, { ruleId: 'PERF-06', driver: 'return' }]);
+    const long = (r: string) => Array.from({ length: 30 }, (_x, k) => `Sentence ${k + 1} of the ${r} edit, typed at length here.`).join(' ');
+    const vm = vmOf(c, [0, 1, 2].map((k) => editOf(c, k, long(c.shown[k]!.observation.ruleId))));
+    assert.ok(long('CON-01').length >= 1500);
+    const { inv, result } = await draw(c, vm);
+    assert.equal(result.cut.length, 3, JSON.stringify(result.cut));
+    assert.deepEqual(result.covered, ['concentration', 'overlap', 'fund-quality']);
+    assertContentArea(inv.slides[0]!);
   });
 });

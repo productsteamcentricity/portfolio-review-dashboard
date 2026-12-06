@@ -62,6 +62,8 @@ export const NEUTRAL_NOT_BUILT = 'its neutral fact line is not built yet (defaul
 /** W-66b C-F1, default awaiting the owner: the end of a card text cut to fit the one C-07. */
 export const CONTINUED_C13 = ' (continued on the Observations slide; default awaiting the owner)';
 export const CONTINUED_S3 = ' (continued in section 3 of the screen; default awaiting the owner)';
+/** W-66c N2: the end of a cut text when the deck has no Observations slide. */
+export const CONTINUED_NOT_IN_DECK = ' (the full text is in section 3 of the review, not in this deck; default awaiting the owner)';
 
 export const C07_LAYOUT = {
   banner: { x: 13, y: 76, w: 934, h: 36 },
@@ -90,6 +92,8 @@ export type C07Sources = {
   equity?: EquityVM | null;
   amc?: AmcVM | null;
   overlap?: OverlapVM | null;
+  /** W-66c N3: why there is no overlap view-model for the strip (the caller knows: the scope's overlap, or the ticks). */
+  overlapWhy?: string | null;
 };
 
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
@@ -167,7 +171,7 @@ export function c07Facts(src: C07Sources): C07Facts {
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;
   const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
-    : dashOf('F10', 'Overlap', ol ? `no pair of the funds ticked in section 4 is at or above its threshold (${ol.meta.thresholdText})` : 'fewer than two funds of this scope have a company list');
+    : dashOf('F10', 'Overlap', ol ? `no pair of the funds ticked in section 4 is at or above its threshold (${ol.meta.thresholdText})` : src.overlapWhy ?? 'the overlap of this scope is not available');
   if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the funds ticked in section 4 at or above ${ol.meta.thresholdText}.`, sentence(ol.asOn));
   const facts: C07Fact[] = [
     ...f123, f4, f5, f6,
@@ -216,6 +220,8 @@ export type C07Input = {
   rules: readonly { id: string }[];
   /** W-66b F2: why the deck has no Observations slide (C-13), or null when it has one. */
   noObservations?: string | null;
+  /** W-66c N2: whether THIS deck holds the Observations slide (C-13); default true. */
+  observationsInDeck?: boolean;
 };
 export type C07Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
 export type C07Result = {
@@ -295,9 +301,13 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
     const title = FAMILY_TITLE[fam];
     if (first && workKeys.has(first.key)) return { kind: 'status', family: fam, text: `${title}: ${cardName(first)} fired; it is under "${C07_WORKING}" (default awaiting the owner).` };
     if (first) return { kind: 'card', card: first, text: null, edited: false, setAside: null, family: fam };
-    const hidden = input.composition.suppressed.filter((x) => firedIds.includes(x.observation.id));
+    // W-66c N1: a fired observation of the family that is not printed (suppressed, gate failed, wording withheld) is named
+    // as fired, with the composer's own reason; never "no rule fired".
+    const hidden = input.composition.suppressed.filter((x) => firedIds.includes(x.observation.id) || SNAPSHOT_FAMILIES[fam].includes(x.observation.ruleId));
     if (hidden.length > 0) {
-      return { kind: 'status', family: fam, text: `${title}: ${[...new Set(hidden.map((x) => x.observation.ruleId))].join(', ')} fired and ${hidden.length === 1 ? 'is' : 'are'} not shown (${xmlSafe(hidden[0]!.suppressedReason ?? '')}).` };
+      const ids = [...new Set(hidden.map((x) => x.observation.ruleId))];
+      const reasons = [...new Set(hidden.map((x) => xmlSafe(x.suppressedReason ?? '')))].join('; ');
+      return { kind: 'status', family: fam, text: `${title}: ${ids.join(', ')} fired; ${hidden.length === 1 ? 'its text is' : 'their texts are'} not printed (${reasons}).` };
     }
     return { kind: 'status', family: fam, text: familyStatus(fam, vm, input.rules) };
   };
@@ -332,7 +342,8 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
   const dqSize = typeSize('footnote');
   const linesH = (t: string, w: number, sz: number) => measure.lines(t, sz, false, w - 2 * L.pad) * (sz === size ? L.lineHeight : sz * 1.2);
   const mainText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
-  const contOf = (key: string) => (narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
+  const c13In = input.observationsInDeck !== false;
+  const contOf = (key: string) => (!c13In ? CONTINUED_NOT_IN_DECK : narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
   /** A text cut at a sentence end (else a word end) so its box is at most `maxH` high, with the continuation line. */
   const cutText = (t: string, key: string, w: number, maxH: number): string => {
     if (linesH(t, w, size) <= maxH + 1e-9) return t;
@@ -363,7 +374,7 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
     ];
     const extraAtt = attentionKeys.filter((k) => !shown.some((r) => r.kind === 'card' && r.card.key === k)).length;
     const extraPos = positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).length;
-    const posWhere = positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).every((k) => narrative.has(k)) ? 'on the Observations slide' : 'in section 3 of the screen';
+    const posWhere = !c13In ? 'they are in section 3 of the review, not in this deck' : positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).every((k) => narrative.has(k)) ? 'on the Observations slide' : 'in section 3 of the screen';
     const withheld = withheldSentence([...new Set(printedCards.filter((x) => !x.edited && hasWithheld(x.card)).map((x) => x.card.ruleId))]);
     const left = leftOutSentence(leftOut, 'this slide');
     return [
@@ -382,7 +393,6 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
   const colH = (hs: number[]) => hs.reduce((a, h) => a + h + L.gap, 0);
   const onlyOfFamily = (r: Row) => r.family !== null && !shown.some((x) => x !== r && x.family === r.family);
   let foot = footOf();
-  const minRowH = (key: string, w: number, dq: string | null) => linesH(contOf(key), w, size) + (dq ? linesH(dq, w, dqSize) : 0) + 2 * L.pad + L.lineHeight;
   for (let guard = 0; guard < 500; guard++) {
     const free = room(foot);
     if (free < 0) throw new Error('C-07: the notes that must stay on the slide leave no room for its rows');
@@ -394,11 +404,21 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
       const k = [...shown].reverse().findIndex((r) => !onlyOfFamily(r));
       if (k >= 0) shown = shown.filter((_r, i) => i !== shown.length - 1 - k);
       else {
-        const card = shown.filter((r): r is Extract<Row, { kind: 'card' }> => r.kind === 'card').sort((a, b) => rowH(b) - rowH(a))[0];
-        if (!card) throw new Error('C-07: the three families\' status rows and the notes that must stay on the slide do not fit');
-        const target = rowH(card) - (aH - free) - 2 * L.pad - linesH(dataQualityText(card.card), L.attention.w, dqSize);
-        if (target + 2 * L.pad < minRowH(card.card.key, L.attention.w, dataQualityText(card.card)) - L.lineHeight || cutH.get(card.card.key) === target) throw new Error('C-07: the rows of the three families do not fit even when their texts are cut, with the notes that must stay on the slide');
-        cutH.set(card.card.key, Math.max(target, linesH(contOf(card.card.key), L.attention.w, size)));
+        // W-66c C-H: every over-long card text is cut to one common height (at a sentence end, with its continuation
+        // line), the largest that lets the column fit; refused only when even the least cut cannot fit.
+        const cards = shown.filter((r): r is Extract<Row, { kind: 'card' }> => r.kind === 'card');
+        if (cards.length === 0) throw new Error('C-07: no layout exists: the status rows of the three families and the notes that must stay on the slide do not fit');
+        const fullH = (r: Extract<Row, { kind: 'card' }>) => linesH(mainText(r), L.attention.w, size);
+        const fixedH = (r: Row) => (r.kind === 'card' ? linesH(dataQualityText(r.card), L.attention.w, dqSize) + 2 * L.pad : rowH(r));
+        const total = (cap: number) => shown.reduce((t, r) => t + fixedH(r) + (r.kind === 'card' ? Math.min(fullH(r), cap) : 0) + L.gap, 0);
+        const least = Math.max(...cards.map((r) => linesH(contOf(r.card.key), L.attention.w, size))) + L.lineHeight;
+        if (total(least) > free + 1e-9) throw new Error('C-07: no layout exists: the notes that must stay on the slide, the status rows and the data-quality lines leave too little room for the rows of the three families even with each text cut to its first line');
+        let lo = least;
+        let hi = Math.max(...cards.map(fullH));
+        for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (total(mid) <= free + 1e-9) lo = mid; else hi = mid; }
+        const before = JSON.stringify([...cutH]);
+        for (const r of cards) if (fullH(r) > lo + 1e-9) cutH.set(r.card.key, lo);
+        if (JSON.stringify([...cutH]) === before) throw new Error('C-07: no layout exists: the rows do not fit after cutting');
       }
     } else if (work.length > 1) {
       work = work.slice(0, -1);
