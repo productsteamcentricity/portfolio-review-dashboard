@@ -44,6 +44,8 @@
 //                                Value, unrounded, with its coverage; missing as it is
 //   index.activeShare[<index>]   rows: each fund and each category sleeve of the scope: `activeShare` and `overlap` where the engine has
 //                                them, else `why` (never 0); missing when no proxy or no fund has a company list
+//   index.scopeUnkeyed[<index>]  W-60 item 1: the scope-level result's share (0 to 1) of the scope's equity and of the proxy's that could
+//                                not be compared (no company key), IndexComparison.unkeyed, copied; missing as the overlap is when unknown
 // <index> is one of INDEX_NAMES ("Nifty 500", ...). One scope: the results must carry the look-through scope's key; a mismatch
 // or a missing label makes every index path missing, SCOPES_DIFFER (a family figure can never appear on a client's or an adviser's
 // view). Without the argument every index path is missing, naming it.
@@ -271,6 +273,12 @@ export function returnsMetricsOf(r: ReturnsForObservations | undefined, scopeKey
 
 export const indexPath = (kind: 'proxy' | 'overlap' | 'activeShare', index: string): string => `index.${kind}[${index}]`;
 export const INDEX_PATHS: readonly string[] = INDEX_NAMES.flatMap((i) => (['proxy', 'overlap', 'activeShare'] as const).map((k) => indexPath(k, i)));
+/** W-60 item 1 (review V-56b F1): index.scopeUnkeyed[<index>], the scope-level result's share of each side's equity that could not
+ * be compared (no company key), as the fund and sleeve rows carry it (`unkeyedShare`). Copied from IndexComparison.unkeyed. */
+export const scopeUnkeyedPath = (index: string): string => `index.scopeUnkeyed[${index}]`;
+export const INDEX_UNKEYED_PATHS: readonly string[] = INDEX_NAMES.map(scopeUnkeyedPath);
+/** One value of index.scopeUnkeyed[<index>]: shares 0 to 1 of the scope's equity looked through (`book`) and of the proxy's (`proxy`). */
+export type IndexScopeUnkeyedOut = { book: number; proxy: number };
 
 /** One row of index.activeShare[<index>]: the figures where the engine has them, else `why`; never 0. */
 export type IndexActiveShareRowOut = {
@@ -297,7 +305,7 @@ function activeShareRowOut(r: ActiveShareRow): IndexActiveShareRowOut {
  * scope; `noIndexWhy` says why there are no results, when there are none. */
 export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, noIndexWhy?: string): Record<string, Value<unknown>> {
   const all = (status: MissingValue['status'], why: string): Record<string, Value<unknown>> =>
-    Object.fromEntries(INDEX_PATHS.map((p) => [p, { kind: 'missing', status, reason: `${p}: ${why}` } satisfies MissingValue]));
+    Object.fromEntries([...INDEX_PATHS, ...INDEX_UNKEYED_PATHS].map((p) => [p, { kind: 'missing', status, reason: `${p}: ${why}` } satisfies MissingValue]));
   if (r === undefined) return all(STATUS.NOT_AVAILABLE, noIndexWhy ?? 'the caller passed no index results (engine/lookthrough/index-proxy.ts) to the adapter');
   const label = (x: unknown): string => (typeof x === 'string' && x !== '' ? x : 'no scope label');
   // the scope is required: no call skips this check; an empty key matches no result
@@ -316,6 +324,11 @@ export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, no
         asOn: isoOf(e.proxy.asOn) ?? null, footnote: e.proxy.footnote,
       }, 'label', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} IndexProxy (engine/lookthrough/index-proxy.ts); a default awaiting the owner`, ...(isoOf(e.proxy.asOn) ? { asOf: isoOf(e.proxy.asOn)! } : {}) });
     out[indexPath('overlap', i)] = e.overlap.overlap;
+    const u = e.overlap.unkeyed;
+    // W-60 item 1: the engine's split, as it is; null on either side (the sides were never known) keeps the overlap's own gap
+    out[scopeUnkeyedPath(i)] = u.book !== null && u.proxy !== null
+      ? present({ book: u.book, proxy: u.proxy } satisfies IndexScopeUnkeyedOut, 'ratio', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} IndexComparison.unkeyed of the scope's overlap (engine/lookthrough/index-proxy.ts indexOverlap)` })
+      : e.overlap.overlap.kind === 'missing' ? e.overlap.overlap : { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `${scopeUnkeyedPath(i)}: the engine gives no split of the compared equity` };
     const rows = e.rows.map(activeShareRowOut);
     out[indexPath('activeShare', i)] = c.kind === 'none'
       ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: c.reason.startsWith(NO_PROXY_REASON) ? c.reason : `${NO_PROXY_REASON}: ${c.reason}` }
