@@ -98,9 +98,19 @@ export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, da
 /** The accepted pack as read for fund returns: the engine's result, the code map it was joined with, the pack's cycle. */
 export type PackReturns = PackFundSourceResult & { codes: PackCodeMap; cycle: string };
 
+/** Read once per pack and block source (W-67b, code F2): a pure function of the pack's bytes and the blocks, so a
+ * recompute (a label edit, an as-on change) reuses the first read; a new pack (each store read) is read anew. */
+const PACK_READS = new WeakMap<AcceptedPack, Map<BlockText, PackReturns>>();
+
 export function packReturnsFrom(pack: AcceptedPack, text: BlockText = domBlockText): PackReturns {
+  const byText = PACK_READS.get(pack) ?? new Map<BlockText, PackReturns>();
+  PACK_READS.set(pack, byText);
+  const done = byText.get(text);
+  if (done) return done;
   const codes = packCodesByName(text);
-  return { ...packFundSource(pack, codes.codesByName), codes, cycle: pack.summary.cycle };
+  const r: PackReturns = { ...packFundSource(pack, codes.codesByName), codes, cycle: pack.summary.cycle };
+  byText.set(text, r);
+  return r;
 }
 
 /**

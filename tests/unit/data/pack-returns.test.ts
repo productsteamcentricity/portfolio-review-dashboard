@@ -1,14 +1,14 @@
 // covers: E-147 M10u (this ticket: the MF Screener data pack as the last source of fund returns on section 5)
 // Item 1, the name-to-code map the pack join uses (data/performance-sources.ts packCodesByName), checked over the
 // embedded FUND_RANKS_CODES: every name kept is a Regular-plan name and every code kept is one scheme code, given for
-// no other name. On the October 2026 data: 1,262 names; 13 name a Direct plan (Direct-only schemes) and are left out;
-// no code is shared and every code is one number, so 1,249 names are kept.
+// no other name; every name left out is one the rule excludes, with its reason. Checked by the rule, not by counts, so a
+// refresh of the embedded map does not fail it (on the October 2026 data: 1,262 names, 13 Direct-plan names left out).
 // Items 2 to 5 (below): synthetic packs built here with the pack's returns and dates only (no score, rank or other
 // Screener field, D-026); codes 700001 upward are outside the AMFI range.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fundReturnSourcesFrom, packCodesByName, performanceSourcesFrom, performanceWithPack, type MonitorUploads } from '../../../app/src/data/performance-sources.ts';
+import { fundReturnSourcesFrom, packCodesByName, packReturnsFrom, performanceSourcesFrom, performanceWithPack, type MonitorUploads } from '../../../app/src/data/performance-sources.ts';
 import { computePerformance, type PerformanceResult } from '../../../app/src/engine/returns/performance.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import type { AcceptedPack } from '../../../app/src/ingest/screener-pack/types.ts';
@@ -21,13 +21,18 @@ describe('item 1: the name-to-code map over the embedded FUND_RANKS_CODES', () =
   const block = readBlock('FUND_RANKS_CODES', FILE_BLOCK_TEXT) as Record<string, unknown>;
   const map = packCodesByName(FILE_BLOCK_TEXT);
 
-  test('the counts: 1,262 names, 13 Direct-plan names left out, 1,249 kept', () => {
-    assert.equal(Object.keys(block).length, 1262);
-    assert.equal(map.total, 1262);
-    assert.equal(Object.keys(map.codesByName).length, 1249);
-    assert.equal(map.leftOut.length, 13);
+  test('by the rule, not by counts: every name kept passes it, every name left out fails it with its reason (W-67b F4)', () => {
+    const codeOf = (v: unknown): string => String(v).trim();
+    const uses = new Map<string, number>();
+    for (const v of Object.values(block)) uses.set(codeOf(v), (uses.get(codeOf(v)) ?? 0) + 1);
+    const reasonOf = (name: string): string | null => (isDirectKey(name) ? 'the name is a Direct plan'
+      : !/^[0-9]+$/.test(codeOf(block[name])) ? 'its scheme code is not one number'
+        : uses.get(codeOf(block[name]))! > 1 ? 'its scheme code is also given for another name' : null);
+    assert.equal(map.total, Object.keys(block).length);
     assert.equal(Object.keys(map.codesByName).length + map.leftOut.length, map.total);
-    assert.ok(map.leftOut.every((x) => x.reason === 'the name is a Direct plan' && isDirectKey(x.name)));
+    for (const n of Object.keys(map.codesByName)) assert.equal(reasonOf(n), null, n);
+    for (const x of map.leftOut) assert.equal(x.reason, reasonOf(x.name), x.name);
+    assert.ok(Object.keys(map.codesByName).length > 0);
   });
 
   test('every name kept is a Regular-plan name; every code kept is one number and belongs to that name only', () => {
@@ -97,6 +102,13 @@ const fam3y = (res: PerformanceResult) => res.weighted![0]!.byTenor['3y'];
 const val = (x: { kind: string; v?: number }): number | null => (x.kind === 'value' ? x.v! : null);
 
 describe('item 2: the pack is the LAST fund-return source', () => {
+  test('the pack is read once per pack and blocks (W-67b code F2): the same result, the same object', () => {
+    const p = returnsPack([{ code: 700002, r3: 12.5 }]);
+    const a = packReturnsFrom(p, TEXT);
+    assert.equal(packReturnsFrom(p, TEXT), a);
+    assert.deepEqual(packReturnsFrom(returnsPack([{ code: 700002, r3: 12.5 }]), TEXT), a);
+  });
+
   test('the monitors keep their order and tables; the pack is appended', () => {
     const before = fundReturnSourcesFrom(monitor({ [B]: 11 }), TEXT);
     const pack = returnsPack([{ code: 700002, r3: 12.5 }]);
