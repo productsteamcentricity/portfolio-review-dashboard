@@ -344,7 +344,7 @@ function categoryRowOut(r: CategoryIndexRow): CategoryIndexRowOut {
 
 // W-60b (Gate B V-57 B2, F1): what each rule JUDGES, one definition read by the adapter (path missing when nothing is judged) and by
 // the rules (DIV-08, DIV-09) and their outcome notes, so "silent" always means every candidate was tested and none met the rule.
-type RowLike = Pick<CategoryIndexRowOut, 'kind' | 'passive' | 'index' | 'activeShare' | 'why' | 'funds' | 'members' | 'membersWhy' | 'label'> & { equityScheme?: boolean };
+type RowLike = Pick<CategoryIndexRowOut, 'kind' | 'passive' | 'index' | 'activeShare' | 'why' | 'funds' | 'members' | 'membersWhy' | 'label'> & { equityScheme?: boolean; category?: string | null };
 /** A DIV-08 candidate: an active (not passive) fund. */
 export const isFundCandidate = (r: RowLike): boolean => r.kind === 'fund' && !r.passive;
 /** A DIV-09 candidate: an active sleeve of two or more funds (one fund is DIV-08's; default awaiting the owner). */
@@ -362,6 +362,9 @@ export function notJudgedWhy(r: RowLike): string | null {
   }
   return null;
 }
+/** W-60c H2: a candidate the rule SHOULD judge (counted in "tested on N of M"): an unhedged equity scheme whose category has an index
+ * of its own, or whose category cannot be read ("category not known", never dropped). */
+export const isInRuleScope = (r: RowLike): boolean => r.equityScheme !== false && (r.index !== null || r.category === null || r.category === undefined || r.category.trim() === '');
 /** "A: reason; B: reason" for the not-judged candidates, at most `max` named. */
 export function notJudgedList(rows: readonly RowLike[], max = 5): string {
   const out = rows.map((x) => [x.label, notJudgedWhy(x)] as const).filter(([, w]) => w !== null).map(([l, w]) => `${l}: ${w}`);

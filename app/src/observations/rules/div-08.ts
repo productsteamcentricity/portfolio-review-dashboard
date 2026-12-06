@@ -24,6 +24,11 @@
 //     names the others with their reasons: on a fired card as a card-only line, on a silent result through OUTCOME_NOTES
 //     (rules/index.ts, read by the section's view-model). When none is judged the adapter gives the path as missing, so the rule
 //     is "not evaluated" with every reason.
+//   - W-60c H2: M in "tested on N of M" is every active equity scheme the rule should judge HELD in the scope (adapter.ts
+//     isInRuleScope: an equity scheme of a category with an index of its own, or whose category cannot be read), with or without a
+//     company list (the engine's `held` funds: a fund with no look-through record is a row with its reason); N those compared; each
+//     of the M - N is named with its reason, none dropped; funds outside the rule (not equity schemes of such a category) are named
+//     after them, "outside this rule".
 // TEXT: the bank's sentence is the diagnosis, word for word, with ", and its three-year alpha is {alpha}" an optional clause. The
 // evidence part (wording a default awaiting the owner) names the fund, its active share of its portfolio at two decimals, the
 // category index, the proxy fund and its date, and ONCE the part of the fund that is cash or holdings not matched to a listed
@@ -39,7 +44,7 @@ import { fmtPct, isFiniteNum, isObj, isText } from './shared.ts';
 import { displayRounded, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { categoryKey } from '../../engine/classify/benchmarks.ts';
-import { FUNDS_BY_CATEGORY_INDEX, isFundCandidate, notJudgedList, notJudgedWhy } from '../adapter.ts';
+import { FUNDS_BY_CATEGORY_INDEX, isFundCandidate, isInRuleScope, notJudgedList, notJudgedWhy } from '../adapter.ts';
 
 /** One row of the category-index paths (adapter.ts CategoryIndexRowOut), as the rules read it. */
 export type CategoryRow = {
@@ -103,12 +108,17 @@ export function proxyUnkeyedClause(proxyShare: number | undefined, qualify: numb
 /** W-60b H1: what DIV-08 did not test on a scope, or null when it tested every candidate and the alpha clause does not apply. */
 export function div08OutcomeNote(rows: readonly CategoryRow[], alphaPresent: boolean): string | null {
   const cands = rows.filter(isFundCandidate);
-  const equity = cands.filter((r) => r.equityScheme);
-  const tested = cands.filter((r) => notJudgedWhy(r) === null);
+  // W-60c H2: M counts every active equity scheme the rule should judge held in the scope (with or without a company list, and
+  // "category not known"); N those compared; each of the M - N is named with its reason, none dropped
+  const inScope = cands.filter(isInRuleScope);
+  const tested = inScope.filter((r) => notJudgedWhy(r) === null);
+  const notCompared = notJudgedList(inScope, Infinity);
+  const outside = notJudgedList(cands.filter((r) => !isInRuleScope(r)));
   const parts: string[] = [];
-  const not = notJudgedList(cands);
-  if (not !== '') parts.push(`tested on ${tested.length} of ${equity.length} active equity funds; not compared: ${not}`);
-  if (!alphaPresent && equity.some((r) => categoryKey(r.category) === 'largecap')) parts.push(ALPHA_NOT_TESTED);
+  if (notCompared !== '' || outside !== '') {
+    parts.push(`tested on ${tested.length} of ${inScope.length} active equity funds${notCompared === '' ? '' : `; not compared: ${notCompared}`}${outside === '' ? '' : `; outside this rule: ${outside}`}`);
+  }
+  if (!alphaPresent && inScope.some((r) => categoryKey(r.category) === 'largecap')) parts.push(ALPHA_NOT_TESTED);
   return parts.length === 0 ? null : parts.join('; ');
 }
 

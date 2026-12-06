@@ -221,12 +221,13 @@ describe('W-60b B1: only equity schemes with an index of their own are judged', 
     assert.match(why, /Quebec Large Cap Fund-Reg\(G\): not an equity scheme with an index of its own/);
   });
 
-  test('the family: the equity Romeo fires at 35.00; the arbitrage and hybrid funds are listed as not compared on its card', () => {
+  test('the family: the equity Romeo fires at 35.00; the arbitrage and hybrid funds are named on its card, outside the rule', () => {
     const { c } = run2(null);
     const cards = div08(c);
     assert.equal(cards.length, 1, 'one card: the equity Romeo');
     assert.match(cards[0]!.text!.full, /active share 35\.00% of its portfolio/);
     const notes = cards[0]!.observation.fills![CARD_NOTES_FILL]!;
-    assert.match(notes, /DIV-08 on this scope: tested on 1 of 1 active equity funds; not compared: .*Hotel Aggressive Hybrid Fund-Reg\(G\): not an equity scheme with an index of its own/);
+    // W-60c H2: the two hybrids are not counted in M (not equity schemes of a judged category); they are named apart
+    assert.match(notes, /DIV-08 on this scope: tested on 1 of 1 active equity funds; outside this rule: .*Hotel Aggressive Hybrid Fund-Reg\(G\): not an equity scheme with an index of its own/);
   });
 });

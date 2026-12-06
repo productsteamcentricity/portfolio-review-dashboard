@@ -111,3 +111,36 @@ describe('W-60c B3 (a): the proxy sentence prints the engine\'s proxy figure, an
     assert.doesNotMatch(t, /50\.00%/);
   });
 });
+
+describe('W-60c H2: "tested on N of M" counts every fund the rule should judge', () => {
+  test('family-a, the family: 4 of 5; Sample Unknown Opportunities Fund (no look-through) counted and named', () => {
+    const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    const f = fixtureById('family-a');
+    store.dispatch({ type: 'file-picked', fileName: 'family-a.xlsx', bytes: f.bytes });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
+    const st = store.get();
+    const fam = scopeOptions(st.lookthrough.result, null, st.review.clients)[0]!;
+    assert.equal(fam.label, 'Family');
+    const vm = observationsVM(compositionFor(st.lookthrough, fam.key, 'RO', '2026-09-30', { performance: st.performance, holdings: st.review.holdings }, indexStateOf(pageIndexProxies(FILE_BLOCK_TEXT), st.review.holdings)).composition, {});
+    const card = vm.groups.flatMap((g) => g.items).find((c) => c.ruleId === 'DIV-08')!;
+    const line = card.statusNotes.find((n) => n.startsWith('DIV-08 on this scope:'))!;
+    assert.match(line, /^DIV-08 on this scope: tested on 4 of 5 active equity funds; not compared: Sample Unknown Opportunities Fund: no look-through record for this fund; outside this rule: /);
+    assert.match(line, /360 ONE Multi Asset Allocation Fund-Reg\(G\): not an equity scheme with an index of its own/);
+  });
+
+  test('a fund whose category cannot be read is counted and listed as "category not known", never dropped', () => {
+    const rows: CategoryRow[] = [
+      { key: 'a', label: 'A Value Fund', kind: 'fund', funds: 1, category: 'Value / Contra Fund', passive: false, equityScheme: true, index: 'Nifty 500', proxyFund: 'P', proxyAsOn: null, activeShare: 60, overlap: 40 },
+      { key: 'u', label: 'U Fund', kind: 'fund', funds: 1, category: null, passive: false, equityScheme: true, index: null, proxyFund: null, proxyAsOn: null, why: 'category not known: its holdings give no category, or different ones' },
+    ];
+    assert.equal(div08OutcomeNote(rows, true), 'tested on 1 of 2 active equity funds; not compared: U Fund: category not known: its holdings give no category, or different ones');
+  });
+
+  test('the engine: a held fund with no category and no record is a row with "category not known"', () => {
+    const r: IndexResults = { scope: 's', byIndex: [], held: [{ key: 'name:U', label: 'U Fund', category: null, equityScheme: true, hasCompanies: false, why: 'no look-through record for this fund' }] };
+    const rows = categoryIndexRows(r);
+    assert.equal(rows.length, 1);
+    assert.match(rows[0]!.why!, /^category not known/);
+  });
+});
