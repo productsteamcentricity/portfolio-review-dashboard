@@ -37,7 +37,8 @@ import { buildLookthroughContext, type LookthroughContext } from '../../app/src/
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
-import { buildScreenDeck } from '../../app/src/exports/pptx/screen-deck.ts'; // A31 (M9a, W-7): the picker's decks
+import { buildScreenDeck, DECK_STALE } from '../../app/src/exports/pptx/screen-deck.ts';
+ // A31 (M9a, W-7): the picker's decks
 
 /** The page's refdata blocks from the committed files (data/refdata/<NAME>.json), as data/refdata.ts reads them. */
 const BLOCK_FILES: Readonly<Record<string, string>> = {
@@ -116,9 +117,10 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return finish('xlsx', vm, bytes, fileName);
     },
     // A31 (M9a, W-7): as the browser wiring has it.
-    exportFrameDeck: async (input, req, logo) => {
+    exportFrameDeck: async (input, req, logo, stillCurrent) => {
       const deck = await buildScreenDeck(input, req, { logo, now }, lib);
       if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
+      if (stillCurrent && !stillCurrent()) return { kind: 'stale', reason: DECK_STALE }; // W-56b C4
       last.pptx = { fileName: deck.fileName, bytes: deck.bytes, slideIds: deck.slideIds };
       return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds };
     },

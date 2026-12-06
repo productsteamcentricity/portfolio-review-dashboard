@@ -24,6 +24,9 @@ import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import { frameDeckFileName } from '../../views/labels.ts';
 
+/** W-56b C4: the words of a deck not saved because its review was removed or replaced while it was built. */
+export const DECK_STALE = 'The deck was not saved: the review changed while it was being prepared.';
+
 /** What a screen deck is built from: the plan's inputs and section 5's IRR returns (the holdings' IRR hook). */
 export type ScreenDeckInput = DeckInputs & { irrReturns: ReviewReturns | null };
 
@@ -54,8 +57,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
   };
 }
 
-/** Throws unless every slide of the file shows the marker's text. */
-async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void> {
+/** Throws unless every slide of the file shows the marker's text. Exported for its refusal test (W-56b C1). */
+export async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void> {
   const zip = await lib.JSZip.loadAsync(bytes);
   const unmarked: string[] = [];
   let slides = 0;
@@ -68,10 +71,14 @@ async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void> {
 }
 
 /** The deck of a download, or "nothing selected" with its reason (no file). */
-export async function buildScreenDeck(inp: ScreenDeckInput, req: SelectionRequest, opts: { logo: Logo | null; now: () => string }, lib: PptxLib): Promise<ScreenDeck> {
+export async function buildScreenDeck(
+  inp: ScreenDeckInput, req: SelectionRequest,
+  opts: { logo: Logo | null; now: () => string; /** Tests only: renderers standing in for the screen's (W-56b C1). */ renderers?: Readonly<Record<string, ContentRenderer>> },
+  lib: PptxLib,
+): Promise<ScreenDeck> {
   if (inp.overview.meta.previewMarker === null) throw new Error('A release deck needs the approved disclaimer (Q-07), which is not supplied yet');
   const plan = deckPlanOf(inp);
-  const content = screenRenderers(inp, plan);
+  const content = { ...screenRenderers(inp, plan), ...(opts.renderers ?? {}) };
   for (const c of RENDERED_COMPONENTS) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     title: `${inp.overview.meta.familyLabel} Portfolio review`,

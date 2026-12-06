@@ -677,7 +677,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     const input: ScreenDeckInput = { ...inputs, review, irrReturns: s.irr.returns };
     set({ ...s, busy: 'pptx', deckBusy: download.kind === 'section' ? `section:${download.sectionId}` : download.kind });
     try {
-      const out = await deps.wiring.exportFrameDeck(input, req, s.logo);
+      // W-56b C4: a deck whose review was removed or replaced meanwhile is not saved (the wiring asks before saving).
+      const out = await deps.wiring.exportFrameDeck(input, req, s.logo, () => session === mySession && state.review !== null);
       if (out.kind === 'deck' && session === mySession) {
         // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16).
         const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' ') }, id: `export:${state.exportLog.length + 1}` };

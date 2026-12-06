@@ -46,7 +46,8 @@ function SectionPicks({ section, onPick, onSection }: { section: PickerSectionVM
 }
 
 export function DeckPicker({ store, state }: { store: Store; state: AppState }) {
-  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  // W-56b C4: a message belongs to the picks, the scope and the review it was given for; any change of them clears it.
+  const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
   const inputs = deckInputsOf(state);
   const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
     [state.review, state.vm, state.performance, state.irr.vm, state.lookthrough.result, state.scopeKey, state.observations.mode]);
@@ -56,9 +57,10 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
   const run = (d: DeckDownloadVM) => {
     if (!gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null) return;
     setMessage(null);
+    const at = { picks: state.deckPicks, scope: state.scopeKey, review: state.review };
     store.exportFrameDeck(downloadOf(d))
-      .then((out) => setMessage(out.kind === 'deck' ? { error: false, text: `Saved ${out.result.fileName}.` } : { error: true, text: out.reason }))
-      .catch((err: unknown) => setMessage({ error: true, text: err instanceof Error ? err.message : String(err) }));
+      .then((out) => setMessage(out.kind === 'deck' ? { error: false, text: `Saved ${out.result.fileName}.`, ...at } : { error: true, text: out.reason, ...at }))
+      .catch((err: unknown) => setMessage({ error: true, text: err instanceof Error ? err.message : String(err), ...at }));
   };
   return (
     <div class="deck-picker" id="deck-picker">
@@ -123,7 +125,7 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
           </li>
         ))}
       </ul>
-      {message ? <p class={message.error ? 'field-error' : 'gate-reason'} role={message.error ? 'alert' : 'status'}>{message.text}</p> : null}
+      {message && message.picks === state.deckPicks && message.scope === state.scopeKey && message.review === state.review ? <p class={message.error ? 'field-error' : 'gate-reason'} role={message.error ? 'alert' : 'status'}>{message.text}</p> : null}
     </div>
   );
 }

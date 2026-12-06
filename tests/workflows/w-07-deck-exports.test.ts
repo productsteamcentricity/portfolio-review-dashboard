@@ -27,7 +27,9 @@ import {
 import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
-import { screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
+import { buildScreenDeck, DECK_STALE, scanMarker, screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
+import { addChrome } from '../../app/src/exports/pptx/chrome.ts';
+import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { CONTINUED, CONTINUED_WHOLE, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
@@ -590,4 +592,136 @@ test('F4: the built slides a scope leaves out are named above the buttons, apart
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
   assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
   assert.ok(screen(store).scopeGaps.every((g) => !g.includes(REASON_NOT_BUILT)));
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-56b: the code review's missing tests (C1 to C4)
+
+/** A wiring whose decks are built with `renderers` standing in for the screen's, or whose build waits for `gate`. */
+function deckWiring(o: { renderers?: Record<string, ContentRenderer>; before?: () => Promise<void>; throwing?: boolean } = {}): NodeWiring {
+  const w = nodeWiring();
+  const now = w.now;
+  w.exportFrameDeck = async (input, req, logo, stillCurrent) => {
+    if (o.before) await o.before();
+    if (o.throwing) throw new Error('synthetic build failure');
+    const deck = await buildScreenDeck(input, req, { logo, now, renderers: o.renderers }, lib);
+    if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
+    if (stillCurrent && !stillCurrent()) return { kind: 'stale', reason: DECK_STALE };
+    w.last.pptx = { fileName: deck.fileName, bytes: deck.bytes, slideIds: deck.slideIds };
+    return { kind: 'deck', result: { kind: 'pptx', fileName: deck.fileName, bytes: deck.bytes.length, sha256: 'x', audit: { at: now(), kind: 'export', summary: 's', detail: {} } }, slideIds: deck.slideIds };
+  };
+  return w;
+}
+
+test('C1: the after-build scan refuses a deck with a slide that does not show the marker\'s text; no file, a message', async () => {
+  // The stub draws the marker SHAPE (frame-build's own check passes) with other words: only the text scan can catch it.
+  const stub: ContentRenderer = (pptx, s, ctx) => {
+    addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker ? 'Draft copy only' : null, footnote: '' });
+    return { pages: 1, charts: [] };
+  };
+  const w = deckWiring({ renderers: { 'C-08': stub } });
+  const { store } = storeOf('syn-standard', { wiring: w });
+  const log = store.get().exportLog.length;
+  await assert.rejects(store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' }), /A preview deck is refused: 1 slide\(s\) do not show "Preview build, not for client use"/);
+  assert.equal(w.last.pptx, null);
+  assert.equal(store.get().exportLog.length, log);
+  assert.equal(store.get().busy, null);
+  // The scan itself, on bytes: a marked deck passes, the same deck with one slide's marker text changed is refused.
+  const ok = await buildScreenDeck({ ...deckInputsOf(store.get())!, irrReturns: null }, { scope: 'full' }, { logo: null, now: w.now }, lib);
+  assert.ok(ok.kind === 'deck');
+  await scanMarker(ok.bytes, lib);
+  const zip = await lib.JSZip.loadAsync(ok.bytes);
+  const xml = await zip.file('ppt/slides/slide2.xml')!.async('string');
+  zip.file('ppt/slides/slide2.xml', xml.split(DECK_PREVIEW_MARKER).join('Draft copy only'));
+  await assert.rejects(scanMarker(await zip.generateAsync({ type: 'uint8array' }), lib), /1 slide\(s\) do not show/);
+});
+
+describe('C2: each refusal cause of the gate, on each deck download and the workbook', () => {
+  const downloads = [{ kind: 'full' }, { kind: 'picked' }, { kind: 'section', sectionId: 'portfolio-overview' }] as const;
+  const causes: Array<[string, (store: Store) => void]> = [
+    ['the review\'s own gate (no as-on date)', (store) => store.dispatch({ type: 'as-on', day: null })],
+    ['a section in error', (store) => store.dispatch({ type: 'section-error', error: sectionErrorOf({ id: 'analytics', n: 4, title: 'Analytics' }, new Error('synthetic')) })],
+    ['the catalogue (a High result not acknowledged)', () => undefined],
+  ];
+  for (const [name, cause] of causes) {
+    test(name, async () => {
+      const w = nodeWiring();
+      const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+      store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
+      store.dispatch({ type: 'accept' });
+      store.dispatch({ type: 'as-on', day: AS_ON });
+      if (!name.startsWith('the catalogue')) acknowledgeAllCatalogue(store);
+      cause(store);
+      const gate = exportGateOf(store.get());
+      assert.equal(gate.canExport, false);
+      assert.ok(gate.reasons.length > 0);
+      assert.deepEqual(screen(store).gate.reasons, gate.reasons);
+      const msg = `Export refused: ${gate.reasons.join(' ')}`;
+      for (const d of downloads) await assert.rejects(store.exportFrameDeck(d), (err: Error) => err.message === msg, `${name}: ${d.kind}`);
+      await assert.rejects(store.exportWorkbook(), (err: Error) => err.message === msg);
+      assert.equal(w.last.pptx, null);
+      assert.equal(w.last.xlsx, null);
+      assert.equal(store.get().busy, null);
+    });
+  }
+});
+
+describe('C3: the busy flag', () => {
+  test('two fast clicks give one file', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => { release = r; });
+    const w = deckWiring({ before: () => held });
+    const { store } = storeOf('syn-standard', { wiring: w });
+    const first = store.exportFrameDeck({ kind: 'full' });
+    assert.equal(store.get().busy, 'pptx');
+    assert.equal(store.get().deckBusy, 'full');
+    await assert.rejects(store.exportFrameDeck({ kind: 'full' }), /another export is running/);
+    await assert.rejects(store.exportWorkbook(), /another export is running/);
+    release();
+    assert.equal((await first).kind, 'deck');
+    assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 1);
+    assert.equal(store.get().busy, null);
+  });
+
+  test('an error during a build clears busy, the message reaches the caller, and the store stays usable', async () => {
+    const w = deckWiring({ throwing: true });
+    const { store } = storeOf('syn-standard', { wiring: w });
+    await assert.rejects(store.exportFrameDeck({ kind: 'full' }), /synthetic build failure/);
+    assert.equal(store.get().busy, null);
+    assert.equal(store.get().deckBusy, null);
+    store.dispatch({ type: 'deck-pick', id: 'C-01', on: false });
+    assert.deepEqual(store.get().deckPicks, screen(store).picks);
+    await store.exportWorkbook();
+    assert.ok(w.last.xlsx);
+  });
+});
+
+test('C4: a deck whose review is removed or replaced while it is built is not saved', async () => {
+  for (const change of ['remove', 'new file'] as const) {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => { release = r; });
+    const w = deckWiring({ before: () => held });
+    const { store } = storeOf('syn-standard', { wiring: w });
+    const out = store.exportFrameDeck({ kind: 'full' });
+    if (change === 'remove') store.dispatch({ type: 'remove' });
+    else store.dispatch({ type: 'file-picked', fileName: 'family-b.xlsx', bytes: fixtureById('family-b').bytes });
+    release();
+    assert.deepEqual(await out, { kind: 'stale', reason: DECK_STALE }, change);
+    assert.equal(w.last.pptx, null, change);
+    assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 0, change);
+  }
+});
+
+test('F6 (code): a picked deck after a recompute that keeps the picks: a pick no longer offered is left out with its reason', async () => {
+  const { store } = storeOf('syn-standard', { irr: true });
+  for (const id of ['C-01', 'C-22', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false });
+  assert.deepEqual(store.get().deckPicks, ['C-08', 'C-24']);
+  store.dispatch({ type: 'irr-remove' });
+  acknowledgeAllCatalogue(store);
+  assert.deepEqual(store.get().deckPicks, ['C-08', 'C-24'], 'the picks are kept');
+  const picked = screen(store).downloads.find((d) => d.id === 'picked')!;
+  assert.ok(picked.left.includes(`Contributors and laggards: ${R_C24_NONE}`));
+  const out = await store.exportFrameDeck({ kind: 'picked' });
+  assert.ok(out.kind === 'deck');
+  assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-05']);
 });
