@@ -174,6 +174,8 @@ describe('W-7: picked decks and section downloads (Q-40)', () => {
     store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: false });
     store.dispatch({ type: 'deck-pick-section', sectionId: 'closing', on: false });
     assert.deepEqual(screen(store).picks, ['C-08', 'C-11', 'C-24', 'C-22']); // A33: C-11
+    // W-62b follow-up 6: a fully ticked section reads 'on' (Portfolio overview: C-08 and C-11 both picked).
+    assert.equal(screen(store).sections.find((x) => x.sectionId === 'portfolio-overview')!.tick, 'on');
     store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: true });
     assert.deepEqual(screen(store).picks, ['C-01', 'C-08', 'C-11', 'C-24', 'C-22']);
     // A slide that cannot be picked is never added by a tick.

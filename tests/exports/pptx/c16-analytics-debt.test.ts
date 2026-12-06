@@ -10,6 +10,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IOTA, LAMBDA, MF_DATE, debtScope } from '../../helpers/lookthrough-debt-book.ts';
 import { debtVM } from '../../../app/src/views/lookthrough.ts';
+import { buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel } from '../../../app/src/engine/lookthrough/others-rule.ts';
 import type { DebtVM, LtRow, LtTable } from '../../../app/src/views/lookthrough-vm.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
@@ -58,16 +59,27 @@ describe('C-16 debt analytics', () => {
     for (const n of ['Lambda Issuer E Ltd. 1.50%', 'Lambda Issuer F Ltd. 1.00%', 'Lambda Issuer G Ltd. 0.50%']) assert.ok(text.includes(n), n);
   });
 
-  test('ticket case: 60, 30, 8, 1.5, 0.5 -> "Others 2.00%" with the note; 60, 30, 10 -> no fold, no note (AC-08)', async () => {
-    const vm = vmOf();
-    const folded = await draw({ ...vm, issuers: issuers(vm, ['60.00%', '30.00%', '8.00%'], { pct: '2.00%', parts: ['1.50%', '0.50%'] }) });
+  test('ticket case, through the engine and the view-model: 60, 30, 8, 1.5, 0.5 -> "Other issuers under 2%" 2.00% with the note; 60, 30, 10 -> no fold, no note (AC-08)', async () => {
+    // W-62b follow-up 6: the issuer series built by the engine's buildSeries (the debt rule: under 2%) over a debt exposure of
+    // 1 Crore, put in the scope, then debtVM, then the slide.
+    assert.equal(scope.debt.exposure.kind === 'value' && scope.debt.exposure.v, 1);
+    const series = (shares: number[]) => buildSeries({
+      dimension: 'issuer', basis: 'debt-exposure', exposure: 1, amounts: shares.map((p, k) => ({ key: `i${k}`, label: `Issuer ${String.fromCharCode(65 + k)} Ltd.`, cr: p / 100 })),
+      rule: { kind: 'under', thresholdPct: DEBT_OTHERS_THRESHOLD_PCT }, foldedLabel: underLabel('issuers', DEBT_OTHERS_THRESHOLD_PCT), restLabel: 'Not listed', prov: { sources: [], method: 'test' },
+    });
+    const vmFor = (shares: number[]): DebtVM => debtVM({ ...scope, debt: { ...scope.debt, issuers: series(shares) } }, { ...opts, mfAsOn: MF_DATE });
+    const v1 = vmFor([60, 30, 8, 1.5, 0.5]);
+    assert.deepEqual(v1.issuers.rows.map((r) => [r.label, r.pct.display.text]), [['Issuer A Ltd.', '60.00%'], ['Issuer B Ltd.', '30.00%'], ['Issuer C Ltd.', '8.00%'], ['Other issuers under 2%', '2.00%']]);
+    const folded = await draw(v1);
     assert.ok(cells(folded.inv).includes('Other issuers under 2%') && cells(folded.inv).includes('2.00%'));
-    assert.ok(onSlide(folded.inv).includes('Other issuers under 2%: 2 issuers together, 2.00%. Folded: Small Issuer 1 Ltd. 1.50%; Small Issuer 2 Ltd. 0.50%.'));
-    const ratingsFold = vm.ratings.foldNote;
-    const none = await draw({ ...vm, ratings: { ...vm.ratings, rows: vm.ratings.rows.filter((r) => r.kind !== 'folded'), foldNote: null, foldedRows: [] }, issuers: issuers(vm, ['60.00%', '30.00%', '10.00%'], null) });
+    assert.ok(onSlide(folded.inv).includes('Other issuers under 2%: 2 issuers together, 2.00%. Folded: Issuer D Ltd. 1.50%; Issuer E Ltd. 0.50%.'), onSlide(folded.inv));
+    const v2 = vmFor([60, 30, 10]);
+    assert.equal(v2.issuers.foldNote, null);
+    assert.equal(v2.ratings.foldNote, null);
+    const none = await draw(v2);
     assert.ok(!cells(none.inv).some((t) => /under 2%/.test(t)));
     // (The Q-47 note "Folding lines under 2% ... is a default" stays: it names the rule, not a fold.)
-    assert.ok(!/together, |Folded: /.test(onSlide(none.inv)), `no fold note (ratings fold in the base view-model: ${String(ratingsFold)})`);
+    assert.ok(!/together, |Folded: /.test(onSlide(none.inv)));
   });
 
   test('a missing yield prints the dash and its status on the slide, never 0', async () => {
