@@ -81,7 +81,7 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
     assert.equal(vm.tone, 'warn');
   });
   test('a name equal to an embedded scheme: the holding used the uploaded one, said so; the key " (*)" is never printed', () => {
-    assert.deepEqual(lines(vm, 'use'), [`Alpha (PMS): used by Alpha; section 4 shows its provider as "uploaded statement". ${SAME_NAME_TEXT}`]);
+    assert.deepEqual(lines(vm, 'use'), [`Alpha (PMS): used by Alpha (the look-through's source for it: the uploaded statement). ${SAME_NAME_TEXT}`]);
     assert.ok(!all(vm).includes('(*)'), 'the engine\'s key is not shown');
     assert.deepEqual(lines(vm, 'unused'), ['Gamma AIF Fraction', 'Over AIF']);
     assert.deepEqual(lines(vm, 'date'), [SOA_DATE_TEXT]);

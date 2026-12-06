@@ -39,7 +39,7 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
  * debt look-through (engine/lookthrough/client-uploads.ts BONDS_NOT_ROUTED_TEXT). */
 export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through (default awaiting the owner): the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
 /** The uploaded statement's date: the statements state none (A14's default, awaiting the owner). */
-export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded schemes show "date not stated" (default awaiting the owner; the alternative is that the analyst types the date on upload).`;
+export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded schemes have no data date (default awaiting the owner; the alternative is that the analyst types the date on upload). Section 4 shows a holding that uses one with its data date "not recorded"; no other date stands in for it.`;
 export const SAME_NAME_TEXT = 'An embedded scheme has the same name: the uploaded statement is offered first (default awaiting the owner).';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
 export const KEPT_NOTHING = 'Nothing of the file is kept.';
@@ -161,7 +161,7 @@ function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNot
   for (const a of m.added) {
     const users = ctx.lookthrough.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === a.key).map((h) => names.get(h.holdingId) ?? 'a holding');
     if (users.length === 0) continue;
-    lines.push(`${plainText(a.scheme)} (${a.pcls}): used by ${users.join(', ')}; section 4 shows its provider as "uploaded statement".${a.key !== a.scheme ? ` ${SAME_NAME_TEXT}` : ''}`);
+    lines.push(`${plainText(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme ? ` ${SAME_NAME_TEXT}` : ''}`);
   }
   if (lines.length === 0) lines.push(m.added.length ? 'No holding of this review uses an uploaded scheme.' : 'No scheme of the statement could be added to the look-through.');
   return { id: 'use', heading, lines };

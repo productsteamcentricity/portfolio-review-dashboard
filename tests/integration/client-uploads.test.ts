@@ -103,7 +103,7 @@ describe('A15: the PMS/AIF statement through the store', () => {
     const vm = soaSlot(s);
     assert.equal(vm.chip, 'In use');
     assert.deepEqual(note(vm, 'unused'), ['Beta AIF Percent', 'Gamma AIF Fraction'], 'read, used by no holding');
-    assert.match(note(vm, 'use')![0]!, /^Alpha \(PMS\): used by Alpha; section 4 shows its provider as "uploaded statement"\.$/);
+    assert.match(note(vm, 'use')![0]!, /^Alpha \(PMS\): used by Alpha \(the look-through's source for it: the uploaded statement\)\.$/);
     assert.deepEqual(note(vm, 'fractions'), ['Gamma AIF Fraction']);
     assert.match(note(vm, 'date')![0]!, /date not stated in the client statement.*default awaiting the owner/);
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
