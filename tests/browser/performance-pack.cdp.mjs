@@ -10,7 +10,7 @@
 // Checks:
 //   1. syn-standard accepted with no pack: the weighted-return table and its notes, no pack line;
 //   2. the pack stored: the weighted figures are unchanged (the synthetic codes are not in the scheme-code list), and
-//      the notes add the pack's lines: the refusal in the engine's words, the join counted (1,249 = 0 + 1,249), the 13
+//      the notes add the pack's lines: the refusal in the engine's words, the join counted (1,249 = 0 + 1,249, digits grouped), the 13
 //      Direct-plan names left out, the Direct line marked as a default awaiting the owner;
 //   3. Remove of the pack: the notes are exactly those of step 1;
 //   4. no fund name, score, rank or other field of the pack in the page's text; no console error, exception or log error; no request but the page.
@@ -89,7 +89,7 @@ try {
   check(w2 !== null && JSON.stringify(w2.rows) === JSON.stringify(w1.rows) && JSON.stringify(w2.notes.slice(0, w1.notes.length)) === JSON.stringify(w1.notes),
     '2. the figures and their notes are unchanged (no synthetic code is in the scheme-code list)', w2);
   check(added[0] === 'MF Screener data pack (cycle 15 Oct 2026): not used for fund returns: no vendor name maps to a fund in the pack.', '2. the refusal in the engine\'s words', added);
-  check(/^Joined by AMFI scheme code: 1249 Regular-plan names have a code; 0 are in the pack and 1249 are not: .+ and 1244 more\.$/.test(added[1] ?? ''), '2. the join counted, five names then "and K more"', added[1]);
+  check(/^Joined by AMFI scheme code: 1,249 Regular-plan names have a code; 0 are in the pack; 1,249 are not: .+ and 1,244 more\.$/.test(added[1] ?? ''), '2. the join counted, five names then "and K more"', added[1]);
   check(/^13 names of the scheme-code list are left out of the join: .*\(the name is a Direct plan\).* and 8 more\.$/.test(added[2] ?? ''), '2. the 13 Direct-plan names left out', added[2]);
   check(added[3] === 'Direct plans: the MF Screener data pack gives no Direct-plan returns here; only Regular-plan names are joined to it (default awaiting the owner).' && added.length === 4, '2. the Direct line, last', added);
 
