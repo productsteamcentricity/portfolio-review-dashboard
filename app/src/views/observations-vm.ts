@@ -21,6 +21,11 @@
 // advisor, the returns are built from that scope's complete included holdings (its look-through basis.holdingIds) through
 // the engine (portfolioQuants, perfCoversMore), and E-147's row of the same scope key; the adapter refuses any argument of
 // another scope. No arithmetic here.
+// Index proxies (W-60, A27 second half): DIV-08 and DIV-09 read each scope's comparison with the index-fund proxies. The page's
+// proxies (engine/lookthrough/index-proxy.ts proxiesOf over the embedded blocks, data/index-proxy-sources.ts) and the review's
+// holdings come in as an argument; for each scope, family, client or advisor, the index results are built from THAT scope's own
+// included holdings (its look-through basis.holdingIds) and its own equity look-through (indexResultsOf), and the adapter refuses
+// a result of another scope. Without proxies the two rules are "not evaluated", naming why. No arithmetic here.
 // The SWOT is not on screen (reviews V-44 and V-45 B1): an empty quadrant has no status footnote and no rule-to-quadrant
 // wording yet, so "None identified" would read as a clean result. A later ticket builds it.
 
@@ -32,6 +37,10 @@ import type { Holding } from '../model/holding.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
 import { observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
+import { indexResultsOf, type IndexProxy, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
+import { itemsOf } from '../engine/lookthrough/block.ts';
+import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import type { HoldingId } from '../model/ids.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { formatIndian } from './format.ts';
 import { DEFAULT_DECIMALS } from '../config/formats.ts';
@@ -111,6 +120,34 @@ function returnsOfScope(scope: ScopeLookthrough, r: ReturnsState | undefined): {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The index results of a scope (see the header)
+
+/** What the section passes for DIV-08 and DIV-09: the page's index proxies and the review's holdings, or why there are none. */
+export type IndexState = { proxies: readonly IndexProxy[]; holdings: readonly Holding[] } | { why: string };
+export const NO_INDEX_PROXIES = 'this page carries no equity analytics to choose the index-fund proxies from';
+export const INDEX_NOT_PASSED = 'the index-fund proxies were not passed to section 3';
+/** The state from the page's proxies (null when the page has none) and the review's holdings. */
+export function indexStateOf(proxies: readonly IndexProxy[] | null, holdings: readonly Holding[]): IndexState {
+  return proxies === null ? { why: NO_INDEX_PROXIES } : { proxies, holdings };
+}
+
+const byIdMemo = new WeakMap<object, ReadonlyMap<HoldingId, HoldingLookthrough>>();
+/** The index results of one scope from its own included holdings, or why there are none. */
+function indexOfScope(scope: ScopeLookthrough, result: ReviewLookthrough, ix: IndexState | undefined): { results?: IndexResults; why?: string } {
+  if (ix === undefined) return { why: INDEX_NOT_PASSED };
+  if ('why' in ix) return { why: ix.why };
+  let byId = byIdMemo.get(result);
+  if (!byId) byIdMemo.set(result, (byId = new Map(result.holdings.map((x) => [x.holdingId, x]))));
+  const ids = new Set(scope.basis.holdingIds);
+  try {
+    const items = itemsOf(ix.holdings.filter((h) => ids.has(h.id)), byId);
+    return { results: indexResultsOf(scope.basis.key, scope.equity, items, ix.proxies) };
+  } catch (err) {
+    return { why: `the index comparison could not be computed (${err instanceof Error ? err.message : String(err)})` };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The run
 
 const memo = new WeakMap<object, Map<string, Composition>>();
@@ -127,21 +164,24 @@ const idOf = (x: object | null | undefined): string => {
 /** The composition of one scope in one mode on one date, computed once per look-through result and returns state. Without
  * look-through data every rule is run on an input whose metrics are all missing with that reason, so each says why it is
  * "not evaluated". `returns`: the store's performance result and the review's holdings (see the header); without it the
- * returns rules are "not evaluated", naming it. */
+ * returns rules are "not evaluated", naming it. `index`: the page's index proxies and the review's holdings (W-60); without it
+ * DIV-08 and DIV-09 are "not evaluated", naming it. */
 export function compositionFor(
   lt: { result: ReviewLookthrough | null; error: string | null }, scopeKey: string, mode: ObservationMode, asOf: string,
-  returns?: ReturnsState,
+  returns?: ReturnsState, index?: IndexState,
 ): { composition: Composition; lead: string | null } {
   const scope: ScopeLookthrough | null = lt.result?.scopes.find((s) => s.basis.key === scopeKey) ?? lt.result?.scopes[0] ?? null;
   const lead = scope ? null : lt.error !== null ? `${LOOKTHROUGH_FAILED_LEAD} ${lt.error}` : NO_LOOKTHROUGH_LEAD;
   const holder: object = scope ?? NO_SCOPE;
-  const key = `${mode}|${asOf}|${lt.error ?? ''}|${returns ? `${idOf(returns.performance)}:${idOf(returns.holdings)}` : 'none'}`;
+  const ixKey = index === undefined ? 'none' : 'why' in index ? `why:${index.why}` : `${idOf(index.proxies)}:${idOf(index.holdings)}`;
+  const key = `${mode}|${asOf}|${lt.error ?? ''}|${returns ? `${idOf(returns.performance)}:${idOf(returns.holdings)}` : 'none'}|${ixKey}`;
   let byKey = memo.get(holder);
   if (!byKey) memo.set(holder, (byKey = new Map()));
   let composition = byKey.get(key);
   if (!composition) {
     const r = scope ? returnsOfScope(scope, returns) : null;
-    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
+    const ix = scope && lt.result ? indexOfScope(scope, lt.result, index) : null;
+    const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
     composition = composeRun(evaluateRules(shippedRules(), input), RULES);
     byKey.set(key, composition);
   }

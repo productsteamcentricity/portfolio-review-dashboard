@@ -25,6 +25,7 @@
 //      2023, -5,000 on 1 Apr 2024, +17,000 on 31 Mar 2025, r = 7.7634%) and its tree holds the Bluechip instrument; the
 //      family's partial benchmark coverage and the dates line (Gate B R2 and R3) are shown;
 //   5g. W-53b: section 3 on the sweep book: every scope's PERF observations and PERF rules not fired are the view-model's
+//      (W-60: DIV-08 and DIV-09 too, on the index-fund proxies of the embedded blocks; step 5 compares every rule's cards)
 //      strings; the family shows a PERF-06 card with its implication "wording awaiting the owner";
 //   6. no CSP violation, console error or exception at the end, and no request but the page (and blob or data URLs).
 // M4b V3 (W-29): section 4 has one scope picker (#analytics-scope) for the look-through and the returns. Step 3 also checks
@@ -185,15 +186,18 @@ async function expectedObservations(bytes, fileName) {
   const { createStore } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'ui', 'store.ts')).href);
   const { ymdToDay } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'engine', 'dates.ts')).href);
   const { scopeOptions } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'scope-options.ts')).href);
-  const { compositionFor, observationsVM, rebalancingRefusal } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'observations-vm.ts')).href);
+  const { compositionFor, indexStateOf, observationsVM, rebalancingRefusal } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'views', 'observations-vm.ts')).href);
+  const { FILE_BLOCK_TEXT } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'node-wiring.ts')).href);
+  const { pageIndexProxies } = await import(pathToFileURL(path.join(ROOT, 'app', 'src', 'data', 'index-proxy-sources.ts')).href);
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName, bytes });
   store.dispatch({ type: 'accept' });
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30) });
   const st = store.get();
   const scopes = scopeOptions(st.lookthrough.result, null, st.review.clients).map((o) => {
-    // W-53b: the section's own call, with the store's performance tables and the review's holdings
-    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30', { performance: st.performance, holdings: st.review.holdings }).composition, {});
+    // W-53b: the section's own call, with the store's performance tables and the review's holdings; W-60: and the page's
+    // index-fund proxies, chosen from the committed blocks the page embeds
+    const vm = observationsVM(compositionFor(st.lookthrough, o.key, 'RO', '2026-09-30', { performance: st.performance, holdings: st.review.holdings }, indexStateOf(pageIndexProxies(FILE_BLOCK_TEXT), st.review.holdings)).composition, {});
     return {
       label: o.label, headings: vm.groups.map((g) => g.heading),
       cards: vm.groups.flatMap((g) => g.items).map((c) => ({ key: c.key, ruleId: c.ruleId, severity: c.severity, parts: c.parts.map((p) => p.text), status: `Data quality: ${c.status}.` })),
@@ -632,13 +636,13 @@ async function runMode({ browser, mode, files, expect }) {
     await sleep(400);
     const got = await page.eval(OBS);
     const bad = [];
-    const perfCards = want.cards.filter((c) => c.ruleId.startsWith('PERF-'));
+    const perfCards = want.cards.filter((c) => /^(PERF-|DIV-0[89]$)/.test(c.ruleId)); // W-60: and DIV-08, DIV-09 on the embedded proxies
     for (const c of perfCards) {
       const t = got.keyed[c.key] ?? '';
       for (const p of [...c.parts, c.status, `Severity: ${c.severity}.`]) if (!t.includes(p)) bad.push({ k: c.key, got: t.slice(0, 300), want: p });
     }
-    for (const n of want.notFired.filter((x) => x.key.startsWith('not-fired:PERF-'))) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
-    expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF observations and the PERF rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
+    for (const n of want.notFired.filter((x) => /^not-fired:(PERF-|DIV-0[89]$)/.test(x.key))) if (!(got.keyed[n.key] ?? '').startsWith(n.text)) bad.push({ k: n.key, got: got.keyed[n.key], want: n.text });
+    expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF and DIV-08/09 observations and those rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
   }
   // W-53c (review V-52 F3): on the PAGE's text of the family's PERF-06 cards: each evidence line names a fund and a
   // benchmark with both figures, and its "pp behind" equals the two printed figures' difference (never 0.00); an attention
