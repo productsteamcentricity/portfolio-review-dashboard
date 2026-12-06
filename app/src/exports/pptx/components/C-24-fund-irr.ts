@@ -101,6 +101,8 @@ export type C24Options = {
    * the screen's deck sets it.
    */
   sourceSentence?: boolean;
+  /** W-56c F6: the review's as-on date, the footnote's first sentence (protected); the screen's deck passes it. */
+  asOnText?: string | null;
 };
 
 /**
@@ -235,7 +237,9 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     // holdings are protected: they stay on the slide.
     const source = sourceOf(rows);
     if (source.length > 0 && rows.some(usesBase)) ids.add(D11_NOTE);
+    const asOn = opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : [];
     const explaining = [
+      ...asOn,
       ...source,
       ...scope.notes.filter((x) => ids.has(x.id)).map((x) => x.text),
       // a figure whose own note names its status needs no other sentence
@@ -244,7 +248,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     return fitFootnote([
       // The scope ("Family.", "Client: <label>.") is named as the footnote's first sentence: a default awaiting the
       // owner (owner question: keep it in the footnote, or name it in the title or a label).
-      `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText, ...source,
+      ...asOn, `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText, ...source,
       ...general.map((x) => x.text), ...explaining,
     ], measure, explaining);
   };
@@ -288,7 +292,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
 }
 
 /** C-24 for one scope (by its key) as a content renderer of the frame builder; the tree page is refused. */
-export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure, extra: Pick<C24Options, 'sourceSentence'> = {}): ContentRenderer {
+export function c24Renderer(vm: ReturnsVM, scopeKey: string, measure: Measure, extra: Pick<C24Options, 'sourceSentence' | 'asOnText'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C24_ID) throw new Error(`the C-24 renderer cannot draw ${slide.id}: the Fund IRR tree page is not built`);
     const scope = vm.scopes.find((s) => s.key === scopeKey);

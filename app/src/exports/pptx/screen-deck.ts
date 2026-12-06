@@ -52,7 +52,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan): Record<st
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     'C-24': (pptx, slide, ctx) => {
       if (!inp.returns) throw new Error('C-24: no IRR data');
-      return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true })(pptx, slide, ctx);
+      return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
   };
 }

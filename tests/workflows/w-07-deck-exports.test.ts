@@ -636,6 +636,8 @@ test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the s
     assert.ok(!s.notes.includes('XIRR: '));
   }
   assert.ok(base >= 3, 'the base-file lines (Flexi Cap, Gold, the PMS) are printed and marked');
+  // W-56c F6 (second half): C-24 names the as-on date on every slide
+  for (const s of slides) assert.ok(onSlideNotes(s).startsWith(`Portfolio as on ${store.get().vm!.meta.asOnText}.`), `slide ${s.index}: the as-on date`);
 });
 
 test('W-56c N1: a page of IRR-file lines only, or of base-file lines only, says so in one sentence and prints no marker', async () => {
