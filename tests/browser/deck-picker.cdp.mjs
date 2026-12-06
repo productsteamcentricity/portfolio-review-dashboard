@@ -10,6 +10,7 @@
 //   1. syn-standard accepted (as-on 30 Sep 2026): the Presentation group shows the default note, the scope, the sections
 //      with their slides and states; the deck downloads are blocked with the gate's reasons until the High result is
 //      acknowledged;
+//      a click and Enter on a refused button start no download (W-56b C2); the scope gaps are named (F4);
 //   2. acknowledged: a pick (C-01 off) changes "n slides selected"; the section tick of Opening reads off;
 //   3. each kind of download by a real click: the full deck, the selected slides, Portfolio overview: the file saved under
 //      the screen's name, a zip package of more than 0 bytes;
@@ -80,6 +81,17 @@ try {
   check(/Asset allocation/.test(group || '') && /Unavailable: Not built yet in this version/.test(group || '') && /Always in a deck/.test(group || ''), '1. the sections with their slides and states');
   const gate1 = await page.eval(TEXT('#deck-gate'));
   check((await page.eval(DISABLED('deck-download-full'))) && /above the 5% limit/.test(gate1), '1. the deck downloads are blocked with the gate\'s reasons', gate1);
+  // W-56b C2: a click on, and Enter on, a button the gate refuses: no file, the reasons stay shown.
+  {
+    const none = nextDownload(3000);
+    await page.click(await page.eval(CENTRE('#deck-download-full')));
+    await page.eval(FOCUS('#deck-download-section-portfolio-overview'));
+    await page.press('Enter');
+    let started = true;
+    try { await none; } catch { started = false; }
+    check(!started && /above the 5% limit/.test(await page.eval(TEXT('#deck-gate'))), '1. a click and Enter on a refused button: no file, the reasons shown');
+  }
+  check(/Not in a deck for this scope: Holdings/.test(await page.eval(TEXT('#deck-scope-gaps'))), '1. the built slides this scope leaves out are named above the buttons', await page.eval(TEXT('#deck-scope-gaps')));
   await go('uploads');
   await page.eval(FOCUS('#catalogue-results .catalogue-card-high button'));
   await page.press('Enter');
