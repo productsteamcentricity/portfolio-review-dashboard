@@ -22,7 +22,7 @@ function SectionPicks({ section, onPick, onSection }: { section: PickerSectionVM
         : (
           <label class="deck-section-title">
             <input type="checkbox" id={`deck-section-${domId(section.sectionId)}`} checked={section.tick === 'on'}
-              aria-checked={section.tick === 'mixed' ? 'mixed' : undefined} aria-label={section.tickLabel}
+              aria-label={section.tickLabel}
               ref={(el) => { if (el) el.indeterminate = section.tick === 'mixed'; }}
               onChange={(e) => onSection((e.currentTarget as HTMLInputElement).checked)} />
             {' '}{section.title}
