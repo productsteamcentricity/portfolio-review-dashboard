@@ -91,7 +91,9 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const L = C17_LAYOUT;
   const margin = C21_LAYOUT.table.margin[3] as number;
   const idx = vm.matrix.fundIndexes;
-  const fundOf = (i: number): OverlapFundVM => vm.funds.find((f) => f.index === i) as OverlapFundVM;
+  // W-62b follow-up 4: lookups built once (300 funds took 118 s with a search per cell).
+  const byIndex = new Map<number, OverlapFundVM>(vm.funds.map((f) => [f.index, f]));
+  const fundOf = (i: number): OverlapFundVM => byIndex.get(i) as OverlapFundVM;
   const label = (f: OverlapFundVM): string => `${f.number}. ${f.label}${f.listedMark ? ` (${f.listedMark})` : ''}`;
   const largest = vm.pairs[0];
   const lead = [
@@ -107,9 +109,8 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   ];
   const general: string[] = [];
   const footOf = (cells: readonly OverlapCellVM[], funds: readonly OverlapFundVM[]) => {
-    const figs = [...cells.flatMap((c) => (c.figure ? [c.figure] : [])), ...funds.map((f) => f.listedPct)];
     const ids = new Set([...cells.flatMap((c) => c.figure?.notes ?? []), ...funds.filter((f) => f.listedInPart).flatMap((f) => f.listedPct.notes)]);
-    const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map((n) => n.text), ...statusSentences(figs.filter((f) => cells.some((c) => c.figure === f)).map((f) => f.display))];
+    const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map((n) => n.text), ...statusSentences(cells.flatMap((c) => (c.figure ? [c.figure.display] : [])))];
     return splitFootnote([...lead, ...explaining, ...general, ...vm.notes.map((n) => n.text)], measure, explaining);
   };
   const reserve = noteBoxHeight(footOf(vm.matrix.cells.flat(), idx.map(fundOf)).box, measure);
