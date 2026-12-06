@@ -673,13 +673,19 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
         : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
     const mySession = session;
+    // W-56c FU-1: the review's identity at the click (the one the picks reset on: base file, as-on date, scope); the
+    // deck is saved, and audited, only if it is the same at the save.
+    const identityOf = (x: AppState): string | null => (x.review === null ? null : JSON.stringify([x.review.fingerprint, x.asOn, x.scopeKey]));
+    const clicked = identityOf(s);
+    const same = (): boolean => session === mySession && identityOf(state) === clicked;
     const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
     const input: ScreenDeckInput = { ...inputs, review, irrReturns: s.irr.returns };
     set({ ...s, busy: 'pptx', deckBusy: download.kind === 'section' ? `section:${download.sectionId}` : download.kind });
     try {
-      // W-56b C4: a deck whose review was removed or replaced meanwhile is not saved (the wiring asks before saving).
-      const out = await deps.wiring.exportFrameDeck(input, req, s.logo, () => session === mySession && state.review !== null);
-      if (out.kind === 'deck' && session === mySession) {
+      // W-56b C4, W-56c FU-1: a deck whose review was removed, replaced or changed (as-on date, scope) meanwhile is not
+      // saved (the wiring asks before saving) and writes no audit entry.
+      const out = await deps.wiring.exportFrameDeck(input, req, s.logo, same);
+      if (out.kind === 'deck' && same()) {
         // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16).
         const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' ') }, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null, deckBusy: null });

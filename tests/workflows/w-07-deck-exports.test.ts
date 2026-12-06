@@ -784,6 +784,30 @@ test('C4: a deck whose review is removed or replaced while it is built is not sa
   }
 });
 
+test('W-56c FU-1: an as-on change or a scope change while the deck is built: no file, a message, no audit entry', async () => {
+  for (const change of ['as-on', 'scope'] as const) {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => { release = r; });
+    const w = deckWiring({ before: () => held });
+    const { store } = storeOf('syn-standard', { wiring: w });
+    const loaded = store.get().upload.loaded;
+    const out = store.exportFrameDeck({ kind: 'full' });
+    if (change === 'as-on') store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 29) });
+    else store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
+    assert.ok(change === 'as-on' ? store.get().asOn !== AS_ON : store.get().scopeKey !== 'family', `${change}: the change took effect`);
+    assert.equal(store.get().upload.loaded, loaded, `${change}: the same base file (the session check alone would pass)`);
+    release();
+    assert.deepEqual(await out, { kind: 'stale', reason: DECK_STALE }, change);
+    assert.equal(w.last.pptx, null, change);
+    assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 0, change);
+  }
+  // unchanged review: saved and audited
+  const w = deckWiring({});
+  const { store } = storeOf('syn-standard', { wiring: w });
+  assert.equal((await store.exportFrameDeck({ kind: 'full' })).kind, 'deck');
+  assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 1);
+});
+
 test('F6 (code): a picked deck after a recompute that keeps the picks: a pick no longer offered is left out with its reason', async () => {
   const { store } = storeOf('syn-standard', { irr: true });
   for (const id of ['C-01', 'C-22', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false });
