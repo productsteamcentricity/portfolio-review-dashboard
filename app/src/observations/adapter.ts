@@ -37,6 +37,16 @@
 //   perf.portfolio.r3y           E-147's 3Y figure for the scope (PerformanceResult.weighted row, byTenor['3y'].figure)
 //   de.portfolio.r3y             E-148's 3Y figure (directEquityCagr(..., '3y', scope).figure)
 //   de.shareOfEquity             PortfolioQuants.directEquityShareOfEquity
+// Paths filled from the index-proxy engine (A27, additive; the caller passes them, see IndexForObservations):
+//   index.proxy[<index>]         the fund that stands for the index (engine/lookthrough/index-proxy.ts IndexProxy): fund, AUM,
+//                                its record's as-on date and the footnote line; "not available: no proxy fund" when the rule found none
+//   index.overlap[<index>]       the scope's overlap with the index through the proxy (a share of the equity looked through), the engine's
+//                                Value, unrounded, with its coverage; missing as it is
+//   index.activeShare[<index>]   rows: each fund and each category sleeve of the scope: `activeShare` and `overlap` where the engine has
+//                                them, else `why` (never 0); missing when no proxy or no fund has a company list
+// <index> is one of INDEX_NAMES ("Nifty 500", ...). One scope: the results must carry the look-through scope's key; a mismatch
+// or a missing label makes every index path missing, SCOPES_DIFFER (a family figure can never appear on a client's or an adviser's
+// view). Without the argument every index path is missing, naming it.
 // One scope (review V-50 L4, W-53b): `quants`, the MF 3Y and the direct-equity 3Y must each carry the look-through
 // scope's key; a mismatch or a missing scope label makes every returns path missing, SCOPES_DIFFER, so the three rules
 // are "not evaluated" (never a family figure on a client).
@@ -52,6 +62,7 @@ import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, PresentValue, Provenance, Unit, Value } from '../model/value.ts';
 import type { PortfolioQuants, QuantsFund, WeightedReturn } from '../model/returns.ts';
 import { dayToIso } from '../engine/dates.ts';
+import { INDEX_NAMES, NO_PROXY_REASON, type ActiveShareRow, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
 export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({
@@ -128,7 +139,7 @@ function overlapPairs(s: ScopeLookthrough): Value<unknown> {
  * The ObservationInput of one scope. `asOf` is the review's as-on date as an ISO date (the caller's: the engine keeps it
  * as a DayNumber). Pure: the same scope gives the same input.
  */
-export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMode, asOf: string, returns?: ReturnsForObservations, noReturnsWhy?: string): ObservationInput {
+export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMode, asOf: string, returns?: ReturnsForObservations, noReturnsWhy?: string, indexResults?: IndexResults, noIndexWhy?: string): ObservationInput {
   const eq = scope.equity;
   const share = eq.coverage.share;
   const metrics: Record<string, Value<unknown>> = {
@@ -144,6 +155,7 @@ export function observationInputOf(scope: ScopeLookthrough, mode: ObservationMod
   };
   for (const path of Object.keys(ENGINE_REQUESTS)) metrics[path] = requested(path);
   Object.assign(metrics, returnsMetricsOf(returns, scope.basis.key, noReturnsWhy));
+  Object.assign(metrics, indexMetricsOf(indexResults, scope.basis.key, noIndexWhy));
   return { scopeKey: scope.basis.key, mode, asOf, metrics };
 }
 
@@ -253,4 +265,63 @@ export function returnsMetricsOf(r: ReturnsForObservations | undefined, scopeKey
     'de.portfolio.r3y': datedFigure(r.deR3y, 'de.portfolio.r3y', r.deR3yWhy),
     'de.shareOfEquity': q.directEquityShareOfEquity,
   };
+}
+
+// ---- The index paths (A27; index overlap and active share through index-fund proxies). Copied; nothing computed here.
+
+export const indexPath = (kind: 'proxy' | 'overlap' | 'activeShare', index: string): string => `index.${kind}[${index}]`;
+export const INDEX_PATHS: readonly string[] = INDEX_NAMES.flatMap((i) => (['proxy', 'overlap', 'activeShare'] as const).map((k) => indexPath(k, i)));
+
+/** One row of index.activeShare[<index>]: the figures where the engine has them, else `why`; never 0. */
+export type IndexActiveShareRowOut = {
+  key: string; label: string; kind: 'fund' | 'sleeve'; funds: number;
+  activeShare?: number; overlap?: number; coverage?: number; why?: string;
+  /** Share (0 to 1) of the row's equity with no company key, which could not be compared (the engine's `unkeyed.book`). */
+  unkeyedShare?: number;
+};
+
+function activeShareRowOut(r: ActiveShareRow): IndexActiveShareRowOut {
+  const out: IndexActiveShareRowOut = { key: r.key, label: r.label, kind: r.kind, funds: r.funds };
+  const a = r.comparison.activeShare;
+  const o = r.comparison.overlap;
+  if (a.kind === 'value' && o.kind === 'value') {
+    out.activeShare = a.v;
+    out.overlap = o.v;
+    if (a.coverage !== undefined) out.coverage = a.coverage;
+    if (r.comparison.unkeyed.book !== null) out.unkeyedShare = r.comparison.unkeyed.book;
+  } else out.why = a.kind === 'missing' ? a.reason : o.kind === 'missing' ? o.reason : 'not computed';
+  return out;
+}
+
+/** The index paths alone (observationInputOf adds them). `scopeKey` (the look-through's scope, required) must be the results'
+ * scope; `noIndexWhy` says why there are no results, when there are none. */
+export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, noIndexWhy?: string): Record<string, Value<unknown>> {
+  const all = (status: MissingValue['status'], why: string): Record<string, Value<unknown>> =>
+    Object.fromEntries(INDEX_PATHS.map((p) => [p, { kind: 'missing', status, reason: `${p}: ${why}` } satisfies MissingValue]));
+  if (r === undefined) return all(STATUS.NOT_AVAILABLE, noIndexWhy ?? 'the caller passed no index results (engine/lookthrough/index-proxy.ts) to the adapter');
+  const label = (x: unknown): string => (typeof x === 'string' && x !== '' ? x : 'no scope label');
+  // the scope is required: no call skips this check; an empty key matches no result
+  if (typeof scopeKey !== 'string' || scopeKey === '' || r.scope !== scopeKey) {
+    return all(STATUS.NOT_COMPARABLE, `${SCOPES_DIFFER}: the look-through is of ${label(scopeKey)}; index results: ${label(r.scope)}`);
+  }
+  const out: Record<string, Value<unknown>> = all(STATUS.NOT_AVAILABLE, 'no result for this index in the caller\'s index results');
+  for (const e of r.byIndex) {
+    const i = e.proxy.index;
+    if (!INDEX_NAMES.includes(i)) continue;
+    const c = e.proxy.choice;
+    out[indexPath('proxy', i)] = c.kind === 'none'
+      ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: c.reason }
+      : present({
+        index: i, fund: c.fundKey, aumCr: c.aumCr, candidates: c.candidates, ruleVersion: c.ruleVersion,
+        asOn: isoOf(e.proxy.asOn) ?? null, footnote: e.proxy.footnote,
+      }, 'label', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} IndexProxy (engine/lookthrough/index-proxy.ts); a default awaiting the owner`, ...(isoOf(e.proxy.asOn) ? { asOf: isoOf(e.proxy.asOn)! } : {}) });
+    out[indexPath('overlap', i)] = e.overlap.overlap;
+    const rows = e.rows.map(activeShareRowOut);
+    out[indexPath('activeShare', i)] = c.kind === 'none'
+      ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: c.reason.startsWith(NO_PROXY_REASON) ? c.reason : `${NO_PROXY_REASON}: ${c.reason}` }
+      : rows.length === 0
+        ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: e.proxy.holdings === null ? `${i}: the proxy fund has no company list` : `${i}: no equity fund of the scope has a company list` }
+        : present(rows, 'pct', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} activeShareRows (engine/lookthrough/index-proxy.ts); ${e.proxy.footnote}` });
+  }
+  return out;
 }
