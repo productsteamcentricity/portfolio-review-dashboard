@@ -15,7 +15,9 @@
 //   3. each kind of download by a real click: the full deck, the selected slides, Portfolio overview: the file saved under
 //      the screen's name, a zip package of more than 0 bytes;
 //   4. nothing selected (every picked slide ticked off): the reason is shown and a click starts no download;
-//   5. no console error, exception or log error; no request but the page itself.
+//   5. no console error, exception or log error; no request but the page itself;
+//   6. A33 (M4c): AMC allocation can be picked (syn-standard's funds have a fund house); Equity analytics, Debt analytics and
+//      Overlap matrix are unavailable with their reasons (syn-standard's made-up schemes have no look-through record).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -101,6 +103,15 @@ try {
   await page.waitFor(`/Acknowledged on /.test(${TEXT('#catalogue-results .catalogue-card-high')})`);
   await go('overview');
   check(!(await page.eval(DISABLED('deck-download-full'))), '1. acknowledged: the full deck download is available', await page.eval(TEXT('#deck-gate')));
+
+  // 6 (A33)
+  {
+    const g = await page.eval(TEXT('#group-presentation'));
+    const amc = await page.eval(`(() => { const el = document.getElementById('deck-pick-C-11'); return Boolean(el) && !el.disabled; })()`);
+    check(amc && /AMC allocation/.test(g) && /Equity analytics/.test(g) && /Unavailable: This scope has no equity looked through/.test(g)
+      && /Unavailable: This scope has no debt looked through/.test(g) && /Unavailable: Fewer than two funds of this scope have a company list/.test(g),
+      '6. AMC allocation can be picked; Equity analytics, Debt analytics and Overlap matrix unavailable with their reasons', { amc, g: g.slice(0, 300) });
+  }
 
   // 2
   const before = await page.eval(TEXT('#deck-selected'));
