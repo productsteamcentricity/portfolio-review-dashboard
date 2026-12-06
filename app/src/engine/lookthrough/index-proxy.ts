@@ -33,6 +33,7 @@ import type { EquityLookthrough } from '../../model/lookthrough.ts';
 import type { DayNumber, MissingValue, Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
+import { dayToIso } from '../dates.ts';
 import { OBSERVATION_THRESHOLDS } from '../../observations/thresholds.ts';
 import { companyIdentity, namesNoCompany, buildStockIndex, type StockIndex } from './company.ts';
 import { blockOf, type Item } from './block.ts';
@@ -49,22 +50,25 @@ export const NO_PROXY_REASON = 'not available: no proxy fund';
 
 const words = (s: string): string => s.toLowerCase().replace(/([a-z])(\d)/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim();
 /** The plain fund words that may follow the index name. */
-const FUND_WORDS = new Set(['index', 'fund', 'etf', 'plan', 'option', 'reg', 'regular', 'g', 'growth', 'tri', 'idcw', 'payout', 'reinvestment', 'dividend', 'div', 'direct']);
+// default awaiting the owner: this list of plain fund words ("BeES" is Nippon India's ETF brand word), and the plan filter below
+const FUND_WORDS = new Set(['index', 'fund', 'etf', 'plan', 'option', 'reg', 'regular', 'g', 'growth', 'tri', 'idcw', 'payout', 'reinvestment', 'dividend', 'div', 'direct', 'bees']);
+const FUND_OF_FUNDS = /(^| )(fofs?|fund of funds?)( |$)/;
+// default awaiting the owner: the plan filter (Direct and dividend / IDCW / payout / bonus options are out)
 const NOT_REGULAR_GROWTH = /\bdirect\b|\bidcw\b|\bdividend\b|\bdiv\b|\bpayout\b|\bbonus\b/i;
 
-/** The vendor name holds `indexName` and nothing after it but fund words (rule items 1 and 2). */
+/** The vendor name holds `indexName` as whole words, nothing after it but fund words, and the whole word "Index" or "ETF"
+ * anywhere in the name (W-58b: "Nippon India ETF Nifty 50 BeES" and "Index Fund-Nifty 50 Plan(G)" are candidates); a fund
+ * of funds never is. Rule items 1 and 2; a default awaiting the owner. */
 export function namesIndexOnly(vendorName: string, indexName: string): boolean {
-  const n = ` ${words(vendorName)} `;
+  const w = words(vendorName);
+  const n = ` ${w} `;
+  if (FUND_OF_FUNDS.test(w) || !/(^| )(index|etf)( |$)/.test(w)) return false;
   const compact = words(indexName).replace(/ /g, '');
   // the index name's letters in order, a space allowed between any two, on a word boundary: "Large Mid Cap" = "LargeMidcap"
   const re = new RegExp(` ${[...compact].join(' ?')}(?= |$)`, 'g');
   for (const m of n.matchAll(re)) {
     const after = n.slice(m.index + m[0].length).trim();
-    const rest = after === '' ? [] : after.split(' ');
-    if (rest.every((w) => FUND_WORDS.has(w)) && rest.some((w) => w === 'index' || w === 'etf')) {
-      // "Index" or "ETF" must be in the whole name (rule item 1), here after the index name, as every real name has it
-      return true;
-    }
+    if ((after === '' ? [] : after.split(' ')).every((x) => FUND_WORDS.has(x))) return true;
   }
   return false;
 }
@@ -82,6 +86,7 @@ export type ProxyChoice =
 export function chooseProxy(indexName: string, candidates: readonly ProxyCandidate[]): ProxyChoice {
   const base = { index: indexName, candidates: candidates.length, ruleVersion: INDEX_PROXY_RULE_VERSION };
   if (candidates.length === 0) return { kind: 'none', ...base, reason: `${NO_PROXY_REASON}: no index fund or ETF record of ${indexName} in the analytics` };
+  // default awaiting the owner: the proxy is the candidate with the largest AUM (MF_PERF, the record's own vendor name)
   const ranked = candidates.filter((c): c is { key: string; aumCr: number } => c.aumCr !== null && Number.isFinite(c.aumCr));
   if (ranked.length === 0) return { kind: 'none', ...base, reason: `${NO_PROXY_REASON}: none of the ${candidates.length} record(s) of ${indexName} has an AUM to rank by` };
   const top = Math.max(...ranked.map((c) => c.aumCr));
@@ -110,7 +115,8 @@ export type ProxyHoldings = {
   weights: CompanyWeights;
   /** Σ of the weights with a company key, percent of the proxy's own equity. */
   keyedPct: number;
-  /** Share (0 to 1) of the weight the record gives (every line with a weight) that has a company key. */
+  /** Share (0 to 1) of the record's own equity that has a company key (W-58b): what cash-like, unlisted and unmatched lines
+   * leave out lowers it; they contribute 0 to the overlap. */
   keyedShare: number;
 };
 
@@ -123,23 +129,19 @@ export function proxyHoldingsOf(record: unknown, stocks: StockIndex): ProxyHoldi
   for (const v of Object.values(r?.mcap ?? {})) if (typeof v === 'number' && Number.isFinite(v)) equityPct += v;
   if (!(equityPct > 0) || !Array.isArray(r?.stocks)) return null;
   const weights = new Map<string, number>();
-  let given = 0;
-  let keyed = 0;
   for (const s of r.stocks as unknown[]) {
     const [name, weight] = (Array.isArray(s) ? s : []) as unknown[];
     if (typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0) continue;
-    given += weight;
     const label = String(name ?? '').trim();
     if (namesNoCompany(label)) continue;
     const w = (weight / equityPct) * 100;
     const key = companyIdentity(label, stocks).key;
     weights.set(key, (weights.get(key) ?? 0) + w);
-    keyed += weight;
   }
   if (weights.size === 0) return null;
   let keyedPct = 0;
   for (const w of weights.values()) keyedPct += w;
-  return { weights, keyedPct, keyedShare: given > 0 ? keyed / given : 0 };
+  return { weights, keyedPct, keyedShare: Math.min(1, keyedPct / 100) };
 }
 
 // ---- the proxy of one index, as a result ------------------------------------------------------------------------------
@@ -166,7 +168,7 @@ export function proxyOf(indexName: string, s: ProxySources): IndexProxy {
   const asOn = s.asOn ?? noDate();
   if (choice.kind === 'none') return { index: indexName, choice, holdings: null, asOn, footnote: `${indexName}: ${choice.reason} (${PROXY_DEFAULT_NOTE})` };
   const holdings = proxyHoldingsOf(s.EQUITY_ANALYTICS![choice.fundKey], buildStockIndex(s.STOCK_RET));
-  const dated = asOn.kind === 'value' ? `holdings as on day ${asOn.v}` : 'no as-on date in the data';
+  const dated = asOn.kind === 'value' ? `holdings as on ${dayToIso(asOn.v)}` : 'no as-on date in the data';
   return {
     index: indexName, choice, holdings, asOn,
     footnote: `${indexName}: proxied by ${choice.fundKey} (largest AUM of ${choice.candidates} candidate(s) under rule v${choice.ruleVersion}), ${dated} (${PROXY_DEFAULT_NOTE})`
@@ -188,16 +190,20 @@ export type IndexComparison = {
   activeShare: Value<number>;
   /** Companies on both sides with a positive weight. */
   commonCompanies: number;
+  /** The share (0 to 1) of each side's equity looked through that could not be compared because it has no company key
+   * (cash-like, unlisted and unmatched lines): a screen can print "x% of the fund's equity could not be compared". Null
+   * where the figure is not available before the sides are known. */
+  unkeyed: { book: number | null; proxy: number | null };
 };
 
 const EPS = 1e-9;
 /** The most the source's own listing may push a sum over 100, percentage points. The vendor lists a little more than 100%
  * of some index funds (KI-350: the live page shows 100.14; the proxy of Nifty 100 on the October 2026 data lists 100.04):
- * a sum over 100 by no more than this is that listing, capped at 100 and said in the method; more is a bug. A default
- * awaiting the owner (the Moderator's instruction asked for an assertion; this is the width of it). */
+ * a sum over 100 by no more than this is that listing, capped at 100 and said in the method; a proxy listing more is
+ * "not available" (compareToProxy), never a throw. Default awaiting the owner (this is the width of the cap). */
 export const LISTING_OVER_100_PP = 1;
 
-/** Σ min over the keys both sides hold, 0 to 100; throws when it is outside that by more than the source's listing. */
+/** Σ min over the keys both sides hold, 0 to 100; throws only on a broken weight or a sum the proxy check of compareToProxy has already excluded (an internal assertion, never vendor data). */
 export function minSum(book: CompanyWeights, proxy: CompanyWeights): { sum: number; common: number; cappedFrom: number | null } {
   let sum = 0;
   let common = 0;
@@ -211,16 +217,19 @@ export function minSum(book: CompanyWeights, proxy: CompanyWeights): { sum: numb
   return sum > 100 ? { sum: 100, common, cappedFrom: sum } : { sum: Math.max(0, sum), common, cappedFrom: null };
 }
 
-const unavailable = (status: MissingValue['status'], reason: string, prov?: Provenance): IndexComparison => {
+const unavailable = (status: MissingValue['status'], reason: string, prov?: Provenance, unkeyed: IndexComparison['unkeyed'] = { book: null, proxy: null }): IndexComparison => {
   const m = missing(status, reason, prov);
-  return { overlap: m, activeShare: m, commonCompanies: 0 };
+  return { overlap: m, activeShare: m, commonCompanies: 0, unkeyed };
 };
 
 /**
  * The overlap and active share of one set of book weights against a proxy. `bookCoverage` is the book side's look-through
- * coverage (0 to 1) and `what` names the book side in the method ("the scope", a fund, a sleeve). Coverage of the figure
- * is the lower of the book's and the proxy record's keyed share; below `coverage_silent` (D-030) the figure is not
- * available. A proxy older than `bookAsOn` is used, with its date in the method.
+ * coverage (0 to 1, the share of its market value with company data) and `what` names the book side in the method ("the
+ * scope", a fund, a sleeve). Coverage of the figure (W-58b) is the keyed share of each side's equity looked through: the
+ * book's is `bookCoverage` times the share of its equity with a company key (its weights over 100), the proxy's is its
+ * record's keyed share; the lower of the two. What has no key adds 0 to the overlap and so counts as active share, which
+ * the coverage says (a default awaiting the owner: the other option is to re-base each side to what it lists). Below
+ * `coverage_silent` (D-030) the figure is not available. A proxy older than `bookAsOn` is used, with its date in the method.
  */
 export function compareToProxy(
   book: CompanyWeights, bookCoverage: number, proxy: IndexProxy, what: string,
@@ -230,15 +239,24 @@ export function compareToProxy(
   if (proxy.choice.kind === 'none') return unavailable(STATUS.NOT_AVAILABLE, proxy.choice.reason);
   if (proxy.holdings === null) return unavailable(STATUS.NOT_AVAILABLE, `${proxy.index}: the proxy fund ${proxy.choice.fundKey} has no company list`);
   if (book.size === 0) return unavailable(STATUS.NOT_AVAILABLE, `${what} lists no company, so there is nothing to compare with ${proxy.index}`);
-  const coverage = Math.min(1, bookCoverage, proxy.holdings.keyedShare);
+  // a proxy record listing more than 100 + the listing width is vendor data we cannot use: not available, never a throw
+  if (proxy.holdings.keyedPct > 100 + LISTING_OVER_100_PP) {
+    return unavailable(STATUS.INVALID_SOURCE, `${proxy.index}: the proxy fund ${proxy.choice.fundKey}'s holdings add up to more than 100% (${proxy.holdings.keyedPct.toFixed(2)}% of its equity), so the record cannot be used`);
+  }
+  let bookListed = 0;
+  for (const w of book.values()) bookListed += w;
+  const bookKeyed = Math.min(1, bookListed / 100);
+  const unkeyed = { book: 1 - bookKeyed, proxy: 1 - proxy.holdings.keyedShare };
+  // default awaiting the owner: coverage = the lower of the two sides' keyed shares, the book's times its look-through coverage
+  const coverage = Math.min(1, bookCoverage * bookKeyed, proxy.holdings.keyedShare);
   const prov: Provenance = {
     sources: ['EQUITY_ANALYTICS', 'MF_PERF'],
     method: `engine/lookthrough/index-proxy.ts: ${what} against ${proxy.index} through ${proxy.choice.fundKey}; sum over companies of the smaller of the two weights, each a share of its own equity looked through, not re-based; `
-      + `a company key missing on a side adds 0 and is counted in the coverage (${coverage.toFixed(4)}); ${proxy.footnote}`
+      + `a company key missing on a side adds 0 and is counted in the coverage (${coverage.toFixed(4)}; ${(unkeyed.book * 100).toFixed(2)}% of the book side's equity and ${(unkeyed.proxy * 100).toFixed(2)}% of the proxy's could not be compared); ${proxy.footnote}`
       + (proxy.asOn.kind === 'value' && opts.bookAsOn !== undefined && proxy.asOn.v < opts.bookAsOn ? `; the proxy record is older than the look-through date by ${opts.bookAsOn - proxy.asOn.v} day(s) and is used as it is` : ''),
-    ...(proxy.asOn.kind === 'value' ? { vintage: `day ${proxy.asOn.v}` } : {}),
+    ...(proxy.asOn.kind === 'value' ? { vintage: dayToIso(proxy.asOn.v) } : {}),
   };
-  if (coverage < silent) return unavailable(STATUS.PARTIAL, `coverage ${coverage.toFixed(4)} is below coverage_silent ${silent}: ${what} against ${proxy.index}`, prov);
+  if (coverage < silent) return unavailable(STATUS.PARTIAL, `coverage ${coverage.toFixed(4)} is below coverage_silent ${silent}: ${what} against ${proxy.index} (${(unkeyed.book * 100).toFixed(2)}% of its equity and ${(unkeyed.proxy * 100).toFixed(2)}% of the proxy's could not be compared)`, prov, unkeyed);
   const { sum, common, cappedFrom } = minSum(book, proxy.holdings.weights);
   if (cappedFrom !== null) prov.method += `; the sources list ${cappedFrom.toFixed(4)}% in common (a listing over 100, KI-350), capped at 100 (a default awaiting the owner)`;
   const extra = coverage < 1 ? { coverage } : undefined;
@@ -246,6 +264,7 @@ export function compareToProxy(
     overlap: present(sum, 'pct', prov, extra),
     activeShare: present(100 - sum, 'pct', prov, extra),
     commonCompanies: common,
+    unkeyed,
   };
 }
 
@@ -259,7 +278,7 @@ export function scopeWeights(equity: Pick<EquityLookthrough, 'companies'>): Comp
   return out;
 }
 
-/** `indexOverlap(scopeEquity, proxy)`: the scope's equity against a proxy; coverage is the equity look-through's own. */
+/** `indexOverlap(scopeEquity, proxy)`: the scope's equity against a proxy; coverage is the look-through's own times the keyed share of its equity (compareToProxy). */
 export function indexOverlap(scopeEquity: Pick<EquityLookthrough, 'companies' | 'coverage'>, proxy: IndexProxy, opts: { coverageSilent?: number; bookAsOn?: DayNumber } = {}): IndexComparison {
   const share = scopeEquity.coverage.share;
   if (share.kind === 'missing') return unavailable(share.status, `the look-through coverage is not known: ${share.reason}`);
@@ -314,6 +333,7 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
   const rows: ActiveShareRow[] = [];
   for (const [key, xs] of byFund) {
     const p = poolWeights(xs);
+    // default awaiting the owner: a fund's own look-through coverage is 1 (it has a company list); its unkeyed part lowers the coverage in compareToProxy
     if (p) rows.push({ key, label: xs[0]!.h.instrumentName, kind: 'fund', funds: 1, comparison: compareToProxy(p.weights, 1, proxy, `fund ${xs[0]!.h.instrumentName}`, opts) });
   }
   const bySleeve = new Map<string, Item[]>();
@@ -323,6 +343,7 @@ export function activeShareRows(items: readonly Item[], proxy: IndexProxy, opts:
     bySleeve.set(k, [...(bySleeve.get(k) ?? []), x]);
   }
   for (const [label, xs] of bySleeve) {
+    // default awaiting the owner: a sleeve pools its funds by market value (the same basis as the scope's series)
     const p = poolWeights(xs);
     const funds = new Set(xs.map((x) => `${x.lt.provider}|${x.lt.sourceKey}`)).size;
     // coverage of the sleeve: the market value of its funds with a company list over that of all its equity funds

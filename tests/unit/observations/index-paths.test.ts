@@ -53,6 +53,7 @@ describe('the index paths of one scope', () => {
     const rows = v<IndexActiveShareRowOut[]>(input.metrics[indexPath('activeShare', 'Nifty 500')]!);
     const sleeve = rows.find((r) => r.kind === 'sleeve')!;
     assert.ok(Math.abs(sleeve.activeShare! - 62.5) < 1e-9 && Math.abs(sleeve.overlap! - 37.5) < 1e-9);
+    assert.ok(Math.abs(sleeve.unkeyedShare! - 0.49) < 1e-9, 'the sleeve lists 51 of its equity by company: 49% could not be compared');
     assert.deepEqual(rows.filter((r) => r.kind === 'fund').map((r) => r.label).sort(), ['Papa Flexi Cap Fund-Reg(G)', 'Quebec Large Cap Fund-Reg(G)']);
   });
 

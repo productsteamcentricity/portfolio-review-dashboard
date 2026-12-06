@@ -66,7 +66,7 @@ describe('the figures: Σ min of the two weights', () => {
   });
 
   test('not rounded inside the engine', () => {
-    const r = indexOverlap(equityOf([['A', 33.3333333], ['B', 10]]), proxyWith({ A: 50, B: 0.1234567 }));
+    const r = indexOverlap(equityOf([['A', 33.3333333], ['B', 10], ['C', 50]]), proxyWith({ A: 50, B: 0.1234567 }));
     near(val(r.overlap), 33.3333333 + 0.1234567, 'overlap');
   });
 
@@ -97,7 +97,7 @@ describe('the figures: Σ min of the two weights', () => {
     assert.equal(h.weights.size, 2, 'Alpha Bank once, Beta once');
     near(h.weights.get('isin:INE000A01010')!, 10, 'Alpha');
     near(h.keyedShare, 95 / 100, 'keyed share: 100 given of 100 listed lines, TREPS 3 and Others 2 name no company -> 95/100');
-    const r = compareToProxy(new Map([['isin:INE000A01010', 40]]), 1, { ...proxyWith({}), holdings: h }, 'test');
+    const r = compareToProxy(new Map([['isin:INE000A01010', 40], ['name:rest', 60]]), 1, { ...proxyWith({}), holdings: h }, 'test');
     near(val(r.overlap), 10, 'min(40, 10) once');
     assert.equal(r.commonCompanies, 1);
   });
@@ -111,19 +111,19 @@ describe('the figures: Σ min of the two weights', () => {
 
 describe('coverage, and never a guessed figure', () => {
   test('coverage is the lower of the book\'s and the proxy record\'s keyed share', () => {
-    const r = indexOverlap(equityOf([['A', 50]], 0.8), proxyWith({ A: 50 }, 0.9));
+    const r = indexOverlap(equityOf([['A', 100]], 0.8), proxyWith({ A: 50 }, 0.9));
     assert.equal((r.overlap as PresentValue<number>).coverage, 0.8);
     assert.equal((r.activeShare as PresentValue<number>).coverage, 0.8);
-    const r2 = indexOverlap(equityOf([['A', 50]], 0.95), proxyWith({ A: 50 }, 0.9));
+    const r2 = indexOverlap(equityOf([['A', 100]], 0.95), proxyWith({ A: 50 }, 0.9));
     assert.equal((r2.overlap as PresentValue<number>).coverage, 0.9);
   });
 
   test('below coverage_silent (0.5) the figures are not available, with the reason', () => {
-    const r = indexOverlap(equityOf([['A', 50]], 0.4), proxyWith({ A: 50 }));
+    const r = indexOverlap(equityOf([['A', 100]], 0.4), proxyWith({ A: 50 }));
     assert.equal(r.overlap.kind, 'missing');
     assert.equal(r.activeShare.kind, 'missing');
     assert.match((r.overlap as { reason: string }).reason, /below coverage_silent 0\.5/);
-    assert.equal(indexOverlap(equityOf([['A', 50]], 0.5), proxyWith({ A: 50 })).overlap.kind, 'value', 'at the bar is shown');
+    assert.equal(indexOverlap(equityOf([['A', 100]], 0.5), proxyWith({ A: 50 })).overlap.kind, 'value', 'at the bar is shown');
   });
 
   test('no proxy, no company list, no book company, or an unknown coverage: not available, never 0', () => {
@@ -197,7 +197,7 @@ describe('the proxy rule', () => {
   test('proxyOf names the fund, the date and the default; a missing date stays missing', () => {
     const sources = { EQUITY_ANALYTICS: { 'Beta Nifty 50 ETF': { mcap: { 'Large Cap': 100 }, stocks: [['Alpha Ltd.', 60], ['Beta Ltd.', 40]] } }, MF_PERF: { 'Beta Nifty 50 ETF': { aum: 5 } }, STOCK_RET: null };
     const p = proxyOf('Nifty 50', { ...sources, asOn: day });
-    assert.match(p.footnote, /Nifty 50: proxied by Beta Nifty 50 ETF .*as on day 20757 \(default awaiting the owner/);
+    assert.match(p.footnote, /Nifty 50: proxied by Beta Nifty 50 ETF .*as on 2026-10-31 \(default awaiting the owner/);
     assert.equal(p.holdings!.weights.size, 2);
     const undated = proxyOf('Nifty 50', sources);
     assert.equal(undated.asOn.kind, 'missing');
@@ -262,5 +262,62 @@ describe('per fund and per category sleeve (a synthetic book through the real lo
     const papaWeights = { [KEY.hdfc]: 30, [KEY.infy]: 20, [KEY.cummins]: 10 };
     const r = activeShareRows(items, withWeights(papaWeights)).find((x) => x.kind === 'fund' && x.label.startsWith('Papa'))!;
     near(val(r.comparison.overlap), 60, 'Papa lists 60 in companies; the rest is cash and unlisted');
+  });
+});
+
+describe('W-58b: coverage says what was compared; no throw on vendor data; the name rule; the date', () => {
+  test('F1 known answer: a fund 80 keyed (A 50, B 30) and 20 unkeyed, proxy A 50, B 30, D 20: overlap 80, active share 20, coverage 0.80, never 1', () => {
+    const r = compareToProxy(new Map([['A', 50], ['B', 30]]), 1, proxyWith({ A: 50, B: 30, D: 20 }), 'the fund');
+    near(val(r.overlap), 80, 'overlap');
+    near(val(r.activeShare), 20, 'active share');
+    near((r.overlap as PresentValue<number>).coverage!, 0.8, 'coverage');
+    near((r.activeShare as PresentValue<number>).coverage!, 0.8, 'coverage');
+    near(r.unkeyed.book, 0.2, 'book unkeyed share');
+    near(r.unkeyed.proxy, 0, 'proxy unkeyed share');
+  });
+
+  test('F1: under coverage_silent the keyed share decides: 40 keyed of 100 is not available, with the reason', () => {
+    const r = compareToProxy(new Map([['A', 40]]), 1, proxyWith({ A: 40, D: 60 }), 'the fund');
+    assert.equal(r.overlap.kind, 'missing');
+    assert.match((r.overlap as { reason: string }).reason, /below coverage_silent 0\.5/);
+    near(r.unkeyed.book, 0.6, 'unkeyed');
+  });
+
+  test('F1: the proxy side too (70 keyed, 30 cash-like), and the look-through coverage multiplies the book side', () => {
+    const h = proxyHoldingsOf({ mcap: { 'Large Cap': 100 }, stocks: [['Alpha Ltd.', 70], ['TREPS', 30]] }, buildStockIndex(null))!;
+    near(h.keyedShare, 0.7, 'proxy keyed share of its equity');
+    const r = compareToProxy(new Map([['name:alpha', 100]]), 0.8, { ...proxyWith({}), holdings: h }, 'the scope');
+    near((r.overlap as PresentValue<number>).coverage!, 0.7, 'min(0.8 x 1, 0.7)');
+    near(r.unkeyed.proxy, 0.3, 'proxy unkeyed');
+    const r2 = compareToProxy(new Map([['A', 90]]), 0.8, proxyWith({ A: 100 }), 'the scope');
+    near((r2.overlap as PresentValue<number>).coverage!, 0.72, '0.8 x 0.9');
+  });
+
+  test('F2: a proxy whose weights add up to more than 101 is not available, naming the fund; it never throws', () => {
+    const bad = proxyWith({ A: 60, B: 45 });
+    const r = compareToProxy(new Map([['A', 60], ['B', 45]]), 1, bad, 'the scope');
+    assert.equal(r.overlap.kind, 'missing');
+    assert.match((r.overlap as { reason: string }).reason, /Test Nifty 500 Index Fund-Reg\(G\).*add up to more than 100%/);
+    assert.equal(indexOverlap(equityOf([['A', 60], ['B', 45]]), bad).activeShare.kind, 'missing');
+    const capped = compareToProxy(new Map([['A', 60], ['B', 40.5]]), 1, proxyWith({ A: 60, B: 40.5 }), 'the scope');
+    assert.equal(val(capped.overlap), 100, 'between 100 and 101: capped at 100');
+  });
+
+  test('F3: "Index" or "ETF" anywhere in the name; the variants stay rejected', () => {
+    for (const n of ['Nippon India ETF Nifty 50 BeES', 'Nippon India Index Fund-Nifty 50 Plan(G)', 'Nippon India ETF Nifty 50']) assert.ok(namesIndexOnly(n, 'Nifty 50'), n);
+    assert.ok(namesIndexOnly('Nippon India ETF Nifty Midcap 150', 'Nifty Midcap 150'));
+    for (const n of ['Alpha ETF FoF Nifty 50', 'Alpha Nifty 50 Fund of Fund', 'Alpha Nifty 500 ETF', 'Alpha ETF Nifty 50 Equal Weight', 'Alpha ETF Nifty Next 50',
+      'Alpha Nifty 50 Value 20 ETF', 'Alpha Nifty100 Low Volatility 30 Index Fund', 'Alpha Nifty Midcap 150 Momentum 50 Index Fund', 'Alpha Nifty 50 Shariah ETF', 'Alpha Nifty 50 Fund-Reg(G)']) {
+      assert.ok(!namesIndexOnly(n, 'Nifty 50') && !namesIndexOnly(n, 'Nifty 100') && !namesIndexOnly(n, 'Nifty Midcap 150'), n);
+    }
+  });
+
+  test('F4: the footnote prints the record\'s date as a date, never a day number', () => {
+    const sources = { EQUITY_ANALYTICS: { 'Beta Nifty 50 ETF': { mcap: { 'Large Cap': 100 }, stocks: [['Alpha Ltd.', 100]] } }, MF_PERF: { 'Beta Nifty 50 ETF': { aum: 5 } }, STOCK_RET: null };
+    const p = proxyOf('Nifty 50', { ...sources, asOn: day });
+    assert.match(p.footnote, /holdings as on 2026-10-31/);
+    assert.doesNotMatch(p.footnote, /day 20757/);
+    const r = compareToProxy(new Map([['name:alpha', 100]]), 1, p, 'x');
+    assert.equal((r.overlap as PresentValue<number>).prov.vintage, '2026-10-31');
   });
 });

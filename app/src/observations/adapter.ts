@@ -276,6 +276,8 @@ export const INDEX_PATHS: readonly string[] = INDEX_NAMES.flatMap((i) => (['prox
 export type IndexActiveShareRowOut = {
   key: string; label: string; kind: 'fund' | 'sleeve'; funds: number;
   activeShare?: number; overlap?: number; coverage?: number; why?: string;
+  /** Share (0 to 1) of the row's equity with no company key, which could not be compared (the engine's `unkeyed.book`). */
+  unkeyedShare?: number;
 };
 
 function activeShareRowOut(r: ActiveShareRow): IndexActiveShareRowOut {
@@ -286,6 +288,7 @@ function activeShareRowOut(r: ActiveShareRow): IndexActiveShareRowOut {
     out.activeShare = a.v;
     out.overlap = o.v;
     if (a.coverage !== undefined) out.coverage = a.coverage;
+    if (r.comparison.unkeyed.book !== null) out.unkeyedShare = r.comparison.unkeyed.book;
   } else out.why = a.kind === 'missing' ? a.reason : o.kind === 'missing' ? o.reason : 'not computed';
   return out;
 }
