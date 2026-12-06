@@ -31,7 +31,11 @@ export function sameNameAsEmbedded(added: readonly AddedUpload[], embedded: { EQ
   return added.filter((a) => keys.has(nameKey(a.scheme))).map((a) => a.scheme);
 }
 /** One client upload: read (`loaded`), or refused with the reason (`error`); nothing of a refused file is kept. */
-export type ClientUploadSlot<T> = { fileName: string; size: number; loaded: T | null; error: ClientUploadError | null };
+export type ClientUploadSlot<T> = {
+  fileName: string; size: number; loaded: T | null; error: ClientUploadError | null;
+  /** W-63b F3: this refused file took the place of one that was read and in use. */
+  replacedAccepted?: boolean;
+};
 
 export const CLIENT_SLOT_TITLE: Readonly<Record<ClientUploadKind, string>> = {
   soa: 'PMS/AIF statement (look-through)',
@@ -52,6 +56,10 @@ export const SOA_DATE_TEXT = `Date: ${UPLOAD_DATE_MISSING_TEXT}, so the uploaded
 export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
 export const KEPT_NOTHING = 'Nothing of the file is kept.';
+export const REPLACED_TEXT = 'The file accepted before in this slot is no longer used either.';
+export const NO_USABLE_ROW_TEXT = 'A row is not usable when its Holding(%) is blank, not a number, zero or negative.';
+export const CLASS_RULE_TEXT = 'An uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.';
+export const EMPTY_REFUSAL: ClientUploadError = Object.freeze({ refused: true, reason: 'unreadable', message: 'the file is empty' });
 const HEDGE_NOTE = ' (a negative row, such as a hedge, is left out, so its scheme is read gross)';
 
 /** The chip's tone (the values of ui/components/group.tsx ChipTone). */
@@ -111,7 +119,11 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
   if (slot.error || !slot.loaded) {
     const e = slot.error ?? UNREADABLE_REFUSAL;
     return { ...base, chip: 'Refused', tone: 'crit', cls: 'upload-slot is-error', status, canRemove: true, disabledReason: null,
-      refusal: { sentence: `Refused: ${sentence(e.message)}`, details: (e.detail ?? []).map(plainText), kept: KEPT_NOTHING } };
+      refusal: {
+        sentence: `Refused: ${sentence(e.message)}`,
+        details: [...(e.detail ?? []).map(plainText), ...((e.detail ?? []).some((d) => d.endsWith('no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
+        kept: slot.replacedAccepted ? `${KEPT_NOTHING} ${REPLACED_TEXT}` : KEPT_NOTHING,
+      } };
   }
   if (kind === 'soa') {
     const notes = soaNotes(slot.loaded as LoadedSoa, ctx);
@@ -160,7 +172,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${plainText(n.scheme)}: ${sentence(n.reason)}`) });
   notes.push(useNote(m, ctx));
   const unused = m && ctx.lookthrough ? unusedUploads(m, ctx.lookthrough.holdings) : [];
-  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: unused.map(plainText) });
+  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: [...unused.map(plainText), CLASS_RULE_TEXT] });
   notes.push({ id: 'date', heading: 'Date', lines: [SOA_DATE_TEXT] });
   return notes;
 }

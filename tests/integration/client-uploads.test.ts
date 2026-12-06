@@ -104,7 +104,7 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.equal(alphaLt(s).asOn.kind, 'missing', 'no date computed: the statement states none');
     const vm = soaSlot(s);
     assert.equal(vm.chip, 'In use, see the notes', 'used, with two schemes no holding uses');
-    assert.deepEqual(note(vm, 'unused'), ['Beta AIF Percent', 'Gamma AIF Fraction'], 'read, used by no holding');
+    assert.deepEqual(note(vm, 'unused')!.slice(0, 2), ['Beta AIF Percent', 'Gamma AIF Fraction'], 'read, used by no holding');
     assert.match(note(vm, 'use')![0]!, /^Alpha \(PMS\): used by Alpha \(the look-through's source for it: the uploaded statement\)\.$/);
     assert.deepEqual(note(vm, 'fractions'), ['Gamma AIF Fraction']);
     assert.match(note(vm, 'date')![0]!, /date not stated in the client statement.*default awaiting the owner/);
@@ -173,6 +173,29 @@ describe('W-63b F2: a name equal to an embedded scheme but for letter case or sp
       assert.ok(use.endsWith(SAME_NAME_TEXT), use);
     });
   }
+});
+
+describe('W-63b F3: the refusal wording', () => {
+  test('a refused file in place of an accepted one says the earlier one is no longer used; an empty file says so; no usable row says why', () => {
+    const { store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'perf.xlsx', bytes: xlsxOf({ PMS: [['Scheme', '1Y'], ['Alpha', 12]] }) });
+    assert.equal(soaSlot(store.get()).refusal!.kept, 'Nothing of the file is kept. The file accepted before in this slot is no longer used either.');
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'empty.xlsx', bytes: new Uint8Array(0) });
+    const empty = soaSlot(store.get()).refusal!;
+    assert.equal(empty.sentence, 'Refused: the file is empty.');
+    assert.equal(empty.kept, 'Nothing of the file is kept.', 'the refused file before was not in use');
+    const neg = xlsxOf({ S: [SOA_HEADER, ['PMS', 'Neg PMS', 'Hedge Ltd.', '', -10, 'Bank', 'INE000000000', 'Large Cap']] });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'neg.xlsx', bytes: neg });
+    const r = soaSlot(store.get()).refusal!;
+    assert.ok(r.details.includes('Neg PMS: no row with a usable holding'), JSON.stringify(r.details));
+    assert.ok(r.details.includes('A row is not usable when its Holding(%) is blank, not a number, zero or negative.'));
+  });
+  test('the unused list says when a scheme is used', () => {
+    const { store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    assert.equal(soaSlot(store.get()).notes.find((n) => n.id === 'unused')!.lines.at(-1), 'An uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.');
+  });
 });
 
 describe('W-63b F1: section 4 marks a holding whose look-through comes from the uploaded statement', () => {

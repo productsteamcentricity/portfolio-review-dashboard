@@ -54,7 +54,7 @@ import type { LoadedBonds } from '../ingest/bonds.ts';
 import type { ClientUploads } from './wiring.ts';
 import type { ClientUploadKind, ClientUploadSlot, ClientUploadsMeta } from '../views/client-upload-report.ts';
 import { isClientUploadError } from '../ingest/client-workbook.ts';
-import { tooLargeRefusal, UNREADABLE_REFUSAL } from '../views/client-upload-report.ts';
+import { EMPTY_REFUSAL, tooLargeRefusal, UNREADABLE_REFUSAL } from '../views/client-upload-report.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -1088,7 +1088,8 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
       break;
     case 'client-upload-picked': {
       let r: LoadedSoa | LoadedBonds | ReturnType<typeof tooLargeRefusal> | undefined;
-      try {
+      if (a.bytes.length === 0) r = EMPTY_REFUSAL; // W-63b F3: said plainly, not the layout sentence
+      else try {
         r = a.kind === 'soa' ? wiring.loadSoa?.(a.bytes, a.fileName) : wiring.loadBonds?.(a.bytes, a.fileName);
       } catch (err) {
         r = { refused: true, reason: 'unreadable', message: messageOf(err) };
@@ -1098,6 +1099,8 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
       break;
     }
   }
+  // W-63b F3: a refused file in place of one in use says that one is no longer used
+  if (slot !== null && slot.loaded === null && cu[a.kind]?.loaded) slot = { ...slot, replacedAccepted: true };
   const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1 } as ClientUploadsState;
   const uploads = clientUploadsOf(next);
   let merge: ClientUploadsMeta | null = null;
