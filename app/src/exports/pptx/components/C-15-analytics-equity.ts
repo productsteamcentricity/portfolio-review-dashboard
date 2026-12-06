@@ -74,6 +74,15 @@ export function sentence(s: string): string {
 }
 
 // W-62b C-B2: every text cell XML-safe (a view-model's strings are already; a text built here is made so too).
+/**
+ * W-62b follow-up 3: the plurals of a view-model's fold note ("209 companys", "1 issuer together", views/lookthrough.ts table()):
+ * "companies", and no "together" for one line. Done here until the view-model's wording is corrected (outside this lane).
+ */
+export function foldNoteText(note: string): string {
+  return note.replace(/\b(\d[\d,]*) companys\b/g, (_m, n: string) => `${n} companies`)
+    .replace(/: 1 (\w+) together, /g, (_m, w: string) => `: 1 ${w}, `);
+}
+
 const cellText = (c: FlowCell): string => ('figure' in c ? displayText(c.figure.display) : xmlSafe(c.text));
 
 export type FlowFigure = { key: string; page: number; table: string; row: number; col: number; text: string };
@@ -260,7 +269,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   ];
   const companies: FlowTable = { id: 'companies', label: `Top 20 company lines, ${vm.mix.shareOf}`, heads: ['Company', 'Market cap', u, 'Share'], colW: [...C15_COLUMNS.companies], rows: companyRows };
   const rowNotes = new Map<string, string>();
-  const folded = (t: LtTable): void => { const f = t.rows.find((r) => r.kind === 'folded'); if (f && t.foldNote) rowNotes.set(f.key, t.foldNote); };
+  const folded = (t: LtTable): void => { const f = t.rows.find((r) => r.kind === 'folded'); if (f && t.foldNote) rowNotes.set(f.key, foldNoteText(t.foldNote)); };
   folded(vm.sectors);
   folded(vm.companies);
   // The lines left out of the three largest sectors are said where that figure is printed.

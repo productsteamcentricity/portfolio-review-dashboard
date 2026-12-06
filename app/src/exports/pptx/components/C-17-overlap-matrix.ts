@@ -41,6 +41,8 @@ export const C17_BANDS = [
   { from: 50, fill: '#A87B45', label: '50% and above' },
 ] as const;
 export const C17_DIAGONAL = '#B98C5A';
+/** W-62b follow-up 3: the legend's swatches: the bands, then the diagonal's fill. */
+export const C17_LEGEND: ReadonlyArray<{ fill: string; label: string }> = [...C17_BANDS, { fill: C17_DIAGONAL, label: 'The same fund' }];
 /** The line on index overlap (moderator's addition 5): the engine exists, no screen view-model carries its figures yet. */
 export const C17_INDEX_LINE = 'Overlap with an index: not computed, because index overlap is not shown in this version.';
 export const C17_LEGEND_LEAD = 'Fills of this slide (the screen uses other bands, 10%, 25% and 50%; both are defaults awaiting the owner):';
@@ -49,7 +51,7 @@ export const C17_LAYOUT = {
   x: 13, top: 76, labelH: 25.5, bottom: 495, width: 934,
   /** Funds per block of columns, and the width of a number column. Defaults awaiting the owner. */
   cols: 10, colW: 60,
-  legend: { gap: 6, swatchW: 110 },
+  legend: { gap: 6, swatchW: 100 },
 } as const;
 
 /** The fill of a pair cell, from its figure as printed ("35.00%"); null for white (no figure, a dash). */
@@ -111,8 +113,8 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     return splitFootnote([...lead, ...explaining, ...general, ...vm.notes.map((n) => n.text)], measure, explaining);
   };
   const reserve = noteBoxHeight(footOf(vm.matrix.cells.flat(), idx.map(fundOf)).box, measure);
-  const lw = [L.width - C17_BANDS.length * L.legend.swatchW, ...C17_BANDS.map(() => L.legend.swatchW)];
-  const lh = measuredRowHeight([C17_LEGEND_LEAD, ...C17_BANDS.map((b) => b.label)], lw, lw.map(() => margin), false, measure);
+  const lw = [L.width - C17_LEGEND.length * L.legend.swatchW, ...C17_LEGEND.map(() => L.legend.swatchW)];
+  const lh = measuredRowHeight([C17_LEGEND_LEAD, ...C17_LEGEND.map((b) => b.label)], lw, lw.map(() => margin), false, measure);
   const legendH = L.legend.gap + lh;
   const room = { top: L.top + L.labelH, bottom: L.bottom - reserve - legendH };
   // Blocks of columns; in each, the rows paginated by their measured heights.
@@ -177,7 +179,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     const ly = room.top + h + L.legend.gap;
     const legend: PptxTableCell[] = [
       { text: C17_LEGEND_LEAD, options: { ...base, color: colour('textBody'), fill: { color: colour('white') }, align: 'left' } },
-      ...C17_BANDS.map((b): PptxTableCell => ({ text: b.label, options: { ...base, color: contrastRatio(colour('textBody'), b.fill) >= 4.5 ? colour('textBody') : colour('white'), fill: { color: normaliseColour(b.fill) }, align: 'center' } })),
+      ...C17_LEGEND.map((b): PptxTableCell => ({ text: b.label, options: { ...base, color: contrastRatio(colour('textBody'), b.fill) >= 4.5 ? colour('textBody') : colour('white'), fill: { color: normaliseColour(b.fill) }, align: 'center' } })),
     ];
     slide.addTable([legend], {
       ...inchBox({ x: L.x, y: ly, w: L.width, h: lh }), colW: lw.map((c) => c / 72), rowH: [lh / 72],

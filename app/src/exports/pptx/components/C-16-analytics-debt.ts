@@ -21,7 +21,7 @@ import type { Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
+import { foldNoteText, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
 
 export const C16_ID = 'C-16';
 /** The slide title (deck A's "Debt analytics"): a default awaiting the owner. */
@@ -41,8 +41,9 @@ export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: s
 /** The note of a fold and the components it took, each with its share (AC-07: the full detail stays on the slide). */
 export function foldSentence(t: LtTable): string | null {
   if (t.foldNote === null) return null;
-  if (t.foldedRows.length === 0) return t.foldNote;
-  return `${t.foldNote} Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`;
+  const note = foldNoteText(t.foldNote);
+  if (t.foldedRows.length === 0) return note;
+  return `${note} Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`;
 }
 
 export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Options): FlowResult {

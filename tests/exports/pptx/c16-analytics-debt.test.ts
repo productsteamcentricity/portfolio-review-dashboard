@@ -14,6 +14,7 @@ import type { DebtVM, LtRow, LtTable } from '../../../app/src/views/lookthrough-
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { foldNoteText } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 import { c16Included, renderC16, C16_TITLE } from '../../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 
@@ -40,6 +41,12 @@ function issuers(vm: DebtVM, kept: string[], fold: { pct: string; parts: string[
 }
 
 describe('C-16 debt analytics', () => {
+  test('W-62b follow-up 3: fold notes read with right plurals: "209 companies", "1 issuer"', () => {
+    assert.equal(foldNoteText('Other companies: 209 companys together, 5.00%.'), 'Other companies: 209 companies together, 5.00%.');
+    assert.equal(foldNoteText('Other issuers under 2%: 1 issuer together, 1.50%.'), 'Other issuers under 2%: 1 issuer, 1.50%.');
+    assert.equal(foldNoteText('Other issuers under 2%: 3 issuers together, 3.00%.'), 'Other issuers under 2%: 3 issuers together, 3.00%.');
+  });
+
   test('AC-07: the folded issuer line, its note and its three components are on the slide', async () => {
     const vm = vmOf();
     assert.ok(c16Included(vm));

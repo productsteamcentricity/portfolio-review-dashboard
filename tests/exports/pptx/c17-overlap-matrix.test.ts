@@ -61,6 +61,10 @@ describe('C-17 overlap matrix', () => {
     assert.equal(pair.fill, C17_BANDS[1].fill);
     const legend = sl.tables.find((t) => t.name === 'C-17 legend')!;
     assert.equal(legend.rows[0]!.cells[0]!.text, C17_LEGEND_LEAD);
+    // W-62b follow-up 3: the legend names the diagonal's fill; no ".." anywhere on the slide.
+    assert.equal(legend.rows[0]!.cells.at(-1)!.text, 'The same fund');
+    assert.equal(legend.rows[0]!.cells.at(-1)!.fill, C17_DIAGONAL.slice(1));
+    assert.ok(!sl.shapes.some((o) => /[^.][.][.](?![.])/.test(o.text)), 'no double full stop');
     assert.ok(legend.y >= m.y + m.h, 'the legend sits under the matrix');
     const foot = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
     for (const t of ['Family.', C17_INDEX_LINE, 'Largest pair: funds 1 and 2, 20.00%.']) assert.ok(foot.includes(t), `${t} in ${foot}`);
