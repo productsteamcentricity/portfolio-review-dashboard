@@ -76,7 +76,7 @@ export function scopeLookthrough(scope: Scope, s: LookthroughShared): ScopeLookt
   const results = {
     equity: computeEquity(items, basis.cmv),
     debt: computeDebt(items, s.ratingMap, s.ctx.sources.MF_PERF),
-    overlap: computeOverlap(items),
+    overlap: computeOverlap(items, basis.cmv),
     amc: computeAmc(holdings, scope.kind === 'family' ? s.amcCapPct : null, s.houseNames),
     allocation: scopeAllocation(items, basis.cmv),
   };
