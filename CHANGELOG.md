@@ -4,6 +4,176 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-15, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #131 to #152 (4 to 7 Dec 2026), copied from the pull request texts and
+  the workers' record lines; the owner's eight rulings of 4 Dec 2026 (17:44 and 17:47 IST) as rows of
+  `docs/project-control/DECISION_LOG.md` section 2.4, with the owner's option labels as recorded (a choice the Moderator made
+  without a ruling stays marked "default awaiting the owner"); `docs/KNOWN_ISSUES.md` KI-351, KI-354, KI-360, KI-366, KI-367 and
+  KI-368 reworded to what is still open, KI-039, KI-076 and KI-359 noted, KI-370 to KI-386 added (five gaps that cut across
+  pieces, then one row per piece); `docs/coordination/PENDING_USER_INPUT.md` (the questions the rulings answered moved to
+  "Answered", questions 37 to 60 added); the coding map, interface contracts, critical path, parity matrix (workflow rows
+  W-3, W-4, W-5 and W-7 and the rows the record lines name; no row is marked at parity) and `docs/PROJECT_STATE.md`;
+  `docs/new-build/08-regression-test-plan.md` W-3 (the file name corrected; two notes on what is built today).
+
+### Added and changed (new build, 4 to 7 Dec 2026: PRs #131 to #152; monitor and Screener slots, section 3 and the observation rules, error cards, client uploads, the deck picker and four more slides, three engines and four workflow tests; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge.
+- **#131 records round 14:** the entry "records, registers-14" below. Docs only; `/next/` unchanged.
+- **#132 M2.3 monitor upload slots (changes `/next/`: 11,815,045 bytes, SHA-256 `5ca4aaf2...25ba`):** a file in the wrong
+  monitor slot (Direct in Regular, Regular in Direct, a MF Monitor in the SIF slot and the reverse) is refused with a sentence
+  naming both kinds, the built-in data stays in use and nothing of the refused file is kept (KI-076 fixed); the kinds are told
+  apart by the build's own test (a SIF issue by its "1 Day" or "1 Week" return header, Direct against Regular by the plan
+  most scheme names end in; a tie or no mark is not refused). When the file's data date is not later than the built-in data's,
+  the file stays in use and the slot shows a warning with both dates; a date that cannot be read is quoted as written. The
+  same date warns: a default awaiting the owner. No figure changes. Workflow test W-4
+  (`tests/workflows/w-04-monitor-upload.test.ts`) and three browser checks. One review: GO WITH FOLLOW-UPS (KI-375).
+- **#133 M10 Screener data pack slot (changes `/next/`: 11,893,259 bytes, SHA-256 `dedefa41...dc84`):** the slot in section 1
+  (four stages, the result, a refusal with its reason and the file at fault, Remove), the status line in the review bar and the
+  "pack not loaded" sentences in sections 1 and 5, in the words of the architecture document's section 6.9. The pack is not
+  family data: it survives a new base file, Remove and a failed review, and nothing goes to `localStorage`. No pack score,
+  rank or other pack figure is shown or kept outside the reviewed browser store (D-026); `check-next` refuses a page that
+  carries a pack data block or a value or fund name of the synthetic pack. Not built: the STALE DATA mark, a refused pack as a
+  Warning in the review's results, the comparison with the published manifest (KI-376). First review NO-GO (a stale notice after
+  a second pick), fix round, second pass GO WITH FOLLOW-UPS.
+- **#134 M7a tax round 8b (engine only, not wired; `/next/` unchanged):** three rulings of the owner of 4 Dec 2026 built in
+  `decideMergerOrSwitch`: the many-fund kinds ("Add solution-oriented too": sector and thematic, index, ETF, fund of funds,
+  gold, silver, international or global and solution-oriented funds; documentation only, the caller still states the fact);
+  a plan or option that changes together with the scheme is a switch ("Treat it as a switch (Recommended)"); an analyst's
+  answer the opposite way to the rule is applied, the decision records that it overrode the rule, and a Warning names the
+  candidate ("The analyst's answer wins"). Contract names changed: `answerOverruled` to `answerOverrode`,
+  `switchAnswersOverruled` to `switchAnswersOverrodeRule`, `tax.switch-answer-overruled` to `tax.switch-answer-overrode-rule`.
+  Hand-worked known answers: 2,000 as a merger and 7,000 as a switch. Still a default awaiting the owner: an analyst's answer
+  on a candidate the facts cannot classify; a category written differently beyond case and spaces (KI-366). One review: GO WITH
+  FOLLOW-UPS; 478 tax tests in both time zones.
+- **#135 M2.3 client readers 1b (engine only, not wired; `/next/` unchanged):** the owner's ruling "Read as fractions near
+  100% (Recommended)" in `ingest/soa-lookthrough.ts`: plain weights all at or below 1 are read as fractions when the scheme's
+  rows add to about 1 and the scheme is named in `readAsFractions`, otherwise refused and named. "About 1" has no number from
+  the owner: the existing half-point tolerance is used, marked as a default awaiting the owner (KI-367). First review NO-GO (a
+  scheme mixing percent-formatted and plain cells), fix round, second pass GO WITH FOLLOW-UPS; 37 reader tests.
+- **#136 M5 section 3 (changes `/next/`: 11,972,025 bytes, SHA-256 `40616619...d0b4`):** the review mode selector (Review Only
+  is on; With Rebalancing is disabled and names the checks not met), the observations of the scope picked (family, a client or
+  an adviser) with the composed text unchanged, grouped, and the "Not shown" lists (a suppressed rule with its reason, a rule
+  that did not fire, a rule not evaluated with each missing input named, a rule "not tested on this scope"), and the
+  observation editor (an edit is kept with the evidence fingerprint and flagged "evidence changed, please re-check"; audit
+  entries hold the rule id, hashes and lengths only; edits are in memory and cleared with the review). `RuleDefinition` gains an
+  optional `scopes` field (additive, inert). A monitor file in the wrong slot now says what was seen in the file. Not built:
+  the SWOT, the snapshot strip, the slides and the sheet (KI-377). First reviews NO-GO from both, fix round, second pass GO WITH
+  FOLLOW-UPS from both.
+- **#137 M4b look-through wording after two rulings (changes `/next/`, strings only: 11,972,342 bytes, SHA-256
+  `e10e8dcf...ddf1`):** "Category or name (Recommended)" for which schemes count as arbitrage funds, and "Yes, never rank
+  those either (Recommended)" for the line "Sector not given by the source" and lines of zero or negative value; the default
+  marks on those sentences are removed from the screens and the engine's own texts. Still marked: a company line that names no
+  company, left out of the top 10 (KI-354). No figure, order or row changes. First pass GO WITH FOLLOW-UPS (code) and NO-GO
+  (financial: one dash note still said "default"), fix round, second pass GO and GO WITH FOLLOW-UPS.
+- **#138 M2.3 client readers 2 (engine, not wired; changes `/next/` in bytes only: 11,974,281 bytes, SHA-256
+  `0a195577...c52a`):** `withClientUploads` puts a client's uploaded PMS/AIF look-through into the look-through sources (the
+  upload first for a holding of that class, an embedded record of the same name kept and not used for it, a mutual fund
+  holding never gets an upload, two uploaded schemes with equal names: neither is used and both are named, `unusedUploads`);
+  `DebtLookthrough.issuerCoverage` (KI-039): per debt scheme the share of its debt that the top-30 issuer list covers, value
+  weighted per scope with its own coverage, "not available" above the scheme's total or with no total, never capped. Every
+  look-through view-model is byte-identical to the base. Not built: directly held bonds (the provider's route stops them
+  before the debt data). Defaults awaiting the owner: an uploaded statement's as-on date is a missing value with its reason;
+  an upload named like an embedded scheme is used first; the scheme total for the coverage is the record's rating-mix sum
+  (KI-383). One review: GO WITH FOLLOW-UPS; 15 new tests.
+- **#140 M5b fund-quality rules and Portfolio Quants (changes `/next/`: 12,011,137 bytes, SHA-256 `19994cad...578b`):**
+  PERF-06 (a fund behind its own benchmark on a tenor where both figures are present; one tenor a watch, two attention),
+  PERF-07 (inside one category a heavier fund trails a lighter one on 3Y) and PERF-10 (direct equity trails the mutual fund
+  book on 3Y; registered, not evaluated on screen because the page loads no stock price series), evaluated for the family,
+  each client and each adviser from that scope's own holdings; the Portfolio Quants engine (`engine/returns/quants.ts`, E-132:
+  per category and in total, value-weighted returns and risk ratios over the funds that have the figure, with coverage; no
+  pack score, rank or rolling figure, D-026). PERF-06's implication is withheld ("wording awaiting the owner", card only):
+  the rule bank's text speaks of a switch review, which fails the no-advice guard. Defaults awaiting the owner in KI-379. Three
+  fix rounds (one NO-GO that dropped the minus sign of negative returns); final pass GO WITH FOLLOW-UPS (financial) and GO (code).
+- **#139 M4c workbook sheets Equity Analytics, Debt Analytics, Overlap (export lane; changes `/next/` in bytes only: 12,032,380
+  bytes, SHA-256 `4979843d...dc4c`):** three sheets (architecture section 14, sheets 7 to 9) written only when a look-through is
+  passed, which the page did not do yet: every number is the engine's own figure, a missing figure an empty cell with its status
+  and reason, text beginning with =, +, - or @ cannot run as a formula; the debt sheet prints the engine's issuer coverage or
+  "not computed". With no look-through the workbook is byte-identical on all eight acceptance fixtures. Defaults awaiting the
+  owner: family scope only, the sheet's Band at 35 and 50 against the screen's 10, 25 and 50, the top 10 companies and top 2
+  sectors not in the sheets (KI-380). Two reviews, both GO WITH FOLLOW-UPS (the first merge attempt stopped at CI and was fixed).
+- **#141 M13 error cards and the validation catalogue on screen (changes `/next/`: 12,071,478 bytes, SHA-256
+  `28e8e6e0...948f`):** each section in its own boundary with a card (section number, title, the error as text, "Try again");
+  the deck and workbook downloads are blocked while a section is in error. After an accepted review catalogue part 1 runs and
+  shows in section 1's Validation group by severity (a check with a missing input reads "not run" with its reason, never
+  "passed"). The export gate: the earlier gate, no section in error and the catalogue. The owner's two rulings of 4 Dec 2026
+  built exactly: a blocking result clears only when its cause is gone ("Only the dashboard (Recommended)"), and the review
+  cannot be exported until the analyst ticks that two checks did not run ("Analyst acknowledges (Recommended)"). Defaults and
+  follow-ups: KI-378. Two reviews, both GO WITH FOLLOW-UPS after a fix round.
+- **#142 the Screener data pack as a source of fund returns and stock prices (engine only, not wired; `/next/` unchanged):**
+  `engine/returns/pack-sources.ts` (E-147, E-148): Regular-plan fund returns joined by exact scheme code, one date per table (a
+  fund dated differently gets no return), a missing figure never zero; adjusted month-end closes only, a point without one is
+  left out and reported; the pack comes after the monitors and before the analyst's price file. No score or rank (D-026).
+  Defaults awaiting the owner, each marked at its line: KI-381. First review NO-GO (a table mixing dates), fix round, second
+  pass GO WITH FOLLOW-UPS; 20 new tests.
+- **#143 index overlap and active share through index-fund proxies (engine and observation adapter; changes `/next/` in bytes
+  only: 12,075,088 bytes, SHA-256 `8e3b7d86...d0ce`):** `engine/lookthrough/index-proxy.ts` (E-131) and
+  `config/index-proxies.json` (index names and the rule's version only): for Nifty 50, 100, 500, Midcap 150, Smallcap 250 and
+  LargeMidcap 250 the index fund or ETF in the embedded data whose name holds the index as whole words, with the largest AUM
+  (no candidate or a tie: "not available"); overlap as the sum of the smaller weights, active share as 100 minus overlap, per
+  fund and per category sleeve, with coverage saying what was compared. Adapter paths `index.overlap`, `index.activeShare`,
+  `index.proxy`. Defaults awaiting the owner: KI-382. Two reviews of the engine, GO WITH FOLLOW-UPS; 50 new tests.
+- **#144 workflow test W-5 (tests only; `/next/` unchanged):** `tests/workflows/w-05-review-sections.test.ts`, 23 tests (22
+  pass, 1 skipped): the Regular/Direct switch, client scope, overlap fund selection and threshold change the views they should
+  and no others, and set, change and set back returns the first state. The IPS profile, expense-ratio overrides, Current vs
+  Sample edits and the one switch driving Cost and IPS are not built. The skipped test records that the scope and the overlap
+  selection do not reach the exports yet (KI-386).
+- **#145 M9a the deck picker and PowerPoint downloads on section 2 (changes `/next/`: 12,169,737 bytes, SHA-256
+  `b7dedbbb...16a0`):** a "Presentation" group lists every slide with its state ("Can be picked", "Always in a deck", "Follows
+  the picks", "Unavailable" with the reason) and offers the full deck, the selected slides and one deck per section; C-21, C-22
+  and C-24 are wired beside the allocation slide; every download goes through the combined gate; every slide carries the
+  preview marker; a deck is saved only if the base file, the as-on date and the scope are those of the click. A holdings table
+  over several pages prints a group's subtotal once and the grand total once, a repeated group row reads "(continued)" without a
+  figure; notes explaining a marker or a dash stay on the slide. The workbook download now passes the look-through, so the
+  three analytics sheets are written. The allocation slide keeps its dash reasons (a deliberate change; the earlier overview
+  deck is byte-identical for reviews without an overflow). Workflow test W-7 (37 tests). Defaults awaiting the owner: KI-384.
+  Three review passes (two NO-GO, the cause of one fix-round instruction), final GO WITH FOLLOW-UPS. No deck was opened in
+  PowerPoint (read as zip and XML).
+- **#146 M2.2 the "could not be classified" notice on section 2 (changes `/next/`: 12,195,799 bytes, SHA-256
+  `cacbf546...891b`):** above the Presentation group: how many holdings and what share of the portfolio the classifier could not
+  classify, each holding with its name, market value, share and the classifier's reason, and the line that their figures stay
+  in the allocation under the base file's own product label; no value is counted as 0%; a net share says it is net; above 200
+  rows the rest is folded. Family scope; not in any deck or workbook. Defaults awaiting the owner and the follow-ups: KI-385.
+  Two reviews, both GO WITH FOLLOW-UPS; 19 new tests.
+- **#147 M5b active-share observations DIV-08 and DIV-09 on section 3 (changes `/next/`: 12,234,306 bytes, SHA-256
+  `fcc6b3b9...db1d`):** as the rule bank states them, thresholds from the threshold table, per scope; a card names the fund,
+  its figure at two decimals, the index and the proxy fund with the date of its holdings; only unhedged equity schemes with a
+  documented category index are judged, the others are listed as outside the rule with the reason; the rule says "tested on N
+  of M active equity funds" and names each fund it could not compare; the clause needing a fund's 3Y alpha is said to be not
+  tested. The proxy and the category index are marked as defaults on the card only, never in the text an analyst edits or
+  exports. Defaults awaiting the owner: KI-382. Three review passes (two financial NO-GO), final GO WITH FOLLOW-UPS.
+- **#148 M4c the analytics slides C-11, C-15, C-16 and C-17 (changes `/next/`: 12,270,908 bytes, SHA-256 `d487d104...0e39`):**
+  AMC allocation (a row per fund house, the family's cap line and "Above the cap"), equity analytics, debt analytics (a missing
+  yield or duration a dash with its reason, never 0; lines under 2% stated as a count and a total) and the overlap matrix (the
+  funds ticked on section 4 at the chosen threshold, with a legend and the basis); all in the screen's deck and the picker; what
+  a slide says about a figure stays on that slide, and a deck is refused rather than overlapped if the layout is impossible.
+  Not built: the C-16 debt doughnut, the C-15 top-three highlight. Defaults awaiting the owner: KI-384. Three review passes (two
+  NO-GO), final GO WITH FOLLOW-UPS.
+- **#149 observations follow-up (changes `/next/`: 12,277,267 bytes, SHA-256 `3f9b1346...d546`):** the "not compared" note of
+  DIV-08 and DIV-09 is grouped by reason (a count, at most five names, "and K more", at most six reasons; 9,616 characters on a
+  contrived 276-row book fell to under 800); "not applicable" is said when the data is there and the rule cannot apply, "not
+  available" only for a missing input; true reasons for a documented benchmark with no proxy and for a category with two
+  benchmarks; order independent of the input order; a test pins that no export reads an observation's internal fields. No figure
+  changes. Two reviews, both GO WITH FOLLOW-UPS after a fix round (KI-382).
+- **#150 M2.3 client uploads on section 1 (changes `/next/`: 12,330,409 bytes, SHA-256 `63b38b5c...759c`):** two slots,
+  "Client look-through uploads", for a PMS/AIF statement and a direct-bonds file (each says it is not the PMS/AIF performance
+  file; they open after an accepted review). An accepted statement is used by the look-through on section 4 for the holding of
+  the same class whose name matches, and the slot lists what was read; a statement whose rows do not add to 100 is said scheme
+  by scheme with a worked figure (rows adding to 90.00%: a row typed 60.00 reads 66.67); the chip reads "Read, not used by any
+  holding", "In use" or "In use, see the notes"; section 4 marks the source "uploaded statement, date not stated". Bonds are
+  read and checked and shown as "Read, not used". Both slots clear with the review; an upload changes the deck's identity.
+  Defaults awaiting the owner and the follow-ups (a high one: an absurd total is accepted; a medium one: the workbook and decks do
+  not mark uploaded holdings): KI-383, KI-373, KI-370. Three review passes (the first financial NO-GO), final GO WITH FOLLOW-UPS.
+- **#151 narrowed export pin (tests only; `/next/` unchanged):** the check that no export file imports an observations module
+  is removed (slides that print observations import their view-model); the check that no file under `app/src/exports/` reads
+  `.fills`, `card_notes` or `CARD_NOTES_FILL` or passes an observation, card, composition or view-model to `JSON.stringify` is
+  kept and made stricter, with a self-test that each pattern matches a sample read. A source scan is a tripwire (KI-386).
+- **#152 workflow test W-3 (tests only; `/next/` unchanged):** `tests/workflows/w-03-client-uploads.test.ts`, 12 tests through
+  the real store and wiring: the slot's report and chip, section 4's figures for the PMS holding from the statement (worked
+  by hand), the upload mark on that holding only, a statement adding to 90, a refused file keeps nothing, the bonds slot read
+  and not used, exports after an upload through the combined gate, Remove, a new base file and a failed review each restore
+  section 4. It pins the gap that the workbook and decks do not mark uploaded holdings (KI-370). It differs from the test plan,
+  which is corrected in `docs/new-build/08-regression-test-plan.md`: the statement's date is "not stated" and bonds are read,
+  not used.
+
 ### Changed (records, registers-14, 4 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #127 to #130 (4 Dec 2026), copied from the workers' record lines;
   the owner's rulings of 4 Dec 2026 as rows of `docs/project-control/DECISION_LOG.md` section 2.4 (the choices the Moderator

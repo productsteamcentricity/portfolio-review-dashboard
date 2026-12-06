@@ -1,6 +1,58 @@
 # Project state
 
-**Last updated:** 4 Dec 2026 (registers-14, records round 14, for the Moderator).
+**Last updated:** 7 Dec 2026 (registers-15, records round 15, for the Moderator).
+- **Records (7 Dec 2026, registers-15, docs only):** PRs #131 to #152 below; main `2555efb`; `/next/` 12,330,409 bytes,
+  SHA-256 `63b38b5c...759c` (it was 11,812,393 bytes at registers-14); the live page unchanged (MD5 `04079A77...`). On the
+  preview now: the monitor and Screener slots, section 3 with the observation editor and the registered rules per scope
+  (as the engines allow), error cards with the validation catalogue part 1 and the export gate, the deck picker
+  with the slides C-11, C-15, C-16, C-17, C-21, C-22 and C-24, the could-not-be-classified notice and the client statement
+  and bonds slots. The tax round 8b, the plain-fraction reading, the pack as a source of returns and prices, and index overlap
+  through proxies are engines that no screen reads. Merge times are those of the merge commits (IST); the table is in the
+  order of merging.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #131 | 04 Dec 16:36 | `672ffb8` | records round 14 (registers-14) | unchanged |
+  | #132 | 04 Dec 16:59 | `6a8432e` | M2.3 monitor upload slots: wrong slot refused, not-newer warning, workflow test W-4 | changed: 11,815,045 bytes (words in section 1; no figure) |
+  | #133 | 04 Dec 17:26 | `200119a` | M10 Screener data pack slot, status line and absence messages | changed: 11,893,259 bytes (pack reader and store bundled; no pack figure shown) |
+  | #134 | 04 Dec 18:34 | `a2474f4` | M7a tax round 8b: three more rulings of the owner on merger or switch; engine, not wired | unchanged |
+  | #135 | 04 Dec 18:44 | `04a8f36` | M2.3 client readers 1b: plain fractions near 100% read as fractions; engine, not wired | unchanged |
+  | #136 | 04 Dec 18:58 | `f6a0d94` | M5 section 3: review mode, observations of a scope, the observation editor | changed: 11,972,025 bytes |
+  | #137 | 04 Dec 19:13 | `8332465` | M4b look-through wording after two rulings (arbitrage recognition, lines never ranked) | changed: 11,972,342 bytes (strings only) |
+  | #138 | 04 Dec 19:36 | `38c93e4` | M2.3 client readers 2: uploaded statements into the look-through sources, issuer top-30 coverage; not wired | bytes changed: 11,974,281; no screen |
+  | #140 | 04 Dec 20:31 | `e10d492` | M5b rules PERF-06, PERF-07, PERF-10 and Portfolio Quants, fed on section 3 | changed: 12,011,137 bytes |
+  | #139 | 04 Dec 20:44 | `d6d0360` | M4c workbook sheets Equity Analytics, Debt Analytics, Overlap | bytes changed: 12,032,380; no screen |
+  | #141 | 04 Dec 21:07 | `b3bc336` | M13 error cards, validation catalogue part 1 and the export gate, with two owner rulings | changed: 12,071,478 bytes |
+  | #142 | 06 Dec 22:24 | `127fc93` | the Screener data pack as a source of fund returns and stock prices; engine, not wired | unchanged |
+  | #143 | 06 Dec 23:18 | `18207f0` | index overlap and active share through index-fund proxies; engine and adapter | bytes changed: 12,075,088; no screen |
+  | #144 | 06 Dec 23:29 | `5507437` | workflow test W-5 for the controls that exist; tests only | unchanged |
+  | #145 | 06 Dec 23:44 | `c907658` | M9a the deck picker and PowerPoint downloads on section 2 (C-21, C-22, C-24; workflow test W-7) | changed: 12,169,737 bytes |
+  | #146 | 07 Dec 00:46 | `3b303cc` | the "could not be classified" notice on section 2 | changed: 12,195,799 bytes |
+  | #147 | 07 Dec 01:34 | `fd7c70d` | M5b active-share observations DIV-08 and DIV-09 on section 3 | changed: 12,234,306 bytes |
+  | #148 | 07 Dec 02:09 | `5ba8f3e` | M4c deck slides C-11, C-15, C-16, C-17 | changed: 12,270,908 bytes |
+  | #149 | 07 Dec 02:56 | `67e2a97` | observations follow-up: bounded not-compared note, true "not applicable" status | changed: 12,277,267 bytes |
+  | #150 | 07 Dec 03:15 | `93b4183` | M2.3 client PMS/AIF statement and direct-bonds slots on section 1; look-through uses the statement | changed: 12,330,409 bytes |
+  | #151 | 07 Dec 03:45 | `6bb8d52` | narrowed export pin; tests only | unchanged |
+  | #152 | 07 Dec 04:01 | `2555efb` | workflow test W-3, client uploads end to end; tests only | unchanged |
+
+- **The owner's rulings of 4 Dec 2026 at 17:44 and 17:47 IST** are eight more rows of `docs/project-control/DECISION_LOG.md`
+  section 2.4: validation F2 ("Analyst acknowledges (Recommended)") and F5 ("Only the dashboard (Recommended)"), built in PR
+  #141; the many-fund kinds ("Add solution-oriented too"), a plan change with a scheme change ("Treat it as a switch
+  (Recommended)") and an analyst's answer against the rule ("The analyst's answer wins"), built in PR #134; plain fractions in
+  the PMS and AIF reader ("Read as fractions near 100% (Recommended)"), built in PR #135; which schemes count as arbitrage
+  ("Category or name (Recommended)") and the lines never ranked ("Yes, never rank those either (Recommended)"), built in PR
+  #137. Choices the Moderator made without a ruling stay marked "default awaiting the owner" (KNOWN_ISSUES KI-366, KI-367,
+  KI-370 to KI-386; PENDING_USER_INPUT questions 37 to 60).
+- **Open gaps that cut across pieces (7 Dec 2026):** the workbook and decks do not mark holdings read from an uploaded
+  statement (KI-370); a deck's identity does not cover the pack, the monitors or observation edits (KI-371); a workbook with
+  millions of cells freezes the page before the reader refuses it, a fix in progress and not merged (KI-372); a statement
+  with an absurd total is accepted by the reader (KI-373); the Portfolio Quants slide is not built (KI-374). Release
+  blocker unchanged: KI-369.
+- **Next on the new build (7 Dec 2026, after PR #152):** the tax wiring must give the scheme facts the merger rule needs
+  (KI-366); the upload mark in the workbook and the decks (KI-370); the reader limits (KI-372, KI-373); direct bonds into the
+  debt look-through (the provider's route); the Screener pack wired to the page (KI-376, KI-381); the SWOT and the snapshot
+  strip (KI-377); the C-20 Portfolio Quants slide (KI-374).
+
 - **Records (4 Dec 2026, registers-14, docs only):** PRs #126 to #130 below; main `2d5af4c`; `/next/` 11,812,393 bytes,
   SHA-256 `91d31971...78a7` (it was 11,806,776 bytes at registers-13); the live page unchanged (MD5 `04079A77...`). On the
   preview now, as before, plus the notes of the two owner rulings on section 4; the merger-or-switch rule, the two client
