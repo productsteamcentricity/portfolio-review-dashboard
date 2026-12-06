@@ -154,6 +154,25 @@ describe('the slot states', () => {
   });
 });
 
+describe('W-63b C3: safe text, and a merge that failed', () => {
+  test('control and direction characters are taken out; a very long file name is cut', () => {
+    const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Al‮pha')]);
+    const vm = clientUploadSlotView('soa', { ...slot(loaded), fileName: `x‮${'a'.repeat(5000)}.xlsx` }, ctxOf(loaded));
+    assert.ok(!/[ --‎‏‪-‮⁦-⁩]/.test(JSON.stringify(vm).replace(/\[nrt"\]/g, '')));
+    assert.ok(vm.status!.length < 200, `cut: ${vm.status!.length}`);
+    assert.match(vm.status!, /^Read, not used by any holding\. x a{100,}\.\.\. \(5007 characters\), 2\.0 KB\.$/);
+    assert.deepEqual(lines(vm, 'scale'), ['Al pha: percent as typed.']);
+  });
+  test('the merge threw: the upload could not be used, and why (never "no look-through data")', () => {
+    const loaded = soaLoaded([SOA_HEADER, ...alphaRows('Alpha')]);
+    const vm = clientUploadSlotView('soa', slot(loaded), { ...ctxOf(loaded), merge: null, mergeError: 'boom' });
+    assert.deepEqual(lines(vm, 'use'), ['The upload could not be used: the look-through could not take it (boom).']);
+  });
+  test('the help says a large file takes a while', () => {
+    assert.match(CLIENT_SLOT_HELP.soa, /A large file can take a while to check; the page waits until it is done\.$/);
+  });
+});
+
 describe('the direct-bonds slot', () => {
   test('read and checked; not yet used in the look-through (default awaiting the owner); the counts and the blank-allocation default', () => {
     const r = readBonds([...bondsFile(), ['Echo NCD', null, 'AA', 'Echo Ltd'], ['echo ncd', 50, 'AA', 'Echo Ltd'], ['', 10, 'AA', 'X']]);

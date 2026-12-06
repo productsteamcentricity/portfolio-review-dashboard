@@ -589,3 +589,4 @@ table.data.overlap-matrix tbody td { position: relative; }
 .client-upload-note { margin: 0.35rem 0 0; }
 .client-upload-note-heading { margin: 0; font-weight: bold; }
 .client-upload-refusal ul { overflow-wrap: anywhere; }
+.client-upload p { overflow-wrap: anywhere; } /* W-63b C3: a long unbroken file name stays in the slot */

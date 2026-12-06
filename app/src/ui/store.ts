@@ -145,6 +145,8 @@ export type ClientUploadsState = {
   /** withClientUploads without its sources (what was added, what not and why, the date); null without an upload in use or
    * without look-through data. */
   merge: ClientUploadsMeta | null;
+  /** W-63b C3: the merge threw: its message (the upload is then not used); null otherwise. */
+  mergeError?: string | null;
   serial: number;
   /** Remounts the two file inputs, so the same file can be picked again (KI-089). */
   inputKey: number;
@@ -1113,10 +1115,11 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
   const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1 } as ClientUploadsState;
   const uploads = clientUploadsOf(next);
   let merge: ClientUploadsMeta | null = null;
+  let mergeError: string | null = null;
   try {
     merge = uploads && wiring.clientUploadsMerge ? wiring.clientUploadsMerge(uploads) : null;
-  } catch {
-    merge = null; // the look-through then says it could not be computed, with the reason, from its own call
+  } catch (err) {
+    mergeError = messageOf(err); // C3: the slot says the upload could not be used, and why
   }
-  return { ...s, clientUploads: { ...next, merge } };
+  return { ...s, clientUploads: { ...next, merge, mergeError } };
 }

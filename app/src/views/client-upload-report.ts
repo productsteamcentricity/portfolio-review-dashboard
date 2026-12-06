@@ -44,8 +44,8 @@ export const CLIENT_SLOT_TITLE: Readonly<Record<ClientUploadKind, string>> = {
 
 /** Which input each slot is, and which it is NOT (U-11: "split client look-through from PMS/AIF performance"). */
 export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
-  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which is a different input and is not on this page yet.',
-  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer, or a vendor Debt Analytics sheet). It is NOT the PMS/AIF performance file, which is a different input and is not on this page yet.',
+  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
+  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer, or a vendor Debt Analytics sheet). It is NOT the PMS/AIF performance file, which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
 };
 
 /** Default awaiting the owner (the Moderator's addition 3): true today, the engine does not route a directly held bond to the
@@ -96,14 +96,28 @@ export const UNREADABLE_REFUSAL: ClientUploadError = Object.freeze({ refused: tr
 function sizeOf(n: number): string {
   return n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
-const q = (s: string): string => `"${plainText(s)}"`;
-const sentence = (s: string): string => { const t = plainText(s); return /[.?!]$/.test(t) ? t : `${t}.`; };
+/** W-63b C3: the text of a file or a reader string made safe to show: control and direction characters (C0, C1, the bidi marks
+ * and overrides) become spaces, then whitespace is collapsed (format.ts plainText). */
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+function safe(s: string): string {
+  return plainText(String(s).replace(CONTROLS, ' '));
+}
+/** A file name longer than FILE_NAME_MAX characters is cut, with its length said. */
+const FILE_NAME_MAX = 120;
+function fileName(s: string): string {
+  const t = safe(s);
+  return t.length <= FILE_NAME_MAX ? t : `${t.slice(0, FILE_NAME_MAX)}... (${t.length} characters)`;
+}
+const q = (s: string): string => `"${safe(s)}"`;
+const sentence = (s: string): string => { const t = safe(s); return /[.?!]$/.test(t) ? t : `${t}.`; };
 
 export type ClientSlotContext = {
   baseAccepted: boolean;
   merge: ClientUploadsMeta | null;
   lookthrough: ReviewLookthrough | null;
   lookthroughError: string | null;
+  /** W-63b C3: the merge of the uploads threw (the store keeps its message); absent or null otherwise. */
+  mergeError?: string | null;
   holdings: readonly Pick<Holding, 'id' | 'instrumentName'>[];
 };
 
@@ -115,14 +129,14 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
       disabledReason: 'Accept a base file first: this upload belongs to one family\'s review, and a new base file, Remove or a failed review clears it.' };
   }
   if (!slot) return { ...base, chip: 'No file', tone: 'idle', cls: 'upload-slot', status: null, canRemove: false, disabledReason: null };
-  const file = `${plainText(slot.fileName)}, ${sizeOf(slot.size)}.`;
+  const file = `${fileName(slot.fileName)}, ${sizeOf(slot.size)}.`;
   if (slot.error || !slot.loaded) {
     const status = `Refused. ${file}`;
     const e = slot.error ?? UNREADABLE_REFUSAL;
     return { ...base, chip: 'Refused', tone: 'crit', cls: 'upload-slot is-error', status, canRemove: true, disabledReason: null,
       refusal: {
         sentence: `Refused: ${sentence(e.message)}`,
-        details: [...(e.detail ?? []).map(plainText), ...((e.detail ?? []).some((d) => d.endsWith('no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
+        details: [...(e.detail ?? []).map(safe), ...((e.detail ?? []).some((d) => d.endsWith('no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
         kept: slot.replacedAccepted ? `${KEPT_NOTHING} ${REPLACED_TEXT}` : KEPT_NOTHING,
       } };
   }
@@ -154,15 +168,15 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
     ...skippedLines<SoaSkipReason>(r.rowsSkipped, SOA_SKIP_TEXT, { 'holding-zero-or-negative': HEDGE_NOTE }),
   ] });
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
-  notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${plainText(k)}: ${scaleText[r.scale[k]!]}.`) });
+  notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${safe(k)}: ${scaleText[r.scale[k]!]}.`) });
   if (r.readAsFractions.length) {
-    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(plainText) });
+    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(safe) });
   }
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
   if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k))) });
   if (r.unreadable.length) {
-    notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${plainText(u.scheme)}: ${sentence(u.reason)}`) });
+    notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${safe(u.scheme)}: ${sentence(u.reason)}`) });
   }
   if (r.nearNames.length) {
     notes.push({ id: 'near-names', heading: 'Spellings that may be one scheme (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
@@ -171,10 +185,10 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const twice = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason === UPLOADED_TWICE_TEXT) : [];
   if (twice.length) notes.push({ id: 'twice', heading: 'Uploaded twice (neither is used)', lines: [twice.map((t) => q(t.scheme)).join(', '), TWICE_EXPLAINED] });
   const other = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason !== UPLOADED_TWICE_TEXT) : [];
-  if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${plainText(n.scheme)}: ${sentence(n.reason)}`) });
+  if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${safe(n.scheme)}: ${sentence(n.reason)}`) });
   notes.push(useNote(m, ctx));
   const unused = m && ctx.lookthrough ? unusedUploads(m, ctx.lookthrough.holdings) : [];
-  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: [...unused.map(plainText), CLASS_RULE_TEXT] });
+  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: [...unused.map(safe), CLASS_RULE_TEXT] });
   notes.push({ id: 'date', heading: 'Date', lines: [SOA_DATE_TEXT] });
   return notes;
 }
@@ -187,20 +201,21 @@ function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over:
   const w = rec.weight;
   const top = rec.stocks[0];
   const worked = top ? ` (a row typed ${top[1].toFixed(2)} reads ${((top[1] / w) * 100).toFixed(2)})` : '';
-  return `${plainText(scheme)}: the rows add to ${w.toFixed(2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
+  return `${safe(scheme)}: the rows add to ${w.toFixed(2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
 }
 
 /** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it). */
 function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNoteList {
   const heading = 'Used in the look-through';
+  if (!m && ctx.mergeError) return { id: 'use', heading, lines: [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`] };
   if (!m) return { id: 'use', heading, lines: ['The page carries no look-through data, so the statement is not used.'] };
-  if (!ctx.lookthrough) return { id: 'use', heading, lines: [ctx.lookthroughError ? `The look-through could not be computed (${plainText(ctx.lookthroughError)}), so no holding uses the statement.` : 'The look-through is not computed, so no holding uses the statement.'] };
-  const names = new Map(ctx.holdings.map((h) => [h.id as string, plainText(h.instrumentName)]));
+  if (!ctx.lookthrough) return { id: 'use', heading, lines: [ctx.lookthroughError ? `The look-through could not be computed (${safe(ctx.lookthroughError)}), so no holding uses the statement.` : 'The look-through is not computed, so no holding uses the statement.'] };
+  const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
   const lines: string[] = [];
   for (const a of m.added) {
     const users = ctx.lookthrough.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === a.key).map((h) => names.get(h.holdingId) ?? 'a holding');
     if (users.length === 0) continue;
-    lines.push(`${plainText(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
+    lines.push(`${safe(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
   }
   if (lines.length === 0) lines.push(m.added.length ? 'No holding of this review uses an uploaded scheme.' : 'No scheme of the statement could be added to the look-through.');
   return { id: 'use', heading, lines };

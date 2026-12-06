@@ -318,19 +318,31 @@ describe('A15: state rules (KI-001, W-9, the deck picker, the exports)', () => {
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
     assert.equal(store.get().deckPicks, null, 'reset by Remove');
     assert.ok(store.get().clientUploads.serial > s1);
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
     const s2 = store.get().clientUploads.serial;
+    assert.equal(s2, s1 + 2, 'exactly one step per change of the records in use');
     store.dispatch({ type: 'remove' });
-    assert.ok(store.get().clientUploads.serial >= s2, 'never goes back, a new family included');
+    const s3 = store.get().clientUploads.serial;
+    assert.equal(s3, s2 + 1, 'the clearing by Remove is a change: one step');
+    store.dispatch({ type: 'file-picked', fileName: 'b.xlsx', bytes: BOOK() });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    assert.equal(store.get().clientUploads.serial, s3, 'the new family keeps the serial: never back to 0');
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    assert.equal(store.get().clientUploads.serial, s3 + 1);
   });
 
   test('a deck clicked before an upload is not saved after it (the save check\'s identity holds the serial)', async () => {
-    const { store } = reviewed();
+    const { w: wiring, store } = reviewed();
     acknowledgeAllCatalogue(store);
     if (!exportGateOf(store.get()).canExport) return assert.fail(`the synthetic review cannot export: ${exportGateOf(store.get()).reasons.join(' ')}`);
+    const log = store.get().exportLog.length;
     const p = store.exportFrameDeck({ kind: 'full' });
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
     const out = await p;
     assert.equal(out.kind, 'stale');
+    assert.equal(wiring.last.pptx, null, 'no file saved');
+    assert.equal(store.get().exportLog.length, log, 'no audit entry');
   });
 
   test('the workbook built after an upload carries the uploaded look-through (Equity Analytics: Large 70, Small 20, Others 10); the export gate is the same', async () => {

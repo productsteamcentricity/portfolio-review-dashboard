@@ -34,7 +34,7 @@ export async function pickClientFile(kind: ClientUploadKind, file: { name: strin
 export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKind; state: AppState; store: Store }) {
   const cu = state.clientUploads;
   const vm = clientUploadSlotView(kind, cu[kind], {
-    baseAccepted: baseAccepted(state), merge: cu.merge, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
+    baseAccepted: baseAccepted(state), merge: cu.merge, mergeError: cu.mergeError ?? null, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
     holdings: state.review?.holdings ?? [],
   });
   const input = useRef<HTMLInputElement>(null);
