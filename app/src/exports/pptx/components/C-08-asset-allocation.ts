@@ -14,6 +14,9 @@ import { chartPanel, displayRuns, kpiTile, sectionLabel } from '../blocks.ts';
 import { paginateRows } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe, type ChartLabels, type LabelPosition } from '../postprocess.ts';
+import { MISSING_MARKER } from '../../../config/formats.ts';
+// W-56b B2, F3: the one rule of protected footnote sentences, shared with C-21 and C-22 (called only at render time).
+import { fitFootnote, markerNotes } from './C-21-holdings-sheet.ts';
 import { inchBox, type Box } from '../units.ts';
 
 export const C08_ID = 'C-08';
@@ -192,16 +195,15 @@ export function footnoteFor(vm: OverviewVM, figures: readonly Figure[], measure:
   const add = (s: string): void => { if (!sentences.includes(s)) sentences.push(s); };
   if (vm.meta.asOnText) add(`Portfolio as on ${vm.meta.asOnText}.`);
   for (const note of vm.notes) if (ids.has(note.id)) add(note.text);
-  const fits = (text: string): boolean =>
-    measure.lines(text, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES;
-  const all = sentences.join(' ');
-  if (fits(all)) return { text: all, overflow: [] };
-  const kept: string[] = [];
-  for (const s of sentences) {
-    if (!fits([...kept, s, MORE_NOTES].join(' '))) break;
-    kept.push(s);
-  }
-  return { text: [...kept, MORE_NOTES].join(' '), overflow: sentences.slice(kept.length) };
+  // W-56b B2, F3: protected, they stay on the slide on overflow: a note explaining a marker the page prints ("p", "s"),
+  // and the reason of a dash the page prints (the notes its dashed figures cite). The others move to the slide notes first.
+  const dashed = new Set(figures.filter((f) => f.display.text === MISSING_MARKER).flatMap((f) => f.notes));
+  const protectedNotes = [
+    ...markerNotes(sentences, figures.map((f) => f.display.marker ?? '')),
+    ...vm.notes.filter((n) => dashed.has(n.id)).map((n) => n.text),
+  ];
+  const r = fitFootnote(sentences, measure, protectedNotes);
+  return { text: r.text, overflow: r.overflow };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

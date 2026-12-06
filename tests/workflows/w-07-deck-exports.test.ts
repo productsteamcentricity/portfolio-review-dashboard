@@ -34,7 +34,7 @@ import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performanc
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { buildHoldingsVM, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
-import { PREVIEW_MARKER } from '../../app/src/views/overview.ts';
+import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { deckOf } from '../exports/pptx/sheet-deck.ts';
 
@@ -513,4 +513,21 @@ describe('the workbook: the look-through sheets', () => {
     const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}) });
     assert.deepEqual((rest as NodeWiring).last.xlsx!.bytes, before);
   });
+});
+
+test('B2: C-08 keeps the note of a marker it prints ("p") on the slide when the footnote overflows', async () => {
+  const vm = buildOverviewVM(sampleReview('blank-invested'));
+  const fill = Array.from({ length: 6 }, (_x, i) => ({ id: `fill${i}`, text: `Synthetic filler note ${i + 1}, long enough to take room in the footnote band so the page overflows into the speaker notes.` }));
+  const k0 = vm.kpis[0]!;
+  const forced = { ...vm, notes: [...fill, ...vm.notes], kpis: [{ ...k0, figure: { ...k0.figure, notes: [...fill.map((f) => f.id), ...k0.figure.notes] } }, ...vm.kpis.slice(1)] } as typeof vm;
+  const { inv: deck } = await deckOf((p) => renderC08(p, forced, { logo: null, measure: cambria, previewMarker: PREVIEW_MARKER }));
+  const s = deck.slides[0]!;
+  const printed = [...s.shapes.map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)))].join(' ');
+  assert.match(printed, /\dp\b/, 'the slide prints a figure marked p');
+  const pNote = vm.notes.find((n) => n.text.startsWith('p:') || /marked p\b/.test(n.text))!;
+  assert.ok(pNote, 'the view-model has the p note');
+  const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+  assert.ok(s.notes.length > 0, 'the footnote overflows to the speaker notes');
+  assert.ok(foot.includes(pNote.text), 'the p note stays on the slide');
+  assert.ok(!s.notes.includes(pNote.text), 'and is not only in the speaker notes');
 });
