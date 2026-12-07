@@ -4,6 +4,67 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-17, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #162 to #166 (7 Dec 2026) and one entry for the owner's rulings of 7 Dec
+  2026, copied from the pull request texts, the workers' record lines and the Moderator's record of the owner's answers.
+  `docs/project-control/DECISION_LOG.md` section 2.4 (the rulings with his option labels and typed words, the Moderator's own
+  choice under the release delegation kept apart, and two tables of the items confirmed as built; the 4 Dec row on IT's check and
+  the D-024 index row carry an "amended by" note) and `docs/DECISIONS.md` (D-024 "amended by" note); `docs/KNOWN_ISSUES.md`
+  (KI-393 to KI-409 added, notes at the end of KI-352, KI-361, KI-367, KI-369, KI-373, KI-375 to KI-392);
+  `docs/coordination/PENDING_USER_INPUT.md` (20 open questions answered and 19 reduced, questions 68 to 70 added, ten rows in
+  "Answered"); `docs/new-build/05-feature-parity-matrix.md` (rows W-8 and U-48 moved to "in progress" because the W-8 test is on
+  main and its header names them; E-09, E-39, E-121, U-11 and W-3 noted; no row is marked at parity);
+  `docs/new-build/08-regression-test-plan.md` (the W-3 and W-8 entries); `docs/PROJECT_STATE.md`.
+
+### Added and changed (new build, 7 Dec 2026: PRs #162 to #166; a workflow test for the workbook, a stale-edit fix for DIV-03, the Screener pack lines in the workbook and the analyst-typed statement date; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge.
+- **#162 records round 16:** the entry "records, registers-16" below. Docs only; `/next/` unchanged (12,436,868 bytes).
+- **#163 workflow test W-8, the workbook export, end to end (tests only; `/next/` unchanged: 12,436,868 bytes):** one new file,
+  `tests/workflows/w-08-workbook-export.test.ts` (15 tests, synthetic data), through the real store and wiring, reading the workbook
+  as zip and XML: the combined gate and the audit entry; sheet names and order equal the app's list; every formula evaluates to its
+  cached result; overview, allocation, look-through and overlap figures equal the screen's view-models at the screen's rounding;
+  the Fund IRR headlines equal section 5's; the upload mark sits in the Note column of the holding's row only; the gate (checks not
+  run, a blocking result, a change between the click and the build); both time zones give the same cells; the next family leaves
+  nothing of the first. Today's behaviour recorded as assertions: the workbook does not take the scope picked on screen; the Audit
+  Log sheet lists earlier exports, so two builds in one session differ by that sheet only; with a pack loaded the Read Me still said
+  the pack was not loaded (fixed by #165). Full suite 4,467 tests (4,466 pass, 1 skipped). Review tier: tests only. Not run in a browser or Excel.
+- **#164 DIV-03: an edit goes out of date when a fund's weight or passive flag changes (changes `/next/`: 12,437,835 bytes,
+  SHA-256 `d17b92d5...e921`):** the evidence fingerprint of the high-overlap pair rule now includes the two weights and the two
+  passive flags (an unknown flag is "not known", never false), so an analyst's edit made before a change of either is shown as out
+  of date. No sentence on any screen, slide or sheet changes. One independent review: GO WITH FOLLOW-UPS (KI-408).
+- **#165 the workbook says what the Screener pack filled (changes `/next/`: 12,438,057 bytes, SHA-256 `928ce546...a6ee`):** the
+  Read Me, "MF Screener", gives the screen's first pack note when a pack is in use, otherwise "Not loaded."; the Performance sheet
+  gives one Note row per pack note after the weighted rows, when there are weighted rows. Every line is produced by the screen's own
+  function, so sheet and screen cannot disagree; no new sentence; no score, rank or cycle status in any cell. The W-8 test's gap
+  assertions now assert the pack lines. A fix commit restored LF line endings of three files. Two independent reviews (code and
+  financial), both GO WITH FOLLOW-UPS. Defaults awaiting the owner and follow-ups: KI-409.
+- **#166 the analyst types the date of the uploaded client statement (changes `/next/`: 12,446,527 bytes, SHA-256
+  `5ccd0c6a...5bea`):** the owner's ruling "Analyst types the date" (item 1). The upload slot has a date box; the typed date is
+  kept with the statement and printed beside the figures read from it on section 4, in the workbook (the Equity and Debt Analytics
+  notes and the Overlap sheet), in the decks (C-07, C-13 to C-17) and in the overlap screen's as-on sentence, which now names the
+  uploaded fund with its date. A later date than the review's as-on date is used and printed without comment (the owner's ruling
+  "Accept silently"). A text the box cannot read, or a date before 1 Jan 1900, is refused with a hint and no date is kept. With no
+  date typed every screen, sheet and slide is as before. New workflow test w-81 (12 tests); full suite 4,480 tests (4,479 pass, 1
+  skipped). Two review rounds, each GO WITH FOLLOW-UPS (code and financial), with a fix round between them. Defaults awaiting the
+  owner and follow-ups: KI-406.
+
+### Decided (the owner's rulings of 7 Dec 2026; docs only; recorded in `docs/project-control/DECISION_LOG.md` section 2.4)
+- **Release:** A1 (typed): the current dashboard stays in use until the whole platform is built, tested for a couple of months and the
+  analysts are comfortable; capabilities go live on the new build as they are built; which parts and when is left to the Moderator
+  (the Moderator's choice, the Review Only set first, is recorded as the Moderator's and not as a ruling); A2 "Released parts lose it
+  (Recommended)"; A3 "The plan's bar (Recommended)"; A4 "Only before full switch-over"; the go-live aim "In stages, Review Only
+  first (Recommended)". They amend D-024 and the 4 Dec ruling on IT's check by notes on those rows. The weekly usage ceiling is 95%
+  ("Start now, up to 95% (Recommended)", then "Adopt it").
+- **Exports and slides:** B1 "Same as the live deck"; B2 (typed): the exports follow the screen's scope and overlap selection and a
+  download of the overlap image for the chosen cut; B5 "No verdict for now (Recommended)".
+- **Ruled for a change, not yet built (KI-394 to KI-405) unless a pull request above says so:** item 1 "Analyst types the date" and
+  "Accept silently" (built by #166); item 13 "Top bar, always visible"; item 18 "Full text and refusals"; item 21 "Build it on screen
+  now"; item 23 "Approve the bank's words" and item 36 "Scale the list to 100" (being built by other workers); item 27 "Each
+  holding's own plan"; item 40 "15 / 35 / 50 everywhere (Recommended)"; item 41 (typed; a note for hybrid funds is the Moderator's
+  reading); item 47 "Cover Direct plans" (typed); A2.
+- **Confirmed as built:** items 2, 3, 9, 22, 31, 34, 55 and 62 on cards of their own, and the other items of the list of 75 by "Accept
+  these as built" (KI-393).
+
 ### Changed (records, registers-16, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #153 to #161 (7 Dec 2026), copied from the pull request texts and the
   workers' record lines. There is no new ruling of the owner in this range, so `docs/DECISIONS.md` and the decision log gain no
