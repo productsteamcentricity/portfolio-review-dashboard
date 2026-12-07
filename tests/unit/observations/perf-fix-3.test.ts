@@ -70,7 +70,7 @@ describe('B1: PERF-06 keeps the sign of every return', () => {
     assert.equal(cs[0]!.severity, 'attention');
     assert.deepEqual(cs[0]!.parts.map((p) => [p.label, p.text]).slice(0, 2), [
       ['Evidence', 'A Fund 1Y: -6.50% against Sample Benchmark TRI -4.25%, 2.25 pp behind; A Fund 3Y: 9.00% against Sample Benchmark TRI 11.50%, 2.50 pp behind.'],
-      ['Diagnosis', 'A Fund lag on both the 1Y and 3Y readings.'],
+      ['Diagnosis', 'A Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.'],
     ]);
   });
 });

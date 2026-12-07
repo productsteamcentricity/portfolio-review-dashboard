@@ -83,14 +83,14 @@ const run06 = (m: Metrics) => composeRun(evaluateRules([PERF_06], { scopeKey: 'f
 describe('M1 and M2 on PERF-06', () => {
   const m = { 'perf.byFund.vsBenchmark': val([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]), 'quants.fundShare': val([{ key: 'Alpha', pct: 75 }]) };
 
-  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention, shown; the bank\'s diagnosis verbatim, its implication withheld', () => {
+  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention, shown; the bank\'s sentence verbatim as the diagnosis, nothing withheld (W-82)', () => {
     const c = run06(m);
     assert.equal(c.shown.length, 1);
     const x = c.shown[0]!;
     assert.equal(x.observation.severity, 'attention');
-    assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lag on both the 1Y and 3Y readings.');
+    assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.');
     assert.equal(x.text!.parts.implication, '');
-    assert.deepEqual(x.withheldParts, ['implication']);
+    assert.equal(x.withheldParts, undefined);
     assert.equal(x.text!.parts.evidence, 'Alpha Fund 1Y: 8.00% against Sample Benchmark TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Sample Benchmark TRI 13.50%, 1.50 pp behind.');
     assert.deepEqual(x.lint, []);
   });
