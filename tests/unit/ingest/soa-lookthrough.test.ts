@@ -6,7 +6,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSoaLookthrough, readSoaLookthrough, soaClassOf, SOA_SMALL_BESIDE_LARGE_MAX_ROWS, SOA_TOTAL_CAP_PCT } from '../../../app/src/ingest/soa-lookthrough.ts';
+import { loadSoaLookthrough, readSoaLookthrough, soaClassOf, cutName, SOA_TOTAL_CAP_PCT } from '../../../app/src/ingest/soa-lookthrough.ts';
 import { isClientUploadError, type ClientSheetJS } from '../../../app/src/ingest/client-workbook.ts';
 import { SOA_HEADER, alphaRows, holdingCells, soaFile, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
@@ -310,14 +310,30 @@ describe('client statement reader: an impossible total is refused (W-73 item 1)'
     assert.equal(r.report.schemesRead, 1);
     assert.equal(r.report.rowsRead, 4, 'the refused scheme\'s rows are not counted as used');
   });
+  test('W-73b: 254 + 111.6 + 196.8 + 437.6 (exactly 1,000; 1000.0000000000001 in floating point) is accepted: the cap is judged at two decimals', () => {
+    assert.ok(254 + 111.6 + 196.8 + 437.6 > 1000, 'the float sum is just above 1,000');
+    const r = read([SOA_HEADER, ...one('Float PMS', [254, 111.6, 196.8, 437.6])]);
+    assert.deepEqual(r.report.unreadable, []);
+    assert.equal(r.records['Float PMS']!.weight, 1000);
+  });
+  const SMILE = String.fromCodePoint(0x1f600); // one code point, two UTF-16 units
+  test('W-73b: a scheme name in a refusal detail is cut at 120 characters, never inside a surrogate pair', () => {
+    const name = 'P'.repeat(119) + SMILE + 'Q'.repeat(80) + ' PMS';
+    const l = loadSoaLookthrough(bytes([['S', [SOA_HEADER, ...one(name, [600, 500])]]]), 'f.xlsx', X);
+    assert.ok(isClientUploadError(l));
+    if (isClientUploadError(l)) assert.ok(l.detail![0]!.startsWith('P'.repeat(119) + SMILE + '... (204 characters): its Holding(%)'), l.detail![0]!.slice(0, 160));
+    assert.equal(cutName('a'.repeat(120)), 'a'.repeat(120));
+    assert.equal(cutName('a'.repeat(119) + SMILE + 'b'), 'a'.repeat(119) + SMILE + '... (121 characters)');
+  });
   test('600 + 400 (exactly 1,000): accepted, listed as over 100', () => {
     const r = read([SOA_HEADER, ...one('Edge PMS', [600, 400])]);
     assert.equal(r.records['Edge PMS']!.weight, 1000);
     assert.deepEqual(plain(r.report.overHundred), [{ scheme: 'Edge PMS', total: 1000 }]);
   });
   for (const [label, holds, words] of [
-    ['1e308 + 1e308 (overflow only on the sum)', [1e308, 1e308], /not a finite number/],
-    ['9e307 + 9e307 (overflow only on the sum)', [9e307, 9e307], /not a finite number/],
+    ['1e308 + 1e308 (overflow only on the sum: W-73b, the simpler true sentence)', [1e308, 1e308], /adds to more than 1,000%/],
+    ['9e307 + 9e307 (overflow only on the sum)', [9e307, 9e307], /adds to more than 1,000%/],
+    ['600 + 400.01 (1,000.01)', [600, 400.01], /adds to more than 1,000%/],
     ['2e300', [2e300], /more than 1,000%/],
     ['5e20 + 6e20', [5e20, 6e20], /more than 1,000%/],
     ['a cell of text "Infinity"', ['Infinity', 50], /not a finite number/],
@@ -359,7 +375,7 @@ describe('client statement reader: an impossible total is refused (W-73 item 1)'
       assert.equal(l.reason, 'no-records');
       assert.match(l.message, /a Holding\(%\) total the page can use/);
       assert.equal(l.detail!.length, 1);
-      assert.match(l.detail![0]!, /^Huge PMS: .*not a finite number/);
+      assert.match(l.detail![0]!, /^Huge PMS: .*adds to more than 1,000%/);
       assert.doesNotMatch(l.message + l.detail!.join(' '), absurd);
     }
   });
@@ -387,28 +403,27 @@ describe('client statement reader: negative rows are counted per scheme (W-73 it
   });
 });
 
-describe('client statement reader: a value under 1 beside larger values is flagged, not refused (W-73 item 5)', () => {
+describe('client statement reader: values under 1 that would bring the total to about 100 if they were fractions (W-73b)', () => {
   const one = (scheme: string, holds: unknown[], company = (i: number) => `Co ${i} Ltd.`) => holds.map((h, i) => soaRow({ scheme, company: company(i), hold: h, sector: 'IT', mcap: 'Large Cap' }));
-  test('the rule\'s row limit is the default awaiting the owner: 10', () => {
-    assert.equal(SOA_SMALL_BESIDE_LARGE_MAX_ROWS, 10);
-  });
-  test('50, 49.5, 0.5: accepted as typed (100), listed once', () => {
+  // Known answers, by hand: 50 + 49.5 + 0.5 = 100 (already about 100: no note); 50 + 0.3 + 0.2 = 50.5, and 50 + 30 + 20 = 100
+  // (note, total 50.5); 3.5 + 2.1 + 0.4 = 6, and 3.5 + 2.1 + 40 = 45.6 (no note); 15 + 14 + 13 + 12 + 12 + 11 + 11 + 11.2 + 0.8 =
+  // 100 (already about 100: no note); 50 + cash 0.3 + 0.2 = 50.5, and with the cash line left as typed 70.3 (no note).
+  test('50, 49.5, 0.5: accepted as typed (100), no note (the typed total is already about 100)', () => {
     const r = read([SOA_HEADER, ...one('Small PMS', [50, 49.5, 0.5])]);
     assert.equal(r.records['Small PMS']!.weight, 100);
-    assert.deepEqual(r.report.smallBesideLarge, ['Small PMS']);
+    assert.deepEqual(plain(r.report.smallBesideLarge), []);
   });
-  test('not listed: a scheme read as fractions, a percent-formatted small cell, all values above 1, a cash line under 1, a long list', () => {
-    const long = Array.from({ length: 11 }, (_, i) => (i === 10 ? 0.5 : 9.95));
-    const rows = [SOA_HEADER, ...one('Frac PMS', [0.25, 0.75]), ...one('Whole PMS', [60, 40]),
-      ...one('Cash PMS', [50, 49.5, 0.5], (i) => (i === 2 ? 'Cash' : `Co ${i} Ltd.`)), ...one('Long PMS', long), ...twoRows('Fmt AIF', 0.005, 99.5)];
-    const pc = new Set([...holdingCells(rows, 'Fmt AIF')].slice(0, 1));
-    const r = read(rows, pc);
-    assert.equal(r.records['Long PMS']!.weight, 100);
-    assert.equal(r.report.scale['Fmt AIF'], 'mixed');
-    assert.deepEqual(r.report.smallBesideLarge, []);
+  test('50, 0.3, 0.2: read as typed (50.5), listed with its typed total', () => {
+    const r = read([SOA_HEADER, ...one('Mistyped PMS', [50, 0.3, 0.2])]);
+    assert.equal(r.records['Mistyped PMS']!.weight, 50.5);
+    assert.deepEqual(plain(r.report.smallBesideLarge), [{ scheme: 'Mistyped PMS', total: 50.5 }]);
   });
-  test('ten rows is still within the rule', () => {
-    const ten = Array.from({ length: 10 }, (_, i) => (i === 9 ? 0.5 : 11.05));
-    assert.deepEqual(read([SOA_HEADER, ...one('Ten PMS', ten)]).report.smallBesideLarge, ['Ten PMS']);
+  test('not listed: 3.5, 2.1, 0.4; the 9-row statement with 0.8; a cash line under 1; a scheme read as fractions; 99.5 + 0.4', () => {
+    const rows = [SOA_HEADER, ...one('Lakhs PMS', [3.5, 2.1, 0.4]), ...one('Nine PMS', [15, 14, 13, 12, 12, 11, 11, 11.2, 0.8]),
+      ...one('Cash PMS', [50, 0.3, 0.2], (i) => (i === 1 ? 'Cash' : `Co ${i} Ltd.`)), ...one('Frac PMS', [0.25, 0.75]), ...one('Near PMS', [99.5, 0.4])];
+    const r = read(rows);
+    assert.equal(r.records['Nine PMS']!.weight, 100);
+    assert.equal(r.records['Lakhs PMS']!.weight, 6);
+    assert.deepEqual(plain(r.report.smallBesideLarge), []);
   });
 });

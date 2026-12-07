@@ -59,9 +59,9 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
 
   test('counts and rows skipped by reason, with the hedge note', () => {
     assert.deepEqual(lines(vm, 'counts'), [
-      '7 schemes read from the sheet "Statement": 1 used by a holding of this review, 4 not used, 2 refused. 12 rows used.',
-      '1 row skipped: no Corrected Name or Company Name.',
-      '1 row skipped: Holding(%) zero or below (a negative row, such as a hedge, is left out, so its scheme is read gross).',
+      '7 schemes found on the sheet "Statement": 1 used by a holding of this review, 4 read but not used, 2 refused. 12 rows read into the schemes not refused.',
+      '1 row skipped in the schemes not refused: no Corrected Name or Company Name.',
+      '1 row skipped in the schemes not refused: Holding(%) zero or below (a negative row, such as a hedge, is left out, so its scheme is read gross).',
     ]);
   });
   test('how each scheme was read, the fractions list, over 100%, not read, spellings', () => {
@@ -153,7 +153,7 @@ describe('W-63c F1: a total that is not finite, or too large to print, is never 
       const l = soaLoaded([SOA_HEADER, ...twoRows('Huge AIF', hold, hold), ...alphaRows('Alpha')]);
       const vm = clientUploadSlotView('soa', slot(l), ctxOf(l));
       assert.equal(lines(vm, 'not-100'), null);
-      assert.match(lines(vm, 'unreadable')![0]!, /^Huge AIF: its Holding\(%\) column adds to (more than 1,000%|a total that is not a finite number)/);
+      assert.match(lines(vm, 'unreadable')![0]!, /^Huge AIF: its Holding\(%\) column adds to more than 1,000%/);
       assert.ok(!/Infinity|NaN|e\+/.test(JSON.stringify(vm)), JSON.stringify(vm.notes));
       // the guard of the not-100 line, on a record built by hand (the reader no longer returns one)
       const forced: LoadedSoa = { ...l, records: { ...l.records, 'Huge AIF': { ...l.records['Alpha']!, weight: hold * 2 } } };
