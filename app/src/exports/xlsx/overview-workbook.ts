@@ -37,7 +37,7 @@ import { fundIrrSheet } from './sheets/fund-irr.ts';
 import type { HoldingsVM } from '../../views/holdings.ts';
 import { clientHoldingsSheet } from './sheets/client-holdings.ts';
 import { clientSheetNames } from './sheet-names.ts';
-import type { PerformanceResult } from '../../engine/returns/performance.ts';
+import type { PerformanceWithPack } from '../../data/performance-sources.ts';
 import { performanceSheet } from './sheets/performance.ts';
 // M4c (A32): the look-through sheets, written only when the input carries the look-through.
 import { equityAnalyticsSheet, type LookthroughExport } from './sheets/equity-analytics.ts';
@@ -110,7 +110,7 @@ export type WorkbookInput = {
   /** M3b (NB-02): the holdings view-model; one client holdings sheet per client is written only when it is present. */
   clientHoldings?: HoldingsVM;
   /** M3b (NB-02): the performance tables (the store's); the Performance sheet is written only when they are present. */
-  performance?: PerformanceResult;
+  performance?: PerformanceWithPack;
   /** M4c (A32): the store's look-through (its result, or null with the error); the Equity Analytics, Debt Analytics and
    * Overlap sheets (§14 sheets 7, 8, 9, the family scope) are written only when it is present. The Overlap sheet reads the
    * family scope's own `overlap`, so no second overlap input can disagree with it. */

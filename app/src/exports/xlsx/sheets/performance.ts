@@ -25,7 +25,8 @@ import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { STATUS } from '../../../model/status.ts';
 import { WEIGHTED_TENORS } from '../../../engine/returns/performance.ts';
 import { footnoteOf, TENOR_KEY, WEIGHTED_RETURN_LABEL } from '../../../engine/returns/portfolio-returns.ts';
-import { footnoteText, scopeName, withoutClientNote } from '../../../views/performance.ts';
+import type { PerformanceWithPack } from '../../../data/performance-sources.ts';
+import { footnoteText, packNotes, scopeName, withoutClientNote } from '../../../views/performance.ts';
 
 const TENORS: readonly Tenor[] = ['1M', '3M', '6M', '1Y', '2Y', '3Y', '5Y', '10Y', 'SI'];
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -158,7 +159,7 @@ function weightedRows(push: (r: Row, style?: StyleSpec) => void, res: Performanc
   }
 }
 
-export function performanceSheet(res: PerformanceResult, opts: { clientLabels?: Readonly<Record<string, string>> } = {}): SheetSpec {
+export function performanceSheet(res: PerformanceWithPack, opts: { clientLabels?: Readonly<Record<string, string>> } = {}): SheetSpec {
   const rows: CellSpec[][] = [];
   const rowStyles: Array<StyleSpec | undefined> = [];
   const push = (r: Row, style?: StyleSpec): void => {
@@ -174,6 +175,9 @@ export function performanceSheet(res: PerformanceResult, opts: { clientLabels?: 
     });
   }
   weightedRows(push, res, opts.clientLabels ?? {});
+  // W-79: the pack's lines, one Note row each, as the screen prints them under the weighted table (packNotes, never reworded);
+  // only when there are weighted rows, the screen's own condition (default awaiting the owner)
+  if (res.pack && (res.weighted?.length ?? 0) > 0) for (const text of packNotes(res.pack)) push({ row: strCell('Note'), name: strCell(text) });
   const tenorCols = TENORS.map((t) => ({ header: `${t} (%)`, key: t, width: 9, style: PCT }));
   return {
     name: SHEETS.performance,
