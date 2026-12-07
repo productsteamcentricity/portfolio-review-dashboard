@@ -66,7 +66,7 @@ describe('section 3 view-model on the real engines\' output (the adapter\'s worl
     const vm = { ...all, notFired: all.notFired.filter((n) => !n.ruleId.startsWith('PERF-') && !/^DIV-0[89]$/.test(n.ruleId)) };
     assert.deepEqual(vm.notFired.map((n) => [n.ruleId, n.outcome]), [['DIV-03', 'silent'], ['CON-02', 'silent']]);
     // the family's pairs are 30.00, 25.00 and 10.00 (Papa, Quebec, Hotel); the fund of funds has no company list (one holding)
-    assert.equal(vm.notFired[0]!.line, 'DIV-03, silent: trigger not met; no pair of the 3 funds with a company list is at or above 35.00%; 1 holding of a fund without a company list is outside the comparison');
+    assert.equal(vm.notFired[0]!.line, 'DIV-03, silent: trigger not met; no pair of the 3 funds with a company list is at or above 35.00%; 1 holding of a fund expected to hold equity has no company list and is outside the comparison');
     assert.equal(vm.notFired[1]!.reason, 'trigger not met');
     assert.deepEqual(vm.notFired.map((n) => n.line.slice(0, 31)), ['DIV-03, silent: trigger not met', 'CON-02, silent: trigger not met'], 'the outcome is not repeated');
     assert.deepEqual(vm.problems, []);

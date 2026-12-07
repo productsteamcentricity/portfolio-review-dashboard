@@ -74,7 +74,7 @@ import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, PresentValue, Provenance, Unit, Value } from '../model/value.ts';
 import type { PortfolioQuants, QuantsFund, WeightedReturn } from '../model/returns.ts';
 import { dayToIso } from '../engine/dates.ts';
-import { categoryIndexRows, INDEX_NAMES, NO_PROXY_REASON, NOT_EQUITY_WITH_INDEX, type ActiveShareRow, type CategoryIndexRow, type HeldFund, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
+import { categoryIndexRows, INDEX_NAMES, isFundOfFundsName, NO_PROXY_REASON, NOT_EQUITY_WITH_INDEX, type ActiveShareRow, type CategoryIndexRow, type HeldFund, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
 export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({});
@@ -149,17 +149,20 @@ function overlapPairs(s: ScopeLookthrough): Value<unknown> {
 export type OverlapFundOut = { index: number; sourceKey: string; label: string; weightPct: number; passive: boolean | null };
 
 /** W-71: each fund's passive flag from the category-index rows of the SAME scope (keyed provider|record, as the rows are); null
- * when the caller passed no index results or results of another scope (the index paths are then refused, SCOPES_DIFFER). */
-function passiveOf(r: IndexResults | undefined, scopeKey: string): ReadonlyMap<string, boolean> | null {
+ * when the caller passed no index results or results of another scope (the index paths are then refused, SCOPES_DIFFER).
+ * W-71b: a fund whose name or category says "Fund of Fund(s)" or "FoF" is neither active nor passive here (null, not known);
+ * this mapping is DIV-03's alone: the rows' own flag, which DIV-08 and DIV-09 read, is not changed. */
+function passiveOf(r: IndexResults | undefined, scopeKey: string): ReadonlyMap<string, boolean | null> | null {
   if (r === undefined || typeof scopeKey !== 'string' || scopeKey === '' || r.scope !== scopeKey) return null;
-  return new Map(categoryIndexRows(r).filter((x) => x.kind === 'fund').map((x) => [x.key, x.passive] as const));
+  return new Map(categoryIndexRows(r).filter((x) => x.kind === 'fund')
+    .map((x) => [x.key, isFundOfFundsName(x.label) || isFundOfFundsName(x.category) ? null : x.passive] as const));
 }
 
 /** overlap.funds (W-71): copied from OverlapResult.funds; one missing weight makes the list missing with the engine's reason. */
-function overlapFunds(s: ScopeLookthrough, passive: ReadonlyMap<string, boolean> | null): Value<unknown> {
+function overlapFunds(s: ScopeLookthrough, passive: ReadonlyMap<string, boolean | null> | null): Value<unknown> {
   const o = s.overlap;
   if (o.unavailable !== null) return o.unavailable;
-  const weights: Value<number>[] = o.funds.map((f) => f.weightPct ?? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: `the overlap engine gives no weight for ${f.label}` });
+  const weights: Value<number>[] = o.funds.map((f) => f.weightPct);
   const gap = firstGap(weights, 'OverlapResult.funds, a fund\'s weight');
   if (gap) return gap;
   const rows: OverlapFundOut[] = o.funds.map((f, i) => ({

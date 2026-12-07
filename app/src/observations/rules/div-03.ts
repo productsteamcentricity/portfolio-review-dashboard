@@ -27,6 +27,7 @@
 
 import { defineRule } from '../framework.ts';
 import { fmtPct } from './shared.ts';
+import { plainText } from '../../views/format.ts';
 import { WITHHELD_FILL } from '../compose.ts';
 import { CARD_NOTES_FILL } from './div-08.ts';
 import { OBSERVATION_THRESHOLDS } from '../thresholds.ts';
@@ -47,19 +48,29 @@ const isFunds = (v: unknown): v is readonly FundIn[] =>
     && (f.passive === undefined || f.passive === null || typeof f.passive === 'boolean'));
 const isNotCovered = (v: unknown): v is NotCoveredIn => isObj(v) && isIdx(v.holdings);
 
-/** W-71 4c (wording a default awaiting the owner): which funds were compared, and the engine's count of holdings outside. */
-export function comparedLine(funds: number, notCovered: NotCoveredIn | undefined): string {
+/** W-71 4c, W-71b F2 (wording a default awaiting the owner): which funds were compared (`head`), and what the engine's count
+ * counts (`tail`): OverlapResult.notCovered lists, one entry per HOLDING, the holdings of positive value of funds expected to hold
+ * equity (an equity sleeve in the look-through's expected sleeves: equity and hybrid funds, funds of funds) that have no company
+ * list; never a debt fund, a deposit, a bond, a REIT or a direct share. The words say that and nothing wider. */
+export function comparedParts(funds: number, notCovered: NotCoveredIn | undefined): { head: string; tail: string } {
   const head = `the ${funds} funds with a company list`;
-  if (notCovered === undefined) return `${head}; the number of holdings outside the comparison is not available`;
+  if (notCovered === undefined) return { head, tail: 'the number of holdings of funds without a company list is not available' };
   const n = notCovered.holdings;
-  if (n === 0) return `${head}; no holding of a fund without a company list is outside the comparison`;
-  return `${head}; ${n} ${n === 1 ? 'holding of a fund' : 'holdings of funds'} without a company list ${n === 1 ? 'is' : 'are'} outside the comparison`;
+  if (n === 0) return { head, tail: 'no holding of a fund expected to hold equity is without one' };
+  return n === 1
+    ? { head, tail: '1 holding of a fund expected to hold equity has no company list and is outside the comparison' }
+    : { head, tail: `${n} holdings of funds expected to hold equity have no company list and are outside the comparison` };
 }
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** W-71b (code review F4): a fund name in a card note on one line: control characters (a line break included) become a space,
+ * then views/format.ts plainText (whitespace collapsed, en and em dashes to a hyphen-minus). */
+const oneLine = (s: string): string => plainText(s.replace(/\p{Cc}/gu, ' '));
 
 /** Why the diagnosis ("Two active fees") is not true for the pair, or null when both funds are known to be active (W-71 4b). */
 function diagnosisWithheldWhy(fa: FundIn, fb: FundIn): string | null {
-  const passive = [fa, fb].filter((f) => f.passive === true).map((f) => `${f.label} is passive (an index fund or ETF by the app's word test, a default awaiting the owner)`);
-  const unknown = [fa, fb].filter((f) => f.passive !== true && f.passive !== false).map((f) => `the app cannot tell whether ${f.label} is passive (no index comparison of this scope gives its flag)`);
+  const passive = [fa, fb].filter((f) => f.passive === true).map((f) => `${oneLine(f.label)} is passive (an index fund or ETF by the app's word test, a default awaiting the owner)`);
+  const unknown = [fa, fb].filter((f) => f.passive !== true && f.passive !== false).map((f) => `the app cannot tell whether ${oneLine(f.label)} is passive (no index comparison of this scope gives its flag, or it is a fund of funds)`);
   const why = [...passive, ...unknown];
   return why.length === 0 ? null : why.join('; ');
 }
@@ -71,8 +82,8 @@ export function div03OutcomeNote(m: ObservationInput['metrics']): string | null 
   if (f?.kind !== 'value' || !isFunds(f.v) || p?.kind !== 'value' || !isPairs(p.v)) return null;
   const nc = m['overlap.notCovered'];
   const high = OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct;
-  const [head, ...rest] = comparedLine(f.v.length, nc?.kind === 'value' && isNotCovered(nc.v) ? nc.v : undefined).split('; ');
-  return [`no pair of ${head} is at or above ${fmtPct(high)}`, ...rest].join('; ');
+  const { head, tail } = comparedParts(f.v.length, nc?.kind === 'value' && isNotCovered(nc.v) ? nc.v : undefined);
+  return `no pair of ${head} is at or above ${fmtPct(high)}; ${tail}`;
 }
 
 export const DIV_03 = defineRule({
@@ -108,7 +119,8 @@ export const DIV_03 = defineRule({
   evaluate(ctx) {
     const { overlap_pair_high_pct: high, overlap_pair_very_high_pct: veryHigh } = ctx.t;
     const funds = ctx.values.funds;
-    const compared = comparedLine(funds.length, ctx.values.notCovered);
+    const c = comparedParts(funds.length, ctx.values.notCovered);
+    const compared = `Compared: ${c.head}. ${capital(c.tail)}.`;
     const out = [];
     for (const p of ctx.values.pairs) {
       if (p.pct < high) continue;
@@ -119,8 +131,8 @@ export const DIV_03 = defineRule({
       if (fa === undefined || fb === undefined) throw new Error(`overlap pair ${p.a}-${p.b} names a fund that overlap.funds lacks`);
       const diagWhy = diagnosisWithheldWhy(fa, fb);
       const notes = [
-        `Compared: ${compared}.`,
-        `Fund weights: ${fa.label} ${fmtPct(fa.weightPct)}, ${fb.label} ${fmtPct(fb.weightPct)} of the scope's market value (the base a default awaiting the owner).`,
+        compared,
+        `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)} of the scope's market value (the base a default awaiting the owner).`,
         ...(diagWhy === null ? [] : [`Diagnosis withheld (wording awaiting the owner): ${diagWhy}.`]),
       ];
       out.push({

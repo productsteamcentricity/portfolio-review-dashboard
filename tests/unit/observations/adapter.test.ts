@@ -72,11 +72,8 @@ describe('the adapter copies the engines\' figures and their coverage', () => {
     /* W-38: the four top shares are now engine figures (tests/unit/observations/engine-metrics.test.ts); W-71: so are the fund
        weights (overlap.funds, tests/unit/observations/div-03-feed.test.ts): no request is left */
     assert.deepEqual(Object.keys(ENGINE_REQUESTS).sort(), []);
-    for (const path of Object.keys(ENGINE_REQUESTS)) {
-      const m = input.metrics[path]!;
-      assert.equal(m.kind, 'missing', path);
-      assert.match(m.kind === 'missing' ? m.reason : '', /^not produced by any engine yet: .*\(requested of the engine's owner\)$/, path);
-    }
+    // W-71b (code review F6): with no request left, no metric of the page carries the request's reason
+    for (const [path, m] of Object.entries(input.metrics)) assert.doesNotMatch(m.kind === 'missing' ? m.reason : '', /not produced by any engine/, path);
   });
 
   test('a missing engine figure stays missing with its status (a scope with no mutual fund)', () => {

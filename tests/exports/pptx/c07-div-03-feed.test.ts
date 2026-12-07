@@ -68,7 +68,7 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet (default awaiting the owner). Not built: DIV-04, DIV-05.');
     assert.doesNotMatch(x.all, /Overlap: not evaluated|DIV-03, not evaluated|None identified/);
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
-    assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund without a company list is outside the comparison');
+    assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one');
   });
 
   test('41.20: one DIV-03 card, watch; the card\'s 41.20% equals the strip\'s "Highest overlap pair"; the action withheld', async () => {
@@ -85,7 +85,7 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.ok(ol, x.rows.join(' | '));
     assert.equal(ol, `Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings. Diagnosis: Two active fees are being paid for substantially the same portfolio. `
       + `Implication: The second fund adds little diversification. Action: ${WORDING_AWAITING_OWNER}${String.fromCharCode(10)}`
-      + 'Data quality: OK. Compared: the 2 funds with a company list; no holding of a fund without a company list is outside the comparison. '
+      + 'Data quality: OK. Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
       + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
     assert.ok(!ol.includes('Consolidating'), ol);
     assert.ok(x.notes.includes(`A part of DIV-03 is withheld (${WORDING_AWAITING_OWNER}); the other parts are printed.`), x.notes);
@@ -102,5 +102,20 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.doesNotMatch(x.all, /\d+\.\d\d% of their holdings|Highest overlap pair/);
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
     assert.ok(line.missing.every((m) => m.includes('this page carries no look-through data')), line.missing.join(' | '));
+  });
+});
+
+describe('W-71b FIX 3: a scope with one fund with equity', () => {
+  test('section 3 and the slide\'s overlap row read "not applicable" with the engine\'s reason; no overlap figure', async () => {
+    const one = reviewOf([row(PAPA, 1), row('Delta Corporate Bond Fund-Reg(G)', 1, { asset: 'Debt' })]);
+    const lt = lookthroughForReview(one, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+    const fam = lt.scopes.find((s) => s.basis.scope.kind === 'family')!;
+    const { composition } = compositionFor({ result: lt, error: null }, 'family', 'RO', AS_OF, undefined, { proxies: [], holdings: one.holdings });
+    const vm = observationsVM(composition, {});
+    const facts = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: `the overlap of this scope is not available: ${fam.overlap.unavailable!.reason}` });
+    const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition, facts, rules: RULES }, opts));
+    const rows = inv.slides[0]!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
+    assert.equal(rows.find((r) => r.startsWith('Overlap')), 'Overlap: not applicable. DIV-03, not applicable: the scope holds fewer than two funds with equity. Not built: DIV-04, DIV-05.');
+    assert.equal(vm.notFired.find((n) => n.ruleId === 'DIV-03')!.line, 'DIV-03, not applicable: the scope holds fewer than two funds with equity');
   });
 });

@@ -431,13 +431,16 @@ export function indexResultsOf(
 // is not a proxied index gives no index, with the reason; never the nearest index. A selection, no figure: each comparison is the
 // one activeShareRows made against that index's proxy, as it is. Using the documented benchmark as "the category index" of the
 // rule bank (DIV-08) is a default awaiting the owner.
-// Passive (DIV-08 "active funds only"): a fund whose category label or own name holds the whole word "Index" or "ETF" (a default
-// awaiting the owner: the data carries no passive flag; the Screener pack's is_passive is not read here); a sleeve whose label does.
+// Passive (DIV-08 "active funds only"): a fund whose category label or own name holds the whole word "Index", "ETF" or "ETFs" or the
+// words "Exchange Traded" (W-71b; a default awaiting the owner: the data carries no passive flag; the Screener pack's is_passive is
+// not read here); a sleeve whose label does. The index-proxy choice (namesIndexOnly) keeps its own name rule and is not changed.
 
 /** Default awaiting the owner: the word test for a passive fund or sleeve (see above). */
-export const PASSIVE_NOTE = 'default awaiting the owner: a fund is passive when its category or its name holds the word Index or ETF';
-const PASSIVE_WORDS = /(^| )(index|etf)( |$)/;
+export const PASSIVE_NOTE = 'default awaiting the owner: a fund is passive when its category or its name holds the word Index, ETF or ETFs, or the words Exchange Traded';
+const PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
 export const isPassiveName = (s: string | null): boolean => s !== null && PASSIVE_WORDS.test(words(s));
+/** W-71b: a name or category that says "Fund of Fund(s)" or "FoF(s)" (the proxy rule's own FUND_OF_FUNDS words). */
+export const isFundOfFundsName = (s: string | null): boolean => s !== null && FUND_OF_FUNDS.test(words(s));
 
 /** The proxied index of a category, or why there is none. */
 export function categoryIndexOf(category: string | null, indexes: readonly string[] = INDEX_NAMES): { index: string } | { why: string } {

@@ -20,7 +20,7 @@ import { reviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
 import { figure } from '../../helpers/observation-example-rule.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
-import { indexResultsOf } from '../../../app/src/engine/lookthrough/index-proxy.ts';
+import { indexResultsOf, isPassiveName, PASSIVE_NOTE } from '../../../app/src/engine/lookthrough/index-proxy.ts';
 import { ENGINE_REQUESTS, observationInputOf, SCOPES_DIFFER } from '../../../app/src/observations/adapter.ts';
 import { evaluateRules } from '../../../app/src/observations/framework.ts';
 import { composeRun, WITHHELD_FILL, WORDING_AWAITING_OWNER } from '../../../app/src/observations/compose.ts';
@@ -218,12 +218,12 @@ describe('W-71 item 4: every sentence true for what is printed', () => {
 
   test('c. the card says which funds were compared and how many holdings were outside the comparison (the engine\'s count)', () => {
     const card = cardOf(metrics(41.2))[0]!;
-    assert.ok(card.statusNotes.includes('Compared: the 2 funds with a company list; 2 holdings of funds without a company list are outside the comparison.'), card.statusNotes.join(' | '));
+    assert.ok(card.statusNotes.includes('Compared: the 2 funds with a company list. 2 holdings of funds expected to hold equity have no company list and are outside the comparison.'), card.statusNotes.join(' | '));
     assert.ok(card.statusNotes.some((n) => n.startsWith('Fund weights: Fund A 15.00%, Fund B 10.00% of the scope\'s market value')), card.statusNotes.join(' | '));
     const none = cardOf(metrics(41.2, [A, B], 0))[0]!;
-    assert.ok(none.statusNotes.includes('Compared: the 2 funds with a company list; no holding of a fund without a company list is outside the comparison.'), none.statusNotes.join(' | '));
+    assert.ok(none.statusNotes.includes('Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one.'), none.statusNotes.join(' | '));
     const unknown = cardOf(metrics(41.2, [A, B], null))[0]!;
-    assert.ok(unknown.statusNotes.includes('Compared: the 2 funds with a company list; the number of holdings outside the comparison is not available.'), unknown.statusNotes.join(' | '));
+    assert.ok(unknown.statusNotes.includes('Compared: the 2 funds with a company list. The number of holdings of funds without a company list is not available.'), unknown.statusNotes.join(' | '));
   });
 
   test('c. silent: section 3\'s line says no pair of the funds compared is at or above 35.00%, with the holdings outside', () => {
@@ -233,7 +233,7 @@ describe('W-71 item 4: every sentence true for what is printed', () => {
     assert.equal(fam.overlap.notCovered.length, 1);
     const { composition } = compositionFor({ result: v.lt, error: null }, fam.basis.key, 'RO', AS_OF);
     const line = observationsVM(composition, {}).notFired.find((n) => n.ruleId === 'DIV-03')!;
-    assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; 1 holding of a fund without a company list is outside the comparison');
+    assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; 1 holding of a fund expected to hold equity has no company list and is outside the comparison');
   });
 
   test('d. no raw placeholder at any severity or mode, on the rule\'s real fills (passive true, false, unknown; count present or not)', () => {
@@ -256,5 +256,99 @@ describe('W-71 item 4: every sentence true for what is printed', () => {
       }
     }
     assert.ok(checked > 300, String(checked));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-71b: the fix round of the Gate B reviews (financial F1, F2, F5; code F4, F6)
+
+describe('W-71b FIX 1: the passive word test and funds of funds', () => {
+  test('a. whole words, case ignored, in the name or the category: Index, ETF, ETFs, Exchange Traded; letters inside a word are not', () => {
+    for (const s of ['Sample Nifty 50 Exchange Traded Fund', 'Other ETFs', 'Sample Nifty 50 ETF', 'Index Funds', 'sample exchange-traded fund', 'SAMPLE INDEX FUND']) assert.equal(isPassiveName(s), true, s);
+    for (const s of ['Indexa Growth Fund', 'Retfold Fund', 'Sample Flexi Cap Fund', 'Exchange Fund', 'Traded Value Fund', null]) assert.equal(isPassiveName(s), false, String(s));
+    assert.match(PASSIVE_NOTE, /default awaiting the owner/);
+    assert.match(PASSIVE_NOTE, /Exchange Traded/);
+  });
+
+  // The pair's funds named by hand in the index results of the SAME scope (the rows the adapter copies the flag from)
+  const w = world([row(PAPA, 30), row(QUEBEC, 20), row(DELTA, 150, { asset: 'Debt' })]);
+  const fam = w.scope((s) => s.basis.scope.kind === 'family');
+  const withPair = (pct: number): ScopeLookthrough => ({ ...fam, overlap: { ...fam.overlap, pairs: fam.overlap.pairs.map((p) => ({ ...p, pct: { ...p.pct, v: pct } as typeof p.pct })) } });
+  const held = (names: [string, string | null][]) => ({
+    scope: fam.basis.key, byIndex: [],
+    held: fam.overlap.funds.map((f, i) => ({ key: `${f.provider}|${f.sourceKey}`, label: names[i]![0], category: names[i]![1], equityScheme: true, hasCompanies: true, why: null })),
+  });
+  const diagnosisOf = (names: [string, string | null][]) => {
+    const input = observationInputOf(withPair(41.2), 'RO', AS_OF, undefined, undefined, held(names));
+    const card = observationsVM(composeRun(evaluateRules([DIV_03], input), [DIV_03]), {}, [DIV_03]).groups.flatMap((g) => g.items)[0]!;
+    return { text: card.parts.find((p) => p.label === 'Diagnosis')!.text, notes: card.statusNotes, passive: (input.metrics['overlap.funds'] as { v: Array<{ passive: boolean | null }> }).v.map((f) => f.passive) };
+  };
+
+  test('d. an Exchange Traded Fund, a fund in "Other ETFs", a fund of funds: the diagnosis is withheld; two plain funds print it', () => {
+    const plain: [string, string | null] = ['Sample Flexi Cap Fund', 'Flexi Cap Fund'];
+    for (const [other, passive] of [
+      [['Sample Nifty 50 Exchange Traded Fund', 'Large Cap Fund'], true],
+      [['Sample Gold Tracker', 'Other ETFs'], true],
+      [['Sample Nasdaq 100 Fund of Fund', 'FoF Overseas'], null],
+      [['Sample Global FoF', 'Flexi Cap Fund'], null],
+      [['Sample Indexa Growth Fund', 'Flexi Cap Fund'], false],
+    ] as const) {
+      const d = diagnosisOf([plain, [other[0], other[1]]]);
+      assert.deepEqual(d.passive, [false, passive], other[0]);
+      assert.equal(d.text, passive === false ? BANK_DIAGNOSIS : WORDING_AWAITING_OWNER, other[0]);
+    }
+    assert.equal(diagnosisOf([plain, ['Sample Value Fund', 'Value Fund']]).text, BANK_DIAGNOSIS);
+  });
+
+  test('b. a fund of funds is neither active nor passive for DIV-03 (null), named "cannot tell" on the card; DIV-08\'s rows keep the word test', () => {
+    const d = diagnosisOf([['Sample Flexi Cap Fund', 'Flexi Cap Fund'], ['Sample Nasdaq 100 Fund of Fund', 'FoF Overseas']]);
+    assert.ok(d.notes.some((n) => n.includes('cannot tell whether')), d.notes.join(' | '));
+  });
+});
+
+describe('W-71b FIX 2: the count says exactly what it counts (holdings of funds expected to hold equity, without a company list)', () => {
+  test('a scope with a debt fund and a direct share: the debt fund is not counted and nothing reads wider', () => {
+    const v = world([row(PAPA, 30), row(QUEBEC, 20), row(DELTA, 100, { asset: 'Debt' }), row('HDFC Bank', 10, { product: 'Direct Equity' })]);
+    const f = v.scope((s) => s.basis.scope.kind === 'family');
+    assert.equal(f.overlap.notCovered.length, 0, 'the debt fund and the share are not in the engine\'s list');
+    const input = observationInputOf({ ...f, overlap: { ...f.overlap, pairs: f.overlap.pairs.map((p) => ({ ...p, pct: { ...p.pct, v: 41.2 } as typeof p.pct })) } }, 'RO', AS_OF);
+    const card = observationsVM(composeRun(evaluateRules([DIV_03], input), [DIV_03]), {}, [DIV_03]).groups[0]!.items[0]!;
+    assert.ok(card.statusNotes.includes('Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one.'), card.statusNotes.join(' | '));
+    assert.ok(!card.statusNotes.join(' ').includes('outside the comparison'), 'at 0 nothing claims the scope\'s other holdings were compared or excluded');
+  });
+
+  test('1 and many, singular and plural', () => {
+    assert.ok(cardOf(metrics(41.2, [A, B], 1))[0]!.statusNotes.includes('Compared: the 2 funds with a company list. 1 holding of a fund expected to hold equity has no company list and is outside the comparison.'));
+    assert.ok(cardOf(metrics(41.2, [A, B], 3))[0]!.statusNotes.includes('Compared: the 2 funds with a company list. 3 holdings of funds expected to hold equity have no company list and are outside the comparison.'));
+  });
+});
+
+describe('W-71b FIX 3: fewer than two funds in the matrix reads "not applicable" with the engine\'s reason', () => {
+  test('one fund with equity: section 3 says "DIV-03, not applicable: the scope holds fewer than two funds with equity"', () => {
+    const v = world([row(PAPA, 1), row(DELTA, 1, { asset: 'Debt' })]);
+    const f = v.scope((s) => s.basis.scope.kind === 'family');
+    const { composition } = compositionFor({ result: v.lt, error: null }, f.basis.key, 'RO', AS_OF);
+    const line = observationsVM(composition, {}).notFired.find((n) => n.ruleId === 'DIV-03')!;
+    assert.deepEqual([line.outcome, line.line], ['not applicable', 'DIV-03, not applicable: the scope holds fewer than two funds with equity']);
+  });
+
+  test('two funds, one without a company list: an input is missing, so it stays "not evaluated" with the engine\'s reason', () => {
+    const v = world([row(PAPA, 1), row('Tango Overseas Fund of Fund', 1, { cat: 'FoF', amc: 'Axis' })]);
+    const f = v.scope((s) => s.basis.scope.kind === 'family');
+    const { composition } = compositionFor({ result: v.lt, error: null }, f.basis.key, 'RO', AS_OF);
+    const line = observationsVM(composition, {}).notFired.find((n) => n.ruleId === 'DIV-03')!;
+    assert.equal(line.outcome, 'not evaluated');
+    assert.ok(line.missing.some((m) => m.includes('fewer than two funds of the scope have a company list')), line.missing.join(' | '));
+  });
+});
+
+describe('W-71b FIX 4: a fund name with a line break or a control character cannot split the card notes', () => {
+  test('the notes stay three lines; the name is printed with a space', () => {
+    const nl = String.fromCharCode(10);
+    const bel = String.fromCharCode(7);
+    const card = cardOf(metrics(41.2, [{ ...A, label: `Fund${nl}A` }, { ...B, label: `Fund${bel}B`, passive: true }]))[0]!;
+    assert.equal(card.statusNotes.length, 3, card.statusNotes.join(' | '));
+    assert.ok(card.statusNotes[1]!.startsWith('Fund weights: Fund A 15.00%, Fund B 10.00%'), card.statusNotes[1]);
+    assert.ok(card.statusNotes.every((n) => !/[\x00-\x1f\x7f]/.test(n)));
   });
 });
