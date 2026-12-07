@@ -11,12 +11,21 @@
 // does not word: "{amc_1} is within {near_pp} percentage points of the {cap}% cap" in place of the top-two clause.
 
 import { defineRule, isNumber } from '../framework.ts';
-import { fillTemplate } from '../compose.ts';
+import { fillTemplate, WITHHELD_FILL } from '../compose.ts';
 import { fmtPct, fmtThreshold, housesOnly, isAmcRows } from './shared.ts';
+import { displayRounded } from '../../views/format.ts';
+import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 
 const CAP_ROUNDING = 1e-9;
 /** line 384, the bank's clause. */
 const TOP2_CLAUSE = 'together they are more than a third of the mutual fund book';
+/** W-75 item 3: a third of the book at two decimals. The rule fires from `amc_top2_watch_pct` (33.00, D-030, unchanged), but
+ * "more than a third" is not true for a top-two share that prints 33.00 to 33.33 (judged at two decimals, the display rule).
+ * Default awaiting the owner: the rule still fires and the diagnosis that carries the clause is WITHHELD (compose.ts
+ * WITHHELD_FILL; "wording awaiting the owner" on the screen, never in the text or an export), with the implication, which
+ * begins "so" and gives the clause's consequence. Owner question: (a) as built, (b) fire only above 33.33, (c) the owner's
+ * wording for this band. */
+export const A_THIRD_PRINTED = 33.33;
 /** wording: default awaiting the owner (the bank words only the top-two case). */
 const NEAR_CAP_CLAUSE = '{amc_1} is within {near_pp} percentage points of the {cap}% cap';
 
@@ -65,6 +74,7 @@ export const CON_02 = defineRule({
       fills: {
         amc_1: h1.name, pct_1: fmtPct(h1.pct), amc_2: h2.name, pct_2: fmtPct(h2.pct),
         watch_clause: 'text' in clause ? clause.text : '',
+        ...(top2Hit && displayRounded(top2, DEFAULT_DECIMALS) <= A_THIRD_PRINTED ? { [WITHHELD_FILL]: 'diagnosis,implication' } : {}),
       },
     }];
   },

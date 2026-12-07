@@ -7,9 +7,17 @@ import { excelFixed } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { notRankedWhy } from '../../engine/lookthrough/figures.ts';
 
-/** A percent number for a text: two decimals, Excel's rounding, a hyphen-minus when negative (D-029). */
+/** A percent number for a text: two decimals, Excel's rounding, a hyphen-minus when negative (D-029). W-75 item 1: the sign
+ * is the PRINTED figure's, so a value that rounds to zero at two decimals (-0.004) prints "0.00%", never "-0.00%". */
 export function fmtPct(v: number): string {
-  return `${v < 0 ? '-' : ''}${excelFixed(v, DEFAULT_DECIMALS)}%`;
+  const fixed = excelFixed(v, DEFAULT_DECIMALS);
+  return `${v < 0 && !/^[0.]*$/.test(fixed) ? '-' : ''}${fixed}%`;
+}
+
+/** W-75 item 6: a count and its noun, the noun singular for exactly 1 ("0 funds", "1 fund", "2 funds"). The one helper for every
+ * count-plus-noun the observations print. `plural` defaults to the singular plus "s". */
+export function countOf(n: number, singular: string, plural = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : plural}`;
 }
 
 /** A threshold for a text ("20" for the cap's "{cap}%"): as the table gives it, no rounding. */

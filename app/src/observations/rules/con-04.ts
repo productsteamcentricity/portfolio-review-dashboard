@@ -14,9 +14,13 @@
 // Only the single-stock test fired: the text is withheld (V-21 R1), the T pointer is the bank's for this case.
 // Wording: default awaiting the owner for fewer than 10 listed stocks: "The top {top_n} holdings" (top_n = the count of
 // the companies ranked: W-38b, a short line is never one of the top N).
+// W-75 item 6: with fewer than two companies ranked, "The top 1 holdings are ..., so a few companies drive the result" is not
+// true: the diagnosis is withheld (compose.ts WITHHELD_FILL, "wording awaiting the owner"; default awaiting the owner, owner
+// question: the wording for one company).
 // Default awaiting the owner: severity 'attention'; affected share = the top-N share of equity.
 
 import { defineRule, isNumber } from '../framework.ts';
+import { WITHHELD_FILL } from '../compose.ts';
 import { COVERAGE_BASE_EQUITY, componentsByShare, coverageClause, fmtPct, isSeriesLines } from './shared.ts';
 
 const TOP_N = 10;
@@ -75,6 +79,7 @@ export const CON_04 = defineRule({
         ...(topHit ? { top10_pct: fmtPct(top10) } : {}),
         coverage_clause: coverageClause(ctx.lowestCoverage('top10Pct', 'unique', 'companies'), qualify, COVERAGE_BASE_EQUITY),
         ...(stockHit ? { stock: largest.label, stock_pct: fmtPct(largest.pct) } : {}),
+        ...(fewer && rankedCount < 2 ? { [WITHHELD_FILL]: 'diagnosis' } : {}),
       },
     }];
   },

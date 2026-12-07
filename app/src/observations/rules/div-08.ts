@@ -42,7 +42,7 @@
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
-import { fmtPct, isFiniteNum, isObj, isText } from './shared.ts';
+import { countOf, fmtPct, isFiniteNum, isObj, isText } from './shared.ts';
 import { displayRounded, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { categoryKey } from '../../engine/classify/benchmarks.ts';
@@ -122,7 +122,7 @@ export function div08OutcomeNote(rows: readonly CategoryRow[], alphaPresent: boo
   const outside = notJudgedList(cands.filter((r) => !isInRuleScope(r)));
   const parts: string[] = [];
   if (notCompared !== '' || outside !== '') {
-    parts.push(`tested on ${tested.length} of ${inScope.length} active equity funds${notCompared === '' ? '' : `; not compared: ${notCompared}`}${outside === '' ? '' : `; outside this rule: ${outside}`}`);
+    parts.push(`tested on ${tested.length} of ${countOf(inScope.length, 'active equity fund')}${notCompared === '' ? '' : `; not compared: ${notCompared}`}${outside === '' ? '' : `; outside this rule: ${outside}`}`);
   }
   if (!alphaPresent && inScope.some((r) => categoryKey(r.category) === 'largecap')) parts.push(ALPHA_NOT_TESTED);
   return parts.length === 0 ? null : parts.join('; ');

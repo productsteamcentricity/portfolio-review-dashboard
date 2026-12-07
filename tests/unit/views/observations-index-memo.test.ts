@@ -85,7 +85,7 @@ describe('W-60c C3: index results once per scope, never reused for another scope
     assert.ok(fam.some((x) => x.includes('tested on 4 of 5 active equity funds')), fam.join('\n'));
     const other = a1.find((o) => o.label === 'Adviser: Other Distributor')!;
     assert.notDeepEqual(seen.get(`family-a|${other.label}|RO`), fam, 'Other Distributor does not hold the family\'s funds');
-    assert.ok(seen.get(`family-a|${other.label}|RO`)!.some((x) => x.includes('tested on 1 of 1 active equity funds')));
+    assert.ok(seen.get(`family-a|${other.label}|RO`)!.some((x) => x.includes('tested on 1 of 1 active equity fund;')));
 
     storeOn('family-b', store);
     walk('family-b');

@@ -75,6 +75,7 @@ import type { DayNumber, MissingValue, PresentValue, Provenance, Unit, Value } f
 import type { PortfolioQuants, QuantsFund, WeightedReturn } from '../model/returns.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { categoryIndexRows, INDEX_NAMES, isFundOfFundsName, NO_PROXY_REASON, NOT_EQUITY_WITH_INDEX, type ActiveShareRow, type CategoryIndexRow, type HeldFund, type IndexComparison, type IndexResults } from '../engine/lookthrough/index-proxy.ts';
+import { countOf } from './rules/shared.ts';
 
 /** The figures the rules need that no engine produces yet: path -> the request to the engine's owner. */
 export const ENGINE_REQUESTS: Readonly<Record<string, string>> = Object.freeze({});
@@ -485,7 +486,7 @@ export function notJudgedWhy(r: RowLike): string | null {
   if (r.kind === 'sleeve') {
     if (r.membersWhy !== undefined) return r.membersWhy;
     const members = r.members ?? [];
-    if (members.length !== r.funds) return `${members.length} of the ${r.funds} funds held in the sleeve have a figure of their own`;
+    if (members.length !== r.funds) return `${members.length} of the ${countOf(r.funds, 'fund')} held in the sleeve have a figure of their own`;
     const gap = members.find((m) => m.activeShare === undefined);
     if (gap) return `its fund ${gap.label} has no figure of its own: ${gap.why ?? 'not computed'}`;
   }
@@ -519,15 +520,16 @@ export function notJudgedGroups(rows: readonly RowLike[]): NotJudgedGroup[] {
  * (K funds)". Every name is cut at NAME_MAX_CHARS and every reason at REASON_MAX_CHARS. */
 export function notJudgedList(rows: readonly RowLike[], max = NAMES_PER_REASON): string {
   const groups = notJudgedGroups(rows);
-  const noun = rows.some((x) => x.kind === 'sleeve') ? 'sleeves' : 'funds';
+  const noun = rows.some((x) => x.kind === 'sleeve') ? 'sleeve' : 'fund';
   const shown = groups.slice(0, REASON_GROUPS_MAX).map((g) => {
     const reason = cut(g.reason, REASON_MAX_CHARS);
     const names = g.names.slice(0, max).map((n) => cut(n, NAME_MAX_CHARS));
     if (g.count === 1) return `${names[0]}: ${reason}`;
-    return `${g.count} ${noun}: ${reason} (${names.join(', ')}${g.count > max ? ` and ${g.count - max} more` : ''})`;
+    return `${countOf(g.count, noun)}: ${reason} (${names.join(', ')}${g.count > max ? ` and ${g.count - max} more` : ''})`;
   });
   const rest = groups.slice(REASON_GROUPS_MAX);
-  if (rest.length > 0) shown.push(`and ${rest.length} other reason${rest.length === 1 ? '' : 's'} (${rest.reduce((t, g) => t + g.count, 0)} ${noun})`);
+  // W-75 item 6: "(1 fund)", never "(1 funds)"
+  if (rest.length > 0) shown.push(`and ${countOf(rest.length, 'other reason')} (${countOf(rest.reduce((t, g) => t + g.count, 0), noun)})`);
   return shown.join('; ');
 }
 

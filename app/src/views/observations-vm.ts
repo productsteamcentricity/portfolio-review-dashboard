@@ -48,6 +48,7 @@ import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/fr
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
 import { CARD_NOTES_FILL, OUTCOME_NOTES, RULES, shippedRules } from '../observations/rules/index.ts';
+import { countOf } from '../observations/rules/shared.ts';
 
 export const MODE_LABEL: Readonly<Record<ObservationMode, string>> = Object.freeze({
   RO: 'Portfolio Review Only', RB: 'Portfolio Review with Rebalancing',
@@ -66,6 +67,8 @@ export const NO_AS_ON_LEAD = 'The observation rules are not run: the review has 
 /** Default awaiting the owner (wording of the W-48b ticket): a rule not run on the chosen scope. */
 export const NOT_TESTED_ON_SCOPE = 'not tested on this scope: this rule is tested on the family only';
 export const NOT_TESTED_HEADING = 'Not tested on this scope';
+/** The sentence printed when no observation is shown for the scope. */
+export const NO_OBSERVATION_SHOWN = 'No observation is shown for this scope.';
 const NO_LOOKTHROUGH_REASON = 'this page carries no look-through data';
 /** W-64 K2: the rules whose NOT APPLICABLE inputs are shown as "not applicable: <reason>" (the wording a default awaiting the owner).
  * W-71b F5: DIV-03 too (fewer than two funds with equity in the scope). */
@@ -344,4 +347,17 @@ export function observationsVM(
     orphanEdits,
     lint: lintLines(c.lint),
   };
+}
+
+/**
+ * W-75 item 5: the sentence when no observation is shown (null when one is). "No observation is shown" alone would claim more
+ * than the app knows when a rule could not be evaluated, so the count of the rules listed below as "not evaluated" or "error"
+ * (the composer's notFired, as the view-model lists them; a rule "not tested on this scope" or "not applicable" is not counted)
+ * follows it. Wording: default awaiting the owner (W-75 ticket); the singular and plural are the helper's (shared.ts countOf).
+ */
+export function noObservationLine(vm: Pick<ObservationsVM, 'groups' | 'qualifiers' | 'notFired'>): string | null {
+  if (vm.groups.length > 0 || vm.qualifiers.length > 0) return null;
+  const n = vm.notFired.filter((r) => r.outcome === 'not evaluated' || r.outcome === 'error').length;
+  if (n === 0) return NO_OBSERVATION_SHOWN;
+  return `${NO_OBSERVATION_SHOWN} ${countOf(n, 'rule')} could not be evaluated; ${n === 1 ? 'it is' : 'they are'} listed below.`;
 }

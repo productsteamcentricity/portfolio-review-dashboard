@@ -41,7 +41,7 @@
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
-import { isFiniteNum, isObj } from './shared.ts';
+import { countOf, isFiniteNum, isObj } from './shared.ts';
 import { displayRounded } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { isSleeveCandidate, notJudgedList, notJudgedWhy, SLEEVES_BY_CATEGORY_INDEX } from '../adapter.ts';
@@ -61,7 +61,7 @@ export function div09OutcomeNote(rows: readonly CategoryRow[]): string | null {
   const cands = rows.filter(isSleeveCandidate);
   const not = notJudgedList(cands);
   if (not === '') return null;
-  return `tested on ${cands.filter((r) => notJudgedWhy(r) === null).length} of ${cands.length} sleeves of two or more active funds; not compared: ${not}`;
+  return `tested on ${cands.filter((r) => notJudgedWhy(r) === null).length} of ${countOf(cands.length, 'sleeve')} of two or more active funds; not compared: ${not}`;
 }
 
 export const DIV_09_BANK_E = 'Individually the {n} {category} funds are {min_as} to {max_as} different from the {index}; combined, the sleeve is only {sleeve_as} different.';

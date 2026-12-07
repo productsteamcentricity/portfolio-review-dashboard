@@ -5,7 +5,7 @@
 // the engine's: no arithmetic here. List keys carry the item's index, so two lines that read the same never share a key.
 
 import type { ObservationCard, ObservationsVM } from '../../views/observations-vm.ts';
-import { NOT_TESTED_HEADING } from '../../views/observations-vm.ts';
+import { noObservationLine, NOT_TESTED_HEADING } from '../../views/observations-vm.ts';
 import { Chip, Group } from './group.tsx';
 import { ObservationEditor } from './observation-editor.tsx';
 
@@ -65,7 +65,7 @@ export function ObservationList({ vm, lead, scopeLabel, fns }: { vm: Observation
     <>
       <Group id="group-observations" title="Observations" note={scopeLabel}>
         {lead !== null ? <p class="empty-lead" id="observations-lead">{lead}</p> : null}
-        {none && lead === null ? <p class="lead" id="observations-none">No observation is shown for this scope.</p> : null}
+        {none && lead === null ? <p class="lead" id="observations-none">{noObservationLine(vm)}</p> : null}
         {vm.groups.map((g, gi) => (
           <section key={`${gi}:${g.driver}`} class="obs-group" id={`obs-group-${g.driver}`} aria-labelledby={`obs-group-${g.driver}-h`}>
             <h4 id={`obs-group-${g.driver}-h`}>{g.heading}</h4>
