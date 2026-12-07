@@ -68,11 +68,12 @@ export type FrameDeckExport =
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
   computeReview(req: ReviewRequest): Review;
-  exportDeck(review: Review, vm: OverviewVM, logo: LogoAsset | null): Promise<ExportResult>;
+  /** W-72: `stillCurrent`, asked before saving: false gives no file and null (the store says why). */
+  exportDeck(review: Review, vm: OverviewVM, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<ExportResult | null>;
   /** `returns` (M3a, NB-03): the Fund IRR sheet when present. `extra.performance` (M3b, NB-02): the store's performance
    * tables, written as the Performance sheet. `extra.irrReturns`: the accepted IRR file's returns, so the client sheets'
-   * subtotals come from the IRR file as section 5's do (MOD-05's review N2). */
-  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null }): Promise<ExportResult>;
+   * subtotals come from the IRR file as section 5's do (MOD-05's review N2). W-72: `stillCurrent` as exportDeck's. */
+  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null }, stillCurrent?: () => boolean): Promise<ExportResult | null>;
   /** A31 (M9a, W-7): a deck of the picker (full, picked, one section). Optional, so the test fakes stay valid. */
   exportFrameDeck?(input: ScreenDeckInput, req: SelectionRequest, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<FrameDeckExport>;
   now(): string;
@@ -146,11 +147,19 @@ export function browserWiring(build: BuildStamp): Wiring {
   return {
     loadBaseFile: (bytes, fileName, answers) => loadBaseFile(bytes, fileName, XLSX as SheetJSLike, { answers, now }),
     computeReview: (req) => computeReview(req, { now, build }),
-    exportDeck: async (_review, vm, logo) => finish('pptx', vm, await buildOverviewDeck(vm, { logo, now }, lib), deckFileName(vm)),
-    exportWorkbook: async (review, vm, returns, extra) => finish('xlsx', vm, buildOverviewWorkbook({
-      ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
-      ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
-    }), workbookFileName(vm)),
+    exportDeck: async (_review, vm, logo, stillCurrent) => {
+      const bytes = await buildOverviewDeck(vm, { logo, now }, lib);
+      if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
+      return finish('pptx', vm, bytes, deckFileName(vm));
+    },
+    exportWorkbook: async (review, vm, returns, extra, stillCurrent) => {
+      const bytes = buildOverviewWorkbook({
+        ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
+        ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
+      });
+      if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
+      return finish('xlsx', vm, bytes, workbookFileName(vm));
+    },
     exportFrameDeck: async (input, req, logo, stillCurrent) => {
       const deck = await buildScreenDeck(input, req, { logo, now }, lib);
       if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };

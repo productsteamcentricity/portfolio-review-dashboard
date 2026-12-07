@@ -12,7 +12,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { Wiring } from '../../app/src/ui/wiring.ts';
-import { createStore, deckInputsOf, exportGateOf, lookthroughExportOf, type Store } from '../../app/src/ui/store.ts';
+import { createStore, deckInputsOf, exportGateOf, EXPORT_STALE, lookthroughExportOf, type Store } from '../../app/src/ui/store.ts';
 import { fixtureById, nodeWiring, type NodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs, sampleReview } from '../helpers/sample-review.ts';
 import { irrFixtures } from '../fixtures/make-irr-files.ts';
@@ -823,7 +823,7 @@ test('C4: a deck whose review is removed or replaced while it is built is not sa
     if (change === 'remove') store.dispatch({ type: 'remove' });
     else store.dispatch({ type: 'file-picked', fileName: 'family-b.xlsx', bytes: fixtureById('family-b').bytes });
     release();
-    assert.deepEqual(await out, { kind: 'stale', reason: DECK_STALE }, change);
+    assert.deepEqual(await out, { kind: 'stale', reason: EXPORT_STALE.deck }, change); // W-72: the store's sentence
     assert.equal(w.last.pptx, null, change);
     assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 0, change);
   }
@@ -842,7 +842,7 @@ test('W-56c FU-1: an as-on change or a scope change while the deck is built: no 
     assert.ok(change === 'as-on' ? store.get().asOn !== AS_ON : store.get().scopeKey !== 'family', `${change}: the change took effect`);
     assert.equal(store.get().upload.loaded, loaded, `${change}: the same base file (the session check alone would pass)`);
     release();
-    assert.deepEqual(await out, { kind: 'stale', reason: DECK_STALE }, change);
+    assert.deepEqual(await out, { kind: 'stale', reason: EXPORT_STALE.deck }, change); // W-72: the store's sentence
     assert.equal(w.last.pptx, null, change);
     assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 0, change);
   }
