@@ -1,6 +1,6 @@
 # Pending owner input
 
-Collected during the window of 2 Dec 2026 by the Moderator; brought up to date 7 Dec 2026 (records round 15: the questions the owner's eight rulings of 4 Dec answered, at 17:44 and 17:47 IST, moved to "Answered" or reduced to what is left of them; the new questions of PRs #132 to #152 as questions 37 to 60; records round 16: the new questions of PRs #154 to #161 as questions 61 to 67; records round 17, 8 Dec 2026: the questions the owner's rulings of 7 Dec 2026 answered moved to "Answered" or reduced to what is left of them, and the new questions of PRs #165 and #166 and of the scaling ruling as questions 68 to 70). A question is open until the
+Collected during the window of 2 Dec 2026 by the Moderator; brought up to date 7 Dec 2026 (records round 15: the questions the owner's eight rulings of 4 Dec answered, at 17:44 and 17:47 IST, moved to "Answered" or reduced to what is left of them; the new questions of PRs #132 to #152 as questions 37 to 60; records round 16: the new questions of PRs #154 to #161 as questions 61 to 67; records round 17, 7 Dec 2026: the questions the owner's rulings of 7 Dec 2026 answered moved to "Answered" or reduced to what is left of them, and the new questions of PRs #165 and #166 and of the scaling ruling as questions 68 to 70). A question is open until the
 owner answers it. A default is **the Moderator's default, pending the owner**: it is not the owner's ruling, and silence
 is not approval. Nothing here changes the preview as it stands.
 

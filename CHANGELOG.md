@@ -4,7 +4,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Changed (records, registers-17, 8 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+### Changed (records, registers-17, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #162 to #166 (7 Dec 2026) and one entry for the owner's rulings of 7 Dec
   2026, copied from the pull request texts, the workers' record lines and the Moderator's record of the owner's answers.
   `docs/project-control/DECISION_LOG.md` section 2.4 (the rulings with his option labels and typed words, the Moderator's own

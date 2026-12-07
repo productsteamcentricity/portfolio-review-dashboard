@@ -1,7 +1,7 @@
 # Project state
 
-**Last updated:** 8 Dec 2026 (registers-17, records round 17, for the Moderator).
-- **Records (8 Dec 2026, registers-17, docs only):** PRs #162 to #166 below and the owner's rulings of 7 Dec 2026; main `5499d17`;
+**Last updated:** 7 Dec 2026 (registers-17, records round 17, for the Moderator).
+- **Records (7 Dec 2026, registers-17, docs only):** PRs #162 to #166 below and the owner's rulings of 7 Dec 2026; main `5499d17`;
   `/next/` 12,446,527 bytes, SHA-256 `5ccd0c6a...5bea` (it was 12,436,868 bytes at registers-16); the live page unchanged (MD5
   `04079A77...`). On the preview now, as before, plus: the analyst types the date of an uploaded client statement and it is printed
   with the holdings read from it on section 4, in the workbook and in the decks (PR #166); the workbook's Read Me and Performance
@@ -26,12 +26,12 @@
   (Recommended)"; the weekly usage ceiling rule is 95%. He confirmed as built the items listed in KI-393 and ruled for a change items
   13, 18, 21, 23, 27, 36, 40, 41 and 47 and the exports of B2 (KI-394 to KI-405). Items 1 and the later-date rule are built by
   PR #166; items 23 and 36 were being built by other workers when this was written. Nothing of the other change items is built.
-- **Closed or narrowed by these PRs and rulings (8 Dec 2026):** the workbook saying the Read Me "Not loaded." with a pack loaded and
+- **Closed or narrowed by these PRs and rulings (7 Dec 2026):** the workbook saying the Read Me "Not loaded." with a pack loaded and
   the pack lines missing from the workbook (KI-388, KI-392, PR #165); the default "date not stated" now only for an empty date box
   (KI-383, PR #166); the "default awaiting the owner" marks of the confirmed items (KI-393); open owner questions 30, 31, 37 to 39,
   41 to 44, 49, 51 to 56, 62 to 65 answered and others reduced; new questions 68 to 70. New rows: KI-393 to KI-409. Release blocker
   KI-369: needed only before the live page is replaced (A4).
-- **Next on the new build (8 Dec 2026, after PR #166):** the preview mark off released parts (A2) and the Stage 1 bar (A3) before the
+- **Next on the new build (7 Dec 2026, after PR #166):** the preview mark off released parts (A2) and the Stage 1 bar (A3) before the
   first release; the open build changes of the owner's rulings (KI-394 to KI-404); the follow-ups of PRs #163 to #166 (KI-406 to
   KI-409); the tax wiring (KI-366); the reader limits that need a Web Worker (KI-372); the C-20 slide (KI-374).
 

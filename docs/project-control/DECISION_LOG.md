@@ -47,7 +47,7 @@ KI-367, KI-354 and KI-370 to KI-386) and `docs/coordination/PENDING_USER_INPUT.m
 recounted. (`docs/DECISIONS.md` holds the D entries and was not changed; this log's section 2.4 is where rulings without a D number
 are recorded.)
 
-**Updated:** 8 Dec 2026 (IST), prepared by the records worker for the Moderator on branch `docs/records-17` (base `main` 5499d17).
+**Updated:** 7 Dec 2026 (IST), prepared by the records worker for the Moderator on branch `docs/records-17` (base `main` 5499d17).
 Section 2.4: the owner's rulings of 7 Dec 2026, each with his option label or typed words as the Moderator's record gives them,
 against the question each answered: the release decision A1 to A4 (it amends D-024 and the 4 Dec ruling on IT's check of the
 Excel library, by notes on those rows), the go-live aim, the weekly usage ceiling, the disclaimer (B1), the exports and the
@@ -1372,4 +1372,4 @@ These are Claude's recommendations. None is a decision until the named approver 
 | 4 Dec 2026 | MOD-07 (registers-13, records round 13) | Section 2.4: the owner's rulings of 3 Dec 2026 (usage, review tiers, archiving, the master instructions, M4, hybrids, arbitrage, tax 1 to 8, drawdown, SheetJS, plan A, the refresh pause, the goal, the successor); "about 12:25 IST" of "Hold at 80%" corrected to "shortly after 12:00 IST" |
 | 4 Dec 2026 | Moderator (registers-14, records round 14) | Section 2.4: the owner's rulings of 4 Dec 2026 (the merger-or-switch rule's clarifications, the Excel library file, the arbitrage floor, the catch-all sector line); the 3 Dec rows for the arbitrage floor and Tax 5 point to them |
 | 7 Dec 2026 | Moderator (registers-15, records round 15) | Section 2.4: the owner's eight rulings of 4 Dec 2026 given at 17:44 and 17:47 IST (validation F2 and F5, the many-fund kinds, a plan change with a scheme change, an analyst's answer against the rule, plain fractions in the PMS and AIF reader, which schemes count as arbitrage, the lines never ranked); the four round-14 rows that left these points as defaults point to them |
-| 8 Dec 2026 | Moderator (registers-17, records round 17) | Section 2.4: the owner's rulings of 7 Dec 2026 (the release decision A1 to A4, the go-live aim, the weekly ceiling, B1, B2, B5, the items ruled for a change, and two tables of the items ruled or accepted as built); the 4 Dec row on IT's check and the D-024 index row carry an "amended by" note |
+| 7 Dec 2026 | Moderator (registers-17, records round 17) | Section 2.4: the owner's rulings of 7 Dec 2026 (the release decision A1 to A4, the go-live aim, the weekly ceiling, B1, B2, B5, the items ruled for a change, and two tables of the items ruled or accepted as built); the 4 Dec row on IT's check and the D-024 index row carry an "amended by" note |
