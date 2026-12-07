@@ -21,7 +21,7 @@
 //     withheld, and that PART alone: it is left out of the text (the full text, the edit's prefill, any export) and listed
 //     in `withheldParts`; the screen prints the fixed line WORDING_AWAITING_OWNER in its place on the card only (W-53c).
 //     The passing parts print as written. With no passing part the observation is not shown, its reason
-//     WORDING_AWAITING_OWNER.
+//     WORDING_AWAITING_OWNER. A rule may name further parts to withhold the same way in its finding's WITHHELD_FILL (W-71).
 //   - What did not print is kept (review V-11 F2): the run's refused findings (`problems`) and every rule that ended in
 //     error, silent or not evaluated (`notFired`), so a screen built on the Composition alone cannot lose them.
 
@@ -55,6 +55,13 @@ export const ADVICE_WORDS = /\b(?:should|consider|recommend|buy|sell|switch)/i;
  * reason of an observation none of whose parts passes it. */
 export const WORDING_AWAITING_OWNER = 'wording awaiting the owner';
 export type TextPart = 'evidence' | 'diagnosis' | 'implication' | 'action';
+/** W-71: a finding's fill (read by no template) naming parts, comma-separated, that the composer withholds EXACTLY as a part
+ * failing the no-advice guard (left out of the text, listed in `withheldParts`, WORDING_AWAITING_OWNER on the card only): for
+ * the bank's words that advise without a guard word (DIV-03's "Consolidating the pair...") or that are untrue for one finding
+ * (DIV-03's "Two active fees" on a pair with a passive fund). It only adds to the guard, never lifts it. */
+export const WITHHELD_FILL = 'withheld_parts';
+const forcedWithheld = (fills: Readonly<Record<string, string>>): ReadonlySet<string> =>
+  new Set((fills[WITHHELD_FILL] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== ''));
 
 /** The precision materiality is compared and kept at: the documents give none; 9 places only remove float noise. */
 export const MATERIALITY_DECIMALS = 9;
@@ -122,6 +129,7 @@ function composeText(rule: AnyRule | undefined, o: Observation, mode: Observatio
   const withheldParts: TextPart[] = [];
   if (tpl === undefined) return { text: null, withheldParts };
   const fills = o.fills ?? {};
+  const forced = forcedWithheld(fills);
   const parts: ComposedText['parts'] = { evidence: '', diagnosis: '', implication: '' };
   const unfilled: string[] = [];
   let passing = 0;
@@ -130,14 +138,14 @@ function composeText(rule: AnyRule | undefined, o: Observation, mode: Observatio
   for (const f of ['diagnosis', 'evidence', 'implication'] as const) {
     const r = fillTemplate(tpl[f], fills);
     if ('unfilled' in r) { unfilled.push(`the ${f} part needs the fill ${r.unfilled}, which is not available`); continue; }
-    if (ADVICE_WORDS.test(tpl[f])) { withheldParts.push(f); continue; }
+    if (ADVICE_WORDS.test(tpl[f]) || forced.has(f)) { withheldParts.push(f); continue; }
     parts[f] = r.text;
     if (r.text.trim() !== '') passing += 1;
   }
   if (tpl.action !== undefined) {
     const r = fillTemplate(tpl.action, fills);
     if ('text' in r && r.text.trim() !== '') {
-      if (ADVICE_WORDS.test(tpl.action)) withheldParts.push('action');
+      if (ADVICE_WORDS.test(tpl.action) || forced.has('action')) withheldParts.push('action');
       else { parts.action = r.text; passing += 1; }
     }
   }

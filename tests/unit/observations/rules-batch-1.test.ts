@@ -261,7 +261,7 @@ describe('CON-06 sector concentration', () => {
 // DIV-03
 
 const funds = (n: number, weight = 10) => figure(Array.from({ length: n }, (_, i) =>
-  ({ index: i, sourceKey: `scheme-${i}`, label: `Fund ${String.fromCharCode(65 + i)}`, weightPct: weight })));
+  ({ index: i, sourceKey: `scheme-${i}`, label: `Fund ${String.fromCharCode(65 + i)}`, weightPct: weight, passive: false })));
 
 describe('DIV-03 high-overlap pair', () => {
   const m = (...pairs: Array<[number, number, number]>): Metrics =>
@@ -280,7 +280,8 @@ describe('DIV-03 high-overlap pair', () => {
   test('the text word for word, RO; in RB the action needs {stronger_fund} and is dropped', () => {
     const ro = 'Two active fees are being paid for substantially the same portfolio. Fund A and Fund B share 41.26% of their '
       + 'holdings. The second fund adds little diversification.';
-    assert.deepEqual(texts(DIV_03, m([0, 1, 41.255])), [`${ro} Consolidating the pair would keep the exposure with one fee.`]);
+    // W-71: the RO action advises and is withheld (wording awaiting the owner; tests/unit/observations/div-03-feed.test.ts)
+    assert.deepEqual(texts(DIV_03, m([0, 1, 41.255])), [ro]);
     assert.deepEqual(texts(DIV_03, m([0, 1, 41.255]), 'family', 'RB'), [ro]);
   });
 

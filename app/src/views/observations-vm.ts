@@ -67,8 +67,9 @@ export const NO_AS_ON_LEAD = 'The observation rules are not run: the review has 
 export const NOT_TESTED_ON_SCOPE = 'not tested on this scope: this rule is tested on the family only';
 export const NOT_TESTED_HEADING = 'Not tested on this scope';
 const NO_LOOKTHROUGH_REASON = 'this page carries no look-through data';
-/** W-64 K2: the rules whose NOT APPLICABLE inputs are shown as "not applicable: <reason>" (the wording a default awaiting the owner). */
-const PLAIN_NOT_APPLICABLE: ReadonlySet<string> = new Set(['DIV-08', 'DIV-09']);
+/** W-64 K2: the rules whose NOT APPLICABLE inputs are shown as "not applicable: <reason>" (the wording a default awaiting the owner).
+ * W-71b F5: DIV-03 too (fewer than two funds with equity in the scope). */
+const PLAIN_NOT_APPLICABLE: ReadonlySet<string> = new Set(['DIV-03', 'DIV-08', 'DIV-09']);
 
 /** Architecture §11: the With Rebalancing mode needs a valid scenario. None exists before the analyst's plan (M8). */
 export const RB_CHECKS: readonly string[] = Object.freeze([
@@ -325,7 +326,8 @@ export function observationsVM(
       // W-64 K2: DIV-08 / DIV-09 whose every missing input is NOT APPLICABLE (the data is there; the rule does not apply) say so in
       // plain words, with the reason; every other not-evaluated line keeps its format (an owner question for all rules)
       if (r.kind === 'not-evaluated' && PLAIN_NOT_APPLICABLE.has(r.ruleId) && r.missing.length > 0 && r.missing.every((m) => m.status === STATUS.NOT_APPLICABLE)) {
-        const reason = r.missing.map((m) => m.reason).join('; ');
+        // W-71b: one reason once (DIV-03's two inputs carry the engine's one reason)
+        const reason = [...new Set(r.missing.map((m) => m.reason))].join('; ');
         return { ruleId: r.ruleId, outcome: 'not applicable' as const, reason, line: `${r.ruleId}, not applicable: ${reason}`, missing: [] };
       }
       const outcome = r.kind === 'not-evaluated' ? 'not evaluated' as const : r.kind;

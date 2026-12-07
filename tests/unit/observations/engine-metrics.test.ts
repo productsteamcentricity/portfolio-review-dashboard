@@ -164,8 +164,8 @@ describe('the adapter reads the engines\' new figures; which rules now evaluate'
   const clientA = scopes.find((s) => s.basis.label === A)!;
   const input = observationInputOf(family, 'RO', AS_OF);
 
-  test('the four paths are the engine\'s figures, the look-through ones with the sleeve\'s coverage; only overlap.funds stays a request', () => {
-    assert.deepEqual(Object.keys(ENGINE_REQUESTS), ['overlap.funds']);
+  test('the four paths are the engine\'s figures, the look-through ones with the sleeve\'s coverage; no request is left (W-71: overlap.funds is fed)', () => {
+    assert.deepEqual(Object.keys(ENGINE_REQUESTS), []);
     close(val(input.metrics['amc.top2Pct'] as Value<number>), 7 / 8.5 * 100, 'HDFC 4 + SBI 3 of a book of 8.5');
     close(val(input.metrics['lookthrough.equity.top10Pct'] as Value<number>), 3.26 / 5.1 * 100);
     close(val(input.metrics['lookthrough.equity.sectorTop2Pct'] as Value<number>), 100);
@@ -177,17 +177,18 @@ describe('the adapter reads the engines\' new figures; which rules now evaluate'
     close(val(observationInputOf(clientA, 'RO', AS_OF).metrics['amc.top2Pct'] as Value<number>), 4 / 4.5 * 100, 'client A: SBI 3 + HDFC 1 of 4.5');
   });
 
-  test('family: CON-02 silent (HDFC is past the cap), CON-04 and CON-06 fire on the engine\'s figures; DIV-03 still waits for the fund weights', () => {
+  test('family: CON-02 silent (HDFC is past the cap), CON-04 and CON-06 fire on the engine\'s figures; DIV-03 is evaluated on the engine\'s fund weights (W-71) and silent', () => {
     const run = evaluateRules(shippedRules(), input);
     assert.deepEqual(run.results.map((r) => [r.ruleId, r.kind]), [
-      ['DIV-03', 'not-evaluated'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
+      /* W-71: the highest pair is Papa and Quebec, 30.00, below 35 */
+      ['DIV-03', 'silent'], ['CON-01', 'fired'], ['CON-02', 'silent'], ['CON-04', 'fired'], ['CON-06', 'fired'],
       /* batch 3 (A26): no returns results passed to the adapter, so the PERF rules are not evaluated */
       ['PERF-06', 'not-evaluated'], ['PERF-07', 'not-evaluated'], ['PERF-10', 'not-evaluated'],
       /* W-60 (A27): no index results passed to the adapter, so DIV-08 and DIV-09 are not evaluated */
       ['DIV-08', 'not-evaluated'], ['DIV-09', 'not-evaluated'],
     ]);
     const div03 = run.results[0]!;
-    assert.deepEqual(div03.kind === 'not-evaluated' && div03.missing.map((m) => m.path), ['overlap.funds']);
+    assert.notEqual(div03.kind, 'not-evaluated', 'W-71: overlap.funds is fed');
     const c = composeRun(run, RULES);
     const texts = c.shown.map((x) => x.text?.full ?? '');
     assert.ok(texts.includes('The top 6 holdings are 63.92% of the equity portfolio, so a few companies drive the result.'), texts.join('\n'));
