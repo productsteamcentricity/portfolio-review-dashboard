@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { REPO } from '../../helpers/sheetjs.ts';
-import { BOOK_K, MARKUP, debtScope } from '../../helpers/lookthrough-debt-book.ts';
+import { BETA, BOOK_K, GAMMA, MARKUP, debtScope } from '../../helpers/lookthrough-debt-book.ts';
 import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { present } from '../../../app/src/engine/value.ts';
@@ -44,7 +44,7 @@ function hand(n: number, o: Opt = {}): { result: OverlapResult; holdings: Overla
   const funds: OverlapFund[] = holdings.map((h, i) => ({
     index: i, sourceKey: h.instrumentName, label: h.instrumentName, provider: 'equity-vendor', asOn: (o.asOn ?? (() => NO_DATE))(i),
     holdingIds: [h.id], clientIds: o.client ? ['c1' as ClientId] : [], distributorIds: [], cmv: present(1, 'cr', prov), companies: i === 0 ? 1 : 10,
-    listedPct: present((o.listed ?? (() => 100))(i), 'pct', prov),
+    listedPct: present((o.listed ?? (() => 100))(i), 'pct', prov), weightPct: present(1, 'pct', prov), hybrid: false,
   }));
   const pairs = [];
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) pairs.push({ a, b, pct: present((o.pct ?? ((x, y) => (x + y) % 60))(a, b), 'pct', prov), commonCompanies: (o.common ?? (() => 1))(a, b) });
@@ -111,6 +111,20 @@ describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line
     const { r } = screen(hand(2));
     assert.equal(r.byId.get('overlap-measure'), OVERLAP_GROSS_NOTE);
     assert.match(OVERLAP_GROSS_NOTE, /before its short futures are netted off \(gross\); this is a default awaiting the owner\.$/);
+    /* W-85: no hybrid fund ticked, no whole-fund note */
+    assert.equal(r.byId.has('overlap-hybrid-note'), false);
+  });
+
+  test('W-85: book K through the engine: the whole-fund note names Beta (hybrid) and Gamma (arbitrage), right after the gross note', () => {
+    const { scope, holdings } = debtScope(BOOK_K);
+    const { vm, r } = screen({ result: scope.overlap, holdings });
+    const note = `Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap". This applies to: 2. ${BETA.name}; 3. ${GAMMA.name}.`;
+    assert.equal(r.byId.get('overlap-hybrid-note'), note);
+    assert.equal(vm.hybridNote, note);
+    const ids = elements(screen({ result: scope.overlap, holdings }).node, (t, p) => t === 'p' && typeof p.id === 'string').map((p) => p.props.id);
+    assert.equal(ids.indexOf('overlap-hybrid-note'), ids.indexOf('overlap-measure') + 1);
+    /* one fund ticked: no matrix, no note */
+    assert.equal(screen({ result: scope.overlap, holdings }, { ...NO_OVERLAP, selected: [1] }).r.byId.has('overlap-hybrid-note'), false);
   });
 
   test('book K: the hybrid (60.00%) and arbitrage (70.00%) funds are marked with their share in named companies, never "listed in part"', () => {

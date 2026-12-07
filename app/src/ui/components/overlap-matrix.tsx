@@ -3,7 +3,9 @@
 // style), the legend, the pairs at or above the threshold, and the funds held without a company list, named as not covered
 // and in no percentage. Columns are numbered (the row gives the number and the name), so a matrix of 30 or more funds stays
 // narrow per column and scrolls inside its own box, never the page. Every text is the view-model's (views/overlap.ts): no
-// arithmetic here. The heat bands and the 99.5% "in named companies" line are the Moderator's defaults: the screen says so.
+// arithmetic here. The heat bands cut at 15%, 35% and 50% (the owner's ruling of 7 Dec 2026, KI-401); the 99.5% "in named
+// companies" line and the longest list of pairs are the Moderator's defaults: the screen says so. W-85: when a hybrid fund is
+// among the funds ticked, the view-model's whole-fund note follows the gross-measure note (#overlap-hybrid-note).
 // W-37 (reviews V-27, V-28): the data date beside the table, the gross measure of a hybrid or arbitrage fund marked as a
 // default, a 0.00% cell with a company in common told apart by text, the pairs list capped with its "showing n of m"
 // sentence, the threshold printed one way.
@@ -17,8 +19,9 @@ import { FigureCell, FigureText } from './figure-text.tsx';
 import { Notes } from './notes.tsx';
 import { OverlapControls, type OverlapDispatch } from './overlap-controls.tsx';
 
-/** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. */
-export const OVERLAP_DEFAULTS = `The heat bands (${HEAT_LEGEND.filter((e) => e.band !== 'self' && e.band !== 'none').map((e) => e.label).join(', ')}), the line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are defaults, not yet confirmed by the owner.`;
+/** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. W-85: the heat bands left this
+ * sentence (the owner ruled them on 7 Dec 2026, KI-401). */
+export const OVERLAP_DEFAULTS = `The line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are defaults, not yet confirmed by the owner.`;
 /** What a client or adviser scope does to the overlap (the live page's sentence, in plain words). */
 export const OVERLAP_SCOPE_NOTE = 'The scope picks the funds it holds; each overlap is of the two whole funds\' portfolios and is not re-based to the scope.';
 
@@ -126,6 +129,7 @@ export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [
         <p class="muted" id="overlap-scope-note">{OVERLAP_SCOPE_NOTE}</p>
         <p class="muted" id="overlap-defaults">{OVERLAP_DEFAULTS}</p>
         <p class="muted" id="overlap-measure">{vm.measureNote}</p>
+        {vm.hybridNote ? <p class="muted" id="overlap-hybrid-note">{vm.hybridNote}</p> : null}
         <p class="muted" id="overlap-asof">{vm.asOn}</p>
         <OverlapControls vm={vm} choice={choice} dispatch={dispatch} />
         <Matrix vm={vm} />

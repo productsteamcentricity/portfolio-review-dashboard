@@ -489,6 +489,13 @@ export type OverlapFund = {
    * decimals; missing, naming the fund, when either is missing, zero, negative or not finite (never 0). The base is a default
    * awaiting the owner (engine/overlap.ts FUND_WEIGHT_BASE_DEFAULT). */
   weightPct: Value<number>;
+  /** W-85 (KI-402, additive): true when a holding of the fund is routed to both sleeves (`HoldingLookthrough.expected` holds
+   * 'equity' and 'debt'): asset class 'Hybrid', an arbitrage category, or a blank class whose scheme is found only in
+   * HYBRID_ANALYTICS. It follows the holding's route, not the block the record was found in (a hybrid found through the
+   * EQUITY_ANALYTICS fallback is still hybrid). Every fund of the matrix has a known route (a blank class matching no or
+   * several blocks is excluded, a fund of funds is excluded, a fund with no record has no company list), so no unknown is
+   * read as false here. Read by the overlap's whole-fund note (views/overlap.ts hybridFundsNote). */
+  hybrid: boolean;
 };
 
 /**

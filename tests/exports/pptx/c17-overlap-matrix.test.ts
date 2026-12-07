@@ -1,17 +1,19 @@
-// covers: E-59 DA-14 KI-002
+// covers: E-59 DA-14 KI-002 KI-401 KI-402
 // C-17 overlap matrix (A33, plan M4c). Known answers by hand (tests/exports/xlsx/analytics-sample.ts): funds A and B have one
-// company in common, Infosys, min(40, 20) = 20.00%: the pair prints 20.00% and takes the 15% to under 35% fill. Bands of the
-// deck design system (§2.1): 14.99% under 15; 34.99% the 15 to 35 fill; 35.00% the 35 to 50 fill; 50.00% the top fill; the
-// diagonal its own fill. A matrix of 12 funds runs over two blocks of columns, no fund or pair dropped.
+// company in common, Infosys, min(40, 20) = 20.00%: the pair prints 20.00% and takes the 15% to under 35% fill. Fills of the
+// deck design system (§2.1) on the owner's cut-offs of 7 Dec 2026, 15, 35 and 50 (the screen's, W-85): 14.99% under 15;
+// 34.99% the 15 to 35 fill; 35.00% the 35 to 50 fill; 50.00% the top fill; the diagonal its own fill. A matrix of 12 funds
+// runs over two blocks of columns, no fund or pair dropped. W-85: the whole-fund note of the hybrid funds ticked is on the
+// slide, by name, or by count when 30 hybrid funds' names do not fit.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sample } from '../xlsx/analytics-sample.ts';
 import { selectOverlap } from '../../../app/src/engine/overlap.ts';
-import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
+import { buildOverlapVM, HYBRID_WHOLE_FUND_NOTE } from '../../../app/src/views/overlap.ts';
 import type { OverlapCellVM, OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { notCoveredSentence, C17_BANDS, C17_DIAGONAL, C17_INDEX_LINE, C17_LEGEND_LEAD, c17Fill, c17Included, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { notCoveredSentence, C17_BANDS, C17_DIAGONAL, C17_INDEX_LINE, C17_LEGEND_LEAD, c17Fill, c17Included, hybridNotePointer, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { assertContentArea, assertLint, deckOf, lib, MARKER } from './sheet-deck.ts';
 
 const s = sample();
@@ -61,6 +63,7 @@ describe('C-17 overlap matrix', () => {
     assert.equal(pair.fill, C17_BANDS[1].fill);
     const legend = sl.tables.find((t) => t.name === 'C-17 legend')!;
     assert.equal(legend.rows[0]!.cells[0]!.text, C17_LEGEND_LEAD);
+    assert.equal(C17_LEGEND_LEAD, 'Fills of this slide (the same cut-offs as the screen, 15%, 35% and 50%):');
     // W-62b follow-up 3: the legend names the diagonal's fill; no ".." anywhere on the slide.
     assert.equal(legend.rows[0]!.cells.at(-1)!.text, 'The same fund');
     assert.equal(legend.rows[0]!.cells.at(-1)!.fill, C17_DIAGONAL.slice(1));
@@ -108,6 +111,34 @@ describe('C-17 overlap matrix', () => {
     const ms = (used.user + used.system) / 1000;
     assert.ok(ms < 5000, `${Math.round(ms)} ms`);
     assert.equal(r.figures.length, 300 * 299);
+  });
+
+  test('W-85: the whole-fund note follows the gross basis on the slide; 30 ticked hybrid funds: by count, the names in the notes', async () => {
+    const vm = vmOf();
+    const named: OverlapVM = { ...vm, hybridNote: `${HYBRID_WHOLE_FUND_NOTE} This applies to: 2. ${vm.funds[1]!.label}.`, hybridFundIndexes: [1] };
+    const { inv } = await draw(named);
+    const on = inv.slides[0]!.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
+    assert.ok(on.includes(vm.measureNote) && on.includes(named.hybridNote!), on);
+    assertContentArea(inv.slides[0]!);
+    const w = wide(vm, 30);
+    const of30 = (suffix: string): OverlapVM => ({ ...w, hybridNote: `${HYBRID_WHOLE_FUND_NOTE} This applies to: ${w.funds.map((f) => `${f.number}. ${f.label}${suffix}`).join('; ')}.`, hybridFundIndexes: w.funds.map((f) => f.index) });
+    /* 30 ticked hybrid funds with short names: the names fit and stay on the slide, the matrix in the content area */
+    const fits = of30(' With A Long Synthetic Hybrid Name');
+    for (const sl of (await draw(fits)).inv.slides) {
+      const t = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
+      assert.ok(t.includes(fits.hybridNote!), t);
+      assertContentArea(sl);
+    }
+    /* names too long for the note box: the pointer on the slide, the names in the notes under it */
+    const long = ` ${'With A Very Long Synthetic Hybrid Scheme Name '.repeat(5)}Regular Growth`;
+    for (const sl of (await draw(of30(long))).inv.slides) {
+      const t = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
+      assert.ok(t.includes(hybridNotePointer(30)) && !t.includes('30. Made Up Fund 30'), t);
+      assert.ok(sl.notes.includes(`30. Made Up Fund 30${long}`), 'the names in the notes under the slide');
+      assertContentArea(sl);
+    }
+    assert.equal(hybridNotePointer(30), `${HYBRID_WHOLE_FUND_NOTE} This applies to 30 funds of the matrix, named in the notes under this slide.`);
+    assert.equal(hybridNotePointer(1), `${HYBRID_WHOLE_FUND_NOTE} This applies to 1 fund of the matrix, named in the notes under this slide.`);
   });
 
   test('fewer than two funds ticked: no slide', () => {
