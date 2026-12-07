@@ -165,7 +165,7 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
   };
   // W-74b: the upload line of a page, when an observation printed on it comes from a rule that reads the look-through
   const detailsOf = (es: readonly Entry[]) => observationUploadDetails(opts.upload, es.map((e) => e.card.ruleId));
-  // (five names, or the count alone when the page's bullets would not fit with them: the marks never stop the deck)
+  // (five names, else the count line, which is required: W-74c; when even it leaves no room the existing paging and refusal decide)
   const footOf = (es: readonly Entry[]) => {
     const levels = uploadLevels(detailsOf(es));
     if (levels.length > 1) levels[0] = { ...levels[0]!, maxBoxH: Number.POSITIVE_INFINITY };

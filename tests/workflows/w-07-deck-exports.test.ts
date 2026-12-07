@@ -963,7 +963,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     const { store } = storeOf('family-a');
     const st = store.get();
     const NO_DATE = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'the uploaded statement states no date' } as const;
-    for (const [n, len] of [[6, 300], [1, 1000]] as const) {
+    for (const [n, len] of [[6, 300], [1, 1000], [1, 1100], [1, 1150]] as const) {
       const lt = structuredClone(st.lookthrough.result!);
       const fam = lt.scopes.find((x) => x.basis.key === 'family')!;
       const ids = [...new Set([...fam.equity.contributors, ...fam.debt.contributors].map((c) => c.holdingId as string))].slice(0, n);
@@ -977,9 +977,18 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
           if (k >= 0) Object.assign(f, { provider: 'soa-upload', asOn: NO_DATE, label: longName(ids.indexOf(f.holdingIds[k]!)) });
         }
       }
-      const out = await buildScreenDeck({ ...deckInputsOf(st)!, review, lookthrough: lt, irrReturns: st.irr.returns }, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+      let out: Awaited<ReturnType<typeof buildScreenDeck>>;
+      try {
+        out = await buildScreenDeck({ ...deckInputsOf(st)!, review, lookthrough: lt, irrReturns: st.irr.returns }, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+      } catch (e) {
+        // W-74c: past the names the page enforces for ordinary content, C-07's own over-full rule may refuse (its own message)
+        assert.ok(len > 1000 && /^C-07: (no layout exists|the notes that must stay|the "What is working" card)/.test((e as Error).message), `${n} x ${len}: ${(e as Error).message}`);
+        continue;
+      }
       assert.ok(out.kind === 'deck', `${n} x ${len}: the deck is built`);
       const slides = await inv(out.bytes);
+      // W-74c: no built slide names the upload in its notes without the line on the slide itself
+      for (const s of slides) if (/uploaded statement/.test(s.notes)) assert.ok(/read from an uploaded statement/.test(s.xml), `${n} x ${len} slide ${s.index}: the line is on the slide, not only in its notes`);
       const on = (s: Slide): string => s.shapes.filter((o) => o.name === 'chrome footnote' || / notes$/.test(o.name)).map((o) => o.text).join(' ');
       for (const id of ['C-07', 'C-15', 'C-17']) {
         const ss = slides.filter((s) => s.shapes.some((o) => o.name.startsWith(`${id} `)));

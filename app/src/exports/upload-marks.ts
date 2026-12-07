@@ -161,22 +161,25 @@ export function uploadDetail(where: UploadWhere, items: readonly UploadItem[], n
 /** A form of the slide line for placeNotes: its details, the most room their full form may take, and sentences for the notes. */
 export type UploadLevel = { details: Detail[]; maxBoxH: number | null; extraNotes: string[] };
 /**
- * W-74b: the forms of the line, tried in order until the slide's layout exists, so the marks never stop a deck:
+ * W-74b, W-74c: the forms of the line, tried in order:
  *   0 the renderer's own rule (five names, or the count when the names do not fit its box: maxBoxH null);
  *   1 the count sentence and the dates sentence (the pointer);
- *   2 the count sentence alone, the names and the dates sentence in the notes under the slide;
- *   3 nothing on the slide, the names and the dates sentence in the notes (only when even the count sentence leaves no layout).
- * Forms 2 and 3 are a DEFAULT AWAITING THE OWNER (W-74b): they meet only names that already crowd the slide (a 1,000-character
- * scheme name on C-07); the rule "never stop the deck" is put before "the dates sentence on the slide" there.
+ *   2 the count sentence alone, with the names and the dates sentence in the notes under the slide (DEFAULT AWAITING THE OWNER).
+ * The count sentence is REQUIRED content of a slide that prints a marked figure: there is no form without it (W-74c; the
+ * "notes only" form of W-74b is deleted). Its room is reserved in the notes box before the slide's other content is laid out;
+ * when even form 2 leaves no layout, the slide's EXISTING over-full rule decides (it pages, gives way or refuses with its own
+ * message, as it does for any content that does not fit).
+ * W-74c narrows "a mark never makes a deck fail": a mark may not make a deck fail for names up to the cut length the reader
+ * and the page enforce for ordinary content (UPLOAD_NAME_MAX here); for a name so long that the slide's own content is already
+ * at its limit (a fund or company name of over 1,000 characters also printed elsewhere on the slide), the slide's existing
+ * over-full rule decides.
  */
 export function uploadLevels(details: readonly UploadDetail[]): UploadLevel[] {
   if (details.length === 0) return [{ details: [], maxBoxH: null, extraNotes: [] }];
-  const notes = details.map((d) => d.notes ?? d.full);
   return [
     { details: [...details], maxBoxH: null, extraNotes: [] },
     { details: [...details], maxBoxH: Number.NEGATIVE_INFINITY, extraNotes: [] },
     { details: details.map((d) => ({ full: d.short, pointer: d.short, notes: d.notes ?? d.full, notesAlways: true })), maxBoxH: Number.POSITIVE_INFINITY, extraNotes: [LT_UPLOAD_DATES_TEXT] },
-    { details: [], maxBoxH: null, extraNotes: [...notes, LT_UPLOAD_DATES_TEXT] },
   ];
 }
 

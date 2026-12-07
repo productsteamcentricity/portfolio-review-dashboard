@@ -179,3 +179,29 @@ describe('W-74b the workbook: "and K more" only where each of the K is marked on
     assert.ok(t.startsWith(`A fund of this sheet is read from an uploaded statement: ${f.label} (${LT_UPLOAD_CELL_NO_DATE}).`), t);
   });
 });
+
+describe('W-74c: the count line is required content of C-07 (never notes only)', () => {
+  test('a sweep of other protected notes from short to over-full: each slide built carries the line on the slide; otherwise C-07 refuses with its own message', async () => {
+    const eq: EquityVM = { ...equityVM(family, { unit: 'crore', holdingLabel: S.label }), contributors: contributorsOf(1, 100) as never };
+    const specs: Spec[] = [
+      ...Array.from({ length: 5 }, (_x, k): Spec => ({ ruleId: `POS-0${k + 1}`, severity: 'positive' })),
+      { ruleId: 'CON-01' }, { ruleId: 'CON-02' }, ...Array.from({ length: 5 }, (_x, k): Spec => ({ ruleId: `ALL-0${k + 1}` })),
+    ];
+    const c = composition(specs);
+    const forms = new Set<string>();
+    for (let len = 0; len <= 6000; len += 100) {
+      const base = c07Facts({ overview: standardVM(), scope: 'family', equity: eq });
+      const facts = { ...base, notes: [...base.notes, ...(len > 0 ? [`A made up protected note. `.padEnd(len, 'z') + '.'] : [])] };
+      try {
+        const { inv } = await deckOf((pptx) => renderC07(pptx, { vm: vmOf(c), composition: c, facts, rules: RULES }, { ...opts, asOnText: '30 Sep 2026' }));
+        const sl = inv.slides[0]!;
+        assert.ok(/read from an uploaded statement/.test(sl.xml), `${len}: built without the line on the slide`);
+        forms.add(sl.xml.includes('is read from the client statement uploaded in section 1') ? 'with dates' : 'count alone');
+      } catch (e) {
+        assert.match((e as Error).message, /^C-07: (no layout exists|the notes that must stay|the "What is working" card)/, `${len}`);
+        forms.add('refused');
+      }
+    }
+    assert.ok(forms.has('refused') && forms.has('with dates'), [...forms].join(', '));
+  });
+});

@@ -278,8 +278,8 @@ function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly {
   return out.join(' ') + tailNotBuilt;
 }
 
-/** W-74b: the slide with the upload line as five names, or (when no layout exists with it) as the count alone; never a
- * failure the marks cause. */
+/** W-74b, W-74c: the slide with the upload line as five names, else the count line (required content: upload-marks.ts
+ * uploadLevels); when even the count line leaves no layout, C-07's existing over-full rule refuses with its own message. */
 export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Options): C07Result {
   const levels = uploadLevels(input.facts.details ?? []);
   // the five names in full first (the box may grow: rows give way to it, as to any protected note), then the later forms

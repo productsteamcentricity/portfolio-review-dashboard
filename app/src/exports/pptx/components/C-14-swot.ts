@@ -136,7 +136,7 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
     ...(leftOut > 0 ? [`${leftOut} ${leftOut === 1 ? 'pointer is' : 'pointers are'} left out: not passing the deck text lint.`] : []),
   ];
   // W-74b: the upload line when a printed pointer comes from a rule that reads the look-through: five names, or the count when
-  // the quadrants would not fit with them (checked before the slide is made; the marks never stop the deck)
+  // the quadrants would not fit with them; the count line is required (W-74c): if even it does not fit, the existing refusal decides
   const L = FLOW_LAYOUT;
   const size = typeSize('body');
   const printedRules = C14_QUADRANTS.flatMap((q) => input.composition.swot[q].pointers.filter((p) => printed[q].includes(xmlSafe(p.text)))

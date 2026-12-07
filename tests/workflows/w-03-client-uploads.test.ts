@@ -397,6 +397,76 @@ describe('W-3: C-13 and C-14 after an upload (W-74b)', () => {
   });
 });
 
+describe('W-3: a marked figure on a slide always carries the line on the slide (W-74c)', () => {
+  /** Every built slide that prints the marked figure (`printed` on the slide XML) or names the upload in its notes carries the
+   * line on the slide itself (the slide XML, never the notes XML). */
+  const assertMarked = (slides: Slide[], printed: string): number => {
+    let n = 0;
+    for (const sl of slides) {
+      const notesMark = /uploaded statement/.test(sl.notes);
+      if (!sl.xml.includes(printed) && !notesMark) continue;
+      n += 1;
+      assert.ok(/read from an uploaded statement|rest, for (this holding|these holdings|\d+ holdings?), on an uploaded statement/.test(sl.xml), `slide ${sl.index} prints a marked figure or names the upload in its notes, but its own XML has no line`);
+    }
+    return n;
+  };
+  for (const len of [1575, 1600, 1650, 1675, 1700]) {
+    test(`a company name of ${len} characters in the statement: C-13 and C-14 carry the line, or are refused by their existing over-full rule`, async () => {
+      const { w, store } = reviewed();
+      const big = 'Bigco '.padEnd(len, 'Industries ').slice(0, len);
+      const rows = [soaRow({ scheme: PMS_NAME, company: big, corrected: big, hold: 40, sector: 'Bank', mcap: 'Large Cap' }), ...alphaRows(PMS_NAME).slice(1)];
+      store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'big.xlsx', bytes: xlsxOf({ Statement: [SOA_HEADER, ...rows] }) });
+      store.dispatch({ type: 'scope-picked', key: client(store.get(), 'Sample Client A').basis.key });
+      acknowledgeAllCatalogue(store);
+      for (const d of [{ kind: 'section', sectionId: 'observations' }, { kind: 'full' }] as const) {
+        const before = w.last.pptx;
+        let refused: string | null = null;
+        try {
+          const out = await store.exportFrameDeck(d);
+          if (out.kind !== 'deck') refused = JSON.stringify(out);
+        } catch (e) { refused = (e as Error).message; }
+        if (refused !== null) {
+          // the slide's existing over-full rule (its own message), never a message of the marks
+          assert.match(refused, /C-1[34]: (the observation .* do not fit an empty slide|the \w+ pointers do not fit their quadrant)|C-07: |do not fit/, refused);
+          assert.equal(w.last.pptx, before, 'refused: no file');
+          continue;
+        }
+        const slides = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides;
+        assertMarked(slides, 'Bigco Industries');
+      }
+    });
+  }
+});
+
+describe('W-3: a statement removed, for a scheme that also has an embedded look-through (W-74c)', () => {
+  test('the AIF read from a statement is marked; removed, the same files rebuilt list the AIF again from the embedded data, unmarked', async () => {
+    const { w, store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'aif.xlsx', bytes: xlsxOf({ Statement: [SOA_HEADER, ...alphaRows(AIF_NAME, 'AIF')] }) });
+    const h = (n: string) => store.get().lookthrough.result!.holdings.find((x) => store.get().review!.holdings.find((y) => y.id === x.holdingId)!.instrumentName === n)!;
+    assert.equal(h(AIF_NAME).provider, 'soa-upload', 'the statement overrides the embedded record of the AIF');
+    acknowledgeAllCatalogue(store);
+    const rowsOf = async (): Promise<unknown[][]> => { await store.exportWorkbook(); return sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), 'Equity Analytics')); };
+    const aifNote = (rows: unknown[][]): string | null => {
+      const head = rows[0]!;
+      const r = rows.find((x) => x[head.indexOf(LT_SHEET_HEADERS.block)] === 'Holding included' && x[head.indexOf(LT_SHEET_HEADERS.name)] === AIF_NAME);
+      return r ? String(r[head.indexOf(LT_SHEET_HEADERS.note)] ?? '') : null;
+    };
+    assert.equal(aifNote(await rowsOf()), LT_UPLOAD_CELL_NO_DATE, 'marked while the statement is in use');
+    assert.equal((await store.exportFrameDeck({ kind: 'full' })).kind, 'deck');
+    const deckWith = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides.map((sl) => sl.xml).join('');
+    assert.ok(deckWith.includes('read from an uploaded statement'));
+    store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    assert.notEqual(h(AIF_NAME).provider, 'soa-upload', 'the embedded record is back');
+    acknowledgeAllCatalogue(store);
+    const after = await rowsOf();
+    assert.equal(aifNote(after), '', 'the AIF row is listed again, and carries no mark');
+    assert.ok(!/uploaded statement|date not stated/.test(JSON.stringify(after)));
+    assert.equal((await store.exportFrameDeck({ kind: 'full' })).kind, 'deck');
+    const slides = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides;
+    assert.ok(!slides.some((sl) => /uploaded statement|date not stated/.test(sl.xml + sl.notes)), 'the deck rebuilt carries no mark');
+  });
+});
+
 describe('W-3: exports with a statement no holding uses (W-74)', () => {
   test('a statement read but used by no holding: no mark in the workbook or the deck', async () => {
     const { w, store } = reviewed();
