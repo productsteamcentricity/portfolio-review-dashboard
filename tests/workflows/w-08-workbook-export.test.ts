@@ -44,6 +44,7 @@ import { ymdToDay } from '../../app/src/engine/dates.ts';
 import { sha256Hex } from '../../app/src/services/sha256.ts';
 import { fixedClock } from '../../app/src/services/clock.ts';
 import { createScreenerStore, memoryBackend } from '../../app/src/services/screener-store.ts';
+import { packNotes } from '../../app/src/views/performance.ts';
 import { currentPackOf, performanceWithPack } from '../../app/src/data/performance-sources.ts';
 import { notRunTickReason } from '../../app/src/views/validation-panel.ts';
 import { SHEETS, clientSheetNames } from '../../app/src/exports/xlsx/sheet-names.ts';
@@ -464,8 +465,8 @@ function pack(cycle: string): AcceptedPack {
   };
 }
 
-describe('W-8 step 6: after a Screener pack is loaded (an expected gap: the workbook does not mention the pack today)', () => {
-  test('the Read Me still says the MF Screener is not loaded; no Source Register line, no pack file name or SHA; no score or rank', async () => {
+describe('W-8 step 6: after a Screener pack is loaded (W-79: the Read Me and the Performance sheet carry the pack lines)', () => {
+  test('the Read Me names the pack as the screen does; no Source Register line, no pack file name or SHA; no score or rank', async () => {
     const packs = createScreenerStore(memoryBackend(), { now: fixedClock('2026-12-07T10:00:00Z'), sha256: sha256Hex });
     let next: AcceptedPack | null = null;
     const port: ScreenerPort = {
@@ -475,7 +476,8 @@ describe('W-8 step 6: after a Screener pack is loaded (an expected gap: the work
       currentPack: () => currentPackOf(packs),
     };
     const nw = nodeWiring();
-    const w: NodeWiring = { ...nw, performance: (holdings, uploads, p) => performanceWithPack(holdings, uploads, p ?? null, FILE_BLOCK_TEXT) };
+    let lastPerf: ReturnType<typeof performanceWithPack> | null = null;
+    const w: NodeWiring = { ...nw, performance: (holdings, uploads, p) => (lastPerf = performanceWithPack(holdings, uploads, p ?? null, FILE_BLOCK_TEXT)) };
     const { store } = open({ wiring: w, screener: port });
     await store.exportWorkbook();
     const without = book(w);
@@ -486,16 +488,20 @@ describe('W-8 step 6: after a Screener pack is loaded (an expected gap: the work
     await store.exportWorkbook();
     const withPack = book(w);
     const text = allText(withPack);
-    // EXPECTED GAP (a known follow-up, no pack lines in the workbook yet): the Read Me row reads "Not loaded." although a pack
-    // is loaded, and nothing names the pack. This test fails the day the workbook starts to say something about the pack; then
-    // replace these lines by the assertions of the new lines.
-    assert.equal(find(tab(withPack, SHEETS.readMe), { Item: 'MF Screener' })[1], 'Not loaded.');
+    // W-79: the Read Me row is the screen's own head line for the pack (packNotes); before the pack it read "Not loaded.".
+    assert.equal(find(tab(without, SHEETS.readMe), { Item: 'MF Screener' })[1], 'Not loaded.');
+    const head = packNotes(lastPerf!.pack!)[0]!;
+    // this synthetic pack joins no holding of the book, so the engine refuses it, and the line says so
+    assert.equal(head, 'MF Screener data pack (cycle 15 Nov 2026): not used for fund returns: no vendor name maps to a fund in the pack.');
+    assert.equal(find(tab(withPack, SHEETS.readMe), { Item: 'MF Screener' })[1], head);
     assert.equal(tab(withPack, SHEETS.sources).length, tab(without, SHEETS.sources).length, 'no Source Register line for the pack');
     assert.ok(!text.includes('synthetic_2026-11-15') && !text.includes(pack('2026-11-15').summary.sha256), 'neither the pack file nor its SHA-256');
     assert.ok(!text.includes('pr-datapack-v1'), 'not the contract');
-    // Every sheet is cell for cell the build without a pack (this pack has one fund record that no holding of the book joins), but
-    // the Audit Log, which lists the earlier export; no row of it is about the pack.
-    assert.deepEqual(diffSheets(without, withPack), [SHEETS.audit]);
+    // W-79: the Read Me and the Performance sheet (it has weighted rows: the pack's lines follow them) differ from the build without
+    // a pack, and the Audit Log (the earlier export); every other sheet is cell for cell the same; no Audit Log row is about the pack.
+    assert.deepEqual(diffSheets(without, withPack).sort(), [SHEETS.readMe, SHEETS.performance, SHEETS.audit].sort());
+    const perf = tab(withPack, SHEETS.performance);
+    assert.deepEqual(perf.slice(-packNotes(lastPerf!.pack!).length).map((r) => r[col(perf, 'Name')]), packNotes(lastPerf!.pack!), 'the Performance sheet ends with the pack lines');
     assert.deepEqual(kindsAdded(without, withPack), { export: 1 }, 'the one row added is the earlier export');
     // No Screener score or rank anywhere (D-026: read only in the browser; never written)
     assert.ok(!/\bscore\b|\brank\b/i.test(text), 'no score or rank in any cell');

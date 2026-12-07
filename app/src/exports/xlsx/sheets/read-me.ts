@@ -7,7 +7,7 @@ import { numCell, strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
-import { RETURNS_NOTE } from '../../../views/performance.ts';
+import { packNotes, RETURNS_NOTE } from '../../../views/performance.ts';
 
 export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings as loaded, the allocation by asset class, '
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
@@ -40,7 +40,10 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     add('Transactions (IRR) file SHA-256', s.id);
   }
   add('Reference data', 'Not used in this version.');
-  add('MF Screener', 'Not loaded.');
+  // W-79: with a pack in the performance result, the screen's own head line for it (packNotes, never reworded; default awaiting
+  // the owner); without one, as before. A loaded pack always gives a note; the gap is only that when the performance calculation itself fails there is no result, so this row still reads "Not loaded." while a pack is loaded, and no pack figure is on any sheet.
+  const pack = ctx.input.performance?.pack;
+  add('MF Screener', pack ? packNotes(pack)[0]! : 'Not loaded.');
   add('Build id', build.buildId);
   add('Build channel', build.channel);
   for (const l of build.libraries) add(`Library ${l.name} ${l.version}`, l.sha256 === null ? 'npm package, bundled' : `SHA-256 ${l.sha256}`);
