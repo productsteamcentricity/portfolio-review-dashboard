@@ -1,6 +1,36 @@
 # Project state
 
-**Last updated:** 7 Dec 2026 (registers-17, records round 17, for the Moderator).
+**Last updated:** 7 Dec 2026 (registers-18, records round 18, for the Moderator).
+- **Records (7 Dec 2026, registers-18, docs only):** PRs #167 to #172 below; main `90cf564`; `/next/` 12,451,259 bytes, SHA-256
+  `fc078d6c...051c` (it was 12,446,527 bytes at registers-17); the live page unchanged (MD5 `04079A77...`). On the preview now, as
+  before, plus: PERF-06 prints the rule bank's sentence, the owner's approved exception to the no-advice check (PR #168); an index
+  list adding to slightly over 100 is scaled to 100 (PR #169); section 4 says when the uploaded client statement, or a scheme of it, was
+  refused (PR #170); the overlap colour bands cut at 15 / 35 / 50 on the screen, the slide and the sheet, and a note says that overlap is
+  measured on the whole fund when a hybrid fund is shown (PR #172; the note is the Moderator's reading of the owner's typed words). A
+  workflow test for switching families is on main (PR #171, W-9). Merge times are those of the merge commits (IST); the table is in the
+  order of merging.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #167 | 07 Dec 20:34 | `3c10075` | records round 17 (registers-17) | unchanged |
+  | #168 | 07 Dec 20:48 | `8d93e29` | PERF-06 prints the rule bank's sentence (the owner's approved exception) | changed: 12,447,562 bytes |
+  | #169 | 07 Dec 21:04 | `0cd4af0` | an index list adding to slightly over 100 is scaled to 100 | changed: 12,448,080 bytes |
+  | #170 | 07 Dec 21:20 | `ac30631` | section 4 says when the uploaded statement, or a scheme of it, was refused | changed: 12,448,998 bytes |
+  | #171 | 07 Dec 21:36 | `834ae01` | workflow test W-9: switching families leaves nothing of the first (tests only) | unchanged: 12,448,998 bytes |
+  | #172 | 07 Dec 21:49 | `90cf564` | overlap colour bands at 15 / 35 / 50 everywhere; the whole-fund note for hybrid funds | changed: 12,451,259 bytes |
+
+- **Rulings built:** of the owner's rulings of 7 Dec 2026 (decision log section 2.4), item 23 is built by PR #168, item 36 by PR #169 and
+  item 40 by PR #172; item 41 (his typed words) is built by PR #172 as the Moderator's reading, which he has not confirmed. There is no
+  new ruling of the owner in this range. Items 13, 18, 21, 27 and 47 and the exports of B2 are not yet built (KI-394 to KI-396, KI-398,
+  KI-403, KI-404).
+- **Closed or narrowed by these PRs (7 Dec 2026):** KI-397, KI-399 and KI-401 closed; KI-402 built as the Moderator's reading; the colour-band
+  difference between the screen, slide and sheet (KI-352, KI-380, KI-384) closed; two follow-ups of KI-408 closed by PR #168. New rows:
+  KI-410 to KI-414 (the defaults awaiting the owner and the follow-ups of PRs #168 to #172). New open questions 71 to 74; question 70
+  (printing the scaling note) stays open.
+- **Next on the new build (7 Dec 2026, after PR #172):** the preview mark off released parts (A2) and the Stage 1 bar (A3) before the
+  first release; the open build changes of the owner's rulings (KI-394 to KI-396, KI-398, KI-403 to KI-405); the follow-ups of PRs #168
+  to #172 (KI-410 to KI-414); the tax wiring (KI-366); the reader limits that need a Web Worker (KI-372); the C-20 slide (KI-374).
+
 - **Records (7 Dec 2026, registers-17, docs only):** PRs #162 to #166 below and the owner's rulings of 7 Dec 2026; main `5499d17`;
   `/next/` 12,446,527 bytes, SHA-256 `5ccd0c6a...5bea` (it was 12,436,868 bytes at registers-16); the live page unchanged (MD5
   `04079A77...`). On the preview now, as before, plus: the analyst types the date of an uploaded client statement and it is printed
