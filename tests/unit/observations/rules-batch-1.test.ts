@@ -367,6 +367,8 @@ describe('batch 1 together', () => {
     for (const x of c.shown) {
       const printed = [x.text!.full, ...Object.values(x.pointers)].join(' ');
       for (const e of x.observation.evidence) {
+        // W-80: DIV-03's weight and passive-flag lines are internal (they widen the fingerprint); the weights print in the card's note, not in the text
+        if (/^overlap\.funds\[\d+\]\.(weightPct|passive)$/.test(e.metric)) continue;
         if (e.unit === 'pct' && typeof e.value === 'number') assert.ok(printed.includes(fmtPct(e.value)), `${x.observation.ruleId}: ${fmtPct(e.value)} in "${printed}"`);
         if (e.unit === 'label' && typeof e.value === 'string') assert.ok(printed.includes(e.value), `${x.observation.ruleId}: ${e.value}`);
       }

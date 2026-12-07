@@ -148,6 +148,8 @@ describe('W-71 item 3: DIV-03 fires as the rule bank says ("at or above"; attent
     assert.deepEqual([os[0]!.severity, os[0]!.affectedShare, os[0]!.subject], ['watch', 0.25, 'scheme-a|scheme-b']);
     assert.deepEqual(os[0]!.evidence.map((e) => [e.metric, e.value]), [
       ['overlap.pairs[0,1].pct', 41.2], ['overlap.funds[0].label', 'Fund A'], ['overlap.funds[1].label', 'Fund B'],
+      // W-80: each fund's weight and passive flag, so a stale analyst edit is flagged (internal lines, never printed)
+      ['overlap.funds[0].weightPct', 15], ['overlap.funds[1].weightPct', 10], ['overlap.funds[0].passive', 'active'], ['overlap.funds[1].passive', 'active'],
     ]);
     assert.equal(composed(metrics(41.2)).shown[0]!.text!.parts.evidence, 'Fund A and Fund B share 41.20% of their holdings.');
   });
