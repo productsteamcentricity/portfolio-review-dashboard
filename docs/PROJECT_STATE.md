@@ -1,6 +1,42 @@
 # Project state
 
-**Last updated:** 7 Dec 2026 (registers-15, records round 15, for the Moderator).
+**Last updated:** 7 Dec 2026 (registers-16, records round 16, for the Moderator).
+- **Records (7 Dec 2026, registers-16, docs only):** PRs #153 to #161 below; main `f6643e8`; `/next/` 12,436,868 bytes,
+  SHA-256 `b93f6e12...21d4` (it was 12,330,409 bytes at registers-15); the live page unchanged (MD5 `04079A77...`). On the
+  preview now, as before, plus: the Review Snapshot (Review Only), the observations narrative and SWOT in the screen's deck; the
+  Screener data pack as the last source of fund returns on the performance section, with its lines on screen; DIV-03 (the
+  high-overlap pair) evaluated on section 3 and the snapshot; section 3 sentences that agree with their printed figures and
+  with the fund-house table; the client statement reader refusing an impossible total and the slot saying "In use" only for a
+  scheme a holding uses; and the marks for holdings read from an uploaded statement in the workbook and the decks. A deck, the
+  section 2 slide or the workbook is saved only if everything it is made from reads the same at the save as at the click, and
+  the readers refuse a workbook over the sheet limit before parsing it. There is no new ruling of the owner in this range, so
+  the decision log has no new row. Merge times are those of the merge commits (IST); the table is in the order of merging.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #153 | 07 Dec 04:36 | `6edfba4` | records round 15 (registers-15) | unchanged |
+  | #154 | 07 Dec 04:51 | `bb5d905` | A35 slides C-07 (Review Only), C-13 observations and C-14 SWOT in the screen's deck | changed: 12,381,833 bytes |
+  | #155 | 07 Dec 05:02 | `4333649` | the Screener data pack as the last source of fund returns on the performance section | changed: 12,398,124 bytes |
+  | #156 | 07 Dec 05:15 | `76722e1` | the sheet limit checked before a workbook is parsed | bytes changed: 12,405,554 (reader code; no screen) |
+  | #157 | 07 Dec 06:32 | `4a99989` | a deck, slide or workbook is saved only if its inputs are unchanged since the click | bytes changed: 12,409,351 (store code; no screen) |
+  | #158 | 07 Dec 06:46 | `6ae406c` | the high-overlap pair rule DIV-03 evaluated on section 3 and the snapshot slide | changed: 12,416,022 bytes |
+  | #159 | 07 Dec 06:57 | `b8171a6` | a client statement with an impossible total is refused; the slot's "In use" | changed: 12,420,499 bytes |
+  | #160 | 07 Dec 08:21 | `40b2699` | section 3 sentences agree with their figures and with the fund-house table | changed: 12,422,737 bytes |
+  | #161 | 07 Dec 08:40 | `f6643e8` | the workbook and the decks mark figures read from an uploaded statement | changed: 12,436,868 bytes |
+
+- **Closed or narrowed by these PRs (7 Dec 2026):** the workbook and decks not marking uploaded holdings (KI-370, PR #161;
+  the Source Register and the observation slides' rule are still open, KI-392); a deck's identity not covering the pack, the
+  monitors or observation edits (KI-371, PR #157); a workbook with many sheets parsed before it is refused (KI-372, PR #156; the
+  millions-of-cells freeze remains and needs a Web Worker); a statement with an absurd total accepted (KI-373, PR #159); the
+  snapshot slide printing an overlap figure beside "not evaluated" (PR #158, KI-390); "-0.00%", the CON-01 cap sentence and the
+  CON-02 "more than a third" band (PR #160, KI-391). New rows: KI-387 to KI-392; owner questions 61 to 67 in
+  `docs/coordination/PENDING_USER_INPUT.md`. Release blocker unchanged: KI-369. Still not built: the Portfolio Quants slide (KI-374).
+- **Next on the new build (7 Dec 2026, after PR #161):** the tax wiring must give the scheme facts the merger rule needs
+  (KI-366); the reader limits that need a Web Worker (KI-372); direct bonds into the debt look-through (the provider's route);
+  the Screener pack in the workbook and its stock prices (KI-388, KI-381); the SWOT wording and a verdict rule for the snapshot
+  (KI-387); DIV-04 and its suppression of DIV-03 (KI-390); the C-20 Portfolio Quants slide (KI-374); the owner's answers to the
+  defaults of KI-387 to KI-392.
+
 - **Records (7 Dec 2026, registers-15, docs only):** PRs #131 to #152 below; main `2555efb`; `/next/` 12,330,409 bytes,
   SHA-256 `63b38b5c...759c` (it was 11,812,393 bytes at registers-14); the live page unchanged (MD5 `04079A77...`). On the
   preview now: the monitor and Screener slots, section 3 with the observation editor and the registered rules per scope

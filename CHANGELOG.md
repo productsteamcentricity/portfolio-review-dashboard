@@ -4,6 +4,129 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-16, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #153 to #161 (7 Dec 2026), copied from the pull request texts and the
+  workers' record lines. There is no new ruling of the owner in this range, so `docs/DECISIONS.md` and the decision log gain no
+  row. `docs/KNOWN_ISSUES.md`: KI-370, KI-371 and KI-373 closed and KI-372 partly fixed (citing PRs #161, #157,
+  #159 and #156), KI-353, KI-377, KI-380, KI-383, KI-384 and KI-386 noted, KI-387 to KI-392 added (one row per piece, with the defaults awaiting
+  the owner and the follow-ups of PRs #154 to #161); `docs/coordination/PENDING_USER_INPUT.md` (questions 61 to 67 added);
+  `docs/new-build/05-feature-parity-matrix.md` (rows E-56, E-114 and DA-13 noted with the built tests and left "not started" because no test header names them; E-147, E-58, E-59 and W-3 noted; no row is marked at parity);
+  `docs/new-build/08-regression-test-plan.md` (the W-3 note about the upload mark); `docs/PROJECT_STATE.md`.
+
+### Added and changed (new build, 7 Dec 2026: PRs #153 to #161; three more slides, the pack on the performance section, three store and reader fixes, DIV-03 fed, true section 3 sentences and the upload marks in the exports; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge.
+- **#153 records round 15:** the entry "records, registers-15" below. Docs only; `/next/` unchanged.
+- **#154 A35 slides C-07 (Review Only), C-13 and C-14 in the screen's deck (changes `/next/`: 12,381,833 bytes, SHA-256
+  `a98827a6...0fd3`):** the observations narrative (C-13: the fired observations of the deck's scope under section 3's two
+  headings, at most eight to a slide, continued "(1/2)", "(2/2)"; each bullet is the screen's own card text with its
+  data-quality status and notes; an analyst's edit is printed exactly, and an edit whose evidence changed is set aside, the
+  generated text printed, and the slide counts and names each one); the Review Snapshot (C-07, Review Only variant: the facts
+  strip from the screen's own figures, up to four "What is working" cards and up to six "What needs attention" rows that always
+  cover concentration, overlap and fund quality; a rule not evaluated is said first with its reason; there is no verdict rule
+  yet and the banner says so; exactly one per deck, unavailable with its reason in Review plus Rebalancing mode); and SWOT
+  (C-14: four quadrants, at most four pointers each; "None identified on the data supplied" only when no fired observation
+  feeds the quadrant, otherwise the count of rules that fired and where they are printed). The deck picker lists the three with
+  their state. Not built: the Portfolio Quants slide C-20 (no quants result on main then). The earlier overview deck, the
+  workbook and every earlier slide are byte-identical to before for the test books. Defaults awaiting the owner: a stale edit
+  prints the generated text with a note (alternative: block the deck); an edit that fails the text lint is set aside on a
+  slide though the screen prints it; the narrative keeps paging past eight; SWOT is not offered when every quadrant is empty;
+  the wording of the banner, the family rows, the quadrant titles and the status sentences; the Snapshot for every scope
+  (KI-387). Three review passes (financial and code): the first NO-GO from both, the second NO-GO from the financial review on
+  three sentences the fix round added, the third GO WITH FOLLOW-UPS from both. Open when merged: the overlap rule was not fed
+  (fixed by #158); the deck's identity did not cover observation edits (fixed by #157); a single over-long SWOT pointer is
+  refused rather than paged.
+- **#155 the Screener data pack as the last source of fund returns on the performance section (changes `/next/`: 12,398,124
+  bytes, SHA-256 `8f44ef29...ceb4`):** an accepted pack's Regular-plan fund returns are added as the last source of the weighted
+  fund returns. Every fund that has a return keeps its figure, source and date; the pack gives a fund a return only when the
+  pack's date is the date of the first source's table and no earlier table of that date lists the fund (the engine's rule, now
+  stated on the screen). Under the weighted table the screen states the pack and its date, the funds it fills, and counted
+  lists of at most five names with "and K more": funds with no code match, funds with no return and the engine's reason, funds
+  whose pack return is not used because an earlier table of the same date lists them without one, and refusals. The name-to-code
+  join uses only clean names: the embedded code list's names of Direct-only schemes are left out and listed with the reason; a
+  code that appears twice in the pack is said so. Accepting, replacing or removing a pack recomputes the section and removing it
+  restores the earlier figures exactly. No Screener score or rank is read, shown or stored (D-026). With no pack accepted the
+  performance figures, the decks and the workbook are byte-identical to before. Defaults awaiting the owner: the pack never
+  overrides a fund that an earlier table of the same date lists, even when that table has no return for a tenor; Direct plans
+  are not filled from the pack; the Direct-only names are left out; the wording of the pack lines. Not built: stock prices from
+  the pack; the pack lines in the workbook (KI-388). Two reviews: financial NO-GO on one untrue sentence in the first pass
+  (fixed), both GO WITH FOLLOW-UPS in the second.
+- **#156 the sheet limit checked before a workbook is parsed (changes `/next/` in code only: 12,405,554 bytes, SHA-256
+  `adbba38f...2f4c`; no screen, text or figure changes):** the base file, capital-gains, IRR, monitor and client workbook readers
+  refuse a workbook over the sheet limit before any sheet is parsed, with the same reason code and words as before; for Excel
+  workbooks the sheets are counted from the workbook's own small parts, taken from the zip's directory. Anything unexpected (not
+  an Excel workbook, an unusual or damaged zip, .ods, Numbers, old .xls, text) takes the earlier single parse unchanged, and the
+  checks after parsing stay the authority. A workbook with 10,000 compressed sheets is refused in tens of milliseconds (37
+  seconds before). Not fixed: a workbook with millions of cells still freezes the page for about 30 seconds before it is
+  refused; the remedy is a Web Worker, a ticket of its own (KI-372). Four review passes (three NO-GO on hostile or unusual
+  zips, then GO WITH FOLLOW-UPS); 358 hostile and variant files and 164 ordinary inputs showed no difference from the base. Timings were
+  measured in Node only, not in a browser.
+- **#157 a deck, slide or workbook is saved only if its inputs are unchanged since the click (changes `/next/`, store code
+  only: 12,409,351 bytes, SHA-256 `1a4e8f1b...af33`):** the deck's identity at the click covered the base file, the as-on date,
+  the scope and the client uploads but not the Screener pack, the monitors, an analyst's observation edit, the logo or the picks,
+  and the slide and the workbook had no check. One function now reads what a file is made from at the click and again at the
+  save and compares it input by input, by content (review, figures on screen, look-through, scope and review mode, overlap
+  selection, observation edits, logo, picks of a picked deck, and the uploads in use by their SHA-256); the comparison is
+  declared over every key of the deck's input type, so a new input does not typecheck until its comparison is declared. A
+  stopped save writes no file and no audit entry, clears the busy state, and says what was not saved ("The deck was not saved:
+  something it is made from changed while it was being prepared. Make the deck again."; the slide and the workbook name their
+  own file). An action that changes nothing the file prints does not stop the save. Default awaiting the owner: the wording of
+  the stop sentence. One review: GO WITH FOLLOW-UPS (KI-371, KI-389). 20 new tests; not run in a browser.
+- **#158 the high-overlap pair rule DIV-03 evaluated on section 3 and the snapshot slide (changes `/next/`: 12,416,022 bytes,
+  SHA-256 `bde2753c...aef8`):** the Review Snapshot printed a highest overlap pair beside "Overlap: not evaluated" because no
+  engine gave each fund's weight. The overlap engine now gives each fund its weight (its market value as a percentage of the
+  scope's total market value, the page's own allocation base, two decimals; a missing value gives a missing weight with a reason
+  naming the fund, never 0); the observations adapter copies the funds and the count of holdings outside the comparison. DIV-03
+  fires for each pair at or above 35.00% ("attention" at or above 50.00%), judged and printed at two decimals, the figure of
+  section 4 and of the slide. The card and section 3's line say how many funds were compared and how many holdings of funds
+  without a company list are outside the comparison; with pairs below the bar both say the rule was evaluated and did not fire;
+  with no look-through both say "not evaluated" and the slide prints no overlap figure. Withheld, "wording awaiting the owner",
+  never in the editable text or any export: the rule bank's action sentence (it advises consolidating) and the diagnosis "Two
+  active fees are being paid" when a fund of the pair is an index fund or ETF or the app cannot tell. The passive word test
+  also reads "ETFs" and "Exchange Traded"; a fund of funds is "cannot tell". Defaults awaiting the owner: the weight's base
+  (alternative: the equity funds looked through); a pair with a passive fund still fires; the wording of the card notes. Not
+  built: DIV-04 and its suppression of DIV-03 (KI-390). Two reviews, both GO WITH FOLLOW-UPS in each of two passes (a fix round
+  between them for two untrue sentences).
+- **#159 a client statement with an impossible total is refused; the slot says "In use" only for a scheme a holding uses
+  (changes `/next/`: 12,420,499 bytes, SHA-256 `9ba958db...e2f2`):** the reader refuses one scheme (the others are read as
+  before) when a Holding(%) cell is not a finite number, the total is not finite (an overflow on the sum included) or the total is
+  above 1,000%, judged at two decimals, with a plain reason that prints no figure. The slot: a scheme is "used" only when a
+  holding of the review takes an equity or debt weight above 0 from it; the line reads "N schemes found on the sheet: U used by
+  a holding of this review, X read but not used, R refused. K rows read into the schemes not refused." and the counts add up.
+  Rows left out for a negative Holding(%) are counted and said; a scheme whose small values would bring the total to about 100
+  if read as fractions gets one note asking the analyst to check the column; long scheme and file names are cut at 120
+  characters with their length stated. Defaults awaiting the owner: the cap of 1,000% (alternative: 200%); the rule and wording
+  of the small-value note. Not built: a Web Worker; section 4's reason for a holding whose upload was refused (KI-373, KI-383).
+  Two reviews: financial NO-GO on one sentence in the first pass (fixed), both GO WITH FOLLOW-UPS in the second. No real
+  statement was used.
+- **#160 section 3 sentences agree with their printed figures and with the fund-house table (changes `/next/`: 12,422,737
+  bytes, SHA-256 `9634a6fa...0d57`):** a percentage that rounds to zero prints "0.00%", never "-0.00%"; PERF-07 judges "lag"
+  and "beat" on the printed figures and withholds the sentence when they are equal; CON-01 and CON-02 take the engine's own
+  verdict, the one the fund-house table and slide C-11 show, and print the share with the table's decimals (a house at 20.004%
+  against a 20% cap reads the same in all three places); CON-02's "more than a third" prints only when the two printed shares add
+  to more than 33.33, otherwise the wording is withheld ("wording awaiting the owner") and the evidence shown; "No observation
+  is shown for this scope." adds how many rules could not be evaluated; counts read "1 fund", "1 rule", "1 sleeve" through one
+  helper; CON-04 with a single company ranked withholds "The top 1 holdings are ...". Defaults awaiting the owner: the withheld
+  wording in CON-02's band (alternative: fire only above 33.33); the added no-observation sentence; CON-04 with one company;
+  PERF-07's trigger gap stays unrounded. Not in this change: the wrap of a long reason in the not-fired list; the near-cap clause
+  when CON-02's wording is withheld (KI-391). Three review passes (financial NO-GO twice, the second caused by the Moderator's
+  fix instruction), then both GO WITH FOLLOW-UPS.
+- **#161 the workbook and the decks mark figures read from an uploaded statement (changes `/next/`: 12,436,868 bytes, SHA-256
+  `b93f6e12...21d4`):** on Equity Analytics and Debt Analytics the Note of each "Holding included" row read from an uploaded
+  statement carries section 4's mark, and one note row names those holdings and gives the dates sentence; on Overlap the fund's
+  row and each pair it is in carry the mark, with one note row under the scope. Slides C-15, C-16, C-17 and C-07 carry one
+  protected line on every page saying that holdings in its figures are read from an uploaded statement with no stated date: it
+  names up to five (each name cut at 120 characters) and otherwise gives the count and says all are named in the notes under
+  the slide; the line is required content whose room is reserved first and is never in the speaker notes only; C-17 also lists
+  the matrix numbers of the marked funds. Slides C-13 and C-14 carry the same line when a printed observation or pointer comes
+  from a rule that reads the look-through. The words are section 4's own constants. A statement no holding uses, or one that
+  was removed, gives no mark; with no statement in use every workbook and deck is unchanged, entry by entry. Defaults awaiting
+  the owner: the wording of the line; the workbook mark in the Note column; the overlap sheet's prefixes; an uploaded bonds file
+  carries no mark (it is read and not used); the line on the observation slides and the rule that decides it. Known limit: a
+  name so long that a slide's own content is already at its limit makes that slide refuse the deck by its existing rule. Not
+  built: the Source Register does not list the uploaded statement; Screener pack lines in the workbook (KI-392). Three review
+  passes (financial NO-GO in the second, from a fall-back the Moderator's fix instruction had caused), then both GO WITH
+  FOLLOW-UPS. No slide was checked by eye in PowerPoint.
+
 ### Changed (records, registers-15, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #131 to #152 (4 to 7 Dec 2026), copied from the pull request texts and
   the workers' record lines; the owner's eight rulings of 4 Dec 2026 (17:44 and 17:47 IST) as rows of
