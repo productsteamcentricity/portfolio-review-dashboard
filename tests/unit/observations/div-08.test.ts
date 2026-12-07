@@ -227,6 +227,6 @@ describe('W-60b B1: only equity schemes with an index of their own are judged', 
     assert.match(cards[0]!.text!.full, /active share 35\.00% of its portfolio/);
     const notes = cards[0]!.observation.fills![CARD_NOTES_FILL]!;
     // W-60c H2: the two hybrids are not counted in M (not equity schemes of a judged category); they are named apart
-    assert.match(notes, /DIV-08 on this scope: tested on 1 of 1 active equity funds; outside this rule: 2 funds: not an equity scheme with an index of its own .*Hotel Aggressive Hybrid Fund-Reg\(G\)/);
+    assert.match(notes, /DIV-08 on this scope: tested on 1 of 1 active equity fund; outside this rule: 2 funds: not an equity scheme with an index of its own .*Hotel Aggressive Hybrid Fund-Reg\(G\)/);
   });
 });

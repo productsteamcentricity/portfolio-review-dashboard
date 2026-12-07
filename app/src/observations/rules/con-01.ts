@@ -5,18 +5,15 @@
 //            would cut house-level risk without disturbing the asset mix." A (RB): adds the post-proposal share."
 // Driver risk, SWOT W then T (§6.10). The owner's ruling of 3 Dec 2026, "Family only" (OD-1): the cap is tested on the
 // family scope only; a client's or an advisor's scope has its shares and no breach observation (silent here).
-// "Strictly above 20.00%" (docs/DATA_DICTIONARY.md:684): a house at the cap is within it; the comparison allows the
-// engine's own 1e-9 for a division's last digit (engine/aggregate/amc.ts ROUNDING), so the rule and the engine's
-// `breaches` agree.
+// "Strictly above 20.00%" (docs/DATA_DICTIONARY.md:684): a house at the cap is within it. W-75c: the verdict is the engine's
+// (shared.ts aboveCap: the `breach` flag the fund-house table and C-11 show) and {pct} is printed with the table's decimals
+// (shared.ts capShareText): 20.004 "House A runs 20.004% ..., past the 20% per-house cap.", as the table prints "20.004%".
 // One observation per house above the cap, the house's key as its subject.
 // Default awaiting the owner: severity 'attention' (the bank gives none); affected share = the house's share of the MF
 // book; the RB post-proposal clause is not built (M8: no scenario input yet), so RB prints the RO text.
 
 import { defineRule } from '../framework.ts';
-import { fmtPct, fmtThreshold, housesOnly, isAmcRows } from './shared.ts';
-
-/** The engine's allowance for a division's last digit at the cap (engine/aggregate/amc.ts). */
-const CAP_ROUNDING = 1e-9;
+import { aboveCap, capShareText, fmtThreshold, housesOnly, isAmcRows } from './shared.ts';
 
 export const CON_01 = defineRule({
   id: 'CON-01',
@@ -44,7 +41,7 @@ export const CON_01 = defineRule({
     if (ctx.scopeKey !== 'family') return [];
     const cap = ctx.t.amc_cap_pct;
     return housesOnly(ctx.values.houses)
-      .filter((h) => h.pct > cap + CAP_ROUNDING)
+      .filter((h) => aboveCap(h, cap))
       .map((h) => ({
         severity: 'attention' as const,
         subject: h.key,
@@ -53,7 +50,7 @@ export const CON_01 = defineRule({
           ctx.evidence('houses', { metric: `amc.rows[${h.key}].pct`, value: h.pct, unit: 'pct' }),
           ctx.evidence('houses', { metric: `amc.rows[${h.key}].name`, value: h.name, unit: 'label' }),
         ],
-        fills: { amc: h.name, pct: fmtPct(h.pct), cap: fmtThreshold(cap) },
+        fills: { amc: h.name, pct: capShareText(h.pct, cap, true), cap: fmtThreshold(cap) },
       }));
   },
 });

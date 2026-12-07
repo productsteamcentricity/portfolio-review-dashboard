@@ -14,7 +14,8 @@
 // One finding per category: {weak_list} the higher-weight funds of the firing pairs, {strong_list} the lower-weight
 // funds of those pairs that are not themselves weak. The sentence states that the weak funds lag the benchmark and the
 // strong ones beat it: it is filled only when every fund named has the same identified benchmark with a 3Y figure,
-// every weak fund is strictly below it and every strong fund strictly above it ("comfortably" is not measured: an owner
+// every weak fund is strictly below it and every strong fund strictly above it, judged at the printed precision (W-75)
+// ("comfortably" is not measured: an owner
 // question); otherwise {weak_list} is left unfilled, the composition withholds the text and the evidence stands.
 // Defaults awaiting the owner: severity 'attention'; affected share = the weak funds' shares of the book.
 
@@ -24,8 +25,15 @@ import { isFundShares, isPerfFundRows } from './perf-06.ts';
 import type { PerfFundRow } from './perf-06.ts';
 import { nameList } from './shared.ts';
 import { categoryLabelKey } from '../../engine/returns/quants.ts';
+import { displayRounded } from '../../views/format.ts';
+import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 
 const at9 = (x: number): number => Math.round(x * 1e9) / 1e9;
+/** W-75 item 2: "lag" and "beat" are judged on the figures as printed (two decimals, the display rule D-039), as PERF-06 judges
+ * "behind" (perf-06.ts behindTenors): a fund at 12.004 against a benchmark at 12.0041 prints 12.00 against 12.00 and neither lags
+ * nor beats it. The rule bank states no rounding for comparisons: a default awaiting the owner (the Moderator's rule). The
+ * trigger's gap stays as it was (at9, unrounded): it prints no figure. */
+const printed = (v: number): number => displayRounded(v, DEFAULT_DECIMALS);
 
 export const PERF_07 = defineRule({
   id: 'PERF-07',
@@ -67,7 +75,8 @@ export const PERF_07 = defineRule({
       // weight"), and a fund of zero value is a "lower-weight" fund like any other.
       for (const hi of c.funds) {
         for (const lo of c.funds) {
-          if (hi.pct > lo.pct && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }
+          // W-75b: "higher weight" on the shares as the evidence prints them (two shares printing the same are never a pair)
+          if (printed(hi.pct) > printed(lo.pct) && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }
         }
       }
       if (weak.size === 0) continue;
@@ -77,7 +86,7 @@ export const PERF_07 = defineRule({
       const bench = named[0]?.bench ?? null;
       const textHolds = strongFunds.length > 0 && bench !== null
         && named.every((f) => f.bench === bench && f.bm3y !== undefined)
-        && weakFunds.every((f) => f.r3y < f.bm3y!) && strongFunds.every((f) => f.r3y > f.bm3y!);
+        && weakFunds.every((f) => printed(f.r3y) < printed(f.bm3y!)) && strongFunds.every((f) => printed(f.r3y) > printed(f.bm3y!));
       const ev = (f: PerfFundRow & { r3y: number; pct: number }) => [
         ctx.evidence('funds', { metric: `perf.byFund[${f.key}].r3y`, value: f.r3y, unit: 'pct' }),
         ctx.evidence('shares', { metric: `quants.fundShare[${f.key}]`, value: f.pct, unit: 'pct' }),

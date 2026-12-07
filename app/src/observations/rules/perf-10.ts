@@ -57,7 +57,9 @@ export const PERF_10 = defineRule({
     const deEv = ctx.evidence('de');
     const mfEv = ctx.evidence('mf');
     if (deEv.asOf.slice(0, 7) !== mfEv.asOf.slice(0, 7)) return [];
-    if (deShare < minPct || at9(mf - de) < gapBar) return [];
+    // W-75b: the gap is taken between the two returns AS PRINTED ({de_ret}, {mf_ret}), so "holding the portfolio back" is judged on
+    // what the sentence shows (default awaiting the owner, as PERF-06); the share of equity is a trigger only (not printed)
+    if (deShare < minPct || at9(displayRounded(mf, DEFAULT_DECIMALS) - displayRounded(de, DEFAULT_DECIMALS)) < gapBar) return [];
     const deCov = deEv.coverage ?? 1;
     const mfCov = mfEv.coverage ?? 1;
     const coverageClause = deCov < qualify || mfCov < qualify

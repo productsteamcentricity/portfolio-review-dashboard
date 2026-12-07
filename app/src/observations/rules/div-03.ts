@@ -26,7 +26,7 @@
 // card-note wording below; no pointer wording is given (L-W2, L-O3), so no pointers.
 
 import { defineRule } from '../framework.ts';
-import { fmtPct } from './shared.ts';
+import { countOf, fmtPct } from './shared.ts';
 import { plainText } from '../../views/format.ts';
 import { WITHHELD_FILL } from '../compose.ts';
 import { CARD_NOTES_FILL } from './div-08.ts';
@@ -53,7 +53,7 @@ const isNotCovered = (v: unknown): v is NotCoveredIn => isObj(v) && isIdx(v.hold
  * equity (an equity sleeve in the look-through's expected sleeves: equity and hybrid funds, funds of funds) that have no company
  * list; never a debt fund, a deposit, a bond, a REIT or a direct share. The words say that and nothing wider. */
 export function comparedParts(funds: number, notCovered: NotCoveredIn | undefined): { head: string; tail: string } {
-  const head = `the ${funds} funds with a company list`;
+  const head = `the ${countOf(funds, 'fund')} with a company list`;
   if (notCovered === undefined) return { head, tail: 'the number of holdings of funds without a company list is not available' };
   const n = notCovered.holdings;
   if (n === 0) return { head, tail: 'no holding of a fund expected to hold equity is without one' };
