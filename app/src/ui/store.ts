@@ -140,7 +140,7 @@ export type AppState = {
 /** A15: the PMS/AIF statement and the direct-bonds file of the review on screen, read or refused; what the engine did with
  * them; and `serial`, which moves (and never goes back, a new family included) whenever the records in use change: an upload
  * read, replaced, refused in place of one read, or removed, and their clearing. The deck picker's picks reset when it moves,
- * as on an as-on change, and a deck is saved only if it has not moved since the click (runDeck's review identity). */
+ * as on an as-on change. (W-72: a deck's save check reads what the uploads change, the look-through, by content: deckSourceCheck.) */
 export type ClientUploadsState = {
   soa: ClientUploadSlot<LoadedSoa> | null;
   bonds: ClientUploadSlot<LoadedBonds> | null;
@@ -300,6 +300,105 @@ export function lookthroughExportOf(s: AppState): LookthroughExport | null {
   return { ...s.lookthrough, mfAsOn: mfAsOnOf(s.monitors) };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// W-72: a download is saved, and audited, only if EVERYTHING it is made from is the same at the save as at the click. What a
+// download is made from is read from the state in one place (deckSourceOf, fileSourceOf); the store hands exactly that to the
+// wiring, and the save check reads the same function again at the save and compares the two, input by input, by content (a
+// review computed again that reads the same is the same; a new object alone is not a change). The comparison is keyed on the
+// inputs' own types (IdentityOf), so an input added to them later does not typecheck until its comparison is declared.
+
+/** W-72 (item 4): what the analyst reads when a save is stopped. Default awaiting the owner (the wording is not in the
+ * documents): true whichever input changed, and nothing more than the store knows. */
+export const EXPORT_STALE = {
+  deck: 'The deck was not saved: something it is made from changed while it was being prepared. Make the deck again.',
+  slide: 'The slide was not saved: something it is made from changed while it was being prepared. Make the slide again.',
+  workbook: 'The workbook was not saved: something it is made from changed while it was being prepared. Make the workbook again.',
+} as const;
+
+/** One comparison per input, for every key of T (`-?`: none may be left out). Each gives what of the input the file reads. */
+type IdentityOf<T> = { readonly [K in keyof T]-?: (v: T[K]) => unknown };
+const WHOLE = <V>(v: V): V => v;
+
+/** A value's content as text: Maps and Sets by their entries (JSON alone writes them as {}, which would hide a change). */
+function contentOf(x: unknown): string {
+  return JSON.stringify(x, (_k, v: unknown) => (v instanceof Map ? { map: [...v] } : v instanceof Set ? { set: [...v] } : v)) ?? 'undefined';
+}
+
+/** A check of later sources against `clicked`, input by input: the same object, or the same content (clicked's read once). */
+function checkOf<T extends object>(ids: IdentityOf<T>, clicked: T): (now: T) => boolean {
+  const keys = Object.keys(ids) as Array<keyof T>;
+  const was = new Map<keyof T, string>();
+  const wasOf = (k: keyof T): string => {
+    if (!was.has(k)) was.set(k, contentOf(ids[k](clicked[k])));
+    return was.get(k)!;
+  };
+  return (now) => keys.every((k) => Object.is(clicked[k], now[k]) || wasOf(k) === contentOf(ids[k](now[k])));
+}
+
+/** The audit entries without their times: an entry's time is when the review was computed, which a computation that changes
+ * nothing moves. */
+const auditContent = (audit: readonly AuditEntry[]): unknown => audit.map(({ at: _at, ...e }) => e);
+
+/** The picker's deck input. The review's audit is left out: no deck reader reads it (exports/pptx, views), and it holds the
+ * analyst's acknowledgements and every export, which change no slide. The overlap choice's chips are not read either. */
+const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
+  review: ({ audit: _audit, ...rest }) => rest,
+  overview: WHOLE, performance: WHOLE, returns: WHOLE, lookthrough: WHOLE, scopeKey: WHOLE, mode: WHOLE,
+  overlap: (o) => [o.selected, o.thresholdPct],
+  mfAsOn: WHOLE, observations: (o) => o.edits, lookthroughError: WHOLE, indexProxies: WHOLE, irrReturns: WHOLE,
+};
+
+/** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
+ * store keeps for each: the client uploads in use (their serial), each monitor in use (its kind and SHA-256), the Screener
+ * pack in use (its SHA-256). Compared beside the content, so a file the engine reads is an input even when it changes no
+ * figure (a direct-bonds file, for one); a refused file that replaces nothing moves none of them. */
+export type UploadsInUse = { client: number; monitors: string[]; pack: string | null };
+export function uploadsInUseOf(s: AppState, packSha: string | null): UploadsInUse {
+  const monitors = Object.entries(s.monitors).flatMap(([kind, m]) => (m?.loaded ? [`${kind}:${m.loaded.sha256}`] : [])).sort();
+  return { client: s.clientUploads.serial, monitors, pack: packSha };
+}
+
+/** W-72: what a deck download of the picker is made from: the input, the selection (the picks, for the picked deck only), the
+ * logo and the uploads in use. Null without an accepted review. runDeck builds the deck from exactly this. */
+export type DeckSource = { input: ScreenDeckInput; req: SelectionRequest; logo: LogoAsset | null; uploads: UploadsInUse };
+export function deckSourceOf(s: AppState, download: DeckDownload, packSha: string | null = null): DeckSource | null {
+  const inputs = deckInputsOf(s);
+  if (!s.review || !inputs) return null;
+  const req: SelectionRequest = download.kind === 'full' ? { scope: 'full' }
+    : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
+      : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
+  // The files carry the engine's audit and every export of this review so far, numbered audit:n.
+  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
+  return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };
+}
+const DECK_SOURCE_IDENTITY: IdentityOf<Omit<DeckSource, 'input'>> = { req: WHOLE, logo: WHOLE, uploads: WHOLE };
+/** W-72: true while a deck source read later is the same as `clicked`, input by input; false without a review. */
+export function deckSourceCheck(clicked: DeckSource): (now: DeckSource | null) => boolean {
+  const input = checkOf(DECK_INPUT_IDENTITY, clicked.input);
+  const rest = checkOf(DECK_SOURCE_IDENTITY, clicked);
+  return (now) => now !== null && rest(now) && input(now.input);
+}
+
+/** W-72 (item 3): what section 2's slide (the wiring reads the view-model and the logo) and the workbook are made from. */
+type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; uploads: UploadsInUse };
+type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
+function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
+  if (!s.review || !s.vm) return null;
+  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
+  const src: FileSource = {
+    pptx: { review, vm: s.vm, logo: s.logo },
+    xlsx: { review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s), uploads: uploadsInUseOf(s, packSha) },
+  };
+  return src[kind];
+}
+const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
+  // the slide's wiring reads the view-model and the logo only (the review is handed over and not read)
+  pptx: { review: () => null, vm: WHOLE, logo: WHOLE },
+  // the workbook writes the audit log: its entries count, their compute times do not
+  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, uploads: WHOLE },
+};
+
 /** The label of an uploaded logo restored from the browser's storage. */
 export const UPLOADED_LOGO_ID = 'uploaded';
 
@@ -450,6 +549,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** W-67: the current MF Screener data pack as the performance line reads it (not family data: kept across families). */
   let returnsPack: AcceptedPack | null = null;
   let packReads = 0;
+  /** W-72: the SHA-256 of the pack in use, for the downloads' save check (uploadsInUseOf). */
+  const packSha = (): string | null => returnsPack?.summary.sha256 ?? null;
   /** The performance tables; a failure leaves them out (section 5 says so) and never blocks the review. */
   const performanceOf = (review: Review, monitors: AppState['monitors']): PerformanceResult | null => {
     if (!deps.wiring.performance) return null;
@@ -738,14 +839,23 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
     if (s.busy) throw new Error('Export refused: another export is running.');
     const mySession = session;
-    // The files carry the engine's audit and every export of this review so far, numbered audit:n.
-    const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
+    // W-72 (item 3): the file is made from fileSourceOf at the click, and saved (the wiring asks before saving) and audited
+    // only if fileSourceOf reads the same at the save, input by input.
+    const slide = kind === 'pptx' ? fileSourceOf(s, 'pptx', packSha())! : null;
+    const book = kind === 'xlsx' ? fileSourceOf(s, 'xlsx', packSha())! : null;
+    const check = slide ? checkOf(FILE_IDENTITY.pptx, slide) : checkOf(FILE_IDENTITY.xlsx, book!);
+    const same = (): boolean => {
+      if (session !== mySession) return false;
+      const now = fileSourceOf(state, kind, packSha());
+      return now !== null && (check as (x: typeof now) => boolean)(now);
+    };
     set({ ...s, busy: kind });
     try {
-      const result = kind === 'pptx'
-        ? await deps.wiring.exportDeck(review, s.vm, s.logo)
-        : await deps.wiring.exportWorkbook(review, s.vm, s.irr.vm, { performance: s.performance, irrReturns: s.irr.returns, ...lookthroughExtra(s) }); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
-      if (session === mySession) {
+      const result = slide
+        ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same)
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+      if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; section 2 shows the message
+      if (same()) {
         const entry: AuditEntry = { ...result.audit, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null });
       }
@@ -757,29 +867,24 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** A31: a deck of the picker. The plan and the picks are read from the state now: never a stale list. */
   const runDeck = async (download: DeckDownload): Promise<FrameDeckExport> => {
     const s = state;
-    const inputs = deckInputsOf(s);
-    if (!s.review || !inputs) throw new Error('Export refused: no accepted review.');
+    const src = deckSourceOf(s, download, packSha());
+    if (!s.review || !src) throw new Error('Export refused: no accepted review.');
     const gate = exportGateOf(s);
     if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
     if (s.busy) throw new Error('Export refused: another export is running.');
     if (!deps.wiring.exportFrameDeck) throw new Error('Export refused: this build makes no deck of the picker.');
-    const req: SelectionRequest = download.kind === 'full' ? { scope: 'full' }
-      : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
-        : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
     const mySession = session;
-    // W-56c FU-1: the review's identity at the click (the one the picks reset on: base file, as-on date, scope); the
-    // deck is saved, and audited, only if it is the same at the save.
-    // A15: and the client uploads in use (their serial), so a deck clicked before an upload or a Remove is not saved after it.
-    const identityOf = (x: AppState): string | null => (x.review === null ? null : JSON.stringify([x.review.fingerprint, x.asOn, x.scopeKey, x.clientUploads.serial]));
-    const clicked = identityOf(s);
-    const same = (): boolean => session === mySession && identityOf(state) === clicked;
-    const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
-    const input: ScreenDeckInput = { ...inputs, review, irrReturns: s.irr.returns };
+    // W-56c FU-1, A15, W-72: the deck is made from deckSourceOf at the click, and saved, and audited, only if deckSourceOf
+    // reads the same at the save, input by input (the review and its as-on date and scope, the uploads, the Screener pack
+    // through the performance tables, the monitors, section 3's edits and mode, section 4's overlap choice, the picks of a
+    // picked deck, the logo), and the family is the same.
+    const check = deckSourceCheck(src);
+    const same = (): boolean => session === mySession && check(deckSourceOf(state, download, packSha()));
     set({ ...s, busy: 'pptx', deckBusy: download.kind === 'section' ? `section:${download.sectionId}` : download.kind });
     try {
-      // W-56b C4, W-56c FU-1: a deck whose review was removed, replaced or changed (as-on date, scope) meanwhile is not
-      // saved (the wiring asks before saving) and writes no audit entry.
-      const out = await deps.wiring.exportFrameDeck(input, req, s.logo, same);
+      // W-56b C4: a deck whose source changed meanwhile is not saved (the wiring asks before saving) and writes no audit entry.
+      const out = await deps.wiring.exportFrameDeck(src.input, src.req, src.logo, same);
+      if (out.kind === 'stale') return { kind: 'stale', reason: EXPORT_STALE.deck }; // W-72 item 4
       if (out.kind === 'deck' && same()) {
         // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16).
         const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' ') }, id: `export:${state.exportLog.length + 1}` };
@@ -807,12 +912,6 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),
   };
-}
-
-/** A31 (C): the workbook's look-through input, when the store has one (else nothing: the workbook is as before). */
-function lookthroughExtra(s: AppState): { lookthrough?: LookthroughExport } {
-  const lt = lookthroughExportOf(s);
-  return lt ? { lookthrough: lt } : {};
 }
 
 /**
