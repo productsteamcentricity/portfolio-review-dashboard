@@ -28,7 +28,7 @@
 //      (W-60: DIV-08 and DIV-09 too, on the index-fund proxies of the embedded blocks; step 5 compares every rule's cards)
 //   5h. W-60b: family-a: a FIRED DIV-08 card on the page (fund, figure, category index, proxy and date; the default lines on the
 //      card only, never in the editor's prefill)
-//      strings; the family shows a PERF-06 card with its implication "wording awaiting the owner";
+//      strings; the family shows a PERF-06 card, "wording awaiting the owner" on no PERF-06 card (W-82);
 //   6. no CSP violation, console error or exception at the end, and no request but the page (and blob or data URLs).
 // M4b V3 (W-29): section 4 has one scope picker (#analytics-scope) for the look-through and the returns. Step 3 also checks
 // that section 4 opens with the base file alone (the picker and the equity look-through, the returns' own "nothing yet"
@@ -632,8 +632,8 @@ async function runMode({ browser, mode, files, expect }) {
 
   // 5g. W-53b: section 3 on the sweep book (real scheme names of the public reference data): the returns rules evaluated on
   // screen. Each scope's PERF observations (parts, severity, data quality) and PERF rules not fired are the view-model's,
-  // computed in Node with the store's performance tables; on the family at least one PERF-06 card, its implication
-  // "wording awaiting the owner" (review V-50 M1) and its evidence naming a benchmark with both figures (M2).
+  // computed in Node with the store's performance tables; on the family at least one PERF-06 card, "wording awaiting the
+  // owner" on no PERF-06 card (W-82, the owner's ruling) and its evidence naming a benchmark with both figures (M2).
   await tab('uploads');
   await page.eval(SET_DATE('2026-09-30'));
   await sleep(300);
@@ -653,8 +653,8 @@ async function runMode({ browser, mode, files, expect }) {
     expect(`section 3 on the sweep book, "${want.label}": ${perfCards.length} PERF and DIV-08/09 observations and those rules not fired are the view-model's strings`, picked && bad.length === 0, bad.slice(0, 5));
   }
   // W-53c (review V-52 F3): on the PAGE's text of the family's PERF-06 cards: each evidence line names a fund and a
-  // benchmark with both figures, and its "pp behind" equals the two printed figures' difference (never 0.00); an attention
-  // card shows "wording awaiting the owner"; the editor's prefill (the textarea) never holds that line.
+  // benchmark with both figures, and its "pp behind" equals the two printed figures' difference (never 0.00); W-82: an attention
+  // card prints the bank's sentence and "wording awaiting the owner" is on no PERF-06 card nor in the editor's prefill.
   await page.eval(CHOOSE_SCOPE(files.sweepObservations.scopes[0].label));
   await sleep(400);
   const pageFam = await page.eval(`(() => {
@@ -667,9 +667,10 @@ async function runMode({ browser, mode, files, expect }) {
   const LINE = /([^;:.]+?) (1Y|3Y|5Y): (-?\d+\.\d\d)% against (.+?) (-?\d+\.\d\d)%, (\d+\.\d\d) pp behind/g;
   const lines = pageFam.flatMap((c) => [...c.text.matchAll(LINE)].map((m) => ({ fund: m[1].trim(), tenor: m[2], a: m[3], bench: m[4], b: m[5], d: m[6] })));
   const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
-  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; "wording awaiting the owner" on an attention card and never in the editor's prefill`,
+  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; an attention card with the bank's sentence; "wording awaiting the owner" on no PERF-06 card and never in the editor's prefill`,
     pageFam.length > 0 && lines.length > 0 && unreconciled.length === 0
-      && pageFam.some((c) => c.text.includes('Severity: attention.') && c.text.includes('wording awaiting the owner'))
+      && pageFam.some((c) => c.text.includes('Severity: attention.') && c.text.includes('so they warrant a switch review rather than continued monitoring.'))
+      && pageFam.every((c) => !c.text.includes('wording awaiting the owner'))
       && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording awaiting the owner')),
     { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), sample: lines.slice(0, 2) });
 

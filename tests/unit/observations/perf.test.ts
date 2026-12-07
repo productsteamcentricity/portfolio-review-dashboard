@@ -43,7 +43,7 @@ const gap: Value<unknown> = { kind: 'missing', status: STATUS.NOT_AVAILABLE, rea
 const row = (key: string, o: Record<string, unknown>) => ({ key, name: `${key} Fund`, category: 'Flexi Cap Fund', bench: 'Nifty 500 - TRI', ...o });
 
 describe('PERF-06 persistent trailing laggards', () => {
-  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention on two tenors; the bank\'s diagnosis printed, its "switch" part withheld (owner question)', () => {
+  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention on two tenors; the bank\'s sentence printed whole (owner\'s ruling, W-82)', () => {
     const m = { 'perf.byFund.vsBenchmark': val([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]), 'quants.fundShare': val([{ key: 'Alpha', pct: 25 }]) };
     const [o] = fired(run1(PERF_06, m));
     assert.equal(o!.severity, 'attention');
@@ -54,7 +54,7 @@ describe('PERF-06 persistent trailing laggards', () => {
     assert.equal(o!.affectedShare, 0.25);
     assert.deepEqual(fillTemplate(PERF_06_BANK_TEXT, o!.fills!), { text: 'Alpha Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.' });
     assert.deepEqual(shownTexts(PERF_06, m), [
-      'Alpha Fund lag on both the 1Y and 3Y readings. Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind.',
+      'Alpha Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring. Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind.',
     ]);
   });
 

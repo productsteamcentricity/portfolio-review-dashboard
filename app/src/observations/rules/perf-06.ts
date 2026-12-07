@@ -9,12 +9,12 @@
 // as-on date). "Behind" is the fund's return STRICTLY below the benchmark's on a tenor where both are present; a missing
 // tenor is neither behind nor ahead. With no comparable tenor in any fund the input is missing, so the rule is "not
 // evaluated" with the reason.
-// TEXT (review V-50 M1, W-53b): the bank's sentence split into the parts of §1's skeleton, word for word: the diagnosis
-// "{fund_list} lag on both the {tenor_a} and {tenor_b} readings." and the implication "so they warrant a switch review
-// rather than continued monitoring.". The implication fails the project's no-advice guard ("switch"), so the composer
-// withholds that part (the card shows "wording awaiting the owner" in its place); the diagnosis prints. A watch (one
-// tenor behind) has no tenor_b: its diagnosis is left out and it shows its evidence (W-53c). The split
-// at the comma and the evidence part's wording are defaults awaiting the owner (the bank words no evidence part).
+// TEXT (W-82): the bank's sentence in ONE piece, word for word, as the diagnosis; no implication part. It fails the
+// project's no-advice guard ("switch") and prints as the one approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS),
+// by the owner's ruling of 7 Dec 2026, "Approve the bank's words". A watch (one tenor behind) has no tenor_b: the sentence
+// is left out and the card shows its evidence only (W-53c). Defaults awaiting the owner: the sentence under "Diagnosis"
+// alone, with no "Implication" part; the watch card with its evidence only; the bank's plural "lag" and "they" kept
+// for one fund too; the evidence part's wording (the bank words no evidence part).
 // EVIDENCE (review V-50 M2): one item per fund per tenor it is behind on, naming the benchmark and giving both figures
 // and the difference in percentage points, each to two decimals (the bank's figures: "12.00", "13.50"); the evidence
 // part lists the same lines.
@@ -79,9 +79,9 @@ export function behindTenors(f: PerfFundRow): PerfTenor[] {
 }
 
 /**
- * The rule bank's RO sentence (§6.5), word for word. Its "warrant a switch review" fails the project's no-advice guard
- * (compose.ts ADVICE_WORDS), so the templates below carry it in two parts and the composer withholds the implication
- * until the owner rules (owner question of A26).
+ * The rule bank's RO sentence (§6.5), word for word: PERF-06's diagnosis template. Its "warrant a switch review" fails the
+ * project's no-advice guard (compose.ts ADVICE_WORDS) and prints as an approved exception, by the owner's ruling of
+ * 7 Dec 2026, "Approve the bank's words" (compose.ts APPROVED_ADVICE_EXCEPTIONS matches this exact text).
  */
 export const PERF_06_BANK_TEXT = '{fund_list} lag on both the {tenor_a} and {tenor_b} readings, so they warrant a switch review rather than continued monitoring.';
 
@@ -114,11 +114,12 @@ export const PERF_06 = defineRule({
   thresholds: ['persistence_tenors'],
   templates: {
     RO: {
-      diagnosis: '{fund_list} lag on both the {tenor_a} and {tenor_b} readings.',
+      // the bank's sentence in one piece; prints as the approved exception (owner's ruling, 7 Dec 2026)
+      diagnosis: PERF_06_BANK_TEXT,
       // default awaiting the owner: the bank words no evidence part; this lists the evidence items' lines
       evidence: '{evidence_list}.',
-      // the bank's own words; withheld by the composer's no-advice guard until the owner rules ("switch")
-      implication: 'so they warrant a switch review rather than continued monitoring.',
+      // default awaiting the owner: no implication part (the bank's sentence is printed whole in the diagnosis)
+      implication: '',
     },
   },
   evaluate(ctx) {

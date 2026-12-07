@@ -9,7 +9,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry, evaluateRules } from '../../../app/src/observations/framework.ts';
 import type { AnyRule } from '../../../app/src/observations/framework.ts';
-import { ADVICE_WORDS, composeRun } from '../../../app/src/observations/compose.ts';
+import { ADVICE_WORDS, APPROVED_ADVICE_EXCEPTIONS, composeRun } from '../../../app/src/observations/compose.ts';
+import { CARD_NOTES_FILL } from '../../../app/src/observations/rules/div-08.ts';
 import { PERF_06 } from '../../../app/src/observations/rules/perf-06.ts';
 import { lintObservationText, lintPointer } from '../../../app/src/observations/lint.ts';
 import { RULES, shippedRules } from '../../../app/src/observations/rules/index.ts';
@@ -327,10 +328,11 @@ describe('batch 1 together', () => {
       ...Object.values(r.templates ?? {}).flatMap((p) => (p ? Object.values(p) : [])),
       ...Object.values(r.pointerTemplates ?? {}),
     ]);
-    // W-53b (review V-50 M1): the one template part that advises is PERF-06's implication, the bank's own words, which the
-    // composer withholds by the same guard (compose.ts ADVICE_WORDS; tests/unit/observations/perf-fix.test.ts)
+    // W-82: the one template part that advises is PERF-06's diagnosis, the bank's own sentence, which prints as the one
+    // approved exception (owner's ruling of 7 Dec 2026, "Approve the bank's words"; compose.ts APPROVED_ADVICE_EXCEPTIONS)
     const advising = all.filter((t) => /\b(?:should|consider|recommend|buy|sell|switch)/i.test(String(t)));
-    assert.deepEqual(advising, [PERF_06.templates!.RO.implication]);
+    assert.deepEqual(advising, [PERF_06.templates!.RO.diagnosis]);
+    assert.deepEqual(APPROVED_ADVICE_EXCEPTIONS.map((x) => [x.ruleId, x.part, x.template]), [['PERF-06', 'diagnosis', PERF_06.templates!.RO.diagnosis]]);
     for (const t of all) assert.equal(ADVICE_WORDS.test(String(t)), advising.includes(t), String(t));
   });
 
@@ -367,8 +369,13 @@ describe('batch 1 together', () => {
     for (const x of c.shown) {
       const printed = [x.text!.full, ...Object.values(x.pointers)].join(' ');
       for (const e of x.observation.evidence) {
-        // W-80: DIV-03's weight and passive-flag lines are internal (they widen the fingerprint); the weights print in the card's note, not in the text
-        if (/^overlap\.funds\[\d+\]\.(weightPct|passive)$/.test(e.metric)) continue;
+        // W-80: DIV-03's passive-flag lines are internal (they widen the fingerprint); its weights print in the card's note
+        // ("Fund weights: ..", the CARD_NOTES_FILL fill), not in the text (W-82, review F1: checked there)
+        if (/^overlap\.funds\[\d+\]\.passive$/.test(e.metric)) continue;
+        if (/^overlap\.funds\[\d+\]\.weightPct$/.test(e.metric)) {
+          assert.ok(typeof e.value === 'number' && (x.observation.fills?.[CARD_NOTES_FILL] ?? '').includes(fmtPct(e.value)), `${x.observation.ruleId}: weight ${String(e.value)} in the card's note`);
+          continue;
+        }
         if (e.unit === 'pct' && typeof e.value === 'number') assert.ok(printed.includes(fmtPct(e.value)), `${x.observation.ruleId}: ${fmtPct(e.value)} in "${printed}"`);
         if (e.unit === 'label' && typeof e.value === 'string') assert.ok(printed.includes(e.value), `${x.observation.ruleId}: ${e.value}`);
       }

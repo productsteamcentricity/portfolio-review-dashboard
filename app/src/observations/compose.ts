@@ -22,6 +22,7 @@
 //     in `withheldParts`; the screen prints the fixed line WORDING_AWAITING_OWNER in its place on the card only (W-53c).
 //     The passing parts print as written. With no passing part the observation is not shown, its reason
 //     WORDING_AWAITING_OWNER. A rule may name further parts to withhold the same way in its finding's WITHHELD_FILL (W-71).
+//     One part passes by the owner's ruling (W-82, APPROVED_ADVICE_EXCEPTIONS): PERF-06's diagnosis, the bank's exact words.
 //   - What did not print is kept (review V-11 F2): the run's refused findings (`problems`) and every rule that ended in
 //     error, silent or not evaluated (`notFired`), so a screen built on the Composition alone cannot lose them.
 
@@ -51,6 +52,27 @@ const QUADRANTS: readonly SwotQuadrant[] = ['S', 'W', 'O', 'T'];
  * "buying", "recommends", "recommended", "considering" would pass; without it the guard fails safe ("considerable" is
  * also withheld). */
 export const ADVICE_WORDS = /\b(?:should|consider|recommend|buy|sell|switch)/i;
+/** A template the owner approved although it fails ADVICE_WORDS: it prints only for this rule, this part and this exact
+ * template text. */
+export type ApprovedAdviceException = { readonly ruleId: string; readonly part: TextPart; readonly template: string; readonly ruling: string };
+/** The approved exceptions to the no-advice guard, matched by identity (rule id, part and the template text, exactly).
+ * One entry: PERF-06's diagnosis, the rule bank's RO sentence (observation-rule-bank.md §6.5) word for word, by the
+ * owner's ruling of 7 Dec 2026, "Approve the bank's words" ("Warrant a switch review" prints as an approved exception to
+ * the no-advice check). Any other rule, part or text, one word changed included, is still withheld; WITHHELD_FILL still
+ * withholds. */
+export const APPROVED_ADVICE_EXCEPTIONS: readonly ApprovedAdviceException[] = Object.freeze([
+  Object.freeze({
+    ruleId: 'PERF-06',
+    part: 'diagnosis' as const,
+    template: '{fund_list} lag on both the {tenor_a} and {tenor_b} readings, so they warrant a switch review rather than continued monitoring.',
+    ruling: "Approve the bank's words, owner's ruling of 7 Dec 2026",
+  }),
+]);
+const approvedException = (ruleId: string | undefined, part: TextPart, template: string): boolean =>
+  APPROVED_ADVICE_EXCEPTIONS.some((x) => x.ruleId === ruleId && x.part === part && x.template === template);
+/** The no-advice guard on one part's template: it fails on ADVICE_WORDS unless an approved exception matches exactly. */
+const failsAdviceGuard = (ruleId: string | undefined, part: TextPart, template: string): boolean =>
+  ADVICE_WORDS.test(template) && !approvedException(ruleId, part, template);
 /** Default awaiting the owner (W-53b ticket wording): the line printed in place of a part withheld by the guard, and the
  * reason of an observation none of whose parts passes it. */
 export const WORDING_AWAITING_OWNER = 'wording awaiting the owner';
@@ -138,14 +160,14 @@ function composeText(rule: AnyRule | undefined, o: Observation, mode: Observatio
   for (const f of ['diagnosis', 'evidence', 'implication'] as const) {
     const r = fillTemplate(tpl[f], fills);
     if ('unfilled' in r) { unfilled.push(`the ${f} part needs the fill ${r.unfilled}, which is not available`); continue; }
-    if (ADVICE_WORDS.test(tpl[f]) || forced.has(f)) { withheldParts.push(f); continue; }
+    if (failsAdviceGuard(rule?.id, f, tpl[f]) || forced.has(f)) { withheldParts.push(f); continue; }
     parts[f] = r.text;
     if (r.text.trim() !== '') passing += 1;
   }
   if (tpl.action !== undefined) {
     const r = fillTemplate(tpl.action, fills);
     if ('text' in r && r.text.trim() !== '') {
-      if (ADVICE_WORDS.test(tpl.action) || forced.has('action')) withheldParts.push('action');
+      if (failsAdviceGuard(rule?.id, 'action', tpl.action) || forced.has('action')) withheldParts.push('action');
       else { parts.action = r.text; passing += 1; }
     }
   }

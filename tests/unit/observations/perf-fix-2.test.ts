@@ -4,7 +4,8 @@
 //      out (rule bank §4 item 1: "a sentence is emitted only if every placeholder is filled"); no text, reason or "Not
 //      shown" line of any rule at any severity ever carries a raw {placeholder}.
 //   2. "Behind" and "pp behind" at the printed precision: the difference reconciles with the two figures printed.
-//   3. "wording awaiting the owner" is a line on the card only: never in the full text, the editor's prefill or an edit.
+//   3. "wording awaiting the owner" is a line on the card only: never in the full text, the editor's prefill or an edit
+//      (on a synthetic rule since W-82: PERF-06 withholds no part any more).
 //   6. The advice guard keeps no closing word boundary: every inflected advising form is caught.
 // Synthetic names and figures only.
 
@@ -12,7 +13,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { h } from 'preact';
-import { evaluateRules } from '../../../app/src/observations/framework.ts';
+import { defineRule, evaluateRules, isNumber } from '../../../app/src/observations/framework.ts';
+import { exampleInput, figure } from '../../helpers/observation-example-rule.ts';
 import type { AnyRule } from '../../../app/src/observations/framework.ts';
 import { ADVICE_WORDS, composeRun, WORDING_AWAITING_OWNER } from '../../../app/src/observations/compose.ts';
 import { reviewOnlySnapshotSlots } from '../../../app/src/observations/snapshot.ts';
@@ -41,7 +43,7 @@ describe('1. PERF-06 at watch is shown with its evidence', () => {
     assert.equal(x.text!.parts.evidence, 'Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind.');
     const card = observationsVM(c, {}, [PERF_06]).groups[0]!.items[0]!;
     assert.equal(card.severity, 'watch');
-    assert.deepEqual(card.parts.map((p) => p.label), ['Evidence', 'Implication']);
+    assert.deepEqual(card.parts.map((p) => p.label), ['Evidence'], 'W-82: no implication part, so no mark (default awaiting the owner)');
     assert.ok(card.parts[0]!.text.includes('Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind'));
     for (const p of card.parts) assert.doesNotMatch(p.text, PLACEHOLDER);
     const fq = reviewOnlySnapshotSlots(c).families.find((f) => f.family === 'fund-quality')!;
@@ -117,13 +119,22 @@ function vnodes(node: unknown): VNodeLike[] {
   return out;
 }
 
+// W-82: PERF-06 no longer withholds a part (the owner approved the bank's words), so the property is kept on a synthetic
+// rule built as perf-fix.test.ts builds one: a part failing the guard ("switch").
+const SYNTH = defineRule({
+  id: 'PERF-05', version: 1, family: 'performance', modes: ['RO', 'RB'], section: 'performance', driver: 'return', swot: [],
+  inputs: { x: { path: 'example.pairPct', is: isNumber } }, thresholds: [],
+  templates: { RO: { diagnosis: '{name} lags.', evidence: 'It rests on one figure,', implication: 'so it warrants a switch review.' } },
+  evaluate: (k) => [{ severity: 'attention', affectedShare: 0.4, subject: 's', evidence: [k.evidence('x')], fills: { name: 'Sample Fund' } }],
+});
+
 describe('3. "wording awaiting the owner" is on the card only', () => {
-  const c = run06([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]);
+  const c = composeRun(evaluateRules([SYNTH], exampleInput({ 'example.pairPct': figure(42.5) })), [SYNTH]);
   const LIST = path.join(REPO, 'app', 'src', 'ui', 'components', 'observation-list.tsx');
   const fns = { onSave: () => undefined, onRevert: () => undefined, onRemove: () => undefined };
   const prefill = async (edits: Record<string, ObservationEdit>) => {
     const ObservationList = (await loadTsx(LIST))['ObservationList'] as (p: unknown) => unknown;
-    const vm = observationsVM(c, edits, [PERF_06]);
+    const vm = observationsVM(c, edits, [SYNTH]);
     const tree = vnodes(h(ObservationList as never, { vm, lead: null, scopeLabel: 'Family', fns } as never));
     const area = tree.find((v) => v.type === 'textarea')!;
     const dds = tree.filter((v) => v.type === 'dd').map((v) => String(v.props.children));
@@ -132,7 +143,8 @@ describe('3. "wording awaiting the owner" is on the card only', () => {
 
   test('the full text (compose.ts composeText, the exportable text) does not hold it; the card does', () => {
     assert.doesNotMatch(c.shown[0]!.text!.full, /wording awaiting the owner/);
-    assert.ok(observationsVM(c, {}, [PERF_06]).groups[0]!.items[0]!.parts.some((p) => p.label === 'Implication' && p.text === WORDING_AWAITING_OWNER));
+    assert.deepEqual(c.shown[0]!.withheldParts, ['implication']);
+    assert.ok(observationsVM(c, {}, [SYNTH]).groups[0]!.items[0]!.parts.some((p) => p.label === 'Implication' && p.text === WORDING_AWAITING_OWNER));
   });
 
   test('the editor\'s prefill does not hold it; after an edit and "back to the generated text" the card shows it again', async () => {
@@ -141,7 +153,7 @@ describe('3. "wording awaiting the owner" is on the card only', () => {
     assert.equal(a.prefill, c.shown[0]!.text!.full);
     assert.ok(a.dds.includes(WORDING_AWAITING_OWNER));
     const card = a.vm.groups[0]!.items[0]!;
-    const edit: ObservationEdit = { key: card.key, scopeKey: 'family', ruleId: 'PERF-06', fingerprint: card.fingerprint, textGenerated: card.text!, text: 'An analyst wording.', editedAt: '2026-12-04' };
+    const edit: ObservationEdit = { key: card.key, scopeKey: 'family', ruleId: card.ruleId, fingerprint: card.fingerprint, textGenerated: card.text!, text: 'An analyst wording.', editedAt: '2026-12-04' };
     assert.doesNotMatch(edit.textGenerated, /wording awaiting the owner/, 'the stored edit never holds it');
     const b = await prefill({ [card.key]: edit });
     assert.equal(b.prefill, 'An analyst wording.');

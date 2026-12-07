@@ -74,14 +74,14 @@ describe('section 3 evaluates PERF-06, PERF-07 and PERF-10 on each scope', () =>
     assert.equal(p6.length, 1);
     const x = p6[0]!;
     assert.equal(x.observation.severity, 'attention');
-    assert.equal(x.text!.parts.diagnosis, 'Quebec Large Cap Fund-Reg(G) lag on both the 1Y and 3Y readings.');
+    assert.equal(x.text!.parts.diagnosis, 'Quebec Large Cap Fund-Reg(G) lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.');
     assert.equal(x.text!.parts.evidence, 'Quebec Large Cap Fund-Reg(G) 1Y: 8.00% against Nifty 100 - TRI 9.00%, 1.00 pp behind; Quebec Large Cap Fund-Reg(G) 3Y: 12.00% against Nifty 100 - TRI 13.50%, 1.50 pp behind.');
-    assert.equal(x.text!.parts.implication, '', 'W-53c: withheld, left out of the text');
+    assert.equal(x.text!.parts.implication, '', 'W-82: no implication part (default awaiting the owner)');
+    assert.equal(x.withheldParts, undefined, 'W-82: the bank\'s words print (owner\'s ruling)');
     const vm = observationsVM(c, {});
-    const card = vm.groups.flatMap((g) => g.items).find((k) => k.ruleId === 'PERF-06')!;
-    assert.deepEqual(card.parts.map((p) => p.label), ['Evidence', 'Diagnosis', 'Implication']);
-    assert.equal(card.parts[2]!.text, WORDING_AWAITING_OWNER, 'on the card only');
-    assert.equal(card.severity, 'attention');
+    const card = vm.groups.flatMap((g) => g.items).find((k) => k.ruleId === 'PERF-06' && k.severity === 'attention')!;
+    assert.deepEqual(card.parts.map((p) => p.label), ['Evidence', 'Diagnosis']);
+    assert.ok(card.parts.every((p) => p.text !== WORDING_AWAITING_OWNER), 'no PERF-06 card carries the mark');
   });
 
   test('the family: PERF-07 fires with the gap 3.50 (Papa 20% at 10.00, Romeo 5% at 13.50)', () => {

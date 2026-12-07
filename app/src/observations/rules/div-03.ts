@@ -147,8 +147,10 @@ export const DIV_03 = defineRule({
           ctx.evidence('funds', { metric: `overlap.funds[${p.a}].label`, value: fa.label, unit: 'label' }),
           ctx.evidence('funds', { metric: `overlap.funds[${p.b}].label`, value: fb.label, unit: 'label' }),
           // W-80: the card also depends on each fund's weight (the note and the affected share) and passive flag (the diagnosis),
-          // so both are in the fingerprint: a changed one flags a stored analyst edit as stale. Internal, never printed
-          // (evidence lines print only for a suppressed observation); the three flag texts are a default awaiting the owner.
+          // so both are in the fingerprint: a changed one flags a stored analyst edit as stale. Not printed while the card is
+          // shown; evidence lines print only for an observation suppressed for wording or a failed gate (observations-vm.ts
+          // suppressed list), which would print these bare ("active", "not known"); DIV-03 is never so suppressed today.
+          // The three flag texts are a default awaiting the owner.
           ctx.evidence('funds', { metric: `overlap.funds[${p.a}].weightPct`, value: fa.weightPct, unit: 'pct' }),
           ctx.evidence('funds', { metric: `overlap.funds[${p.b}].weightPct`, value: fb.weightPct, unit: 'pct' }),
           ctx.evidence('funds', { metric: `overlap.funds[${p.a}].passive`, value: passiveText(fa.passive), unit: 'label' }),
