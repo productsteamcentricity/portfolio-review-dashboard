@@ -205,4 +205,26 @@ describe('W-72 item 3: the section 2 slide and the workbook', () => {
     await assert.rejects(out, (err: Error) => err.message === EXPORT_STALE.workbook);
     assert.deepEqual(c.saved, []);
   });
+  // W-89 (E-86): the workbook's Observations sheet reads section 3's edits (its identity compares the observations by content)
+  test('workbook: an observation edit made meanwhile stops it', async () => {
+    const c = await ready();
+    const release = c.hold();
+    const out = c.store.exportWorkbook();
+    c.store.dispatch({ type: 'observation-edit', ...EDIT });
+    release();
+    await assert.rejects(out, (err: Error) => err.message === EXPORT_STALE.workbook);
+    assert.deepEqual(c.saved, []);
+    assert.equal(c.store.get().busy, null);
+  });
+  test('slide: the same edit does not stop it (section 2\'s slide reads no observation)', async () => {
+    const c = await ready();
+    const log = exportsOf(c.store);
+    const release = c.hold();
+    const out = c.store.exportDeck();
+    c.store.dispatch({ type: 'observation-edit', ...EDIT });
+    release();
+    await out;
+    assert.deepEqual(c.saved, ['slide']);
+    assert.equal(exportsOf(c.store), log + 1);
+  });
 });

@@ -1,7 +1,8 @@
 // The portfolio overview workbook of M1.4 (architecture §14; D-039 point 5). Synchronous and deterministic.
 //
 // Sheets, in order: Read Me and Controls, Source Register, Holdings (as loaded), Portfolio Overview, Client
-// Allocation and Distributor Allocation (only when the view-model shows them, OD-21), Equity Analytics, Debt Analytics
+// Allocation and Distributor Allocation (only when the view-model shows them, OD-21), Observations (only when the
+// observations are passed, W-89, §14 sheet 6), Equity Analytics, Debt Analytics
 // and Overlap (only when the look-through is passed, M4c), the client holdings sheets, Performance and Fund IRR (when
 // passed), Audit Log, _manifest (hidden, protected). Every figure comes from the view-model (cross-output rule) and every aggregate cell is a SUMIFS over
 // Holdings (as loaded) whose cached value is the figure's value in the display unit (Figure.shown). A missing figure
@@ -44,6 +45,9 @@ import { equityAnalyticsSheet, type LookthroughExport } from './sheets/equity-an
 import { debtAnalyticsSheet } from './sheets/debt-analytics.ts';
 import { overlapSheet } from './sheets/overlap.ts';
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
+// W-89 (E-86): the Observations sheet, written only when the input carries the observations.
+import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
+export type { ObservationsExport } from './sheets/observations.ts';
 
 /** 'overview-workbook@1', written in the _manifest sheet. */
 export { OVERVIEW_WORKBOOK_SCHEMA } from './sheets/manifest-sheet.ts';
@@ -115,6 +119,9 @@ export type WorkbookInput = {
    * Overlap sheets (§14 sheets 7, 8, 9, the family scope) are written only when it is present. The Overlap sheet reads the
    * family scope's own `overlap`, so no second overlap input can disagree with it. */
   lookthrough?: LookthroughExport;
+  /** W-89 (E-86): section 3's observations of the family scope, as the deck runs them (sheets/observations.ts
+   * workbookObservationsOf); the Observations sheet (§14 sheet 6) is written only when it is present. */
+  observations?: ObservationsExport;
 };
 
 /** Where a figure of the view-model is written (the _manifest "figure" rows; the cross-output join). */
@@ -266,6 +273,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings (OD-21)' });
   if (vm.matrices.distributor.shown) sheets.push(SHEETS.distributors);
   else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings (OD-21)' });
+  if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   const clientSheets = input.clientHoldings ? clientSheetNames(input.clientHoldings.clients.map((c) => c.title)) : [];
   sheets.push(...clientSheets); // M3b (NB-02): architecture §14 sheet 11, one per client
@@ -303,10 +311,11 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   const sheets: SheetSpec[] = [readMeSheet(ctx), sourceRegisterSheet(ctx), holdingsSheet(ctx), portfolioOverviewSheet(ctx)];
   if (input.vm.matrices.client.shown) sheets.push(entityAllocationSheet(ctx, 'client'));
   if (input.vm.matrices.distributor.shown) sheets.push(entityAllocationSheet(ctx, 'distributor'));
+  /* M4c (A32): a holding is named as in Holdings (as loaded) */
+  const names = new Map(input.holdings.map((h) => [h.holdingId, h.instrument] as const));
+  const label = (id: string): string => names.get(id) ?? 'Holding without a name';
+  if (input.observations) sheets.push(observationsSheet(input.observations, { asOnText: input.vm.meta.asOnText, label, ...(input.lookthrough ? { lookthrough: input.lookthrough } : {}) })); // W-89
   if (input.lookthrough) {
-    /* M4c (A32): a holding is named as in Holdings (as loaded) */
-    const names = new Map(input.holdings.map((h) => [h.holdingId, h.instrument] as const));
-    const label = (id: string): string => names.get(id) ?? 'Holding without a name';
     sheets.push(equityAnalyticsSheet(input.lookthrough, label), debtAnalyticsSheet(input.lookthrough, label), overlapSheet(input.lookthrough, label));
   }
   if (input.clientHoldings) input.clientHoldings.clients.forEach((c, i) => sheets.push(clientHoldingsSheet(ctx, c, ctx.clientSheets[i]!))); // M3b (NB-02)

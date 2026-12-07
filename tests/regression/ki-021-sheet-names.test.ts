@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOverviewWorkbook } from '../../app/src/exports/xlsx/overview-workbook.ts';
-import { uniqueSheetNames, isValidSheetName } from '../../app/src/exports/xlsx/sheet-names.ts';
+import { clientSheetNames, SHEETS, uniqueSheetNames, isValidSheetName } from '../../app/src/exports/xlsx/sheet-names.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { sampleInput } from '../exports/xlsx/sample-input.ts';
 
@@ -31,4 +31,10 @@ test('names that become sheet names are valid and unique ignoring letter case', 
   assert.ok(names.every(isValidSheetName));
   assert.equal(new Set(names.map((n) => n.toLowerCase())).size, names.length);
   assert.ok(names.every((n) => n.length <= 31));
+});
+
+// W-89 (E-86): "Observations" is a sheet of the workbook (SHEETS.observations), so a client titled so gets its own name.
+test('a client titled "Observations" (any letter case) becomes "Observations (2)": every SHEETS name is reserved', () => {
+  assert.equal(SHEETS.observations, 'Observations');
+  assert.deepEqual(clientSheetNames(['Observations', 'observations', 'Sample Client']), ['Observations (2)', 'observations (3)', 'Sample Client']);
 });

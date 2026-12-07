@@ -13,6 +13,11 @@ export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings a
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
   + 'holdings sheet, so a change there recalculates the overview.';
 
+/** W-89: the Read Me line of the Observations sheet. Default awaiting the owner. */
+export const OBSERVATIONS_READ_ME = 'The observations of section 3 for the family scope, with the text slide C-13 prints for that scope '
+  + "(an analyst's edit in place of the generated text, a stale edit set aside, a withheld part marked), and the rules that "
+  + 'could not be evaluated. The scope picked on screen does not change this sheet.';
+
 export function readMeSheet(ctx: BuildContext): SheetSpec {
   const { vm, build, sources } = ctx.input;
   const rows: CellSpec[][] = [];
@@ -62,6 +67,10 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     add('Returns', `${RETURNS_NOTE} The since-inception return of a mutual fund under one year old is shown as an absolute return, `
       + 'and its row\'s Note says so; where the data does not allow that, or does not state how the figure is worked (a SIF), '
       + 'the cell is blank with the reason in the Note.');
+  }
+  if (ctx.input.observations) {
+    // W-89 (E-86): default awaiting the owner (the wording; ticket check W-89 amendment 11).
+    add('Observations sheet', OBSERVATIONS_READ_ME);
   }
   if (ctx.input.lookthrough) {
     // A31: one line per look-through sheet (architecture §14 sheets 7, 8, 9), as the sheets above are described.

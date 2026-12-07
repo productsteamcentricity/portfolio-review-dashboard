@@ -214,8 +214,9 @@ describe('W-8 step 1: the base file is accepted; the download goes through the c
     // both entity matrices are shown (two clients, two distributors), the look-through and performance sheets are written, no IRR file.
     const titles = buildHoldingsVM(store.get().review!).clients.map((c) => c.title);
     assert.deepEqual(titles, ['Sample Client A', 'Sample Client B']);
+    // W-89 (E-86): Observations (§14 sheet 6) after Distributor Allocation, before the look-through sheets
     const expected = [SHEETS.readMe, SHEETS.sources, SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors,
-      SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, ...clientSheetNames(titles), SHEETS.performance, SHEETS.audit, SHEETS.manifest];
+      SHEETS.observations, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, ...clientSheetNames(titles), SHEETS.performance, SHEETS.audit, SHEETS.manifest];
     assert.deepEqual(names(book(w)), expected);
     // the Read Me lists the same sheets (all but the _manifest) in the same order, and no sheet is left out
     const readMe = tab(book(w), SHEETS.readMe);
@@ -347,6 +348,9 @@ describe('W-8 step 3: scope: what each sheet covers when a client or an adviser 
     assert.equal(note(tab(wb, SHEETS.debtAnalytics)), SCOPE_NOTE);
     assert.equal(note(tab(wb, SHEETS.overlap)), SCOPE_NOTE);
     assert.match(String(find(tab(wb, SHEETS.overlap), { [OH.row]: 'Note' })[col(tab(wb, SHEETS.overlap), OH.fundA)]), /^Scope: Family$/);
+    // W-89 (E-86): the Observations sheet names the family scope in its first row, with the same sentence (default awaiting the owner)
+    const obs = tab(wb, SHEETS.observations);
+    assert.deepEqual([obs[1]![col(obs, 'Row')], obs[1]![col(obs, 'Subject')], obs[1]![col(obs, 'Note')]], ['Note', 'Scope: Family', SCOPE_NOTE]);
     // The figures are the family's, not the picked client's: the screen's client view differs from what the sheet carries.
     const H = LT_SHEET_HEADERS;
     const ea = tab(wb, SHEETS.equityAnalytics);
@@ -561,6 +565,8 @@ describe('W-8 step 7: the gate', () => {
       ['a client statement', () => store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: xlsxOf({ Statement: [SOA_HEADER, ...alphaRows(PMS_NAME)] }) })],
       ['the statement removed', () => store.dispatch({ type: 'client-upload-remove', kind: 'soa' })],
       ['the as-on date', () => store.dispatch({ type: 'as-on', day: ymdToDay(2026, 8, 31)! })],
+      // W-89 (E-86): the Observations sheet reads section 3's edits: an edit saved after the click stops the save
+      ['an observation edit', () => store.dispatch({ type: 'observation-edit', key: 'CON-01@1:family:', scopeKey: 'family', ruleId: 'CON-01', fingerprint: 'f1', textGenerated: 'Generated text.', text: 'An analyst text.' })],
     ];
     for (const [what, change] of changes) {
       acknowledgeAllCatalogue(store);

@@ -46,6 +46,7 @@ import { buildReturnsVM } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
+import { NO_LOOKTHROUGH_LEAD } from '../../app/src/views/observations-vm.ts';
 import { assertContentArea, deckOf } from '../exports/pptx/sheet-deck.ts';
 
 const lib = loadPptxGenJS();
@@ -547,13 +548,15 @@ describe('the workbook: the look-through sheets', () => {
     const at = names.indexOf('Equity Analytics');
     assert.ok(at > 0);
     assert.deepEqual(names.slice(at, at + 3), ['Equity Analytics', 'Debt Analytics', 'Overlap']);
+    // W-89 (E-86): §14 sheet 6, Observations, sits just before them
+    assert.equal(names[at - 1], 'Observations');
     for (const n of ['Equity Analytics', 'Debt Analytics']) {
       const t = sheetTable(sheetByName(wb, n));
       assert.equal(t[1]![1], 'Family', `${n}: its first row names the scope`);
     }
     assert.ok(sheetTable(sheetByName(wb, 'Overlap'))[1]!.includes('Scope: Family'), 'Overlap: its first row names the scope');
     const readMe = sheetTable(sheetByName(wb, 'Read Me and Controls')).map((r) => r[0]);
-    for (const n of ['Equity Analytics sheet', 'Debt Analytics sheet', 'Overlap sheet']) assert.ok(readMe.includes(n), n);
+    for (const n of ['Observations sheet', 'Equity Analytics sheet', 'Debt Analytics sheet', 'Overlap sheet']) assert.ok(readMe.includes(n), n);
   });
 
   test('with none: the workbook is byte-identical to the export without the look-through input', async () => {
@@ -565,7 +568,9 @@ describe('the workbook: the look-through sheets', () => {
     await store.exportWorkbook();
     const [review, vm, returns, extra] = calls[0] as Parameters<Wiring['exportWorkbook']>;
     assert.ok(!('lookthrough' in (extra ?? {})));
-    const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}) });
+    // W-89 (E-86): the observations are passed without a look-through too (every rule not evaluated, the screen's lead)
+    assert.ok(extra?.observations && 'vm' in extra.observations && extra.observations.lead === NO_LOOKTHROUGH_LEAD);
+    const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}), observations: extra.observations });
     assert.deepEqual((rest as NodeWiring).last.xlsx!.bytes, before);
   });
 });

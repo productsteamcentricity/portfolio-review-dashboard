@@ -42,7 +42,8 @@ import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
-import type { LookthroughExport } from '../exports/xlsx/overview-workbook.ts';
+import type { LookthroughExport, ObservationsExport } from '../exports/xlsx/overview-workbook.ts';
+import { workbookObservationsOf } from '../exports/xlsx/sheets/observations.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { deckPlanOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
@@ -400,22 +401,26 @@ export function deckSourceCheck(clicked: DeckSource): (now: DeckSource | null) =
 
 /** W-72 (item 3): what section 2's slide (the wiring reads the view-model and the logo) and the workbook are made from. */
 type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; uploads: UploadsInUse };
+/** W-89 (E-86): `observations`, section 3's run for the family scope (the Observations sheet), null without a review's inputs. */
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
   const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
-  const src: FileSource = {
-    pptx: { review, vm: s.vm, logo: s.logo },
-    xlsx: { review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s), uploads: uploadsInUseOf(s, packSha) },
-  };
-  return src[kind];
+  // W-89 (ticket check amendment 5): each source is built only for its own kind, so section 2's slide runs no observation.
+  if (kind === 'pptx') return { review, vm: s.vm, logo: s.logo } satisfies SlideSource as FileSource[K];
+  const inputs = deckInputsOf(s);
+  return {
+    review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
+    observations: inputs ? workbookObservationsOf(inputs) : null, uploads: uploadsInUseOf(s, packSha),
+  } satisfies WorkbookSource as FileSource[K];
 }
 const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   // the slide's wiring reads the view-model and the logo only (the review is handed over and not read)
   pptx: { review: () => null, vm: WHOLE, logo: WHOLE },
   // the workbook writes the audit log: its entries count, their compute times do not
-  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, uploads: WHOLE },
+  // W-89: the observations by content (an edit, a revert or a mode change that changes the family's view-model stops the save)
+  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE },
 };
 
 /** The label of an uploaded logo restored from the browser's storage. */
@@ -877,7 +882,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same)
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; section 2 shows the message
       if (same()) {
         const entry: AuditEntry = { ...result.audit, id: `export:${state.exportLog.length + 1}` };

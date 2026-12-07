@@ -12,7 +12,7 @@ import type { SheetJSLike } from '../ingest/workbook.ts';
 import { loadBaseFile } from '../ingest/load-base.ts';
 import { computeReview } from '../engine/review.ts';
 import { buildOverviewDeck, type PptxLib } from '../exports/pptx/deck.ts';
-import { buildOverviewWorkbook, workbookInputFrom, type LookthroughExport } from '../exports/xlsx/overview-workbook.ts';
+import { buildOverviewWorkbook, workbookInputFrom, type LookthroughExport, type ObservationsExport } from '../exports/xlsx/overview-workbook.ts';
 // A31 (M9a, W-7): the deck of the screen's picker (full, picked, one section), one build path with the Node tests.
 import { buildScreenDeck, DECK_STALE, type ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
@@ -77,7 +77,7 @@ export type Wiring = {
   /** `returns` (M3a, NB-03): the Fund IRR sheet when present. `extra.performance` (M3b, NB-02): the store's performance
    * tables, written as the Performance sheet. `extra.irrReturns`: the accepted IRR file's returns, so the client sheets'
    * subtotals come from the IRR file as section 5's do (MOD-05's review N2). W-72: `stillCurrent` as exportDeck's. */
-  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null }, stillCurrent?: () => boolean): Promise<ExportResult | null>;
+  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null }, stillCurrent?: () => boolean): Promise<ExportResult | null>;
   /** A31 (M9a, W-7): a deck of the picker (full, picked, one section). Optional, so the test fakes stay valid. */
   exportFrameDeck?(input: ScreenDeckInput, req: SelectionRequest, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<FrameDeckExport>;
   now(): string;
@@ -161,6 +161,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       const bytes = buildOverviewWorkbook({
         ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
         ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
+        ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm));
