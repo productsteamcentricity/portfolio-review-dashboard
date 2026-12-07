@@ -25,9 +25,11 @@ import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
 import { buildStockIndex } from '../../../app/src/engine/lookthrough/company.ts';
 import {
   activeShareRows, candidatesFor, chooseProxy, compareToProxy, indexOverlap, INDEX_NAMES, INDEX_PROXY_RULE_VERSION, minSum,
-  namesIndexOnly, NO_PROXY_REASON, proxiesOf, proxyHoldingsOf, proxyOf, scopeWeights, type IndexProxy, type ProxyHoldings,
+  namesIndexOnly, NO_PROXY_REASON, proxiesOf, proxyHoldingsOf, proxyOf, scaledProxyWeights, scopeWeights, type IndexProxy, type ProxyHoldings,
 } from '../../../app/src/engine/lookthrough/index-proxy.ts';
 import config from '../../../app/src/config/index-proxies.json' with { type: 'json' };
+import { STATUS } from '../../../app/src/model/status.ts';
+import { pctText } from '../../../app/src/observations/rules/div-08.ts';
 
 const val = (x: Value<number>): number => { assert.equal(x.kind, 'value', JSON.stringify(x)); return (x as PresentValue<number>).v; };
 const near = (a: number, b: number, what: string): void => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
@@ -83,11 +85,18 @@ describe('the figures: Σ min of the two weights', () => {
     assert.throws(() => minSum(new Map([['A', Infinity]]), new Map([['A', Infinity]])), RangeError);
   });
 
-  test('a source listing a little over 100 (KI-350) is capped at 100 and the method says so', () => {
+  test('a proxy listing a little over 100 (KI-350) is scaled down to add to 100 and the method says so (the owner\'s ruling of 7 Dec 2026)', () => {
     const r = indexOverlap(equityOf([['A', 60], ['B', 40.04]]), proxyWith({ A: 60, B: 40.04 }));
     assert.equal(val(r.overlap), 100);
     assert.equal(val(r.activeShare), 0);
-    assert.match((r.overlap as PresentValue<number>).prov.method, /listing over 100, KI-350/);
+    const method = (r.overlap as PresentValue<number>).prov.method;
+    assert.match(method, /the proxy list adds to 100\.0400% \(a listing over 100, KI-350\), so its weights are scaled down to add to 100 \(the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner\)/);
+    assert.doesNotMatch(method, /capped|in common/);
+  });
+
+  test('a sum over 100 by float noise is 100, said nowhere; minSum keeps its cap for a direct caller', () => {
+    assert.deepEqual(minSum(new Map([['A', 100.0000000000001]]), new Map([['A', 100.0000000000001]])), { sum: 100, common: 1, cappedFrom: null });
+    assert.deepEqual(minSum(new Map([['A', 100.5]]), new Map([['A', 100.5]])), { sum: 100, common: 1, cappedFrom: 100.5 });
   });
 
   test('known answer 3: one company under two names the stock reference joins counts once', () => {
@@ -218,12 +227,14 @@ describe('the proxy rule', () => {
       assert.ok(p.holdings !== null && p.holdings.weights.size > 0, p.index);
       assert.ok(p.holdings!.keyedShare > 0.5, p.index);
     }
-    // a book equal to its proxy has active share 0, on every index, however the vendor lists the weights
+    // a book equal to its proxy has active share 0, on every index, however the vendor lists the weights (a list over 100
+    // is scaled down to 100, so it too gives 0; a list under 100 keeps its shortfall as active share)
     for (const p of ps) {
       const book = new Map(p.holdings!.weights);
       const r = compareToProxy(book, 1, p, 'the proxy itself');
       near(val(r.activeShare), 100 - Math.min(100, p.holdings!.keyedPct), p.index);
       assert.ok(val(r.activeShare) < 1.5, p.index);
+      assert.ok(val(r.overlap) <= 100 && val(r.activeShare) >= 0, p.index);
     }
   });
 });
@@ -299,8 +310,10 @@ describe('W-58b: coverage says what was compared; no throw on vendor data; the n
     assert.equal(r.overlap.kind, 'missing');
     assert.match((r.overlap as { reason: string }).reason, /Test Nifty 500 Index Fund-Reg\(G\).*add up to more than 100%/);
     assert.equal(indexOverlap(equityOf([['A', 60], ['B', 45]]), bad).activeShare.kind, 'missing');
-    const capped = compareToProxy(new Map([['A', 60], ['B', 40.5]]), 1, proxyWith({ A: 60, B: 40.5 }), 'the scope');
-    assert.equal(val(capped.overlap), 100, 'between 100 and 101: capped at 100');
+    const scaled = compareToProxy(new Map([['A', 60], ['B', 40.5]]), 1, proxyWith({ A: 60, B: 40.5 }), 'the scope');
+    near(val(scaled.overlap), 100, 'between 100 and 101: the list is scaled down to 100');
+    assert.ok(val(scaled.overlap) <= 100);
+    assert.match((scaled.overlap as PresentValue<number>).prov.method, /adds to 100\.5000%.*scaled down to add to 100/);
   });
 
   test('F3: "Index" or "ETF" anywhere in the name; the variants stay rejected', () => {
@@ -319,5 +332,96 @@ describe('W-58b: coverage says what was compared; no throw on vendor data; the n
     assert.doesNotMatch(p.footnote, /day 20757/);
     const r = compareToProxy(new Map([['name:alpha', 100]]), 1, p, 'x');
     assert.equal((r.overlap as PresentValue<number>).prov.vintage, '2026-10-31');
+  });
+});
+
+// W-83, the owner's ruling of 7 Dec 2026 ("Scale the list to 100"): a proxy list adding to over 100, up to 101, is scaled
+// down so it adds to exactly 100, each weight w x 100 / total, not rounded, and the method says so. Hand-worked:
+//   list A 50.02, B 30.01, C 20.01 adds to 100.04; scaled A 50, B 29.998000799680128, C 20.001999200319872 (sum 100).
+//   1) book = the same three lines: overlap 100, active share 0 (before: 100 by the cap).
+//   2) book A 40, B 30.01, C 10: overlap 40 + 29.998000799680128 + 10 = 79.99800079968013, active share
+//      20.001999200319872, printed 20.00 (before: 80.01 and 19.99).
+//   3) a list adding to 101.00 (50.5, 30.3, 20.2; 101 in float) is scaled to 50, 30, 20; 101.01 is refused as today.
+//   4) a list adding to exactly 100, or to 96, is used as read: no scaling, no note (96: coverage 0.96, as today).
+//   5) float noise: A 30, B 20.07, C 49.97 scales to a Σ of 100.00000000000001 (clamped to 100); A 30, B 20.37, C 49.67
+//      to 99.99999999999999 (active share 1.4e-14, printed 0.00). No printed figure reads 100.01, 99.99 or -0.00.
+describe('W-83: a proxy list adding to over 100, up to 101, is scaled down to add to 100', () => {
+  const LIST = { A: 50.02, B: 30.01, C: 20.01 };
+  const NOTE = /; the proxy list adds to 100\.0400% \(a listing over 100, KI-350\), so its weights are scaled down to add to 100 \(the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner\)$/;
+  const methodOf = (r: { overlap: Value<number> }): string => (r.overlap as PresentValue<number>).prov.method;
+
+  test('the scaled weights, not rounded, add to 100; the list as read is kept', () => {
+    const p = proxyWith(LIST);
+    const s = scaledProxyWeights(p.holdings!);
+    assert.equal(s.scaledFrom, 100.04);
+    assert.equal(s.weights.get('A'), 50);
+    assert.equal(s.weights.get('B'), 29.998000799680128);
+    assert.equal(s.weights.get('C'), 20.001999200319872);
+    assert.equal([...s.weights.values()].reduce((x, y) => x + y, 0), 100);
+    assert.equal(p.holdings!.keyedPct, 100.04, 'the record keeps its own total');
+    assert.equal(p.holdings!.weights.get('A'), 50.02, 'the record keeps its own weights');
+  });
+
+  test('known answer 1: a book of the same three lines: overlap 100, active share 0, the note said', () => {
+    const r = compareToProxy(new Map(Object.entries(LIST)), 1, proxyWith(LIST), 'the fund');
+    assert.equal(val(r.overlap), 100);
+    assert.equal(val(r.activeShare), 0);
+    assert.match(methodOf(r), NOTE);
+    assert.equal((r.activeShare as PresentValue<number>).prov.method, methodOf(r), 'the active share carries the same note');
+  });
+
+  test('known answer 2: book A 40, B 30.01, C 10: overlap 79.99800079968013, active share 20.001999200319872, printed 20.00', () => {
+    const r = compareToProxy(new Map([['A', 40], ['B', 30.01], ['C', 10]]), 1, proxyWith(LIST), 'the fund');
+    assert.equal(val(r.overlap), 79.99800079968013);
+    assert.equal(val(r.activeShare), 20.001999200319872);
+    assert.equal(pctText(val(r.activeShare)), pctText(20));
+    assert.equal(pctText(val(r.overlap)), pctText(80));
+    assert.equal(r.commonCompanies, 3);
+    assert.match(methodOf(r), NOTE);
+    near((r.overlap as PresentValue<number>).coverage!, 0.8001, 'coverage: the book lists 80.01 of its equity; the scaling changes no coverage');
+  });
+
+  test('known answer 3: a list adding to 101.00 is scaled (the note prints 101.0000); 101.01 is refused with today\'s text', () => {
+    const r = compareToProxy(new Map([['A', 50], ['B', 30], ['C', 20]]), 1, proxyWith({ A: 50.5, B: 30.3, C: 20.2 }), 'the fund');
+    assert.equal(val(r.overlap), 100);
+    assert.equal(val(r.activeShare), 0);
+    assert.match(methodOf(r), /the proxy list adds to 101\.0000% .*scaled down to add to 100/);
+    const bad = compareToProxy(new Map([['A', 50]]), 1, proxyWith({ A: 50.5, B: 30.3, C: 20.21 }), 'the fund');
+    assert.equal(bad.overlap.kind, 'missing');
+    assert.equal((bad.overlap as { status: string }).status, STATUS.INVALID_SOURCE);
+    assert.match((bad.overlap as { reason: string }).reason, /add up to more than 100% \(101\.01% of its equity\), so the record cannot be used/);
+  });
+
+  test('known answer 4: a list adding to exactly 100, or to 96, is used as read, with no note (default awaiting the owner)', () => {
+    const r100 = compareToProxy(new Map([['A', 40], ['B', 30]]), 1, proxyWith({ A: 50, B: 30, C: 20 }), 'the fund');
+    near(val(r100.overlap), 70, 'overlap');
+    assert.doesNotMatch(methodOf(r100), /scaled|capped|KI-350/);
+    const p96 = proxyWith({ A: 50, B: 30, C: 16 }, 0.96);
+    assert.equal(scaledProxyWeights(p96.holdings!).scaledFrom, null);
+    const r96 = compareToProxy(new Map([['A', 50], ['B', 30], ['C', 20]]), 1, p96, 'the fund');
+    near(val(r96.overlap), 96, 'not scaled up: the shortfall counts as active share');
+    near(val(r96.activeShare), 4, 'active share');
+    near((r96.overlap as PresentValue<number>).coverage!, 0.96, 'coverage');
+    assert.doesNotMatch(methodOf(r96), /scaled|capped|KI-350/);
+  });
+
+  test('known answer 5: float noise either side of 100 never prints 100.01, 99.99 or -0.00, and no overlap is above 100', () => {
+    for (const w of [{ A: 30, B: 20.07, C: 49.97 }, { A: 30, B: 20.37, C: 49.67 }, LIST, { A: 60, B: 40.04 }, { A: 50.5, B: 30.3, C: 20.2 }]) {
+      const r = compareToProxy(new Map(Object.entries(w)), 1, proxyWith(w), 'the fund');
+      const o = val(r.overlap); const a = val(r.activeShare);
+      assert.ok(o <= 100 && o >= 0 && a >= 0 && a <= 100, JSON.stringify([w, o, a]));
+      near(o, 100, 'overlap'); near(a, 0, 'active share');
+      for (const t of [pctText(o), pctText(a)]) assert.ok(!/100\.01|99\.99|-0\.00/.test(t), t);
+      assert.equal(pctText(o), pctText(100));
+      assert.equal(pctText(a), pctText(0));
+    }
+    // the case that sums to 100.00000000000001 unclamped is 100 exactly
+    assert.equal(val(compareToProxy(new Map([['A', 30], ['B', 20.07], ['C', 49.97]]), 1, proxyWith({ A: 30, B: 20.07, C: 49.97 }), 'x').overlap), 100);
+  });
+
+  test('the book side is never scaled: a book listing over 100 against a list of 100 meets the list', () => {
+    const r = compareToProxy(new Map([['A', 60], ['B', 40.5]]), 1, proxyWith({ A: 60, B: 40 }), 'the fund');
+    assert.equal(val(r.overlap), 100);
+    assert.doesNotMatch(methodOf(r), /scaled/);
   });
 });
