@@ -41,7 +41,7 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   }
   add('Reference data', 'Not used in this version.');
   // W-79: with a pack in the performance result, the screen's own head line for it (packNotes, never reworded; default awaiting
-  // the owner); without one, as before. A pack loaded while the performance result is missing, or gives no note, is not seen here.
+  // the owner); without one, as before. A loaded pack always gives a note; the gap is only that when the performance calculation itself fails there is no result, so this row still reads "Not loaded." while a pack is loaded, and no pack figure is on any sheet.
   const pack = ctx.input.performance?.pack;
   add('MF Screener', pack ? packNotes(pack)[0]! : 'Not loaded.');
   add('Build id', build.buildId);
