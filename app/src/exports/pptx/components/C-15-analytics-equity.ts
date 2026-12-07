@@ -30,6 +30,7 @@ import {
   addOverflow, C21_LAYOUT, displayText, headerCell, markedRuns, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
+import { uploadNotes, vmUploadItems } from '../../upload-marks.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared flow (C-11, C-15, C-16)
@@ -315,7 +316,8 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   return renderFlow(pptx, {
     id: C15_ID, title: C15_TITLE,
     tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
-    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text, BAR_SCALE_0_100],
+    // W-74: the holdings read from an uploaded statement, with section 4's mark, and its dates sentence: protected on every page
+    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...uploadNotes('slide', vmUploadItems(vm.contributors)), vm.mix.text, BAR_SCALE_0_100],
     general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
     notes: vm.notes, rowNotes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,

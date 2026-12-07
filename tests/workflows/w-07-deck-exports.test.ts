@@ -29,7 +29,7 @@ import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
 import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
-import { debtVM, equityVM } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { notCoveredPointer, notCoveredSentence, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
@@ -915,6 +915,47 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     // C-11: the family is cap-tested: the Cap column is printed.
     const c11 = await slidesOf(bytes, 'AMC Allocation');
     assert.ok(tableText(c11[0]!, 'C-11 houses table').includes('Cap'));
+  });
+
+  test('W-74: one holding read from an uploaded statement: C-15, C-17 and C-07 name it with section 4\'s mark on every page; none without', async () => {
+    const { store, w } = storeOf('family-a');
+    await store.exportFrameDeck({ kind: 'full' });
+    const UP = /uploaded statement|date not stated/i;
+    assert.ok(!(await inv((w as NodeWiring).last.pptx!.bytes)).some((s) => UP.test(slideText(s))), 'no upload in use: no mark on any slide');
+    // the family's largest equity holding taken as read from an uploaded statement, as the engine gives such a record
+    const st = store.get();
+    const lt = structuredClone(st.lookthrough.result!);
+    const fam = lt.scopes.find((x) => x.basis.key === 'family')!;
+    const id = fam.equity.contributors[0]!.holdingId;
+    const name = st.review!.holdings.find((h) => h.id === id)!.instrumentName;
+    const NO_DATE = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'the uploaded statement states no date' } as const;
+    for (const sc of lt.scopes) {
+      for (const c of [...sc.equity.contributors, ...sc.debt.contributors]) if (c.holdingId === id) Object.assign(c, { provider: 'soa-upload', asOn: NO_DATE });
+      for (const f of sc.overlap.funds) if (f.holdingIds.includes(id)) Object.assign(f, { provider: 'soa-upload', asOn: NO_DATE });
+    }
+    const inputs = { ...deckInputsOf(st)!, lookthrough: lt, irrReturns: st.irr.returns };
+    const out = await buildScreenDeck(inputs, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+    assert.ok(out.kind === 'deck');
+    const slides = await inv(out.bytes);
+    const onSlide = (s: Slide, id: string): string => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
+    const marked = `${name} (${LT_UPLOAD_CELL_NO_DATE})`;
+    const c15 = await slidesOf(out.bytes, 'Equity Analytics');
+    assert.ok(c15.length >= 1 && c15.every((s) => onSlide(s, 'C-15').includes(marked) && onSlide(s, 'C-15').includes(LT_UPLOAD_DATES_TEXT)), 'C-15: every page');
+    const fund = fam.overlap.funds.find((f) => f.holdingIds.includes(id));
+    assert.ok(fund && out.slideIds.includes('C-17:current') && out.slideIds.includes('C-07'), 'family-a: the holding is a fund of the overlap; C-17 and C-07 are in the deck');
+    {
+      const c17 = await slidesOf(out.bytes, 'Overlap Matrix');
+      assert.ok(c17.every((s) => onSlide(s, 'C-17').includes(`${fund.index + 1}. ${fund.label} (${LT_UPLOAD_CELL_NO_DATE})`)), 'C-17: every page');
+    }
+    {
+      const c07 = slides.filter((s) => s.shapes.some((o) => o.name === 'C-07 notes' || o.name === 'chrome footnote') && s.shapes.some((o) => o.name.startsWith('C-07')));
+      assert.ok(c07.every((s) => onSlide(s, 'C-07').includes(marked)), 'C-07');
+    }
+    // the slides that print no look-through figure stay as they were: no mark on them
+    for (const s of slides) {
+      const t = slideText(s);
+      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|15|16|17) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`);
+    }
   });
 
   test('a client scope: C-15 and C-11 print that client\'s figures, never the family\'s; no cap test for a client', async () => {

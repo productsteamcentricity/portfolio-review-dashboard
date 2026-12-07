@@ -39,6 +39,7 @@ import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeNotes, sentence } from './C-15-analytics-equity.ts';
+import { uploadNotes, vmUploadItems, type UploadItem } from '../../upload-marks.ts';
 import { cardName, dataQualityText, deckTextOf, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
@@ -94,6 +95,8 @@ export type C07Sources = {
   overlap?: OverlapVM | null;
   /** W-66c N3: why there is no overlap view-model for the strip (the caller knows: the scope's overlap, or the ticks). */
   overlapWhy?: string | null;
+  /** W-74: the funds of the scope's overlap read from an uploaded statement, by the engine's fund index. */
+  overlapUploaded?: ReadonlyMap<number, UploadItem>;
 };
 
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
@@ -173,6 +176,11 @@ export function c07Facts(src: C07Sources): C07Facts {
   const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
     : dashOf('F10', 'Overlap', ol ? `no pair of the funds ticked in section 4 is at or above its threshold (${ol.meta.thresholdText})` : src.overlapWhy ?? 'the overlap of this scope is not available');
   if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the funds ticked in section 4 at or above ${ol.meta.thresholdText}.`, sentence(ol.asOn));
+  // W-74: the holdings behind F5 and F6 (the equity look-through) and the two funds of F10 read from an uploaded statement,
+  // with section 4's mark, and its dates sentence (protected notes)
+  const upEq = eq ? vmUploadItems(eq.contributors) : [];
+  const upPair = ol && pair ? [pair.a, pair.b].flatMap((i) => { const m = src.overlapUploaded?.get(i); return m ? [{ ...m, label: xmlSafe(m.label) }] : []; }) : [];
+  notes.push(...uploadNotes('snapshot', [...upEq, ...upPair]));
   const facts: C07Fact[] = [
     ...f123, f4, f5, f6,
     dashOf('F7', 'Performance against benchmark', C07_NOT_SHOWN), dashOf('F8', 'Risk-adjusted metrics', C07_NOT_SHOWN),

@@ -11,6 +11,7 @@ import type { MissingStatus } from '../model/status.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { DayNumber } from '../model/value.ts';
 import type { DisplayUnit } from '../model/review.ts';
+import type { LookthroughProvider } from '../model/lookthrough.ts';
 import type {
   EquityAmount, EquityTopShare, LookthroughAllocation, LookthroughBlock, LookthroughLine, LookthroughSeries, NotRankedWhy, ScopeLookthrough, RatingBucketLine,
 } from '../model/lookthrough.ts';
@@ -183,7 +184,7 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
     asOnText: x.asOn.kind === 'value' ? formatDay(x.asOn.v) : null,
     cr: fig(ctx, `${k}.contributors.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `${k}.contributors.${i}.pct`, x.pct, 'pct'),
     // W-63b F1: the engine's provider says the record is the uploaded statement; its date is the engine's (missing: not stated)
-    ...(x.provider === 'soa-upload' ? { uploadMark: x.asOn.kind === 'value' ? `${LT_UPLOAD_MARK}, ${formatDay(x.asOn.v)}` : LT_UPLOAD_CELL_NO_DATE } : {}),
+    ...(x.provider === 'soa-upload' ? { uploadMark: uploadMarkOf(x.provider, x.asOn)! } : {}),
   }));
   const exclusions: LtExclusion[] = b.exclusions.map((x, i) => ({
     holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code, x.cmv), reason: x.reason,
@@ -232,6 +233,12 @@ export const LT_UPLOAD_MARK = 'uploaded statement';
 /** W-63c N1: the date cell of such a holding when the statement states no date (every statement today); the slot of section 1
  * quotes this same constant. */
 export const LT_UPLOAD_CELL_NO_DATE = `${LT_UPLOAD_MARK}, date not stated`;
+/** W-74: the mark of a record whose provider is the uploaded statement (the engine's 'soa-upload'), as section 4 prints it,
+ * for the exports (the workbook, the decks) to print the same words; undefined for any other provider. */
+export function uploadMarkOf(provider: LookthroughProvider, asOn: Value<DayNumber>): string | undefined {
+  if (provider !== 'soa-upload') return undefined;
+  return asOn.kind === 'value' ? `${LT_UPLOAD_MARK}, ${formatDay(asOn.v)}` : LT_UPLOAD_CELL_NO_DATE;
+}
 export const LT_UPLOAD_DATES_TEXT = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1, which states no date, so it reads "date not stated" (default awaiting the owner); no other date stands in for it.';
 
 /** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of

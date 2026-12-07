@@ -22,7 +22,8 @@ import type { DebtLookthrough, RatingBucketLine } from '../../../model/lookthrou
 import type { LookthroughExport, LtLine } from './equity-analytics.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
-import { coverageLines, exclusionLines, familyScopeOf, ltSheet, scopeLine, seriesLines, vmNotes } from './equity-analytics.ts';
+import { contributorLines, coverageLines, exclusionLines, familyScopeOf, ltSheet, scopeLine, seriesLines, uploadNoteLines, vmNotes } from './equity-analytics.ts';
+import { contributorItems } from '../../upload-marks.ts';
 
 const sentence = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
 import { debtVM, LT_CONTRIBUTORS_SHARE_OF, LT_DEBT_NO_DATE, LT_DEBT_YTM_MEANING, LT_NOTES } from '../../../views/lookthrough.ts';
@@ -83,6 +84,7 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
 
   const lines: LtLine[] = [
     { block: 'Exposure', name: 'Debt exposure', cr: d.exposure, notes: vmNotes(vm.exposure, vm.notes) },
+    ...uploadNoteLines('Exposure', 'sheet', contributorItems(d.contributors, label)), // W-74
     { block: 'Exposure', name: 'Credit exposure (the three buckets)', cr: bk.creditExposure },
     ...bk.buckets.map(bucket),
     ...bk.beside.map(bucket),
@@ -102,7 +104,7 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
     /* the debt analytics' own standing; with the MF Monitor's date the screen's sentence says both */
     { block: 'Yield', name: 'Note', kind: 'Note', notes: [lt.mfAsOn ? dateNote : `${LT_DEBT_NO_DATE}.`] },
     ...coverageLines(d.coverage),
-    ...d.contributors.map((c): LtLine => ({ block: 'Holding included', name: label(c.holdingId), cr: c.cr, pct: c.pct, shareOf: LT_CONTRIBUTORS_SHARE_OF.debt, asOn: c.asOn })),
+    ...contributorLines(d.contributors, label, LT_CONTRIBUTORS_SHARE_OF.debt), // W-74: the mark of an uploaded statement in Note
     ...exclusionLines(d.exclusions, label),
   ];
   return ltSheet(SHEETS.debtAnalytics, [scopeLine(scope), ...lines]);

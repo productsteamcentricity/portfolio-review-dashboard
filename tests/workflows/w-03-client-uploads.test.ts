@@ -327,11 +327,22 @@ describe('W-3: exports after an upload', () => {
     assert.equal(out.kind, 'deck');
     assert.equal(store.get().exportLog.length, logged + 1, 'one audit entry');
     const deckText = (await inv(w.last.pptx!.bytes)).map(slideText).join('\n');
-    // KNOWN GAP (expected today): neither the workbook nor the decks mark an uploaded holding as "uploaded statement" (the mark is
-    // on screen only); a known follow-up. This assertion fails when that changes: then assert the mark instead.
-    const workbookText = [...(book as unknown as { sheets: Array<{ name: string }> }).sheets].map((sh) => JSON.stringify(sheetTable(sheetByName(book, sh.name)))).join('\n');
-    assert.ok(!UPLOAD_WORDS.test(workbookText), 'KNOWN GAP: the workbook does not mark uploaded holdings');
-    assert.ok(!UPLOAD_WORDS.test(deckText), 'KNOWN GAP: the decks do not mark uploaded holdings');
+    // W-74 (was a KNOWN GAP): the workbook and the deck mark the holding read from the uploaded statement in section 4's words.
+    const textOf = (b: typeof book): string => [...(b as unknown as { sheets: Array<{ name: string }> }).sheets].map((sh) => JSON.stringify(sheetTable(sheetByName(b, sh.name)))).join('\n');
+    const workbookText = textOf(book);
+    assert.ok(UPLOAD_WORDS.test(workbookText), 'the workbook marks the uploaded holding');
+    assert.ok(UPLOAD_WORDS.test(deckText), 'the deck marks the uploaded holding');
+    const held = rows.filter((r) => r[col(LT_SHEET_HEADERS.block)] === 'Holding included');
+    assert.deepEqual(held.filter((r) => String(r[col(LT_SHEET_HEADERS.note)] ?? '').includes(LT_UPLOAD_CELL_NO_DATE)).map((r) => r[col(LT_SHEET_HEADERS.name)]), [PMS_NAME], 'Equity Analytics: the mark on Alpha only');
+    const datesIn = (t: string): number => t.split(JSON.stringify(LT_UPLOAD_DATES_TEXT).slice(1, -1)).length - 1;
+    assert.ok(datesIn(workbookText) >= 1, 'the dates sentence is in the workbook');
+    for (const name of ['Equity Analytics', 'Debt Analytics', 'Overlap']) assert.ok(datesIn(JSON.stringify(sheetTable(sheetByName(book, name)))) <= 1, `${name}: the dates sentence at most once`);
+    assert.ok(deckText.includes(`${PMS_NAME} (${LT_UPLOAD_CELL_NO_DATE})`) && deckText.includes(LT_UPLOAD_DATES_TEXT), 'the deck names Alpha with its mark, and says why');
+    // a statement removed: no mark anywhere in the workbook
+    store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    acknowledgeAllCatalogue(store);
+    await store.exportWorkbook();
+    assert.ok(!UPLOAD_WORDS.test(textOf(readXlsx(w.last.xlsx!.bytes))), 'statement removed: no mark in the workbook');
     // identity: an upload between click and build cancels the save; so does a Remove
     for (const change of ['upload', 'remove'] as const) {
       const isRemove = change === 'remove';
@@ -347,6 +358,24 @@ describe('W-3: exports after an upload', () => {
       assert.equal(w.last.pptx, savedBefore, `${change}: no file saved`);
       assert.equal(store.get().exportLog.length, log, `${change}: no audit entry`);
     }
+  });
+});
+
+describe('W-3: exports with a statement no holding uses (W-74)', () => {
+  test('a statement read but used by no holding: no mark in the workbook or the deck', async () => {
+    const { w, store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'other.xlsx', bytes: xlsxOf({ Statement: [SOA_HEADER, ...alphaRows('Nobody Holds This Scheme')] }) });
+    assert.ok(store.get().clientUploads.soa?.loaded, 'the statement is read');
+    assert.ok(!store.get().lookthrough.result!.holdings.some((h) => h.provider === 'soa-upload'), 'no holding uses it');
+    acknowledgeAllCatalogue(store);
+    await store.exportWorkbook();
+    const book = readXlsx(w.last.xlsx!.bytes);
+    const text = [...(book as unknown as { sheets: Array<{ name: string }> }).sheets].map((sh) => JSON.stringify(sheetTable(sheetByName(book, sh.name)))).join('\n');
+    assert.ok(!/uploaded statement|date not stated/i.test(text));
+    const out = await store.exportFrameDeck({ kind: 'full' });
+    assert.equal(out.kind, 'deck');
+    const inv = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides;
+    assert.ok(!inv.some((sl) => /uploaded statement|date not stated/i.test([...sl.shapes.map((o) => o.text), sl.notes].join('\n'))));
   });
 });
 

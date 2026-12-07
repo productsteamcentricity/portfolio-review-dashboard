@@ -21,6 +21,7 @@ import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
+import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import { LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_GROSS_NOTE } from '../../../views/overlap.ts';
 
 const HIGH = OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct;
@@ -68,13 +69,20 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
     /* W-55b (V-53 F1): the scope this sheet shows, and its standing (a default awaiting the owner) */
     rows.push({ row: strCell('Note'), fundA: strCell(`Scope: ${got.scope.basis.label}`), note: strCell(SCOPE_NOTE) });
     const o = got.scope.overlap;
+    /* W-74: the funds read from an uploaded statement: one Note row (the line and section 4's dates sentence), the mark in each
+       such fund's Note ("Source: <mark>."), and in the Note of each pair that has one ("Fund <n>: <mark>."). The "Source:" and
+       "Fund <n>:" words and these places are a DEFAULT AWAITING THE OWNER (the mark itself is section 4's) */
+    const marked = overlapUploadItems(o);
+    const upNotes = uploadNotes('overlapSheet', [...marked.values()]);
+    if (upNotes.length > 0) rows.push({ row: strCell('Note'), fundA: strCell(UPLOAD_NOTE_ROW), note: strCell(upNotes.join(' ')) });
+    const pairMarks = (a: number, b: number): string[] => [a, b].flatMap((i) => { const m = marked.get(i); return m ? [`Fund ${i + 1}: ${m.mark}.`] : []; });
     for (const f of o.funds) {
       const inPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;
       rows.push({
         row: strCell('Fund'), noA: numCell(f.index + 1, INT), fundA: strCell(f.label), cr: v(f.cmv, NUM), companies: numCell(f.companies, INT),
         listed: v(f.listedPct, PCT), asOn: date(f.asOn),
         status: join([statusOf(f.cmv), statusOf(f.listedPct)]),
-        note: opt([reason(f.cmv), reason(f.listedPct), inPart ? LISTED_IN_PART_NOTE : null, f.asOn.kind === 'value' ? null : 'Its company list records no date.'].filter((x) => x !== null).join(' ') || null),
+        note: opt([reason(f.cmv), reason(f.listedPct), inPart ? LISTED_IN_PART_NOTE : null, f.asOn.kind === 'value' ? null : 'Its company list records no date.', marked.has(f.index) ? `Source: ${marked.get(f.index)!.mark}.` : null].filter((x) => x !== null).join(' ') || null),
       });
     }
     for (const p of o.pairs) {
@@ -84,7 +92,7 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
         row: strCell('Pair'), noA: numCell(p.a + 1, INT), fundA: a ? strCell(a.label) : null, noB: numCell(p.b + 1, INT), fundB: b ? strCell(b.label) : null,
         pct: v(p.pct, PCT), common: numCell(p.commonCompanies, INT), band: (() => { const x = overlapBand(p.pct); return x === null ? null : strCell(x); })(),
         status: join([statusOf(p.pct)]),
-        note: strCell([reason(p.pct), OVERLAP_GROSS_NOTE].filter((x) => x !== null).join(' ')),
+        note: strCell([reason(p.pct), OVERLAP_GROSS_NOTE, ...pairMarks(p.a, p.b)].filter((x) => x !== null).join(' ')),
       });
     }
     for (const x of o.notCovered) {

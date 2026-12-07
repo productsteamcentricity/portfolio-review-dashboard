@@ -28,6 +28,7 @@ import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 import { MAX_NOTE_BOX, MIN_TABLE_ROOM, placeNotes, sentence, type Detail } from './C-15-analytics-equity.ts';
+import { uploadNotes, type UploadItem } from '../../upload-marks.ts';
 
 export const C17_ID = 'C-17';
 /** The slide title (deck A's "Overlap matrix"): a default awaiting the owner. */
@@ -71,7 +72,11 @@ export function c17Included(vm: OverlapVM | null | undefined): boolean {
   return !!vm && vm.unavailable === null && vm.matrix.fundIndexes.length >= 2;
 }
 
-export type C17Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string };
+export type C17Options = {
+  logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string;
+  /** W-74: the funds read from an uploaded statement, by the engine's fund index (upload-marks.ts overlapUploadItems). */
+  uploaded?: ReadonlyMap<number, UploadItem>;
+};
 export type C17Figure = { key: string; page: number; row: number; col: number; text: string };
 export type C17Result = { pages: number; overflowNotes: string[]; figures: C17Figure[]; charts: []; fills: Array<{ key: string; fill: string | null }>; footnotes: string[] };
 
@@ -112,6 +117,9 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     // W-62b F-B1: the basis of the pair figures (hybrid and arbitrage funds measured gross, a default awaiting the owner) and
     // what the matrix covers (the funds left out for lack of a company list) are protected: never only in the slide notes.
     vm.measureNote,
+    // W-74: the funds of the matrix read from an uploaded statement, by number and name with section 4's mark, and its dates
+    // sentence: in the protected notes of every page (a row label is on the pages of its row only, a column shows a number)
+    ...uploadNotes('overlapSlide', idx.flatMap((i) => { const m = opts.uploaded?.get(i); return m ? [{ ...m, label: xmlSafe(`${fundOf(i).number}. ${fundOf(i).label}`) }] : []; })),
   ];
   // W-62c: the funds left out stay on the slide: by name, or (when the names do not fit) by count behind a pointer.
   const details: Detail[] = vm.notCovered.length ? [{ full: notCoveredSentence(vm), pointer: notCoveredPointer(vm) }] : [];
@@ -202,10 +210,10 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
 }
 
 /** C-17 for one scope's overlap view-model (the screen's selection and threshold); the post-rebalancing variant is refused. */
-export function c17Renderer(vm: OverlapVM, scopeLabel: string, measure: Measure): ContentRenderer {
+export function c17Renderer(vm: OverlapVM, scopeLabel: string, measure: Measure, uploaded?: ReadonlyMap<number, UploadItem>): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== 'C-17:current') throw new Error(`the C-17 renderer cannot draw ${slide.id}: the post-rebalancing variant is not built`);
-    const r = renderC17(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel });
+    const r = renderC17(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(uploaded ? { uploaded } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }
