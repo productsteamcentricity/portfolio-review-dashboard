@@ -29,7 +29,8 @@ import { lintText } from '../text-lint.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, noteBoxHeight, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { FLOW_LAYOUT, MAX_NOTE_BOX, placeNotes, sentence } from './C-15-analytics-equity.ts';
+import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
+import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared: the text of a card on a slide (C-07, C-13)
@@ -117,7 +118,11 @@ const BULLET = String.fromCharCode(0x2022);
 
 type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; quality: string; setAside: SetAside | null; withheld: boolean };
 
-export type C13Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
+export type C13Options = {
+  logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null;
+  /** W-74b: the scope's holdings read from an uploaded statement and which rules read the look-through (upload-marks.ts). */
+  upload?: ObservationUpload;
+};
 export type C13Result = {
   pages: number;
   /** The card keys printed on each page, in order (lesson (d): each card once). */
@@ -158,8 +163,21 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
     const withheld = withheldSentence([...new Set(es.filter((e) => e.withheld).map((e) => e.card.ruleId))]);
     return [...lead, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
   };
+  // W-74b: the upload line of a page, when an observation printed on it comes from a rule that reads the look-through
+  const detailsOf = (es: readonly Entry[]) => observationUploadDetails(opts.upload, es.map((e) => e.card.ruleId));
+  // (five names, or the count alone when the page's bullets would not fit with them: the marks never stop the deck)
+  const footOf = (es: readonly Entry[]) => {
+    const levels = uploadLevels(detailsOf(es));
+    if (levels.length > 1) levels[0] = { ...levels[0]!, maxBoxH: Number.POSITIVE_INFINITY };
+    let f = placeLevel(protectedOf(es), [], levels[0]!, [], measure, MAX_NOTE_BOX);
+    for (const next of levels.slice(1)) {
+      if (top + heightOf(es) <= FLOW_LAYOUT.bottom - noteBoxHeight(f.box, measure) + 1e-9) break;
+      f = placeLevel(protectedOf(es), [], next, [], measure, MAX_NOTE_BOX);
+    }
+    return f;
+  };
   // W-66b F4: the room for the notes is kept per page, from that page's own notes.
-  const reserveOf = (es: readonly Entry[]): number => noteBoxHeight(placeNotes(protectedOf(es), [], [], measure, MAX_NOTE_BOX).box, measure);
+  const reserveOf = (es: readonly Entry[]): number => noteBoxHeight(footOf(es).box, measure);
   const top = FLOW_LAYOUT.top;
   const textW = L.w - L.bulletIndent;
   const dqSize = typeSize('footnote');
@@ -186,7 +204,7 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
   const seenHeading = new Set<string>();
   pages.forEach((es, p) => {
     const slide = pptx.addSlide();
-    const foot = placeNotes(protectedOf(es), [], [], measure, MAX_NOTE_BOX);
+    const foot = footOf(es);
     const reserve = noteBoxHeight(foot.box, measure);
     addChrome(slide, { title: C13_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
@@ -230,10 +248,10 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
 }
 
 /** C-13 for one scope's view-model, as a content renderer of the frame builder. */
-export function c13Renderer(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure): ContentRenderer {
+export function c13Renderer(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C13_ID) throw new Error(`the C-13 renderer cannot draw ${slide.id}`);
-    const r = renderC13(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText });
+    const r = renderC13(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

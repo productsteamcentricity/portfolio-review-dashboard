@@ -949,12 +949,51 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     }
     {
       const c07 = slides.filter((s) => s.shapes.some((o) => o.name === 'C-07 notes' || o.name === 'chrome footnote') && s.shapes.some((o) => o.name.startsWith('C-07')));
-      assert.ok(c07.every((s) => onSlide(s, 'C-07').includes(marked)), 'C-07');
+      // C-07 counts holdings: the holding of the equity facts and the holdings of the fund of the highest pair (W-74b)
+      assert.ok(c07.every((s) => onSlide(s, 'C-07').includes(`${name} (`) && onSlide(s, 'C-07').includes(LT_UPLOAD_DATES_TEXT)), 'C-07');
     }
     // the slides that print no look-through figure stay as they were: no mark on them
     for (const s of slides) {
       const t = slideText(s);
       if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|15|16|17) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`);
+    }
+  });
+
+  test('W-74b: the reviewer inputs (6 marked holdings of 300 characters; 1 of 1,000) build the full deck; the line stays on C-07, C-15, C-17; the notes name all', async () => {
+    const { store } = storeOf('family-a');
+    const st = store.get();
+    const NO_DATE = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'the uploaded statement states no date' } as const;
+    for (const [n, len] of [[6, 300], [1, 1000]] as const) {
+      const lt = structuredClone(st.lookthrough.result!);
+      const fam = lt.scopes.find((x) => x.basis.key === 'family')!;
+      const ids = [...new Set([...fam.equity.contributors, ...fam.debt.contributors].map((c) => c.holdingId as string))].slice(0, n);
+      const longName = (i: number): string => `Synthetic Scheme ${i + 1} `.padEnd(len, 'y');
+      const review = structuredClone(st.review!);
+      review.holdings.forEach((h) => { const k = ids.indexOf(h.id); if (k >= 0) (h as { instrumentName: string }).instrumentName = longName(k); });
+      for (const sc of lt.scopes) {
+        for (const c of [...sc.equity.contributors, ...sc.debt.contributors]) if (ids.includes(c.holdingId)) Object.assign(c, { provider: 'soa-upload', asOn: NO_DATE });
+        for (const f of sc.overlap.funds) {
+          const k = f.holdingIds.findIndex((h) => ids.includes(h));
+          if (k >= 0) Object.assign(f, { provider: 'soa-upload', asOn: NO_DATE, label: longName(ids.indexOf(f.holdingIds[k]!)) });
+        }
+      }
+      const out = await buildScreenDeck({ ...deckInputsOf(st)!, review, lookthrough: lt, irrReturns: st.irr.returns }, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+      assert.ok(out.kind === 'deck', `${n} x ${len}: the deck is built`);
+      const slides = await inv(out.bytes);
+      const on = (s: Slide): string => s.shapes.filter((o) => o.name === 'chrome footnote' || / notes$/.test(o.name)).map((o) => o.text).join(' ');
+      for (const id of ['C-07', 'C-15', 'C-17']) {
+        const ss = slides.filter((s) => s.shapes.some((o) => o.name.startsWith(`${id} `)));
+        assert.ok(ss.length > 0, `${n} x ${len}: ${id} in the deck`);
+        for (const s of ss) {
+          // the line and the dates sentence on the slide; or, only where even the count and dates sentences leave C-07 no layout (a name of
+          // 1,000 characters that also crowds its other notes), form 2 of uploadLevels: the count sentence on the slide, the notes
+          // under the slide name the holding and give the dates sentence
+          const full = on(s).includes('read from an uploaded statement') && on(s).includes(LT_UPLOAD_DATES_TEXT);
+          assert.ok(full || (id === 'C-07' && len === 1000 && /\d+ holdings? in the look-through facts of this slide (is|are) read from an uploaded statement/.test(on(s)) && s.notes.includes(LT_UPLOAD_DATES_TEXT) && s.notes.includes('(1000 characters)')), `${n} x ${len} ${id} slide ${s.index}: the line and the dates sentence`);
+          assert.ok(on(s).includes(`... (${len} characters) (`) || on(s).includes('are named in the notes under this slide') || on(s).includes('is named in the notes under this slide'), `${id}: the marked names are cut on the slide (the length stated), or the count stands for them`);
+          if (on(s).includes('named in the notes under this slide')) assert.ok(s.notes.includes(`(${len} characters)`), `${id}: the notes name them, cut, the length stated`);
+        }
+      }
     }
   });
 

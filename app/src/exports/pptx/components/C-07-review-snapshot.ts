@@ -38,8 +38,8 @@ import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { FLOW_LAYOUT, MAX_NOTE_BOX, placeNotes, sentence } from './C-15-analytics-equity.ts';
-import { uploadNotes, vmUploadItems, type UploadItem } from '../../upload-marks.ts';
+import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
+import { byHolding, fundHoldings, uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadItem, type UploadLevel } from '../../upload-marks.ts';
 import { cardName, dataQualityText, deckTextOf, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
@@ -82,7 +82,11 @@ export const C07_LAYOUT = {
 
 /** One fact of the strip: a figure's display, or a short text of display strings (F4, F5), or null with its reason. */
 export type C07Fact = { id: string; label: string; display: CellDisplay | null; text?: string; why: string | null };
-export type C07Facts = { facts: C07Fact[]; notes: string[]; displays: CellDisplay[] };
+export type C07Facts = {
+  facts: C07Fact[]; notes: string[]; displays: CellDisplay[];
+  /** W-74b: the upload line (placeNotes Detail: five names, or the count when that does not fit); absent when none is marked. */
+  details?: UploadDetail[];
+};
 
 /** The view-models the deck has for the scope (screen-deck.ts builds each as the screen does). */
 export type C07Sources = {
@@ -179,14 +183,14 @@ export function c07Facts(src: C07Sources): C07Facts {
   // W-74: the holdings behind F5 and F6 (the equity look-through) and the two funds of F10 read from an uploaded statement,
   // with section 4's mark, and its dates sentence (protected notes)
   const upEq = eq ? vmUploadItems(eq.contributors) : [];
-  const upPair = ol && pair ? [pair.a, pair.b].flatMap((i) => { const m = src.overlapUploaded?.get(i); return m ? [{ ...m, label: xmlSafe(m.label) }] : []; }) : [];
-  notes.push(...uploadNotes('snapshot', [...upEq, ...upPair]));
+  const upPair = ol && pair ? [pair.a, pair.b].flatMap((i) => { const m = src.overlapUploaded?.get(i); return m ? fundHoldings({ ...m, label: xmlSafe(m.label) }) : []; }) : [];
+  const details = uploadPageDetails('snapshot', byHolding([...upEq, ...upPair]));
   const facts: C07Fact[] = [
     ...f123, f4, f5, f6,
     dashOf('F7', 'Performance against benchmark', C07_NOT_SHOWN), dashOf('F8', 'Risk-adjusted metrics', C07_NOT_SHOWN),
     f9, f10, dashOf('F11', 'Fund quality', C07_NOT_SHOWN),
   ];
-  return { facts, notes, displays };
+  return { facts, notes, displays, ...(details.length > 0 ? { details } : {}) };
 }
 
 /** The sentences giving the reason of each dash of the strip, one a reason. */
@@ -274,7 +278,22 @@ function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly {
   return out.join(' ') + tailNotBuilt;
 }
 
+/** W-74b: the slide with the upload line as five names, or (when no layout exists with it) as the count alone; never a
+ * failure the marks cause. */
 export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Options): C07Result {
+  const levels = uploadLevels(input.facts.details ?? []);
+  // the five names in full first (the box may grow: rows give way to it, as to any protected note), then the later forms
+  if (levels.length > 1) levels[0] = { ...levels[0]!, maxBoxH: Number.POSITIVE_INFINITY };
+  for (let i = 0; ; i++) {
+    try {
+      return renderC07Once(pptx, input, opts, levels[i]!);
+    } catch (e) {
+      if (i === levels.length - 1 || !(e instanceof Error) || !/^C-07: (no layout exists|the notes that must stay|the "What is working" card)/.test(e.message)) throw e;
+    }
+  }
+}
+
+function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options, level: UploadLevel): C07Result {
   if (input.composition.mode !== 'RO') throw new Error('C-07: the With Rebalancing variant is not built');
   const { measure } = opts;
   const vm = xmlSafeCopy(input.vm);
@@ -396,7 +415,7 @@ export function renderC07(pptx: PptxPresentation, input: C07Input, opts: C07Opti
     ];
   };
   const contentTop = L.labelsY + FLOW_LAYOUT.labelH;
-  const footOf = () => placeNotes(protectedOf(), [], [], measure, MAX_NOTE_BOX);
+  const footOf = () => placeLevel(protectedOf(), [], level, [], measure, MAX_NOTE_BOX);
   const room = (ft: ReturnType<typeof footOf>) => FLOW_LAYOUT.bottom - noteBoxHeight(ft.box, measure) - contentTop;
   const colH = (hs: number[]) => hs.reduce((a, h) => a + h + L.gap, 0);
   const onlyOfFamily = (r: Row) => r.family !== null && !shown.some((x) => x !== r && x.family === r.family);

@@ -27,8 +27,8 @@ import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
-import { MAX_NOTE_BOX, MIN_TABLE_ROOM, placeNotes, sentence, type Detail } from './C-15-analytics-equity.ts';
-import { uploadNotes, type UploadItem } from '../../upload-marks.ts';
+import { MAX_NOTE_BOX, MIN_TABLE_ROOM, placeLevel, sentence, type Detail } from './C-15-analytics-equity.ts';
+import { uploadLevels, uploadPageDetails, type UploadItem } from '../../upload-marks.ts';
 
 export const C17_ID = 'C-17';
 /** The slide title (deck A's "Overlap matrix"): a default awaiting the owner. */
@@ -117,24 +117,35 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     // W-62b F-B1: the basis of the pair figures (hybrid and arbitrage funds measured gross, a default awaiting the owner) and
     // what the matrix covers (the funds left out for lack of a company list) are protected: never only in the slide notes.
     vm.measureNote,
-    // W-74: the funds of the matrix read from an uploaded statement, by number and name with section 4's mark, and its dates
-    // sentence: in the protected notes of every page (a row label is on the pages of its row only, a column shows a number)
-    ...uploadNotes('overlapSlide', idx.flatMap((i) => { const m = opts.uploaded?.get(i); return m ? [{ ...m, label: xmlSafe(`${fundOf(i).number}. ${fundOf(i).label}`) }] : []; })),
   ];
+  // W-74, W-74b: the funds of the matrix read from an uploaded statement: the matrix numbers of all of them, the first five by
+  // number and name with section 4's mark (the rest named in the notes under the slide), or the count alone when that does not
+  // fit; and the dates sentence. On every page (a row label is on the pages of its row only, a column shows a number).
+  const marked = idx.filter((i) => opts.uploaded?.has(i));
+  const upload = uploadPageDetails('overlapSlide', marked.map((i) => ({ ...opts.uploaded!.get(i)!, label: xmlSafe(fundOf(i).label), prefix: `${fundOf(i).number}. ` })), marked.map((i) => fundOf(i).number));
   // W-62c: the funds left out stay on the slide: by name, or (when the names do not fit) by count behind a pointer.
   const details: Detail[] = vm.notCovered.length ? [{ full: notCoveredSentence(vm), pointer: notCoveredPointer(vm) }] : [];
+  const levels = uploadLevels(upload);
+  let level = levels[0]!;
   const general: string[] = [];
   let cap: number = MAX_NOTE_BOX;
   const footOf = (cells: readonly OverlapCellVM[], funds: readonly OverlapFundVM[]) => {
     const ids = new Set([...cells.flatMap((c) => c.figure?.notes ?? []), ...funds.filter((f) => f.listedInPart).flatMap((f) => f.listedPct.notes)]);
     const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map((n) => n.text), ...statusSentences(cells.flatMap((c) => (c.figure ? [c.figure.display] : [])))];
-    return placeNotes(explaining, details, [...general, ...vm.notes.map((n) => n.text)], measure, cap);
+    return placeLevel(explaining, details, level, [...general, ...vm.notes.map((n) => n.text)], measure, cap);
   };
-  const reserve = noteBoxHeight(footOf(vm.matrix.cells.flat(), idx.map(fundOf)).box, measure);
-  cap = Math.min(MAX_NOTE_BOX, reserve);
   const lw = [L.width - C17_LEGEND.length * L.legend.swatchW, ...C17_LEGEND.map(() => L.legend.swatchW)];
   const lh = measuredRowHeight([C17_LEGEND_LEAD, ...C17_LEGEND.map((b) => b.label)], lw, lw.map(() => margin), false, measure);
   const legendH = L.legend.gap + lh;
+  // W-74b: the first form of the upload line (uploadLevels; form 1 is part of placeNotes' own rule here) that leaves room
+  const reserveOf = (): number => { cap = MAX_NOTE_BOX; return noteBoxHeight(footOf(vm.matrix.cells.flat(), idx.map(fundOf)).box, measure); };
+  let reserve = reserveOf();
+  for (const next of levels.slice(2)) {
+    if (L.bottom - reserve - legendH - (L.top + L.labelH) >= MIN_TABLE_ROOM) break;
+    level = next;
+    reserve = reserveOf();
+  }
+  cap = Math.min(MAX_NOTE_BOX, reserve);
   const room = { top: L.top + L.labelH, bottom: L.bottom - reserve - legendH };
   if (room.bottom - room.top < MIN_TABLE_ROOM) throw new Error('C-17: the notes that must stay on the slide leave no room for the matrix');
   // Blocks of columns; in each, the rows paginated by their measured heights.

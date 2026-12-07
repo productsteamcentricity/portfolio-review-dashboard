@@ -109,8 +109,8 @@ describe('W-74 the workbook', () => {
     const items = Array.from({ length: 7 }, (_x, i) => ({ ids: [`h${i}`], label: `Scheme ${i + 1}`, mark: LT_UPLOAD_CELL_NO_DATE }));
     assert.equal(uploadLine('slide', items), `${UPLOAD_LINE_LEAD.slide[1]}: ${items.slice(0, 5).map((x) => mark(x.label)).join(', ')} and 2 more.`);
     assert.equal(uploadLine('slide', []), null);
-    // two holdings of one scheme (two clients): one name, the plural lead (two holdings)
-    assert.equal(uploadLine('sheet', [{ ids: ['a'], label: 'Alpha', mark: LT_UPLOAD_CELL_NO_DATE }, { ids: ['b'], label: 'Alpha', mark: LT_UPLOAD_CELL_NO_DATE }]), `${UPLOAD_LINE_LEAD.sheet[1]}: ${mark('Alpha')}.`);
+    // two holdings of one scheme (two clients): one name with its count (W-74b), the plural lead (two holdings)
+    assert.equal(uploadLine('sheet', [{ ids: ['a'], label: 'Alpha', mark: LT_UPLOAD_CELL_NO_DATE }, { ids: ['b'], label: 'Alpha', mark: LT_UPLOAD_CELL_NO_DATE }]), `${UPLOAD_LINE_LEAD.sheet[1]}: Alpha (2 holdings, ${LT_UPLOAD_CELL_NO_DATE}).`);
   });
 });
 
@@ -148,7 +148,7 @@ describe('W-74 the slides', () => {
     const n = o.funds.find((f) => f.label === FUND_A)!.index + 1;
     for (const sl of inv.slides) {
       const t = onSlide(sl, 'C-17');
-      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.overlapSlide[0]}: ${n}. ${mark(FUND_A)}.`) && t.includes(LT_UPLOAD_DATES_TEXT), t);
+      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.overlapSlide[0]} (fund ${n}): ${n}. ${mark(FUND_A)}.`) && t.includes(LT_UPLOAD_DATES_TEXT), t);
     }
     assert.equal(overlapUploadItems(familyOf(S.lt).overlap).size, 0, 'no upload: no fund marked');
   });
@@ -160,9 +160,9 @@ describe('W-74 the slides', () => {
     const ol = buildOverlapVM({ result: sc.overlap, selection: selectOverlap(sc.overlap, { selected: sc.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: S.review.holdings, unit: 'crore' });
     const f = c07Facts({ overview: standardVM(), scope: 'family', equity: eq, overlap: ol, overlapUploaded: overlapUploadItems(sc.overlap) });
     // Fund A is a holding of the equity facts and a fund of the highest pair: named once
-    assert.ok(f.notes.includes(`${UPLOAD_LINE_LEAD.snapshot[0]}: ${mark(FUND_A)}.`), f.notes.join(' | '));
-    assert.equal(f.notes.filter((x) => x === LT_UPLOAD_DATES_TEXT).length, 1);
+    assert.equal(f.details?.length, 1);
+    assert.equal(f.details![0]!.full, `${UPLOAD_LINE_LEAD.snapshot[0]}: ${mark(FUND_A)}. ${LT_UPLOAD_DATES_TEXT}`);
     const plain = c07Facts({ overview: standardVM(), scope: 'family', equity: equityVM(familyOf(S.lt), { unit: 'crore', holdingLabel: S.label }) });
-    assert.ok(!UP.test(plain.notes.join(' ')));
+    assert.ok(!UP.test(plain.notes.join(' ')) && plain.details === undefined);
   });
 });

@@ -30,7 +30,7 @@ import {
   addOverflow, C21_LAYOUT, displayText, headerCell, markedRuns, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
-import { uploadNotes, vmUploadItems } from '../../upload-marks.ts';
+import { uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadLevel } from '../../upload-marks.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared flow (C-11, C-15, C-16)
@@ -104,6 +104,8 @@ export type FlowSpec = {
   rowNotes?: ReadonlyMap<string, string | readonly string[]>;
   /** W-62c: long name lists, by row key, printed on the page that prints the row (or their pointer: placeNotes). */
   rowDetails?: ReadonlyMap<string, Detail>;
+  /** W-74b: the upload line on every page (upload-marks.ts uploadPageDetails), after the row details; its forms tried in order. */
+  pageDetails?: readonly UploadDetail[];
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
@@ -137,8 +139,9 @@ export const MAX_NOTE_BOX = (FLOW_LAYOUT.bottom - FLOW_LAYOUT.top) * 0.4;
 /** W-62c: the least room a page keeps for its tables (label, header and a row), so a notes box never overlaps a table. */
 export const MIN_TABLE_ROOM = 80;
 
-/** W-62c: a long name list (the folded issuers, the funds left out) and the line that stands for it on the slide. */
-export type Detail = { full: string; pointer: string };
+/** W-62c: a long name list (the folded issuers, the funds left out) and the line that stands for it on the slide. W-74b:
+ * `notes`, what the speaker notes get when the pointer is printed (else `full`), also when `full` is printed if `notesAlways`. */
+export type Detail = { full: string; pointer: string; notes?: string; notesAlways?: boolean };
 
 /**
  * W-62c: the notes of a page. Every protected sentence stays on the slide (the footnote's two lines, then the notes box above
@@ -149,10 +152,20 @@ export type Detail = { full: string; pointer: string };
 export function placeNotes(protectedS: readonly string[], details: readonly Detail[], general: readonly string[], measure: Measure, maxBoxH: number): { text: string; box: string[]; overflow: string[] } {
   const full = details.map((d) => d.full);
   const a = splitFootnote([...protectedS, ...full, ...general], measure, [...protectedS, ...full]);
-  if (details.length === 0 || noteBoxHeight(a.box, measure) <= maxBoxH + 1e-9) return a;
+  if (details.length === 0 || noteBoxHeight(a.box, measure) <= maxBoxH + 1e-9) {
+    const always = details.flatMap((d) => (d.notesAlways && d.notes ? [d.notes] : []));
+    return always.length === 0 ? a : { ...a, overflow: [...a.overflow, ...always] };
+  }
   const ptr = details.map((d) => d.pointer);
   const b = splitFootnote([...protectedS, ...ptr, ...general], measure, [...protectedS, ...ptr]);
-  return { text: b.text, box: b.box, overflow: [...full, ...b.overflow] };
+  return { text: b.text, box: b.box, overflow: [...details.map((d) => d.notes ?? d.full), ...b.overflow] };
+}
+
+/** W-74b: placeNotes for one form of the upload line (upload-marks.ts uploadLevels): its details after the renderer's own,
+ * the room its full form may take (null: the renderer's own `maxBoxH`), and its sentences for the notes under the slide. */
+export function placeLevel(protectedS: readonly string[], own: readonly Detail[], level: UploadLevel, general: readonly string[], measure: Measure, maxBoxH: number): { text: string; box: string[]; overflow: string[] } {
+  const f = placeNotes(protectedS, [...own, ...level.details], general, measure, level.maxBoxH ?? maxBoxH);
+  return level.extraNotes.length === 0 ? f : { ...f, overflow: [...f.overflow, ...level.extraNotes] };
 }
 
 /** Draws the tables of `spec` down the two columns over as many slides as they need; returns the pages and where each figure is. */
@@ -183,11 +196,20 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
       ...statusSentences(figs.map((f) => f.display)),
     ];
     const details = rows.flatMap((r) => (spec.rowDetails?.has(r.key) ? [spec.rowDetails.get(r.key) as Detail] : []));
-    return placeNotes(explaining, details, spec.general, measure, cap);
+    return placeLevel(explaining, details, level, spec.general, measure, cap);
   };
+  // W-74b: the first form of the upload line (uploadLevels; form 1 is part of the renderer's own rule here) that leaves room
+  const levels = uploadLevels(spec.pageDetails ?? []);
+  let level = levels[0]!;
   // The room every page keeps for the notes box: the box the whole component's notes need (W-62c: then a page prints a name
   // list in full only when its box stays within that room, so no page needs more).
-  const reserve = noteBoxHeight(footOf(spec.tables.flatMap((t) => t.rows)).box, measure);
+  const reserveOf = (): number => { cap = MAX_NOTE_BOX; return noteBoxHeight(footOf(spec.tables.flatMap((t) => t.rows)).box, measure); };
+  let reserve = reserveOf();
+  for (const next of levels.slice(2)) {
+    if (L.bottom - reserve - L.top >= MIN_TABLE_ROOM) break;
+    level = next;
+    reserve = reserveOf();
+  }
   cap = Math.min(MAX_NOTE_BOX, reserve);
   if (L.bottom - reserve - L.top < MIN_TABLE_ROOM) throw new Error(`${spec.id}: the notes that must stay on the slide leave no room for a table`);
   const columns: FlowColumn[] = L.columns.map((c) => ({ x: c.x, top: L.top, bottom: L.bottom - reserve }));
@@ -316,8 +338,10 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   return renderFlow(pptx, {
     id: C15_ID, title: C15_TITLE,
     tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
-    // W-74: the holdings read from an uploaded statement, with section 4's mark, and its dates sentence: protected on every page
-    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...uploadNotes('slide', vmUploadItems(vm.contributors)), vm.mix.text, BAR_SCALE_0_100],
+    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text, BAR_SCALE_0_100],
+    // W-74, W-74b: the holdings read from an uploaded statement, with section 4's mark, and its dates sentence, on every page:
+    // five names (the rest in the notes under the slide), or the count alone when that does not fit
+    pageDetails: uploadPageDetails('slide', vmUploadItems(vm.contributors)),
     general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
     notes: vm.notes, rowNotes,
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,

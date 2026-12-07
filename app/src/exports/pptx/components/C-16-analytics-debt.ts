@@ -21,7 +21,7 @@ import type { Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { uploadNotes, vmUploadItems } from '../../upload-marks.ts';
+import { uploadPageDetails, vmUploadItems } from '../../upload-marks.ts';
 import { BAR_SCALE_0_100, foldNoteText, type Detail, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
 
 export const C16_ID = 'C-16';
@@ -99,11 +99,11 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     ],
     lead: [
       sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
-      ...uploadNotes('slide', vmUploadItems(vm.contributors)), // W-74: protected on every page
       `Yield: ${vm.ytm.basis}`, `Duration: ${vm.modifiedDuration.basis}`, LT_DEBT_YTM_MEANING, BAR_SCALE_0_100,
     ],
     general: [],
     notes: vm.notes, rowNotes, rowDetails,
+    pageDetails: uploadPageDetails('slide', vmUploadItems(vm.contributors)), // W-74, W-74b: on every page (C-15)
     logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
   });
 }
