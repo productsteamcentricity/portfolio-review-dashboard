@@ -196,14 +196,16 @@ describe('W-9 family 1 (Zulu): every input the analyst gives a family, then its 
     // the label in a file name is written with "_" for "-" (views/labels.ts stem)
     for (const f of [f1.fullDeck, f1.slide, f1.book]) assert.ok(f.fileName.startsWith('ZQ1_FAMILY_'), `file name ${f.fileName}`);
     // The edit: its text is family state (observations.edits); the audit entry of the edit carries two text hashes, not the text
-    // (services/audit-log.ts auditObservationEdit), and the workbook's Audit Log carries them. The text itself reaches no file:
-    // the edit was made on the family scope and the deck shows the scope picked in step 7 (client one's).
+    // (services/audit-log.ts auditObservationEdit), and the workbook's Audit Log carries them. The text itself reaches no deck:
+    // the edit was made on the family scope and the deck shows the scope picked in step 7 (client one's). W-89 (E-86): the
+    // workbook's Observations sheet shows the family scope, so the text is there, in its Edited Text and Slide Text cells only.
     const edit = f1State.exportLog.find((e) => e.id.startsWith('edit:'))!;
     const hashes = [String(edit.detail['beforeHash']), String(edit.detail['afterHash'])];
     assert.ok(hashes.every((h) => /^[0-9a-f]{16}$/.test(h)));
     assert.ok(hashes.every((h) => where(h).some((x) => x.startsWith('workbook'))), 'the Audit Log sheet holds the edit\'s hashes');
     assert.ok(hits(f1State.observations, ['ZQ1-EDIT']).length > 0, 'the state holds the edit text');
-    assert.deepEqual(where('ZQ1-EDIT'), [], 'the edit text is in no file of family 1 (what the app does today)');
+    const editAt = where('ZQ1-EDIT').filter((x) => !x.startsWith('workbook xl/worksheets/'));
+    assert.deepEqual(editAt.map((x) => x.replace(/R\d+C/, 'R?C')), ['workbook Observations!R?C9: "ZQ1-EDIT"', 'workbook Observations!R?C10: "ZQ1-EDIT"'], 'the edit text is in the workbook\'s Observations sheet only (Edited Text, Slide Text), in no deck');
     F1_TEXT.push(...hashes, f1State.review!.fingerprint);
     // the state walker's positive control: it finds family 1 in each family field it is later asked to find empty
     const found = hits(f1State, F1_TEXT, F1_NUMS).map((x) => x.split(/[.[<:]/)[1]);
