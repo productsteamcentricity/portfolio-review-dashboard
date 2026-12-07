@@ -200,13 +200,28 @@ export type IndexComparison = {
 };
 
 const EPS = 1e-9;
-/** The most the source's own listing may push a sum over 100, percentage points. The vendor lists a little more than 100%
- * of some index funds (KI-350: the live page shows 100.14; the proxy of Nifty 100 on the October 2026 data lists 100.04):
- * a sum over 100 by no more than this is that listing, capped at 100 and said in the method; a proxy listing more is
- * "not available" (compareToProxy), never a throw. Default awaiting the owner (this is the width of the cap). */
+/** The most the source's own listing may push a proxy list over 100, percentage points. The vendor lists a little more
+ * than 100% of some index funds (KI-350: the live page shows 100.14; one proxy on the October 2026 data lists 100.04).
+ * A proxy list adding to over 100 by no more than this is scaled down to add to exactly 100 (scaledProxyWeights), and the
+ * method says so: the owner's ruling of 7 Dec 2026, "Scale the list to 100". A proxy listing more is "not available"
+ * (compareToProxy), never a throw. Default awaiting the owner: this width of 1 point. */
 export const LISTING_OVER_100_PP = 1;
 
-/** Σ min over the keys both sides hold, 0 to 100; throws only on a broken weight or a sum the proxy check of compareToProxy has already excluded (an internal assertion, never vendor data). */
+/** The proxy's weights as used by the figures. A list adding to over 100 (up to 100 + LISTING_OVER_100_PP, which
+ * compareToProxy has already checked) is scaled down so it adds to 100: each weight w becomes w x 100 / keyedPct, not
+ * rounded (the owner's ruling of 7 Dec 2026). A list adding to 100 or less is used as read, never scaled up (a default
+ * awaiting the owner: its shortfall counts as active share). `scaledFrom` is the list's own total when it was scaled. */
+export function scaledProxyWeights(holdings: ProxyHoldings): { weights: CompanyWeights; scaledFrom: number | null } {
+  if (!(holdings.keyedPct > 100 + EPS)) return { weights: holdings.weights, scaledFrom: null };
+  const weights = new Map<string, number>();
+  for (const [k, w] of holdings.weights) weights.set(k, (w * 100) / holdings.keyedPct);
+  return { weights, scaledFrom: holdings.keyedPct };
+}
+
+/** Σ min over the keys both sides hold, 0 to 100; throws only on a broken weight or a sum the proxy check of compareToProxy
+ * has already excluded (an internal assertion, never vendor data). A sum within float noise above 100 (EPS) is 100, with
+ * no cap said; a sum over 100 + EPS up to 100 + LISTING_OVER_100_PP is capped at 100 with `cappedFrom` (reached only by a
+ * direct caller: compareToProxy scales a proxy list over 100 first, so its Σ min cannot exceed 100 beyond float noise). */
 export function minSum(book: CompanyWeights, proxy: CompanyWeights): { sum: number; common: number; cappedFrom: number | null } {
   let sum = 0;
   let common = 0;
@@ -217,7 +232,8 @@ export function minSum(book: CompanyWeights, proxy: CompanyWeights): { sum: numb
     common++;
   }
   if (!Number.isFinite(sum) || sum < -EPS || sum > 100 + LISTING_OVER_100_PP) throw new RangeError(`an index overlap of ${sum} is outside 0 to 100: a bug in the weights, not a figure`);
-  return sum > 100 ? { sum: 100, common, cappedFrom: sum } : { sum: Math.max(0, sum), common, cappedFrom: null };
+  if (sum > 100 + EPS) return { sum: 100, common, cappedFrom: sum };
+  return { sum: Math.min(100, Math.max(0, sum)), common, cappedFrom: null };
 }
 
 const unavailable = (status: MissingValue['status'], reason: string, prov?: Provenance, unkeyed: IndexComparison['unkeyed'] = { book: null, proxy: null }): IndexComparison => {
@@ -260,8 +276,10 @@ export function compareToProxy(
     ...(proxy.asOn.kind === 'value' ? { vintage: dayToIso(proxy.asOn.v) } : {}),
   };
   if (coverage < silent) return unavailable(STATUS.PARTIAL, `coverage ${coverage.toFixed(4)} is below coverage_silent ${silent}: ${what} against ${proxy.index} (${(unkeyed.book * 100).toFixed(2)}% of its equity and ${(unkeyed.proxy * 100).toFixed(2)}% of the proxy's could not be compared)`, prov, unkeyed);
-  const { sum, common, cappedFrom } = minSum(book, proxy.holdings.weights);
-  if (cappedFrom !== null) prov.method += `; the sources list ${cappedFrom.toFixed(4)}% in common (a listing over 100, KI-350), capped at 100 (a default awaiting the owner)`;
+  // the owner's ruling of 7 Dec 2026: a proxy list adding to over 100, up to the 1-point width, is scaled down to add to 100
+  const { weights: proxyWeights, scaledFrom } = scaledProxyWeights(proxy.holdings);
+  const { sum, common } = minSum(book, proxyWeights);
+  if (scaledFrom !== null) prov.method += `; the proxy list adds to ${scaledFrom.toFixed(4)}% (a listing over 100, KI-350), so its weights are scaled down to add to 100 (the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner)`;
   const extra = coverage < 1 ? { coverage } : undefined;
   return {
     overlap: present(sum, 'pct', prov, extra),
