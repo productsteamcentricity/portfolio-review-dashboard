@@ -17,8 +17,8 @@
 //     analyst typed for the statement (`asOnDay`, optional) goes on each added record as `asOnDay`, which the provider reads as
 //     the holding's date (provider.ts readRecord), and `asOn` is that day. Without one (the box empty: a default awaiting the
 //     owner, who may make the date compulsory) `asOn` is missing ("date not stated in the client statement") and the provider
-//     gives such a holding its own missing date; no embedded block's date is ever lent to it. No comparison with the review's
-//     as-on date is made (owner question);
+//     gives such a holding its own missing date; no embedded block's date is ever lent to it. A date later than the review's
+//     as-on date is used and printed with no comment: the owner's ruling of 7 Dec 2026, "Accept silently";
 //   - the reader's list of schemes read as fractions (report.readAsFractions) is carried through untouched, for the screen.
 // The direct-bonds upload is NOT added: a directly held bond never reaches DEBT_ANALYTICS in the provider's route (route 4,
 // provider.ts lookthroughOf: `if (cls.kind === 'other') return exclude('class-without-data', cls.label)`; bonds and NCDs

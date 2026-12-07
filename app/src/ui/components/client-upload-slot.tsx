@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
 import { baseAccepted, clientPickIdentity } from '../store.ts';
 import type { ClientSlotVM, ClientUploadKind } from '../../views/client-upload-report.ts';
-import { clientUploadSlotView, isTooLarge, soaDateFromText } from '../../views/client-upload-report.ts';
+import { clientUploadSlotView, isTooLarge, readSoaDate } from '../../views/client-upload-report.ts';
 import { Chip } from './group.tsx';
 import { focusFirst } from '../focus.ts';
 
@@ -42,7 +42,7 @@ export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKin
   const vm = clientUploadSlotView(kind, cu[kind], {
     notice: cu.notice?.kind === kind ? cu.notice.text : null,
     baseAccepted: baseAccepted(state), merge: cu.merge, mergeError: cu.mergeError ?? null, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
-    holdings: state.review?.holdings ?? [], soaDate: cu.soaDate,
+    holdings: state.review?.holdings ?? [], soaDate: cu.soaDate, soaDateRefused: cu.soaDateRefused ?? null,
   });
   const input = useRef<HTMLInputElement>(null);
   // A pick and Remove remount the input (a new key, KI-089); the focus goes to this slot's new input, not the body (L13).
@@ -63,15 +63,17 @@ export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKin
   return (
     <ClientUploadSlotBody vm={vm} inputKey={`${state.inputKey}:${cu.inputKey}`} inputRef={input}
       onPick={(el) => { void onPick(el); }} onRemove={() => { mine.current = true; store.dispatch({ type: 'client-upload-remove', kind }); }}
-      onDate={(day) => { store.dispatch({ type: 'client-upload-date', day }); }} />
+      dateKey={String(cu.soaDateKey ?? 0)}
+      onDate={(text) => { const r = readSoaDate(text); store.dispatch({ type: 'client-upload-date', day: r.day, refused: r.refused }); }} />
   );
 }
 
 /** The slot's markup, without hooks: every string is a text child (escaped), never markup. W-81: the statement slot's date box
- * (the markup of the as-on date's box, as-on-input.tsx; its own ids), its text read by soaDateFromText. */
-export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove, onDate }: {
+ * (the markup of the as-on date's box, as-on-input.tsx; its own ids); `onDate` gets the box's text (read by readSoaDate).
+ * W-81b: a refused text remounts the box (`dateKey`, so the text never stays) and shows the box's hint. */
+export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove, onDate, dateKey }: {
   vm: ClientSlotVM; inputKey: string; inputRef: { current: HTMLInputElement | null } | undefined;
-  onPick: (el: HTMLInputElement) => void; onRemove: () => void; onDate?: (day: number | null) => void;
+  onPick: (el: HTMLInputElement) => void; onRemove: () => void; onDate?: (text: string) => void; dateKey?: string;
 }) {
   const id = `client-${vm.kind}`;
   return (
@@ -88,9 +90,10 @@ export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove,
       {vm.dateBox ? (
         <div class="field">
           <label for={`${id}-date`}>{vm.dateBox.label}</label>
-          <input id={`${id}-date`} type="date" value={vm.dateBox.value} disabled={vm.dateBox.disabledReason !== null}
-            aria-describedby={vm.dateBox.disabledReason ? `${id}-date-disabled` : `${id}-date-help`}
-            onChange={(e) => { onDate?.(soaDateFromText((e.currentTarget as HTMLInputElement).value)); }} />
+          <input key={dateKey ?? '0'} id={`${id}-date`} type="date" value={vm.dateBox.value} disabled={vm.dateBox.disabledReason !== null}
+            aria-describedby={vm.dateBox.disabledReason ? `${id}-date-disabled` : vm.dateBox.refused ? `${id}-date-refused ${id}-date-help` : `${id}-date-help`}
+            onChange={(e) => { onDate?.((e.currentTarget as HTMLInputElement).value); }} />
+          {vm.dateBox.refused ? <p class="problem" id={`${id}-date-refused`} role="status">{vm.dateBox.refused}</p> : null}
           <p class="field-help" id={`${id}-date-help`}>{vm.dateBox.help}</p>
           {vm.dateBox.disabledReason ? <p class="muted" id={`${id}-date-disabled`}>{vm.dateBox.disabledReason}</p> : null}
         </div>

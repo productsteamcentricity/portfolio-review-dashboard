@@ -160,6 +160,11 @@ export type ClientUploadsState = {
    * file, Remove, a failed review) and, a default awaiting the owner, whenever the statement slot changes (a new file, a refused
    * one, its Remove). Only set while a statement is read in the slot. */
   soaDate: number | null;
+  /** W-81b: the box's reason for the last text it refused (views/client-upload-report.ts readSoaDate); nothing of that text is
+   * kept (soaDate null). Cleared by the next accepted or empty text and whenever the statement slot changes. */
+  soaDateRefused?: string | null;
+  /** W-81b: remounts the date box on a refusal, so a refused text never stays in the box while the state is "no date". */
+  soaDateKey?: number;
 };
 export const NO_CLIENT_UPLOADS: ClientUploadsState = Object.freeze({ soa: null, bonds: null, merge: null, serial: 0, inputKey: 0, soaDate: null });
 
@@ -258,8 +263,9 @@ export type Action =
   | { type: 'client-upload-picked'; kind: ClientUploadKind; fileName: string; bytes: Uint8Array; at?: string }
   | { type: 'client-upload-failed'; kind: ClientUploadKind; fileName: string; size: number; why: 'unreadable' | 'too-large'; at?: string }
   | { type: 'client-upload-remove'; kind: ClientUploadKind }
-  // W-81: the date the analyst typed for the statement read in the soa slot (null: cleared); ignored without one read
-  | { type: 'client-upload-date'; day: number | null }
+  // W-81: the date the analyst typed for the statement read in the soa slot (null: cleared); ignored without one read.
+  // W-81b: `refused`, the box's reason when it could not take the text (no date is kept)
+  | { type: 'client-upload-date'; day: number | null; refused?: string | null }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -523,7 +529,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       next = { ...next, clientUploads: { ...NO_CLIENT_UPLOADS, serial: next.clientUploads.serial, inputKey: next.clientUploads.inputKey + 1 } };
     }
     // W-81: a date never outlives the statement it was typed for (every path that leaves the slot without one read)
-    if (soaDateOf(next.clientUploads) !== null && !next.clientUploads.soa?.loaded) next = { ...next, clientUploads: { ...next.clientUploads, soaDate: null } };
+    if ((soaDateOf(next.clientUploads) !== null || (next.clientUploads.soaDateRefused ?? null) !== null) && !next.clientUploads.soa?.loaded) next = { ...next, clientUploads: { ...next.clientUploads, soaDate: null, soaDateRefused: null } };
     // A15: the records in use changed: the serial moves (never back) and the picks reset as on an as-on change. W-81: the typed
     // date is an input of the records in use (each holding's date), so it moves them too
     const uploadsMoved = (next.clientUploads.soa?.loaded ?? null) !== (state.clientUploads.soa?.loaded ?? null)
@@ -1239,9 +1245,17 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
   if (a.type === 'client-upload-date') {
     // W-81: only for a statement read in the slot; a day that is not an integer is no date (as the as-on date, review.ts)
     if (!cu.soa?.loaded) return s;
-    const day = a.day !== null && Number.isInteger(a.day) ? a.day : null;
-    if (day === soaDateOf(cu)) return s;
-    return { ...s, clientUploads: withMerge({ ...cu, soaDate: day }, wiring) };
+    // W-81b: a refused text keeps no date; the box remounts (empty) and says why. A later date than the review's as-on date is
+    // taken as typed with no comment: the owner's ruling of 7 Dec 2026, "Accept silently"
+    const refused = a.refused ?? null;
+    const day = refused === null && a.day !== null && Number.isInteger(a.day) ? a.day : null;
+    const why = cu.soaDateRefused ?? null;
+    if (refused !== null) {
+      const next = { ...cu, soaDate: null, soaDateRefused: refused, soaDateKey: (cu.soaDateKey ?? 0) + 1 };
+      return { ...s, clientUploads: soaDateOf(cu) === null ? next : withMerge(next, wiring) };
+    }
+    if (day === soaDateOf(cu)) return why === null ? s : { ...s, clientUploads: { ...cu, soaDateRefused: null } };
+    return { ...s, clientUploads: withMerge({ ...cu, soaDate: day, soaDateRefused: null }, wiring) };
   }
   if (a.type !== 'client-upload-remove' && a.at !== undefined && a.at !== clientPickIdentity(s)) {
     // C2: a stale pick is dropped. W-63c: in the same family (the base file input unchanged) the slot says so, never silently
@@ -1276,7 +1290,7 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
   const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1, notice: cu.notice?.kind === a.kind ? null : (cu.notice ?? null) } as ClientUploadsState;
   // W-81: a new statement, a refused one or its Remove clears the typed date (DEFAULT AWAITING THE OWNER: the date was typed
   // for the file that was in the slot); a bonds file leaves it
-  if (a.kind === 'soa') next.soaDate = null;
+  if (a.kind === 'soa') { next.soaDate = null; next.soaDateRefused = null; }
   return { ...s, clientUploads: withMerge(next, wiring) };
 }
 

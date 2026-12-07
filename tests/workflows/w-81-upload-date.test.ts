@@ -38,7 +38,8 @@ import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lo
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import {
-  SOA_DATE_BOX_HELP, SOA_DATE_BOX_LABEL, SOA_DATE_BOX_NO_FILE, SOA_DATE_TEXT, clientUploadSlotView, sameNameAsEmbedded, soaDateFromText, soaDateTypedText,
+  SOA_DATE_BOX_HELP, SOA_DATE_BOX_LABEL, SOA_DATE_BOX_NO_FILE, SOA_DATE_NOT_A_DATE, SOA_DATE_TEXT, SOA_DATE_TOO_EARLY, clientUploadSlotView, readSoaDate, sameNameAsEmbedded,
+  soaDateFromText, soaDateTypedText,
 } from '../../app/src/views/client-upload-report.ts';
 import {
   allocationVM, equityVM, LT_DATES_TEXT_TYPED, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_SOME, LT_UPLOAD_DATES_TEXT_TYPED, uploadDatesText,
@@ -113,7 +114,8 @@ function reviewed(w: NodeWiring = uploadWiring()) {
   return { w, store };
 }
 const pick = (store: Store): void => store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: STATEMENT() });
-const typeDate = (store: Store, text: string): void => store.dispatch({ type: 'client-upload-date', day: soaDateFromText(text) });
+/** As the box dispatches (client-upload-slot.tsx): the text read by readSoaDate, its day and its reason. */
+const typeDate = (store: Store, text: string): void => { const r = readSoaDate(text); store.dispatch({ type: 'client-upload-date', day: r.day, refused: r.refused }); };
 
 type ScopeLt = NonNullable<AppState['lookthrough']['result']>['scopes'][number];
 const scopeOf = (s: AppState, f: (x: ScopeLt) => boolean): ScopeLt => s.lookthrough.result!.scopes.find(f)!;
@@ -124,7 +126,7 @@ const eq = (s: AppState, sc: ScopeLt) => equityVM(sc, opts(s) as never);
 const section4 = (s: AppState): string => JSON.stringify(s.lookthrough.result!.scopes.map((sc) => eq(s, sc)));
 const slot = (s: AppState) => clientUploadSlotView('soa', s.clientUploads.soa, {
   baseAccepted: s.review !== null, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error,
-  holdings: s.review?.holdings ?? [], soaDate: s.clientUploads.soaDate,
+  holdings: s.review?.holdings ?? [], soaDate: s.clientUploads.soaDate, soaDateRefused: s.clientUploads.soaDateRefused ?? null,
 });
 const dateLine = (s: AppState): string => slot(s).notes.find((n) => n.id === 'date')!.lines[0]!;
 const screen = (s: AppState, sc: ScopeLt) => render({ type: EquityLookthrough, props: { vm: eq(s, sc), allocation: allocationVM(sc, opts(s) as never), scopeLabel: 'Family' } });
@@ -187,12 +189,32 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     };
     const fund = family(store.get()).overlap.funds.find((f) => f.provider === 'soa-upload');
     assert.ok(fund, 'Alpha is a fund of the family\'s overlap');
-    const before = ov(store.get());
-    assert.ok(before.includes(`${fund.index + 1}. ${PMS_NAME}`), `undated: listed among the lists with no date: ${before}`);
+    const n = fund.index + 1;
+    assert.equal(ov(store.get()), `Company lists as on 31 Oct 2026; the company list of 1 fund records no date: ${n}. ${PMS_NAME}.`, 'undated: as before');
     typeDate(store, '2026-11-15');
-    const after = ov(store.get());
-    assert.ok(after.startsWith('Company lists as on ') && after.includes(SHOWN), after);
-    assert.ok(!after.includes(`${fund.index + 1}. ${PMS_NAME}`), `dated: no longer listed as recording none: ${after}`);
+    const s = store.get();
+    assert.equal(ov(s), `Company lists as on 31 Oct 2026; the company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}).`);
+    // the same sentence, the fund named as slide C-17 names it ("1. Alpha (uploaded statement, 15 Nov 2026)")
+    // states one slot does not make today, built from the dated result: several uploaded funds; one dated and one undated;
+    // only uploaded funds
+    const o = family(s).overlap;
+    const other = o.funds.find((f) => f.provider !== 'soa-upload')!;
+    const vmOf = (funds: typeof o.funds): string => buildOverlapVM({ result: { ...o, funds }, selection: selectOverlap({ ...o, funds }, { selected: funds.map((f) => f.index), thresholdPct: 0 }), holdings: s.review!.holdings, unit: s.review!.displayUnit }).asOn;
+    const label = (f: typeof other): string => s.review!.holdings.find((h) => f.holdingIds.includes(h.id))!.instrumentName;
+    const typedAsOn = o.funds.find((f) => f.provider === 'soa-upload')!.asOn;
+    assert.equal(typedAsOn.kind, 'value');
+    const asUpload = (f: typeof other, dated: boolean) => ({ ...f, provider: 'soa-upload' as const, asOn: dated ? typedAsOn :{ kind: 'missing' as const, status: 'NOT AVAILABLE IN SUPPLIED DATA' as never, reason: 'test' } });
+    const both = o.funds.map((f) => (f.index === other.index ? asUpload(f, true) : f));
+    const rest = o.funds.filter((f) => f.provider !== 'soa-upload' && f.index !== other.index);
+    const listed = [fund, other].sort((a, b) => a.index - b.index).map((f) => `${f.index + 1}. ${f.index === fund.index ? PMS_NAME : label(other)} (${MARK})`).join('; ');
+    assert.equal(vmOf(both), `${rest.length > 0 ? 'Company lists as on 31 Oct 2026; the' : 'The'} company lists of 2 funds are read from an uploaded statement, with the date the analyst typed: ${listed}.`);
+    const mixed = o.funds.map((f) => (f.index === other.index ? asUpload(f, false) : f));
+    assert.equal(vmOf(mixed), `${rest.length > 0 ? 'Company lists as on 31 Oct 2026; the' : 'The'} company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}); the company list of 1 fund records no date: ${other.index + 1}. ${label(other)}.`);
+    const alone = o.funds.filter((f) => f.provider === 'soa-upload');
+    assert.equal(vmOf(alone), `The company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}).`);
+    // no upload
+    const { store: plain } = reviewed();
+    assert.equal(ov(plain.get()), 'Company lists as on 31 Oct 2026.');
   });
   test('one helper picks the sentence: none dated, all dated, some dated (a state one slot does not make today)', () => {
     assert.equal(uploadDatesText([]), undefined);
@@ -211,9 +233,10 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
 describe('W-81 c: the slot: the box and the date line', () => {
   test('the box: disabled before a statement is read, its value the typed day; the date line follows', () => {
     const { store } = reviewed();
-    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: '', disabledReason: SOA_DATE_BOX_NO_FILE });
+    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: '', disabledReason: SOA_DATE_BOX_NO_FILE, refused: null });
     pick(store);
-    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: '', disabledReason: null });
+    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: '', disabledReason: null, refused: null });
+    assert.equal(SOA_DATE_BOX_HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated" (default awaiting the owner). A new file in this slot, a refused one or Remove clears it (default awaiting the owner).');
     assert.equal(dateLine(store.get()), SOA_DATE_TEXT);
     assert.ok(!SOA_DATE_TEXT.includes('the alternative is'), 'the stale clause is gone');
     typeDate(store, '2026-11-15');
@@ -301,6 +324,53 @@ describe('W-81 e, f: typed, changed, cleared; texts that are no date', () => {
     assert.equal(store.get().clientUploads.soaDate, null);
     store.dispatch({ type: 'client-upload-date', day: 20772.5 });
     assert.equal(store.get().clientUploads.soaDate, null, 'a day that is not an integer is no date');
+  });
+});
+
+describe('W-81b: the box refuses a date before 1900 and a text it cannot read, keeps no date and says why', () => {
+  test('readSoaDate: 1 Jan 1900 is the earliest day (default awaiting the owner); a year of five digits is not a date', () => {
+    assert.deepEqual(readSoaDate('1900-01-01'), { day: ymdToDay(1900, 1, 1), refused: null });
+    assert.equal(ymdToDay(1900, 1, 1)! + 25569, 2, 'its workbook serial is 2 (at least 1)');
+    assert.deepEqual(readSoaDate('1899-12-31'), { day: null, refused: SOA_DATE_TOO_EARLY });
+    assert.deepEqual(readSoaDate('1850-03-01'), { day: null, refused: SOA_DATE_TOO_EARLY });
+    assert.deepEqual(readSoaDate('20261-11-15'), { day: null, refused: SOA_DATE_NOT_A_DATE });
+    assert.deepEqual(readSoaDate('abc'), { day: null, refused: SOA_DATE_NOT_A_DATE });
+    assert.deepEqual(readSoaDate(''), { day: null, refused: null });
+    assert.deepEqual(readSoaDate('2031-03-31'), { day: ymdToDay(2031, 3, 31), refused: null }, 'a date after the as-on date: accepted, the owner\'s ruling "Accept silently"');
+    assert.equal(SOA_DATE_TOO_EARLY, 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and "date not stated" stays.');
+    assert.equal(SOA_DATE_NOT_A_DATE, 'Not a date: no date is kept, so "date not stated" stays. Type a day, a month and a year of four digits.');
+  });
+  test('through the store and the box: nothing stored, "date not stated" stays, the hint shows and the box remounts empty', () => {
+    const { store } = reviewed();
+    pick(store);
+    const undated = section4(store.get());
+    for (const [text, why] of [['1850-03-01', SOA_DATE_TOO_EARLY], ['20261-11-15', SOA_DATE_NOT_A_DATE]] as const) {
+      const key = store.get().clientUploads.soaDateKey ?? 0;
+      typeDate(store, text);
+      const s = store.get();
+      assert.equal(s.clientUploads.soaDate, null, text);
+      assert.equal(eq(s, clientA(s)).contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
+      assert.equal(section4(s), undated, `${text}: section 4 as with no date`);
+      assert.equal(dateLine(s), SOA_DATE_TEXT);
+      assert.equal(slot(s).dateBox!.refused, why);
+      assert.equal(slot(s).dateBox!.value, '');
+      assert.equal(s.clientUploads.soaDateKey, key + 1, `${text}: the box remounts, so the refused text is not kept in it`);
+      const out = render(ClientUploadSlotBody({ vm: slot(s), inputKey: '0', inputRef: undefined, onPick: () => {}, onRemove: () => {}, onDate: () => {}, dateKey: String(s.clientUploads.soaDateKey) }));
+      assert.equal(out.byId.get('client-soa-date-refused'), why);
+    }
+    // a dated statement, then a refused text: the date goes, the merge follows
+    typeDate(store, '2026-11-15');
+    assert.equal(slot(store.get()).dateBox!.refused, null, 'an accepted date clears the hint');
+    typeDate(store, '20261-11-15');
+    assert.equal(store.get().clientUploads.soaDate, null);
+    assert.equal(store.get().clientUploads.merge!.asOn.kind, 'missing');
+    assert.equal(section4(store.get()), undated);
+    // the hint goes with an empty box, and with the statement's Remove
+    typeDate(store, '');
+    assert.equal(slot(store.get()).dateBox!.refused, null);
+    typeDate(store, 'abc');
+    store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    assert.equal(store.get().clientUploads.soaDateRefused ?? null, null);
   });
 });
 

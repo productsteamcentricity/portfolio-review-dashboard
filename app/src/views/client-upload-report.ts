@@ -19,7 +19,7 @@ import type { AddedUpload, ClientUploadsMerge } from '../engine/lookthrough/clie
 import { nameKey } from '../engine/match/normalize.ts';
 import { LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_MARK } from './lookthrough.ts'; // W-63c N1: section 4's own cell text
 import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT } from '../engine/lookthrough/client-uploads.ts';
-import { dayToIso, formatDay, parseDayText } from '../engine/dates.ts';
+import { dayToIso, formatDay, parseDayText, ymdToDay } from '../engine/dates.ts';
 import { formatIndian, plainText, plural } from './format.ts';
 
 export type ClientUploadKind = 'soa' | 'bonds';
@@ -63,12 +63,29 @@ export const soaDateTypedText = (day: number): string =>
   `Date: ${formatDay(day)}, typed by the analyst for this statement (the file states none). Section 4 marks a holding that uses one "${LT_UPLOAD_MARK}, ${formatDay(day)}" where its date is shown.`;
 /** W-81: the date box of the statement slot. Words a default awaiting the owner. */
 export const SOA_DATE_BOX_LABEL = 'Date of the client statement';
-export const SOA_DATE_BOX_HELP = 'The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated". A new file in this slot, a refused one or Remove clears it.';
+export const SOA_DATE_BOX_HELP = 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated" (default awaiting the owner). A new file in this slot, a refused one or Remove clears it (default awaiting the owner).';
 export const SOA_DATE_BOX_NO_FILE = 'Read a statement in this slot first: the date belongs to the statement read.';
-/** W-81: the text of the date box as a day: empty is none; a text parseDayText cannot read (an impossible date, a year outside
- * 1000 to 9999, "abc") is none too, never another date (KI-087). The same reading as the as-on date's box (as-on-input.tsx). */
+/** W-81b: the box's hint for a text it cannot read (a year of five digits, "abc", an impossible date). Wording a default awaiting
+ * the owner. */
+export const SOA_DATE_NOT_A_DATE = 'Not a date: no date is kept, so "date not stated" stays. Type a day, a month and a year of four digits.';
+/** W-81b: the earliest day the box takes, 1 Jan 1900: an earlier day has no date serial of 1 or more in the workbook
+ * (engine/dates.ts dayToExcelSerial). THE LOWER LIMIT IS A DEFAULT AWAITING THE OWNER. */
+export const SOA_DATE_MIN_DAY = ymdToDay(1900, 1, 1)!;
+export const SOA_DATE_TOO_EARLY = 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and "date not stated" stays.';
+/** W-81: the text of the date box as a day: empty is none (no hint). W-81b: a text parseDayText cannot read (an impossible date,
+ * a year outside 1000 to 9999, "abc") is no date with SOA_DATE_NOT_A_DATE; a day before SOA_DATE_MIN_DAY is no date with
+ * SOA_DATE_TOO_EARLY; never another date (KI-087). The reading is the as-on date box's (as-on-input.tsx). A date after the
+ * review's as-on date is taken as typed with no comment: the owner's ruling of 7 Dec 2026, "Accept silently". */
+export function readSoaDate(text: string): { day: number | null; refused: string | null } {
+  if (text === '') return { day: null, refused: null };
+  const day = parseDayText(text);
+  if (day === null) return { day: null, refused: SOA_DATE_NOT_A_DATE };
+  if (day < SOA_DATE_MIN_DAY) return { day: null, refused: SOA_DATE_TOO_EARLY };
+  return { day, refused: null };
+}
+/** W-81: the day of the box's text, or null (readSoaDate without its reason). */
 export function soaDateFromText(text: string): number | null {
-  return text === '' ? null : parseDayText(text);
+  return readSoaDate(text).day;
 }
 export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
@@ -106,7 +123,9 @@ export type ClientSlotVM = {
   canRemove: boolean;
   /** W-81: the statement slot's date box (kind 'soa' only): its value as YYYY-MM-DD ('' when none), and why it cannot be used
    * (null when it can: a statement is read in the slot). */
-  dateBox?: { label: string; help: string; value: string; disabledReason: string | null };
+  dateBox?: { label: string; help: string; value: string; disabledReason: string | null;
+    /** W-81b: the box's hint for the last text it refused (readSoaDate), while no date is kept; null otherwise. */
+    refused: string | null };
 };
 
 /** A file over the readers' size limit, refused before it is read into memory: the reader's own sentence. */
@@ -162,6 +181,8 @@ export type ClientSlotContext = {
   holdings: readonly Pick<Holding, 'id' | 'instrumentName'>[];
   /** W-81: the day the analyst typed for the statement (store ClientUploadsState.soaDate); absent or null: none. */
   soaDate?: number | null;
+  /** W-81b: the box's reason for the last text it refused (store ClientUploadsState.soaDateRefused); absent or null: none. */
+  soaDateRefused?: string | null;
 };
 
 export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): ClientSlotVM {
@@ -176,7 +197,8 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
 function dateBoxOf(vm: ClientSlotVM, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): NonNullable<ClientSlotVM['dateBox']> {
   const day = slot?.loaded ? (ctx.soaDate ?? null) : null;
   const disabledReason = vm.disabledReason ?? (slot?.loaded ? null : SOA_DATE_BOX_NO_FILE);
-  return { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: day === null ? '' : dayToIso(day), disabledReason };
+  const refused = slot?.loaded && day === null ? (ctx.soaDateRefused ?? null) : null;
+  return { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: day === null ? '' : dayToIso(day), disabledReason, refused };
 }
 
 function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): ClientSlotVM {
