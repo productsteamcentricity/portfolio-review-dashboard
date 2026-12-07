@@ -5,18 +5,15 @@
 //            would cut house-level risk without disturbing the asset mix." A (RB): adds the post-proposal share."
 // Driver risk, SWOT W then T (§6.10). The owner's ruling of 3 Dec 2026, "Family only" (OD-1): the cap is tested on the
 // family scope only; a client's or an advisor's scope has its shares and no breach observation (silent here).
-// "Strictly above 20.00%" (docs/DATA_DICTIONARY.md:684): a house at the cap is within it; the comparison allows the
-// engine's own 1e-9 for a division's last digit (engine/aggregate/amc.ts ROUNDING), so the rule and the engine's
-// `breaches` agree.
+// "Strictly above 20.00%" (docs/DATA_DICTIONARY.md:684): a house at the cap is within it. W-75b: judged on the share as the
+// sentence prints it (shared.ts pastCap; 20.004 prints 20.00 and is not past the cap; default awaiting the owner). The engine's
+// `breaches` (engine/aggregate/amc.ts, unrounded with 1e-9) may differ for a share in (20, 20.005): reported, not changed here.
 // One observation per house above the cap, the house's key as its subject.
 // Default awaiting the owner: severity 'attention' (the bank gives none); affected share = the house's share of the MF
 // book; the RB post-proposal clause is not built (M8: no scenario input yet), so RB prints the RO text.
 
 import { defineRule } from '../framework.ts';
-import { fmtPct, fmtThreshold, housesOnly, isAmcRows } from './shared.ts';
-
-/** The engine's allowance for a division's last digit at the cap (engine/aggregate/amc.ts). */
-const CAP_ROUNDING = 1e-9;
+import { fmtPct, fmtThreshold, housesOnly, isAmcRows, pastCap } from './shared.ts';
 
 export const CON_01 = defineRule({
   id: 'CON-01',
@@ -44,7 +41,7 @@ export const CON_01 = defineRule({
     if (ctx.scopeKey !== 'family') return [];
     const cap = ctx.t.amc_cap_pct;
     return housesOnly(ctx.values.houses)
-      .filter((h) => h.pct > cap + CAP_ROUNDING)
+      .filter((h) => pastCap(h.pct, cap))
       .map((h) => ({
         severity: 'attention' as const,
         subject: h.key,

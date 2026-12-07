@@ -3,7 +3,7 @@
 // template. A rule reads figures; it never computes a new one: every percentage below is the engine's, unrounded, and
 // is rounded here only for the text (views/format.ts excelFixed, the one rounding rule of the app, D-039).
 
-import { excelFixed } from '../../views/format.ts';
+import { displayRounded, excelFixed } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { notRankedWhy } from '../../engine/lookthrough/figures.ts';
 
@@ -15,10 +15,24 @@ export function fmtPct(v: number): string {
 }
 
 /** W-75 item 6: a count and its noun, the noun singular for exactly 1 ("0 funds", "1 fund", "2 funds"). The one helper for every
- * count-plus-noun the observations print. `plural` defaults to the singular plus "s". */
+ * count-plus-noun the observations print. `plural` defaults to the singular plus a plain "s" (no English rules: an irregular noun such
+ * as "company" must pass its plural). Used with: fund, active equity fund, sleeve, other reason, rule. W-75b: never throws; a count
+ * that is not a non-negative whole number (-1, 1.5, NaN) is printed as given, with the plural. */
 export function countOf(n: number, singular: string, plural = `${singular}s`): string {
-  return `${n} ${n === 1 ? singular : plural}`;
+  return `${String(n)} ${n === 1 ? singular : plural}`;
 }
+
+/** W-75b: a percentage at the precision the texts print it (two decimals, the display rule D-039, signed, never -0). A rule that words
+ * a comparison beside a printed figure ("past", "within", "behind", "more than") makes it on this number. */
+export const printedPct = (v: number): number => displayRounded(v, DEFAULT_DECIMALS);
+/** W-75b: a sum or difference of printed figures, kept at two decimals (removes float noise: 16.67 + 16.66 is 33.33 exactly). */
+export const at2 = (v: number): number => Math.round(v * 100) / 100;
+
+/** W-75b (financial review B1): "past the {cap}% per-house cap" is judged on the share AS PRINTED: 20.004 prints 20.00 and is not past
+ * a 20% cap, 19.995 prints 20.00 and is not, 20.005 prints 20.01 and is. CON-01 fires on it and CON-02's "neither breaches the cap"
+ * excludes on it: one test. The rule bank says "above" with no rounding: judging at the printed precision is a default awaiting the
+ * owner (the Moderator's rule). The engine's own `breaches` flag (engine/aggregate/amc.ts) is unrounded and is not changed here. */
+export const pastCap = (pct: number, cap: number): boolean => printedPct(pct) > cap;
 
 /** A threshold for a text ("20" for the cap's "{cap}%"): as the table gives it, no rounding. */
 export const fmtThreshold = (v: number): string => String(v);

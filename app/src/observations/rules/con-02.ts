@@ -12,15 +12,13 @@
 
 import { defineRule, isNumber } from '../framework.ts';
 import { fillTemplate, WITHHELD_FILL } from '../compose.ts';
-import { fmtPct, fmtThreshold, housesOnly, isAmcRows } from './shared.ts';
-import { displayRounded } from '../../views/format.ts';
-import { DEFAULT_DECIMALS } from '../../config/formats.ts';
+import { at2, fmtPct, fmtThreshold, housesOnly, isAmcRows, pastCap, printedPct } from './shared.ts';
 
-const CAP_ROUNDING = 1e-9;
 /** line 384, the bank's clause. */
 const TOP2_CLAUSE = 'together they are more than a third of the mutual fund book';
 /** W-75 item 3: a third of the book at two decimals. The rule fires from `amc_top2_watch_pct` (33.00, D-030, unchanged), but
- * "more than a third" is not true for a top-two share that prints 33.00 to 33.33 (judged at two decimals, the display rule).
+ * "more than a third" is not true for a top-two share that prints 33.00 to 33.33 (judged at two decimals, the display rule). W-75b:
+ * judged on the sum of the two printed shares ({pct_1} + {pct_2}) and on the top-two share at two decimals; both must exceed 33.33.
  * Default awaiting the owner: the rule still fires and the diagnosis that carries the clause is WITHHELD (compose.ts
  * WITHHELD_FILL; "wording awaiting the owner" on the screen, never in the text or an export), with the implication, which
  * begins "so" and gives the clause's consequence. Owner question: (a) as built, (b) fire only above 33.33, (c) the owner's
@@ -56,10 +54,17 @@ export const CON_02 = defineRule({
     const houses = housesOnly(ctx.values.houses);
     const [h1, h2] = houses;
     if (h1 === undefined || h2 === undefined) return [];
-    if (h1.pct > cap + CAP_ROUNDING) return [];
+    // W-75b: the same test as CON-01 (shared.ts pastCap): "neither breaches the cap" holds for the shares as printed
+    if (pastCap(h1.pct, cap)) return [];
     const top2 = ctx.values.top2Pct;
+    // the TRIGGER is unchanged: the engine's top-two share (amc.top2Pct, unrounded, never printed in the text) at or above the
+    // table's amc_top2_watch_pct (33, D-030)
     const top2Hit = top2 >= top2Bar;
-    const nearHit = cap - h1.pct <= nearPp;
+    // W-75b: "within {near_pp} percentage points of the {cap}% cap" is judged on the share as printed ({pct_1})
+    const nearHit = at2(cap - printedPct(h1.pct)) <= nearPp;
+    // W-75b (reviews F1): "more than a third" must hold for what the reader sees, the two printed shares, AND for the engine's top-two
+    // share at two decimals (16.665 + 16.665 prints 33.34 but the top two is 33.33): the phrase prints only when both exceed 33.33
+    const aThird = at2(printedPct(h1.pct) + printedPct(h2.pct)) > A_THIRD_PRINTED && printedPct(top2) > A_THIRD_PRINTED;
     if (!top2Hit && !nearHit) return [];
     const figures = { amc_1: h1.name, near_pp: fmtThreshold(nearPp), cap: fmtThreshold(cap) };
     const clause = fillTemplate(top2Hit ? TOP2_CLAUSE : NEAR_CAP_CLAUSE, figures);
@@ -74,7 +79,7 @@ export const CON_02 = defineRule({
       fills: {
         amc_1: h1.name, pct_1: fmtPct(h1.pct), amc_2: h2.name, pct_2: fmtPct(h2.pct),
         watch_clause: 'text' in clause ? clause.text : '',
-        ...(top2Hit && displayRounded(top2, DEFAULT_DECIMALS) <= A_THIRD_PRINTED ? { [WITHHELD_FILL]: 'diagnosis,implication' } : {}),
+        ...(top2Hit && !aThird ? { [WITHHELD_FILL]: 'diagnosis,implication' } : {}),
       },
     }];
   },

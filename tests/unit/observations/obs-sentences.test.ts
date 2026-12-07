@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import { evaluateRules } from '../../../app/src/observations/framework.ts';
 import type { AnyRule } from '../../../app/src/observations/framework.ts';
 import { composeRun, WORDING_AWAITING_OWNER } from '../../../app/src/observations/compose.ts';
+import { CON_01 } from '../../../app/src/observations/rules/con-01.ts';
 import { CON_02 } from '../../../app/src/observations/rules/con-02.ts';
+import { PERF_10 } from '../../../app/src/observations/rules/perf-10.ts';
+import { DIV_08 } from '../../../app/src/observations/rules/div-08.ts';
 import { CON_04 } from '../../../app/src/observations/rules/con-04.ts';
 import { PERF_06, behindLine, behindTenors } from '../../../app/src/observations/rules/perf-06.ts';
 import { PERF_07 } from '../../../app/src/observations/rules/perf-07.ts';
@@ -195,5 +198,72 @@ describe('W-75 item 6: one count-plus-noun helper, used everywhere', () => {
     });
     assert.ok(!JSON.stringify(c.shown).includes('top 1 holdings'), JSON.stringify(c.shown.map((x) => x.text?.full)));
     assert.equal(c.suppressed[0]!.suppressedReason, WORDING_AWAITING_OWNER);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-75b: the Gate B fix round (financial review B1, F1; code review F1, F3, F4)
+
+describe('W-75b fix 1: a rule judges the figure it prints (CON-01, CON-02, PERF-07, PERF-10)', () => {
+  const houses2 = (a: number, b: number) => figure([{ key: 'a', name: 'House A', pct: a }, { key: 'b', name: 'House B', pct: b }]);
+  test('CON-01: 20.004 prints 20.00 and is not past the 20% cap; 19.995 prints 20.00: not past; 20.005 prints 20.01: past', () => {
+    assert.equal(run1(CON_01, { 'amc.rows': houses2(20.004, 10) }).kind, 'silent');
+    assert.equal(run1(CON_01, { 'amc.rows': houses2(19.995, 10) }).kind, 'silent');
+    const c = composed([CON_01], { 'amc.rows': houses2(20.005, 10) });
+    assert.match(c.shown[0]!.text!.full, /^House A runs 20\.01% of the mutual fund book, past the 20% per-house cap\./);
+  });
+  test('CON-02 uses the same test: at 20.004 it is evaluated and reads "neither breaches the cap"; at 20.005 it is silent', () => {
+    const c = composed([CON_02], { 'amc.rows': houses2(20.004, 14), 'amc.top2Pct': figure(34.004) });
+    assert.equal(c.shown[0]!.text!.full, 'House A at 20.00% and House B at 14.00%: neither breaches the cap, but together they are more than a third of the mutual fund book, so new money is better directed to other houses.');
+    assert.equal(run1(CON_02, { 'amc.rows': houses2(20.005, 14), 'amc.top2Pct': figure(34.005) }).kind, 'silent');
+  });
+  test('CON-02 near the cap is judged on the printed share: 17.995 prints 18.00, within 2 pp of 20', () => {
+    const c = composed([CON_02], { 'amc.rows': houses2(17.995, 10), 'amc.top2Pct': figure(27.995) });
+    assert.match(c.shown[0]!.text!.full, /^House A at 18\.00% and House B at 10\.00%: neither breaches the cap, but House A is within 2 percentage points of the 20% cap/);
+    assert.equal(run1(CON_02, { 'amc.rows': houses2(17.994, 10), 'amc.top2Pct': figure(27.994) }).kind, 'silent');
+  });
+  test('PERF-07: two shares that print the same (40.004 and 40.00) are not "higher weight" and "smaller cheques"', () => {
+    const m = {
+      'perf.byFund': figure([
+        { key: 'h', name: 'Heavy Fund', category: 'Flexi Cap Fund', bench: 'Index X', r3y: 8, bm3y: 10 },
+        { key: 'l', name: 'Light Fund', category: 'Flexi Cap Fund', bench: 'Index X', r3y: 15, bm3y: 10 },
+      ]),
+      'quants.fundShare': figure([{ key: 'h', pct: 40.004 }, { key: 'l', pct: 40 }]),
+    };
+    assert.equal(run1(PERF_07, m).kind, 'silent');
+  });
+  const p10 = (de: number, mf: number): Metrics => ({ 'de.portfolio.r3y': figure(de), 'perf.portfolio.r3y': figure(mf), 'de.shareOfEquity': figure(20) });
+  test('PERF-10: the gap between the printed returns decides: 10.00 against 13.00 fires (raw 10.004 / 13.00); 10.01 against 13.00 is silent', () => {
+    assert.match(composed([PERF_10], p10(10.004, 13)).shown[0]!.text!.full, /shows 10\.00% against 13\.00% for the mutual fund book/);
+    assert.equal(run1(PERF_10, p10(10.005, 13.004)).kind, 'silent');
+  });
+});
+
+describe('W-75b fix 2: CON-02 judges "more than a third" on the shares it prints', () => {
+  const m = (a: number, b: number, top2: number): Metrics => ({
+    'amc.rows': figure([{ key: 'a', name: 'House A', pct: a }, { key: 'b', name: 'House B', pct: b }]), 'amc.top2Pct': figure(top2),
+  });
+  test('16.674 and 16.664 print 16.67 + 16.66 = 33.33: withheld (top two 33.338)', () => {
+    const c = composed([CON_02], m(16.674, 16.664, 33.338));
+    assert.equal(c.shown.length, 0);
+    assert.equal(c.suppressed[0]!.suppressedReason, WORDING_AWAITING_OWNER);
+  });
+  test('16.67 + 16.67 = 33.34 with the top two at 33.34: printed', () => {
+    assert.match(composed([CON_02], m(16.67, 16.67, 33.34)).shown[0]!.text!.full, /^House A at 16\.67% and House B at 16\.67%: .*more than a third/);
+  });
+  test('16.665 + 16.665 prints 33.34, but the top two is 33.33 (under a third): still withheld (both readings must exceed 33.33)', () => {
+    assert.equal(composed([CON_02], m(16.665, 16.665, 33.33)).shown.length, 0);
+  });
+});
+
+describe('W-75b fix 3: the low follow-ups', () => {
+  test('"not applicable" lines are not counted in "N rules could not be evaluated"', () => {
+    const na: Value<unknown> = { kind: 'missing', status: STATUS.NOT_APPLICABLE, reason: 'fewer than two funds' };
+    const vm = observationsVM(composed([DIV_08], { 'index.fundsByCategoryIndex': na }), {}, [DIV_08]);
+    assert.equal(vm.notFired[0]!.outcome, 'not applicable');
+    assert.equal(noObservationLine(vm), NO_OBSERVATION_SHOWN);
+  });
+  test('countOf never throws: a count that is not a non-negative whole number prints as given, with the plural', () => {
+    assert.deepEqual([-1, 1.5, Number.NaN].map((n) => countOf(n, 'fund')), ['-1 funds', '1.5 funds', 'NaN funds']);
   });
 });

@@ -75,7 +75,8 @@ export const PERF_07 = defineRule({
       // weight"), and a fund of zero value is a "lower-weight" fund like any other.
       for (const hi of c.funds) {
         for (const lo of c.funds) {
-          if (hi.pct > lo.pct && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }
+          // W-75b: "higher weight" on the shares as the evidence prints them (two shares printing the same are never a pair)
+          if (printed(hi.pct) > printed(lo.pct) && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }
         }
       }
       if (weak.size === 0) continue;
