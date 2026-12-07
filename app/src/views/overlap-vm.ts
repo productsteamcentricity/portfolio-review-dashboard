@@ -109,6 +109,11 @@ export type OverlapVM = {
   asOn: string;
   /** W-37 (review V-28 F1): how a hybrid or arbitrage fund is measured (gross share holdings), marked as a default. */
   measureNote: string;
+  /** W-85 (KI-402): "Overlap with another fund is measured on the whole fund, ..." naming the hybrid funds among the funds
+   * ticked (views/overlap.ts hybridFundsNote); null when fewer than two funds are ticked or none of them is hybrid. */
+  hybridNote: string | null;
+  /** W-85: the engine indexes of the funds `hybridNote` names, in index order (empty when it is null). */
+  hybridFundIndexes: number[];
   /** All funds of the matrix, in index order. */
   funds: OverlapFundVM[];
   /** The funds picked: a row and a column each, in index order; cells[r][c] pairs selected funds r and c. */

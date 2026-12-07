@@ -6,6 +6,11 @@
 // A fund held without a company list is not in the matrix and is in no percentage: it is listed on its own, with the
 // engine's reason, and a note says it is not at 0% overlap. Overlap uses the weights a fund actually holds, as the engine
 // does, also for a hybrid fund.
+//
+// W-85: the colour bands cut at 15%, 35% and 50% (the owner's ruling of 7 Dec 2026, "15 / 35 / 50 everywhere", KI-401),
+// judged by one function (overlapHeatBandOf) that the screen, slide C-17 and the Overlap sheet all call. When a hybrid fund is
+// in the overlap shown, a note says it is measured on the whole fund (hybridFundsNote; KI-402: the owner's words, as the
+// Moderator read them; the rest of its wording is a default awaiting the owner).
 
 import type { Holding } from '../model/holding.ts';
 import type { ClientId, DistributorId, HoldingId } from '../model/ids.ts';
@@ -15,7 +20,7 @@ import type { Value } from '../model/value.ts';
 import { SAME_PORTFOLIO_PCT } from '../engine/overlap.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
-import { STATUS_PHRASE, displayCount, displayPct, plainText, plural } from './format.ts';
+import { STATUS_PHRASE, displayCount, displayPct, displayRounded, plainText, plural } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
 import { uploadMarkOf } from './lookthrough.ts'; // W-81b: section 4's mark of a fund read from the uploaded statement
 import type {
@@ -53,28 +58,75 @@ const countText = (n: number): string => displayCount({ kind: 'value', v: n, uni
 /** The diagonal reads 100 by definition (OverlapPair). */
 const SELF_TEXT = '100.00%';
 
-/** Each heat band from this overlap up, percent number (a pair with at least one company in common; a pair with none is
- * 'none'). The author's cut points: DEFAULT AWAITING THE OWNER (W-08 overlap question 1). */
-export const HEAT_BAND_FROM_PCT: Readonly<Record<Exclude<HeatBand, 'self' | 'none' | 'no-figure'>, number>> = { low: 0, medium: 10, high: 25, 'very-high': 50 };
-const HEAT_FROM = Object.entries(HEAT_BAND_FROM_PCT) as ReadonlyArray<readonly [Exclude<HeatBand, 'self' | 'none' | 'no-figure'>, number]>;
+/** A band of an overlap figure (the screen's class name, slide C-17's fill and the Overlap sheet's Band all follow it). */
+export type OverlapHeatBand = Exclude<HeatBand, 'self' | 'none' | 'no-figure'>;
 
+/** Each heat band from this overlap up, percent number (a pair with at least one company in common; a pair with none is
+ * 'none' on the screen). The cut-offs are the owner's ruling of 7 Dec 2026, "15 / 35 / 50 everywhere" (KI-401): the screen,
+ * slide C-17 and the Overlap sheet read them from here. */
+export const HEAT_BAND_FROM_PCT: Readonly<Record<OverlapHeatBand, number>> = { low: 0, medium: 15, high: 35, 'very-high': 50 };
+const HEAT_FROM = Object.entries(HEAT_BAND_FROM_PCT) as ReadonlyArray<readonly [OverlapHeatBand, number]>;
+/** The decimals an overlap figure prints with ("35.00%"). */
+const OVERLAP_PRINT_DECIMALS = 2;
+
+/**
+ * W-85: the band of an overlap figure, percent number, judged on the figure AS PRINTED (rounded to two decimals by the display
+ * rule, displayRounded), so a band never disagrees with the figure beside it: 34.995 prints 35.00% and is in the band from 35.
+ * A band begins at its cut-off (35.00 is in the band from 35). That basis (the printed figure, not the unrounded one) is a
+ * DEFAULT AWAITING THE OWNER (W-85 owner question 1); on the engine's figures, already rounded to two decimals, both read
+ * alike. A figure that is not a finite number has no band: it is refused, never read as 0.
+ */
+export function overlapHeatBandOf(pct: number): OverlapHeatBand {
+  if (!Number.isFinite(pct)) throw new RangeError(`an overlap of ${String(pct)} has no band`);
+  const printed = displayRounded(pct, OVERLAP_PRINT_DECIMALS);
+  let band: OverlapHeatBand = 'low';
+  for (const [b, from] of HEAT_FROM) if (printed >= from) band = b;
+  return band;
+}
+
+const bandLabel = (b: OverlapHeatBand): string => {
+  const keys = HEAT_FROM.map(([k]) => k);
+  const i = keys.indexOf(b);
+  const from = pctWhole(HEAT_BAND_FROM_PCT[b]);
+  const next = keys[i + 1];
+  if (i === 0) return `Under ${pctWhole(HEAT_BAND_FROM_PCT[next!])}`;
+  return next === undefined ? `${from} or more` : `${from} to under ${pctWhole(HEAT_BAND_FROM_PCT[next])}`;
+};
+/** "15%": a cut-off as the legend names it (whole numbers). */
+function pctWhole(v: number): string { return `${String(v)}%`; }
+
+/** The legend; the four bands' words are built from HEAT_BAND_FROM_PCT ("Under 15%", "15% to under 35%", "35% to under 50%",
+ * "50% or more"), so they cannot drift from the cut-offs. */
 export const HEAT_LEGEND: readonly HeatLegendEntry[] = [
   { band: 'self', label: 'The same fund' },
   { band: 'none', label: 'No company in common' },
-  { band: 'low', label: 'Under 10%' },
-  { band: 'medium', label: '10% to under 25%' },
-  { band: 'high', label: '25% to under 50%' },
-  { band: 'very-high', label: '50% or more' },
+  ...HEAT_FROM.map(([b]): HeatLegendEntry => ({ band: b, label: bandLabel(b) })),
 ];
 
+/** The legend's words of a band ("15% to under 35%"). */
+export const heatBandLabel = (b: OverlapHeatBand): string => HEAT_LEGEND.find((e) => e.band === b)!.label;
+
 /** The band of a pair: 'none' when the two funds have no company in common (the count, never the rounded figure); 'no-figure'
- * when the engine gives no figure; else by the figure. */
+ * when the engine gives no figure (or one that is not a finite number); else by the figure as printed (overlapHeatBandOf). */
 export function heatBand(x: Value<number>, commonCompanies: number | null): HeatBand {
   if (commonCompanies === 0) return 'none';
-  if (x.kind === 'missing') return 'no-figure';
-  let band: HeatBand = 'low';
-  for (const [b, from] of HEAT_FROM) if (x.v >= from) band = b;
-  return band;
+  if (x.kind === 'missing' || !Number.isFinite(x.v)) return 'no-figure';
+  return overlapHeatBandOf(x.v);
+}
+
+/** W-85 (KI-402): the owner's words of 7 Dec 2026, without his leading "Show" (he asked to show this sentence), with a capital
+ * and a full stop. That a note prints them, and when, is the Moderator's reading of his answer, not his words. */
+export const HYBRID_WHOLE_FUND_NOTE = 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap".';
+
+/**
+ * W-85: the whole-fund note naming the hybrid funds ("n. label", numbered as in the matrix), or null when none is named. The
+ * words "This applies to:" and the naming of the funds are a DEFAULT AWAITING THE OWNER (W-85 owner question 5); an arbitrage
+ * fund is named because the look-through routes it as hybrid (owner question 3). The engine's flag is read as given
+ * (`hybrid === true`); a fund is never named on a guess.
+ */
+export function hybridFundsNote(named: ReadonlyArray<{ number: number; label: string }>): string | null {
+  if (named.length === 0) return null;
+  return `${HYBRID_WHOLE_FUND_NOTE} This applies to: ${named.map((f) => `${f.number}. ${f.label}`).join('; ')}.`;
 }
 
 const CHIP_TITLE: Readonly<Record<ChipDimension, string>> = {
@@ -193,10 +245,17 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
     ? `Showing ${all === 1 ? 'the 1 pair' : `all ${countText(all)} pairs`} at or above ${thresholdText}, largest first.`
     : `Showing ${countText(pairs.length)} of ${countText(all)} pairs at or above ${thresholdText}, the largest first: the list stops at ${countText(PAIRS_LIST_MAX)} rows (a default awaiting the owner); a higher threshold or fewer funds ticked lists fewer pairs.`;
 
+  /* W-85: the hybrid funds among the funds ticked, only when a matrix is drawn (two or more ticked); the screen and slide C-17
+     both read this one field */
+  const hybridFundIndexes = rows.length >= 2 ? rows.filter((i) => result.funds[i]!.hybrid === true) : [];
+  const hybridNote = hybridFundsNote(hybridFundIndexes.map((i) => ({ number: i + 1, label: labels[i]! })));
+
   return {
     meta: { unit, thresholdPct: selection.thresholdPct, thresholdText },
     asOn: asOnSentence(result.funds, labels),
     measureNote: OVERLAP_GROSS_NOTE,
+    hybridNote,
+    hybridFundIndexes,
     funds,
     matrix: { fundIndexes: rows, cells },
     pairs,

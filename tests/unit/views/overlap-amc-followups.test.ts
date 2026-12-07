@@ -64,6 +64,7 @@ describe('C2, C4, C5: overlap', () => {
   const fund = (i: number, label: string): OverlapFund => ({
     index: i, sourceKey: `key ${i}`, label, provider: 'equity-vendor', asOn: missing(STATUS.NOT_AVAILABLE, 'no date'),
     holdingIds: [`h${i}` as HoldingId], clientIds: [], distributorIds: [], cmv: present(1, 'cr', prov), companies: 1, listedPct: present(100, 'pct', prov),
+    weightPct: present(1, 'pct', prov), hybrid: false,
   });
   const pair = (a: number, b: number, v: number, common: number) => ({ a, b, pct: present(v, 'pct', prov), commonCompanies: common });
   const result: OverlapResult = {
@@ -78,8 +79,8 @@ describe('C2, C4, C5: overlap', () => {
     assert.equal(vm.pairs.find((p) => p.a === 0 && p.b === 1)!.heat, 'low');
   });
 
-  test('C4: the heat cut points and the "listed in part" line are named constants, defaults awaiting the owner', () => {
-    assert.deepEqual(overlapView.HEAT_BAND_FROM_PCT, { low: 0, medium: 10, high: 25, 'very-high': 50 });
+  test('C4: the heat cut points (the owner\'s ruling of 7 Dec 2026, W-85) and the "listed in part" line (a default) are named constants', () => {
+    assert.deepEqual(overlapView.HEAT_BAND_FROM_PCT, { low: 0, medium: 15, high: 35, 'very-high': 50 });
     assert.equal(overlapView.LISTED_IN_PART_BELOW_PCT, 99.5);
   });
 

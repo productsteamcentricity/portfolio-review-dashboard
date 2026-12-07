@@ -20,7 +20,7 @@ import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
 import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { present } from '../../../app/src/engine/value.ts';
-import { HEAT_LEGEND, buildOverlapVM, chipUnion, heatBand, overlapCountSentence, type OverlapHolding } from '../../../app/src/views/overlap.ts';
+import { HEAT_LEGEND, buildOverlapVM, chipUnion, heatBand, overlapCountSentence, overlapHeatBandOf, type OverlapHolding } from '../../../app/src/views/overlap.ts';
 import type { OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 
 const CR = 1e7;
@@ -51,6 +51,7 @@ function bookK(): { result: OverlapResult; holdings: OverlapHolding[] } {
     index: i, sourceKey: names[i]!, label: names[i]!, provider: 'equity-vendor', asOn: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no date' },
     holdingIds: [`h${i}` as HoldingId], clientIds: [], distributorIds: [], cmv: present(1, 'cr', prov),
     companies: [2, 1, 1][i]!, listedPct: present([90, 60, 70][i]!, 'pct', prov),
+    weightPct: present(1, 'pct', prov), hybrid: i > 0,
   }));
   const pair = (a: number, b: number, v: number, n: number) => ({ a, b, pct: present(v, 'pct', prov), commonCompanies: n });
   return { result: { funds, pairs: [pair(0, 1, 50, 1), pair(0, 2, 40, 1), pair(1, 2, 0, 0)], unavailable: null, notCovered: [] }, holdings };
@@ -58,6 +59,7 @@ function bookK(): { result: OverlapResult; holdings: OverlapHolding[] } {
 
 const texts = (vm: OverlapVM): string[] => [
   ...vm.notes.map((n) => n.text), vm.unavailable?.text ?? '', overlapCountSentence(vm), ...vm.notCovered.map((n) => n.reason), ...vm.legend.map((l) => l.label),
+  vm.hybridNote ?? '',
 ];
 
 describe('overlap view-model: known answers', () => {
@@ -112,13 +114,31 @@ describe('overlap view-model: known answers', () => {
   test('no sentence of the screen holds an en or em dash (D-029)', () => {
     for (const t of texts(view(45))) assert.ok(!/[–—]/.test(t), t);
   });
+
+  test('W-85: the whole-fund note names the hybrid funds ticked (Beta and Gamma), only when a matrix is drawn', () => {
+    const lead = 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap".';
+    assert.equal(view(0).hybridNote, `${lead} This applies to: 2. Beta Balanced Advantage Fund; 3. Gamma Arbitrage Fund.`);
+    assert.deepEqual(view(0).hybridFundIndexes, [1, 2]);
+    assert.equal(view(0, [0, 1]).hybridNote, `${lead} This applies to: 2. Beta Balanced Advantage Fund.`);
+    for (const sel of [[0], [1], []]) assert.deepEqual([view(0, sel).hybridNote, view(0, sel).hybridFundIndexes], [null, []], String(sel));
+    /* no hybrid in the book: no note, the gross note as before */
+    const eq: OverlapResult = { ...result, funds: result.funds.map((f) => ({ ...f, hybrid: false })) };
+    const vm = buildOverlapVM({ result: eq, holdings, selection: selectOverlap(eq, { selected: [0, 1, 2], thresholdPct: 0 }) });
+    assert.equal(vm.hybridNote, null);
+    assert.equal(vm.measureNote, view(0).measureNote);
+  });
 });
 
 describe('overlap view-model: heat and chips', () => {
   test('the band of a figure, at the edges', () => {
     /* W-23: 'none' follows the count of common companies, not the figure */
     const band = (v: number) => heatBand(present(v, 'pct', prov), 1);
-    assert.deepEqual([0, 0.01, 9.99, 10, 24.99, 25, 49.99, 50, 100].map(band), ['low', 'low', 'low', 'medium', 'medium', 'high', 'high', 'very-high', 'very-high']);
+    /* W-85 (KI-401): 15 / 35 / 50, judged on the figure as printed (34.995 prints 35.00%) */
+    assert.deepEqual([0, 0.01, 14.99, 15, 34.99, 35, 49.99, 50, 100].map(band), ['low', 'low', 'low', 'medium', 'medium', 'high', 'high', 'very-high', 'very-high']);
+    assert.deepEqual([14.994, 14.995, 34.994, 34.995, 49.995].map(band), ['low', 'medium', 'medium', 'high', 'very-high']);
+    assert.equal(heatBand({ kind: 'value', v: Number.NaN, unit: 'pct', prov }, 1), 'no-figure');
+    assert.throws(() => overlapHeatBandOf(Number.NaN), RangeError);
+    assert.deepEqual(HEAT_LEGEND.map((l) => l.label), ['The same fund', 'No company in common', 'Under 15%', '15% to under 35%', '35% to under 50%', '50% or more']);
     assert.equal(heatBand(present(0, 'pct', prov), 0), 'none');
     assert.equal(heatBand({ kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' }, null), 'no-figure');
     assert.deepEqual(HEAT_LEGEND.map((l) => l.band), ['self', 'none', 'low', 'medium', 'high', 'very-high']);

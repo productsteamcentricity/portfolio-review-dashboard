@@ -1,8 +1,9 @@
-// covers: E-83 E-40 D-030 KI-030 M4
+// covers: E-83 E-40 KI-030 KI-401 KI-402 M4
 // The Overlap sheet (app/src/exports/xlsx/sheets/overlap.ts, architecture §14 sheet 9): the numbered fund list, then every
-// pair of the engine in its order (Fund A, Fund B, Overlap %, common companies, the D-030 observation band), no merged
-// cells; band edges 34.99 / 35.00 / 49.99 / 50.00; the funds without a company list and an unavailable overlap as Note
-// rows; index overlap a Note row (E-131 not built); with no look-through, one Note row.
+// pair of the engine in its order (Fund A, Fund B, Overlap %, common companies, the screen's colour band in its legend's
+// words, W-85), no merged cells; band edges 14.99 / 15.00 / 34.99 / 35.00 / 49.99 / 50.00; the funds without a company list
+// and an unavailable overlap as Note rows; index overlap a Note row (E-131 not built); the hybrid funds' whole-fund note a
+// Note row; with no look-through, one Note row.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import type { OverlapFund, OverlapPair, OverlapResult, ReviewLookthrough } from 
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import type { Value } from '../../../app/src/model/value.ts';
 import { OVERLAP_HEADERS as H, overlapSheet, INDEX_OVERLAP_NOT_COMPUTED } from '../../../app/src/exports/xlsx/sheets/overlap.ts';
-import { HEAT_BAND_FROM_PCT, OVERLAP_GROSS_NOTE } from '../../../app/src/views/overlap.ts';
+import { HEAT_BAND_FROM_PCT, OVERLAP_GROSS_NOTE, heatBand, heatBandLabel } from '../../../app/src/views/overlap.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { sample } from './analytics-sample.ts';
 import { SCOPE_NOTE } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
@@ -33,12 +34,13 @@ const withOverlap = (o: OverlapResult): ReviewLookthrough => ({ ...S.lt, scopes:
 const fund = (i: number): OverlapFund => ({
   index: i, sourceKey: `Fund ${i}`, label: `Synthetic Fund ${i}`, provider: 'equity-vendor', asOn: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no date' },
   holdingIds: [`h${i}` as HoldingId], clientIds: [], distributorIds: [], cmv: v(10, 'cr'), companies: 3, listedPct: v(100),
+  weightPct: v(10), hybrid: false,
 });
 const pair = (a: number, b: number, pct: number): OverlapPair => ({ a, b, pct: v(pct), commonCompanies: 2 });
 
-test('the columns: no merged cells, numbers as numbers, the band header names the observation threshold', () => {
+test('the columns: no merged cells, numbers as numbers, the band header names the screen\'s colour bands', () => {
   assert.equal(sheet.name, 'Overlap');
-  assert.ok(H.band.includes('D-030') && H.band.includes('35.00') && H.band.includes('50.00'));
+  assert.equal(H.band, 'Band (the screen\'s colour bands: Under 15%, 15% to under 35%, 35% to under 50%, 50% or more)');
   assert.deepEqual(sheet.freeze, { rows: 1, cols: 0 });
   assert.equal(sheet.filter, true);
   assert.ok(!('merges' in sheet));
@@ -69,17 +71,35 @@ test('the funds are the engine\'s, numbered as on screen; the pairs are the engi
     assert.ok(String(cell(sheet, pairs[i]!, H.note)).includes(OVERLAP_GROSS_NOTE));
   });
   assert.equal(cell(sheet, pairs[0]!, H.pct), 20);
-  assert.equal(cell(sheet, pairs[0]!, H.band), 'below the threshold');
+  assert.equal(cell(sheet, pairs[0]!, H.band), '15% to under 35%');
   assert.ok(sheet.rows.some((r) => cell(sheet, r, H.note) === INDEX_OVERLAP_NOT_COMPUTED));
 });
 
-test('D-030 band edges: 35.00 overlapping, 34.99 below; 50.00 very high, 49.99 overlapping; the screen colours are another set', () => {
-  const o: OverlapResult = { funds: [0, 1, 2, 3, 4].map(fund), pairs: [pair(0, 1, 34.99), pair(0, 2, 35), pair(0, 3, 49.99), pair(0, 4, 50), pair(1, 2, 100)], unavailable: null, notCovered: [] };
+test('W-85 band edges (the owner\'s 15 / 35 / 50): the screen\'s band of each figure, in its legend\'s words', () => {
+  const figs = [0, 14.99, 15, 34.99, 35, 49.99, 50, 100];
+  const o: OverlapResult = { funds: figs.map((_x, i) => fund(i)), pairs: figs.map((x, i) => pair(0, i === 0 ? 1 : i, x)), unavailable: null, notCovered: [] };
+  o.pairs[0] = { ...o.pairs[0]!, commonCompanies: 0 }; /* 0.00 with no company in common: "Under 15%", 0 in Common Companies */
   const sh = overlapSheet({ result: withOverlap(o), error: null }, S.label);
-  assert.deepEqual(rowsOf(sh, 'Pair').map((r) => cell(sh, r, H.band)), ['below the threshold', 'overlapping', 'overlapping', 'very high', 'very high']);
-  assert.deepEqual(rowsOf(sh, 'Pair').map((r) => cell(sh, r, H.pct)), [34.99, 35, 49.99, 50, 100]);
-  /* the screen's colour bands (a marked default) cut at other points: one basis per column, the colours are not printed */
-  assert.notEqual(HEAT_BAND_FROM_PCT.high, 35);
+  assert.deepEqual(rowsOf(sh, 'Pair').map((r) => cell(sh, r, H.band)), [
+    'Under 15%', 'Under 15%', '15% to under 35%', '15% to under 35%', '35% to under 50%', '35% to under 50%', '50% or more', '50% or more',
+  ]);
+  assert.deepEqual(rowsOf(sh, 'Pair').map((r) => cell(sh, r, H.pct)), figs);
+  assert.equal(cell(sh, rowsOf(sh, 'Pair')[0]!, H.common), 0);
+  /* one function for the three places: each band is the screen's band of the same figure */
+  assert.deepEqual(rowsOf(sh, 'Pair').map((r) => cell(sh, r, H.band)), figs.map((x) => heatBandLabel(heatBand(v(x), 1) as never)));
+  assert.equal(HEAT_BAND_FROM_PCT.high, 35);
+});
+
+test('W-85: the hybrid funds of the sheet named in one Note row after the scope (and upload) rows; none without a hybrid', () => {
+  const o: OverlapResult = { funds: [0, 1, 2].map((i) => ({ ...fund(i), hybrid: i > 0 })), pairs: [pair(0, 1, 20), pair(0, 2, 20), pair(1, 2, 20)], unavailable: null, notCovered: [] };
+  const sh = overlapSheet({ result: withOverlap(o), error: null }, S.label);
+  const notes = rowsOf(sh, 'Note');
+  assert.equal(cell(sh, sh.rows[0]!, H.fundA), 'Scope: Family');
+  const hy = notes.find((r) => cell(sh, r, H.fundA) === 'Hybrid funds')!;
+  assert.equal(cell(sh, hy, H.note), 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap". This applies to: 2. Synthetic Fund 1; 3. Synthetic Fund 2.');
+  assert.equal(sh.rows.indexOf(hy), 1, 'right after the scope row when no fund is from an uploaded statement');
+  const none = overlapSheet({ result: withOverlap({ ...o, funds: o.funds.map((f) => ({ ...f, hybrid: false })) }), error: null }, S.label);
+  assert.ok(!rowsOf(none, 'Note').some((r) => cell(none, r, H.fundA) === 'Hybrid funds'));
 });
 
 test('a pair without a figure, the funds without a company list and an unavailable overlap are Note rows, never 0%', () => {

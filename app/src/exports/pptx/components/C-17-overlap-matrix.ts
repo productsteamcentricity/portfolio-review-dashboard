@@ -5,17 +5,17 @@
 // the largest of them; the index overlap line, not computed in this version. A matrix wider than COLS funds continues on
 // further slides by blocks of columns, and rows that do not fit continue on further slides; no fund or pair is dropped.
 //
-// Heat fills: the DECK DESIGN SYSTEM's bands (§2.1: under 15%, 15% to under 35%, 35% to under 50%, 50% and above; diagonal
-// on white), whose 35% and 50% match D-030's pair thresholds. The SCREEN draws other bands (views/overlap.ts
-// HEAT_BAND_FROM_PCT 0, 10, 25, 50, itself a default awaiting the owner), so a legend under the matrix prints these bands'
-// limits. Using 15/35/50 here is a DEFAULT AWAITING THE OWNER (owner question: one set of bands for screen and slide).
-// W-62b follow-up 2: a band is read from the figure AS PRINTED (two decimals), so the fill never contradicts the text: a pair
-// at 34.996% prints 35.00% and takes the 35 to under 50 fill (DEFAULT AWAITING THE OWNER; the screen reads the unrounded
-// figure for its own bands). A pair the engine gives no figure for prints the dash on white; a pair at 0.00% says "No company in
-// common" when it has none, as the screen does. Every figure is the view-model's; nothing is computed.
+// Heat fills: the DECK DESIGN SYSTEM's fills (§2.1; diagonal on white) on the cut-offs the owner ruled on 7 Dec 2026, "15 /
+// 35 / 50 everywhere" (KI-401): the screen, this slide and the Overlap sheet read them from one place (views/overlap.ts
+// HEAT_BAND_FROM_PCT) and judge a figure by one function (overlapHeatBandOf), on the figure AS PRINTED (two decimals), so the
+// fill never contradicts the text: a pair at 34.996% prints 35.00% and takes the 35 to under 50 fill (that basis is a default
+// awaiting the owner, W-85 question 1). A legend under the matrix prints the bands' limits. A pair the engine gives no figure
+// for prints the dash on white; a pair at 0.00% says "No company in common" when it has none, as the screen does. Every
+// figure is the view-model's; nothing is computed. W-85: the whole-fund note of the hybrid funds ticked (KI-402) is on the
+// slide, by name or, when the names do not fit, by count with the names in the notes under the slide.
 
 import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/overlap-vm.ts';
-import { overlapCountSentence } from '../../../views/overlap.ts';
+import { HEAT_BAND_FROM_PCT, HYBRID_WHOLE_FUND_NOTE, overlapCountSentence, overlapHeatBandOf } from '../../../views/overlap.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
@@ -34,19 +34,27 @@ export const C17_ID = 'C-17';
 /** The slide title (deck A's "Overlap matrix"): a default awaiting the owner. */
 export const C17_TITLE = 'Overlap Matrix';
 
-/** §2.1 "Overlap heat" (the colours are not in tokens.json yet): from each lower limit, percent. Default awaiting the owner. */
+/** §2.1 "Overlap heat" (the colours are not in tokens.json yet): from each lower limit, percent. The lower limits are the
+ * owner's ruling of 7 Dec 2026 (KI-401), read from views/overlap.ts; the fills and the label words stay defaults awaiting the
+ * owner. */
 export const C17_BANDS = [
-  { from: 0, fill: '#F2E9DC', label: 'Under 15%' },
-  { from: 15, fill: '#DCC4A5', label: '15% to under 35%' },
-  { from: 35, fill: '#C49A66', label: '35% to under 50%' },
-  { from: 50, fill: '#A87B45', label: '50% and above' },
+  { band: 'low', from: HEAT_BAND_FROM_PCT.low, fill: '#F2E9DC', label: 'Under 15%' },
+  { band: 'medium', from: HEAT_BAND_FROM_PCT.medium, fill: '#DCC4A5', label: '15% to under 35%' },
+  { band: 'high', from: HEAT_BAND_FROM_PCT.high, fill: '#C49A66', label: '35% to under 50%' },
+  { band: 'very-high', from: HEAT_BAND_FROM_PCT['very-high'], fill: '#A87B45', label: '50% and above' },
 ] as const;
 export const C17_DIAGONAL = '#B98C5A';
 /** W-62b follow-up 3: the legend's swatches: the bands, then the diagonal's fill. */
 export const C17_LEGEND: ReadonlyArray<{ fill: string; label: string }> = [...C17_BANDS, { fill: C17_DIAGONAL, label: 'The same fund' }];
 /** The line on index overlap (moderator's addition 5): the engine exists, no screen view-model carries its figures yet. */
 export const C17_INDEX_LINE = 'Overlap with an index: not computed, because index overlap is not shown in this version.';
-export const C17_LEGEND_LEAD = 'Fills of this slide (the screen uses other bands, 10%, 25% and 50%; both are defaults awaiting the owner):';
+/** W-85: the legend's lead (wording a default awaiting the owner; the cut-offs are his ruling of 7 Dec 2026). */
+export const C17_LEGEND_LEAD = `Fills of this slide (the same cut-offs as the screen, ${HEAT_BAND_FROM_PCT.medium}%, ${HEAT_BAND_FROM_PCT.high}% and ${HEAT_BAND_FROM_PCT['very-high']}%):`;
+/** W-85: the line that stands for the names of the hybrid funds when they do not fit on the slide (wording a default awaiting
+ * the owner, W-85 question 5); the names go to the notes under the slide. */
+export function hybridNotePointer(n: number): string {
+  return `${HYBRID_WHOLE_FUND_NOTE} This applies to ${n === 1 ? '1 fund' : `${n} funds`} of the matrix, named in the notes under this slide.`;
+}
 
 export const C17_LAYOUT = {
   x: 13, top: 76, labelH: 25.5, bottom: 495, width: 934,
@@ -62,9 +70,8 @@ export function c17Fill(cell: Pick<OverlapCellVM, 'kind' | 'figure'>): string | 
   if (!f || f.value.kind !== 'value') return null;
   const printed = Number(f.display.text.replace(/[%,]/g, () => ''));
   if (!Number.isFinite(printed)) return null;
-  let fill: string = C17_BANDS[0].fill;
-  for (const b of C17_BANDS) if (printed >= b.from) fill = b.fill;
-  return fill;
+  const band = overlapHeatBandOf(printed);
+  return C17_BANDS.find((b) => b.band === band)!.fill;
 }
 
 /** Whether the slide exists: two or more funds ticked and the engine gives the overlap. */
@@ -124,7 +131,12 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const marked = idx.filter((i) => opts.uploaded?.has(i));
   const upload = uploadPageDetails('overlapSlide', marked.map((i) => ({ ...opts.uploaded!.get(i)!, label: xmlSafe(fundOf(i).label), prefix: `${fundOf(i).number}. ` })), marked.map((i) => fundOf(i).number));
   // W-62c: the funds left out stay on the slide: by name, or (when the names do not fit) by count behind a pointer.
-  const details: Detail[] = vm.notCovered.length ? [{ full: notCoveredSentence(vm), pointer: notCoveredPointer(vm) }] : [];
+  // W-85 (KI-402): the whole-fund note of the hybrid funds ticked, first, so it follows the gross basis: by name, or by count
+  // when the names would grow the protected note box over the matrix.
+  const details: Detail[] = [
+    ...(vm.hybridNote ? [{ full: vm.hybridNote, pointer: hybridNotePointer(vm.hybridFundIndexes.length) }] : []),
+    ...(vm.notCovered.length ? [{ full: notCoveredSentence(vm), pointer: notCoveredPointer(vm) }] : []),
+  ];
   const levels = uploadLevels(upload);
   let level = levels[0]!;
   const general: string[] = [];

@@ -4,13 +4,17 @@
 // diagonal is 100 by definition, model/lookthrough.ts OverlapPair). Every number is the engine's field, as it is (the
 // overlap is already rounded to two decimals by the engine, E-40).
 //
-// Band: the observation threshold of D-030 (observations/thresholds.json, the approved table): "overlapping" at 35.00 or
-// more, "very high" at 50.00 or more, "below the threshold" under 35.00. It is NOT the screen's colour band
-// (views/overlap.ts HEAT_BAND_FROM_PCT, a default awaiting the owner, cut at 10, 25 and 50): one basis per column, and the
-// colours are not printed. A pair without a figure has no band.
+// Band (W-85): the screen's colour band, cut at 15%, 35% and 50% (the owner's ruling of 7 Dec 2026, "15 / 35 / 50
+// everywhere", KI-401), judged by the screen's own function (views/overlap.ts overlapHeatBandOf, on the figure as printed) and
+// printed in the screen legend's words ("Under 15%", "15% to under 35%", "35% to under 50%", "50% or more"; using those words
+// here, and giving a pair with no company in common "Under 15%" with 0 in Common Companies, is a DEFAULT AWAITING THE OWNER,
+// W-85 question 2). The colours are not printed. A pair without a figure has no band. DIV-03's own thresholds
+// (observations/thresholds.json) are not read here and are unchanged.
 //
-// Note rows: each fund held without a company list (never at 0%), the reason the overlap is unavailable, and index overlap
-// (E-131 not built). Scope: the family only (DEFAULT AWAITING THE OWNER, see equity-analytics.ts).
+// Note rows: each fund held without a company list (never at 0%), the reason the overlap is unavailable, index overlap
+// (E-131 not built) and, when a fund of the sheet is hybrid, the whole-fund note naming them (KI-402; one Note row after the
+// upload row, a DEFAULT AWAITING THE OWNER, W-85 question 5). Scope: the family only (DEFAULT AWAITING THE OWNER, see
+// equity-analytics.ts).
 
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { DayNumber, Value } from '../../../model/value.ts';
@@ -20,16 +24,19 @@ import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
-import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
 import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
-import { LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_GROSS_NOTE } from '../../../views/overlap.ts';
+import {
+  HEAT_LEGEND, heatBandLabel, hybridFundsNote, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_GROSS_NOTE, overlapHeatBandOf,
+} from '../../../views/overlap.ts';
 
-const HIGH = OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct;
-const VERY_HIGH = OBSERVATION_THRESHOLDS.values.overlap_pair_very_high_pct;
+/** The four band labels of the screen legend, as printed there. */
+const BAND_WORDS = HEAT_LEGEND.filter((e) => e.band !== 'self' && e.band !== 'none').map((e) => e.label).join(', ');
+/** The Note row's label of the whole-fund note (a default awaiting the owner). */
+export const HYBRID_NOTE_ROW = 'Hybrid funds';
 
 export const OVERLAP_HEADERS = {
   row: 'Row', noA: 'Fund A No.', fundA: 'Fund A', noB: 'Fund B No.', fundB: 'Fund B', pct: 'Overlap (%)', common: 'Common Companies',
-  band: `Band (D-030 observation threshold: overlapping from ${HIGH.toFixed(2)}%, very high from ${VERY_HIGH.toFixed(2)}%)`,
+  band: `Band (the screen's colour bands: ${BAND_WORDS})`,
   cr: 'Crore', companies: 'Companies', listed: 'Named Companies (%)', asOn: 'As On', status: 'Status', note: 'Note',
 } as const;
 type Col = keyof typeof OVERLAP_HEADERS;
@@ -43,10 +50,11 @@ const NUM: StyleSpec = { fmt: 'money', align: 'right' };
 const INT: StyleSpec = { fmt: 'int', align: 'right' };
 const DATE: StyleSpec = { fmt: 'date', align: 'right' };
 
-/** The D-030 band of an overlap figure (a comparison with the approved thresholds; the figure is the engine's). */
+/** The colour band of an overlap figure in the screen legend's words (views/overlap.ts overlapHeatBandOf, the figure as printed);
+ * null, no Band printed, for a missing figure or one that is not a finite number. */
 export function overlapBand(pct: Value<number>): string | null {
-  if (pct.kind !== 'value') return null;
-  return pct.v >= VERY_HIGH ? 'very high' : pct.v >= HIGH ? 'overlapping' : 'below the threshold';
+  if (pct.kind !== 'value' || !Number.isFinite(pct.v)) return null;
+  return heatBandLabel(overlapHeatBandOf(pct.v));
 }
 
 type Row = Partial<Record<Col, CellSpec>>;
@@ -75,6 +83,11 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
     const marked = overlapUploadItems(o);
     const upNotes = uploadNotes('overlapSheet', [...marked.values()]);
     if (upNotes.length > 0) rows.push({ row: strCell('Note'), fundA: strCell(UPLOAD_NOTE_ROW), note: strCell(upNotes.join(' ')) });
+    /* W-85 (KI-402): the whole-fund note naming every hybrid fund of this sheet's list (the sheet lists every fund, not the ticked
+       ones), after the upload row so the scope and upload rows keep their places; as on the screen, only where there is a
+       pair to show (two or more funds) */
+    const hybridNote = o.funds.length < 2 ? null : hybridFundsNote(o.funds.filter((f) => f.hybrid === true).map((f) => ({ number: f.index + 1, label: f.label })));
+    if (hybridNote !== null) rows.push({ row: strCell('Note'), fundA: strCell(HYBRID_NOTE_ROW), note: strCell(hybridNote) });
     const pairMarks = (a: number, b: number): string[] => [a, b].flatMap((i) => { const m = marked.get(i); return m ? [`Fund ${i + 1}: ${m.mark}.`] : []; });
     for (const f of o.funds) {
       const inPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;

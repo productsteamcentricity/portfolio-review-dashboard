@@ -124,6 +124,8 @@ function fundOf(e: Entry, index: number, total: Value<number> | undefined): Over
     companies: e.weights.size,
     listedPct: present(listed, 'pct', prov('engine: sum of the weights of the companies the source lists, as a share of the whole fund')),
     weightPct: weightOf(e, first.h.instrumentName, total, weightProv),
+    /* W-85: the route of any holding of the record (two holdings of one record can carry different asset classes) */
+    hybrid: e.items.some((x) => x.lt.expected.includes('equity') && x.lt.expected.includes('debt')),
   };
 }
 

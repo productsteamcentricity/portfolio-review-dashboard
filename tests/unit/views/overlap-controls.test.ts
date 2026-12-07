@@ -8,7 +8,7 @@
 //   Alpha and Beta min(50, 60) = 50.00   Alpha and Gamma min(40, 70) = 40.00   Beta and Gamma, no company in common: 0.00
 //   At 45%: Alpha and Beta only, "1 of 3 pairs".
 // A pair at 0.00% with one company in common (weights 0.003 and 0.004, the engine's figure rounds to 0) is in the band
-// "Under 10%", never "No company in common".
+// "Under 15%" (W-85, the owner's 15 / 35 / 50), never "No company in common".
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,6 +70,7 @@ function handResult(n: number, pct = (a: number, b: number) => (a + b) % 60, com
   const funds: OverlapFund[] = holdings.map((h, i) => ({
     index: i, sourceKey: h.instrumentName, label: h.instrumentName, provider: 'equity-vendor', asOn: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no date' },
     holdingIds: [h.id], clientIds: [], distributorIds: [], cmv: present(1, 'cr', prov), companies: 10, listedPct: present(100, 'pct', prov),
+    weightPct: present(1, 'pct', prov), hybrid: false,
   }));
   const pairs = [];
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) pairs.push({ a, b, pct: present(pct(a, b), 'pct', prov), commonCompanies: common(a, b) });
@@ -118,8 +119,9 @@ describe('W-33: the overlap screen, known answers through the engine (book K)', 
   test('the defaults are marked on screen; the legend; the scope sentence; no advice word, no en or em dash', () => {
     const { r } = bookK();
     assert.equal(r.byId.get('overlap-defaults'), M.OVERLAP_DEFAULTS);
-    assert.equal(M.OVERLAP_DEFAULTS, 'The heat bands (Under 10%, 10% to under 25%, 25% to under 50%, 50% or more), the line below which a fund is marked with its share in named companies (99.50% of the fund) and the longest list of pairs (200 rows) are defaults, not yet confirmed by the owner.');
-    assert.equal(r.byId.get('overlap-legend'), 'The same fund No company in common Under 10% 10% to under 25% 25% to under 50% 50% or more');
+    /* W-85: the heat bands left the defaults sentence (the owner ruled 15 / 35 / 50 on 7 Dec 2026) */
+    assert.equal(M.OVERLAP_DEFAULTS, 'The line below which a fund is marked with its share in named companies (99.50% of the fund) and the longest list of pairs (200 rows) are defaults, not yet confirmed by the owner.');
+    assert.equal(r.byId.get('overlap-legend'), 'The same fund No company in common Under 15% 15% to under 35% 35% to under 50% 50% or more');
     assert.equal(r.byId.get('overlap-scope-note'), M.OVERLAP_SCOPE_NOTE);
     assert.ok(!/[–—]/.test(r.text));
     assert.ok(!/\b(should|recommend|consider|safe|risky)\b/i.test(r.text));
