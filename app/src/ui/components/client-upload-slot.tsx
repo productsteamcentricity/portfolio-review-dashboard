@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
 import { baseAccepted, clientPickIdentity } from '../store.ts';
 import type { ClientSlotVM, ClientUploadKind } from '../../views/client-upload-report.ts';
-import { clientUploadSlotView, isTooLarge } from '../../views/client-upload-report.ts';
+import { clientUploadSlotView, isTooLarge, soaDateFromText } from '../../views/client-upload-report.ts';
 import { Chip } from './group.tsx';
 import { focusFirst } from '../focus.ts';
 
@@ -42,7 +42,7 @@ export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKin
   const vm = clientUploadSlotView(kind, cu[kind], {
     notice: cu.notice?.kind === kind ? cu.notice.text : null,
     baseAccepted: baseAccepted(state), merge: cu.merge, mergeError: cu.mergeError ?? null, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
-    holdings: state.review?.holdings ?? [],
+    holdings: state.review?.holdings ?? [], soaDate: cu.soaDate,
   });
   const input = useRef<HTMLInputElement>(null);
   // A pick and Remove remount the input (a new key, KI-089); the focus goes to this slot's new input, not the body (L13).
@@ -62,14 +62,16 @@ export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKin
   };
   return (
     <ClientUploadSlotBody vm={vm} inputKey={`${state.inputKey}:${cu.inputKey}`} inputRef={input}
-      onPick={(el) => { void onPick(el); }} onRemove={() => { mine.current = true; store.dispatch({ type: 'client-upload-remove', kind }); }} />
+      onPick={(el) => { void onPick(el); }} onRemove={() => { mine.current = true; store.dispatch({ type: 'client-upload-remove', kind }); }}
+      onDate={(day) => { store.dispatch({ type: 'client-upload-date', day }); }} />
   );
 }
 
-/** The slot's markup, without hooks: every string is a text child (escaped), never markup. */
-export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove }: {
+/** The slot's markup, without hooks: every string is a text child (escaped), never markup. W-81: the statement slot's date box
+ * (the markup of the as-on date's box, as-on-input.tsx; its own ids), its text read by soaDateFromText. */
+export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove, onDate }: {
   vm: ClientSlotVM; inputKey: string; inputRef: { current: HTMLInputElement | null } | undefined;
-  onPick: (el: HTMLInputElement) => void; onRemove: () => void;
+  onPick: (el: HTMLInputElement) => void; onRemove: () => void; onDate?: (day: number | null) => void;
 }) {
   const id = `client-${vm.kind}`;
   return (
@@ -83,6 +85,16 @@ export function ClientUploadSlotBody({ vm, inputKey, inputRef, onPick, onRemove 
       <input key={inputKey} ref={inputRef} id={`${id}-input`} class="file-input" type="file" accept={ACCEPT}
         disabled={vm.disabledReason !== null} aria-describedby={vm.disabledReason ? `${id}-disabled ${id}-status` : `${id}-help ${id}-status`}
         onChange={(e) => { onPick(e.currentTarget as HTMLInputElement); }} />
+      {vm.dateBox ? (
+        <div class="field">
+          <label for={`${id}-date`}>{vm.dateBox.label}</label>
+          <input id={`${id}-date`} type="date" value={vm.dateBox.value} disabled={vm.dateBox.disabledReason !== null}
+            aria-describedby={vm.dateBox.disabledReason ? `${id}-date-disabled` : `${id}-date-help`}
+            onChange={(e) => { onDate?.(soaDateFromText((e.currentTarget as HTMLInputElement).value)); }} />
+          <p class="field-help" id={`${id}-date-help`}>{vm.dateBox.help}</p>
+          {vm.dateBox.disabledReason ? <p class="muted" id={`${id}-date-disabled`}>{vm.dateBox.disabledReason}</p> : null}
+        </div>
+      ) : null}
       {/* C1 (Gate B): the outcome (the chip's word, a refusal's sentence) is inside the status region, so it is announced */}
       <p id={`${id}-status`} role="status">{vm.status}{vm.refusal ? <span class="problem"> {vm.refusal.sentence}</span> : null}</p>
       {vm.refusal ? (

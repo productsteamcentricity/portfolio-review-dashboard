@@ -155,8 +155,13 @@ export type ClientUploadsState = {
   serial: number;
   /** Remounts the two file inputs, so the same file can be picked again (KI-089). */
   inputKey: number;
+  /** W-81 (the owner's ruling of 7 Dec 2026, "Analyst types the date"): the day the analyst typed for the statement read in the
+   * soa slot; null when none (cleared is null, never another date: KI-087). Family state: cleared with the uploads (a new base
+   * file, Remove, a failed review) and, a default awaiting the owner, whenever the statement slot changes (a new file, a refused
+   * one, its Remove). Only set while a statement is read in the slot. */
+  soaDate: number | null;
 };
-export const NO_CLIENT_UPLOADS: ClientUploadsState = Object.freeze({ soa: null, bonds: null, merge: null, serial: 0, inputKey: 0 });
+export const NO_CLIENT_UPLOADS: ClientUploadsState = Object.freeze({ soa: null, bonds: null, merge: null, serial: 0, inputKey: 0, soaDate: null });
 
 /** W-63b C2: the review a client upload is picked for: the base file input (it moves on a new base file and Remove) and the
  * accepted-review serial (it moves on a new review, a failed one recovered included). */
@@ -168,7 +173,13 @@ export function clientPickIdentity(s: AppState): string {
 export function clientUploadsOf(cu: ClientUploadsState): ClientUploads | undefined {
   const soa = cu.soa?.loaded ?? null;
   const bonds = cu.bonds?.loaded ?? null;
-  return soa === null && bonds === null ? undefined : { soa, bonds };
+  // W-81: the typed date travels only with a statement read (without one there is nothing to date); none typed: as before
+  const soaDate = soa !== null ? soaDateOf(cu) : null;
+  return soa === null && bonds === null ? undefined : soaDate !== null ? { soa, bonds, soaDate } : { soa, bonds };
+}
+/** W-81: the typed date of the state (absent in a state built before W-81 reads as none). */
+export function soaDateOf(cu: { soaDate?: number | null }): number | null {
+  return cu.soaDate ?? null;
 }
 
 export type CatalogueState = {
@@ -247,6 +258,8 @@ export type Action =
   | { type: 'client-upload-picked'; kind: ClientUploadKind; fileName: string; bytes: Uint8Array; at?: string }
   | { type: 'client-upload-failed'; kind: ClientUploadKind; fileName: string; size: number; why: 'unreadable' | 'too-large'; at?: string }
   | { type: 'client-upload-remove'; kind: ClientUploadKind }
+  // W-81: the date the analyst typed for the statement read in the soa slot (null: cleared); ignored without one read
+  | { type: 'client-upload-date'; day: number | null }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -505,12 +518,17 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     // A31 (KI-017, KI-019): the picks belong to one review of one as-on date and one scope; a new base file and Remove start
     // from initialState, so they reset too.
     // A15 (KI-001): no review, no client uploads (a new base file, Remove, a failed review)
-    if (next.review === null && (next.clientUploads.soa !== null || next.clientUploads.bonds !== null)) {
+    // W-81: the typed date too (family state)
+    if (next.review === null && (next.clientUploads.soa !== null || next.clientUploads.bonds !== null || soaDateOf(next.clientUploads) !== null)) {
       next = { ...next, clientUploads: { ...NO_CLIENT_UPLOADS, serial: next.clientUploads.serial, inputKey: next.clientUploads.inputKey + 1 } };
     }
-    // A15: the records in use changed: the serial moves (never back) and the picks reset as on an as-on change
+    // W-81: a date never outlives the statement it was typed for (every path that leaves the slot without one read)
+    if (soaDateOf(next.clientUploads) !== null && !next.clientUploads.soa?.loaded) next = { ...next, clientUploads: { ...next.clientUploads, soaDate: null } };
+    // A15: the records in use changed: the serial moves (never back) and the picks reset as on an as-on change. W-81: the typed
+    // date is an input of the records in use (each holding's date), so it moves them too
     const uploadsMoved = (next.clientUploads.soa?.loaded ?? null) !== (state.clientUploads.soa?.loaded ?? null)
-      || (next.clientUploads.bonds?.loaded ?? null) !== (state.clientUploads.bonds?.loaded ?? null);
+      || (next.clientUploads.bonds?.loaded ?? null) !== (state.clientUploads.bonds?.loaded ?? null)
+      || soaDateOf(next.clientUploads) !== soaDateOf(state.clientUploads);
     const upSerial = Math.max(state.clientUploads.serial, next.clientUploads.serial) + (uploadsMoved ? 1 : 0);
     if (upSerial !== next.clientUploads.serial) next = { ...next, clientUploads: { ...next.clientUploads, serial: upSerial } };
     if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey || uploadsMoved)) next = { ...next, deckPicks: null };
@@ -590,15 +608,15 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** W-29b (review F7): the look-through is computed again only when one of its inputs changes: the loaded base file (its
    * match included), the monitors, the labels (the scopes' names), the as-on date, the answers, or the included holdings and
    * their values, and (A15) the client uploads in use. An acknowledgement tick changes none of them and reuses the result. */
-  let ltMemo: { loaded: unknown; monitors: unknown; labels: unknown; asOn: unknown; answers: unknown; holdings: string; soa: unknown; bonds: unknown; out: LookthroughState } | null = null;
+  let ltMemo: { loaded: unknown; monitors: unknown; labels: unknown; asOn: unknown; answers: unknown; holdings: string; soa: unknown; bonds: unknown; soaDate: number | null; out: LookthroughState } | null = null;
   const lookthroughFor = (s: AppState, review: Review): LookthroughState => {
     const holdings = review.holdings.map((h) => `${h.id}|${h.inclusion.status}|${h.cmv.kind === 'value' ? h.cmv.v : '-'}`).join(';');
     const m = ltMemo;
     const uploads = clientUploadsOf(s.clientUploads);
-    const soa = uploads?.soa ?? null, bonds = uploads?.bonds ?? null;
-    if (m && m.loaded === s.upload.loaded && m.monitors === s.monitors && m.labels === s.labels && m.asOn === s.asOn && m.answers === s.answers && m.holdings === holdings && m.soa === soa && m.bonds === bonds) return m.out;
+    const soa = uploads?.soa ?? null, bonds = uploads?.bonds ?? null, soaDate = uploads?.soaDate ?? null; // W-81: the typed date
+    if (m && m.loaded === s.upload.loaded && m.monitors === s.monitors && m.labels === s.labels && m.asOn === s.asOn && m.answers === s.answers && m.holdings === holdings && m.soa === soa && m.bonds === bonds && m.soaDate === soaDate) return m.out;
     const out = lookthroughOf(review, s.monitors, uploads);
-    ltMemo = { loaded: s.upload.loaded, monitors: s.monitors, labels: s.labels, asOn: s.asOn, answers: s.answers, holdings, soa, bonds, out };
+    ltMemo = { loaded: s.upload.loaded, monitors: s.monitors, labels: s.labels, asOn: s.asOn, answers: s.answers, holdings, soa, bonds, soaDate, out };
     return out;
   };
   /** After a monitor changes: the loaded file matched again against the data now in use. */
@@ -819,7 +837,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
       // A15 (M2.3): the client uploads; the review is computed again, so the look-through takes them (or drops them)
-      case 'client-upload-picked': case 'client-upload-failed': case 'client-upload-remove': {
+      case 'client-upload-picked': case 'client-upload-failed': case 'client-upload-remove': case 'client-upload-date': {
         const next = clientUploadReduce(state, a, deps.wiring);
         if (next !== state) set(recompute(next));
         return;
@@ -1215,9 +1233,16 @@ function withOverlap(prev: AppState, next: AppState): AppState {
 // A15 (M2.3, U-11, U-12): the client look-through uploads. Read as the monitors are (a file read is in use at once; a refused
 // one keeps nothing and takes the place of the one before), but only while a review stands: they are this family's data.
 
-function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-upload-picked' | 'client-upload-failed' | 'client-upload-remove' }>, wiring: Wiring): AppState {
+function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-upload-picked' | 'client-upload-failed' | 'client-upload-remove' | 'client-upload-date' }>, wiring: Wiring): AppState {
   if (!baseAccepted(s)) return s;
   const cu = s.clientUploads;
+  if (a.type === 'client-upload-date') {
+    // W-81: only for a statement read in the slot; a day that is not an integer is no date (as the as-on date, review.ts)
+    if (!cu.soa?.loaded) return s;
+    const day = a.day !== null && Number.isInteger(a.day) ? a.day : null;
+    if (day === soaDateOf(cu)) return s;
+    return { ...s, clientUploads: withMerge({ ...cu, soaDate: day }, wiring) };
+  }
   if (a.type !== 'client-upload-remove' && a.at !== undefined && a.at !== clientPickIdentity(s)) {
     // C2: a stale pick is dropped. W-63c: in the same family (the base file input unchanged) the slot says so, never silently
     if (a.at.split(':')[0] !== String(s.inputKey)) return s;
@@ -1249,6 +1274,14 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
   // W-63b F3: a refused file in place of one in use says that one is no longer used
   if (slot !== null && slot.loaded === null && cu[a.kind]?.loaded) slot = { ...slot, replacedAccepted: true };
   const next: ClientUploadsState = { ...cu, [a.kind]: slot, inputKey: cu.inputKey + 1, notice: cu.notice?.kind === a.kind ? null : (cu.notice ?? null) } as ClientUploadsState;
+  // W-81: a new statement, a refused one or its Remove clears the typed date (DEFAULT AWAITING THE OWNER: the date was typed
+  // for the file that was in the slot); a bonds file leaves it
+  if (a.kind === 'soa') next.soaDate = null;
+  return { ...s, clientUploads: withMerge(next, wiring) };
+}
+
+/** A15: what the engine does with the uploads in use (W-81: their typed date included), or why it could not. */
+function withMerge(next: ClientUploadsState, wiring: Wiring): ClientUploadsState {
   const uploads = clientUploadsOf(next);
   let merge: ClientUploadsMeta | null = null;
   let mergeError: string | null = null;
@@ -1257,5 +1290,5 @@ function clientUploadReduce(s: AppState, a: Extract<Action, { type: 'client-uplo
   } catch (err) {
     mergeError = messageOf(err); // C3: the slot says the upload could not be used, and why
   }
-  return { ...s, clientUploads: { ...next, merge, mergeError } };
+  return { ...next, merge, mergeError };
 }

@@ -13,9 +13,12 @@
 //     twice", never merged (Q-80 a: names are joined only through the product-bank pins). A holding that would have matched
 //     gets what the provider gives without them (the embedded record of its class, else no record);
 //   - a record without a readable class (PMS or AIF) is not added;
-//   - the statement states no as-on date: `asOn` is missing ("date not stated in the client statement"; default awaiting
-//     the owner, who may instead have the analyst type it on upload). The provider then gives such a holding its own missing
-//     date (provider.ts readRecord); no embedded block's date is ever lent to it;
+//   - the statement states no as-on date. W-81, the owner's ruling of 7 Dec 2026 ("Analyst types the date"): the day the
+//     analyst typed for the statement (`asOnDay`, optional) goes on each added record as `asOnDay`, which the provider reads as
+//     the holding's date (provider.ts readRecord), and `asOn` is that day. Without one (the box empty: a default awaiting the
+//     owner, who may make the date compulsory) `asOn` is missing ("date not stated in the client statement") and the provider
+//     gives such a holding its own missing date; no embedded block's date is ever lent to it. No comparison with the review's
+//     as-on date is made (owner question);
 //   - the reader's list of schemes read as fractions (report.readAsFractions) is carried through untouched, for the screen.
 // The direct-bonds upload is NOT added: a directly held bond never reaches DEBT_ANALYTICS in the provider's route (route 4,
 // provider.ts lookthroughOf: `if (cls.kind === 'other') return exclude('class-without-data', cls.label)`; bonds and NCDs
@@ -55,12 +58,15 @@ export type ClientUploadsMerge = {
   notAdded: NotAddedUpload[];
   /** The statement reader's report.readAsFractions, untouched. */
   readAsFractions: string[];
-  /** The as-on date of the uploaded records: missing (the statements state none). */
+  /** The as-on date of the uploaded records: W-81, the day the analyst typed for the statement; missing when none was typed
+   * (the statements state none). */
   asOn: Value<DayNumber>;
 };
 
-/** Default awaiting the owner (the alternative: the analyst types the date on upload). */
+/** The date when the analyst typed none (W-81: the empty box keeps it; a default awaiting the owner). */
 export const UPLOAD_DATE_MISSING_TEXT = 'date not stated in the client statement';
+/** W-81: the method of the typed date (the owner's ruling of 7 Dec 2026, "Analyst types the date"). */
+export const UPLOAD_DATE_TYPED_METHOD = 'the date the analyst typed for the uploaded statement (the owner\'s ruling of 7 Dec 2026, "Analyst types the date")';
 export const UPLOADED_TWICE_TEXT = 'uploaded twice: another scheme of the upload has the same name once normalised, so neither is used (names are joined only through the product-bank pins)';
 export const NO_CLASS_TEXT = 'no readable class (PMS or AIF), so it is not used';
 export const BONDS_NOT_ROUTED_TEXT = 'not used: a directly held bond does not reach the debt look-through in the route of the look-through (bonds and NCDs have no look-through data); this needs a change of that route';
@@ -70,8 +76,13 @@ export const UPLOAD_KEY_MARK = ' (*)';
 const isClass = (x: unknown): x is 'PMS' | 'AIF' => x === 'PMS' || x === 'AIF';
 const normal = (s: string): string => nameKey(s) || s.trim().toLowerCase();
 
-/** The look-through sources with the client uploads beside the embedded records; the input is not changed. */
-export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null): ClientUploadsMerge {
+/** A day the merge takes: an integer day number (engine/review.ts validDay's rule); anything else is no date. */
+const dayOrNull = (d: unknown): DayNumber | null => (typeof d === 'number' && Number.isInteger(d) ? d : null);
+
+/** The look-through sources with the client uploads beside the embedded records; the input is not changed. W-81: `asOnDay`,
+ * the day the analyst typed for the statement, or null (omitted: exactly as before). */
+export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null, asOnDay: DayNumber | null = null): ClientUploadsMerge {
+  const day = dayOrNull(asOnDay);
   const added: AddedUpload[] = [];
   const notAdded: NotAddedUpload[] = [];
   const schemes = Object.keys(soa?.records ?? {});
@@ -85,7 +96,7 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     if (!isClass(rec.pcls)) { notAdded.push({ scheme, from: 'statement', reason: NO_CLASS_TEXT }); continue; }
     let key = scheme;
     while (Object.hasOwn(merged, key)) key += UPLOAD_KEY_MARK;
-    merged[key] = { ...rec, uploaded: true, pcls: rec.pcls };
+    merged[key] = { ...rec, uploaded: true, pcls: rec.pcls, ...(day !== null ? { asOnDay: day } : {}) };
     added.push({ scheme, block: 'EQUITY_ANALYTICS', key, pcls: rec.pcls });
   }
   for (const scheme of Object.keys(bonds?.records ?? {})) notAdded.push({ scheme, from: 'bonds', reason: BONDS_NOT_ROUTED_TEXT });
@@ -93,7 +104,7 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS },
     added, notAdded,
     readAsFractions: [...(soa?.report.readAsFractions ?? [])],
-    asOn: missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
+    asOn: day !== null ? { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: UPLOAD_DATE_TYPED_METHOD } } : missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
   };
 }
 

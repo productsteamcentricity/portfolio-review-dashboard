@@ -25,7 +25,7 @@ import { readBonds } from '../../../app/src/ingest/bonds.ts';
 import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { buildLookthroughContext, lookthroughOf, type Block, type LookthroughSources } from '../../../app/src/engine/lookthrough/provider.ts';
 import {
-  BONDS_NOT_ROUTED_TEXT, NO_CLASS_TEXT, UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT, unusedUploads, withClientUploads,
+  BONDS_NOT_ROUTED_TEXT, NO_CLASS_TEXT, UPLOAD_DATE_MISSING_TEXT, UPLOAD_DATE_TYPED_METHOD, UPLOADED_TWICE_TEXT, unusedUploads, withClientUploads,
 } from '../../../app/src/engine/lookthrough/client-uploads.ts';
 
 const CR = 1e7;
@@ -139,6 +139,21 @@ describe('withClientUploads: the uploaded statement beside the embedded records'
     assert.deepEqual(m.sources.asOn, src.asOn);
     const lt = ltOf(m.sources, pms('Alpha'));
     assert.equal(lt.asOn.kind, 'missing');
+  });
+
+  test('W-81: the day the analyst typed (15 Nov 2026 = day 20772) goes on each added record and is the holding\'s date; not lent to the embedded data', () => {
+    const src = { ...sources(), asOn: { EQUITY_ANALYTICS: { kind: 'value' as const, v: 20392, unit: 'date' as const, prov: { sources: [], method: 'test' } } } };
+    const m = withClientUploads(src, soa([SOA_HEADER, ...alphaRows('Alpha')]), null, 20772);
+    assert.deepEqual(m.asOn, { kind: 'value', v: 20772, unit: 'date', prov: { sources: [], method: UPLOAD_DATE_TYPED_METHOD } });
+    const key = m.added[0]!.key;
+    assert.equal((m.sources.EQUITY_ANALYTICS![key] as { asOnDay?: number }).asOnDay, 20772);
+    assert.deepEqual(m.sources.EQUITY_ANALYTICS!['Alpha'], EMBEDDED_ALPHA, 'the embedded record carries no typed day');
+    assert.deepEqual(m.sources.asOn, src.asOn);
+    const lt = ltOf(m.sources, pms('Alpha'));
+    assert.deepEqual([lt.provider, lt.asOn.kind, lt.asOn.kind === 'value' ? lt.asOn.v : null], ['soa-upload', 'value', 20772]);
+    // null, or a value that is not an integer day: exactly the undated merge
+    const undated = withClientUploads(src, soa([SOA_HEADER, ...alphaRows('Alpha')]), null);
+    for (const d of [null, 20772.5, Number.NaN]) assert.deepEqual(withClientUploads(src, soa([SOA_HEADER, ...alphaRows('Alpha')]), null, d), undated, String(d));
   });
 
   test('every uploaded scheme no holding of the review used is listed', () => {
