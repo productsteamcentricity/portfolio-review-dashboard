@@ -193,6 +193,24 @@ export function clientUploadSlotView(kind: ClientUploadKind, slot: ClientUploadS
   return { ...vm, status: vm.status ? `${notice} ${vm.status}` : notice };
 }
 
+/** W-78: where section 4's line about a refused statement sends the reader. Wording a default awaiting the owner. */
+export const REFUSED_UPLOAD_WHERE = `(the reasons are in the slot "${CLIENT_SLOT_TITLE.soa}" in section 1)`;
+/** W-78: section 4's line when the whole statement was refused (nothing of it kept). Wording a default awaiting the owner. */
+export const REFUSED_UPLOAD_WHOLE_TEXT = `The ${LT_UPLOAD_MARK} was refused: nothing of it is used ${REFUSED_UPLOAD_WHERE}.`;
+/** W-78 (KI-383): section 4's one line, from the statement slot's own report: the whole file refused (the slot's "Refused", with
+ * or without replacedAccepted: nothing of the earlier file is used either), or some of its schemes refused (the slot's counts:
+ * `r.unreadable.length` refused of `r.schemesRead + r.unreadable.length` found). No slot, or a statement read with no scheme
+ * refused: null (no line). It names no holding: a refused scheme leaves no record. Wording a default awaiting the owner. */
+export function refusedUploadLine(slot: ClientUploadSlot<LoadedSoa> | null): string | null {
+  if (!slot) return null;
+  if (slot.error || !slot.loaded) return REFUSED_UPLOAD_WHOLE_TEXT;
+  const r = slot.loaded.report;
+  const n = r.unreadable.length;
+  if (n === 0) return null;
+  const found = r.schemesRead + n;
+  return `${n} of ${plural(found, 'scheme', 'schemes')} found in the ${LT_UPLOAD_MARK} ${n === 1 ? 'was' : 'were'} refused: nothing of ${n === 1 ? 'it' : 'them'} is used ${REFUSED_UPLOAD_WHERE}.`;
+}
+
 /** W-81: the date box: usable only while a statement is read in the slot (before a base file: the slot's own reason). */
 function dateBoxOf(vm: ClientSlotVM, slot: ClientUploadSlot<LoadedSoa | LoadedBonds> | null, ctx: ClientSlotContext): NonNullable<ClientSlotVM['dateBox']> {
   const day = slot?.loaded ? (ctx.soaDate ?? null) : null;

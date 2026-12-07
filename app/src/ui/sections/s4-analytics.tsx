@@ -9,6 +9,8 @@
 // with the scope.
 
 import type { AppState, Store } from '../store.ts';
+import { baseAccepted } from '../store.ts';
+import { refusedUploadLine } from '../../views/client-upload-report.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import { ReturnsView } from '../components/returns-view.tsx';
 import { ScopePicker } from '../components/scope-picker.tsx';
@@ -105,11 +107,14 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const allocation = vms?.allocation ?? null;
   const debt = vms?.debt ?? null;
   const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
+  // W-78: one line while the statement slot of section 1 reports a refusal (only while that slot is usable, as the slot itself)
+  const refused = baseAccepted(state) ? refusedUploadLine(state.clientUploads.soa) : null;
   return (
     <>
       {options.length > 0
         ? <ScopePicker options={options} value={picked?.key ?? 'family'} note={returns?.advisorText ?? null} onPick={(k) => store.dispatch({ type: 'scope-picked', key: k })} />
         : null}
+      {refused !== null ? <p class="muted" id="lt-upload-refused">{refused}</p> : null}
       {vm && allocation && picked
         ? (
           <>
