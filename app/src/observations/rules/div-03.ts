@@ -75,6 +75,9 @@ function diagnosisWithheldWhy(fa: FundIn, fb: FundIn): string | null {
   return why.length === 0 ? null : why.join('; ');
 }
 
+/** W-80: the fixed internal text of a fund's passive flag in the evidence (never printed): true, false, or null / absent (not known). */
+const passiveText = (v: boolean | null | undefined): string => (v === true ? 'passive' : v === false ? 'active' : 'not known');
+
 /** W-60b H1 / W-71 4c: what a SILENT DIV-03 tested, for section 3's line (rules/index.ts OUTCOME_NOTES). */
 export function div03OutcomeNote(m: ObservationInput['metrics']): string | null {
   const f = m['overlap.funds'];
@@ -143,6 +146,13 @@ export const DIV_03 = defineRule({
           ctx.evidence('pairs', { metric: `overlap.pairs[${p.a},${p.b}].pct`, value: p.pct, unit: 'pct' }),
           ctx.evidence('funds', { metric: `overlap.funds[${p.a}].label`, value: fa.label, unit: 'label' }),
           ctx.evidence('funds', { metric: `overlap.funds[${p.b}].label`, value: fb.label, unit: 'label' }),
+          // W-80: the card also depends on each fund's weight (the note and the affected share) and passive flag (the diagnosis),
+          // so both are in the fingerprint: a changed one flags a stored analyst edit as stale. Internal, never printed
+          // (evidence lines print only for a suppressed observation); the three flag texts are a default awaiting the owner.
+          ctx.evidence('funds', { metric: `overlap.funds[${p.a}].weightPct`, value: fa.weightPct, unit: 'pct' }),
+          ctx.evidence('funds', { metric: `overlap.funds[${p.b}].weightPct`, value: fb.weightPct, unit: 'pct' }),
+          ctx.evidence('funds', { metric: `overlap.funds[${p.a}].passive`, value: passiveText(fa.passive), unit: 'label' }),
+          ctx.evidence('funds', { metric: `overlap.funds[${p.b}].passive`, value: passiveText(fb.passive), unit: 'label' }),
         ],
         fills: {
           fund_a: fa.label, fund_b: fb.label, pair_pct: fmtPct(p.pct),
