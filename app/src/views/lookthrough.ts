@@ -240,14 +240,49 @@ export function uploadMarkOf(provider: LookthroughProvider, asOn: Value<DayNumbe
   return asOn.kind === 'value' ? `${LT_UPLOAD_MARK}, ${formatDay(asOn.v)}` : LT_UPLOAD_CELL_NO_DATE;
 }
 export const LT_UPLOAD_DATES_TEXT = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1, which states no date, so it reads "date not stated" (default awaiting the owner); no other date stands in for it.';
+/** W-81: the owner's ruling of 7 Dec 2026 ("Analyst types the date"): the date typed in the statement's slot is printed beside
+ * the figures read from it. THE WORDING of this sentence and of the next is a default awaiting the owner. Every holding marked
+ * carries a typed date. */
+export const LT_UPLOAD_DATES_TEXT_TYPED = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1; the date beside it is the date the analyst typed for that statement, as the file states none.';
+/** W-81: some marked holdings carry a typed date and some "date not stated" (a state the one statement slot of section 1 does not
+ * produce today; said truly should it arise). Wording a default awaiting the owner. */
+export const LT_UPLOAD_DATES_TEXT_SOME = 'A holding marked "uploaded statement" is read from a client statement uploaded in section 1, which states no date; the date beside it is the date the analyst typed for that statement, or "date not stated" where none was typed (default awaiting the owner); no other date stands in for it.';
+/** W-81: whether a mark carries a date (one test for every caller: a contributor's uploadMark, an export item's mark). */
+export const markIsDated = (mark: string): boolean => mark !== LT_UPLOAD_CELL_NO_DATE;
+/** W-81: section 4's dates sentence for a set of marks: none dated, the base sentence (unchanged); all dated, the typed one;
+ * some, the sentence that says both. Undefined without a mark. */
+export function uploadDatesText(marks: readonly string[]): string | undefined {
+  if (marks.length === 0) return undefined;
+  const dated = marks.filter(markIsDated).length;
+  return dated === 0 ? LT_UPLOAD_DATES_TEXT : dated === marks.length ? LT_UPLOAD_DATES_TEXT_TYPED : LT_UPLOAD_DATES_TEXT_SOME;
+}
+/** W-81: the "Data dates" sentence of section 4's holdings block when a holding reads a date typed for the uploaded statement
+ * (the screen's LT_DATES_TEXT says only the equity analytics record one, untrue then). Wording a default awaiting the owner. */
+export const LT_DATES_TEXT_TYPED = 'Data dates: the equity analytics record one, and a holding read from the client statement uploaded in section 1 shows the date the analyst typed for that statement. The hybrid and debt analytics and the stock reference record none, so their holdings show "not recorded"; no other date stands in for theirs.';
 
 /** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of
- * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none. */
+ * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none.
+ * W-81: a holding read from the uploaded statement with the date the analyst typed adds that date, said as typed; without one
+ * the heading is exactly as before (wording a default awaiting the owner). */
 function asOnHeading(contributors: readonly LtContributor[]): string {
   const dates = [...new Set(contributors.filter((c) => c.provider === 'equity-vendor' && c.asOnText !== null).map((c) => c.asOnText!))];
+  const typed = [...new Set(contributors.filter((c) => c.provider === 'soa-upload' && c.asOnText !== null).map((c) => c.asOnText!))];
   const others = 'the hybrid and debt analytics and the stock reference record no date';
-  return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${others}`
-    : `No holding here is read from the equity analytics, the only data with a recorded date; ${others}`;
+  if (typed.length === 0) {
+    return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${others}`
+      : `No holding here is read from the equity analytics, the only data with a recorded date; ${others}`;
+  }
+  const up = `the uploaded client statement as on ${typed.join(', ')}, the date the analyst typed`;
+  return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${up}; ${others}`
+    : `No holding here is read from the equity analytics; ${up}; ${others}`;
+}
+/** W-81: the upload sentences of the equity view: none without a marked holding; the dates sentence of the marks; and, when a
+ * mark carries a typed date, the "Data dates" sentence that says so (absent otherwise, so the view is as before). */
+function uploadNotesOf(contributors: readonly LtContributor[]): { uploadNote?: string; datesNote?: string } {
+  const marks = contributors.flatMap((c) => (c.uploadMark === undefined ? [] : [c.uploadMark]));
+  const uploadNote = uploadDatesText(marks);
+  if (uploadNote === undefined) return {};
+  return marks.some(markIsDated) ? { uploadNote, datesNote: LT_DATES_TEXT_TYPED } : { uploadNote };
 }
 const notesOf = (ctx: Ctx): Note[] => [...ctx.notes].map(([id, text]) => ({ id, text }));
 
@@ -366,7 +401,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     effective,
     why: whyIds.map((id) => ctx.notes.get(id)!),
     asOn: asOnHeading(base.contributors),
-    ...(base.contributors.some((c) => c.uploadMark !== undefined) ? { uploadNote: LT_UPLOAD_DATES_TEXT } : {}), // W-63b F1
+    ...uploadNotesOf(base.contributors), // W-63b F1; W-81: the sentence follows the marks (a typed date or none)
     basisNote: basis,
     mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),

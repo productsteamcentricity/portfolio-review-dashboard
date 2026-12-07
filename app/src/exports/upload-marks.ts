@@ -1,6 +1,7 @@
 // W-74: the upload marks of the exports. Section 4 marks every holding whose look-through record is the analyst's uploaded
-// client statement (the engine's provider 'soa-upload'): "uploaded statement, date not stated" where its date is shown, and
-// one sentence on why (views/lookthrough.ts LT_UPLOAD_MARK, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, uploadMarkOf). The
+// client statement (the engine's provider 'soa-upload'): "uploaded statement, date not stated" where its date is shown (W-81:
+// or "uploaded statement, <the date the analyst typed>"), and one sentence on why (views/lookthrough.ts LT_UPLOAD_MARK,
+// LT_UPLOAD_CELL_NO_DATE, uploadDatesText, uploadMarkOf). The
 // workbook sheets and the slides that print a look-through figure carry the same words; this module only gathers which
 // holdings or funds are marked and words the one line that names them. No sentence of section 4 is copied here.
 //
@@ -9,7 +10,7 @@
 import type { HoldingId } from '../model/ids.ts';
 import type { LookthroughProvider, OverlapResult, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
-import { LT_UPLOAD_DATES_TEXT, LT_UPLOAD_MARK, uploadMarkOf } from '../views/lookthrough.ts';
+import { LT_UPLOAD_MARK, uploadDatesText, uploadMarkOf } from '../views/lookthrough.ts';
 import { formatIndian } from '../views/format.ts';
 import { cutName } from '../ingest/soa-lookthrough.ts';
 import type { Detail } from './pptx/components/C-15-analytics-equity.ts';
@@ -113,10 +114,14 @@ export function uploadLine(where: UploadWhere, items: readonly UploadItem[]): st
   return `${items.length === 1 ? L.one : L.many}: ${list}.`;
 }
 
+/** W-81: section 4's dates sentence for the items' marks: "date not stated", the date the analyst typed, or both (one helper,
+ * views/lookthrough.ts uploadDatesText, so a sheet or slide says what section 4 says). Called with at least one item. */
+const datesOf = (items: readonly UploadItem[]): string => uploadDatesText(items.map((x) => x.mark))!;
+
 /** The line and section 4's sentence on the dates, in that order; empty when none is marked (a sheet). */
 export function uploadNotes(where: UploadWhere, items: readonly UploadItem[]): string[] {
   const line = uploadLine(where, items);
-  return line === null ? [] : [line, LT_UPLOAD_DATES_TEXT];
+  return line === null ? [] : [line, datesOf(items)];
 }
 
 /** C-17: the matrix numbers, compact ("fund 3", "funds 1, 3 and 5 to 9"). */
@@ -138,7 +143,10 @@ export function fundNumbers(ns: readonly number[]): string {
  * sentence and stay on the slide (protected). `notes`, every name, written in the speaker notes of the slide whenever the pointer
  * is used or K > 0 (`notesAlways`). C-17 passes the matrix numbers of all marked funds, printed in both lines. Null: none marked.
  */
-export type UploadDetail = Detail & { /** The count sentence without the dates sentence (the last form kept on a slide). */ short: string };
+export type UploadDetail = Detail & {
+  /** The count sentence without the dates sentence (the last form kept on a slide). */ short: string;
+  /** W-81: section 4's dates sentence for these items' marks (uploadDatesText), for the notes form of uploadLevels. */ dates: string;
+};
 export function uploadDetail(where: UploadWhere, items: readonly UploadItem[], numbers?: readonly number[]): UploadDetail | null {
   if (items.length === 0) return null;
   const L = UPLOAD_LEADS[where];
@@ -149,12 +157,14 @@ export function uploadDetail(where: UploadWhere, items: readonly UploadItem[], n
   const marks = [...new Set(items.map((x) => x.mark))];
   const count = L.count(items.length, marks.length === 1 ? marks[0]! : LT_UPLOAD_MARK);
   const pointer = numbers ? count.replace(/ (is|are) read from/, ` (${fundNumbers(numbers)}) $1 read from`) : count;
+  const dates = datesOf(items);
   return {
-    full: `${opening}: ${list}. ${LT_UPLOAD_DATES_TEXT}`,
-    pointer: `${pointer} ${LT_UPLOAD_DATES_TEXT}`,
+    full: `${opening}: ${list}. ${dates}`,
+    pointer: `${pointer} ${dates}`,
     notes: `${items.length === 1 ? L.one : L.many}: ${joinAll(named)}.`,
     notesAlways: k > 0,
     short: pointer,
+    dates,
   };
 }
 
@@ -179,7 +189,7 @@ export function uploadLevels(details: readonly UploadDetail[]): UploadLevel[] {
   return [
     { details: [...details], maxBoxH: null, extraNotes: [] },
     { details: [...details], maxBoxH: Number.NEGATIVE_INFINITY, extraNotes: [] },
-    { details: details.map((d) => ({ full: d.short, pointer: d.short, notes: d.notes ?? d.full, notesAlways: true })), maxBoxH: Number.POSITIVE_INFINITY, extraNotes: [LT_UPLOAD_DATES_TEXT] },
+    { details: details.map((d) => ({ full: d.short, pointer: d.short, notes: d.notes ?? d.full, notesAlways: true })), maxBoxH: Number.POSITIVE_INFINITY, extraNotes: [...new Set(details.map((d) => d.dates))] },
   ];
 }
 

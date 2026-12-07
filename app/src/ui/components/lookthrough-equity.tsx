@@ -5,7 +5,8 @@
 // equityVM (the one source the slides and sheets will read too): this component prints, it never computes.
 // Dates: only the equity analytics record a date; the heading states it (W-29b, review F3) and that the other data record none;
 // each holding shows the date of its own record, and a holding whose block records none shows "not recorded" (never the equity
-// date).
+// date). W-81: a holding read from the uploaded client statement shows the date the analyst typed for it, if any; the heading
+// and the dates sentence then say so (views/lookthrough.ts asOnHeading, LT_DATES_TEXT_TYPED).
 
 import type { AllocationVM, EquityVM, Note } from '../../views/lookthrough-vm.ts';
 import { unitName } from '../../views/format.ts';
@@ -73,7 +74,8 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
         <CoverageLine id="lt-equity-coverage-2" coverage={vm.coverage} />
         <ContributorsTable id="lt-equity-contributors" block={vm} unit={unit} />
         <LeftOutView id="lt-equity-exclusions" leftOut={allocation.leftOut} unit={unit} />
-        <p class="muted" id="lt-equity-dates">{LT_DATES_TEXT}</p>
+        {/* W-81: with a date the analyst typed for the uploaded statement, the view's sentence (this one would be untrue) */}
+        <p class="muted" id="lt-equity-dates">{vm.datesNote ?? LT_DATES_TEXT}</p>
         {vm.uploadNote ? <p class="muted" id="lt-equity-upload-dates">{vm.uploadNote}</p> : null}
       </Group>
 

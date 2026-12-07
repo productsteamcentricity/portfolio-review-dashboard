@@ -17,6 +17,7 @@ import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayCount, displayPct, plainText, plural } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
+import { uploadMarkOf } from './lookthrough.ts'; // W-81b: section 4's mark of a fund read from the uploaded statement
 import type {
   ChipDimension, HeatBand, HeatLegendEntry, OverlapCellVM, OverlapChipVM, OverlapFundVM, OverlapNotCoveredVM, OverlapPairRowVM, OverlapVM,
 } from './overlap-vm.ts';
@@ -235,19 +236,30 @@ export const LISTED_IN_PART_NOTE = `A fund marked "in named companies" has less 
  * W-37 (review V-28 F4): the data date of the company lists, as each fund's record gives it. A record with no date (the hybrid
  * analytics record none) is counted and said so: it is lent no other date. W-39 (review V-33 F3): where some funds record a
  * date and some none, the ones with none are named, with the number they carry in the matrix ("6. Nu Hybrid Fund").
+ * W-81b: a fund read from the uploaded client statement with the date the analyst typed is not counted among the recorded
+ * dates; it is named with its matrix number and section 4's mark, as slide C-17 names it ("1. Alpha (uploaded statement,
+ * 15 Nov 2026)"). Without such a fund the sentence is exactly as before. Wording a default awaiting the owner.
  */
 function asOnSentence(funds: readonly OverlapFund[], labels: readonly string[]): string {
   if (funds.length === 0) return 'No fund here has a company list, so there is no data date to show.';
   const dates: string[] = [];
   const undated: string[] = [];
+  const typed: string[] = [];
   for (const f of funds) {
     if (f.asOn.kind !== 'value') { undated.push(`${f.index + 1}. ${labels[f.index] ?? ''}`); continue; }
+    const mark = uploadMarkOf(f.provider, f.asOn);
+    if (mark !== undefined) { typed.push(`${f.index + 1}. ${labels[f.index] ?? ''} (${mark})`); continue; }
     const d = formatDay(f.asOn.v);
     if (!dates.includes(d)) dates.push(d);
   }
-  if (dates.length === 0) return undated.length === 0 ? '' : 'The company lists of these funds record no date.';
+  if (dates.length === 0 && typed.length === 0) return undated.length === 0 ? '' : 'The company lists of these funds record no date.';
   const none = undated.length === 0 ? '' : undated.length === 1
     ? `the company list of 1 fund records no date: ${undated[0]}.`
     : `the company lists of ${countText(undated.length)} funds record no date: ${undated.join('; ')}.`;
-  return `Company lists as on ${dates.join(', ')}${none === '' ? '.' : `; ${none}`}`;
+  if (typed.length === 0) return `Company lists as on ${dates.join(', ')}${none === '' ? '.' : `; ${none}`}`;
+  const up = typed.length === 1
+    ? `the company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${typed[0]}`
+    : `the company lists of ${countText(typed.length)} funds are read from an uploaded statement, with the date the analyst typed: ${typed.join('; ')}`;
+  const head = dates.length > 0 ? `Company lists as on ${dates.join(', ')}; ${up}` : `${up.charAt(0).toUpperCase()}${up.slice(1)}`;
+  return `${head}${none === '' ? '.' : `; ${none}`}`;
 }
