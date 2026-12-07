@@ -37,6 +37,7 @@ import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import { frameDeckFileName } from '../../views/labels.ts';
+import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload } from '../upload-marks.ts';
 
 /** W-56b C4: the words of a deck not saved because its review was removed or replaced while it was built. */
 export const DECK_STALE = 'The deck was not saved: the review changed while it was being prepared.';
@@ -78,6 +79,14 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if ('why' in obs) throw new Error(`${id}: ${obs.why}`);
     return obs;
   };
+  // W-74b: the scope's holdings read from an uploaded statement, for C-13 and C-14 (a line only when a printed observation comes
+  // from a rule whose declared inputs read the look-through: upload-marks.ts readsLookthrough)
+  const obsUpload = (): ObservationUpload | undefined => {
+    const x = deckLookthroughOf(inp, plan.scope.key);
+    const label = screenLookthroughOptions(inp).holdingLabel!;
+    const items = x ? scopeUploadItems(x, (id) => xmlSafe(label(id as never))) : [];
+    return items.length === 0 ? undefined : { items, readsLookthrough: (id) => RULES.some((r) => r.id === id && readsLookthrough(r)) };
+  };
   return {
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
@@ -102,14 +111,14 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x = lt('C-17');
       const selection = selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct });
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c17Renderer(vm, scopeLabel, cambria)(pptx, slide, ctx);
+      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap))(pptx, slide, ctx);
     },
-    'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria)(pptx, slide, ctx),
+    'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx),
     'C-14': (pptx, slide, ctx) => {
       const o = observations('C-14');
       // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to.
       const narrativeIds = new Set(o.vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c))).map((c) => c.id));
-      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the
@@ -129,7 +138,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
       const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap, overlapWhy });
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap, overlapWhy, ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       const noObservations = c13 && !c13.dataPresent ? c13.reason

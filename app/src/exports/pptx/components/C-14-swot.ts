@@ -23,7 +23,8 @@ import { lintText } from '../text-lint.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, noteBoxHeight } from './C-21-holdings-sheet.ts';
-import { FLOW_LAYOUT, MAX_NOTE_BOX, placeNotes } from './C-15-analytics-equity.ts';
+import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
+import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
 
 export const C14_ID = 'C-14';
@@ -47,7 +48,11 @@ export type C14Input = {
   /** The rules of the run (their `swot`): rule bank §6.10. */
   rules: readonly Pick<AnyRule, 'id' | 'swot'>[];
 };
-export type C14Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
+export type C14Options = {
+  logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null;
+  /** W-74b: the scope's holdings read from an uploaded statement and which rules read the look-through (upload-marks.ts). */
+  upload?: ObservationUpload;
+};
 export type C14Result = { pages: 1; printed: Record<SwotQuadrant, string[]>; footnotes: string[]; boxes: string[][]; overflowNotes: string[]; charts: [] };
 
 /** Whether the slide exists: a quadrant has a pointer (an all-empty SWOT is not offered; deck-picker-vm.ts says why). */
@@ -130,7 +135,26 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
     ...notes,
     ...(leftOut > 0 ? [`${leftOut} ${leftOut === 1 ? 'pointer is' : 'pointers are'} left out: not passing the deck text lint.`] : []),
   ];
-  const foot = placeNotes(protectedS, [], [], measure, MAX_NOTE_BOX);
+  // W-74b: the upload line when a printed pointer comes from a rule that reads the look-through: five names, or the count when
+  // the quadrants would not fit with them; the count line is required (W-74c): if even it does not fit, the existing refusal decides
+  const L = FLOW_LAYOUT;
+  const size = typeSize('body');
+  const printedRules = C14_QUADRANTS.flatMap((q) => input.composition.swot[q].pointers.filter((p) => printed[q].includes(xmlSafe(p.text)))
+    .map((p) => input.composition.shown.find((c) => c.observation.id === p.observationId)?.observation.ruleId ?? ''));
+  const details = observationUploadDetails(opts.upload, printedRules);
+  const textsOf = (q: SwotQuadrant): string[] => (printed[q].length > 0 ? printed[q].map((t) => `${BULLET} ${t}`) : [xmlSafe(emptyBoxText(q, input, input.narrativeIds))]);
+  const fits = (reserve: number): boolean => C14_QUADRANTS.every((q, i) => {
+    const col = L.columns[i % 2] as { x: number; w: number };
+    const boxH = (L.bottom - reserve - L.top - L.gap) / 2 - L.labelH;
+    return textsOf(q).reduce((a, t) => a + measure.lines(t, size, false, col.w - 16) * 10.8 + 3, 0) <= boxH + 1e-9;
+  });
+  const levels = uploadLevels(details);
+  if (levels.length > 1) levels[0] = { ...levels[0]!, maxBoxH: Number.POSITIVE_INFINITY };
+  let foot = placeLevel(protectedS, [], levels[0]!, [], measure, MAX_NOTE_BOX);
+  for (const next of levels.slice(1)) {
+    if (fits(noteBoxHeight(foot.box, measure))) break;
+    foot = placeLevel(protectedS, [], next, [], measure, MAX_NOTE_BOX);
+  }
   const reserve = noteBoxHeight(foot.box, measure);
   const slide = pptx.addSlide();
   addChrome(slide, { title: C14_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
@@ -143,16 +167,14 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
       color: colour('textFootnote'), align: 'left', valign: 'bottom', margin: NO_MARGIN, objectName: `${C14_ID} notes`,
     });
   }
-  const L = FLOW_LAYOUT;
   const bottom = L.bottom - reserve;
   const cellH = (bottom - L.top - L.gap) / 2;
-  const size = typeSize('body');
   C14_QUADRANTS.forEach((q, i) => {
     const col = L.columns[i % 2] as { x: number; w: number };
     const y = L.top + Math.floor(i / 2) * (cellH + L.gap);
     sectionLabel(slide, col.x, y, col.w - 13, { text: C14_QUADRANT_TITLE[q], name: `${C14_ID} ${q} label` });
     const boxH = cellH - L.labelH;
-    const texts = printed[q].length > 0 ? printed[q].map((t) => `${BULLET} ${t}`) : [xmlSafe(emptyBoxText(q, input, input.narrativeIds))];
+    const texts = textsOf(q);
     const need = texts.reduce((a, t) => a + measure.lines(t, size, false, col.w - 16) * 10.8 + 3, 0);
     if (need > boxH + 1e-9) throw new Error(`C-14: the ${C14_QUADRANT_TITLE[q]} pointers do not fit their quadrant`);
     const runs: PptxTextRun[] = texts.map((t, k) => ({ text: t, options: { ...(k < texts.length - 1 ? { breakLine: true } : {}), ...(printed[q].length === 0 ? { italic: true } : {}) } }));
@@ -165,10 +187,10 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
 }
 
 /** C-14 for one scope's run, as a content renderer of the frame builder. */
-export function c14Renderer(input: C14Input, scopeLabel: string, asOnText: string | null, measure: Measure): ContentRenderer {
+export function c14Renderer(input: C14Input, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C14_ID) throw new Error(`the C-14 renderer cannot draw ${slide.id}`);
-    const r = renderC14(pptx, input, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText });
+    const r = renderC14(pptx, input, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

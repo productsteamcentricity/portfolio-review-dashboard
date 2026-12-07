@@ -24,6 +24,7 @@ import { numCell, strCell, statusOf } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
+import { contributorItems, UPLOAD_NOTE_ROW, uploadNotes, type UploadItem } from '../../upload-marks.ts';
 import { equityVM, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
 
 /** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed;
@@ -166,6 +167,23 @@ export function coverageLines(c: ScopeLookthrough['equity']['coverage'], extra: 
   ];
 }
 
+/** W-74: the Note row under the sheet's basis notes that names the holdings read from an uploaded statement and says section
+ * 4's sentence on their dates; none when no holding of the sheet is (the sheet is then as before). */
+export function uploadNoteLines(block: string, where: 'sheet' | 'overlapSheet', items: readonly UploadItem[]): LtLine[] {
+  const notes = uploadNotes(where, items);
+  return notes.length === 0 ? [] : [{ block, name: UPLOAD_NOTE_ROW, kind: 'Note', notes }];
+}
+
+/** W-74: each holding included, its mark (section 4's words) in its Note where the record is the uploaded statement. The Note
+ * column, not the As On column (a date column), is a DEFAULT AWAITING THE OWNER. */
+export function contributorLines(cs: ScopeLookthrough['equity']['contributors'], label: (id: string) => string, shareOf: string): LtLine[] {
+  const marks = new Map(contributorItems(cs, label).map((m) => [m.ids[0], m.mark]));
+  return cs.map((c): LtLine => {
+    const mark = marks.get(c.holdingId);
+    return { block: 'Holding included', name: label(c.holdingId), cr: c.cr, pct: c.pct, shareOf, asOn: c.asOn, ...(mark !== undefined ? { notes: [mark] } : {}) };
+  });
+}
+
 export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
   const got = familyScopeOf(lt, 'Equity look-through');
   if ('note' in got) return ltSheet(SHEETS.equityAnalytics, [got.note]);
@@ -185,6 +203,7 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
 
   const lines: LtLine[] = [
     { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), LT_NOTES.basisGross] },
+    ...uploadNoteLines('Exposure', 'sheet', contributorItems(e.contributors, label)), // W-74
     { block: 'Exposure', name: 'Effective equity, gross', cr: e.effective.gross.cr, pct: e.effective.gross.pctOfCmv, shareOf: scopeCmv, notes: effNotes('gross') },
     { block: 'Exposure', name: 'Hedged', cr: e.effective.hedged.cr, pct: e.effective.hedged.pctOfCmv, shareOf: scopeCmv, notes: effNotes('hedged') },
     { block: 'Exposure', name: 'Effective equity, net', cr: e.effective.net.cr, pct: e.effective.net.pctOfCmv, shareOf: scopeCmv, notes: effNotes('net') },
@@ -204,7 +223,7 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
     { block: 'Top sectors', name: 'Not in this sheet', kind: 'Note', notes: [LEFT_OUT_NOTE] },
     /* W-55b (V-53 F4): the screen's sentence beside the mix tables (whole or partial coverage) */
     ...coverageLines(e.coverage, [vm.mix.text]),
-    ...e.contributors.map((c): LtLine => ({ block: 'Holding included', name: label(c.holdingId), cr: c.cr, pct: c.pct, shareOf: LT_CONTRIBUTORS_SHARE_OF.equity, asOn: c.asOn })),
+    ...contributorLines(e.contributors, label, LT_CONTRIBUTORS_SHARE_OF.equity), // W-74: the mark of an uploaded statement in Note
     ...exclusionLines(e.exclusions, label),
   ];
   return ltSheet(SHEETS.equityAnalytics, [scopeLine(scope), ...lines]);
