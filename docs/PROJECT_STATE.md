@@ -1,6 +1,40 @@
 # Project state
 
-**Last updated:** 7 Dec 2026 (registers-16, records round 16, for the Moderator).
+**Last updated:** 8 Dec 2026 (registers-17, records round 17, for the Moderator).
+- **Records (8 Dec 2026, registers-17, docs only):** PRs #162 to #166 below and the owner's rulings of 7 Dec 2026; main `5499d17`;
+  `/next/` 12,446,527 bytes, SHA-256 `5ccd0c6a...5bea` (it was 12,436,868 bytes at registers-16); the live page unchanged (MD5
+  `04079A77...`). On the preview now, as before, plus: the analyst types the date of an uploaded client statement and it is printed
+  with the holdings read from it on section 4, in the workbook and in the decks (PR #166); the workbook's Read Me and Performance
+  sheet say what the Screener pack filled (PR #165); an analyst's edit of a high-overlap-pair observation goes out of date when a
+  fund's weight or passive flag changes (PR #164). A workflow test for the workbook export is on main (PR #163, W-8). Merge times
+  are those of the merge commits (IST); the table is in the order of merging.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #162 | 07 Dec 08:58 | `05b38c0` | records round 16 (registers-16) | unchanged |
+  | #163 | 07 Dec 12:48 | `b9f8117` | workflow test W-8: export the workbook, end to end (tests only) | unchanged: 12,436,868 bytes |
+  | #164 | 07 Dec 13:37 | `375cca5` | the edit fingerprint of DIV-03 covers each fund's weight and passive flag | bytes changed: 12,437,835 (rule code; no sentence) |
+  | #165 | 07 Dec 18:44 | `008e8b5` | the workbook's Read Me and Performance sheet say what the Screener pack filled | bytes changed: 12,438,057 (workbook code; no screen) |
+  | #166 | 07 Dec 20:04 | `5499d17` | the analyst types the date of the uploaded client statement | changed: 12,446,527 bytes |
+
+- **The owner's rulings of 7 Dec 2026** are rows of `docs/project-control/DECISION_LOG.md` section 2.4, in his option labels and typed
+  words. The release decision (A1 to A4) amends D-024: the current dashboard stays in use until the whole platform is built, tested
+  for a couple of months and the analysts are comfortable; capabilities go live on the new build as they are built; the exports
+  of a released part lose the preview mark (A2); a part must pass the plan's Stage 1 bar (A3); IT's check of the Excel library is
+  needed only before the full switch-over (A4). Which parts go live and when is delegated to the Moderator, whose own choice, the
+  Review Only set first, is recorded as the Moderator's and not the owner's. The go-live aim is "In stages, Review Only first
+  (Recommended)"; the weekly usage ceiling rule is 95%. He confirmed as built the items listed in KI-393 and ruled for a change items
+  13, 18, 21, 23, 27, 36, 40, 41 and 47 and the exports of B2 (KI-394 to KI-405). Items 1 and the later-date rule are built by
+  PR #166; items 23 and 36 were being built by other workers when this was written. Nothing of the other change items is built.
+- **Closed or narrowed by these PRs and rulings (8 Dec 2026):** the workbook saying the Read Me "Not loaded." with a pack loaded and
+  the pack lines missing from the workbook (KI-388, KI-392, PR #165); the default "date not stated" now only for an empty date box
+  (KI-383, PR #166); the "default awaiting the owner" marks of the confirmed items (KI-393); open owner questions 30, 31, 37 to 39,
+  41 to 44, 49, 51 to 56, 62 to 65 answered and others reduced; new questions 68 to 70. New rows: KI-393 to KI-409. Release blocker
+  KI-369: needed only before the live page is replaced (A4).
+- **Next on the new build (8 Dec 2026, after PR #166):** the preview mark off released parts (A2) and the Stage 1 bar (A3) before the
+  first release; the open build changes of the owner's rulings (KI-394 to KI-404); the follow-ups of PRs #163 to #166 (KI-406 to
+  KI-409); the tax wiring (KI-366); the reader limits that need a Web Worker (KI-372); the C-20 slide (KI-374).
+
 - **Records (7 Dec 2026, registers-16, docs only):** PRs #153 to #161 below; main `f6643e8`; `/next/` 12,436,868 bytes,
   SHA-256 `b93f6e12...21d4` (it was 12,330,409 bytes at registers-15); the live page unchanged (MD5 `04079A77...`). On the
   preview now, as before, plus: the Review Snapshot (Review Only), the observations narrative and SWOT in the screen's deck; the

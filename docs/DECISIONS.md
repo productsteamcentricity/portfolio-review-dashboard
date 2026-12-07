@@ -233,6 +233,7 @@ served. Nothing exported from `/next/` is used for a client before switch-over: 
 "Preview build, not for client use". The legacy page links to the preview from M5 at the earliest. At switch-over
 (M15) the new app moves to `/` and the legacy page to `/legacy/`. Supersedes D-007 in part.
 **Consequence.** `pages.yml` stages both files from milestone M1.2.
+**Amended by the owner's release decision of 7 Dec 2026 (A1 to A4; `docs/project-control/DECISION_LOG.md` section 2.4).** The text above is unchanged. The owner ruled that the current dashboard stays in use until the whole platform is built, tested for a couple of months and the analysts are comfortable; that capabilities go live on the new build as they are built, which parts and when being left to the Moderator (A1); that the exports of a released part lose the preview mark (A2, "Released parts lose it (Recommended)"); that a part must pass the Stage 1 bar of the plan before analysts use it for a client (A3, "The plan's bar (Recommended)"); and that IT's check of the Excel library file is needed only before the full switch-over (A4, "Only before full switch-over"). Nothing is built from A2 yet: every export of the new build still carries the preview mark.
 
 ## D-025 — npm for the new app's build tooling (22 Oct 2026, lead under D-033; ND-2)
 **Decision.** The new app uses npm for pinned, development-time build tooling (esbuild 0.28.2; TypeScript 7.0.2, or
