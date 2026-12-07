@@ -4,6 +4,60 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (records, registers-18, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #167 to #172 (7 Dec 2026), copied from the pull request texts and the
+  workers' record lines. There is no new ruling of the owner in this range, so `docs/DECISIONS.md` gains no row and
+  `docs/project-control/DECISION_LOG.md` gains no owner row: in section 2.4 only the last column of the rows for items 23, 36, 40 and 41 now
+  says "Built by PR #n" (the owner's words are unchanged), and the change log of that file has one line. `docs/KNOWN_ISSUES.md`: KI-397,
+  KI-399 and KI-401 closed (PRs #168, #169, #172), KI-402 built as the Moderator's reading, notes on KI-352, KI-379, KI-380, KI-382 to
+  KI-384, KI-386 and KI-408, KI-410 to KI-414 added (the defaults awaiting the owner and the queued follow-ups of each pull request);
+  `docs/coordination/PENDING_USER_INPUT.md` (questions 71 to 74 added; the status of questions 8, 46, 59 and 70 and of the
+  "Answered" row for the items ruled for a change brought up to date; no question closed);
+  `docs/new-build/05-feature-parity-matrix.md` (rows E-40, E-59, E-83, U-26, E-121, E-131 and U-11 noted; U-50 and BR-14.1 moved to
+  "in progress" because the W-9 tests are on main and their headers name them; W-9's test path corrected to `tests/workflows/`; no row is
+  marked at parity); `docs/new-build/08-regression-test-plan.md` (the W-9 entry); `docs/PROJECT_STATE.md`.
+
+### Added and changed (new build, 7 Dec 2026: PRs #167 to #172; the PERF-06 sentence, the scaled index list, the refused-upload line, a workflow test for the family switch, and one set of overlap colour bands with a hybrid-fund note; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge.
+- **#167 records round 17:** the entry "records, registers-17" below. Docs only; `/next/` unchanged (12,446,527 bytes).
+- **#168 PERF-06 prints the rule bank's sentence (changes `/next/`: 12,447,562 bytes):** the owner's ruling of 7 Dec 2026, item 23,
+  "Approve the bank's words". The no-advice check has one named exception, matched exactly on the rule (PERF-06), the part (diagnosis) and
+  the rule bank's template text; the list of advice words is unchanged and every other rule, part and template is still stopped. When a
+  fund is behind its benchmark on two readings, the diagnosis is the bank's sentence in one piece ("... lag on both the 1Y and 3Y
+  readings, so they warrant a switch review rather than continued monitoring.") followed by the figures; the card and the observation
+  slides carry no "wording awaiting the owner" mark for it. A fund behind on one reading only is still a watch card with its figures and
+  no sentence. The rule keeps its version, evidence and fingerprint, so a stored edit stays current. Two follow-ups of the review of
+  #164 are done (the evidence-printing test checks DIV-03's weights; a comment corrected). Full suite 4,492 tests (4,491 pass, 1
+  skipped). Two independent reviews (code and financial), both GO WITH FOLLOW-UPS. Defaults awaiting the owner and follow-ups: KI-410.
+- **#169 an index list adding to slightly over 100 is scaled to 100 (changes `/next/`: 12,448,080 bytes):** the owner's ruling of 7 Dec
+  2026, item 36, "Scale the list to 100". A proxy list adding to more than 100 and up to 101 has every weight scaled by 100 over its
+  total, unrounded, before the comparison (it was capped at 100); overlap and active share cannot pass 100 or fall below 0. The method
+  note says so with the list's own total, but it is printed on no screen, slide or sheet yet (question 70). Only the active-share and
+  index-overlap figures of DIV-08 and DIV-09 against such a list move, by 0.01 to 0.04 points in a probe over the built-in data (29 of
+  32 printed figures rose by 0.01 or 0.02 points); an analyst's stored edit on such a card is set aside once. Full suite 4,493 tests (4,492
+  pass, 1 skipped). Two independent reviews: code GO, financial GO WITH FOLLOW-UPS. Defaults awaiting the owner: KI-411.
+- **#170 section 4 says when the uploaded client statement was refused (changes `/next/`: 12,448,998 bytes):** one line after the scope
+  picker, built only from the upload slot's own counts ("1 of 3 schemes found in the uploaded statement was refused: nothing of it is
+  used ..."; for a whole file, "The uploaded statement was refused ..."); no line when there is no statement or nothing was refused;
+  every other state of section 4 renders as before. The line names no holding, and the workbook and the decks do not carry it. Full
+  suite 4,508 tests (4,507 pass, 1 skipped). Two independent reviews: code GO, financial GO WITH FOLLOW-UPS. Defaults awaiting the owner
+  and follow-ups: KI-412.
+- **#171 workflow test W-9, switching families (tests only; `/next/` unchanged: 12,448,998 bytes):** `tests/workflows/w-09-family-switch.test.ts`
+  (18 tests, one store) completes family 1, loads family 2 and finds no family 1 marker in the state, the browser storage, any slide text
+  or note, any chart workbook, any workbook cell or the download names; `tests/integration/family-isolation.test.ts` (3 tests) ports seven of
+  the eleven checks of the legacy page's family-isolation script; `tests/helpers/two-families.ts` holds two invented families. No gap was
+  found. Not covered: images inside the decks, a run in a real browser. Full suite 4,519 tests (4,518 pass, 1 skipped). Review tier: tests
+  only. KI-413.
+- **#172 one set of overlap colour bands, and a note on hybrid funds (changes `/next/`: 12,451,259 bytes, SHA-256 `fc078d6c...051c`):**
+  two rulings of 7 Dec 2026. Item 40, "15 / 35 / 50 everywhere (Recommended)": the screen, slide C-17 and the Overlap sheet read one
+  function that judges the figure as printed (two decimals); a band begins at its cut-off; the screen's legend and the sheet's Band
+  column read "Under 15%, 15% to under 35%, 35% to under 50%, 50% or more"; on screen a pair at 10.00% to 14.99% moves to the lowest band
+  and a pair at 25.00% to 34.99% to the middle band; no figure changes. Item 41 (the owner's typed words): the measure stays as built and,
+  when two or more funds are shown and one is a hybrid or arbitrage fund, the screen, slide and sheet print 'Overlap with another fund is
+  measured on the whole fund, so its debt and cash count as "no overlap". This applies to: ...'. **The note is the Moderator's reading of
+  the owner's typed words, not his wording.** No stored state or fingerprint changes. Full suite 4,513 tests (4,512 pass, 1 skipped). Two
+  independent reviews: code GO, financial GO WITH FOLLOW-UPS. Defaults awaiting the owner: KI-414.
+
 ### Changed (records, registers-17, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #162 to #166 (7 Dec 2026) and one entry for the owner's rulings of 7 Dec
   2026, copied from the pull request texts, the workers' record lines and the Moderator's record of the owner's answers.
