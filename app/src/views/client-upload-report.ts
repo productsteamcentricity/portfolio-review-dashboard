@@ -7,7 +7,7 @@
 // Sentences never contain an en or em dash (D-029).
 
 import type { Holding } from '../model/holding.ts';
-import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import type { HoldingLookthrough, ReviewLookthrough } from '../model/lookthrough.ts';
 import type { ClientUploadError } from '../ingest/client-workbook.ts';
 import { CLIENT_LIMITS } from '../ingest/client-workbook.ts';
 import type { LoadedSoa, SoaSkipReason } from '../ingest/soa-lookthrough.ts';
@@ -17,7 +17,7 @@ import { BOND_SKIP_TEXT } from '../ingest/bonds.ts';
 import type { AddedUpload, ClientUploadsMerge } from '../engine/lookthrough/client-uploads.ts';
 import { nameKey } from '../engine/match/normalize.ts';
 import { LT_UPLOAD_CELL_NO_DATE } from './lookthrough.ts'; // W-63c N1: section 4's own cell text
-import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT, unusedUploads } from '../engine/lookthrough/client-uploads.ts';
+import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT } from '../engine/lookthrough/client-uploads.ts';
 import { plainText, plural } from './format.ts';
 
 export type ClientUploadKind = 'soa' | 'bonds';
@@ -62,6 +62,10 @@ export const NO_USABLE_ROW_TEXT = 'A row is not usable when its Holding(%) is bl
 export const CLASS_RULE_TEXT = 'An uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.';
 export const EMPTY_REFUSAL: ClientUploadError = Object.freeze({ refused: true, reason: 'unreadable', message: 'the file is empty' });
 const HEDGE_NOTE = ' (a negative row, such as a hedge, is left out, so its scheme is read gross)';
+/** W-73 item 5: the note for a scheme the reader lists in smallBesideLarge. Default wording awaiting the owner. */
+export const SMALL_BESIDE_LARGE_TEXT = 'one or more values are under 1 beside larger values: all were read as percentages; check the Holding(%) column.';
+/** W-73: the reason given for an uploaded scheme a holding matched but took no weight from. */
+export const MATCHED_NO_WEIGHT_TEXT = 'but its record gives that holding no equity or debt weight, so the holding takes nothing from it.';
 
 /** The chip's tone (the values of ui/components/group.tsx ChipTone). */
 export type ChipTone = 'ok' | 'warn' | 'crit' | 'idle';
@@ -158,7 +162,7 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
     return { ...base, chip: 'Refused', tone: 'crit', cls: 'upload-slot is-error', status, canRemove: true, disabledReason: null,
       refusal: {
         sentence: `Refused: ${sentence(e.message)}`,
-        details: [...(e.detail ?? []).map(safe), ...((e.detail ?? []).some((d) => d.endsWith('no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
+        details: [...(e.detail ?? []).map(safe), ...((e.detail ?? []).some((d) => d.includes(': no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
         kept: slot.replacedAccepted ? `${KEPT_NOTHING} ${REPLACED_TEXT}` : KEPT_NOTHING,
       } };
   }
@@ -166,9 +170,9 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
     const notes = soaNotes(slot.loaded as LoadedSoa, ctx);
     // B3 (Gate B): "In use" only when a holding uses an uploaded scheme; "see the notes" when others are not used, not read,
     // or not adding to 100
-    const m = ctx.merge, lt = ctx.lookthrough;
-    const used = m !== null && lt !== null && m.added.some((a) => lt.holdings.some((h) => h.provider === 'soa-upload' && h.sourceKey === a.key));
-    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused'].includes(n.id));
+    // W-73: "used" means a holding of the review on screen draws weight from an uploaded scheme (drawsFrom), never a mere match
+    const used = usedSchemes(ctx).size > 0;
+    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused', 'small'].includes(n.id));
     const chip = !used ? 'Read, not used by any holding' : warn ? 'In use, see the notes' : 'In use';
     const status = `${chip}. ${file}`; // C1 (Gate B): the outcome is announced with the status
     return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
@@ -185,8 +189,11 @@ function skippedLines<K extends string>(skipped: Record<K, number> | null, text:
 function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const r = s.report;
   const notes: ClientNoteList[] = [];
+  // W-73 item 3: the counts add up: schemes read = used + not used + refused
+  const usedKeys = usedSchemes(ctx);
+  const usedCount = Object.keys(s.records).filter((k) => (ctx.merge?.added ?? []).some((a) => a.scheme === k && usedKeys.has(a.key))).length;
   notes.push({ id: 'counts', heading: 'Read', lines: [
-    `${plural(r.schemesRead, 'scheme', 'schemes')} read, ${plural(r.rowsRead, 'row', 'rows')} used, from the sheet ${q(s.sheet)}.`,
+    `${plural(r.schemesRead + r.unreadable.length, 'scheme', 'schemes')} read from the sheet ${q(s.sheet)}: ${usedCount} used by a holding of this review, ${r.schemesRead - usedCount} not used, ${r.unreadable.length} refused. ${plural(r.rowsRead, 'row', 'rows')} used.`,
     ...skippedLines<SoaSkipReason>(r.rowsSkipped, SOA_SKIP_TEXT, { 'holding-zero-or-negative': HEDGE_NOTE }),
   ] });
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
@@ -197,6 +204,11 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
   if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k), r.scale[k] ?? 'percent', r.readAsFractions.includes(k))) });
+  // W-73 item 4: the reader's count of negative rows per scheme (no arithmetic here)
+  const neg = Object.entries(r.negativeRows ?? {}).filter(([, n]) => n > 0);
+  if (neg.length) notes.push({ id: 'negative', heading: 'Negative rows left out', lines: neg.map(([k, n]) => `${safe(k)}: ${n === 1 ? '1 row with a negative Holding(%) was left out' : `${n} rows with a negative Holding(%) were left out`}.`) });
+  // W-73 item 5: the reader's rule (ingest/soa-lookthrough.ts SOA_SMALL_BESIDE_LARGE_MAX_ROWS); wording a default awaiting the owner
+  if ((r.smallBesideLarge ?? []).length) notes.push({ id: 'small', heading: 'Values under 1 beside larger values (default awaiting the owner)', lines: r.smallBesideLarge.map((k) => `${safe(k)}: ${SMALL_BESIDE_LARGE_TEXT}`) });
   if (r.unreadable.length) {
     notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${safe(u.scheme)}: ${sentence(u.reason)}`) });
   }
@@ -209,8 +221,20 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const other = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason !== UPLOADED_TWICE_TEXT) : [];
   if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${safe(n.scheme)}: ${sentence(n.reason)}`) });
   notes.push(useNote(m, ctx));
-  const unused = m && ctx.lookthrough ? unusedUploads(m, ctx.lookthrough.holdings) : [];
-  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: [...unused.map(safe), CLASS_RULE_TEXT] });
+  // W-73 item 3: every added scheme no holding draws weight from, with the true reason: matched without a weight, or not matched
+  if (m && ctx.lookthrough) {
+    const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
+    const lines: string[] = [];
+    let unmatched = false;
+    for (const a of m.added) {
+      if (usedKeys.has(a.key)) continue;
+      const matched = matchersOf(ctx.lookthrough, a.key);
+      if (matched.length === 0) { unmatched = true; lines.push(safe(a.scheme)); continue; }
+      const who = matched.map((h) => names.get(h.holdingId) ?? 'a holding');
+      lines.push(`${safe(a.scheme)}: matched by the ${who.length === 1 ? 'holding' : 'holdings'} ${who.join(', ')}, ${MATCHED_NO_WEIGHT_TEXT}`);
+    }
+    if (lines.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: unmatched ? [...lines, CLASS_RULE_TEXT] : lines });
+  }
   notes.push({ id: 'date', heading: 'Date', lines: [SOA_DATE_TEXT] });
   return notes;
 }
@@ -241,7 +265,23 @@ function rowRead(v: number, scale: 'percent' | 'fraction' | 'mixed', plainFracti
   return plainFractions ? `a row typed ${typed}, read as ${v.toFixed(2)}%, ` : `a row of ${typed} in a percent-formatted cell, read as ${v.toFixed(2)}%, `;
 }
 
-/** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it). */
+/** W-73: a holding draws weight from its record when the engine gave it an equity or debt weight above 0. */
+function drawsWeight(h: HoldingLookthrough): boolean {
+  const pos = (x: { weightPct: number } | null | undefined): boolean => x != null && Number.isFinite(x.weightPct) && x.weightPct > 0;
+  return pos(h.equity) || pos(h.debt);
+}
+/** The holdings the engine gave an uploaded scheme's record (provider "soa-upload", by the key the engine gave it). */
+function matchersOf(lt: ReviewLookthrough, key: string): HoldingLookthrough[] {
+  return lt.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === key);
+}
+/** W-73 item 3: the keys of the uploaded schemes at least one holding of the review on screen draws weight from. */
+function usedSchemes(ctx: ClientSlotContext): Set<string> {
+  const m = ctx.merge, lt = ctx.lookthrough;
+  if (!m || !lt) return new Set();
+  return new Set(m.added.filter((a) => matchersOf(lt, a.key).some(drawsWeight)).map((a) => a.key));
+}
+
+/** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it, with a weight above 0). */
 function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNoteList {
   const heading = 'Used in the look-through';
   if (!m && ctx.mergeError) return { id: 'use', heading, lines: [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`] };
@@ -250,7 +290,7 @@ function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNot
   const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
   const lines: string[] = [];
   for (const a of m.added) {
-    const users = ctx.lookthrough.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === a.key).map((h) => names.get(h.holdingId) ?? 'a holding');
+    const users = matchersOf(ctx.lookthrough, a.key).filter(drawsWeight).map((h) => names.get(h.holdingId) ?? 'a holding');
     if (users.length === 0) continue;
     lines.push(`${safe(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
   }

@@ -6,7 +6,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSoaLookthrough, readSoaLookthrough, soaClassOf } from '../../../app/src/ingest/soa-lookthrough.ts';
+import { loadSoaLookthrough, readSoaLookthrough, soaClassOf, SOA_SMALL_BESIDE_LARGE_MAX_ROWS, SOA_TOTAL_CAP_PCT } from '../../../app/src/ingest/soa-lookthrough.ts';
 import { isClientUploadError, type ClientSheetJS } from '../../../app/src/ingest/client-workbook.ts';
 import { SOA_HEADER, alphaRows, holdingCells, soaFile, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
@@ -282,5 +282,133 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
       assert.deepEqual(l.records['Frac']!.stocks.map((x) => x[1]).sort((a, b) => a - b), [25, 75], origin);
       assert.deepEqual(l.report.readAsFractions, ['Frac'], origin);
     }
+  });
+});
+
+// W-73 (reviews of 7 Dec, H1 and H3). Known answers, by hand: 60 + 40 = 100 (accepted); 600 + 500 = 1,100, above the cap of
+// 1,000 (refused); 600 + 400 = 1,000 exactly (accepted: the rule is "above"); 1e308 + 1e308 overflows to Infinity only on the
+// sum (refused, "not a finite number"); 50 + 49.5 + 0.5 = 100 (accepted, one small-value note); 70 + 40 with -10 left out =
+// 110 (accepted, one negative row).
+describe('client statement reader: an impossible total is refused (W-73 item 1)', () => {
+  const one = (scheme: string, holds: unknown[], cat = 'PMS') => holds.map((h, i) => soaRow({ cat, scheme, company: `Co ${i} Ltd.`, hold: h, sector: 'IT', mcap: 'Large Cap' }));
+  const absurd = /e\+|Infinity|NaN|2e300|\d{5,}/;
+  test('the cap is the Moderator\'s default awaiting the owner: 1,000', () => {
+    assert.equal(SOA_TOTAL_CAP_PCT, 1000);
+  });
+  test('60 + 40: accepted, total 100 (unchanged)', () => {
+    const r = read([SOA_HEADER, ...one('Plain PMS', [60, 40])]);
+    assert.equal(r.records['Plain PMS']!.weight, 100);
+    assert.deepEqual(r.report.unreadable, []);
+  });
+  test('600 + 500 (1,100): refused, the reason says "more than 1,000%" and prints no figure of the rows; the other scheme is read', () => {
+    const r = read([SOA_HEADER, ...one('Big PMS', [600, 500]), ...alphaRows()]);
+    assert.deepEqual(Object.keys(r.records), ['Alpha PMS Flexi']);
+    assert.equal(r.report.unreadable.length, 1);
+    assert.equal(r.report.unreadable[0]!.scheme, 'Big PMS');
+    assert.match(r.report.unreadable[0]!.reason, /Holding\(%\) column adds to more than 1,000%/);
+    assert.doesNotMatch(r.report.unreadable[0]!.reason, /1,100|1100/);
+    assert.equal(r.report.schemesRead, 1);
+    assert.equal(r.report.rowsRead, 4, 'the refused scheme\'s rows are not counted as used');
+  });
+  test('600 + 400 (exactly 1,000): accepted, listed as over 100', () => {
+    const r = read([SOA_HEADER, ...one('Edge PMS', [600, 400])]);
+    assert.equal(r.records['Edge PMS']!.weight, 1000);
+    assert.deepEqual(plain(r.report.overHundred), [{ scheme: 'Edge PMS', total: 1000 }]);
+  });
+  for (const [label, holds, words] of [
+    ['1e308 + 1e308 (overflow only on the sum)', [1e308, 1e308], /not a finite number/],
+    ['9e307 + 9e307 (overflow only on the sum)', [9e307, 9e307], /not a finite number/],
+    ['2e300', [2e300], /more than 1,000%/],
+    ['5e20 + 6e20', [5e20, 6e20], /more than 1,000%/],
+    ['a cell of text "Infinity"', ['Infinity', 50], /not a finite number/],
+    ['a cell holding NaN', [Number.NaN, 50], /not a finite number/],
+    ['a cell holding Infinity', [Number.POSITIVE_INFINITY, 50], /not a finite number/],
+  ] as Array<[string, unknown[], RegExp]>) {
+    test(`${label}: refused with a true reason and no absurd figure`, () => {
+      const r = read([SOA_HEADER, ...one('Huge PMS', holds), ...alphaRows()]);
+      assert.deepEqual(Object.keys(r.records), ['Alpha PMS Flexi']);
+      const u = r.report.unreadable.find((x) => x.scheme === 'Huge PMS')!;
+      assert.ok(u, JSON.stringify(r.report.unreadable));
+      assert.match(u.reason, words);
+      assert.match(u.reason, /Holding\(%\)/);
+      assert.doesNotMatch(u.reason, absurd);
+    });
+  }
+  test('-1e308 beside normal rows: the negative row is left out (counted), the scheme reads 60 + 30 = 90, no refusal', () => {
+    const r = read([SOA_HEADER, ...one('Hedge PMS', [60, 30, -1e308])]);
+    assert.equal(r.records['Hedge PMS']!.weight, 90);
+    assert.deepEqual(plain(r.report.negativeRows), { 'Hedge PMS': 1 });
+  });
+  test('1e-300 + 60: the tiny row reads as 0 and is skipped as zero (not as negative); the scheme reads 60', () => {
+    const r = read([SOA_HEADER, ...one('Tiny PMS', [1e-300, 60])]);
+    assert.equal(r.records['Tiny PMS']!.weight, 60);
+    assert.deepEqual(plain(r.report.negativeRows), {});
+  });
+  test('the fractions rule is applied first: 0.25 + 0.75 still reads as fractions (100), percent-formatted 6 + 5 (600% + 500%) is refused', () => {
+    const r = read([SOA_HEADER, ...one('Frac PMS', [0.25, 0.75])]);
+    assert.equal(r.records['Frac PMS']!.weight, 100);
+    const rows = [SOA_HEADER, ...twoRows('Fmt AIF', 6, 5)];
+    const f = read(rows, holdingCells(rows, 'Fmt AIF'));
+    assert.deepEqual(Object.keys(f.records), []);
+    assert.match(f.report.unreadable[0]!.reason, /more than 1,000%/);
+  });
+  test('the workbook path: a file whose only scheme is refused for its total names the reason, no absurd figure', () => {
+    const l = loadSoaLookthrough(bytes([['S', [SOA_HEADER, ...one('Huge PMS', [1e308, 1e308])]]]), 'f.xlsx', X);
+    assert.ok(isClientUploadError(l));
+    if (isClientUploadError(l)) {
+      assert.equal(l.reason, 'no-records');
+      assert.match(l.message, /a Holding\(%\) total the page can use/);
+      assert.equal(l.detail!.length, 1);
+      assert.match(l.detail![0]!, /^Huge PMS: .*not a finite number/);
+      assert.doesNotMatch(l.message + l.detail!.join(' '), absurd);
+    }
+  });
+});
+
+describe('client statement reader: negative rows are counted per scheme (W-73 item 4)', () => {
+  const one = (scheme: string, holds: unknown[]) => holds.map((h, i) => soaRow({ scheme, company: `Co ${i} Ltd.`, hold: h, sector: 'IT', mcap: 'Large Cap' }));
+  test('70, 40, -10: read on 70 and 40 (110), one negative row counted for the scheme', () => {
+    const r = read([SOA_HEADER, ...one('Neg PMS', [70, 40, -10]), ...alphaRows()]);
+    assert.equal(r.records['Neg PMS']!.weight, 110);
+    assert.deepEqual(plain(r.report.negativeRows), { 'Neg PMS': 1 });
+    assert.equal(r.report.rowsSkipped['holding-zero-or-negative'], 1, 'the existing count is unchanged');
+  });
+  test('a zero row is not counted as negative; two negatives are two', () => {
+    const r = read([SOA_HEADER, ...one('Two PMS', [70, 0, -5, -1, 30])]);
+    assert.deepEqual(plain(r.report.negativeRows), { 'Two PMS': 2 });
+    assert.equal(r.report.rowsSkipped['holding-zero-or-negative'], 3);
+  });
+  test('"no usable row" says how many rows were negative (singular and plural); none negative says nothing more', () => {
+    const r = read([SOA_HEADER, ...one('One Neg', [-10]), ...one('Two Neg', [-10, -5, 0]), ...one('Blank Rows', ['', 0]), ...alphaRows()]);
+    const reason = (s: string) => r.report.unreadable.find((u) => u.scheme === s)!.reason;
+    assert.equal(reason('One Neg'), 'no row with a usable holding: 1 row has a negative Holding(%)');
+    assert.equal(reason('Two Neg'), 'no row with a usable holding: 2 rows have a negative Holding(%)');
+    assert.equal(reason('Blank Rows'), 'no row with a usable holding');
+  });
+});
+
+describe('client statement reader: a value under 1 beside larger values is flagged, not refused (W-73 item 5)', () => {
+  const one = (scheme: string, holds: unknown[], company = (i: number) => `Co ${i} Ltd.`) => holds.map((h, i) => soaRow({ scheme, company: company(i), hold: h, sector: 'IT', mcap: 'Large Cap' }));
+  test('the rule\'s row limit is the default awaiting the owner: 10', () => {
+    assert.equal(SOA_SMALL_BESIDE_LARGE_MAX_ROWS, 10);
+  });
+  test('50, 49.5, 0.5: accepted as typed (100), listed once', () => {
+    const r = read([SOA_HEADER, ...one('Small PMS', [50, 49.5, 0.5])]);
+    assert.equal(r.records['Small PMS']!.weight, 100);
+    assert.deepEqual(r.report.smallBesideLarge, ['Small PMS']);
+  });
+  test('not listed: a scheme read as fractions, a percent-formatted small cell, all values above 1, a cash line under 1, a long list', () => {
+    const long = Array.from({ length: 11 }, (_, i) => (i === 10 ? 0.5 : 9.95));
+    const rows = [SOA_HEADER, ...one('Frac PMS', [0.25, 0.75]), ...one('Whole PMS', [60, 40]),
+      ...one('Cash PMS', [50, 49.5, 0.5], (i) => (i === 2 ? 'Cash' : `Co ${i} Ltd.`)), ...one('Long PMS', long), ...twoRows('Fmt AIF', 0.005, 99.5)];
+    const pc = new Set([...holdingCells(rows, 'Fmt AIF')].slice(0, 1));
+    const r = read(rows, pc);
+    assert.equal(r.records['Long PMS']!.weight, 100);
+    assert.equal(r.report.scale['Fmt AIF'], 'mixed');
+    assert.deepEqual(r.report.smallBesideLarge, []);
+  });
+  test('ten rows is still within the rule', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => (i === 9 ? 0.5 : 11.05));
+    assert.deepEqual(read([SOA_HEADER, ...one('Ten PMS', ten)]).report.smallBesideLarge, ['Ten PMS']);
   });
 });

@@ -108,7 +108,7 @@ try {
   const notes = await page.eval(TEXT('#client-soa-notes'));
   console.log(`  statement notes: ${notes}`);
   // textContent: a heading and its lines run together (no space between elements)
-  check(await page.eval(TEXT('#client-soa-note-counts')) === 'Read3 schemes read, 8 rows used, from the sheet "Statement".No row skipped.', '2. the counts', await page.eval(TEXT('#client-soa-note-counts')));
+  check(await page.eval(TEXT('#client-soa-note-counts')) === 'Read3 schemes read from the sheet "Statement": 1 used by a holding of this review, 2 not used, 0 refused. 8 rows used.No row skipped.', '2. the counts', await page.eval(TEXT('#client-soa-note-counts')));
   check(/Gamma AIF Fraction: fractions, each times 100\./.test(await page.eval(TEXT('#client-soa-note-scale'))), '2. how each scheme was read');
   check(/Gamma AIF Fraction$/.test(await page.eval(TEXT('#client-soa-note-fractions'))), '2. the fractions list');
   check(await page.eval(TEXT('#client-soa-note-use')) === 'Used in the look-throughAlpha (PMS): used by Alpha (the look-through\'s source for it: the uploaded statement).', '2. the use line', await page.eval(TEXT('#client-soa-note-use')));

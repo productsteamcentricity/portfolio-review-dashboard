@@ -34,7 +34,7 @@ function soaLoaded(rows: unknown[][], percentCells?: Set<string>): LoadedSoa {
 const SOURCES: LookthroughSources = { EQUITY_ANALYTICS: { Alpha: { pcls: 'PMS', mcap: { 'Mid Cap': 100 } } }, HYBRID_ANALYTICS: {}, DEBT_ANALYTICS: {}, STOCK_INFO: {}, STOCK_RET: {}, MF_PERF: {}, asOn: {} };
 const ctxOf = (soa: LoadedSoa, holdings: Array<{ id: string; name: string; key: string | null }> = []): ClientSlotContext => {
   const { sources: _s, ...merge } = withClientUploads(SOURCES, soa, null);
-  const lt = { scopes: [], unassigned: {} as never, holdings: holdings.map((h) => ({ holdingId: h.id, provider: h.key ? 'soa-upload' : 'none', sourceKey: h.key }) as unknown as HoldingLookthrough) } as unknown as ReviewLookthrough;
+  const lt = { scopes: [], unassigned: {} as never, holdings: holdings.map((h) => ({ holdingId: h.id, provider: h.key ? 'soa-upload' : 'none', sourceKey: h.key, equity: h.key ? { weightPct: 100 } : null, debt: null }) as unknown as HoldingLookthrough) } as unknown as ReviewLookthrough;
   return { baseAccepted: true, merge, lookthrough: lt, lookthroughError: null, holdings: holdings.map((h) => ({ id: h.id as never, instrumentName: h.name })) };
 };
 const slot = (loaded: LoadedSoa | LoadedBonds | null, error: null | ReturnType<typeof tooLargeRefusal> = null) => ({ fileName: 'client file.xlsx', size: 2048, loaded, error });
@@ -59,7 +59,7 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
 
   test('counts and rows skipped by reason, with the hedge note', () => {
     assert.deepEqual(lines(vm, 'counts'), [
-      '5 schemes read, 12 rows used, from the sheet "Statement".',
+      '7 schemes read from the sheet "Statement": 1 used by a holding of this review, 4 not used, 2 refused. 12 rows used.',
       '1 row skipped: no Corrected Name or Company Name.',
       '1 row skipped: Holding(%) zero or below (a negative row, such as a hedge, is left out, so its scheme is read gross).',
     ]);
@@ -149,11 +149,17 @@ describe('W-63c G1: the worked figure says what was typed and how it was read, f
 
 describe('W-63c F1: a total that is not finite, or too large to print, is never printed as a figure', () => {
   for (const [hold, why] of [[1e308, 'it is not a finite number'], [2e300, 'it is too large to print as a percentage']] as const) {
-    test(`rows of ${hold}: ${why}`, () => {
-      const l = soaLoaded([SOA_HEADER, ...twoRows('Huge AIF', hold, hold)]);
+    test(`rows of ${hold}: since W-73 the reader refuses the scheme; a record of such a weight reaching the slot another way still prints none (${why})`, () => {
+      const l = soaLoaded([SOA_HEADER, ...twoRows('Huge AIF', hold, hold), ...alphaRows('Alpha')]);
       const vm = clientUploadSlotView('soa', slot(l), ctxOf(l));
-      assert.deepEqual(lines(vm, 'not-100'), [`Huge AIF: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`]);
+      assert.equal(lines(vm, 'not-100'), null);
+      assert.match(lines(vm, 'unreadable')![0]!, /^Huge AIF: its Holding\(%\) column adds to (more than 1,000%|a total that is not a finite number)/);
       assert.ok(!/Infinity|NaN|e\+/.test(JSON.stringify(vm)), JSON.stringify(vm.notes));
+      // the guard of the not-100 line, on a record built by hand (the reader no longer returns one)
+      const forced: LoadedSoa = { ...l, records: { ...l.records, 'Huge AIF': { ...l.records['Alpha']!, weight: hold * 2 } } };
+      const f = clientUploadSlotView('soa', slot(forced), ctxOf(forced));
+      assert.deepEqual(lines(f, 'not-100'), [`Huge AIF: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`]);
+      assert.ok(!/Infinity|NaN|e\+/.test(JSON.stringify(f)), JSON.stringify(f.notes));
     });
   }
 });
