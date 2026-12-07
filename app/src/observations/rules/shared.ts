@@ -3,7 +3,7 @@
 // template. A rule reads figures; it never computes a new one: every percentage below is the engine's, unrounded, and
 // is rounded here only for the text (views/format.ts excelFixed, the one rounding rule of the app, D-039).
 
-import { displayRounded, excelFixed } from '../../views/format.ts';
+import { displayRounded, excelFixed, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { notRankedWhy } from '../../engine/lookthrough/figures.ts';
 
@@ -28,11 +28,34 @@ export const printedPct = (v: number): number => displayRounded(v, DEFAULT_DECIM
 /** W-75b: a sum or difference of printed figures, kept at two decimals (removes float noise: 16.67 + 16.66 is 33.33 exactly). */
 export const at2 = (v: number): number => Math.round(v * 100) / 100;
 
-/** W-75b (financial review B1): "past the {cap}% per-house cap" is judged on the share AS PRINTED: 20.004 prints 20.00 and is not past
- * a 20% cap, 19.995 prints 20.00 and is not, 20.005 prints 20.01 and is. CON-01 fires on it and CON-02's "neither breaches the cap"
- * excludes on it: one test. The rule bank says "above" with no rounding: judging at the printed precision is a default awaiting the
- * owner (the Moderator's rule). The engine's own `breaches` flag (engine/aggregate/amc.ts) is unrounded and is not changed here. */
-export const pastCap = (pct: number, cap: number): boolean => printedPct(pct) > cap;
+/** The engine's allowance for a division's last digit at the cap (engine/aggregate/amc.ts ROUNDING). */
+export const ENGINE_CAP_ROUNDING = 1e-9;
+/** W-75c (financial review V-79 delta B1): the cap verdict is the ENGINE's, as the fund-house table (views/amc.ts) and slide C-11 show
+ * it: the house's `breach` flag (engine/aggregate/amc.ts, unrounded share > cap + 1e-9), which the adapter copies into amc.rows; a row
+ * without the flag (a typed input) gets the same comparison on the same unrounded figure. CON-01 fires on it and CON-02's "neither
+ * breaches the cap" excludes on it: one test, the page's. */
+export const aboveCap = (row: Pick<AmcRow, 'pct' | 'breach'>, cap: number): boolean =>
+  (typeof row.breach === 'boolean' ? row.breach : row.pct > cap + ENGINE_CAP_ROUNDING);
+
+/** The most decimals a share is printed with beside its cap verdict (views/amc.ts CAP_MAX_DECIMALS). */
+const CAP_MAX_DECIMALS = 9;
+/**
+ * W-75c: a COPY of views/amc.ts capDecimals (not exported there; views/amc.ts is outside this lane), pinned equal to it by
+ * tests/unit/observations/obs-cap-agreement.test.ts over a grid of shares and caps through buildAmcVM. The decimals of a share printed
+ * beside its cap verdict: two, unless the share at two decimals reads as the cap itself; then the fewest that print it on the side of
+ * the cap its verdict puts it (20.004 "20.004%" above, 19.996 "19.996%" within). A share within the cap equal to it prints as the cap.
+ */
+export function capShareDecimals(v: number, cap: number, above: boolean): number {
+  if (displayRounded(v) !== displayRounded(cap)) return 2;
+  if (!above && v >= cap) return 2;
+  for (let d = 3; d <= CAP_MAX_DECIMALS; d++) {
+    const r = displayRounded(v, d);
+    if (above ? r > cap : r < cap) return d;
+  }
+  return 2;
+}
+/** W-75c: a house's share as the fund-house table prints it beside its cap verdict (views/format.ts displayPct at capShareDecimals). */
+export const capShareText = (v: number, cap: number, above: boolean): string => `${formatIndian(v, capShareDecimals(v, cap, above))}%`;
 
 /** A threshold for a text ("20" for the cap's "{cap}%"): as the table gives it, no rounding. */
 export const fmtThreshold = (v: number): string => String(v);
@@ -53,10 +76,11 @@ export function nameList(names: readonly string[]): string {
  * `amc.rows` is `AmcConcentration.houses`, largest first. A row marked 'total' (the screen's total row, from
  * `AmcConcentration.pctTotal`) or 'not-given' (holdings with no house, `notGiven`) is never a fund house: the rules skip it.
  */
-export type AmcRow = { key: string; name: string; pct: number; kind?: 'house' | 'total' | 'not-given' };
+export type AmcRow = { key: string; name: string; pct: number; kind?: 'house' | 'total' | 'not-given'; breach?: boolean | null };
 export const isAmcRow = (v: unknown): v is AmcRow =>
   isObj(v) && isText(v.key) && isText(v.name) && isFiniteNum(v.pct)
-  && (v.kind === undefined || v.kind === 'house' || v.kind === 'total' || v.kind === 'not-given');
+  && (v.kind === undefined || v.kind === 'house' || v.kind === 'total' || v.kind === 'not-given')
+  && (v.breach === undefined || v.breach === null || typeof v.breach === 'boolean');
 export const isAmcRows = (v: unknown): v is readonly AmcRow[] => Array.isArray(v) && v.every(isAmcRow);
 /** The fund houses alone: never the total row, never "house not given". */
 export const housesOnly = (rows: readonly AmcRow[]): AmcRow[] => rows.filter((r) => (r.kind ?? 'house') === 'house');

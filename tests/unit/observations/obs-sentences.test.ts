@@ -206,16 +206,17 @@ describe('W-75 item 6: one count-plus-noun helper, used everywhere', () => {
 
 describe('W-75b fix 1: a rule judges the figure it prints (CON-01, CON-02, PERF-07, PERF-10)', () => {
   const houses2 = (a: number, b: number) => figure([{ key: 'a', name: 'House A', pct: a }, { key: 'b', name: 'House B', pct: b }]);
-  test('CON-01: 20.004 prints 20.00 and is not past the 20% cap; 19.995 prints 20.00: not past; 20.005 prints 20.01: past', () => {
-    assert.equal(run1(CON_01, { 'amc.rows': houses2(20.004, 10) }).kind, 'silent');
+  // W-75c replaces W-75b's two tests here: the verdict is the engine's, as the fund-house table shows it, and the share prints with
+  // the table's decimals (tests/unit/observations/obs-cap-agreement.test.ts runs the same through the engine and the table)
+  test('CON-01: 20.004 is past the cap and prints "20.004%"; 19.995 is within; 20.005 prints "20.01%"', () => {
+    assert.match(composed([CON_01], { 'amc.rows': houses2(20.004, 10) }).shown[0]!.text!.full, /^House A runs 20\.004% of the mutual fund book, past the 20% per-house cap\./);
     assert.equal(run1(CON_01, { 'amc.rows': houses2(19.995, 10) }).kind, 'silent');
-    const c = composed([CON_01], { 'amc.rows': houses2(20.005, 10) });
-    assert.match(c.shown[0]!.text!.full, /^House A runs 20\.01% of the mutual fund book, past the 20% per-house cap\./);
+    assert.match(composed([CON_01], { 'amc.rows': houses2(20.005, 10) }).shown[0]!.text!.full, /^House A runs 20\.01% of the mutual fund book/);
   });
-  test('CON-02 uses the same test: at 20.004 it is evaluated and reads "neither breaches the cap"; at 20.005 it is silent', () => {
-    const c = composed([CON_02], { 'amc.rows': houses2(20.004, 14), 'amc.top2Pct': figure(34.004) });
-    assert.equal(c.shown[0]!.text!.full, 'House A at 20.00% and House B at 14.00%: neither breaches the cap, but together they are more than a third of the mutual fund book, so new money is better directed to other houses.');
-    assert.equal(run1(CON_02, { 'amc.rows': houses2(20.005, 14), 'amc.top2Pct': figure(34.005) }).kind, 'silent');
+  test('CON-02 uses the same test: silent at 20.004 (never "neither breaches the cap"); at 19.995 it prints "19.995%"', () => {
+    assert.equal(run1(CON_02, { 'amc.rows': houses2(20.004, 14), 'amc.top2Pct': figure(34.004) }).kind, 'silent');
+    const c = composed([CON_02], { 'amc.rows': houses2(19.995, 14), 'amc.top2Pct': figure(33.995) });
+    assert.match(c.shown[0]!.text!.full, /^House A at 19\.995% and House B at 14\.00%: neither breaches the cap, but together/);
   });
   test('CON-02 near the cap is judged on the printed share: 17.995 prints 18.00, within 2 pp of 20', () => {
     const c = composed([CON_02], { 'amc.rows': houses2(17.995, 10), 'amc.top2Pct': figure(27.995) });

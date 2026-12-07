@@ -12,7 +12,7 @@
 
 import { defineRule, isNumber } from '../framework.ts';
 import { fillTemplate, WITHHELD_FILL } from '../compose.ts';
-import { at2, fmtPct, fmtThreshold, housesOnly, isAmcRows, pastCap, printedPct } from './shared.ts';
+import { aboveCap, at2, capShareText, fmtThreshold, housesOnly, isAmcRows, printedPct } from './shared.ts';
 
 /** line 384, the bank's clause. */
 const TOP2_CLAUSE = 'together they are more than a third of the mutual fund book';
@@ -54,8 +54,8 @@ export const CON_02 = defineRule({
     const houses = housesOnly(ctx.values.houses);
     const [h1, h2] = houses;
     if (h1 === undefined || h2 === undefined) return [];
-    // W-75b: the same test as CON-01 (shared.ts pastCap): "neither breaches the cap" holds for the shares as printed
-    if (pastCap(h1.pct, cap)) return [];
+    // W-75c: the same test as CON-01 and the fund-house table (shared.ts aboveCap, the engine's verdict): "neither breaches the cap"
+    if (aboveCap(h1, cap)) return [];
     const top2 = ctx.values.top2Pct;
     // the TRIGGER is unchanged: the engine's top-two share (amc.top2Pct, unrounded, never printed in the text) at or above the
     // table's amc_top2_watch_pct (33, D-030)
@@ -77,7 +77,8 @@ export const CON_02 = defineRule({
         ctx.evidence('top2Pct'),
       ],
       fills: {
-        amc_1: h1.name, pct_1: fmtPct(h1.pct), amc_2: h2.name, pct_2: fmtPct(h2.pct),
+        // W-75c: each share as the fund-house table prints it beside its verdict (19.995 "19.995%", within)
+        amc_1: h1.name, pct_1: capShareText(h1.pct, cap, false), amc_2: h2.name, pct_2: capShareText(h2.pct, cap, aboveCap(h2, cap)),
         watch_clause: 'text' in clause ? clause.text : '',
         ...(top2Hit && !aThird ? { [WITHHELD_FILL]: 'diagnosis,implication' } : {}),
       },

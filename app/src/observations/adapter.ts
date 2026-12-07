@@ -131,7 +131,8 @@ function amcRows(s: ScopeLookthrough): Value<unknown> {
   if (gap) return gap;
   const v = (x: Value<number>): number => (x as PresentValue<number>).v;
   const rows = [
-    ...a.houses.map((h) => ({ key: h.key, name: h.name, pct: v(h.pct), kind: 'house' as const })),
+    // W-75c: the engine's cap verdict (null when the scope is not tested), the one the fund-house table and C-11 show
+    ...a.houses.map((h) => ({ key: h.key, name: h.name, pct: v(h.pct), kind: 'house' as const, breach: h.breach })),
     ...(a.notGiven ? [{ key: 'not-given', name: 'House not given', pct: v(a.notGiven.pct), kind: 'not-given' as const }] : []),
   ];
   return present(rows, 'pct', listProv(pcts, 'AmcConcentration.houses and .notGiven'));
