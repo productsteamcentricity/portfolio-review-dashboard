@@ -31,6 +31,13 @@
 //     contains AIF -> AIF ("PMS - Discretionary", "pms", "AIF Cat III" all read). A scheme whose rows give no class, give two
 //     classes, or give a category that is neither (a mutual fund, a SIF) is NOT returned: it is listed by name with the reason,
 //     never merged and never read as MF;
+//   - W-73: a scheme is REFUSED (listed in unreadable, the other schemes read as before) when a Holding(%) cell of it is not a
+//     finite number ("not a finite number"), or when its total read as percent (after the unit rule above), rounded to two
+//     decimals, is above SOA_TOTAL_CAP_PCT, a default awaiting the owner ("adds to more than 1,000%"; a sum of finite cells
+//     that overflows counts as above, W-73b); the reasons print no
+//     figure of the rows. Negative rows are counted per returned scheme (negativeRows), and "no usable row" says how many
+//     were negative. A scheme read as percent as typed whose total is not about 100, but whose plain non-cash values under 1
+//     read as fractions would make it about 100, is read as typed and listed (smallBesideLarge; W-73b);
 //   - names are never joined: the scheme name is the cell's trimmed text, and names that differ only in case, spacing or
 //     punctuation are listed in the report as near-names (Q-80 a: joined only through the product-bank pins).
 
@@ -75,6 +82,13 @@ export type SoaReport = {
   overHundred: Array<{ scheme: string; total: number }>;
   /** Schemes not returned, with the reason. */
   unreadable: Array<{ scheme: string; reason: string }>;
+  /** W-73: per returned scheme, the rows left out because their Holding(%) is negative (only schemes with one or more). They
+   * are also counted in rowsSkipped['holding-zero-or-negative']. */
+  negativeRows: Record<string, number>;
+  /** W-73b: returned schemes read as percent as typed whose total is NOT within PERCENT_TOLERANCE of 100, but would be if
+   * their plain, non-cash values under 1 were read as fractions (times 100); with the total as typed (r4). Read as typed,
+   * never refused or changed for it. */
+  smallBesideLarge: Array<{ scheme: string; total: number }>;
   /** Spellings of what may be one scheme; not joined. */
   nearNames: string[][];
 };
@@ -93,6 +107,36 @@ const EDGE = 1e-9;
 /** The reason given for a scheme whose plain weights are all at or below 1 and do not add to about 1: they could be fractions
  * or percent, so the scheme is refused (the owner's ruling of 4 Dec 2026). */
 export const SOA_AMBIGUOUS_TEXT = 'cannot tell whether the weights are fractions or percent: format the column as a percentage or type percent figures';
+
+/** W-73: the most one scheme's Holding(%) column may add to, read as percent (after the unit rule): a scheme adding to MORE
+ * than this is refused. MODERATOR DEFAULT AWAITING THE OWNER (ten times a whole portfolio: a geared long-short statement can
+ * honestly add to more than 100, so the cap is far above it; the other option is 200). */
+export const SOA_TOTAL_CAP_PCT = 1000;
+const CAP_TEXT = SOA_TOTAL_CAP_PCT.toLocaleString('en-IN');
+/** W-73: the refusals for a total the page cannot use. They print no figure of the rows (never an exponent, NaN or Infinity). */
+export const SOA_NOT_FINITE_CELL_TEXT = 'a value in its Holding(%) column is not a finite number, so no weight is read from this scheme';
+export const SOA_OVER_CAP_TEXT = `its Holding(%) column adds to more than ${CAP_TEXT}% (the most the page reads for one scheme, a default awaiting the owner), so no weight is read from this scheme`;
+/** W-73b: the "values under 1 typed as fractions?" rule (smallBesideLarge). ONE DEFAULT AWAITING THE OWNER, all its parts: a
+ * value counts when it is plain (not percent-formatted), not cash (isCash) and under 1; the scheme's plain values were read
+ * as percent as typed; its typed total is not within PERCENT_TOLERANCE (half a point) of 100; and with those values times 100
+ * (the others as typed) it would be within that tolerance of 100. The rule of W-73 (at most 10 rows) fired on ordinary short
+ * statements (a 0.8% residual beside nine larger lines) and is replaced. */
+const near100 = (t: number): boolean => Math.abs(t - 100) <= 100 * (PERCENT_TOLERANCE + EDGE);
+/** A name shown in a sentence: at most max code points (a surrogate pair is never split), else cut with its length said. */
+export function cutName(s: string, max = 120): string {
+  const cps = Array.from(s);
+  return cps.length <= max ? s : `${cps.slice(0, max).join('')}... (${cps.length} characters)`;
+}
+const NO_USABLE_ROW = 'no row with a usable holding';
+
+/** num() rounds to 6 decimals by multiplying by 1e6, which turns a finite cell above about 1.8e302 into Infinity; such a
+ * cell is read as its own finite value (rounding means nothing at that size), so a finite cell is never called not finite. */
+function holdingOf(raw: unknown): number | null {
+  const h = num(raw);
+  if (h === null || Number.isFinite(h) || Number.isNaN(h)) return h;
+  const f = typeof raw === 'number' ? raw : parseFloat(String(raw).trim().replace(/,/g, ''));
+  return Number.isFinite(f) ? f : h;
+}
 
 /** The class of one Product Category text by the base file's rule (engine/match/product-class.ts holdingClass): contains
  * PMS, else contains AIF. Null when it is neither. */
@@ -128,6 +172,10 @@ type Acc = {
   rows: Array<{ company: string; hold: number; pct: boolean; sector: string; mcap: string; cash: boolean }>;
   classes: Set<string>;
   skipped: Record<SoaSkipReason, number>;
+  /** Rows skipped because the Holding(%) is below 0 (a subset of skipped['holding-zero-or-negative']). */
+  negative: number;
+  /** A Holding(%) cell read as NaN or an infinity (W-73). */
+  notFinite: boolean;
 };
 
 const zero = (): Record<SoaSkipReason, number> => ({ 'no-scheme-name': 0, 'no-stock-name': 0, 'holding-missing-or-not-a-number': 0, 'holding-zero-or-negative': 0 });
@@ -146,15 +194,16 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
     const scheme = clean(r[c.scheme]);
     if (!scheme) { stray['no-scheme-name']++; continue; }
     let a = by.get(scheme);
-    if (!a) by.set(scheme, (a = { rows: [], classes: new Set(), skipped: zero() }));
+    if (!a) by.set(scheme, (a = { rows: [], classes: new Set(), skipped: zero(), negative: 0, notFinite: false }));
     const cat = clean(r[c.category]);
     if (cat) a.classes.add(soaClassOf(cat) ?? 'other:' + cat);
     const company = clean(r[c.corrected]) || clean(r[c.company]);
     if (!company) { a.skipped['no-stock-name']++; continue; }
     const raw = r[c.holding];
-    const hold = num(raw);
+    const hold = holdingOf(raw);
     if (hold == null) { a.skipped['holding-missing-or-not-a-number']++; continue; }
-    if (hold <= 0) { a.skipped['holding-zero-or-negative']++; continue; }
+    if (!Number.isFinite(hold)) { a.notFinite = true; continue; } // W-73: the scheme is refused below
+    if (hold <= 0) { a.skipped['holding-zero-or-negative']++; if (hold < 0) a.negative++; continue; }
     a.rows.push({ company, hold, pct: percentCells.has(cellKey(i, c.holding)), sector: clean(r[c.sector]) || 'Others', mcap: clean(r[c.mcap]) || 'Others', cash: isCash(company) });
   }
 
@@ -163,6 +212,8 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
   const overHundred: SoaReport['overHundred'] = [];
   const unreadable: SoaReport['unreadable'] = [];
   const readAsFractions: string[] = [];
+  const negativeRows: Record<string, number> = Object.create(null);
+  const smallBesideLarge: SoaReport['smallBesideLarge'] = [];
   const skipped = stray;
   let rowsRead = 0;
   for (const [scheme, a] of by) {
@@ -173,7 +224,12 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
     else if (classes.length > 1) reason = 'its rows give more than one Product Category reading (' + classes.map((k) => k.replace(/^other:/, '')).join(', ') + '), so the class cannot be read';
     else if (reading.length === 0) reason = 'Product Category "' + classes[0]!.slice(6) + '" is neither PMS nor AIF';
     if (reason) { unreadable.push({ scheme, reason }); continue; }
-    if (a.rows.length === 0) { unreadable.push({ scheme, reason: 'no row with a usable holding' }); continue; }
+    if (a.notFinite) { unreadable.push({ scheme, reason: SOA_NOT_FINITE_CELL_TEXT }); continue; }
+    if (a.rows.length === 0) {
+      const neg = a.negative === 0 ? '' : a.negative === 1 ? ': 1 row has a negative Holding(%)' : `: ${a.negative} rows have a negative Holding(%)`;
+      unreadable.push({ scheme, reason: NO_USABLE_ROW + neg });
+      continue;
+    }
     const plainRows = a.rows.filter((x) => !x.pct);
     const plainMax = Math.max(0, ...plainRows.map((x) => x.hold));
     const plainSum = plainRows.reduce((s, x) => s + x.hold, 0);
@@ -184,16 +240,28 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
     const wholeSum = a.rows.reduce((s, x) => s + x.hold, 0);
     const plainFraction = plainRows.length > 0 && !plainPercent && Math.abs(wholeSum - 1) <= PERCENT_TOLERANCE + EDGE;
     if (plainRows.length > 0 && !plainPercent && !plainFraction) { unreadable.push({ scheme, reason: SOA_AMBIGUOUS_TEXT }); continue; }
+    // W-73: the total read as percent, after the unit rule; a sum that overflows, or one above the cap, refuses the scheme.
+    // W-73b: an overflow of finite cells is a sum above the cap (the simpler true sentence); the cap is judged at the two
+    // decimals a total is printed at, so 254 + 111.6 + 196.8 + 437.6 (1000.0000000000001 in floating point) is 1,000
+    const pctOf = (x: Acc['rows'][number]): number => (x.pct || plainFraction ? x.hold * 100 : x.hold);
+    const pctTotal = a.rows.reduce((s, x) => s + pctOf(x), 0);
+    if (!Number.isFinite(pctTotal) || Math.round(pctTotal * 100) / 100 > SOA_TOTAL_CAP_PCT) { unreadable.push({ scheme, reason: SOA_OVER_CAP_TEXT }); continue; }
     for (const k of Object.keys(skipped) as SoaSkipReason[]) skipped[k] += a.skipped[k];
+    if (a.negative > 0) negativeRows[scheme] = a.negative;
     scale[scheme] = plainPercent ? (plainRows.length === a.rows.length ? 'percent' : 'mixed') : 'fraction';
     if (plainFraction) readAsFractions.push(scheme);
+    // W-73b: the rule above near100 (one default awaiting the owner); never for a scheme read as fractions or a formatted cell
+    const small = (x: Acc['rows'][number]): boolean => !x.pct && !x.cash && x.hold < 1;
+    if (plainPercent && !near100(pctTotal) && a.rows.some(small) && near100(a.rows.reduce((t, x) => t + (small(x) ? x.hold * 100 : pctOf(x)), 0))) {
+      smallBesideLarge.push({ scheme, total: r4(pctTotal) as number });
+    }
     const mcap = new Map<string, number>();
     const sector = new Map<string, number>();
     const stocks: Array<[string, number, string]> = [];
     let total = 0;
     let secTotal = 0;
     for (const x of a.rows) {
-      const h = x.pct || plainFraction ? x.hold * 100 : x.hold;
+      const h = pctOf(x);
       const m = x.cash ? 'Others' : x.mcap;
       mcap.set(m, (mcap.get(m) ?? 0) + h);
       if (!x.cash) {
@@ -221,7 +289,7 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
   if (names.length === 0 && unreadable.length === 0) return { ok: false, reason: 'the statement has no scheme rows' };
   return {
     ok: true, records,
-    report: { schemesRead: names.length, rowsRead, rowsSkipped: skipped, scale, readAsFractions, overHundred, unreadable, nearNames: nearNameGroups([...by.keys()]) },
+    report: { schemesRead: names.length, rowsRead, rowsSkipped: skipped, scale, readAsFractions, overHundred, unreadable, negativeRows, smallBesideLarge, nearNames: nearNameGroups([...by.keys()]) },
   };
 }
 
@@ -241,7 +309,7 @@ export function loadSoaLookthrough(bytes: Uint8Array, fileName: string, xlsx: Cl
     const read = readSoaLookthrough(s.rows, s.percentCells);
     if (!read.ok) { firstFailure ||= read.reason; continue; }
     if (read.report.schemesRead === 0) {
-      return { refused: true, reason: 'no-records', message: 'no scheme could be read: none has a readable class (PMS or AIF), a usable holding and weights of a known unit (fractions or percent)', detail: read.report.unreadable.map((u) => u.scheme + ': ' + u.reason) };
+      return { refused: true, reason: 'no-records', message: 'no scheme could be read: none has a readable class (PMS or AIF), a usable holding, weights of a known unit (fractions or percent) and a Holding(%) total the page can use', detail: read.report.unreadable.map((u) => cutName(u.scheme) + ': ' + u.reason) };
     }
     return { fileName, bytes: bytes.length, sha256: sha256Hex(bytes), sheet: s.name, records: read.records, report: read.report };
   }

@@ -193,7 +193,7 @@ describe('W-63b F3: the refusal wording', () => {
     const neg = xlsxOf({ S: [SOA_HEADER, ['PMS', 'Neg PMS', 'Hedge Ltd.', '', -10, 'Bank', 'INE000000000', 'Large Cap']] });
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'neg.xlsx', bytes: neg });
     const r = soaSlot(store.get()).refusal!;
-    assert.ok(r.details.includes('Neg PMS: no row with a usable holding'), JSON.stringify(r.details));
+    assert.ok(r.details.includes('Neg PMS: no row with a usable holding: 1 row has a negative Holding(%)'), JSON.stringify(r.details));
     assert.ok(r.details.includes('A row is not usable when its Holding(%) is blank, not a number, zero or negative.'));
   });
   test('the unused list says when a scheme is used', () => {
@@ -423,5 +423,145 @@ describe('A15: state rules (KI-001, W-9, the deck picker, the exports)', () => {
     const mc = rows.filter((r) => r[c(LT_SHEET_HEADERS.block)] === 'Market cap' && String(r[0] ?? '') !== '');
     const got = Object.fromEntries(mc.map((r) => [r[c(LT_SHEET_HEADERS.name)], Math.round((r[c(LT_SHEET_HEADERS.pct)] as number) * 1e6) / 1e6]));
     assert.deepEqual(got, { 'Large Cap': 70, 'Small Cap': 20, Others: 10 });
+  });
+});
+
+// W-73 (reviews of 7 Dec, H1 and H3): the reviewers' cases through the real reader, the store and section 4. A review holds
+// the PMS "Huge PMS" and the PMS "Alpha" (1 Cr each); the statement holds Alpha (40 / 30 / 20 / cash 10) and Huge PMS with the
+// case's rows. Hand-worked: 60 + 30 with -1e308 left out adds to 90; 1e-300 reads as 0 and is skipped, so 60 alone adds to 60.
+describe('W-73: an impossible total is refused; section 4 prints no absurd figure and no untrue reason', () => {
+  const twoBook = () => bookBytes(loadSheetJS(), [
+    bookRow({ name: 'Huge PMS', asset: 'Equity', product: 'PMS', mv: CR, folio: 'H1' }),
+    bookRow({ name: 'Alpha', asset: 'Equity', product: 'PMS', mv: CR, folio: 'P1' }),
+  ]);
+  const hugeRows = (holds: unknown[]) => holds.map((h, i) => ['PMS', 'Huge PMS', `Huge Co ${i} Ltd.`, '', h, 'IT', 'INE000000000', 'Large Cap']);
+  const run = (holds: unknown[]) => {
+    const store = createStore({ wiring: uploadWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'b.xlsx', bytes: twoBook() });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...hugeRows(holds), ...alphaRows('Alpha')] }) });
+    const s = store.get();
+    const huge = s.review!.holdings.find((x) => x.instrumentName === 'Huge PMS')!;
+    const lt = s.lookthrough.result!.holdings.find((x) => x.holdingId === huge.id)!;
+    const vm = soaSlot(s);
+    const sec4 = equityVM(s.lookthrough.result!.scopes.find((x) => x.basis.key === 'family')!, { unit: s.review!.displayUnit });
+    return { s, lt, vm, sec4 };
+  };
+  const strings = (x: unknown, out: string[] = []): string[] => {
+    if (typeof x === 'string') out.push(x);
+    else if (Array.isArray(x)) for (const y of x) strings(y, out);
+    else if (x && typeof x === 'object') for (const y of Object.values(x)) strings(y, out);
+    return out;
+  };
+  const ABSURD = /e\+\d|Infinity|NaN|[\d,]{16,}/;
+  for (const [label, holds, words] of [
+    ['1e308 + 1e308', [1e308, 1e308], /adds to more than 1,000%/],
+    ['9e307 + 9e307', [9e307, 9e307], /adds to more than 1,000%/],
+    ['2e300', [2e300], /more than 1,000%/],
+    ['5e20 + 6e20', [5e20, 6e20], /more than 1,000%/],
+    ['600 + 500', [600, 500], /more than 1,000%/],
+  ] as Array<[string, unknown[], RegExp]>) {
+    test(`${label}: Huge PMS is refused on the slot with a true reason; the holding does not use it; section 4 prints no absurd figure and no "analytics record" reason`, () => {
+      const { lt, vm, sec4 } = run(holds);
+      const refused = note(vm, 'unreadable')!;
+      assert.equal(refused.length, 1);
+      assert.match(refused[0]!, /^Huge PMS: /);
+      assert.match(refused[0]!, words);
+      assert.notEqual(lt.provider, 'soa-upload', 'the holding takes nothing from the refused scheme');
+      assert.ok(!note(vm, 'use')!.some((l) => l.startsWith('Huge PMS')), 'never "used by" for a refused scheme');
+      assert.equal(vm.chip, 'In use, see the notes', 'Alpha is used; a refused scheme is in the notes');
+      assert.equal(note(vm, 'counts')![0], '2 schemes found on the sheet "S": 1 used by a holding of this review, 0 read but not used, 1 refused. 4 rows read into the schemes not refused.');
+      const shown = [...strings(vm), ...strings(sec4)];
+      assert.ok(!shown.some((t) => ABSURD.test(t)), shown.filter((t) => ABSURD.test(t)).join(' | '));
+      assert.ok(!shown.some((t) => /analytics record of this scheme gives no/.test(t)), 'no untrue reason');
+    });
+  }
+  test('600 + 400 (exactly 1,000): accepted and used; the not-100 line states 1,000.00% plainly', () => {
+    const { lt, vm } = run([600, 400]);
+    assert.equal(lt.provider, 'soa-upload');
+    assert.equal(note(vm, 'unreadable'), null);
+    assert.match(note(vm, 'not-100')!.find((l) => l.startsWith('Huge PMS'))!, /the rows add to 1,000\.00%, more than 100%/);
+  });
+  test('-1e308 beside 60 and 30: accepted on 60 + 30 = 90 (market cap shares of 90), the negative row said on the slot', () => {
+    const { lt, vm, sec4 } = run([60, 30, -1e308]);
+    assert.equal(lt.provider, 'soa-upload');
+    assert.deepEqual(Object.fromEntries((lt.equity?.marketCap ?? []).map((r) => [r.label, Math.round(r.pct * 1e6) / 1e6])), { 'Large Cap': 100 });
+    assert.deepEqual(note(vm, 'negative'), ['Huge PMS: 1 row with a negative Holding(%) was left out.']);
+    assert.match(note(vm, 'not-100')!.find((l) => l.startsWith('Huge PMS'))!, /the rows add to 90\.00%/);
+    assert.ok(![...strings(vm), ...strings(sec4)].some((t) => ABSURD.test(t)));
+  });
+  test('1e-300 beside 60: the tiny row reads as 0 and is skipped as zero; Huge PMS reads 60; no negative note', () => {
+    const { lt, vm } = run([1e-300, 60]);
+    assert.equal(lt.provider, 'soa-upload');
+    assert.equal(note(vm, 'negative'), null);
+    assert.match(note(vm, 'not-100')!.find((l) => l.startsWith('Huge PMS'))!, /the rows add to 60\.00%/);
+  });
+});
+
+describe('W-73: the slot never says "In use" for a scheme nothing draws weight from; counts add up', () => {
+  test('a holding that matches an uploaded scheme but takes no weight from it: the scheme is listed not used, with the reason; chip not "In use"', () => {
+    const w = uploadWiring();
+    const inner = w.lookthrough!;
+    // the engine path that gave a holding the upload's name and no weight (the 1e308 case before W-73), forced here
+    w.lookthrough = (review, overrides, uploads) => {
+      const r = inner(review, overrides, uploads);
+      return { ...r, holdings: r.holdings.map((h) => (h.provider === 'soa-upload' ? { ...h, equity: null, debt: null } : h)) };
+    };
+    const { store } = reviewed(w);
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
+    const vm = soaSlot(store.get());
+    assert.equal(vm.chip, 'Read, not used by any holding');
+    assert.ok(!vm.status!.startsWith('In use'));
+    assert.deepEqual(note(vm, 'use'), ['No holding of this review uses an uploaded scheme.']);
+    assert.equal(note(vm, 'unused')![0], 'Alpha: matched by the holding Alpha, but its record gives that holding no equity or debt weight, so the holding takes nothing from it.');
+    assert.equal(note(vm, 'counts')![0], '3 schemes found on the sheet "Statement": 0 used by a holding of this review, 3 read but not used, 0 refused. 8 rows read into the schemes not refused.');
+  });
+  test('counts: schemes read = used + not used + refused, with every kind present', () => {
+    const { store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows('Alpha'),
+      ...twoRows('Beta AIF', 25, 75), ...twoRows('Odd AIF', 0.3, 0.3), ...twoRows('Big AIF', 600, 500)] }) });
+    const line = note(soaSlot(store.get()), 'counts')![0]!;
+    assert.equal(line, '4 schemes found on the sheet "S": 1 used by a holding of this review, 1 read but not used, 2 refused. 6 rows read into the schemes not refused.');
+    const [all, used, notUsed, refused] = line.match(/\d+/g)!.map(Number);
+    assert.equal(all, used! + notUsed! + refused!);
+  });
+  test('W-73b B1: the reviewer\'s input (the review holds Alpha; the file holds Alpha and Zeta PMS 60 / 40): every word of the counts line is true', () => {
+    const { store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows('Alpha'), ...twoRows('Zeta PMS', 60, 40, 'PMS')] }) });
+    const vm = soaSlot(store.get());
+    assert.deepEqual(note(vm, 'counts'), ['2 schemes found on the sheet "S": 1 used by a holding of this review, 1 read but not used, 0 refused. 6 rows read into the schemes not refused.', 'No row skipped.']);
+  });
+  test('W-73b: "No row skipped." is never shown beside a refused scheme whose rows were skipped; the heading of refused schemes says "refused"', () => {
+    const { store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows('Alpha'), ...twoRows('All Neg AIF', -1, -2)] }) });
+    const vm = soaSlot(store.get());
+    assert.deepEqual(note(vm, 'counts'), ['2 schemes found on the sheet "S": 1 used by a holding of this review, 0 read but not used, 1 refused. 4 rows read into the schemes not refused.', 'No row skipped in the schemes not refused.']);
+    assert.equal(vm.notes.find((n) => n.id === 'unreadable')!.heading, 'Schemes refused (nothing of them is used)');
+  });
+  test('W-73b: a scheme name is cut at 120 characters in a slot sentence', () => {
+    const { store } = reviewed();
+    const long = 'L'.repeat(150) + ' AIF';
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows('Alpha'),
+      ['AIF', long, 'A Ltd.', '', 70, 'IT', 'INE000000000', 'Large Cap'], ['AIF', long, 'B Ltd.', '', 30, 'IT', 'INE000000000', 'Large Cap'], ['AIF', long, 'C Ltd.', '', -5, 'IT', 'INE000000000', 'Large Cap']] }) });
+    const vm = soaSlot(store.get());
+    assert.deepEqual(note(vm, 'negative'), ['L'.repeat(120) + '... (154 characters): 1 row with a negative Holding(%) was left out.']);
+    assert.ok(!JSON.stringify(vm.notes).includes('L'.repeat(121)), 'cut in every note');
+  });
+  test('negative rows on the slot: singular and plural; the small-value note (default awaiting the owner) for 50, 0.3, 0.2, not for 50, 49.5, 0.5', () => {
+    const { store } = reviewed();
+    const neg = (scheme: string, holds: number[]) => holds.map((h, i) => ['AIF', scheme, `N${i} Ltd.`, '', h, 'IT', 'INE000000000', 'Large Cap']);
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows('Alpha'),
+      ...neg('One Neg AIF', [70, 40, -10]), ...neg('Two Neg AIF', [80, 20, -3, -2]), ...neg('Small AIF', [50, 0.3, 0.2]), ...neg('Whole AIF', [50, 49.5, 0.5]), ...neg('All Neg AIF', [-1, -2])] }) });
+    const vm = soaSlot(store.get());
+    assert.deepEqual(note(vm, 'negative'), ['One Neg AIF: 1 row with a negative Holding(%) was left out.', 'Two Neg AIF: 2 rows with a negative Holding(%) were left out.']);
+    assert.deepEqual(note(vm, 'small'), ['Small AIF: the rows add to 50.50%; if the values under 1 were typed as fractions they would add to about 100%. They were read as percentages as typed: check the Holding(%) column.']);
+    assert.deepEqual(note(vm, 'unreadable'), ['All Neg AIF: no row with a usable holding: 2 rows have a negative Holding(%).']);
+  });
+  test('a file whose every scheme has no usable row: the refusal details say how many rows were negative and what a usable row is', () => {
+    const { store } = reviewed();
+    store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'neg.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ['PMS', 'Neg PMS', 'Hedge Ltd.', '', -10, 'Bank', 'INE000000000', 'Large Cap']] }) });
+    const r = soaSlot(store.get()).refusal!;
+    assert.deepEqual(r.details, ['Neg PMS: no row with a usable holding: 1 row has a negative Holding(%)', 'A row is not usable when its Holding(%) is blank, not a number, zero or negative.']);
   });
 });

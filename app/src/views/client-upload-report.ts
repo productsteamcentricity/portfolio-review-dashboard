@@ -1,24 +1,25 @@
 // The two client look-through slots of section 1 (plan M2.3, piece A15; uploads U-11 PMS/AIF statement, U-12 direct bonds;
 // parity rows E-09, E-10; KI-367, KI-001): the words of each slot from what the reader returned (ingest/soa-lookthrough.ts,
-// ingest/bonds.ts) and what the engine did with it (engine/lookthrough/client-uploads.ts withClientUploads, unusedUploads).
+// ingest/bonds.ts) and what the engine did with it (engine/lookthrough/client-uploads.ts withClientUploads, and each holding's
+// look-through: a scheme is used only by a holding that draws a weight from it, W-73).
 // Selection and labelling only: no look-through arithmetic here (every figure on section 4 is the engine's). Every list the
 // reader returns is shown, as plain text the component prints as text nodes (escaped). The reader's record keys (`sourceKey`,
 // a name that may carry the " (*)" mark) are never printed: a scheme is named as the statement names it.
 // Sentences never contain an en or em dash (D-029).
 
 import type { Holding } from '../model/holding.ts';
-import type { ReviewLookthrough } from '../model/lookthrough.ts';
+import type { HoldingLookthrough, ReviewLookthrough } from '../model/lookthrough.ts';
 import type { ClientUploadError } from '../ingest/client-workbook.ts';
 import { CLIENT_LIMITS } from '../ingest/client-workbook.ts';
 import type { LoadedSoa, SoaSkipReason } from '../ingest/soa-lookthrough.ts';
-import { SOA_SKIP_TEXT } from '../ingest/soa-lookthrough.ts';
+import { SOA_SKIP_TEXT, cutName } from '../ingest/soa-lookthrough.ts';
 import type { BondSkipReason, LoadedBonds } from '../ingest/bonds.ts';
 import { BOND_SKIP_TEXT } from '../ingest/bonds.ts';
 import type { AddedUpload, ClientUploadsMerge } from '../engine/lookthrough/client-uploads.ts';
 import { nameKey } from '../engine/match/normalize.ts';
 import { LT_UPLOAD_CELL_NO_DATE } from './lookthrough.ts'; // W-63c N1: section 4's own cell text
-import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT, unusedUploads } from '../engine/lookthrough/client-uploads.ts';
-import { plainText, plural } from './format.ts';
+import { UPLOAD_DATE_MISSING_TEXT, UPLOADED_TWICE_TEXT } from '../engine/lookthrough/client-uploads.ts';
+import { formatIndian, plainText, plural } from './format.ts';
 
 export type ClientUploadKind = 'soa' | 'bonds';
 /** What the engine did with the uploads (withClientUploads without its sources), and (W-63b F2) the uploaded schemes whose
@@ -62,6 +63,11 @@ export const NO_USABLE_ROW_TEXT = 'A row is not usable when its Holding(%) is bl
 export const CLASS_RULE_TEXT = 'An uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.';
 export const EMPTY_REFUSAL: ClientUploadError = Object.freeze({ refused: true, reason: 'unreadable', message: 'the file is empty' });
 const HEDGE_NOTE = ' (a negative row, such as a hedge, is left out, so its scheme is read gross)';
+/** W-73b: the note for a scheme the reader lists in smallBesideLarge (its typed total X). Default wording awaiting the owner. */
+export const smallBesideLargeLine = (scheme: string, total: number): string =>
+  `${scheme}: the rows add to ${formatIndian(total, 2)}%; if the values under 1 were typed as fractions they would add to about 100%. They were read as percentages as typed: check the Holding(%) column.`;
+/** W-73: the reason given for an uploaded scheme a holding matched but took no weight from. */
+export const MATCHED_NO_WEIGHT_TEXT = 'but its record gives that holding no equity or debt weight, so the holding takes nothing from it.';
 
 /** The chip's tone (the values of ui/components/group.tsx ChipTone). */
 export type ChipTone = 'ok' | 'warn' | 'crit' | 'idle';
@@ -118,9 +124,11 @@ function safe(s: string): string {
 /** A file name longer than FILE_NAME_MAX characters is cut, with its length said. */
 const FILE_NAME_MAX = 120;
 function fileName(s: string): string {
-  const t = safe(s);
-  return t.length <= FILE_NAME_MAX ? t : `${t.slice(0, FILE_NAME_MAX)}... (${t.length} characters)`;
+  return cutName(safe(s), FILE_NAME_MAX);
 }
+/** W-73b: a scheme name in a sentence, made safe and cut as a file name is (120 code points; a surrogate pair is never split). */
+const sch = (s: string): string => cutName(safe(s), FILE_NAME_MAX);
+const qs = (s: string): string => `"${sch(s)}"`;
 const q = (s: string): string => `"${safe(s)}"`;
 const sentence = (s: string): string => { const t = safe(s); return /[.?!]$/.test(t) ? t : `${t}.`; };
 
@@ -158,7 +166,7 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
     return { ...base, chip: 'Refused', tone: 'crit', cls: 'upload-slot is-error', status, canRemove: true, disabledReason: null,
       refusal: {
         sentence: `Refused: ${sentence(e.message)}`,
-        details: [...(e.detail ?? []).map(safe), ...((e.detail ?? []).some((d) => d.endsWith('no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
+        details: [...(e.detail ?? []).map(safe), ...((e.detail ?? []).some((d) => d.includes(': no row with a usable holding')) ? [NO_USABLE_ROW_TEXT] : [])],
         kept: slot.replacedAccepted ? `${KEPT_NOTHING} ${REPLACED_TEXT}` : KEPT_NOTHING,
       } };
   }
@@ -166,9 +174,9 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
     const notes = soaNotes(slot.loaded as LoadedSoa, ctx);
     // B3 (Gate B): "In use" only when a holding uses an uploaded scheme; "see the notes" when others are not used, not read,
     // or not adding to 100
-    const m = ctx.merge, lt = ctx.lookthrough;
-    const used = m !== null && lt !== null && m.added.some((a) => lt.holdings.some((h) => h.provider === 'soa-upload' && h.sourceKey === a.key));
-    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused'].includes(n.id));
+    // W-73: "used" means a holding of the review on screen draws weight from an uploaded scheme (drawsFrom), never a mere match
+    const used = usedSchemes(ctx).size > 0;
+    const warn = notes.some((n) => ['unreadable', 'not-100', 'twice', 'not-added', 'unused', 'small'].includes(n.id));
     const chip = !used ? 'Read, not used by any holding' : warn ? 'In use, see the notes' : 'In use';
     const status = `${chip}. ${file}`; // C1 (Gate B): the outcome is announced with the status
     return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
@@ -176,41 +184,64 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
   return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status: `Read, not used. ${file}`, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
 }
 
-function skippedLines<K extends string>(skipped: Record<K, number> | null, text: Readonly<Record<K, string>>, extra: Partial<Record<K, string>> = {}): string[] {
+/** `scope` (W-73b): where the counts were taken, when not every row of the file ("in the schemes not refused"); `unscoped`
+ * reasons are counted over the whole sheet (a row without a scheme name belongs to no scheme). */
+function skippedLines<K extends string>(skipped: Record<K, number> | null, text: Readonly<Record<K, string>>, extra: Partial<Record<K, string>> = {}, scope = '', unscoped: readonly K[] = []): string[] {
   if (!skipped) return [];
-  const out = (Object.keys(text) as K[]).filter((k) => (skipped[k] ?? 0) > 0).map((k) => `${plural(skipped[k], 'row', 'rows')} skipped: ${text[k]}${extra[k] ?? ''}.`);
-  return out.length ? out : ['No row skipped.'];
+  const out = (Object.keys(text) as K[]).filter((k) => (skipped[k] ?? 0) > 0).map((k) => `${plural(skipped[k], 'row', 'rows')} skipped${unscoped.includes(k) ? '' : scope}: ${text[k]}${extra[k] ?? ''}.`);
+  return out.length ? out : [`No row skipped${scope}.`];
 }
 
 function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const r = s.report;
   const notes: ClientNoteList[] = [];
+  // W-73 item 3, W-73b: the counts add up: schemes found = used + read but not used + refused; the rows are those read into
+  // the schemes not refused (used or not), and a refused scheme's skipped rows are not in the skipped lines (they say so)
+  const usedKeys = usedSchemes(ctx);
+  const usedCount = Object.keys(s.records).filter((k) => (ctx.merge?.added ?? []).some((a) => a.scheme === k && usedKeys.has(a.key))).length;
   notes.push({ id: 'counts', heading: 'Read', lines: [
-    `${plural(r.schemesRead, 'scheme', 'schemes')} read, ${plural(r.rowsRead, 'row', 'rows')} used, from the sheet ${q(s.sheet)}.`,
-    ...skippedLines<SoaSkipReason>(r.rowsSkipped, SOA_SKIP_TEXT, { 'holding-zero-or-negative': HEDGE_NOTE }),
+    `${plural(r.schemesRead + r.unreadable.length, 'scheme', 'schemes')} found on the sheet ${q(s.sheet)}: ${usedCount} used by a holding of this review, ${r.schemesRead - usedCount} read but not used, ${r.unreadable.length} refused. ${plural(r.rowsRead, 'row', 'rows')} read into the schemes not refused.`,
+    ...skippedLines<SoaSkipReason>(r.rowsSkipped, SOA_SKIP_TEXT, { 'holding-zero-or-negative': HEDGE_NOTE }, r.unreadable.length ? ' in the schemes not refused' : '', ['no-scheme-name']),
   ] });
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
-  notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${safe(k)}: ${scaleText[r.scale[k]!]}.`) });
+  notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${sch(k)}: ${scaleText[r.scale[k]!]}.`) });
   if (r.readAsFractions.length) {
-    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(safe) });
+    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(sch) });
   }
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
   if (off.length) notes.push({ id: 'not-100', heading: 'Rows not adding to 100%', lines: off.map((k) => notHundredLine(k, s.records[k]!, r.overHundred.some((o) => o.scheme === k), r.scale[k] ?? 'percent', r.readAsFractions.includes(k))) });
+  // W-73 item 4: the reader's count of negative rows per scheme (no arithmetic here)
+  const neg = Object.entries(r.negativeRows ?? {}).filter(([, n]) => n > 0);
+  if (neg.length) notes.push({ id: 'negative', heading: 'Negative rows left out', lines: neg.map(([k, n]) => `${sch(k)}: ${n === 1 ? '1 row with a negative Holding(%) was left out' : `${n} rows with a negative Holding(%) were left out`}.`) });
+  // W-73b: the reader's rule (ingest/soa-lookthrough.ts near100, one default awaiting the owner); wording a default awaiting the owner
+  if ((r.smallBesideLarge ?? []).length) notes.push({ id: 'small', heading: 'Values under 1 that may be fractions (default awaiting the owner)', lines: r.smallBesideLarge.map((x) => smallBesideLargeLine(sch(x.scheme), x.total)) });
   if (r.unreadable.length) {
-    notes.push({ id: 'unreadable', heading: 'Schemes not read (nothing of them is used)', lines: r.unreadable.map((u) => `${safe(u.scheme)}: ${sentence(u.reason)}`) });
+    notes.push({ id: 'unreadable', heading: 'Schemes refused (nothing of them is used)', lines: r.unreadable.map((u) => `${sch(u.scheme)}: ${sentence(u.reason)}`) });
   }
   if (r.nearNames.length) {
-    notes.push({ id: 'near-names', heading: 'Spellings that may be one scheme (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
+    notes.push({ id: 'near-names', heading: 'Spellings that may be one scheme (reported, never joined)', lines: r.nearNames.map((g) => g.map(qs).join(', ')) });
   }
   const m = ctx.merge;
   const twice = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason === UPLOADED_TWICE_TEXT) : [];
-  if (twice.length) notes.push({ id: 'twice', heading: 'Uploaded twice (neither is used)', lines: [twice.map((t) => q(t.scheme)).join(', '), TWICE_EXPLAINED] });
+  if (twice.length) notes.push({ id: 'twice', heading: 'Uploaded twice (neither is used)', lines: [twice.map((t) => qs(t.scheme)).join(', '), TWICE_EXPLAINED] });
   const other = m ? m.notAdded.filter((n) => n.from === 'statement' && n.reason !== UPLOADED_TWICE_TEXT) : [];
-  if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${safe(n.scheme)}: ${sentence(n.reason)}`) });
+  if (other.length) notes.push({ id: 'not-added', heading: 'Read but not used', lines: other.map((n) => `${sch(n.scheme)}: ${sentence(n.reason)}`) });
   notes.push(useNote(m, ctx));
-  const unused = m && ctx.lookthrough ? unusedUploads(m, ctx.lookthrough.holdings) : [];
-  if (unused.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: [...unused.map(safe), CLASS_RULE_TEXT] });
+  // W-73 item 3: every added scheme no holding draws weight from, with the true reason: matched without a weight, or not matched
+  if (m && ctx.lookthrough) {
+    const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
+    const lines: string[] = [];
+    let unmatched = false;
+    for (const a of m.added) {
+      if (usedKeys.has(a.key)) continue;
+      const matched = matchersOf(ctx.lookthrough, a.key);
+      if (matched.length === 0) { unmatched = true; lines.push(sch(a.scheme)); continue; }
+      const who = matched.map((h) => names.get(h.holdingId) ?? 'a holding');
+      lines.push(`${sch(a.scheme)}: matched by the ${who.length === 1 ? 'holding' : 'holdings'} ${who.join(', ')}, ${MATCHED_NO_WEIGHT_TEXT}`);
+    }
+    if (lines.length) notes.push({ id: 'unused', heading: 'Not used by any holding', lines: unmatched ? [...lines, CLASS_RULE_TEXT] : lines });
+  }
   notes.push({ id: 'date', heading: 'Date', lines: [SOA_DATE_TEXT] });
   return notes;
 }
@@ -224,11 +255,11 @@ function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over:
   // W-63c F1: a total that is not finite, or too large for toFixed to print plainly (1e21 and above), is never printed
   if (!Number.isFinite(w) || !(w > 0) || w >= 1e21) {
     const why = Number.isFinite(w) && w > 0 ? 'it is too large to print as a percentage' : 'it is not a finite number';
-    return `${safe(scheme)}: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`;
+    return `${sch(scheme)}: the rows' total could not be stated: ${why}, so no worked figure is given; check the Holding(%) column.`;
   }
   const top = rec.stocks[0];
-  const worked = top ? ` (${rowRead(top[1], scale, plainFractions)}reads ${((top[1] / w) * 100).toFixed(2)})` : '';
-  return `${safe(scheme)}: the rows add to ${w.toFixed(2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
+  const worked = top ? ` (${rowRead(top[1], scale, plainFractions)}reads ${formatIndian((top[1] / w) * 100, 2)})` : '';
+  return `${sch(scheme)}: the rows add to ${formatIndian(w, 2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
 }
 
 /** W-63c G1: what was typed in a row and how the reader read it, from the reader's flags for its scheme: percent as typed; plain
@@ -236,12 +267,28 @@ function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over:
  * mixed scheme the row's own kind is not in the record, so no typed value is named. `v` is the row as read (percent). */
 function rowRead(v: number, scale: 'percent' | 'fraction' | 'mixed', plainFractions: boolean): string {
   const typed = String(Number((v / 100).toFixed(6)));
-  if (scale === 'percent') return `a row typed ${v.toFixed(2)} `;
-  if (scale === 'mixed') return `a row read as ${v.toFixed(2)}%, `;
-  return plainFractions ? `a row typed ${typed}, read as ${v.toFixed(2)}%, ` : `a row of ${typed} in a percent-formatted cell, read as ${v.toFixed(2)}%, `;
+  if (scale === 'percent') return `a row typed ${formatIndian(v, 2)} `;
+  if (scale === 'mixed') return `a row read as ${formatIndian(v, 2)}%, `;
+  return plainFractions ? `a row typed ${typed}, read as ${formatIndian(v, 2)}%, ` : `a row of ${typed} in a percent-formatted cell, read as ${formatIndian(v, 2)}%, `;
 }
 
-/** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it). */
+/** W-73: a holding draws weight from its record when the engine gave it an equity or debt weight above 0. */
+function drawsWeight(h: HoldingLookthrough): boolean {
+  const pos = (x: { weightPct: number } | null | undefined): boolean => x != null && Number.isFinite(x.weightPct) && x.weightPct > 0;
+  return pos(h.equity) || pos(h.debt);
+}
+/** The holdings the engine gave an uploaded scheme's record (provider "soa-upload", by the key the engine gave it). */
+function matchersOf(lt: ReviewLookthrough, key: string): HoldingLookthrough[] {
+  return lt.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === key);
+}
+/** W-73 item 3: the keys of the uploaded schemes at least one holding of the review on screen draws weight from. */
+function usedSchemes(ctx: ClientSlotContext): Set<string> {
+  const m = ctx.merge, lt = ctx.lookthrough;
+  if (!m || !lt) return new Set();
+  return new Set(m.added.filter((a) => matchersOf(lt, a.key).some(drawsWeight)).map((a) => a.key));
+}
+
+/** Which holding uses which uploaded scheme (provider "soa-upload", by the key the engine gave it, with a weight above 0). */
 function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNoteList {
   const heading = 'Used in the look-through';
   if (!m && ctx.mergeError) return { id: 'use', heading, lines: [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`] };
@@ -250,9 +297,9 @@ function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNot
   const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
   const lines: string[] = [];
   for (const a of m.added) {
-    const users = ctx.lookthrough.holdings.filter((h) => h.provider === 'soa-upload' && h.sourceKey === a.key).map((h) => names.get(h.holdingId) ?? 'a holding');
+    const users = matchersOf(ctx.lookthrough, a.key).filter(drawsWeight).map((h) => names.get(h.holdingId) ?? 'a holding');
     if (users.length === 0) continue;
-    lines.push(`${safe(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
+    lines.push(`${sch(a.scheme)} (${a.pcls}): used by ${users.join(', ')} (the look-through's source for it: the uploaded statement).${a.key !== a.scheme || (m.sameName ?? []).includes(a.scheme) ? ` ${SAME_NAME_TEXT}` : ''}`);
   }
   if (lines.length === 0) lines.push(m.added.length ? 'No holding of this review uses an uploaded scheme.' : 'No scheme of the statement could be added to the look-through.');
   return { id: 'use', heading, lines };
