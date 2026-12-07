@@ -9,19 +9,33 @@
 // keys as its subject; severity watch below `overlap_pair_very_high_pct`, attention at or above it (line 277).
 // Inputs read, never computed: the engine's pairs (model/lookthrough.ts OverlapPair, `pct` read as a number: rounded to
 // two decimals by the engine, 99.5 and above reads 100, E-40) and its funds (OverlapFund: index, sourceKey, label) with
-// each fund's weight in the scope (`weightPct`, percent of the scope's value), the bank's "fund weights".
+// each fund's weight in the scope (`weightPct`, the engine's, two decimals: percent of the scope's market value, a base
+// that is a default awaiting the owner, engine/overlap.ts FUND_WEIGHT_BASE_DEFAULT), the bank's "fund weights" (W-71).
 // A pair figure is whole for its two funds (a fund enters the matrix only with a company list), so no coverage clause:
-// the funds without a list are outside the matrix and never shown as 0% (OverlapResult.notCovered).
+// the funds without a list are outside the matrix and never shown as 0% (OverlapResult.notCovered). The card says how many
+// funds were compared and how many holdings were outside, the engine's own count (overlap.notCovered, optional) (W-71 4c).
 // RB: {stronger_fund} needs the composite quality, which no engine gives yet: the RB action stays unfilled and is
 // dropped (§4 item 1). Suppression by DIV-04 for the hub's pairs (line 287) is DIV-04's, not built yet.
-// Default awaiting the owner: affected share = the two funds' weights together (the bank names the input, not the sum);
-// no pointer wording is given (L-W2, L-O3), so no pointers.
+// Withheld (W-71, compose.ts WITHHELD_FILL, exactly as the advice guard withholds a part; the card shows "wording awaiting the
+// owner"; never in the text an analyst edits or exports):
+//   - the RO action, which advises ("Consolidating the pair ...") though it carries none of the guard's words;
+//   - the diagnosis "Two active fees are being paid ..." when a fund of the pair is passive (the adapter's copy of the
+//     category-index row's flag, a word test that is itself a default awaiting the owner), or when the app cannot tell
+//     (flag null or absent). Default awaiting the owner: the pair still fires (the overlap is a fact).
+// Defaults awaiting the owner: affected share = the two funds' weights together (the bank names the input, not the sum); the
+// card-note wording below; no pointer wording is given (L-W2, L-O3), so no pointers.
 
 import { defineRule } from '../framework.ts';
 import { fmtPct } from './shared.ts';
+import { plainText } from '../../views/format.ts';
+import { WITHHELD_FILL } from '../compose.ts';
+import { CARD_NOTES_FILL } from './div-08.ts';
+import { OBSERVATION_THRESHOLDS } from '../thresholds.ts';
+import type { ObservationInput } from '../../model/observation.ts';
 
 type PairIn = { a: number; b: number; pct: number };
-type FundIn = { index: number; sourceKey: string; label: string; weightPct: number };
+type FundIn = { index: number; sourceKey: string; label: string; weightPct: number; passive?: boolean | null };
+type NotCoveredIn = { holdings: number };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isIdx = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -30,7 +44,47 @@ const isPairs = (v: unknown): v is readonly PairIn[] =>
   Array.isArray(v) && v.every((p) => isObj(p) && isIdx(p.a) && isIdx(p.b) && p.a < p.b && isPct(p.pct));
 const isFunds = (v: unknown): v is readonly FundIn[] =>
   Array.isArray(v) && v.every((f, i) => isObj(f) && f.index === i && typeof f.sourceKey === 'string' && f.sourceKey !== ''
-    && typeof f.label === 'string' && f.label !== '' && isPct(f.weightPct) && f.weightPct >= 0);
+    && typeof f.label === 'string' && f.label !== '' && isPct(f.weightPct) && f.weightPct >= 0
+    && (f.passive === undefined || f.passive === null || typeof f.passive === 'boolean'));
+const isNotCovered = (v: unknown): v is NotCoveredIn => isObj(v) && isIdx(v.holdings);
+
+/** W-71 4c, W-71b F2 (wording a default awaiting the owner): which funds were compared (`head`), and what the engine's count
+ * counts (`tail`): OverlapResult.notCovered lists, one entry per HOLDING, the holdings of positive value of funds expected to hold
+ * equity (an equity sleeve in the look-through's expected sleeves: equity and hybrid funds, funds of funds) that have no company
+ * list; never a debt fund, a deposit, a bond, a REIT or a direct share. The words say that and nothing wider. */
+export function comparedParts(funds: number, notCovered: NotCoveredIn | undefined): { head: string; tail: string } {
+  const head = `the ${funds} funds with a company list`;
+  if (notCovered === undefined) return { head, tail: 'the number of holdings of funds without a company list is not available' };
+  const n = notCovered.holdings;
+  if (n === 0) return { head, tail: 'no holding of a fund expected to hold equity is without one' };
+  return n === 1
+    ? { head, tail: '1 holding of a fund expected to hold equity has no company list and is outside the comparison' }
+    : { head, tail: `${n} holdings of funds expected to hold equity have no company list and are outside the comparison` };
+}
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** W-71b (code review F4): a fund name in a card note on one line: control characters (a line break included) become a space,
+ * then views/format.ts plainText (whitespace collapsed, en and em dashes to a hyphen-minus). */
+const oneLine = (s: string): string => plainText(s.replace(/\p{Cc}/gu, ' '));
+
+/** Why the diagnosis ("Two active fees") is not true for the pair, or null when both funds are known to be active (W-71 4b). */
+function diagnosisWithheldWhy(fa: FundIn, fb: FundIn): string | null {
+  const passive = [fa, fb].filter((f) => f.passive === true).map((f) => `${oneLine(f.label)} is passive (an index fund or ETF by the app's word test, a default awaiting the owner)`);
+  const unknown = [fa, fb].filter((f) => f.passive !== true && f.passive !== false).map((f) => `the app cannot tell whether ${oneLine(f.label)} is passive (no index comparison of this scope gives its flag, or it is a fund of funds)`);
+  const why = [...passive, ...unknown];
+  return why.length === 0 ? null : why.join('; ');
+}
+
+/** W-60b H1 / W-71 4c: what a SILENT DIV-03 tested, for section 3's line (rules/index.ts OUTCOME_NOTES). */
+export function div03OutcomeNote(m: ObservationInput['metrics']): string | null {
+  const f = m['overlap.funds'];
+  const p = m['overlap.pairs'];
+  if (f?.kind !== 'value' || !isFunds(f.v) || p?.kind !== 'value' || !isPairs(p.v)) return null;
+  const nc = m['overlap.notCovered'];
+  const high = OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct;
+  const { head, tail } = comparedParts(f.v.length, nc?.kind === 'value' && isNotCovered(nc.v) ? nc.v : undefined);
+  return `no pair of ${head} is at or above ${fmtPct(high)}; ${tail}`;
+}
 
 export const DIV_03 = defineRule({
   id: 'DIV-03',
@@ -44,6 +98,7 @@ export const DIV_03 = defineRule({
   inputs: {
     pairs: { path: 'overlap.pairs', is: isPairs },
     funds: { path: 'overlap.funds', is: isFunds },
+    notCovered: { path: 'overlap.notCovered', is: isNotCovered, optional: true },
   },
   thresholds: ['overlap_pair_high_pct', 'overlap_pair_very_high_pct'],
   templates: {
@@ -51,6 +106,7 @@ export const DIV_03 = defineRule({
       evidence: '{fund_a} and {fund_b} share {pair_pct} of their holdings.',
       diagnosis: 'Two active fees are being paid for substantially the same portfolio.',
       implication: 'The second fund adds little diversification.',
+      // the bank's own words; withheld by the rule's WITHHELD_FILL until the owner rules (it advises)
       action: 'Consolidating the pair would keep the exposure with one fee.',
     },
     RB: {
@@ -63,6 +119,8 @@ export const DIV_03 = defineRule({
   evaluate(ctx) {
     const { overlap_pair_high_pct: high, overlap_pair_very_high_pct: veryHigh } = ctx.t;
     const funds = ctx.values.funds;
+    const c = comparedParts(funds.length, ctx.values.notCovered);
+    const compared = `Compared: ${c.head}. ${capital(c.tail)}.`;
     const out = [];
     for (const p of ctx.values.pairs) {
       if (p.pct < high) continue;
@@ -71,6 +129,12 @@ export const DIV_03 = defineRule({
       // A pair naming a fund the list lacks is not a figure the rule can state: the guard of the whole input cannot
       // see it, so the rule fails (an error naming it), never a sentence with a hole.
       if (fa === undefined || fb === undefined) throw new Error(`overlap pair ${p.a}-${p.b} names a fund that overlap.funds lacks`);
+      const diagWhy = diagnosisWithheldWhy(fa, fb);
+      const notes = [
+        compared,
+        `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)} of the scope's market value (the base a default awaiting the owner).`,
+        ...(diagWhy === null ? [] : [`Diagnosis withheld (wording awaiting the owner): ${diagWhy}.`]),
+      ];
       out.push({
         severity: p.pct >= veryHigh ? 'attention' as const : 'watch' as const,
         subject: `${fa.sourceKey}|${fb.sourceKey}`,
@@ -80,7 +144,11 @@ export const DIV_03 = defineRule({
           ctx.evidence('funds', { metric: `overlap.funds[${p.a}].label`, value: fa.label, unit: 'label' }),
           ctx.evidence('funds', { metric: `overlap.funds[${p.b}].label`, value: fb.label, unit: 'label' }),
         ],
-        fills: { fund_a: fa.label, fund_b: fb.label, pair_pct: fmtPct(p.pct) },
+        fills: {
+          fund_a: fa.label, fund_b: fb.label, pair_pct: fmtPct(p.pct),
+          [WITHHELD_FILL]: ['action', ...(diagWhy === null ? [] : ['diagnosis'])].join(','),
+          [CARD_NOTES_FILL]: notes.join('\n'),
+        },
       });
     }
     return out;

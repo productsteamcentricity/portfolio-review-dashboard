@@ -23,7 +23,7 @@
 import type { Holding } from '../model/holding.ts';
 import type { ClientId, DistributorId } from '../model/ids.ts';
 import type { LookthroughExclusion, OverlapFund, OverlapPair, OverlapResult, OverlapSelection } from '../model/lookthrough.ts';
-import type { MissingValue, Provenance } from '../model/value.ts';
+import type { MissingValue, Provenance, Value } from '../model/value.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from './value.ts';
 import { sourcesOf } from './aggregate/totals.ts';
@@ -79,12 +79,42 @@ type Entry = { items: Item[]; weights: Weights };
 
 const distinct = <T>(xs: ReadonlyArray<T | null>): T[] => [...new Set(xs.filter((x): x is T => x !== null))];
 
-function fundOf(e: Entry, index: number): OverlapFund {
+/**
+ * W-71: the base of a fund's weight (DIV-03's "fund weights"; the rule bank names no base). DEFAULT AWAITING THE OWNER: the fund's
+ * market value as a percent of the scope's total market value (ScopeBasis.cmv, the denominator of every weight of the scope and the
+ * total of the holdings sheet's Allocation % column). The other simple option: a percent of the equity funds looked through.
+ */
+export const FUND_WEIGHT_BASE_DEFAULT = 'default awaiting the owner: a fund\'s weight is its market value as a percent of the scope\'s total market value';
+/** Decimals of a fund's weight: judged and printed at this precision (the display rule's two decimals). */
+export const FUND_WEIGHT_DECIMALS = 2;
+const WEIGHT_SCALE = 10 ** FUND_WEIGHT_DECIMALS;
+
+/** The fund's weight in its scope, or why there is none (never 0): see FUND_WEIGHT_BASE_DEFAULT. */
+function weightOf(e: Entry, label: string, total: Value<number> | undefined, prov: Provenance): Value<number> {
+  const no = (status: MissingValue['status'], why: string): MissingValue => missing(status, `the weight of ${label} in the scope is not available: ${why}`, prov);
+  if (total === undefined) return no(STATUS.NOT_AVAILABLE, 'the scope\'s total market value was not given to the overlap engine');
+  if (total.kind === 'missing') return no(total.status, `the scope's total market value is not available: ${total.reason}`);
+  const t = total.v;
+  if (!Number.isFinite(t)) return no(STATUS.NOT_AVAILABLE, 'the scope\'s total market value is not a finite number');
+  if (t === 0) return no(STATUS.NOT_APPLICABLE, 'the scope\'s total market value is 0');
+  if (t < 0) return no(STATUS.NOT_APPLICABLE, 'the scope\'s total market value is negative');
+  // a holding of the fund without a market value: the fund's value is not known (Item.cmv reads it as 0, which is never used here)
+  const gap = e.items.find((x) => x.h.cmv.kind !== 'value');
+  if (gap && gap.h.cmv.kind === 'missing') return no(gap.h.cmv.status, `the market value of its holding ${String(gap.h.id)} is missing: ${gap.h.cmv.reason}`);
+  const v = e.items.reduce((s, x) => s + x.cmv, 0);
+  if (!Number.isFinite(v)) return no(STATUS.NOT_AVAILABLE, 'its market value is not a finite number');
+  if (v <= 0) return no(STATUS.NOT_APPLICABLE, `its market value is ${v === 0 ? '0' : 'negative'}`);
+  if (v > t) return no(STATUS.NOT_COMPARABLE, 'its market value is above the scope\'s total market value (a holding of the scope has a negative market value)');
+  return present(Math.round((v / t) * 100 * WEIGHT_SCALE) / WEIGHT_SCALE, 'pct', prov);
+}
+
+function fundOf(e: Entry, index: number, total: Value<number> | undefined): OverlapFund {
   const first = e.items[0]!;
   const holdings: Holding[] = e.items.map((x) => x.h);
   const prov = (method: string): Provenance => ({ sources: [...sourcesOf(holdings), ...recordSources(first)], method });
   let listed = 0;
   for (const w of e.weights.values()) listed += w;
+  const weightProv = prov(`engine: the market value of the holdings of this fund as a percent of the scope's total market value, rounded to ${FUND_WEIGHT_DECIMALS} decimals (${FUND_WEIGHT_BASE_DEFAULT})`);
   return {
     index, sourceKey: first.lt.sourceKey!, label: first.h.instrumentName, provider: first.lt.provider, asOn: first.lt.asOn,
     holdingIds: holdings.map((h) => h.id),
@@ -93,6 +123,7 @@ function fundOf(e: Entry, index: number): OverlapFund {
     cmv: present(e.items.reduce((s, x) => s + x.cmv, 0), 'cr', prov('engine: sum of the market values of the holdings of this fund')),
     companies: e.weights.size,
     listedPct: present(listed, 'pct', prov('engine: sum of the weights of the companies the source lists, as a share of the whole fund')),
+    weightPct: weightOf(e, first.h.instrumentName, total, weightProv),
   };
 }
 
@@ -124,8 +155,10 @@ function noPair(items: readonly Item[], funds: number): MissingValue {
     : missing(STATUS.NOT_APPLICABLE, 'the scope holds fewer than two funds with equity');
 }
 
-/** The overlap of the funds held by a scope: `items` are its included holdings in review order (engine/lookthrough itemsOf). */
-export function computeOverlap(items: readonly Item[]): OverlapResult {
+/** The overlap of the funds held by a scope: `items` are its included holdings in review order (engine/lookthrough itemsOf);
+ * `scopeTotal` the scope's total market value (ScopeBasis.cmv), the base of each fund's weight (W-71). Without it every
+ * weight is missing, naming why. */
+export function computeOverlap(items: readonly Item[], scopeTotal?: Value<number>): OverlapResult {
   const entries = new Map<string, Entry>();
   for (const x of items) {
     const weights = weightsOf(x);
@@ -144,7 +177,7 @@ export function computeOverlap(items: readonly Item[]): OverlapResult {
       pairs.push({ a, b, pct: present(overlapPct(c.sum), 'pct', prov), commonCompanies: c.companies });
     }
   }
-  return { funds: list.map(fundOf), pairs, unavailable: pairs.length > 0 ? null : noPair(items, list.length), notCovered: overlapNotCovered(items) };
+  return { funds: list.map((e, i) => fundOf(e, i, scopeTotal)), pairs, unavailable: pairs.length > 0 ? null : noPair(items, list.length), notCovered: overlapNotCovered(items) };
 }
 
 /**

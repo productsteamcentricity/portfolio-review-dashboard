@@ -485,6 +485,10 @@ export type OverlapFund = {
    * it (a pair from 99.5 on reads 100, which can be above it). */
   companies: number;
   listedPct: Value<number>;
+  /** W-71 (DIV-03's "fund weights"): `cmv` as a percent of the SCOPE's total market value (ScopeBasis.cmv), rounded to two
+   * decimals; missing, naming the fund, when either is missing, zero, negative or not finite (never 0). The base is a default
+   * awaiting the owner (engine/overlap.ts FUND_WEIGHT_BASE_DEFAULT). */
+  weightPct: Value<number>;
 };
 
 /**
