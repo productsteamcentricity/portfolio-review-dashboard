@@ -9,9 +9,13 @@ import { SHEETS } from '../sheet-names.ts';
 
 const opt = (s: string | null | undefined): CellSpec => (s === null || s === undefined || s === '' ? null : strCell(s));
 
-/** An entry's detail as "key=value" pairs in key order. */
+/**
+ * An entry's detail as "key=value" pairs in key order. W-106 (KI-436, AC-19 "No NaN or Infinity in any output"): a key
+ * whose value is null is left out, never printed as the text "null"; with every key null the cell is blank, as for an
+ * empty detail. Default (the Moderator's, ticket check 8 W-106 default 5).
+ */
 export function detailText(detail: Readonly<Record<string, string | number | boolean | null>>): string {
-  return Object.keys(detail).sort().map((k) => `${k}=${detail[k] === null ? 'null' : String(detail[k])}`).join('; ');
+  return Object.keys(detail).sort().filter((k) => detail[k] !== null).map((k) => `${k}=${String(detail[k])}`).join('; ');
 }
 
 export function auditLogSheet(ctx: BuildContext): SheetSpec {

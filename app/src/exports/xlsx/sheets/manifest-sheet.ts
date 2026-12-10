@@ -70,6 +70,9 @@ export function manifestSheet(ctx: BuildContext, formulas: readonly WrittenFormu
   add('buildId', strCell(input.build.buildId));
   add('channel', strCell(input.build.channel));
   add('reviewFingerprint', strCell(input.reviewFingerprint));
+  // W-106 (KI-423a; architecture §11 "Switching": recorded in the audit log and the manifest): the review mode as its
+  // code, as the mode-switch audit entry prints it (from=/to=). No mode given: no row.
+  if (input.mode !== undefined) add('mode', strCell(input.mode));
   add('sourceSha256', strCell(input.sources.map((s) => s.id).join(' ')));
   add('namedInputs', strCell('none in this version'));
   add('editableRanges', strCell('none in this version'));
