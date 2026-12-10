@@ -89,7 +89,7 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
   const p = buildPicker(buildDeckManifest({ mode: 'RO', data, rendered: M14 }));
   assert.equal(p.groups.length, 10);
   const g = (id: string) => p.groups.find((x) => x.sectionId === id)!;
-  // Built today: C-01, C-03, C-05, C-06 and C-08. Present but not built: C-02, C-07, C-15, C-20, C-21, C-22, C-25.
+  // Built today: C-01, C-02 (W-120), C-03, C-05, C-06 and C-08. Present but not built: C-07, C-15, C-20, C-21, C-22, C-25.
   const holdings = g('holdings-performance');
   assert.deepEqual(holdings.entries.map((e) => [e.id, e.state, e.reason]), [
     ['C-03:holdings-performance', 'unavailable', 'No slide of the section can be produced yet'],
@@ -104,9 +104,11 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
   assert.deepEqual(overview.counts, { selectable: 1, always: 0, automatic: 1, unavailable: 4, selectedByDefault: 1 });
   assert.deepEqual(g('market-update').entries.map((e) => e.reason), [EMPTY, 'No market update pages in the folder']);
   assert.deepEqual(g('closing').entries.map((e) => [e.id, e.state, e.reason]), [['C-05', 'always', null], ['C-06', 'selectable', null]]);
-  assert.deepEqual(p.defaultSelection, ['C-01', 'C-08', 'C-06']);
-  // 3 selectable, 1 always (the disclaimer), 1 automatic (the overview divider), the rest unavailable.
-  assert.deepEqual(p.totals, { slides: RO.length, selectable: 3, unavailable: RO.length - 5, selectedByDefault: 3 });
+  // W-120: the title slide C-02 is built, tickable and on by default right after the cover (deck-picker.ts, default awaiting the owner).
+  assert.deepEqual(p.defaultSelection, ['C-01', 'C-02', 'C-08', 'C-06']);
+  assert.deepEqual(g('opening').entries.map((e) => [e.id, e.state, e.selectedByDefault]), [['C-01', 'selectable', true], ['C-02', 'selectable', true]]);
+  // 4 selectable, 1 always (the disclaimer), 1 automatic (the overview divider), the rest unavailable.
+  assert.deepEqual(p.totals, { slides: RO.length, selectable: 4, unavailable: RO.length - 6, selectedByDefault: 4 });
   assert.deepEqual(p.downloads, [{ sectionId: 'portfolio-overview', title: 'Portfolio overview', slideIds: ['C-08'] }]);
 });
 
@@ -114,8 +116,8 @@ test('selection under the Q-40 default rules', () => {
   const m = buildDeckManifest({ mode: 'RO', data, rendered: M14 });
   // Full deck: what can be produced now, in order; every other slide is reported with its reason.
   const full = resolveSelection(m, { scope: 'full' });
-  assert.deepEqual(full.ids, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
-  assert.equal(full.left.length, RO.length - 5);
+  assert.deepEqual(full.ids, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
+  assert.equal(full.left.length, RO.length - 6);
   assert.deepEqual(full.left.find((l) => l.id === 'C-22'), { id: 'C-22', reason: REASON_NOT_BUILT });
   // Picked deck: the pick, its divider and the disclaimer (always).
   const pick = resolveSelection(m, { scope: 'picked', ids: ['C-08', 'C-09', 'C-03:annexure', 'C-99'] });
@@ -136,7 +138,7 @@ test('two sections never put a divider beside a divider: a divider needs a produ
   // Rebalancing has data (C-27) but no renderer: its divider is not offered, so no divider ends the deck.
   const full = resolveSelection(m, { scope: 'full' });
   assert.ok(!full.ids.includes('C-03:rebalancing'));
-  assert.deepEqual(full.ids, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
+  assert.deepEqual(full.ids, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -162,14 +164,14 @@ const FULL_FACTS: DeckFacts = {
   data: { 'C-04': { present: true }, 'C-27': { present: true }, 'C-15:current': { present: true } },
 };
 const FRAME_IDS = ['C-01', 'C-03:market-update', 'C-03:portfolio-overview', 'C-03:analytics-overlap', 'C-03:holdings-performance', 'C-03:rebalancing', 'C-03:annexure'];
-const IDS = [...FRAME_IDS, 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
+const IDS = [...FRAME_IDS, 'C-02', 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
 const TITLES = ['Market update', 'Portfolio overview', 'Analytics and overlap', 'Holdings and performance', 'Rebalancing', 'Annexure'];
 /** The deck order of IDS: the plan's positions, not the order of IDS. */
-const ORDER = ['C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:analytics-overlap', 'C-15:current', 'C-03:holdings-performance', 'C-21', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
+const ORDER = ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:analytics-overlap', 'C-15:current', 'C-03:holdings-performance', 'C-21', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
 
 const near = (a: number, b: number, what: string): void => assert.ok(Math.abs(a - b) <= 0.05, `${what}: ${a} is not ${b}`);
 const BELOW_OK = new Set(['chrome footer band', 'chrome preview marker', 'placeholder logo']);
-const FRAME_NAMES = /^(C-0[136] |chrome footer band|chrome preview marker|placeholder logo)/;
+const FRAME_NAMES = /^(C-0[1236] |chrome footer band|chrome preview marker|placeholder logo)/;
 
 async function frame(over = {}): Promise<{ bytes: Uint8Array; slides: Slide[]; build: Awaited<ReturnType<typeof buildDeckFromIds>> }> {
   const m = buildDeckManifest(FULL_FACTS);
@@ -181,9 +183,10 @@ const at = (slides: Slide[], id: string): Slide => slides[ORDER.indexOf(id)] as 
 
 test('a deck of the cover, six dividers, their content, disclaimer and closing: count, order, text, fonts, colours', async () => {
   const { slides, build } = await frame();
-  assert.equal(build.slides, 15);
+  // W-120: 16 slides, the title slide C-02 second (was 15).
+  assert.equal(build.slides, 16);
   assert.deepEqual(build.built, ORDER);
-  assert.equal(slides.length, 15);
+  assert.equal(slides.length, 16);
   // Cover: ink ground, the ring, the default text in 54 pt bold white Cambria, a gold rule; no logo.
   const cover = slides[0] as Slide;
   assert.match(cover.xml, /<p:bg>[\s\S]*?<a:srgbClr val="000000"\/>/);
@@ -233,7 +236,7 @@ test('AC-20: every text object is text; no picture but the logo; the preview mar
 test('every frame object inside x 13 to 947 and above y 495, except the footer band, its marker and the lower-right logo', async () => {
   const { slides } = await frame({ artwork: null });
   const withArt = await frame({ artwork: { dataUri: pngDataUri(1600, 900), widthPx: 1600, heightPx: 900 } });
-  const frames = (xs: Slide[]): Slide[] => ['C-01', ...FRAME_IDS.slice(1), 'C-06'].map((id) => at(xs, id));
+  const frames = (xs: Slide[]): Slide[] => ['C-01', 'C-02', ...FRAME_IDS.slice(1), 'C-06'].map((id) => at(xs, id));
   for (const s of [...frames(slides), ...frames(withArt.slides)]) {
     for (const o of s.shapes) {
       assert.match(o.name, FRAME_NAMES);
