@@ -186,7 +186,9 @@ describe('W-9 family 1 (Zulu): every input the analyst gives a family, then its 
     // The positive control: without it, an absence after the switch would prove nothing.
     const where = (t: string): string[] => allHits(f1, [t]);
     for (const t of [ZQ1_FAMILY_LABEL, ZULU.clientOne, ZULU.pms, shaOf(Z_BASE), ZULU.baseFileName]) assert.ok(where(t).some((x) => x.startsWith('workbook')), `the workbook of family 1 holds ${t}`);
-    assert.ok(where(ZQ1_CLIENT_LABEL).some((x) => x.startsWith('workbook')), 'the workbook holds the client label');
+    // W-118b2 (D24: the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the workbook follows
+    // the scope picked in step 7 (client one), so client two's label is not in it
+    assert.ok(!where(ZQ1_CLIENT_LABEL).some((x) => x.startsWith('workbook')), 'the workbook of client one\'s scope does not hold client two\'s label');
     assert.ok(where(ZQ1_DAY_TEXT).some((x) => x.startsWith('workbook')), 'the workbook holds the typed date as text');
     assert.ok(fileHits(f1.bookText, [], [ZQ1_DAY_SERIAL]).length > 0, 'the workbook holds the typed date as an Excel serial cell');
     assert.ok(where(ZQ1_FAMILY_LABEL).some((x) => x.startsWith('full deck')), 'the full deck holds the family label');
@@ -197,15 +199,31 @@ describe('W-9 family 1 (Zulu): every input the analyst gives a family, then its 
     for (const f of [f1.fullDeck, f1.slide, f1.book]) assert.ok(f.fileName.startsWith('ZQ1_FAMILY_'), `file name ${f.fileName}`);
     // The edit: its text is family state (observations.edits); the audit entry of the edit carries two text hashes, not the text
     // (services/audit-log.ts auditObservationEdit), and the workbook's Audit Log carries them. The text itself reaches no deck:
-    // the edit was made on the family scope and the deck shows the scope picked in step 7 (client one's). W-89 (E-86): the
-    // workbook's Observations sheet shows the family scope, so the text is there, in its Edited Text and Slide Text cells only.
+    // the edit was made on the family scope and the deck shows the scope picked in step 7 (client one's). W-118b2: the workbook's
+    // Observations sheet now shows that scope too (D19), so the text is in no file (before, it was in that sheet's Edited Text
+    // and Slide Text cells).
     const edit = f1State.exportLog.find((e) => e.id.startsWith('edit:'))!;
     const hashes = [String(edit.detail['beforeHash']), String(edit.detail['afterHash'])];
     assert.ok(hashes.every((h) => /^[0-9a-f]{16}$/.test(h)));
     assert.ok(hashes.every((h) => where(h).some((x) => x.startsWith('workbook'))), 'the Audit Log sheet holds the edit\'s hashes');
     assert.ok(hits(f1State.observations, ['ZQ1-EDIT']).length > 0, 'the state holds the edit text');
     const editAt = where('ZQ1-EDIT').filter((x) => !x.startsWith('workbook xl/worksheets/'));
-    assert.deepEqual(editAt.map((x) => x.replace(/R\d+C/, 'R?C')), ['workbook Observations!R?C9: "ZQ1-EDIT"', 'workbook Observations!R?C10: "ZQ1-EDIT"'], 'the edit text is in the workbook\'s Observations sheet only (Edited Text, Slide Text), in no deck');
+    assert.deepEqual(editAt, [], 'the family scope\'s edit text is in no file made at client one\'s scope');
+    // W-118b2 fix 1 (code review F2): the positive control of both absences: a workbook made at the family scope holds client two's
+    // label and the edit text (Observations, Edited Text and Slide Text), so the scan above can find each. The scope and the overlap
+    // choice of step 7 are set again afterwards.
+    const atScope = store.get().scopeKey;
+    store.dispatch({ type: 'scope-picked', key: 'family' });
+    acknowledgeAllCatalogue(store);
+    await store.exportWorkbook();
+    const famBook = bookText(saved.at(-1)!.bytes);
+    assert.equal(saved.at(-1)!.kind, 'xlsx');
+    assert.ok(fileHits(famBook, [ZQ1_CLIENT_LABEL]).length > 0, 'the family-scope workbook holds client two\'s label (control)');
+    assert.deepEqual(fileHits(famBook, ['ZQ1-EDIT']).filter((x) => !x.startsWith('xl/worksheets/')).map((x) => x.replace(/R\d+C/, 'R?C')), ['Observations!R?C9: "ZQ1-EDIT"', 'Observations!R?C10: "ZQ1-EDIT"'], 'the family-scope workbook holds the edit text (control)');
+    store.dispatch({ type: 'scope-picked', key: atScope });
+    store.dispatch({ type: 'overlap-funds', selected: [0, 1] });
+    store.dispatch({ type: 'overlap-threshold', pct: 20 });
+    assert.deepEqual([store.get().scopeKey, store.get().overlap.selected, store.get().overlap.thresholdPct], [atScope, [0, 1], 20]);
     F1_TEXT.push(...hashes, f1State.review!.fingerprint);
     // the state walker's positive control: it finds family 1 in each family field it is later asked to find empty
     const found = hits(f1State, F1_TEXT, F1_NUMS).map((x) => x.split(/[.[<:]/)[1]);

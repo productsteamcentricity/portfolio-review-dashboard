@@ -17,8 +17,11 @@
 // DEFAULTS AWAITING THE OWNER (ticket W-89 and its check; none of these is a ruling of the owner):
 //   - the columns beyond the document's four (Rule ID, Evidence, Generated Text, Edited Text): Row, Subject, Group, Severity,
 //     Data Quality, Slide Text, Note; the label of a Note row (scope, upload) in the Subject column;
-//   - the scope: the family, as every look-through sheet (SCOPE_NOTE). The owner ruled on 7 Dec 2026 that exports follow the
-//     scope picked on screen; that is not built, and this sheet follows today's behaviour of the other sheets;
+//   - the scope: W-118b2 (D19: the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; it
+//     carries out the owner's ruling of 7 Dec 2026 that exports follow the scope picked on screen): the scope picked on the page
+//     (DeckInputs.scopeKey); the family's sheet is as before. At another scope the composition is the scope's own or none:
+//     compositionFor falls back to the first scope for a key the look-through lacks, so that case is the scope's Note row
+//     (equity-analytics.ts scopeOf), never another scope's observations (ticket check 10, W-118b2 amendment 1);
 //   - qualifiers (driver none) are left out, as C-13 leaves them out, and counted in the closing Note row with the reason
 //     QUALIFIER_LEFT_OUT; suppressed observations and edits whose observation is not shown (section 3's "Suppressed" and
 //     "Edits whose observation is not shown now") are not on the sheet;
@@ -34,7 +37,7 @@ import type { LookthroughExport } from './equity-analytics.ts';
 import { strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { MAX_CELL_TEXT } from '../xml.ts';
-import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
+import { FAMILY_SCOPE_KEY, scopeNoteOf, scopeOf, type LtLine } from './equity-analytics.ts';
 import { compositionFor, indexStateOf, noObservationLine } from '../../../views/observations-vm.ts';
 import { deckObservationsOf, deckScopeOf } from '../../../views/deck-picker-vm.ts';
 import { dayToIso } from '../../../engine/dates.ts';
@@ -53,24 +56,32 @@ import { formatIndian } from '../../../views/format.ts';
  */
 export type ObservationsExport = { scopeLabel: string } & ({ vm: ObservationsVM; lead: string | null } | { why: string });
 
-/** The scope of the sheet (default awaiting the owner, see the header). */
-export const OBSERVATIONS_SCOPE_KEY = 'family';
+/** The scope of the family's sheet. */
+export const OBSERVATIONS_SCOPE_KEY = FAMILY_SCOPE_KEY;
 
-/** The sheet's input from the store's deck inputs (ui/store.ts deckInputsOf), for the family scope. */
+/** The sheet's input from the store's deck inputs (ui/store.ts deckInputsOf), for the scope picked on the page (W-118b2). */
 export function workbookObservationsOf(inp: DeckInputs): ObservationsExport {
-  const scopeLabel = deckScopeOf({ ...inp, scopeKey: OBSERVATIONS_SCOPE_KEY }).label;
-  const o = deckObservationsOf(inp, OBSERVATIONS_SCOPE_KEY);
+  const key = inp.scopeKey;
+  const scopeLabel = deckScopeOf({ ...inp, scopeKey: key }).label;
+  if (key !== OBSERVATIONS_SCOPE_KEY) {
+    // amendment 1: the scope's own look-through or the reason there is none, never compositionFor's fall-back to scopes[0]
+    const got = scopeOf({ result: inp.lookthrough, error: inp.lookthroughError }, key, 'Observations');
+    if ('note' in got) return { scopeLabel, why: whyOf(got.note) };
+  }
+  const o = deckObservationsOf(inp, key);
   if ('why' in o) return { scopeLabel, why: o.why };
   const asOn = inp.review.asOn;
   // The same arguments as deckObservationsOf (deck-picker-vm.ts); compositionFor is memoised, so this is the same run.
   const { lead } = asOn.kind === 'value'
     ? compositionFor(
-      { result: inp.lookthrough, error: inp.lookthroughError }, OBSERVATIONS_SCOPE_KEY, inp.mode, dayToIso(asOn.v),
+      { result: inp.lookthrough, error: inp.lookthroughError }, key, inp.mode, dayToIso(asOn.v),
       { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
     )
     : { lead: null };
   return { scopeLabel, vm: o.vm, lead };
 }
+
+const whyOf = (l: LtLine): string => (l.notes ?? []).join(' ');
 
 export const OBSERVATIONS_HEADERS = {
   row: 'Row', ruleId: 'Rule ID', subject: 'Subject', group: 'Group', severity: 'Severity', quality: 'Data Quality',
@@ -105,10 +116,13 @@ export type ObservationsSheetOptions = {
   lookthrough?: LookthroughExport;
   /** A holding's name as Holdings (as loaded) gives it. */
   label: (id: string) => string;
+  /** W-118b2: the I-45 key of the scope the observations are of (the family when absent). */
+  scopeKey?: string;
 };
 
 export function observationsSheet(obs: ObservationsExport, opts: ObservationsSheetOptions): SheetSpec {
-  const rows: Row[] = [noteRow(SCOPE_NOTE, `Scope: ${obs.scopeLabel}`)];
+  const key = opts.scopeKey ?? FAMILY_SCOPE_KEY;
+  const rows: Row[] = [noteRow(scopeNoteOf(key), `Scope: ${obs.scopeLabel}`)];
   // No as-on date: the rules are not run (the export gate refuses a download without one, so this is a guard).
   if ('why' in obs) {
     rows.push(noteRow(obs.why));
@@ -134,7 +148,7 @@ export function observationsSheet(obs: ObservationsExport, opts: ObservationsShe
 
   // The slide's upload line (W-74b): when the scope has a holding read from an uploaded statement and a printed observation
   // comes from a rule that reads the look-through; the line is the sheet's (uploadNotes 'sheet'), as the Overlap sheet's row.
-  const fam = opts.lookthrough ? familyScopeOf(opts.lookthrough, 'Observations') : null;
+  const fam = opts.lookthrough ? scopeOf(opts.lookthrough, key, 'Observations') : null;
   if (fam && 'scope' in fam) {
     const items = scopeUploadItems(fam.scope, opts.label);
     const upload = { items, readsLookthrough: (id: string) => RULES.some((r) => r.id === id && readsLookthrough(r)) };

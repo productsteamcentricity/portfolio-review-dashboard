@@ -48,7 +48,8 @@ import { packNotes } from '../../app/src/views/performance.ts';
 import { currentPackOf, performanceWithPack } from '../../app/src/data/performance-sources.ts';
 import { notRunTickReason } from '../../app/src/views/validation-panel.ts';
 import { SHEETS, clientSheetNames } from '../../app/src/exports/xlsx/sheet-names.ts';
-import { SCOPE_NOTE } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { SCOPE_NOTE, SCOPE_NOTE_PICKED } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { LEFT_OUT_FAMILY_DRAWN } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { OVERLAP_HEADERS as OH } from '../../app/src/exports/xlsx/sheets/overlap.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
@@ -320,55 +321,66 @@ describe('W-8 step 2: figures equal the screen\'s, at the screen\'s rounding (th
 });
 
 describe('W-8 step 3: scope: what each sheet covers when a client or an adviser is picked on screen', () => {
-  test('the picked scope changes nothing in the workbook; the sheets say Family (and the client sheets are one client each)', async () => {
+  // W-118b2 (D19, D24 revised, D36: the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them):
+  // the workbook follows the scope picked on the page. Before this piece every sheet stayed the family's whatever the scope.
+  test('a client scope: the scoped sheets show the client, the family-drawn sheets are left out with their Read Me rows, the family build is as before', async () => {
     const { store, w } = open();
     await store.exportWorkbook();
     const familyBook = book(w);
-    let exportsSoFar = 0;
-    const scopes = store.get().lookthrough.result!.scopes.map((x) => x.basis.key);
-    const clientKey = scopes.find((k) => k.startsWith('client:'))!;
-    const advisorKey = scopes.find((k) => !k.startsWith('client:') && k !== 'family')!;
-    assert.ok(advisorKey, 'the book has an adviser scope');
-    const picks = [clientKey, advisorKey];
-    for (const key of picks) {
-      store.dispatch({ type: 'scope-picked', key });
-      assert.equal(store.get().scopeKey, key);
-      acknowledgeAllCatalogue(store);
-      await store.exportWorkbook();
-      // What the app does today: the workbook is built from the review and the store's own sources, never from the picked scope
-      // (the export arguments carry no scope: w-05-review-sections.test.ts), so every sheet but the Audit Log (which lists the
-      // exports of the session so far) equals the family build's, cell for cell.
-      const now = book(w);
-      assert.deepEqual(diffSheets(familyBook, now), [SHEETS.audit], `scope ${key}: only the Audit Log differs from the family build`);
-      assert.deepEqual(kindsAdded(familyBook, now), { export: ++exportsSoFar }, 'the rows added are the exports of the session');
-    }
+    assert.equal(find(tab(familyBook, SHEETS.readMe), { Item: 'Scope' })[1], 'Family');
+    const s0 = store.get();
+    const clientKey = clientScope(s0, 'Sample Client A').basis.key;
+    store.dispatch({ type: 'scope-picked', key: clientKey });
+    acknowledgeAllCatalogue(store);
+    await store.exportWorkbook();
     const wb = book(w);
     const s = store.get();
-    assert.equal(find(tab(wb, SHEETS.readMe), { Item: 'Scope' })[1], 'Family');
-    // The three look-through sheets say which scope they show, in the app's own sentence
-    const note = (rows: Rows) => rows.slice(1).map((r) => r[rows[0]!.length - 1]).find((x) => typeof x === 'string' && x.startsWith('This sheet shows the family scope'));
-    assert.equal(note(tab(wb, SHEETS.equityAnalytics)), SCOPE_NOTE);
-    assert.equal(note(tab(wb, SHEETS.debtAnalytics)), SCOPE_NOTE);
-    assert.equal(note(tab(wb, SHEETS.overlap)), SCOPE_NOTE);
-    assert.match(String(find(tab(wb, SHEETS.overlap), { [OH.row]: 'Note' })[col(tab(wb, SHEETS.overlap), OH.fundA)]), /^Scope: Family$/);
-    // W-89 (E-86): the Observations sheet names the family scope in its first row, with the same sentence (default awaiting the owner)
-    const obs = tab(wb, SHEETS.observations);
-    assert.deepEqual([obs[1]![col(obs, 'Row')], obs[1]![col(obs, 'Subject')], obs[1]![col(obs, 'Note')]], ['Note', 'Scope: Family', SCOPE_NOTE]);
-    // The figures are the family's, not the picked client's: the screen's client view differs from what the sheet carries.
+    assert.match(w.last.xlsx!.fileName, /_Portfolio_Overview_Client_1_/);
+    assert.equal(find(tab(wb, SHEETS.readMe), { Item: 'Scope' })[1], 'Client: Sample Client A');
+    const left = tab(wb, SHEETS.readMe).filter((r) => r[0] === 'Sheet left out').map((r) => r[1]);
+    for (const sh of [SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors]) {
+      assert.ok(left.includes(`${sh}: ${LEFT_OUT_FAMILY_DRAWN}.`), `${sh} left out`);
+      assert.ok(!names(wb).includes(sh), `${sh} not in the workbook`);
+    }
+    const note = (rows: Rows) => rows.slice(1).map((r) => r[rows[0]!.length - 1]).find((x) => typeof x === 'string' && x.startsWith('This sheet shows'));
+    for (const sh of [SHEETS.equityAnalytics, SHEETS.debtAnalytics]) assert.equal(note(tab(wb, sh)), SCOPE_NOTE_PICKED);
     const H = LT_SHEET_HEADERS;
     const ea = tab(wb, SHEETS.equityAnalytics);
     const famText = eq(s, family(s)).effective[0]!.cr.display.text;
     const cliText = eq(s, clientScope(s, 'Sample Client A')).effective[0]!.cr.display.text;
     assert.notEqual(famText, cliText, 'the two scopes read differently on screen');
-    assert.equal(two(at(ea, { [H.block]: 'Exposure', [H.name]: 'Effective equity, gross' }, H.cr)), famText);
-    // Every client has its own holdings sheet whatever scope is picked, and the allocation sheets list every client side by side
-    assert.deepEqual(names(wb).filter((n) => n.startsWith('Sample Client')), ['Sample Client A', 'Sample Client B']);
-    const cols = tab(wb, SHEETS.clients)[0]!;
-    assert.deepEqual(cols.slice(3, 5), ['Sample Client A (Cr.)', 'Sample Client B (Cr.)']);
+    assert.equal(two(at(ea, { [H.block]: 'Exposure', [H.name]: 'Effective equity, gross' }, H.cr)), cliText, 'the sheet is the client\'s, as on screen');
+    assert.deepEqual(names(wb).filter((n) => n.startsWith('Sample Client')), ['Sample Client A'], 'the client\'s own holdings sheet only');
   });
 });
 
 describe('W-8 step 4: after an IRR sheet is added the returns the workbook prints equal section 5\'s', () => {
+  // W-118b2 (D24 revised (b): the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it)
+  test('a client scope: the Fund IRR sheet holds that client\'s rows only; an adviser scope leaves it out (its unassigned line is the family\'s)', async () => {
+    const { store, w } = open({ id: 'syn-standard', irr: true });
+    const vm = store.get().irr.vm!;
+    const client = vm.scopes.find((x) => x.kind === 'client')!;
+    const adviser = vm.scopes.find((x) => x.kind === 'advisor');
+    store.dispatch({ type: 'scope-picked', key: client.key });
+    assert.equal(store.get().scopeKey, client.key);
+    acknowledgeAllCatalogue(store);
+    await store.exportWorkbook();
+    const fi = tab(book(w), SHEETS.fundIrr);
+    assert.deepEqual([...new Set(fi.slice(1).map((r) => r[col(fi, 'Scope')]).filter((x) => x !== null))], [client.label]);
+    const head = fi.slice(1).filter((r) => r[col(fi, 'Part')] === 'Headline');
+    assert.deepEqual(head.map((r) => r[col(fi, 'Label')]), [client.pickerLabel]);
+    const fund = head[0]![col(fi, 'Fund XIRR (%)')];
+    if (typeof fund === 'number') assert.equal(pctText(fund), client.headline.fund.display.text);
+    if (adviser) {
+      store.dispatch({ type: 'scope-picked', key: adviser.key });
+      acknowledgeAllCatalogue(store);
+      await store.exportWorkbook();
+      const wb = book(w);
+      assert.ok(!names(wb).includes(SHEETS.fundIrr));
+      assert.ok(tab(wb, SHEETS.readMe).some((r) => r[0] === 'Sheet left out' && r[1] === `${SHEETS.fundIrr}: ${LEFT_OUT_FAMILY_DRAWN}.`));
+    }
+  });
+
   test('syn-standard with irr-matched: every scope\'s headline on the Fund IRR sheet equals the screen\'s; Centricity 7.76% and 5.87% by hand', async () => {
     const { store, w } = open({ id: 'syn-standard', irr: true });
     await store.exportWorkbook();

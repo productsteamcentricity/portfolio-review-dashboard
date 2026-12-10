@@ -58,7 +58,7 @@ const HOSTILE = [FORMULA_CLIENT, MARKUP_CLIENT, LONG_CLIENT, '=SUM(1,2) EXT Fund
 describe('U-54 hostile strings through the whole review', () => {
   const run = runFamily({
     baseName: 'ext-hostile.xlsx', base: baseWith(BOOK), familyLabel: FAMILY_LABEL,
-    clientLabels: { [MARKUP_CLIENT]: CLIENT_LABEL }, scopeClient: FORMULA_CLIENT,
+    clientLabels: { [MARKUP_CLIENT]: CLIENT_LABEL }, scopeClient: FORMULA_CLIENT, workbookAtFamily: true, // W-118b2: the workbook of every name is the family's
   });
 
   test('no exception anywhere: the review, the full deck, section 2\'s slide and the workbook are made', async () => {
