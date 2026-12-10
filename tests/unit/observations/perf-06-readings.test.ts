@@ -93,7 +93,7 @@ describe('W-93: the hand-worked cases on the real composer (screen card, C-13, C
     assert.deepEqual(printedOf([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]), [{
       severity: 'attention', subject: 'behind on 1Y+3Y',
       parts: [['Evidence', `${L('1Y', '8.00', '9.00', '1.00')}; ${L('3Y', '12.00', '13.50', '1.50')}.`], ['Diagnosis', S1('1Y and 3Y')]],
-      c13: want, c07: `Evidence: ${L('1Y', '8.00', '9.00', '1.00')}; ${L('3Y', '12.00', '13.50', '1.50')}. Diagnosis: ${S1('1Y and 3Y')}`,
+      c13: want, c07: `Diagnosis: ${S1('1Y and 3Y')} Evidence: ${L('1Y', '8.00', '9.00', '1.00')}; ${L('3Y', '12.00', '13.50', '1.50')}.`,
     }]);
   });
 
@@ -117,7 +117,7 @@ describe('W-93: the hand-worked cases on the real composer (screen card, C-13, C
     const ev = `${L('3Y', '12.00', '14.00', '2.00')}; ${IL('5Y', '14.00', '14.09', '0.09')}.`;
     const imp = 'Alpha Fund lags on the 3Y reading only, so it warrants continued monitoring.';
     assert.deepEqual(printedOf([row('Alpha', { r3y: 12, bm3y: 14, r5y: 14, bm5y: 14.09 })]), [{
-      severity: 'watch', subject: 'behind on 3Y', parts: [['Evidence', ev], ['Implication', imp]], c13: `${ev} ${imp}`, c07: `Evidence: ${ev} Implication: ${imp}`,
+      severity: 'watch', subject: 'behind on 3Y', parts: [['Evidence', ev], ['Implication', imp]], c13: `${ev} ${imp}`, c07: `Implication: ${imp} Evidence: ${ev}`,
     }]);
   });
 
@@ -413,7 +413,7 @@ describe('W-101: any two readings or all three, the frozen readings phrase, one 
     const [p] = printedOf(funds);
     assert.deepEqual(p!.parts, [['Evidence', ev], ['Diagnosis', dia]]);
     assert.equal(p!.c13, `${dia} ${ev}`);
-    assert.equal(p!.c07, `Evidence: ${ev} Diagnosis: ${dia}`);
+    assert.equal(p!.c07, `Diagnosis: ${dia} Evidence: ${ev}`);
     const slot = reviewOnlySnapshotSlots(run(funds)).attention;
     assert.deepEqual(slot.map((x) => x.observation.subject), ['behind on 1Y+5Y']);
     const rows = sheetRowsOf(funds);
