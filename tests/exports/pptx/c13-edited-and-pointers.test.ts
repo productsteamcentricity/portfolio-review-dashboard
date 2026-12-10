@@ -204,12 +204,21 @@ describe('W-119b C: PERF-07 breaks between funds (one evidence group a named fun
     const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
     assert.ok(result.pages >= 2, `${result.pages}`);
     const label = c13ContinuationLabel(k);
-    assert.equal(label, 'Lag the same benchmark');
+    // D43 (fix round 1, B1): a phrase true of both sides, never "Lag" in front of the funds that beat the benchmark
+    assert.equal(label, 'The same benchmark');
     const pieces = inv.slides.map(printedOf).map((p, i) => (i === 0 ? p : p.replace(`${label} (continued): `, '')));
     assert.equal(pieces.join(' '), k.text);
     for (const p of pieces.slice(0, -1)) assert.ok(p.endsWith(';'), p.slice(-60));
     for (let i = 0; i < 40; i++) assert.equal(pieces.filter((p) => p.includes(`${name(i)} 3Y:`)).length, 1, `P${i + 1}`);
     for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
+    // the second slide starts among the "ahead" funds: it opens with the new label and no "Lag" before its first fund line
+    const second = inv.slides.map(printedOf)[1]!;
+    assert.ok(second.startsWith('The same benchmark (continued): P'), second.slice(0, 80));
+    const firstLine = second.slice(0, second.indexOf('; '));
+    assert.ok(/ ahead$/.test(firstLine), firstLine);
+    assert.ok(!/\blag/i.test(second.slice(0, second.indexOf(' P'))), 'no "Lag" before the first fund line');
+    // RB: the same label ("beat comfortably: ...")
+    assert.equal(c13ContinuationLabel({ parts: [{ label: 'Diagnosis', text: 'A and B lag the same benchmark that C beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.' }] }), 'The same benchmark');
     console.log(`# W-119b: PERF-07 40 funds: ${result.pages} slides; slide 2 starts "${inv.slides.map(printedOf)[1]!.slice(0, 90)}"`);
   });
 });

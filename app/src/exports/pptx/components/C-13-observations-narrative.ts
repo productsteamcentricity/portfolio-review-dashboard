@@ -241,21 +241,25 @@ export const C13_CONTINUED_MARK = ' (continued)';
  * Diagnosis, else the Implication; the sentence ends as the rule bank words it, so a fund name cannot be taken for it):
  *   - PERF-06 switch review: "lag on all three readings, 1Y, 3Y and 5Y" / "lag on both the 1Y and 3Y readings" (any two);
  *   - PERF-06 watch: "lag on the 1Y reading only" (any one);
- *   - PERF-07: "lag the same benchmark".
- * The first letter is made upper-case ("Lag on all three readings, 1Y, 3Y and 5Y (continued): F14x ..."); "lags" stays as
- * the sentence has it for one fund. Any other finding, and an analyst's edit, gets no label (null).
+ *   - PERF-07: "The same benchmark" (D43, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+ *     overturn it; fix round 1 of the financial review's B1): "Lag the same benchmark" was untrue in front of the funds
+ *     that BEAT it, which a later piece usually starts with; the sentence's own words "the same benchmark" are true of
+ *     both sides.
+ * Each label is true of every fund that can follow it: a PERF-06 finding holds only funds lagging on exactly the readings
+ * named. The first letter is made upper-case ("Lag on all three readings, 1Y, 3Y and 5Y (continued): F14x ..."); "lags"
+ * stays as the sentence has it for one fund. Any other finding, and an analyst's edit, gets no label (null).
  */
 export function c13ContinuationLabel(card: Pick<ObservationCard, 'parts'>): string | null {
-  const PHRASES = [
-    /\b(lags? on (?:all three readings, 1Y, 3Y and 5Y|both the [135]Y and [135]Y readings|the [135]Y reading only)), so (?:it|they) warrants? (?:a switch review rather than continued monitoring|continued monitoring)\.$/,
-    /\b(lags? the same benchmark) that .* beats?(?: comfortably)?[.:]/,
+  const PHRASES: readonly [RegExp, string | null][] = [
+    [/\b(lags? on (?:all three readings, 1Y, 3Y and 5Y|both the [135]Y and [135]Y readings|the [135]Y reading only)), so (?:it|they) warrants? (?:a switch review rather than continued monitoring|continued monitoring)\.$/, null],
+    [/\blags? the same benchmark that .* beats?(?: comfortably)?[.:]/, 'The same benchmark'],
   ];
   for (const label of ['Diagnosis', 'Implication'] as const) {
     const t = card.parts.find((p) => p.label === label && p.text !== WORDING_AWAITING_OWNER)?.text.trim();
     if (!t) continue;
-    for (const re of PHRASES) {
+    for (const [re, fixed] of PHRASES) {
       const m = re.exec(t);
-      if (m) return `${m[1]!.charAt(0).toUpperCase()}${m[1]!.slice(1)}`;
+      if (m) return fixed ?? `${m[1]!.charAt(0).toUpperCase()}${m[1]!.slice(1)}`;
     }
   }
   return null;
