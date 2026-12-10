@@ -124,6 +124,34 @@ describe('W-114: the truth table', () => {
     assert.equal(wb.styles!.numFmts.get(wb.styles!.xfs[cell.s]!.numFmtId), '#,##0.000"%"');
   });
 
+  // W-114 fix 1 (code review F3): for every wider format (pct3 to pct9) the text Excel shows equals the screen's text
+  test('near the cap, pct3 to pct9: the cell as Excel shows it (value in its number format) reads as the screen prints it', () => {
+    const shares = [20.004, 19.996, 20.0004, 19.9996, 20.00004, 20.000004, 20.0000004, 20.00000004, 20.000000004, 19.999999996];
+    const houses = shares.map((p, i) => house(`Near ${i + 1}`, 1, p));
+    const amc = conc([...houses, house('Rest', 1, 100 - shares.reduce((a, b) => a + b, 0) / 10)]);
+    const vm = buildAmcVM({ amc, holdings: [], unit: 'crore' });
+    const wb = readXlsx(buildOverviewWorkbook({ ...base(), lookthrough: { result: withAmc(amc), error: null } }));
+    const t = sheetTable(sheetByName(wb, SHEETS.fundHouses));
+    const cells = [...sheetByName(wb, SHEETS.fundHouses).cells.values()];
+    /* Excel's display of '#,##0.<n zeros>"%"': the value to n decimals, thousands grouped, then "%" */
+    const shown = (v: number, code: string): string => {
+      const m = /^#,##0(?:\.(0+))?"%"$/.exec(code);
+      assert.ok(m, `a share format: ${code}`);
+      const [i, f] = v.toFixed(m[1]?.length ?? 0).split('.');
+      return `${i!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${f ? `.${f}` : ''}%`;
+    };
+    const seen = new Set<number>();
+    for (const r of vm.rows.filter((x) => x.name.startsWith('Near '))) {
+      const row = t.findIndex((x) => x[0] === r.name);
+      const c = cells.find((x) => x.ref === `D${row + 1}`)!;
+      const id = wb.styles!.xfs[c.s]!.numFmtId;
+      seen.add(id);
+      assert.equal(shown(c.v as number, wb.styles!.numFmts.get(id)!), r.pct.display.text, r.name);
+      assert.equal(t[row]![4], r.capText, r.name);
+    }
+    assert.deepEqual([...seen].sort((a, b) => a - b), [168, 169, 170, 171, 172, 173, 174], 'pct3 to pct9 each used');
+  });
+
   test('one fund: House A 100.00%, above the cap', () => {
     const sh = sheetFor(conc([house('House A', 5, 100)]));
     assert.deepEqual(sh.rows.find((r) => v(r[0]!) === 'House A')!.map(v), ['House A', 1, 5, 100, 'Above the cap', null, null]);

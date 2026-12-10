@@ -18,7 +18,7 @@
 
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { DayNumber, Value } from '../../../model/value.ts';
-import type { LookthroughExclusion, LookthroughSeries, ReviewLookthrough, ScopeLookthrough } from '../../../model/lookthrough.ts';
+import type { LookthroughExclusion, LookthroughProvider, LookthroughSeries, ReviewLookthrough, ScopeLookthrough } from '../../../model/lookthrough.ts';
 import type { Figure, Note } from '../../../views/lookthrough-vm.ts';
 import { numCell, strCell, statusOf } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
@@ -200,8 +200,25 @@ export function commonAsOn(cs: ScopeLookthrough['equity']['contributors']): Valu
 }
 
 /** W-114, D38 (the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it)): the Exposure note
- * says what the As On column dates. Wording proposed from the sheet's and the screen's own words, awaiting the Moderator. */
+ * says what the As On column dates. Printed only where it is true: see asOnNoteApplies. */
 export const LT_AS_ON_NOTE = '"As On" is the date of the look-through data, not of the market values.';
+
+/** The one provider of LT_DATED_PROVIDERS whose date is the look-through data's own data date (the equity analytics); the
+ * other (the uploaded statement) carries a date that stands in for the statement (typed, the base file's Valuation Date or the
+ * review's as-on date). */
+const DATA_DATE_PROVIDER: LookthroughProvider = 'equity-vendor';
+if (!LT_DATED_PROVIDERS.has(DATA_DATE_PROVIDER)) throw new Error('equity-analytics: the data-date provider is not a dated provider');
+
+/**
+ * W-114 fix 1, D38 CORRECTED (the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it); the
+ * financial review's F3): LT_AS_ON_NOTE is printed only when the Market cap and Sector rows carry a date (commonAsOn) AND every
+ * contributor is read from the equity analytics, so the date is the look-through data's own. A contributor read from an
+ * uploaded statement (its date stands in for the statement), any undated contributor, differing dates or no contributor: not
+ * printed. Decided from each contributor's provider, never from the note's text.
+ */
+export function asOnNoteApplies(cs: ScopeLookthrough['equity']['contributors']): boolean {
+  return commonAsOn(cs) !== undefined && cs.every((c) => c.provider === DATA_DATE_PROVIDER);
+}
 
 export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
   const got = familyScopeOf(lt, 'Equity look-through');
@@ -223,7 +240,7 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
   const dated = (ls: LtLine[]): LtLine[] => (asOn === undefined ? ls : ls.map((l) => ({ ...l, asOn })));
 
   const lines: LtLine[] = [
-    { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), LT_AS_ON_NOTE, LT_NOTES.basisGross] },
+    { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), ...(asOnNoteApplies(e.contributors) ? [LT_AS_ON_NOTE] : []), LT_NOTES.basisGross] },
     ...uploadNoteLines('Exposure', 'sheet', contributorItems(e.contributors, label)), // W-74
     { block: 'Exposure', name: 'Effective equity, gross', cr: e.effective.gross.cr, pct: e.effective.gross.pctOfCmv, shareOf: scopeCmv, notes: effNotes('gross') },
     { block: 'Exposure', name: 'Hedged', cr: e.effective.hedged.cr, pct: e.effective.hedged.pctOfCmv, shareOf: scopeCmv, notes: effNotes('hedged') },
