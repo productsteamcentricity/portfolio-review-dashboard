@@ -53,8 +53,15 @@ describe('CON-01 AMC cap breach (strictly above 20.00%, family only)', () => {
     assert.deepEqual(fired(r).map((o) => o.subject), ['house-a']);
   });
 
-  test('the text word for word, RO', () => {
+  test('the text word for word, RO: no action sentence (the owner\'s ruling of 8 Dec 2026, "Drop it in Review Only")', () => {
     assert.deepEqual(texts(CON_01, { 'amc.rows': houses(['House A', 24.567]) }), [
+      'House A runs 24.57% of the mutual fund book, past the 20% per-house cap. A manager exit, process change or strategy '
+      + 'drift at that house would move the whole portfolio.',
+    ]);
+  });
+
+  test('the text word for word, RB: the action sentence stays for the rebalancing review', () => {
+    assert.deepEqual(texts(CON_01, { 'amc.rows': houses(['House A', 24.567]) }, 'family', 'RB'), [
       'House A runs 24.57% of the mutual fund book, past the 20% per-house cap. A manager exit, process change or strategy '
       + 'drift at that house would move the whole portfolio. Trimming toward the cap would cut house-level risk without '
       + 'disturbing the asset mix.',
@@ -386,7 +393,8 @@ describe('batch 1 together', () => {
     const two = { ...book, 'amc.rows': houses(['House A', 24], ['House B', 21]) };
     const c = composeRun(evaluateRules([CON_01], input(two)), [CON_01]);
     assert.equal(c.shown.length, 2);
-    assert.deepEqual(c.lint.map((f) => f.rule), ['repeated sentence', 'repeated sentence']);
+    // W-96: the Review Only set has no action sentence, so only the implication repeats
+    assert.deepEqual(c.lint.map((f) => f.rule), ['repeated sentence']);
   });
 
   test('CON-02 fires on a book with no breach and its text passes the lint', () => {

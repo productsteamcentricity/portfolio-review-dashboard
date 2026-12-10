@@ -10,7 +10,12 @@
 // (shared.ts capShareText): 20.004 "House A runs 20.004% ..., past the 20% per-house cap.", as the table prints "20.004%".
 // One observation per house above the cap, the house's key as its subject.
 // Default awaiting the owner: severity 'attention' (the bank gives none); affected share = the house's share of the MF
-// book; the RB post-proposal clause is not built (M8: no scenario input yet), so RB prints the RO text.
+// book; the RB post-proposal clause is not built (M8: no scenario input yet).
+// The owner's ruling of 8 Dec 2026, "Drop it in Review Only (Recommended)": a Review Only output prints the finding's
+// figures and diagnosis but not the action sentence, so the RO set departs from the bank's "A (RO)" and has no action
+// part (the screen card, C-07, C-13 and the Observations sheet print one composition, so none of them prints it). The
+// sentence stays for the rebalancing review: the RB set is the earlier RO text word for word (diagnosis, implication
+// and the action). The bank's line 380 is for the records round.
 
 import { defineRule } from '../framework.ts';
 import { aboveCap, capShareText, fmtThreshold, housesOnly, isAmcRows } from './shared.ts';
@@ -31,6 +36,11 @@ export const CON_01 = defineRule({
   thresholds: ['amc_cap_pct'],
   templates: {
     RO: {
+      diagnosis: '{amc} runs {pct} of the mutual fund book, past the {cap}% per-house cap.',
+      evidence: '',
+      implication: 'A manager exit, process change or strategy drift at that house would move the whole portfolio.',
+    },
+    RB: {
       diagnosis: '{amc} runs {pct} of the mutual fund book, past the {cap}% per-house cap.',
       evidence: '',
       implication: 'A manager exit, process change or strategy drift at that house would move the whole portfolio.',
