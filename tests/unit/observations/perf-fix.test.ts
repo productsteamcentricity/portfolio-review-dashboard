@@ -83,12 +83,12 @@ const run06 = (m: Metrics) => composeRun(evaluateRules([PERF_06], { scopeKey: 'f
 describe('M1 and M2 on PERF-06', () => {
   const m = { 'perf.byFund.vsBenchmark': val([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]), 'quants.fundShare': val([{ key: 'Alpha', pct: 75 }]) };
 
-  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention, shown; the bank\'s sentence verbatim as the diagnosis, nothing withheld (W-82)', () => {
+  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention, shown; the owner\'s singular sentence as the diagnosis, nothing withheld (W-82, W-93)', () => {
     const c = run06(m);
     assert.equal(c.shown.length, 1);
     const x = c.shown[0]!;
     assert.equal(x.observation.severity, 'attention');
-    assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.');
+    assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring.');
     assert.equal(x.text!.parts.implication, '');
     assert.equal(x.withheldParts, undefined);
     assert.equal(x.text!.parts.evidence, 'Alpha Fund 1Y: 8.00% against Sample Benchmark TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Sample Benchmark TRI 13.50%, 1.50 pp behind.');
@@ -104,9 +104,11 @@ describe('M1 and M2 on PERF-06', () => {
     assert.ok(o.evidence.every((e) => e.source === 'MF_PERF BENCH_RET' && e.asOf === '2026-10-31'));
   });
 
-  test('the difference to two decimals: 8.99 against 9.00 is 0.01 pp behind', () => {
+  test('the difference to two decimals: 8.99 against 9.00 is 0.01 pp behind, in line (W-93): no card on its own', () => {
     const c = run06({ 'perf.byFund.vsBenchmark': val([row('Beta', { r1y: 8.99, bm1y: 9 })]) });
-    assert.match(String(c.shown[0]!.observation.evidence[0]!.value), /8\.99% against Sample Benchmark TRI 9\.00%, 0\.01 pp behind$/);
+    assert.equal(c.shown.length, 0, 'W-93: a gap under 0.10 pp is in line; a fund in line on every reading gets no card (owner question, option (a))');
+    const d = run06({ 'perf.byFund.vsBenchmark': val([row('Beta', { r1y: 8.99, bm1y: 9, r3y: 10, bm3y: 12 })]) });
+    assert.match(String(d.shown[0]!.observation.evidence[0]!.value), /8\.99% against Sample Benchmark TRI 9\.00%, in line \(0\.01 pp behind\)$/);
   });
 });
 

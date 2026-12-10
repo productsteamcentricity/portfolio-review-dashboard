@@ -68,15 +68,16 @@ describe('section 3 evaluates PERF-06, PERF-07 and PERF-10 on each scope', () =>
     const c = run('family');
     const all6 = c.shown.filter((x) => x.observation.ruleId === 'PERF-06');
     // W-53c: Papa (3Y 10.00 against Nifty 500 - TRI 12.00, 1Y ahead) is a watch, shown with its evidence
-    assert.deepEqual(all6.filter((x) => x.observation.severity === 'watch').map((x) => x.text!.parts.evidence),
-      ['Papa Flexi Cap Fund-Reg(G) 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind.']);
+    assert.deepEqual(all6.filter((x) => x.observation.severity === 'watch').map((x) => [x.text!.parts.evidence, x.text!.parts.implication]),
+      [['Papa Flexi Cap Fund-Reg(G) 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind.',
+        'Papa Flexi Cap Fund-Reg(G) lags on the 3Y reading only, so it warrants continued monitoring.']], 'W-93: the watch says continued monitoring');
     const p6 = all6.filter((x) => x.observation.severity === 'attention');
     assert.equal(p6.length, 1);
     const x = p6[0]!;
     assert.equal(x.observation.severity, 'attention');
-    assert.equal(x.text!.parts.diagnosis, 'Quebec Large Cap Fund-Reg(G) lag on both the 1Y and 3Y readings, so they warrant a switch review rather than continued monitoring.');
+    assert.equal(x.text!.parts.diagnosis, 'Quebec Large Cap Fund-Reg(G) lags on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring.');
     assert.equal(x.text!.parts.evidence, 'Quebec Large Cap Fund-Reg(G) 1Y: 8.00% against Nifty 100 - TRI 9.00%, 1.00 pp behind; Quebec Large Cap Fund-Reg(G) 3Y: 12.00% against Nifty 100 - TRI 13.50%, 1.50 pp behind.');
-    assert.equal(x.text!.parts.implication, '', 'W-82: no implication part (default awaiting the owner)');
+    assert.equal(x.text!.parts.implication, '', 'W-93: an attention finding leaves the monitoring sentence out');
     assert.equal(x.withheldParts, undefined, 'W-82: the bank\'s words print (owner\'s ruling)');
     const vm = observationsVM(c, {});
     const card = vm.groups.flatMap((g) => g.items).find((k) => k.ruleId === 'PERF-06' && k.severity === 'attention')!;

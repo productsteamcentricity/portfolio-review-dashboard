@@ -654,7 +654,7 @@ async function runMode({ browser, mode, files, expect }) {
   }
   // W-53c (review V-52 F3): on the PAGE's text of the family's PERF-06 cards: each evidence line names a fund and a
   // benchmark with both figures, and its "pp behind" equals the two printed figures' difference (never 0.00); W-82: an attention
-  // card prints the bank's sentence and "wording awaiting the owner" is on no PERF-06 card nor in the editor's prefill.
+  // card prints the owner's switch-review sentence (W-93) and "wording awaiting the owner" is on no PERF-06 card nor in the editor's prefill.
   await page.eval(CHOOSE_SCOPE(files.sweepObservations.scopes[0].label));
   await sleep(400);
   const pageFam = await page.eval(`(() => {
@@ -666,10 +666,11 @@ async function runMode({ browser, mode, files, expect }) {
   })()`);
   const LINE = /([^;:.]+?) (1Y|3Y|5Y): (-?\d+\.\d\d)% against (.+?) (-?\d+\.\d\d)%, (\d+\.\d\d) pp behind/g;
   const lines = pageFam.flatMap((c) => [...c.text.matchAll(LINE)].map((m) => ({ fund: m[1].trim(), tenor: m[2], a: m[3], bench: m[4], b: m[5], d: m[6] })));
-  const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
-  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; an attention card with the bank's sentence; "wording awaiting the owner" on no PERF-06 card and never in the editor's prefill`,
+  // W-93: a lagging line is 0.10 pp or more behind; an in-line line reads ", in line (0.0n pp behind)" and is not matched here
+  const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || Number(l.d) < 0.1 || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
+  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; an attention card with the owner's switch-review sentence; "wording awaiting the owner" on no PERF-06 card and never in the editor's prefill`,
     pageFam.length > 0 && lines.length > 0 && unreconciled.length === 0
-      && pageFam.some((c) => c.text.includes('Severity: attention.') && c.text.includes('so they warrant a switch review rather than continued monitoring.'))
+      && pageFam.some((c) => c.text.includes('Severity: attention.') && /so (it warrants|they warrant) a switch review rather than continued monitoring\./.test(c.text))
       && pageFam.every((c) => !c.text.includes('wording awaiting the owner'))
       && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording awaiting the owner')),
     { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), sample: lines.slice(0, 2) });
