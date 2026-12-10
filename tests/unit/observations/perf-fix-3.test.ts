@@ -58,10 +58,10 @@ describe('B1: PERF-06 keeps the sign of every return', () => {
   test('-0.004 against 0.004: prints 0.00 against 0.00, not behind; never "-0.00"', () => {
     assert.deepEqual(behindTenors(row('A', { r1y: -0.004, bm1y: 0.004 })), []);
     assert.deepEqual(cards06([row('A', { r1y: -0.004, bm1y: 0.004 })]), []);
-    // the same figures beside a tenor that is behind: the zero tenor is not listed, and nothing prints "-0.00"
+    // the same figures beside a tenor that is behind: the zero tenor prints "level" (W-101 fix 1), and nothing prints "-0.00"
     const ev = evidenceOf([row('A', { r1y: -0.004, bm1y: 0.004, r3y: -1, bm3y: 1 })]).join(' ');
     assert.doesNotMatch(ev, /-0\.00/);
-    assert.doesNotMatch(ev, / 1Y: /);
+    assert.match(ev, /A Fund 1Y: 0\.00% against Sample Benchmark TRI 0\.00%, level/);
   });
 
   test('behind on one negative tenor and one positive tenor: attention, both lines right', () => {

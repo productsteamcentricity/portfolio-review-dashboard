@@ -83,8 +83,9 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.equal(cards[0]!.parts.find((p) => p.label === 'Action')!.text, WORDING_AWAITING_OWNER);
     const ol = x.rows.find((r) => r.includes('share 41.20% of their holdings'))!;
     assert.ok(ol, x.rows.join(' | '));
-    assert.equal(ol, `Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings. Diagnosis: Two active fees are being paid for substantially the same portfolio. `
-      + `Implication: The second fund adds little diversification. Action: ${WORDING_AWAITING_OWNER}${String.fromCharCode(10)}`
+    // W-101 fix 2: on C-07 the sentence parts come first and the Evidence part last (order only)
+    assert.equal(ol, `Diagnosis: Two active fees are being paid for substantially the same portfolio. `
+      + `Implication: The second fund adds little diversification. Action: ${WORDING_AWAITING_OWNER} Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings.${String.fromCharCode(10)}`
       + 'Data quality: OK. Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
       + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
     assert.ok(!ol.includes('Consolidating'), ol);

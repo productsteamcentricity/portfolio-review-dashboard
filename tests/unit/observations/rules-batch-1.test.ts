@@ -335,8 +335,9 @@ describe('batch 1 together', () => {
       ...Object.values(r.templates ?? {}).flatMap((p) => (p ? Object.values(p) : [])),
       ...Object.values(r.pointerTemplates ?? {}),
     ]);
-    // W-82, W-93: the one template part that advises is PERF-06's diagnosis, the owner's sentence, which prints as the one
-    // approved exception (owner's rulings of 7, 8 and 9 Dec 2026; compose.ts APPROVED_ADVICE_EXCEPTIONS)
+    // W-82, W-93, W-101: the one template part that advises is PERF-06's diagnosis, the owner's sentences as one template,
+    // which prints as the one approved exception (owner's rulings of 7, 8, 9 and 10 Dec 2026; compose.ts
+    // APPROVED_ADVICE_EXCEPTIONS)
     const advising = all.filter((t) => /\b(?:should|consider|recommend|buy|sell|switch)/i.test(String(t)));
     assert.deepEqual(advising, [PERF_06.templates!.RO.diagnosis]);
     assert.deepEqual(APPROVED_ADVICE_EXCEPTIONS.map((x) => [x.ruleId, x.part, x.template]), [['PERF-06', 'diagnosis', PERF_06.templates!.RO.diagnosis]]);

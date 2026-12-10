@@ -515,14 +515,25 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   };
 }
 
-/** A generated card as its labelled parts (Evidence, Diagnosis, Implication, Action), as section 3 lists them. */
+/**
+ * W-101 fix 2 (default of the Moderator, awaiting the owner): a generated card's labelled parts in the order C-07 prints
+ * them: the sentence parts first (Diagnosis, Implication, Action, as the card has them, in section 3's order) and the
+ * Evidence part LAST, as C-13 prints a text (diagnosis before evidence). A row too long for the slide is cut at a sentence
+ * end (cutText), so the cut removes the tail of the evidence, which continues on the Observations slide, and never a
+ * sentence part before it. The screen card keeps section 3's order (Evidence first).
+ */
+function c07Parts(card: ObservationCard): ObservationCard['parts'] {
+  return [...card.parts.filter((p) => p.label !== 'Evidence'), ...card.parts.filter((p) => p.label === 'Evidence')];
+}
+/** A generated card as its labelled parts, in C-07's order (c07Parts). */
 export function partsText(card: ObservationCard): string {
-  return card.parts.map((p) => `${p.label}: ${p.text}`).join(' ');
+  return c07Parts(card).map((p) => `${p.label}: ${p.text}`).join(' ');
 }
 function partsRuns(card: ObservationCard): PptxTextRun[] {
-  return card.parts.flatMap((p, i) => [
+  const parts = c07Parts(card);
+  return parts.flatMap((p, i) => [
     { text: `${p.label}: `, options: { bold: true } },
-    { text: i < card.parts.length - 1 ? `${p.text} ` : p.text },
+    { text: i < parts.length - 1 ? `${p.text} ` : p.text },
   ]);
 }
 

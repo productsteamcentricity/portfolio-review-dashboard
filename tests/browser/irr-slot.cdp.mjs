@@ -664,7 +664,9 @@ async function runMode({ browser, mode, files, expect }) {
     }
     return out;
   })()`);
-  const LINE = /([^;:.]+?) (1Y|3Y|5Y): (-?\d+\.\d\d)% against (.+?) (-?\d+\.\d\d)%, (\d+\.\d\d) pp behind/g;
+  // W-101 fix 1: the benchmark name holds no ";" or "%", so a lagging line is never read across an "ahead" or "level" line
+  // (or the card's next part, as the page's text runs together) before it
+  const LINE = /([^;:.]+?) (1Y|3Y|5Y): (-?\d+\.\d\d)% against ([^;%]+?) (-?\d+\.\d\d)%, (\d+\.\d\d) pp behind/g;
   const lines = pageFam.flatMap((c) => [...c.text.matchAll(LINE)].map((m) => ({ fund: m[1].trim(), tenor: m[2], a: m[3], bench: m[4], b: m[5], d: m[6] })));
   // W-93: a lagging line is 0.10 pp or more behind; an in-line line reads ", in line (0.0n pp behind)" and is not matched here
   const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || Number(l.d) < 0.1 || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
