@@ -1260,7 +1260,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const [s] = await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot');
     const row = s!.shapes.filter((o2) => /^C-07 attention \d$/.test(o2.name)).map((o2) => o2.text).find((t) => t.startsWith('Sentence 1 '))!;
     assert.ok(row, 'the edit is on C-07');
-    assert.ok(row.includes('(continued on the Observations slide; default awaiting the owner)') || row.includes(long.slice(0, 2400)), row.slice(-160));
+    assert.ok(row.includes('(continued on the Observations slide)') || row.includes(long.slice(0, 2400)), row.slice(-160));
     assertContentArea(s!);
   });
 
@@ -1273,8 +1273,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     store.dispatch({ type: 'observation-edit', key: a.key, scopeKey: 'family', ruleId: a.ruleId, fingerprint: a.fingerprint, textGenerated: a.text!, text: long });
     const c07Of = async (): Promise<Slide> => (await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!;
     const textOf = (s: Slide) => s.shapes.map((x) => x.text).join(' | ');
-    const IN = '(continued on the Observations slide; default awaiting the owner)';
-    const OUT = '(the full text is in section 3 of the review, not in this deck; default awaiting the owner)';
+    const IN = '(continued on the Observations slide)';
+    const OUT = '(the full text is in section 3 of the review, not in this deck)';
     const NONE = 'This deck has no Observations slide: it is not among the slides of this deck; the observations are in section 3 of the review.';
     let out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));

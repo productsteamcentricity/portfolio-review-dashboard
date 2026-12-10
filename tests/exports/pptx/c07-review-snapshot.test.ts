@@ -95,7 +95,8 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const c = composition([{ ruleId: 'CON-01' }], { notFired: [{ kind: 'silent', ruleId: 'DIV-03', reason: 'silent: trigger not met' }] as never });
     const { inv } = await draw(c, vmOf(c));
     const rows = rowsOf(inv.slides[0]!);
-    assert.ok(rows.includes('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet (default awaiting the owner). Not built: DIV-04, DIV-05.'), rows.join(' | '));
+    // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": no working mark on the slide
+    assert.ok(rows.includes('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet. Not built: DIV-04, DIV-05.'), rows.join(' | '));
   });
 
   test('B6: a positive card of a family rule is printed once, under "What is working"; the family row points to it', async () => {
@@ -105,7 +106,7 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const s = inv.slides[0]!;
     const all = s.shapes.map((o) => o.text).join(' | ');
     assert.equal(all.split(c.shown[0]!.text!.full).length - 1, 1, 'printed once');
-    assert.ok(rowsOf(s).includes('Concentration: CON-05 (x) fired; it is under "What is working" (default awaiting the owner).'), rowsOf(s).join(' | '));
+    assert.ok(rowsOf(s).includes('Concentration: CON-05 (x) fired; it is under "What is working".'), rowsOf(s).join(' | '));
     assert.equal(result.working.length, 1);
   });
 
