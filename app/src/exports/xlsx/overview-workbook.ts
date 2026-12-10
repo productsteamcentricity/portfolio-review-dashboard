@@ -47,11 +47,29 @@ import { debtAnalyticsSheet } from './sheets/debt-analytics.ts';
 import { overlapSheet } from './sheets/overlap.ts';
 // W-114 (D8): the Fund Houses sheet, written with the look-through sheets.
 import { fundHousesSheet } from './sheets/fund-houses.ts';
+import { FAMILY_SCOPE_KEY } from './sheets/equity-analytics.ts';
 import type { HoldingId } from '../../model/ids.ts';
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
 export type { ObservationsExport } from './sheets/observations.ts';
+// W-118b2 (D19, D24 revised (b), D36): the scope picked on the page and section 4's overlap choice.
+import type { DeckScope } from '../../views/deck-picker-vm.ts';
+import { R_C24_SCOPE } from '../../views/deck-picker-vm.ts';
+import { baseClientsWithoutRowsText } from '../../views/returns.ts';
+import type { OverlapChoiceExport } from './sheets/overlap.ts';
+export type { OverlapChoiceExport } from './sheets/overlap.ts';
+
+/**
+ * W-118b2, D24 REVISED (b) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the reason
+ * of each sheet a workbook made at a client or adviser scope leaves out because it is drawn for the whole family.
+ */
+export const LEFT_OUT_FAMILY_DRAWN = 'drawn for the whole family; make the workbook at family scope for it';
+/** The Read Me's item for the client holdings sheets, used as the left-out row's sheet at an adviser scope (no client named). */
+export const CLIENT_SHEETS_ITEM = 'Client holdings sheets';
+
+/** The scope a workbook is made for: absent or the family, every sheet as before; a client or an adviser, W-118b2. */
+export type WorkbookScope = Pick<DeckScope, 'key' | 'kind' | 'label' | 'clientIds' | 'filePart'>;
 
 /** 'overview-workbook@1', written in the _manifest sheet. */
 export { OVERVIEW_WORKBOOK_SCHEMA } from './sheets/manifest-sheet.ts';
@@ -130,7 +148,53 @@ export type WorkbookInput = {
    * label (MODE_LABEL, as the screen's mode selector) and _manifest a `mode` row its code; absent: the Read Me row is
    * NOT AVAILABLE and _manifest has no `mode` row. */
   mode?: ObservationMode;
+  /** W-118b2 (D19, D24 revised): the scope picked on the page (deckScopeOf); absent: the family. At a client or adviser scope the
+   * sheets drawn for the whole family are left out, each with a "Sheet left out" row, and the others show the scope. */
+  scope?: WorkbookScope;
+  /** W-118b2 (D19, D24 (a)): section 4's overlap choice; absent: the page's first one (every fund ticked, threshold 0). */
+  overlap?: OverlapChoiceExport;
+  /** W-118b2 fix 1 (D45): the IRR file's base-file clients with no fund rows (ReviewReturns.baseClientsWithoutRows), from which the
+   * returns view-model's family-wide names note is made; read only at a client scope, to narrow that note to the scope's client. */
+  baseClientsWithoutRows?: ReadonlyArray<{ clientId: string; clientLabel: string }>;
 };
+
+/** W-118b2: the scope of a workbook input when it is a client or an adviser; null for the family (the workbook as before). */
+export function pickedScopeOf(input: Pick<WorkbookInput, 'scope'>): WorkbookScope | null {
+  return input.scope && input.scope.kind !== 'family' ? input.scope : null;
+}
+
+/** W-118b2: the client holdings sheets of a scope (all at the family; the client's own at a client scope, named as among all
+ * clients, ticket check 10 amendment 3; none at an adviser scope) and the returns rows of the scope (none at an adviser scope:
+ * the IRR file's unassigned line is the family's in every view, engine/returns/scope.ts, so the sheet would mix the two). */
+function scopedParts(input: WorkbookInput): { clients: Array<{ i: number }>; returns: ReturnsVM | null; returnsLeftOut: string | null } {
+  const scope = pickedScopeOf(input);
+  const all = input.clientHoldings?.clients ?? [];
+  if (!scope) return { clients: all.map((_, i) => ({ i })), returns: input.returns ?? null, returnsLeftOut: null };
+  const clients = scope.kind === 'client' ? all.flatMap((c, i) => (scope.clientIds.includes(c.key) ? [{ i }] : [])) : [];
+  if (!input.returns) return { clients, returns: null, returnsLeftOut: null };
+  if (scope.kind !== 'client') return { clients, returns: null, returnsLeftOut: LEFT_OUT_FAMILY_DRAWN };
+  const rows = input.returns.scopes.filter((x) => x.key === scope.key).map((x) => ({ ...x, notes: clientScopeNotes(x.notes, scope, input.baseClientsWithoutRows) }));
+  return rows.length === 0 ? { clients, returns: null, returnsLeftOut: R_C24_SCOPE } : { clients, returns: { ...input.returns, scopes: rows }, returnsLeftOut: null };
+}
+
+/**
+ * W-118b2 fix 1, D45 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the returns
+ * view-model carries two FAMILY-WIDE notes into every scope's rows (views/returns.ts), each naming clients: the base-file clients
+ * with no fund rows ('base-clients-without-rows') and the clients with flows and no holding ('irr-only-clients'). At a client scope
+ * the first names only the scope's own client, in the screen's own sentence (baseClientsWithoutRowsText), when that client is among
+ * them, and is not printed otherwise (also when the list is not passed); the second is not printed (its clients hold nothing in the
+ * base file, so the scope's client is never one of them). Filtered here, where the sheet is built: the screen's view-model is not
+ * changed. Every other note of a scope's rows is the scope's own (reconciliation lists by scope, engine/returns/scope.ts).
+ */
+function clientScopeNotes(notes: ReturnsVM['scopes'][number]['notes'], scope: WorkbookScope, without: WorkbookInput['baseClientsWithoutRows']): ReturnsVM['scopes'][number]['notes'] {
+  return notes.flatMap((n) => {
+    if (n.id === 'irr-only-clients') return [];
+    if (n.id !== 'base-clients-without-rows') return [n];
+    const own = (without ?? []).filter((c) => scope.clientIds.includes(c.clientId));
+    const text = own.length > 0 ? baseClientsWithoutRowsText(own as Parameters<typeof baseClientsWithoutRowsText>[0]) : null;
+    return text === null ? [] : [{ ...n, text }];
+  });
+}
 
 /** Where a figure of the view-model is written (the _manifest "figure" rows; the cross-output join). */
 export type FigureCell = { key: string; sheet: string; cell: string; figure: Figure };
@@ -148,8 +212,14 @@ export type BuildContext = {
   sheets: string[];
   leftOut: Array<{ sheet: string; reason: string }>;
   figures: FigureCell[];
-  /** M3b (NB-02): the client holdings sheets' names, one per client of input.clientHoldings, in its order. */
+  /** M3b (NB-02): the client holdings sheets' names, one per client of input.clientHoldings, in its order. W-118b2: at a client
+   * scope the client's own only, at an adviser scope none (`clientSheetIndexes` gives each one's client). */
   clientSheets: string[];
+  clientSheetIndexes: number[];
+  /** W-118b2: the scope when it is a client or an adviser; null for the family. */
+  scope: WorkbookScope | null;
+  /** W-118b2: the returns the Fund IRR sheet writes (the scope's rows), or null when it is not written. */
+  returns: ReturnsVM | null;
   /** Records where a figure is written. */
   record(figure: Figure, sheet: SheetSpec, columnKeyName: string, dataRow: number): void;
 };
@@ -275,19 +345,32 @@ function mapOf(pairs: Iterable<readonly [string, string]>, what: string): Map<st
 /** The context the sheet builders share. */
 export function buildContext(input: WorkbookInput): BuildContext {
   const vm = input.vm;
-  const sheets: string[] = [SHEETS.readMe, SHEETS.sources, SHEETS.holdings, SHEETS.overview];
+  const scope = pickedScopeOf(input);
+  const parts = scopedParts(input);
+  const sheets: string[] = [SHEETS.readMe, SHEETS.sources];
   const leftOut: Array<{ sheet: string; reason: string }> = [];
-  if (vm.matrices.client.shown) sheets.push(SHEETS.clients);
+  // W-118b2, D24 revised (b): at a client or adviser scope each sheet drawn for the whole family is left out with its row
+  const family = (sheet: string): void => { leftOut.push({ sheet, reason: LEFT_OUT_FAMILY_DRAWN }); };
+  if (scope) family(SHEETS.holdings);
+  else sheets.push(SHEETS.holdings);
+  if (scope) family(SHEETS.overview);
+  else sheets.push(SHEETS.overview);
+  if (vm.matrices.client.shown) { if (scope) family(SHEETS.clients); else sheets.push(SHEETS.clients); }
   else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings (OD-21)' });
-  if (vm.matrices.distributor.shown) sheets.push(SHEETS.distributors);
+  if (vm.matrices.distributor.shown) { if (scope) family(SHEETS.distributors); else sheets.push(SHEETS.distributors); }
   else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings (OD-21)' });
   if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   if (input.lookthrough) sheets.push(SHEETS.fundHouses); // W-114 (D8): right after Overlap, so §14 sheets 7, 8, 9 keep their order
-  const clientSheets = input.clientHoldings ? clientSheetNames(input.clientHoldings.clients.map((c) => c.title)) : [];
+  // W-118b2: the names as computed over ALL clients (a client's sheet has one name at every scope)
+  const allClientSheets = input.clientHoldings ? clientSheetNames(input.clientHoldings.clients.map((c) => c.title)) : [];
+  const clientSheets = parts.clients.map((c) => allClientSheets[c.i]!);
   sheets.push(...clientSheets); // M3b (NB-02): architecture §14 sheet 11, one per client
-  if (input.performance) sheets.push(SHEETS.performance); // M3b (NB-02): sheet 12
-  if (input.returns) sheets.push(SHEETS.fundIrr); // M3a returns (NB-03): no "Sheet left out" row when absent
+  // W-118b2, D24 revised (b): at an adviser scope the client holdings sheets, one row that names no client
+  if (scope && scope.kind !== 'client' && allClientSheets.length > 0) family(CLIENT_SHEETS_ITEM);
+  if (input.performance) { if (scope) family(SHEETS.performance); else sheets.push(SHEETS.performance); } // M3b (NB-02): sheet 12
+  if (parts.returns) sheets.push(SHEETS.fundIrr); // M3a returns (NB-03): no "Sheet left out" row when absent
+  else if (parts.returnsLeftOut !== null) leftOut.push({ sheet: SHEETS.fundIrr, reason: parts.returnsLeftOut }); // W-118b2
   sheets.push(SHEETS.audit, SHEETS.manifest);
   const figures: FigureCell[] = [];
   const seen = new Set<string>();
@@ -303,6 +386,9 @@ export function buildContext(input: WorkbookInput): BuildContext {
     leftOut,
     figures,
     clientSheets,
+    clientSheetIndexes: parts.clients.map((c) => c.i),
+    scope,
+    returns: parts.returns,
     record(figure, sheet, key, dataRow) {
       if (seen.has(figure.key)) return;
       const i = sheet.columns.findIndex((c) => columnKey(c) === key);
@@ -317,25 +403,28 @@ export function buildContext(input: WorkbookInput): BuildContext {
 export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheets: SheetSpec[] } {
   if (input.holdings.length === 0) throw new Error('workbook: no holdings to write');
   const ctx = buildContext(input);
-  const sheets: SheetSpec[] = [readMeSheet(ctx), sourceRegisterSheet(ctx), holdingsSheet(ctx), portfolioOverviewSheet(ctx)];
-  if (input.vm.matrices.client.shown) sheets.push(entityAllocationSheet(ctx, 'client'));
-  if (input.vm.matrices.distributor.shown) sheets.push(entityAllocationSheet(ctx, 'distributor'));
+  const scoped = ctx.scope !== null; // W-118b2: a client or adviser scope leaves the family-drawn sheets out
+  const key = ctx.scope?.key ?? FAMILY_SCOPE_KEY;
+  const sheets: SheetSpec[] = [readMeSheet(ctx), sourceRegisterSheet(ctx)];
+  if (!scoped) sheets.push(holdingsSheet(ctx), portfolioOverviewSheet(ctx));
+  if (!scoped && input.vm.matrices.client.shown) sheets.push(entityAllocationSheet(ctx, 'client'));
+  if (!scoped && input.vm.matrices.distributor.shown) sheets.push(entityAllocationSheet(ctx, 'distributor'));
   /* M4c (A32): a holding is named as in Holdings (as loaded) */
   const names = new Map(input.holdings.map((h) => [h.holdingId, h.instrument] as const));
   const label = (id: string): string => names.get(id) ?? 'Holding without a name';
-  if (input.observations) sheets.push(observationsSheet(input.observations, { asOnText: input.vm.meta.asOnText, label, ...(input.lookthrough ? { lookthrough: input.lookthrough } : {}) })); // W-89
+  if (input.observations) sheets.push(observationsSheet(input.observations, { asOnText: input.vm.meta.asOnText, label, ...(input.lookthrough ? { lookthrough: input.lookthrough } : {}), ...(scoped ? { scopeKey: key } : {}) })); // W-89; W-118b2
   if (input.lookthrough) {
-    sheets.push(equityAnalyticsSheet(input.lookthrough, label), debtAnalyticsSheet(input.lookthrough, label), overlapSheet(input.lookthrough, label));
-    /* W-114 (D8): the fund houses of the family, from the screen's own view-model (buildAmcVM) in the overview's display unit */
-    sheets.push(fundHousesSheet(input.lookthrough, input.holdings.map((h) => ({ id: h.holdingId as HoldingId, instrumentName: h.instrument })), input.vm.meta.unit));
+    sheets.push(equityAnalyticsSheet(input.lookthrough, label, key), debtAnalyticsSheet(input.lookthrough, label, key), overlapSheet(input.lookthrough, label, key, input.overlap));
+    /* W-114 (D8): the fund houses of the scope, from the screen's own view-model (buildAmcVM) in the overview's display unit */
+    sheets.push(fundHousesSheet(input.lookthrough, input.holdings.map((h) => ({ id: h.holdingId as HoldingId, instrumentName: h.instrument })), input.vm.meta.unit, key));
   }
-  if (input.clientHoldings) input.clientHoldings.clients.forEach((c, i) => sheets.push(clientHoldingsSheet(ctx, c, ctx.clientSheets[i]!))); // M3b (NB-02)
-  if (input.performance) {
+  if (input.clientHoldings) ctx.clientSheetIndexes.forEach((ci, i) => sheets.push(clientHoldingsSheet(ctx, input.clientHoldings!.clients[ci]!, ctx.clientSheets[i]!))); // M3b (NB-02); W-118b2
+  if (input.performance && !scoped) {
     /* E-147's client rows carry the names the client holdings sheets use (the analyst's labels) */
     const clientLabels = Object.fromEntries((input.clientHoldings?.clients ?? []).filter((c) => c.sheet.clientId !== null).map((c) => [c.sheet.clientId!, c.title]));
     sheets.push(performanceSheet(input.performance, { clientLabels })); // M3b (NB-02)
   }
-  if (input.returns) sheets.push(fundIrrSheet(ctx, input.returns)); // M3a returns (NB-03)
+  if (ctx.returns) sheets.push(fundIrrSheet(ctx, ctx.returns)); // M3a returns (NB-03); W-118b2: the scope's rows
   sheets.push(auditLogSheet(ctx));
   return { ctx, sheets };
 }

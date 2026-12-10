@@ -110,8 +110,8 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return finish('pptx', vm, deck.bytes, fileName);
     },
     exportWorkbook: async (review, vm, returns, extra) => {
-      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.mode ? { mode: extra.mode } : {}) }); // W-106: the mode, as ui/wiring.ts
-      const fileName = workbookFileName(vm);
+      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}) }); // W-106: the mode; W-118b2: the scope and the overlap choice, as ui/wiring.ts
+      const fileName = workbookFileName(vm, extra?.scope?.filePart ?? null);
       last.xlsx = { fileName, bytes };
       return finish('xlsx', vm, bytes, fileName);
     },

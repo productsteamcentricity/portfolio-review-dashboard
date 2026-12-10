@@ -64,6 +64,8 @@ export type FamilyInput = {
   clientLabels?: Record<string, string>;
   /** Pick this client's scope before the exports (the holdings slide C-21 is drawn for one client). */
   scopeClient?: string;
+  /** W-118b2: make the workbook at the family scope after the decks are made at `scopeClient` (the workbook follows the scope). */
+  workbookAtFamily?: boolean;
 };
 
 export type FamilyRun = {
@@ -143,6 +145,7 @@ export async function runFamily(f: FamilyInput): Promise<FamilyRun> {
   const out = await store.exportFrameDeck({ kind: 'full' });
   if (out.kind !== 'deck') throw new Error(`no full deck: ${JSON.stringify(out)}`);
   await store.exportDeck();
+  if (f.workbookAtFamily) { store.dispatch({ type: 'scope-picked', key: 'family' }); acknowledgeAllCatalogue(store); }
   await store.exportWorkbook();
   if (saved.length !== 3) throw new Error(`${saved.length} files saved`);
   const [full, slide, book] = saved as [Saved, Saved, Saved];

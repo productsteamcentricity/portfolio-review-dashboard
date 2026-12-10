@@ -498,7 +498,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
 });
 
 describe('W-5 the exports after a control change', () => {
-  test('the deck and the workbook are built from the review and the overview alone; the exports receive neither the scope nor the overlap choice', async () => {
+  test('section 2\'s slide and the workbook take the review and the overview as their first two arguments, with no overlap choice among them', async () => {
     const o = open();
     acknowledgeAllCatalogue(o.store);
     o.store.dispatch({ type: 'scope-picked', key: clientKey(o.store.get(), CLIENT_A) });
@@ -515,15 +515,26 @@ describe('W-5 the exports after a control change', () => {
     assert.equal(s.exportLog.length, 2, 'both exports are audited');
   });
 
-  // The parity matrix row U-26 says the overlap selection reaches the slide (tests/exports/pptx/c17-overlap.test.ts proves the
-  // slide builder takes one). The store does not pass its choice to the exports, so the picked funds and threshold never reach the
-  // deck or the workbook of the page. Recorded as a gap in the report, not as a failure of a tested control.
-  test.skip('GAP: the overlap selection and threshold of the screen reach the deck and the workbook', async () => {
+  // The parity matrix row U-26: the overlap selection and threshold of the screen reach the exports. W-118b2 (D19: the Moderator's
+  // decision under the owner's delegation of 10 Dec 2026, he can overturn it): the workbook receives the scope and the choice;
+  // section 2's one-slide deck stays the family's (section 2 is not scoped), so it receives neither.
+  test('the overlap selection, the threshold and the scope of the screen reach the workbook; section 2\'s slide stays the family\'s', async () => {
     const o = open();
     acknowledgeAllCatalogue(o.store);
+    const key = clientKey(o.store.get(), CLIENT_A);
+    o.store.dispatch({ type: 'scope-picked', key });
     o.store.dispatch({ type: 'overlap-threshold', pct: 12 });
+    o.store.dispatch({ type: 'overlap-fund', index: 0, on: false });
     await o.store.exportDeck();
-    assert.ok(JSON.stringify(o.exportArgs[0]!.slice(1), (_k, v) => (typeof v === 'bigint' ? 0 : v)).includes('thresholdPct'));
+    await o.store.exportWorkbook();
+    const json = (x: unknown): string => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? 0 : v));
+    assert.ok(!json(o.exportArgs[0]!.slice(1)).includes('thresholdPct'), 'section 2\'s slide: no overlap choice');
+    const extra = o.exportArgs[1]![4] as { scope?: { key: string; filePart: string | null }; overlap?: { selected: number[] | null; thresholdPct: number } };
+    assert.equal(extra.scope?.key, key);
+    assert.match(extra.scope?.filePart ?? '', /^Client_\d+$/);
+    assert.equal(extra.overlap?.thresholdPct, 12);
+    assert.deepEqual(extra.overlap?.selected, o.store.get().overlap.selected);
+    assert.ok(!(extra.overlap?.selected ?? []).includes(0));
   });
 });
 

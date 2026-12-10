@@ -11,7 +11,7 @@
 
 import type { OverlapChoice } from '../store.ts';
 import type { HeatBand, OverlapVM } from '../../views/overlap-vm.ts';
-import { HEAT_LEGEND, LISTED_IN_PART_BELOW_PCT, PAIRS_LIST_MAX } from '../../views/overlap.ts';
+import { HEAT_LEGEND, LISTED_IN_PART_BELOW_PCT, OVERLAP_SCOPE_NOTE, PAIRS_LIST_MAX } from '../../views/overlap.ts';
 import { displayPct, unitName } from '../../views/format.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
@@ -21,8 +21,9 @@ import { OverlapControls, type OverlapDispatch } from './overlap-controls.tsx';
 /** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. W-85: the heat bands left this
  * sentence (the owner ruled them on 7 Dec 2026, KI-401). */
 export const OVERLAP_DEFAULTS = `The line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are defaults, not yet confirmed by the owner.`;
-/** What a client or adviser scope does to the overlap (the live page's sentence, in plain words). */
-export const OVERLAP_SCOPE_NOTE = 'The scope picks the funds it holds; each overlap is of the two whole funds\' portfolios and is not re-based to the scope.';
+/** What a client or adviser scope does to the overlap: views/overlap.ts (W-118b2 fix 1: moved there, word for word, so the
+ * workbook's Overlap sheet prints the same constant); re-exported for this screen's tests. */
+export { OVERLAP_SCOPE_NOTE } from '../../views/overlap.ts';
 
 const heatClass = (b: HeatBand): string => `heat heat-${b}`;
 

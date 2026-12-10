@@ -15,14 +15,15 @@
 // value-weighted figure with its own coverage, then one row per debt scheme (a scheme without a figure is a Note row with the
 // engine's reason). A result without the field (an older engine) gives one Note row "not computed". Never 100% by assumption.
 //
-// Scope: the family only (DEFAULT AWAITING THE OWNER, see equity-analytics.ts).
+// Scope: the scope picked on the page (W-118b2, see equity-analytics.ts).
 
 import type { SheetSpec } from '../spec.ts';
 import type { DebtLookthrough, RatingBucketLine } from '../../../model/lookthrough.ts';
 import type { LookthroughExport, LtLine } from './equity-analytics.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
-import { contributorLines, coverageLines, exclusionLines, familyScopeOf, ltSheet, scopeLine, seriesLines, uploadNoteLines, vmNotes } from './equity-analytics.ts';
+import { R_C16_NONE } from '../../../views/deck-picker-vm.ts';
+import { contributorLines, coverageLines, exclusionLines, FAMILY_SCOPE_KEY, noneLine, scopeOf, ltSheet, scopeLine, seriesLines, uploadNoteLines, vmNotes } from './equity-analytics.ts';
 import { contributorItems } from '../../upload-marks.ts';
 
 const sentence = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -40,8 +41,8 @@ type MaybeIssuerCoverage = Omit<DebtLookthrough, 'issuerCoverage'> & Partial<Pic
 const DEBT = 'debt looked through';
 const CREDIT = 'credit exposure (the three buckets)';
 
-export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
-  const got = familyScopeOf(lt, 'Debt look-through');
+export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string, scopeKey: string = FAMILY_SCOPE_KEY): SheetSpec {
+  const got = scopeOf(lt, scopeKey, 'Debt look-through'); // W-118b2: the scope picked on the page
   if ('note' in got) return ltSheet(SHEETS.debtAnalytics, [got.note]);
   const scope = got.scope;
   const d = scope.debt;
@@ -107,5 +108,5 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
     ...contributorLines(d.contributors, label, LT_CONTRIBUTORS_SHARE_OF.debt), // W-74: the mark of an uploaded statement in Note
     ...exclusionLines(d.exclusions, label),
   ];
-  return ltSheet(SHEETS.debtAnalytics, [scopeLine(scope), ...lines]);
+  return ltSheet(SHEETS.debtAnalytics, [scopeLine(scope), ...noneLine(scope, R_C16_NONE, d.exposure, d.ratings.shown.length + d.issuers.shown.length), ...lines]); // W-118b2: amendment 10
 }

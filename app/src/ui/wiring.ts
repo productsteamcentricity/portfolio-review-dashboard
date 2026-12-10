@@ -13,7 +13,7 @@ import type { SheetJSLike } from '../ingest/workbook.ts';
 import { loadBaseFile } from '../ingest/load-base.ts';
 import { computeReview } from '../engine/review.ts';
 import { buildOverviewDeck, type PptxLib } from '../exports/pptx/deck.ts';
-import { buildOverviewWorkbook, workbookInputFrom, type LookthroughExport, type ObservationsExport } from '../exports/xlsx/overview-workbook.ts';
+import { buildOverviewWorkbook, workbookInputFrom, type LookthroughExport, type ObservationsExport, type OverlapChoiceExport, type WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
 // A31 (M9a, W-7): the deck of the screen's picker (full, picked, one section), one build path with the Node tests.
 import { buildScreenDeck, DECK_STALE, type ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
@@ -73,6 +73,10 @@ export type FrameDeckExport =
   /** W-56b C4: the review was removed or replaced while the deck was built: no file is saved. */
   | { kind: 'stale'; reason: string };
 
+/** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
+ * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport };
+
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
   computeReview(req: ReviewRequest): Review;
@@ -81,7 +85,7 @@ export type Wiring = {
   /** `returns` (M3a, NB-03): the Fund IRR sheet when present. `extra.performance` (M3b, NB-02): the store's performance
    * tables, written as the Performance sheet. `extra.irrReturns`: the accepted IRR file's returns, so the client sheets'
    * subtotals come from the IRR file as section 5's do (MOD-05's review N2). W-72: `stillCurrent` as exportDeck's. */
-  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode }, stillCurrent?: () => boolean): Promise<ExportResult | null>;
+  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: WorkbookExtra, stillCurrent?: () => boolean): Promise<ExportResult | null>;
   /** A31 (M9a, W-7): a deck of the picker (full, picked, one section). Optional, so the test fakes stay valid. */
   exportFrameDeck?(input: ScreenDeckInput, req: SelectionRequest, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<FrameDeckExport>;
   now(): string;
@@ -169,9 +173,11 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
         ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
         ...(extra?.mode ? { mode: extra.mode } : {}), // W-106 (KI-422, KI-423a): the Read Me Mode row and the _manifest `mode` row
+        ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), // W-118b2: the scope and the overlap choice
+        ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
-      return finish('xlsx', vm, bytes, workbookFileName(vm));
+      return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part
     },
     exportFrameDeck: async (input, req, logo, stillCurrent) => {
       const deck = await buildScreenDeck(input, req, { logo, now }, lib);
