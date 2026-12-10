@@ -21,7 +21,7 @@
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
 import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -122,7 +122,7 @@ export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, d
 export const C13_SIZES = {
   dense: false,
   roles: { 'C-13 risk bullets': 'body', 'C-13 return bullets': 'body', 'C-13 both bullets': 'body' },
-} as const satisfies import('../chrome.ts').SizeDeclaration;
+} as const satisfies SizeDeclaration;
 const BULLET = String.fromCharCode(0x2022);
 
 type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; quality: string; setAside: SetAside | null; withheld: boolean };

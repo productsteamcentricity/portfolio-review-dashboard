@@ -82,6 +82,7 @@ export const C07_LAYOUT = {
    */
   textBoxBudget: 34,
 } as const;
+import type { SizeDeclaration } from '../chrome.ts';
 /**
  * The sizes built, declared (decision D9, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
  * overturn it; no visual change): C-07 is dense. A fact value is kpiValue bold, or dense for a text tile; the attention rows
@@ -95,7 +96,7 @@ export const C07_SIZES = {
     'C-07 working none': 'dense',
     'C-07 verdict text': { bold: 'insightLabel', regular: 'insightText' },
   },
-} as const satisfies import('../chrome.ts').SizeDeclaration;
+} as const satisfies SizeDeclaration;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The facts strip
