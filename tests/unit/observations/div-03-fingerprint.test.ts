@@ -90,8 +90,9 @@ describe('W-80: the DIV-03 fingerprint covers each fund\'s weight and passive fl
       ['Evidence', 'Fund X and Fund Y share 38.00% of their holdings.'],
       ['Diagnosis', 'Two active fees are being paid for substantially the same portfolio.'],
       ['Implication', 'The second fund adds little diversification.'],
-      ['Action', WORDING_AWAITING_OWNER],
     ]);
+    // W-103: RO has no action part, so no "wording awaiting the owner" on the card
+    assert.ok(card.parts.every((p) => p.text !== WORDING_AWAITING_OWNER));
     assert.deepEqual(card.statusNotes, [
       'Compared: the 2 funds with a company list. 2 holdings of funds expected to hold equity have no company list and are outside the comparison.',
       'Fund weights: Fund X 12.34%, Fund Y 10.00% of the scope\'s market value (the base a default awaiting the owner).',

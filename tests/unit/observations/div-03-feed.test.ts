@@ -2,8 +2,9 @@
 // W-71 items 2 to 4: DIV-03 "High-overlap pair" is fed. The adapter copies the overlap engine's funds (index, sourceKey, label,
 // weightPct) into overlap.funds, nothing computed, with each fund's passive flag copied from the category-index rows of the same
 // record (null: not known); DIV-03 fires as the rule bank says (line 277: "any pair at or above `overlap_pair_high_pct`;
-// attention at `overlap_pair_very_high_pct`"; table: 35 / 50, D-030); its RO action, which advises, and its diagnosis where a fund
-// of the pair is (or may be) passive are withheld ("wording awaiting the owner"), never in the text an analyst edits or exports.
+// attention at `overlap_pair_very_high_pct`"; table: 35 / 50, D-030); its diagnosis where a fund of the pair is (or may be) passive
+// is withheld ("wording awaiting the owner"), never in the text an analyst edits or exports. W-103 (the owner's ruling of
+// 10 Dec 2026, "Keep 2 and 3, drop 1 and 4"): the RO set has no action part, so nothing is withheld or awaited for it.
 // Known answers by hand (Crore): scope 200.00; fund A 30.00, fund B 20.00: weightPct 15.00 and 10.00; affected share 0.25; pair
 // 41.20 one card (watch), 34.99 silent, 35.00 fires (watch), 49.99 watch, 50.00 attention. Fund B's weight missing: overlap.funds
 // missing, DIV-03 not evaluated, the reason names fund B; no card, no 0. Synthetic names only.
@@ -174,21 +175,22 @@ describe('W-71 item 3: DIV-03 fires as the rule bank says ("at or above"; attent
 });
 
 describe('W-71 item 4: every sentence true for what is printed', () => {
-  test('a. the RO action advises: withheld, the card shows "wording awaiting the owner"; never in the text an analyst edits or exports', () => {
+  test('a. W-103: RO has no action part: no Action line, no "wording awaiting the owner", nothing withheld', () => {
     const c = composed(metrics(41.2));
     const x = c.shown[0]!;
-    assert.deepEqual(x.withheldParts, ['action']);
+    assert.deepEqual(x.withheldParts ?? [], []);
     assert.equal(x.text!.parts.action, undefined);
-    assert.ok(!x.text!.full.includes('Consolidating'), x.text!.full);
+    assert.ok(!x.text!.full.includes(BANK_ACTION), x.text!.full);
     assert.equal(x.text!.full, `${BANK_DIAGNOSIS} Fund A and Fund B share 41.20% of their holdings. The second fund adds little diversification.`);
     const card = observationsVM(c, {}, [DIV_03]).groups[0]!.items[0]!;
     assert.deepEqual(card.parts.map((p) => [p.label, p.text]), [
       ['Evidence', 'Fund A and Fund B share 41.20% of their holdings.'], ['Diagnosis', BANK_DIAGNOSIS],
-      ['Implication', 'The second fund adds little diversification.'], ['Action', WORDING_AWAITING_OWNER],
+      ['Implication', 'The second fund adds little diversification.'],
     ]);
     assert.equal(card.text, x.text!.full, 'the editor\'s prefill and the exportable text are the composer\'s full text, without the action');
-    // the bank's own words stay in the rule; the advice guard is untouched (it does not match this action, hence the withholding fill)
-    assert.equal(DIV_03.templates!.RO.action, BANK_ACTION);
+    // W-103: the RO set has no action; RB keeps its own action word for word (unfilled, dropped)
+    assert.equal(DIV_03.templates!.RO.action, undefined);
+    assert.equal(DIV_03.templates!.RB!.action, 'Consolidating into {stronger_fund} keeps the exposure with one fee.');
   });
 
   test('a. RB: the action needs {stronger_fund} (no engine gives the composite quality): dropped, as before; nothing printed raw', () => {
@@ -201,7 +203,7 @@ describe('W-71 item 4: every sentence true for what is printed', () => {
   test('b. a passive fund in the pair: the pair still fires; the diagnosis ("Two active fees") is withheld with the reason on the card', () => {
     const c = composed(metrics(41.2, [A, { ...B, passive: true }]));
     const x = c.shown[0]!;
-    assert.deepEqual([...(x.withheldParts ?? [])].sort(), ['action', 'diagnosis']);
+    assert.deepEqual([...(x.withheldParts ?? [])].sort(), ['diagnosis']);
     assert.ok(!x.text!.full.includes('active fees'), x.text!.full);
     const card = observationsVM(c, {}, [DIV_03]).groups[0]!.items[0]!;
     assert.deepEqual(card.parts.find((p) => p.label === 'Diagnosis')!.text, WORDING_AWAITING_OWNER);

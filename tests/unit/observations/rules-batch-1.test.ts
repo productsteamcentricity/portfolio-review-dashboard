@@ -288,7 +288,7 @@ describe('DIV-03 high-overlap pair', () => {
   test('the text word for word, RO; in RB the action needs {stronger_fund} and is dropped', () => {
     const ro = 'Two active fees are being paid for substantially the same portfolio. Fund A and Fund B share 41.26% of their '
       + 'holdings. The second fund adds little diversification.';
-    // W-71: the RO action advises and is withheld (wording awaiting the owner; tests/unit/observations/div-03-feed.test.ts)
+    // W-103: the RO set has no action part (the owner's ruling of 10 Dec 2026; tests/unit/observations/div-03-feed.test.ts)
     assert.deepEqual(texts(DIV_03, m([0, 1, 41.255])), [ro]);
     assert.deepEqual(texts(DIV_03, m([0, 1, 41.255]), 'family', 'RB'), [ro]);
   });

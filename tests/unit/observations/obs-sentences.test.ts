@@ -79,7 +79,7 @@ describe('W-75 item 2: a gap is judged and printed on the printed figures', () =
   });
   test('PERF-07: 11.99 against 12.00 lags and 15.01 beats: the sentence prints', () => {
     const c = composed([PERF_07], p7(11.994, 12.004, 15.01));
-    assert.equal(c.shown[0]!.text?.full, 'Heavy Fund lag the same benchmark that Light Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.');
+    assert.equal(c.shown[0]!.text?.full, 'Heavy Fund lag the same benchmark that Light Fund beat.');
   });
 });
 
