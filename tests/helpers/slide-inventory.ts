@@ -374,6 +374,81 @@ export async function slideInventory(bytes: Uint8Array, JSZip: JSZipStatic): Pro
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Every series and the axes of a chart (W-117a0, bar charts). A separate reader over Chart.xml, so that the inventory
+// above (pinned by committed snapshots) keeps its shape: Chart's own fields read the first series only (the pie rule).
+
+export type ChartSeries = {
+  name: string;
+  colour: string | null;
+  categories: string[];
+  values: number[];
+  labels: ChartLabel[];
+  defaults: { numFmt: string | null; position: string | null; size: number | null; font: string | null; colour: string | null };
+};
+export type AxisInfo = {
+  id: string | null; min: number | null; max: number | null; numFmt: string | null; rotation: number | null;
+  size: number | null; font: string | null; colour: string | null; line: Line; deleted: boolean;
+};
+export type ChartDetail = {
+  series: ChartSeries[];
+  /** c:barDir, c:grouping, c:overlap, c:gapWidth and the axis ids of a bar chart; null for another type. */
+  bar: { dir: string | null; grouping: string | null; overlap: number | null; gapWidth: number | null; axIds: string[] } | null;
+  catAxis: AxisInfo | null;
+  valAxis: AxisInfo | null;
+};
+
+function labelPropsOf(n: XmlNode | undefined): { size: number | null; font: string | null; colour: string | null } {
+  const rPr = all(n, 'a:rPr')[0] ?? all(n, 'a:defRPr')[0];
+  return { size: rPr?.attrs.sz ? Number(rPr.attrs.sz) / 100 : null, font: kid(rPr, 'a:latin')?.attrs.typeface ?? null, colour: srgb(rPr).colour };
+}
+
+export function chartDetail(xml: string): ChartDetail {
+  const doc = parseXml(xml);
+  const plot = path(doc, 'c:chart', 'c:plotArea');
+  const typeNode = plot?.children.find((c) => /Chart$/.test(c.name));
+  const labelsOf = (block: XmlNode | undefined): ChartLabel[] => kids(block, 'c:dLbl').map((d) => {
+    const rich = path(d, 'c:tx', 'c:rich');
+    return {
+      idx: Number(kid(d, 'c:idx')?.attrs.val), deleted: kid(d, 'c:delete')?.attrs.val === '1',
+      text: rich ? richText(rich) : null, position: kid(d, 'c:dLblPos')?.attrs.val ?? null, ...labelPropsOf(d),
+    };
+  });
+  const series = all(typeNode, 'c:ser').map((s) => {
+    const block = kid(s, 'c:dLbls');
+    return {
+      name: all(kid(s, 'c:tx'), 'c:v')[0]?.text ?? '',
+      colour: srgb(kid(s, 'c:spPr')).colour,
+      categories: all(kid(s, 'c:cat'), 'c:pt').map((p) => kid(p, 'c:v')?.text ?? ''),
+      values: all(kid(s, 'c:val'), 'c:pt').map((p) => Number(kid(p, 'c:v')?.text)),
+      labels: labelsOf(block),
+      defaults: { numFmt: kid(block, 'c:numFmt')?.attrs.formatCode ?? null, position: kid(block, 'c:dLblPos')?.attrs.val ?? null, ...labelPropsOf(kid(block, 'c:txPr')) },
+    };
+  });
+  const axisOf = (ax: XmlNode | undefined): AxisInfo | null => {
+    if (!ax) return null;
+    const sc = kid(ax, 'c:scaling');
+    const num = (n: XmlNode | undefined): number | null => (n ? Number(n.attrs.val) : null);
+    const rPr = all(kid(ax, 'c:txPr'), 'a:defRPr')[0];
+    const rot = all(kid(ax, 'c:txPr'), 'a:bodyPr')[0]?.attrs.rot;
+    return {
+      id: kid(ax, 'c:axId')?.attrs.val ?? null, min: num(kid(sc, 'c:min')), max: num(kid(sc, 'c:max')),
+      numFmt: kid(ax, 'c:numFmt')?.attrs.formatCode ?? null, rotation: rot === undefined ? null : Number(rot) / 60000,
+      size: rPr?.attrs.sz ? Number(rPr.attrs.sz) / 100 : null, font: kid(rPr, 'a:latin')?.attrs.typeface ?? null, colour: srgb(rPr).colour,
+      line: lineOf(path(ax, 'c:spPr', 'a:ln')), deleted: kid(ax, 'c:delete')?.attrs.val === '1',
+    };
+  };
+  const num = (n: XmlNode | undefined): number | null => (n ? Number(n.attrs.val) : null);
+  const bar = typeNode?.name === 'c:barChart'
+    ? {
+        dir: kid(typeNode, 'c:barDir')?.attrs.val ?? null, grouping: kid(typeNode, 'c:grouping')?.attrs.val ?? null,
+        overlap: num(kid(typeNode, 'c:overlap')), gapWidth: num(kid(typeNode, 'c:gapWidth')),
+        axIds: kids(typeNode, 'c:axId').map((a) => a.attrs.val ?? ''),
+      }
+    : null;
+  return { series, bar, catAxis: axisOf(kid(plot, 'c:catAx')), valAxis: axisOf(kid(plot, 'c:valAx')) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Lookups for the tests
 
 export function shapeNamed(s: Slide, name: string): Shape {

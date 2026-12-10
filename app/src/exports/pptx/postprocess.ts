@@ -5,6 +5,10 @@
 //      under 2.00% and for the one slice of a one-slice pie (PptxGenJS cannot suppress the label of one data point);
 //      the series outline and the label defaults take the deck's tokens instead of the library's (#F9F9F9, Arial
 //      18 pt), and a one-slice pie has no outline (its 360-degree slice would show a radius at 12 o'clock);
+//   1b. 100% stacked column labels (W-117a0, stacked-bar.ts): per series and point the app's one-line text or a deleted
+//      label, at the deck's tokens, in the schema's element order; the axis id PptxGenJS adds beyond the two a bar chart
+//      allows is dropped; in the bar chart's embedded workbook a 0 is written as 0 (not an empty cell) and the table range
+//      loses its stray apostrophe;
 //   2. structure: one paragraph properties element per paragraph, one paragraph per table cell, unique shape ids
 //      per slide, and no content type for a part that does not exist (PptxGenJS repeats paragraph properties
 //      between runs, splits a cell's runs into paragraphs, numbers tables apart from the other shapes and names a
@@ -38,7 +42,23 @@ export type ChartLabels = {
   points: Array<{ lines: readonly string[] | null; position: LabelPosition }>;
 };
 
-export type PostprocessSpec = { now: string; charts: readonly ChartLabels[] };
+/**
+ * The labels of one 100% stacked column chart (stacked-bar.ts), found on its slide by the chart's object name: per
+ * series (in series order) and per point (in category order) the label's one line of text, or null for no label.
+ */
+export type BarLabels = {
+  kind: 'bar';
+  objectName: string;
+  font: string;
+  sizePt: number;
+  /** 'RRGGBB'. */
+  labelColour: string;
+  /** The number format a label reset in PowerPoint takes (the value is a percent number: 59.3 is 59.3%). */
+  formatCode: string;
+  series: ReadonlyArray<{ points: ReadonlyArray<string | null> }>;
+};
+
+export type PostprocessSpec = { now: string; charts: ReadonlyArray<ChartLabels | BarLabels> };
 
 /**
  * Text that XML 1.0 can carry: control characters other than tab, line feed and carriage return, lone surrogates
@@ -122,7 +142,7 @@ export const LABEL_SEPARATOR = '<c:separator>\n</c:separator>';
 /** No outline, on the slices and the series of a one-slice pie. */
 export const NO_LINE = '<a:ln><a:noFill/></a:ln>';
 
-function runProps(spec: ChartLabels, tag: 'a:rPr' | 'a:defRPr'): string {
+function runProps(spec: Pick<ChartLabels, 'sizePt' | 'labelColour' | 'font'>, tag: 'a:rPr' | 'a:defRPr'): string {
   const lang = tag === 'a:rPr' ? ' lang="en-US"' : '';
   return `<${tag}${lang} sz="${Math.round(spec.sizePt * 100)}" b="0" i="0" u="none" strike="noStrike">`
     + `<a:solidFill><a:srgbClr val="${spec.labelColour}"/></a:solidFill><a:latin typeface="${xmlEscape(spec.font)}"/></${tag}>`;
@@ -179,6 +199,97 @@ export function rewritePieLabels(chartXml: string, spec: ChartLabels): string {
     xml = xml.slice(0, spStart) + sp + xml.slice(spEnd);
   }
   return xml;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 100% stacked column charts (stacked-bar.ts). PowerPoint refuses (offers to repair) a chart part whose children are
+// out of the order of the ECMA-376 schema (Part 1, dml-chart.xsd), so the blocks below are written in that order:
+//   c:dLbls (CT_DLbls):  c:dLbl*, then c:numFmt, c:spPr, c:txPr, c:dLblPos, c:showLegendKey, c:showVal, c:showCatName,
+//                        c:showSerName, c:showPercent, c:showBubbleSize (c:separator, c:showLeaderLines not written);
+//   c:dLbl (CT_DLbl):    c:idx, then c:delete alone, or c:tx, c:numFmt, c:spPr, c:dLblPos, c:showLegendKey, c:showVal,
+//                        c:showCatName, c:showSerName, c:showPercent, c:showBubbleSize;
+//   c:ser (CT_BarSer, as PptxGenJS writes it): c:idx, c:order, c:tx, c:spPr, c:invertIfNegative, c:dLbls, c:cat, c:val;
+//   c:barChart (CT_BarChart): c:barDir, c:grouping, c:varyColors, c:ser*, c:dLbls, c:gapWidth, c:overlap, c:axId x 2.
+// Only "ctr", "inEnd" and "inBase" are label positions of a stacked bar; "ctr" is used. PptxGenJS writes a third
+// c:axId (its series-axis id, with no c:serAx) in every 2-D bar chart, one more than CT_BarChart allows: it is dropped.
+// tests/exports/pptx/stacked-bar.test.ts asserts these orders on the written part.
+
+/** The label position of every segment of a stacked bar: the centre of its segment. */
+export const BAR_LABEL_POSITION = 'ctr';
+const BAR_SHOW_FLAGS = '<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/>'
+  + '<c:showPercent val="0"/><c:showBubbleSize val="0"/>';
+
+/** The data labels of one series of a stacked bar: one per point (its text, or deleted), then the series defaults. */
+export function barLabelsXml(spec: BarLabels, seriesIndex: number): string {
+  const series = spec.series[seriesIndex];
+  if (!series) throw new Error(`${spec.objectName}: no labels for series ${seriesIndex}`);
+  const fmt = `<c:numFmt formatCode="${xmlEscape(spec.formatCode)}" sourceLinked="0"/>`;
+  const noFill = `<c:spPr><a:noFill/>${NO_LINE}</c:spPr>`;
+  const rPr = runProps(spec, 'a:rPr');
+  const points = series.points.map((text, idx) => {
+    if (text === null || text === '') return `<c:dLbl><c:idx val="${idx}"/><c:delete val="1"/></c:dLbl>`;
+    return `<c:dLbl><c:idx val="${idx}"/><c:tx><c:rich>${LABEL_BODY}<a:lstStyle/><a:p><a:r>${rPr}<a:t>${xmlEscape(text)}</a:t></a:r></a:p></c:rich></c:tx>`
+      + `${fmt}${noFill}<c:dLblPos val="${BAR_LABEL_POSITION}"/>${BAR_SHOW_FLAGS}</c:dLbl>`;
+  });
+  return `<c:dLbls>${points.join('')}${barLabelDefaults(spec)}</c:dLbls>`;
+}
+
+/** The group part of a c:dLbls block (no c:dLbl): format, no fill, the token font, centred, values shown. */
+function barLabelDefaults(spec: BarLabels): string {
+  return `<c:numFmt formatCode="${xmlEscape(spec.formatCode)}" sourceLinked="0"/><c:spPr><a:noFill/>${NO_LINE}</c:spPr>`
+    + `<c:txPr>${LABEL_BODY}<a:lstStyle/><a:p><a:pPr>${runProps(spec, 'a:defRPr')}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`
+    + `<c:dLblPos val="${BAR_LABEL_POSITION}"/>${BAR_SHOW_FLAGS}`;
+}
+
+/**
+ * Rewrites the data labels of a 100% stacked column chart part: each series' labels per point (the app's text or a
+ * deleted label) and the chart-level label defaults, at the deck's tokens; drops the axis ids that name no axis.
+ * Refuses a part that is not exactly one c:barChart with grouping percentStacked, barDir col and overlap 100, or whose
+ * series and points do not match the labels.
+ */
+export function rewriteBarLabels(chartXml: string, spec: BarLabels): string {
+  const types = chartXml.match(/<c:[A-Za-z0-9]+Chart>/g) ?? [];
+  if (types.length !== 1 || types[0] !== '<c:barChart>') throw new Error(`${spec.objectName}: not one bar chart (${types.join(' ') || 'none'})`);
+  const start = chartXml.indexOf('<c:barChart>');
+  const end = chartXml.indexOf('</c:barChart>');
+  const body = chartXml.slice(start, end);
+  if (!/<c:grouping val="percentStacked"\/>/.test(body)) throw new Error(`${spec.objectName}: the bar chart is not 100% stacked`);
+  if (!/<c:barDir val="col"\/>/.test(body)) throw new Error(`${spec.objectName}: the bars are not columns`);
+  if (!/<c:overlap val="100"\/>/.test(body)) throw new Error(`${spec.objectName}: the segments do not overlap fully`);
+  const sers = body.match(/<c:ser>[\s\S]*?<\/c:ser>/g) ?? [];
+  if (sers.length !== spec.series.length) throw new Error(`${spec.objectName}: ${sers.length} series for ${spec.series.length} label sets`);
+  let k = 0;
+  const out = body.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
+    const i = k++;
+    const want = (spec.series[i] as BarLabels['series'][number]).points.length;
+    const val = /<c:val>[\s\S]*?<c:ptCount val="(\d+)"\/>/.exec(ser);
+    if (!val || Number(val[1]) !== want) throw new Error(`${spec.objectName}: series ${i} has ${val ? val[1] : 'no'} points for ${want} labels`);
+    const blocks = ser.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g) ?? [];
+    if (blocks.length !== 1) throw new Error(`${spec.objectName}: series ${i} has ${blocks.length} data label blocks`);
+    // A function, not a replacement string (N14): a label may hold $& or $'.
+    const block = barLabelsXml(spec, i);
+    return ser.replace(blocks[0] as string, () => block);
+  });
+  // The chart-level block sits after the last series (CT_BarChart); it takes the same defaults.
+  const lastSer = out.lastIndexOf('</c:ser>') + '</c:ser>'.length;
+  const tail = out.slice(lastSer).replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/, () => `<c:dLbls>${barLabelDefaults(spec)}</c:dLbls>`);
+  const axes = new Set([...chartXml.matchAll(/<c:(?:catAx|valAx|dateAx|serAx)>\s*<c:axId val="(\d+)"\/>/g)].map((m) => m[1] as string));
+  const fixedTail = tail.replace(/<c:axId val="(\d+)"\/>/g, (all, id: string) => (axes.has(id) ? all : ''));
+  return chartXml.slice(0, start) + out.slice(0, lastSer) + fixedTail + chartXml.slice(end);
+}
+
+/**
+ * The embedded workbook of a bar chart: PptxGenJS writes a value of 0 as an empty number cell (`values[i] || ""`), so
+ * "Edit Data" would show a blank where the chart's cache holds 0; the cell gets its 0. Applied to bar charts' workbooks
+ * only (the pies' workbooks stay as they are).
+ */
+export function zeroCells(sheetXml: string): string {
+  return sheetXml.replace(/<c r="([A-Z]+\d+)"><v><\/v><\/c>/g, (_all, ref: string) => `<c r="${ref}"><v>0</v></c>`);
+}
+
+/** PptxGenJS closes the embedded table's range with a stray apostrophe (ref="A1:D3'"): the range without it. */
+export function tableRef(tableXml: string): string {
+  return tableXml.replace(/(\bref="[A-Z]+\d+:[A-Z]+\d+)'"/, (_all, head: string) => `${head}"`);
 }
 
 /** ISO date-time to the W3CDTF form of Office files, without fractions of a second. */
@@ -306,6 +417,7 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
   const replaced = new Map<string, string | Uint8Array>();
   const byName = new Map(spec.charts.map((c) => [c.objectName, c]));
   const done = new Set<string>();
+  const barParts = new Set<string>();
 
   for (const name of Object.keys(zip.files)) {
     const m = /^ppt\/slides\/(slide\d+\.xml)$/.exec(name);
@@ -319,7 +431,11 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
         if (!labels) continue;
         const chart = zip.file(part);
         if (!chart) throw new Error(`${objectName}: chart part ${part} missing`);
-        replaced.set(part, rewritePieLabels(await chart.async('string'), labels));
+        const xml = await chart.async('string');
+        if ('kind' in labels && labels.kind === 'bar') {
+          replaced.set(part, rewriteBarLabels(xml, labels));
+          barParts.add(part);
+        } else replaced.set(part, rewritePieLabels(xml, labels as ChartLabels));
         done.add(objectName);
       }
     }
@@ -348,6 +464,12 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
     const innerCore = inner.file('docProps/core.xml');
     const innerReplaced = new Map<string, string>();
     if (innerCore) innerReplaced.set('docProps/core.xml', setCoreDates(await innerCore.async('string'), spec.now));
+    if ([...barParts].some((part) => chartWorkbooks.get(part) === name)) {
+      const sheet = inner.file('xl/worksheets/sheet1.xml');
+      if (sheet) innerReplaced.set('xl/worksheets/sheet1.xml', zeroCells(await sheet.async('string')));
+      const table = inner.file('xl/tables/table1.xml');
+      if (table) innerReplaced.set('xl/tables/table1.xml', tableRef(await table.async('string')));
+    }
     replaced.set(name, await rezip(JSZip, inner, date, innerReplaced));
   }
   const types = zip.file('[Content_Types].xml');
