@@ -92,6 +92,19 @@ describe('the error card (views/error-card.ts)', () => {
     assert.equal(ERROR_CARD_WORDING, 'default awaiting the owner');
     assert.equal(sectionErrorReason(sectionErrorOf(ANALYTICS, 'x')), 'Section 4, Analytics, could not be shown (an error on the page), so the files are not produced until it shows again.');
   });
+
+  test('W-90: a region that is not a numbered section (the Downloads panel) is named by its title, never "Section 0"', () => {
+    const region = { id: 'downloads', n: null, title: 'Downloads panel' };
+    const card = errorCardOf(sectionErrorOf(region, new Error('boom')));
+    assert.equal(card.heading, 'The Downloads panel could not be shown');
+    assert.equal(card.sentence, 'Something went wrong while this panel was drawn, so its content is not shown. The deck and workbook downloads are blocked while it stands. Press Try again to draw it again; a new accepted review also draws it again.');
+    assert.equal(card.rest, 'The rest of the page still works: the sections and the review are not affected.');
+    assert.equal(card.retry, 'Try again');
+    assert.equal(sectionErrorReason(sectionErrorOf(region, 'x')), 'The Downloads panel could not be shown (an error on the page), so the files are not produced until it shows again.');
+    for (const s of [card.heading, card.sentence, card.rest, sectionErrorReason(sectionErrorOf(region, 'x'))]) {
+      assert.doesNotMatch(s, /Section 0|this section|[\u2013\u2014]/);
+    }
+  });
 });
 
 describe('the boundary (ui/components/error-card.tsx)', () => {

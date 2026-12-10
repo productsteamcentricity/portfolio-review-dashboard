@@ -31,7 +31,7 @@
 //      [L2] at 1440 and 375 px (colours, labels, the band above and below the pie, the legend below the band, every
 //      label inside the canvas, clear of the legend and of each other; no label on the one-slice liquidity pie), with
 //      screenshots;
-//   8. the two downloads (real clicks): the file names, the bytes saved, no request but blob or data URLs, the focus
+//   8. the two downloads (real clicks, in the Downloads panel under the review bar since ticket W90): the file names, the bytes saved, no request but blob or data URLs, the focus
 //      kept on each button [L13]; the workbook passes the evaluator-only check (scripts/office/run-acceptance.ts);
 //   9. Remove: the focus on the new file input [L13]; the XIRR questions answered with real clicks: the focus moves
 //      to the next question, then to the import report heading [L13]; an acknowledged High result: the focus moves on
@@ -361,6 +361,12 @@ async function runMode({ browser, mode, files, opt, expect }) {
     await page.click(await page.eval(TAB_CENTRE(id)));
     await page.waitFor(`(${HEADING}) === '${id}-title'`, 5000); // brackets: ?? binds looser than ===
   };
+  // Ticket W90: the downloads are in the Downloads panel under the review bar; its button opens and closes it (real clicks).
+  const downloadsPanel = async (open) => {
+    if ((await page.eval(`document.getElementById('top-downloads')?.getAttribute('aria-expanded') === 'true'`)) === open) return;
+    await page.click(await page.eval(CENTRE('#top-downloads')));
+    await page.waitFor(`document.getElementById('downloads-panel')?.hidden === ${!open}`, 5000);
+  };
   const pick = async (file) => {
     await page.eval(FOCUS('#base-file-input')); // the keyboard user's place: the input they open the file dialog from
     await page.setFiles('#base-file-input', [file]);
@@ -507,10 +513,12 @@ async function runMode({ browser, mode, files, opt, expect }) {
   const gate = await page.eval(`({ deck: document.getElementById('download-deck')?.getAttribute('aria-disabled'), book: document.getElementById('download-workbook')?.getAttribute('aria-disabled'), reasons: document.getElementById('downloads-gate')?.textContent ?? '' })`);
   expect('both downloads are not available, with the as-on reason beside them', gate.deck === 'true' && gate.book === 'true' && /as-on date is not set/.test(gate.reasons), gate);
   const noDownload = nextDownload(2000);
+  await downloadsPanel(true);
   await page.click(await page.eval(CENTRE('#download-deck')));
   let started = true;
   try { await noDownload; } catch { started = false; }
   expect('a click on a download that is not available starts nothing', !started, started);
+  await downloadsPanel(false);
 
   // 6. The review bar after a real click on tab 1 and tab 2, from the end of the long sections [L1]
   for (const [w, h] of [[1440, 900], [1366, 768]]) {
@@ -648,6 +656,7 @@ async function runMode({ browser, mode, files, opt, expect }) {
 
   // 8. Downloads (real clicks) [L13]
   const before8 = page.requests.length;
+  await downloadsPanel(true);
   for (const [button, fileName] of [['#download-deck', DECK_NAME], ['#download-workbook', BOOK_NAME]]) {
     const done = nextDownload(30000);
     await page.click(await page.eval(CENTRE(button)));
@@ -671,6 +680,7 @@ async function runMode({ browser, mode, files, opt, expect }) {
         sheetNames.includes('Sample Client A') && sheetNames.includes('Sample Client B') && sheetNames.includes('Performance'), sheetNames);
     }
   }
+  await downloadsPanel(false);
   const during = page.requests.slice(before8);
   expect('the downloads made no request but blob or data URLs', during.every((u) => /^(?:blob|data):/.test(u)), during);
   const v8 = await page.eval(VIOLATIONS);

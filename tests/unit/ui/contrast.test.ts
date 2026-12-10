@@ -104,7 +104,8 @@ describe('the stylesheet and the UI sources', () => {
       const text = fs.readFileSync(f, 'utf8');
       assert.ok(!/\bstyle\s*=\s*[{"']/.test(text), `${f}: style attribute`);
       assert.ok(!/setAttribute\(\s*['"]style/.test(text), `${f}: setAttribute style`);
-      // The one CSSOM write is App.tsx's --header-h custom property on the root (D-037), not an element's look.
+      // The one CSSOM write is App.tsx's setRootLength: the --header-h (D-037) and --topbar-h (W-90) custom properties on the
+      // root, not an element's look.
       const writes = [...text.matchAll(/\.style\.(?:setProperty|cssText|[a-zA-Z]+\s*=)/g)];
       if (path.basename(f) === 'App.tsx') assert.equal(writes.length, 1, `${f}: only --header-h`);
       else assert.equal(writes.length, 0, `${f}: style property`);

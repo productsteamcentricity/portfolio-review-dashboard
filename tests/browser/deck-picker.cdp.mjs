@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// covers: W-7 U-45 U-46 U-47 U-68 M9a (A31: the deck picker of section 2, on the built page)
+// covers: W-7 U-45 U-46 U-47 U-68 M9a (A31: the deck picker, in the Downloads panel under the review bar since ticket W90, on the built page)
 // deck-picker.cdp.mjs: the built page (app/dist/index.html, run `node scripts/build.mjs` first) in headless Edge or Chrome
 // with a fresh profile, deleted at the end. Synthetic books only (tests/fixtures/make-books.ts), written to a temporary
 // folder and deleted at the end; nothing leaves this machine. Local only, not part of CI, as the other *.cdp.mjs scripts.
@@ -65,6 +65,12 @@ try {
   const page = await openPage(browser.cdp);
   const nextDownload = await allowDownloads(browser.cdp, saved);
   const go = async (id) => { await page.eval(`location.hash = '#${id}'`); await sleep(500); };
+  // Ticket W90: the picker is in the Downloads panel under the review bar; the bar's button opens it (it stays open).
+  const openPanel = async () => {
+    if (await page.eval(`document.getElementById('top-downloads')?.getAttribute('aria-expanded') === 'true'`)) return;
+    await page.click(await page.eval(CENTRE('#top-downloads')));
+    await sleep(300);
+  };
   await page.navigate(`${pathToFileURL(DIST).href}#uploads`);
   await page.waitFor(`document.getElementById('app')?.dataset.ready === 'true'`);
   await page.setFiles('#base-file-input', [book]);
@@ -78,8 +84,9 @@ try {
 
   // 1
   await go('overview');
+  await openPanel();
   const group = await page.waitFor(`Boolean(document.getElementById('deck-picker')) && ${TEXT('#group-presentation')}`, 10000);
-  check(/Default awaiting the owner: where this group sits on the page\./.test(group || ''), '1. the Presentation group says where it sits is a default awaiting the owner', (group || '').slice(0, 200));
+  check(/Default awaiting the owner: where this group sits inside the Downloads panel\./.test(group || ''), '1. the Presentation group says where it sits is a default awaiting the owner', (group || '').slice(0, 200));
   check(/Deck scope: Family/.test(await page.eval(TEXT('#deck-scope'))), '1. the deck scope is the family', await page.eval(TEXT('#deck-scope')));
   check(/Asset allocation/.test(group || '') && /Unavailable: Not built yet in this version/.test(group || '') && /Always in a deck/.test(group || ''), '1. the sections with their slides and states');
   const gate1 = await page.eval(TEXT('#deck-gate'));

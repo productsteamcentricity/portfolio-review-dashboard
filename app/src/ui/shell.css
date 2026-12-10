@@ -9,11 +9,19 @@ html { font-size: 100%; }
 /* The pinned header's height (D-037): a default here for the first layout, then the value the app measures. Only the
    targets of fragment links are offset by it (the skip link's #main and a section address), never the page as a
    whole, so moving focus into the header does not scroll the page. */
-:root { --header-h: 8.5rem; }
-#main, .panel { scroll-margin-top: calc(var(--header-h) + 1rem); }
+:root { --header-h: 8.5rem; --topbar-h: 0px; }
+#main { scroll-margin-top: calc(var(--header-h) + 1rem); }
+/* W-90: --topbar-h is the pinned block's height (the review bar and the Downloads panel; 0 when not pinned), measured by
+   App.tsx; a section address and a focused control of a section scroll clear of it as of the header. */
+.panel { scroll-margin-top: calc(var(--header-h) + var(--topbar-h) + 1rem); }
 /* A control inside a section that receives focus is scrolled clear of the header too (WCAG 2.4.11). */
 #main a, #main button, #main input, #main select, #main textarea, #main summary, #main [tabindex] {
-  scroll-margin-top: calc(var(--header-h) + 1rem);
+  scroll-margin-top: calc(var(--header-h) + var(--topbar-h) + 1rem);
+}
+/* The pinned block's own controls are never under it: only the panel's own scroll brings them into view. */
+#main .top-bar a, #main .top-bar button, #main .top-bar input, #main .top-bar select, #main .top-bar textarea,
+#main .top-bar summary, #main .top-bar [tabindex] {
+  scroll-margin-top: 0.5rem;
 }
 body {
   margin: 0;
@@ -243,13 +251,25 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
   white-space: nowrap;
 }
 
+/* W-90 (the owner's "Top bar, always visible", item 13): the review bar and the Downloads panel under it, one block pinned
+   under the pinned header (defaults awaiting the owner: pinned, and the panel inside the block). It keeps the review bar's
+   own place in the page (the layout's top padding, then the bar 0.75rem down); below 52rem nothing is pinned, as the
+   header. z-index under the header's 5. */
+.top-bar {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 4;
+  margin: -1.25rem 0 1rem;
+  padding-top: 0.75rem;
+  background: var(--c-white);
+}
 /* The review bar: a slim row at the top of the section area, under the tabs (logo, family label, as-on date). */
 .review-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem 1rem;
-  margin: -0.5rem 0 1rem;
+  margin: 0;
   padding: 0.35rem 0 0.5rem;
   border-bottom: 1px solid var(--c-grey85);
   font-size: 0.9rem;
@@ -259,6 +279,25 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
 .review-family { font-weight: bold; color: var(--c-ink); }
 .review-item { color: var(--c-textLabel); }
 .review-item strong { color: var(--c-textBody); font-weight: normal; }
+/* The Downloads button at the end of the bar (it wraps with the bar's items where the row is full). */
+.top-downloads { margin-left: auto; }
+/* The Downloads panel: in the pinned block under the bar, never over the section; its own scroll, so the section stays
+   reachable (the height leaves room for the section's heading under the block; default awaiting the owner). Closed it is
+   hidden whatever another rule says. */
+.downloads-panel {
+  max-height: max(8rem, min(30rem, calc(100vh - var(--header-h) - 14rem)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--c-grey85);
+}
+.downloads-panel[hidden] { display: none; }
+.downloads-panel .group:last-child { margin-bottom: 0.75rem; }
+/* Narrow screens: nothing pinned, as the header (shell.css above); the block stays in the page flow. */
+@media (max-width: 52rem) {
+  .top-bar { position: static; }
+}
 
 /* Groups: a bordered box whose header band is sand, with an uppercase heading and an optional note on the right. */
 .group { margin: 0 0 1.25rem; border: 1px solid var(--c-grey85); border-radius: 4px; background: var(--c-white); }
