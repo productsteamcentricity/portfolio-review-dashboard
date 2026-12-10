@@ -3,7 +3,7 @@
 // Sheets, in order: Read Me and Controls, Source Register, Holdings (as loaded), Portfolio Overview, Client
 // Allocation and Distributor Allocation (only when the view-model shows them, OD-21), Observations (only when the
 // observations are passed, W-89, §14 sheet 6), Equity Analytics, Debt Analytics
-// and Overlap (only when the look-through is passed, M4c), the client holdings sheets, Performance and Fund IRR (when
+// and Overlap (only when the look-through is passed, M4c), Fund Houses (with them, W-114, D8), the client holdings sheets, Performance and Fund IRR (when
 // passed), Audit Log, _manifest (hidden, protected). Every figure comes from the view-model (cross-output rule) and every aggregate cell is a SUMIFS over
 // Holdings (as loaded) whose cached value is the figure's value in the display unit (Figure.shown). A missing figure
 // is a blank cell with its status in the row's Status column, never a formula or a zero. The holdings rows come
@@ -45,6 +45,9 @@ import { performanceSheet } from './sheets/performance.ts';
 import { equityAnalyticsSheet, type LookthroughExport } from './sheets/equity-analytics.ts';
 import { debtAnalyticsSheet } from './sheets/debt-analytics.ts';
 import { overlapSheet } from './sheets/overlap.ts';
+// W-114 (D8): the Fund Houses sheet, written with the look-through sheets.
+import { fundHousesSheet } from './sheets/fund-houses.ts';
+import type { HoldingId } from '../../model/ids.ts';
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
@@ -280,6 +283,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings (OD-21)' });
   if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
+  if (input.lookthrough) sheets.push(SHEETS.fundHouses); // W-114 (D8): right after Overlap, so §14 sheets 7, 8, 9 keep their order
   const clientSheets = input.clientHoldings ? clientSheetNames(input.clientHoldings.clients.map((c) => c.title)) : [];
   sheets.push(...clientSheets); // M3b (NB-02): architecture §14 sheet 11, one per client
   if (input.performance) sheets.push(SHEETS.performance); // M3b (NB-02): sheet 12
@@ -322,6 +326,8 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   if (input.observations) sheets.push(observationsSheet(input.observations, { asOnText: input.vm.meta.asOnText, label, ...(input.lookthrough ? { lookthrough: input.lookthrough } : {}) })); // W-89
   if (input.lookthrough) {
     sheets.push(equityAnalyticsSheet(input.lookthrough, label), debtAnalyticsSheet(input.lookthrough, label), overlapSheet(input.lookthrough, label));
+    /* W-114 (D8): the fund houses of the family, from the screen's own view-model (buildAmcVM) in the overview's display unit */
+    sheets.push(fundHousesSheet(input.lookthrough, input.holdings.map((h) => ({ id: h.holdingId as HoldingId, instrumentName: h.instrument })), input.vm.meta.unit));
   }
   if (input.clientHoldings) input.clientHoldings.clients.forEach((c, i) => sheets.push(clientHoldingsSheet(ctx, c, ctx.clientSheets[i]!))); // M3b (NB-02)
   if (input.performance) {

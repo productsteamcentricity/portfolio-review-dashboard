@@ -13,13 +13,14 @@ import type { CellSpec, SheetSpec } from '../../../app/src/exports/xlsx/spec.ts'
 import type { ReviewLookthrough, ScopeLookthrough } from '../../../app/src/model/lookthrough.ts';
 import { buildOverviewWorkbook } from '../../../app/src/exports/xlsx/overview-workbook.ts';
 import { detailText } from '../../../app/src/exports/xlsx/sheets/audit-log.ts';
-import { commonAsOn, equityAnalyticsSheet, LT_SHEET_HEADERS as H } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { asOnNoteApplies, commonAsOn, equityAnalyticsSheet, LT_AS_ON_NOTE, LT_SHEET_HEADERS as H } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { auditValidationDecision } from '../../../app/src/services/audit-log.ts';
 import { MODE_LABEL } from '../../../app/src/views/observations-vm.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { dayToExcelSerial, formatDay, ymdToDay } from '../../../app/src/engine/dates.ts';
 import { createStore } from '../../../app/src/ui/store.ts';
+import { UPLOAD_DATE_AS_ON_METHOD, UPLOAD_DATE_VALUATION_METHOD } from '../../../app/src/engine/lookthrough/client-uploads.ts';
 import { sampleInput } from './sample-input.ts';
 import { sample } from './analytics-sample.ts';
 import { readXlsx, sheetByName, sheetTable } from '../../helpers/xlsx-read.ts';
@@ -86,10 +87,10 @@ describe('Equity Analytics: Market cap and Sector rows with the one As On date (
   const S = sample();
   const day = (y: number, m: number, d: number): DayNumber => ymdToDay(y, m, d)!;
   const dated = (v: DayNumber): Value<DayNumber> => present(v, 'date', { sources: ['synthetic'], method: 'test' });
-  const withDates = (dates: Array<Value<DayNumber>>, provider?: 'soa-upload'): ReviewLookthrough => ({
+  const withDates = (dates: Array<Value<DayNumber>>, provider?: 'soa-upload' | 'hybrid-vendor', all = false): ReviewLookthrough => ({
     ...S.lt,
     scopes: S.lt.scopes.map((s): ScopeLookthrough => (s.basis.scope.kind !== 'family' ? s : {
-      ...s, equity: { ...s.equity, contributors: s.equity.contributors.map((c, i) => ({ ...c, asOn: dates[i] ?? c.asOn, ...(provider && i === 1 ? { provider } : {}) })) },
+      ...s, equity: { ...s.equity, contributors: s.equity.contributors.map((c, i) => ({ ...c, asOn: dates[i] ?? c.asOn, ...(provider && (all || i === 1) ? { provider } : {}) })) },
     })),
   });
   const col = (sh: SheetSpec, name: string): number => sh.columns.findIndex((c) => c.header === name);
@@ -131,6 +132,81 @@ describe('Equity Analytics: Market cap and Sector rows with the one As On date (
     assert.equal(commonAsOn([cs[0]!]) && (commonAsOn([cs[0]!]) as { v: number }).v, day(2026, 9, 30), 'one dated contributor');
     const upload = withDates([dated(day(2026, 9, 30)), dated(day(2026, 10, 15))], 'soa-upload').scopes.find((s) => s.basis.scope.kind === 'family')!;
     assert.equal(commonAsOn(upload.equity.contributors), undefined, 'a vendor date and an uploaded statement of another day: none');
+    const sameUpload = withDates([dated(day(2026, 9, 30)), dated(day(2026, 9, 30))], 'soa-upload').scopes.find((s) => s.basis.scope.kind === 'family')!;
+    assert.equal((commonAsOn(sameUpload.equity.contributors) as { v: number } | undefined)?.v, day(2026, 9, 30), 'a vendor date and an uploaded statement of the same day: that day');
+  });
+
+  // W-114 (W-106 reviews, financial F1 and code F1): the date is taken only from the providers the Exposure note dates
+  const exposureNote = (sh: SheetSpec): string => String(cell(sh, block(sh, 'Exposure').find((r) => cell(sh, r, H.name) === 'Equity exposure')!, H.note));
+  test('W-114: two hybrid contributors of the same day, no equity-analytics or upload date: the cell is blank, as the note says no date is recorded', () => {
+    const d = day(2026, 9, 30);
+    const lt = withDates([dated(d), dated(d)], 'hybrid-vendor', true);
+    const fam = lt.scopes.find((s) => s.basis.scope.kind === 'family')!;
+    assert.deepEqual(fam.equity.contributors.map((c) => c.provider), ['hybrid-vendor', 'hybrid-vendor']);
+    assert.equal(commonAsOn(fam.equity.contributors), undefined);
+    const sh = sheetOf(lt);
+    for (const r of [...block(sh, 'Market cap'), ...block(sh, 'Sector')]) assert.equal(cell(sh, r, H.asOn), null);
+    const note = exposureNote(sh);
+    assert.ok(note.startsWith('No holding here is read from the equity analytics, the only data with a recorded date;'), note);
+    assert.ok(!note.includes(formatDay(d)), note);
+  });
+
+  test('W-114: one hybrid contributor beside an equity-analytics one of the same day: blank (the note dates only the vendor\'s)', () => {
+    const d = day(2026, 9, 30);
+    const sh = sheetOf(withDates([dated(d), dated(d)], 'hybrid-vendor'));
+    for (const r of [...block(sh, 'Market cap'), ...block(sh, 'Sector')]) assert.equal(cell(sh, r, H.asOn), null);
+  });
+
+  test('W-114: every dated Market cap or Sector cell is a day the Exposure note states (all agree, differ, one missing, none)', () => {
+    const d = day(2026, 9, 30);
+    const cases: Array<[ReviewLookthrough, boolean]> = [
+      [withDates([dated(d), dated(d)]), true],
+      [withDates([dated(d), dated(day(2026, 10, 15))]), false],
+      [withDates([dated(d)]), false],
+      [S.lt, false],
+      [withDates([dated(d), dated(d)], 'soa-upload'), true],
+    ];
+    for (const [lt, isDated] of cases) {
+      const sh = sheetOf(lt);
+      const rows = [...block(sh, 'Market cap'), ...block(sh, 'Sector')];
+      const note = exposureNote(sh);
+      for (const r of rows) {
+        const v = cell(sh, r, H.asOn);
+        if (!isDated) { assert.equal(v, null); continue; }
+        assert.equal(v, dayToExcelSerial(d));
+        assert.ok(note.includes(`as on ${formatDay(d)}`), note);
+      }
+    }
+  });
+
+  // W-114 fix 1, D38 CORRECTED (the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; financial
+  // review F3): the sentence only where every date is the equity analytics' own data date
+  test('D38 corrected: the As On sentence only when every contributor is from the equity analytics with one date', () => {
+    const d = day(2026, 9, 30);
+    const by = (method: string): Value<DayNumber> => present(d, 'date', { sources: ['synthetic'], method });
+    const asOnRows = (sh: SheetSpec): unknown[] => [...block(sh, 'Market cap'), ...block(sh, 'Sector')].map((r) => cell(sh, r, H.asOn));
+    const cases: Array<[string, ReviewLookthrough, boolean, boolean]> = [
+      ['all from the equity analytics, one date', withDates([dated(d), dated(d)]), true, true],
+      ['two uploaded statements dated by the review\'s as-on date', withDates([by(UPLOAD_DATE_AS_ON_METHOD), by(UPLOAD_DATE_AS_ON_METHOD)], 'soa-upload', true), true, false],
+      ['two uploaded statements dated by the Valuation Date', withDates([by(UPLOAD_DATE_VALUATION_METHOD), by(UPLOAD_DATE_VALUATION_METHOD)], 'soa-upload', true), true, false],
+      ['mixed providers, the same date', withDates([dated(d), dated(d)], 'soa-upload'), true, false],
+      ['differing dates', withDates([dated(d), dated(day(2026, 10, 15))]), false, false],
+      ['no date at all', S.lt, false, false],
+    ];
+    for (const [what, lt, isDated, sentence] of cases) {
+      const sh = sheetOf(lt);
+      const note = exposureNote(sh);
+      for (const v of asOnRows(sh)) assert.equal(v, isDated ? dayToExcelSerial(d) : null, what);
+      assert.equal(note.includes(LT_AS_ON_NOTE), sentence, `${what}: ${note}`);
+      if (sentence) assert.equal(note.split(LT_AS_ON_NOTE).length, 2, note);
+      const fam = lt.scopes.find((s) => s.basis.scope.kind === 'family')!;
+      assert.equal(asOnNoteApplies(fam.equity.contributors), sentence, what);
+    }
+    // the reviewer's case: the note's line names the review's as-on date, and no sentence denies it
+    const rev = exposureNote(sheetOf(cases[1]![1]));
+    assert.ok(rev.includes('the review\'s as-on date'), rev);
+    assert.equal(asOnNoteApplies([]), false, 'no contributor');
+    assert.equal(LT_AS_ON_NOTE, '"As On" is the date of the look-through data, not of the market values.');
   });
 });
 

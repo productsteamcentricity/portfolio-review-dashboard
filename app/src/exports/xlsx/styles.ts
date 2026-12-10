@@ -4,7 +4,7 @@
 // Colours come from config/tokens.json. Fills 0 (none) and 1 (gray125) are reserved by Excel and always written.
 
 import tokens from '../../config/tokens.json' with { type: 'json' };
-import type { AlignKey, FillKey, FontKey, NumFmtKey, StyleSpec } from './spec.ts';
+import type { AlignKey, FillKey, FontKey, NumFmtKey, PctMoreKey, StyleSpec } from './spec.ts';
 import { attrText } from './xml.ts';
 import { NS_MAIN } from '../ooxml/namespaces.ts';
 
@@ -41,6 +41,21 @@ export const NUM_FMT_CODES = {
   date: 'd mmm yyyy',
 } as const;
 
+/** W-114 (ticket check 9, W-114 amendment 4): a share printed with more decimals near the cap gets a format with the same
+ * decimals, so the cell reads as the screen ("20.004%"), never 20.00% beside "Above the cap". Each is written to the styles
+ * part only when a cell uses it, so a workbook without one is byte for byte as before. */
+export const PCT_MORE_CODES: Readonly<Record<PctMoreKey, string>> = {
+  pct3: '#,##0.000"%"', pct4: '#,##0.0000"%"', pct5: '#,##0.00000"%"', pct6: '#,##0.000000"%"', pct7: '#,##0.0000000"%"',
+  pct8: '#,##0.00000000"%"', pct9: '#,##0.000000000"%"',
+};
+const PCT_MORE_KEYS = Object.keys(PCT_MORE_CODES) as PctMoreKey[];
+
+/** The format key of a share with `decimals` decimals: 'pct' for two (the house share format), 'pct3' to 'pct9' above. */
+export function pctFmtOf(decimals: number): NumFmtKey {
+  if (decimals <= 2) return 'pct';
+  return `pct${Math.min(decimals, 9)}` as PctMoreKey;
+}
+
 export const NUM_FMT_IDS: Readonly<Record<NumFmtKey, number>> = {
   general: 0,
   int: 3, // built-in '#,##0'
@@ -49,6 +64,7 @@ export const NUM_FMT_IDS: Readonly<Record<NumFmtKey, number>> = {
   pct: 165,
   units: 166,
   date: 167,
+  pct3: 168, pct4: 169, pct5: 170, pct6: 171, pct7: 172, pct8: 173, pct9: 174,
 };
 
 const FONT_IDS: Readonly<Record<FontKey, number>> = { normal: 0, bold: 1, boldWhite: 2, italic: 3 };
@@ -112,8 +128,11 @@ export class StyleTable {
     const side = (n: string): string => `<${n} style="thin"><color rgb="${COLOURS.border}"/></${n}>`;
     const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>',
       `<border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border>`];
-    const numFmts = (['money', 'pct', 'units', 'date'] as const)
-      .map((k) => `<numFmt numFmtId="${NUM_FMT_IDS[k]}" formatCode="${attrText(NUM_FMT_CODES[k])}"/>`);
+    const used = new Set(this.list.map((r) => r.fmt));
+    const numFmts = [
+      ...(['money', 'pct', 'units', 'date'] as const).map((k) => `<numFmt numFmtId="${NUM_FMT_IDS[k]}" formatCode="${attrText(NUM_FMT_CODES[k])}"/>`),
+      ...PCT_MORE_KEYS.filter((k) => used.has(k)).map((k) => `<numFmt numFmtId="${NUM_FMT_IDS[k]}" formatCode="${attrText(PCT_MORE_CODES[k])}"/>`),
+    ];
     const xfs = this.list.map((r, i) => {
       const border = i === 0 ? 0 : 1;
       const attrs = [`numFmtId="${NUM_FMT_IDS[r.fmt]}"`, `fontId="${FONT_IDS[r.font]}"`, `fillId="${FILL_IDS[r.fill]}"`,

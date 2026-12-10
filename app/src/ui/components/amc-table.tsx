@@ -13,17 +13,17 @@ import type { AppState, Store } from '../store.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { DisplayUnit, Review } from '../../model/review.ts';
 import type { AmcRowVM, AmcVM } from '../../views/overlap-vm.ts';
-import { buildAmcVM, amcBookSentence } from '../../views/amc.ts';
+import {
+  AMC_EMPTY, AMC_EXCLUDED_TITLE, AMC_RULING, amcBookLine, amcCaption, amcExactRule, amcExcludedLine, amcOutsideLine, buildAmcVM, type AmcLine,
+} from '../../views/amc.ts';
 import { scopeOptions } from '../../views/scope-options.ts';
-import { unitHeader, unitName } from '../../views/format.ts';
+import { unitHeader } from '../../views/format.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
 
-/** The owner's ruling, said on every scope. */
-export const AMC_RULING = 'The fund-house cap is tested on the family only (the owner\'s ruling, "Family only"): a client\'s or an adviser\'s own book shows its shares with no cap test and no breach.';
-/** The engine's rule on the exact share, marked as a default (W-37 ticket, Part 2). W-39 (review V-33 F2): true for a share of
- * exactly the cap too, which prints at two decimals and is within it (views/amc.ts capDecimals; the engine's tolerance 1e-9). */
-export const amcExactRule = (capText: string): string => `The cap is tested on the exact share, not on the share as printed: a share that reads ${capText} at two decimals is printed with more, on the side of the cap its test puts it (20.004% is above it), unless it is exactly ${capText}: a share of exactly ${capText} prints ${capText} and is within the cap. Testing the exact share is a default, not yet confirmed by the owner.`;
+// W-114 (ticket check 9, W-114 amendment 2): the ruling, the exact-share rule and the sentences around the table are views/amc.ts's,
+// shared with the workbook's Fund Houses sheet; re-exported here for the callers that import them from this file.
+export { AMC_RULING, amcExactRule } from '../../views/amc.ts';
 /** The page carries no look-through data, or the engine failed. */
 export const AMC_NONE = 'The fund-house shares are not available: this page carries no look-through data.';
 export const AMC_FAILED = 'The fund-house shares could not be computed:';
@@ -36,6 +36,11 @@ export function amcViewOf(scope: ScopeLookthrough, review: Review): AmcVM {
   const vm = buildAmcVM({ amc: scope.amc, holdings: review.holdings, unit: review.displayUnit });
   cache.set(scope, { unit: review.displayUnit, holdings: review.holdings.length, vm });
   return vm;
+}
+
+/** A line of views/amc.ts: its text pieces, and each figure drawn as FigureText. */
+function Line({ line }: { line: AmcLine }) {
+  return <>{line.map((p) => (typeof p === 'string' ? p : <FigureText figure={p} />))}</>;
 }
 
 function Row({ row, tested }: { row: AmcRowVM; tested: boolean }) {
@@ -63,7 +68,7 @@ export function AmcTable({ vm, scopeLabel }: { vm: AmcVM; scopeLabel: string }) 
         ? (
           <div class="table-scroll">
             <table class="data" id="amc-table">
-              <caption id="amc-caption">Share of the mutual-fund book per fund house, {scopeLabel}</caption>
+              <caption id="amc-caption">{amcCaption(scopeLabel)}</caption>
               <thead>
                 <tr>
                   <th scope="col">Fund house</th>
@@ -80,20 +85,21 @@ export function AmcTable({ vm, scopeLabel }: { vm: AmcVM; scopeLabel: string }) 
             </table>
           </div>
         )
-        : <p class="muted" id="amc-empty">This scope holds no mutual fund, so there is no fund-house share.</p>}
-      <p class="muted" id="amc-book">{amcBookSentence(vm)}: <FigureText figure={vm.book} /> {unitName(unit)}.</p>
+        : <p class="muted" id="amc-empty">{AMC_EMPTY}</p>}
+      <p class="muted" id="amc-book"><Line line={amcBookLine(vm)} /></p>
       <p class="muted" id="amc-outside">
-        {vm.outsideBook.holdingCount === 0
-          ? 'No holding of this scope is outside the mutual-fund book.'
-          : <>Outside the mutual-fund book, in no share and outside the cap: {vm.outsideBook.holdingCount === 1 ? '1 holding' : `${vm.outsideBook.holdingCount} holdings`}, <FigureText figure={vm.outsideBook.cmv} /> {unitName(unit)}.</>}
+        <Line line={amcOutsideLine(vm)} />
       </p>
       {vm.excluded.length > 0
         ? (
           <>
-            <h4 id="amc-excluded-title">Mutual-fund rows of negative value, left out of the book and of every share</h4>
+            <h4 id="amc-excluded-title">{AMC_EXCLUDED_TITLE}</h4>
             <ul class="plain-list" id="amc-excluded" aria-labelledby="amc-excluded-title">
               {vm.excluded.map((x) => (
-                <li key={x.key} data-key={x.key}><span class="amc-excluded-label">{x.label}</span>: <span class={x.cmv.display.negative ? 'neg' : undefined}><FigureText figure={x.cmv} /></span> {unitName(unit)}. {x.reason}.</li>
+                <li key={x.key} data-key={x.key}>
+                  {amcExcludedLine(x, unit).map((p, i) => (i === 0 ? <span class="amc-excluded-label">{p as string}</span>
+                    : typeof p === 'string' ? p : <span class={p.display.negative ? 'neg' : undefined}><FigureText figure={p} /></span>))}
+                </li>
               ))}
             </ul>
           </>
