@@ -47,7 +47,7 @@ import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statu
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
 import { byHolding, fundHoldings, uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadItem, type UploadLevel } from '../../upload-marks.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
-import { cardName, dataQualityText, deckTextOf, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
+import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
 /** The slide title (the deck plan's "Review snapshot"): a default awaiting the owner. */
@@ -624,7 +624,6 @@ function c07Parts(card: ObservationCard): ObservationCard['parts'] {
   if (card.ruleId === 'DIV-03') return parts;
   return [...parts.filter((p) => p.label !== 'Evidence'), ...parts.filter((p) => p.label === 'Evidence')];
 }
-const ENDS_SENTENCE = /[.!?]$/;
 /**
  * W-104a fix 1 (FIX 3 of the reviews): the units a generated row is cut by. A UNIT MUST END A SENTENCE: each labelled part in
  * c07Parts' order is one unit, but a part whose text does not end in ".", "!" or "?" is joined with the part(s) after it into
@@ -636,7 +635,7 @@ export function c07GeneratedUnits(card: ObservationCard): string[] {
   let acc = '';
   for (const p of c07Parts(card)) {
     acc = acc ? `${acc} ${p.label}: ${p.text}` : `${p.label}: ${p.text}`;
-    if (ENDS_SENTENCE.test(p.text.trimEnd())) { out.push(acc); acc = ''; }
+    if (endsSentence(p.text)) { out.push(acc); acc = ''; }
   }
   if (acc) out.push(acc);
   return out;
