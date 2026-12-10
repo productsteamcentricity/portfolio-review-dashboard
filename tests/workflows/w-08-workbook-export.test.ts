@@ -338,10 +338,13 @@ describe('W-8 step 3: scope: what each sheet covers when a client or an adviser 
     assert.match(w.last.xlsx!.fileName, /_Portfolio_Overview_Client_1_/);
     assert.equal(find(tab(wb, SHEETS.readMe), { Item: 'Scope' })[1], 'Client: Sample Client A');
     const left = tab(wb, SHEETS.readMe).filter((r) => r[0] === 'Sheet left out').map((r) => r[1]);
-    for (const sh of [SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors]) {
+    for (const sh of [SHEETS.holdings, SHEETS.clients, SHEETS.distributors]) {
       assert.ok(left.includes(`${sh}: ${LEFT_OUT_FAMILY_DRAWN}.`), `${sh} left out`);
       assert.ok(!names(wb).includes(sh), `${sh} not in the workbook`);
     }
+    // W-126, D48 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the Portfolio Overview
+    // is kept at a scope, with the scope's own figures (tests/workflows/w-118b-workbook-scope.test.ts checks them cell by cell)
+    assert.ok(names(wb).includes(SHEETS.overview) && !left.some((x) => String(x).startsWith(`${SHEETS.overview}:`)), 'the Portfolio Overview is kept');
     const note = (rows: Rows) => rows.slice(1).map((r) => r[rows[0]!.length - 1]).find((x) => typeof x === 'string' && x.startsWith('This sheet shows'));
     for (const sh of [SHEETS.equityAnalytics, SHEETS.debtAnalytics]) assert.equal(note(tab(wb, sh)), SCOPE_NOTE_PICKED);
     const H = LT_SHEET_HEADERS;

@@ -11,6 +11,9 @@
 //     folio, holding name or amount in any part of the file, and the file name carries the deck's scope part;
 //   - the overlap choice: the Overlap sheet's flags and count sentence equal the screen's overlap view for the same ticks and
 //     threshold (slide C-17's selection).
+// W-126 (D47, D48: the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them): the family sheets'
+// scope note and Observations line, the Purpose row and the adviser's Fund IRR reason at a scope; the Portfolio Overview is kept at a
+// scope with the scope's own figures, values only, equal to the screen's view of the scope (checkScopedOverview).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +41,11 @@ import { deckObservationsOf, deckOverlapSelection, deckScopeOf, R_C15_NONE, R_C1
 import { frameDeckFileName, workbookFileName } from '../../app/src/views/labels.ts';
 import { equityVM, debtVM } from '../../app/src/views/lookthrough.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
-import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, irrHookFrom } from '../../app/src/views/holdings.ts';
+import type { AppState } from '../../app/src/ui/store.ts';
+import type { Value } from '../../app/src/model/value.ts';
+import { allocationVM } from '../../app/src/views/lookthrough.ts';
+import { STATUS } from '../../app/src/model/status.ts';
 import { buildOverlapVM, overlapCountSentence } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { holdingInScope } from '../../app/src/engine/scope.ts';
@@ -78,6 +85,77 @@ async function made(store: Store, w: NodeWiring, key: string): Promise<{ wb: Rea
 }
 
 const scopeOfKey = (store: Store, key: string): ScopeLookthrough => store.get().lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
+
+/**
+ * W-126, D48 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the Portfolio Overview of a
+ * client or adviser scope against the screen's own view of the scope, cell by cell: a client, section 5's table of that client
+ * (buildHoldingsVM with the IRR hook, as s5-holdings builds it; item rows not printed); an adviser, the Total row of section 4's
+ * "Market value split by look-through" (allocationVM). No formula in the sheet's XML. The Grand Total's market value reconciles as
+ * the screen does: the fund houses' book plus what lies outside it (buildAmcVM), the client's own sheet's Grand Total, and the scope's
+ * market value (ScopeBasis.cmv). Returns the number of figure cells compared.
+ */
+function checkScopedOverview(wb: ReadWorkbook, s: AppState, key: string): number {
+  const review = s.review!;
+  const unit = review.displayUnit;
+  const uh = s.vm!.meta.unitHeader;
+  const ds = deckScopeOf({ review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: key });
+  const po = tab(wb, SHEETS.overview);
+  const last = po[0]!.length - 1;
+  assert.deepEqual([po[1]![0], po[1]![last]], [`Scope: ${ds.label}`, SCOPE_NOTE_PICKED], `${key}: the scope row`);
+  assert.ok(!/<f[ >]/.test(sheetByName(wb, SHEETS.overview).xml), `${key}: no formula in the scoped Portfolio Overview`);
+  const leftOut = readMe(wb, 'Sheet left out');
+  assert.ok(!leftOut.some((x) => String(x).startsWith(`${SHEETS.overview}:`)), `${key}: no "Sheet left out" row for the Portfolio Overview`);
+  const lt = s.lookthrough.result?.scopes.find((x) => x.basis.key === key) ?? null;
+  const client = ds.kind === 'client' ? buildHoldingsVM(review, { irr: irrHookFrom(s.irr.returns) }).clients.find((c) => ds.clientIds.includes(c.key)) : undefined;
+  const money = (v: Value<number>): Value<number> => (v.kind === 'value' ? { ...v, v: fromCrore(v.v, unit) } : v);
+  let n = 0;
+  const cell = (got: unknown, want: Value<number>, status: unknown, label: string, what: string): void => {
+    if (want.kind === 'value') { close(got, want.v, what); n++; } else {
+      assert.equal(got, null, `${what}: blank`);
+      assert.ok(String(status).includes(`${label}: ${want.status}`), `${what}: status ${String(status)}`);
+    }
+    if (want.kind === 'value' && want.coverage !== undefined && want.coverage < 1) assert.ok(String(status).includes(`${label}: ${STATUS.PARTIAL}`), `${what}: partial`);
+  };
+  let grand: unknown;
+  if (client) {
+    assert.deepEqual(po[0], ['Block', 'Asset Class', 'Product', `Investment Amount ${uh}`, `Current Market Value ${uh}`, '% CMV', `Unrealised Gain/Loss ${uh}`, 'Absolute Return (%)', 'Status']);
+    const rows = client.sheet.rows.map((r, i) => ({ r, name: client.rows[i]!.name })).filter((x) => x.r.level !== 'item');
+    assert.equal(po.length - 2, rows.length, `${key}: one row per asset class, product and the Grand Total of section 5`);
+    let asset = '';
+    rows.forEach(({ r, name }, i) => {
+      const got = po[i + 2]!;
+      if (r.level === 'asset') asset = name;
+      const head = r.level === 'grand' ? ['Total', 'Grand Total', null] : ['Asset and product', asset, r.level === 'product' ? name : null];
+      assert.deepEqual(got.slice(0, 3), head, `${key} row ${i + 2}`);
+      const what = `${key} ${r.level} ${name}`;
+      cell(got[3], money(r.invested), got[8], 'Investment Amount', `${what} invested`);
+      cell(got[4], money(r.cmv), got[8], 'Current Market Value', `${what} cmv`);
+      cell(got[5], r.allocationPct, got[8], '% CMV', `${what} % CMV`);
+      cell(got[6], money(r.gain), got[8], 'Unrealised Gain/Loss', `${what} gain`);
+      cell(got[7], r.absReturnPct, got[8], 'Absolute Return', `${what} absolute return`);
+    });
+    grand = po.at(-1)![4];
+    const own = tab(wb, clientSheetNames(buildHoldingsVM(review).clients.map((c) => c.title))[buildHoldingsVM(review).clients.findIndex((c) => ds.clientIds.includes(c.key))]!);
+    const m = own[0]!.findIndex((h) => String(h).startsWith('Current Market Value ('));
+    close(own.find((r) => r[0] === 'Grand Total')![m], grand as number, `${key}: the client's own sheet's Grand Total`);
+  } else {
+    assert.ok(lt, `${key}: the look-through of the scope`);
+    assert.deepEqual(po[0], ['Block', 'Asset Class', `Current Market Value ${uh}`, '% CMV', 'Status']);
+    const total = allocationVM(lt!, { unit, holdingLabel: (id) => review.holdings.find((h) => h.id === id)?.instrumentName ?? '' }).total;
+    assert.equal(po.length, 3, `${key}: the scope row and the Total row only`);
+    assert.deepEqual(po[2]!.slice(0, 2), ['Total', 'Grand Total']);
+    cell(po[2]![2], total.cr.shown, po[2]![4], 'Current Market Value', `${key} cmv`);
+    cell(po[2]![3], total.pct.shown, po[2]![4], '% CMV', `${key} % CMV`);
+    grand = po[2]![2];
+  }
+  if (lt) {
+    const amc = buildAmcVM({ amc: lt.amc, holdings: review.holdings, unit });
+    const book = amc.book.shown, outside = amc.outsideBook.cmv.shown;
+    if (book.kind === 'value' && outside.kind === 'value') close(grand, book.v + outside.v, `${key}: Grand Total = the fund houses' book + outside it`);
+    if (lt.basis.cmv.kind === 'value') close(grand, fromCrore(lt.basis.cmv.v, unit), `${key}: Grand Total = the scope's market value`);
+  }
+  return n;
+}
 
 describe('W-118b2: the workbook follows the scope picked on the page', () => {
   test('family scope: the sheets as before, the Read Me says Family, the file name has no scope part', async () => {
@@ -137,15 +215,17 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         assert.deepEqual(extras.at(-1)!.scope, { key, kind, label: ds.label, clientIds: ds.clientIds, filePart: ds.filePart });
         // Read Me: the scope in the picker's words; one "Sheet left out" row per sheet drawn for the whole family, the exact reason
         assert.deepEqual(readMe(wb, 'Scope'), [ds.label]);
-        const left = [SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors, ...(kind === 'advisor' ? [CLIENT_SHEETS_ITEM] : []), SHEETS.performance];
+        const left = [SHEETS.holdings, SHEETS.clients, SHEETS.distributors, ...(kind === 'advisor' ? [CLIENT_SHEETS_ITEM] : []), SHEETS.performance];
         assert.deepEqual(readMe(wb, 'Sheet left out'), left.map((x) => `${x}: ${LEFT_OUT_FAMILY_DRAWN}.`));
         for (const item of ['Key columns', 'Note', 'Performance sheet', 'Returns']) assert.deepEqual(readMe(wb, item), [], `${item}: not printed at a scope`);
         // W-126, D47 (c) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the exact words
         assert.deepEqual(readMe(wb, 'Purpose'), ['Portfolio review of the scope picked on screen, named in the Scope row; the sheets drawn for the whole family are left out, each named below.']);
         assert.deepEqual(readMe(wb, 'Equity Analytics sheet'), ['The equity look-through of section 4 for the scope picked on screen, named in its first row.']);
         const clientSheet = kind === 'client' ? [clientSheetNames(buildHoldingsVM(review).clients.map((c) => c.title))[buildHoldingsVM(review).clients.findIndex((c) => ds.clientIds.includes(c.key))]!] : [];
-        assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.observations, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
+        assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.overview, SHEETS.observations, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
 
+        // W-126 (D48): the scoped Portfolio Overview, cell by cell
+        assert.ok(checkScopedOverview(wb, s, key) > 0);
         // (b)/(c) each kept sheet against the screen's view-model of the same scope
         const opts = { unit: 'crore' as const, holdingLabel: (id: string) => review.holdings.find((h) => h.id === id)?.instrumentName ?? '' };
         const ea = tab(wb, SHEETS.equityAnalytics);
@@ -364,5 +444,71 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
     const key = [...scopeKeys(store.get())].find((k) => k.startsWith('client:'))!;
     const ov = tab((await made(store, w, key)).wb, SHEETS.overlap);
     assert.deepEqual(ov.filter((r) => r[col(ov, OH.note)] === OVERLAP_SCOPE_NOTE).map((r) => r[col(ov, OH.fundA)]), [`Scope: ${scopeOfKey(store, key).basis.label}`]);
+  });
+
+  // W-126, D48 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the proof family. Three
+  // synthetic clients (Sample Client A and B of SYNTHETIC_BOOK, and a marker client "Sample Client ZQC") and two synthetic advisers
+  // ("Centricity", "Other Distributor"); ZQC holds the Flexi Cap fund that client A also holds (another folio, another amount) and a
+  // marker fund; the transactions file irr-matched is loaded. At each of the five scopes: the Portfolio Overview against the screen's
+  // view cell by cell (checkScopedOverview), no formula in it, its total reconciled; the D24 scan of EVERY zip part (no client,
+  // adviser, folio, holding name or amount of a holding outside the scope). Negative control: the family file holds every marker.
+  test('W-126 D48: the Portfolio Overview at every client and adviser scope of a family with a transactions file equals the screen\'s view; nothing outside the scope in any part', async () => {
+    const zq: BookRow[] = [
+      { ...SYNTHETIC_BOOK[1]!, client: 'Sample Client ZQC', folio: 'ZQF-3001', dist: 'Other Distributor', mv: 1234567.89, invested: 1100000.11 },
+      { ...SYNTHETIC_BOOK[2]!, client: 'Sample Client ZQC', folio: 'ZQF-3002', name: 'ZQ Marker Liquid Fund - Regular Plan - Growth', cat: 'Liquid Fund', dist: 'Other Distributor', mv: 2345678.91, invested: 2300000.17 },
+    ];
+    const w = nodeWiring();
+    const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'syn-zq.xlsx', bytes: bookBytes(loadSheetJS(), [...SYNTHETIC_BOOK, ...zq]) });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'irr-picked', fileName: 'irr-matched.xlsx', bytes: irrFixtures().find((x) => x.id === 'irr-matched')!.bytes });
+    store.dispatch({ type: 'irr-accept' });
+    acknowledgeAllCatalogue(store);
+    const s0 = store.get();
+    assert.ok(s0.irr.returns, 'the transactions file is in use');
+    assert.ok(s0.lookthrough.result, 'the look-through is there');
+    const review = s0.review!;
+    assert.deepEqual(review.clients.map((c) => c.label).sort(), ['Sample Client A', 'Sample Client B', 'Sample Client ZQC']);
+    assert.deepEqual(review.distributors.map((d) => d.label).sort(), ['Centricity', 'Other Distributor']);
+    const shared = review.holdings.filter((h) => h.instrumentName === SYNTHETIC_BOOK[1]!.name);
+    assert.deepEqual(shared.map((h) => h.clientLabel).sort(), ['Sample Client A', 'Sample Client ZQC'], 'one fund held by two clients');
+    const unit = review.displayUnit;
+    const textOf = (file: Uint8Array): string => { const z = unzip(file); return [...z.files.keys()].map((p) => partText(z, p)).join('\n'); };
+    // the negative control: the family's file holds every client, adviser, folio and holding name
+    const famText = textOf((await made(store, w, 'family')).bytes);
+    for (const x of [...review.clients.map((c) => c.label), ...review.distributors.map((d) => `>${d.label}<`), ...review.holdings.flatMap((h) => [...h.folios, xmlText(h.instrumentName)])]) assert.ok(famText.includes(x), `family: ${x}`);
+    let cells = 0;
+    let scanned = 0;
+    const keys = [...scopeKeys(store.get())].filter((k) => k !== 'family');
+    assert.equal(keys.length, 5, 'three clients and two advisers');
+    for (const key of keys) {
+      const { wb, bytes: file } = await made(store, w, key);
+      const s = store.get();
+      assert.ok(names(wb).includes(SHEETS.overview), `${key}: the Portfolio Overview is kept`);
+      cells += checkScopedOverview(wb, s, key);
+      // D24: every zip part's text
+      const scope = s.lookthrough.result!.scopes.find((x) => x.basis.key === key)!.basis.scope;
+      const inScope = review.holdings.filter((h) => holdingInScope(h, scope));
+      const outScope = review.holdings.filter((h) => !inScope.includes(h));
+      const text = textOf(file);
+      const inNames = new Set(inScope.map((h) => h.instrumentName));
+      for (const h of outScope) {
+        for (const f of h.folios) { assert.ok(!text.includes(f), `${key}: folio ${f}`); scanned++; }
+        if (!inNames.has(h.instrumentName)) { assert.ok(!text.includes(xmlText(h.instrumentName)), `${key}: holding ${h.instrumentName}`); scanned++; }
+      }
+      const inClients = new Set(inScope.map((h) => h.clientLabel));
+      for (const c of review.clients) if (!inClients.has(c.label)) { assert.ok(!text.includes(c.label), `${key}: client ${c.label}`); scanned++; }
+      const inDist = new Set(inScope.map((h) => h.distributorLabel));
+      for (const d of review.distributors) if (!inDist.has(d.label)) { assert.ok(!text.includes(`>${d.label}<`), `${key}: adviser ${d.label}`); scanned++; }
+      // no number cell anywhere holds the market value or invested amount of a holding outside the scope (display unit and Crore)
+      const inAmounts = inScope.flatMap((h) => [h.cmv, h.invested].flatMap((v) => (v.kind === 'value' ? [v.v] : [])));
+      const outAmounts = outScope.flatMap((h) => [h.cmv, h.invested].flatMap((v) => (v.kind === 'value' ? [v.v] : []))).filter((v) => !inAmounts.some((x) => Math.abs(x - v) < 1e-12));
+      assert.ok(outAmounts.length > 0);
+      const bad = [...outAmounts, ...outAmounts.map((v) => fromCrore(v, unit))];
+      for (const sh of wb.sheets) for (const r of sheetTable(sh) as Rows) for (const v of r) if (typeof v === 'number') { assert.ok(!bad.some((x) => Math.abs(x - v) < 1e-12), `${key}: ${sh.name} holds ${v}, an amount outside the scope`); scanned++; }
+    }
+    assert.ok(cells >= 5 && scanned > 0);
+    console.log(`W-126 proof: ${cells} Portfolio Overview figure cells compared; ${scanned} scan checks over ${keys.length} scopes`);
   });
 });

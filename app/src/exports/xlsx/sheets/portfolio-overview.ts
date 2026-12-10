@@ -8,11 +8,30 @@
 //   J = I / F * 100                                               K = SUMIFS(Hd!X, <criteria>, AL "Yes", AN "Yes") / G * 100
 // where <criteria> is Hd!O = $B r (asset), plus Hd!K = $E r (product), none (Grand Total), or Hd!Q = $E r
 // (liquidity). A missing figure is a blank cell, named with its status in L.
+//
+// W-126, D48 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): at a client or adviser
+// scope the sheet shows the SCOPE's figures as values (no formula: the holdings sheet is left out there), each one the screen's own
+// figure of the same thing at that scope, and no row the screen has no scoped figure for (never a family figure):
+//   - a client scope: the rows of section 5's table of that client (views/holdings.ts buildHoldingsVM, the same rows as the client's
+//     own sheet): each asset class and product, then the Grand Total; Investment Amount, Current Market Value, % CMV (the row's
+//     share of the client's market value), Unrealised Gain/Loss and Absolute Return. The screen has no liquidity rows, no invested
+//     coverage and no key for a scope, so those rows and columns are not printed;
+//   - an adviser scope (and a client with no table in section 5): the Total row of section 4's "Market value split by
+//     look-through" of the scope (views/lookthrough.ts allocationVM): Current Market Value and % CMV only;
+//   - neither available (no look-through): the sheet stays left out with its Read Me row, as before.
+// The first row names the scope (as the Observations sheet: "Scope: " and the picker's words) with D36's note.
 
-import type { BuildContext } from '../overview-workbook.ts';
+import type { BuildContext, WorkbookInput, WorkbookScope } from '../overview-workbook.ts';
 import type { AllocationRow, Figure } from '../../../views/overview-vm.ts';
 import type { CellSpec, ColumnSpec, SheetSpec, StyleSpec } from '../spec.ts';
-import { fxCell, strCell } from '../spec.ts';
+import type { HoldingsClientVM } from '../../../views/holdings.ts';
+import type { HoldingId } from '../../../model/ids.ts';
+import type { Value } from '../../../model/value.ts';
+import type { ScopeLookthrough } from '../../../model/lookthrough.ts';
+import { fxCell, numCell, statusOf, strCell } from '../spec.ts';
+import { fromCrore } from '../../../engine/units.ts';
+import { allocationVM } from '../../../views/lookthrough.ts';
+import { SCOPE_NOTE_PICKED } from './equity-analytics.ts';
 import { fx, type Fx } from '../formula.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
@@ -170,4 +189,81 @@ export function portfolioOverviewSheet(ctx: BuildContext): SheetSpec {
     if (present(k.figure) && present(vm.allocation.rows[T]![m[0]])) ctx.record(k.figure, sheet, m[1], T);
   }
   return sheet;
+}
+
+/** W-126 (D48): where the scoped sheet's figures come from (see the head of this file), or null: the sheet is left out. */
+export type ScopedOverviewSource =
+  | { kind: 'holdings'; client: HoldingsClientVM }
+  | { kind: 'lookthrough'; scope: ScopeLookthrough };
+
+/** W-126 (D48): the screen's own view of the scope's figures. `clientIndexes`: the client holdings tables of the scope (W-118b2's
+ * scopedParts: the client's own at a client scope, none at an adviser scope). */
+export function scopedOverviewSource(input: WorkbookInput, scope: WorkbookScope, clientIndexes: readonly number[]): ScopedOverviewSource | null {
+  if (scope.kind === 'client' && clientIndexes.length === 1) {
+    const client = input.clientHoldings?.clients[clientIndexes[0]!];
+    if (client) return { kind: 'holdings', client };
+  }
+  const lt = input.lookthrough?.result?.scopes.find((x) => x.basis.key === scope.key);
+  return lt ? { kind: 'lookthrough', scope: lt } : null;
+}
+
+const SCOPED_COLUMNS: Readonly<Record<ScopedOverviewSource['kind'], readonly string[]>> = {
+  holdings: ['block', 'asset', 'product', 'invested', 'cmv', 'pct', 'gain', 'absReturn', 'status'],
+  lookthrough: ['block', 'asset', 'cmv', 'pct', 'status'],
+};
+
+/** W-126 (D48): the Portfolio Overview of a client or adviser scope, values only, from `source` (scopedOverviewSource). */
+export function scopedPortfolioOverviewSheet(ctx: BuildContext, scope: WorkbookScope, source: ScopedOverviewSource): SheetSpec {
+  const unit = ctx.input.vm.meta.unit;
+  const keys = SCOPED_COLUMNS[source.kind];
+  const columns = overviewColumns(ctx.unitHeader).filter((c) => keys.includes(c.key!));
+  const rows: CellSpec[][] = [];
+  const rowStyles: Array<StyleSpec | undefined> = [];
+  const put = (cells: Partial<Record<string, CellSpec>>, style?: StyleSpec): void => {
+    rows.push(columns.map((c) => cells[c.key!] ?? null));
+    rowStyles.push(style);
+  };
+  put({ block: strCell(`Scope: ${scope.label}`), status: strCell(SCOPE_NOTE_PICKED) });
+  const label = (k: string): string => FIELD_COLUMN.find(([, ck]) => ck === k)![2];
+  const figures = (vals: Partial<Record<string, Value<number>>>, statusText: (k: string, v: Value<number>) => string | null): Partial<Record<string, CellSpec>> => {
+    const out: Partial<Record<string, CellSpec>> = {};
+    const statuses: string[] = [];
+    for (const k of keys) {
+      const v = vals[k];
+      if (v === undefined) continue;
+      if (v.kind === 'value') out[k] = numCell(v.v);
+      const st = statusText(k, v);
+      if (st !== null) statuses.push(`${label(k)}: ${st}`);
+    }
+    if (statuses.length > 0) out.status = strCell(statuses.join('; '));
+    return out;
+  };
+  if (source.kind === 'holdings') {
+    const money = (v: Value<number>): Value<number> => (v.kind === 'value' ? { ...v, v: fromCrore(v.v, unit) } : v);
+    let asset = '';
+    source.client.sheet.rows.forEach((r, i) => {
+      if (r.level === 'item') return;
+      const name = source.client.rows[i]!.name;
+      if (r.level === 'asset') asset = name;
+      const vals = { invested: money(r.invested), cmv: money(r.cmv), pct: r.allocationPct, gain: money(r.gain), absReturn: r.absReturnPct };
+      const cells = figures(vals, (_k, v) => statusOf(v));
+      if (r.level === 'grand') put({ block: strCell('Total'), asset: strCell('Grand Total'), ...cells }, TOTAL_ROW);
+      else put({ block: strCell('Asset and product'), asset: strCell(asset), ...(r.level === 'product' ? { product: strCell(name) } : {}), ...cells }, r.level === 'asset' ? ASSET_ROW : undefined);
+    });
+  } else {
+    const names = new Map(ctx.input.holdings.map((h) => [h.holdingId, h.instrument] as const));
+    const total = allocationVM(source.scope, { unit, holdingLabel: (id: HoldingId) => names.get(id) ?? 'Holding without a name' }).total;
+    const byKey: Record<string, Figure> = { cmv: total.cr, pct: total.pct };
+    put({ block: strCell('Total'), asset: strCell('Grand Total'), ...figures({ cmv: total.cr.shown, pct: total.pct.shown }, (k) => figureStatus(byKey[k]!)) }, TOTAL_ROW);
+  }
+  const negative = ['invested', 'cmv', 'gain', 'absReturn'].filter((k) => keys.includes(k));
+  return {
+    name: SHEETS.overview,
+    columns,
+    rows,
+    rowStyles,
+    freeze: { rows: 1, cols: 0 },
+    filter: true,
+    conditional: [{ kind: 'negative-red', columns: negative }],
+  };
 }
