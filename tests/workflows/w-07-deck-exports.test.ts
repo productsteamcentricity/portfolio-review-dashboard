@@ -570,6 +570,8 @@ describe('the workbook: the look-through sheets', () => {
     assert.ok(!('lookthrough' in (extra ?? {})));
     // W-89 (E-86): the observations are passed without a look-through too (every rule not evaluated, the screen's lead)
     assert.ok(extra?.observations && 'vm' in extra.observations && extra.observations.lead === NO_LOOKTHROUGH_LEAD);
+    // W-114 (W-106 code review F2): the comparison build carries the store's mode, Review Only
+    assert.equal(extra.mode, 'RO');
     const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}), observations: extra.observations, ...(extra.mode ? { mode: extra.mode } : {}) }); // W-106: the mode, as the store passes it
     assert.deepEqual((rest as NodeWiring).last.xlsx!.bytes, before);
   });
