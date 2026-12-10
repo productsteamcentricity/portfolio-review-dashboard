@@ -13,8 +13,15 @@
 //
 // Note rows: each fund held without a company list (never at 0%), the reason the overlap is unavailable, index overlap
 // (E-131 not built) and, when a fund of the sheet is hybrid, the measure sentence and the list naming them (KI-402; one Note row after the
-// upload row, a DEFAULT AWAITING THE OWNER, W-85 question 5). Scope: the family only (DEFAULT AWAITING THE OWNER, see
-// equity-analytics.ts).
+// upload row, a DEFAULT AWAITING THE OWNER, W-85 question 5).
+//
+// W-118b2 (D19, D24 (a), D36: the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them): the
+// scope picked on the page (scopeOf: its funds and pairs, nothing of the scope dropped) and section 4's overlap choice. With the
+// choice as the page starts it (every fund ticked, threshold 0) the sheet is as before. With another choice every fund and pair
+// stays, a fund row says in "Ticked" whether it is ticked, a pair row says in "In the screen's matrix" whether it is one of the
+// pairs the screen lists (membership in selectOverlap's pairs, the selection C-17 draws: deckOverlapSelection; no second
+// comparison with the threshold here), and one Note row gives the screen's count sentence (overlapCountSentence of the view-model
+// built as slide C-17 builds it), or R_C17_SELECTION when fewer than two funds are ticked.
 
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { DayNumber, Value } from '../../../model/value.ts';
@@ -23,10 +30,12 @@ import { numCell, strCell, statusOf } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
-import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
+import { FAMILY_SCOPE_KEY, scopeNoteOf, scopeOf } from './equity-analytics.ts';
+import { selectOverlap } from '../../../engine/overlap.ts';
+import { deckOverlapSelection, R_C17_SELECTION } from '../../../views/deck-picker-vm.ts';
 import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import {
-  HEAT_LEGEND, heatBandLabel, hybridFundsNote, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
+  buildOverlapVM, HEAT_LEGEND, heatBandLabel, hybridFundsNote, overlapCountSentence, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
 } from '../../../views/overlap.ts';
 
 /** The four band labels of the screen legend, as printed there. */
@@ -38,9 +47,21 @@ export const OVERLAP_HEADERS = {
   row: 'Row', noA: 'Fund A No.', fundA: 'Fund A', noB: 'Fund B No.', fundB: 'Fund B', pct: 'Overlap (%)', common: 'Common Companies',
   band: `Band (the screen's colour bands: ${BAND_WORDS})`,
   cr: 'Crore', companies: 'Companies', listed: 'Named Companies (%)', asOn: 'As On', status: 'Status', note: 'Note',
+  // W-118b2, D36: the two columns of an overlap choice other than the page's first one
+  ticked: 'Ticked', inMatrix: 'In the screen\'s matrix',
 } as const;
 type Col = keyof typeof OVERLAP_HEADERS;
 const COLS: readonly Col[] = ['row', 'noA', 'fundA', 'noB', 'fundB', 'pct', 'common', 'band', 'cr', 'companies', 'listed', 'asOn', 'status', 'note'];
+/** W-118b2: the columns with an overlap choice: the two flags before Status. */
+const CHOICE_COLS: readonly Col[] = ['row', 'noA', 'fundA', 'noB', 'fundB', 'pct', 'common', 'band', 'cr', 'companies', 'listed', 'asOn', 'ticked', 'inMatrix', 'status', 'note'];
+
+/** W-118b2: section 4's overlap choice (the store's OverlapChoice without its chips, which no export reads). */
+export type OverlapChoiceExport = { selected: number[] | null; thresholdPct: number };
+/** The choice as the page starts it: every fund ticked, threshold 0 (the store's NO_OVERLAP). */
+export function isFirstOverlapChoice(c: OverlapChoiceExport | undefined): boolean {
+  return c === undefined || (c.selected === null && c.thresholdPct === 0);
+}
+const YES_NO = (b: boolean): CellSpec => strCell(b ? 'Yes' : 'No');
 
 /** Index overlap (E-131) is not built: until A27 merges, the sheet says so. */
 export const INDEX_OVERLAP_NOT_COMPUTED = 'Index overlap: not computed (E-131 not built).';
@@ -68,14 +89,15 @@ const join = (xs: ReadonlyArray<string | null>): CellSpec => {
   return s.length ? strCell(s.join('; ')) : null;
 };
 
-export function overlapSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
+export function overlapSheet(lt: LookthroughExport, label: (id: string) => string, scopeKey: string = FAMILY_SCOPE_KEY, choice?: OverlapChoiceExport): SheetSpec {
   const rows: Row[] = [];
-  const got = familyScopeOf(lt, 'Overlap');
+  const got = scopeOf(lt, scopeKey, 'Overlap');
+  const withChoice = !isFirstOverlapChoice(choice) && 'scope' in got;
   if ('note' in got) {
     rows.push({ row: strCell('Note'), fundA: strCell(got.note.name), status: strCell(STATUS.NOT_AVAILABLE), note: strCell((got.note.notes ?? []).join(' ')) });
   } else {
     /* W-55b (V-53 F1): the scope this sheet shows, and its standing (a default awaiting the owner) */
-    rows.push({ row: strCell('Note'), fundA: strCell(`Scope: ${got.scope.basis.label}`), note: strCell(SCOPE_NOTE) });
+    rows.push({ row: strCell('Note'), fundA: strCell(`Scope: ${got.scope.basis.label}`), note: strCell(scopeNoteOf(got.scope)) });
     const o = got.scope.overlap;
     /* W-74: the funds read from an uploaded statement: one Note row (the line and section 4's dates sentence), the mark in each
        such fund's Note ("Source: <mark>."), and in the Note of each pair that has one ("Fund <n>: <mark>."). The "Source:" and
@@ -88,12 +110,20 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
        pair to show (two or more funds) */
     const hybridNote = o.funds.length < 2 ? null : hybridFundsNote(o.funds.filter((f) => f.hybrid === true).map((f) => ({ number: f.index + 1, label: f.label })));
     if (hybridNote !== null) rows.push({ row: strCell('Note'), fundA: strCell(HYBRID_NOTE_ROW), note: strCell(`${OVERLAP_MEASURE_NOTE} ${hybridNote}`) });
+    /* W-118b2: the selection slide C-17 draws (screen-deck.ts), and the screen's count sentence of it */
+    const picked = withChoice ? deckOverlapSelection(got.scope, choice!) : [];
+    const selection = withChoice ? selectOverlap(o, { selected: picked, thresholdPct: choice!.thresholdPct }) : null;
+    const listed = new Set((selection?.pairs ?? []).map((p) => `${p.a}|${p.b}`));
+    if (withChoice && o.unavailable === null && o.funds.length >= 2) {
+      const count = picked.length < 2 ? `${R_C17_SELECTION}.` : `${overlapCountSentence(buildOverlapVM({ result: o, selection: selection!, holdings: [] }))}.`;
+      rows.push({ row: strCell('Note'), fundA: strCell(OVERLAP_HEADERS.inMatrix), note: strCell(count) });
+    }
     const pairMarks = (a: number, b: number): string[] => [a, b].flatMap((i) => { const m = marked.get(i); return m ? [`Fund ${i + 1}: ${m.mark}.`] : []; });
     for (const f of o.funds) {
       const inPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;
       rows.push({
         row: strCell('Fund'), noA: numCell(f.index + 1, INT), fundA: strCell(f.label), cr: v(f.cmv, NUM), companies: numCell(f.companies, INT),
-        listed: v(f.listedPct, PCT), asOn: date(f.asOn),
+        listed: v(f.listedPct, PCT), asOn: date(f.asOn), ...(withChoice ? { ticked: YES_NO(picked.includes(f.index)) } : {}),
         status: join([statusOf(f.cmv), statusOf(f.listedPct)]),
         note: opt([reason(f.cmv), reason(f.listedPct), inPart ? LISTED_IN_PART_NOTE : null, f.asOn.kind === 'value' ? null : 'Its company list records no date.', marked.has(f.index) ? `Source: ${marked.get(f.index)!.mark}.` : null].filter((x) => x !== null).join(' ') || null),
       });
@@ -103,7 +133,7 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
       const b = o.funds[p.b];
       rows.push({
         row: strCell('Pair'), noA: numCell(p.a + 1, INT), fundA: a ? strCell(a.label) : null, noB: numCell(p.b + 1, INT), fundB: b ? strCell(b.label) : null,
-        pct: v(p.pct, PCT), common: numCell(p.commonCompanies, INT), band: (() => { const x = overlapBand(p.pct); return x === null ? null : strCell(x); })(),
+        pct: v(p.pct, PCT), common: numCell(p.commonCompanies, INT), ...(withChoice ? { inMatrix: YES_NO(listed.has(`${p.a}|${p.b}`)) } : {}), band: (() => { const x = overlapBand(p.pct); return x === null ? null : strCell(x); })(),
         status: join([statusOf(p.pct)]),
         note: strCell([reason(p.pct), OVERLAP_MEASURE_NOTE, ...pairMarks(p.a, p.b)].filter((x) => x !== null).join(' ')),
       });
@@ -133,10 +163,11 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
       { header: H.companies, key: 'companies', width: 10, style: INT },
       { header: H.listed, key: 'listed', width: 11, style: PCT },
       { header: H.asOn, key: 'asOn', width: 12, style: DATE },
+      ...(withChoice ? [{ header: H.ticked, key: 'ticked', width: 9 }, { header: H.inMatrix, key: 'inMatrix', width: 14 }] : []),
       { header: H.status, key: 'status', width: 30 },
       { header: H.note, key: 'note', width: 70 },
     ],
-    rows: rows.map((r) => COLS.map((c) => r[c] ?? null)),
+    rows: rows.map((r) => (withChoice ? CHOICE_COLS : COLS).map((c) => r[c] ?? null)),
     freeze: { rows: 1, cols: 0 },
     filter: true,
   };

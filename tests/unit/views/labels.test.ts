@@ -5,7 +5,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_FAMILY_LABEL, checkLabel, deckFileName, fileSlug, workbookFileName } from '../../../app/src/views/labels.ts';
+import { DEFAULT_FAMILY_LABEL, checkLabel, deckFileName, fileSlug, frameDeckFileName, workbookFileName } from '../../../app/src/views/labels.ts';
 import { buildOverviewVM } from '../../../app/src/views/overview.ts';
 import { sampleReview } from '../../helpers/sample-review.ts';
 
@@ -43,6 +43,13 @@ describe('file names', () => {
     const vm = buildOverviewVM(sampleReview('standard', { asOn: null, channel: 'release' }));
     assert.equal(deckFileName(vm), 'Family_Asset_Allocation_no-date.pptx');
     assert.equal(workbookFileName(vm), 'Family_Portfolio_Overview_no-date.xlsx');
+  });
+  test('W-118b2: a workbook made at a scope carries the deck\'s scope part where the deck\'s file name has it (a position, never a name)', () => {
+    const vm = buildOverviewVM(sampleReview('standard', { family: 'Sample Family' }));
+    assert.equal(workbookFileName(vm, 'Client_1'), 'Sample_Family_Portfolio_Overview_Client_1_2026-09-30_PREVIEW.xlsx');
+    assert.equal(workbookFileName(vm, 'Adviser_2'), 'Sample_Family_Portfolio_Overview_Adviser_2_2026-09-30_PREVIEW.xlsx');
+    assert.equal(workbookFileName(vm, null), workbookFileName(vm));
+    assert.equal(frameDeckFileName(vm, { kind: 'full' }, 'Client_1'), 'Sample_Family_Portfolio_Review_Client_1_2026-09-30_PREVIEW.pptx');
   });
   test('the family label becomes letters, digits and underscores; nothing left gives "Family"', () => {
     assert.equal(fileSlug('Sample / Family: B*?'), 'Sample_Family_B');

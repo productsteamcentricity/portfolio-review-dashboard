@@ -42,11 +42,11 @@ import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
-import type { LookthroughExport, ObservationsExport } from '../exports/xlsx/overview-workbook.ts';
+import type { LookthroughExport, ObservationsExport, WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
 import { workbookObservationsOf } from '../exports/xlsx/sheets/observations.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
-import { deckPlanOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
+import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
@@ -428,8 +428,9 @@ type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
 /** W-89 (E-86): `observations`, section 3's run for the family scope (the Observations sheet), null without a review's inputs. */
 /** W-118b1 (D19, D24: the Moderator's decisions under the owner's delegation of 10 Dec 2026, which he can overturn): `scopeKey`
  * and `overlap`, the scope picked on the page and section 4's overlap choice, are part of what the workbook is made from, so a
- * workbook made for one scope or overlap choice is never saved for another. No sheet reads them yet (W-118b2). */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice };
+ * workbook made for one scope or overlap choice is never saved for another. W-118b2: `scope`, the scope's words and file part as
+ * the deck has them (deckScopeOf), which the sheets and the file name read; the sheets read `overlap` (its chips are not read). */
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
@@ -441,7 +442,12 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
     observations: inputs ? workbookObservationsOf(inputs) : null, uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
     scopeKey: s.scopeKey, overlap: s.overlap,
+    scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
   } satisfies WorkbookSource as FileSource[K];
+}
+/** W-118b2: the parts of the deck's scope the workbook reads (a fresh object, so the identity compares only these). */
+function workbookScopeOf(d: WorkbookScope): WorkbookScope {
+  return { key: d.key, kind: d.kind, label: d.label, clientIds: [...d.clientIds], filePart: d.filePart };
 }
 const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   // the slide's wiring reads the view-model and the logo only (the review is handed over and not read)
@@ -450,7 +456,9 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   // W-89: the observations by content (an edit, a revert or a mode change that changes the family's view-model stops the save)
   xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE,
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
-    scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap },
+    scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
+    // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)
+    scope: WHOLE },
 };
 /** W-118b1: the workbook's save check as runExport builds it (fileSourceOf, FILE_IDENTITY.xlsx), from a state: true while a
  * later state makes the same workbook. For the store tests, as deckSourceCheck; false without a review. */
@@ -929,7 +937,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same)
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct } }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
         // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.

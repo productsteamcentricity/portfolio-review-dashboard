@@ -9,8 +9,8 @@
 // mark, a note beside a figure), the sentence is the screen's: imported from views/lookthrough.ts, or read from the
 // view-model of the same scope (equityVM) for the notes it builds beside a figure.
 //
-// Scope: the family only. DEFAULT AWAITING THE OWNER (A32 owner question): the screen's scope picker is not in the input;
-// the options are (a) family only, (b) every scope as rows, (c) the scope on screen.
+// Scope: W-118b2 (D19, D24: the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them): the
+// scope picked on the page (its I-45 key, scopeOf); the family scope by default, with its sheet unchanged.
 //
 // Columns: Block | Name | Kind | Crore | Share (%) | Share Of | Value | Unit | As On | Status | Note. "Share Of" names the
 // basis of the row's share (one basis per row); "Value" holds a figure that is no Crore and no share (a count, a ratio, a
@@ -25,6 +25,7 @@ import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { contributorItems, UPLOAD_NOTE_ROW, uploadNotes, type UploadItem } from '../../upload-marks.ts';
+import { R_C15_NONE, R_LT_SCOPE } from '../../../views/deck-picker-vm.ts';
 import { equityVM, LT_DATED_PROVIDERS, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
 
 /** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed;
@@ -32,12 +33,36 @@ import { equityVM, LT_DATED_PROVIDERS, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF
  * duration; absent: the Debt Analytics sheet says the date is not passed to the workbook. */
 export type LookthroughExport = { result: ReviewLookthrough | null; error: string | null; mfAsOn?: Value<DayNumber> };
 
-/** W-55b (V-53 F1): the scope a sheet shows, and its standing. DEFAULT AWAITING THE OWNER (A32 owner question 1). */
+/** W-55b (V-53 F1): the scope a sheet shows, and its standing. DEFAULT AWAITING THE OWNER (A32 owner question 1). W-118b2: printed
+ * at the family scope only, so a workbook made at the family scope keeps its bytes (the piece's rule); see SCOPE_NOTE_PICKED. */
 export const SCOPE_NOTE = 'This sheet shows the family scope (every client together). Showing the family only is a default, not yet confirmed by the owner.';
 
-/** The Note row at the top of each look-through sheet: the scope's own name (ScopeBasis.label, "Family") and SCOPE_NOTE. */
+/** W-118b2, D36 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the note of a sheet
+ * made at a client or adviser scope (D19: the workbook follows the scope picked on the page). */
+export const SCOPE_NOTE_PICKED = 'This sheet shows the scope picked on screen when the workbook was made.';
+
+/** The scope note of a sheet: SCOPE_NOTE at the family scope, SCOPE_NOTE_PICKED at any other. */
+export function scopeNoteOf(scope: ScopeLookthrough | string): string {
+  const family = typeof scope === 'string' ? scope === FAMILY_SCOPE_KEY : scope.basis.scope.kind === 'family';
+  return family ? SCOPE_NOTE : SCOPE_NOTE_PICKED;
+}
+
+/** The I-45 key of the family scope (the store's default `scopeKey`). */
+export const FAMILY_SCOPE_KEY = 'family';
+
+/** W-118b2 (ticket check 10, W-118b2 amendment 10): at a client or adviser scope with nothing of the sheet's kind (the deck's own
+ * test for slides C-15 and C-16: no positive exposure or no line to show), one Note row under the scope row with the deck's reason
+ * (R_C15_NONE, R_C16_NONE); the rows below stay as the engine gives them (a missing figure blank with its status). None at the
+ * family (its sheet as before). */
+export function noneLine(scope: ScopeLookthrough, reason: string, exposure: Value<number>, shown: number): LtLine[] {
+  if (scope.basis.scope.kind === 'family') return [];
+  const positive = exposure.kind === 'value' && exposure.v > 0;
+  return positive && shown > 0 ? [] : [{ block: 'Scope', name: scope.basis.label, kind: 'Note', notes: [sentence(reason)] }];
+}
+
+/** The Note row at the top of each look-through sheet: the scope's own name (ScopeBasis.label, "Family") and its scope note. */
 export function scopeLine(scope: ScopeLookthrough): LtLine {
-  return { block: 'Scope', name: scope.basis.label, kind: 'Note', notes: [SCOPE_NOTE] };
+  return { block: 'Scope', name: scope.basis.label, kind: 'Note', notes: [scopeNoteOf(scope)] };
 }
 
 /** W-55b (V-53 F3): the engine's observation figures this sheet leaves out (the screen does not show them). */
@@ -134,6 +159,22 @@ export function familyScopeOf(lt: LookthroughExport, what: string): { scope: Sco
   return { note: { block: what, name: `${what}: not computed`, kind: 'Note', status: [STATUS.NOT_AVAILABLE], notes: [sentence(why)] } };
 }
 
+/**
+ * W-118b2 (D19; ticket check 10, W-118b2 amendment 1): the scope a sheet shows, by its I-45 key, or the one Note row that says
+ * why there is none. The family key is familyScopeOf (its words and bytes unchanged). Any other key is looked up by its own
+ * key and NEVER falls back to another scope (the family, scopes[0]): a key the look-through lacks gives the deck's words for it
+ * (R_LT_SCOPE, deck-picker-vm.ts).
+ */
+export function scopeOf(lt: LookthroughExport, key: string, what: string): { scope: ScopeLookthrough } | { note: LtLine } {
+  if (key === FAMILY_SCOPE_KEY) return familyScopeOf(lt, what);
+  const scope = lt.result?.scopes.find((s) => s.basis.key === key) ?? null;
+  if (scope) return { scope };
+  const why = lt.error !== null ? `The look-through could not be computed: ${lt.error}`
+    : lt.result === null ? 'This page carries no look-through data, so there is no look-through to write'
+      : R_LT_SCOPE;
+  return { note: { block: what, name: `${what}: not computed`, kind: 'Note', status: [STATUS.NOT_AVAILABLE], notes: [sentence(why)] } };
+}
+
 /** The screen's notes beside a figure of the view-model (its own sentences), without the status marks, which the Status
  * column carries. */
 export function vmNotes(f: Figure | undefined, notes: readonly Note[]): string[] {
@@ -220,8 +261,8 @@ export function asOnNoteApplies(cs: ScopeLookthrough['equity']['contributors']):
   return commonAsOn(cs) !== undefined && cs.every((c) => c.provider === DATA_DATE_PROVIDER);
 }
 
-export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
-  const got = familyScopeOf(lt, 'Equity look-through');
+export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string, scopeKey: string = FAMILY_SCOPE_KEY): SheetSpec {
+  const got = scopeOf(lt, scopeKey, 'Equity look-through'); // W-118b2: the scope picked on the page
   if ('note' in got) return ltSheet(SHEETS.equityAnalytics, [got.note]);
   const scope = got.scope;
   const e = scope.equity;
@@ -264,5 +305,5 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
     ...contributorLines(e.contributors, label, LT_CONTRIBUTORS_SHARE_OF.equity), // W-74: the mark of an uploaded statement in Note
     ...exclusionLines(e.exclusions, label),
   ];
-  return ltSheet(SHEETS.equityAnalytics, [scopeLine(scope), ...lines]);
+  return ltSheet(SHEETS.equityAnalytics, [scopeLine(scope), ...noneLine(scope, R_C15_NONE, e.exposure, e.marketCap.shown.length + e.sectors.shown.length + e.companies.shown.length), ...lines]);
 }

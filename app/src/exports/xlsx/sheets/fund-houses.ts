@@ -13,7 +13,9 @@
 // owner's ruling, the exact-share rule (when the cap is tested), the table's caption, the houses largest first, "AMC not given",
 // Total; then the book sentence, what lies outside the book, the heading and lines of the mutual-fund rows of negative value
 // (listed, in no share), and the screen's numbered notes, one per row. No look-through: one Note row with the reason.
-// Scope: the family only (SCOPE_NOTE, a default awaiting the owner, as the sibling look-through sheets).
+// Scope: W-118b2 (D19, D24: the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them): the
+// scope picked on the page (scopeOf), the view-model built as the screen's amcViewOf builds it for that scope (the engine gives a
+// client's or an adviser's book no cap, so the cap sentence is the screen's "tested on the family only" one); the family by default.
 
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { DisplayUnit } from '../../../model/review.ts';
@@ -23,7 +25,7 @@ import type { AmcRowVM, AmcVM } from '../../../views/overlap-vm.ts';
 import { numCell, strCell, statusOf } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { pctFmtOf } from '../styles.ts';
-import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
+import { FAMILY_SCOPE_KEY, SCOPE_NOTE, scopeNoteOf, scopeOf } from './equity-analytics.ts';
 import type { LookthroughExport } from './equity-analytics.ts';
 import { unitHeader } from '../../../views/format.ts';
 import {
@@ -66,9 +68,9 @@ function tableRow(r: AmcRowVM, tested: boolean): Row {
 const noteRow = (text: string, label = 'Note'): Row => ({ house: strCell(label), note: strCell(text) });
 
 /** The rows of the sheet for a view-model, in the screen's order. */
-export function fundHousesRows(vm: AmcVM, scopeLabel: string): Row[] {
+export function fundHousesRows(vm: AmcVM, scopeLabel: string, scopeNote: string = SCOPE_NOTE): Row[] {
   const tested = vm.cap.tested && vm.cap.text !== null;
-  const rows: Row[] = [noteRow(SCOPE_NOTE, `Scope: ${scopeLabel}`), noteRow(vm.capSentence), noteRow(AMC_RULING)];
+  const rows: Row[] = [noteRow(scopeNote, `Scope: ${scopeLabel}`), noteRow(vm.capSentence), noteRow(AMC_RULING)];
   if (tested) rows.push(noteRow(amcExactRule(vm.cap.text!)));
   if (vm.rows.length > 0) {
     rows.push(noteRow(amcCaption(scopeLabel)));
@@ -105,14 +107,14 @@ function sheetOf(vm: AmcVM | null, rows: Row[], unit: DisplayUnit): SheetSpec {
 }
 
 /** The family scope's view-model, as the screen builds it for the family (amcViewOf: buildAmcVM in the display unit). */
-export function fundHousesVM(lt: LookthroughExport, holdings: readonly AmcHolding[], unit: DisplayUnit): { vm: AmcVM; scopeLabel: string } | { note: { name: string; status: string; why: string } } {
-  const got = familyScopeOf(lt, 'Fund houses');
+export function fundHousesVM(lt: LookthroughExport, holdings: readonly AmcHolding[], unit: DisplayUnit, scopeKey: string = FAMILY_SCOPE_KEY): { vm: AmcVM; scopeLabel: string; scopeNote: string } | { note: { name: string; status: string; why: string } } {
+  const got = scopeOf(lt, scopeKey, 'Fund houses'); // W-118b2: the scope picked on the page
   if ('note' in got) return { note: { name: got.note.name, status: (got.note.status ?? [])[0] ?? '', why: (got.note.notes ?? []).join(' ') } };
-  return { vm: buildAmcVM({ amc: got.scope.amc, holdings, unit }), scopeLabel: got.scope.basis.label };
+  return { vm: buildAmcVM({ amc: got.scope.amc, holdings, unit }), scopeLabel: got.scope.basis.label, scopeNote: scopeNoteOf(got.scope) };
 }
 
-export function fundHousesSheet(lt: LookthroughExport, holdings: readonly AmcHolding[], unit: DisplayUnit): SheetSpec {
-  const got = fundHousesVM(lt, holdings, unit);
+export function fundHousesSheet(lt: LookthroughExport, holdings: readonly AmcHolding[], unit: DisplayUnit, scopeKey: string = FAMILY_SCOPE_KEY): SheetSpec {
+  const got = fundHousesVM(lt, holdings, unit, scopeKey);
   if ('note' in got) return sheetOf(null, [{ house: strCell(got.note.name), status: strCell(got.note.status), note: strCell(got.note.why) }], unit);
-  return sheetOf(got.vm, fundHousesRows(got.vm, got.scopeLabel), unit);
+  return sheetOf(got.vm, fundHousesRows(got.vm, got.scopeLabel, got.scopeNote), unit);
 }

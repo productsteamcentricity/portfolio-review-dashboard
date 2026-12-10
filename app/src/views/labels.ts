@@ -40,9 +40,12 @@ export function deckFileName(vm: OverviewVM): string {
   return `${stem(vm, 'Asset_Allocation')}.pptx`;
 }
 
-/** "<family>_Portfolio_Overview_<YYYY-MM-DD or no-date>[_PREVIEW].xlsx". */
-export function workbookFileName(vm: OverviewVM): string {
-  return `${stem(vm, 'Portfolio_Overview')}.xlsx`;
+/** "<family>_Portfolio_Overview[_<scope>]_<YYYY-MM-DD or no-date>[_PREVIEW].xlsx". W-118b2 (D19: the Moderator's decision under the
+ * owner's delegation of 10 Dec 2026, he can overturn it): `scopePart` as frameDeckFileName's (deckScopeOf's filePart: null for the
+ * family, "Client_<n>" or "Adviser_<n>", the place in the base file, never a name), put where the deck's file name puts it. */
+export function workbookFileName(vm: OverviewVM, scopePart: string | null = null): string {
+  const name = 'Portfolio_Overview';
+  return `${stem(vm, scopePart ? `${name}_${scopePart}` : name)}.xlsx`;
 }
 
 /**

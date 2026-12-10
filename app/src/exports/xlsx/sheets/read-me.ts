@@ -22,19 +22,33 @@ export const OBSERVATIONS_READ_ME = 'The observations of section 3 for the famil
 /** W-114: the Read Me line of the Fund Houses sheet, modelled word for word on the three look-through lines (D8). */
 export const FUND_HOUSES_READ_ME = 'The fund houses of section 2 for the family scope, named in its first row.';
 
+/** W-118b2 (D19; D36's words "the scope picked on screen", the Moderator's decision under the owner's delegation of 10 Dec 2026, he
+ * can overturn it): the lines above at a client or adviser scope, "the family scope" read as the scope picked on screen. The
+ * Observations line drops its last sentence there (the scope picked on screen does change that sheet). */
+export const PICKED_SCOPE_WORDS = 'the scope picked on screen';
+export function pickedScopeLine(familyLine: string): string {
+  const out = familyLine.replace(' The scope picked on screen does not change this sheet.', '').replace('the family scope', PICKED_SCOPE_WORDS);
+  if (out === familyLine) throw new Error('read-me: a Read Me line has no family scope to replace');
+  return out;
+}
+
 export function readMeSheet(ctx: BuildContext): SheetSpec {
   const { vm, build, sources } = ctx.input;
   const rows: CellSpec[][] = [];
   const add = (item: string, detail: string | null, status: string | null = null, detailCell?: CellSpec): void => {
     rows.push([strCell(item), detailCell ?? (detail === null || detail === '' ? null : strCell(detail)), status === null ? null : strCell(status)]);
   };
+  // W-118b2 (D19, D24 revised): at a client or adviser scope the rows that describe the sheets drawn for the whole family (the
+  // purpose, the key columns of the formulas, the overview's notes) are not printed: no decision gives them words for a scope.
+  const scoped = ctx.scope !== null;
+  const lt = (line: string): string => (scoped ? pickedScopeLine(line) : line);
   if (vm.meta.previewMarker !== null) {
     add(vm.meta.previewMarker, 'This workbook comes from a preview build of the new application (D-024). Do not send it to a client.');
   }
-  add('Purpose', READ_ME_PURPOSE);
+  if (!scoped) add('Purpose', READ_ME_PURPOSE);
   add('Review id', vm.meta.reviewFingerprint);
   add('Family label', vm.meta.familyLabel);
-  add('Scope', 'Family');
+  add('Scope', ctx.scope?.label ?? 'Family'); // W-118b2: the picker's words for the scope (deckScopeOf), as the deck's
   // W-106 (KI-422): the review mode's label as the screen's mode selector prints it (MODE_LABEL); no mode given: blank,
   // NOT AVAILABLE (never a default label). The milestone text this row held before is dropped (the Moderator's default).
   const mode = ctx.input.mode;
@@ -62,14 +76,14 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   for (const l of build.libraries) add(`Library ${l.name} ${l.version}`, l.sha256 === null ? 'npm package, bundled' : `SHA-256 ${l.sha256}`);
   add('How to edit and re-upload', 'Re-uploading an edited workbook arrives in M6. Edits made here are not read back into the review.');
   add('Colour key', 'Asset rows: bold on grey. Grand Total: white bold on black. Negative amounts: red. Missing values: a blank cell with its status in the Status column.');
-  add('Key columns', 'Client Key, Distributor Key, Product Key and Liquidity Key join the formulas to the holdings: '
+  if (!scoped) add('Key columns', 'Client Key, Distributor Key, Product Key and Liquidity Key join the formulas to the holdings: '
     + 'C01, D01, P01 and L01 onwards by first appearance in the base file; C00 and D00 when not given.');
   if (ctx.clientSheets.length > 0) {
     add('Client holdings sheets', 'One sheet per client, named after the client: asset classes, products and holdings with their subtotals and '
       + 'Grand Total. A missing value is a blank cell with its status beside it; PARTIAL COVERAGE on a subtotal means it '
       + 'counts only the holdings that have that value, and the notes under the table give the counts.');
   }
-  if (ctx.input.performance) {
+  if (ctx.input.performance && !scoped) {
     add('Performance sheet', 'The performance tables of section 5: the Regular list, then the Direct list for the mutual-fund buckets, every row '
       + 'labelled with its plan and the as-on date of its data. Every fund is listed, with or without returns in the data.');
     add('Returns', `${RETURNS_NOTE} The since-inception return of a mutual fund under one year old is shown as an absolute return, `
@@ -78,19 +92,19 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   }
   if (ctx.input.observations) {
     // W-89 (E-86): default awaiting the owner (the wording; ticket check W-89 amendment 11).
-    add('Observations sheet', OBSERVATIONS_READ_ME);
+    add('Observations sheet', lt(OBSERVATIONS_READ_ME));
   }
   if (ctx.input.lookthrough) {
     // A31: one line per look-through sheet (architecture §14 sheets 7, 8, 9), as the sheets above are described.
-    add('Equity Analytics sheet', 'The equity look-through of section 4 for the family scope, named in its first row.');
-    add('Debt Analytics sheet', 'The debt look-through of section 4 for the family scope, named in its first row.');
-    add('Overlap sheet', 'The fund overlap of section 4 for the family scope, named in its first row.');
+    add('Equity Analytics sheet', lt('The equity look-through of section 4 for the family scope, named in its first row.'));
+    add('Debt Analytics sheet', lt('The debt look-through of section 4 for the family scope, named in its first row.'));
+    add('Overlap sheet', lt('The fund overlap of section 4 for the family scope, named in its first row.'));
     // W-114: the wording of D8, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it)
-    add('Fund Houses sheet', FUND_HOUSES_READ_ME);
+    add('Fund Houses sheet', lt(FUND_HOUSES_READ_ME));
   }
   add('Sheets in this workbook', ctx.sheets.filter((s) => s !== SHEETS.manifest).join(', '));
   for (const l of ctx.leftOut) add('Sheet left out', `${l.sheet}: ${l.reason}.`);
-  for (const n of vm.notes) add('Note', n.text);
+  if (!scoped) for (const n of vm.notes) add('Note', n.text);
   return {
     name: SHEETS.readMe,
     columns: [{ header: 'Item', key: 'item', width: 30 }, { header: 'Detail', key: 'detail', width: 90, style: { wrap: true } },
