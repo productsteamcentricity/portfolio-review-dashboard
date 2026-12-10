@@ -1316,10 +1316,11 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
   test('the overview deck (buildOverviewDeck) is byte-identical to the base for syn-standard and family-a', async () => {
     const { buildOverviewDeck } = await import('../../app/src/exports/pptx/deck.ts');
     const { createHash } = await import('node:crypto');
-    // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change).
+    // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change); W-109a
+    // re-took both: docProps/app.xml names Cambria as the one font used, every other part byte-identical to the base's.
     const base: Record<string, string> = {
-      'syn-standard': 'e135c0eced0bd235286a7c606e5664ddafd77d428c901e3a54c6f598de40ba24',
-      'family-a': '9330dd10064190866d413bef618199ddbb99b13dc6151eef68561c2ee2597185',
+      'syn-standard': '094382c9f0f4fe3f1dcc5c9b2f1c8c4c46b0e0a76e2ab29b102ceb06170695be',
+      'family-a': '3956b7299a386f9973b98e17cb675de626c499b6e2a259d847951b67c4c9bb70',
     };
     for (const [id, sha] of Object.entries(base)) {
       const { store } = storeOf(id);

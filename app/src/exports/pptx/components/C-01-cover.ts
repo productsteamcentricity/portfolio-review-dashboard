@@ -5,7 +5,7 @@
 // The cover carries no logo (§1). The placeholder's layout and its default text are defaults awaiting the owner.
 
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import { colour, FONT, NO_MARGIN } from '../chrome.ts';
+import { colour, FONT, NO_MARGIN, typeSize } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 import { addFooter, addRing, type FrameSlideObject } from './placeholder-chrome.ts';
@@ -13,7 +13,6 @@ import { addFooter, addRing, type FrameSlideObject } from './placeholder-chrome.
 export const C01_ID = 'C-01';
 /** Default cover text: awaiting the owner (the documents define no cover wording). */
 export const COVER_DEFAULT_TEXT = 'Portfolio Review';
-export const COVER_TEXT_PT = 54;
 
 export const C01_LAYOUT = {
   ring: { x: 60, y: 170, w: 200, h: 200 } as Box,
@@ -46,7 +45,7 @@ export function renderC01(pptx: PptxPresentation, opts: CoverOptions): void {
   } else {
     addRing(slide, C01_LAYOUT.ring, C01_NAMES.ring, C01_LAYOUT.ringWidth);
     slide.addText(xmlSafe(opts.text ?? COVER_DEFAULT_TEXT), {
-      ...inchBox(C01_LAYOUT.text), fontFace: FONT, fontSize: COVER_TEXT_PT, bold: true, color: colour('white'),
+      ...inchBox(C01_LAYOUT.text), fontFace: FONT, fontSize: typeSize('titleSlideName'), bold: true, color: colour('white'),
       align: 'left', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C01_NAMES.text,
     });
     slide.addShape('rect', { ...inchBox(C01_LAYOUT.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C01_NAMES.rule });

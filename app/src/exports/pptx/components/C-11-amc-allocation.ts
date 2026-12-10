@@ -26,6 +26,18 @@ export const C11_ID = 'C-11';
 /** The slide title (deck A's "AMC allocation"): a default awaiting the owner. */
 export const C11_TITLE = 'AMC Allocation';
 
+/**
+ * Declarations read by the tests only (nothing drawn changes). Text boxes a slide (§8 item 7; decision D10, the Moderator's
+ * decision under the owner's delegation of 10 Dec 2026, he can overturn it): the largest count in the AC-20 test decks
+ * (title, footnote, preview marker, the table label). Layering (§8 item 5), by shape role (bars are numbered per row): the
+ * cap line is drawn across the house bars by design; it lies over them, not inside them. With no cap line (a client's or
+ * an adviser's scope) the declaration is unused.
+ */
+export const C11_LAYOUT = {
+  textBoxBudget: 4,
+  layering: [{ under: 'C-11 houses bar N', over: ['C-11 cap line'], contained: false }],
+} as const;
+
 /** Column widths in points: with the cap column (family) and without it. Defaults awaiting the owner. */
 export const C11_COLUMNS = { tested: [140, 45, 58, 58, 72, 80], untested: [170, 50, 65, 65, 103] } as const;
 

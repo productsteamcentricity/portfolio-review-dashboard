@@ -58,7 +58,7 @@
 //      (local Office acceptance: opens without repair; manual).
 //   app/src/config/tokens.json: "font": "Cambria, Georgia, 'Times New Roman', serif"; "type": title 22, panelHeading 11,
 //     tableCaption 8.5, kpiValue 13.5, kpiLabel 7.5, body 9, table 9, dense 8, footnote 8, legend 9, chartLabel 9,
-//     sectionBand 9.5, insightLabel 8.5, insightText 9.5.
+//     sectionBand 9.5, insightLabel 8.5, insightText 9.5, titleSlideName 54, dividerTitle 40 (the last two W-109a, decision D9).
 //
 // How a role is told from the XML: every shape the deck writes carries its component's name (`objectName`, read back as
 // p:cNvPr/@name: "chrome title", "C-08 kpi cmv value", "C-15 sectors table"); the role of each name is set out in ROLE_OF
@@ -96,6 +96,16 @@ import { deckInputsOf, deckSourceOf } from '../../app/src/ui/store.ts';
 import { deckPlanOf, DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker-vm.ts';
 import { buildPicker } from '../../app/src/exports/pptx/deck-picker.ts';
 import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
+import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
+import { C13_LAYOUT, C13_SIZES } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
+import { C16_LAYOUT } from '../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
+import { C17_LAYOUT } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { C21_LAYOUT } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { C22_LAYOUT } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { C24_LAYOUT } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 
 type Tokens = { font: string; colour: Record<string, string>; category: Record<string, string>; liquidity: Record<string, string>; type: Record<string, number> };
 const TOKENS = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'tokens.json'), 'utf8')) as Tokens;
@@ -164,8 +174,9 @@ function compOfSlide(s: Slide): string {
 const roleName = (name: string): string => name.replace(/ F\d+ /, ' Fn ').replace(/ \d+$/, ' N');
 const PLACEHOLDER_SLIDES = new Set(['C-01', 'C-03', 'C-05', 'C-06']);
 const isChrome = (name: string): boolean => name.startsWith('chrome ') || name === 'placeholder logo';
-/** Sizes of §2.2 and §3 that tokens.json has no key for (reported; the document's size is used). */
-const DOC_ONLY: Record<string, number> = { titleSlideName: 54, titleSlideReport: 28, dividerTitle: 40, factValue: 11, verdictHeadline: 11.5, verdictSentence: 10.5, attentionDiagnosis: 10, attentionEvidence: 8.5, narrative: 10 };
+/** Sizes of §2.2 and §3 that tokens.json has no key for (reported; the document's size is used). The C-07 and C-13 sizes
+ * below are used only for a role its component does not declare (DECLARED_SIZES). */
+const DOC_ONLY: Record<string, number> = { titleSlideReport: 28, factValue: 11, verdictHeadline: 11.5, verdictSentence: 10.5, attentionDiagnosis: 10, attentionEvidence: 8.5, narrative: 10 };
 
 type RunInfo = { size: number | null; bold: boolean; italic: boolean; colour: string | null; text: string };
 /** The size a run's role asks (a number, or the sizes allowed), from the shape's name (§2.2, §3); null: no role known. */
@@ -181,8 +192,8 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-07 verdict text') return r.bold ? { role: 'verdict label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'verdict sentence (§3, no token)', sizes: [DOC_ONLY.verdictSentence!] };
   if (n === 'C-07 attention N') return r.bold ? { role: 'attention diagnosis (§3, no token)', sizes: [DOC_ONLY.attentionDiagnosis!] } : { role: 'attention evidence (§3, no token)', sizes: [DOC_ONLY.attentionEvidence!] };
   if (/ (label|panel title|section label|heading)$/.test(n)) return { role: 'panelHeading', sizes: [T.panelHeading!] };
-  if (n === 'C-01 cover text') return { role: 'title slide (§2.2, no token)', sizes: [DOC_ONLY.titleSlideName!, DOC_ONLY.titleSlideReport!] };
-  if (n === 'C-03 divider title' || n === 'C-06 closing text') return { role: 'divider title (§2.2, no token)', sizes: [DOC_ONLY.dividerTitle!] };
+  if (n === 'C-01 cover text') return { role: 'title slide (titleSlideName; the report name 28 pt, §2.2, no token)', sizes: [T.titleSlideName!, DOC_ONLY.titleSlideReport!] };
+  if (n === 'C-03 divider title' || n === 'C-06 closing text') return { role: 'divider title (dividerTitle)', sizes: [T.dividerTitle!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
   return null;
@@ -213,37 +224,131 @@ function contains(a: Shape, b: Shape): boolean {
 const uniq = (xs: string[]): string[] => [...new Set(xs)].sort();
 
 // ---- EXPECTED GAPS (today's behaviour, asserted exactly; each is listed in the report with the file that would change) ------
-// Where each would change (app code, not changed here):
-//   sizes, C-07: components/C-07-review-snapshot.ts factTile (the facts strip value: kpiValue 13.5, or dense 8 for a status
-//     text) and renderC07Once (attention rows and "working none" at typeSize('dense') 8; the verdict sentence at insightText
-//     9.5); C-07 is not declared dense, so its 8 pt body runs also break the row's own words ("8 pt only in components declared
-//     dense"). C-13: components/C-13-observations-narrative.ts (the bullets at body 9; §2.2 asks 10 to 11, Q-44 default).
-//     tokens.json has no key for any §3 size used here (11, 11.5, 10.5, 10, 8.5 body) nor for 54 and 40 (C-01 COVER_TEXT_PT,
-//     C-03 and C-06 DIVIDER_TITLE_PT): app/src/config/tokens.json "type".
-//   overlap, C-11: components/C-15-analytics-equity.ts renderFlow draws the AMC cap line across the bars; C-11 declares no
-//     layering (only C-08 does, C08_LAYOUT.layering).
-//   text-box budget: every content component but C-08 (its *_LAYOUT constant), §8 item 7.
+// W-109a closed the gaps of sizes, of the two sizes that were not tokens, of C-11's overlap and of the missing text-box
+// budgets by DECLARING what the deck already draws (decisions D9 and D10, the Moderator's decisions under the owner's
+// delegation of 10 Dec 2026, he can overturn them; no slide changed: the decks' slide parts were compared byte for byte):
+//   sizes: C-07 and C-13 declare theirs (C07_SIZES, C13_SIZES: type tokens, C-07 dense); tokens.json gained titleSlideName 54
+//     and dividerTitle 40 (C-01, C-03, C-06 read them). The design document's §3 sizes (facts value 11, verdict 11.5 / 10.5,
+//     attention 10 / 8.5) and §2.2's "10 to 11 pt" for C-13 are not what is built: D9 keeps what is built.
+//   overlap: C-11 declares its cap line over the house bars (C11_LAYOUT.layering, by role).
+//   text-box budgets: every content component declares one (*_LAYOUT.textBoxBudget); C-08, C-21, C-22 and C-24 declared
+//     theirs before and keep them (D10 REVISED); the others are pinned at the largest count of these decks.
 /** Runs whose size is not their role's (§2.2, §3), as "component | shape role | size -> role sizes". */
-const GAP_SIZES: string[] = [
-  'C-07 | C-07 Fn value (facts strip value (§3, no token)) | 13.5 pt bold -> 11 pt',
-  'C-07 | C-07 Fn value (facts strip value (§3, no token)) | 8 pt -> 11 pt',
-  'C-07 | C-07 attention N (attention diagnosis (§3, no token)) | 8 pt bold -> 10 pt',
-  'C-07 | C-07 attention N (attention evidence (§3, no token)) | 8 pt -> 8.5 pt',
-  'C-07 | C-07 attention N (attention evidence (§3, no token)) | 8 pt italic -> 8.5 pt',
-  'C-07 | C-07 verdict text (verdict sentence (§3, no token)) | 9.5 pt -> 10.5 pt',
-  'C-07 | C-07 working none (body) | 8 pt italic -> 9 pt',
-  'C-13 | C-13 risk bullets (narrative observation body (§2.2 Q-44, no token)) | 9 pt -> 10 or 10.5 or 11 pt',
-];
+const GAP_SIZES: string[] = [];
 /** Sizes used that tokens.json does not hold (§2.2: "a size that is not a token ... fails"). */
-const GAP_SIZES_NOT_TOKENS: number[] = [40, 54];
+const GAP_SIZES_NOT_TOKENS: number[] = [];
 /** Objects outside the content area on content slides (§1), as "component | shape". */
 const GAP_CONTENT_AREA: string[] = [];
 /** Pairs of objects that overlap without one containing the other (§8 item 5), as "component | a / b". */
-const GAP_OVERLAPS: string[] = ['C-11 | C-11 houses bar N / C-11 cap line'];
+const GAP_OVERLAPS: string[] = [];
 /** Pairs of shapes with identical geometry and fill (§8 item 7). */
 const GAP_SAME_GEOMETRY: string[] = [];
-/** Components drawn today with no declared text-box budget (§8 item 7: only C-08 declares one, C08_LAYOUT). */
-const GAP_NO_BUDGET: string[] = ['C-07', 'C-11', 'C-13', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
+/** Components drawn today with no declared text-box budget (§8 item 7). */
+const GAP_NO_BUDGET: string[] = [];
+/**
+ * Slides above a budget declared BEFORE W-109a (D10 REVISED keeps those budgets; reported for a ruling, never raised here):
+ * C-21 declares 4 (title, footnote, preview marker, section label) and its first slide also carries the notes box above the
+ * footnote line (W-56c H1), 5 text boxes. App file: components/C-21-holdings-sheet.ts C21_LAYOUT.textBoxBudget.
+ */
+const GAP_OVER_DECLARED_BUDGET: string[] = ['C-21 | first slide | 5 text boxes, declared 4'];
+
+// ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
+/** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-07': C07_SIZES, 'C-13': C13_SIZES };
+/** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
+ * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
+const DECLARED_ELSEWHERE: string[] = ['C-13 | C-13 both bullets', 'C-13 | C-13 return bullets'];
+type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
+/** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
+const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
+/** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
+const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
+  'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_LAYOUT.textBoxBudget,
+  'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
+  'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget,
+};
+const PINNED = ['C-07', 'C-11', 'C-13', 'C-15', 'C-16', 'C-17'];
+
+type InvDeck = { label: string; inv: SlideInventory };
+type SizeFaults = { off: string[]; unknown: string[]; dense: string[]; badKeys: string[]; notProduced: string[]; used: Set<number> };
+/**
+ * Every run against its size: a footnote-styled run and a table cell as roleSize says; a role its component declares
+ * against the declaration (the token of its weight, resolved through tokens.json: a key that is not a token is a fault);
+ * every other role against roleSize. The dense token (8 pt) on a run that is neither a footnote nor a table cell is
+ * allowed only in a component declared dense. A declared role no deck draws is listed.
+ */
+function sizeFaults(decks: readonly InvDeck[], declared: Readonly<Record<string, SizeDeclaration>>): SizeFaults {
+  const f: SizeFaults = { off: [], unknown: [], dense: [], badKeys: [], notProduced: [], used: new Set() };
+  const produced = new Set<string>();
+  for (const [comp, d] of Object.entries(declared)) {
+    for (const [role, v] of Object.entries(d.roles)) for (const k of typeof v === 'string' ? [v] : [v.bold, v.regular]) if (!(k in T)) f.badKeys.push(`${comp} | ${role} | ${k}`);
+  }
+  for (const d of decks) {
+    for (const s of d.inv.slides) {
+      for (const { shape, run } of runsOf(s)) {
+        const comp = compOfName(shape.name) ?? compOfSlide(s);
+        const n = roleName(shape.name);
+        assert.notEqual(run.size, null, `${d.label} slide ${s.index} ${shape.name}: a run without a size (it would take 18 pt)`);
+        f.used.add(run.size!);
+        const r = run as RunInfo;
+        const footnoteRun = r.italic && r.colour === hex('textFootnote');
+        const decl = shape.kind !== 'table' && !footnoteRun ? declared[comp]?.roles[n] : undefined;
+        const weight = r.bold ? ' bold' : '';
+        const how = `${run.size} pt${weight}${r.italic ? ' italic' : ''}`;
+        let footnote = footnoteRun;
+        if (decl !== undefined) {
+          produced.add(`${comp} | ${n}`);
+          const key = typeof decl === 'string' ? decl : r.bold ? decl.bold : decl.regular;
+          const want = T[key];
+          if (want === undefined) continue; // listed in badKeys
+          if (run.size !== want) f.off.push(`${comp} | ${n} (declared ${key}) | ${how} -> ${want} pt`);
+          if (key === 'dense' && !declared[comp]!.dense) f.dense.push(`${comp} | ${n} | ${how}`);
+        } else {
+          const role = roleSize(comp, shape.name, shape.kind, r);
+          if (role === null) { f.unknown.push(`${comp} | ${n}`); continue; }
+          footnote ||= /footnote/.test(role.role);
+          if (!role.sizes.includes(run.size!)) f.off.push(`${comp} | ${n} (${role.role}) | ${how} -> ${role.sizes.join(' or ')} pt`);
+        }
+        if (!footnote && shape.kind !== 'table' && run.size === T.dense && !declared[comp]?.dense) f.dense.push(`${comp} | ${n} | ${how}`);
+      }
+    }
+  }
+  for (const [comp, d] of Object.entries(declared)) for (const role of Object.keys(d.roles)) if (!produced.has(`${comp} | ${role}`)) f.notProduced.push(`${comp} | ${role}`);
+  for (const k of ['off', 'unknown', 'dense', 'badKeys', 'notProduced'] as const) f[k] = uniq(f[k]);
+  return f;
+}
+
+type BudgetFaults = { over: string[]; without: string[]; max: Record<string, { first: number; continued: number }> };
+/** Text boxes per slide against the component's budget. "first": the first slide of each run of a component in a deck
+ * (C-08: a slide with its KPI tiles, as before); "continued": the next slides of that run. */
+function budgetFaults(decks: readonly InvDeck[], budgets: Readonly<Record<string, TextBoxBudget>>): BudgetFaults {
+  const f: BudgetFaults = { over: [], without: [], max: {} };
+  for (const d of decks) {
+    let prev = '';
+    for (const s of d.inv.slides) {
+      const comp = compOfSlide(s);
+      const first = comp === 'C-08' ? s.shapes.some((x) => / kpi /.test(x.name)) : comp !== prev;
+      prev = comp;
+      if (PLACEHOLDER_SLIDES.has(comp)) continue;
+      const boxes = s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
+      const m = (f.max[comp] ??= { first: 0, continued: 0 });
+      m[first ? 'first' : 'continued'] = Math.max(m[first ? 'first' : 'continued'], boxes);
+      const b = budgets[comp];
+      if (b === undefined) { f.without.push(comp); continue; }
+      const limit = typeof b === 'number' ? b : first ? b.first : b.continued;
+      if (boxes > limit) f.over.push(`${comp} | ${first ? 'first' : 'continued'} slide | ${boxes} text boxes, declared ${limit}`);
+    }
+  }
+  f.over = uniq(f.over);
+  f.without = uniq(f.without);
+  return f;
+}
+
+/** A partial overlap of two shapes that a component declares (by role name; not-contained entries only). */
+function declaredOverlap(a: string, b: string, layering: Readonly<Record<string, Layering>>): boolean {
+  const pair = [roleName(a), roleName(b)];
+  return Object.values(layering).some((ls) => ls.some((l) => !l.contained && pair.includes(roleName(l.under)) && l.over.some((o) => pair.includes(roleName(o)) && roleName(o) !== roleName(l.under))));
+}
 
 describe('AC-20 the decks under test (Review Only, family scope and one client)', () => {
   test('the components of the full decks and the downloads the picker offers', async () => {
@@ -299,6 +404,8 @@ describe('AC-20 package: none of the faults that make PowerPoint offer a repair'
     assert.ok(found(await damaged((z) => swap(/<Slides>\d+<\/Slides>/, '<Slides>7</Slides>')(z, 'docProps/app.xml')), 'the slide count of the file properties differs'));
     assert.ok(found(await damaged((z) => swap(/relationships\/slideLayout"/, 'relationships/chart"')(z, 'ppt/slides/_rels/slide1.xml.rels')), 'a relationship type does not fit its target'));
     assert.ok(found(await damaged((z) => swap(/Target="\.\.\/slides\/slide1\.xml"/, 'Target="../slides/slide9.xml"')(z, 'ppt/notesSlides/_rels/notesSlide1.xml.rels')), 'a notes slide and its slide do not point at each other'));
+    assert.ok(found(await damaged((z) => swap(/<vt:i4>1<\/vt:i4>/, '<vt:i4>2</vt:i4>')(z, 'docProps/app.xml')), 'the heading pairs of the file properties do not add up to its titles of parts'));
+    assert.ok(found(await damaged((z) => swap(/<vt:lpstr>Cambria<\/vt:lpstr>/, '<vt:lpstr>Cambria</vt:lpstr><vt:lpstr>Calibri</vt:lpstr>')(z, 'docProps/app.xml')), 'the heading pairs of the file properties do not add up to its titles of parts'));
   });
 });
 
@@ -430,6 +537,7 @@ describe('AC-20 tables and pictures', () => {
 
 describe('AC-20 fonts and sizes', () => {
   test('fonts: every typeface on the slides and in the charts is Cambria (latin, east-asian, complex script); no run falls back', async () => {
+    const templates = new Set<string>();
     for (const d of await DECKS()) {
       const pkg = readPackage(d.bytes);
       for (const p of pkg.parts.filter((n) => /^ppt\/(slides\/slide|charts\/chart)\d+\.xml$/.test(n))) {
@@ -443,39 +551,64 @@ describe('AC-20 fonts and sizes', () => {
         for (const x of rPr) assert.ok(x.includes(`<a:ea typeface="${FACE}"`) && x.includes(`<a:cs typeface="${FACE}"`), `${d.label} slide ${s.index}`);
       }
       assert.deepEqual(d.inv.themeFonts, { major: FACE, minor: FACE }, `${d.label}: the theme fonts (notes and hand-typed text fall back to them)`);
-      // EXPECTED GAP (fonts, file properties only): docProps/app.xml lists "Arial" and "Calibri" as the fonts used, written by
-      // PptxGenJS; the slides use neither. No run is affected. App file: app/src/exports/pptx/postprocess.ts (postprocessDeck).
+      // The file properties (W-109a; was an EXPECTED GAP: PptxGenJS listed Arial and Calibri): docProps/app.xml names Cambria
+      // as the one font used (postprocess.ts appFontsUsed); the heading pairs still add up (packageFaults checks it).
       const app = pkg.text('docProps/app.xml');
-      assert.match(app, /<vt:lpstr>Arial<\/vt:lpstr>\s*<vt:lpstr>Calibri<\/vt:lpstr>/, `${d.label}: today's app.xml font list`);
-      assert.doesNotMatch(app, new RegExp(`<vt:lpstr>${FACE}</vt:lpstr>`));
+      assert.equal(/<vt:lpstr>Fonts Used<\/vt:lpstr><\/vt:variant>\s*<vt:variant><vt:i4>(\d+)<\/vt:i4>/.exec(app)?.[1], '1', `${d.label}: one font used`);
+      assert.match(app, new RegExp(`<TitlesOfParts>\\s*<vt:vector size="\\d+" baseType="lpstr">\\s*<vt:lpstr>${FACE}</vt:lpstr>\\s*<vt:lpstr>Office Theme</vt:lpstr>`), d.label);
+      assert.doesNotMatch(app, /Arial|Calibri/, d.label);
+      // The part holds no family, client or adviser label: every deck's app.xml is one template but for its slide counts.
+      for (const x of [ONE, TWO, ADV, 'AQZ']) assert.ok(!app.includes(x), `${d.label}: app.xml names ${x}`);
+      templates.add(app.replace(/(<vt:lpstr>Slide \d+<\/vt:lpstr>)+/, () => '<SLIDES/>').replace(/\d+/g, () => '#'));
     }
+    assert.equal(templates.size, 1, 'one app.xml template');
+    assert.ok([...templates][0]!.includes('<Company>Centricity</Company>'));
   });
 
-  test('sizes: every run at its role\'s size (§2.2, §3); the sizes used against tokens.json', async () => {
-    const off: string[] = [];
-    const unknown: string[] = [];
-    const used = new Set<number>();
+  test('sizes: every run at its role\'s size (§2.2, §3), or at its component\'s declared size (D9); the sizes used against tokens.json', async () => {
+    const f = sizeFaults(await DECKS(), DECLARED_SIZES);
     for (const d of await DECKS()) {
       for (const s of d.inv.slides) {
-        for (const { shape, run } of runsOf(s)) {
-          const comp = compOfName(shape.name) ?? compOfSlide(s);
-          assert.notEqual(run.size, null, `${d.label} slide ${s.index} ${shape.name}: a run without a size (it would take 18 pt)`);
-          used.add(run.size!);
-          const role = roleSize(comp, shape.name, shape.kind, run as RunInfo);
-          if (role === null) { unknown.push(`${comp} | ${roleName(shape.name)}`); continue; }
-          if (!role.sizes.includes(run.size!)) off.push(`${comp} | ${roleName(shape.name)} (${role.role}) | ${run.size} pt${run.bold ? ' bold' : ''}${run.italic ? ' italic' : ''} -> ${role.sizes.join(' or ')} pt`);
-        }
         for (const c of s.charts) {
-          used.add(c.legend!.size!);
+          f.used.add(c.legend!.size!);
           assert.equal(c.defaults.size, T.chartLabel, `${d.label} ${c.name} label defaults`);
           for (const l of c.labels.filter((x) => !x.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
         }
       }
     }
-    assert.deepEqual(uniq(unknown), [], 'every shape that holds text has a role');
-    assert.deepEqual(uniq(off), GAP_SIZES, 'EXPECTED GAP: runs not at their role\'s size');
+    assert.deepEqual(f.unknown, [], 'every shape that holds text has a role');
+    assert.deepEqual(f.badKeys, [], 'every declared size is a key of tokens.json "type"');
+    assert.deepEqual(f.off, GAP_SIZES, 'runs not at their role\'s or their declared size (W-109a: was 8 lines, EXPECTED GAP)');
+    assert.deepEqual(f.dense, [], 'the dense size only in a component declared dense');
+    assert.deepEqual(f.notProduced, DECLARED_ELSEWHERE, 'every declared role is drawn by these decks or by deck-declarations.test.ts');
     const tokenSizes = new Set(Object.values(T));
-    assert.deepEqual([...used].filter((x) => !tokenSizes.has(x)).sort((a, b) => a - b), GAP_SIZES_NOT_TOKENS, 'EXPECTED GAP: sizes that are not tokens');
+    assert.deepEqual([...f.used].filter((x) => !tokenSizes.has(x)).sort((a, b) => a - b), GAP_SIZES_NOT_TOKENS, 'sizes that are not tokens (W-109a: was 40 and 54, EXPECTED GAP)');
+    // Known answers (D9): C-07 is dense; the declared roles resolve to the sizes built.
+    assert.equal(C07_SIZES.dense, true);
+    assert.deepEqual([T.kpiValue, T.dense, T.insightLabel, T.insightText, T.body, T.titleSlideName, T.dividerTitle], [13.5, 8, 8.5, 9.5, 9, 54, 40]);
+  });
+
+  test('sizes, negative controls: a doctored deck or declaration fails the check', async () => {
+    const deck = (await DECKS())[0]!; // the family's full deck: C-07 and C-13
+    const doctor = (pick: (sh: Shape, r: Shape['runs'][number]) => boolean, size: number): InvDeck => {
+      const inv = structuredClone(deck.inv);
+      const hit = inv.slides.flatMap((s) => s.shapes.flatMap((sh) => sh.runs.map((r) => ({ sh, r })))).find(({ sh, r }) => pick(sh, r));
+      assert.ok(hit, 'a run to doctor');
+      hit!.r.size = size;
+      return { label: 'doctored', inv };
+    };
+    assert.deepEqual(sizeFaults([deck], DECLARED_SIZES).off, []);
+    const plain = (r: Shape['runs'][number]) => !r.italic && !r.bold;
+    assert.deepEqual(sizeFaults([doctor((sh, r) => roleName(sh.name) === 'C-07 attention N' && plain(r), 9)], DECLARED_SIZES).off, ['C-07 | C-07 attention N (declared dense) | 9 pt -> 8 pt']);
+    assert.deepEqual(sizeFaults([doctor((sh) => sh.name === 'C-13 risk bullets', 10)], DECLARED_SIZES).off.filter((x) => x.startsWith('C-13')), ['C-13 | C-13 risk bullets (declared body) | 10 pt -> 9 pt']);
+    const nope = { ...DECLARED_SIZES, 'C-13': { dense: false, roles: { ...C13_SIZES.roles, 'C-13 risk bullets': 'nope' } } } as unknown as Record<string, SizeDeclaration>;
+    assert.deepEqual(sizeFaults([deck], nope).badKeys, ['C-13 | C-13 risk bullets | nope']);
+    const notDense = { ...DECLARED_SIZES, 'C-07': { ...C07_SIZES, dense: false } } as unknown as Record<string, SizeDeclaration>;
+    assert.ok(sizeFaults([deck], notDense).dense.some((x) => x.startsWith('C-07 | C-07 attention N')), 'dense runs in a component not declared dense');
+    const ghost = { ...DECLARED_SIZES, 'C-07': { ...C07_SIZES, roles: { ...C07_SIZES.roles, 'C-07 ghost N': 'body' } } } as unknown as Record<string, SizeDeclaration>;
+    assert.ok(sizeFaults([deck], ghost).notProduced.includes('C-07 | C-07 ghost N'), 'a declared role no deck draws');
+    // Without its declaration, a C-07 role falls back to roleSize (the design document's §3 size) and fails as before W-109a.
+    assert.ok(sizeFaults([deck], { 'C-13': C13_SIZES }).off.some((x) => x.startsWith('C-07 | C-07 attention N (attention evidence')));
   });
 });
 
@@ -498,6 +631,7 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
 
   test('no two data tables overlap; overlapping objects are only the layering (one inside the other)', async () => {
     const partial: string[] = [];
+    let c11Declared = 0;
     for (const d of await DECKS()) {
       for (const s of d.inv.slides) {
         const comp = compOfSlide(s);
@@ -506,14 +640,26 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
         for (const [i, a] of s.shapes.entries()) {
           for (const b of s.shapes.slice(i + 1)) {
             if (!intersects(a, b) || contains(a, b) || contains(b, a)) continue;
-            // C-08 declares one layering that is not containment: the gold rule along the lower edge of the header bar.
-            const declared = C08_LAYOUT.layering.some((l) => !l.contained && [a.name, b.name].includes(l.under) && l.over.some((o) => [a.name, b.name].includes(o)));
-            if (!declared) partial.push(`${comp} | ${roleName(a.name)} / ${roleName(b.name)}`);
+            // Declared layering that is not containment, by role name: C-08's gold rule along the lower edge of the header bar
+            // (chrome, every content slide); C-11's cap line across the house bars (W-109a; was an EXPECTED GAP).
+            if (declaredOverlap(a.name, b.name, DECLARED_LAYERING)) { if (comp === 'C-11') c11Declared++; continue; }
+            partial.push(`${comp} | ${roleName(a.name)} / ${roleName(b.name)}`);
           }
         }
       }
     }
-    assert.deepEqual(uniq(partial), GAP_OVERLAPS, 'EXPECTED GAP: objects that overlap without layering');
+    assert.deepEqual(uniq(partial), GAP_OVERLAPS, 'objects that overlap without declared layering (W-109a: was C-11, EXPECTED GAP)');
+    // C-11's declaration is used (the family's slides draw the cap line across the bars) and names roles its slides have; a
+    // client's C-11 has no cap line and its slides pass without it.
+    assert.ok(c11Declared > 0, 'the C-11 layering is used');
+    const c11 = (await DECKS()).flatMap((d) => d.inv.slides.filter((s) => compOfSlide(s) === 'C-11'));
+    const roles = (s: Slide) => new Set(s.shapes.map((x) => roleName(x.name)));
+    assert.ok(c11.some((s) => roles(s).has(C11_LAYOUT.layering[0].under) && roles(s).has(C11_LAYOUT.layering[0].over[0])));
+    assert.ok(c11.some((s) => !roles(s).has('C-11 cap line')), 'a C-11 slide with no cap line');
+    // Negative control: without the C-11 declaration the overlap is found again.
+    assert.ok(!declaredOverlap('C-11 houses bar 2', 'C-11 cap line', { 'C-08': C08_LAYOUT.layering }));
+    assert.ok(declaredOverlap('C-11 houses bar 2', 'C-11 cap line', DECLARED_LAYERING));
+    assert.ok(declaredOverlap('chrome header bar', 'chrome header rule', DECLARED_LAYERING), 'C-08\'s declaration still read by full name');
   });
 
   test('no placeholder on a slide, no "Click to add" text, no notes page without its slide, no empty or zero-size text box', async () => {
@@ -558,19 +704,32 @@ describe('AC-20 no unintended watermark; the preview marker', () => {
 });
 
 describe('AC-20 no excessive text boxes or redundant shapes', () => {
-  test('C-08\'s declared text-box budget; the other components declare none', async () => {
-    const without = new Set<string>();
-    for (const d of await DECKS()) {
-      for (const s of d.inv.slides) {
-        const comp = compOfSlide(s);
-        const boxes = s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
-        if (comp === 'C-08') {
-          const first = s.shapes.some((x) => / kpi /.test(x.name));
-          assert.ok(boxes <= (first ? C08_LAYOUT.textBoxBudget.first : C08_LAYOUT.textBoxBudget.continued), `${d.label} slide ${s.index}: ${boxes} text boxes`);
-        } else if (!PLACEHOLDER_SLIDES.has(comp)) without.add(comp);
-      }
+  test('every content component\'s declared text-box budget (D10); the pinned budgets equal the largest count', async () => {
+    const decks = await DECKS();
+    const f = budgetFaults(decks, BUDGETS);
+    assert.deepEqual(f.without, GAP_NO_BUDGET, 'components with no declared text-box budget (W-109a: was nine, EXPECTED GAP)');
+    assert.deepEqual(f.over, GAP_OVER_DECLARED_BUDGET, 'EXPECTED GAP: slides above a budget declared before W-109a');
+    // The pinned budgets cannot slacken silently: each equals the largest count of these decks (W-109a's measured table).
+    for (const c of PINNED) {
+      const b = BUDGETS[c]!;
+      const m = f.max[c]!;
+      if (typeof b === 'number') assert.equal(b, Math.max(m.first, m.continued), c);
+      else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
-    assert.deepEqual(uniq([...without]), GAP_NO_BUDGET, 'EXPECTED GAP: components with no declared text-box budget');
+    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-13': 5, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
+    // Negative controls: one text box more than the budget on a doctored slide fails (a one-number and a two-number budget).
+    const boxesOf = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
+    /** Every deck copied; on the fullest slide of `comp` (first or continued), one text box more. */
+    const plusOne = (comp: string, first: boolean): InvDeck[] => {
+      const out = decks.map((d) => ({ label: d.label, inv: structuredClone(d.inv) }));
+      const cands = out.flatMap((d) => d.inv.slides.filter((x, i) => compOfSlide(x) === comp && (i === 0 || compOfSlide(d.inv.slides[i - 1]!) !== comp) === first));
+      const s = cands.sort((p, q) => boxesOf(q) - boxesOf(p))[0]!;
+      s.shapes.push({ ...s.shapes.find((x) => x.hasText && x.text.trim() !== '')!, name: `${comp} doctored` });
+      return out;
+    };
+    assert.deepEqual(budgetFaults(plusOne('C-13', true), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-13 | first slide | 6 text boxes, declared 5'].sort());
+    assert.deepEqual(budgetFaults(plusOne('C-16', false), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-16 | continued slide | 7 text boxes, declared 6'].sort());
+    assert.deepEqual(budgetFaults(decks, { ...BUDGETS, 'C-17': undefined as unknown as number }).without, ['C-17']);
   });
 
   test('no two shapes with the same geometry and fill', async () => {

@@ -28,7 +28,7 @@ test('tokens.json holds the M1.4 contract: the appended colours, the category an
   assert.deepEqual(tokens.category, { Equity: 'tan', Hybrid: 'grey75', Debt: 'gold', Commodity: 'commodity', 'REITs/InvITs': 'reits', Alternatives: 'alternatives', Cash: 'cash', Unknown: 'unknown' });
   assert.deepEqual(tokens.liquidity, { 'Open Ended': 'gold', 'Close Ended': 'grey75' });
   assert.deepEqual(tokens.ramp, ['#8C6B43', '#BD9568', '#C9A876', '#DCC4A5', '#BFBFBF', '#D9D9D9', '#E5DACB']);
-  assert.deepEqual(tokens.type, { title: 22, panelHeading: 11, tableCaption: 8.5, kpiValue: 13.5, kpiLabel: 7.5, body: 9, table: 9, dense: 8, footnote: 8, legend: 9, chartLabel: 9, sectionBand: 9.5, insightLabel: 8.5, insightText: 9.5 });
+  assert.deepEqual(tokens.type, { title: 22, panelHeading: 11, tableCaption: 8.5, kpiValue: 13.5, kpiLabel: 7.5, body: 9, table: 9, dense: 8, footnote: 8, legend: 9, chartLabel: 9, sectionBand: 9.5, insightLabel: 8.5, insightText: 9.5, titleSlideName: 54, dividerTitle: 40 });
   assert.deepEqual(Object.keys(tokens).slice(0, 7), ['_comment', 'font', 'colour', 'category', 'liquidity', 'ramp', 'type']);
 });
 

@@ -5,10 +5,10 @@
 // slide's name (E-73): the layout (the divider's, C-03) and the text are DEFAULTS AWAITING THE OWNER.
 
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import { colour, FONT, NO_MARGIN, type Logo } from '../chrome.ts';
+import { colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox } from '../units.ts';
-import { C03_LAYOUT, DIVIDER_TITLE_PT } from './C-03-section-divider.ts';
+import { C03_LAYOUT } from './C-03-section-divider.ts';
 import { addFooter, addPlaceholderLogo, addRing, type FrameSlideObject } from './placeholder-chrome.ts';
 
 export const C06_ID = 'C-06';
@@ -24,7 +24,7 @@ export function renderC06(pptx: PptxPresentation, opts: ClosingOptions): void {
   slide.background = { color: colour('white') };
   addRing(slide, C03_LAYOUT.ring, C06_NAMES.ring, C03_LAYOUT.ringWidth);
   slide.addText(xmlSafe(opts.text ?? CLOSING_DEFAULT_TEXT), {
-    ...inchBox(C03_LAYOUT.title), fontFace: FONT, fontSize: DIVIDER_TITLE_PT, bold: true, color: colour('ink'),
+    ...inchBox(C03_LAYOUT.title), fontFace: FONT, fontSize: typeSize('dividerTitle'), bold: true, color: colour('ink'),
     align: 'left', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C06_NAMES.text,
   });
   slide.addShape('rect', { ...inchBox(C03_LAYOUT.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C06_NAMES.rule });
