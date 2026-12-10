@@ -1,6 +1,10 @@
 # Project state
 
-**Last updated:** 7 Dec 2026 (registers-18, records round 18, for the Moderator).
+**Last updated:** 10 Dec 2026 (CR-0014, the Market Update slides; registers-18 of 7 Dec 2026 below).
+- **Live page (10 Dec 2026, CR-0014, branch `data/2026-11-outlook-dec`, in review):** the six Market Update slides are replaced
+  by the owner's Dec 2026 pagers (November data), labelled "Dec 2026" (6); nothing else changes (no REFDATA, `data/refdata` or
+  `/next/` change). `index.html` MD5 `04079A77...` → `4EC2AD59...`, 16,545,749 bytes. Not published until the owner says
+  "publish". Log: refresh log 2026-10, section 4c.
 - **Records (7 Dec 2026, registers-18, docs only):** PRs #167 to #172 below; main `90cf564`; `/next/` 12,451,259 bytes, SHA-256
   `fc078d6c...051c` (it was 12,446,527 bytes at registers-17); the live page unchanged (MD5 `04079A77...`). On the preview now, as
   before, plus: PERF-06 prints the rule bank's sentence, the owner's approved exception to the no-advice check (PR #168); an index
