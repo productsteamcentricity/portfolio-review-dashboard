@@ -42,6 +42,24 @@ export function typeSize(role: TypeRole): number {
   return tokens.type[role];
 }
 
+/**
+ * A component's declared text sizes (deck-design-system.md §2.2; decision D9, the Moderator's decision under the owner's
+ * delegation of 10 Dec 2026, he can overturn it: no visual change, the sizes built are declared). Keyed by shape role (the
+ * shape name without its running number, as the AC-20 test reads it); each value is a type token, or one token for the
+ * bold runs and one for the regular runs. `dense`: the component may set body text at the dense token (8 pt, §2.2).
+ * Read by the tests only; nothing on a slide changes.
+ */
+export type SizeDeclaration = {
+  readonly dense: boolean;
+  readonly roles: Readonly<Record<string, TypeRole | { readonly bold: TypeRole; readonly regular: TypeRole }>>;
+};
+
+/**
+ * Text boxes a slide of a component may hold (§8 item 7): one number for every slide, or one for the first slide of the
+ * component and one for each continued slide.
+ */
+export type TextBoxBudget = number | { readonly first: number; readonly continued: number };
+
 /** No inner margin: text starts at the edge of its box, so the box is the measured width. */
 export const NO_MARGIN: PptxTextMargin = [0, 0, 0, 0];
 

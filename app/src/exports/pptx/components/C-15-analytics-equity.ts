@@ -296,6 +296,13 @@ export const C15_COLUMNS = {
   companies: [213, 80, 80, 80],
 } as const;
 
+/**
+ * Text boxes a slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+ * overturn it): the largest counts in the AC-20 test decks, C-15's own (C-11 and C-16 declare theirs; FLOW_LAYOUT is shared).
+ * First slide: title, footnote, preview marker, notes and five table labels; a continued slide: 5. Read by the tests only.
+ */
+export const C15_LAYOUT = { textBoxBudget: { first: 9, continued: 5 } } as const;
+
 /** Whether the slide exists: equity looked through above 0 with a market-cap, sector or company line (deck-picker-vm.ts tests
  * the same facts on the engine's result). */
 export function c15Included(vm: EquityVM | null | undefined): boolean {
