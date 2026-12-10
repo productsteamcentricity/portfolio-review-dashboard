@@ -1003,7 +1003,9 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
           // 1,000 characters that also crowds its other notes), form 2 of uploadLevels: the count sentence on the slide, the notes
           // under the slide name the holding and give the dates sentence
           const full = on(s).includes('read from an uploaded statement') && on(s).includes(LT_UPLOAD_DATES_TEXT);
-          assert.ok(full || (id === 'C-07' && len === 1000 && /\d+ holdings? in the look-through facts of this slide (is|are) read from an uploaded statement/.test(on(s)) && s.notes.includes(LT_UPLOAD_DATES_TEXT) && s.notes.includes('(1000 characters)')), `${n} x ${len} ${id} slide ${s.index}: the line and the dates sentence`);
+          // W-104a (TC-7 amendment 4): at that last form a row may become its finding's name instead of C-07 refusing, so form 2
+          // is reached for the 1,100 and 1,150 character names too
+          assert.ok(full || (id === 'C-07' && len >= 1000 && /\d+ holdings? in the look-through facts of this slide (is|are) read from an uploaded statement/.test(on(s)) && s.notes.includes(LT_UPLOAD_DATES_TEXT) && s.notes.includes(`(${len} characters)`)), `${n} x ${len} ${id} slide ${s.index}: the line and the dates sentence`);
           assert.ok(on(s).includes(`... (${len} characters) (`) || on(s).includes('are named in the notes under this slide') || on(s).includes('is named in the notes under this slide'), `${id}: the marked names are cut on the slide (the length stated), or the count stands for them`);
           if (on(s).includes('named in the notes under this slide')) assert.ok(s.notes.includes(`(${len} characters)`), `${id}: the notes name them, cut, the length stated`);
         }
