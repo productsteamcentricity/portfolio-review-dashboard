@@ -76,7 +76,7 @@ function agrees(loaded: LoadedSoa, shownNames: readonly string[], expected: stri
   assert.ok(line.startsWith(`${n} of ${plural(loaded.report.schemesRead + n, 'scheme', 'schemes')} found`), line);
   const more = n > 5 ? n - 5 : 0;
   assert.equal(shownNames.length + more, n, 'names listed and "more" add to the count');
-  assert.equal(line.includes(` and ${more} more. Nothing`), more > 0, '"and K more" only past five');
+  assert.equal(line.includes(` and ${more} more. None`), more > 0, '"and K more" only past five');
   const note = refusedNote(loaded);
   assert.equal(note.length, n, 'the slot lists every refused scheme');
   shownNames.forEach((x, i) => { assert.ok(note[i]!.startsWith(`${x}: `), `${x}: the slot's name at place ${i + 1}`); assert.ok(line.includes(`"${x}"`), `${x} quoted in the line`); });
@@ -91,12 +91,12 @@ describe('the line from the slot\'s report (pure)', () => {
   });
   test('c) 3 found, 1 refused: the hand-worked line, its numbers those of the slot\'s counts note', () => {
     const loaded = soaLoaded(ONE_OF_THREE);
-    assert.equal(refusedUploadLine(slot(loaded)), `1 of 3 schemes found in the uploaded statement was refused: "Odd AIF". Nothing of it is used ${WHERE}.`);
+    assert.equal(refusedUploadLine(slot(loaded)), `1 of 3 schemes found in the uploaded statement was refused: "Odd AIF". None of its rows in the statement is used ${WHERE}.`);
     assert.match(countsOf(loaded), /^3 schemes found on the sheet "Statement": .*, 1 refused\./);
   });
   test('d) 3 found, 2 refused: "were", "them", the names in the slot\'s order', () => {
     const loaded = soaLoaded(TWO_OF_THREE);
-    assert.equal(refusedUploadLine(slot(loaded)), `2 of 3 schemes found in the uploaded statement were refused: "Odd AIF" and "Kilo MF". Nothing of them is used ${WHERE}.`);
+    assert.equal(refusedUploadLine(slot(loaded)), `2 of 3 schemes found in the uploaded statement were refused: "Odd AIF" and "Kilo MF". None of their rows in the statement is used ${WHERE}.`);
     assert.deepEqual(refusedNote(loaded).map((l) => l.split(':')[0]), ['Odd AIF', 'Kilo MF'], 'the slot\'s note, same order');
     assert.match(countsOf(loaded), /^3 schemes found on the sheet "Statement": .*, 2 refused\./);
   });
@@ -120,36 +120,36 @@ describe('W-94: the refused schemes named, as the slot names them', () => {
   const L = LETTERS;
   test('3 refused: "A", "B" and "C"; 5 refused: all five', () => {
     agrees(withRefused(L.slice(0, 3)), L.slice(0, 3),
-      `3 of 6 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}" and "${L[2]}". Nothing of them is used ${WHERE}.`);
+      `3 of 6 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}" and "${L[2]}". None of their rows in the statement is used ${WHERE}.`);
     agrees(withRefused(L.slice(0, 5)), L.slice(0, 5),
-      `5 of 8 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}", "${L[2]}", "${L[3]}" and "${L[4]}". Nothing of them is used ${WHERE}.`);
+      `5 of 8 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}", "${L[2]}", "${L[3]}" and "${L[4]}". None of their rows in the statement is used ${WHERE}.`);
   });
   test('6 of 9 and 7 of 9: the first five, then "and K more"; the slot still lists all of them', () => {
     agrees(withRefused(L.slice(0, 6)), L.slice(0, 5),
-      `6 of 9 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}", "${L[2]}", "${L[3]}", "${L[4]}" and 1 more. Nothing of them is used ${WHERE}.`);
+      `6 of 9 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}", "${L[2]}", "${L[3]}", "${L[4]}" and 1 more. None of their rows in the statement is used ${WHERE}.`);
     agrees(withRefused(L.slice(0, 7), READ3.slice(0, 6)), L.slice(0, 5),
-      `7 of 9 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}", "${L[2]}", "${L[3]}", "${L[4]}" and 2 more. Nothing of them is used ${WHERE}.`);
+      `7 of 9 schemes found in the uploaded statement were refused: "${L[0]}", "${L[1]}", "${L[2]}", "${L[3]}", "${L[4]}" and 2 more. None of their rows in the statement is used ${WHERE}.`);
   });
   test('a name of 130 and of 200 code points: cut as the slot cuts it, inside the quotes', () => {
     for (const len of [130, 200]) {
       const name = `Long${'x'.repeat(len - 4)}`;
       const shownName = `${name.slice(0, 120)}... (${len} characters)`;
-      agrees(withRefused([name]), [shownName], `1 of 4 schemes found in the uploaded statement was refused: "${shownName}". Nothing of it is used ${WHERE}.`);
+      agrees(withRefused([name]), [shownName], `1 of 4 schemes found in the uploaded statement was refused: "${shownName}". None of its rows in the statement is used ${WHERE}.`);
     }
   });
   test('a control character, a zero-width space, a right-to-left mark and a double space are cleaned as the slot cleans them', () => {
     const name = `Hostile${cp(0x07)} Zero${cp(0x200b)}Width${cp(0x200f)}  MF`;
-    agrees(withRefused([name]), ['Hostile ZeroWidth MF'], `1 of 4 schemes found in the uploaded statement was refused: "Hostile ZeroWidth MF". Nothing of it is used ${WHERE}.`);
+    agrees(withRefused([name]), ['Hostile ZeroWidth MF'], `1 of 4 schemes found in the uploaded statement was refused: "Hostile ZeroWidth MF". None of its rows in the statement is used ${WHERE}.`);
   });
   test('a name holding a double quote and one ending in "." (amendment 3): the closing quote and the full stop stay', () => {
     agrees(withRefused(['Quote "Q" MF', 'X Ltd.']), ['Quote "Q" MF', 'X Ltd.'],
-      `2 of 5 schemes found in the uploaded statement were refused: "Quote "Q" MF" and "X Ltd.". Nothing of them is used ${WHERE}.`);
+      `2 of 5 schemes found in the uploaded statement were refused: "Quote "Q" MF" and "X Ltd.". None of their rows in the statement is used ${WHERE}.`);
   });
   test('names the same once cleaned print each time, as in the slot\'s note; a name empty once cleaned prints ""; markup is text', () => {
     agrees(withRefused(['Dup MF', `Dup${cp(0x200b)} MF`, 'Dup  MF']), ['Dup MF', 'Dup MF', 'Dup MF'],
-      `3 of 6 schemes found in the uploaded statement were refused: "Dup MF", "Dup MF" and "Dup MF". Nothing of them is used ${WHERE}.`);
-    agrees(withRefused([cp(0x200b, 0x200f)]), [''], `1 of 4 schemes found in the uploaded statement was refused: "". Nothing of it is used ${WHERE}.`);
-    agrees(withRefused(['<b>x</b>']), ['<b>x</b>'], `1 of 4 schemes found in the uploaded statement was refused: "<b>x</b>". Nothing of it is used ${WHERE}.`);
+      `3 of 6 schemes found in the uploaded statement were refused: "Dup MF", "Dup MF" and "Dup MF". None of their rows in the statement is used ${WHERE}.`);
+    agrees(withRefused([cp(0x200b, 0x200f)]), [''], `1 of 4 schemes found in the uploaded statement was refused: "". None of its rows in the statement is used ${WHERE}.`);
+    agrees(withRefused(['<b>x</b>']), ['<b>x</b>'], `1 of 4 schemes found in the uploaded statement was refused: "<b>x</b>". None of its rows in the statement is used ${WHERE}.`);
   });
   test('the whole file refused names no scheme (unchanged)', () => {
     assert.equal(refusedUploadLine(slot(null, UNREADABLE_REFUSAL)), REFUSED_UPLOAD_WHOLE_TEXT);
@@ -225,7 +225,7 @@ describe('section 4 rendered from the real store', () => {
     const store = reviewed();
     const pick = () => store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: xlsxOf({ Statement: ONE_OF_THREE }) });
     pick();
-    const line = `1 of 3 schemes found in the uploaded statement was refused: "Odd AIF". Nothing of it is used ${WHERE}.`;
+    const line = `1 of 3 schemes found in the uploaded statement was refused: "Odd AIF". None of its rows in the statement is used ${WHERE}.`;
     assert.equal(lineOf(store), line);
     assert.equal(shown(store).text.split(line).length, 2, 'printed once');
     assert.match(slotOf(store.get()).notes.find((n) => n.id === 'counts')!.lines[0]!, /^3 schemes found on the sheet "Statement": .*, 1 refused\./);
@@ -283,7 +283,7 @@ describe('W-94: section 4 rendered, and the exports', () => {
     const long = `Long${'y'.repeat(196)}`;
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: xlsxOf({ Statement: [SOA_HEADER, ...alphaRows('Alpha'), refusedMf('<b>x</b>'), refusedMf(long)] }) });
     const cut = `${long.slice(0, 120)}... (200 characters)`;
-    assert.equal(lineOf(store), `2 of 3 schemes found in the uploaded statement were refused: "<b>x</b>" and "${cut}". Nothing of them is used ${WHERE}.`);
+    assert.equal(lineOf(store), `2 of 3 schemes found in the uploaded statement were refused: "<b>x</b>" and "${cut}". None of their rows in the statement is used ${WHERE}.`);
     const out = html(S4.S4Analytics({ store, state: store.get() }));
     const p = /<p id="lt-upload-refused">(.*?)<\/p>/.exec(out);
     assert.ok(p, 'the line is printed');
