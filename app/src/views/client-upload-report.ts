@@ -203,6 +203,7 @@ export const REFUSED_UPLOAD_WHOLE_TEXT = `The ${LT_UPLOAD_MARK} was refused: not
  * refused: null (no line). W-94: it names each refused scheme as the slot does (the owner's ruling of 8 Dec 2026, "Name the
  * schemes (Recommended)"); no holding. The names (qs: cleaned, cut at 120 code points, quoted) follow the slot's order, at most
  * REFUSED_NAMES_SHOWN then "and K more" (the cap as item 38, KI-382; a default for this line); a whole-file refusal names none.
+ * "None of its rows in the statement is used" is the owner's ruling of 10 Dec 2026, "Say rows (Recommended)"; the plural is a default.
  * Wording a default awaiting the owner; on screen only. */
 const REFUSED_NAMES_SHOWN = 5;
 export function refusedUploadLine(slot: ClientUploadSlot<LoadedSoa> | null): string | null {
@@ -214,7 +215,7 @@ export function refusedUploadLine(slot: ClientUploadSlot<LoadedSoa> | null): str
   const found = r.schemesRead + n;
   const shown = r.unreadable.slice(0, REFUSED_NAMES_SHOWN).map((u) => qs(u.scheme));
   const names = n > REFUSED_NAMES_SHOWN ? `${shown.join(', ')} and ${n - REFUSED_NAMES_SHOWN} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : shown[0];
-  return `${n} of ${plural(found, 'scheme', 'schemes')} found in the ${LT_UPLOAD_MARK} ${n === 1 ? 'was' : 'were'} refused: ${names}. Nothing of ${n === 1 ? 'it' : 'them'} is used ${REFUSED_UPLOAD_WHERE}.`;
+  return `${n} of ${plural(found, 'scheme', 'schemes')} found in the ${LT_UPLOAD_MARK} ${n === 1 ? 'was' : 'were'} refused: ${names}. None of ${n === 1 ? 'its' : 'their'} rows in the statement is used ${REFUSED_UPLOAD_WHERE}.`;
 }
 
 /** W-81: the date box: usable only while a statement is read in the slot (before a base file: the slot's own reason). */
