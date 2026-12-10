@@ -83,8 +83,8 @@ const SECTIONS: readonly SectionDef[] = [
   ] },
 ];
 
-/** The frame slides this folder renders itself (frame-build.ts): cover, divider, disclaimer, closing. */
-export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-06'];
+/** The frame slides this folder renders itself (frame-build.ts): cover, title (W-120), divider, disclaimer, closing. */
+export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-02', 'C-03', 'C-05', 'C-06'];
 
 /**
  * Whether a slide has a renderer: a frame slide always; a content component when it is in `rendered`, by default

@@ -103,43 +103,43 @@ function checkEditable(slides: Slide[]): void {
 // ---------------------------------------------------------------------------------------------------------------
 // Known answers: slide count and order
 
-const ALL = ['C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
+const ALL = ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
 
-test('all sections: 11 slides in plan order; the same as the full deck; empty sections reported', async () => {
+test('all sections: 12 slides in plan order (W-120: the title slide C-02 after the cover; was 11); the same as the full deck; empty sections reported', async () => {
   const sel = resolveSelection(M, { scope: 'sections', sectionIds: DOWNLOADABLE });
   assert.deepEqual(sel.ids, ALL);
   assert.deepEqual(resolveSelection(M, { scope: 'full' }).ids, ALL);
   assert.deepEqual(sel.left, ['review-snapshot', 'observations', 'analytics-overlap', 'taxation'].map((id) => ({ id, reason: REASON_NO_PRODUCIBLE })));
   const { build, slides } = await deckOf(DOWNLOADABLE);
-  assert.equal(build.slides, 11);
-  assert.equal(slides.length, 11);
+  assert.equal(build.slides, 12);
+  assert.equal(slides.length, 12);
   assert.deepEqual(build.numbering.map((n) => [n.id, n.first, n.pages]), ALL.map((id, i) => [id, i + 1, 1]));
   assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [
-    ['opening', 1, 1], ['market-update', 2, 2], ['portfolio-overview', 4, 2], ['holdings-performance', 6, 2], ['annexure', 8, 2], ['closing', 10, 2],
+    ['opening', 1, 2], ['market-update', 3, 2], ['portfolio-overview', 5, 2], ['holdings-performance', 7, 2], ['annexure', 9, 2], ['closing', 11, 2],
   ]);
-  assert.deepEqual(disclaimerSlides(slides), [10]);
+  assert.deepEqual(disclaimerSlides(slides), [11]);
   // C-08 is the real renderer: a native table and native charts.
-  assert.ok((slides[4] as Slide).tables.length > 0 && (slides[4] as Slide).charts.length > 0);
+  assert.ok((slides[5] as Slide).tables.length > 0 && (slides[5] as Slide).charts.length > 0);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
 
-test('one section: cover, its divider and slide, disclaimer, closing (5 slides)', async () => {
+test('one section: cover, title, its divider and slide, disclaimer, closing (6 slides; W-120: was 5 without the title)', async () => {
   const { build, slides } = await deckOf(['holdings-performance']);
-  assert.deepEqual(build.built, ['C-01', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']);
-  assert.deepEqual(build.numbering.map((n) => n.first), [1, 2, 3, 4, 5]);
-  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 1], ['holdings-performance', 2, 2], ['closing', 4, 2]]);
-  assert.deepEqual(disclaimerSlides(slides), [4]);
+  assert.deepEqual(build.built, ['C-01', 'C-02', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']);
+  assert.deepEqual(build.numbering.map((n) => n.first), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 2], ['holdings-performance', 3, 2], ['closing', 5, 2]]);
+  assert.deepEqual(disclaimerSlides(slides), [5]);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
 
-test('two non-adjacent sections, asked in reverse: plan order, numbered for the subset (7 slides)', async () => {
+test('two non-adjacent sections, asked in reverse: plan order, numbered for the subset (8 slides; W-120: was 7 without the title)', async () => {
   const { build, slides } = await deckOf(['annexure', 'market-update']);
-  assert.deepEqual(build.built, ['C-01', 'C-03:market-update', 'C-04', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
-  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 1], ['market-update', 2, 2], ['annexure', 4, 2], ['closing', 6, 2]]);
-  assert.deepEqual(disclaimerSlides(slides), [6]);
-  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, 'Market update', null, 'Annexure', null, null, null]);
+  assert.deepEqual(build.built, ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
+  assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 2], ['market-update', 3, 2], ['annexure', 5, 2], ['closing', 7, 2]]);
+  assert.deepEqual(disclaimerSlides(slides), [7]);
+  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, null, 'Market update', null, 'Annexure', null, null, null]);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
@@ -151,8 +151,8 @@ test('a section that is empty: alone it is "nothing selected"; beside another it
   assert.deepEqual(alone.selection.left, [{ id: 'taxation', reason: REASON_NO_PRODUCIBLE }]);
   // Analytics has a divider in the plan but nothing to produce here.
   const { build, slides } = await deckOf(['analytics-overlap', 'annexure']);
-  assert.deepEqual(build.built, ['C-01', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
-  assert.deepEqual(disclaimerSlides(slides), [4]);
+  assert.deepEqual(build.built, ['C-01', 'C-02', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
+  assert.deepEqual(disclaimerSlides(slides), [5]);
   checkPackage(build.bytes);
 });
 
@@ -189,14 +189,15 @@ test('(c) the disclaimer is required: in every scope, and no deck is built witho
   await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-03:annexure', 'C-25', 'C-06'], opts(), lib), /exactly one disclaimer slide/);
 });
 
-test('(d) nothing ticked but the cover: "nothing selected", not a deck', async () => {
-  for (const ids of [['C-01'], ['C-01', 'C-06'], []]) {
+test('(d) nothing ticked but the cover (and the title): "nothing selected", not a deck', async () => {
+  for (const ids of [['C-01'], ['C-01', 'C-06'], ['C-01', 'C-02'], ['C-02'], []]) {
     const r = await buildSelectedDeck(M, { scope: 'picked', ids }, opts(), lib);
     assert.equal(r.kind, 'nothing-selected');
     assert.equal(r.kind === 'nothing-selected' ? r.reason : '', NOTHING_SELECTED);
     assert.deepEqual(r.selection.ids, []);
   }
   await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-05', 'C-06'], opts(), lib), /nothing selected/);
+  await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-02', 'C-05', 'C-06'], opts(), lib), /nothing selected/);
 });
 
 test('(e) one source of truth: the plan derives rule, section and renderer list from manifest.ts and stops on drift', () => {
@@ -208,7 +209,7 @@ test('(e) one source of truth: the plan derives rule, section and renderer list 
   assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
   // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.
   assert.deepEqual(RENDERED_COMPONENTS, ['C-07', 'C-08', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24']); // A33 adds C-11, C-15, C-16, C-17; A35 C-07, C-13, C-14
-  assert.deepEqual(['C-01', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, true, true, false]); // A35: C-07 built
+  assert.deepEqual(['C-01', 'C-02', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, true, true, true, false]); // A35: C-07 built; W-120: C-02 built
   // C-08's rule 'always' comes from slide-manifest.json: present with no statement.
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-08')!.dataPresent, true);
 });
@@ -218,7 +219,7 @@ test('(e) one source of truth: the plan derives rule, section and renderer list 
 
 test('(g) disclaimer: the supplied text as native text in the standard chrome, once; the placeholder only in a preview', async () => {
   const { slides } = await deckOf(['annexure']);
-  const d = slides[3] as Slide;
+  const d = slides[4] as Slide; // W-120: one slide later (the title slide C-02)
   const body = d.shapes.find((o) => o.name === C05_NAMES.text)!;
   assert.equal(body.text, 'Synthetic approved disclaimer, paragraph one.\nSynthetic paragraph two & <three>.');
   assert.deepEqual([...new Set(body.runs.map((r) => [r.size, r.font, r.colour].join()))], ['9,Cambria,222222']);
@@ -230,9 +231,9 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: null }), lib), /final deck is refused/);
   await assert.rejects(buildSectionsDeck(M, ['annexure'], opts({ disclaimer: { text: '  ', source: null } }), lib), /final deck is refused/);
   const pre = await deckOf(['annexure'], { mode: 'preview', disclaimer: null, previewMarker: MARKER });
-  assert.deepEqual(disclaimerSlides(pre.slides), [4]);
-  assert.equal(pre.slides[3]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
-  assert.equal(pre.slides[3]!.shapes.some((o) => o.name === 'chrome footnote'), false);
+  assert.deepEqual(disclaimerSlides(pre.slides), [5]);
+  assert.equal(pre.slides[4]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
+  assert.equal(pre.slides[4]!.shapes.some((o) => o.name === 'chrome footnote'), false);
   // Never shrunk: a text longer than the box is refused. 9 pt x 1.2 = 10.8 pt a line; 410 / 10.8 = 37.96, so 38 lines do not fit.
   const lines = (n: number): string => Array.from({ length: n }, () => 'x').join('\n');
   assert.equal(disclaimerGuard({ text: lines(37), source: null }, true, cambria), null);
@@ -241,7 +242,7 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
 
 test('(h) closing: native, white ground, the closing text 40 pt bold black, the ring and rule, logo lower right', async () => {
   const { slides } = await deckOf(['annexure'], { mode: 'preview', previewMarker: MARKER });
-  const c = slides[4] as Slide;
+  const c = slides[5] as Slide; // W-120: one slide later (the title slide C-02)
   assert.match(c.xml, /<p:bg>[\s\S]*?<a:srgbClr val="FFFFFF"\/>/);
   const t = c.shapes.find((o) => o.name === C06_NAMES.text)!;
   assert.equal(t.text, CLOSING_DEFAULT_TEXT);
@@ -253,5 +254,5 @@ test('(h) closing: native, white ground, the closing text 40 pt bold black, the 
   assert.equal(c.shapes.find((o) => o.name === 'chrome preview marker')!.text, MARKER);
   assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), ['placeholder logo']);
   const own = await deckOf(['annexure'], { closingText: 'Synthetic closing' });
-  assert.equal(own.slides[4]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
+  assert.equal(own.slides[5]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
 });
