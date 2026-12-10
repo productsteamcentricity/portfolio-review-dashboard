@@ -153,7 +153,7 @@ on the same synthetic books (`tests/parity/golden/`, M1.3). Slide groups are com
 | E-83 | Overlap sheet | Overlap | `exports/xlsx/overlap.test.ts` | none. PR #139 (4 Dec 2026; family scope only, defaults in KI-380): the sheet is written when the look-through is passed, which the download does since PR #145; the sheets do not mark holdings read from an upload (KI-370); not at parity PR #172: the Band column uses the screen's four labels at 15, 35 and 50 and the sheet carries the whole-fund note for hybrid funds in one Note row (KI-401, KI-402; defaults in KI-414). | in progress |
 | E-84 | Performance sheet | Performance, `exports/xlsx/sheets/performance.ts` (M3b) | `exports/xlsx/performance-sheet.test.ts`; `exports/xlsx/m3-sheets-together.test.ts` | correction (KI-072, KI-034, KI-083, KI-073) | in progress |
 | E-85 | Fund IRR sheet | Fund IRR | `exports/xlsx/fund-irr.test.ts`; `integration/returns-cross-output.test.ts` | correction (KI-049). M3a wiring (test build 1): per scope, the headline XIRRs, the tree and contributors as values computed by the app; the Excel XIRR check column (Q-60) waits for formula.ts | in progress |
-| E-86 | Observations sheet | Observations | `exports/xlsx/observations.test.ts` | improvement | not started |
+| E-86 | Observations sheet | Observations | `exports/xlsx/observations.test.ts` | improvement. PR #176 (7 Dec 2026, records round 19): the sheet is built after Distributor Allocation with one Read Me row; its text comes from the functions the slide and the screen card use; family scope only (the exports follow the scope chosen on screen is not built, KI-404); columns and a set-aside edit ruled as built by the owner (8 and 9 Dec 2026); follow-ups in KI-431 | in progress |
 | E-87 | Portfolio Rebalancing sheet | Rebalancing | `exports/xlsx/rebalancing.test.ts` | improvement (editable inputs; Q-73) | not started |
 | E-88 | AI Analyst sheet | Rebalancing (draft) | same | correction (KI-079) | not started |
 
@@ -425,7 +425,7 @@ component from data (never the deck's client content).
 |---|---|---|---|
 | AC-01 | Standard review generation | `acceptance/ac-01-standard-review.test.ts` | in progress |
 | AC-02 | Client- and advisor-level analytics | `acceptance/ac-02-client-advisor-scope.test.ts` | not started |
-| AC-03 | Review Only | `acceptance/ac-03-review-only.test.ts` | not started |
+| AC-03 | Review Only (in progress: PR #175, records round 19, 10 Dec 2026: 29 tests on three invented families; the facts it lists are checked for three families; 11 gaps pinned as EXPECTED GAP, KI-415 to KI-425; the verdict line, Portfolio Quants slide, fund-quality score, weighted benchmark return, neutral fact lines and seven observation rules are not built and not counted as passed; not at parity) | `acceptance/ac-03-review-only.test.ts` | in progress |
 | AC-04 | Review with Rebalancing | `acceptance/ac-04-review-with-rebalancing.test.ts` | not started |
 | AC-05 | Missing or inconsistent proposals | `acceptance/ac-05-invalid-proposal.test.ts` | not started |
 | AC-06 | Current and historical analytics | `acceptance/ac-06-historical.test.ts` | not started |
@@ -441,8 +441,8 @@ component from data (never the deck's client content).
 | AC-16 | Failed Screener access | `acceptance/ac-16-screener-unavailable.test.ts` | not started |
 | AC-17 | Excel changes and re-upload | `acceptance/ac-17-workbook-reupload.test.ts` | not started |
 | AC-18 | Incomplete tax and transaction data | `acceptance/ac-18-incomplete-tax.test.ts` | not started |
-| AC-19 | Extreme values | `acceptance/ac-19-extreme-values.test.ts` | not started |
-| AC-20 | PowerPoint editability and rendering | `acceptance/ac-20-pptx-editability.test.ts` + Office acceptance | not started |
+| AC-19 | Extreme values (in progress: PR #174, records round 19: extreme values and hostile names tested through the screen, deck and workbook; one gap pinned, the Audit Log prints "reference=null", KI-436; a huge AUM change, an expense ratio of 30% and flagged outliers are not testable yet because the parts are not built; not at parity) | `acceptance/ac-19-extreme-values.test.ts` | in progress |
+| AC-20 | PowerPoint editability and rendering (in progress: PR #177, records round 19: 13 Review Only decks and every embedded chart workbook against 16 package checks; five gaps pinned, KI-426 to KI-430; the Review with Rebalancing deck, a deck with a capital-gains statement and the preview-mark-only-on-preview rule are not testable yet; opening a deck in PowerPoint stays the owner's manual check; not at parity) | `acceptance/ac-20-pptx-editability.test.ts` + Office acceptance | in progress |
 | AC-21 | Public Git exclusion checks | `acceptance/ac-21-public-git-exclusion.test.ts` | not started |
 | AC-22 | Incremental commits and pushes | `tests/validation/history-check.test.mjs` (the real test; the ancestor check `scripts/validation/history-check.mjs` runs in CI on pushes to main; built, enabled on pushes to main) | in progress |
 | AC-23 | Monthly PRD and handover generation | `acceptance/ac-23-monthly-prd.test.ts` | not started |

@@ -1,12 +1,43 @@
 # Project state
 
-**Last updated:** 10 Dec 2026 (CR-0014, the Market Update slides; registers-18 of 7 Dec 2026 below).
-- **Live page (10 Dec 2026, CR-0014, branch `data/2026-11-outlook-dec`, in review):** the six Market Update slides are replaced
-  by the owner's Dec 2026 pagers (November data), labelled "Dec 2026" (6); nothing else changes (no REFDATA, `data/refdata` or
-  `/next/` change). `index.html` MD5 `04079A77...` → `4EC2AD59...`, 16,545,749 bytes. Not published until the owner says
-  "publish". Log: refresh log 2026-10, section 4c.
+**Last updated:** 10 Dec 2026 (registers-19, records round 19, for the Moderator).
+- **Records (10 Dec 2026, registers-19, docs only):** PRs #174 to #178 below and the owner's rulings of 8, 9 and 10 Dec 2026; main
+  `5367b65`; `/next/` 12,458,696 bytes, SHA-256 `3cb8a03bb20563022f128e30f5fb09fd696687e91c22f0e9a3777141c488588e` (it was 12,451,259
+  bytes at registers-18); the live page changed by PR #178 (below). On the preview now, as before, plus: the workbook's Observations
+  sheet (PR #176). Three proof pieces are on main (acceptance cases AC-19, AC-03 and AC-20, PRs #174, #175 and #177; tests only) and pin
+  their gaps as EXPECTED GAP (KI-415 to KI-430, KI-436). Merge times are those of the merge commits (IST); the table is in the order of
+  merging.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #174 | 07 Dec 22:23 | `0079f02` | proof AC-19: extreme values and hostile strings (tests only) | unchanged: 12,451,259 bytes |
+  | #175 | 07 Dec 23:00 | `0930dd8` | proof AC-03: Review Only, eleven gaps pinned (tests only) | unchanged: 12,451,259 bytes |
+  | #176 | 07 Dec 23:35 | `1c02ab9` | the workbook's Observations sheet | changed: 12,458,696 bytes |
+  | #177 | 08 Dec 00:20 | `d38d82c` | proof AC-20: deck editability, five gaps pinned (tests only) | unchanged: 12,458,696 bytes |
+  | #178 | 10 Dec 15:34 | `5367b65` | the Market Update slides for Dec 2026 on the live page (CR-0014) | unchanged: 12,458,696 bytes |
+
+- **Live page (10 Dec 2026, CR-0014, PR #178, merge `5367b65`): LIVE.** The six Market Update slides are the owner's Dec 2026 pagers
+  (November data), labelled "Dec 2026" (6); nothing else changed (no REFDATA, `data/refdata` or `/next/` change). The page as served
+  after the merge is 16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc` (it was 16,416,337 bytes, MD5 `04079a77...`); read back
+  by fetching it. His words: "Update the monthly outlook pager attached in the current live review dashboard, do it quickly and
+  replace the old ones without changing anything else."; on the gold-price and US-dollar figures: "Yes, as they are (Recommended)".
+  Log: refresh log 2026-10, section 4c.
+- **Owner's rulings of 8, 9 and 10 Dec 2026** (decision log section 2.4, his exact words): the first release is the whole Review Only set
+  together ("Confirm as stated (Recommended)"; market update pages and drawdown later; this replaces the 7 Dec note that he had not seen
+  the set); the new dashboard's built-in data is refreshed with the live page's on the same day ("Same refresh, same day (Recommended)";
+  build pending, KI-437); PERF-06 singular for one fund and when a fund counts as lagging (typed; build pending, KI-433); the "scaled
+  to 100" note stays unprinted ("Keep it unprinted"); the refused-statement line names the schemes (build pending, KI-434); a statement
+  with no typed date takes the base file's valuation date (typed; build pending, KI-435); CON-01's action sentence is dropped in Review
+  Only (build pending, KI-432); the Observations sheet's columns and a set-aside edit are as built; the two hybrid sentences become one
+  (build pending, KI-438). The top-bar downloads (KI-394) are in build, not merged. Where a row reads his typed words, the reading is the
+  Moderator's and is labelled so.
+- **Next on the new build (10 Dec 2026, after PR #178):** the pending pieces above (KI-432 to KI-435, KI-437, KI-438, the top bar
+  KI-394); the gaps the proof pieces pin (KI-415 to KI-430, KI-436); the preview mark off released parts (A2) and the Stage 1 bar (A3)
+  before the first release; the other open build changes of the owner's rulings (KI-395, KI-396, KI-398, KI-403 to KI-405); the tax
+  wiring (KI-366); the reader limits that need a Web Worker (KI-372); the C-20 slide (KI-374).
+
 - **Records (7 Dec 2026, registers-18, docs only):** PRs #167 to #172 below; main `90cf564`; `/next/` 12,451,259 bytes, SHA-256
-  `fc078d6c...051c` (it was 12,446,527 bytes at registers-17); the live page unchanged (MD5 `04079A77...`). On the preview now, as
+  `fc078d6c...051c` (it was 12,446,527 bytes at registers-17; 12,458,696 bytes at registers-19); the live page unchanged (MD5 `04079A77...`; since 10 Dec 2026 `4ec2ad59...`). On the preview now, as
   before, plus: PERF-06 prints the rule bank's sentence, the owner's approved exception to the no-advice check (PR #168); an index
   list adding to slightly over 100 is scaled to 100 (PR #169); section 4 says when the uploaded client statement, or a scheme of it, was
   refused (PR #170); the overlap colour bands cut at 15 / 35 / 50 on the screen, the slide and the sheet, and a note says that overlap is

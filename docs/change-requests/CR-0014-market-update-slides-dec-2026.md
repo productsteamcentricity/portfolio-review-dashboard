@@ -4,7 +4,9 @@
   do it quickly and replace the old ones without changing anything else."
 - **Built:** 10 Dec 2026 on branch `data/2026-11-outlook-dec` from `main` `d38d82c`, by the slides-only route of
   `docs/MONTHLY_REFRESH.md` Step 3 (no Office, no COM).
-- **Status:** in review: not published until the owner says "publish".
+- **Status:** live on 10 Dec 2026 (PR #178, merge `5367b65`). The page as served after the merge is 16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`
+  (read back by fetching the live page); `/next/` is unchanged at 12,458,696 bytes, SHA-256
+  `3cb8a03bb20563022f128e30f5fb09fd696687e91c22f0e9a3777141c488588e`.
 
 ## Scope
 
