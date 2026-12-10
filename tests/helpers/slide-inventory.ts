@@ -117,6 +117,25 @@ export type Chart = {
   embedding: string | null;
   embeddingParts: string[];
   xml: string;
+  // Every series (W-117a0, bar charts: the fields above read the first series only, the pie rule).
+  seriesList: ChartSeries[];
+  /** c:barDir, c:grouping and c:overlap of a bar chart; null for another type. */
+  bar: { dir: string | null; grouping: string | null; overlap: number | null; gapWidth: number | null; axIds: string[] } | null;
+  /** The category and value axes (null where the chart has none). */
+  catAxis: AxisInfo | null;
+  valAxis: AxisInfo | null;
+};
+export type ChartSeries = {
+  name: string;
+  colour: string | null;
+  categories: string[];
+  values: number[];
+  labels: ChartLabel[];
+  defaults: { numFmt: string | null; position: string | null; size: number | null; font: string | null; colour: string | null };
+};
+export type AxisInfo = {
+  id: string | null; min: number | null; max: number | null; numFmt: string | null; rotation: number | null;
+  size: number | null; font: string | null; colour: string | null; line: Line; deleted: boolean;
 };
 export type Slide = { index: number; part: string; shapes: Shape[]; tables: Table[]; charts: Chart[]; notes: string; xml: string };
 export type SlideInventory = {
@@ -233,7 +252,7 @@ async function chartOf(zip: JSZipInstance, JSZip: JSZipStatic, frame: XmlNode, p
     const rPr = all(n, 'a:rPr')[0] ?? all(n, 'a:defRPr')[0];
     return { size: rPr?.attrs.sz ? Number(rPr.attrs.sz) / 100 : null, font: kid(rPr, 'a:latin')?.attrs.typeface ?? null, colour: srgb(rPr).colour };
   };
-  const labels: ChartLabel[] = kids(dLbls, 'c:dLbl').map((d) => {
+  const labelsOf = (block: XmlNode | undefined): ChartLabel[] => kids(block, 'c:dLbl').map((d) => {
     const rich = path(d, 'c:tx', 'c:rich');
     return {
       idx: Number(kid(d, 'c:idx')?.attrs.val),
@@ -243,6 +262,39 @@ async function chartOf(zip: JSZipInstance, JSZip: JSZipStatic, frame: XmlNode, p
       ...labelProps(d),
     };
   });
+  const labels = labelsOf(dLbls);
+  const seriesList: ChartSeries[] = sers.map((s) => {
+    const block = kid(s, 'c:dLbls');
+    return {
+      name: all(kid(s, 'c:tx'), 'c:v')[0]?.text ?? '',
+      colour: srgb(kid(s, 'c:spPr')).colour,
+      categories: all(kid(s, 'c:cat'), 'c:pt').map((p) => kid(p, 'c:v')?.text ?? ''),
+      values: all(kid(s, 'c:val'), 'c:pt').map((p) => Number(kid(p, 'c:v')?.text)),
+      labels: labelsOf(block),
+      defaults: { numFmt: kid(block, 'c:numFmt')?.attrs.formatCode ?? null, position: kid(block, 'c:dLblPos')?.attrs.val ?? null, ...labelProps(kid(block, 'c:txPr')) },
+    };
+  });
+  const axisOf = (ax: XmlNode | undefined): AxisInfo | null => {
+    if (!ax) return null;
+    const sc = kid(ax, 'c:scaling');
+    const num = (n: XmlNode | undefined): number | null => (n ? Number(n.attrs.val) : null);
+    const rPr = all(kid(ax, 'c:txPr'), 'a:defRPr')[0];
+    const rot = all(kid(ax, 'c:txPr'), 'a:bodyPr')[0]?.attrs.rot;
+    return {
+      id: kid(ax, 'c:axId')?.attrs.val ?? null, min: num(kid(sc, 'c:min')), max: num(kid(sc, 'c:max')),
+      numFmt: kid(ax, 'c:numFmt')?.attrs.formatCode ?? null, rotation: rot === undefined ? null : Number(rot) / 60000,
+      size: rPr?.attrs.sz ? Number(rPr.attrs.sz) / 100 : null, font: kid(rPr, 'a:latin')?.attrs.typeface ?? null, colour: srgb(rPr).colour,
+      line: lineOf(path(ax, 'c:spPr', 'a:ln')), deleted: kid(ax, 'c:delete')?.attrs.val === '1',
+    };
+  };
+  const bar = typeNode?.name === 'c:barChart'
+    ? {
+        dir: kid(typeNode, 'c:barDir')?.attrs.val ?? null, grouping: kid(typeNode, 'c:grouping')?.attrs.val ?? null,
+        overlap: kid(typeNode, 'c:overlap') ? Number(kid(typeNode, 'c:overlap')?.attrs.val) : null,
+        gapWidth: kid(typeNode, 'c:gapWidth') ? Number(kid(typeNode, 'c:gapWidth')?.attrs.val) : null,
+        axIds: kids(typeNode, 'c:axId').map((a) => a.attrs.val ?? ''),
+      }
+    : null;
   const legend = path(doc, 'c:chart', 'c:legend');
   const legendRPr = all(legend, 'a:defRPr')[0];
   const rels = relsMap(await text(zip, part.replace(/([^/]+)$/, '_rels/$1.rels')));
@@ -282,6 +334,10 @@ async function chartOf(zip: JSZipInstance, JSZip: JSZipStatic, frame: XmlNode, p
     embedding,
     embeddingParts,
     xml,
+    seriesList,
+    bar,
+    catAxis: axisOf(kid(plot, 'c:catAx')),
+    valAxis: axisOf(kid(plot, 'c:valAx')),
   };
 }
 
