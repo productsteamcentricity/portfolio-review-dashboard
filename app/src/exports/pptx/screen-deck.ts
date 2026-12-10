@@ -175,6 +175,9 @@ export async function buildScreenDeck(
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     title: `${inp.overview.meta.familyLabel} Portfolio review`,
     logo: opts.logo, artwork: null, coverText: null, closingText: null,
+    // C-02 (W-120, D35): the family label as the review bar prints it and the analyst-set as-on date. The scope is not
+    // drawn on the title slide yet (hook for W-118a).
+    titleSlide: { familyLabel: inp.overview.meta.familyLabel, asOnText: inp.overview.meta.asOnText },
     mode: 'preview', disclaimer: null, previewMarker: DECK_PREVIEW_MARKER,
     content, now: opts.now,
   }, lib);
