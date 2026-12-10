@@ -89,7 +89,8 @@ describe('W-103 DIV-03 in Review Only: no action part (the owner\'s ruling "Keep
     assert.deepEqual(c.shown[0]!.withheldParts ?? [], []);
     const [card] = cardsOf(c);
     assert.deepEqual(card!.parts.map((p) => [p.label, p.text]), [['Evidence', EV], ['Diagnosis', DIAG], ['Implication', IMPL]]);
-    assert.equal(partsText(card!), `Diagnosis: ${DIAG} Implication: ${IMPL} Evidence: ${EV}`);
+    // W-104a: the owner's ruling 25 of 10 Dec 2026, "Figures first for DIV-03 (Recommended)": Evidence first on C-07
+    assert.equal(partsText(card!), `Evidence: ${EV} Diagnosis: ${DIAG} Implication: ${IMPL}`);
     assert.deepEqual(deckTextOf(card!), { text: DIV03_FULL, edited: false, setAside: null });
     const [r] = sheetRows(c);
     assert.equal(r![OBSERVATIONS_HEADERS.generated], DIV03_FULL);
@@ -100,7 +101,7 @@ describe('W-103 DIV-03 in Review Only: no action part (the owner\'s ruling "Keep
   test('the active pair: no "Consolidating", no "wording awaiting the owner", no "Action" in any C-07, C-13 or sheet text', async () => {
     const c = compose(div03M());
     const { c07, c13, rows } = await slidesOf(c);
-    assert.ok(rows.includes(`Diagnosis: ${DIAG} Implication: ${IMPL} Evidence: ${EV}`), rows.join(' | '));
+    assert.ok(rows.includes(`Evidence: ${EV} Diagnosis: ${DIAG} Implication: ${IMPL}`), rows.join(' | '));
     for (const t of [...c07, ...c13].map((o) => o.text)) {
       assert.doesNotMatch(t, GONE, t);
       assert.ok(!t.includes(WORDING_AWAITING_OWNER), t);
@@ -117,7 +118,9 @@ describe('W-103 DIV-03 in Review Only: no action part (the owner\'s ruling "Keep
     const [card] = cardsOf(c);
     assert.deepEqual(card!.parts.map((p) => [p.label, p.text]), [['Evidence', EV], ['Diagnosis', WORDING_AWAITING_OWNER], ['Implication', IMPL]]);
     assert.ok(card!.statusNotes.some((n) => n.startsWith(`Diagnosis withheld (${WORDING_AWAITING_OWNER}): Beta Fund is passive`)), card!.statusNotes.join(' | '));
-    assert.equal(partsText(card!), `Diagnosis: ${WORDING_AWAITING_OWNER} Implication: ${IMPL} Evidence: ${EV}`);
+    // W-104a: on C-07 the withheld part is left out, label and all (the owner's ruling 24 of 10 Dec 2026), and DIV-03 keeps
+    // its Evidence first (ruling 25); the screen card above keeps the placeholder
+    assert.equal(partsText(card!), `Evidence: ${EV} Implication: ${IMPL}`);
     assert.match(String(sheetRows(c)[0]![OBSERVATIONS_HEADERS.note]), /A part of DIV-03 is withheld \(wording awaiting the owner\); the other parts are printed\./);
   });
 

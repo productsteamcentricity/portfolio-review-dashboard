@@ -66,7 +66,8 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     const x = await slideOf(withPair(27.36));
     assert.deepEqual([x.f10Label, x.f10.text], ['Highest overlap pair', '27.36%']);
     const ol = x.rows.find((r) => r.startsWith('Overlap'))!;
-    assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet (default awaiting the owner). Not built: DIV-04, DIV-05.');
+    // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": no working mark in the row
+    assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet. Not built: DIV-04, DIV-05.');
     assert.doesNotMatch(x.all, /Overlap: not evaluated|DIV-03, not evaluated|None identified/);
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
     assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one');
@@ -85,9 +86,10 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.ok(cards[0]!.parts.every((p) => p.text !== WORDING_AWAITING_OWNER));
     const ol = x.rows.find((r) => r.includes('share 41.20% of their holdings'))!;
     assert.ok(ol, x.rows.join(' | '));
-    // W-101 fix 2: on C-07 the sentence parts come first and the Evidence part last (order only)
-    assert.equal(ol, `Diagnosis: Two active fees are being paid for substantially the same portfolio. `
-      + `Implication: The second fund adds little diversification. Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings.${String.fromCharCode(10)}`
+    // W-104a: the owner's ruling 25 of 10 Dec 2026, "Figures first for DIV-03 (Recommended)": DIV-03 alone prints its
+    // Evidence first on C-07 (every other rule keeps the sentence parts first, ruling 21 B)
+    assert.equal(ol, `Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings. Diagnosis: Two active fees are being paid for substantially the same portfolio. `
+      + `Implication: The second fund adds little diversification.${String.fromCharCode(10)}`
       + 'Data quality: OK. Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
       + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
     assert.ok(!ol.includes('Consolidating'), ol);
