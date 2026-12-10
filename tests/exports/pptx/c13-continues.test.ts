@@ -16,7 +16,7 @@ import { PERF_06 } from '../../../app/src/observations/rules/perf-06.ts';
 import { DIV_03 } from '../../../app/src/observations/rules/div-03.ts';
 import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { observationsVM, type ObservationCard, type ObservationEdit, type ObservationsVM } from '../../../app/src/views/observations-vm.ts';
-import { C13_TOO_LONG, c13GeneratedUnits, c13Renderer, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C13_LAYOUT, C13_TOO_LONG, c13GeneratedUnits, c13Renderer, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { c07Facts, c07Renderer, CONTINUED_C13 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildSelectedDeck, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
@@ -154,12 +154,14 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     }
   });
 
-  test('a continuation slide holds no more text boxes than a one-page C-13 slide (one heading, one bullets box)', async () => {
-    const one = await deckOf((pptx) => renderC13(pptx, observationsVM(book(funds(14)).c, {}, [PERF_06]), opts));
-    const many = await deckOf((pptx) => renderC13(pptx, observationsVM(book(funds(60)).c, {}, [PERF_06]), opts));
-    const boxes = (s: Slide) => s.shapes.filter((o) => o.kind === 'shape' && o.name.startsWith('C-13 ')).length;
-    const max = boxes(one.inv.slides[0]!);
-    for (const s of many.inv.slides) assert.ok(boxes(s) <= max, `${boxes(s)} > ${max}`);
+  test('every continuation slide keeps C-13\'s declared text-box budget (W-109a, counted as AC-20 counts: every shape with text)', async () => {
+    const boxes = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
+    for (const n of [14, 15, 28, 60, 140]) {
+      const { inv } = await deckOf((pptx) => renderC13(pptx, observationsVM(book(funds(n)).c, {}, [PERF_06]), opts));
+      for (const s of inv.slides) assert.ok(boxes(s) <= C13_LAYOUT.textBoxBudget, `${n} funds, slide ${s.index}: ${boxes(s)} > ${C13_LAYOUT.textBoxBudget}`);
+      // a continuation slide: one heading and one bullets box of C-13, as a one-page slide
+      for (const s of inv.slides.slice(1)) assert.equal(s.shapes.filter((o) => /^C-13 \w+ (heading|bullets)$/.test(o.name)).length, 2);
+    }
   });
 
   test('a watch finding (one reading) at 28 funds: evidence first, the sentence whole on the LAST slide with at least one fund', async () => {
