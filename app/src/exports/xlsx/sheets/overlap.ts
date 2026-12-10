@@ -18,8 +18,8 @@
 // W-118b2 (D19, D24 (a), D36: the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them): the
 // scope picked on the page (scopeOf: its funds and pairs, nothing of the scope dropped) and section 4's overlap choice. With the
 // choice as the page starts it (every fund ticked, threshold 0) the sheet is as before. With another choice every fund and pair
-// stays, a fund row says in "Ticked" whether it is ticked, a pair row says in "In the screen's matrix" whether it is one of the
-// pairs the screen lists (membership in selectOverlap's pairs, the selection C-17 draws: deckOverlapSelection; no second
+// stays, a fund row says in "Ticked" whether it is ticked, a pair row says in "Both ticked, at or above the threshold" (D46) whether
+// it is one of the pairs the screen counts at or above the threshold (membership in selectOverlap's pairs, the selection C-17 draws: deckOverlapSelection; no second
 // comparison with the threshold here), and one Note row gives the screen's count sentence (overlapCountSentence of the view-model
 // built as slide C-17 builds it), or R_C17_SELECTION when fewer than two funds are ticked.
 
@@ -35,7 +35,7 @@ import { selectOverlap } from '../../../engine/overlap.ts';
 import { deckOverlapSelection, R_C17_SELECTION } from '../../../views/deck-picker-vm.ts';
 import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import {
-  buildOverlapVM, HEAT_LEGEND, heatBandLabel, hybridFundsNote, overlapCountSentence, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
+  buildOverlapVM, HEAT_LEGEND, heatBandLabel, hybridFundsNote, overlapCountSentence, OVERLAP_SCOPE_NOTE, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
 } from '../../../views/overlap.ts';
 
 /** The four band labels of the screen legend, as printed there. */
@@ -48,7 +48,8 @@ export const OVERLAP_HEADERS = {
   band: `Band (the screen's colour bands: ${BAND_WORDS})`,
   cr: 'Crore', companies: 'Companies', listed: 'Named Companies (%)', asOn: 'As On', status: 'Status', note: 'Note',
   // W-118b2, D36: the two columns of an overlap choice other than the page's first one
-  ticked: 'Ticked', inMatrix: 'In the screen\'s matrix',
+  // D46 (fix 1, the Moderator's wording under the owner's delegation of 10 Dec 2026, he can overturn it): the pair flag's heading
+  ticked: 'Ticked', inMatrix: 'Both ticked, at or above the threshold',
 } as const;
 type Col = keyof typeof OVERLAP_HEADERS;
 const COLS: readonly Col[] = ['row', 'noA', 'fundA', 'noB', 'fundB', 'pct', 'common', 'band', 'cr', 'companies', 'listed', 'asOn', 'status', 'note'];
@@ -98,6 +99,8 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
   } else {
     /* W-55b (V-53 F1): the scope this sheet shows, and its standing (a default awaiting the owner) */
     rows.push({ row: strCell('Note'), fundA: strCell(`Scope: ${got.scope.basis.label}`), note: strCell(scopeNoteOf(got.scope)) });
+    /* W-118b2 fix 1 (financial review F5): at a client or adviser scope the screen's own sentence on what a scope does to the overlap */
+    if (got.scope.basis.scope.kind !== 'family') rows.push({ row: strCell('Note'), fundA: strCell(`Scope: ${got.scope.basis.label}`), note: strCell(OVERLAP_SCOPE_NOTE) });
     const o = got.scope.overlap;
     /* W-74: the funds read from an uploaded statement: one Note row (the line and section 4's dates sentence), the mark in each
        such fund's Note ("Source: <mark>."), and in the Note of each pair that has one ("Fund <n>: <mark>."). The "Source:" and

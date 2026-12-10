@@ -209,6 +209,21 @@ describe('W-9 family 1 (Zulu): every input the analyst gives a family, then its 
     assert.ok(hits(f1State.observations, ['ZQ1-EDIT']).length > 0, 'the state holds the edit text');
     const editAt = where('ZQ1-EDIT').filter((x) => !x.startsWith('workbook xl/worksheets/'));
     assert.deepEqual(editAt, [], 'the family scope\'s edit text is in no file made at client one\'s scope');
+    // W-118b2 fix 1 (code review F2): the positive control of both absences: a workbook made at the family scope holds client two's
+    // label and the edit text (Observations, Edited Text and Slide Text), so the scan above can find each. The scope and the overlap
+    // choice of step 7 are set again afterwards.
+    const atScope = store.get().scopeKey;
+    store.dispatch({ type: 'scope-picked', key: 'family' });
+    acknowledgeAllCatalogue(store);
+    await store.exportWorkbook();
+    const famBook = bookText(saved.at(-1)!.bytes);
+    assert.equal(saved.at(-1)!.kind, 'xlsx');
+    assert.ok(fileHits(famBook, [ZQ1_CLIENT_LABEL]).length > 0, 'the family-scope workbook holds client two\'s label (control)');
+    assert.deepEqual(fileHits(famBook, ['ZQ1-EDIT']).filter((x) => !x.startsWith('xl/worksheets/')).map((x) => x.replace(/R\d+C/, 'R?C')), ['Observations!R?C9: "ZQ1-EDIT"', 'Observations!R?C10: "ZQ1-EDIT"'], 'the family-scope workbook holds the edit text (control)');
+    store.dispatch({ type: 'scope-picked', key: atScope });
+    store.dispatch({ type: 'overlap-funds', selected: [0, 1] });
+    store.dispatch({ type: 'overlap-threshold', pct: 20 });
+    assert.deepEqual([store.get().scopeKey, store.get().overlap.selected, store.get().overlap.thresholdPct], [atScope, [0, 1], 20]);
     F1_TEXT.push(...hashes, f1State.review!.fingerprint);
     // the state walker's positive control: it finds family 1 in each family field it is later asked to find empty
     const found = hits(f1State, F1_TEXT, F1_NUMS).map((x) => x.split(/[.[<:]/)[1]);

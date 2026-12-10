@@ -56,6 +56,7 @@ export type { ObservationsExport } from './sheets/observations.ts';
 // W-118b2 (D19, D24 revised (b), D36): the scope picked on the page and section 4's overlap choice.
 import type { DeckScope } from '../../views/deck-picker-vm.ts';
 import { R_C24_SCOPE } from '../../views/deck-picker-vm.ts';
+import { baseClientsWithoutRowsText } from '../../views/returns.ts';
 import type { OverlapChoiceExport } from './sheets/overlap.ts';
 export type { OverlapChoiceExport } from './sheets/overlap.ts';
 
@@ -152,6 +153,9 @@ export type WorkbookInput = {
   scope?: WorkbookScope;
   /** W-118b2 (D19, D24 (a)): section 4's overlap choice; absent: the page's first one (every fund ticked, threshold 0). */
   overlap?: OverlapChoiceExport;
+  /** W-118b2 fix 1 (D45): the IRR file's base-file clients with no fund rows (ReviewReturns.baseClientsWithoutRows), from which the
+   * returns view-model's family-wide names note is made; read only at a client scope, to narrow that note to the scope's client. */
+  baseClientsWithoutRows?: ReadonlyArray<{ clientId: string; clientLabel: string }>;
 };
 
 /** W-118b2: the scope of a workbook input when it is a client or an adviser; null for the family (the workbook as before). */
@@ -169,8 +173,27 @@ function scopedParts(input: WorkbookInput): { clients: Array<{ i: number }>; ret
   const clients = scope.kind === 'client' ? all.flatMap((c, i) => (scope.clientIds.includes(c.key) ? [{ i }] : [])) : [];
   if (!input.returns) return { clients, returns: null, returnsLeftOut: null };
   if (scope.kind !== 'client') return { clients, returns: null, returnsLeftOut: LEFT_OUT_FAMILY_DRAWN };
-  const rows = input.returns.scopes.filter((x) => x.key === scope.key);
+  const rows = input.returns.scopes.filter((x) => x.key === scope.key).map((x) => ({ ...x, notes: clientScopeNotes(x.notes, scope, input.baseClientsWithoutRows) }));
   return rows.length === 0 ? { clients, returns: null, returnsLeftOut: R_C24_SCOPE } : { clients, returns: { ...input.returns, scopes: rows }, returnsLeftOut: null };
+}
+
+/**
+ * W-118b2 fix 1, D45 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the returns
+ * view-model carries two FAMILY-WIDE notes into every scope's rows (views/returns.ts), each naming clients: the base-file clients
+ * with no fund rows ('base-clients-without-rows') and the clients with flows and no holding ('irr-only-clients'). At a client scope
+ * the first names only the scope's own client, in the screen's own sentence (baseClientsWithoutRowsText), when that client is among
+ * them, and is not printed otherwise (also when the list is not passed); the second is not printed (its clients hold nothing in the
+ * base file, so the scope's client is never one of them). Filtered here, where the sheet is built: the screen's view-model is not
+ * changed. Every other note of a scope's rows is the scope's own (reconciliation lists by scope, engine/returns/scope.ts).
+ */
+function clientScopeNotes(notes: ReturnsVM['scopes'][number]['notes'], scope: WorkbookScope, without: WorkbookInput['baseClientsWithoutRows']): ReturnsVM['scopes'][number]['notes'] {
+  return notes.flatMap((n) => {
+    if (n.id === 'irr-only-clients') return [];
+    if (n.id !== 'base-clients-without-rows') return [n];
+    const own = (without ?? []).filter((c) => scope.clientIds.includes(c.clientId));
+    const text = own.length > 0 ? baseClientsWithoutRowsText(own as Parameters<typeof baseClientsWithoutRowsText>[0]) : null;
+    return text === null ? [] : [{ ...n, text }];
+  });
 }
 
 /** Where a figure of the view-model is written (the _manifest "figure" rows; the cross-output join). */

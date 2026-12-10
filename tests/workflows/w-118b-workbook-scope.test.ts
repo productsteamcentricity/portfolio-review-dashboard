@@ -23,7 +23,8 @@ import { nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs, AS_ON_30_SEP_2026 } from '../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { sweepBook } from '../helpers/lookthrough.ts';
-import { bookBytes } from '../fixtures/make-books.ts';
+import { bookBytes, SYNTHETIC_BOOK, type BookRow } from '../fixtures/make-books.ts';
+import { irrFixtures } from '../fixtures/make-irr-files.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { readXlsx, sheetByName, sheetTable, type ReadWorkbook } from '../helpers/xlsx-read.ts';
 import { unzip, partText } from '../helpers/unzip.ts';
@@ -32,6 +33,7 @@ import { CLIENT_SHEETS_ITEM, LEFT_OUT_FAMILY_DRAWN } from '../../app/src/exports
 import { equityAnalyticsSheet, LT_SHEET_HEADERS as H, SCOPE_NOTE, SCOPE_NOTE_PICKED } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { debtAnalyticsSheet } from '../../app/src/exports/xlsx/sheets/debt-analytics.ts';
 import { OVERLAP_HEADERS as OH } from '../../app/src/exports/xlsx/sheets/overlap.ts';
+import { OVERLAP_SCOPE_NOTE } from '../../app/src/views/overlap.ts';
 import { deckObservationsOf, deckOverlapSelection, deckScopeOf, R_C15_NONE, R_C16_NONE, R_C17_SELECTION } from '../../app/src/views/deck-picker-vm.ts';
 import { frameDeckFileName, workbookFileName } from '../../app/src/views/labels.ts';
 import { equityVM, debtVM } from '../../app/src/views/lookthrough.ts';
@@ -288,5 +290,59 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
     assert.deepEqual(ends(debtAnalyticsSheet(exp, () => 'x', key).rows)[1], ['Scope', `${R_C16_NONE}.`], 'debt');
     assert.notDeepEqual(ends(equityAnalyticsSheet(exp, () => 'x', 'family').rows)[1], ['Scope', `${R_C15_NONE}.`], 'the family: no such row');
     assert.ok(!ends(equityAnalyticsSheet(exp, () => 'x', 'family').rows).some((r) => r[1] === `${R_C15_NONE}.`));
+  });
+
+  // W-118b2 fix 1 (code review F1, D45): the same D24 scan on a book WITH a transactions file, so it covers the Fund IRR sheet at
+  // every client scope. Clients C and D of the base file have no fund rows in the transactions file, so the returns view-model's
+  // family-wide note names both on every scope's rows (views/returns.ts baseClientsWithoutRowsText).
+  test('D24 with an IRR file: at every client scope no other client is named anywhere, the Fund IRR note names only the scope\'s own client', async () => {
+    const extra: BookRow[] = [
+      { ...SYNTHETIC_BOOK[0]!, client: 'Sample Client C', folio: 'SYN-3001', name: 'Sample Midcap Opportunities Fund - Regular Plan - Growth', mv: 2345678, invested: 2000000 },
+      { ...SYNTHETIC_BOOK[2]!, client: 'Sample Client D', folio: 'SYN-4001', name: 'Sample Short Duration Fund - Regular Plan - Growth', mv: 3456789, invested: 3000000 },
+    ];
+    const w = nodeWiring();
+    const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'syn-irr.xlsx', bytes: bookBytes(loadSheetJS(), [...SYNTHETIC_BOOK, ...extra]) });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'irr-picked', fileName: 'irr-matched.xlsx', bytes: irrFixtures().find((x) => x.id === 'irr-matched')!.bytes });
+    store.dispatch({ type: 'irr-accept' });
+    acknowledgeAllCatalogue(store);
+    const s0 = store.get();
+    const without = s0.irr.returns!.baseClientsWithoutRows.map((c) => c.clientLabel);
+    assert.deepEqual(without, ['Sample Client C', 'Sample Client D']);
+    // the negative control: the note as the screen's view-model has it on client A's rows names both other clients, so a sheet that
+    // carried it unfiltered (head 7a5677b) fails this scan with these two hits
+    const vmA = s0.irr.vm!.scopes.find((x) => x.kind === 'client' && x.label === 'Sample Client A')!;
+    const famNote = vmA.notes.find((n) => n.id === 'base-clients-without-rows')!.text;
+    assert.deepEqual(['Sample Client C', 'Sample Client D'].filter((c) => famNote.includes(c)), ['Sample Client C', 'Sample Client D']);
+    const fam = await made(store, w, 'family');
+    const famIrr = tab(fam.wb, SHEETS.fundIrr).map((r) => r.join(' ')).join(' ');
+    assert.ok(famIrr.includes(famNote), 'the family workbook keeps the full note');
+    for (const c of store.get().review!.clients) {
+      const key = `client:${c.id}`;
+      const { wb, bytes: file } = await made(store, w, key);
+      assert.ok(names(wb).includes(SHEETS.fundIrr), `${c.label}: the Fund IRR sheet is written`);
+      const zip = unzip(file);
+      const text = [...zip.files.keys()].map((p) => partText(zip, p)).join('\n');
+      for (const o of store.get().review!.clients) if (o.id !== c.id) assert.ok(!text.includes(o.label), `${c.label}: names ${o.label}`);
+      for (const h of store.get().review!.holdings) if (h.clientId !== c.id) {
+        for (const f of h.folios) assert.ok(!text.includes(`>${f}<`), `${c.label}: folio ${f}`);
+        assert.ok(!text.includes(xmlText(h.instrumentName)) || store.get().review!.holdings.some((x) => x.clientId === c.id && x.instrumentName === h.instrumentName), `${c.label}: holding ${h.instrumentName}`);
+      }
+      const fi = tab(wb, SHEETS.fundIrr);
+      const notes = fi.map((r) => r[col(fi, 'Label')]).filter((x): x is string => typeof x === 'string' && x.startsWith('Clients of the base file with no fund rows'));
+      assert.deepEqual(notes, without.includes(c.label) ? [`Clients of the base file with no fund rows in the transactions file: ${c.label}; the two files are joined on the exact client name.`] : [], `${c.label}: the note names only its own client`);
+    }
+  });
+
+  test('fix 1 (financial F1, F5; D46): the pair flag is headed "Both ticked, at or above the threshold"; at a scope the screen\'s scope sentence is printed, at the family not', async () => {
+    const { store, w } = ready();
+    assert.equal(OH.inMatrix, 'Both ticked, at or above the threshold');
+    const fam = tab((await made(store, w, 'family')).wb, SHEETS.overlap);
+    assert.ok(!fam.some((r) => r[col(fam, OH.note)] === OVERLAP_SCOPE_NOTE));
+    const key = [...scopeKeys(store.get())].find((k) => k.startsWith('client:'))!;
+    const ov = tab((await made(store, w, key)).wb, SHEETS.overlap);
+    assert.deepEqual(ov.filter((r) => r[col(ov, OH.note)] === OVERLAP_SCOPE_NOTE).map((r) => r[col(ov, OH.fundA)]), [`Scope: ${scopeOfKey(store, key).basis.label}`]);
   });
 });

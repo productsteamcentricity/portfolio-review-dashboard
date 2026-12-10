@@ -174,6 +174,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
         ...(extra?.mode ? { mode: extra.mode } : {}), // W-106 (KI-422, KI-423a): the Read Me Mode row and the _manifest `mode` row
         ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), // W-118b2: the scope and the overlap choice
+        ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part
