@@ -59,8 +59,12 @@ export const C21_LAYOUT = {
     indent: { asset: 5, product: 14, item: 23, grand: 5 } as Record<HoldingsRowVM['level'], number>,
     border: 0.5,
   },
-  /** Text boxes per slide (§8 item 7): title, footnote, preview marker, section label. */
-  textBoxBudget: 4,
+  /**
+   * Text boxes per slide (§8 item 7): title, footnote, preview marker, section label and the notes box above the footnote
+   * line (W-56c H1). Decision D39, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn
+   * it): raised from 4 to 5, the count the slide draws; nothing drawn changes.
+   */
+  textBoxBudget: 5,
   /** W-56c H1: the gap in points between the table and the on-slide notes box above the footnote line (default awaiting the owner). */
   noteBoxGap: 4,
   /** The Grand Total repeats on every page of a client's table (§8 item 7). */

@@ -232,7 +232,8 @@ const uniq = (xs: string[]): string[] => [...new Set(xs)].sort();
 //     attention 10 / 8.5) and §2.2's "10 to 11 pt" for C-13 are not what is built: D9 keeps what is built.
 //   overlap: C-11 declares its cap line over the house bars (C11_LAYOUT.layering, by role).
 //   text-box budgets: every content component declares one (*_LAYOUT.textBoxBudget); C-08, C-21, C-22 and C-24 declared
-//     theirs before and keep them (D10 REVISED); the others are pinned at the largest count of these decks.
+//     theirs before and keep them (D10 REVISED), except C-21, raised from 4 to the 5 it draws (D39, same delegation); the
+//     others are pinned at the largest count of these decks.
 /** Runs whose size is not their role's (§2.2, §3), as "component | shape role | size -> role sizes". */
 const GAP_SIZES: string[] = [];
 /** Sizes used that tokens.json does not hold (§2.2: "a size that is not a token ... fails"). */
@@ -246,11 +247,10 @@ const GAP_SAME_GEOMETRY: string[] = [];
 /** Components drawn today with no declared text-box budget (§8 item 7). */
 const GAP_NO_BUDGET: string[] = [];
 /**
- * Slides above a budget declared BEFORE W-109a (D10 REVISED keeps those budgets; reported for a ruling, never raised here):
- * C-21 declares 4 (title, footnote, preview marker, section label) and its first slide also carries the notes box above the
- * footnote line (W-56c H1), 5 text boxes. App file: components/C-21-holdings-sheet.ts C21_LAYOUT.textBoxBudget.
+ * Slides above a declared budget (D10 REVISED keeps the budgets declared before W-109a). C-21 drew 5 against its 4 (the notes
+ * box); decision D39 (the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it) raised it to 5.
  */
-const GAP_OVER_DECLARED_BUDGET: string[] = ['C-21 | first slide | 5 text boxes, declared 4'];
+const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
@@ -717,6 +717,9 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
       else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
     assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-13': 5, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
+    // D39: C-21's budget follows what it draws (title, footnote, preview marker, section label, notes box).
+    assert.equal(BUDGETS['C-21'], 5);
+    assert.equal(f.max['C-21']!.first, 5);
     // Negative controls: one text box more than the budget on a doctored slide fails (a one-number and a two-number budget).
     const boxesOf = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
     /** Every deck copied; on the fullest slide of `comp` (first or continued), one text box more. */
