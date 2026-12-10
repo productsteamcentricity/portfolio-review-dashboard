@@ -49,7 +49,7 @@ import { currentPackOf, performanceWithPack } from '../../app/src/data/performan
 import { notRunTickReason } from '../../app/src/views/validation-panel.ts';
 import { SHEETS, clientSheetNames } from '../../app/src/exports/xlsx/sheet-names.ts';
 import { SCOPE_NOTE, SCOPE_NOTE_PICKED } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { LEFT_OUT_FAMILY_DRAWN } from '../../app/src/exports/xlsx/overview-workbook.ts';
+import { LEFT_OUT_FAMILY_DRAWN, LEFT_OUT_FAMILY_LINE } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { OVERLAP_HEADERS as OH } from '../../app/src/exports/xlsx/sheets/overlap.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
@@ -377,7 +377,9 @@ describe('W-8 step 4: after an IRR sheet is added the returns the workbook print
       await store.exportWorkbook();
       const wb = book(w);
       assert.ok(!names(wb).includes(SHEETS.fundIrr));
-      assert.ok(tab(wb, SHEETS.readMe).some((r) => r[0] === 'Sheet left out' && r[1] === `${SHEETS.fundIrr}: ${LEFT_OUT_FAMILY_DRAWN}.`));
+      // W-126, D47 (d) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the exact reason
+      assert.ok(tab(wb, SHEETS.readMe).some((r) => r[0] === 'Sheet left out' && r[1] === `${SHEETS.fundIrr}: it holds a line drawn for the whole family; make the workbook at family scope for it.`));
+      assert.equal(`${SHEETS.fundIrr}: ${LEFT_OUT_FAMILY_LINE}.`, 'Fund IRR: it holds a line drawn for the whole family; make the workbook at family scope for it.');
     }
   });
 

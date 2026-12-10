@@ -33,9 +33,10 @@ import { equityVM, LT_DATED_PROVIDERS, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF
  * duration; absent: the Debt Analytics sheet says the date is not passed to the workbook. */
 export type LookthroughExport = { result: ReviewLookthrough | null; error: string | null; mfAsOn?: Value<DayNumber> };
 
-/** W-55b (V-53 F1): the scope a sheet shows, and its standing. DEFAULT AWAITING THE OWNER (A32 owner question 1). W-118b2: printed
- * at the family scope only, so a workbook made at the family scope keeps its bytes (the piece's rule); see SCOPE_NOTE_PICKED. */
-export const SCOPE_NOTE = 'This sheet shows the family scope (every client together). Showing the family only is a default, not yet confirmed by the owner.';
+/** W-55b (V-53 F1): the scope a sheet shows, printed at the family scope only (see SCOPE_NOTE_PICKED for any other). W-126, D47 (a)
+ * (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the old second sentence ("Showing the
+ * family only is a default, not yet confirmed by the owner.") became untrue when the workbook began to follow the scope (D19). */
+export const SCOPE_NOTE = 'This sheet shows the family scope (every client together), the scope picked on screen when the workbook was made.';
 
 /** W-118b2, D36 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the note of a sheet
  * made at a client or adviser scope (D19: the workbook follows the scope picked on the page). */

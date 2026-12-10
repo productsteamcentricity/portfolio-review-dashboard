@@ -67,6 +67,12 @@ export type { OverlapChoiceExport } from './sheets/overlap.ts';
 export const LEFT_OUT_FAMILY_DRAWN = 'drawn for the whole family; make the workbook at family scope for it';
 /** The Read Me's item for the client holdings sheets, used as the left-out row's sheet at an adviser scope (no client named). */
 export const CLIENT_SHEETS_ITEM = 'Client holdings sheets';
+/**
+ * W-126, D47 (d) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the reason the Fund
+ * IRR sheet is left out at an adviser scope. The adviser's returns view exists, but its unassigned line is the family's in every
+ * view (engine/returns/scope.ts), so "drawn for the whole family" alone was not quite true there.
+ */
+export const LEFT_OUT_FAMILY_LINE = 'it holds a line drawn for the whole family; make the workbook at family scope for it';
 
 /** The scope a workbook is made for: absent or the family, every sheet as before; a client or an adviser, W-118b2. */
 export type WorkbookScope = Pick<DeckScope, 'key' | 'kind' | 'label' | 'clientIds' | 'filePart'>;
@@ -172,7 +178,7 @@ function scopedParts(input: WorkbookInput): { clients: Array<{ i: number }>; ret
   if (!scope) return { clients: all.map((_, i) => ({ i })), returns: input.returns ?? null, returnsLeftOut: null };
   const clients = scope.kind === 'client' ? all.flatMap((c, i) => (scope.clientIds.includes(c.key) ? [{ i }] : [])) : [];
   if (!input.returns) return { clients, returns: null, returnsLeftOut: null };
-  if (scope.kind !== 'client') return { clients, returns: null, returnsLeftOut: LEFT_OUT_FAMILY_DRAWN };
+  if (scope.kind !== 'client') return { clients, returns: null, returnsLeftOut: LEFT_OUT_FAMILY_LINE }; // W-126, D47 (d)
   const rows = input.returns.scopes.filter((x) => x.key === scope.key).map((x) => ({ ...x, notes: clientScopeNotes(x.notes, scope, input.baseClientsWithoutRows) }));
   return rows.length === 0 ? { clients, returns: null, returnsLeftOut: R_C24_SCOPE } : { clients, returns: { ...input.returns, scopes: rows }, returnsLeftOut: null };
 }

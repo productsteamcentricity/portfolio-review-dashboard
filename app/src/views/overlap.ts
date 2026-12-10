@@ -51,13 +51,13 @@ export const LISTED_IN_PART_BELOW_PCT = SAME_PORTFOLIO_PCT;
  * (the 207-fund family has 17,672 pairs at or above 1%). The author's value: DEFAULT AWAITING THE OWNER. */
 export const PAIRS_LIST_MAX = 200;
 
-/** W-98 (KI-402): how a hybrid or arbitrage fund is measured, one sentence: the owner's ruling "Merge into one" (Dec 2026),
- * his words as shown with that option; it replaces the two older sentences (W-37's gross measure and W-85's whole fund). The
- * measure itself is the engine's, not changed. */
 /** What a client or adviser scope does to the overlap (the live page's sentence, in plain words). Printed by the screen
  * (ui/components/overlap-matrix.tsx) and, at a client or adviser scope, by the workbook's Overlap sheet (W-118b2 fix 1). */
 export const OVERLAP_SCOPE_NOTE = 'The scope picks the funds it holds; each overlap is of the two whole funds\' portfolios and is not re-based to the scope.';
 
+/** W-98 (KI-402): how a hybrid or arbitrage fund is measured, one sentence: the owner's ruling "Merge into one" (Dec 2026),
+ * his words as shown with that option; it replaces the two older sentences (W-37's gross measure and W-85's whole fund). The
+ * measure itself is the engine's, not changed. */
 export const OVERLAP_MEASURE_NOTE = 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
 
 const pctText = (v: number, method: string): string => displayPct({ kind: 'value', v, unit: 'pct', prov: { sources: [], method } }).text;

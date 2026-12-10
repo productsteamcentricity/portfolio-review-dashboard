@@ -14,20 +14,26 @@ export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings a
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
   + 'holdings sheet, so a change there recalculates the overview.';
 
-/** W-89: the Read Me line of the Observations sheet. Default awaiting the owner. */
+/** W-89: the Read Me line of the Observations sheet. Default awaiting the owner. W-126, D47 (b) (the Moderator's decision under the
+ * owner's delegation of 10 Dec 2026; he can overturn it): its last sentence "The scope picked on screen does not change this
+ * sheet." is dropped (untrue since the workbook follows the scope, D19). */
 export const OBSERVATIONS_READ_ME = 'The observations of section 3 for the family scope, with the text slide C-13 prints for that scope '
   + "(an analyst's edit in place of the generated text, a stale edit set aside, a withheld part marked), and the rules that "
-  + 'could not be evaluated. The scope picked on screen does not change this sheet.';
+  + 'could not be evaluated.';
+
+/** W-126, D47 (c) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the Purpose row of a
+ * workbook made at a client or adviser scope. */
+export const READ_ME_PURPOSE_PICKED = 'Portfolio review of the scope picked on screen, named in the Scope row; the sheets drawn for the '
+  + 'whole family are left out, each named below.';
 
 /** W-114: the Read Me line of the Fund Houses sheet, modelled word for word on the three look-through lines (D8). */
 export const FUND_HOUSES_READ_ME = 'The fund houses of section 2 for the family scope, named in its first row.';
 
 /** W-118b2 (D19; D36's words "the scope picked on screen", the Moderator's decision under the owner's delegation of 10 Dec 2026, he
- * can overturn it): the lines above at a client or adviser scope, "the family scope" read as the scope picked on screen. The
- * Observations line drops its last sentence there (the scope picked on screen does change that sheet). */
+ * can overturn it): the lines above at a client or adviser scope, "the family scope" read as the scope picked on screen. */
 export const PICKED_SCOPE_WORDS = 'the scope picked on screen';
 export function pickedScopeLine(familyLine: string): string {
-  const out = familyLine.replace(' The scope picked on screen does not change this sheet.', '').replace('the family scope', PICKED_SCOPE_WORDS);
+  const out = familyLine.replace('the family scope', PICKED_SCOPE_WORDS);
   if (out === familyLine) throw new Error('read-me: a Read Me line has no family scope to replace');
   return out;
 }
@@ -39,13 +45,13 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     rows.push([strCell(item), detailCell ?? (detail === null || detail === '' ? null : strCell(detail)), status === null ? null : strCell(status)]);
   };
   // W-118b2 (D19, D24 revised): at a client or adviser scope the rows that describe the sheets drawn for the whole family (the
-  // purpose, the key columns of the formulas, the overview's notes) are not printed: no decision gives them words for a scope.
+  // key columns of the formulas, the overview's notes) are not printed. W-126, D47 (c): the Purpose row there has its own words.
   const scoped = ctx.scope !== null;
   const lt = (line: string): string => (scoped ? pickedScopeLine(line) : line);
   if (vm.meta.previewMarker !== null) {
     add(vm.meta.previewMarker, 'This workbook comes from a preview build of the new application (D-024). Do not send it to a client.');
   }
-  if (!scoped) add('Purpose', READ_ME_PURPOSE);
+  add('Purpose', scoped ? READ_ME_PURPOSE_PICKED : READ_ME_PURPOSE);
   add('Review id', vm.meta.reviewFingerprint);
   add('Family label', vm.meta.familyLabel);
   add('Scope', ctx.scope?.label ?? 'Family'); // W-118b2: the picker's words for the scope (deckScopeOf), as the deck's

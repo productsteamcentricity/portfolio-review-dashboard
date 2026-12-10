@@ -99,6 +99,24 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
     assert.ok(s.review!.holdings.every((h) => text.includes(xmlText(h.instrumentName))), 'every holding name');
   });
 
+  // W-126, D47 (a) and (b) (the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them): the family
+  // workbook's scope note and Observations line, word for word, on every sheet that carries them
+  test('W-126 D47 (a), (b): the family workbook prints the new scope note and the Observations line without its last sentence', async () => {
+    const { store, w } = ready();
+    const { wb } = await made(store, w, 'family');
+    const a = 'This sheet shows the family scope (every client together), the scope picked on screen when the workbook was made.';
+    assert.equal(SCOPE_NOTE, a);
+    for (const sh of [SHEETS.observations, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses]) {
+      const rows = tab(wb, sh);
+      assert.equal(rows.flat().filter((x) => x === a).length, 1, `${sh}: the note once`);
+      assert.ok(!rows.flat().some((x) => typeof x === 'string' && x.includes('not yet confirmed by the owner') && x.startsWith('This sheet shows')), sh);
+    }
+    assert.deepEqual(readMe(wb, 'Observations sheet'), ["The observations of section 3 for the family scope, with the text slide C-13 prints for that scope (an analyst's edit in place of the generated text, a stale edit set aside, a withheld part marked), and the rules that could not be evaluated."]);
+    const z = unzip(w.last.xlsx!.bytes);
+    const text = [...z.files.keys()].map((p) => partText(z, p)).join('\n');
+    assert.ok(!text.includes('does not change this sheet'), 'the dropped sentence is nowhere in the file');
+  });
+
   for (const kind of ['client', 'advisor'] as const) {
     test(`every ${kind} scope: kept sheets equal the screen's view of the scope, the family-drawn sheets are left out, nothing outside the scope anywhere in the file`, async () => {
       const { store, w, extras } = ready();
@@ -121,7 +139,9 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         assert.deepEqual(readMe(wb, 'Scope'), [ds.label]);
         const left = [SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors, ...(kind === 'advisor' ? [CLIENT_SHEETS_ITEM] : []), SHEETS.performance];
         assert.deepEqual(readMe(wb, 'Sheet left out'), left.map((x) => `${x}: ${LEFT_OUT_FAMILY_DRAWN}.`));
-        for (const item of ['Purpose', 'Key columns', 'Note', 'Performance sheet', 'Returns']) assert.deepEqual(readMe(wb, item), [], `${item}: not printed at a scope`);
+        for (const item of ['Key columns', 'Note', 'Performance sheet', 'Returns']) assert.deepEqual(readMe(wb, item), [], `${item}: not printed at a scope`);
+        // W-126, D47 (c) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the exact words
+        assert.deepEqual(readMe(wb, 'Purpose'), ['Portfolio review of the scope picked on screen, named in the Scope row; the sheets drawn for the whole family are left out, each named below.']);
         assert.deepEqual(readMe(wb, 'Equity Analytics sheet'), ['The equity look-through of section 4 for the scope picked on screen, named in its first row.']);
         const clientSheet = kind === 'client' ? [clientSheetNames(buildHoldingsVM(review).clients.map((c) => c.title))[buildHoldingsVM(review).clients.findIndex((c) => ds.clientIds.includes(c.key))]!] : [];
         assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.observations, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
