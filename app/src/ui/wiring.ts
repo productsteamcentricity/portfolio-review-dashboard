@@ -5,6 +5,7 @@ import type { BuildStamp, LoadedBaseFile, LoadError, Review, ReviewRequest } fro
 import type { OverviewVM } from '../views/overview-vm.ts';
 import type { XirrUnitChoice } from '../model/validation.ts';
 import type { AuditEntry } from '../model/audit.ts';
+import type { ObservationMode } from '../model/observation.ts';
 import XLSX from 'vendor:sheetjs';
 import PptxGenJS from 'vendor:pptxgenjs';
 import JSZip from 'vendor:jszip';
@@ -80,7 +81,7 @@ export type Wiring = {
   /** `returns` (M3a, NB-03): the Fund IRR sheet when present. `extra.performance` (M3b, NB-02): the store's performance
    * tables, written as the Performance sheet. `extra.irrReturns`: the accepted IRR file's returns, so the client sheets'
    * subtotals come from the IRR file as section 5's do (MOD-05's review N2). W-72: `stillCurrent` as exportDeck's. */
-  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null }, stillCurrent?: () => boolean): Promise<ExportResult | null>;
+  exportWorkbook(review: Review, vm: OverviewVM, returns?: ReturnsVM | null, extra?: { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode }, stillCurrent?: () => boolean): Promise<ExportResult | null>;
   /** A31 (M9a, W-7): a deck of the picker (full, picked, one section). Optional, so the test fakes stay valid. */
   exportFrameDeck?(input: ScreenDeckInput, req: SelectionRequest, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<FrameDeckExport>;
   now(): string;
@@ -167,6 +168,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
         ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
         ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
+        ...(extra?.mode ? { mode: extra.mode } : {}), // W-106 (KI-422, KI-423a): the Read Me Mode row and the _manifest `mode` row
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm));

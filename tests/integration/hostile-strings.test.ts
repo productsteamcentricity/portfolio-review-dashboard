@@ -127,7 +127,7 @@ describe('U-54 hostile strings through the whole review', () => {
     const texts = new Set(walk(r.screen).map((e) => e.text));
     for (const t of HOSTILE) assert.ok(texts.has(t), `the screen holds ${JSON.stringify(t.slice(0, 40))} as text`);
     assert.ok(![...texts].some((t) => /&lt;|&amp;|&quot;|&#/.test(t)), 'no name is escaped in a view-model (the page escapes when it renders)');
-    assert.deepEqual(badSeen(seenOf(r)).filter((b) => !/Audit Log!R\d+C10: "null" in ".*reference=null/.test(b)), [], 'no forbidden text');
+    assert.deepEqual(badSeen(seenOf(r)), [], 'no forbidden text'); // W-106 (KI-436): the Audit Log prints no "null" key
   });
 
   test('the names with a right-to-left mark, an emoji, a newline and a tab, and the blank names: today\'s reading', async () => {

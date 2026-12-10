@@ -3,6 +3,9 @@
 // byte-identical to those of the writer on main 0e483b6. The golden SHA-256s below were computed with that writer
 // (before the change, in IST and in UTC, the same values) over the spike workbook and the overview workbook of every
 // M1.4 synthetic sample, preview and release channels.
+// W-106 (KI-422): the Read Me's Mode row no longer prints the milestone text; these samples pass no mode, so the row is
+// blank with NOT AVAILABLE. The overview hashes were taken again; each differs from the one before in the Read Me sheet part
+// (xl/worksheets/sheet1.xml) only, every other part byte-identical (checked part by part against main 0c66762).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,24 +18,24 @@ import { spikeWorkbookSpec, sampleInput, SAMPLE_NAMES } from './sample-input.ts'
 
 const GOLDEN: Readonly<Record<string, string>> = {
   spike: '707e4e5a852882c0eb82fe1e117a6ed6e9033f78ee5f2e8930cd11eeafe0d3b0',
-  'standard preview': '8a375d206c44deb35beaae43c52f6dd8af28a044790e60e36814e3ef0f81fe78',
-  'standard release': 'e6d581632ac1f71ce0e34a0e1ca4716c23b7557c5755ef529ffa765789ec1103',
-  'lakh preview': '74142b0b3f6173aeb328e15e3d9b33d59adf05abb6a9edb1f231e2fe7f2bc44d',
-  'lakh release': 'e7319d74282a0911c533c2c72debdba6322a8f04cafebf8b3d7b465daf139d1d',
-  'blank-invested preview': '56fcf791dc62cc0ee9963eaa321eeeeee8c03cfdb6f51a9ab60234faf8e42351',
-  'blank-invested release': '636d1d194aacf002af55b36b3fa342f93cc00ab074487cb0a5f7aaf50a787e69',
-  'all-classes preview': 'a0828e13c6c0d9e7f8deb7464cb9baac406422344db074b1f64b3794bf8cd3ed',
-  'all-classes release': '453cee2aaef17ef4d665cea2d0028e89442ea07629cdfb338f76161e18f54832',
-  'zero-cmv preview': '04f6c65229808b4feeea3a7fdb2c22d4ab7a30a2aac21bba0aa0fa847286a077',
-  'zero-cmv release': 'b41f71bfba5dd65b70669eb4a07fef0d0f9e30ef2c942f6bc22eb18463edc67d',
-  'na-cmv preview': '8f24f7266d0bc3bc85f339e135a20a3216a1b283bc6ff4135ac34f8c4eb4b1d9',
-  'na-cmv release': '87221daa515f30b0f1de347faa215fc9b6e688d75e5dd7c5fcf16f1fae65d334',
-  'single-entity preview': 'c0fc6b5408bee70d0d880ddceb53132427f8947e740781832720f64437fe268b',
-  'single-entity release': 'ef98f1abf7a02715983af45e0aa6d4431cb9b8f77a1f8d4dab259e30e37e6129',
-  'blank-entities preview': '2f0a88a35fa9462c95da64b494f20e661fedc2bd590772001d6f2b7e34c5b5de',
-  'blank-entities release': '1f612b70dc9319d5f5981bf2461e60f86b8cf3589bf6ecabdbeb8e7dc4e0a872',
-  'hostile preview': '116846e21c393584ab5a8de7496a0c9ee8ada480fec5dedee18c5d5388390eba',
-  'hostile release': 'f10902a97b2ab18deca6ed49958a65612d5ef0e2ae8d67932fd297398f8631d6',
+  'standard preview': 'ddd32001c844ce7092f0be70689b7f9a5630f8dbcfd510c54e0878592848da11',
+  'standard release': '21ee2297827fb6682aa2b093497fcf105a7881339e3792557786e23caef75b95',
+  'lakh preview': '58333922a24d902a24f76aa36750cda497406be831f8bb6c2040546b14bfc39b',
+  'lakh release': 'e747dd3c700fe1a765963cd608d6622ab448bcd318314b316d578b14d946b7c8',
+  'blank-invested preview': '9fecf6fb45d4aa94b85dadcedd78b38ad47881e8c2202ad168009afc10f05258',
+  'blank-invested release': '496582f921491a93bfe30a0fed52fe8bd3de831afe2a79d50b8104883da5cfec',
+  'all-classes preview': 'd4dbb5567763242550192b290d1c7e44ae1ac4189e5b40626a80fd3ba8a5e5b3',
+  'all-classes release': '1218fd05b383577a3e22a4dd130a316da1cc6d48ab9ea2a561c7a0c44d3c49ee',
+  'zero-cmv preview': '2df8ccd74ff67608acd844f851bc1aa7e55702b9f2af47da024475cc479c9fdd',
+  'zero-cmv release': '1dbf8ff6483b73fc745868270209ad4389a24fdb08913b8a40e32dc0a4b17d8e',
+  'na-cmv preview': '0d50a4714064d72b83bf240c71254e97431402574c6572dd5cd64604bb2cf441',
+  'na-cmv release': '963f11ea4f1d52b2bb7679a9c304aab21ca5f5cc4df6397d685a4f2a7e9a6d08',
+  'single-entity preview': '27cf804101420ab971af4b8a00bf15d44ae9c70502f9823a634568784e3e710e',
+  'single-entity release': '687c2050d205624ab2b13fa7f0b289c8eec935478bb5e559e9c7fd00b4732e34',
+  'blank-entities preview': 'b465f8534ebb3f7789e090e613e8840f3b59839f3dd426b1310184565faf1503',
+  'blank-entities release': '4ec67973247c8c3348dbe89adc901f0445d3577cdbd584f072adaf6ac6273dc6',
+  'hostile preview': 'aebe1beba4190281423988d5020937c651b5ec64a95c7ac49431c854431b69e3',
+  'hostile release': '32625d6b0732c756ccb502e511d953004d36e0a9370b45d0aab5246921fdbfaa',
 };
 
 const sha = (b: Uint8Array): string => crypto.createHash('sha256').update(b).digest('hex');

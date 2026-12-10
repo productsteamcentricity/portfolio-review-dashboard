@@ -12,6 +12,7 @@
 import type { DayNumber, Value } from '../../model/value.ts';
 import type { SourceFile } from '../../model/source.ts';
 import type { AuditEntry } from '../../model/audit.ts';
+import type { ObservationMode } from '../../model/observation.ts';
 import type { ValidationResult } from '../../model/validation.ts';
 import type { Holding } from '../../model/holding.ts';
 import type { AssetKey, BuildStamp, Review } from '../../model/review.ts';
@@ -122,6 +123,10 @@ export type WorkbookInput = {
   /** W-89 (E-86): section 3's observations of the family scope, as the deck runs them (sheets/observations.ts
    * workbookObservationsOf); the Observations sheet (§14 sheet 6) is written only when it is present. */
   observations?: ObservationsExport;
+  /** W-106 (KI-422, KI-423a): the review mode at the click (the store's observations.mode). The Read Me Mode row prints its
+   * label (MODE_LABEL, as the screen's mode selector) and _manifest a `mode` row its code; absent: the Read Me row is
+   * NOT AVAILABLE and _manifest has no `mode` row. */
+  mode?: ObservationMode;
 };
 
 /** Where a figure of the view-model is written (the _manifest "figure" rows; the cross-output join). */

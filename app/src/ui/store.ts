@@ -426,7 +426,7 @@ export function deckSourceCheck(clicked: DeckSource): (now: DeckSource | null) =
 /** W-72 (item 3): what section 2's slide (the wiring reads the view-model and the logo) and the workbook are made from. */
 type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
 /** W-89 (E-86): `observations`, section 3's run for the family scope (the Observations sheet), null without a review's inputs. */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse };
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse; mode: ObservationMode };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
@@ -436,7 +436,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
   const inputs = deckInputsOf(s);
   return {
     review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
-    observations: inputs ? workbookObservationsOf(inputs) : null, uploads: uploadsInUseOf(s, packSha),
+    observations: inputs ? workbookObservationsOf(inputs) : null, uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
   } satisfies WorkbookSource as FileSource[K];
 }
 const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
@@ -444,7 +444,7 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   pptx: { review: () => null, vm: WHOLE, logo: WHOLE },
   // the workbook writes the audit log: its entries count, their compute times do not
   // W-89: the observations by content (an edit, a revert or a mode change that changes the family's view-model stops the save)
-  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE },
+  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE },
 };
 
 /** The label of an uploaded logo restored from the browser's storage. */
@@ -900,6 +900,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
     if (s.busy) throw new Error('Export refused: another export is running.');
     const mySession = session;
+    const clickMode = s.observations.mode;
     // W-72 (item 3): the file is made from fileSourceOf at the click, and saved (the wiring asks before saving) and audited
     // only if fileSourceOf reads the same at the save, input by input.
     const slide = kind === 'pptx' ? fileSourceOf(s, 'pptx', packSha())! : null;
@@ -914,10 +915,12 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same)
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
-        const entry: AuditEntry = { ...result.audit, id: `export:${state.exportLog.length + 1}` };
+        // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.
+        // Section 2's slide prints no observation: its `mode` records the session's mode only.
+        const entry: AuditEntry = { ...result.audit, detail: { ...result.audit.detail, mode: clickMode }, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null });
       }
     } finally {
@@ -947,8 +950,9 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       const out = await deps.wiring.exportFrameDeck(src.input, src.req, src.logo, same);
       if (out.kind === 'stale') return { kind: 'stale', reason: EXPORT_STALE.deck }; // W-72 item 4
       if (out.kind === 'deck' && same()) {
-        // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16).
-        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' ') }, id: `export:${state.exportLog.length + 1}` };
+        // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16), and (W-106, KI-421a) the mode
+        // the deck was made in: the input's, read at the click.
+        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' '), mode: src.input.mode }, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null, deckBusy: null });
       }
       return out;
