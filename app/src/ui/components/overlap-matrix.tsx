@@ -5,9 +5,8 @@
 // narrow per column and scrolls inside its own box, never the page. Every text is the view-model's (views/overlap.ts): no
 // arithmetic here. The heat bands cut at 15%, 35% and 50% (the owner's ruling of 7 Dec 2026, KI-401); the 99.5% "in named
 // companies" line and the longest list of pairs are the Moderator's defaults: the screen says so. W-85: when a hybrid fund is
-// among the funds ticked, the view-model's whole-fund note follows the gross-measure note (#overlap-hybrid-note).
-// W-37 (reviews V-27, V-28): the data date beside the table, the gross measure of a hybrid or arbitrage fund marked as a
-// default, a 0.00% cell with a company in common told apart by text, the pairs list capped with its "showing n of m"
+// among the funds ticked, the view-model's list of them follows the measure note (#overlap-hybrid-note).
+// W-37 (reviews V-27, V-28): the data date beside the table, the measure of a hybrid or arbitrage fund (one sentence, the owner's words), a 0.00% cell with a company in common told apart by text, the pairs list capped with its "showing n of m"
 // sentence, the threshold printed one way.
 
 import type { OverlapChoice } from '../store.ts';

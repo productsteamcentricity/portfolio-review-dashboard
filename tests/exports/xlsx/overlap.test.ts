@@ -12,7 +12,7 @@ import type { OverlapFund, OverlapPair, OverlapResult, ReviewLookthrough } from 
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import type { Value } from '../../../app/src/model/value.ts';
 import { OVERLAP_HEADERS as H, overlapSheet, INDEX_OVERLAP_NOT_COMPUTED } from '../../../app/src/exports/xlsx/sheets/overlap.ts';
-import { HEAT_BAND_FROM_PCT, OVERLAP_GROSS_NOTE, heatBand, heatBandLabel } from '../../../app/src/views/overlap.ts';
+import { HEAT_BAND_FROM_PCT, OVERLAP_MEASURE_NOTE, heatBand, heatBandLabel } from '../../../app/src/views/overlap.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { sample } from './analytics-sample.ts';
 import { SCOPE_NOTE } from '../../../app/src/exports/xlsx/sheets/equity-analytics.ts';
@@ -68,7 +68,7 @@ test('the funds are the engine\'s, numbered as on screen; the pairs are the engi
     assert.equal(cell(sheet, pairs[i]!, H.noB), p.b + 1);
     assert.equal(cell(sheet, pairs[i]!, H.pct), num(p.pct));
     assert.equal(cell(sheet, pairs[i]!, H.common), p.commonCompanies);
-    assert.ok(String(cell(sheet, pairs[i]!, H.note)).includes(OVERLAP_GROSS_NOTE));
+    assert.ok(String(cell(sheet, pairs[i]!, H.note)).includes(OVERLAP_MEASURE_NOTE));
   });
   assert.equal(cell(sheet, pairs[0]!, H.pct), 20);
   assert.equal(cell(sheet, pairs[0]!, H.band), '15% to under 35%');
@@ -96,7 +96,7 @@ test('W-85: the hybrid funds of the sheet named in one Note row after the scope 
   const notes = rowsOf(sh, 'Note');
   assert.equal(cell(sh, sh.rows[0]!, H.fundA), 'Scope: Family');
   const hy = notes.find((r) => cell(sh, r, H.fundA) === 'Hybrid funds')!;
-  assert.equal(cell(sh, hy, H.note), 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap". This applies to: 2. Synthetic Fund 1; 3. Synthetic Fund 2.');
+  assert.equal(cell(sh, hy, H.note), `${OVERLAP_MEASURE_NOTE} This applies to: 2. Synthetic Fund 1; 3. Synthetic Fund 2.`);
   assert.equal(sh.rows.indexOf(hy), 1, 'right after the scope row when no fund is from an uploaded statement');
   const none = overlapSheet({ result: withOverlap({ ...o, funds: o.funds.map((f) => ({ ...f, hybrid: false })) }), error: null }, S.label);
   assert.ok(!rowsOf(none, 'Note').some((r) => cell(none, r, H.fundA) === 'Hybrid funds'));
