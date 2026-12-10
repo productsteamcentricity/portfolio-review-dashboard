@@ -88,9 +88,17 @@ describe('section 3 evaluates PERF-06, PERF-07 and PERF-10 on each scope', () =>
   test('the family: PERF-07 fires with the gap 3.50 (Papa 20% at 10.00, Romeo 5% at 13.50)', () => {
     const p7 = perf(run('family'), 'PERF-07');
     assert.equal(p7.length, 1);
-    const ev = p7[0]!.observation.evidence.map((e) => [e.metric.replace(/\[.*\]/, '[]'), Math.round(Number(e.value) * 1e6) / 1e6]);
-    assert.deepEqual(ev, [['perf.byFund[].r3y', 10], ['quants.fundShare[]', 20], ['perf.byFund[].r3y', 13.5], ['quants.fundShare[]', 5]]);
-    assert.equal(p7[0]!.text!.full, 'Papa Flexi Cap Fund-Reg(G) lag the same benchmark that Romeo Value Fund-Reg(G) beat.');
+    // W-116 (D28): each fund gains a label item, PERF-06's own 3Y line, after its share item
+    const ev = p7[0]!.observation.evidence.map((e) => [e.metric.replace(/\[.*\]/, '[]'), typeof e.value === 'string' ? e.value : Math.round(Number(e.value) * 1e6) / 1e6]);
+    const lines = ev.filter(([m]) => m === 'perf.byFund[].r3y-vs-bm3y').map(([, v]) => v as string);
+    assert.deepEqual(ev.filter(([m]) => m !== 'perf.byFund[].r3y-vs-bm3y'), [['perf.byFund[].r3y', 10], ['quants.fundShare[]', 20], ['perf.byFund[].r3y', 13.5], ['quants.fundShare[]', 5]]);
+    assert.deepEqual(ev.map(([m]) => m), ['perf.byFund[].r3y', 'quants.fundShare[]', 'perf.byFund[].r3y-vs-bm3y', 'perf.byFund[].r3y', 'quants.fundShare[]', 'perf.byFund[].r3y-vs-bm3y']);
+    // W-116: the evidence part (D18/D28) follows the unchanged sentence; its lines are the items' lines
+    assert.equal(p7[0]!.text!.full, `Papa Flexi Cap Fund-Reg(G) lag the same benchmark that Romeo Value Fund-Reg(G) beat. ${lines.join('; ')}.`);
+    assert.deepEqual(lines, [
+      'Papa Flexi Cap Fund-Reg(G) 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind',
+      'Romeo Value Fund-Reg(G) 3Y: 13.50% against Nifty 500 - TRI 12.00%, 1.50 pp ahead',
+    ]);
   });
 
   test('a client holding only one fund of the category shows no PERF-07; each client\'s shares are over its own book', () => {

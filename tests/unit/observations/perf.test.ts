@@ -106,14 +106,20 @@ describe('PERF-07 weight against quality inside a category', () => {
     assert.equal(o!.severity, 'attention');
     assert.equal(o!.affectedShare, 0.2);
     assert.deepEqual(o!.evidence.map((e) => [e.metric, e.value]), [['perf.byFund[A].r3y', 10], ['quants.fundShare[A]', 20], ['perf.byFund[B].r3y', 13.5], ['quants.fundShare[B]', 5]]);
+    // W-116 (D28): with a benchmark 3Y each fund gains one label item, PERF-06's own 3Y line, after its share item
+    assert.deepEqual(fired(run1(PERF_07, m(13.5, 'Flexi Cap Fund', 12)))[0]!.evidence.map((e) => [e.metric, e.value]), [
+      ['perf.byFund[A].r3y', 10], ['quants.fundShare[A]', 20], ['perf.byFund[A].r3y-vs-bm3y', 'A Fund 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind'],
+      ['perf.byFund[B].r3y', 13.5], ['quants.fundShare[B]', 5], ['perf.byFund[B].r3y-vs-bm3y', 'B Fund 3Y: 13.50% against Nifty 500 - TRI 12.00%, 1.50 pp ahead'],
+    ]);
     fired(run1(PERF_07, m(13)));
     assert.equal(run1(PERF_07, m(12.99)).kind, 'silent');
     assert.equal(run1(PERF_07, m(13.5, 'Large Cap Fund')).kind, 'silent', 'another category');
   });
 
   test('the text only when the weak fund lags and the strong one beats the same benchmark; else withheld', () => {
+    // W-116: the evidence part (D18/D28) follows the unchanged sentence
     assert.deepEqual(shownTexts(PERF_07, m(13.5, 'Flexi Cap Fund', 12)), [
-      'A Fund lag the same benchmark that B Fund beat.',
+      'A Fund lag the same benchmark that B Fund beat. A Fund 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind; B Fund 3Y: 13.50% against Nifty 500 - TRI 12.00%, 1.50 pp ahead.',
     ]);
     assert.deepEqual(shownTexts(PERF_07, m(13.5)), [], 'no benchmark 3Y: withheld');
     assert.deepEqual(shownTexts(PERF_07, m(13.5, 'Flexi Cap Fund', 9)), [], 'both ahead of the benchmark: withheld');
@@ -171,10 +177,18 @@ describe('batch 3 together', () => {
       'Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring.',
       'Alpha Fund lags on both the 1Y and 5Y readings, so it warrants a switch review rather than continued monitoring.',
       'Alpha Fund lags on all three readings, 1Y, 3Y and 5Y, so it warrants a switch review rather than continued monitoring.',
-      'A Fund lag the same benchmark that B Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.',
+      // W-116: the RB text with its evidence part (D18/D28), on a benchmark name without " - " (the hyphen lint is pinned below)
+      'A Fund lag the same benchmark that B Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques. A Fund 3Y: 10.00% against Index X 12.00%, 2.00 pp behind; B Fund 3Y: 13.50% against Index X 12.00%, 1.50 pp ahead.',
       'Direct equity is what is holding the portfolio back: the direct book shows 9.00% against 12.50% for the mutual fund book (return data covers 100.00% of the direct equity value and 70.00% of the mutual fund value).',
     ];
     for (const t of texts) assert.deepEqual(lintObservationText(t), [], t);
+    // W-116: the RB text as composed on the real benchmark name; " - " of "Nifty 500 - TRI" is reported by the report-only
+    // hyphen lint (as PERF-06's lines already are), and nothing else
+    const rb = composeRun(evaluateRules([PERF_07], { scopeKey: 'family', mode: 'RB', asOf: '2026-10-31', metrics: {
+      'perf.byFund': val([row('A', { r3y: 10, bm3y: 12 }), row('B', { r3y: 13.5, bm3y: 12 })]), 'quants.fundShare': val([{ key: 'A', pct: 20 }, { key: 'B', pct: 5 }]),
+    } } as never), [PERF_07]).shown[0]!.text!.full;
+    assert.equal(rb, 'A Fund lag the same benchmark that B Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques. A Fund 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind; B Fund 3Y: 13.50% against Nifty 500 - TRI 12.00%, 1.50 pp ahead.');
+    assert.deepEqual(lintObservationText(rb).map((f) => f.rule), ['D-029 hyphen as dash']);
   });
 });
 
@@ -224,7 +238,12 @@ describe('the adapter\'s returns paths (copied, never computed)', () => {
     assert.equal(fired(p7!).length, 1);
     assert.equal(p10!.kind, 'silent', 'no direct equity: 0% of equity, under the 15% bar');
     const texts = composeRun(run, [PERF_06, PERF_07, PERF_10]).shown.map((x) => x.text?.full);
-    assert.ok(texts.includes('A Flexi lag the same benchmark that B Flexi beat.'), texts.join('\n'));
+    // W-116: a prefix test (the evidence part follows the sentence), and the lines equal PERF-06's 3Y line for A on the same run
+    const p7text = texts.find((t) => t?.startsWith('A Flexi lag the same benchmark that B Flexi beat. '));
+    assert.ok(p7text !== undefined, texts.join('\n'));
+    assert.equal(p7text, 'A Flexi lag the same benchmark that B Flexi beat. A Flexi 3Y: 12.00% against Nifty 500 - TRI 13.50%, 1.50 pp behind; B Flexi 3Y: 16.00% against Nifty 500 - TRI 13.50%, 2.50 pp ahead.');
+    const p6line = (fired(p6!)[0]!.evidence.find((e) => e.metric.endsWith('.r3y-vs-bm3y'))!).value;
+    assert.ok(p7text.includes(`${String(p6line)};`), String(p6line));
   });
 
   test('dates differ: no comparable fund, perf.byFund.vsBenchmark missing with "dates differ"; PERF-06 not evaluated', () => {
