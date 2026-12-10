@@ -4,7 +4,8 @@
 // frozen header, no data rows, the column-default number formats (none on the two XIRR columns), the Read Me (one row
 // per column, the rules, the product list), no en or em dash, deterministic bytes. Then the known answers:
 //   - the blank template filled with two synthetic rows reads back through the real reader with no result at all, every
-//     column but "Valuation Date" used (KI-320), and each value as typed (rupees to Crore by hand);
+//     column used, "Valuation Date" only for its latest date (W-95: to date an undated client statement; KI-320 stays open),
+//     and each value as typed (rupees to Crore by hand);
 //   - the Read Me's product list against data/refdata/PRODUCT_CLASS_RULES.json as committed: every row's example
 //     classifies as the row says, every label of the table is in the list, and no other label is;
 //   - the Read Me's asset values and its two sentences on a blank and an unknown product against the reader;
@@ -123,7 +124,10 @@ describe('blank base file template', () => {
     for (const h of ['Account Name', 'Isin Code', 'Category Name', 'Folio No', 'Product Name', 'Distributor Name', 'Units', 'Invested Value (₹)',
       'Valuation Date', 'Purchase Date', 'Avg. Holding Days', 'XIRR (%)', 'BMXIRR (%)']) assert.equal(req.get(h), 'No', h);
     const what = new Map(colRows.map((r) => [cellText(r[0]), cellText(r[2])]));
-    assert.ok(what.get('Valuation Date')!.includes('this version does not read it'));
+    // W-95 (ticket check amendment 2): read only to date a statement uploaded without one; no value is taken as of it
+    assert.ok(what.get('Valuation Date')!.includes('Read only to date a PMS/AIF statement uploaded on the page without a date: the latest date in this column is used for it.'));
+    assert.ok(what.get('Valuation Date')!.includes('No value is taken as of it'));
+    assert.ok(!what.get('Valuation Date')!.includes('does not read it'));
     assert.ok(what.get('Account Name')!.includes('No figure and no grouping uses it in this version'));
     assert.ok(what.get('Account Name')!.includes('the import report counts the different names'));
     assert.ok(what.get('Account Name')!.includes('Never enter a PAN'));
@@ -143,7 +147,8 @@ describe('blank base file template', () => {
     const rules = BASE_TEMPLATE_RULES.join('\n');
     for (const t of ['plain numbers', 'percent numbers: 8.79 means 8.79%', 'Do not format the two columns as percentages', 'as Excel dates',
       'leave out every total and subtotal row', 'exactly Total or Grand Total is skipped and reported', 'a total row under any other name is read as a holding and counted twice',
-      'four-digit year', 'Keep the headings in row 1', 'Valuation Date is not read by this version', 'No number or date is guessed']) {
+      'four-digit year', 'Keep the headings in row 1', 'Valuation Date is read only to date a PMS/AIF statement uploaded on the page without a date (the latest date in the column)',
+      'Every value is taken as of the review\'s as-on date', 'No number or date is guessed']) {
       assert.ok(rules.includes(t), t);
     }
 
@@ -202,12 +207,14 @@ describe('round trip: the filled template reads back through parseBaseFile', () 
     assert.deepEqual([imp.counts.dataRows, imp.counts.holdingRows, imp.counts.holdings, imp.counts.included, imp.counts.excluded, imp.counts.mergedRows], [2, 2, 2, 2, 0, 0]);
   });
 
-  test('every template column is used but Valuation Date (KI-320), each once, in the template\'s order', () => {
-    assert.deepEqual(BASE_TEMPLATE_UNREAD_HEADERS, ['Valuation Date']);
-    const read = HEADINGS.map((h) => h.trim()).filter((h) => h !== 'Valuation Date');
+  test('every template column is used, each once, in the template\'s order (W-95: Valuation Date too, read: true)', () => {
+    assert.deepEqual(BASE_TEMPLATE_UNREAD_HEADERS, []);
+    const read = HEADINGS.map((h) => h.trim());
     assert.deepEqual(imp.columns.map((c) => c.header), read);
     assert.deepEqual(imp.columns.map((c) => c.field), ['client', 'accountName', 'name', 'isin', 'cat', 'asset', 'folio', 'product', 'dist', 'units',
-      'invR', 'mvR', 'pdate', 'days', 'xirr', 'bmxirr']);
+      'invR', 'mvR', 'vdate', 'pdate', 'days', 'xirr', 'bmxirr']);
+    // W-95: '31-10-2026' (text) and serial 46326 (1 Jan 2023 is 44927; 1,399 days later is 31 Oct 2026): one date, two rows
+    assert.deepEqual(imp.latestValuationDate, { day: ymdToDay(2026, 10, 31), header: 'Valuation Date', rows: 2 });
     assert.equal(imp.moneyUnit, 'rupee');
   });
 
@@ -272,8 +279,9 @@ describe('the blank template uploaded as it is downloaded (the Guardian\'s Gate 
         assert.deepEqual(imp.sheets.map((s) => [s.sheet, s.outcome]).sort(), [['Base File', 'no-rows'], ['Read Me', 'no-header']]);
         assert.deepEqual(imp.issues.map((i) => `${i.severity} ${i.ruleId}`), ['Blocking base-file.no-holdings']);
         assert.equal(imp.issues[0]!.message, 'The sheet "Base File" has a header row but no holding rows.');
-        // every one of the template's 17 headings that the reader reads is still mapped on the blank sheet
-        assert.equal(imp.columns.length, 16);
+        // every one of the template's 17 headings is still mapped on the blank sheet (W-95: Valuation Date read too); no date
+        assert.equal(imp.columns.length, 17);
+        assert.equal(imp.latestValuationDate, undefined);
       }
     });
   }

@@ -28,7 +28,7 @@ import { dayToExcelSerial, formatDay, ymdToDay } from '../../app/src/engine/date
 import { sha256Hex } from '../../app/src/services/sha256.ts';
 import { loadSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
 import { loadBonds } from '../../app/src/ingest/bonds.ts';
-import { withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
+import { uploadDateOf, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
@@ -179,12 +179,12 @@ export function familyWiring(): { w: NodeWiring; saved: Saved[] } {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, u.soaDate ?? null);
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return base.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploads.soaDate ?? null).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },

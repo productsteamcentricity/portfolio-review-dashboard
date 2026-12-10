@@ -88,7 +88,9 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
     assert.ok(!all(vm).includes('(*)'), 'the engine\'s key is not shown');
     assert.deepEqual(lines(vm, 'unused')!.slice(0, 2), ['Gamma AIF Fraction', 'Over AIF']);
     assert.deepEqual(lines(vm, 'date'), [SOA_DATE_TEXT]);
-    assert.match(SOA_DATE_TEXT, /date not stated in the client statement.*\(default awaiting the owner/);
+    // W-95 (ticket check amendment 4): "date not stated" only with no typed date, no Valuation Date and no as-on date (ruled)
+    assert.match(SOA_DATE_TEXT, /date not stated in the client statement.*none is typed in the box of this slot, the base file gives no Valuation Date and the review has no as-on date/);
+    assert.ok(!SOA_DATE_TEXT.includes('default awaiting the owner') && !SOA_DATE_TEXT.includes('no other date stands in'));
   });
   test('no en or em dash in any string (D-029); the slot says which input it is not', () => {
     assert.ok(![0x2013, 0x2014].some((c) => all(vm).includes(String.fromCharCode(c))), 'no en or em dash');

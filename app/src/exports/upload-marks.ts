@@ -1,6 +1,7 @@
 // W-74: the upload marks of the exports. Section 4 marks every holding whose look-through record is the analyst's uploaded
 // client statement (the engine's provider 'soa-upload'): "uploaded statement, date not stated" where its date is shown (W-81:
-// or "uploaded statement, <the date the analyst typed>"), and one sentence on why (views/lookthrough.ts LT_UPLOAD_MARK,
+// or "uploaded statement, <the date the analyst typed>"; W-95: or the base file's latest Valuation Date or the review's as-on
+// date, each with its suffix), and one sentence on why (views/lookthrough.ts LT_UPLOAD_MARK,
 // LT_UPLOAD_CELL_NO_DATE, uploadDatesText, uploadMarkOf). The
 // workbook sheets and the slides that print a look-through figure carry the same words; this module only gathers which
 // holdings or funds are marked and words the one line that names them. No sentence of section 4 is copied here.
@@ -114,7 +115,8 @@ export function uploadLine(where: UploadWhere, items: readonly UploadItem[]): st
   return `${items.length === 1 ? L.one : L.many}: ${list}.`;
 }
 
-/** W-81: section 4's dates sentence for the items' marks: "date not stated", the date the analyst typed, or both (one helper,
+/** W-81: section 4's dates sentence for the items' marks: "date not stated", the date the analyst typed, or both (W-95: or the
+ * base file's latest Valuation Date or the review's as-on date; one helper,
  * views/lookthrough.ts uploadDatesText, so a sheet or slide says what section 4 says). Called with at least one item. */
 const datesOf = (items: readonly UploadItem[]): string => uploadDatesText(items.map((x) => x.mark))!;
 

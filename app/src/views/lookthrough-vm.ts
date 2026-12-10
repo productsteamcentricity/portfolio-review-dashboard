@@ -85,10 +85,11 @@ export type EquityVM = LtBlockVM & {
   /** W-29b (review F3): the heading's date line: the equity analytics' recorded date, and that the other data record none. */
   asOn: string;
   /** W-63b F1: why a holding reads "uploaded statement, date not stated"; only when one does. W-81: or why it reads the date the
-   * analyst typed for the statement (uploadDatesText). */
+   * analyst typed for the statement (uploadDatesText). W-95: or the base file's latest Valuation Date or the review's as-on date. */
   uploadNote?: string;
   /** W-81: the "Data dates" sentence of the holdings block when a holding reads a date the analyst typed for the uploaded
-   * statement (LT_DATES_TEXT_TYPED); absent otherwise, and the screen prints its own LT_DATES_TEXT. */
+   * statement (LT_DATES_TEXT_TYPED; W-95: LT_DATES_TEXT_UPLOAD when a date was not typed); absent otherwise, and the screen
+   * prints its own LT_DATES_TEXT. */
   datesNote?: string;
   /** The id of the note that names the basis of the market-cap, sector and company shares (gross equity) against the
    * allocation's (net equity), so a screen can print it; also on each of those tables' total row. */

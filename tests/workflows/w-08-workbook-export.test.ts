@@ -54,12 +54,15 @@ import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analy
 import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
-import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_DATES_TEXT_AS_ON as LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+/** W-95 (the owner's rulings of 8 and 10 Dec 2026): no date typed and no Valuation Date in this book: the statement takes the
+ * review's as-on date, 30 Sep 2026. The pins of "uploaded statement, date not stated" and its sentence moved to it. */
+const LT_UPLOAD_CELL_NO_DATE = 'uploaded statement, 30 Sep 2026 (review as-on date)';
 import { scopeOf as returnsScopeOf } from '../../app/src/views/returns.ts';
 import { workbookFileName } from '../../app/src/views/labels.ts';
 import { loadSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
 import { loadBonds } from '../../app/src/ingest/bonds.ts';
-import { withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
+import { uploadDateOf, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
@@ -94,12 +97,12 @@ function uploadWiring(): NodeWiring {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds);
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
