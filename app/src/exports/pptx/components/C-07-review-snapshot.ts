@@ -47,7 +47,7 @@ import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statu
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
 import { byHolding, fundHoldings, uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadItem, type UploadLevel } from '../../upload-marks.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
-import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
+import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
 /** The slide title (the deck plan's "Review snapshot"): a default awaiting the owner. */
@@ -264,6 +264,10 @@ export type C07Input = {
   noObservations?: string | null;
   /** W-66c N2: whether THIS deck holds the Observations slide (C-13); default true. */
   observationsInDeck?: boolean;
+  /** W-119b (the Moderator's decision D33 confirmed in Set 11 under the owner's delegation of 10 Dec 2026; he can overturn
+   * it): the keys of the cards THIS deck's Observations slide leaves out (C-13's c13LeftOutKeys, computed once a deck by
+   * screen-deck.ts); such a row says CONTINUED_NOT_IN_DECK, never that it continues on the Observations slide. */
+  c13LeftOut?: ReadonlySet<string>;
 };
 /**
  * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` units (c07GeneratedUnits for a generated
@@ -340,7 +344,9 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const slots = reviewOnlySnapshotSlots(input.composition);
   const allCards = [...vm.groups.flatMap((g) => g.items), ...vm.qualifiers];
   const cards = new Map(allCards.map((c) => [c.id, c]));
-  const narrative = new Set(vm.groups.flatMap((g) => g.items.map((c) => c.key)));
+  // W-119b: a card the Observations slide leaves out is not on it (D33): never pointed to as "on the Observations slide"
+  const c13LeftOut = input.c13LeftOut ?? new Set<string>();
+  const narrative = new Set(vm.groups.flatMap((g) => g.items.map((c) => c.key)).filter((k) => !c13LeftOut.has(k)));
   const leftOut: { ruleId: string; reason: string }[] = [];
   const leftKeys = new Set<string>();
   const textOf = (c: ObservationCard): { text: string; edited: boolean; setAside: SetAside | null } | null => {
@@ -416,7 +422,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const linesH = (t: string, w: number, sz: number) => measure.lines(t, sz, false, w - 2 * L.pad) * (sz === size ? L.lineHeight : sz * 1.2);
   const mainText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
   const c13In = input.observationsInDeck !== false;
-  const contOf = (key: string) => (!c13In ? CONTINUED_NOT_IN_DECK : narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
+  const contOf = (key: string) => (!c13In || c13LeftOut.has(key) ? CONTINUED_NOT_IN_DECK : narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
   type CardRow = Extract<Row, { kind: 'card' }>;
   /** W-104a: the units an attention row is cut by, each ending a sentence: a generated row's labelled parts (c07Parts'
    * order), a part not ending in ".", "!" or "?" joined with the parts after it (c07GeneratedUnits); an edited row's
@@ -641,52 +647,11 @@ export function c07GeneratedUnits(card: ObservationCard): string[] {
   return out;
 }
 
-/** Words after which a full stop does not end a sentence (compared without case and without the stop; the Moderator's
- * default, W-104a fixes 1 and 2). "Lakh" is a word, not an abbreviation, and is not listed. */
-export const C07_ABBREVIATIONS: readonly string[] = [
-  'rs', 'ltd', 'inc', 'co', 'corp', 'pvt', 'mr', 'mrs', 'ms', 'dr', 'no', 'st', 'vs', 'viz', 'e.g', 'i.e', 'etc', 'approx', 'est', 'sr', 'jr',
-  'govt', 'mgmt', 'dept', 'assn', 'bros', 'estd', 'regd', 'fig', 'avg', 'max', 'min', 'amt', 'qty', 'yr', 'yrs', 'mth', 'mths', 'qtr',
-  'cr', 'crs', 'lk', 'bn', 'mn', 'pct', 'ref', 'sec', 'vol',
-  'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
-];
-/**
- * W-104a fixes 1 and 2, the Moderator's default (it replaces TC-7 amendment 1's split at every full stop): the sentences of
- * an analyst's edit for the cut. A split is made ONLY after ".", "!" or "?" followed by white space and then an upper-case
- * letter. After a full stop there is NO split when the word before it:
- *   - is in C07_ABBREVIATIONS;
- *   - holds a full stop of its own after a letter ("U.S.", "U.K.", "p.a.", "H.D.F.C.", "e.g.", "i.e."; a decimal such as
- *     "12.5%" is a figure, not an abbreviation);
- *   - is a single letter (an initial, "A. Kumar");
- *   - has letters but no vowel (a, e, i, o, u, y: "Mgmt.", "Pvt.", "Ltd."; a number such as "25" has no letter and ends a
- *     sentence as usual);
- *   - is three letters or fewer and starts with an upper-case letter ("Sr.", "Co.", "Inc.").
- * A full stop followed by a digit or a lower-case word is never a split. In doubt there is no split: a longer unit only
- * makes the row give way sooner (whole, or its last-resort row), which is safe. An edit with no accepted split is one
- * unit. The text is split at the white space, so the units joined with one space give the text back (white space runs
- * become one space).
- * What remains: an abbreviation of four or more letters that has a vowel and is in no list (for example "Approxm." or
- * "Mngmnt." written another way) can still be taken for a sentence end in an analyst's own free text, so such a row may
- * be cut after it. Generated rows are not affected: they are cut at whole labelled parts (c07GeneratedUnits).
- */
-export function c07EditedUnits(text: string): string[] {
-  const out: string[] = [];
-  let start = 0;
-  for (const m of text.matchAll(/([.!?])(\s+)(?=\p{Lu})/gu)) {
-    const at = m.index!;
-    if (m[1] === '.') {
-      // the word before the full stop, without an opening bracket or quote
-      const raw = /[("'\[]*([^\s("'\[]\S*)$/.exec(text.slice(start, at))?.[1] ?? '';
-      const word = raw.toLowerCase();
-      const abbreviation = word.length <= 1 || C07_ABBREVIATIONS.includes(word) || /\p{L}\./u.test(word)
-        || (/\p{L}/u.test(word) && !/[aeiouy]/.test(word)) || (raw.length <= 3 && /^\p{Lu}/u.test(raw));
-      if (abbreviation) continue;
-    }
-    out.push(text.slice(start, at + 1));
-    start = at + 1 + m[2]!.length;
-  }
-  out.push(text.slice(start));
-  return out.filter((u) => u !== '');
-}
+/** W-119b (ticket check 12, W-119b amendment 1): the ONE abbreviation-safe splitter of an analyst's edit lives in C-13's
+ * shared block (sentenceUnits, SENTENCE_ABBREVIATIONS; C-13 must not import from C-07); re-exported here under the names
+ * W-104a gave them. See sentenceUnits for the rule and its accepted residuals. */
+export const C07_ABBREVIATIONS: readonly string[] = SENTENCE_ABBREVIATIONS;
+export const c07EditedUnits = sentenceUnits;
 
 /** A generated card as its labelled parts, in C-07's order (c07Parts). */
 export function partsText(card: ObservationCard): string {
