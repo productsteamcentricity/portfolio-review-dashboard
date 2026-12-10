@@ -12,7 +12,8 @@ paths. Run the privacy scan with the private deny-list and the docs link check b
 
 ## A. Project state
 
-- **Version:** legacy `index.html` MD5 `<md5>` (<bytes> bytes); new application <version or "not released">.
+- **Version:** legacy `index.html` MD5 `<md5>` (<bytes> bytes); new application <version or "not released">; `/next/` SHA-256
+  `<sha256>` (<bytes> bytes), VINTAGE dataMonth `<YYYY-MM>`.
 - **Reporting month:** YYYY-MM (data as on DD Mon YYYY).
 - **Branch:** `main` at the end of the cycle; open branches and pull requests: <list or "none">.
 - **Latest commit:** `<sha>` (<subject>).

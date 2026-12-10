@@ -92,11 +92,20 @@ refreshed version on your laptop, and the live site still shows the old one. Loa
 of your own and look at a few tabs. Nothing leaves your browser.
 
 Reply **"publish"**, or ask for changes. Nothing reaches the live site before you say so.
+Your one word "publish" covers both dashboards: each monthly refresh updates both from the same files (your decision
+of 8 and 9 Dec 2026, "Same refresh, same day (Recommended)").
+- **What you look at** (your decision of 10 Dec 2026, "Live only (Recommended)"): you review the live dashboard as
+  today. Claude checks the new dashboard (same data files, same month label, built and checked) and reports both in
+  the summary.
+- **If the new dashboard cannot be built on refresh day** (your decision of 10 Dec 2026, "Publish live anyway
+  (Recommended)"): the live dashboard is refreshed on time, the test address shows its "not available" notice (never
+  old figures) until the build is fixed, and Claude tells you.
 
 ### 5. After publishing
 Claude confirms when the live site serves the new file, usually within 3 minutes of the merge. Browsers can
 keep the old page for about 10 minutes. Anyone who still sees old dates should press Ctrl+F5 or use a private
 window.
+Claude verifies both pages after the merge: the live site and the new dashboard at `/next/`.
 
 ---
 
@@ -301,7 +310,9 @@ node --max-old-space-size=8192 buildtools/build_refresh.js --src "$IN" --date "$
      --rows-out data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json > "$OUT/build.log" 2>&1; echo "EXIT $?" >> "$OUT/build.log"
 ```
 
-- **`--rows-out` (new build only).** It also writes the hybrid schemes' negative vendor rows (negative cash lines, short
+- **`--rows-out`, every month.** The new dashboard (`/next/`) embeds the file it writes, and the same refresh updates
+  both dashboards (the owner's decision of 8 and 9 Dec 2026, "Same refresh, same day (Recommended)"); without it the file stays at the previous month and
+  `refresh-coverage.mjs` (step 8) fails its check b. It also writes the hybrid schemes' negative vendor rows (negative cash lines, short
   futures legs, other derivatives), which the blocks drop, to `data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json`. The
   live page never reads that file and the blocks are built exactly as without the option. The log line
   `HYBRID_NEGATIVE_ROWS {...}` gives `at100Stated` and `at100WithRows`: the second must equal `bothWeights` (October
@@ -484,6 +495,31 @@ Then do the browser check:
 
 Record every result in the log.
 
+**The new dashboard (`/next/`), same files, same day.** The owner's decision of 8 and 9 Dec 2026 ("Same refresh, same
+day (Recommended)"): each monthly refresh updates both dashboards from the same files. Build and check `/next/` on the refresh branch, after the
+committed `data/refdata/`, the rows file (step 5) and the price-days entry; the build is a heavy run (take the lock):
+
+```bash
+npm ci
+npm run build                                                   # app/dist/index.html (git-ignored)
+node scripts/validation/check-next.mjs --rebuild
+node scripts/validation/refresh-coverage.mjs --built app/dist/index.html
+node scripts/serve.mjs 8100                                     # / and /next/ on 127.0.0.1:8100
+```
+
+- `refresh-coverage.mjs` is read-only and prints names, dates and hashes, never a figure. It must end
+  `refresh-coverage: PASS`: data/refdata equals `index.html` (a), the rows file's dates match DATA_DATES.analytics or
+  the carried keys' vintage tag (b), price days has the month (c), every block of the built page equals its file and
+  its data month is the live page's (d), and three funds each of MF_PERF, MF_PERF_DIRECT and SIF_PERF are equal on both
+  pages (e). Any FAIL is a stop-and-fix before step 9.
+- Open `/next/` and check that its "as on" caption equals the live page's Performance "as on <ASON>".
+- Record in the log the `/next/` size and SHA-256 (the script's "built page" line) and both checks' results.
+- A failed `/next/` build at deploy shows a notice there instead of the preview and never blocks `/`
+  (D-034, `pages.yml`).
+- **If `/next/` cannot be built** (the owner's decision of 10 Dec 2026, "Publish live anyway (Recommended)"): the live
+  page goes ahead on time; `/next/` shows its "not available" notice (never old figures) until the build is fixed.
+  Tell the owner in the summary (step 9) and record it in the log ("`/next/` built: no").
+
 ### Step 9: log, pull request, owner review
 
 1. Finish `docs/refresh-log/$M.md`, add its row to `docs/refresh-log/README.md`, and add a CHANGELOG entry.
@@ -501,14 +537,21 @@ Record every result in the log.
    - what moved, with counts old and new;
    - what stayed stale, and why;
    - anomalies;
-   - questions.
-6. Wait for **"publish"**.
+   - questions;
+   - the new dashboard (the owner's decision of 10 Dec 2026, "Live only (Recommended)": he reviews the live page as
+     today, Claude checks `/next/`): built and checked, with its data month, its "as on" caption and its SHA-256
+     (step 8), or not built, and why.
+6. Wait for **"publish"**. It covers both pages: the one merge publishes `/` and `/next/` from the same commit.
 
 ### Step 10: publish and archive
 
 1. **Merge.** Merge the PR once CI is green, which republishes Pages.
 2. **Verify the live site.** Poll until `https://productsteamcentricity.github.io/portfolio-review-dashboard/` has
-   the same size and SHA-256 as `index.html` on `main`. This takes 1–3 minutes.
+   the same size and SHA-256 as `index.html` on `main`. This takes 1–3 minutes. Then check `/next/`
+   (`https://productsteamcentricity.github.io/portfolio-review-dashboard/next/`): its SHA-256 must equal the
+   `_site/next/index.html` line that `sha256sum` prints in the Pages run's log (`pages.yml`); record it in the log. If
+   `/next/` was not built (step 8; the owner's decision of 10 Dec 2026, "Publish live anyway (Recommended)"), check
+   that it serves the "not available" notice, and tell the owner when the fixed build is published.
 3. **Archive the month.** Do this only once every live change that read the month's inbox has merged. October's
    folder waited for the tax batch, because the tax reckoner was in it. Nothing in the inbox is renamed, opened,
    re-saved or deleted; superseded files go to `99 Superseded - safe to delete`.
@@ -531,7 +574,7 @@ Record every result in the log.
      files.md`.
    - **Record** the before/after hash lists (kept outside the repository), the copies and their hashes, and the
      longest path in the log's §8.
-4. **Close the records.** Mark the log "published" with the live hash, and update `docs/PROJECT_STATE.md`.
+4. **Close the records.** Mark the log "published" with the live hash and the `/next/` hash, and update `docs/PROJECT_STATE.md`.
    Then switch the local checkout back to `main`.
 
 ---

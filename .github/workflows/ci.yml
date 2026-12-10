@@ -72,6 +72,10 @@ jobs:
         run: node scripts/validation/traceability.mjs
       - name: Reference data equal to the blocks in index.html (data/refdata, M1.3)
         run: node scripts/data-extract.ts --check
+      # W-97: the committed data agree for both pages (data/refdata, the hybrid rows' dates, the price-days month).
+      # Read-only; without --built because the build above already ran check-next on the built page.
+      - name: The monthly refresh covers the new app too (refresh-coverage, checks a to c)
+        run: node scripts/validation/refresh-coverage.mjs
       - name: Vendored libraries equal to the blocks in index.html (app/vendor, M1.4)
         run: node scripts/vendor-extract.mjs --check
       - name: Fetch main for the release check (the checkout is shallow)
