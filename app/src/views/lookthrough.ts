@@ -290,18 +290,26 @@ export const LT_DATES_TEXT_TYPED = 'Data dates: the equity analytics record one,
  * base file's latest Valuation Date or the review's as-on date): true of every dated mark. Wording a default. */
 export const LT_DATES_TEXT_UPLOAD = 'Data dates: the equity analytics record one, and a holding read from the client statement uploaded in section 1 shows the date beside its mark: the date the analyst typed for that statement, else the latest Valuation Date in the base file, else the review\'s as-on date. The hybrid and debt analytics and the stock reference record none, so their holdings show "not recorded"; no other date stands in for theirs.';
 
+/** W-114 (W-106 review F1): the providers whose contributors' dates the equity heading below names (the equity analytics and
+ * the uploaded statement); a date of any other provider is never named there. The workbook's Equity Analytics sheet dates its
+ * Market cap and Sector rows from this same set (exports/xlsx/sheets/equity-analytics.ts commonAsOn), so its As On cell can
+ * never print a date the heading beside it does not state. */
+export const LT_DATED_PROVIDERS: ReadonlySet<LookthroughProvider> = new Set<LookthroughProvider>(['equity-vendor', 'soa-upload']);
+
 /** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of
  * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none.
  * W-81: a holding read from the uploaded statement with the date the analyst typed adds that date, said as typed; without one
  * the heading is exactly as before (wording a default awaiting the owner). W-95: a date the analyst did not type is said as what
  * it is (the base file's latest Valuation Date, the review's as-on date), from the source of the mark's date. */
 function asOnHeading(contributors: readonly LtContributor[]): string {
-  const dates = [...new Set(contributors.filter((c) => c.provider === 'equity-vendor' && c.asOnText !== null).map((c) => c.asOnText!))];
+  // W-114 (W-106 review F1): only the providers of LT_DATED_PROVIDERS are dated here; the workbook's As On reads the same set
+  const named = contributors.filter((c) => LT_DATED_PROVIDERS.has(c.provider) && c.asOnText !== null);
+  const dates = [...new Set(named.filter((c) => c.provider === 'equity-vendor').map((c) => c.asOnText!))];
   const others = 'the hybrid and debt analytics and the stock reference record no date';
   // W-95: by the source of each mark's date, in the order typed, the base file's Valuation Date, the review's as-on date
   const ups: string[] = [];
   for (const [from, words] of [['typed', 'the date the analyst typed'], ['valuation', 'the latest Valuation Date in the base file'], ['as-on', 'the review\'s as-on date']] as const) {
-    const ds = [...new Set(contributors.filter((c) => c.provider === 'soa-upload' && c.asOnText !== null && c.uploadMark !== undefined && uploadMarkSource(c.uploadMark) === from).map((c) => c.asOnText!))];
+    const ds = [...new Set(named.filter((c) => c.provider === 'soa-upload' && c.uploadMark !== undefined && uploadMarkSource(c.uploadMark) === from).map((c) => c.asOnText!))];
     if (ds.length > 0) ups.push(`the uploaded client statement as on ${ds.join(', ')}, ${words}`);
   }
   if (ups.length === 0) {

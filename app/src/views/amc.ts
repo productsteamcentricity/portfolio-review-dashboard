@@ -10,7 +10,8 @@ import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { AmcConcentration } from '../model/lookthrough.ts';
 import type { DisplayUnit } from '../model/review.ts';
-import { displayPct, displayRounded, plainText, plural } from './format.ts';
+import type { Figure } from './overview-vm.ts';
+import { displayPct, displayRounded, plainText, plural, unitName } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
 import type { AmcExcludedVM, AmcRowVM, AmcVM } from './overlap-vm.ts';
 
@@ -129,3 +130,33 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
 
 /** "8 mutual-fund holdings in the book". */
 export const amcBookSentence = (vm: AmcVM): string => `${plural(vm.bookHoldings, 'mutual-fund holding', 'mutual-fund holdings')} in the book`;
+
+// W-114 (ticket check 9, W-114 amendment 2): the sentences the fund-house table prints around its figures, moved here word for
+// word from ui/components/amc-table.tsx so that the screen and the workbook's Fund Houses sheet print one wording. The screen's
+// output is unchanged.
+
+/** The owner's ruling, said on every scope. */
+export const AMC_RULING = 'The fund-house cap is tested on the family only (the owner\'s ruling, "Family only"): a client\'s or an adviser\'s own book shows its shares with no cap test and no breach.';
+/** The engine's rule on the exact share, marked as a default (W-37 ticket, Part 2). W-39 (review V-33 F2): true for a share of
+ * exactly the cap too, which prints at two decimals and is within it (capDecimals above; the engine's tolerance 1e-9). */
+export const amcExactRule = (capText: string): string => `The cap is tested on the exact share, not on the share as printed: a share that reads ${capText} at two decimals is printed with more, on the side of the cap its test puts it (20.004% is above it), unless it is exactly ${capText}: a share of exactly ${capText} prints ${capText} and is within the cap. Testing the exact share is a default, not yet confirmed by the owner.`;
+/** The table's caption for a scope's label. */
+export const amcCaption = (scopeLabel: string): string => `Share of the mutual-fund book per fund house, ${scopeLabel}`;
+/** In place of the table when the scope holds no mutual fund. */
+export const AMC_EMPTY = 'This scope holds no mutual fund, so there is no fund-house share.';
+/** The heading of the list of mutual-fund rows of negative value. */
+export const AMC_EXCLUDED_TITLE = 'Mutual-fund rows of negative value, left out of the book and of every share';
+
+/** A sentence with figures in it, in order: text pieces and the view-model's figures (the screen draws a figure with its
+ * marker, a text output with amcLineText). */
+export type AmcLine = ReadonlyArray<string | Figure>;
+/** "<n> mutual-fund holdings in the book: <book> <unit>." */
+export const amcBookLine = (vm: AmcVM): AmcLine => [`${amcBookSentence(vm)}: `, vm.book, ` ${unitName(vm.meta.unit)}.`];
+/** What lies outside the mutual-fund book: none, or the count and the value. */
+export const amcOutsideLine = (vm: AmcVM): AmcLine => (vm.outsideBook.holdingCount === 0
+  ? ['No holding of this scope is outside the mutual-fund book.']
+  : [`Outside the mutual-fund book, in no share and outside the cap: ${vm.outsideBook.holdingCount === 1 ? '1 holding' : `${vm.outsideBook.holdingCount} holdings`}, `, vm.outsideBook.cmv, ` ${unitName(vm.meta.unit)}.`]);
+/** One mutual-fund row of negative value: "<label>: <value> <unit>. <reason>." */
+export const amcExcludedLine = (x: AmcExcludedVM, unit: DisplayUnit): AmcLine => [x.label, ': ', x.cmv, ` ${unitName(unit)}. ${x.reason}.`];
+/** A line as plain text: each figure its display text and its marker (as the slides print a figure). */
+export const amcLineText = (l: AmcLine): string => l.map((p) => (typeof p === 'string' ? p : `${p.display.text}${p.display.marker ?? ''}`)).join('');

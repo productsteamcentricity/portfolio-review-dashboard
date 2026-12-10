@@ -7,8 +7,10 @@ import type { Fx } from './formula.ts';
 import type { Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 
-/** Number formats of the house (styles.ts gives their codes). */
-export type NumFmtKey = 'general' | 'text' | 'money' | 'pct' | 'units' | 'date' | 'int';
+/** Number formats of the house (styles.ts gives their codes). W-114: 'pct3' to 'pct9', a share printed with three to nine
+ * decimals (the fund-house share that reads as the cap at two, views/amc.ts capDecimals); written to a workbook only when used. */
+export type NumFmtKey = 'general' | 'text' | 'money' | 'pct' | 'units' | 'date' | 'int' | PctMoreKey;
+export type PctMoreKey = 'pct3' | 'pct4' | 'pct5' | 'pct6' | 'pct7' | 'pct8' | 'pct9';
 export type FontKey = 'normal' | 'bold' | 'boldWhite' | 'italic';
 export type FillKey = 'none' | 'ink' | 'grey75';
 export type AlignKey = 'left' | 'right' | 'center';
