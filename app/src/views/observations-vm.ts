@@ -264,17 +264,35 @@ export type ObservationCard = {
  */
 function evidenceGroupsOf(o: Observation, evidencePart: string | undefined, held: ReadonlySet<string>): string[][] | null {
   if (evidencePart === undefined || held.has('evidence') || o.evidence.length === 0) return null;
-  const groups: string[][] = [];
-  let last: string | null = null;
-  for (const x of o.evidence) {
-    if (typeof x.value !== 'string') return null;
-    const at = x.metric.lastIndexOf('].');
-    const g = at < 0 ? null : x.metric.slice(0, at + 1);
-    if (g !== null && g === last && groups.length > 0) groups[groups.length - 1]!.push(x.value);
-    else groups.push([x.value]);
-    last = g;
+  const part = evidencePart.trim();
+  const groupsOf = (items: readonly { metric: string; value: string }[]): string[][] => {
+    const groups: string[][] = [];
+    let last: string | null = null;
+    for (const x of items) {
+      const at = x.metric.lastIndexOf('].');
+      const g = at < 0 ? null : x.metric.slice(0, at + 1);
+      if (g !== null && g === last && groups.length > 0) groups[groups.length - 1]!.push(x.value);
+      else groups.push([x.value]);
+      last = g;
+    }
+    return groups;
+  };
+  const exact = (groups: string[][]) => (groups.length > 0 && `${groups.flat().join('; ')}.` === part ? groups : null);
+  const texts = o.evidence.flatMap((x) => (typeof x.value === 'string' ? [{ metric: x.metric, value: x.value, unit: x.unit }] : []));
+  // every item a text (PERF-06): as W-119a built it
+  if (texts.length === o.evidence.length) return exact(groupsOf(texts));
+  // W-119b (part C; PERF-07 since W-116, D28: its figures are number items, and one label item a fund of the pairs holds
+  // the printed line; the Evidence part prints the NAMED funds' lines only, D29): the label items the part prints, in
+  // order, each matched whole at the place it is printed (never a split of the part at "; ": a name may hold one). The
+  // evidence items, and so the edit fingerprint, are unchanged; the groups are used only when they give the part exactly.
+  const printed: { metric: string; value: string }[] = [];
+  let at = 0;
+  for (const x of texts) {
+    if (x.unit !== 'label' || x.value === '' || !part.startsWith(x.value, at)) continue;
+    const end = at + x.value.length;
+    if (part.startsWith('; ', end)) { printed.push(x); at = end + 2; } else if (end === part.length - 1 && part.endsWith('.')) { printed.push(x); at = end + 1; }
   }
-  return `${groups.flat().join('; ')}.` === evidencePart.trim() ? groups : null;
+  return exact(groupsOf(printed));
 }
 
 export type ObservationsVM = {
