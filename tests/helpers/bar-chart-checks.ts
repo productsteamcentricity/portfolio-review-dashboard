@@ -3,7 +3,7 @@
 // repair a chart part whose children are out of order) and the chart against what it was asked to draw. Each check
 // returns its faults as lines; an empty list is a pass.
 
-import { parseXml, type XmlNode } from './slide-inventory.ts';
+import { chartDetail, parseXml, type ChartDetail, type XmlNode } from './slide-inventory.ts';
 import type { Chart } from './slide-inventory.ts';
 
 /**
@@ -80,28 +80,28 @@ export type BarWant = {
 };
 
 /** The chart against what it was asked to draw (a native 100% stacked column chart with its own workbook). */
-export function barChartFaults(c: Chart, w: BarWant): string[] {
+export function barChartFaults(c: Chart, w: BarWant, d: ChartDetail = chartDetail(c.xml)): string[] {
   const f: string[] = [];
   const eq = (what: string, got: unknown, want: unknown): void => {
     if (JSON.stringify(got) !== JSON.stringify(want)) f.push(`${what}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   };
   eq('type', c.type, 'barChart');
-  eq('barDir', c.bar?.dir, 'col');
-  eq('grouping', c.bar?.grouping, 'percentStacked');
-  eq('overlap', c.bar?.overlap, 100);
-  eq('axis ids', c.bar?.axIds, [c.catAxis?.id, c.valAxis?.id]);
-  eq('value axis min, max, format', [c.valAxis?.min, c.valAxis?.max, c.valAxis?.numFmt], [0, 1, '0%']);
+  eq('barDir', d.bar?.dir, 'col');
+  eq('grouping', d.bar?.grouping, 'percentStacked');
+  eq('overlap', d.bar?.overlap, 100);
+  eq('axis ids', d.bar?.axIds, [d.catAxis?.id, d.valAxis?.id]);
+  eq('value axis min, max, format', [d.valAxis?.min, d.valAxis?.max, d.valAxis?.numFmt], [0, 1, '0%']);
   eq('gridlines', c.gridlines, false);
-  eq('category rotation', c.catAxis?.rotation ?? 0, w.categoryRotation);
-  for (const [k, a] of [['category axis', c.catAxis], ['value axis', c.valAxis]] as const) {
+  eq('category rotation', d.catAxis?.rotation ?? 0, w.categoryRotation);
+  for (const [k, a] of [['category axis', d.catAxis], ['value axis', d.valAxis]] as const) {
     eq(`${k} text`, [a?.size, a?.font, a?.colour, a?.deleted], [w.axisSize, w.face, w.textColour, false]);
     eq(`${k} line`, a?.line?.colour, w.axisLineColour);
   }
   eq('legend', c.legend, { position: 'b', size: w.legendSize, font: w.face });
   if (!c.embedding) f.push('no embedded workbook');
-  eq('series count', c.seriesList.length, w.series.length);
+  eq('series count', d.series.length, w.series.length);
   w.series.forEach((s, i) => {
-    const got = c.seriesList[i];
+    const got = d.series[i];
     if (!got) return;
     eq(`series ${i} name`, got.name, s.name);
     eq(`series ${i} colour`, got.colour, s.colour);

@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadPptxGenJS, REPO } from '../../helpers/pptxgenjs.ts';
-import { slideInventory, parseXml, all, kid, type Chart } from '../../helpers/slide-inventory.ts';
+import { chartDetail, slideInventory, parseXml, all, kid, type Chart, type ChartDetail, type ChartSeries } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, rangeCells, readPackage, targets, typeOf } from '../../helpers/pptx-package.ts';
 import { barChartFaults, orderFaults, type BarWant } from '../../helpers/bar-chart-checks.ts';
 import { addPercentStackedBar, segmentLabel, STACKED_BAR_SIZES, SUM_TOLERANCE, type StackedBarSpec } from '../../../app/src/exports/pptx/stacked-bar.ts';
@@ -56,14 +56,21 @@ async function deckOf(s: StackedBarSpec): Promise<{ bytes: Uint8Array; labels: B
   return { bytes: await postprocessDeck(raw, { now: NOW, charts: [labels] }, lib.JSZip), labels };
 }
 
-async function chartOf(bytes: Uint8Array): Promise<Chart> {
+/** The inventory's chart with every series and the axes (chartDetail) beside it. */
+type FullChart = Chart & { seriesList: ChartSeries[]; bar: ChartDetail['bar']; catAxis: ChartDetail['catAxis']; valAxis: ChartDetail['valAxis'] };
+
+async function chartOf(bytes: Uint8Array): Promise<FullChart> {
   const inv = await slideInventory(bytes, lib.JSZip);
   assert.equal(inv.slides.length, 1);
   const charts = inv.slides[0]!.charts;
   assert.equal(charts.length, 1);
   assert.deepEqual(inv.slides[0]!.shapes.map((x) => x.kind), ['chart'], 'the one shape is the chart frame (no picture)');
-  return charts[0]!;
+  const c = charts[0]!;
+  const d = chartDetail(c.xml);
+  return { ...c, seriesList: d.series, bar: d.bar, catAxis: d.catAxis, valAxis: d.valAxis };
 }
+
+const det = (c: FullChart): ChartDetail => ({ series: c.seriesList, bar: c.bar, catAxis: c.catAxis, valAxis: c.valAxis });
 
 function want(s: StackedBarSpec): BarWant {
   return {
@@ -132,7 +139,7 @@ describe('100% stacked column chart: the hand example', () => {
   test('a native chart part with its own workbook; series, colours, values, labels by hand', async () => {
     const { bytes, labels } = await deckOf(HAND);
     const c = await chartOf(bytes);
-    assert.deepEqual(barChartFaults(c, want(HAND)), []);
+    assert.deepEqual(barChartFaults(c, want(HAND), det(c)), []);
     packageChecks(bytes, c);
     // By hand (header).
     assert.deepEqual(labels.series.map((s) => s.points), [['75.0%', '50.0%', null], ['25.0%', '33.3%', '100.0%'], [null, '16.7%', null]]);
@@ -187,7 +194,7 @@ describe('100% stacked column chart: sizes and counts', () => {
       for (let i = 0; i < n; i++) assert.ok(Math.abs(s.series.reduce((t, x) => t + x.values[i]!, 0) - 100) < 1e-9);
       const { bytes } = await deckOf(s);
       const c = await chartOf(bytes);
-      assert.deepEqual(barChartFaults(c, want(s)), []);
+      assert.deepEqual(barChartFaults(c, want(s), det(c)), []);
       packageChecks(bytes, c);
       assert.equal(c.seriesList.length, k);
       assert.ok(c.seriesList.every((x) => x.categories.length === n && x.labels.length === n));
@@ -205,7 +212,7 @@ describe('100% stacked column chart: segments and sums', () => {
       { name: 'Hybrid', values: [0, 0.996, 0] },
     ]);
     const c = await chartOf((await deckOf(s)).bytes);
-    assert.deepEqual(barChartFaults(c, want(s)), []);
+    assert.deepEqual(barChartFaults(c, want(s), det(c)), []);
     assert.deepEqual(c.seriesList.map((x) => x.labels.map((l) => (l.deleted ? null : l.text))), [['98.0%', '97.0%', '100.0%'], [null, '2.0%', null], [null, null, null]]);
     assert.deepEqual([segmentLabel(1.994, 2), segmentLabel(2.004, 2), segmentLabel(2, 2), segmentLabel(0, 2), segmentLabel(0, 0)], [null, '2.0%', '2.0%', null, null]);
   });
@@ -213,7 +220,7 @@ describe('100% stacked column chart: segments and sums', () => {
   test('a category whose shares add to 99.99 or 100.01 is drawn, its labels as given; further off is refused', async () => {
     const s = spec(['Low', 'High'], [{ name: 'Equity', values: [33.33, 33.34] }, { name: 'Debt', values: [33.33, 33.34] }, { name: 'Hybrid', values: [33.33, 33.33] }]);
     const c = await chartOf((await deckOf(s)).bytes);
-    assert.deepEqual(barChartFaults(c, want(s)), []);
+    assert.deepEqual(barChartFaults(c, want(s), det(c)), []);
     assert.deepEqual(c.seriesList.map((x) => x.labels.map((l) => l.text)), [['33.3%', '33.3%'], ['33.3%', '33.3%'], ['33.3%', '33.3%']]);
     assert.equal(SUM_TOLERANCE, 0.05);
     const slide = new lib.PptxGenJS().addSlide() as never;
@@ -236,7 +243,7 @@ describe('100% stacked column chart: text', () => {
     const s = spec(names, [{ name: 'Equity', values: [50, 60, 70, 80, 90] }, { name: 'Debt', values: [50, 40, 30, 20, 10] }], { categoryLabelRotation: -45, altText: 'Alt & <text>' });
     const { bytes } = await deckOf(s);
     const c = await chartOf(bytes);
-    assert.deepEqual(barChartFaults(c, want(s)), []);
+    assert.deepEqual(barChartFaults(c, want(s), det(c)), []);
     packageChecks(bytes, c);
     assert.deepEqual(c.seriesList[0]!.categories, ['A & B <C> "q" \'s\'', 'Ünïcödé 客户 ग्राहक', `${long}X`, 'CtlChar', '$& $\' $$']);
     assert.equal(c.descr, 'Alt & <text>');
@@ -291,12 +298,12 @@ describe('100% stacked column chart: the rewrite refuses what it cannot label', 
     const { bytes } = await deckOf(HAND);
     const c = await chartOf(bytes);
     const w = want(HAND);
-    assert.ok(barChartFaults({ ...c, bar: { ...c.bar!, grouping: 'stacked' } }, w).some((l) => l.startsWith('grouping')));
+    assert.ok(barChartFaults(c, w, det({ ...c, bar: { ...c.bar!, grouping: 'stacked' } })).some((l) => l.startsWith('grouping')));
     const zero = structuredClone(c);
     zero.seriesList[2]!.labels[0] = { ...zero.seriesList[2]!.labels[0]!, deleted: false, text: '0.0%' };
-    assert.ok(barChartFaults(zero, w).some((l) => l.startsWith('series 2 point 0 label')));
-    assert.ok(barChartFaults({ ...c, seriesList: [...c.seriesList].reverse() }, w).some((l) => l.startsWith('series 0 name')), 'legend order');
-    assert.ok(barChartFaults({ ...c, valAxis: { ...c.valAxis!, max: 100 } }, w).some((l) => l.startsWith('value axis')));
+    assert.ok(barChartFaults(zero, w, det(zero)).some((l) => l.startsWith('series 2 point 0 label')));
+    assert.ok(barChartFaults(c, w, det({ ...c, seriesList: [...c.seriesList].reverse() })).some((l) => l.startsWith('series 0 name')), 'legend order');
+    assert.ok(barChartFaults(c, w, det({ ...c, valAxis: { ...c.valAxis!, max: 100 } })).some((l) => l.startsWith('value axis')));
     // A picture where the chart should be: the slide holds no chart and its one shape is a picture.
     const pptx = new lib.PptxGenJS() as PptxPresentation;
     pptx.layout = 'LAYOUT_WIDE';

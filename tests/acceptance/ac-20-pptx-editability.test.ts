@@ -84,7 +84,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { Shape, Slide, SlideInventory } from '../helpers/slide-inventory.ts';
-import { slideInventory, parseXml, all, kid } from '../helpers/slide-inventory.ts';
+import { chartDetail, slideInventory, parseXml, all, kid } from '../helpers/slide-inventory.ts';
 import { bookRow, committedLookthroughSources } from '../helpers/lookthrough.ts';
 import { loadSheetJS, REPO } from '../helpers/sheetjs.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
@@ -481,9 +481,10 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
         if (c.type === 'barChart') {
           // A 100% stacked column chart (W-117a0, stacked-bar.ts): one series per category name, its colour that name's
           // token on every series; the schema's element order; labels checked in the sizes test.
-          assert.deepEqual(c.seriesList.map((x) => x.colour), c.seriesList.map((x) => hex(TOKENS.category[x.name]!)), `${d.label} ${c.name}`);
+          const x = chartDetail(c.xml);
+          assert.deepEqual(x.series.map((s) => s.colour), x.series.map((s) => hex(TOKENS.category[s.name]!)), `${d.label} ${c.name}`);
           assert.deepEqual(orderFaults(c.xml), [], `${d.label} ${c.name}`);
-          assert.deepEqual([c.bar?.grouping, c.bar?.overlap, c.gridlines], ['percentStacked', 100, false], `${d.label} ${c.name}`);
+          assert.deepEqual([x.bar?.grouping, x.bar?.overlap, c.gridlines], ['percentStacked', 100, false], `${d.label} ${c.name}`);
           assert.equal(c.legend?.size, T.legend);
           assert.equal(c.legend?.font, FACE);
           continue;
@@ -587,11 +588,12 @@ describe('AC-20 fonts and sizes', () => {
           assert.equal(c.defaults.size, T.chartLabel, `${d.label} ${c.name} label defaults`);
           for (const l of c.labels.filter((x) => !x.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
           // Every series (a bar chart has one per category name; W-117a0): its defaults and every label written.
-          for (const s of c.seriesList) {
-            assert.equal(s.defaults.size, T.chartLabel, `${d.label} ${c.name} ${s.name} label defaults`);
-            for (const l of s.labels.filter((x) => !x.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
+          const x = chartDetail(c.xml);
+          for (const sr of x.series) {
+            assert.equal(sr.defaults.size, T.chartLabel, `${d.label} ${c.name} ${sr.name} label defaults`);
+            for (const l of sr.labels.filter((y) => !y.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
           }
-          for (const a of [c.catAxis, c.valAxis]) if (a) { f.used.add(a.size!); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); }
+          for (const a of [x.catAxis, x.valAxis]) if (a) { f.used.add(a.size!); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); }
         }
       }
     }
