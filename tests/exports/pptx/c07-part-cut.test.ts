@@ -256,19 +256,24 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     assert.ok(y.notes.includes(`A part of CON-02 is withheld (${WORDING_AWAITING_OWNER}); the other parts are printed.`), y.notes);
   });
 
-  test('EXPECTED GAP (TC-7 amendment 8, reported, C-13 not changed): C-13 builds at 14 long-named funds and refuses at 15, 28 and 60', async () => {
-    // C-13 does not cut: an observation that does not fit an empty slide refuses the slide (C-13.ts), so a full deck with
-    // C-13 is refused for these books and "continued on the Observations slide" is then reachable only through a deck that
-    // has C-13 for a shorter book; a deck without C-13 ends the row with CONTINUED_NOT_IN_DECK (next test).
-    for (const [n, builds] of [[14, true], [15, false], [28, false], [60, false]] as const) {
+  test('W-119a (was the EXPECTED GAP of TC-7 amendment 8): C-13 builds at 14, 15, 28 and 60 long-named funds; the C-07 row\'s "(continued on the Observations slide)" points at slides that hold the rest', async () => {
+    // W-119a: a long generated finding continues on the following Observations slides, cut only between funds (the
+    // Moderator's decisions D26 and D34 under the owner's delegation of 10 Dec 2026). 14 funds: one slide, as before.
+    for (const [n, pages] of [[14, 1], [15, 2], [28, 2], [60, 4]] as const) {
       const { c, rules } = composeBook({ funds: Array.from({ length: n }, (_x, i) => fundOf(i)) });
       const vm = observationsVM(c, {}, rules);
-      if (builds) {
-        const { inv } = await deckOf((pptx) => renderC13(pptx, vm, opts));
-        const all = inv.slides.flatMap((s) => s.shapes.map((o) => o.text)).join(' ');
-        assert.ok(all.includes(part(perfCard(vm.groups.flatMap((g) => g.items)), 'Diagnosis')), `${n}: C-13 prints the whole sentence`);
-      } else {
-        await assert.rejects(deckOf((pptx) => renderC13(pptx, vm, opts)), /^Error: C-13: the observation PERF-06 \(behind on 1Y\+3Y\+5Y\) and the notes that must stay with it do not fit an empty slide/);
+      const k = perfCard(vm.groups.flatMap((g) => g.items));
+      const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
+      assert.equal(result.pages, pages, `${n}`);
+      const pieces = inv.slides.map((s) => s.shapes.filter((o) => / bullets$/.test(o.name)).flatMap((o) => o.text.split(NL))
+        .filter((l) => !l.startsWith('Data quality:')).map((l) => l.replace(/^\u2022 /, '')).join(' '));
+      assert.equal(pieces.join(' '), k.text, `${n}: the slides hold the whole finding, once`);
+      assert.ok(pieces[0]!.startsWith(part(k, 'Diagnosis')), `${n}: C-13 prints the whole sentence first`);
+      for (let i = 0; i < n; i++) assert.equal(pieces.filter((p) => p.includes(`${nameOf(i)} 1Y:`)).length, 1, `${n}: F${i + 1} on one slide`);
+      for (let i = 0; i < n; i++) assert.ok(pieces.findIndex((p) => p.includes(`${nameOf(i)} 1Y:`)) === pieces.findIndex((p) => p.includes(`${nameOf(i)} 5Y:`)), `${n}: F${i + 1}'s readings together`);
+      if (n >= 28) {
+        const x = await slide(c, rules);
+        assert.ok(x.rows[x.result.attention.indexOf(k.key)]!.endsWith(CONTINUED_C13), `${n}: the C-07 row continues on the Observations slide`);
       }
     }
   });
