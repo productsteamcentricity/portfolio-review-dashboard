@@ -40,7 +40,8 @@ describe('1. PERF-06 at watch is shown with its evidence', () => {
     const x = c.shown[0]!;
     assert.equal(x.observation.severity, 'watch');
     assert.equal(x.text!.parts.diagnosis, '', 'the bank words no one-tenor sentence: left out');
-    assert.equal(x.text!.parts.evidence, 'Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind.');
+    // W-101 fix 1: the 1Y reading the fund is ahead on is printed too
+    assert.equal(x.text!.parts.evidence, 'Papa Fund 1Y: 10.00% against Sample Benchmark TRI 9.00%, 1.00 pp ahead; Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind.');
     const card = observationsVM(c, {}, [PERF_06]).groups[0]!.items[0]!;
     assert.equal(card.severity, 'watch');
     assert.deepEqual(card.parts.map((p) => p.label), ['Evidence', 'Implication'], 'W-93: the monitoring sentence as the implication, no mark');

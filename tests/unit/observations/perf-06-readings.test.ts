@@ -18,7 +18,7 @@ import { ADVICE_WORDS, APPROVED_ADVICE_EXCEPTIONS, composeRun, WORDING_AWAITING_
 import { lintObservationText } from '../../../app/src/observations/lint.ts';
 import { reviewOnlySnapshotSlots } from '../../../app/src/observations/snapshot.ts';
 import {
-  behindLine, inLineLine, PERF_06, PERF_06_LAG_HUNDREDTHS, PERF_06_MONITOR_TEXT, PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT,
+  aheadOrLevelLine, behindLine, inLineLine, PERF_06, PERF_06_LAG_HUNDREDTHS, PERF_06_MONITOR_TEXT, PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT,
   PERF_TENORS, perfReadings, printedGapHundredths,
 } from '../../../app/src/observations/rules/perf-06.ts';
 import type { PerfFundRow } from '../../../app/src/observations/rules/perf-06.ts';
@@ -121,19 +121,24 @@ describe('W-93: the hand-worked cases on the real composer (screen card, C-13, C
     }]);
   });
 
-  test('D and E: 1Y and 5Y lag, 3Y ahead (D) or missing (E): attention "behind on 1Y+5Y", the owner\'s "Switch review" (W-101)', () => {
-    const ev = `${L('1Y', '8.00', '9.00', '1.00')}; ${L('5Y', '14.00', '15.00', '1.00')}.`;
-    for (const r3 of [{ r3y: 14, bm3y: 13 }, { bm3y: 13 }]) {
+  test('D and E: 1Y and 5Y lag, 3Y ahead (D) or missing (E): attention "behind on 1Y+5Y", the owner\'s "Switch review" (W-101); D prints its 3Y ahead line, so the two cards differ (fix 1)', () => {
+    const ahead = `Alpha Fund 3Y: 14.00% against Sample Benchmark TRI 13.00%, 1.00 pp ahead`;
+    const want = {
+      D: { ev: `${L('1Y', '8.00', '9.00', '1.00')}; ${ahead}; ${L('5Y', '14.00', '15.00', '1.00')}.`, items: [['perf.byFund[Alpha].r1y-vs-bm1y', L('1Y', '8.00', '9.00', '1.00'), 'label'], ['perf.byFund[Alpha].r3y-vs-bm3y', ahead, 'label'], ['perf.byFund[Alpha].r5y-vs-bm5y', L('5Y', '14.00', '15.00', '1.00'), 'label']] },
+      E: { ev: `${L('1Y', '8.00', '9.00', '1.00')}; ${L('5Y', '14.00', '15.00', '1.00')}.`, items: [['perf.byFund[Alpha].r1y-vs-bm1y', L('1Y', '8.00', '9.00', '1.00'), 'label'], ['perf.byFund[Alpha].r5y-vs-bm5y', L('5Y', '14.00', '15.00', '1.00'), 'label']] },
+    };
+    const full: string[] = [];
+    for (const [k, r3] of [['D', { r3y: 14, bm3y: 13 }], ['E', { bm3y: 13 }]] as const) {
       const c = run([row('Alpha', { r1y: 8, bm1y: 9, r5y: 14, bm5y: 15, ...r3 })]);
       assert.equal(c.shown.length, 1);
       const x = c.shown[0]!;
       assert.deepEqual([x.observation.severity, x.observation.subject, x.materiality], ['attention', 'behind on 1Y+5Y', 0], 'materiality 0 without shares');
-      assert.deepEqual(x.text!.parts, { diagnosis: S1('1Y and 5Y'), evidence: ev, implication: '' });
-      // amendment 4: the subject and the evidence are the lagging lines as before, so the edit key and fingerprint hold
-      assert.deepEqual(x.observation.evidence.map((e) => [e.metric, e.value, e.unit]), [
-        ['perf.byFund[Alpha].r1y-vs-bm1y', L('1Y', '8.00', '9.00', '1.00'), 'label'], ['perf.byFund[Alpha].r5y-vs-bm5y', L('5Y', '14.00', '15.00', '1.00'), 'label'],
-      ]);
+      assert.deepEqual(x.text!.parts, { diagnosis: S1('1Y and 5Y'), evidence: want[k].ev, implication: '' }, k);
+      assert.deepEqual(x.observation.evidence.map((e) => [e.metric, e.value, e.unit]), want[k].items, k);
+      assert.equal(x.text!.full, `${S1('1Y and 5Y')} ${want[k].ev}`, k);
+      full.push(x.text!.full);
     }
+    assert.notEqual(full[0], full[1], 'a reading ahead never prints as a missing figure');
   });
 
   test('3Y and 5Y lag: attention on 3Y and 5Y', () => {
@@ -168,10 +173,12 @@ describe('W-93: the hand-worked cases on the real composer (screen card, C-13, C
     assert.equal(p!.c13, `${L('1Y', '8.00', '9.00', '1.00')}; ${IL('3Y', '12.00', '12.09', '0.09')}. Alpha Fund lags on the 1Y reading only, so it warrants continued monitoring.`);
   });
 
-  test('K: equal, ahead, or 11.996 v 12.004 (prints 12.00 v 12.00): not behind, no line', () => {
+  test('K: equal, ahead, or 11.996 v 12.004 (prints 12.00 v 12.00): not behind, no card alone; beside a lagging reading an ahead and a level line (fix 1)', () => {
     assert.deepEqual(printedOf([row('Alpha', { r1y: 9, bm1y: 9, r3y: 14, bm3y: 13, r5y: 11.996, bm5y: 12.004 })]), []);
-    const c = run([row('Alpha', { r1y: 8, bm1y: 9, r3y: 14, bm3y: 13, r5y: 11.996, bm5y: 12.004 })]);
-    assert.equal(c.shown[0]!.observation.evidence.length, 1, 'only the 1Y line');
+    const [p] = printedOf([row('Alpha', { r1y: 8, bm1y: 9, r3y: 14, bm3y: 13, r5y: 11.996, bm5y: 12.004 })]);
+    assert.deepEqual([p!.severity, p!.subject], ['watch', 'behind on 1Y']);
+    assert.equal(p!.c13, `${L('1Y', '8.00', '9.00', '1.00')}; Alpha Fund 3Y: 14.00% against Sample Benchmark TRI 13.00%, 1.00 pp ahead; `
+      + 'Alpha Fund 5Y: 12.00% against Sample Benchmark TRI 12.00%, level. Alpha Fund lags on the 1Y reading only, so it warrants continued monitoring.');
   });
 
   test('M: Alpha and Beta both 1Y+3Y: one attention, plural; Alpha 1Y+3Y and Beta 3Y+5Y: two findings, singular each', () => {
@@ -313,7 +320,7 @@ describe('W-101: any two readings or all three, the frozen readings phrase, one 
       ['1Y+3Y, 5Y in line', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5, r5y: 14, bm5y: 14.09 }, ['attention', 'behind on 1Y+3Y', `${S1('1Y and 3Y')} ${L1}; ${L3}; ${IL('5Y', '14.00', '14.09', '0.09')}.`]],
       ['3Y+5Y, 1Y missing', { r3y: 12, bm3y: 13.5, r5y: 14, bm5y: 15 }, ['attention', 'behind on 3Y+5Y', `${S1('3Y and 5Y')} ${L3}; ${L5}.`]],
       ['3Y+5Y, 1Y in line', { r1y: 8.95, bm1y: 9, r3y: 12, bm3y: 13.5, r5y: 14, bm5y: 15 }, ['attention', 'behind on 3Y+5Y', `${S1('3Y and 5Y')} ${IL('1Y', '8.95', '9.00', '0.05')}; ${L3}; ${L5}.`]],
-      ['1Y+5Y, 3Y ahead', { r1y: 8, bm1y: 9, r3y: 14, bm3y: 13, r5y: 14, bm5y: 15 }, ['attention', 'behind on 1Y+5Y', `${S1('1Y and 5Y')} ${L1}; ${L5}.`]],
+      ['1Y+5Y, 3Y ahead', { r1y: 8, bm1y: 9, r3y: 14, bm3y: 13, r5y: 14, bm5y: 15 }, ['attention', 'behind on 1Y+5Y', `${S1('1Y and 5Y')} ${L1}; Alpha Fund 3Y: 14.00% against Sample Benchmark TRI 13.00%, 1.00 pp ahead; ${L5}.`]],
       ['1Y+5Y, 3Y in line', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 12.09, r5y: 14, bm5y: 15 }, ['attention', 'behind on 1Y+5Y', `${S1('1Y and 5Y')} ${L1}; ${IL('3Y', '12.00', '12.09', '0.09')}; ${L5}.`]],
       ['1Y+5Y, no 3Y figure', { r1y: 8, bm1y: 9, bm3y: 13, r5y: 14, bm5y: 15 }, ['attention', 'behind on 1Y+5Y', `${S1('1Y and 5Y')} ${L1}; ${L5}.`]],
       ['all three', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5, r5y: 14, bm5y: 15 }, ['attention', 'behind on 1Y+3Y+5Y', `${ALL3} ${L1}; ${L3}; ${L5}.`]],
@@ -412,5 +419,57 @@ describe('W-101: any two readings or all three, the frozen readings phrase, one 
     const rows = sheetRowsOf(funds);
     assert.equal(rows.length, 1);
     assert.deepEqual([rows[0]!.ruleId, rows[0]!.subject, rows[0]!.severity, rows[0]!.evidence, rows[0]!.generated, rows[0]!.slide], ['PERF-06', 'behind on 1Y+5Y', 'attention', ev, `${dia} ${ev}`, `${dia} ${ev}`]);
+  });
+});
+
+// ---- W-101 fix 1 (financial review): every tenor with both figures of a fund that has a card prints a line; the ahead and
+// level lines are the Moderator's default wording, awaiting the owner. "in line" stays reserved for behind by under 0.10.
+describe('W-101 fix 1: ahead and level lines', () => {
+  const AH = (n: string, t: string, a: string, b: string, d: string) => `${n} Fund ${t}: ${a}% against Sample Benchmark TRI ${b}%, ${d} pp ahead`;
+  const LV = (n: string, t: string, a: string) => `${n} Fund ${t}: ${a}% against Sample Benchmark TRI ${a}%, level`;
+
+  test('the line forms: ahead (0.05 prints "0.05 pp ahead", never "in line"), level on the printed figures, none for a missing figure', () => {
+    assert.equal(aheadOrLevelLine(row('Alpha', { r3y: 14, bm3y: 13 }), '3Y'), AH('Alpha', '3Y', '14.00', '13.00', '1.00'));
+    assert.equal(aheadOrLevelLine(row('Alpha', { r3y: 13.05, bm3y: 13 }), '3Y'), AH('Alpha', '3Y', '13.05', '13.00', '0.05'));
+    assert.equal(aheadOrLevelLine(row('Alpha', { r3y: 12.004, bm3y: 11.996 }), '3Y'), LV('Alpha', '3Y', '12.00'));
+    assert.equal(aheadOrLevelLine(row('Alpha', { r1y: -1, bm1y: -3.5 }), '1Y'), AH('Alpha', '1Y', '-1.00', '-3.50', '2.50'));
+  });
+
+  test('watch, one fund: 3Y lags, 1Y ahead by 0.05, 5Y level', () => {
+    const [p] = printedOf([row('Alpha', { r1y: 9.05, bm1y: 9, r3y: 12, bm3y: 13.5, r5y: 15, bm5y: 15 })]);
+    assert.deepEqual([p!.severity, p!.subject], ['watch', 'behind on 3Y']);
+    assert.equal(p!.c13, `${AH('Alpha', '1Y', '9.05', '9.00', '0.05')}; ${L('3Y', '12.00', '13.50', '1.50')}; ${LV('Alpha', '5Y', '15.00')}. ${MON('3Y')}`);
+  });
+
+  test('attention, several funds: Alpha and Beta lag on 1Y and 5Y; Alpha 3Y ahead, Beta 3Y level; lines grouped by fund in tenor order', () => {
+    const [p, none] = printedOf([
+      row('Alpha', { r1y: 8, bm1y: 9, r3y: 14, bm3y: 13, r5y: 14, bm5y: 15 }), row('Beta', { r1y: 7, bm1y: 9, r3y: 13, bm3y: 13, r5y: 13, bm5y: 15 }),
+    ]);
+    assert.equal(none, undefined);
+    const b = B('Beta');
+    assert.deepEqual([p!.severity, p!.subject], ['attention', 'behind on 1Y+5Y']);
+    assert.equal(p!.c13, `${SW('Alpha Fund and Beta Fund', 'both the 1Y and 5Y readings', 2)} ${L('1Y', '8.00', '9.00', '1.00')}; ${AH('Alpha', '3Y', '14.00', '13.00', '1.00')}; `
+      + `${L('5Y', '14.00', '15.00', '1.00')}; ${b('1Y', '7.00', '9.00', '2.00')}; ${LV('Beta', '3Y', '13.00')}; ${b('5Y', '13.00', '15.00', '2.00')}.`);
+  });
+
+  test('watch, several funds: Alpha and Beta lag on 1Y only; Beta ahead on 5Y', () => {
+    const [p] = printedOf([row('Alpha', { r1y: 8, bm1y: 9 }), row('Beta', { r1y: 7, bm1y: 9, r5y: 16, bm5y: 15 })]);
+    assert.equal(p!.c13, `${L('1Y', '8.00', '9.00', '1.00')}; ${B('Beta')('1Y', '7.00', '9.00', '2.00')}; ${AH('Beta', '5Y', '16.00', '15.00', '1.00')}. `
+      + 'Alpha Fund and Beta Fund lag on the 1Y reading only, so they warrant continued monitoring.');
+  });
+
+  test('ahead or level lines never create a card: a fund ahead on every reading, or level and in line, gets none; another fund\'s card does not print it', () => {
+    assert.deepEqual(printedOf([row('Alpha', { r1y: 10, bm1y: 9, r3y: 14, bm3y: 13, r5y: 16, bm5y: 15 })]), []);
+    assert.deepEqual(printedOf([row('Alpha', { r1y: 9, bm1y: 9, r3y: 12, bm3y: 12.09 })]), []);
+    const [p, none] = printedOf([row('Alpha', { r1y: 8, bm1y: 9 }), row('Zulu', { r1y: 10, bm1y: 9, r3y: 14, bm3y: 13 })]);
+    assert.equal(none, undefined);
+    assert.equal(p!.c13, `${L('1Y', '8.00', '9.00', '1.00')}. ${MON('1Y')}`);
+  });
+
+  test('a card that gains an ahead line gets a new fingerprint (a stored edit on it is set aside); subject unchanged', () => {
+    const withAhead = run([row('Alpha', { r1y: 8, bm1y: 9, r3y: 14, bm3y: 13, r5y: 14, bm5y: 15 })]).shown[0]!.observation;
+    const noFigure = run([row('Alpha', { r1y: 8, bm1y: 9, r5y: 14, bm5y: 15 })]).shown[0]!.observation;
+    assert.equal(withAhead.subject, noFigure.subject);
+    assert.notEqual(withAhead.fingerprint, noFigure.fingerprint);
   });
 });

@@ -69,12 +69,12 @@ describe('PERF-06 persistent trailing laggards', () => {
     const obs = fired(run1(PERF_06, m));
     assert.equal(obs.length, 1);
     assert.equal(obs[0]!.severity, 'watch');
-    assert.equal(obs[0]!.evidence.length, 2, 'one item per fund on the tenor');
+    assert.equal(obs[0]!.evidence.length, 3, 'one item per fund per tenor with both figures (W-101 fix 1: Beta\'s 3Y ahead too)');
     assert.equal(obs[0]!.affectedShare, 0, 'no shares supplied: 0, a default awaiting the owner');
     assert.deepEqual(fillTemplate(PERF_06_SWITCH_TEXT, obs[0]!.fills!), { unfilled: 'lag_readings' });
     const c = composed(PERF_06, m);
     assert.deepEqual(c.shown.map((x) => [x.observation.severity, x.text!.parts.diagnosis, x.text!.parts.evidence, x.text!.parts.implication]), [['watch', '',
-      'Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Beta Fund 1Y: 7.00% against Nifty 500 - TRI 9.00%, 2.00 pp behind.',
+      'Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Beta Fund 1Y: 7.00% against Nifty 500 - TRI 9.00%, 2.00 pp behind; Beta Fund 3Y: 14.00% against Nifty 500 - TRI 13.50%, 0.50 pp ahead.',
       'Alpha Fund and Beta Fund lag on the 1Y reading only, so they warrant continued monitoring.']],
     'W-53c: the switch-review diagnosis is left out; W-93: the watch says continued monitoring');
   });

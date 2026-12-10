@@ -31,8 +31,11 @@
 // EVIDENCE (review V-50 M2): one item per fund per tenor it LAGS on, naming the benchmark and giving both figures and the
 // difference in percentage points, each to two decimals (unchanged lines); and, for a fund that has a finding, one item
 // per tenor it is IN LINE on: "<fund> 5Y: 14.00% against <benchmark> 14.09%, in line (0.09 pp behind)" (the owner's
-// "mention it is in line"; wording a default). Within each fund the lines go in tenor order. The evidence part lists the
-// items' lines.
+// "mention it is in line"; wording a default); W-101 fix 1 (financial review): for a fund that has a finding, also one
+// item per tenor it is AHEAD on ("<fund> 3Y: 14.00% against <benchmark> 13.00%, 1.00 pp ahead") or LEVEL on ("<fund> 3Y:
+// 13.00% against <benchmark> 13.00%, level"), so a reading ahead is never read as a missing figure (wording the
+// Moderator's default, awaiting the owner; "in line" stays reserved for a fund behind by under 0.10). A tenor with a
+// missing figure prints no line. Within each fund the lines go in tenor order. The evidence part lists the items' lines.
 // Findings (defaults awaiting the owner where the owner's rule does not say):
 //   - attention: the funds lagging on at least `persistence_tenors`, and at least two, readings (W-101: any two of 1Y, 3Y
 //     and 5Y, or all three), one finding per distinct set of lagging tenors (subject "behind on 1Y+3Y", "behind on 1Y+5Y",
@@ -147,6 +150,16 @@ export function inLineLine(f: PerfFundRow, t: PerfTenor): string {
   return `${f.name} ${t}: ${pctText(a)} against ${f.bench ?? 'its benchmark'} ${pctText(b)}, in line (${formatIndian(b - a, DEFAULT_DECIMALS)} pp behind)`;
 }
 
+/** W-101 fix 1: a tenor the fund is ahead on, or level with, as the evidence states it: "<fund> 3Y: 14.00% against
+ * <benchmark> 13.00%, 1.00 pp ahead" / "..., level". The same printed figures as behindLine; the difference is the fund's
+ * printed figure minus the benchmark's, formatted as behindLine's (wording the Moderator's default, awaiting the owner). */
+export function aheadOrLevelLine(f: PerfFundRow, t: PerfTenor): string {
+  const a = printed(f[FIELD[t]]!);
+  const b = printed(f[BM[t]]!);
+  const head = `${f.name} ${t}: ${pctText(a)} against ${f.bench ?? 'its benchmark'} ${pctText(b)}, `;
+  return printedGapHundredths(f, t) === 0 ? `${head}level` : `${head}${formatIndian(a - b, DEFAULT_DECIMALS)} pp ahead`;
+}
+
 /**
  * W-93: the gap on one tenor, the benchmark's figure minus the fund's, both AS PRINTED (two decimals), in WHOLE hundredths
  * of a percentage point; null when either figure is missing. Never a raw float difference: 12.10 against 12.00 is
@@ -182,9 +195,19 @@ const monitorReadings = (lagging: readonly PerfTenor[]): string | null =>
   lagging.length === 1 ? `the ${lagging[0]!} reading only` : null;
 
 type FundReadings = { f: PerfFundRow; lagging: PerfTenor[]; inLine: PerfTenor[] };
-/** A fund's evidence tenors in ladder order: its lagging tenors and its in-line ones. */
-const evidenceTenors = (x: FundReadings): Array<{ t: PerfTenor; lags: boolean }> =>
-  PERF_TENORS.map(([t]) => t).filter((t) => x.lagging.includes(t) || x.inLine.includes(t)).map((t) => ({ t, lags: x.lagging.includes(t) }));
+/** W-101 fix 1: the evidence line of one tenor of a fund that has a finding: lagging, in line, ahead or level; null when a
+ * figure is missing. */
+function tenorLine(f: PerfFundRow, t: PerfTenor): string | null {
+  const g = printedGapHundredths(f, t);
+  if (g === null) return null;
+  if (g >= PERF_06_LAG_HUNDREDTHS) return behindLine(f, t);
+  if (g > 0) return inLineLine(f, t);
+  return aheadOrLevelLine(f, t);
+}
+/** A fund's evidence lines in ladder order: every tenor with both figures (W-101 fix 1; before it, lagging and in line
+ * only). */
+const evidenceLines = (x: FundReadings): Array<{ t: PerfTenor; line: string }> =>
+  PERF_TENORS.flatMap(([t]) => { const line = tenorLine(x.f, t); return line === null ? [] : [{ t, line }]; });
 
 export const PERF_06 = defineRule({
   id: 'PERF-06',
@@ -214,9 +237,9 @@ export const PERF_06 = defineRule({
     const need = ctx.t.persistence_tenors;
     const share = new Map((ctx.values.shares ?? []).map((s) => [s.key, s.pct]));
     const affected = (fs: readonly PerfFundRow[]): number => Math.min(1, Math.max(0, fs.reduce((a, f) => a + (share.get(f.key) ?? 0), 0) / 100));
-    const ev = (f: PerfFundRow, t: PerfTenor, lags: boolean) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}-vs-${BM[t]}`, value: lags ? behindLine(f, t) : inLineLine(f, t), unit: 'label' });
-    const evidenceOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceTenors(x).map(({ t, lags }) => ev(x.f, t, lags)));
-    const linesOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceTenors(x).map(({ t, lags }) => (lags ? behindLine(x.f, t) : inLineLine(x.f, t)))).join('; ');
+    const ev = (f: PerfFundRow, t: PerfTenor, line: string) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}-vs-${BM[t]}`, value: line, unit: 'label' });
+    const evidenceOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceLines(x).map(({ t, line }) => ev(x.f, t, line)));
+    const linesOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceLines(x).map(({ line }) => line)).join('; ');
     // W-101: one finding per distinct set of lagging tenors (key shortest first, e.g. "1Y+5Y"), attention or watch. Subjects
     // (the edit key's last part): "behind on 1Y+3Y" and "behind on 3Y+5Y" keep their funds and sentence; a fund lagging on
     // all three moves from "behind on 3Y+5Y" to "behind on 1Y+3Y+5Y" (an old edit is orphaned, or stale by fingerprint

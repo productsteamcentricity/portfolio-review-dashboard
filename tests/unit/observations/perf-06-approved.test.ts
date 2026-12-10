@@ -76,7 +76,7 @@ describe('W-82, W-93: the owner\'s switch-review sentence prints whole (singular
     const x = c.shown[0]!;
     assert.equal(x.observation.severity, 'watch');
     assert.equal(x.withheldParts, undefined);
-    assert.equal(x.text!.full, 'Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind. Papa Fund lags on the 3Y reading only, so it warrants continued monitoring.');
+    assert.equal(x.text!.full, 'Papa Fund 1Y: 10.00% against Sample Benchmark TRI 9.00%, 1.00 pp ahead; Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind. Papa Fund lags on the 3Y reading only, so it warrants continued monitoring.');
     assert.doesNotMatch(x.text!.full, ADVICE_WORDS);
     const [k] = cards(c);
     assert.deepEqual(k!.parts.map((p) => p.label), ['Evidence', 'Implication']);

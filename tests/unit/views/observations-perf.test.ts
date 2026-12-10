@@ -69,7 +69,7 @@ describe('section 3 evaluates PERF-06, PERF-07 and PERF-10 on each scope', () =>
     const all6 = c.shown.filter((x) => x.observation.ruleId === 'PERF-06');
     // W-53c: Papa (3Y 10.00 against Nifty 500 - TRI 12.00, 1Y ahead) is a watch, shown with its evidence
     assert.deepEqual(all6.filter((x) => x.observation.severity === 'watch').map((x) => [x.text!.parts.evidence, x.text!.parts.implication]),
-      [['Papa Flexi Cap Fund-Reg(G) 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind.',
+      [['Papa Flexi Cap Fund-Reg(G) 1Y: 10.00% against Nifty 500 - TRI 9.00%, 1.00 pp ahead; Papa Flexi Cap Fund-Reg(G) 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind.',
         'Papa Flexi Cap Fund-Reg(G) lags on the 3Y reading only, so it warrants continued monitoring.']], 'W-93: the watch says continued monitoring');
     const p6 = all6.filter((x) => x.observation.severity === 'attention');
     assert.equal(p6.length, 1);
