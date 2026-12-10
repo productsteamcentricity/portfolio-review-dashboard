@@ -14,10 +14,12 @@ import { evaluateRules, type AnyRule } from '../../../app/src/observations/frame
 import { composeRun, WORDING_AWAITING_OWNER, type Composition } from '../../../app/src/observations/compose.ts';
 import { PERF_06 } from '../../../app/src/observations/rules/perf-06.ts';
 import { DIV_03 } from '../../../app/src/observations/rules/div-03.ts';
+import { CON_02 } from '../../../app/src/observations/rules/con-02.ts';
 import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { observationsVM, type ObservationCard, type ObservationEdit } from '../../../app/src/views/observations-vm.ts';
-import { c07Facts, CONTINUED_C13, CONTINUED_NOT_IN_DECK, renderC07, type C07Facts } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C07_ABBREVIATIONS, c07EditedUnits, c07Facts, c07GeneratedUnits, CONTINUED_C13, CONTINUED_NOT_IN_DECK, FAMILY_TITLE, renderC07, type C07Facts } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { cardName, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { SNAPSHOT_FAMILIES, type SnapshotFamily } from '../../../app/src/observations/snapshot.ts';
 import { uploadPageDetails } from '../../../app/src/exports/upload-marks.ts';
 import { LT_UPLOAD_CELL_NO_DATE } from '../../../app/src/views/lookthrough.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -63,6 +65,7 @@ async function slide(c: Composition, rules: AnyRule[], edits: Record<string, Obs
   return { vm, cards, rows, result, s, notes };
 }
 
+const titleOf = (card: ObservationCard): string => FAMILY_TITLE[(Object.keys(SNAPSHOT_FAMILIES) as SnapshotFamily[]).find((f) => SNAPSHOT_FAMILIES[f].includes(card.ruleId))!];
 const perfCard = (cards: ObservationCard[]) => cards.find((k) => k.ruleId === 'PERF-06')!;
 const divCard = (cards: ObservationCard[]) => cards.find((k) => k.ruleId === 'DIV-03')!;
 const part = (k: ObservationCard, label: string) => k.parts.find((p) => p.label === label)!.text;
@@ -79,7 +82,11 @@ function assertNoFragment(x: Awaited<ReturnType<typeof slide>>): void {
     const card = x.vm.groups.flatMap((g) => g.items).find((k) => k.key === key)!;
     if (form === undefined) { assert.ok(sentenceEnd.test(row), `whole row ends a sentence: ${row.slice(-120)}`); return; }
     assert.ok(row.endsWith(CONTINUED_C13), row.slice(-120));
-    if (form.kind === 'name') assert.equal(row, `${cardName(card)}${CONTINUED_C13}`);
+    if (form.kind === 'name') {
+      // the Moderator's decision D30 (10 Dec 2026): the family's title, never the rule id or the engine's subject
+      assert.equal(row, `${titleOf(card)}${CONTINUED_C13}`);
+      assert.ok(!row.includes(card.ruleId) && !row.includes(cardName(card)), row);
+    }
     else assert.ok(sentenceEnd.test(row.slice(0, -CONTINUED_C13.length)), `a cut row ends a sentence before the note: ${row.slice(-160)}`);
     assert.doesNotMatch(row, /switch \(continued|warrant a \(continued|, \(continued/, row.slice(-160));
   });
@@ -111,12 +118,11 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       assertNoFragment(x);
       assertContentArea(x.s);
     });
-    test(`60 funds${div ? ', with a DIV-03 pair' : ' alone'}: the row is the finding's name and the note (the last resort), never a fragment`, async () => {
+    test(`60 funds${div ? ', with a DIV-03 pair' : ' alone'}: the row is the family's title and the note (the last resort, D30), never a fragment`, async () => {
       const { c, rules } = composeBook({ funds: Array.from({ length: 60 }, (_x, i) => fundOf(i)), div: div ? pair() : null });
       const x = await slide(c, rules);
       const k = perfCard(x.cards);
-      assert.equal(x.rows[0], `PERF-06 (behind on 1Y+3Y+5Y)${CONTINUED_C13}`);
-      assert.equal(x.rows[0], `${cardName(k)}${CONTINUED_C13}`);
+      assert.equal(x.rows[0], `Fund quality${CONTINUED_C13}`);
       assert.deepEqual(x.result.cutForms[k.key], { kind: 'name' });
       if (div) assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), DIV_ROW);
       assertNoFragment(x);
@@ -145,7 +151,7 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       const f = x.result.cutForms[d.key];
       forms.push(f === undefined ? 'whole' : f.kind === 'parts' ? `parts ${f.count}` : 'name');
       const row = x.rows[x.result.attention.indexOf(d.key)]!;
-      if (f?.kind === 'name') assert.equal(row, `${cardName(d)}${CONTINUED_C13}`);
+      if (f?.kind === 'name') assert.equal(row, `Overlap${CONTINUED_C13}`);
       if (f?.kind === 'parts') assert.equal(row, `Evidence: ${long('Papa')} and ${long('Quebec')} share 41.20% of their holdings.${CONTINUED_C13}`);
       // the data-quality line under the row still names both funds and their weights (div-03.ts card notes)
       const box = x.s.shapes.find((o) => o.name === `C-07 attention ${x.result.attention.indexOf(d.key) + 1}`)!.text;
@@ -198,7 +204,7 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     const t60 = `${part(k60, 'Diagnosis')} An analyst sentence.`;
     const e60: ObservationEdit = { key: k60.key, scopeKey: 'family', ruleId: k60.ruleId, fingerprint: k60.fingerprint, textGenerated: k60.text!, text: t60, editedAt: '2026-12-10T10:00:00Z' };
     const y = await slide(big.c, big.rules, { [k60.key]: e60 });
-    assert.equal(y.rows[0], `${cardName(k60)}${CONTINUED_C13}`);
+    assert.equal(y.rows[0], `Fund quality${CONTINUED_C13}`);
     assertNoFragment(y);
   });
 
@@ -275,8 +281,152 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: c07Facts({ overview: standardVM(), scope: 'family' }), rules: RULES, observationsInDeck: false, noObservations: 'it is not among the slides of this deck' }, opts));
       const row = inv.slides[0]!.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0]!;
       assert.equal(result.cutForms[k.key]?.kind, kind);
-      assert.equal(row, kind === 'parts' ? `Diagnosis: ${part(k, 'Diagnosis')}${CONTINUED_NOT_IN_DECK}` : `${cardName(k)}${CONTINUED_NOT_IN_DECK}`);
+      assert.equal(row, kind === 'parts' ? `Diagnosis: ${part(k, 'Diagnosis')}${CONTINUED_NOT_IN_DECK}` : `Fund quality${CONTINUED_NOT_IN_DECK}`);
       assert.equal(CONTINUED_NOT_IN_DECK, ' (the full text is in section 3 of the review, not in this deck)');
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-104a fix 1 (reviews V-111a F1, F2; V-111b F1, F4, N1)
+
+const C = CONTINUED_C13;
+const ws = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** A PERF-06 book of n funds with one analyst edit of `text` on its card. */
+async function editedSlide(n: number, text: string, div = false) {
+  const { c, rules } = composeBook({ funds: Array.from({ length: n }, (_x, i) => fundOf(i)), div: div ? pair() : null });
+  const k = perfCard(observationsVM(c, {}, rules).groups.flatMap((g) => g.items));
+  const edit: ObservationEdit = { key: k.key, scopeKey: 'family', ruleId: k.ruleId, fingerprint: k.fingerprint, textGenerated: k.text!, text, editedAt: '2026-12-10T10:00:00Z' };
+  const x = await slide(c, rules, { [k.key]: edit });
+  // the whole text of the row's box up to its data-quality line (an edit may hold a line break)
+  const box = x.s.shapes.find((o) => o.name === `C-07 attention ${x.result.attention.indexOf(k.key) + 1}`)!.text;
+  return { x, row: box.slice(0, box.lastIndexOf(`${NL}Data quality:`)), k };
+}
+/** The edited-row oracle: the row is the whole text, the family's last-resort row, or the first k of the INTENDED sentences
+ * (as the test built them, never as the code split them) followed by exactly the continuation note. */
+function assertEditedRow(row: string, sentences: readonly string[], text: string): void {
+  if (row === text || row === `Fund quality${C}`) return;
+  assert.ok(row.endsWith(C), `ends with the note: ${row.slice(-160)}`);
+  const head = ws(row.slice(0, -C.length));
+  const ok = sentences.some((_s, k) => ws(sentences.slice(0, k + 1).join(' ')) === head);
+  assert.ok(ok, `the row ends at an intended sentence end: ...${head.slice(-160)}`);
+}
+
+describe('W-104a fix 1: an edited row is split only at an accepted sentence end; a unit always ends a sentence; the last-resort row is the family title', () => {
+  test('the splitter: abbreviations, figures, initials, "No. 1", a lower-case word after a full stop, "?" and "!"', () => {
+    assert.deepEqual(c07EditedUnits('The gap is 3.25% a year. The rest is kept.'), ['The gap is 3.25% a year.', 'The rest is kept.']);
+    assert.deepEqual(c07EditedUnits('They lag on 1Y, 3Y and 5Y. Next we review.'), ['They lag on 1Y, 3Y and 5Y.', 'Next we review.']);
+    assert.deepEqual(c07EditedUnits('Met A. Kumar on Monday. He agreed.'), ['Met A. Kumar on Monday.', 'He agreed.']);
+    assert.deepEqual(c07EditedUnits('It is the No. 1 fund. It stays.'), ['It is the No. 1 fund.', 'It stays.']);
+    assert.deepEqual(c07EditedUnits('Sold in parts etc. and kept the rest. Done.'), ['Sold in parts etc. and kept the rest.', 'Done.']);
+    assert.deepEqual(c07EditedUnits('Moved Rs. 5 lakh into Alpha Fund Ltd. Direct plan, e.g. After the review. Then more.'), ['Moved Rs. 5 lakh into Alpha Fund Ltd. Direct plan, e.g. After the review.', 'Then more.']);
+    assert.deepEqual(c07EditedUnits('Is it right? Yes! It is.'), ['Is it right?', 'Yes!', 'It is.']);
+    assert.deepEqual(c07EditedUnits('Pvt. Ltd. Co. Corp. Mr. Mrs. Ms. Dr. St. Vs. Viz. I.e. Etc. Approx. Est. Sr. Jr. Inc. End.'), ['Pvt. Ltd. Co. Corp. Mr. Mrs. Ms. Dr. St. Vs. Viz. I.e. Etc. Approx. Est. Sr. Jr. Inc. End.']);
+    assert.deepEqual(c07EditedUnits('no split point at all'), ['no split point at all']);
+    assert.equal(C07_ABBREVIATIONS.length, 21);
+  });
+
+  test('the code review\'s counterexample, verbatim: 30 natural sentences with "Rs. N lakh", "Fund Ltd. Direct", "e.g. after"', async () => {
+    const sentences = Array.from({ length: 30 }, (_x, j) => `The client moved Rs. ${j + 1} lakh into Alpha Growth Fund Ltd. Direct plan, e.g. after the March review, in tranche ${j + 1}.`);
+    const text = sentences.join(' ');
+    const { x, row } = await editedSlide(28, text);
+    assert.doesNotMatch(row, /Rs\. \(continued|Ltd\. \(continued|e\.g\. \(continued/, row.slice(-160));
+    assert.match(row, new RegExp(`in tranche \\d+\\.${C.replace(/[()]/g, '\\$&')}$`), row.slice(-160));
+    assertEditedRow(row, sentences, text);
+    assertContentArea(x.s);
+  });
+
+  test('the financial review\'s counterexample: 28 and 30 funds with DIV-03, the sentence then 20 to 40 notes "e.g. on Rs. 2.5 Cr"', async () => {
+    for (const [n, notes] of [[28, 20], [30, 40]] as const) {
+      const first = `${fundOf(0).name} lags its benchmark.`;
+      const sentences = [first, ...Array.from({ length: notes }, (_x, j) => `Note ${j + 1}: the gap is 3.25% a year, e.g. on Rs. 2.5 Cr of holdings.`)];
+      const text = sentences.join(' ');
+      const { row } = await editedSlide(n, text, true);
+      assert.doesNotMatch(row, /e\.g\. on Rs\. \(continued|e\.g\. \(continued/, row.slice(-160));
+      assertEditedRow(row, sentences, text);
+    }
+  });
+
+  test('a fuzz of 520 edited texts through the real composer, view-model and renderC07: every row is whole, the last-resort row, or whole sentences then the note', async () => {
+    let seed = 104;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+    const makers: Array<(j: number) => string> = [
+      (j) => `The client moved Rs. ${j} lakh into Alpha Growth Fund Ltd. Direct plan, e.g. after the March review, in tranche ${j}.`,
+      (j) => `The gap is ${j}.25% a year on the 1Y, 3Y and 5Y readings.`,
+      () => `A. Kumar reviewed the No. 1 fund in the category.`,
+      () => `The units were sold in parts etc. and the rest kept.`,
+      () => `Is the fund still right for the client?`,
+      () => `The fund beat its benchmark!`,
+      () => `Mr. Rao and Dr. Iyer met Beta Pvt. Ltd. Co. on St. Mark Road vs. the plan.`,
+      (j) => `It returned approx. ${j}.5% against est. 11% i.e. Less than hoped, viz. Two points.`,
+      (j) => `Plan ${j} closed in March.`,
+      // a run-on sentence taller than the column: an edit that starts with it can only be the last-resort row
+      () => `${Array.from({ length: 50 }, (_x, i) => nameOf(i)).join(', ')} lag the benchmark, e.g. on Rs. 3 Cr.`,
+    ];
+    let cut = 0;
+    let last = 0;
+    for (let t = 0; t < 520; t++) {
+      const count = 1 + Math.floor(rnd() * 45);
+      const sentences = Array.from({ length: count }, (_x, j) => pick(makers)(j + 1));
+      const text = sentences.join(pick([' ', ' ', ' ', '  ', String.fromCharCode(10)]));
+      const { row } = await editedSlide(pick([1, 8, 28]), text, rnd() < 0.3);
+      assertEditedRow(row, sentences, text);
+      if (row === `Fund quality${C}`) last++;
+      else if (row !== text) cut++;
+    }
+    assert.ok(cut > 50 && last > 0, `cut ${cut}, last resort ${last}`);
+  });
+
+  test('the real CON-02 (Review Only): its one sentence across Diagnosis and Implication is one unit; beside long rows it prints whole or as "Concentration (continued ...)", never "... book, (continued"', async () => {
+    const houses = (a: string, b: string) => figure([{ key: 'house-a', name: a, pct: 19 }, { key: 'house-b', name: b, pct: 15 }, { key: 'house-c', name: 'House C', pct: 10 }]);
+    const forms = new Set<string>();
+    for (const len of [0, 900, 2500, 4000]) {
+      for (const n of [0, 30, 45]) {
+        const a = `House A ${'Synthetic Mutual Fund Name '.repeat(len / 27 | 0)}Mutual Fund`.replace(/\s+/g, ' ');
+        const rules: AnyRule[] = [CON_02, ...(n ? [PERF_06] : []), DIV_03];
+        const metrics = { 'amc.rows': houses(a, 'House B Mutual Fund'), 'amc.top2Pct': figure(34), ...(n ? { 'perf.byFund.vsBenchmark': val(Array.from({ length: n }, (_x, i) => fundOf(i))) } : {}), ...pair() };
+        const c = composeRun(evaluateRules(rules, { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics } as never), rules);
+        const x = await slide(c, rules);
+        const k = x.cards.find((q) => q.ruleId === 'CON-02')!;
+        assert.deepEqual(k.parts.map((p) => p.label), ['Diagnosis', 'Implication']);
+        assert.ok(part(k, 'Diagnosis').endsWith('more than a third of the mutual fund book,'), part(k, 'Diagnosis'));
+        assert.equal(c07GeneratedUnits(k).length, 1, 'one unit: the part ending in "," is joined with the next');
+        const i = x.result.attention.indexOf(k.key);
+        if (i < 0) { forms.add('not on the slide'); continue; }
+        const row = x.rows[i]!;
+        assert.doesNotMatch(row, /book, \(continued/, row);
+        const f = x.result.cutForms[k.key];
+        if (f === undefined) { assert.equal(row, `Diagnosis: ${part(k, 'Diagnosis')} Implication: so new money is better directed to other houses.`); forms.add('whole'); }
+        else { assert.equal(row, `Concentration${C}`); forms.add('last resort'); }
+        assertNoFragment(x);
+        assertContentArea(x.s);
+      }
+    }
+    assert.ok(forms.has('whole') && forms.has('last resort'), [...forms].join(', '));
+  });
+
+  test('the last-resort rows (D30): "Fund quality" for 60 funds alone and beside DIV-03; "Overlap" for DIV-03; never a rule id or a source key', async () => {
+    for (const div of [false, true]) {
+      const { c, rules } = composeBook({ funds: Array.from({ length: 60 }, (_x, i) => fundOf(i)), div: div ? pair() : null });
+      const x = await slide(c, rules);
+      assert.equal(x.rows[0], `Fund quality${C}`);
+      assert.ok(!x.rows.join(' | ').includes('PERF-06') && !x.rows.join(' | ').includes('scheme-a'));
+    }
+    const long = (s: string) => `${s} ${'Very Long Synthetic Fund Name Segment '.repeat(18).trim()} Fund-Reg(G)`;
+    const { c, rules } = composeBook({ funds: Array.from({ length: 30 }, (_x, i) => fundOf(i)), div: pair(long('Papa'), long('Quebec')) });
+    const x = await slide(c, rules);
+    assert.deepEqual(x.rows.filter((r) => r.endsWith(C)), [`Fund quality${C}`, `Overlap${C}`]);
+    assert.ok(!x.rows.join(' | ').includes('scheme-a|scheme-b') && !x.rows.join(' | ').includes('DIV-03 ('));
+  });
+
+  test('fix 2: a card whose only part is withheld does not throw; it is left out like a card without text, with the composer\'s reason', async () => {
+    const con = composed({ ruleId: 'CON-01' }, 0);
+    const held = { ...con, withheldParts: ['diagnosis'] };
+    const c2 = { ...sampleComposition([]), shown: [held] } as Composition;
+    const y = await slide(c2, [], {});
+    assert.deepEqual(y.cards[0]!.parts.map((p) => p.text), [WORDING_AWAITING_OWNER]);
+    assert.ok(y.rows.includes(`Concentration: CON-01 fired; its text is left out (${WORDING_AWAITING_OWNER}).`), y.rows.join(' | '));
+    assert.ok(y.notes.includes(`1 observation is left out of this slide: 1 with ${WORDING_AWAITING_OWNER} (CON-01).`), y.notes);
   });
 });

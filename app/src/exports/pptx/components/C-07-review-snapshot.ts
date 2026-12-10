@@ -15,9 +15,10 @@
 //     every built rule of it was evaluated; rules of the family not built are named (W-66b B5).
 // Each card carries its data quality and status notes as section 3 prints them (W-66b B2). A card's text follows C-13's
 // rule (deckTextOf). W-104a: an attention row too long for the one C-07 is cut at a part end (a generated row: its whole
-// labelled parts, in c07Parts' order; an analyst-edited row: its whole sentences), never inside a sentence, and says it
-// continues on the Observations slide (W-66b C-F1); when even each row's first part does not fit, a row becomes its
-// finding's name with that note (the Moderator's default). A "What is working" text can still be cut at a word end (a
+// labelled parts, in c07Parts' order, a part not ending a sentence joined with the next; an analyst-edited row: its whole
+// sentences, split only at an accepted sentence end, c07EditedUnits), never inside a sentence, and says it continues on
+// the Observations slide (W-66b C-F1); when even each row's first unit does not fit, a row becomes its family's title
+// with that note (the Moderator's default; the title by his decision D30 of 10 Dec 2026). A "What is working" text can still be cut at a word end (a
 // follow-up). DIV-03 prints its Evidence first (the owner's ruling 25 of 10 Dec 2026); the continuation notes, the banner
 // and the status rows carry no working mark (the owner's ruling 24 of 10 Dec 2026). The deck is refused only when no
 // layout exists.
@@ -244,9 +245,9 @@ export type C07Input = {
   observationsInDeck?: boolean;
 };
 /**
- * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` parts (a generated row's labelled parts in
- * c07Parts' order, an edited row's sentences) and the continuation; or, the last resort, the finding's name and the
- * continuation (TC-7 amendment 5, the Moderator's default).
+ * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` units (c07GeneratedUnits for a generated
+ * row, c07EditedUnits for an edited one) and the continuation; or, the last resort, the family's title and the continuation
+ * (TC-7 amendment 5, the Moderator's default; the title, not the rule id, by his decision D30 of 10 Dec 2026).
  */
 export type C07CutForm = { kind: 'whole' } | { kind: 'parts'; count: number } | { kind: 'name' };
 export type C07Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
@@ -323,8 +324,12 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const leftKeys = new Set<string>();
   const textOf = (c: ObservationCard): { text: string; edited: boolean; setAside: SetAside | null } | null => {
     const t = deckTextOf(c);
-    if ('leftOut' in t) { if (!leftKeys.has(c.key)) leftOut.push({ ruleId: c.ruleId, reason: t.leftOut }); leftKeys.add(c.key); return null; }
-    return t;
+    // W-104a fix 2: a generated card with no part left to print on C-07 (every part withheld; the composer gives such a
+    // card no text, compose.ts, so only a synthetic card reaches here) is left out like a card without text, with the
+    // composer's own reason, and never printed as an empty row
+    const reason = 'leftOut' in t ? t.leftOut : !t.edited && c07Parts(c).length === 0 ? WORDING_AWAITING_OWNER : null;
+    if (reason !== null) { if (!leftKeys.has(c.key)) leftOut.push({ ruleId: c.ruleId, reason }); leftKeys.add(c.key); return null; }
+    return t as Exclude<typeof t, { leftOut: string }>;
   };
   const familyOf = (ruleId: string): SnapshotFamily | null => (Object.keys(SNAPSHOT_FAMILIES) as SnapshotFamily[]).find((f) => SNAPSHOT_FAMILIES[f].includes(ruleId)) ?? null;
   const isAttention = (sev: string) => sev === 'attention' || sev === 'action';
@@ -392,16 +397,22 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const c13In = input.observationsInDeck !== false;
   const contOf = (key: string) => (!c13In ? CONTINUED_NOT_IN_DECK : narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
   type CardRow = Extract<Row, { kind: 'card' }>;
-  /** W-104a: the units an attention row is cut by: a generated row's labelled parts (c07Parts' order), an edited row's
-   * sentences (the analyst's free text: split after ".", "!" or "?"; TC-7 amendment 1). Never a word. */
+  /** W-104a: the units an attention row is cut by, each ending a sentence: a generated row's labelled parts (c07Parts'
+   * order), a part not ending in ".", "!" or "?" joined with the parts after it (c07GeneratedUnits); an edited row's
+   * sentences, split only where c07EditedUnits accepts a sentence end. Never a word. */
   const unitsMemo = new Map<string, string[]>();
   const unitsOf = (r: CardRow): string[] => {
     let u = unitsMemo.get(r.card.key);
-    if (!u) { u = r.edited ? r.text!.split(/(?<=[.!?])\s+/) : c07Parts(r.card).map((p) => `${p.label}: ${p.text}`); unitsMemo.set(r.card.key, u); }
+    if (!u) { u = r.edited ? c07EditedUnits(r.text!) : c07GeneratedUnits(r.card); unitsMemo.set(r.card.key, u); }
     return u;
   };
+  // W-104a fix 1, the Moderator's decision D30 under the owner's delegation of 10 Dec 2026: the last-resort row is the
+  // family's own title (FAMILY_TITLE, as the status rows print it) and the continuation note, never a rule id or an engine
+  // subject. Every row that reaches the cut has a family: a row of a rule outside SNAPSHOT_FAMILIES is never the last of
+  // its family (onlyOfFamily), so it gives way before any cut; nameText is null only for such a row, which is never named.
+  const nameText = (r: CardRow): string | null => (r.family === null ? null : `${FAMILY_TITLE[r.family]}${contOf(r.card.key)}`);
   const formText = (r: CardRow, f: C07CutForm): string => (f.kind === 'whole' ? mainText(r)
-    : f.kind === 'parts' ? unitsOf(r).slice(0, f.count).join(' ') + contOf(r.card.key) : `${cardName(r.card)}${contOf(r.card.key)}`);
+    : f.kind === 'parts' ? unitsOf(r).slice(0, f.count).join(' ') + contOf(r.card.key) : nameText(r) ?? mainText(r));
   const hMemo = new Map<string, number>();
   const formH = (r: CardRow, f: C07CutForm): number => {
     const id = `${r.card.key}|${f.kind}|${f.kind === 'parts' ? f.count : ''}`;
@@ -478,11 +489,12 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       const k = [...shown].reverse().findIndex((r) => !onlyOfFamily(r));
       if (k >= 0) shown = shown.filter((_r, i) => i !== shown.length - 1 - k);
       else {
-        // W-66c C-H, W-104a: the over-long card texts are cut to one common cap (each at a part end, with its continuation
-        // line), the largest that lets the column fit, but never below a row's own floor (its first part and the continuation:
-        // ticket part B, TC-7 amendment 2), so the other rows give way first. When even the floors do not fit, at the last
-        // upload level only (TC-7 amendment 4), rows become their finding's name one at a time, the largest floor first (tie:
-        // the lower row) (TC-7 amendment 3). Refused only when the status rows, the data-quality lines and those name rows
+        // W-66c C-H, W-104a: the over-long card texts are cut to one common cap (each at a unit end, a unit always ending a
+        // sentence, with its continuation line), the largest that lets the column fit, but never below a row's own floor (its
+        // first unit and the continuation: ticket part B, TC-7 amendment 2), so the other rows give way first. When even the
+        // floors do not fit, at the last upload level only (TC-7 amendment 4), rows become their last-resort row (the family's
+        // title and the note, D30) one at a time, the largest floor first (tie: the lower row) (TC-7 amendment 3). Two rows of
+        // one family never reach this point: the lower one has already given way above. Refused only when the status rows, the data-quality lines and those name rows
         // do not fit.
         const cards = shown.filter((r): r is CardRow => r.kind === 'card');
         if (cards.length === 0) throw new Error('C-07: no layout exists: the status rows of the three families and the notes that must stay on the slide do not fit');
@@ -490,7 +502,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
         const total = (cap: number) => shown.reduce((t, r) => t + fixedH(r) + (r.kind === 'card' ? formH(r, formAt(r, cap)) : 0) + L.gap, 0);
         while (total(0) > free + 1e-9) {
           const nameH = (r: CardRow) => formH(r, { kind: 'name' });
-          const open = cards.map((r, i) => ({ r, i, floor: formH(r, floorOf(r)) })).filter((x) => !named.has(x.r.card.key) && x.floor > nameH(x.r) + 1e-9);
+          // a row with no family title is never named (see nameText); one whose name row is no shorter than its floor neither
+          const open = cards.map((r, i) => ({ r, i, floor: formH(r, floorOf(r)) })).filter((x) => !named.has(x.r.card.key) && nameText(x.r) !== null && x.floor > nameH(x.r) + 1e-9);
           if (!lastLevel || open.length === 0) throw new Error('C-07: no layout exists: the notes that must stay on the slide, the status rows and the data-quality lines leave too little room for the rows of the three families even with each text cut to its first part');
           const pick = open.reduce((a, x) => (x.floor > a.floor + 1e-9 || (Math.abs(x.floor - a.floor) <= 1e-9 && x.i > a.i) ? x : a));
           named.add(pick.r.card.key);
@@ -590,6 +603,50 @@ function c07Parts(card: ObservationCard): ObservationCard['parts'] {
   if (card.ruleId === 'DIV-03') return parts;
   return [...parts.filter((p) => p.label !== 'Evidence'), ...parts.filter((p) => p.label === 'Evidence')];
 }
+const ENDS_SENTENCE = /[.!?]$/;
+/**
+ * W-104a fix 1 (FIX 3 of the reviews): the units a generated row is cut by. A UNIT MUST END A SENTENCE: each labelled part in
+ * c07Parts' order is one unit, but a part whose text does not end in ".", "!" or "?" is joined with the part(s) after it into
+ * one unit (CON-02's Review Only sentence runs across its Diagnosis and Implication parts: "... of the mutual fund book,
+ * Implication: so new money is better directed to other houses."). The words and labels are those of partsText.
+ */
+export function c07GeneratedUnits(card: ObservationCard): string[] {
+  const out: string[] = [];
+  let acc = '';
+  for (const p of c07Parts(card)) {
+    acc = acc ? `${acc} ${p.label}: ${p.text}` : `${p.label}: ${p.text}`;
+    if (ENDS_SENTENCE.test(p.text.trimEnd())) { out.push(acc); acc = ''; }
+  }
+  if (acc) out.push(acc);
+  return out;
+}
+
+/** Words after which a full stop does not end a sentence (compared without case; the Moderator's default, W-104a fix 1). */
+export const C07_ABBREVIATIONS: readonly string[] = ['rs', 'ltd', 'inc', 'co', 'corp', 'pvt', 'mr', 'mrs', 'ms', 'dr', 'no', 'st', 'vs', 'viz', 'e.g', 'i.e', 'etc', 'approx', 'est', 'sr', 'jr'];
+/**
+ * W-104a fix 1, the Moderator's default (it replaces TC-7 amendment 1's split at every full stop): the sentences of an
+ * analyst's edit for the cut. A split is made ONLY after ".", "!" or "?" followed by white space and then an upper-case
+ * letter, and, after a full stop, only when the word before it is not an abbreviation (C07_ABBREVIATIONS) and not a single
+ * letter (an initial). A full stop followed by a digit is never a split. In doubt there is no split: a longer unit only
+ * makes the row give way sooner (whole, or its last-resort row). An edit with no accepted split is one unit. The text is
+ * split at the white space, so the units joined with one space give the text back (white space runs become one space).
+ */
+export function c07EditedUnits(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (const m of text.matchAll(/([.!?])(\s+)(?=\p{Lu})/gu)) {
+    const at = m.index!;
+    if (m[1] === '.') {
+      const word = (/(\S+)$/.exec(text.slice(start, at))?.[1] ?? '').replace(/^[("'\[]+/, '').toLowerCase();
+      if (word.length <= 1 || C07_ABBREVIATIONS.includes(word)) continue;
+    }
+    out.push(text.slice(start, at + 1));
+    start = at + 1 + m[2]!.length;
+  }
+  out.push(text.slice(start));
+  return out.filter((u) => u !== '');
+}
+
 /** A generated card as its labelled parts, in C-07's order (c07Parts). */
 export function partsText(card: ObservationCard): string {
   return c07Parts(card).map((p) => `${p.label}: ${p.text}`).join(' ');
