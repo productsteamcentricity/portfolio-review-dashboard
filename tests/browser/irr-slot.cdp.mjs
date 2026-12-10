@@ -669,13 +669,19 @@ async function runMode({ browser, mode, files, expect }) {
   const LINE = /([^;:.]+?) (1Y|3Y|5Y): (-?\d+\.\d\d)% against ([^;%]+?) (-?\d+\.\d\d)%, (\d+\.\d\d) pp behind/g;
   const lines = pageFam.flatMap((c) => [...c.text.matchAll(LINE)].map((m) => ({ fund: m[1].trim(), tenor: m[2], a: m[3], bench: m[4], b: m[5], d: m[6] })));
   // W-93: a lagging line is 0.10 pp or more behind; an in-line line reads ", in line (0.0n pp behind)" and is not matched here
+  // W-102 (V-106b re-check NOTE 1): a lagging line LINE cannot read (a benchmark name holding ";" or "%") fails loudly: per
+  // card, the lagging endings the page printed ("%, n.nn pp behind"; an in-line line has no "%, " before its figure) must
+  // equal the lines LINE matched
+  const LAG_END = /%, \d+\.\d\d pp behind/g;
+  const skipped = pageFam.map((c) => ({ key: c.key, printed: (c.text.match(LAG_END) ?? []).length, matched: [...c.text.matchAll(LINE)].length }))
+    .filter((x) => x.printed !== x.matched);
   const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || Number(l.d) < 0.1 || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
   expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; an attention card with the owner's switch-review sentence; "wording awaiting the owner" on no PERF-06 card and never in the editor's prefill`,
-    pageFam.length > 0 && lines.length > 0 && unreconciled.length === 0
+    pageFam.length > 0 && lines.length > 0 && unreconciled.length === 0 && skipped.length === 0
       && pageFam.some((c) => c.text.includes('Severity: attention.') && /so (it warrants|they warrant) a switch review rather than continued monitoring\./.test(c.text))
       && pageFam.every((c) => !c.text.includes('wording awaiting the owner'))
       && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording awaiting the owner')),
-    { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), sample: lines.slice(0, 2) });
+    { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), skipped: skipped.slice(0, 3), sample: lines.slice(0, 2) });
 
   // 5h. W-60b C1: family-a, whose family fires DIV-08 on the embedded proxies: the FIRED card on the page carries the view-model's
   // parts (the fund, its active share, the category index, the proxy fund and its date), the two default lines appear on the card,

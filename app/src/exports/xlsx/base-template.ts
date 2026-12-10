@@ -45,7 +45,7 @@ type TemplateColumn = {
   what: string;
   accepted: string | null;
   width: number;
-  /** False for the one column this version does not read (KI-320). */
+  /** False for a column this version does not read. Every column is read today; the field stays for a future one. */
   read: boolean;
 };
 
@@ -105,7 +105,7 @@ const COLUMN_TABLE: readonly TemplateColumn[] = [
 /** The 17 columns in the platform's order. */
 export const BASE_TEMPLATE_COLUMNS: readonly BaseTemplateColumnId[] = COLUMN_TABLE.map((c) => c.id);
 export const BASE_TEMPLATE_HEADERS: readonly string[] = COLUMN_TABLE.map((c) => c.header);
-/** The headings of the columns this version does not read (KI-320). */
+/** The headings of the columns this version does not read: none today (every column is read); kept for a future one. */
 export const BASE_TEMPLATE_UNREAD_HEADERS: readonly string[] = COLUMN_TABLE.filter((c) => !c.read).map((c) => c.header.trim());
 
 const FORMAT_BY_KIND: Readonly<Record<ColumnKind, NumFmtKey | null>> = {

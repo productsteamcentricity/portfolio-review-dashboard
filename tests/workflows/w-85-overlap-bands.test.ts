@@ -1,7 +1,7 @@
 // covers: E-40 E-59 E-83 U-26 DA-14 KI-401 KI-402
 // W-85: one set of overlap cut-offs (the owner's "15 / 35 / 50 everywhere", 7 Dec 2026) on the screen, slide C-17 and the
-// Overlap sheet, judged by one function on the figure as printed; and the whole-fund note when a hybrid fund is in the overlap
-// shown (the owner's words; that a note prints them is the Moderator's reading). Everything runs through the real engine
+// Overlap sheet, judged by one function on the figure as printed; and the list of the hybrid funds when one is in the overlap
+// shown (after the measure sentence, the owner's words; the words "This applies to:" a default awaiting the owner). Everything runs through the real engine
 // (lookthroughForReview, computeOverlap) on a synthetic world; no client data. The suite runs in Asia/Kolkata and in UTC.
 //
 // Known answers by hand: Base holds Common Co 60 and Base Own Co 40. Each "Edge" fund holds Common Co at x and its own company
@@ -119,14 +119,14 @@ describe('W-85: the bands of the screen, the slide and the sheet agree at every 
       assert.equal((pr[col(H.common, sh)] as { v: number }).v, common);
     });
   }
-  test('no hybrid fund: no whole-fund note on the screen or the sheet; the legend\'s words', () => {
+  test('no hybrid fund: no list of the hybrid funds on the screen or the sheet; the legend\'s words', () => {
     assert.equal(vm.hybridNote, null);
     assert.ok(!sh.rows.some((x) => (x[col(H.fundA, sh)] as { v?: string } | null)?.v === 'Hybrid funds'));
     assert.deepEqual(HEAT_LEGEND.slice(2).map((e) => e.label), ['Under 15%', '15% to under 35%', '35% to under 50%', '50% or more']);
   });
 });
 
-describe('W-85: the whole-fund note when a hybrid fund is in the overlap', () => {
+describe('W-85: the list of the hybrid funds when a hybrid fund is in the overlap', () => {
   const r = run([row(BASE, 'Equity'), row(HOTEL, 'Hybrid'), row(INDIA, 'Equity', { cat: 'Arbitrage Fund' }), row(JULIET, ''), row(KILO, 'Hybrid'), row(LIMA, 'Hybrid', { cat: 'Fund of Funds' })]);
   test('the engine marks each route: hybrid class, arbitrage category, blank class found only in HYBRID_ANALYTICS, uploaded statement', () => {
     assert.deepEqual(r.o.funds.map((f) => [f.label, f.hybrid]), [[BASE, false], [HOTEL, true], [INDIA, true], [JULIET, true], [KILO, true]]);

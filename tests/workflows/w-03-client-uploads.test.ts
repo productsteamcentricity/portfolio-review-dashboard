@@ -46,7 +46,7 @@ import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lo
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { clientUploadSlotView, sameNameAsEmbedded } from '../../app/src/views/client-upload-report.ts';
-import { debtVM, equityVM, LT_UPLOAD_DATES_TEXT_AS_ON as LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_DATES_TEXT_AS_ON } from '../../app/src/views/lookthrough.ts';
 /** W-95 (the owner's rulings of 8 and 10 Dec 2026): no date typed and no Valuation Date in the W-3 book: the statement takes the
  * review's as-on date, 30 Sep 2026. The pins of "uploaded statement, date not stated" and its sentence moved to it. */
 const LT_UPLOAD_CELL_NO_DATE = 'uploaded statement, 30 Sep 2026 (review as-on date)';
@@ -172,7 +172,7 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     assert.deepEqual(pctText(a.marketCap.rows), { 'Large Cap': '70.00%', 'Small Cap': '20.00%', Others: '10.00%' });
     assert.deepEqual(a.contributors.map((c) => [c.label, c.uploadMark]), [[PMS_NAME, 'uploaded statement, 30 Sep 2026 (review as-on date)']]);
     assert.equal(a.contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
-    assert.equal(a.uploadNote, LT_UPLOAD_DATES_TEXT);
+    assert.equal(a.uploadNote, LT_UPLOAD_DATES_TEXT_AS_ON);
     // the family: the mark is on exactly that holding; the others carry none and their rows are as before
     const fam = eq(s, family(s));
     assert.deepEqual(fam.contributors.filter((c) => c.uploadMark !== undefined).map((c) => [c.label, c.uploadMark]), [[PMS_NAME, LT_UPLOAD_CELL_NO_DATE]]);
@@ -261,7 +261,7 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
       const v = eq(s, sc);
       assert.deepEqual(pctText(v.marketCap.rows), { 'Large Cap': '70.00%', 'Small Cap': '20.00%', Others: '10.00%' }, sc.basis.key);
       assert.deepEqual(v.contributors.map((c) => c.uploadMark), [LT_UPLOAD_CELL_NO_DATE], sc.basis.key);
-      assert.equal(v.uploadNote, LT_UPLOAD_DATES_TEXT);
+      assert.equal(v.uploadNote, LT_UPLOAD_DATES_TEXT_AS_ON);
     }
     assert.notEqual(plain(eq(s, client(s, 'Sample Client A'))), plain(before.a));
     assert.notEqual(plain(eq(s, advisor(s, 'Centricity'))), plain(before.cent));
@@ -338,10 +338,10 @@ describe('W-3: exports after an upload', () => {
     assert.ok(UPLOAD_WORDS.test(deckText), 'the deck marks the uploaded holding');
     const held = rows.filter((r) => r[col(LT_SHEET_HEADERS.block)] === 'Holding included');
     assert.deepEqual(held.filter((r) => String(r[col(LT_SHEET_HEADERS.note)] ?? '').includes(LT_UPLOAD_CELL_NO_DATE)).map((r) => r[col(LT_SHEET_HEADERS.name)]), [PMS_NAME], 'Equity Analytics: the mark on Alpha only');
-    const datesIn = (t: string): number => t.split(JSON.stringify(LT_UPLOAD_DATES_TEXT).slice(1, -1)).length - 1;
+    const datesIn = (t: string): number => t.split(JSON.stringify(LT_UPLOAD_DATES_TEXT_AS_ON).slice(1, -1)).length - 1;
     assert.ok(datesIn(workbookText) >= 1, 'the dates sentence is in the workbook');
     for (const name of ['Equity Analytics', 'Debt Analytics', 'Overlap']) assert.ok(datesIn(JSON.stringify(sheetTable(sheetByName(book, name)))) <= 1, `${name}: the dates sentence at most once`);
-    assert.ok(deckText.includes(`${PMS_NAME} (${LT_UPLOAD_CELL_NO_DATE})`) && deckText.includes(LT_UPLOAD_DATES_TEXT), 'the deck names Alpha with its mark, and says why');
+    assert.ok(deckText.includes(`${PMS_NAME} (${LT_UPLOAD_CELL_NO_DATE})`) && deckText.includes(LT_UPLOAD_DATES_TEXT_AS_ON), 'the deck names Alpha with its mark, and says why');
     // W-74b (FIX 5): the statement removed in the same session after both files were built: the SAME two files built again
     // carry no mark (a mark kept from the earlier build would fail here)
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
@@ -384,7 +384,7 @@ describe('W-3: C-13 and C-14 after an upload (W-74b)', () => {
     for (const id of ['C-13', 'C-14']) {
       const ss = slidesOf(slides, id);
       assert.ok(ss.length > 0, id);
-      for (const sl of ss) assert.ok(onSlide(sl, id).includes(OBS_LINE) && onSlide(sl, id).includes(LT_UPLOAD_DATES_TEXT), `${id}: ${onSlide(sl, id)}`);
+      for (const sl of ss) assert.ok(onSlide(sl, id).includes(OBS_LINE) && onSlide(sl, id).includes(LT_UPLOAD_DATES_TEXT_AS_ON), `${id}: ${onSlide(sl, id)}`);
     }
     // the observations section alone (C-13 and C-14 picked as one download)
     const sec = await store.exportFrameDeck({ kind: 'section', sectionId: 'observations' });
