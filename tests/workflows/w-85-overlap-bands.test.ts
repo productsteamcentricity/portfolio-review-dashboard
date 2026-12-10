@@ -27,7 +27,7 @@ import { buildMatchContext, resolveHoldings } from '../../app/src/engine/match/r
 import { buildLookthroughContext, type Block } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
-import { buildOverlapVM, HEAT_LEGEND, OVERLAP_GROSS_NOTE } from '../../app/src/views/overlap.ts';
+import { buildOverlapVM, HEAT_LEGEND, OVERLAP_MEASURE_NOTE } from '../../app/src/views/overlap.ts';
 import type { OverlapVM } from '../../app/src/views/overlap-vm.ts';
 import { C17_BANDS, c17Fill, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
@@ -90,7 +90,6 @@ const vmOf = (r: ReturnType<typeof run>, selected?: number[]): OverlapVM =>
   buildOverlapVM({ result: r.o, holdings: r.review.holdings, selection: selectOverlap(r.o, { selected: selected ?? r.o.funds.map((f) => f.index), thresholdPct: 0 }) });
 const idx = (o: OverlapResult, name: string): number => o.funds.findIndex((f) => f.label === name);
 const col = (name: string, sh: ReturnType<typeof overlapSheet>): number => sh.columns.findIndex((c) => c.header === name);
-const NOTE = 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap".';
 
 describe('W-85: the bands of the screen, the slide and the sheet agree at every edge (the engine\'s figures)', () => {
   const r = run([row(BASE, 'Equity'), ...EDGES.map((x) => row(edge(x), 'Equity')), row(TINY, 'Equity'), row(ZERO, 'Equity')]);
@@ -136,11 +135,11 @@ describe('W-85: the whole-fund note when a hybrid fund is in the overlap', () =>
   });
   test('the screen and the slide: the hybrid funds ticked; the sheet: every hybrid fund of its list', async () => {
     const vm = vmOf(r);
-    assert.equal(vm.hybridNote, `${NOTE} This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
-    assert.equal(vmOf(r, [0, 2]).hybridNote, `${NOTE} This applies to: 3. ${INDIA}.`);
+    assert.equal(vm.hybridNote, `This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
+    assert.equal(vmOf(r, [0, 2]).hybridNote, `This applies to: 3. ${INDIA}.`);
     assert.equal(vmOf(r, [1]).hybridNote, null, 'one fund ticked: no matrix, no note');
     assert.equal(vmOf(r, [0]).hybridNote, null);
-    assert.equal(vm.measureNote, OVERLAP_GROSS_NOTE);
+    assert.equal(vm.measureNote, OVERLAP_MEASURE_NOTE);
     const { inv } = await deckOf((pptx) => renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' }));
     for (const sl of inv.slides) {
       const on = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
@@ -151,7 +150,7 @@ describe('W-85: the whole-fund note when a hybrid fund is in the overlap', () =>
     const at = (x: (typeof sh.rows)[number], h: string): unknown => (x[col(h, sh)] as { v?: unknown } | null)?.v ?? null;
     const notes = sh.rows.filter((x) => at(x, H.row) === 'Note' && at(x, H.fundA) === 'Hybrid funds');
     assert.equal(notes.length, 1);
-    assert.equal(at(notes[0]!, H.note), `${NOTE} This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
+    assert.equal(at(notes[0]!, H.note), `${OVERLAP_MEASURE_NOTE} This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
     /* after the scope row and the upload row (Kilo is from an uploaded statement) */
     assert.equal(sh.rows.indexOf(notes[0]!), 2);
     assert.ok(String(at(sh.rows[1]!, H.fundA)).length > 0 && at(sh.rows[1]!, H.fundA) !== 'Hybrid funds');

@@ -116,10 +116,9 @@ describe('overlap view-model: known answers', () => {
   });
 
   test('W-85: the whole-fund note names the hybrid funds ticked (Beta and Gamma), only when a matrix is drawn', () => {
-    const lead = 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap".';
-    assert.equal(view(0).hybridNote, `${lead} This applies to: 2. Beta Balanced Advantage Fund; 3. Gamma Arbitrage Fund.`);
+    assert.equal(view(0).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund; 3. Gamma Arbitrage Fund.`);
     assert.deepEqual(view(0).hybridFundIndexes, [1, 2]);
-    assert.equal(view(0, [0, 1]).hybridNote, `${lead} This applies to: 2. Beta Balanced Advantage Fund.`);
+    assert.equal(view(0, [0, 1]).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund.`);
     for (const sel of [[0], [1], []]) assert.deepEqual([view(0, sel).hybridNote, view(0, sel).hybridFundIndexes], [null, []], String(sel));
     /* no hybrid in the book: no note, the gross note as before */
     const eq: OverlapResult = { ...result, funds: result.funds.map((f) => ({ ...f, hybrid: false })) };

@@ -24,7 +24,7 @@ import { STATUS } from '../../../app/src/model/status.ts';
 import type { ClientId, HoldingId } from '../../../app/src/model/ids.ts';
 import type { OverlapFund, OverlapResult } from '../../../app/src/model/lookthrough.ts';
 import type { DayNumber, Value } from '../../../app/src/model/value.ts';
-import { LISTED_IN_PART_NOTE, OVERLAP_GROSS_NOTE, PAIRS_LIST_MAX, buildOverlapVM, overlapCountSentence, type OverlapHolding } from '../../../app/src/views/overlap.ts';
+import { LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, PAIRS_LIST_MAX, buildOverlapVM, overlapCountSentence, type OverlapHolding } from '../../../app/src/views/overlap.ts';
 import { NO_OVERLAP, type OverlapChoice } from '../../../app/src/ui/store.ts';
 
 const { loadTsx, render } = await import('../../helpers/render-tsx.ts');
@@ -107,10 +107,11 @@ describe('W-37 Part 1 a: the data date beside the overlap table', () => {
 });
 
 describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line', () => {
-  test('the gross measure of a hybrid or arbitrage fund, one sentence, marked a default awaiting the owner', () => {
+  test('W-98: the measure of a hybrid or arbitrage fund, one sentence, the owner\'s words, no default tail', () => {
     const { r } = screen(hand(2));
-    assert.equal(r.byId.get('overlap-measure'), OVERLAP_GROSS_NOTE);
-    assert.match(OVERLAP_GROSS_NOTE, /before its short futures are netted off \(gross\); this is a default awaiting the owner\.$/);
+    assert.equal(r.byId.get('overlap-measure'), OVERLAP_MEASURE_NOTE);
+    assert.equal(OVERLAP_MEASURE_NOTE, 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".');
+    assert.ok(!/default awaiting the owner/.test(OVERLAP_MEASURE_NOTE));
     /* W-85: no hybrid fund ticked, no whole-fund note */
     assert.equal(r.byId.has('overlap-hybrid-note'), false);
   });
@@ -118,7 +119,7 @@ describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line
   test('W-85: book K through the engine: the whole-fund note names Beta (hybrid) and Gamma (arbitrage), right after the gross note', () => {
     const { scope, holdings } = debtScope(BOOK_K);
     const { vm, r } = screen({ result: scope.overlap, holdings });
-    const note = `Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap". This applies to: 2. ${BETA.name}; 3. ${GAMMA.name}.`;
+    const note = `This applies to: 2. ${BETA.name}; 3. ${GAMMA.name}.`;
     assert.equal(r.byId.get('overlap-hybrid-note'), note);
     assert.equal(vm.hybridNote, note);
     const ids = elements(screen({ result: scope.overlap, holdings }).node, (t, p) => t === 'p' && typeof p.id === 'string').map((p) => p.props.id);

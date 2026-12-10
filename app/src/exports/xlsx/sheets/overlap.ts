@@ -26,7 +26,7 @@ import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { familyScopeOf, SCOPE_NOTE } from './equity-analytics.ts';
 import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import {
-  HEAT_LEGEND, heatBandLabel, hybridFundsNote, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_GROSS_NOTE, overlapHeatBandOf,
+  HEAT_LEGEND, heatBandLabel, hybridFundsNote, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
 } from '../../../views/overlap.ts';
 
 /** The four band labels of the screen legend, as printed there. */
@@ -83,11 +83,11 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
     const marked = overlapUploadItems(o);
     const upNotes = uploadNotes('overlapSheet', [...marked.values()]);
     if (upNotes.length > 0) rows.push({ row: strCell('Note'), fundA: strCell(UPLOAD_NOTE_ROW), note: strCell(upNotes.join(' ')) });
-    /* W-85 (KI-402): the whole-fund note naming every hybrid fund of this sheet's list (the sheet lists every fund, not the ticked
+    /* W-85, W-98 (KI-402): the measure sentence and the list naming every hybrid fund of this sheet's list (the sheet lists every fund, not the ticked
        ones), after the upload row so the scope and upload rows keep their places; as on the screen, only where there is a
        pair to show (two or more funds) */
     const hybridNote = o.funds.length < 2 ? null : hybridFundsNote(o.funds.filter((f) => f.hybrid === true).map((f) => ({ number: f.index + 1, label: f.label })));
-    if (hybridNote !== null) rows.push({ row: strCell('Note'), fundA: strCell(HYBRID_NOTE_ROW), note: strCell(hybridNote) });
+    if (hybridNote !== null) rows.push({ row: strCell('Note'), fundA: strCell(HYBRID_NOTE_ROW), note: strCell(`${OVERLAP_MEASURE_NOTE} ${hybridNote}`) });
     const pairMarks = (a: number, b: number): string[] => [a, b].flatMap((i) => { const m = marked.get(i); return m ? [`Fund ${i + 1}: ${m.mark}.`] : []; });
     for (const f of o.funds) {
       const inPart = f.listedPct.kind === 'value' && f.listedPct.v < LISTED_IN_PART_BELOW_PCT;
@@ -105,7 +105,7 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
         row: strCell('Pair'), noA: numCell(p.a + 1, INT), fundA: a ? strCell(a.label) : null, noB: numCell(p.b + 1, INT), fundB: b ? strCell(b.label) : null,
         pct: v(p.pct, PCT), common: numCell(p.commonCompanies, INT), band: (() => { const x = overlapBand(p.pct); return x === null ? null : strCell(x); })(),
         status: join([statusOf(p.pct)]),
-        note: strCell([reason(p.pct), OVERLAP_GROSS_NOTE, ...pairMarks(p.a, p.b)].filter((x) => x !== null).join(' ')),
+        note: strCell([reason(p.pct), OVERLAP_MEASURE_NOTE, ...pairMarks(p.a, p.b)].filter((x) => x !== null).join(' ')),
       });
     }
     for (const x of o.notCovered) {
