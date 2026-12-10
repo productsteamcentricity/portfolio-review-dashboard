@@ -11,12 +11,14 @@
 //      slide master per slide);
 //   3. determinism: docProps/core.xml created and modified, and every zip entry, at the export's clock; chart parts
 //      and their workbooks numbered from 1 (PptxGenJS counts charts across every deck of the page); the embedded
-//      chart workbooks zipped again the same way; so two builds of the same view-model and clock are byte-identical.
+//      chart workbooks zipped again the same way; so two builds of the same view-model and clock are byte-identical;
+//   4. file properties: docProps/app.xml lists the deck font (Cambria) as the one font used (appFontsUsed).
 // The parts are edited as text, using only the namespace prefixes the library already declares. Every replacement is
 // a function, never a replacement string: String.prototype.replace expands $&, $', $` and $$ in a string, and a label
 // read from the file may hold them (M1.4 fix round 2, N14).
 
 import type { JSZipInstance, JSZipObject, JSZipStatic } from './pptxgen-types.ts';
+import { FONT } from './chrome.ts';
 
 export type LabelPosition = 'bestFit' | 'outEnd';
 
@@ -193,6 +195,37 @@ export function setCoreDates(coreXml: string, iso: string): string {
     .replace(/(<dcterms:modified\b[^>]*>)[^<]*(<\/dcterms:modified>)/, (_all, open: string, close: string) => `${open}${when}${close}`);
 }
 
+/**
+ * docProps/app.xml names the deck's one typeface as the fonts used (AC-20, deck-design-system.md §2.2 "Cambria
+ * throughout"): PptxGenJS lists Arial and Calibri, which no run, theme or chart of the deck uses. The "Fonts Used" group
+ * of the heading pairs becomes one entry, its count 1, and the titles-of-parts vector shrinks by as many entries, so the
+ * counts of the heading pairs still sum to the vector's size. Nothing else changes; a part of another shape (no "Fonts
+ * Used" group, counts that do not add up) is left as it is. PowerPoint writes this part again when it saves.
+ */
+export function appFontsUsed(appXml: string, font: string): string {
+  const pairsM = /(<HeadingPairs>\s*<vt:vector size=")(\d+)("[^>]*>)([\s\S]*?)(<\/vt:vector>\s*<\/HeadingPairs>)/.exec(appXml);
+  const titlesM = /(<TitlesOfParts>\s*<vt:vector size=")(\d+)("[^>]*>)([\s\S]*?)(<\/vt:vector>\s*<\/TitlesOfParts>)/.exec(appXml);
+  if (!pairsM || !titlesM) return appXml;
+  const pairs = [...(pairsM[4] as string).matchAll(/<vt:variant>\s*<vt:lpstr>([^<]*)<\/vt:lpstr>\s*<\/vt:variant>\s*<vt:variant>\s*<vt:i4>(\d+)<\/vt:i4>\s*<\/vt:variant>/g)]
+    .map((m) => ({ name: m[1] as string, n: Number(m[2]), at: m.index, text: m[0] }));
+  const titles = [...(titlesM[4] as string).matchAll(/<vt:lpstr>[^<]*<\/vt:lpstr>/g)];
+  const total = pairs.reduce((s, p) => s + p.n, 0);
+  if (pairs.length * 2 !== Number(pairsM[2]) || total !== Number(titlesM[2]) || titles.length !== total) return appXml;
+  const k = pairs.findIndex((p) => p.name === 'Fonts Used');
+  if (k < 0 || (pairs[k] as { n: number }).n < 1) return appXml;
+  const fonts = pairs[k] as (typeof pairs)[number];
+  const from = pairs.slice(0, k).reduce((s, p) => s + p.n, 0);
+  const first = titles[from] as RegExpExecArray;
+  const last = titles[from + fonts.n - 1] as RegExpExecArray;
+  const body = titlesM[4] as string;
+  const newTitles = body.slice(0, first.index) + `<vt:lpstr>${xmlEscape(font)}</vt:lpstr>` + body.slice(last.index + last[0].length);
+  const pairsBody = pairsM[4] as string;
+  const newPairs = pairsBody.slice(0, fonts.at) + fonts.text.replace(/<vt:i4>\d+<\/vt:i4>/, () => '<vt:i4>1</vt:i4>') + pairsBody.slice(fonts.at + fonts.text.length);
+  const titlesBlock = `${titlesM[1]}${total - fonts.n + 1}${titlesM[3]}${newTitles}${titlesM[5]}`;
+  const pairsBlock = `${pairsM[1]}${pairsM[2]}${pairsM[3]}${newPairs}${pairsM[5]}`;
+  return appXml.replace(titlesM[0], () => titlesBlock).replace(pairsM[0], () => pairsBlock);
+}
+
 /** The relationship part of a part: ppt/charts/chart1.xml has ppt/charts/_rels/chart1.xml.rels. */
 export function relsPartOf(part: string): string {
   return part.replace(/([^/]+)$/, (_all, base: string) => `_rels/${base}.rels`);
@@ -297,6 +330,8 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
 
   const core = zip.file('docProps/core.xml');
   if (core) replaced.set('docProps/core.xml', setCoreDates(await core.async('string'), spec.now));
+  const app = zip.file('docProps/app.xml');
+  if (app) replaced.set('docProps/app.xml', appFontsUsed(await app.async('string'), FONT));
 
   const names = Object.keys(zip.files).filter((k) => !(zip.files[k] as JSZipObject).dir);
   const chartWorkbooks = new Map<string, string>();

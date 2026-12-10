@@ -21,7 +21,7 @@
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
 import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -113,7 +113,16 @@ export const C13_ID = 'C-13';
 export const C13_TITLE = 'Observations';
 /** Bullets a slide at most (rule bank §4 item 5: 6 to 8 a slide; the ticket's 8). */
 export const C13_PER_SLIDE = 8;
-export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10 } as const;
+export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10, textBoxBudget: 5 } as const;
+/**
+ * The sizes built, declared (decision D9, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+ * overturn it; no visual change): the bullets of each driver at body (9 pt). C13_LAYOUT.textBoxBudget (decision D10, the
+ * same delegation): the largest count in the AC-20 test decks (title, footnote, preview marker, a heading, its bullets).
+ */
+export const C13_SIZES = {
+  dense: false,
+  roles: { 'C-13 risk bullets': 'body', 'C-13 return bullets': 'body', 'C-13 both bullets': 'body' },
+} as const satisfies SizeDeclaration;
 const BULLET = String.fromCharCode(0x2022);
 
 type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; quality: string; setAside: SetAside | null; withheld: boolean };

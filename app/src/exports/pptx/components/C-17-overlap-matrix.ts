@@ -63,6 +63,11 @@ export const C17_LAYOUT = {
   /** Funds per block of columns, and the width of a number column. Defaults awaiting the owner. */
   cols: 10, colW: 60,
   legend: { gap: 6, swatchW: 100 },
+  /**
+   * Text boxes a slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026, he
+   * can overturn it): the largest count in the AC-20 test decks (title, footnote, preview marker, notes, the label).
+   */
+  textBoxBudget: 5,
 } as const;
 
 /** The fill of a pair cell, from its figure as printed ("35.00%"); null for white (no figure, a dash). */
