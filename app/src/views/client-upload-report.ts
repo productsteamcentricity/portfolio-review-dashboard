@@ -200,7 +200,11 @@ export const REFUSED_UPLOAD_WHOLE_TEXT = `The ${LT_UPLOAD_MARK} was refused: not
 /** W-78 (KI-383): section 4's one line, from the statement slot's own report: the whole file refused (the slot's "Refused", with
  * or without replacedAccepted: nothing of the earlier file is used either), or some of its schemes refused (the slot's counts:
  * `r.unreadable.length` refused of `r.schemesRead + r.unreadable.length` found). No slot, or a statement read with no scheme
- * refused: null (no line). It names no holding: a refused scheme leaves no record. Wording a default awaiting the owner. */
+ * refused: null (no line). W-94: it names each refused scheme as the slot does (the owner's ruling of 8 Dec 2026, "Name the
+ * schemes (Recommended)"); no holding. The names (qs: cleaned, cut at 120 code points, quoted) follow the slot's order, at most
+ * REFUSED_NAMES_SHOWN then "and K more" (the cap as item 38, KI-382; a default for this line); a whole-file refusal names none.
+ * Wording a default awaiting the owner; on screen only. */
+const REFUSED_NAMES_SHOWN = 5;
 export function refusedUploadLine(slot: ClientUploadSlot<LoadedSoa> | null): string | null {
   if (!slot) return null;
   if (slot.error || !slot.loaded) return REFUSED_UPLOAD_WHOLE_TEXT;
@@ -208,7 +212,9 @@ export function refusedUploadLine(slot: ClientUploadSlot<LoadedSoa> | null): str
   const n = r.unreadable.length;
   if (n === 0) return null;
   const found = r.schemesRead + n;
-  return `${n} of ${plural(found, 'scheme', 'schemes')} found in the ${LT_UPLOAD_MARK} ${n === 1 ? 'was' : 'were'} refused: nothing of ${n === 1 ? 'it' : 'them'} is used ${REFUSED_UPLOAD_WHERE}.`;
+  const shown = r.unreadable.slice(0, REFUSED_NAMES_SHOWN).map((u) => qs(u.scheme));
+  const names = n > REFUSED_NAMES_SHOWN ? `${shown.join(', ')} and ${n - REFUSED_NAMES_SHOWN} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : shown[0];
+  return `${n} of ${plural(found, 'scheme', 'schemes')} found in the ${LT_UPLOAD_MARK} ${n === 1 ? 'was' : 'were'} refused: ${names}. Nothing of ${n === 1 ? 'it' : 'them'} is used ${REFUSED_UPLOAD_WHERE}.`;
 }
 
 /** W-81: the date box: usable only while a statement is read in the slot (before a base file: the slot's own reason). */
