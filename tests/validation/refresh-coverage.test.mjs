@@ -1,4 +1,4 @@
-// covers: E-89 E-99 D-035 D-024 D-034 (the monthly refresh covers /next/: "Same refresh, same day", 8 or 9 Dec 2026)
+// covers: E-89 E-99 D-035 D-024 D-034 (the monthly refresh covers /next/: "Same refresh, same day (Recommended)", 8 and 9 Dec 2026)
 // scripts/validation/refresh-coverage.mjs on synthetic trees in the temp folder: a tiny index.html, the data/refdata
 // files rendered from it, a hybrid rows file, price days, the owner tables and a built page made of refdata blocks.
 // Each check a to e fails on its own broken input and passes on the matched one; the script writes nothing and its
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as rc from '../../scripts/validation/refresh-coverage.mjs';
 import { renderRefdata, REFDATA_KEYS } from '../../scripts/data-extract.ts';
@@ -24,7 +24,7 @@ after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 const fundBlock = (prefix) => Object.fromEntries(['A', 'B', 'C', 'D', 'E'].map((x, i) => [`${prefix} Fund ${x}`, { r1: i + 0.5, r3: -0 }]));
 
 /** A synthetic REFDATA with every legacy key; `tag` gives HYBRID key "Hybrid Fund B" a vintage tag. */
-function refdata({ tag } = {}) {
+function refdata({ tag, emptyHybrid } = {}) {
   const r = Object.fromEntries(REFDATA_KEYS.map((k) => [k, {}]));
   r.FUND_RANKS = { 'Synthetic Fund A': { code: '100001' } };
   r.DATA_DATES = { analytics: '31 Oct 2026', performance: '31 Oct 2026', direct: '31 Oct 2026', sif: '31 Oct 2026' };
@@ -34,6 +34,7 @@ function refdata({ tag } = {}) {
   r.STOCK_RET = { STK1: { r1: 1 } };
   r.HYBRID_ANALYTICS = { 'Hybrid Fund A': { eq: {}, db: {} }, 'Hybrid Fund B': { eq: {}, db: {} } };
   if (tag) r.HYBRID_ANALYTICS['Hybrid Fund B'].vintage = tag;
+  if (emptyHybrid) r.HYBRID_ANALYTICS = {};
   return r;
 }
 
@@ -43,13 +44,14 @@ const pageOf = (ref) => `<!doctype html><html><head></head><body>\n<script>windo
 const write = (root, rel, text) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
 
 /** A matched tree: every check passes. Returns its root and the built page's path. */
-function tree(name, { tag, rowsAsOn } = {}) {
+function tree(name, { tag, rowsAsOn, emptyHybrid } = {}) {
   const root = path.join(TMP, name);
-  const html = pageOf(refdata({ tag }));
+  const html = pageOf(refdata({ tag, emptyHybrid }));
   write(root, 'index.html', html);
   for (const [f, text] of renderRefdata(html)) write(root, `data/refdata/${f}`, text);
   const asOnB = rowsAsOn ?? (tag ? '2026-09-30' : '2026-10-31');
-  write(root, rc.ROWS_FILE, JSON.stringify({ 'Hybrid Fund A': { asOn: '2026-10-31', file: 'hybrid' }, 'Hybrid Fund B': { asOn: asOnB, file: 'hybrid' } }));
+  if (emptyHybrid) write(root, rc.ROWS_FILE, '{}');
+  else write(root, rc.ROWS_FILE, JSON.stringify({ 'Hybrid Fund A': { asOn: '2026-10-31', file: 'hybrid' }, 'Hybrid Fund B': { asOn: asOnB, file: 'hybrid' } }));
   write(root, rc.PRICE_DAYS_FILE, JSON.stringify({ months: { '2026-10': { MF_PERF: '2026-11-02' } } }));
   write(root, 'data/owner/fund-aliases.json', '{"aliases":{}}');
   write(root, 'data/owner/rating-map.json', '{"AAA":"AAA"}');
@@ -182,6 +184,62 @@ describe('refresh-coverage: helpers', () => {
     assert.equal(rc.isoOfTag('31 Sep 2026'), null);
     assert.equal(rc.isoOfTag('Sep 2026'), null);
     assert.equal(rc.isoOfTag(undefined), null);
+  });
+});
+
+describe('refresh-coverage: fix 1 (review w97-v110 F1, F2, N3)', () => {
+  const cli = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+  const noStack = (r) => assert.doesNotMatch(r.stdout + r.stderr, /\n\s+at |ENOENT|Error:/);
+  test('F1: a missing index.html is a plain FAIL line and exit 1, no stack trace', () => {
+    const { root } = tree('f1a');
+    fs.rmSync(path.join(root, 'index.html'));
+    const r = cli(['--root', root]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /^ {2}FAIL {2}a {2}index\.html not found$/m);
+    noStack(r);
+  });
+  test('F1: a missing rows file and a missing built page are plain FAIL lines, exit 1', () => {
+    const { root } = tree('f1b');
+    fs.rmSync(path.join(root, rc.ROWS_FILE));
+    const r = cli(['--root', root, '--built', path.join(root, 'no-such-page.html')]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /^ {2}FAIL {2}b {2}data\/refdata\/vendor-rows\/HYBRID_NEGATIVE_ROWS\.json not found$/m);
+    assert.match(r.stdout, /^ {2}FAIL {2}d {2}no-such-page\.html not found$/m);
+    noStack(r);
+  });
+  test('F2: --built with no value is a usage error, exit 1, no check run', () => {
+    const { root } = tree('f2a');
+    const r = cli(['--root', root, '--built']);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout + r.stderr, /refresh-coverage: usage error: --built needs a file/);
+    assert.doesNotMatch(r.stdout, /PASS/);
+    noStack(r);
+  });
+  test('F2: --built with an empty value (an unset shell variable) is a usage error, exit 1', () => {
+    const { root } = tree('f2b');
+    const r = cli(['--root', root, '--built', '']);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout + r.stderr, /refresh-coverage: usage error: --built needs a file/);
+    assert.doesNotMatch(r.stdout, /PASS/);
+  });
+  test('F2: without --built the output says in words that checks d and e were not run', () => {
+    const { root } = tree('f2c');
+    const r = cli(['--root', root]);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /checks d and e were NOT run/);
+    assert.match(r.stdout.trim().split('\n').at(-1), /^refresh-coverage: PASS on checks a to c only; checks d and e were NOT run/);
+  });
+  test('N3: an empty rows file is a FAIL of b when HYBRID_ANALYTICS is not empty', () => {
+    const { root } = tree('n3');
+    write(root, rc.ROWS_FILE, '{}');
+    const res = rc.run({ root });
+    assert.deepEqual(failsOf(res), ['b']);
+    assert.match(res.lines.join('\n'), /HYBRID_NEGATIVE_ROWS\.json has no keys, but HYBRID_ANALYTICS has 2/);
+  });
+  test('N3: an empty rows file passes b when HYBRID_ANALYTICS is empty too', () => {
+    const { root, built } = tree('n3b', { emptyHybrid: true });
+    const res = rc.run({ root, built });
+    assert.equal(res.fails, 0, res.lines.join('\n'));
   });
 });
 

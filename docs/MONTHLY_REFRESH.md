@@ -92,7 +92,8 @@ refreshed version on your laptop, and the live site still shows the old one. Loa
 of your own and look at a few tabs. Nothing leaves your browser.
 
 Reply **"publish"**, or ask for changes. Nothing reaches the live site before you say so.
-Your one word "publish" covers both dashboards: each monthly refresh updates both from the same files.
+Your one word "publish" covers both dashboards: each monthly refresh updates both from the same files (your decision
+of 8 and 9 Dec 2026, "Same refresh, same day (Recommended)").
 - **What you look at** (your decision of 10 Dec 2026, "Live only (Recommended)"): you review the live dashboard as
   today. Claude checks the new dashboard (same data files, same month label, built and checked) and reports both in
   the summary.
@@ -310,7 +311,7 @@ node --max-old-space-size=8192 buildtools/build_refresh.js --src "$IN" --date "$
 ```
 
 - **`--rows-out`, every month.** The new dashboard (`/next/`) embeds the file it writes, and the same refresh updates
-  both dashboards (the owner's ruling "Same refresh, same day"); without it the file stays at the previous month and
+  both dashboards (the owner's decision of 8 and 9 Dec 2026, "Same refresh, same day (Recommended)"); without it the file stays at the previous month and
   `refresh-coverage.mjs` (step 8) fails its check b. It also writes the hybrid schemes' negative vendor rows (negative cash lines, short
   futures legs, other derivatives), which the blocks drop, to `data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json`. The
   live page never reads that file and the blocks are built exactly as without the option. The log line
@@ -494,8 +495,8 @@ Then do the browser check:
 
 Record every result in the log.
 
-**The new dashboard (`/next/`), same files, same day.** The owner's ruling ("Same refresh, same day"): each monthly
-refresh updates both dashboards from the same files. Build and check `/next/` on the refresh branch, after the
+**The new dashboard (`/next/`), same files, same day.** The owner's decision of 8 and 9 Dec 2026 ("Same refresh, same
+day (Recommended)"): each monthly refresh updates both dashboards from the same files. Build and check `/next/` on the refresh branch, after the
 committed `data/refdata/`, the rows file (step 5) and the price-days entry; the build is a heavy run (take the lock):
 
 ```bash

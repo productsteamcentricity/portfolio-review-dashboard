@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // refresh-coverage.mjs: does the month's refresh cover the new application (/next/) as well as the live page? The
-// owner's ruling of 8 or 9 Dec 2026, "Same refresh, same day (Recommended)": each monthly refresh updates both
+// owner's ruling of 8 and 9 Dec 2026, "Same refresh, same day (Recommended)": each monthly refresh updates both
 // dashboards from the same files, and his one word "publish" covers both. Zero dependencies (Node 24 built-ins).
 //
 //   node scripts/validation/refresh-coverage.mjs [--root <dir>] [--built <file>]
 //
 //   --root    the repository to read (default: this one): index.html, data/refdata/, the hybrid rows file,
 //             app/src/config/price-days.json and the files of REFDATA_BLOCKS, all relative to it
-//   --built   a built page of the new application (scripts/build.mjs --out <file>); adds checks d and e
+//   --built   a built page of the new application (scripts/build.mjs --out <file>); adds checks d and e. Without it
+//             the output says that checks d and e were NOT run. --built or --root with no value, or an empty one (an
+//             unset shell variable), is a usage error (exit 1).
 //
 // Read-only: it writes no file and opens no connection. It prints names, dates and hashes, never a figure.
-// Exit 1 on any FAIL, 0 when every check passes.
+// Exit 1 on any FAIL, 0 when every check passes. A missing or unreadable input is a plain FAIL line naming the file.
 //   a. data/refdata/*.json equal what scripts/data-extract.ts renders from index.html (as data-extract --check).
 //   b. Every key of data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json is a key of HYBRID_ANALYTICS, and its asOn is
 //      the ISO day of that entry's `vintage` tag when it carries one (a look-through carried forward,
@@ -89,7 +91,16 @@ export function sampleKeys(obj) {
 }
 
 const hash = (algo, buf) => crypto.createHash(algo).update(buf).digest('hex');
-const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+/** A file read whose failure carries a plain message naming the file ("<name> not found" or "<name> unreadable"). */
+function fileFail(name, e) {
+  const err = new Error(e && e.code === 'ENOENT' ? `${name} not found` : `${name} unreadable${e && e.code ? ` (${e.code})` : ' (not JSON)'}`);
+  err.plain = true;
+  return err;
+}
+function readBytes(p, name) { try { return fs.readFileSync(p); } catch (e) { throw fileFail(name, e); } }
+function readText(p, name) { return readBytes(p, name).toString('utf8'); }
+function readJsonAt(p, name) { const t = readText(p, name); try { return JSON.parse(t); } catch { throw fileFail(name, null); } }
+function listDir(p, name) { try { return fs.readdirSync(p); } catch (e) { throw fileFail(name, e); } }
 
 /** Runs the checks; returns { lines, fails } (each FAIL also in lines). Reads only. */
 export function run({ root = REPO, built = null } = {}) {
@@ -97,15 +108,20 @@ export function run({ root = REPO, built = null } = {}) {
   let fails = 0;
   const pass = (c, text) => lines.push(`  PASS  ${c}  ${text}`);
   const fail = (c, text) => { fails++; lines.push(`  FAIL  ${c}  ${text}`); };
-  const guard = (c, fn) => { try { fn(); } catch (e) { fail(c, `could not be checked: ${e && e.message ? e.message : e}`); } };
+  const guard = (c, fn) => { try { fn(); } catch (e) { fail(c, e && e.plain ? e.message : `could not be checked: ${e && e.message ? e.message : e}`); } };
+  const rel = (p) => path.relative(root, p).split(path.sep).join('/');
+  const readJson = (p) => readJsonAt(p, rel(p));
 
   const htmlPath = path.join(root, 'index.html');
   const refDir = path.join(root, 'data', 'refdata');
-  const liveBytes = fs.readFileSync(htmlPath);
-  lines.push(`live page index.html  ${liveBytes.length} bytes  MD5 ${hash('md5', liveBytes)}  SHA-256 ${hash('sha256', liveBytes)}`);
-  const html = liveBytes.toString('utf8');
+  let liveBytes = null;
+  guard('a', () => { liveBytes = readBytes(htmlPath, 'index.html'); });
   let rendered = null, live = null;
-  guard('a', () => { rendered = renderRefdata(html); live = embeddedBlocks(html).REFDATA; });
+  if (liveBytes) {
+    lines.push(`live page index.html  ${liveBytes.length} bytes  MD5 ${hash('md5', liveBytes)}  SHA-256 ${hash('sha256', liveBytes)}`);
+    const html = liveBytes.toString('utf8');
+    guard('a', () => { rendered = renderRefdata(html); live = embeddedBlocks(html).REFDATA; });
+  }
   const vintage = rendered ? JSON.parse(rendered.get('VINTAGE.json')) : null;
   const dataMonth = vintage ? vintage.dataMonth : null;
   const analyticsEntry = vintage ? Object.values(vintage.blocks).find((b) => b.asOnFrom === 'DATA_DATES.analytics') : undefined;
@@ -117,20 +133,24 @@ export function run({ root = REPO, built = null } = {}) {
     for (const [f, text] of rendered) {
       const p = path.join(refDir, f);
       if (!fs.existsSync(p)) problems.push(`missing ${f}`);
-      else if (fs.readFileSync(p, 'utf8') !== text) problems.push(`differs ${f}`);
+      else if (readText(p, rel(p)) !== text) problems.push(`differs ${f}`);
     }
-    for (const f of fs.readdirSync(refDir).filter((x) => x.endsWith('.json'))) if (!rendered.has(f)) problems.push(`not generated ${f}`);
+    for (const f of listDir(refDir, 'data/refdata').filter((x) => x.endsWith('.json'))) if (!rendered.has(f)) problems.push(`not generated ${f}`);
     if (problems.length) for (const p of problems) fail('a', `data/refdata ${p} (run node scripts/data-extract.ts)`);
     else pass('a', `data/refdata equals index.html (${rendered.size} files); VINTAGE dataMonth ${dataMonth}`);
   });
 
   // b. the hybrid rows' asOn against DATA_DATES.analytics or the entry's vintage tag
   guard('b', () => {
+    if (!liveBytes) { fail('b', 'not checked: index.html not readable'); return; }
     if (analyticsIso === null) throw new Error('DATA_DATES.analytics is missing or not a date');
     const rows = readJson(path.join(root, ROWS_FILE));
     const ha = readJson(path.join(refDir, 'HYBRID_ANALYTICS.json'));
     const keys = Object.keys(rows).sort();
     let tagged = 0, bad = 0;
+    const liveHa = live && live.HYBRID_ANALYTICS && typeof live.HYBRID_ANALYTICS === 'object' ? live.HYBRID_ANALYTICS : ha;
+    const haCount = Object.keys(liveHa).length;
+    if (!keys.length && haCount) { fail('b', `${ROWS_FILE} has no keys, but HYBRID_ANALYTICS has ${haCount} (the live page)`); return; }
     for (const k of keys) {
       if (!Object.prototype.hasOwnProperty.call(ha, k)) { bad++; fail('b', `rows key not in HYBRID_ANALYTICS: ${k}`); continue; }
       const tag = ha[k] && typeof ha[k] === 'object' ? ha[k].vintage : undefined;
@@ -148,6 +168,7 @@ export function run({ root = REPO, built = null } = {}) {
 
   // c. a price-days entry for the data month
   guard('c', () => {
+    if (!liveBytes) { fail('c', 'not checked: index.html not readable'); return; }
     const pd = readJson(path.join(root, PRICE_DAYS_FILE));
     if (typeof dataMonth !== 'string') fail('c', 'VINTAGE dataMonth is not available (DATA_DATES.performance missing or not a date)');
     else if (pd && pd.months && pd.months[dataMonth] && typeof pd.months[dataMonth] === 'object') pass('c', `${PRICE_DAYS_FILE} has the month ${dataMonth}`);
@@ -155,10 +176,12 @@ export function run({ root = REPO, built = null } = {}) {
   });
 
   if (built) {
-    const builtBytes = fs.readFileSync(built);
-    lines.push(`built page ${path.basename(built)}  ${builtBytes.length} bytes  SHA-256 ${hash('sha256', builtBytes)}`);
+    let builtBytes = null;
+    guard('d', () => { builtBytes = readBytes(built, path.basename(built)); });
+    if (builtBytes) lines.push(`built page ${path.basename(built)}  ${builtBytes.length} bytes  SHA-256 ${hash('sha256', builtBytes)}`);
+    else fail('e', 'not checked: the built page is not readable');
     let blocks = null;
-    guard('d', () => { blocks = builtBlocks(builtBytes.toString('utf8')); });
+    if (builtBytes) guard('d', () => { blocks = builtBlocks(builtBytes.toString('utf8')); });
     // d. every embedded block equal to its file; the built data month is the live page's
     if (blocks) guard('d', () => {
       let bad = 0;
@@ -177,6 +200,7 @@ export function run({ root = REPO, built = null } = {}) {
       if (!bad) pass('d', `${REFDATA_BLOCKS.length} refdata blocks equal their files; built dataMonth ${builtMonth} = live DATA_DATES.performance month`);
     });
     // e. sample funds deep-equal on both pages
+    if (blocks && !live) fail('e', 'not checked: index.html not readable');
     if (blocks && live) guard('e', () => {
       for (const name of PARITY_BLOCKS) {
         const l = live[name], b = blocks.get(name);
@@ -191,17 +215,39 @@ export function run({ root = REPO, built = null } = {}) {
       }
     });
   }
-  lines.push(fails ? `refresh-coverage: ${fails} FAIL` : `refresh-coverage: PASS${built ? '' : ' (checks a to c; d and e need --built)'}`);
+  const notRun = 'checks d and e were NOT run (they need --built <page>)';
+  if (!built) lines.push(`  NOT RUN  d, e  ${notRun}`);
+  lines.push(built ? (fails ? `refresh-coverage: ${fails} FAIL` : 'refresh-coverage: PASS')
+    : (fails ? `refresh-coverage: ${fails} FAIL on checks a to c; ${notRun}` : `refresh-coverage: PASS on checks a to c only; ${notRun}`));
   return { lines, fails };
 }
 
+/** The value of an option, null when the option is absent; throws a usage error when it is given without a value. */
+function opt(argv, name) {
+  const i = argv.indexOf(name);
+  if (i < 0) return null;
+  const v = argv[i + 1];
+  if (v === undefined || v.trim() === '' || v.startsWith('--')) throw Object.assign(new Error(`${name} needs a file`), { usage: true });
+  return v;
+}
+
 function main(argv) {
-  const opt = (name) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] ? argv[i + 1] : null; };
-  const root = opt('--root') ? path.resolve(opt('--root')) : REPO;
-  const built = opt('--built') ? path.resolve(opt('--built')) : null;
-  const { lines, fails } = run({ root, built });
-  for (const l of lines) console.log(l);
-  return fails ? 1 : 0;
+  let root, built;
+  try {
+    root = opt(argv, '--root') ? path.resolve(opt(argv, '--root')) : REPO;
+    built = opt(argv, '--built') ? path.resolve(opt(argv, '--built')) : null;
+  } catch (e) {
+    console.error(`refresh-coverage: usage error: ${e.message}; usage: node scripts/validation/refresh-coverage.mjs [--root <dir>] [--built <file>]`);
+    return 1;
+  }
+  try {
+    const { lines, fails } = run({ root, built });
+    for (const l of lines) console.log(l);
+    return fails ? 1 : 0;
+  } catch (e) {
+    console.log(`refresh-coverage: FAIL ${e && e.message ? e.message : e}`);
+    return 1;
+  }
 }
 
 if (import.meta.main) process.exitCode = main(process.argv.slice(2));
