@@ -14,7 +14,8 @@
 // The column number formats are column defaults (`<col style>`, PLAN-01 D3), so what the analyst types or pastes takes
 // them: names, the ISIN and the folio as text, units, rupees in the house Indian-grouped format, dates in the house
 // date format. The two XIRR columns carry no format on purpose: a percent format on a pasted 8.79 would read as 879%.
-// "Valuation Date" is in the layout and is not read by this version (KI-320); the Read Me says so.
+// "Valuation Date" is read only to date a PMS/AIF statement uploaded without a date (W-95, the owner's rulings of 8 and
+// 10 Dec 2026: its latest date); no value is taken as of it (KI-320 stays open); the Read Me says so.
 // No row of the Read Me may read as a base-file header: the reader takes a row as the header when its text holds both
 // "client" and the word the Instrument Name heading starts with, and it looks at every sheet. So no Read Me row holds
 // both words (the Guardian's Gate B finding B1: the blank template, uploaded as downloaded, was read from this sheet);
@@ -87,8 +88,8 @@ const COLUMN_TABLE: readonly TemplateColumn[] = [
     what: 'The amount invested, in rupees as a plain number. A blank stays blank; it is never read as zero.' },
   { id: 'marketValue', header: 'Market Value (₹) ', kind: 'money', required: 'Yes', width: 18, accepted: null, read: true,
     what: 'The current market value, in rupees as a plain number. A holding without one is left out of every total and listed in the import report.' },
-  { id: 'valuationDate', header: 'Valuation Date', kind: 'date', required: 'No', width: 14, accepted: null, read: false,
-    what: 'The date of the market value. Kept in the layout as the platform exports it; this version does not read it. The review\'s as-on date is set on the page.' },
+  { id: 'valuationDate', header: 'Valuation Date', kind: 'date', required: 'No', width: 14, accepted: null, read: true,
+    what: 'The date of the market value. Read only to date a PMS/AIF statement uploaded on the page without a date: the latest date in this column is used for it. No value is taken as of it: the review\'s as-on date is set on the page.' },
   { id: 'purchaseDate', header: 'Purchase Date', kind: 'date', required: 'No', width: 14, accepted: null, read: true,
     what: 'The date the holding was bought, as an Excel date, or as text the way the platform writes it: day, month, then a four-digit year (15-06-2023).' },
   { id: 'holdingDays', header: 'Avg. Holding Days', kind: 'days', required: 'No', width: 14, accepted: null, read: true,
@@ -170,7 +171,7 @@ export const BASE_TEMPLATE_RULES: readonly string[] = [
   'Enter dates as Excel dates, or as text the way the platform writes them: day, month, then a four-digit year. A date that cannot be read is not guessed.',
   'Give one row per holding and folio, and leave out every total and subtotal row. Only a row whose Instrument Name is exactly Total or Grand Total is skipped and reported; a total row under any other name is read as a holding and counted twice.',
   'Keep the headings in row 1 as they are. A column that is not required may be left empty. The platform\'s full holding report can also be uploaded as it comes.',
-  'Valuation Date is not read by this version. Every value is taken as of the review\'s as-on date, which is set on the page.',
+  'Valuation Date is read only to date a PMS/AIF statement uploaded on the page without a date (the latest date in the column). Every value is taken as of the review\'s as-on date, which is set on the page.',
   'No number or date is guessed: a blank or unreadable amount, date or XIRR stays missing, with its reason, and the import report lists the rows skipped and the holdings left out.',
 ];
 

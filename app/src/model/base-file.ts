@@ -6,7 +6,7 @@
 // its importers are unchanged. Produced by `parseBaseFile` (ingest/base-file.ts; parity rows E-01, E-02; PRD R-IN-1,
 // R-IN-8).
 
-import type { MoneyUnit } from './value.ts';
+import type { DayNumber, MoneyUnit } from './value.ts';
 import type { SourceFileId, HoldingId } from './ids.ts';
 import type { SheetAttempt, SkipReason, SkippedRow } from './source.ts';
 import type { Holding } from './holding.ts';
@@ -24,7 +24,8 @@ export type BaseField =
   | 'alloc' | 'xirr' | 'bmxirr' | 'days' | 'liq'
   | 'holder2' | 'holder3' | 'guardian' | 'mode'
   | 'isin'
-  | 'accountName';
+  | 'accountName'
+  | 'vdate';
 
 export type ColumnUse = { field: BaseField; header: string; column: number };
 
@@ -83,4 +84,8 @@ export type BaseFileImport = {
   moneyFindings: MoneyFinding[];
   audit: AuditEntry[];
   counts: BaseFileCounts;
+  /** W-95 (the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): the latest readable date of the
+   * "Valuation Date" column over the holding rows, its heading and how many rows hold a readable date; absent when the file
+   * has no such column or no readable date in it. Read ONLY to date a client statement uploaded without a date. */
+  latestValuationDate?: { day: DayNumber; header: string; rows: number };
 };

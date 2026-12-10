@@ -6,7 +6,8 @@
 // Dates: only the equity analytics record a date; the heading states it (W-29b, review F3) and that the other data record none;
 // each holding shows the date of its own record, and a holding whose block records none shows "not recorded" (never the equity
 // date). W-81: a holding read from the uploaded client statement shows the date the analyst typed for it, if any; the heading
-// and the dates sentence then say so (views/lookthrough.ts asOnHeading, LT_DATES_TEXT_TYPED).
+// and the dates sentence then say so (views/lookthrough.ts asOnHeading, LT_DATES_TEXT_TYPED). W-95: with none typed, the base
+// file's latest Valuation Date or the review's as-on date, said as such (LT_DATES_TEXT_UPLOAD).
 
 import type { AllocationVM, EquityVM, Note } from '../../views/lookthrough-vm.ts';
 import { unitName } from '../../views/format.ts';

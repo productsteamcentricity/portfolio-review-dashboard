@@ -113,7 +113,8 @@ try {
   check(/Gamma AIF Fraction$/.test(await page.eval(TEXT('#client-soa-note-fractions'))), '2. the fractions list');
   check(await page.eval(TEXT('#client-soa-note-use')) === 'Used in the look-throughAlpha (PMS): used by Alpha (the look-through\'s source for it: the uploaded statement).', '2. the use line', await page.eval(TEXT('#client-soa-note-use')));
   check(await page.eval(TEXT('#client-soa-note-unused')) === 'Not used by any holdingBeta AIF PercentGamma AIF FractionAn uploaded scheme is used only by a holding of the same class (PMS or AIF) whose name matches it.', '2. not used by any holding', await page.eval(TEXT('#client-soa-note-unused')));
-  check(/date not stated in the client statement.*default awaiting the owner/.test(await page.eval(TEXT('#client-soa-note-date'))), '2. the date line');
+  // W-95: no date typed, no Valuation Date in this book and no as-on date set on the page: "date not stated" stays, said why
+  check(/date not stated in the client statement.*the base file gives no Valuation Date and the review has no as-on date/.test(await page.eval(TEXT('#client-soa-note-date'))), '2. the date line');
   check((await page.eval(TEXT('#client-soa-note-date'))).includes('Section 4 marks a holding that uses one "uploaded statement, date not stated"'), '2. the date line names the cell of section 4 (W-63c N1)');
   check(!notes.includes('(*)'), '2. no engine key printed');
 

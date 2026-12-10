@@ -39,6 +39,7 @@ import { companyKey, isDirectEquityProduct, type MatchContext } from '../match/r
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
 import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
+import { UPLOADED_RECORD_METHOD } from './client-uploads.ts'; // W-95: the method of an uploaded record's date, by its source
 
 export type Block = Readonly<Record<string, unknown>>;
 export type LookthroughBlockName = 'EQUITY_ANALYTICS' | 'HYBRID_ANALYTICS' | 'DEBT_ANALYTICS' | 'STOCK_INFO';
@@ -356,7 +357,7 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
   out.resolvedPct = RESOLVED(found.uploaded ? 'uploaded statement' : found.block);
   const uploadedOn = num(e.asOnDay);
   out.asOn = found.uploaded
-    ? uploadedOn === null ? noDate('the uploaded statement records no date') : { kind: 'value', v: uploadedOn, unit: 'date', prov: { sources: [], method: 'the date of the uploaded statement' } }
+    ? uploadedOn === null ? noDate('the uploaded statement records no date') : { kind: 'value', v: uploadedOn, unit: 'date', prov: { sources: [], method: UPLOADED_RECORD_METHOD[e.asOnFrom === 'valuation' || e.asOnFrom === 'as-on' ? e.asOnFrom : 'typed'] } } // W-95: the source of the date
     : ctx.sources.asOn[found.block] ?? noDate('the embedded data records no as-on date for this block');
   let hedgedByRows = false;
   if (found.block === 'EQUITY_ANALYTICS') out.equity = equityRecord(e, ctx.stocks);

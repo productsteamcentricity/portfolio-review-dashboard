@@ -50,14 +50,17 @@ import { intakeScreenerPack, type IntakeResult } from '../services/screener-inta
 import { loadSoaLookthrough, type LoadedSoa } from '../ingest/soa-lookthrough.ts';
 import { loadBonds, type LoadedBonds } from '../ingest/bonds.ts';
 import type { ClientSheetJS, ClientUploadError } from '../ingest/client-workbook.ts';
-import { withClientUploads, type BondsUpload, type SoaUpload } from '../engine/lookthrough/client-uploads.ts';
+import { uploadDateOf, withClientUploads, type BondsUpload, type SoaUpload, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts';
 import { sameNameAsEmbedded, type ClientUploadsMeta } from '../views/client-upload-report.ts';
 
 /** A15: the client uploads in use (what the readers returned); either may be absent. */
 export type ClientUploads = {
   soa: SoaUpload | null; bonds: BondsUpload | null;
-  /** W-81: the day the analyst typed for the statement (withClientUploads asOnDay); absent or null: none typed. */
+  /** W-81: the day the analyst typed for the statement (withClientUploads asOnDay); absent or null: none. W-95: the day in use,
+   * typed or, when none was typed, the base file's latest Valuation Date or the review's as-on date. */
   soaDate?: number | null;
+  /** W-95: where `soaDate` comes from when the analyst did not type it ('valuation', 'as-on'); absent: typed. */
+  soaDateFrom?: UploadDateFrom;
 };
 
 export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
@@ -124,20 +127,22 @@ function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
 /** The look-through context: the blocks parsed once, the context built once for the embedded data and once per set of
  * uploads (the uploaded MF Monitor and SIF Monitor blocks and, A15, the client uploads, by identity); null when the page has
  * no look-through data. */
-let ltContext: { mf: unknown; sif: unknown; soa: unknown; bonds: unknown; soaDate: number | null; ctx: LookthroughContext | null } | null = null;
+let ltContext: { mf: unknown; sif: unknown; soa: unknown; bonds: unknown; soaDate: number | null; soaDateFrom: UploadDateFrom | null; ctx: LookthroughContext | null } | null = null;
 function pageLookthroughContext(overrides?: MonitorBlocks, uploads?: ClientUploads): LookthroughContext | null {
   const mf = overrides?.MF_PERF;
   const sif = overrides?.SIF_PERF;
   const soa = uploads?.soa ?? null;
   const bonds = uploads?.bonds ?? null;
-  const soaDate = uploads?.soaDate ?? null; // W-81: the typed date is an input of the context too
-  if (ltContext && ltContext.mf === mf && ltContext.sif === sif && ltContext.soa === soa && ltContext.bonds === bonds && ltContext.soaDate === soaDate) return ltContext.ctx;
+  // W-81: the typed date is an input of the context too; W-95: the EFFECTIVE day and its source
+  const soaDate = uploads?.soaDate ?? null;
+  const soaDateFrom = soaDate === null ? null : (uploads?.soaDateFrom ?? 'typed');
+  if (ltContext && ltContext.mf === mf && ltContext.sif === sif && ltContext.soa === soa && ltContext.bonds === bonds && ltContext.soaDate === soaDate && ltContext.soaDateFrom === soaDateFrom) return ltContext.ctx;
   const embedded = lookthroughSourcesFrom(overrides);
   // A15: the engine's merge (A14) puts the uploaded statement beside the embedded records; the page does no arithmetic
-  const sources = embedded !== null && (soa !== null || bonds !== null) ? withClientUploads(embedded, soa, bonds, soaDate).sources : embedded;
+  const sources = embedded !== null && (soa !== null || bonds !== null) ? withClientUploads(embedded, soa, bonds, uploads ? uploadDateOf(uploads) : null).sources : embedded;
   const match = pageMatchContext(overrides);
   const ctx = sources === null || match === null ? null : buildLookthroughContext(sources, match);
-  ltContext = { mf, sif, soa, bonds, soaDate, ctx };
+  ltContext = { mf, sif, soa, bonds, soaDate, soaDateFrom, ctx };
   return ctx;
 }
 
@@ -191,7 +196,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     clientUploadsMerge: (uploads) => {
       const embedded = lookthroughSourcesFrom();
       if (embedded === null) return null;
-      const { sources: _sources, ...meta } = withClientUploads(embedded, uploads.soa, uploads.bonds, uploads.soaDate ?? null); // W-81
+      const { sources: _sources, ...meta } = withClientUploads(embedded, uploads.soa, uploads.bonds, uploadDateOf(uploads)); // W-81, W-95
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) }; // W-63b F2
     },
   };

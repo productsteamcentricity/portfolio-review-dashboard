@@ -40,13 +40,16 @@ import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { SOA_HEADER, alphaRows, bondsFile, soaRow, twoRows } from '../fixtures/make-client-uploads.ts';
 import { loadSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
 import { loadBonds } from '../../app/src/ingest/bonds.ts';
-import { withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
+import { uploadDateOf, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { clientUploadSlotView, sameNameAsEmbedded } from '../../app/src/views/client-upload-report.ts';
-import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_DATES_TEXT_AS_ON as LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+/** W-95 (the owner's rulings of 8 and 10 Dec 2026): no date typed and no Valuation Date in the W-3 book: the statement takes the
+ * review's as-on date, 30 Sep 2026. The pins of "uploaded statement, date not stated" and its sentence moved to it. */
+const LT_UPLOAD_CELL_NO_DATE = 'uploaded statement, 30 Sep 2026 (review as-on date)';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 
 const X = loadSheetJS() as unknown as { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
@@ -66,12 +69,12 @@ function uploadWiring(): NodeWiring {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds);
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
@@ -167,7 +170,7 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     // section 4, Client A (Alpha alone): the hand-worked mix, from the statement
     const a = eq(s, client(s, 'Sample Client A'));
     assert.deepEqual(pctText(a.marketCap.rows), { 'Large Cap': '70.00%', 'Small Cap': '20.00%', Others: '10.00%' });
-    assert.deepEqual(a.contributors.map((c) => [c.label, c.uploadMark]), [[PMS_NAME, 'uploaded statement, date not stated']]);
+    assert.deepEqual(a.contributors.map((c) => [c.label, c.uploadMark]), [[PMS_NAME, 'uploaded statement, 30 Sep 2026 (review as-on date)']]);
     assert.equal(a.contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
     assert.equal(a.uploadNote, LT_UPLOAD_DATES_TEXT);
     // the family: the mark is on exactly that holding; the others carry none and their rows are as before
@@ -283,10 +286,11 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
       soa: slot(s, 'soa').status, bonds: slot(s, 'bonds').status, chips: [slot(s, 'soa').chip, slot(s, 'bonds').chip],
     };
     // This file runs once in each zone (the full suite in Asia/Kolkata and in UTC); both runs must reach the same literals.
-    assert.equal(texts.mark, 'uploaded statement, date not stated');
+    assert.equal(texts.mark, 'uploaded statement, 30 Sep 2026 (review as-on date)');
     assert.deepEqual(texts.mix, { 'Large Cap': '70.00%', 'Small Cap': '20.00%', Others: '10.00%' });
     assert.deepEqual(texts.chips, ['In use', 'Read, not used']);
-    assert.ok(!/\b(19|20)\d\d\b/.test(String(texts.mark)), 'the mark names no date');
+    // W-95: the mark names the review's as-on date, a day number formatted with no time zone (engine/dates.ts formatDay)
+    assert.deepEqual(String(texts.mark).match(/\b(19|20)\d\d\b/g), ['2026'], 'the mark names one date, the as-on date');
     assert.match(String(texts.soa), /^In use\. statement\.xlsx, /);
     assert.match(String(texts.bonds), /^Read, not used\. bonds\.xlsx, /);
   });

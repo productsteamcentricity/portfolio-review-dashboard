@@ -19,7 +19,7 @@ import type { NodeWiring } from '../../helpers/node-wiring.ts';
 import type { BookRow } from '../../fixtures/make-books.ts';
 import { readSoaLookthrough, loadSoaLookthrough } from '../../../app/src/ingest/soa-lookthrough.ts';
 import { loadBonds } from '../../../app/src/ingest/bonds.ts';
-import { withClientUploads } from '../../../app/src/engine/lookthrough/client-uploads.ts';
+import { uploadDateOf, withClientUploads } from '../../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../../app/src/data/lookthrough-sources.ts';
@@ -173,12 +173,12 @@ function uploadWiring(): NodeWiring {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds);
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },

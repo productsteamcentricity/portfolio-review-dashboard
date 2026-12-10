@@ -14,9 +14,13 @@
 //     gets what the provider gives without them (the embedded record of its class, else no record);
 //   - a record without a readable class (PMS or AIF) is not added;
 //   - the statement states no as-on date. W-81, the owner's ruling of 7 Dec 2026 ("Analyst types the date"): the day the
-//     analyst typed for the statement (`asOnDay`, optional) goes on each added record as `asOnDay`, which the provider reads as
-//     the holding's date (provider.ts readRecord), and `asOn` is that day. Without one (the box empty: a default awaiting the
-//     owner, who may make the date compulsory) `asOn` is missing ("date not stated in the client statement") and the provider
+//     analyst typed for the statement goes on each added record as `asOnDay`, which the provider reads as the holding's date
+//     (provider.ts readRecord), and `asOn` is that day. W-95, the owner's rulings of 8 and 10 Dec 2026 ("If the analyst has
+//     not filled any date, the portal should automatically choose the date from the base file template which will be the
+//     valuation date"; "Latest Valuation Date (Recommended)"): with none typed the caller passes the latest Valuation Date of
+//     the base file, else the review's as-on date, with where it came from (UploadDate); the record carries it as `asOnDay`
+//     and its source as `asOnFrom`, and `asOn` names the source in its method (uploadDateFromOf reads it back; never the
+//     mark's text). With none of the three `asOn` is missing ("date not stated in the client statement") and the provider
 //     gives such a holding its own missing date; no embedded block's date is ever lent to it. A date later than the review's
 //     as-on date is used and printed with no comment: the owner's ruling of 7 Dec 2026, "Accept silently";
 //   - the reader's list of schemes read as fractions (report.readAsFractions) is carried through untouched, for the screen.
@@ -58,15 +62,40 @@ export type ClientUploadsMerge = {
   notAdded: NotAddedUpload[];
   /** The statement reader's report.readAsFractions, untouched. */
   readAsFractions: string[];
-  /** The as-on date of the uploaded records: W-81, the day the analyst typed for the statement; missing when none was typed
-   * (the statements state none). */
+  /** The as-on date of the uploaded records: W-81, the day the analyst typed for the statement; W-95, else the base file's
+   * latest Valuation Date, else the review's as-on date (its method says which); missing when there is none of them (the
+   * statements state none). */
   asOn: Value<DayNumber>;
 };
 
-/** The date when the analyst typed none (W-81: the empty box keeps it; a default awaiting the owner). */
+/** W-95: where the date of the uploaded statement comes from: typed by the analyst; else the latest Valuation Date of the base
+ * file; else the review's as-on date (the owner's rulings of 7, 8 and 10 Dec 2026). */
+export type UploadDateFrom = 'typed' | 'valuation' | 'as-on';
+export type UploadDate = { day: DayNumber; from: UploadDateFrom };
+
+/** The date when there is none: none typed, no Valuation Date in the base file and no as-on date of the review (W-95). */
 export const UPLOAD_DATE_MISSING_TEXT = 'date not stated in the client statement';
 /** W-81: the method of the typed date (the owner's ruling of 7 Dec 2026, "Analyst types the date"). */
 export const UPLOAD_DATE_TYPED_METHOD = 'the date the analyst typed for the uploaded statement (the owner\'s ruling of 7 Dec 2026, "Analyst types the date")';
+/** W-95: the method of the base file's latest Valuation Date, taken when the analyst typed none. */
+export const UPLOAD_DATE_VALUATION_METHOD = 'the latest Valuation Date in the base file, as the analyst typed no date for the uploaded statement (the owner\'s rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)")';
+/** W-95: the method of the review's as-on date, taken when the analyst typed none and the base file gives no Valuation Date. */
+export const UPLOAD_DATE_AS_ON_METHOD = 'the review\'s as-on date, as the analyst typed no date for the uploaded statement and the base file gives no Valuation Date (the owner\'s ruling of 10 Dec 2026)';
+const METHOD_OF: Readonly<Record<UploadDateFrom, string>> = { typed: UPLOAD_DATE_TYPED_METHOD, valuation: UPLOAD_DATE_VALUATION_METHOD, 'as-on': UPLOAD_DATE_AS_ON_METHOD };
+/** W-95: the provider's method of a holding's date read from an uploaded record, by the record's `asOnFrom` (a typed date keeps
+ * the provider's words of W-81). */
+export const UPLOADED_RECORD_METHOD: Readonly<Record<UploadDateFrom, string>> = { typed: 'the date of the uploaded statement', valuation: UPLOAD_DATE_VALUATION_METHOD, 'as-on': UPLOAD_DATE_AS_ON_METHOD };
+/** W-95: where a dated uploaded record's date came from, read from its method (never from a mark's text); null without a date. */
+export function uploadDateFromOf(asOn: Value<DayNumber>): UploadDateFrom | null {
+  if (asOn.kind !== 'value') return null;
+  const m = asOn.prov.method;
+  return m === UPLOAD_DATE_VALUATION_METHOD ? 'valuation' : m === UPLOAD_DATE_AS_ON_METHOD ? 'as-on' : 'typed';
+}
+/** W-95: the date the caller passes with the uploads (ui/wiring.ts ClientUploads: the day in use and its source; a day without
+ * a source is the typed one, as W-81 passed it). */
+export function uploadDateOf(u: { soaDate?: number | null; soaDateFrom?: UploadDateFrom }): UploadDate | null {
+  return u.soaDate === undefined || u.soaDate === null ? null : { day: u.soaDate, from: u.soaDateFrom ?? 'typed' };
+}
 export const UPLOADED_TWICE_TEXT = 'uploaded twice: another scheme of the upload has the same name once normalised, so neither is used (names are joined only through the product-bank pins)';
 export const NO_CLASS_TEXT = 'no readable class (PMS or AIF), so it is not used';
 export const BONDS_NOT_ROUTED_TEXT = 'not used: a directly held bond does not reach the debt look-through in the route of the look-through (bonds and NCDs have no look-through data); this needs a change of that route';
@@ -80,9 +109,11 @@ const normal = (s: string): string => nameKey(s) || s.trim().toLowerCase();
 const dayOrNull = (d: unknown): DayNumber | null => (typeof d === 'number' && Number.isInteger(d) ? d : null);
 
 /** The look-through sources with the client uploads beside the embedded records; the input is not changed. W-81: `asOnDay`,
- * the day the analyst typed for the statement, or null (omitted: exactly as before). */
-export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null, asOnDay: DayNumber | null = null): ClientUploadsMerge {
-  const day = dayOrNull(asOnDay);
+ * the day the analyst typed for the statement, or null (omitted: exactly as before). W-95: or the day with its source
+ * (UploadDate: the base file's latest Valuation Date or the review's as-on date when none was typed). */
+export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null, asOnDay: DayNumber | UploadDate | null = null): ClientUploadsMerge {
+  const from: UploadDateFrom = asOnDay !== null && typeof asOnDay === 'object' ? asOnDay.from : 'typed';
+  const day = dayOrNull(asOnDay !== null && typeof asOnDay === 'object' ? asOnDay.day : asOnDay);
   const added: AddedUpload[] = [];
   const notAdded: NotAddedUpload[] = [];
   const schemes = Object.keys(soa?.records ?? {});
@@ -96,7 +127,7 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     if (!isClass(rec.pcls)) { notAdded.push({ scheme, from: 'statement', reason: NO_CLASS_TEXT }); continue; }
     let key = scheme;
     while (Object.hasOwn(merged, key)) key += UPLOAD_KEY_MARK;
-    merged[key] = { ...rec, uploaded: true, pcls: rec.pcls, ...(day !== null ? { asOnDay: day } : {}) };
+    merged[key] = { ...rec, uploaded: true, pcls: rec.pcls, ...(day !== null ? { asOnDay: day, ...(from !== 'typed' ? { asOnFrom: from } : {}) } : {}) };
     added.push({ scheme, block: 'EQUITY_ANALYTICS', key, pcls: rec.pcls });
   }
   for (const scheme of Object.keys(bonds?.records ?? {})) notAdded.push({ scheme, from: 'bonds', reason: BONDS_NOT_ROUTED_TEXT });
@@ -104,7 +135,7 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS },
     added, notAdded,
     readAsFractions: [...(soa?.report.readAsFractions ?? [])],
-    asOn: day !== null ? { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: UPLOAD_DATE_TYPED_METHOD } } : missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
+    asOn: day !== null ? { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: METHOD_OF[from] } } : missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
   };
 }
 

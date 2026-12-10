@@ -9,14 +9,16 @@
 //   - Remove gives back the embedded result exactly (the review's look-through deep-equal to the one before the upload);
 //   - a workbook with a sheet named "PMS" and no statement headings is refused, naming the performance input;
 //   - the bonds file is read and checked, and no figure changes (the engine has no route for a directly held bond).
-// No date is computed anywhere: the uploaded statement's date stays "date not stated".
+// No date is computed anywhere. W-95 (the owner's rulings of 8 and 10 Dec 2026): with no date typed, the statement takes the
+// base file's latest Valuation Date, else the review's as-on date; this book has no Valuation Date column, so it takes the
+// as-on date, 30 Sep 2026, marked "(review as-on date)".
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppState } from '../../app/src/ui/store.ts';
 import type { ClientSheetJS } from '../../app/src/ingest/client-workbook.ts';
 import type { NodeWiring } from '../helpers/node-wiring.ts';
-import { clientPickIdentity, createStore, deckInputsOf, exportGateOf } from '../../app/src/ui/store.ts';
+import { clientPickIdentity, createStore, deckInputsOf, exportGateOf, statementDateFallbackOf } from '../../app/src/ui/store.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadTsx } from '../helpers/render-tsx.ts';
@@ -31,7 +33,7 @@ import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { SOA_HEADER, alphaRows, bondsFile, twoRows } from '../fixtures/make-client-uploads.ts';
 import { loadSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
 import { loadBonds } from '../../app/src/ingest/bonds.ts';
-import { withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
+import { uploadDateOf, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
@@ -39,8 +41,9 @@ import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { clientUploadSlotView, sameNameAsEmbedded, SAME_NAME_TEXT } from '../../app/src/views/client-upload-report.ts';
 import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
-import { SOA_DATE_TEXT } from '../../app/src/views/client-upload-report.ts';
+import { equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_AS_ON } from '../../app/src/views/lookthrough.ts';
+import { SOA_DATE_TEXT, soaDateAsOnText } from '../../app/src/views/client-upload-report.ts';
+import { UPLOAD_DATE_AS_ON_METHOD } from '../../app/src/engine/lookthrough/client-uploads.ts';
 
 const X = loadSheetJS() as unknown as { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
 function xlsxOf(sheets: Record<string, unknown[][]>): Uint8Array {
@@ -61,12 +64,12 @@ function uploadWiring(): NodeWiring {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds);
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
@@ -91,6 +94,7 @@ const mix = (s: AppState) => Object.fromEntries((alphaLt(s).equity?.marketCap ??
 const soaSlot = (s: AppState) => clientUploadSlotView('soa', s.clientUploads.soa, {
   notice: s.clientUploads.notice?.kind === 'soa' ? s.clientUploads.notice.text : null,
   baseAccepted: s.review !== null, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, holdings: s.review?.holdings ?? [],
+  soaDateFallback: statementDateFallbackOf(s), // W-95: as client-upload-slot.tsx passes it
 });
 const note = (vm: ReturnType<typeof soaSlot>, id: string) => vm.notes.find((n) => n.id === id)?.lines ?? null;
 
@@ -106,13 +110,14 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.equal(alphaLt(s).provider, 'soa-upload');
     assert.match(JSON.stringify(alphaLt(s).resolvedPct), /uploaded statement/, 'the engine names the source "uploaded statement"');
     assert.deepEqual(mix(s), { 'Large Cap': 70, 'Small Cap': 20, Others: 10 });
-    assert.equal(alphaLt(s).asOn.kind, 'missing', 'no date computed: the statement states none');
+    // W-95: no date computed; the statement states none, none was typed and the book has no Valuation Date: the as-on date
+    assert.deepEqual(alphaLt(s).asOn, { kind: 'value', v: AS_ON_30_SEP_2026, unit: 'date', prov: { sources: [], method: UPLOAD_DATE_AS_ON_METHOD } });
     const vm = soaSlot(s);
     assert.equal(vm.chip, 'In use, see the notes', 'used, with two schemes no holding uses');
     assert.deepEqual(note(vm, 'unused')!.slice(0, 2), ['Beta AIF Percent', 'Gamma AIF Fraction'], 'read, used by no holding');
     assert.match(note(vm, 'use')![0]!, /^Alpha \(PMS\): used by Alpha \(the look-through's source for it: the uploaded statement\)\.$/);
     assert.deepEqual(note(vm, 'fractions'), ['Gamma AIF Fraction']);
-    assert.match(note(vm, 'date')![0]!, /date not stated in the client statement.*default awaiting the owner/);
+    assert.equal(note(vm, 'date')![0]!, soaDateAsOnText(AS_ON_30_SEP_2026));
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });
     assert.equal(store.get().clientUploads.soa, null);
     assert.equal(JSON.stringify(store.get().lookthrough.result), embedded, 'the embedded result exactly');
@@ -306,7 +311,7 @@ describe('W-63c: picks in one slot, and a pick dropped by an as-on change', () =
 });
 
 describe('W-63b F1: section 4 marks a holding whose look-through comes from the uploaded statement', () => {
-  test('the contributor reads "uploaded statement, date not stated" (from the provider and the missing date the engine gives); the dates note says why; none before or after Remove', () => {
+  test('the contributor reads "uploaded statement, 30 Sep 2026 (review as-on date)" (W-95: from the provider and the date the engine gives); the dates note says why; none before or after Remove', () => {
     const { store } = reviewed();
     const vmOf = () => { const s = store.get(); return equityVM(s.lookthrough.result!.scopes.find((x) => x.basis.key === 'family')!, { unit: s.review!.displayUnit }); };
     const before = vmOf();
@@ -314,10 +319,10 @@ describe('W-63b F1: section 4 marks a holding whose look-through comes from the 
     assert.equal(before.uploadNote, undefined);
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: STATEMENT() });
     const after = vmOf();
-    assert.deepEqual(after.contributors.map((c) => [c.label, c.uploadMark]), [['Alpha', 'uploaded statement, date not stated']]);
-    assert.equal(after.uploadNote, LT_UPLOAD_DATES_TEXT);
+    assert.deepEqual(after.contributors.map((c) => [c.label, c.uploadMark]), [['Alpha', 'uploaded statement, 30 Sep 2026 (review as-on date)']]);
+    assert.equal(after.uploadNote, LT_UPLOAD_DATES_TEXT_AS_ON);
     // W-63c N1: the slot's date sentence holds section 4's own cell text, from the same constant, so they cannot drift apart
-    assert.equal(after.contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
+    assert.ok(soaDateAsOnText(AS_ON_30_SEP_2026).includes(`Section 4 marks a holding that uses one "${after.contributors[0]!.uploadMark}"`));
     assert.ok(SOA_DATE_TEXT.includes(`Section 4 marks a holding that uses one "${LT_UPLOAD_CELL_NO_DATE}"`), SOA_DATE_TEXT);
     assert.ok(!SOA_DATE_TEXT.includes('not recorded'));
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });

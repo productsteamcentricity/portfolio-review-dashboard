@@ -24,6 +24,7 @@ import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayCount, displayPct, displayRounded, plainText, plural } from './format.ts';
 import { NoteBook, makeFigure } from './overlap-figure.ts';
 import { uploadMarkOf } from './lookthrough.ts'; // W-81b: section 4's mark of a fund read from the uploaded statement
+import { uploadDateFromOf } from '../engine/lookthrough/client-uploads.ts'; // W-95: the source of a statement's date
 import type {
   ChipDimension, HeatBand, HeatLegendEntry, OverlapCellVM, OverlapChipVM, OverlapFundVM, OverlapNotCoveredVM, OverlapPairRowVM, OverlapVM,
 } from './overlap-vm.ts';
@@ -298,16 +299,19 @@ export const LISTED_IN_PART_NOTE = `A fund marked "in named companies" has less 
  * W-81b: a fund read from the uploaded client statement with the date the analyst typed is not counted among the recorded
  * dates; it is named with its matrix number and section 4's mark, as slide C-17 names it ("1. Alpha (uploaded statement,
  * 15 Nov 2026)"). Without such a fund the sentence is exactly as before. Wording a default awaiting the owner.
+ * W-95: where the date of such a fund was not typed (the base file's latest Valuation Date, or the review's as-on date), the
+ * sentence says which, from the source of the mark's date; the typed sentence is unchanged. Wording a default.
  */
 function asOnSentence(funds: readonly OverlapFund[], labels: readonly string[]): string {
   if (funds.length === 0) return 'No fund here has a company list, so there is no data date to show.';
   const dates: string[] = [];
   const undated: string[] = [];
   const typed: string[] = [];
+  const from = new Set<string>();
   for (const f of funds) {
     if (f.asOn.kind !== 'value') { undated.push(`${f.index + 1}. ${labels[f.index] ?? ''}`); continue; }
     const mark = uploadMarkOf(f.provider, f.asOn);
-    if (mark !== undefined) { typed.push(`${f.index + 1}. ${labels[f.index] ?? ''} (${mark})`); continue; }
+    if (mark !== undefined) { typed.push(`${f.index + 1}. ${labels[f.index] ?? ''} (${mark})`); from.add(uploadDateFromOf(f.asOn) ?? 'typed'); continue; }
     const d = formatDay(f.asOn.v);
     if (!dates.includes(d)) dates.push(d);
   }
@@ -316,9 +320,11 @@ function asOnSentence(funds: readonly OverlapFund[], labels: readonly string[]):
     ? `the company list of 1 fund records no date: ${undated[0]}.`
     : `the company lists of ${countText(undated.length)} funds record no date: ${undated.join('; ')}.`;
   if (typed.length === 0) return `Company lists as on ${dates.join(', ')}${none === '' ? '.' : `; ${none}`}`;
+  const which = from.size !== 1 ? 'the date its mark gives' : from.has('valuation') ? 'the latest Valuation Date in the base file'
+    : from.has('as-on') ? 'the review\'s as-on date' : 'the date the analyst typed';
   const up = typed.length === 1
-    ? `the company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${typed[0]}`
-    : `the company lists of ${countText(typed.length)} funds are read from an uploaded statement, with the date the analyst typed: ${typed.join('; ')}`;
+    ? `the company list of 1 fund is read from an uploaded statement, with ${which}: ${typed[0]}`
+    : `the company lists of ${countText(typed.length)} funds are read from an uploaded statement, with ${from.size !== 1 ? 'the date each mark gives' : which}: ${typed.join('; ')}`;
   const head = dates.length > 0 ? `Company lists as on ${dates.join(', ')}; ${up}` : `${up.charAt(0).toUpperCase()}${up.slice(1)}`;
   return `${head}${none === '' ? '.' : `; ${none}`}`;
 }

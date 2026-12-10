@@ -2,11 +2,14 @@
 // W-81: the analyst types the date of the uploaded client statement (the owner's ruling of 7 Dec 2026, "Analyst types the
 // date"): a date box in the statement slot of section 1; the date is printed beside the figures read from the statement on
 // screen, in the workbook and in the decks, and every sentence about which data carries a date stays true. Through the real
-// store and a wiring composed as ui/wiring.ts composes it, WITH the typed date (the copies in w-03, w-08 and the integration
-// test pass no date). Synthetic files built here (the W-3 book: Client A holds the PMS "Alpha", Client B an AIF and a fund).
+// store and a wiring composed as ui/wiring.ts composes it, WITH the typed date (W-95: the copies in w-03, w-08 and the
+// integration test now pass the day in use too, as ui/wiring.ts does). Synthetic files built here (the W-3 book: Client A holds the PMS "Alpha", Client B an AIF and a fund).
 // Known answers by hand: 15 Nov 2026 is day 20772 (days from 1 Jan 1970: 56 years with 14 leap days = 20454, plus the 318
 // days of 2026 before 15 Nov = 20772); formatDay gives "15 Nov 2026"; its Excel serial is 20772 + 25569 = 46341. No time zone
 // is involved (engine/dates.ts), so the literals are the same in Asia/Kolkata and UTC (this file runs in each zone).
+// W-95 (the owner's rulings of 8 and 10 Dec 2026): the W-3 book has no Valuation Date column, so an EMPTY box now takes the
+// review's as-on date, 30 Sep 2026 (day 20726), marked "(review as-on date)"; the pins of the empty box moved to it (the rest
+// of W-95 is tests/workflows/w-95-upload-date-default.test.ts).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +19,7 @@ import type { AppState, Store } from '../../app/src/ui/store.ts';
 import type { ClientSheetJS } from '../../app/src/ingest/client-workbook.ts';
 import type { NodeWiring } from '../helpers/node-wiring.ts';
 import type { BookRow } from '../fixtures/make-books.ts';
-import { createStore } from '../../app/src/ui/store.ts';
+import { createStore, statementDateFallbackOf } from '../../app/src/ui/store.ts';
 import { AS_ON_30_SEP_2026, FILE_BLOCK_TEXT, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
@@ -32,17 +35,17 @@ import { SOA_HEADER, alphaRows, bondsFile } from '../fixtures/make-client-upload
 import { formatDay, ymdToDay } from '../../app/src/engine/dates.ts';
 import { loadSoaLookthrough } from '../../app/src/ingest/soa-lookthrough.ts';
 import { loadBonds } from '../../app/src/ingest/bonds.ts';
-import { UPLOAD_DATE_MISSING_TEXT, UPLOAD_DATE_TYPED_METHOD, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
+import { UPLOAD_DATE_AS_ON_METHOD, UPLOAD_DATE_TYPED_METHOD, uploadDateOf, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import {
   SOA_DATE_BOX_HELP, SOA_DATE_BOX_LABEL, SOA_DATE_BOX_NO_FILE, SOA_DATE_NOT_A_DATE, SOA_DATE_TEXT, SOA_DATE_TOO_EARLY, clientUploadSlotView, readSoaDate, sameNameAsEmbedded,
-  soaDateFromText, soaDateTypedText,
+  soaDateAsOnText, soaDateBoxHelp, soaDateFromText, soaDateTypedText,
 } from '../../app/src/views/client-upload-report.ts';
 import {
-  allocationVM, equityVM, LT_DATES_TEXT_TYPED, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_SOME, LT_UPLOAD_DATES_TEXT_TYPED, uploadDatesText,
+  allocationVM, equityVM, LT_DATES_TEXT_TYPED, LT_DATES_TEXT_UPLOAD, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_SOME, LT_UPLOAD_DATES_TEXT_TYPED, uploadDatesText,
 } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
@@ -58,6 +61,8 @@ const { ClientUploadSlotBody } = await loadTsx(path.join(REPO, 'app/src/ui/compo
 const DAY = ymdToDay(2026, 11, 15)!;
 const SHOWN = '15 Nov 2026';
 const MARK = `uploaded statement, ${SHOWN}`;
+/** W-95: the empty box's date: the review's as-on date (the W-3 book has no Valuation Date column). */
+const AS_ON_MARK = 'uploaded statement, 30 Sep 2026 (review as-on date)';
 
 const X = loadSheetJS() as unknown as { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer };
 function xlsxOf(sheets: Record<string, unknown[][]>): Uint8Array {
@@ -76,12 +81,12 @@ function uploadWiring(): NodeWiring {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, u.soaDate ?? null);
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploads.soaDate ?? null).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
@@ -127,6 +132,7 @@ const section4 = (s: AppState): string => JSON.stringify(s.lookthrough.result!.s
 const slot = (s: AppState) => clientUploadSlotView('soa', s.clientUploads.soa, {
   baseAccepted: s.review !== null, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error,
   holdings: s.review?.holdings ?? [], soaDate: s.clientUploads.soaDate, soaDateRefused: s.clientUploads.soaDateRefused ?? null,
+  soaDateFallback: statementDateFallbackOf(s), // W-95: as client-upload-slot.tsx passes it
 });
 const dateLine = (s: AppState): string => slot(s).notes.find((n) => n.id === 'date')!.lines[0]!;
 const screen = (s: AppState, sc: ScopeLt) => render({ type: EquityLookthrough, props: { vm: eq(s, sc), allocation: allocationVM(sc, opts(s) as never), scopeLabel: 'Family' } });
@@ -139,7 +145,8 @@ describe('W-81 a: the engine carries the typed day', () => {
     const { store } = reviewed();
     pick(store);
     const undated = store.get().clientUploads.merge!;
-    assert.deepEqual([undated.asOn.kind, undated.asOn.kind === 'missing' ? undated.asOn.reason : ''], ['missing', UPLOAD_DATE_MISSING_TEXT]);
+    // W-95: none typed and no Valuation Date in the book: the review's as-on date, said as such
+    assert.deepEqual(undated.asOn, { kind: 'value', v: AS_ON_30_SEP_2026, unit: 'date', prov: { sources: [], method: UPLOAD_DATE_AS_ON_METHOD } });
     typeDate(store, '2026-11-15');
     const s = store.get();
     assert.equal(s.clientUploads.soaDate, DAY);
@@ -177,8 +184,8 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     assert.equal(section4(store.get()), undated);
     const back = screen(store.get(), family(store.get()));
     assert.equal(back.text, undatedScreen.text);
-    assert.equal(back.byId.get('lt-equity-dates'), LT_DATES_TEXT);
-    assert.equal(eq(store.get(), clientA(store.get())).asOn, `No holding here is read from the equity analytics, the only data with a recorded date; ${OTHERS}`);
+    assert.equal(back.byId.get('lt-equity-dates'), LT_DATES_TEXT_UPLOAD); // W-95: the empty box takes the as-on date
+    assert.equal(eq(store.get(), clientA(store.get())).asOn, `No holding here is read from the equity analytics; the uploaded client statement as on 30 Sep 2026, the review's as-on date; ${OTHERS}`);
   });
   test('the overlap screen (owner question 4, left as it is): a dated uploaded fund joins "Company lists as on"; undated it is listed as recording none', () => {
     const { store } = reviewed();
@@ -190,7 +197,7 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     const fund = family(store.get()).overlap.funds.find((f) => f.provider === 'soa-upload');
     assert.ok(fund, 'Alpha is a fund of the family\'s overlap');
     const n = fund.index + 1;
-    assert.equal(ov(store.get()), `Company lists as on 31 Oct 2026; the company list of 1 fund records no date: ${n}. ${PMS_NAME}.`, 'undated: as before');
+    assert.equal(ov(store.get()), `Company lists as on 31 Oct 2026; the company list of 1 fund is read from an uploaded statement, with the review's as-on date: ${n}. ${PMS_NAME} (${AS_ON_MARK}).`, 'W-95: none typed, the as-on date');
     typeDate(store, '2026-11-15');
     const s = store.get();
     assert.equal(ov(s), `Company lists as on 31 Oct 2026; the company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}).`);
@@ -233,18 +240,20 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
 describe('W-81 c: the slot: the box and the date line', () => {
   test('the box: disabled before a statement is read, its value the typed day; the date line follows', () => {
     const { store } = reviewed();
-    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: '', disabledReason: SOA_DATE_BOX_NO_FILE, refused: null });
+    const HELP = soaDateBoxHelp('as-on'); // W-95: the review has an as-on date and the book no Valuation Date
+    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: HELP, value: '', disabledReason: SOA_DATE_BOX_NO_FILE, refused: null });
     pick(store);
-    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: SOA_DATE_BOX_HELP, value: '', disabledReason: null, refused: null });
-    assert.equal(SOA_DATE_BOX_HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated" (default awaiting the owner). A new file in this slot, a refused one or Remove clears it (default awaiting the owner).');
-    assert.equal(dateLine(store.get()), SOA_DATE_TEXT);
+    assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: HELP, value: '', disabledReason: null, refused: null });
+    assert.equal(HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty uses the review\'s as-on date, as the base file gives no Valuation Date. A new file in this slot, a refused one or Remove clears it (default awaiting the owner).');
+    assert.equal(SOA_DATE_BOX_HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated". A new file in this slot, a refused one or Remove clears it (default awaiting the owner).');
+    assert.equal(dateLine(store.get()), soaDateAsOnText(AS_ON_30_SEP_2026));
     assert.ok(!SOA_DATE_TEXT.includes('the alternative is'), 'the stale clause is gone');
     typeDate(store, '2026-11-15');
     assert.equal(slot(store.get()).dateBox!.value, '2026-11-15');
     assert.equal(dateLine(store.get()), soaDateTypedText(DAY));
     assert.equal(dateLine(store.get()), `Date: ${SHOWN}, typed by the analyst for this statement (the file states none). Section 4 marks a holding that uses one "${MARK}" where its date is shown.`);
     const out = render(ClientUploadSlotBody({ vm: slot(store.get()), inputKey: '0', inputRef: undefined, onPick: () => {}, onRemove: () => {}, onDate: () => {} }));
-    assert.equal(out.byId.get('client-soa-date-help'), SOA_DATE_BOX_HELP);
+    assert.equal(out.byId.get('client-soa-date-help'), HELP);
     assert.ok(out.text.includes(SOA_DATE_BOX_LABEL));
     assert.ok(![0x2013, 0x2014].some((c) => JSON.stringify(slot(store.get())).includes(String.fromCharCode(c))), 'no en or em dash');
     const before = clientUploadSlotView('soa', null, { baseAccepted: false, merge: null, lookthrough: null, lookthroughError: null, holdings: [] });
@@ -294,7 +303,7 @@ describe('W-81 d: the workbook and the decks print the date', () => {
 });
 
 describe('W-81 e, f: typed, changed, cleared; texts that are no date', () => {
-  test('the marks follow and the serial moves each time; cleared gives "date not stated"; an impossible date and "abc" are the empty state', () => {
+  test('the marks follow and the serial moves each time; cleared gives the empty box\'s date (W-95: the as-on date); an impossible date and "abc" are the empty state', () => {
     const { store } = reviewed();
     pick(store);
     const mark = (): string | undefined => eq(store.get(), clientA(store.get())).contributors[0]!.uploadMark;
@@ -307,7 +316,7 @@ describe('W-81 e, f: typed, changed, cleared; texts that are no date', () => {
     assert.equal(mark(), 'uploaded statement, 20 Nov 2026');
     typeDate(store, '');
     serials.push(store.get().clientUploads.serial);
-    assert.equal(mark(), LT_UPLOAD_CELL_NO_DATE);
+    assert.equal(mark(), AS_ON_MARK);
     assert.ok(serials.every((x, i) => i === 0 || x > serials[i - 1]!), `the serial moves each time: ${serials.join(', ')}`);
     const same = store.get();
     typeDate(store, '');
@@ -318,7 +327,7 @@ describe('W-81 e, f: typed, changed, cleared; texts that are no date', () => {
     typeDate(store, '2026-11-15');
     typeDate(store, '31-02-2026');
     assert.equal(store.get().clientUploads.soaDate, null, 'the impossible date is the empty state');
-    assert.equal(mark(), LT_UPLOAD_CELL_NO_DATE);
+    assert.equal(mark(), AS_ON_MARK);
     typeDate(store, '2026-11-15');
     typeDate(store, 'abc');
     assert.equal(store.get().clientUploads.soaDate, null);
@@ -337,10 +346,11 @@ describe('W-81b: the box refuses a date before 1900 and a text it cannot read, k
     assert.deepEqual(readSoaDate('abc'), { day: null, refused: SOA_DATE_NOT_A_DATE });
     assert.deepEqual(readSoaDate(''), { day: null, refused: null });
     assert.deepEqual(readSoaDate('2031-03-31'), { day: ymdToDay(2031, 3, 31), refused: null }, 'a date after the as-on date: accepted, the owner\'s ruling "Accept silently"');
-    assert.equal(SOA_DATE_TOO_EARLY, 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and "date not stated" stays.');
-    assert.equal(SOA_DATE_NOT_A_DATE, 'Not a date: no date is kept, so "date not stated" stays. Type a day, a month and a year of four digits.');
+    // W-95 (ticket check amendment 4): true whatever an empty box takes
+    assert.equal(SOA_DATE_TOO_EARLY, 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and the box counts as empty.');
+    assert.equal(SOA_DATE_NOT_A_DATE, 'Not a date: no date is kept, so the box counts as empty. Type a day, a month and a year of four digits.');
   });
-  test('through the store and the box: nothing stored, "date not stated" stays, the hint shows and the box remounts empty', () => {
+  test('through the store and the box: nothing stored, the empty box\'s date stays (W-95: the as-on date), the hint shows and the box remounts empty', () => {
     const { store } = reviewed();
     pick(store);
     const undated = section4(store.get());
@@ -349,9 +359,9 @@ describe('W-81b: the box refuses a date before 1900 and a text it cannot read, k
       typeDate(store, text);
       const s = store.get();
       assert.equal(s.clientUploads.soaDate, null, text);
-      assert.equal(eq(s, clientA(s)).contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
+      assert.equal(eq(s, clientA(s)).contributors[0]!.uploadMark, AS_ON_MARK);
       assert.equal(section4(s), undated, `${text}: section 4 as with no date`);
-      assert.equal(dateLine(s), SOA_DATE_TEXT);
+      assert.equal(dateLine(s), soaDateAsOnText(AS_ON_30_SEP_2026));
       assert.equal(slot(s).dateBox!.refused, why);
       assert.equal(slot(s).dateBox!.value, '');
       assert.equal(s.clientUploads.soaDateKey, key + 1, `${text}: the box remounts, so the refused text is not kept in it`);
@@ -363,7 +373,7 @@ describe('W-81b: the box refuses a date before 1900 and a text it cannot read, k
     assert.equal(slot(store.get()).dateBox!.refused, null, 'an accepted date clears the hint');
     typeDate(store, '20261-11-15');
     assert.equal(store.get().clientUploads.soaDate, null);
-    assert.equal(store.get().clientUploads.merge!.asOn.kind, 'missing');
+    assert.equal(store.get().clientUploads.merge!.asOn.kind === 'value' && store.get().clientUploads.merge!.asOn.prov.method, UPLOAD_DATE_AS_ON_METHOD);
     assert.equal(section4(store.get()), undated);
     // the hint goes with an empty box, and with the statement's Remove
     typeDate(store, '');
@@ -400,8 +410,8 @@ describe('W-81 g: the date is family state: every path that ends the statement c
     dated(store);
     pick(store);
     gone(store.get(), 'a new statement');
-    assert.equal(eq(store.get(), clientA(store.get())).contributors[0]!.uploadMark, LT_UPLOAD_CELL_NO_DATE);
-    assert.equal(store.get().clientUploads.merge!.asOn.kind, 'missing');
+    assert.equal(eq(store.get(), clientA(store.get())).contributors[0]!.uploadMark, AS_ON_MARK);
+    assert.equal(store.get().clientUploads.merge!.asOn.kind === 'value' && store.get().clientUploads.merge!.asOn.v, AS_ON_30_SEP_2026);
     dated(store);
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'empty.xlsx', bytes: new Uint8Array() });
     gone(store.get(), 'a refused statement');

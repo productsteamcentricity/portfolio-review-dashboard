@@ -38,7 +38,14 @@
 //     stay one holding, with an Information result. A PAN in the cell is removed at read, as the capital-gains reader
 //     removes it, and counted in an Information result; no account name, result or skipped-row label holds it (the
 //     file's own bytes stay in memory for a re-read, as for every upload). The legacy reads no such column, so
-//     nothing is compared in the ledger. "Valuation Date" is not read (KI-320).
+//     nothing is compared in the ledger;
+//   - "Valuation Date" (W-95, the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): read ONLY to
+//     date a PMS/AIF client statement the analyst uploads without a date. The latest readable date of the column over the
+//     holding rows is `latestValuationDate`; a cell is read with the Purchase Date's strictness (an Excel date or day, month,
+//     four-digit year text; never guessed), and an unreadable cell is no date, with no result and no count. No holding, no
+//     figure and no result of the import changes (the review's values stay as of its as-on date). A date later than the
+//     review's as-on date is taken with no comment (the owner's "Accept silently" of 7 Dec 2026). No stale-row warning is
+//     built: KI-320 stays open.
 // Column aliases, the money-unit precedence (Cr., then Lakh, then rupees) and the merge key (client, instrument,
 // product, distributor) are the legacy ones. Pure function: no globals, no network, no clock unless injected.
 
@@ -137,6 +144,8 @@ const FIELD_PREDICATES: ReadonlyArray<readonly [BaseField, (h: string) => boolea
      heading are not it. Read, kept and shown only (the Moderator's default D1 (a), not yet the owner's ruling; see the
      header). */
   ['accountName', (h) => h === 'account name'],
+  /* W-95: the template's "Valuation Date" (also "Valuation Dt"); read only to date an undated client statement */
+  ['vdate', (h) => has(h, 'valuation') && (has(h, 'date') || has(h, 'dt'))],
 ];
 
 /** A money field's exact headings, with any trailing unit in brackets dropped: preferred over a partial match. */
@@ -839,6 +848,21 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
     }
   }
 
+  // W-95: the latest readable Valuation Date of the holding rows, only to date an undated client statement. A cell that is
+  // not a date is no date: no result, no count, nothing else read from it.
+  let latestValuationDate: BaseFileImport['latestValuationDate'];
+  if (cols.vdate !== undefined) {
+    let latest: DayNumber | null = null;
+    let rows = 0;
+    for (const r of scan.holdingRows) {
+      const d = readDate((sheet.rows[r] ?? [])[cols.vdate], wb.date1904);
+      if (d.kind !== 'date') continue;
+      rows++;
+      if (latest === null || d.day > latest) latest = d.day;
+    }
+    if (latest !== null) latestValuationDate = { day: latest, header: header('vdate') ?? '', rows };
+  }
+
   // 3. Read every holding row.
   const invalid: InvalidTally = new Map();
   const accountPans = { cells: 0 };
@@ -1286,6 +1310,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
     moneyFindings,
     audit,
     counts,
+    ...(latestValuationDate ? { latestValuationDate } : {}),
   };
   out.audit.unshift(importAudit(now, sourceId, out));
   out.audit.forEach((a, i) => { a.id = `audit:${i + 1}`; });

@@ -20,6 +20,7 @@ import type {
 } from './lookthrough-vm.ts';
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
+import { uploadDateFromOf, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts'; // W-95: the source of a statement's date
 import { debtToAllocation, exclusionKind, seriesTotal } from '../engine/lookthrough/figures.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
@@ -230,49 +231,84 @@ function context(o: LookthroughViewOptions, scope?: ScopeLookthrough): Ctx {
 
 /** W-63b F1: the mark of a holding read from the client statement uploaded in section 1, and the sentence that explains it. */
 export const LT_UPLOAD_MARK = 'uploaded statement';
-/** W-63c N1: the date cell of such a holding when the statement states no date (every statement today); the slot of section 1
- * quotes this same constant. */
+/** W-63c N1: the date cell of such a holding when it has no date (W-95: none typed, no Valuation Date in the base file and no
+ * as-on date of the review); the slot of section 1 quotes this same constant. */
 export const LT_UPLOAD_CELL_NO_DATE = `${LT_UPLOAD_MARK}, date not stated`;
+/** W-95 (the owner's ruling of 10 Dec 2026, "Latest Valuation Date (Recommended)", whose option prints "uploaded statement,
+ * 30 Sep 2026 (valuation date in the base file)"): the suffix of a mark whose date is the base file's latest Valuation Date. */
+export const LT_UPLOAD_SUFFIX_VALUATION = ' (valuation date in the base file)';
+/** W-95: the suffix of a mark whose date is the review's as-on date (no date typed, no Valuation Date in the base file). The
+ * words are the ticket check's option (c) print; their use for this fall-back is a default. */
+export const LT_UPLOAD_SUFFIX_AS_ON = ' (review as-on date)';
+const SUFFIX_OF: Readonly<Record<UploadDateFrom, string>> = { typed: '', valuation: LT_UPLOAD_SUFFIX_VALUATION, 'as-on': LT_UPLOAD_SUFFIX_AS_ON };
 /** W-74: the mark of a record whose provider is the uploaded statement (the engine's 'soa-upload'), as section 4 prints it,
- * for the exports (the workbook, the decks) to print the same words; undefined for any other provider. */
+ * for the exports (the workbook, the decks) to print the same words; undefined for any other provider. W-95: the source of the
+ * date is the engine's (the method of the holding's date, uploadDateFromOf): a typed date prints as before; the base file's
+ * latest Valuation Date and the review's as-on date carry their suffix. */
 export function uploadMarkOf(provider: LookthroughProvider, asOn: Value<DayNumber>): string | undefined {
   if (provider !== 'soa-upload') return undefined;
-  return asOn.kind === 'value' ? `${LT_UPLOAD_MARK}, ${formatDay(asOn.v)}` : LT_UPLOAD_CELL_NO_DATE;
+  return asOn.kind === 'value' ? `${LT_UPLOAD_MARK}, ${formatDay(asOn.v)}${SUFFIX_OF[uploadDateFromOf(asOn) ?? 'typed']}` : LT_UPLOAD_CELL_NO_DATE;
 }
-export const LT_UPLOAD_DATES_TEXT = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1, which states no date, so it reads "date not stated" (default awaiting the owner); no other date stands in for it.';
+/** W-95: the source of a mark's date, for the sentences that explain a set of marks: the mark is uploadMarkOf's, built from the
+ * engine's source, and its suffix is that source's (an exact suffix, never a date read back); null for "date not stated". */
+export function uploadMarkSource(mark: string): UploadDateFrom | null {
+  if (mark === LT_UPLOAD_CELL_NO_DATE) return null;
+  return mark.endsWith(LT_UPLOAD_SUFFIX_VALUATION) ? 'valuation' : mark.endsWith(LT_UPLOAD_SUFFIX_AS_ON) ? 'as-on' : 'typed';
+}
+/** No mark carries a date (W-95: none typed, no Valuation Date in the base file, no as-on date of the review). */
+export const LT_UPLOAD_DATES_TEXT = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1, which states no date, so it reads "date not stated": the analyst typed no date for it, the base file gives no Valuation Date and the review has no as-on date.';
 /** W-81: the owner's ruling of 7 Dec 2026 ("Analyst types the date"): the date typed in the statement's slot is printed beside
- * the figures read from it. THE WORDING of this sentence and of the next is a default awaiting the owner. Every holding marked
- * carries a typed date. */
+ * the figures read from it. THE WORDING of this sentence is a default awaiting the owner. Every holding marked carries a typed
+ * date. */
 export const LT_UPLOAD_DATES_TEXT_TYPED = 'A holding marked "uploaded statement" is read from the client statement uploaded in section 1; the date beside it is the date the analyst typed for that statement, as the file states none.';
-/** W-81: some marked holdings carry a typed date and some "date not stated" (a state the one statement slot of section 1 does not
- * produce today; said truly should it arise). Wording a default awaiting the owner. */
-export const LT_UPLOAD_DATES_TEXT_SOME = 'A holding marked "uploaded statement" is read from a client statement uploaded in section 1, which states no date; the date beside it is the date the analyst typed for that statement, or "date not stated" where none was typed (default awaiting the owner); no other date stands in for it.';
+/** W-95: every marked holding carries the base file's latest Valuation Date (the owner's rulings of 8 and 10 Dec 2026). Wording a
+ * default. */
+export const LT_UPLOAD_DATES_TEXT_VALUATION = `A holding marked "uploaded statement" is read from the client statement uploaded in section 1; the date beside it, marked "${LT_UPLOAD_SUFFIX_VALUATION.trim()}", is the latest Valuation Date in the base file, as the statement states none and the analyst typed none.`;
+/** W-95: every marked holding carries the review's as-on date (none typed, no Valuation Date in the base file). Wording a
+ * default. */
+export const LT_UPLOAD_DATES_TEXT_AS_ON = `A holding marked "uploaded statement" is read from the client statement uploaded in section 1; the date beside it, marked "${LT_UPLOAD_SUFFIX_AS_ON.trim()}", is the review's as-on date, as the statement states none, the analyst typed none and the base file gives no Valuation Date.`;
+/** W-81, W-95: the marked holdings carry dates of more than one source (a state the one statement slot of section 1 does not
+ * produce today; said truly should it arise): the rule, true of each mark. Wording a default. */
+export const LT_UPLOAD_DATES_TEXT_SOME = `A holding marked "uploaded statement" is read from a client statement uploaded in section 1, which states no date; the date beside it is the date the analyst typed for that statement; where none was typed, the latest Valuation Date in the base file, marked "${LT_UPLOAD_SUFFIX_VALUATION.trim()}", else the review's as-on date, marked "${LT_UPLOAD_SUFFIX_AS_ON.trim()}"; and "date not stated" where there is none of these.`;
 /** W-81: whether a mark carries a date (one test for every caller: a contributor's uploadMark, an export item's mark). */
 export const markIsDated = (mark: string): boolean => mark !== LT_UPLOAD_CELL_NO_DATE;
-/** W-81: section 4's dates sentence for a set of marks: none dated, the base sentence (unchanged); all dated, the typed one;
- * some, the sentence that says both. Undefined without a mark. */
+const DATES_TEXT_ONE: Readonly<Record<UploadDateFrom | 'none', string>> = {
+  none: LT_UPLOAD_DATES_TEXT, typed: LT_UPLOAD_DATES_TEXT_TYPED, valuation: LT_UPLOAD_DATES_TEXT_VALUATION, 'as-on': LT_UPLOAD_DATES_TEXT_AS_ON,
+};
+/** W-81, W-95: section 4's dates sentence for a set of marks: all of one source (none dated, typed, the base file's Valuation
+ * Date, the review's as-on date), that source's sentence; more than one source, the sentence that gives the rule. Undefined
+ * without a mark. */
 export function uploadDatesText(marks: readonly string[]): string | undefined {
   if (marks.length === 0) return undefined;
-  const dated = marks.filter(markIsDated).length;
-  return dated === 0 ? LT_UPLOAD_DATES_TEXT : dated === marks.length ? LT_UPLOAD_DATES_TEXT_TYPED : LT_UPLOAD_DATES_TEXT_SOME;
+  const sources = new Set(marks.map((m) => uploadMarkSource(m) ?? 'none'));
+  return sources.size === 1 ? DATES_TEXT_ONE[[...sources][0]!] : LT_UPLOAD_DATES_TEXT_SOME;
 }
 /** W-81: the "Data dates" sentence of section 4's holdings block when a holding reads a date typed for the uploaded statement
  * (the screen's LT_DATES_TEXT says only the equity analytics record one, untrue then). Wording a default awaiting the owner. */
 export const LT_DATES_TEXT_TYPED = 'Data dates: the equity analytics record one, and a holding read from the client statement uploaded in section 1 shows the date the analyst typed for that statement. The hybrid and debt analytics and the stock reference record none, so their holdings show "not recorded"; no other date stands in for theirs.';
+/** W-95: the "Data dates" sentence when a holding read from the uploaded statement carries a date the analyst did not type (the
+ * base file's latest Valuation Date or the review's as-on date): true of every dated mark. Wording a default. */
+export const LT_DATES_TEXT_UPLOAD = 'Data dates: the equity analytics record one, and a holding read from the client statement uploaded in section 1 shows the date beside its mark: the date the analyst typed for that statement, else the latest Valuation Date in the base file, else the review\'s as-on date. The hybrid and debt analytics and the stock reference record none, so their holdings show "not recorded"; no other date stands in for theirs.';
 
 /** W-29b (review F3): the one recorded date, in the heading of the equity look-through: the equity analytics' own (the date of
  * each contributor read from them), never lent to the hybrid or debt analytics or the stock reference, which record none.
  * W-81: a holding read from the uploaded statement with the date the analyst typed adds that date, said as typed; without one
- * the heading is exactly as before (wording a default awaiting the owner). */
+ * the heading is exactly as before (wording a default awaiting the owner). W-95: a date the analyst did not type is said as what
+ * it is (the base file's latest Valuation Date, the review's as-on date), from the source of the mark's date. */
 function asOnHeading(contributors: readonly LtContributor[]): string {
   const dates = [...new Set(contributors.filter((c) => c.provider === 'equity-vendor' && c.asOnText !== null).map((c) => c.asOnText!))];
-  const typed = [...new Set(contributors.filter((c) => c.provider === 'soa-upload' && c.asOnText !== null).map((c) => c.asOnText!))];
   const others = 'the hybrid and debt analytics and the stock reference record no date';
-  if (typed.length === 0) {
+  // W-95: by the source of each mark's date, in the order typed, the base file's Valuation Date, the review's as-on date
+  const ups: string[] = [];
+  for (const [from, words] of [['typed', 'the date the analyst typed'], ['valuation', 'the latest Valuation Date in the base file'], ['as-on', 'the review\'s as-on date']] as const) {
+    const ds = [...new Set(contributors.filter((c) => c.provider === 'soa-upload' && c.asOnText !== null && c.uploadMark !== undefined && uploadMarkSource(c.uploadMark) === from).map((c) => c.asOnText!))];
+    if (ds.length > 0) ups.push(`the uploaded client statement as on ${ds.join(', ')}, ${words}`);
+  }
+  if (ups.length === 0) {
     return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${others}`
       : `No holding here is read from the equity analytics, the only data with a recorded date; ${others}`;
   }
-  const up = `the uploaded client statement as on ${typed.join(', ')}, the date the analyst typed`;
+  const up = ups.join('; ');
   return dates.length > 0 ? `Equity analytics as on ${dates.join(', ')}; ${up}; ${others}`
     : `No holding here is read from the equity analytics; ${up}; ${others}`;
 }
@@ -282,7 +318,10 @@ function uploadNotesOf(contributors: readonly LtContributor[]): { uploadNote?: s
   const marks = contributors.flatMap((c) => (c.uploadMark === undefined ? [] : [c.uploadMark]));
   const uploadNote = uploadDatesText(marks);
   if (uploadNote === undefined) return {};
-  return marks.some(markIsDated) ? { uploadNote, datesNote: LT_DATES_TEXT_TYPED } : { uploadNote };
+  // W-95: the typed sentence only when every dated mark is typed; else the one true of every source
+  const dated = marks.filter(markIsDated);
+  if (dated.length === 0) return { uploadNote };
+  return { uploadNote, datesNote: dated.every((m) => uploadMarkSource(m) === 'typed') ? LT_DATES_TEXT_TYPED : LT_DATES_TEXT_UPLOAD };
 }
 const notesOf = (ctx: Ctx): Note[] => [...ctx.notes].map(([id, text]) => ({ id, text }));
 

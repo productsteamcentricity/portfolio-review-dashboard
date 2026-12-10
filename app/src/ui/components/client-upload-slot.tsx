@@ -5,7 +5,7 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
-import { baseAccepted, clientPickIdentity } from '../store.ts';
+import { baseAccepted, clientPickIdentity, statementDateFallbackOf } from '../store.ts';
 import type { ClientSlotVM, ClientUploadKind } from '../../views/client-upload-report.ts';
 import { clientUploadSlotView, isTooLarge, readSoaDate } from '../../views/client-upload-report.ts';
 import { Chip } from './group.tsx';
@@ -43,6 +43,7 @@ export function ClientUploadSlot({ kind, state, store }: { kind: ClientUploadKin
     notice: cu.notice?.kind === kind ? cu.notice.text : null,
     baseAccepted: baseAccepted(state), merge: cu.merge, mergeError: cu.mergeError ?? null, lookthrough: state.lookthrough.result, lookthroughError: state.lookthrough.error,
     holdings: state.review?.holdings ?? [], soaDate: cu.soaDate, soaDateRefused: cu.soaDateRefused ?? null,
+    soaDateFallback: statementDateFallbackOf(state), // W-95: what an empty box takes
   });
   const input = useRef<HTMLInputElement>(null);
   // A pick and Remove remount the input (a new key, KI-089); the focus goes to this slot's new input, not the body (L13).
