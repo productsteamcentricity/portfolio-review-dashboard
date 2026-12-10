@@ -323,7 +323,22 @@ describe('W-104a fix 1: an edited row is split only at an accepted sentence end;
     assert.deepEqual(c07EditedUnits('Is it right? Yes! It is.'), ['Is it right?', 'Yes!', 'It is.']);
     assert.deepEqual(c07EditedUnits('Pvt. Ltd. Co. Corp. Mr. Mrs. Ms. Dr. St. Vs. Viz. I.e. Etc. Approx. Est. Sr. Jr. Inc. End.'), ['Pvt. Ltd. Co. Corp. Mr. Mrs. Ms. Dr. St. Vs. Viz. I.e. Etc. Approx. Est. Sr. Jr. Inc. End.']);
     assert.deepEqual(c07EditedUnits('no split point at all'), ['no split point at all']);
-    assert.equal(C07_ABBREVIATIONS.length, 21);
+    for (const w of ['rs', 'ltd', 'govt', 'mgmt', 'sept', 'cr', 'lk', 'dec']) assert.ok(C07_ABBREVIATIONS.includes(w), w);
+    assert.ok(!C07_ABBREVIATIONS.includes('lakh'), '"lakh" is a word, not an abbreviation');
+  });
+
+  test('fix 2: inner full stops, the longer list and the no-vowel / short-capital safety net; plain sentences still split', () => {
+    // the reviewers' cases, verbatim
+    assert.deepEqual(c07EditedUnits('The U.S. Equity fund fell. Next.'), ['The U.S. Equity fund fell.', 'Next.']);
+    assert.deepEqual(c07EditedUnits('Since March the fund invests in the U.S. Technology names hold most of it. Then it fell.'), ['Since March the fund invests in the U.S. Technology names hold most of it.', 'Then it fell.']);
+    for (const w of ['U.K.', 'p.a.', 'H.D.F.C.', 'e.g.', 'i.e.', 'Mgmt.', 'Govt.', 'Sept.', 'Dept.', 'Qtr.', 'Avg.', 'Yrs.', 'Pvt.', 'Ltd.', 'Sr.', 'Co.', 'Cr.']) {
+      assert.deepEqual(c07EditedUnits(`The note on the ${w} Board was read. Next.`), [`The note on the ${w} Board was read.`, 'Next.'], w);
+    }
+    // a plain text of three sentences is still three units (the net must not make everything one unit)
+    assert.deepEqual(c07EditedUnits('The fund fell this year. The benchmark rose by more. Their gap widened again.'), ['The fund fell this year.', 'The benchmark rose by more.', 'Their gap widened again.']);
+    assert.equal(c07EditedUnits('Returns lagged on 1Y, 3Y and 5Y. The review follows. It ends here.').length, 3);
+    // a sentence ending in a figure still ends there (a number has no letter; a decimal is not an inner full stop)
+    assert.deepEqual(c07EditedUnits('It was moved in tranche 25. The gap is 12.5%. Next.'), ['It was moved in tranche 25.', 'The gap is 12.5%.', 'Next.']);
   });
 
   test('the code review\'s counterexample, verbatim: 30 natural sentences with "Rs. N lakh", "Fund Ltd. Direct", "e.g. after"', async () => {
@@ -361,6 +376,11 @@ describe('W-104a fix 1: an edited row is split only at an accepted sentence end;
       () => `Mr. Rao and Dr. Iyer met Beta Pvt. Ltd. Co. on St. Mark Road vs. the plan.`,
       (j) => `It returned approx. ${j}.5% against est. 11% i.e. Less than hoped, viz. Two points.`,
       (j) => `Plan ${j} closed in March.`,
+      // fix 2 ingredients: inner full stops, the longer list, the no-vowel and short-capital words
+      (j) => `The fund invests in the U.S. Equity market at ${j}.5% p.a. Before costs as the U.K. Desk reported.`,
+      () => `The Govt. Bond sleeve and the Mgmt. Fee rose in Sept. Last year per the H.D.F.C. Note.`,
+      (j) => `The Avg. Return over ${j} Yrs. Was below the Qtr. Target of the Dept. Head.`,
+      () => `The fund house Pvt. Ltd. Co. And its Sr. Manager agreed.`,
       // a run-on sentence taller than the column: an edit that starts with it can only be the last-resort row
       () => `${Array.from({ length: 50 }, (_x, i) => nameOf(i)).join(', ')} lag the benchmark, e.g. on Rs. 3 Cr.`,
     ];

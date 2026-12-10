@@ -621,15 +621,32 @@ export function c07GeneratedUnits(card: ObservationCard): string[] {
   return out;
 }
 
-/** Words after which a full stop does not end a sentence (compared without case; the Moderator's default, W-104a fix 1). */
-export const C07_ABBREVIATIONS: readonly string[] = ['rs', 'ltd', 'inc', 'co', 'corp', 'pvt', 'mr', 'mrs', 'ms', 'dr', 'no', 'st', 'vs', 'viz', 'e.g', 'i.e', 'etc', 'approx', 'est', 'sr', 'jr'];
+/** Words after which a full stop does not end a sentence (compared without case and without the stop; the Moderator's
+ * default, W-104a fixes 1 and 2). "Lakh" is a word, not an abbreviation, and is not listed. */
+export const C07_ABBREVIATIONS: readonly string[] = [
+  'rs', 'ltd', 'inc', 'co', 'corp', 'pvt', 'mr', 'mrs', 'ms', 'dr', 'no', 'st', 'vs', 'viz', 'e.g', 'i.e', 'etc', 'approx', 'est', 'sr', 'jr',
+  'govt', 'mgmt', 'dept', 'assn', 'bros', 'estd', 'regd', 'fig', 'avg', 'max', 'min', 'amt', 'qty', 'yr', 'yrs', 'mth', 'mths', 'qtr',
+  'cr', 'crs', 'lk', 'bn', 'mn', 'pct', 'ref', 'sec', 'vol',
+  'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+];
 /**
- * W-104a fix 1, the Moderator's default (it replaces TC-7 amendment 1's split at every full stop): the sentences of an
- * analyst's edit for the cut. A split is made ONLY after ".", "!" or "?" followed by white space and then an upper-case
- * letter, and, after a full stop, only when the word before it is not an abbreviation (C07_ABBREVIATIONS) and not a single
- * letter (an initial). A full stop followed by a digit is never a split. In doubt there is no split: a longer unit only
- * makes the row give way sooner (whole, or its last-resort row). An edit with no accepted split is one unit. The text is
- * split at the white space, so the units joined with one space give the text back (white space runs become one space).
+ * W-104a fixes 1 and 2, the Moderator's default (it replaces TC-7 amendment 1's split at every full stop): the sentences of
+ * an analyst's edit for the cut. A split is made ONLY after ".", "!" or "?" followed by white space and then an upper-case
+ * letter. After a full stop there is NO split when the word before it:
+ *   - is in C07_ABBREVIATIONS;
+ *   - holds a full stop of its own after a letter ("U.S.", "U.K.", "p.a.", "H.D.F.C.", "e.g.", "i.e."; a decimal such as
+ *     "12.5%" is a figure, not an abbreviation);
+ *   - is a single letter (an initial, "A. Kumar");
+ *   - has letters but no vowel (a, e, i, o, u, y: "Mgmt.", "Pvt.", "Ltd."; a number such as "25" has no letter and ends a
+ *     sentence as usual);
+ *   - is three letters or fewer and starts with an upper-case letter ("Sr.", "Co.", "Inc.").
+ * A full stop followed by a digit or a lower-case word is never a split. In doubt there is no split: a longer unit only
+ * makes the row give way sooner (whole, or its last-resort row), which is safe. An edit with no accepted split is one
+ * unit. The text is split at the white space, so the units joined with one space give the text back (white space runs
+ * become one space).
+ * What remains: an abbreviation of four or more letters that has a vowel and is in no list (for example "Approxm." or
+ * "Mngmnt." written another way) can still be taken for a sentence end in an analyst's own free text, so such a row may
+ * be cut after it. Generated rows are not affected: they are cut at whole labelled parts (c07GeneratedUnits).
  */
 export function c07EditedUnits(text: string): string[] {
   const out: string[] = [];
@@ -638,8 +655,11 @@ export function c07EditedUnits(text: string): string[] {
     const at = m.index!;
     if (m[1] === '.') {
       // the word before the full stop, without an opening bracket or quote
-      const word = (/[("'\[]*([^\s("'\[]\S*)$/.exec(text.slice(start, at))?.[1] ?? '').toLowerCase();
-      if (word.length <= 1 || C07_ABBREVIATIONS.includes(word)) continue;
+      const raw = /[("'\[]*([^\s("'\[]\S*)$/.exec(text.slice(start, at))?.[1] ?? '';
+      const word = raw.toLowerCase();
+      const abbreviation = word.length <= 1 || C07_ABBREVIATIONS.includes(word) || /\p{L}\./u.test(word)
+        || (/\p{L}/u.test(word) && !/[aeiouy]/.test(word)) || (raw.length <= 3 && /^\p{Lu}/u.test(raw));
+      if (abbreviation) continue;
     }
     out.push(text.slice(start, at + 1));
     start = at + 1 + m[2]!.length;
