@@ -43,7 +43,8 @@ describe('1. PERF-06 at watch is shown with its evidence', () => {
     assert.equal(x.text!.parts.evidence, 'Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind.');
     const card = observationsVM(c, {}, [PERF_06]).groups[0]!.items[0]!;
     assert.equal(card.severity, 'watch');
-    assert.deepEqual(card.parts.map((p) => p.label), ['Evidence'], 'W-82: no implication part, so no mark (default awaiting the owner)');
+    assert.deepEqual(card.parts.map((p) => p.label), ['Evidence', 'Implication'], 'W-93: the monitoring sentence as the implication, no mark');
+    assert.equal(card.parts[1]!.text, 'Papa Fund lags on the 3Y reading only, so it warrants continued monitoring.');
     assert.ok(card.parts[0]!.text.includes('Papa Fund 3Y: 10.00% against Sample Benchmark TRI 12.00%, 2.00 pp behind'));
     for (const p of card.parts) assert.doesNotMatch(p.text, PLACEHOLDER);
     const fq = reviewOnlySnapshotSlots(c).families.find((f) => f.family === 'fund-quality')!;

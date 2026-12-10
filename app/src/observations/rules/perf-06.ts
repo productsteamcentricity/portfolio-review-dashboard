@@ -9,21 +9,37 @@
 // as-on date). "Behind" is the fund's return STRICTLY below the benchmark's on a tenor where both are present; a missing
 // tenor is neither behind nor ahead. With no comparable tenor in any fund the input is missing, so the rule is "not
 // evaluated" with the reason.
-// TEXT (W-82): the bank's sentence in ONE piece, word for word, as the diagnosis; no implication part. It fails the
-// project's no-advice guard ("switch") and prints as the one approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS),
-// by the owner's ruling of 7 Dec 2026, "Approve the bank's words". A watch (one tenor behind) has no tenor_b: the sentence
-// is left out and the card shows its evidence only (W-53c). Defaults awaiting the owner: the sentence under "Diagnosis"
-// alone, with no "Implication" part; the watch card with its evidence only; the bank's plural "lag" and "they" kept
-// for one fund too; the evidence part's wording (the bank words no evidence part).
-// EVIDENCE (review V-50 M2): one item per fund per tenor it is behind on, naming the benchmark and giving both figures
-// and the difference in percentage points, each to two decimals (the bank's figures: "12.00", "13.50"); the evidence
-// part lists the same lines.
-// Findings (defaults awaiting the owner: the bank gives no grouping):
-//   - attention: the funds behind on at least `persistence_tenors` tenors, one finding per pair of tenors named in the
-//     text ({tenor_a} and {tenor_b}: the two longest tenors the fund is behind on, so a fund behind on all three is
-//     quoted on 3Y and 5Y, which is true); evidence one item per fund per tenor it is behind on;
-//   - watch: the funds behind on fewer tenors, one finding per tenor (the legacy bullet per tenor), evidence one item per
-//     fund. The bank words no sentence for one tenor: {tenor_b} is not filled.
+// READINGS (W-93, owner's rulings of 8 and 9 Dec 2026): on each tenor the gap is the benchmark's figure minus the fund's,
+// both AS PRINTED (two decimals, behindLine), counted in whole hundredths (printedGapHundredths), never a raw float
+// difference: 12.10 against 12.00 prints "0.10" and lags. A gap of PERF_06_LAG_HUNDREDTHS (0.10 pp) or more is LAGGING;
+// a gap of 0.01 to 0.09 is IN LINE ("for a fund behind the benchmark by less than 0.10 points, mention it is in line";
+// exactly 0.10 lagging is a default of the Moderator, the owner's words leave 0.10 itself open).
+// TEXT (W-93): two templates.
+//   - diagnosis, the owner's sentence ("Singular for one fund (Recommended)": "Alpha Fund lags on both the 1Y and 3Y
+//     readings, so it warrants a switch review rather than continued monitoring."), filled only for a fund lagging on
+//     ADJACENT readings of the ladder 1Y, 3Y, 5Y (his typed rule: "continuously lagging ... across the subsequent time
+//     frames ... use switch review"). The grammar fills (lags/lag, it/they, warrants/warrant) make his singular plural
+//     for two or more funds: the plural is a default, not his words. The sentence fails the no-advice guard ("switch")
+//     and prints as the one approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS matches this exact template).
+//   - implication, "continued monitoring" (his rule: "lagging benchmark in one time frame or in 1Y and 10Y (time periods
+//     which are far apart) use continued monitoring"), filled only for a watch. Its wording is the Moderator's default
+//     (ticket check 5, W-93 default 5): the owner gave no sentence.
+//   A finding fills one of the two only: the other part is left out (compose.ts: an unfilled part is left out).
+// EVIDENCE (review V-50 M2): one item per fund per tenor it LAGS on, naming the benchmark and giving both figures and the
+// difference in percentage points, each to two decimals (unchanged lines); and, for a fund that has a finding, one item
+// per tenor it is IN LINE on: "<fund> 5Y: 14.00% against <benchmark> 14.09%, in line (0.09 pp behind)" (the owner's
+// "mention it is in line"; wording a default). Within each fund the lines go in tenor order. The evidence part lists the
+// items' lines.
+// Findings (defaults awaiting the owner where the owner's rule does not say):
+//   - attention: the funds lagging on ADJACENT readings (3Y with 1Y or 5Y; on at least `persistence_tenors`, and at least
+//     two, tenors), one finding per pair of tenors named in the text ({tenor_a} and {tenor_b}: the two longest lagging
+//     tenors, so a fund lagging on all three is quoted on 3Y and 5Y, which is true; default);
+//   - watch: the funds lagging on one reading, or on readings that are not adjacent (1Y and 5Y, "far apart", even when
+//     3Y is missing: the ladder has no 10Y), one finding per distinct set of lagging tenors (subject "behind on 1Y",
+//     "behind on 1Y+5Y"); the funds with the same set share it;
+//   - none: a fund lagging on no reading, in line on some (OWNER QUESTION, ticket check 5 card 1, option (a) built: no
+//     card; "in line" is printed only beside a fund that lags on another reading). See the `lagging.length === 0` branch
+//     in evaluate for where option (b) would go.
 // Affected share: the funds' share of the mutual-fund book from `quants.fundShare` (optional: 0 without it, a default
 // awaiting the owner). Severity weights per §4 item 4.
 
@@ -66,7 +82,8 @@ const pctText = (v: number): string => `${formatIndian(v, DEFAULT_DECIMALS)}%`;
  * The tenors on which the fund is strictly behind its benchmark, where both are present (shortest first). Behind is
  * judged at the PRINTED precision (W-53c, review F3): 11.996 against 12.004 prints 12.00 against 12.00 and is not
  * behind, so no line ever reads "0.00 pp behind". The rule bank states no rounding convention for comparisons (§1
- * Evidence: values unrounded; §4 has none): a default awaiting the owner.
+ * Evidence: values unrounded; §4 has none): DECISION_LOG item 25 records it as built. W-93: the rule now splits these
+ * tenors into lagging and in line (perfReadings); behind = lagging or in line.
  */
 export function behindTenors(f: PerfFundRow): PerfTenor[] {
   const out: PerfTenor[] = [];
@@ -79,11 +96,21 @@ export function behindTenors(f: PerfFundRow): PerfTenor[] {
 }
 
 /**
- * The rule bank's RO sentence (§6.5), word for word: PERF-06's diagnosis template. Its "warrant a switch review" fails the
- * project's no-advice guard (compose.ts ADVICE_WORDS) and prints as an approved exception, by the owner's ruling of
- * 7 Dec 2026, "Approve the bank's words" (compose.ts APPROVED_ADVICE_EXCEPTIONS matches this exact text).
+ * The diagnosis template (W-93): the owner's sentence of 8 Dec 2026, "Singular for one fund (Recommended)" ("Alpha Fund lags
+ * on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring."), with grammar fills
+ * for the verb and pronoun (the plural for two or more funds is a default). Its "a switch review" fails the project's
+ * no-advice guard (compose.ts ADVICE_WORDS) and prints as the approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS
+ * matches this exact text). "switch" stays in the template, never in a fill: the guard reads templates only.
  */
-export const PERF_06_BANK_TEXT = '{fund_list} lag on both the {tenor_a} and {tenor_b} readings, so they warrant a switch review rather than continued monitoring.';
+export const PERF_06_SWITCH_TEXT = '{fund_list} {lag_verb} on both the {tenor_a} and {tenor_b} readings, so {pronoun} {warrant_verb} a switch review rather than continued monitoring.';
+/** The implication template of a watch (W-93): "continued monitoring", the owner's words for one reading or readings far
+ * apart; the sentence itself is the Moderator's default wording (ticket check 5, W-93 default 5), not the owner's. */
+export const PERF_06_MONITOR_TEXT = '{fund_list} {lag_verb} on {monitor_readings}, so {pronoun} {warrant_verb} continued monitoring.';
+
+/** W-93: a printed gap of this many hundredths of a percentage point (0.10 pp) or more is lagging; 1 to 9 is in line (the
+ * owner's "less than 0.10 points ... in line"; exactly 0.10 lagging is a default). A constant, not a threshold row: the
+ * threshold table mirrors the rule bank (thresholds.test.ts), which has no such row. */
+export const PERF_06_LAG_HUNDREDTHS = 10;
 
 const FIELD: Readonly<Record<PerfTenor, 'r1y' | 'r3y' | 'r5y'>> = { '1Y': 'r1y', '3Y': 'r3y', '5Y': 'r5y' };
 const BM: Readonly<Record<PerfTenor, 'bm1y' | 'bm3y' | 'bm5y'>> = { '1Y': 'bm1y', '3Y': 'bm3y', '5Y': 'bm5y' };
@@ -97,6 +124,61 @@ export function behindLine(f: PerfFundRow, t: PerfTenor): string {
   // printed only when behind (b > a at the printed precision): the difference is positive
   return `${f.name} ${t}: ${pctText(a)} against ${f.bench ?? 'its benchmark'} ${pctText(b)}, ${formatIndian(b - a, DEFAULT_DECIMALS)} pp behind`;
 }
+
+/** W-93: an in-line tenor as the evidence states it: "<fund> 5Y: 14.00% against <benchmark> 14.09%, in line (0.09 pp
+ * behind)". The same figures and difference as behindLine (wording a default awaiting the owner). */
+export function inLineLine(f: PerfFundRow, t: PerfTenor): string {
+  const a = printed(f[FIELD[t]]!);
+  const b = printed(f[BM[t]]!);
+  return `${f.name} ${t}: ${pctText(a)} against ${f.bench ?? 'its benchmark'} ${pctText(b)}, in line (${formatIndian(b - a, DEFAULT_DECIMALS)} pp behind)`;
+}
+
+/**
+ * W-93: the gap on one tenor, the benchmark's figure minus the fund's, both AS PRINTED (two decimals), in WHOLE hundredths
+ * of a percentage point; null when either figure is missing. Never a raw float difference: 12.10 against 12.00 is
+ * 0.0999999999999996 in floating point but prints "0.10", and is 10 here.
+ */
+export function printedGapHundredths(f: PerfFundRow, t: PerfTenor): number | null {
+  const a = f[FIELD[t]];
+  const b = f[BM[t]];
+  if (a === undefined || b === undefined) return null;
+  return Math.round(printed(b) * 100) - Math.round(printed(a) * 100);
+}
+
+/** W-93: the tenors a fund LAGS on (printed gap of PERF_06_LAG_HUNDREDTHS or more) and those it is IN LINE on (1 to 9
+ * hundredths), each shortest first. A missing tenor, or one not behind, is in neither. */
+export function perfReadings(f: PerfFundRow): { lagging: PerfTenor[]; inLine: PerfTenor[] } {
+  const lagging: PerfTenor[] = [];
+  const inLine: PerfTenor[] = [];
+  for (const [t] of PERF_TENORS) {
+    const g = printedGapHundredths(f, t);
+    if (g === null || g <= 0) continue;
+    (g >= PERF_06_LAG_HUNDREDTHS ? lagging : inLine).push(t);
+  }
+  return { lagging, inLine };
+}
+
+/** W-93: lagging tenors are ADJACENT on the ladder 1Y, 3Y, 5Y when they hold 3Y and 1Y or 5Y ("continuously lagging ...
+ * across the subsequent time frames"); 1Y and 5Y alone are "far apart" whether 3Y is missing or not lagging. */
+export const adjacentReadings = (lagging: readonly PerfTenor[]): boolean =>
+  lagging.includes('3Y') && (lagging.includes('1Y') || lagging.includes('5Y'));
+
+/** The grammar fills of the two sentences: the owner's singular for one fund, the plural (a default) for two or more. */
+const grammar = (n: number): Record<'lag_verb' | 'pronoun' | 'warrant_verb', string> =>
+  n === 1 ? { lag_verb: 'lags', pronoun: 'it', warrant_verb: 'warrants' } : { lag_verb: 'lag', pronoun: 'they', warrant_verb: 'warrant' };
+
+/** The {monitor_readings} fill of a watch, or null when no sentence is true for it (an adjacent pair below a raised
+ * `persistence_tenors`, inert at the approved 2: the implication is then left out). Wording a default. */
+function monitorReadings(lagging: readonly PerfTenor[]): string | null {
+  if (lagging.length === 1) return `the ${lagging[0]!} reading only`;
+  if (!adjacentReadings(lagging) && lagging.length === 2) return `the ${lagging[0]!} and ${lagging[1]!} readings, which are not consecutive`;
+  return null;
+}
+
+type FundReadings = { f: PerfFundRow; lagging: PerfTenor[]; inLine: PerfTenor[] };
+/** A fund's evidence tenors in ladder order: its lagging tenors and its in-line ones. */
+const evidenceTenors = (x: FundReadings): Array<{ t: PerfTenor; lags: boolean }> =>
+  PERF_TENORS.map(([t]) => t).filter((t) => x.lagging.includes(t) || x.inLine.includes(t)).map((t) => ({ t, lags: x.lagging.includes(t) }));
 
 export const PERF_06 = defineRule({
   id: 'PERF-06',
@@ -114,35 +196,46 @@ export const PERF_06 = defineRule({
   thresholds: ['persistence_tenors'],
   templates: {
     RO: {
-      // the bank's sentence in one piece; prints as the approved exception (owner's ruling, 7 Dec 2026)
-      diagnosis: PERF_06_BANK_TEXT,
+      // the owner's sentence (rulings of 8 and 9 Dec 2026); prints as the approved exception; attention findings only
+      diagnosis: PERF_06_SWITCH_TEXT,
       // default awaiting the owner: the bank words no evidence part; this lists the evidence items' lines
       evidence: '{evidence_list}.',
-      // default awaiting the owner: no implication part (the bank's sentence is printed whole in the diagnosis)
-      implication: '',
+      // "continued monitoring" (the owner's words; the sentence a default); watch findings only
+      implication: PERF_06_MONITOR_TEXT,
     },
   },
   evaluate(ctx) {
     const need = ctx.t.persistence_tenors;
     const share = new Map((ctx.values.shares ?? []).map((s) => [s.key, s.pct]));
     const affected = (fs: readonly PerfFundRow[]): number => Math.min(1, Math.max(0, fs.reduce((a, f) => a + (share.get(f.key) ?? 0), 0) / 100));
-    const ev = (f: PerfFundRow, t: PerfTenor) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}-vs-${BM[t]}`, value: behindLine(f, t), unit: 'label' });
-    const attention = new Map<string, { a: PerfTenor; b: PerfTenor; funds: Array<{ f: PerfFundRow; behind: PerfTenor[] }> }>();
-    const watch = new Map<PerfTenor, PerfFundRow[]>();
+    const ev = (f: PerfFundRow, t: PerfTenor, lags: boolean) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}-vs-${BM[t]}`, value: lags ? behindLine(f, t) : inLineLine(f, t), unit: 'label' });
+    const evidenceOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceTenors(x).map(({ t, lags }) => ev(x.f, t, lags)));
+    const linesOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceTenors(x).map(({ t, lags }) => (lags ? behindLine(x.f, t) : inLineLine(x.f, t)))).join('; ');
+    const attention = new Map<string, { a: PerfTenor; b: PerfTenor; funds: FundReadings[] }>();
+    const watch = new Map<string, { lagging: PerfTenor[]; funds: FundReadings[] }>();
     for (const f of ctx.values.funds) {
-      const behind = behindTenors(f);
-      if (behind.length === 0) continue;
-      // `>= 2` beside the threshold: the bank's sentence names two tenors, so a persistence_tenors of 1 still needs two
-      // to fill it (inert at the approved 2; review V-50 L6)
-      if (behind.length >= need && behind.length >= 2) {
-        const a = behind[behind.length - 2]!;
-        const b = behind[behind.length - 1]!;
+      const { lagging, inLine } = perfReadings(f);
+      // OWNER QUESTION (ticket check 5, card 1), option (a) built: a fund lagging on no reading gets no finding, even when
+      // it is in line on some. Option (b) ("a watch card saying it is in line") would replace this `continue` for a fund
+      // with inLine.length > 0 by a watch finding of its own (subject e.g. "in line"), evidence = its in-line lines, no
+      // sentence (monitor_readings unfilled).
+      if (lagging.length === 0) continue;
+      const x: FundReadings = { f, lagging, inLine };
+      // `>= 2` beside the threshold: the sentence names two tenors, so a persistence_tenors of 1 still needs two to fill
+      // it (inert at the approved 2; review V-50 L6)
+      if (adjacentReadings(lagging) && lagging.length >= need && lagging.length >= 2) {
+        const a = lagging[lagging.length - 2]!;
+        const b = lagging[lagging.length - 1]!;
         const k = `${a}+${b}`;
         const g = attention.get(k) ?? { a, b, funds: [] };
-        g.funds.push({ f, behind });
+        g.funds.push(x);
         attention.set(k, g);
       } else {
-        for (const t of behind) watch.set(t, [...(watch.get(t) ?? []), f]);
+        // one finding per distinct set of lagging tenors, shortest first (ticket check 5, W-93 amendment 2)
+        const k = lagging.join('+');
+        const g = watch.get(k) ?? { lagging, funds: [] };
+        g.funds.push(x);
+        watch.set(k, g);
       }
     }
     const findings: Finding[] = [];
@@ -152,19 +245,25 @@ export const PERF_06 = defineRule({
         severity: 'attention' as const,
         subject: `behind on ${k}`,
         affectedShare: affected(fs),
-        evidence: g.funds.flatMap((x) => x.behind.map((t) => ev(x.f, t))),
-        fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: g.a, tenor_b: g.b, evidence_list: g.funds.flatMap((x) => x.behind.map((t) => behindLine(x.f, t))).join('; ') },
+        evidence: evidenceOf(g.funds),
+        // monitor_readings is not filled: the implication (continued monitoring) is left out of an attention finding
+        fills: { fund_list: nameList(fs.map((f) => f.name)), ...grammar(fs.length), tenor_a: g.a, tenor_b: g.b, evidence_list: linesOf(g.funds) },
       });
     }
-    for (const [t, fs] of watch) {
+    for (const [k, g] of watch) {
+      const fs = g.funds.map((x) => x.f);
+      const readings = monitorReadings(g.lagging);
       findings.push({
         severity: 'watch' as const,
-        subject: `behind on ${t}`,
+        subject: `behind on ${k}`,
         affectedShare: affected(fs),
-        evidence: fs.map((f) => ev(f, t)),
-        // the bank words no sentence for one tenor: tenor_b is not filled, so the composer leaves the diagnosis out and the
-        // watch shows its evidence (W-53c)
-        fills: { fund_list: nameList(fs.map((f) => f.name)), tenor_a: t, evidence_list: fs.map((f) => behindLine(f, t)).join('; ') },
+        evidence: evidenceOf(g.funds),
+        // tenor_b is not filled, so the composer leaves the switch-review diagnosis out (W-53c); the implication says
+        // continued monitoring
+        fills: {
+          fund_list: nameList(fs.map((f) => f.name)), ...grammar(fs.length), tenor_a: g.lagging[0]!, evidence_list: linesOf(g.funds),
+          ...(readings !== null ? { monitor_readings: readings } : {}),
+        },
       });
     }
     return findings;
