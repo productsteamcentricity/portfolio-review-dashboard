@@ -77,9 +77,15 @@ describe('W-75 item 2: a gap is judged and printed on the printed figures', () =
     const c = composed([PERF_07], p7(9.0, 12.004, 12.0049));
     assert.equal(c.shown.length, 0, JSON.stringify(c.shown.map((x) => x.text?.full)));
   });
-  test('PERF-07: 11.99 against 12.00 lags and 15.01 beats: the sentence prints', () => {
+  // W-116 (D29, the Moderator's decision of 10 Dec 2026, a rule threshold): 0.01 pp behind is inside PERF-06's "in line"
+  // band, so PERF-07 no longer says Heavy lags: no weak fund remains and the sentence is withheld. Before W-116 it printed
+  // "Heavy Fund lag the same benchmark that Light Fund beat." while PERF-06 called the same gap "in line".
+  test('PERF-07: 11.99 against 12.00 is in line (PERF-06\'s band), so the sentence is withheld; 11.89 (0.11 pp) lags and prints', () => {
     const c = composed([PERF_07], p7(11.994, 12.004, 15.01));
-    assert.equal(c.shown[0]!.text?.full, 'Heavy Fund lag the same benchmark that Light Fund beat.');
+    assert.equal(c.shown.length, 0, JSON.stringify(c.shown.map((x) => x.text?.full)));
+    assert.equal(c.suppressed[0]!.observation.ruleId, 'PERF-07');
+    assert.equal(composed([PERF_07], p7(11.894, 12.004, 15.01)).shown[0]!.text?.full,
+      'Heavy Fund lag the same benchmark that Light Fund beat. Heavy Fund 3Y: 11.89% against Index X 12.00%, 0.11 pp behind; Light Fund 3Y: 15.01% against Index X 12.00%, 3.01 pp ahead.');
   });
 });
 
