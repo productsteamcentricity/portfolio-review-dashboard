@@ -9,8 +9,9 @@
 //
 // W-85: the colour bands cut at 15%, 35% and 50% (the owner's ruling of 7 Dec 2026, "15 / 35 / 50 everywhere", KI-401),
 // judged by one function (overlapHeatBandOf) that the screen, slide C-17 and the Overlap sheet all call. When a hybrid fund is
-// in the overlap shown, a note says it is measured on the whole fund (hybridFundsNote; KI-402: the owner's words, as the
-// Moderator read them; the rest of its wording is a default awaiting the owner).
+// in the overlap shown, a note names it (hybridFundsNote). The one sentence that says how a hybrid or arbitrage fund is
+// measured (OVERLAP_MEASURE_NOTE) is the owner's own, his ruling of Dec 2026 (KI-402), merging two older sentences; the
+// words "This applies to:" and the naming of the funds are a default awaiting the owner.
 
 import type { Holding } from '../model/holding.ts';
 import type { ClientId, DistributorId, HoldingId } from '../model/ids.ts';
@@ -49,8 +50,10 @@ export const LISTED_IN_PART_BELOW_PCT = SAME_PORTFOLIO_PCT;
  * (the 207-fund family has 17,672 pairs at or above 1%). The author's value: DEFAULT AWAITING THE OWNER. */
 export const PAIRS_LIST_MAX = 200;
 
-/** W-37 (review V-28 F1): how a hybrid or arbitrage fund is measured; the engine's measure, not changed, and not the owner's. */
-export const OVERLAP_GROSS_NOTE = 'A hybrid or arbitrage fund is measured on the shares it holds, before its short futures are netted off (gross); this is a default awaiting the owner.';
+/** W-98 (KI-402): how a hybrid or arbitrage fund is measured, one sentence: the owner's ruling "Merge into one" (Dec 2026),
+ * his words as shown with that option; it replaces the two older sentences (W-37's gross measure and W-85's whole fund). The
+ * measure itself is the engine's, not changed. */
+export const OVERLAP_MEASURE_NOTE = 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
 
 const pctText = (v: number, method: string): string => displayPct({ kind: 'value', v, unit: 'pct', prov: { sources: [], method } }).text;
 const countText = (n: number): string => displayCount({ kind: 'value', v: n, unit: 'count', prov: { sources: [], method: 'a count' } }).text;
@@ -114,19 +117,16 @@ export function heatBand(x: Value<number>, commonCompanies: number | null): Heat
   return overlapHeatBandOf(x.v);
 }
 
-/** W-85 (KI-402): the owner's words of 7 Dec 2026, without his leading "Show" (he asked to show this sentence), with a capital
- * and a full stop. That a note prints them, and when, is the Moderator's reading of his answer, not his words. */
-export const HYBRID_WHOLE_FUND_NOTE = 'Overlap with another fund is measured on the whole fund, so its debt and cash count as "no overlap".';
-
 /**
- * W-85: the whole-fund note naming the hybrid funds ("n. label", numbered as in the matrix), or null when none is named. The
+ * W-85, W-98: the list of the hybrid funds ("This applies to: n. label; ...", numbered as in the matrix) that follows the
+ * measure sentence (OVERLAP_MEASURE_NOTE), or null when none is named. The
  * words "This applies to:" and the naming of the funds are a DEFAULT AWAITING THE OWNER (W-85 owner question 5); an arbitrage
  * fund is named because the look-through routes it as hybrid (owner question 3). The engine's flag is read as given
  * (`hybrid === true`); a fund is never named on a guess.
  */
 export function hybridFundsNote(named: ReadonlyArray<{ number: number; label: string }>): string | null {
   if (named.length === 0) return null;
-  return `${HYBRID_WHOLE_FUND_NOTE} This applies to: ${named.map((f) => `${f.number}. ${f.label}`).join('; ')}.`;
+  return `This applies to: ${named.map((f) => `${f.number}. ${f.label}`).join('; ')}.`;
 }
 
 const CHIP_TITLE: Readonly<Record<ChipDimension, string>> = {
@@ -253,7 +253,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
   return {
     meta: { unit, thresholdPct: selection.thresholdPct, thresholdText },
     asOn: asOnSentence(result.funds, labels),
-    measureNote: OVERLAP_GROSS_NOTE,
+    measureNote: OVERLAP_MEASURE_NOTE,
     hybridNote,
     hybridFundIndexes,
     funds,

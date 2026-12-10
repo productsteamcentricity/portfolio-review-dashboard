@@ -9,15 +9,16 @@
 // Checks:
 //   1. syn-standard accepted (as-on 30 Sep 2026): the Validation group shows the catalogue with a High card ("above the 5%
 //      limit", Acknowledge), the IRR check "Not run: no IRR file read", the gate state in words and the wording note;
-//      section 2's downloads are not available and name the High result;
-//   2. Acknowledge (keyboard): the card says "Acknowledged on", the button is gone, section 2's downloads are available;
+//      the downloads (the Downloads panel under the review bar since ticket W90; read while it is closed) are not available and
+//      name the High result;
+//   2. Acknowledge (keyboard): the card says "Acknowledged on", the button is gone, the downloads are available;
 //   3. the page reloaded with the MF_PERF data block removed before the file (no match report) and no IRR file: the tick box
-//      names both checks; section 2's downloads are blocked with "Two High checks did not run"; ticked (keyboard): checked
+//      names both checks; the downloads are blocked with "Two High checks did not run"; ticked (keyboard): checked
 //      and disabled, "Ticked on <time>", the downloads available;
 //   4. a forced error in section 2 (the canvas refuses a 2D context, so the pie's effect throws): section 2 shows its error
 //      card (number, title, the message as text, "The rest of the page still works"); Try again brings the card back while
 //      the cause stands and the section once it is gone (W-51b); sections 1 and 4 still show; with the canvas restored,
-//      section 2 shows again with its downloads;
+//      section 2 shows again (its allocation table); while it is in error the downloads name it;
 //   5. no console error, exception or log error; no request but the page itself.
 
 import fs from 'node:fs';
@@ -86,7 +87,7 @@ try {
   check(/The wording of these checks is a default awaiting the owner\./.test(cat1), '1. the default wording is marked on screen');
   await go('overview');
   const gate1 = await page.waitFor(TEXT('#downloads-gate'));
-  check((await page.eval(DECK_DISABLED)) && /above the 5% limit/.test(gate1), '1. section 2: the downloads are not available and name the High result', gate1);
+  check((await page.eval(DECK_DISABLED)) && /above the 5% limit/.test(gate1), '1. the Downloads panel: the downloads are not available and name the High result', gate1);
 
   // 2
   await go('uploads');
@@ -96,7 +97,7 @@ try {
   check(Boolean(card2) && !(await page.eval(`Boolean(document.querySelector('#catalogue-results .catalogue-card-high button'))`)), '2. acknowledged: "Acknowledged on <time>", no button', card2);
   check(await page.eval(`document.activeElement !== document.body`), '2. the focus did not fall to the body');
   await go('overview');
-  check(!(await page.eval(DECK_DISABLED)), '2. section 2: the downloads are available', await page.eval(TEXT('#downloads-gate')));
+  check(!(await page.eval(DECK_DISABLED)), '2. the Downloads panel: the downloads are available', await page.eval(TEXT('#downloads-gate')));
 
   // 3
   await load(true);
@@ -105,14 +106,14 @@ try {
   check(await page.eval(`document.getElementById('catalogue-not-run-tick').checked === false`), '3. not ticked');
   await go('overview');
   const gate3 = await page.waitFor(TEXT('#downloads-gate'));
-  check((await page.eval(DECK_DISABLED)) && /Two High checks did not run/.test(gate3), '3. section 2: the downloads are blocked with the not-run reason', gate3);
+  check((await page.eval(DECK_DISABLED)) && /Two High checks did not run/.test(gate3), '3. the Downloads panel: the downloads are blocked with the not-run reason', gate3);
   await go('uploads');
   check(await page.eval(FOCUS('#catalogue-not-run-tick')), '3. the tick box takes the focus');
   await page.press('Space');
   const ticked = await page.waitFor(`(() => { const t = document.getElementById('catalogue-not-run-tick'); return t && t.checked && t.disabled && /Ticked on /.test(${TEXT('#catalogue-tick')}); })()`);
   check(ticked, '3. ticked: checked, disabled, "Ticked on <time>"', await page.eval(TEXT('#catalogue-tick')));
   await go('overview');
-  check(!(await page.eval(DECK_DISABLED)), '3. section 2: the downloads are available after the tick', await page.eval(TEXT('#downloads-gate')));
+  check(!(await page.eval(DECK_DISABLED)), '3. the Downloads panel: the downloads are available after the tick', await page.eval(TEXT('#downloads-gate')));
 
   // 4
   await go('uploads');
@@ -122,6 +123,8 @@ try {
   check(/^Section 2, Portfolio overview, could not be shown/.test(card4 || ''), '4. section 2 shows its error card with its number and title', card4);
   check(/Error: forced by the browser check <b>w51<\/b>/.test(card4 || '') && !(await page.eval(`Boolean(document.querySelector('#error-card-overview b'))`)), '4. the message is shown as text, not markup');
   check(/The rest of the page still works/.test(card4 || ''), '4. "the rest of the page still works"');
+  check((await page.eval(DECK_DISABLED)) && /Section 2, Portfolio overview, could not be shown/.test(await page.eval(TEXT('#downloads-gate'))),
+    '4. the Downloads panel (ticket W90): the downloads are blocked and name section 2', await page.eval(TEXT('#downloads-gate')));
   check(await page.eval(`Boolean(document.querySelector('nav a[data-section="uploads"]')) && Boolean(document.querySelector('.review-bar'))`), '4. the navigation and the review bar stay');
   // W-51b: Try again with the cause still there brings the card back; with the cause gone, the section shows again
   await page.eval(`document.getElementById('error-card-overview-retry').click(); true`);
@@ -129,7 +132,7 @@ try {
   check(await page.eval(`Boolean(document.getElementById('error-card-overview'))`), '4. Try again while the cause stands: the card comes back');
   await page.eval(`HTMLCanvasElement.prototype.getContext = window.__w51Ctx; true`);
   await page.eval(`document.getElementById('error-card-overview-retry').click(); true`);
-  check(await page.waitFor(`Boolean(document.getElementById('download-deck')) && !document.getElementById('error-card-overview')`), '4. Try again with the cause gone: section 2 shows again');
+  check(await page.waitFor(`Boolean(document.getElementById('allocation-table')) && !document.getElementById('error-card-overview')`), '4. Try again with the cause gone: section 2 shows again');
   await page.eval(`HTMLCanvasElement.prototype.getContext = function () { throw new Error('forced by the browser check <b>w51</b>'); }; true`);
   await go('uploads');
   check(await page.waitFor(`Boolean(document.getElementById('catalogue-results'))`), '4. section 1 still shows (the Validation group)');
@@ -137,7 +140,8 @@ try {
   check(await page.waitFor(`/The equity look-through/.test(document.getElementById('analytics')?.innerText ?? '') && !document.querySelector('.error-card')`), '4. section 4 still shows (its own sentence: this page run has no look-through data)', await page.eval(`(document.getElementById('analytics')?.innerText ?? '').slice(0, 400)`));
   await page.eval(`HTMLCanvasElement.prototype.getContext = window.__w51Ctx; true`);
   await go('overview');
-  check(await page.waitFor(`Boolean(document.getElementById('download-deck')) && !document.getElementById('error-card-overview')`), '4. with the canvas restored, section 2 shows again with its downloads');
+  check(await page.waitFor(`Boolean(document.getElementById('allocation-table')) && !document.getElementById('error-card-overview')`), '4. with the canvas restored, section 2 shows again');
+  check(!(await page.eval(DECK_DISABLED)), '4. section 2 shown again: the downloads are available again', await page.eval(TEXT('#downloads-gate')));
 
   // 5
   check(page.console.length === 0 && page.exceptions.length === 0 && page.log.length === 0, '5. no console error, exception or log error', { console: page.console, exceptions: page.exceptions, log: page.log });

@@ -510,17 +510,18 @@ async function runSpike({ exe, work, opt, received, expect, results, setBrowser 
         // R8: the same walk with real keys, Shift+Tab from a control at the end of the long section back through the
         // nine tabs, the MF Screener link and the skip link; the page must not move at any step. The walk runs on a
         // section with no control of its own (section 9 in M1.4): from section 1 it would first walk back through the
-        // section's own inputs (M1.4), which rightly scroll into view.
+        // section's own inputs (M1.4), which rightly scroll into view. Ticket W90: the first stop back is the Downloads
+        // button at the end of the review bar, pinned under the header, so it too must not move the page.
         await page.eval(GOTO('annexure'));
         await page.eval(LONG_AND_SCROLLED);
         const start = await page.eval(END_CONTROL);
         const walk = [];
-        for (let k = 0; k < 11; k++) {
+        for (let k = 0; k < 12; k++) {
           await page.press('Tab', { shift: true });
           walk.push(await page.eval(FOCUS_AND_SCROLL));
         }
         await page.eval(REMOVE_TEST_CONTROLS);
-        const wantOrder = [...sectionIds].reverse().concat(['nav-external', 'skip-link']);
+        const wantOrder = ['btn top-downloads', ...[...sectionIds].reverse(), 'nav-external', 'skip-link'];
         const moved = walk.filter((x) => Math.abs(x.scrollY - start.scrollY) > 1);
         expect(`${w} px: Shift+Tab (real keys) from the end of a long section back through the header keeps the page where it was`,
           start.focused && JSON.stringify(walk.map((x) => x.focused)) === JSON.stringify(wantOrder) && moved.length === 0,

@@ -1,9 +1,10 @@
 // Section 2, Portfolio overview (M1.4): the headline figures, the asset and product allocation, the two pies, the
-// client and distributor allocation, the notes and the downloads. Everything comes from the one view-model
+// client and distributor allocation and the notes (the downloads and the deck picker are in the Downloads panel under the
+// review bar since W-90, components/downloads-panel.tsx). Everything comes from the one view-model
 // (views/overview.ts), which the slide and the workbook also read. M4b V6 (W-37): the fund houses of the page's scope follow the
 // allocation charts (components/amc-table.tsx, views/amc.ts on the engine's AmcConcentration).
 
-import { exportGateOf, type AppState, type Store } from '../store.ts'; // M13: exportGateOf joins the section errors and the catalogue
+import type { AppState, Store } from '../store.ts';
 import type { ChartLib } from '../chart-lib.ts';
 import { Group } from '../components/group.tsx';
 import { KpiTiles } from '../components/kpi-tiles.tsx';
@@ -11,9 +12,6 @@ import { AllocationTable } from '../components/allocation-table.tsx';
 import { PieChart } from '../components/pie-chart.tsx';
 import { EntityMatrix } from '../components/entity-matrix.tsx';
 import { Notes } from '../components/notes.tsx';
-import { Downloads } from '../components/downloads.tsx';
-import { DeckPicker } from '../components/deck-picker.tsx'; // A31 (M9a, W-7): the deck picker and the deck downloads
-import { PICKER_PLACE_NOTE, PICKER_TITLE } from '../../views/deck-picker-vm.ts';
 import { AmcSection } from '../components/amc-table.tsx';
 import { NotClassifiedNotice } from '../components/not-classified.tsx'; // A17 (M2.2): the "Other, not classified" notice
 import { matrixNote } from '../matrix-text.ts';
@@ -68,18 +66,8 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
         <Notes notes={vm.notes} />
       </Group>
 
-      <Group id="group-downloads" title="Downloads" note={vm.meta.previewMarker ?? undefined}>
-        <Downloads gate={exportGateOf(state)} vm={vm} busy={state.busy} onDeck={() => store.exportDeck()} onWorkbook={() => store.exportWorkbook()} />
-      </Group>
-
-      {/* A17: the notice of holdings the classifier could not name; above the Presentation group, inside section 2's boundary. Reports only. */}
+      {/* A17: the notice of holdings the classifier could not name; the last group of section 2, inside its boundary. Reports only. */}
       <NotClassifiedNotice review={review} />
-
-      {/* A31: the documents name no place for the picker on the new page; at the foot of section 2, beside the downloads
-          (default awaiting the owner, said on screen). Inside section 2's error boundary. */}
-      <Group id="group-presentation" title={PICKER_TITLE} note={PICKER_PLACE_NOTE}>
-        <DeckPicker store={store} state={state} />
-      </Group>
     </>
   );
 }

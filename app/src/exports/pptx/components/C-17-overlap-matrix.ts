@@ -15,7 +15,7 @@
 // slide, by name or, when the names do not fit, by count with the names in the notes under the slide.
 
 import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/overlap-vm.ts';
-import { HEAT_BAND_FROM_PCT, HYBRID_WHOLE_FUND_NOTE, overlapCountSentence, overlapHeatBandOf } from '../../../views/overlap.ts';
+import { HEAT_BAND_FROM_PCT, overlapCountSentence, overlapHeatBandOf } from '../../../views/overlap.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
@@ -50,10 +50,11 @@ export const C17_LEGEND: ReadonlyArray<{ fill: string; label: string }> = [...C1
 export const C17_INDEX_LINE = 'Overlap with an index: not computed, because index overlap is not shown in this version.';
 /** W-85: the legend's lead (wording a default awaiting the owner; the cut-offs are his ruling of 7 Dec 2026). */
 export const C17_LEGEND_LEAD = `Fills of this slide (the same cut-offs as the screen, ${HEAT_BAND_FROM_PCT.medium}%, ${HEAT_BAND_FROM_PCT.high}% and ${HEAT_BAND_FROM_PCT['very-high']}%):`;
-/** W-85: the line that stands for the names of the hybrid funds when they do not fit on the slide (wording a default awaiting
- * the owner, W-85 question 5); the names go to the notes under the slide. */
+/** W-85, W-98: the line that stands for the names of the hybrid funds when they do not fit on the slide (the words "This applies
+ * to" are a default awaiting the owner, W-85 question 5); the names go to the notes under the slide. The measure sentence is
+ * in the protected lead. */
 export function hybridNotePointer(n: number): string {
-  return `${HYBRID_WHOLE_FUND_NOTE} This applies to ${n === 1 ? '1 fund' : `${n} funds`} of the matrix, named in the notes under this slide.`;
+  return `This applies to ${n === 1 ? '1 fund' : `${n} funds`} of the matrix, named in the notes under this slide.`;
 }
 
 export const C17_LAYOUT = {
@@ -121,7 +122,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
     ...vm.notes.filter((n) => n.id === 'overlap-def').map((n) => n.text),
     C17_INDEX_LINE,
-    // W-62b F-B1: the basis of the pair figures (hybrid and arbitrage funds measured gross, a default awaiting the owner) and
+    // W-62b F-B1: the basis of the pair figures (how a hybrid or arbitrage fund is measured, the owner's sentence) and
     // what the matrix covers (the funds left out for lack of a company list) are protected: never only in the slide notes.
     vm.measureNote,
   ];
@@ -131,7 +132,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const marked = idx.filter((i) => opts.uploaded?.has(i));
   const upload = uploadPageDetails('overlapSlide', marked.map((i) => ({ ...opts.uploaded!.get(i)!, label: xmlSafe(fundOf(i).label), prefix: `${fundOf(i).number}. ` })), marked.map((i) => fundOf(i).number));
   // W-62c: the funds left out stay on the slide: by name, or (when the names do not fit) by count behind a pointer.
-  // W-85 (KI-402): the whole-fund note of the hybrid funds ticked, first, so it follows the gross basis: by name, or by count
+  // W-85, W-98 (KI-402): the list of the hybrid funds ticked, first, so it follows the measure sentence: by name, or by count
   // when the names would grow the protected note box over the matrix.
   const details: Detail[] = [
     ...(vm.hybridNote ? [{ full: vm.hybridNote, pointer: hybridNotePointer(vm.hybridFundIndexes.length) }] : []),

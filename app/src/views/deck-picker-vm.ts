@@ -42,8 +42,12 @@ import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrati
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
 
-/** Where the picker sits: the documents name no place on the new page (U-68 says "right panel"; there is none since D-037). */
-export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits on the page.';
+/**
+ * Where the picker sits: the documents name no place on the new page (U-68 says "right panel"; there is none since D-037).
+ * W-90: the owner put the deck picker and the download buttons in the top bar (item 13, 7 Dec 2026); its place inside the
+ * Downloads panel is still a default.
+ */
+export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits inside the Downloads panel.';
 export const PICKER_TITLE = 'Presentation';
 
 export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';

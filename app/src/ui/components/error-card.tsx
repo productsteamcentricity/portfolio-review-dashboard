@@ -24,7 +24,7 @@ export function ErrorCard({ error, onTryAgain }: { error: SectionErrorRecord; on
 }
 
 export type BoundaryProps = {
-  section: { id: string; n: number; title: string };
+  section: { id: string; n: number | null; title: string };
   onError: (e: SectionErrorRecord) => void;
   onShown: (sectionId: string) => void;
   /** W-51b: a new value (a new accepted review, AppState.reviewSerial) resets a boundary in error; a failed review keeps it. */

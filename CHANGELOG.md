@@ -4,11 +4,72 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Data (Market Update slides for Dec 2026, CR-0014; slides only; not published until the owner says "publish")
+### Data (Market Update slides for Dec 2026, CR-0014; slides only; live on 10 Dec 2026, PR #178)
 - **The Market Update slides are the six pages of the owner's "Monthly Outlook Pagers- Dec 2026" PDF (November data),
   labelled "Dec 2026" (6).** Rendered from the PDF with no Office. Nothing else changes: no REFDATA block, `DATA_DATES`,
   `data/refdata` or `/next/`. `index.html` MD5 `04079A77756282B284016FBFB02212C0` → `4EC2AD593398926D30EF18EF73F03AFC`
-  (129,412 bytes larger). Log: [docs/refresh-log/2026-10.md](docs/refresh-log/2026-10.md), section 4c.
+  (129,412 bytes larger). Log: [docs/refresh-log/2026-10.md](docs/refresh-log/2026-10.md), section 4c. **Live on 10 Dec 2026 by PR #178 (merge
+  `5367b65`):** the page as served after the merge is 16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc` (read back by fetching it);
+  `/next/` is unchanged at 12,458,696 bytes, SHA-256 `3cb8a03bb20563022f128e30f5fb09fd696687e91c22f0e9a3777141c488588e`. The owner's
+  words: "Update the monthly outlook pager attached in the current live review dashboard, do it quickly and replace the old ones
+  without changing anything else."; on the slides' gold-price and US-dollar figures, shown as the research team wrote them: "Yes, as
+  they are (Recommended)".
+
+### Changed (records, registers-19, 10 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #174 to #178 (7 to 10 Dec 2026) and one entry for the owner's rulings of 8, 9
+  and 10 Dec 2026, copied from the pull request texts and the Moderator's record of his answers. `docs/project-control/DECISION_LOG.md`
+  section 2.4 gains 13 rows in his exact words (the 7 Dec row that said he had not seen the first-release set now says he confirmed it);
+  `docs/KNOWN_ISSUES.md`: KI-415 to KI-425 (the eleven gaps of the AC-03 proof piece), KI-426 to KI-430 (the five gaps of AC-20), KI-436
+  (AC-19), KI-431 (the Observations sheet) and KI-432 to KI-435, KI-437 and KI-438 (rulings not built yet), with notes on KI-383,
+  KI-394, KI-402, KI-404, KI-406, KI-410, KI-411, KI-412 and KI-414; `docs/coordination/PENDING_USER_INPUT.md` (question 70 closed,
+  questions 69, 71, 73 and 74 reduced, 14 "Answered" rows); `docs/new-build/05-feature-parity-matrix.md` (AC-03, AC-19, AC-20 and E-86
+  to "in progress"; no row at parity); `docs/new-build/08-regression-test-plan.md`; `docs/project-control/TASK_REGISTER.md` (TA-27 and TB-29 to
+  TB-36); the change request CR-0014 and its README row, the refresh log (4c) and `docs/PROJECT_STATE.md` (the live page is live).
+
+### Added and changed (7 to 10 Dec 2026: PRs #174 to #178; three proof pieces, the workbook's Observations sheet, and the Market Update slides of the live page)
+Each entry names whether the preview page (`/next/`) or the live page changed.
+- **#174 acceptance case AC-19, extreme values, and hostile text in names (tests only; `/next/` unchanged: 12,451,259 bytes):** one invented
+  family with a holding of value 0, a negative gain, Rs 1 beside Rs 500 crore, an XIRR of 1,000% and of -99.9%, a return of 0.00 and a
+  missing return, a one-line statement scheme, a weight that rounds to 0.00%, a family of one holding and of 150 holdings; on every
+  screen figure, slide text and workbook cell asserted there is no "NaN", "Infinity", "undefined", "-0.00" or empty percent, each total
+  equals the hand-worked sum of the valid rows, an invalid row is listed with its reason and is in no total, and a missing value shows the
+  missing mark, never 0. `tests/integration/hostile-strings.test.ts`: names starting with =, +, - or @, markup, quotes, 300 characters,
+  spaces only, a right-to-left mark, an emoji, a newline and a tab: no workbook cell is a formula, the deck and workbook XML stay
+  well-formed, file names are safe. One gap pinned as EXPECTED GAP: the Audit Log prints "reference=null" (KI-436). Not testable yet: a
+  huge AUM change, an expense ratio of 30%, outliers flagged. Full suite 4,559 tests (4,558 pass, 1 skipped). Review tier: CI and the
+  Moderator's own read.
+- **#175 acceptance case AC-03, Review Only (tests only; `/next/` unchanged: 12,451,259 bytes):** `tests/acceptance/ac-03-review-only.test.ts`
+  (29 tests, three invented families) checks every fact the acceptance row lists as a value with its as-on date or a status with a
+  footnote, never dropped, with totals worked by hand, no rebalancing wording on any slide, note or cell, and exactly one Review Snapshot.
+  Present and correct: current value, invested value, gain or loss, asset allocation, market-cap and sector exposure, fund-house
+  concentration and overlap. Eleven gaps pinned as EXPECTED GAP: performance against the benchmark, risk-adjusted metrics and fund quality
+  are dashes on the Snapshot; the top-10 stock share and the share of high-overlap pairs are not shown; the neutral line when the overlap
+  rule is silent is not built; the review mode is in no audit entry, the Read Me names a build stage where the mode should be and no
+  manifest names the mode; the workbook has no fund-house share; the Equity Analytics "As On" column is blank on two kinds of row
+  (KI-415 to KI-425). Not built, not counted as passed: the verdict line, the Portfolio Quants slide, the fund-quality score, the trailing
+  portfolio return against a weighted benchmark, the neutral fact lines and seven observation rules. One open question, since ruled:
+  CON-01's "Trimming toward the cap ..." sentence (KI-432). Full suite 4,603 tests (4,602 pass, 1 skipped).
+- **#176 the workbook gains an Observations sheet (changes `/next/`: 12,458,696 bytes, SHA-256 `3cb8a03b...588e`):** parity row E-86. A sheet
+  after Distributor Allocation and one Read Me row list the observations of the review for the family, with the text the observations
+  slide prints, the analyst's edit where there is one, and notes; each row's text comes from the same functions as the slide and the
+  screen card, so they cannot disagree; a stale edit is set aside, a withheld part shows the same mark, a rule not evaluated prints the
+  screen's own line, every text cell is text, never a formula; the deck is unchanged. The workbook is not saved if an observation is
+  edited or reverted between the click and the save. Two independent reviews (code and financial), both GO WITH FOLLOW-UPS. Defaults and
+  follow-ups: KI-431; the owner has since ruled the columns and the set-aside edit as built.
+- **#177 acceptance case AC-20, deck editability (tests only; `/next/` unchanged: 12,458,696 bytes):** `tests/acceptance/ac-20-pptx-editability.test.ts`
+  reads every part of 13 Review Only decks and every embedded chart workbook against 16 named package checks (15 with a negative
+  control); no fault of the kind that makes PowerPoint offer a repair was found. Met: native charts with an embedded workbook equal to the
+  cached values, native tables, the supplied logo the only picture, every run Cambria, shapes in the content area, the preview mark on
+  every slide, no PAN-shaped string. `tests/integration/export-isolation.test.ts`: the files of a second family after a first equal those of
+  a fresh session. Five gaps pinned as EXPECTED GAP (KI-426 to KI-430): the deck properties list Arial and Calibri; eight text sizes do not
+  match their role; two sizes have no token; the cap line overlaps the bars on the fund-house slide; nine components declare no text-box
+  budget. Not testable yet: the rebalancing deck, a deck with a capital-gains statement, the preview-mark-only-on-preview rule; opening in
+  PowerPoint stays the owner's manual check. Full suite 4,640 tests (4,639 pass, 1 skipped).
+- **#178 the Market Update slides for Dec 2026 on the LIVE page (CR-0014; `/next/` unchanged: 12,458,696 bytes; the live page changes):** the
+  six Market Update slides are replaced by the six pages of the owner's Dec 2026 pagers (November data), caption "Dec 2026"; nothing else
+  changes (no REFDATA block, `DATA_DATES`, `data/refdata` or `/next/`). `index.html` 16,416,337 to 16,545,749 bytes, MD5
+  `04079a77756282b284016fbfb02212c0` to `4ec2ad593398926d30ef18ef73f03afc`; a byte comparison outside the image array finds only the two
+  caption labels. Live on 10 Dec 2026; the page as served after the merge is 16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`.
 
 ### Changed (records, registers-18, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #167 to #172 (7 Dec 2026), copied from the pull request texts and the
