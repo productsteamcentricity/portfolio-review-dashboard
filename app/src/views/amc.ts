@@ -16,6 +16,8 @@ import { NoteBook, makeFigure } from './overlap-figure.ts';
 import type { AmcExcludedVM, AmcRowVM, AmcVM } from './overlap-vm.ts';
 
 /** The line of the funds with no house given. */
+/** The rounding sentence (W-117a: exported, text unchanged, so the allocation slides C-09 and C-10 print the same words). */
+export const ROUNDING_SENTENCE = 'Shares may not add up to the total because of rounding.';
 export const AMC_NOT_GIVEN_LABEL = 'AMC not given';
 
 /** W-39 (review V-33 F1): the note on the line outside the book. The engine gives the value and the number of the holdings
@@ -105,7 +107,7 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
     let printed = 0;
     for (const r of rows) printed += r.pct.value.kind === 'value' ? displayRounded(r.pct.value.v) : NaN;
     const totalNotes = amc.pctTotal.kind === 'value' && displayRounded(printed) !== displayRounded(amc.pctTotal.v)
-      ? [notes.add('amc-rounding', 'Shares may not add up to the total because of rounding.')] : [];
+      ? [notes.add('amc-rounding', ROUNDING_SENTENCE)] : [];
     total = {
       key: 'amc.total', kind: 'total', name: 'Total', holdingCount: amc.bookHoldings,
       cr: makeFigure(notes, unit, 'amc.total.cr', amc.book, 'money'), pct: makeFigure(notes, unit, 'amc.total.pct', amc.pctTotal, 'pct', totalNotes),

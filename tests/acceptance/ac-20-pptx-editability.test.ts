@@ -100,6 +100,7 @@ import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-asset-all
 import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
 import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
+import { C09_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { C13_LAYOUT, C13_SIZES } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
 import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
@@ -256,16 +257,16 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
-const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-13': C13_SIZES }; // W-120: C-02
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-13': C13_SIZES }; // W-120: C-02; W-117a: C-09
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-13 | C-13 both bullets', 'C-13 | C-13 return bullets'];
+const DECLARED_ELSEWHERE: string[] = ['C-09 | C-09 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
 const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
 const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
-  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_LAYOUT.textBoxBudget,
+  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_LAYOUT.textBoxBudget,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget,
 };
@@ -357,7 +358,8 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     const [fam, cli] = await RUNS();
     const comps = (d: Deck): string[] => d.inv.slides.map(compOfSlide);
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-05', 'C-06']);
+    // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-05', 'C-06']);
     assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-03', 'C-21', 'C-05', 'C-06']);
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance']);
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance']);
@@ -435,7 +437,8 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     // What exists today: the two pies of C-08 (asset class and liquidity), in the family's full deck, its section 2 slide
     // and its portfolio-overview download, and in the client's section 2 slide (section 2 is the family's). Bars on C-11,
     // C-15 and C-16 are drawn as shapes beside native tables: the owner-accepted default for the analytics slides.
-    assert.deepEqual(counts, { 'C-08 asset pie': 4, 'C-08 liquidity pie': 4 });
+    // W-117a: C-09's 100% stacked column chart, in the family's full deck and its portfolio-overview download (family only).
+    assert.deepEqual(counts, { 'C-08 asset pie': 4, 'C-08 liquidity pie': 4, 'C-09 mix chart 1': 2 });
   });
 
   test('each chart\'s cached values and categories equal its workbook\'s cells (every series); the asset pie by hand', async () => {
@@ -473,6 +476,15 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     assert.ok(Math.abs(byCat.Debt! - 17.6471) < 1e-4 && Math.abs(byCat.Hybrid! - 8.8235) < 1e-4);
     const nums = fam.text.embedded[pie.embedding!]!.cells.filter((x) => typeof x.v === 'number').map((x) => x.v as number).sort((a, b) => b - a);
     assert.deepEqual(nums.map((v) => Math.round(v * 1e4) / 1e4), [73.5294, 17.6471, 8.8235]);
+    // W-117a, C-09 by hand: One 2.50 + 1.80 Equity, 0.60 Hybrid (4.90 Cr); Two 1.20 Debt, 0.70 Equity (1.90 Cr). Each
+    // client's mix of ITS market value: One Equity 4.30 / 4.90 = 87.7551%, Hybrid 12.2449%; Two Equity 0.70 / 1.90 =
+    // 36.8421%, Debt 63.1579%. Series in ASSET_ORDER (Equity, Debt, Hybrid); the labels the app's one-decimal text.
+    const bar = fam.inv.slides.flatMap((s) => s.charts).find((c) => c.name === 'C-09 mix chart 1')!;
+    const x = chartDetail(bar.xml);
+    assert.deepEqual(x.series.map((sr) => sr.name), ['Equity', 'Debt', 'Hybrid']);
+    assert.deepEqual(x.series[0]!.categories, [ONE, TWO]);
+    assert.deepEqual(x.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[87.7551, 36.8421], [0, 63.1579], [12.2449, 0]]);
+    assert.deepEqual(x.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['87.8%', '36.8%'], [null, '63.2%'], ['12.2%', null]]);
   });
 
   test('legend colours by category name (§2.1, §2.4) and the slice outlines', async () => {
@@ -519,7 +531,7 @@ describe('AC-20 tables and pictures', () => {
         assert.ok(shared.length < 3, `${d.label} slide ${s.index}: a grid of loose text boxes`);
       }
     }
-    assert.deepEqual(uniq([...names]), ['C-08 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
+    assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
       'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
       'C-17 legend', 'C-17 matrix', 'C-21 table', 'C-22 table', 'C-24 contributors table']);
   });
@@ -544,7 +556,7 @@ describe('AC-20 tables and pictures', () => {
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }
     // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
-    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-11 chrome logo', 'C-13 chrome logo',
+    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-11 chrome logo', 'C-13 chrome logo',
       'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo']);
   });
 });
@@ -593,7 +605,8 @@ describe('AC-20 fonts and sizes', () => {
             assert.equal(sr.defaults.size, T.chartLabel, `${d.label} ${c.name} ${sr.name} label defaults`);
             for (const l of sr.labels.filter((y) => !y.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
           }
-          for (const a of [x.catAxis, x.valAxis]) if (a) { f.used.add(a.size!); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); }
+          // W-117a (review V-122 follow-up F1): the axis tick labels at chartLabel (stacked-bar.ts STACKED_BAR_SIZES).
+          for (const a of [x.catAxis, x.valAxis]) if (a) { f.used.add(a.size!); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); assert.equal(a.size, T.chartLabel, `${d.label} ${c.name} axis size`); }
         }
       }
     }

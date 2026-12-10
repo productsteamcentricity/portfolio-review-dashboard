@@ -18,6 +18,7 @@ import { buildSelectedDeck, type ContentRenderer, type SelectedDeck } from './fr
 import { resolveSelection, type Selection, type SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
 import { renderC08 } from './components/C-08-asset-allocation.ts';
+import { renderC09 } from './components/C-09-client-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
 import { c22Renderer } from './components/C-22-performance-sheet.ts';
 import { c24Renderer } from './components/C-24-fund-irr.ts';
@@ -90,6 +91,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   return {
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      return { pages: r.pages, charts: r.charts };
+    },
+    'C-09': (pptx, _slide, ctx) => {
+      // W-117a: the family's Client Allocation (the plan offers it at family scope only, D21), as section 2 shows it.
+      const r = renderC09(pptx, inp.overview, { withoutClient: inp.review.totals.counts.withoutClient, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-21': (pptx, slide, ctx) => {

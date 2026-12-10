@@ -32,6 +32,15 @@
           "status": "in progress"
         },
         {
+          "id": "C-09",
+          "name": "client-allocation",
+          "include": "data",
+          "variants": [
+            "scope"
+          ],
+          "status": "in progress"
+        },
+        {
           "id": "C-11",
           "name": "amc-allocation",
           "include": "data",
