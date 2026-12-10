@@ -5,6 +5,7 @@
 - **Result:** <published | in review | abandoned>.
 - **`index.html` MD5:** `<before>` → `<after>`.
 - **`/next/` SHA-256:** `<before>` → `<after>` (<bytes> bytes; the step 8 build, and the Pages log line after the merge).
+- **`/next/` built:** <yes / no; if no: the owner was told on <date>, live published per his ruling of 10 Dec 2026>.
 
 ## 1. Inputs received (`01 Monthly Updates\YYYY-MM`)
 

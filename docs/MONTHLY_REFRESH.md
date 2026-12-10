@@ -93,6 +93,12 @@ of your own and look at a few tabs. Nothing leaves your browser.
 
 Reply **"publish"**, or ask for changes. Nothing reaches the live site before you say so.
 Your one word "publish" covers both dashboards: each monthly refresh updates both from the same files.
+- **What you look at** (your decision of 10 Dec 2026, "Live only (Recommended)"): you review the live dashboard as
+  today. Claude checks the new dashboard (same data files, same month label, built and checked) and reports both in
+  the summary.
+- **If the new dashboard cannot be built on refresh day** (your decision of 10 Dec 2026, "Publish live anyway
+  (Recommended)"): the live dashboard is refreshed on time, the test address shows its "not available" notice (never
+  old figures) until the build is fixed, and Claude tells you.
 
 ### 5. After publishing
 Claude confirms when the live site serves the new file, usually within 3 minutes of the merge. Browsers can
@@ -508,7 +514,10 @@ node scripts/serve.mjs 8100                                     # / and /next/ o
 - Open `/next/` and check that its "as on" caption equals the live page's Performance "as on <ASON>".
 - Record in the log the `/next/` size and SHA-256 (the script's "built page" line) and both checks' results.
 - A failed `/next/` build at deploy shows a notice there instead of the preview and never blocks `/`
-  (D-034, `pages.yml`). If `/next/` cannot be built, ask the owner before publishing.
+  (D-034, `pages.yml`).
+- **If `/next/` cannot be built** (the owner's decision of 10 Dec 2026, "Publish live anyway (Recommended)"): the live
+  page goes ahead on time; `/next/` shows its "not available" notice (never old figures) until the build is fixed.
+  Tell the owner in the summary (step 9) and record it in the log ("`/next/` built: no").
 
 ### Step 9: log, pull request, owner review
 
@@ -527,7 +536,10 @@ node scripts/serve.mjs 8100                                     # / and /next/ o
    - what moved, with counts old and new;
    - what stayed stale, and why;
    - anomalies;
-   - questions.
+   - questions;
+   - the new dashboard (the owner's decision of 10 Dec 2026, "Live only (Recommended)": he reviews the live page as
+     today, Claude checks `/next/`): built and checked, with its data month, its "as on" caption and its SHA-256
+     (step 8), or not built, and why.
 6. Wait for **"publish"**. It covers both pages: the one merge publishes `/` and `/next/` from the same commit.
 
 ### Step 10: publish and archive
@@ -536,7 +548,9 @@ node scripts/serve.mjs 8100                                     # / and /next/ o
 2. **Verify the live site.** Poll until `https://productsteamcentricity.github.io/portfolio-review-dashboard/` has
    the same size and SHA-256 as `index.html` on `main`. This takes 1–3 minutes. Then check `/next/`
    (`https://productsteamcentricity.github.io/portfolio-review-dashboard/next/`): its SHA-256 must equal the
-   `_site/next/index.html` line that `sha256sum` prints in the Pages run's log (`pages.yml`); record it in the log.
+   `_site/next/index.html` line that `sha256sum` prints in the Pages run's log (`pages.yml`); record it in the log. If
+   `/next/` was not built (step 8; the owner's decision of 10 Dec 2026, "Publish live anyway (Recommended)"), check
+   that it serves the "not available" notice, and tell the owner when the fixed build is published.
 3. **Archive the month.** Do this only once every live change that read the month's inbox has merged. October's
    folder waited for the tax batch, because the tax reckoner was in it. Nothing in the inbox is renamed, opened,
    re-saved or deleted; superseded files go to `99 Superseded - safe to delete`.
