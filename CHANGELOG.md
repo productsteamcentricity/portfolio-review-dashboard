@@ -4,6 +4,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Data (Market Update slides for Dec 2026, CR-0014; slides only; not published until the owner says "publish")
+- **The Market Update slides are the six pages of the owner's "Monthly Outlook Pagers- Dec 2026" PDF (November data),
+  labelled "Dec 2026" (6).** Rendered from the PDF with no Office. Nothing else changes: no REFDATA block, `DATA_DATES`,
+  `data/refdata` or `/next/`. `index.html` MD5 `04079A77756282B284016FBFB02212C0` → `4EC2AD593398926D30EF18EF73F03AFC`
+  (129,412 bytes larger). Log: [docs/refresh-log/2026-10.md](docs/refresh-log/2026-10.md), section 4c.
+
 ### Changed (records, registers-18, 7 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #167 to #172 (7 Dec 2026), copied from the pull request texts and the
   workers' record lines. There is no new ruling of the owner in this range, so `docs/DECISIONS.md` gains no row and
