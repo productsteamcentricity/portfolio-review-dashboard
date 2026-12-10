@@ -1,9 +1,49 @@
 # Project state
 
-**Last updated:** 10 Dec 2026 (registers-19, records round 19, for the Moderator).
+**Last updated:** 10 Dec 2026 (registers-20, records round 20, for the Moderator).
+- **Records (10 Dec 2026, registers-20, docs only):** PRs #179 to #187 below and the owner's rulings 13 to 17 and 19 to 21 of 10 Dec 2026; main
+  `60eb4b0`; `/next/` 12,476,466 bytes, SHA-256 `fd6bb25d0ade8a661e1b2dcaca8a74fb902b4a693476c50be1a6969119df27ac` (it was 12,458,696
+  bytes at registers-19); the live page is unchanged by these PRs (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`, as recorded below). On
+  the preview now, as before, plus: a Downloads button in the top bar with a Downloads panel on every section (PR #180); one sentence on how a
+  hybrid fund is measured for overlap (PR #181); the refused-statement line in section 4 names the schemes (PR #182) and says "rows" (PR #185); PERF-06
+  by the owner's rules, first with adjacent readings (PR #183), then behind on any two readings is a switch review, cards show ahead and level
+  readings, and the Review Snapshot slide prints the sentence before the figures (PR #187); Review Only no longer prints CON-01's action sentence
+  (PR #184); an undated client statement takes the base file's latest Valuation Date (PR #186). Merge times are those of the merge commits
+  (IST); the table is in the order of merging.
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #179 | 10 Dec 15:59 | `e4d7fe8` | records round 19 (registers-19) | unchanged: 12,458,696 bytes |
+  | #180 | 10 Dec 16:45 | `d341a1d` | the downloads and the deck picker move to a Downloads panel in the top bar | changed: 12,465,408 bytes |
+  | #181 | 10 Dec 17:29 | `b70f9a8` | one merged sentence on how a hybrid fund is measured for overlap | changed: 12,465,263 bytes |
+  | #182 | 10 Dec 17:43 | `d2ee876` | the refused-statement line in section 4 names the schemes | changed: 12,465,599 bytes |
+  | #183 | 10 Dec 17:57 | `81f98b6` | PERF-06 by the owner's rule of 8 Dec (adjacent readings, monitoring, in line under 0.10 points) | changed: 12,467,902 bytes |
+  | #184 | 10 Dec 18:16 | `7dc4e10` | Review Only drops CON-01's action sentence | changed: 12,468,158 bytes |
+  | #185 | 10 Dec 18:29 | `dc5f2a0` | the refused line says "rows" | changed: 12,468,179 bytes |
+  | #186 | 10 Dec 19:04 | `57687db` | an undated client statement takes the base file's latest Valuation Date | changed: 12,475,914 bytes |
+  | #187 | 10 Dec 19:33 | `60eb4b0` | PERF-06: behind on any two readings is a switch review; cards show ahead and level readings; the snapshot slide prints the sentence first | changed: 12,476,466 bytes |
+
+- **Owner's rulings 13 to 17 and 19 to 21 of 10 Dec 2026** (decision log section 2.4, his option labels exactly; a sentence shown with an option is the
+  option's text and a description or reading is the Moderator's, labelled so): the undated statement's date, "Latest Valuation Date (Recommended)"
+  (built by PR #186); PERF-06 in line on every reading, "No card (Recommended)" (PR #183, kept by PR #187); PERF-06 on all three readings, "Name all
+  three (Recommended)" (PR #187); PERF-06 on 1Y and 5Y, "Switch review", which **overturns the Moderator's earlier reading** that 1Y and 5Y are "far
+  apart" (PR #183 built the earlier reading, PR #187 replaced it); the refused line, "Say rows (Recommended)" (PR #185; the plural is the Moderator's
+  default); four advice-like sentences in Review Only, "Keep 2 and 3, drop 1 and 4" (**not built yet**, KI-447); which rows set the latest Valuation
+  Date, "Whole base file" (as built); and the two design choices of PR #187, "Accept both (Recommended)" (cards also show readings where the fund is
+  ahead or level; the snapshot slide prints every finding's sentence first), which are now his rulings and no longer defaults.
+- **Closed or narrowed by these PRs (10 Dec 2026):** KI-394 closed (PR #180); KI-432, KI-433, KI-434, KI-435 and KI-438 closed (PRs #184, #187 after
+  #183, #182 and #185, #186, #181); notes on KI-383, KI-387, KI-390, KI-402, KI-406, KI-410, KI-412 and KI-414. New rows KI-439 to KI-448 (defaults awaiting
+  the owner and follow-ups of PRs #180 to #187, and ruling 19 not built). New open questions 75 to 81. One follow-up is to be fixed before the live
+  page: when one finding names very many funds the snapshot slide cuts its approved sentence (KI-440).
+- **Next on the new build (10 Dec 2026, after PR #187):** ruling 19 (KI-447); the snapshot slide's long fund lists (KI-440) and the DIV-03 row (KI-441);
+  the wording and test follow-ups (KI-439, KI-443 to KI-446, KI-448); the monthly refresh of the new dashboard's data (KI-437); the preview mark off
+  released parts (A2) and the Stage 1 bar (A3) before the first release; the other open build changes of the owner's rulings (KI-395, KI-396, KI-398,
+  KI-403 to KI-405); the gaps the proof pieces pin (KI-415 to KI-430, KI-436); the tax wiring (KI-366); the reader limits that need a Web Worker
+  (KI-372); the C-20 slide (KI-374).
+
 - **Records (10 Dec 2026, registers-19, docs only):** PRs #174 to #178 below and the owner's rulings of 8, 9 and 10 Dec 2026; main
   `5367b65`; `/next/` 12,458,696 bytes, SHA-256 `3cb8a03bb20563022f128e30f5fb09fd696687e91c22f0e9a3777141c488588e` (it was 12,451,259
-  bytes at registers-18); the live page changed by PR #178 (below). On the preview now, as before, plus: the workbook's Observations
+  bytes at registers-18; 12,476,466 bytes at registers-20); the live page changed by PR #178 (below). On the preview now, as before, plus: the workbook's Observations
   sheet (PR #176). Three proof pieces are on main (acceptance cases AC-19, AC-03 and AC-20, PRs #174, #175 and #177; tests only) and pin
   their gaps as EXPECTED GAP (KI-415 to KI-430, KI-436). Merge times are those of the merge commits (IST); the table is in the order of
   merging.
@@ -562,7 +602,8 @@
    The templates PR merged in PR #81 (28 Nov 2026, main `2639bb0`): the blank 17-column base file template with its Read Me
    (U-06), a Templates group in section 1, and the base file's Account Name read, kept and shown only (no figure uses it;
    the Moderator's default, not yet ruled on by the owner);
-   "Valuation Date" is in the template and not read (KI-320).
+   "Valuation Date" is in the template; since PR #186 (10 Dec 2026) it is read only to date an uploaded client statement that has no typed date,
+   and no value or figure of the review is taken as of it and no stale-row warning exists (KI-320 stays open).
    Beside M2, the data-platform items (NB-04): M10, the MF Screener data pack reader and browser store, merged in
    PR #37 and accepted on 26 Nov 2026 (not wired); M11a, the monthly update engine core, merged in
    PR #41; M12a, the drawdown engine on index data, merged in PR #38, owner Gate E pending (the

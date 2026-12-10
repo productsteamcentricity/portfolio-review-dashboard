@@ -15,6 +15,79 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   without changing anything else."; on the slides' gold-price and US-dollar figures, shown as the research team wrote them: "Yes, as
   they are (Recommended)".
 
+### Changed (records, registers-20, 10 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #179 to #187 (10 Dec 2026), copied from the pull request texts, the workers' record lines and the
+  reviewers' notes, and one entry for the owner's rulings 13 to 17 and 19 to 21 of 10 Dec 2026. `docs/project-control/DECISION_LOG.md` section 2.4 gains 8
+  rows (his option labels exactly; a sentence shown with an option is marked as the option's text, a reading or default as the Moderator's) and the
+  rows of 7 to 9 Dec 2026 for items 1 and 13, PERF-06, the refused line, the statement date, CON-01 and the hybrid sentence now say which pull request
+  built them; `docs/KNOWN_ISSUES.md`: KI-394, KI-432 to KI-435 and KI-438 closed, notes on KI-383, KI-387, KI-390, KI-402, KI-406, KI-410, KI-412 and KI-414,
+  and KI-439 to KI-448 added (the defaults awaiting the owner and the follow-ups of the pull requests; ruling 19, not built, as KI-447);
+  `docs/coordination/PENDING_USER_INPUT.md` (8 "Answered" rows, questions 69, 71, 73 and 74 reduced, questions 75 to 81 added; none closed);
+  `docs/new-build/05-feature-parity-matrix.md` and `08-regression-test-plan.md` (rows these pull requests moved; none at parity);
+  `docs/new-build/observation-rule-bank.md` (dated notes under CON-01 and PERF-06, the bank's own words kept); `docs/PROJECT_STATE.md` (the line that said
+  the base file's "Valuation Date" is not read is corrected); `docs/project-control/TASK_REGISTER.md` (TB-30 to TB-33, TB-35 and TB-36 verified as merged,
+  TB-37 added).
+
+### Added and changed (10 Dec 2026: PRs #179 to #187; the Downloads panel in the top bar, one hybrid-fund sentence, the refused line naming the schemes and saying "rows", PERF-06 twice, CON-01 in Review Only, and the date of an undated client statement; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge; SHA-256 values are given by their first eight characters.
+- **#179 records round 19:** the entry "records, registers-19" below. Docs only; `/next/` unchanged (12,458,696 bytes).
+- **#180 the downloads and the deck picker move to a Downloads panel in the top bar (changes `/next/`: 12,465,408 bytes, SHA-256 `1bc0de9b...7a66`):** the owner's
+  ruling of 7 Dec 2026, item 13 ("Top bar, always visible"). The slide downloads, the workbook download and the deck picker leave section 2; a **Downloads**
+  button at the end of the review bar opens a panel under the bar on every section, drawn by the same components with the same ids; above 52rem the bar
+  and panel are pinned under the header. Enter or Space opens and closes it, opening moves focus into it, Escape closes it and returns focus to the
+  button, nothing closes it while a file is being prepared; with no accepted review the buttons are disabled and the panel says why; refusal reasons are
+  unchanged; a panel error card ("The Downloads panel could not be shown") mirrors the section error card. The exported decks and workbook, the store's
+  review state and the engine are untouched. Tests: a new Node test file (8 tests) and a browser script (30 checks, not run by CI); the existing overview,
+  error-card, not-classified and tab-order checks retargeted. Full suite in Asia/Kolkata and UTC: 4,649 tests, 4,648 pass, 1 skipped, 0 fail. Two independent reviews
+  (code; the reader's side), both GO with notes only. Defaults and follow-ups: KI-439 (KI-394 closed).
+- **#181 one sentence on how a hybrid fund is measured for overlap (changes `/next/`: 12,465,263 bytes, SHA-256 `fe7eaad6...`):** the owner's ruling of 8 and 9 Dec 2026
+  ("Merge into one (Recommended)"). On the overlap screen, slide C-17 and the workbook's Overlap sheet the gross-futures sentence and the whole-fund sentence
+  become one, `A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".`,
+  followed by the list of funds ("This applies to: ..."). Wording only: no figure, band, threshold or layout rule changes; the slide's note box never grows (it
+  shrinks by one line when a hybrid fund is named). A new workflow test pins the sentence at all three places and fails if the two old sentences print again; the
+  pinned strings of five existing test files updated. One independent review: GO, notes only. Defaults and follow-ups: KI-438 (closed), KI-448.
+- **#182 the refused-statement line in section 4 names the schemes (changes `/next/`: 12,465,599 bytes, SHA-256 `547954a1...`):** the owner's ruling of 8 and 9 Dec 2026
+  ("Name the schemes (Recommended)"). Each refused scheme is named as the statement spells it, in the statement's order, five names and then "and K more", on the
+  screen only (the workbook and the decks are byte-identical for the same input; a test searches every part of both). The names pass through the page's existing
+  cleaning (controls, zero-width and direction marks removed, cut at 120 characters) and print as text, never as markup; the count always equals the names listed
+  plus K; the whole-file refusal line is unchanged. Tests: the line asserted word for word for 0, 1, 2, 3, 5, 6 and 7 refused schemes, markup, long names, duplicates
+  and quotes (19 tests). Two independent reviews, both GO, notes only. Defaults and follow-ups: KI-446 (KI-434 closed with PR #185).
+- **#183 PERF-06 by the owner's rule of 8 Dec 2026 (changes `/next/`: 12,467,902 bytes, SHA-256 `57af52ce...`):** behind on readings next to each other (1Y and 3Y, 3Y and 5Y, or
+  all three) was an attention finding with the approved sentence, in the singular for one fund; behind on one reading, or on 1Y and 5Y only, a watch finding "... so
+  it warrants continued monitoring."; behind by less than 0.10 percentage points is in line, printed as an evidence line beside a fund that lags on another reading,
+  and a fund in line on every reading gets no card (his answer of 10 Dec 2026, "No card (Recommended)"); the 0.10 test is made on the figures as printed, in whole hundredths.
+  The readings that count as next to each other, the plural form and the two monitoring sentences were the Moderator's defaults. The 1Y and 5Y reading was **replaced by
+  PR #187** after the owner's ruling 16. A new test file of 22 tests and seven test files updated. Full suite in UTC: 4,662 tests, 4,661 pass, 1 skipped. Two independent
+  reviews (code; financial), both GO, notes only. Rows: KI-433, KI-410, KI-443.
+- **#184 Review Only no longer prints CON-01's action sentence (changes `/next/`: 12,468,158 bytes, SHA-256 `ef19b75f...`):** the owner's ruling of 8 and 9 Dec 2026 ("Drop it in
+  Review Only (Recommended)"). For a fund house over the per-house cap the screen card, the Review Snapshot (C-07), the observations slide (C-13) and the workbook's
+  Observations sheet print the diagnosis and the implication and not "Trimming toward the cap would cut house-level risk ..."; one rule file changed, no export code; the
+  sentence stays word for word in a set for the rebalancing review, and any other mode uses the Review Only set. The acceptance test AC-03 turned its EXPECTED GAP into an
+  assertion that no "trim" wording appears anywhere. Tests: a new file of 8 tests; three updated. Full suite in Asia/Kolkata: 4,649 tests, 4,647 pass, 2 skipped. Two independent
+  reviews (code; financial), both GO, notes only. Follow-ups: KI-444 (KI-432 closed).
+- **#185 the refused-statement line says "rows" (changes `/next/`: 12,468,179 bytes, SHA-256 `5ccd0182...`):** the owner's ruling of 10 Dec 2026 ("Say rows (Recommended)"): the line ends
+  "None of its rows in the statement is used" for one scheme and "None of their rows in the statement is used" for several (the plural is the Moderator's default), in place of
+  "Nothing of it is used", because the dashboard can still look that holding through from its own built-in data. Wording only; the count, the names, the cap of five, "and K more", the
+  pointer to the slot and the whole-file line are unchanged. Full suite in Asia/Kolkata and UTC: 4,663 tests, 4,662 pass, 1 skipped. One independent review: GO. Rows: KI-434, KI-446.
+- **#186 an undated client statement takes the base file's latest Valuation Date (changes `/next/`: 12,475,914 bytes, SHA-256 `33216a69...`):** the owner's rulings of 8 Dec 2026 (typed) and
+  10 Dec 2026 ("Latest Valuation Date (Recommended)"; "Whole base file" for which rows count). With the date box empty, the day used is the date typed, else the latest readable Valuation Date
+  of the base file, marked "(valuation date in the base file)", else the review's as-on date, marked "(review as-on date)", else "date not stated". The base file's `Valuation Date` column is
+  read with the strictness of the Purchase Date reader and only for this purpose (no value, date or figure of the review is taken as of it; the template's column note and Read Me line say so);
+  the same mark prints on the screen, in the workbook and on the deck slides; a base file with Valuation Dates and no uploaded statement gives the same screens, sheets and slides as one without.
+  Tests: a new workflow file of 14 tests and the pinned marks and sentences updated in ten files. Full suite in Asia/Kolkata and UTC: 4,677 tests, 4,676 pass, 1 skipped. Two independent reviews
+  (code; financial), both GO, notes only. Rows: KI-435 (closed), KI-406, KI-383, KI-445; KI-320 stays open.
+- **#187 PERF-06: behind on any two readings is a switch review; cards show ahead readings; the snapshot slide prints the sentence first (changes `/next/`: 12,476,466 bytes, SHA-256 `fd6bb25d...27ac`):**
+  the owner's rulings of 10 Dec 2026 (15 "Name all three (Recommended)"; 16 "Switch review", which overturns the Moderator's reading that 1Y and 5Y are "far apart"; 21 "Accept both (Recommended)").
+  Behind on any two readings or on all three is an attention finding ("... lags on both the 1Y and 5Y readings, so it warrants a switch review rather than continued monitoring."; "... lags on all three
+  readings, 1Y, 3Y and 5Y, so it warrants a switch review rather than continued monitoring."); exactly one reading is a watch finding; under 0.10 points is in line; in line everywhere gives no card.
+  A card shows every reading of its fund, also where the fund is ahead of or level with its benchmark ("..., 1.00 pp ahead"; "..., level"). On the Review Snapshot slide (C-07) every finding prints its
+  sentence parts first and its Evidence figures after; when a long row is shortened the figures at its end go first. The no-advice guard keeps one exception, keyed on this rule, this part and the one
+  sentence template with its four reading phrases. Tests: new files for the reading sets (all 64 states of three readings), the ahead and level lines, and the slide order with 8 and 10 funds on one card.
+  Full suite in Asia/Kolkata and UTC: 4,712 tests, 4,711 pass, 1 skipped. Independent code and financial reviews at three heads; the financial review refused the piece twice (ahead readings hidden; the
+  sentence cut off the snapshot slide), both fixed in the branch; the final pair: code GO, financial GO with follow-ups. **Known limits, to fix before the live page:** from about 28 funds with
+  55-character names beside another family's row the sentence is cut inside the fund list or its closing clause (KI-440); the DIV-03 placeholder runs into its figures without a full stop and "The second fund"
+  comes before the fund names (KI-441); fixed strings print "default awaiting the owner" inside a deck row and code comments still call the two accepted choices a default (KI-442). Rows: KI-433 (closed), KI-443.
+
 ### Changed (records, registers-19, 10 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #174 to #178 (7 to 10 Dec 2026) and one entry for the owner's rulings of 8, 9
   and 10 Dec 2026, copied from the pull request texts and the Moderator's record of his answers. `docs/project-control/DECISION_LOG.md`
