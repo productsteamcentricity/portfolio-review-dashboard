@@ -1,0 +1,37 @@
+{
+  "schema": "parity-ledger-v1",
+  "area": "direct-equity-returns",
+  "legacy": "the vendor block STOCK_RET (class P) of index.html: percent numbers r{3M,6M,1Y,2Y,3Y,5Y} per stock, evaluated through tools/engine-host.js (tests/helpers/legacy-engine.ts loadLegacyEngine). The legacy page computes nothing from prices: it shows these numbers.",
+  "new": "app/src/engine/returns/stock-cagr.ts stockCagr: CAGR in percent from two prices, at the tenors 1Y, 3Y and 5Y (D-023 point 4)",
+  "test": "tests/parity/direct-equity.parity.test.ts",
+  "notes": [
+    "At 1Y, 3Y and 5Y the two sides use one unit (percent number) and one basis (annualised compound return): the test feeds the new function the two prices that the legacy figure implies and requires the legacy figure back. The comparison with figures from real prices is not made here: the price pack is private (D-026).",
+    "A legacy null is never turned into 0: for a stock with no legacy figure the new engine, given a series too short for the tenor, says INSUFFICIENT EVIDENCE."
+  ],
+  "entries": [
+    {
+      "id": "DE-01",
+      "kind": "field-not-carried",
+      "field": "3M",
+      "class": "improvement",
+      "reference": "D-023",
+      "description": "The legacy shows a three-month return from the vendor block. The new engine computes annualised returns at 1Y, 3Y and 5Y only, so no three-month figure is carried."
+    },
+    {
+      "id": "DE-02",
+      "kind": "field-not-carried",
+      "field": "6M",
+      "class": "improvement",
+      "reference": "D-023",
+      "description": "The legacy shows a six-month return from the vendor block. The new engine computes annualised returns at 1Y, 3Y and 5Y only, so no six-month figure is carried."
+    },
+    {
+      "id": "DE-03",
+      "kind": "field-not-carried",
+      "field": "2Y",
+      "class": "improvement",
+      "reference": "D-023",
+      "description": "The legacy shows a two-year return from the vendor block. The new engine computes annualised returns at 1Y, 3Y and 5Y only, so no two-year figure is carried."
+    }
+  ]
+}
