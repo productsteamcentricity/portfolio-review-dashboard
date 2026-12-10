@@ -426,7 +426,10 @@ export function deckSourceCheck(clicked: DeckSource): (now: DeckSource | null) =
 /** W-72 (item 3): what section 2's slide (the wiring reads the view-model and the logo) and the workbook are made from. */
 type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
 /** W-89 (E-86): `observations`, section 3's run for the family scope (the Observations sheet), null without a review's inputs. */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse; mode: ObservationMode };
+/** W-118b1 (D19, D24: the Moderator's decisions under the owner's delegation of 10 Dec 2026, which he can overturn): `scopeKey`
+ * and `overlap`, the scope picked on the page and section 4's overlap choice, are part of what the workbook is made from, so a
+ * workbook made for one scope or overlap choice is never saved for another. No sheet reads them yet (W-118b2). */
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
@@ -437,6 +440,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
   return {
     review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
     observations: inputs ? workbookObservationsOf(inputs) : null, uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
+    scopeKey: s.scopeKey, overlap: s.overlap,
   } satisfies WorkbookSource as FileSource[K];
 }
 const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
@@ -444,8 +448,18 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   pptx: { review: () => null, vm: WHOLE, logo: WHOLE },
   // the workbook writes the audit log: its entries count, their compute times do not
   // W-89: the observations by content (an edit, a revert or a mode change that changes the family's view-model stops the save)
-  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE },
+  xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE,
+    // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
+    scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap },
 };
+/** W-118b1: the workbook's save check as runExport builds it (fileSourceOf, FILE_IDENTITY.xlsx), from a state: true while a
+ * later state makes the same workbook. For the store tests, as deckSourceCheck; false without a review. */
+export function workbookSourceCheck(clicked: AppState, packSha: string | null = null): (now: AppState) => boolean {
+  const src = fileSourceOf(clicked, 'xlsx', packSha);
+  if (src === null) return () => false;
+  const check = checkOf(FILE_IDENTITY.xlsx, src);
+  return (now) => { const n = fileSourceOf(now, 'xlsx', packSha); return n !== null && check(n); };
+}
 
 /** The label of an uploaded logo restored from the browser's storage. */
 export const UPLOADED_LOGO_ID = 'uploaded';
