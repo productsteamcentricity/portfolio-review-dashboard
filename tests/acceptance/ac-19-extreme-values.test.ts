@@ -113,10 +113,6 @@ function assertClean(r: FamilyRun, what: string, expected: (where: string) => bo
   assert.deepEqual(bad.filter((b) => !expected(b)), [], `${what}: forbidden text on a screen, slide or sheet`);
   assert.deepEqual(rawPartHits(r), [], `${what}: forbidden text in an XML part`);
 }
-/** EXPECTED GAP (app/src/exports/xlsx/sheets/audit-log.ts line 14, detailText): a detail value that is null is printed as the
- * word "null" in the Audit Log's Detail column ("reference=null" of a High result acknowledged without a reference). Today's
- * behaviour is asserted; the fix is its own piece (print the key without a value, or leave the key out). */
-const AUDIT_NULL = (b: string): boolean => /^workbook Audit Log!R\d+C10: "null" in ".*reference=null/.test(b);
 
 /** The bottom of every table on every slide: above the footnote line (CHROME.footnote.y), and a holdings table above its own
  * bottom (C21_LAYOUT.table.bottom); a row is the row height the slide declares. */
@@ -136,9 +132,15 @@ describe('AC-19 extremes: a full review of the edge values', () => {
     assert.deepEqual(control.map((x) => x[0]), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
     assert.ok(seenOf(r).length > 1000, 'the screens, the two decks and the workbook were read');
     assert.ok(r.fullInv.slides.length >= 5 && r.fullInv.slides.some((s) => s.notes !== ''), 'the full deck has slides and notes');
-    assertClean(r, 'extremes', AUDIT_NULL);
-    // EXPECTED GAP, today's behaviour pinned: the Audit Log prints "reference=null" (see AUDIT_NULL).
-    assert.ok(badSeen(seenOf(r)).some(AUDIT_NULL), 'EXPECTED GAP: the Audit Log prints "reference=null" today');
+    assertClean(r, 'extremes');
+    // W-106 (KI-436): the Audit Log's Detail leaves a null key out (app/src/exports/xlsx/sheets/audit-log.ts detailText): the
+    // High result acknowledged without a reference is there, with its decision, and no "reference" key and no word "null".
+    const ack = r.book.cells.filter((c) => c.at.startsWith('Audit Log!') && typeof c.v === 'string' && c.v.includes('decision=acknowledged')).map((c) => String(c.v));
+    assert.ok(ack.length >= 1, 'an acknowledged High result is in the Audit Log');
+    for (const d of ack) {
+      assert.ok(!/\breference=/.test(d) && !/\bnull\b/.test(d), `no null key in the Detail: ${d}`);
+      assert.match(d, /\bruleId=\S/);
+    }
   });
 
   test('the invalid row is excluded with its reason and is in no total; every total is the hand-worked sum of the valid rows', async () => {
@@ -238,7 +240,7 @@ describe('AC-19 one holding, and 150 holdings (the deck\'s paging)', () => {
     const hv = r.screen['s5Holdings'] as { clients: Array<{ rows: Array<{ name: string; cells: Record<string, { text: string }> }> }> };
     assert.equal(hv.clients.length, 1);
     assert.equal(hv.clients[0]!.rows.find((x) => x.name === 'EXT Solo Fund')!.cells['allocation']!.text, '100.00%');
-    assertClean(r, 'one holding', AUDIT_NULL);
+    assertClean(r, 'one holding');
     for (const t of tableBottoms(r)) assert.ok(t.bottom <= CHROME.footnote.y, `slide ${t.slide} ${t.name} ends at ${t.bottom}`);
   });
 
@@ -255,7 +257,7 @@ describe('AC-19 one holding, and 150 holdings (the deck\'s paging)', () => {
     const names = holdings.flatMap(({ s }) => s.tables.flatMap((t) => t.rows.map((x) => x.cells[0]?.text ?? ''))).filter((n) => n.startsWith('EXT Paging Fund'));
     assert.equal(names.length, 150, 'each holding once across the pages');
     assert.equal(new Set(names).size, 150);
-    assertClean(r, '150 holdings', AUDIT_NULL);
+    assertClean(r, '150 holdings');
     // the workbook: the client's sheet lists the 150 holdings
     const sheet = sheetTable(sheetByName(readXlsx(r.files.book.bytes), ONE));
     assert.equal(sheet.flat().filter((x) => typeof x === 'string' && x.startsWith('EXT Paging Fund')).length, 150);

@@ -8,6 +8,7 @@ import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { packNotes, RETURNS_NOTE } from '../../../views/performance.ts';
+import { MODE_LABEL } from '../../../views/observations-vm.ts';
 
 export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings as loaded, the allocation by asset class, '
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
@@ -31,7 +32,11 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   add('Review id', vm.meta.reviewFingerprint);
   add('Family label', vm.meta.familyLabel);
   add('Scope', 'Family');
-  add('Mode', 'Portfolio overview (M1.4)');
+  // W-106 (KI-422): the review mode's label as the screen's mode selector prints it (MODE_LABEL); no mode given: blank,
+  // NOT AVAILABLE (never a default label). The milestone text this row held before is dropped (the Moderator's default).
+  const mode = ctx.input.mode;
+  if (mode !== undefined) add('Mode', MODE_LABEL[mode]);
+  else add('Mode', null, STATUS.NOT_AVAILABLE);
   if (vm.meta.asOnDay !== null) add('As-on date', null, null, numCell(dayToExcelSerial(vm.meta.asOnDay), { fmt: 'date', align: 'left' }));
   else add('As-on date', null, STATUS.NOT_AVAILABLE);
   add('Money unit', vm.meta.unit === 'lakh' ? 'Lakh: amounts headed (L) are in rupees Lakh.' : 'Crore: amounts headed (Cr.) are in rupees Crore.');

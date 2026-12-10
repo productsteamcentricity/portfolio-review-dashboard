@@ -72,7 +72,7 @@ import { closeTo } from '../helpers/formula-eval.ts';
 import { FUND_HEADER, BENCH_HEADER, dateCell, fundRow, toWorkbook } from '../fixtures/make-irr-files.ts';
 import { AS_ON, baseWith, runFamily, seenOf, type FamilyRun } from '../helpers/full-review.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
-import { dayToExcelSerial } from '../../app/src/engine/dates.ts';
+import { dayToExcelSerial, excelSerialToDay, formatDay } from '../../app/src/engine/dates.ts';
 import { C07_NO_VERDICT, C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { displayText } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
@@ -339,23 +339,32 @@ for (const id of FAMILIES) {
       }
     });
 
-    test('Audit entry for the mode (BR-5.4): none today; the workbook and the deck do not name the mode', async () => {
+    test('Audit entry for the mode (BR-5.4): every export entry names the mode; the Read Me and _manifest name it; the deck does not', async () => {
       const r = await RUNS[id]();
-      // EXPECTED GAP (app/src/ui/store.ts switchMode: an audit entry is written only on a switch; the default Review Only mode
-      // is never recorded, and the export entries carry no mode): no entry of kind "mode-switch", no detail "mode=".
-      assert.equal(r.state.exportLog.some((e) => e.kind === 'mode-switch' || 'mode' in e.detail), false);
+      // W-106 (KI-421a): the three export entries (the full deck, section 2's slide, the workbook) carry mode=RO, read at the
+      // click; no switch was made, so there is no mode-switch entry. The Moderator's decision D6 under the owner's delegation of
+      // 10 Dec 2026 (he can overturn it): no own mode row for the workbook in its own Audit Log (KI-421b not built).
+      const exports = r.state.exportLog.filter((e) => e.kind === 'export');
+      assert.equal(exports.length, 3);
+      assert.deepEqual(exports.map((e) => e.detail['mode']), ['RO', 'RO', 'RO']);
+      assert.equal(r.state.exportLog.some((e) => e.kind === 'mode-switch'), false);
+      // the workbook, made last, carries the two earlier export entries, each with "mode=RO" in its Detail
       const audit = sheet(r, 'Audit Log');
       const kind = col(audit, /^Kind$/);
       const detail = col(audit, /^Detail$/);
-      assert.equal(audit.slice(1).some((x) => x[kind] === 'mode-switch' || (typeof x[detail] === 'string' && /\bmode=/.test(x[detail]))), false);
-      // EXPECTED GAP (app/src/exports/xlsx/sheets/read-me.ts line 29: add('Mode', 'Portfolio overview (M1.4)')): the Read Me's
-      // Mode row prints the milestone, not Review Only.
+      const rows = audit.slice(1).filter((x) => x[kind] === 'export');
+      assert.equal(rows.length, 2, 'the full deck and the slide, exported before the workbook');
+      for (const x of rows) assert.match(String(x[detail]), /(^|; )mode=RO(; |$)/);
+      assert.ok(rows.some((x) => /^bytes=\d+; fileName=\S.*; kind=pptx; mode=RO; sha256=[0-9a-f]{64}; slides=C-01 /.test(String(x[detail]))), 'key order: bytes, fileName, kind, mode, sha256, slides');
+      // W-106 (KI-422): the Read Me's Mode row prints the screen's label (views/observations-vm.ts MODE_LABEL.RO)
       const readMe = sheet(r, 'Read Me and Controls');
-      assert.deepEqual(readMe.find((x) => x[0] === 'Mode')?.slice(0, 2), ['Mode', 'Portfolio overview (M1.4)']);
-      // EXPECTED GAP (app/src/exports/xlsx/sheets/manifest.ts, and the deck has no manifest part): the _manifest sheet has no
-      // mode key, and no part of the deck names the mode.
+      assert.deepEqual(readMe.find((x) => x[0] === 'Mode')?.slice(0, 3), ['Mode', 'Portfolio Review Only', null]);
+      // W-106 (KI-423a): the _manifest sheet's mode key holds the code, after reviewFingerprint
       const manifest = sheet(r, '_manifest');
-      assert.equal(manifest.some((x) => typeof x[0] === 'string' && /mode/i.test(x[0])), false);
+      const keys = manifest.map((x) => x[0]);
+      assert.deepEqual(manifest.find((x) => x[0] === 'mode')?.slice(0, 2), ['mode', 'RO']);
+      assert.equal(keys.indexOf('mode'), keys.indexOf('reviewFingerprint') + 1);
+      // EXPECTED GAP (KI-423b; the deck has no manifest part): no part of the deck names the mode.
       assert.equal(Object.values(r.full.parts).some((p) => /Review Only|reviewMode|"RO"/.test(p)), false);
     });
 
@@ -385,9 +394,16 @@ for (const id of FAMILIES) {
       const caps = ea.filter((x) => x[0] === 'Market cap');
       const sectors = ea.filter((x) => x[0] === 'Sector');
       assert.ok(caps.length >= 3 && sectors.length >= 3);
-      // EXPECTED GAP (app/src/exports/xlsx/sheets/equity-analytics.ts): the market-cap and sector rows leave the sheet's own
-      // "As On" column blank; their date is only in the note of the exposure row.
-      assert.equal([...caps, ...sectors].every((x) => x[asOn] === null || x[asOn] === undefined), true);
+      // W-106 (KI-425): the market-cap and sector rows carry the As On date when every holding included has one date, the same
+      // day (the "Holding included" rows' own As On, and the day the exposure row's note states); else the cell is blank.
+      const held = ea.filter((x) => x[0] === 'Holding included').map((x) => x[asOn]);
+      assert.ok(held.length >= 1);
+      const one = held.every((d) => typeof d === 'number' && d === held[0]) ? held[0] as number : null;
+      for (const x of [...caps, ...sectors]) assert.equal(x[asOn] ?? null, one, `${x[0]} ${x[1]}: As On`);
+      if (one !== null) {
+        const exposureNote = String(ea.find((x) => x[1] === 'Equity exposure')![note]);
+        assert.ok(exposureNote.includes(formatDay(excelSerialToDay(one)!)), `the exposure note states the same day: ${exposureNote}`);
+      }
       // F7: family A, the Fund IRR sheet's headline, fund XIRR against benchmark XIRR on the same flows, its basis and date
       if (id === 'family-a') {
         const fi = sheet(r, 'Fund IRR');

@@ -184,6 +184,18 @@ export function contributorLines(cs: ScopeLookthrough['equity']['contributors'],
   });
 }
 
+/**
+ * W-106 (KI-425; AC-03 "with its as-on date"): the one date of the scope's equity look-through, when EVERY contributor has a
+ * date and they are all the same day (the day the Exposure row's note and each "Holding included" row's As On state); else
+ * undefined, and the As On cell stays blank (the dates are in the Exposure note). Never a date chosen among several. The rule
+ * is the Moderator's default (ticket check 8, W-106 amendment 5).
+ */
+export function commonAsOn(cs: ScopeLookthrough['equity']['contributors']): Value<DayNumber> | undefined {
+  const first = cs[0]?.asOn;
+  if (first === undefined || first.kind !== 'value') return undefined;
+  return cs.every((c) => c.asOn.kind === 'value' && c.asOn.v === first.v) ? first : undefined;
+}
+
 export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
   const got = familyScopeOf(lt, 'Equity look-through');
   if ('note' in got) return ltSheet(SHEETS.equityAnalytics, [got.note]);
@@ -200,6 +212,8 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
   const partial = e.coverage.share.kind === 'value' && e.coverage.share.v < 1 ? [STATUS.PARTIAL] : [];
   const mix = (): { status: string[]; notes: string[] } => ({ status: partial, notes: [] });
   const floored = scope.allocation.arbitrageFloor.holdingIds.length > 0;
+  const asOn = commonAsOn(e.contributors);
+  const dated = (ls: LtLine[]): LtLine[] => (asOn === undefined ? ls : ls.map((l) => ({ ...l, asOn })));
 
   const lines: LtLine[] = [
     { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), LT_NOTES.basisGross] },
@@ -208,8 +222,8 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
     { block: 'Exposure', name: 'Hedged', cr: e.effective.hedged.cr, pct: e.effective.hedged.pctOfCmv, shareOf: scopeCmv, notes: effNotes('hedged') },
     { block: 'Exposure', name: 'Effective equity, net', cr: e.effective.net.cr, pct: e.effective.net.pctOfCmv, shareOf: scopeCmv, notes: effNotes('net') },
     ...(floored ? [{ block: 'Exposure', name: 'Effective equity, net before the floor of arbitrage schemes', cr: e.effective.netUnfloored.cr, pct: e.effective.netUnfloored.pctOfCmv, shareOf: scopeCmv, notes: effNotes('netUnfloored') }] : []),
-    ...seriesLines('Market cap', e.marketCap, LT_MIX_SHARE_OF, mix),
-    ...seriesLines('Sector', e.sectors, LT_MIX_SHARE_OF, mix),
+    ...dated(seriesLines('Market cap', e.marketCap, LT_MIX_SHARE_OF, mix)), // W-106 (KI-425)
+    ...dated(seriesLines('Sector', e.sectors, LT_MIX_SHARE_OF, mix)),
     {
       block: 'Top sectors', name: topThreeLabel(e.sectorTop3.n, e.sectorTop3.notRanked.length, e.sectorTop3.keys.map((k) => e.sectors.lines.find((l) => l.key === k)?.label ?? k)),
       pct: e.sectorTop3.pct, shareOf: LT_MIX_SHARE_OF,
