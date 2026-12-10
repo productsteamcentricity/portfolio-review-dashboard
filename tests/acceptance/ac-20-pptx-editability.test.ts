@@ -84,13 +84,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { Shape, Slide, SlideInventory } from '../helpers/slide-inventory.ts';
-import { slideInventory, parseXml, all, kid } from '../helpers/slide-inventory.ts';
+import { chartDetail, slideInventory, parseXml, all, kid } from '../helpers/slide-inventory.ts';
 import { bookRow, committedLookthroughSources } from '../helpers/lookthrough.ts';
 import { loadSheetJS, REPO } from '../helpers/sheetjs.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { MF_NAME, MF2_NAME, deckText, familyWiring, pageLogos, type DeckText } from '../helpers/two-families.ts';
 import { baseWith, runFamily, type FamilyRun } from '../helpers/full-review.ts';
 import { FAULTS, faultLines, packageFaults, readPackage, rangeCells, targets, typeOf } from '../helpers/pptx-package.ts';
+import { orderFaults } from '../helpers/bar-chart-checks.ts';
 import { FUND_HEADER, BENCH_HEADER, dateCell, fundRow, toWorkbook } from '../fixtures/make-irr-files.ts';
 import { deckInputsOf, deckSourceOf } from '../../app/src/ui/store.ts';
 import { deckPlanOf, DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker-vm.ts';
@@ -477,6 +478,17 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
   test('legend colours by category name (§2.1, §2.4) and the slice outlines', async () => {
     for (const d of await DECKS()) {
       for (const c of d.inv.slides.flatMap((s) => s.charts)) {
+        if (c.type === 'barChart') {
+          // A 100% stacked column chart (W-117a0, stacked-bar.ts): one series per category name, its colour that name's
+          // token on every series; the schema's element order; labels checked in the sizes test.
+          const x = chartDetail(c.xml);
+          assert.deepEqual(x.series.map((s) => s.colour), x.series.map((s) => hex(TOKENS.category[s.name]!)), `${d.label} ${c.name}`);
+          assert.deepEqual(orderFaults(c.xml), [], `${d.label} ${c.name}`);
+          assert.deepEqual([x.bar?.grouping, x.bar?.overlap, c.gridlines], ['percentStacked', 100, false], `${d.label} ${c.name}`);
+          assert.equal(c.legend?.size, T.legend);
+          assert.equal(c.legend?.font, FACE);
+          continue;
+        }
         const map = c.name === 'C-08 liquidity pie' ? TOKENS.liquidity : TOKENS.category;
         assert.deepEqual(c.pointColours, c.categories.map((k) => hex(map[k]!)), `${d.label} ${c.name}`);
         if (c.categories.length === 1) assert.deepEqual([c.seriesLine, ...c.pointLines], [null, null], `${d.label} ${c.name}: one slice, no outline`);
@@ -575,6 +587,13 @@ describe('AC-20 fonts and sizes', () => {
           f.used.add(c.legend!.size!);
           assert.equal(c.defaults.size, T.chartLabel, `${d.label} ${c.name} label defaults`);
           for (const l of c.labels.filter((x) => !x.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
+          // Every series (a bar chart has one per category name; W-117a0): its defaults and every label written.
+          const x = chartDetail(c.xml);
+          for (const sr of x.series) {
+            assert.equal(sr.defaults.size, T.chartLabel, `${d.label} ${c.name} ${sr.name} label defaults`);
+            for (const l of sr.labels.filter((y) => !y.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
+          }
+          for (const a of [x.catAxis, x.valAxis]) if (a) { f.used.add(a.size!); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); }
         }
       }
     }

@@ -11,7 +11,7 @@ export const SHAPE = { rect: 'rect', roundRect: 'roundRect' } as const;
 export type ShapeName = (typeof SHAPE)[keyof typeof SHAPE];
 
 /** Chart type names (PptxGenJS ChartType values). */
-export const CHART = { pie: 'pie' } as const;
+export const CHART = { pie: 'pie', bar: 'bar' } as const;
 export type ChartName = (typeof CHART)[keyof typeof CHART];
 
 export type PptxFill = { color: string; transparency?: number };
@@ -111,6 +111,27 @@ export type PptxChartOptions = {
   dataLabelFontSize?: number;
   dataLabelFontBold?: boolean;
   dataLabelPosition?: 'bestFit' | 'outEnd' | 'inEnd' | 'ctr';
+  // Bar charts (stacked-bar.ts; PptxGenJS 3.12 option names). A percentStacked chart's value axis runs from 0 to 1
+  // (1 is 100%), and PptxGenJS writes c:overlap 100 for any stacked grouping.
+  barDir?: 'col' | 'bar';
+  barGrouping?: 'clustered' | 'stacked' | 'percentStacked';
+  valAxisMinVal?: number;
+  valAxisMaxVal?: number;
+  valAxisLabelFormatCode?: string;
+  valAxisLabelFontFace?: string;
+  valAxisLabelFontSize?: number;
+  valAxisLabelColor?: string;
+  valAxisLineShow?: boolean;
+  valAxisLineColor?: string;
+  valGridLine?: { style: 'none' };
+  catGridLine?: { style: 'none' };
+  /** Degrees; PptxGenJS writes it as the category axis text body's rotation. */
+  catAxisLabelRotate?: number;
+  catAxisLabelFontFace?: string;
+  catAxisLabelFontSize?: number;
+  catAxisLabelColor?: string;
+  catAxisLineShow?: boolean;
+  catAxisLineColor?: string;
   /**
    * A manual layout of the plot area's inner box, as fractions of the chart (0 to 1): PptxGenJS writes it as
    * c:plotArea/c:layout/c:manualLayout with layoutTarget inner and edge modes.
