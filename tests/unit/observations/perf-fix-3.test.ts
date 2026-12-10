@@ -82,7 +82,8 @@ describe('B1: PERF-07 and PERF-10 gaps with negative 3Y figures', () => {
   });
   test('PERF-07: A 20% at -4.00, B 5% at -0.50: gap 3.50 fires, the sentence prints; the weights reversed: silent', () => {
     const c = compose(PERF_07, m07(20, 5));
-    assert.deepEqual(c.shown.map((x) => x.text!.full), ['A Fund lag the same benchmark that B Fund beat.']);
+    // W-116: the evidence part (PERF-06's 3Y line form) follows the unchanged sentence; negatives with a hyphen-minus
+    assert.deepEqual(c.shown.map((x) => x.text!.full), ['A Fund lag the same benchmark that B Fund beat. A Fund 3Y: -4.00% against Sample Benchmark TRI -2.00%, 2.00 pp behind; B Fund 3Y: -0.50% against Sample Benchmark TRI -2.00%, 1.50 pp ahead.']);
     assert.deepEqual(c.shown[0]!.observation.evidence.filter((e) => e.metric.endsWith('.r3y')).map((e) => e.value), [-4, -0.5]);
     assert.equal(evaluateRules([PERF_07], { scopeKey: 'family', mode: 'RO', asOf: '2026-10-31', metrics: m07(5, 20) }).results[0]!.kind, 'silent');
   });

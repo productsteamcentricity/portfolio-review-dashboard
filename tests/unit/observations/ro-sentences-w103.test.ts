@@ -30,9 +30,12 @@ const EV = 'Alpha Fund and Beta Fund share 41.20% of their holdings.';
 const DIAG = 'Two active fees are being paid for substantially the same portfolio.';
 const IMPL = 'The second fund adds little diversification.';
 const DIV03_FULL = `${DIAG} ${EV} ${IMPL}`;
-const P7_RO = 'Alpha Fund lag the same benchmark that Beta Fund beat.';
-const P7_RB = 'Alpha Fund lag the same benchmark that Beta Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.';
-const P7_RO_TWO = 'Alpha Fund and Gamma Fund lag the same benchmark that Beta Fund beat.';
+// W-116 (D18/D28): the sentences are unchanged; each card now carries the evidence part, PERF-06's 3Y lines of the named funds
+const P7_SENT = 'Alpha Fund lag the same benchmark that Beta Fund beat.';
+const P7_EV = 'Alpha Fund 3Y: 8.00% against Index X 12.00%, 4.00 pp behind; Beta Fund 3Y: 15.00% against Index X 12.00%, 3.00 pp ahead.';
+const P7_RO = `${P7_SENT} ${P7_EV}`;
+const P7_RB = `Alpha Fund lag the same benchmark that Beta Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques. ${P7_EV}`;
+const P7_RO_TWO = 'Alpha Fund and Gamma Fund lag the same benchmark that Beta Fund beat. Alpha Fund 3Y: 8.00% against Index X 12.00%, 4.00 pp behind; Gamma Fund 3Y: 9.00% against Index X 12.00%, 3.00 pp behind; Beta Fund 3Y: 15.00% against Index X 12.00%, 3.00 pp ahead.';
 const GONE = /Consolidating the pair|smaller cheques|comfortably/;
 
 type Fund = { index: number; sourceKey: string; label: string; weightPct: number; passive?: boolean | null };
@@ -139,8 +142,9 @@ describe('W-103 PERF-07 in Review Only: "comfortably" and the smaller-cheques cl
     const ro = compose(perf07M(ONE_WEAK));
     assert.deepEqual(ro.shown.map((x) => x.text?.full), [P7_RO]);
     const [card] = cardsOf(ro);
-    assert.deepEqual(card!.parts.map((p) => [p.label, p.text]), [['Diagnosis', P7_RO]]);
-    assert.equal(partsText(card!), `Diagnosis: ${P7_RO}`);
+    // W-116: the card gains its Evidence part (section 3's order, Evidence first); C-07 prints the sentence first
+    assert.deepEqual(card!.parts.map((p) => [p.label, p.text]), [['Evidence', P7_EV], ['Diagnosis', P7_SENT]]);
+    assert.equal(partsText(card!), `Diagnosis: ${P7_SENT} Evidence: ${P7_EV}`);
     assert.deepEqual(deckTextOf(card!), { text: P7_RO, edited: false, setAside: null });
     assert.equal(sheetRows(ro)[0]![OBSERVATIONS_HEADERS.slide], P7_RO);
     const rb = compose(perf07M(ONE_WEAK), 'RB');
@@ -158,15 +162,21 @@ describe('W-103 PERF-07 in Review Only: "comfortably" and the smaller-cheques cl
       const c = compose(perf07M(funds));
       const { c07, c13 } = await slidesOf(c);
       for (const t of [...c07, ...c13].map((o) => o.text)) assert.doesNotMatch(t, GONE, t);
-      assert.ok([...c07, ...c13].some((o) => o.text.includes(' beat.')), 'the remaining sentence prints');
+      assert.ok([...c07, ...c13].some((o) => o.text.includes(' beat. ')), 'the remaining sentence prints (W-116: its evidence follows)');
       assert.doesNotMatch(allSheetText(c), GONE);
     }
   });
 
-  test('a strong fund 0.01 pp above the benchmark at the printed precision: RO prints its sentence (true there); RB still says "comfortably" (not measured)', () => {
+  // W-116 (D29, the Moderator's decision of 10 Dec 2026, a rule threshold): 0.01 pp ahead is inside PERF-06's band, so Beta
+  // is not named and no strong fund remains: withheld in both sets (before W-116 both printed). 0.10 pp ahead is outside it.
+  test('a strong fund 0.01 pp above the benchmark: inside the band, withheld in RO and RB; 0.10 pp above: prints in both', () => {
     const m = perf07M([{ key: 'a', name: 'Alpha Fund', r3y: 8, pct: 60 }, { key: 'b', name: 'Beta Fund', r3y: 12.01, pct: 40 }]);
-    assert.deepEqual(compose(m).shown.map((x) => x.text?.full), [P7_RO]);
-    assert.deepEqual(compose(m, 'RB').shown.map((x) => x.text?.full), [P7_RB]);
+    assert.deepEqual(compose(m).shown.map((x) => x.text?.full), []);
+    assert.deepEqual(compose(m, 'RB').shown.map((x) => x.text?.full), []);
+    const m10 = perf07M([{ key: 'a', name: 'Alpha Fund', r3y: 8, pct: 60 }, { key: 'b', name: 'Beta Fund', r3y: 12.1, pct: 40 }]);
+    const ev10 = 'Alpha Fund 3Y: 8.00% against Index X 12.00%, 4.00 pp behind; Beta Fund 3Y: 12.10% against Index X 12.00%, 0.10 pp ahead.';
+    assert.deepEqual(compose(m10).shown.map((x) => x.text?.full), [`${P7_SENT} ${ev10}`]);
+    assert.deepEqual(compose(m10, 'RB').shown.map((x) => x.text?.full), [P7_RB.replace(P7_EV, ev10)]);
   });
 
   test('the gate failed (the strong fund not above the benchmark): withheld as before, not shown', () => {
@@ -180,6 +190,7 @@ describe('W-103 PERF-07 in Review Only: "comfortably" and the smaller-cheques cl
     const [card] = cardsOf(c);
     const typed = `${P7_RO} The smaller cheques sit with the better managers.`;
     const edit: ObservationEdit = { key: card!.key, scopeKey: 'family', ruleId: 'PERF-07', fingerprint: card!.fingerprint, textGenerated: P7_RO, text: typed, editedAt: '2026-12-10T10:00:00Z' };
+    assert.ok(typed.includes(P7_EV), 'W-116: the prefill holds the evidence part');
     const [edited] = cardsOf(c, { [card!.key]: edit });
     assert.deepEqual(deckTextOf(edited!), { text: typed, edited: true, setAside: null });
   });
@@ -195,5 +206,7 @@ describe('W-103 guard words', () => {
     assert.deepEqual([DIV_03.version, PERF_07.version], [1, 1]);
     assert.equal(PERF_07.templates!.RO.diagnosis, '{weak_list} lag the same benchmark that {strong_list} beat.');
     assert.equal(PERF_07.templates!.RB!.diagnosis, '{weak_list} lag the same benchmark that {strong_list} beat comfortably: the better {category} managers are carrying the smaller cheques.');
+    // W-116 (D18/D28): PERF-06's own evidence template, in both sets (the loop above checks the guard words on it)
+    assert.deepEqual([PERF_07.templates!.RO.evidence, PERF_07.templates!.RB!.evidence], ['{evidence_list}.', '{evidence_list}.']);
   });
 });
