@@ -423,9 +423,23 @@ for (const id of FAMILIES) {
         }
         assert.ok(readMe.some((x) => x[0] === 'Returns' && typeof x[1] === 'string' && x[1].startsWith('Returns up to one year are absolute; returns over one year are annualised.')), 'the basis named');
       }
-      // F9: EXPECTED GAP: no sheet carries the fund-house shares (no AMC sheet; the 52.86% share is in no cell)
-      assert.equal(book.sheets.some((s) => /AMC|fund house/i.test(s.name)), false);
-      assert.equal(r.book.cells.some((c) => typeof c.v === 'number' && (closeTo(c.v, 3700 / 70) || closeTo(c.v, 37 / 70))), false);
+      // F9 (W-114, KI-424 closed; D8, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it):
+      // the Fund Houses sheet carries the family's fund-house shares as values, the screen's view-model figure in each cell, and
+      // the cap sentence the screen and slide C-11 print (vm.capSentence)
+      const fhSheets = book.sheets.filter((s) => /AMC|fund house/i.test(s.name));
+      assert.deepEqual(fhSheets.map((s) => s.name), ['Fund Houses']);
+      const fh = sheet(r, 'Fund Houses');
+      const fhScope = r.state.lookthrough.result!.scopes.find((s) => s.basis.scope.kind === 'family')!;
+      const amcVM = buildAmcVM({ amc: fhScope.amc, holdings: r.state.review!.holdings, unit: r.state.review!.displayUnit });
+      const top = amcVM.rows.find((x) => x.kind === 'house')!;
+      const share = fh.find((x) => x[0] === top.name)![col(fh, /^Share of the book \(%\)$/)] as number;
+      assert.ok(top.pct.value.kind === 'value' && closeTo(share, top.pct.value.v), `the share cell is the view-model's: ${share}`);
+      if (id === 'family-single-fund') assert.ok(closeTo(share, 100), 'one fund: 100% of the book');
+      else {
+        assert.ok(closeTo(share, 3700 / 70), `family A: 37.00 of 70.00 Crore, 52.857...: ${share}`);
+        assert.equal(top.pct.display.text, '52.86%');
+      }
+      assert.ok(fh.some((x) => x[0] === 'Note' && x[col(fh, /^Note$/)] === amcVM.capSentence), `the cap sentence: ${amcVM.capSentence}`);
       // F10: the Overlap sheet's pair row (family A) or no pair (single fund)
       const ol = sheet(r, 'Overlap');
       const pairs = ol.filter((x) => x[0] === 'Pair');

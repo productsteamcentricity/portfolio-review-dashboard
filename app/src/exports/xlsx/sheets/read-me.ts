@@ -19,6 +19,9 @@ export const OBSERVATIONS_READ_ME = 'The observations of section 3 for the famil
   + "(an analyst's edit in place of the generated text, a stale edit set aside, a withheld part marked), and the rules that "
   + 'could not be evaluated. The scope picked on screen does not change this sheet.';
 
+/** W-114: the Read Me line of the Fund Houses sheet, modelled word for word on the three look-through lines (D8). */
+export const FUND_HOUSES_READ_ME = 'The fund houses of section 2 for the family scope, named in its first row.';
+
 export function readMeSheet(ctx: BuildContext): SheetSpec {
   const { vm, build, sources } = ctx.input;
   const rows: CellSpec[][] = [];
@@ -82,6 +85,8 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     add('Equity Analytics sheet', 'The equity look-through of section 4 for the family scope, named in its first row.');
     add('Debt Analytics sheet', 'The debt look-through of section 4 for the family scope, named in its first row.');
     add('Overlap sheet', 'The fund overlap of section 4 for the family scope, named in its first row.');
+    // W-114: the wording of D8, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it)
+    add('Fund Houses sheet', FUND_HOUSES_READ_ME);
   }
   add('Sheets in this workbook', ctx.sheets.filter((s) => s !== SHEETS.manifest).join(', '));
   for (const l of ctx.leftOut) add('Sheet left out', `${l.sheet}: ${l.reason}.`);
