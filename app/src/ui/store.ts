@@ -916,7 +916,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same)
         : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
-      if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; section 2 shows the message
+      if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
         // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.
         // Section 2's slide prints no observation: its `mode` records the session's mode only.

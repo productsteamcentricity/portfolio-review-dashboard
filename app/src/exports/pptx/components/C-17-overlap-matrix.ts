@@ -11,8 +11,9 @@
 // fill never contradicts the text: a pair at 34.996% prints 35.00% and takes the 35 to under 50 fill (that basis is a default
 // awaiting the owner, W-85 question 1). A legend under the matrix prints the bands' limits. A pair the engine gives no figure
 // for prints the dash on white; a pair at 0.00% says "No company in common" when it has none, as the screen does. Every
-// figure is the view-model's; nothing is computed. W-85: the whole-fund note of the hybrid funds ticked (KI-402) is on the
-// slide, by name or, when the names do not fit, by count with the names in the notes under the slide.
+// figure is the view-model's; nothing is computed. W-85, W-98: the list of the hybrid funds ticked ("This applies to: ...",
+// KI-402) follows the measure sentence on the slide, by name or, when the names do not fit, by count with the names in the
+// notes under the slide.
 
 import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/overlap-vm.ts';
 import { HEAT_BAND_FROM_PCT, overlapCountSentence, overlapHeatBandOf } from '../../../views/overlap.ts';

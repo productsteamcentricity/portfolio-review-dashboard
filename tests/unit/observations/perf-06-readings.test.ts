@@ -422,8 +422,9 @@ describe('W-101: any two readings or all three, the frozen readings phrase, one 
   });
 });
 
-// ---- W-101 fix 1 (financial review): every tenor with both figures of a fund that has a card prints a line; the ahead and
-// level lines are the Moderator's default wording, awaiting the owner. "in line" stays reserved for behind by under 0.10.
+// ---- W-101 fix 1 (financial review): every tenor with both figures of a fund that has a card prints a line (the owner's
+// ruling of 10 Dec 2026, 'Accept both (Recommended)'); the words of the ahead and level lines are the Moderator's default
+// wording, awaiting the owner. "in line" stays reserved for behind by under 0.10.
 describe('W-101 fix 1: ahead and level lines', () => {
   const AH = (n: string, t: string, a: string, b: string, d: string) => `${n} Fund ${t}: ${a}% against Sample Benchmark TRI ${b}%, ${d} pp ahead`;
   const LV = (n: string, t: string, a: string) => `${n} Fund ${t}: ${a}% against Sample Benchmark TRI ${a}%, level`;

@@ -12,7 +12,7 @@
 // (observations/thresholds.json) are not read here and are unchanged.
 //
 // Note rows: each fund held without a company list (never at 0%), the reason the overlap is unavailable, index overlap
-// (E-131 not built) and, when a fund of the sheet is hybrid, the whole-fund note naming them (KI-402; one Note row after the
+// (E-131 not built) and, when a fund of the sheet is hybrid, the measure sentence and the list naming them (KI-402; one Note row after the
 // upload row, a DEFAULT AWAITING THE OWNER, W-85 question 5). Scope: the family only (DEFAULT AWAITING THE OWNER, see
 // equity-analytics.ts).
 
@@ -31,7 +31,7 @@ import {
 
 /** The four band labels of the screen legend, as printed there. */
 const BAND_WORDS = HEAT_LEGEND.filter((e) => e.band !== 'self' && e.band !== 'none').map((e) => e.label).join(', ');
-/** The Note row's label of the whole-fund note (a default awaiting the owner). */
+/** The Note row's label of the hybrid funds' row (the measure sentence and the list naming them; a default awaiting the owner). */
 export const HYBRID_NOTE_ROW = 'Hybrid funds';
 
 export const OVERLAP_HEADERS = {
