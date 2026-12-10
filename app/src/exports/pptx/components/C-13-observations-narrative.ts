@@ -17,6 +17,14 @@
 //
 // Protected notes (lesson (b)): the scope, the as-on date, each set-aside edit, the count left out, the "both" heading's note
 // and a withheld part's note stay on the slide (placeNotes); when they need room the bullets page on.
+//
+// W-119a (the Moderator's decisions D26, D33, D34 under the owner's delegation of 10 Dec 2026, he can overturn them; ticket
+// check 12's amendments for W-119a): a GENERATED finding longer than one empty slide no longer refuses the deck. It starts
+// on a fresh slide and continues on the following ones, cut only between whole units (c13GeneratedUnits: a sentence, or one
+// fund's readings in a list of figure lines); a later piece prints under the driver heading marked "(continued)", without
+// bullet mark, rule id or data-quality line. A finding with a sentence (or one line) longer than a slide is left out and
+// counted ("its text is longer than one slide"), decided before paging; if every finding is left out the slide prints its
+// notes only. An analyst's edited text longer than a slide still refuses the slide (piece W-119b).
 
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
@@ -105,6 +113,62 @@ export function observationLead(scopeLabel: string, asOnText: string | null): st
 
 export const hasWithheld =(c: ObservationCard): boolean => c.parts.some((p) => p.text === WORDING_AWAITING_OWNER);
 
+/** W-104a fix 1 / W-119a: whether a part's text ends a sentence ("." "!" or "?" at its end). The one predicate of the
+ * cut of a generated text, shared by C-07 (c07GeneratedUnits) and C-13 (c13GeneratedUnits). */
+export const endsSentence = (t: string): boolean => /[.!?]$/.test(t.trimEnd());
+
+/**
+ * W-119a: one unit of the cut of a generated card on the Observations slide. 'sentence': a labelled part (or parts that are
+ * one sentence, D32), never split; 'group': the Evidence lines of one fund (ticket check 12 amendment 2; the Moderator's
+ * decision D34 under the owner's delegation of 10 Dec 2026, he can overturn it: a list of figure lines breaks only BETWEEN
+ * funds), its `lines` the same text cut at its own lines (used only when the fund's block alone is taller than a slide).
+ */
+export type C13Unit = { text: string; kind: 'sentence' | 'group'; lines: readonly string[] };
+const FULL_ORDER = ['Diagnosis', 'Evidence', 'Implication', 'Action'] as const;
+
+/**
+ * W-119a (ticket check 12, amendments 2 and 3): the units of a GENERATED card's text, in the order of `card.text`
+ * (compose.ts: Diagnosis, Evidence, Implication, Action; a withheld part is not in the text). The Evidence part is one unit a
+ * fund group when the card carries `evidenceGroups` (each ends ";" and the last "."); a part not ending a sentence joins
+ * the part after it (endsSentence, as C-07). The units joined with one space give `card.text` exactly; when they would not,
+ * the card's labelled parts are tried without groups, and then the whole text is one unit (never split at a guessed sentence
+ * end: the abbreviation-safe splitter of an analyst's text is piece W-119b's).
+ */
+export function c13GeneratedUnits(card: Pick<ObservationCard, 'parts' | 'text' | 'evidenceGroups'>): C13Unit[] {
+  const text = card.text ?? '';
+  const parts = FULL_ORDER.flatMap((l) => card.parts.filter((p) => p.label === l && p.text !== WORDING_AWAITING_OWNER))
+    .map((p) => ({ label: p.label, text: p.text.trim() })).filter((p) => p.text !== '');
+  const build = (withGroups: boolean): C13Unit[] => {
+    const atoms: (C13Unit & { ends: boolean })[] = [];
+    const groups = withGroups ? card.evidenceGroups ?? null : null;
+    for (const p of parts) {
+      if (p.label === 'Evidence' && groups && groups.length > 0 && `${groups.flat().join('; ')}.` === p.text) {
+        groups.forEach((g, i) => {
+          const end = i < groups.length - 1 ? ';' : '.';
+          atoms.push({ text: `${g.join('; ')}${end}`, kind: 'group', lines: g.map((l, j) => (j < g.length - 1 ? `${l};` : `${l}${end}`)), ends: true });
+        });
+      } else atoms.push({ text: p.text, kind: 'sentence', lines: [], ends: endsSentence(p.text) });
+    }
+    const units: C13Unit[] = [];
+    let acc: C13Unit | null = null;
+    for (const a of atoms) {
+      acc = acc ? { text: `${acc.text} ${a.text}`, kind: 'sentence', lines: [] } : { text: a.text, kind: a.kind, lines: a.lines };
+      if (a.ends) { units.push(acc); acc = null; }
+    }
+    if (acc) units.push(acc);
+    return units;
+  };
+  for (const withGroups of [true, false]) {
+    const units = build(withGroups);
+    if (units.length > 0 && units.map((u) => u.text).join(' ') === text) return units;
+  }
+  return [{ text, kind: 'sentence', lines: [] }];
+}
+
+/** W-119a (D33, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the reason a
+ * generated finding is left out of the slide when a sentence of it (or one evidence line) is longer than one slide. */
+export const C13_TOO_LONG = 'its text is longer than one slide';
+
 // ---------------------------------------------------------------------------------------------------------------
 // C-13
 
@@ -116,7 +180,9 @@ export const C13_PER_SLIDE = 8;
 export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10 } as const;
 const BULLET = String.fromCharCode(0x2022);
 
-type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; quality: string; setAside: SetAside | null; withheld: boolean };
+/** `first`: the entry prints with its bullet and data-quality line (a whole finding, or the first piece of a long one);
+ * false for a later piece (W-119a). `edited`: the text is the analyst's. */
+type Entry = { driver: string; heading: string; note: string | null; card: ObservationCard; text: string; quality: string; setAside: SetAside | null; withheld: boolean; edited: boolean; first: boolean };
 
 export type C13Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null;
@@ -127,6 +193,8 @@ export type C13Result = {
   pages: number;
   /** The card keys printed on each page, in order (lesson (d): each card once). */
   printed: string[][];
+  /** W-119a: the number of pieces each printed card is cut into (1: whole; more: it continues on the following pages). */
+  pieces: Record<string, number>;
   leftOut: { ruleId: string; reason: string }[];
   overflowNotes: string[];
   footnotes: string[];
@@ -151,12 +219,12 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
     for (const card of g.items) {
       const t = deckTextOf(card);
       if ('leftOut' in t) { leftOut.push({ ruleId: card.ruleId, reason: t.leftOut }); continue; }
-      entries.push({ driver: g.driver, heading: g.heading, note: g.note, card, text: t.text, quality: dataQualityText(card), setAside: t.setAside, withheld: !t.edited && hasWithheld(card) });
+      entries.push({ driver: g.driver, heading: g.heading, note: g.note, card, text: t.text, quality: dataQualityText(card), setAside: t.setAside, withheld: !t.edited && hasWithheld(card), edited: t.edited, first: true });
     }
   }
-  if (entries.length === 0) throw new Error(`C-13: no observation of the scope has a text that can be printed (${leftOut.map((l) => l.ruleId).join(', ')})`);
   const lead = observationLead(opts.scopeLabel, opts.asOnText);
-  const left = leftOutSentence(leftOut, 'this slide');
+  // W-119a: `left` grows when a finding is left out as longer than one slide (decided before paging, below)
+  let left = leftOutSentence(leftOut, 'this slide');
   const protectedOf = (es: readonly Entry[]): string[] => {
     const notes = [...new Set(es.flatMap((e) => (e.note ? [e.note] : [])))];
     const asides = setAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside, card: e.card }] : [])));
@@ -182,20 +250,90 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
   const textW = L.w - L.bulletIndent;
   const dqSize = typeSize('footnote');
   // W-66b B2: each bullet carries its card's data quality and status notes under it, as section 3 prints them.
-  const bulletH = (e: Entry): number => measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight
-    + measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight + L.bulletGap;
+  // W-119a: a later piece of a long finding prints without the bullet mark and without the data-quality line (measured as printed).
+  const bulletH = (e: Entry): number => (e.first
+    ? measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight + measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight
+    : measure.lines(e.text, size, false, textW) * L.lineHeight) + L.bulletGap;
   const heightOf = (es: readonly Entry[]): number => es.reduce((y, e, i) => y + (i === 0 ? FLOW_LAYOUT.labelH : e.driver !== es[i - 1]!.driver ? L.groupGap + FLOW_LAYOUT.labelH : 0) + bulletH(e), 0);
   const fitsPage = (es: readonly Entry[]): boolean => top + heightOf(es) <= FLOW_LAYOUT.bottom - reserveOf(es) + 1e-9;
+
+  // ---- W-119a: a generated finding longer than one empty slide continues on the following slides --------------------------
+  // The Moderator's decisions D26, D33 and D34 under the owner's delegation of 10 Dec 2026 (he can overturn them), with
+  // ticket check 12's amendments for W-119a: the finding is cut into pieces at its units (c13GeneratedUnits: whole sentences,
+  // and between funds in a list of figure lines); a fund's block taller than a slide alone breaks at its own lines; a sentence
+  // or a single line longer than a slide sends the finding to the left-out path (C13_TOO_LONG), decided BEFORE paging, so
+  // the owner's sentence is never printed in part. Piece 1 prints as a whole finding does (bullet, data-quality line, its
+  // set-aside and withheld notes); a later piece prints under its driver heading, which the existing logic marks
+  // "(continued)", with no bullet mark, no rule id and no data-quality line. An analyst's edited text is not cut here (W-119b).
+  const pieceOf = (e: Entry, units: readonly string[], first: boolean): Entry =>
+    (first ? { ...e, text: units.join(' ') } : { ...e, text: units.join(' '), quality: '', setAside: null, withheld: false, first: false });
+  /** Whether the page's protected notes leave room for its heading at all (else the existing refusal stands). */
+  const notesFit = (e: Entry): boolean => top + FLOW_LAYOUT.labelH <= FLOW_LAYOUT.bottom - reserveOf([e]) + 1e-9;
+  /** The pieces of a generated finding that does not fit one empty page, or null when a unit (after a fund's block is cut
+   * at its own lines) does not fit an empty page alone. */
+  const cutOf = (e: Entry): Entry[] | null => {
+    type U = { text: string; kind: 'sentence' | 'group' | 'line' };
+    const flat: U[] = [];
+    const units = c13GeneratedUnits(e.card);
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i]!;
+      const alone = (t: string, at: number) => fitsPage([pieceOf(e, [t], at === 0)]);
+      if (alone(u.text, flat.length)) { flat.push({ text: u.text, kind: u.kind }); continue; }
+      if (u.kind !== 'group') return null;
+      for (const l of u.lines) {
+        if (!alone(l, flat.length)) return null;
+        flat.push({ text: l, kind: 'line' });
+      }
+    }
+    // greedy: each piece takes whole units while it fits an empty page, measured as printed
+    const pieces: U[][] = [];
+    let cur: U[] = [];
+    for (const u of flat) {
+      if (cur.length > 0 && !fitsPage([pieceOf(e, [...cur, u].map((x) => x.text), pieces.length === 0)])) { pieces.push(cur); cur = []; }
+      cur.push(u);
+    }
+    pieces.push(cur);
+    // amendment 7: the last piece carries at least one fund group with a closing sentence (move the last group along)
+    if (pieces.length > 1) {
+      const lastP = pieces[pieces.length - 1]!;
+      const prev = pieces[pieces.length - 2]!;
+      const moved = prev[prev.length - 1]!;
+      if (lastP.every((x) => x.kind === 'sentence') && prev.length > 1 && moved.kind !== 'sentence'
+        && fitsPage([pieceOf(e, [moved, ...lastP].map((x) => x.text), false)])) { prev.pop(); lastP.unshift(moved); }
+    }
+    return pieces.map((p, k) => pieceOf(e, p.map((x) => x.text), k === 0));
+  };
+  // D33: the findings left out as longer than one slide, decided before paging against an empty page whose notes hold the
+  // lead and the left-out sentence (repeated until the set stops growing, as the sentence takes room).
+  let printable = entries;
+  for (;;) {
+    const out = printable.filter((e) => !e.edited && !fitsPage([e]) && notesFit(e) && cutOf(e) === null);
+    if (out.length === 0) break;
+    for (const e of out) leftOut.push({ ruleId: e.card.ruleId, reason: C13_TOO_LONG });
+    printable = printable.filter((e) => !out.includes(e));
+    left = leftOutSentence(leftOut, 'this slide');
+  }
 
   // Pages: at most C13_PER_SLIDE bullets, and only what fits above that page's notes; a heading repeats "(continued)".
   const pages: Entry[][] = [];
   let page: Entry[] = [];
-  for (const e of entries) {
+  for (const e of printable) {
+    if (!fitsPage([e])) {
+      // today's refusal stays for an analyst's edited text (W-119b) and for notes that alone leave no room on a slide
+      if (e.edited || !notesFit(e)) throw new Error(`C-13: the observation ${cardName(e.card)} and the notes that must stay with it do not fit an empty slide`);
+      const pieces = cutOf(e)!;
+      // W-119a: a long finding starts on a fresh page; the page of its last piece takes the next findings as usual
+      if (page.length > 0) pages.push(page);
+      pieces.slice(0, -1).forEach((x) => pages.push([x]));
+      page = [pieces[pieces.length - 1]!];
+      continue;
+    }
     if (page.length > 0 && (page.length >= C13_PER_SLIDE || !fitsPage([...page, e]))) { pages.push(page); page = []; }
-    if (!fitsPage([e])) throw new Error(`C-13: the observation ${cardName(e.card)} and the notes that must stay with it do not fit an empty slide`);
     page.push(e);
   }
   if (page.length > 0) pages.push(page);
+  // D33 / amendment 5: every narrative card left out: one slide with its notes only (the lead and the left-out sentence)
+  if (pages.length === 0) pages.push([]);
 
   const overflowNotes: string[] = [];
   const footnotes: string[] = [];
@@ -232,10 +370,13 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
       sectionLabel(slide, L.x, yy, L.w - 13, { text: continued ? `${s.heading} (continued)` : s.heading, name: `${C13_ID} ${s.driver} heading` });
       yy += FLOW_LAYOUT.labelH;
       const h = s.items.reduce((a, e) => a + bulletH(e), 0);
-      const runs: PptxTextRun[] = s.items.flatMap((e, i) => [
+      const runs: PptxTextRun[] = s.items.flatMap((e, i): PptxTextRun[] => (e.first ? [
         { text: `${BULLET} ${e.text}`, options: { breakLine: true } },
         { text: e.quality, options: { fontSize: dqSize, italic: true, color: colour('textFootnote'), ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
-      ]);
+      ] : [
+        // W-119a: a later piece of a long finding: its text only, a continuation paragraph under the "(continued)" heading
+        { text: e.text, options: { ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
+      ]));
       slide.addText(runs, {
         ...inchBox({ x: L.x, y: yy, w: L.w, h }), fontFace: FONT, fontSize: size, color: colour('textBody'),
         align: 'left', valign: 'top', margin: [L.bulletIndent, 0, 0, 0], objectName: `${C13_ID} ${s.driver} bullets`,
@@ -244,7 +385,9 @@ export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: 
     });
     printed.push(es.map((e) => e.card.key));
   });
-  return { pages: pages.length, printed, leftOut, overflowNotes, footnotes, boxes, charts: [] };
+  const pieces: Record<string, number> = {};
+  for (const k of printed.flat()) pieces[k] = (pieces[k] ?? 0) + 1;
+  return { pages: pages.length, printed, pieces, leftOut, overflowNotes, footnotes, boxes, charts: [] };
 }
 
 /** C-13 for one scope's view-model, as a content renderer of the frame builder. */

@@ -248,7 +248,34 @@ export type ObservationCard = {
   /** The composer's lint findings on the text and pointers. */
   lint: string[];
   edit: { text: string; editedAt: string; stale: boolean; note: string | null; lint: string[] } | null;
+  /**
+   * W-119a (ticket check 12, amendment 1): the Evidence part's lines grouped by the thing they are about (for PERF-06 one
+   * group a fund, all its readings), from the observation's evidence items: set only when every item's value is a text and
+   * the groups joined with "; " and a full stop give the Evidence part exactly; absent (or null) otherwise. Read only by the
+   * Observations slide (C-13) to break a long finding BETWEEN groups; the screen, the editor, the sheet, the Review Snapshot
+   * and the edit fingerprint do not read it. Never parsed from the part's text (a fund name may hold "; ").
+   */
+  evidenceGroups?: readonly (readonly string[])[] | null;
 };
+
+/**
+ * W-119a: the evidence groups of a card (see ObservationCard.evidenceGroups): consecutive items whose metric shares the part up
+ * to its last "]." ("perf.byFund[<key>]") form one group; an item whose metric has no "]." is a group of its own.
+ */
+function evidenceGroupsOf(o: Observation, evidencePart: string | undefined, held: ReadonlySet<string>): string[][] | null {
+  if (evidencePart === undefined || held.has('evidence') || o.evidence.length === 0) return null;
+  const groups: string[][] = [];
+  let last: string | null = null;
+  for (const x of o.evidence) {
+    if (typeof x.value !== 'string') return null;
+    const at = x.metric.lastIndexOf('].');
+    const g = at < 0 ? null : x.metric.slice(0, at + 1);
+    if (g !== null && g === last && groups.length > 0) groups[groups.length - 1]!.push(x.value);
+    else groups.push([x.value]);
+    last = g;
+  }
+  return `${groups.flat().join('; ')}.` === evidencePart.trim() ? groups : null;
+}
 
 export type ObservationsVM = {
   scopeKey: string;
@@ -288,11 +315,13 @@ function card(c: ComposedObservation, scopeKey: string, edits: Readonly<Record<s
     : []).filter((x) => x.text.trim() !== '') as ObservationCard['parts'];
   const e = edits[key];
   const stale = e !== undefined && e.fingerprint !== o.fingerprint;
+  const evidenceGroups = evidenceGroupsOf(o, p?.evidence, held);
   return {
     key, id: o.id, ruleId: o.ruleId, subject: o.subject ?? null, severity: o.severity, parts, text: c.text?.full ?? null, fingerprint: o.fingerprint,
     // W-60b M2: a rule's card-only lines (its CARD_NOTES_FILL fill, read by no template) join the card's notes, never its text
     status: o.dataQuality.status, statusNotes: [...o.dataQuality.notes, ...(o.fills?.[CARD_NOTES_FILL] ?? '').split(NL_CHAR).filter((x) => x !== '')], lint: lintLines(c.lint),
     edit: e ? { text: e.text, editedAt: e.editedAt, stale, note: stale ? EVIDENCE_CHANGED : null, lint: lintLines(lintObservationText(e.text)) } : null,
+    ...(evidenceGroups ? { evidenceGroups } : {}),
   };
 }
 
