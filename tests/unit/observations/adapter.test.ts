@@ -100,8 +100,8 @@ describe('the five registered rules on the real engines\' output', () => {
     assert.deepEqual(con01.observations.map((o) => o.subject), houses.map((h) => h.key));
     assert.deepEqual(con01.observations.map((o) => o.evidence[0]!.value), houses.map((h) => v<number>(h.pct)), 'the evidence is the engine\'s figure');
     const c = composeRun(run, RULES);
-    const tail = ' A manager exit, process change or strategy drift at that house would move the whole portfolio. Trimming toward '
-      + 'the cap would cut house-level risk without disturbing the asset mix.';
+    // Review Only: no action sentence (the owner's ruling of 8 Dec 2026, "Drop it in Review Only (Recommended)")
+    const tail = ' A manager exit, process change or strategy drift at that house would move the whole portfolio.';
     assert.deepEqual(c.shown.filter((x) => x.observation.ruleId === 'CON-01').map((x) => x.text?.full), [
       `HDFC runs 47.06% of the mutual fund book, past the 20% per-house cap.${tail}`,
       `SBI runs 35.29% of the mutual fund book, past the 20% per-house cap.${tail}`,

@@ -213,8 +213,10 @@ const ABSENT: ReadonlyArray<{ clause: string; re: RegExp }> = [
   { clause: 'rebalancing section', re: /\brebalanc/i },
   { clause: 'implied rebalance', re: /\b(?:redemption plan|transition plan|reallocat\w*)\b/i },
 ];
-/** CON-01's Review Only action part (observation-rule-bank.md, "A (RO)"): printed on C-07 today. See the EXPECTED GAP below. */
-const CON01_RO_ACTION = 'Trimming toward the cap would cut house-level risk without disturbing the asset mix.';
+/** CON-01's action sentence (observation-rule-bank.md, "A (RO)"): absent from a Review Only deck by the owner's ruling. */
+const CON01_ACTION = 'Trimming toward the cap would cut house-level risk without disturbing the asset mix.';
+/** CON-01's implication, kept in Review Only (it states a consequence, not an action). */
+const CON01_IMPLICATION = 'A manager exit, process change or strategy drift at that house would move the whole portfolio.';
 
 // =======================================================================================================================
 for (const id of FAMILIES) {
@@ -320,12 +322,21 @@ for (const id of FAMILIES) {
       const ids = /slides=([^;]*)/.exec(exported[0]!)![1]!.split(' ');
       assert.equal(ids.filter((x) => x === 'C-07').length, 1, 'one C-07');
       assert.deepEqual(ids.filter((x) => RB_SECTION.includes(x)), [], 'no rebalancing component');
-      // EXPECTED GAP (owner question): CON-01's Review Only action part, the rule bank's own "A (RO)" text, prints on C-07 in a
-      // Review Only deck (app/src/observations/rules/con-01.ts action). Architecture §11 lists the attention rows as Evidence,
-      // Diagnosis, Implication and forbids an implied rebalance: whether "Trimming toward the cap" is one is for the owner.
-      const trims = out.filter((s) => /\btrim/i.test(s.text));
-      assert.ok(trims.length > 0 && trims.every((s) => s.text.includes(CON01_RO_ACTION)), 'today: only CON-01\'s RO action uses the word');
-      assert.ok(snapshotOf(r).attention.some((x) => x.includes(`Action: ${CON01_RO_ACTION}`)), 'today: on a C-07 attention row');
+      // CON-01's action sentence (the rule bank's "A (RO)") is not in a Review Only deck: the owner's ruling of 8 Dec 2026,
+      // "Drop it in Review Only (Recommended)" (app/src/observations/rules/con-01.ts: the RO set has no action part; the
+      // sentence stays for the rebalancing review). Not on any slide, note or cell (C-07 and C-13 among them), nor on screen.
+      assert.ok(out.some((s) => s.where.includes('C-07')) && out.some((s) => s.where.includes('C-13')), 'C-07 and C-13 were read');
+      assert.deepEqual(seenOf(r).filter((s) => s.text !== undefined && /\btrim/i.test(s.text)).map((s) => s.where), [], 'no "trim" in the deck, the workbook or the screen');
+      const con01 = snapshotOf(r).attention.filter((x) => x.includes('past the 20% per-house cap'));
+      assert.ok(con01.length > 0, 'a CON-01 attention row');
+      for (const row of con01) {
+        assert.ok(!row.includes('Action:'), `no "Action:" label: ${row}`);
+        // the row's text before its data-quality line: exactly the two parts, labelled
+        const main = row.split(String.fromCharCode(10))[0]!;
+        assert.match(main, /^Diagnosis: \S.* runs \S+ of the mutual fund book, past the 20% per-house cap\. Implication: (.*)$/);
+        assert.equal(main, `Diagnosis: ${/^Diagnosis: (.*?) Implication: /.exec(main)![1]} Implication: ${CON01_IMPLICATION}`);
+        assert.ok(!row.includes(CON01_ACTION));
+      }
     });
 
     test('Audit entry for the mode (BR-5.4): none today; the workbook and the deck do not name the mode', async () => {
