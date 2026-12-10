@@ -1,8 +1,9 @@
 // covers: I-34 M5b OD-1 E-121 E-86 E-132 DIV-03
 // W-103: the owner's ruling of 10 Dec 2026, "Keep 2 and 3, drop 1 and 4": DIV-03's consolidating sentence and PERF-07's
 // smaller-cheques sentence are dropped from Review Only; both stay for the rebalancing review. DIV-03: the RO set has no
-// action part, so no Action line and no "wording awaiting the owner" for it. PERF-07: the Moderator's reading (not the
-// owner's words) is that only the clause after the colon goes, the colon becoming a full stop, no word added.
+// action part, so no Action line and no "wording awaiting the owner" for it. PERF-07: the owner's ruling of 10 Dec 2026,
+// "Drop "comfortably" too (Recommended)": Review Only prints "Alpha Fund lag the same benchmark that Beta Fund beat.";
+// the rebalancing review keeps the full sentence.
 // Through the real composer, the section 3 view-model, the C-13 text and slide, the Observations sheet row and a C-07
 // render. Synthetic names only.
 
@@ -29,10 +30,10 @@ const EV = 'Alpha Fund and Beta Fund share 41.20% of their holdings.';
 const DIAG = 'Two active fees are being paid for substantially the same portfolio.';
 const IMPL = 'The second fund adds little diversification.';
 const DIV03_FULL = `${DIAG} ${EV} ${IMPL}`;
-const P7_RO = 'Alpha Fund lag the same benchmark that Beta Fund beat comfortably.';
+const P7_RO = 'Alpha Fund lag the same benchmark that Beta Fund beat.';
 const P7_RB = 'Alpha Fund lag the same benchmark that Beta Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.';
-const P7_RO_TWO = 'Alpha Fund and Gamma Fund lag the same benchmark that Beta Fund beat comfortably.';
-const GONE = /Consolidating the pair|smaller cheques/;
+const P7_RO_TWO = 'Alpha Fund and Gamma Fund lag the same benchmark that Beta Fund beat.';
+const GONE = /Consolidating the pair|smaller cheques|comfortably/;
 
 type Fund = { index: number; sourceKey: string; label: string; weightPct: number; passive?: boolean | null };
 const FA: Fund = { index: 0, sourceKey: 'scheme-a', label: 'Alpha Fund', weightPct: 15, passive: false };
@@ -130,7 +131,7 @@ describe('W-103 DIV-03 in Review Only: no action part (the owner\'s ruling "Keep
   });
 });
 
-describe('W-103 PERF-07 in Review Only: the smaller-cheques clause dropped (the Moderator\'s reading of the ruling)', () => {
+describe('W-103 PERF-07 in Review Only: "comfortably" and the smaller-cheques clause dropped (the owner\'s ruling "Drop "comfortably" too")', () => {
   test('one weak fund: RO After text, RB Before text, on the card, C-13 and the sheet', () => {
     const ro = compose(perf07M(ONE_WEAK));
     assert.deepEqual(ro.shown.map((x) => x.text?.full), [P7_RO]);
@@ -141,26 +142,28 @@ describe('W-103 PERF-07 in Review Only: the smaller-cheques clause dropped (the 
     assert.equal(sheetRows(ro)[0]![OBSERVATIONS_HEADERS.slide], P7_RO);
     const rb = compose(perf07M(ONE_WEAK), 'RB');
     assert.deepEqual(rb.shown.map((x) => x.text?.full), [P7_RB]);
+    assert.ok(P7_RB.includes('comfortably') && P7_RB.includes('smaller cheques'));
     assert.equal(sheetRows(rb)[0]![OBSERVATIONS_HEADERS.slide], P7_RB);
   });
 
-  test('two weak funds: RO "Alpha Fund and Gamma Fund lag ... that Beta Fund beat comfortably."', () => {
+  test('two weak funds: RO "Alpha Fund and Gamma Fund lag ... that Beta Fund beat."', () => {
     assert.deepEqual(compose(perf07M(TWO_WEAK)).shown.map((x) => x.text?.full), [P7_RO_TWO]);
   });
 
-  test('no "smaller cheques" in any C-07, C-13 or sheet text of a RO build', async () => {
+  test('no "comfortably" and no "smaller cheques" in any C-07, C-13 or sheet text of a RO build', async () => {
     for (const funds of [ONE_WEAK, TWO_WEAK]) {
       const c = compose(perf07M(funds));
       const { c07, c13 } = await slidesOf(c);
       for (const t of [...c07, ...c13].map((o) => o.text)) assert.doesNotMatch(t, GONE, t);
-      assert.ok([...c07, ...c13].some((o) => o.text.includes('beat comfortably.')), 'the remaining sentence prints');
+      assert.ok([...c07, ...c13].some((o) => o.text.includes(' beat.')), 'the remaining sentence prints');
       assert.doesNotMatch(allSheetText(c), GONE);
     }
   });
 
-  test('"comfortably" is not measured: a strong fund 0.01 pp above the benchmark at the printed precision fills the text', () => {
-    const c = compose(perf07M([{ key: 'a', name: 'Alpha Fund', r3y: 8, pct: 60 }, { key: 'b', name: 'Beta Fund', r3y: 12.01, pct: 40 }]));
-    assert.deepEqual(c.shown.map((x) => x.text?.full), [P7_RO]);
+  test('a strong fund 0.01 pp above the benchmark at the printed precision: RO prints its sentence (true there); RB still says "comfortably" (not measured)', () => {
+    const m = perf07M([{ key: 'a', name: 'Alpha Fund', r3y: 8, pct: 60 }, { key: 'b', name: 'Beta Fund', r3y: 12.01, pct: 40 }]);
+    assert.deepEqual(compose(m).shown.map((x) => x.text?.full), [P7_RO]);
+    assert.deepEqual(compose(m, 'RB').shown.map((x) => x.text?.full), [P7_RB]);
   });
 
   test('the gate failed (the strong fund not above the benchmark): withheld as before, not shown', () => {
@@ -187,7 +190,7 @@ describe('W-103 guard words', () => {
       }
     }
     assert.deepEqual([DIV_03.version, PERF_07.version], [1, 1]);
-    assert.equal(PERF_07.templates!.RO.diagnosis, '{weak_list} lag the same benchmark that {strong_list} beat comfortably.');
+    assert.equal(PERF_07.templates!.RO.diagnosis, '{weak_list} lag the same benchmark that {strong_list} beat.');
     assert.equal(PERF_07.templates!.RB!.diagnosis, '{weak_list} lag the same benchmark that {strong_list} beat comfortably: the better {category} managers are carrying the smaller cheques.');
   });
 });
