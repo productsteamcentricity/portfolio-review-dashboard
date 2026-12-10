@@ -130,7 +130,7 @@ describe('W-114: the truth table', () => {
     assert.equal(notes(sh)[0], 'Above the 20.00% cap: House A.');
   });
 
-  test('no fund: no house rows, the screen\'s sentence in place of the table, the book sentence with the screen's dash, never 0', () => {
+  test('no fund: no house rows, the screen\'s sentence in place of the table, the book sentence with the screen\'s dash, never 0', () => {
     const miss = { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'the scope holds no mutual fund' } as const;
     const sh = sheetFor(conc([], { book: miss, bookHoldings: 0, pctTotal: miss, breaches: [] }));
     assert.ok(!sh.rows.some((r) => typeof v(r[1]!) === 'number' || typeof v(r[2]!) === 'number' || typeof v(r[3]!) === 'number'), 'no figure, no 0');
