@@ -4,7 +4,8 @@
 // The book (synthetic world of tests/helpers/lookthrough-world.ts), in Crore: Papa 30.00, Quebec 20.00, Delta (debt) 150.00:
 // scope 200.00, weights 15.00 and 10.00. The pair's figure is set by hand to each case (the engine's own is 30.00):
 //   27.36: DIV-03 evaluated and silent (below 35, D-030); the strip prints "Highest overlap pair 27.36%"; no "not evaluated"
-//   41.20: one DIV-03 card (watch: below 50), "41.20%" on the card equal to the strip's figure; its action withheld
+//   41.20: one DIV-03 card (watch: below 50), "41.20%" on the card equal to the strip's figure; no action part in Review Only
+//          (the owner's ruling of 10 Dec 2026, "Keep 2 and 3, drop 1 and 4"; W-103): no Action line, no withheld note
 //   no look-through: DIV-03 not evaluated with the reason; the strip prints no overlap figure.
 
 import { describe, test } from 'node:test';
@@ -71,7 +72,7 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one');
   });
 
-  test('41.20: one DIV-03 card, watch; the card\'s 41.20% equals the strip\'s "Highest overlap pair"; the action withheld', async () => {
+  test('41.20: one DIV-03 card, watch; the card\'s 41.20% equals the strip\'s "Highest overlap pair"; no action part (W-103)', async () => {
     const x = await slideOf(withPair(41.2));
     assert.deepEqual([x.f10Label, x.f10.text], ['Highest overlap pair', '41.20%']);
     const cards = x.vm.groups.flatMap((g) => g.items).filter((c) => c.ruleId === 'DIV-03');
@@ -80,16 +81,18 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     const ev = cards[0]!.parts.find((p) => p.label === 'Evidence')!.text;
     assert.equal(ev, `${PAPA} and ${QUEBEC} share 41.20% of their holdings.`);
     assert.ok(ev.includes(x.f10.text));
-    assert.equal(cards[0]!.parts.find((p) => p.label === 'Action')!.text, WORDING_AWAITING_OWNER);
+    assert.deepEqual(cards[0]!.parts.map((p) => p.label), ['Evidence', 'Diagnosis', 'Implication']);
+    assert.ok(cards[0]!.parts.every((p) => p.text !== WORDING_AWAITING_OWNER));
     const ol = x.rows.find((r) => r.includes('share 41.20% of their holdings'))!;
     assert.ok(ol, x.rows.join(' | '));
     // W-101 fix 2: on C-07 the sentence parts come first and the Evidence part last (order only)
     assert.equal(ol, `Diagnosis: Two active fees are being paid for substantially the same portfolio. `
-      + `Implication: The second fund adds little diversification. Action: ${WORDING_AWAITING_OWNER} Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings.${String.fromCharCode(10)}`
+      + `Implication: The second fund adds little diversification. Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings.${String.fromCharCode(10)}`
       + 'Data quality: OK. Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
       + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
     assert.ok(!ol.includes('Consolidating'), ol);
-    assert.ok(x.notes.includes(`A part of DIV-03 is withheld (${WORDING_AWAITING_OWNER}); the other parts are printed.`), x.notes);
+    assert.ok(!x.notes.includes('A part of DIV-03 is withheld'), x.notes);
+    assert.ok(!x.all.includes(WORDING_AWAITING_OWNER), x.all);
     assert.doesNotMatch(x.all, /DIV-03, not evaluated|Overlap: not evaluated|not produced by any engine/);
   });
 

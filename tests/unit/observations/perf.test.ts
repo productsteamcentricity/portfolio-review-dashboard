@@ -113,7 +113,7 @@ describe('PERF-07 weight against quality inside a category', () => {
 
   test('the text only when the weak fund lags and the strong one beats the same benchmark; else withheld', () => {
     assert.deepEqual(shownTexts(PERF_07, m(13.5, 'Flexi Cap Fund', 12)), [
-      'A Fund lag the same benchmark that B Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.',
+      'A Fund lag the same benchmark that B Fund beat comfortably.',
     ]);
     assert.deepEqual(shownTexts(PERF_07, m(13.5)), [], 'no benchmark 3Y: withheld');
     assert.deepEqual(shownTexts(PERF_07, m(13.5, 'Flexi Cap Fund', 9)), [], 'both ahead of the benchmark: withheld');
@@ -224,7 +224,7 @@ describe('the adapter\'s returns paths (copied, never computed)', () => {
     assert.equal(fired(p7!).length, 1);
     assert.equal(p10!.kind, 'silent', 'no direct equity: 0% of equity, under the 15% bar');
     const texts = composeRun(run, [PERF_06, PERF_07, PERF_10]).shown.map((x) => x.text?.full);
-    assert.ok(texts.includes('A Flexi lag the same benchmark that B Flexi beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.'), texts.join('\n'));
+    assert.ok(texts.includes('A Flexi lag the same benchmark that B Flexi beat comfortably.'), texts.join('\n'));
   });
 
   test('dates differ: no comparable fund, perf.byFund.vsBenchmark missing with "dates differ"; PERF-06 not evaluated', () => {

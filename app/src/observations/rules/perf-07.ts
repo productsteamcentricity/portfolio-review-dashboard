@@ -16,8 +16,13 @@
 // strong ones beat it: it is filled only when every fund named has the same identified benchmark with a 3Y figure,
 // every weak fund is strictly below it and every strong fund strictly above it, judged at the printed precision (W-75)
 // ("comfortably" is not measured: an owner
-// question); otherwise {weak_list} is left unfilled, the composition withholds the text and the evidence stands.
+// question; a strong fund 0.01 pp above the benchmark at the printed precision fills the text); otherwise {weak_list}
+// is left unfilled, the composition withholds the text and the evidence stands.
 // Defaults awaiting the owner: severity 'attention'; affected share = the weak funds' shares of the book.
+// The owner's ruling of 10 Dec 2026, "Keep 2 and 3, drop 1 and 4": the smaller-cheques sentence is dropped from Review
+// Only and stays for the rebalancing review. The Moderator's reading (not the owner's words): only the clause after the
+// colon is dropped, the colon becoming a full stop, no word added. So the RO set departs from the bank's PERF-07 text,
+// and the RB set is the earlier RO text word for word (it keeps the clause and reads {category}).
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
@@ -50,6 +55,11 @@ export const PERF_07 = defineRule({
   thresholds: ['weight_quality_gap_pp'],
   templates: {
     RO: {
+      diagnosis: '{weak_list} lag the same benchmark that {strong_list} beat comfortably.',
+      evidence: '',
+      implication: '',
+    },
+    RB: {
       diagnosis: '{weak_list} lag the same benchmark that {strong_list} beat comfortably: the better {category} managers are carrying the smaller cheques.',
       evidence: '',
       implication: '',

@@ -90,7 +90,7 @@ describe('section 3 evaluates PERF-06, PERF-07 and PERF-10 on each scope', () =>
     assert.equal(p7.length, 1);
     const ev = p7[0]!.observation.evidence.map((e) => [e.metric.replace(/\[.*\]/, '[]'), Math.round(Number(e.value) * 1e6) / 1e6]);
     assert.deepEqual(ev, [['perf.byFund[].r3y', 10], ['quants.fundShare[]', 20], ['perf.byFund[].r3y', 13.5], ['quants.fundShare[]', 5]]);
-    assert.equal(p7[0]!.text!.full, 'Papa Flexi Cap Fund-Reg(G) lag the same benchmark that Romeo Value Fund-Reg(G) beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.');
+    assert.equal(p7[0]!.text!.full, 'Papa Flexi Cap Fund-Reg(G) lag the same benchmark that Romeo Value Fund-Reg(G) beat comfortably.');
   });
 
   test('a client holding only one fund of the category shows no PERF-07; each client\'s shares are over its own book', () => {

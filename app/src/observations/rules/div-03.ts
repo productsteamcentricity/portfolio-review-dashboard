@@ -14,11 +14,14 @@
 // A pair figure is whole for its two funds (a fund enters the matrix only with a company list), so no coverage clause:
 // the funds without a list are outside the matrix and never shown as 0% (OverlapResult.notCovered). The card says how many
 // funds were compared and how many holdings were outside, the engine's own count (overlap.notCovered, optional) (W-71 4c).
-// RB: {stronger_fund} needs the composite quality, which no engine gives yet: the RB action stays unfilled and is
-// dropped (§4 item 1). Suppression by DIV-04 for the hub's pairs (line 287) is DIV-04's, not built yet.
+// The owner's ruling of 10 Dec 2026, "Keep 2 and 3, drop 1 and 4": the bank's RO action sentence is dropped from Review
+// Only, so the RO set departs from the bank's "A (RO)" and has no action part (evidence, diagnosis and implication only;
+// nothing is awaited for it, so no "wording awaiting the owner" in its place). The RO sentence is in the bank's line 279
+// only. RB keeps its own action word for word: {stronger_fund} needs the composite quality, which no engine gives yet:
+// the RB action stays unfilled and is dropped (§4 item 1). Suppression by DIV-04 for the hub's pairs (line 287) is
+// DIV-04's, not built yet.
 // Withheld (W-71, compose.ts WITHHELD_FILL, exactly as the advice guard withholds a part; the card shows "wording awaiting the
 // owner"; never in the text an analyst edits or exports):
-//   - the RO action, which advises ("Consolidating the pair ...") though it carries none of the guard's words;
 //   - the diagnosis "Two active fees are being paid ..." when a fund of the pair is passive (the adapter's copy of the
 //     category-index row's flag, a word test that is itself a default awaiting the owner), or when the app cannot tell
 //     (flag null or absent). Default awaiting the owner: the pair still fires (the overlap is a fact).
@@ -109,8 +112,6 @@ export const DIV_03 = defineRule({
       evidence: '{fund_a} and {fund_b} share {pair_pct} of their holdings.',
       diagnosis: 'Two active fees are being paid for substantially the same portfolio.',
       implication: 'The second fund adds little diversification.',
-      // the bank's own words; withheld by the rule's WITHHELD_FILL until the owner rules (it advises)
-      action: 'Consolidating the pair would keep the exposure with one fee.',
     },
     RB: {
       evidence: '{fund_a} and {fund_b} share {pair_pct} of their holdings.',
@@ -158,7 +159,7 @@ export const DIV_03 = defineRule({
         ],
         fills: {
           fund_a: fa.label, fund_b: fb.label, pair_pct: fmtPct(p.pct),
-          [WITHHELD_FILL]: ['action', ...(diagWhy === null ? [] : ['diagnosis'])].join(','),
+          ...(diagWhy === null ? {} : { [WITHHELD_FILL]: 'diagnosis' }),
           [CARD_NOTES_FILL]: notes.join('\n'),
         },
       });

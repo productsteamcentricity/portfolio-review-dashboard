@@ -85,8 +85,8 @@ export const WORDING_AWAITING_OWNER = 'wording awaiting the owner';
 export type TextPart = 'evidence' | 'diagnosis' | 'implication' | 'action';
 /** W-71: a finding's fill (read by no template) naming parts, comma-separated, that the composer withholds EXACTLY as a part
  * failing the no-advice guard (left out of the text, listed in `withheldParts`, WORDING_AWAITING_OWNER on the card only): for
- * the bank's words that advise without a guard word (DIV-03's "Consolidating the pair...") or that are untrue for one finding
- * (DIV-03's "Two active fees" on a pair with a passive fund). It only adds to the guard, never lifts it. */
+ * the bank's words that are untrue for one finding (DIV-03's "Two active fees" on a pair with a passive fund). It only adds
+ * to the guard, never lifts it. */
 export const WITHHELD_FILL = 'withheld_parts';
 const forcedWithheld = (fills: Readonly<Record<string, string>>): ReadonlySet<string> =>
   new Set((fills[WITHHELD_FILL] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== ''));
