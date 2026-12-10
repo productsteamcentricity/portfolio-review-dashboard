@@ -1,4 +1,4 @@
-// Builds a deck from the slide plan (M9a): the frame slides this folder renders (cover C-01, dividers C-03,
+// Builds a deck from the slide plan (M9a): the frame slides this folder renders (cover C-01, title C-02, dividers C-03,
 // disclaimer C-05, closing C-06) and the content slides whose renderers the caller supplies (for example C-08 from
 // deck.ts's component), written by PptxGenJS into bytes and post-processed (postprocess.ts) so that two builds of the
 // same input and clock are byte-identical. Like deck.ts the libraries arrive as arguments and the bytes are returned
@@ -28,6 +28,7 @@ import { cambria, type Measure } from './measure.ts';
 import type { PptxPresentation } from './pptxgen-types.ts';
 import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
 import { renderC01, type CoverArtwork } from './components/C-01-cover.ts';
+import { renderC02 } from './components/C-02-title.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER_MARKER, disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
 import { renderC06 } from './components/C-06-closing.ts';
@@ -57,6 +58,11 @@ export type FrameOptions = {
   logo: Logo | null;
   artwork: CoverArtwork | null;
   coverText: string | null;
+  /**
+   * The title slide's (C-02) family label and the review's as-on date; absent or null: the report name only (as
+   * coverText null). scopeLabel is a hook for a later piece (W-118a) and is not drawn.
+   */
+  titleSlide?: { familyLabel: string | null; asOnText: string | null; scopeLabel?: string | null } | null;
   /** The closing slide's text; null for the default (awaiting the owner). */
   closingText?: string | null;
   /** The one source of truth for final or preview; required, no default. */
@@ -178,6 +184,12 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     let pages = 1;
     const before = producedSlides(pptx);
     if (s.role === 'cover') renderC01(pptx, { text: opts.coverText, artwork: opts.artwork, previewMarker: marker });
+    else if (s.role === 'title') {
+      renderC02(pptx, {
+        familyLabel: opts.titleSlide?.familyLabel ?? null, asOnText: opts.titleSlide?.asOnText ?? null,
+        scopeLabel: opts.titleSlide?.scopeLabel ?? null, logo: opts.logo, previewMarker: marker, measure: opts.measure ?? cambria,
+      });
+    }
     else if (s.role === 'divider') renderC03(pptx, { title: s.title, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'disclaimer') renderC05(pptx, { disclaimer, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'closing') renderC06(pptx, { text: opts.closingText ?? null, logo: opts.logo, previewMarker: marker });
