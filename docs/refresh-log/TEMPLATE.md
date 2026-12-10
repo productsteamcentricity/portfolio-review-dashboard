@@ -4,6 +4,7 @@
 - **Branch / PR:** `data/YYYY-MM-refresh`, PR #<n>.
 - **Result:** <published | in review | abandoned>.
 - **`index.html` MD5:** `<before>` → `<after>`.
+- **`/next/` SHA-256:** `<before>` → `<after>` (<bytes> bytes; the step 8 build, and the Pages log line after the merge).
 
 ## 1. Inputs received (`01 Monthly Updates\YYYY-MM`)
 
@@ -52,6 +53,8 @@ Header rows, sheets and columns that moved, and what was changed in the pipeline
 | `tools/run-regression.js` (IST and UTC) | |
 | `node --test` (IST and UTC) | |
 | `scripts/data-extract.ts --check` | |
+| `scripts/validation/check-next.mjs --rebuild` (the built `/next/` page) | |
+| `scripts/validation/refresh-coverage.mjs --built app/dist/index.html` (checks a to e); `/next/` "as on" caption equal to the live page's | |
 | Before / after snapshot of the check portfolio (`compare_snapshots.js`) | |
 | FUND_RANKS_CODES rename check (step 8): ranks, in MF_PERF, renamed?, gone? | |
 | Browser: load, data-date captions, console, network, exports | |
