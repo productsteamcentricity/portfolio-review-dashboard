@@ -84,7 +84,28 @@ export const C07_LAYOUT = {
   lineHeight: 9.6,
   pad: 4,
   gap: 4,
+  /**
+   * Text boxes on the slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026,
+   * he can overturn it): the largest count in the AC-20 test decks (title, footnote, preview marker, notes, verdict, 11 fact
+   * values and 11 labels, two section labels, "working none", four attention rows). A deck drawing more fails AC-20.
+   */
+  textBoxBudget: 34,
 } as const;
+import type { SizeDeclaration } from '../chrome.ts';
+/**
+ * The sizes built, declared (decision D9, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+ * overturn it; no visual change): C-07 is dense. A fact value is kpiValue bold, or dense for a text tile; the attention rows
+ * and "working none" are dense; the verdict label is insightLabel and its sentence insightText.
+ */
+export const C07_SIZES = {
+  dense: true,
+  roles: {
+    'C-07 Fn value': { bold: 'kpiValue', regular: 'dense' },
+    'C-07 attention N': 'dense',
+    'C-07 working none': 'dense',
+    'C-07 verdict text': { bold: 'insightLabel', regular: 'insightText' },
+  },
+} as const satisfies SizeDeclaration;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The facts strip

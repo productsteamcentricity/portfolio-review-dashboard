@@ -31,6 +31,13 @@ export const C16_TITLE = 'Debt Analytics';
 /** Column widths in points: defaults awaiting the owner. */
 export const C16_COLUMNS = { key: [353, 100], share: [173, 70, 70, 140] } as const;
 
+/**
+ * Text boxes a slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+ * overturn it): the largest counts in the AC-20 test decks. First slide: title, footnote, preview marker, notes and the six
+ * table labels; a continued slide: 6. Read by the tests only.
+ */
+export const C16_LAYOUT = { textBoxBudget: { first: 10, continued: 6 } } as const;
+
 /** Whether the slide exists: debt looked through above 0 with a rating or issuer line (deck-picker-vm.ts tests the same facts
  * on the engine's result). */
 export function c16Included(vm: DebtVM | null | undefined): boolean {

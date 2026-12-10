@@ -135,6 +135,7 @@ export const FAULTS = [
   'a shape id is duplicated on a slide',
   'a notes slide and its slide do not point at each other',
   'the slide count of the file properties differs',
+  'the heading pairs of the file properties do not add up to its titles of parts',
 ] as const;
 export type Fault = (typeof FAULTS)[number];
 
@@ -204,6 +205,22 @@ export function packageFaults(pkg: Package): Record<Fault, string[]> {
       const app = pkg.text('docProps/app.xml');
       const slides = Number(/<Slides>(\d+)<\/Slides>/.exec(app)?.[1]);
       if (slides !== sld.length) out['the slide count of the file properties differs'].push(`docProps/app.xml <Slides>${slides}</Slides>, the presentation lists ${sld.length}`);
+    }
+  }
+  // docProps/app.xml (W-109a): the heading pairs' counts sum to the titles-of-parts vector, each vector's size is its
+  // entry count (postprocessDeck rewrites the "Fonts Used" group)
+  if (has.has('docProps/app.xml')) {
+    const app = pkg.text('docProps/app.xml');
+    const hp = /<HeadingPairs>\s*<vt:vector size="(\d+)"[^>]*>([\s\S]*?)<\/vt:vector>/.exec(app);
+    const tp = /<TitlesOfParts>\s*<vt:vector size="(\d+)"[^>]*>([\s\S]*?)<\/vt:vector>/.exec(app);
+    if (hp || tp) {
+      const counts = hp ? [...hp[2]!.matchAll(/<vt:i4>(\d+)<\/vt:i4>/g)].map((m) => Number(m[1])) : [];
+      const variants = hp ? (hp[2]!.match(/<vt:variant>/g) ?? []).length : 0;
+      const titles = tp ? (tp[2]!.match(/<vt:lpstr>/g) ?? []).length : 0;
+      const sum = counts.reduce((a, b) => a + b, 0);
+      if (!hp || !tp || Number(hp[1]) !== variants || variants !== 2 * counts.length || Number(tp[1]) !== titles || sum !== titles) {
+        out['the heading pairs of the file properties do not add up to its titles of parts'].push(`docProps/app.xml heading pairs size ${hp?.[1] ?? 'none'} (${variants} variants, counts ${counts.join('+') || 'none'} = ${sum}), titles of parts size ${tp?.[1] ?? 'none'} (${titles} entries)`);
+      }
     }
   }
   // shape ids per slide; notes slide <-> slide
