@@ -22,7 +22,8 @@
 //     in `withheldParts`; the screen prints the fixed line WORDING_AWAITING_OWNER in its place on the card only (W-53c).
 //     The passing parts print as written. With no passing part the observation is not shown, its reason
 //     WORDING_AWAITING_OWNER. A rule may name further parts to withhold the same way in its finding's WITHHELD_FILL (W-71).
-//     One part passes by the owner's rulings (W-82, W-93, APPROVED_ADVICE_EXCEPTIONS): PERF-06's diagnosis, his sentence.
+//     One part passes by the owner's rulings (W-82, W-93, W-101, APPROVED_ADVICE_EXCEPTIONS): PERF-06's diagnosis, his
+//     sentences as one template.
 //   - What did not print is kept (review V-11 F2): the run's refused findings (`problems`) and every rule that ended in
 //     error, silent or not evaluated (`notFired`), so a screen built on the Composition alone cannot lose them.
 
@@ -57,18 +58,20 @@ export const ADVICE_WORDS = /\b(?:should|consider|recommend|buy|sell|switch)/i;
 export type ApprovedAdviceException = { readonly ruleId: string; readonly part: TextPart; readonly template: string; readonly ruling: string };
 /** The approved exceptions to the no-advice guard, matched by identity (rule id, part and the template text, exactly).
  * One entry: PERF-06's diagnosis (perf-06.ts PERF_06_SWITCH_TEXT), by the owner's ruling of 7 Dec 2026 ("Warrant a switch
- * review" prints as an approved exception to the no-advice check) and his rulings of 8 and 9 Dec 2026 (W-93): his sentence
- * "Singular for one fund (Recommended)", "Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a switch review
- * rather than continued monitoring.", as a template whose grammar fills (lags/lag, it/they, warrants/warrant) give the
- * plural for two or more funds (the plural is a default, not his words), printed for funds lagging on adjacent readings
- * (his typed rule). Any other rule, part or text, one word changed included, is still withheld; WITHHELD_FILL still
- * withholds. */
+ * review" prints as an approved exception to the no-advice check) and his rulings of 8, 9 and 10 Dec 2026 (W-93, W-101):
+ * his sentences "Singular for one fund (Recommended)", "Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a
+ * switch review rather than continued monitoring.", "Name all three (Recommended)", "Alpha Fund lags on all three
+ * readings, 1Y, 3Y and 5Y, so ...", and "Switch review" for a fund behind on 1Y and 5Y, as ONE template whose
+ * {lag_readings} fill is only ever a value of the frozen record perf-06.ts PERF_06_SWITCH_READINGS and whose grammar fills
+ * (lags/lag, it/they, warrants/warrant) give the plural for two or more funds (the plural is a default, not his words),
+ * printed for funds lagging on any two or all three of 1Y, 3Y and 5Y. Any other rule, part or text, one word changed
+ * included, is still withheld; WITHHELD_FILL still withholds. */
 export const APPROVED_ADVICE_EXCEPTIONS: readonly ApprovedAdviceException[] = Object.freeze([
   Object.freeze({
     ruleId: 'PERF-06',
     part: 'diagnosis' as const,
-    template: '{fund_list} {lag_verb} on both the {tenor_a} and {tenor_b} readings, so {pronoun} {warrant_verb} a switch review rather than continued monitoring.',
-    ruling: 'owner\'s rulings of 8 and 9 Dec 2026 ("Singular for one fund (Recommended)"; his typed rule on adjacent readings)',
+    template: '{fund_list} {lag_verb} on {lag_readings}, so {pronoun} {warrant_verb} a switch review rather than continued monitoring.',
+    ruling: 'owner\'s rulings of 8, 9 and 10 Dec 2026 ("Singular for one fund (Recommended)"; "Name all three (Recommended)"; "Switch review" for a fund behind on 1Y and 5Y)',
   }),
 ]);
 const approvedException = (ruleId: string | undefined, part: TextPart, template: string): boolean =>

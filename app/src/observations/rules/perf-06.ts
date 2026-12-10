@@ -14,16 +14,19 @@
 // difference: 12.10 against 12.00 prints "0.10" and lags. A gap of PERF_06_LAG_HUNDREDTHS (0.10 pp) or more is LAGGING;
 // a gap of 0.01 to 0.09 is IN LINE ("for a fund behind the benchmark by less than 0.10 points, mention it is in line";
 // exactly 0.10 lagging is a default of the Moderator, the owner's words leave 0.10 itself open).
-// TEXT (W-93): two templates.
-//   - diagnosis, the owner's sentence ("Singular for one fund (Recommended)": "Alpha Fund lags on both the 1Y and 3Y
-//     readings, so it warrants a switch review rather than continued monitoring."), filled only for a fund lagging on
-//     ADJACENT readings of the ladder 1Y, 3Y, 5Y (his typed rule: "continuously lagging ... across the subsequent time
-//     frames ... use switch review"). The grammar fills (lags/lag, it/they, warrants/warrant) make his singular plural
-//     for two or more funds: the plural is a default, not his words. The sentence fails the no-advice guard ("switch")
-//     and prints as the one approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS matches this exact template).
-//   - implication, "continued monitoring" (his rule: "lagging benchmark in one time frame or in 1Y and 10Y (time periods
-//     which are far apart) use continued monitoring"), filled only for a watch. Its wording is the Moderator's default
-//     (ticket check 5, W-93 default 5): the owner gave no sentence.
+// TEXT (W-93, W-101): two templates.
+//   - diagnosis, the owner's sentences, filled only for a fund lagging on ANY TWO or on ALL THREE of 1Y, 3Y and 5Y
+//     (rulings of 8 and 10 Dec 2026): "Singular for one fund (Recommended)": "Alpha Fund lags on both the 1Y and 3Y
+//     readings, so it warrants a switch review rather than continued monitoring."; "Switch review" for 1Y and 5Y: "Alpha
+//     Fund lags on both the 1Y and 5Y readings, so ..."; "Name all three (Recommended)": "Alpha Fund lags on all three
+//     readings, 1Y, 3Y and 5Y, so ...". ONE template; its {lag_readings} fill is only ever a value of the frozen record
+//     PERF_06_SWITCH_READINGS, looked up by the lagging set. The grammar fills (lags/lag, it/they, warrants/warrant) make
+//     his singular plural for two or more funds: the plural is a default, not his words. The sentence fails the no-advice
+//     guard ("switch") and prints as the one approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS matches this exact
+//     template).
+//   - implication, "continued monitoring" (his rule: "for a fund lagging benchmark in one time frame ... use continued
+//     monitoring"), filled only for a watch (exactly one lagging reading). Its wording is the Moderator's default (ticket
+//     check 5, W-93 default 5): the owner gave no sentence.
 //   A finding fills one of the two only: the other part is left out (compose.ts: an unfilled part is left out).
 // EVIDENCE (review V-50 M2): one item per fund per tenor it LAGS on, naming the benchmark and giving both figures and the
 // difference in percentage points, each to two decimals (unchanged lines); and, for a fund that has a finding, one item
@@ -31,12 +34,12 @@
 // "mention it is in line"; wording a default). Within each fund the lines go in tenor order. The evidence part lists the
 // items' lines.
 // Findings (defaults awaiting the owner where the owner's rule does not say):
-//   - attention: the funds lagging on ADJACENT readings (3Y with 1Y or 5Y; on at least `persistence_tenors`, and at least
-//     two, tenors), one finding per pair of tenors named in the text ({tenor_a} and {tenor_b}: the two longest lagging
-//     tenors, so a fund lagging on all three is quoted on 3Y and 5Y, which is true; default);
-//   - watch: the funds lagging on one reading, or on readings that are not adjacent (1Y and 5Y, "far apart", even when
-//     3Y is missing: the ladder has no 10Y), one finding per distinct set of lagging tenors (subject "behind on 1Y",
-//     "behind on 1Y+5Y"); the funds with the same set share it;
+//   - attention: the funds lagging on at least `persistence_tenors`, and at least two, readings (W-101: any two of 1Y, 3Y
+//     and 5Y, or all three), one finding per distinct set of lagging tenors (subject "behind on 1Y+3Y", "behind on 1Y+5Y",
+//     "behind on 1Y+3Y+5Y"); the funds with the same set share it;
+//   - watch: the funds lagging on exactly one reading (at the approved `persistence_tenors` of 2; any other set below a
+//     raised threshold too, with no sentence), one finding per distinct set of lagging tenors (subject "behind on 1Y");
+//     the funds with the same set share it;
 //   - none: a fund lagging on no reading, in line on some (OWNER QUESTION, ticket check 5 card 1, option (a) built: no
 //     card; "in line" is printed only beside a fund that lags on another reading). See the `lagging.length === 0` branch
 //     in evaluate for where option (b) would go.
@@ -96,15 +99,26 @@ export function behindTenors(f: PerfFundRow): PerfTenor[] {
 }
 
 /**
- * The diagnosis template (W-93): the owner's sentence of 8 Dec 2026, "Singular for one fund (Recommended)" ("Alpha Fund lags
- * on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring."), with grammar fills
- * for the verb and pronoun (the plural for two or more funds is a default). Its "a switch review" fails the project's
- * no-advice guard (compose.ts ADVICE_WORDS) and prints as the approved exception (compose.ts APPROVED_ADVICE_EXCEPTIONS
- * matches this exact text). "switch" stays in the template, never in a fill: the guard reads templates only.
+ * The diagnosis template (W-93, W-101): the owner's sentences of 8 and 10 Dec 2026, "Singular for one fund (Recommended)"
+ * ("Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring."),
+ * "Switch review" for 1Y and 5Y and "Name all three (Recommended)" ("Alpha Fund lags on all three readings, 1Y, 3Y and 5Y,
+ * so it warrants a switch review rather than continued monitoring."), with grammar fills for the verb and pronoun (the
+ * plural for two or more funds is a default) and {lag_readings}, only ever a value of PERF_06_SWITCH_READINGS. Its "a
+ * switch review" fails the project's no-advice guard (compose.ts ADVICE_WORDS) and prints as the approved exception
+ * (compose.ts APPROVED_ADVICE_EXCEPTIONS matches this exact text). "switch" stays in the template, never in a fill: the
+ * guard reads templates only.
  */
-export const PERF_06_SWITCH_TEXT = '{fund_list} {lag_verb} on both the {tenor_a} and {tenor_b} readings, so {pronoun} {warrant_verb} a switch review rather than continued monitoring.';
-/** The implication template of a watch (W-93): "continued monitoring", the owner's words for one reading or readings far
- * apart; the sentence itself is the Moderator's default wording (ticket check 5, W-93 default 5), not the owner's. */
+export const PERF_06_SWITCH_TEXT = '{fund_list} {lag_verb} on {lag_readings}, so {pronoun} {warrant_verb} a switch review rather than continued monitoring.';
+/** W-101: the {lag_readings} fill of the diagnosis, by the set of lagging tenors (shortest first, joined by "+"). Closed and
+ * frozen: the fill is looked up here, never built, so the sentence can only name a set the owner's words cover. */
+export const PERF_06_SWITCH_READINGS: Readonly<Record<string, string>> = Object.freeze({
+  '1Y+3Y': 'both the 1Y and 3Y readings',
+  '3Y+5Y': 'both the 3Y and 5Y readings',
+  '1Y+5Y': 'both the 1Y and 5Y readings',
+  '1Y+3Y+5Y': 'all three readings, 1Y, 3Y and 5Y',
+});
+/** The implication template of a watch (W-93): "continued monitoring", the owner's words for one reading; the sentence
+ * itself is the Moderator's default wording (ticket check 5, W-93 default 5), not the owner's. */
 export const PERF_06_MONITOR_TEXT = '{fund_list} {lag_verb} on {monitor_readings}, so {pronoun} {warrant_verb} continued monitoring.';
 
 /** W-93: a printed gap of this many hundredths of a percentage point (0.10 pp) or more is lagging; 1 to 9 is in line (the
@@ -158,22 +172,14 @@ export function perfReadings(f: PerfFundRow): { lagging: PerfTenor[]; inLine: Pe
   return { lagging, inLine };
 }
 
-/** W-93: lagging tenors are ADJACENT on the ladder 1Y, 3Y, 5Y when they hold 3Y and 1Y or 5Y ("continuously lagging ...
- * across the subsequent time frames"); 1Y and 5Y alone are "far apart" whether 3Y is missing or not lagging. */
-export const adjacentReadings = (lagging: readonly PerfTenor[]): boolean =>
-  lagging.includes('3Y') && (lagging.includes('1Y') || lagging.includes('5Y'));
-
 /** The grammar fills of the two sentences: the owner's singular for one fund, the plural (a default) for two or more. */
 const grammar = (n: number): Record<'lag_verb' | 'pronoun' | 'warrant_verb', string> =>
   n === 1 ? { lag_verb: 'lags', pronoun: 'it', warrant_verb: 'warrants' } : { lag_verb: 'lag', pronoun: 'they', warrant_verb: 'warrant' };
 
-/** The {monitor_readings} fill of a watch, or null when no sentence is true for it (an adjacent pair below a raised
+/** The {monitor_readings} fill of a watch, or null when no sentence is true for it (two or more readings below a raised
  * `persistence_tenors`, inert at the approved 2: the implication is then left out). Wording a default. */
-function monitorReadings(lagging: readonly PerfTenor[]): string | null {
-  if (lagging.length === 1) return `the ${lagging[0]!} reading only`;
-  if (!adjacentReadings(lagging) && lagging.length === 2) return `the ${lagging[0]!} and ${lagging[1]!} readings, which are not consecutive`;
-  return null;
-}
+const monitorReadings = (lagging: readonly PerfTenor[]): string | null =>
+  lagging.length === 1 ? `the ${lagging[0]!} reading only` : null;
 
 type FundReadings = { f: PerfFundRow; lagging: PerfTenor[]; inLine: PerfTenor[] };
 /** A fund's evidence tenors in ladder order: its lagging tenors and its in-line ones. */
@@ -196,7 +202,7 @@ export const PERF_06 = defineRule({
   thresholds: ['persistence_tenors'],
   templates: {
     RO: {
-      // the owner's sentence (rulings of 8 and 9 Dec 2026); prints as the approved exception; attention findings only
+      // the owner's sentences (rulings of 8, 9 and 10 Dec 2026); prints as the approved exception; attention findings only
       diagnosis: PERF_06_SWITCH_TEXT,
       // default awaiting the owner: the bank words no evidence part; this lists the evidence items' lines
       evidence: '{evidence_list}.',
@@ -211,7 +217,13 @@ export const PERF_06 = defineRule({
     const ev = (f: PerfFundRow, t: PerfTenor, lags: boolean) => ctx.evidence('funds', { metric: `perf.byFund[${f.key}].${FIELD[t]}-vs-${BM[t]}`, value: lags ? behindLine(f, t) : inLineLine(f, t), unit: 'label' });
     const evidenceOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceTenors(x).map(({ t, lags }) => ev(x.f, t, lags)));
     const linesOf = (xs: readonly FundReadings[]) => xs.flatMap((x) => evidenceTenors(x).map(({ t, lags }) => (lags ? behindLine(x.f, t) : inLineLine(x.f, t)))).join('; ');
-    const attention = new Map<string, { a: PerfTenor; b: PerfTenor; funds: FundReadings[] }>();
+    // W-101: one finding per distinct set of lagging tenors (key shortest first, e.g. "1Y+5Y"), attention or watch. Subjects
+    // (the edit key's last part): "behind on 1Y+3Y" and "behind on 3Y+5Y" keep their funds and sentence; a fund lagging on
+    // all three moves from "behind on 3Y+5Y" to "behind on 1Y+3Y+5Y" (an old edit is orphaned, or stale by fingerprint
+    // beside a remaining 3Y+5Y fund); "behind on 1Y+5Y" is kept although it turns from watch to attention: stored edits
+    // live only in memory and are cleared with the review (store.ts; no browser storage of edits), so no edit written
+    // beside W-93's sentence can meet this code (V-103a note N1, answered by ticket check 6 amendment 5).
+    const attention = new Map<string, FundReadings[]>();
     const watch = new Map<string, { lagging: PerfTenor[]; funds: FundReadings[] }>();
     for (const f of ctx.values.funds) {
       const { lagging, inLine } = perfReadings(f);
@@ -221,33 +233,34 @@ export const PERF_06 = defineRule({
       // sentence (monitor_readings unfilled).
       if (lagging.length === 0) continue;
       const x: FundReadings = { f, lagging, inLine };
-      // `>= 2` beside the threshold: the sentence names two tenors, so a persistence_tenors of 1 still needs two to fill
-      // it (inert at the approved 2; review V-50 L6)
-      if (adjacentReadings(lagging) && lagging.length >= need && lagging.length >= 2) {
-        const a = lagging[lagging.length - 2]!;
-        const b = lagging[lagging.length - 1]!;
-        const k = `${a}+${b}`;
-        const g = attention.get(k) ?? { a, b, funds: [] };
-        g.funds.push(x);
+      const k = lagging.join('+');
+      // `>= 2` beside the threshold: the sentence names at least two tenors, so a persistence_tenors of 1 still needs two
+      // to fill it (inert at the approved 2; review V-50 L6)
+      if (lagging.length >= need && lagging.length >= 2) {
+        const g = attention.get(k) ?? [];
+        g.push(x);
         attention.set(k, g);
       } else {
         // one finding per distinct set of lagging tenors, shortest first (ticket check 5, W-93 amendment 2)
-        const k = lagging.join('+');
         const g = watch.get(k) ?? { lagging, funds: [] };
         g.funds.push(x);
         watch.set(k, g);
       }
     }
     const findings: Finding[] = [];
-    for (const [k, g] of attention) {
-      const fs = g.funds.map((x) => x.f);
+    for (const [k, xs] of attention) {
+      const fs = xs.map((x) => x.f);
+      const lagReadings = PERF_06_SWITCH_READINGS[k];
+      // cannot happen at 1Y, 3Y and 5Y (every set of two or three has a value): thrown, so the framework reports an
+      // error, never a sentence built here
+      if (lagReadings === undefined) throw new Error(`PERF-06: no approved readings phrase for the lagging set ${k}`);
       findings.push({
         severity: 'attention' as const,
         subject: `behind on ${k}`,
         affectedShare: affected(fs),
-        evidence: evidenceOf(g.funds),
+        evidence: evidenceOf(xs),
         // monitor_readings is not filled: the implication (continued monitoring) is left out of an attention finding
-        fills: { fund_list: nameList(fs.map((f) => f.name)), ...grammar(fs.length), tenor_a: g.a, tenor_b: g.b, evidence_list: linesOf(g.funds) },
+        fills: { fund_list: nameList(fs.map((f) => f.name)), ...grammar(fs.length), lag_readings: lagReadings, evidence_list: linesOf(xs) },
       });
     }
     for (const [k, g] of watch) {
@@ -258,10 +271,10 @@ export const PERF_06 = defineRule({
         subject: `behind on ${k}`,
         affectedShare: affected(fs),
         evidence: evidenceOf(g.funds),
-        // tenor_b is not filled, so the composer leaves the switch-review diagnosis out (W-53c); the implication says
+        // lag_readings is not filled, so the composer leaves the switch-review diagnosis out (W-53c); the implication says
         // continued monitoring
         fills: {
-          fund_list: nameList(fs.map((f) => f.name)), ...grammar(fs.length), tenor_a: g.lagging[0]!, evidence_list: linesOf(g.funds),
+          fund_list: nameList(fs.map((f) => f.name)), ...grammar(fs.length), evidence_list: linesOf(g.funds),
           ...(readings !== null ? { monitor_readings: readings } : {}),
         },
       });

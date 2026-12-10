@@ -1,9 +1,11 @@
 // covers: I-34 M5b D-029 E-132 U-61
 // W-82: PERF-06's switch-review sentence prints as the diagnosis, the one approved exception to the no-advice check
 // (owner's ruling of 7 Dec 2026). W-93: the sentence is now the owner's singular of 8 Dec 2026 ("Singular for one fund
-// (Recommended)"), with grammar fills giving the plural for two or more funds (a default), for funds lagging on adjacent
-// readings; a watch prints "continued monitoring" as its implication (wording a default). The exception is matched by
-// identity (rule id, part, exact template text); every other rule and text stays withheld exactly as before.
+// (Recommended)"), with grammar fills giving the plural for two or more funds (a default); W-101 (rulings of 10 Dec 2026):
+// for funds lagging on any two or all three readings, its {lag_readings} fill a value of a frozen record; a watch (one
+// reading) prints "continued monitoring" as its implication (wording a default). The exception is matched by identity
+// (rule id, part, exact template text); every other rule and text stays withheld exactly as before, W-93's old template
+// included.
 // Known answers worked by hand on synthetic names and figures.
 
 import { describe, test } from 'node:test';
@@ -24,6 +26,8 @@ const run = (funds: unknown[], rule: AnyRule = PERF_06, mode: ObservationMode = 
   composeRun(evaluateRules([rule], { scopeKey: 'family', mode, asOf: '2026-10-31', metrics: { 'perf.byFund.vsBenchmark': val(funds) } }), [rule]);
 const cards = (c: ReturnType<typeof run>, rule: AnyRule = PERF_06, edits: Record<string, ObservationEdit> = {}) =>
   observationsVM(c, edits, [rule]).groups.flatMap((g) => g.items);
+/** W-93's diagnosis template, replaced by W-101: still withheld as the diagnosis. */
+const W93_OLD = '{fund_list} {lag_verb} on both the {tenor_a} and {tenor_b} readings, so {pronoun} {warrant_verb} a switch review rather than continued monitoring.';
 const TAIL = ', so they warrant a switch review rather than continued monitoring.';
 const ALPHA = 'Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring. '
   + 'Alpha Fund 1Y: 8.00% against Sample Benchmark TRI 9.00%, 1.00 pp behind; Alpha Fund 3Y: 12.00% against Sample Benchmark TRI 13.50%, 1.50 pp behind.';
@@ -58,10 +62,11 @@ describe('W-82, W-93: the owner\'s switch-review sentence prints whole (singular
     assert.equal(c.shown[0]!.text!.parts.evidence, 'Alpha Fund 3Y: 12.00% against Sample Benchmark TRI 13.50%, 1.50 pp behind; Alpha Fund 5Y: 14.00% against Sample Benchmark TRI 15.00%, 1.00 pp behind.');
   });
 
-  test('d) behind on 1Y, 3Y and 5Y: quoted on 3Y and 5Y, three evidence lines', () => {
+  test('d) behind on 1Y, 3Y and 5Y: the owner\'s "Name all three" sentence (W-101), three evidence lines', () => {
     const c = run([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5, r5y: 14, bm5y: 15 })]);
     const x = c.shown[0]!;
-    assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lags on both the 3Y and 5Y readings, so it warrants a switch review rather than continued monitoring.');
+    assert.equal(x.observation.subject, 'behind on 1Y+3Y+5Y');
+    assert.equal(x.text!.parts.diagnosis, 'Alpha Fund lags on all three readings, 1Y, 3Y and 5Y, so it warrants a switch review rather than continued monitoring.');
     assert.equal(x.observation.evidence.length, 3);
     assert.equal(x.text!.parts.evidence.split('; ').length, 3);
   });
@@ -82,7 +87,7 @@ describe('W-82, W-93: the owner\'s switch-review sentence prints whole (singular
     assert.equal(APPROVED_ADVICE_EXCEPTIONS.length, 1);
     assert.deepEqual(APPROVED_ADVICE_EXCEPTIONS[0], {
       ruleId: 'PERF-06', part: 'diagnosis', template: PERF_06_SWITCH_TEXT,
-      ruling: 'owner\'s rulings of 8 and 9 Dec 2026 ("Singular for one fund (Recommended)"; his typed rule on adjacent readings)',
+      ruling: 'owner\'s rulings of 8, 9 and 10 Dec 2026 ("Singular for one fund (Recommended)"; "Name all three (Recommended)"; "Switch review" for a fund behind on 1Y and 5Y)',
     });
     assert.equal(PERF_06.templates!.RO.diagnosis, PERF_06_SWITCH_TEXT);
     assert.equal(PERF_06.templates!.RO.implication, PERF_06_MONITOR_TEXT);
@@ -97,8 +102,13 @@ describe('W-82, W-93: the owner\'s switch-review sentence prints whole (singular
       { ...PERF_06, templates: { RO: { ...tpl, diagnosis: tpl.diagnosis.replace('a switch review', 'a switching review') } } } as AnyRule,
       // the same words in another part are not the approved entry either
       { ...PERF_06, templates: { RO: { ...tpl, diagnosis: '{fund_list} lag.', implication: PERF_06_SWITCH_TEXT } } } as AnyRule,
+      // W-101: W-93's old template is no longer the approved entry (filled here so the part is not left out unfilled)
+      {
+        ...PERF_06, templates: { RO: { ...tpl, diagnosis: W93_OLD } },
+        evaluate: (ctx: Parameters<typeof PERF_06.evaluate>[0]) => PERF_06.evaluate(ctx).map((f) => ({ ...f, fills: { ...f.fills, tenor_a: '1Y', tenor_b: '3Y' } })),
+      } as AnyRule,
     ];
-    const want = [['diagnosis'], ['diagnosis'], ['diagnosis'], ['implication']];
+    const want = [['diagnosis'], ['diagnosis'], ['diagnosis'], ['implication'], ['diagnosis']];
     for (const [i, r] of variants.entries()) {
       const c = run(funds, r);
       const x = c.shown[0]!;

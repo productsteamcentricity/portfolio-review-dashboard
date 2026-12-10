@@ -43,7 +43,7 @@ const gap: Value<unknown> = { kind: 'missing', status: STATUS.NOT_AVAILABLE, rea
 const row = (key: string, o: Record<string, unknown>) => ({ key, name: `${key} Fund`, category: 'Flexi Cap Fund', bench: 'Nifty 500 - TRI', ...o });
 
 describe('PERF-06 persistent trailing laggards', () => {
-  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention on two adjacent tenors; the owner\'s singular sentence printed whole (W-82, W-93)', () => {
+  test('3Y 12.00 vs 13.50 and 1Y 8.00 vs 9.00: attention on two tenors; the owner\'s singular sentence printed whole (W-82, W-93)', () => {
     const m = { 'perf.byFund.vsBenchmark': val([row('Alpha', { r1y: 8, bm1y: 9, r3y: 12, bm3y: 13.5 })]), 'quants.fundShare': val([{ key: 'Alpha', pct: 25 }]) };
     const [o] = fired(run1(PERF_06, m));
     assert.equal(o!.severity, 'attention');
@@ -71,7 +71,7 @@ describe('PERF-06 persistent trailing laggards', () => {
     assert.equal(obs[0]!.severity, 'watch');
     assert.equal(obs[0]!.evidence.length, 2, 'one item per fund on the tenor');
     assert.equal(obs[0]!.affectedShare, 0, 'no shares supplied: 0, a default awaiting the owner');
-    assert.deepEqual(fillTemplate(PERF_06_SWITCH_TEXT, obs[0]!.fills!), { unfilled: 'tenor_b' });
+    assert.deepEqual(fillTemplate(PERF_06_SWITCH_TEXT, obs[0]!.fills!), { unfilled: 'lag_readings' });
     const c = composed(PERF_06, m);
     assert.deepEqual(c.shown.map((x) => [x.observation.severity, x.text!.parts.diagnosis, x.text!.parts.evidence, x.text!.parts.implication]), [['watch', '',
       'Alpha Fund 1Y: 8.00% against Nifty 500 - TRI 9.00%, 1.00 pp behind; Beta Fund 1Y: 7.00% against Nifty 500 - TRI 9.00%, 2.00 pp behind.',
@@ -79,13 +79,15 @@ describe('PERF-06 persistent trailing laggards', () => {
     'W-53c: the switch-review diagnosis is left out; W-93: the watch says continued monitoring');
   });
 
-  test('behind on all three tenors: quoted on 3Y and 5Y; funds on the same pair share one finding', () => {
+  test('behind on all three tenors (Alpha) and on 3Y and 5Y (Beta): two findings, all three named for Alpha (W-101)', () => {
     const m = { 'perf.byFund.vsBenchmark': val([
       row('Alpha', { r1y: 1, bm1y: 2, r3y: 1, bm3y: 2, r5y: 1, bm5y: 2 }), row('Beta', { r3y: 1, bm3y: 2, r5y: 1, bm5y: 2 }),
     ]) };
     const obs = fired(run1(PERF_06, m));
-    assert.equal(obs.length, 1);
-    assert.deepEqual(fillTemplate(PERF_06_SWITCH_TEXT, obs[0]!.fills!), { text: 'Alpha Fund and Beta Fund lag on both the 3Y and 5Y readings, so they warrant a switch review rather than continued monitoring.' });
+    assert.deepEqual(obs.map((o) => [o.severity, o.subject, fillTemplate(PERF_06_SWITCH_TEXT, o.fills!)]), [
+      ['attention', 'behind on 1Y+3Y+5Y', { text: 'Alpha Fund lags on all three readings, 1Y, 3Y and 5Y, so it warrants a switch review rather than continued monitoring.' }],
+      ['attention', 'behind on 3Y+5Y', { text: 'Beta Fund lags on both the 3Y and 5Y readings, so it warrants a switch review rather than continued monitoring.' }],
+    ]);
   });
 
   test('no comparable tenor anywhere: the input is missing, so "not evaluated" with the reason', () => {
@@ -167,7 +169,8 @@ describe('batch 3 together', () => {
     assert.deepEqual([PERF_06, PERF_07, PERF_10].map((r) => [r.driver, [...r.swot]]), [['return', ['T']], ['return', ['W']], ['return', ['W']]]);
     const texts = [
       'Alpha Fund lags on both the 1Y and 3Y readings, so it warrants a switch review rather than continued monitoring.',
-      'Alpha Fund lags on the 1Y and 5Y readings, which are not consecutive, so it warrants continued monitoring.',
+      'Alpha Fund lags on both the 1Y and 5Y readings, so it warrants a switch review rather than continued monitoring.',
+      'Alpha Fund lags on all three readings, 1Y, 3Y and 5Y, so it warrants a switch review rather than continued monitoring.',
       'A Fund lag the same benchmark that B Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques.',
       'Direct equity is what is holding the portfolio back: the direct book shows 9.00% against 12.50% for the mutual fund book (return data covers 100.00% of the direct equity value and 70.00% of the mutual fund value).',
     ];
