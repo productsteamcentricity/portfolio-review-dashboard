@@ -25,7 +25,7 @@ import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { contributorItems, UPLOAD_NOTE_ROW, uploadNotes, type UploadItem } from '../../upload-marks.ts';
-import { equityVM, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
+import { equityVM, LT_DATED_PROVIDERS, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF, LT_NOT_RANKED_RULED, LT_NOT_RANKED_RULED_MORE, LT_NOTES, LT_POSITIONS_LABEL, topThreeLabel } from '../../../views/lookthrough.ts';
 
 /** The store's look-through state (ui/store.ts LookthroughState): the engine's result, or null with the error when it failed;
  * W-55b (V-53 F2): with the MF Monitor's own date, as the screen reads it (s4-analytics mfMonitorAsOn), for the yield and the
@@ -189,12 +189,19 @@ export function contributorLines(cs: ScopeLookthrough['equity']['contributors'],
  * date and they are all the same day (the day the Exposure row's note and each "Holding included" row's As On state); else
  * undefined, and the As On cell stays blank (the dates are in the Exposure note). Never a date chosen among several. The rule
  * is the Moderator's default (ticket check 8, W-106 amendment 5).
+ * W-114 (W-106 reviews, financial F1 and code F1): a contributor counts as dated only when its provider is one the Exposure
+ * note dates (LT_DATED_PROVIDERS, the set the note's heading itself filters by): a date of any other provider (the hybrid
+ * analytics, say) leaves the cell blank, as the note beside it says that data records no date.
  */
 export function commonAsOn(cs: ScopeLookthrough['equity']['contributors']): Value<DayNumber> | undefined {
   const first = cs[0]?.asOn;
   if (first === undefined || first.kind !== 'value') return undefined;
-  return cs.every((c) => c.asOn.kind === 'value' && c.asOn.v === first.v) ? first : undefined;
+  return cs.every((c) => LT_DATED_PROVIDERS.has(c.provider) && c.asOn.kind === 'value' && c.asOn.v === first.v) ? first : undefined;
 }
+
+/** W-114, D38 (the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it)): the Exposure note
+ * says what the As On column dates. Wording proposed from the sheet's and the screen's own words, awaiting the Moderator. */
+export const LT_AS_ON_NOTE = '"As On" is the date of the look-through data, not of the market values.';
 
 export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) => string): SheetSpec {
   const got = familyScopeOf(lt, 'Equity look-through');
@@ -216,7 +223,7 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
   const dated = (ls: LtLine[]): LtLine[] => (asOn === undefined ? ls : ls.map((l) => ({ ...l, asOn })));
 
   const lines: LtLine[] = [
-    { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), LT_NOTES.basisGross] },
+    { block: 'Exposure', name: 'Equity exposure', cr: e.exposure, notes: [sentence(vm.asOn), LT_AS_ON_NOTE, LT_NOTES.basisGross] },
     ...uploadNoteLines('Exposure', 'sheet', contributorItems(e.contributors, label)), // W-74
     { block: 'Exposure', name: 'Effective equity, gross', cr: e.effective.gross.cr, pct: e.effective.gross.pctOfCmv, shareOf: scopeCmv, notes: effNotes('gross') },
     { block: 'Exposure', name: 'Hedged', cr: e.effective.hedged.cr, pct: e.effective.hedged.pctOfCmv, shareOf: scopeCmv, notes: effNotes('hedged') },
