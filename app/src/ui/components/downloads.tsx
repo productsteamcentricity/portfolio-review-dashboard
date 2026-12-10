@@ -1,6 +1,7 @@
-// The downloads of section 2: the asset allocation slide and the overview workbook. Not available (aria-disabled),
-// with the gate's reasons beside them, until the review may be exported (D-039 point 9): no Blocking result open,
-// every High result acknowledged. While a file is prepared both are busy and keep the focus (L13).
+// The downloads of the asset allocation slide and the overview workbook, in the Downloads panel under the review bar (W-90;
+// section 2 until then). Not available (aria-disabled), with the gate's reasons beside them, until the review may be
+// exported (D-039 point 9): no Blocking result open, every High result acknowledged. While a file is prepared both are
+// busy and keep the focus (L13). Without a review (vm null) both are not available and the gate's reason says why.
 
 import { useState } from 'preact/hooks';
 import type { ReviewGate } from '../../model/review.ts';
@@ -9,13 +10,15 @@ import { deckFileName, workbookFileName } from '../../views/labels.ts';
 
 export function Downloads({ gate, vm, busy, onDeck, onWorkbook }: {
   gate: ReviewGate;
-  vm: OverviewVM;
+  vm: OverviewVM | null;
   busy: 'pptx' | 'xlsx' | null;
   onDeck: () => Promise<void>;
   onWorkbook: () => Promise<void>;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
-  const disabled = !gate.canExport || busy !== null;
+  // W-90: no view-model, no file name and nothing to export (exportGateOf reads the review only).
+  const allowed = gate.canExport && vm !== null;
+  const disabled = !allowed || busy !== null;
   // aria-disabled, not disabled: a button keeps the focus while its file is prepared (L13); a click on a button that
   // is not available, or while a file is being prepared, does nothing.
   const run = (fn: () => Promise<void>) => {
@@ -38,7 +41,7 @@ export function Downloads({ gate, vm, busy, onDeck, onWorkbook }: {
         </button>
       </div>
       <div id="downloads-gate">
-        {gate.canExport ? (
+        {allowed && vm !== null ? (
           <p class="gate-reason">Files: {deckFileName(vm)} and {workbookFileName(vm)}.</p>
         ) : (
           <>

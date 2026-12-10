@@ -3,7 +3,9 @@
 // scripts/build.mjs, so the page is readable without JavaScript and the one remote URL can be checked in its exact
 // form (D-027). This component renders the review bar and the panel of the selected section, and marks the matching
 // navigation link. It holds the store above the panels, because only the active panel is mounted: switching sections
-// never loses the review.
+// never loses the review. W-90: the review bar and the Downloads panel under it form one block (.top-bar), pinned under the
+// pinned header where the header is pinned (default awaiting the owner for "always visible"); whether the panel is open is
+// this component's state only (no store state), and stays as it is across a section change (default awaiting the owner).
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -20,6 +22,7 @@ import { S3Observations } from './sections/s3-observations.tsx'; // A28 (M5)
 import { S4Analytics } from './sections/s4-analytics.tsx'; // M3a returns (NB-03)
 import { S5Holdings } from './sections/s5-holdings.tsx';
 import { SectionBoundary } from './components/error-card.tsx'; // U-56 (M13)
+import { DownloadsPanel } from './components/downloads-panel.tsx'; // W-90
 
 export type Arriving = { milestone: string; what: string };
 export type Slot = { id: string; title: string; milestone: string; text: string };
@@ -79,6 +82,36 @@ function headerOffset(): number {
   return (Number.isFinite(h) && h > 0 ? h : 0) + 16;
 }
 
+/** The one CSSOM write of the page: a length custom property on the root (--header-h, W-90 --topbar-h), in pixels. */
+function setRootLength(name: '--header-h' | '--topbar-h', px: number): void {
+  document.documentElement.style.setProperty(name, `${px}px`);
+}
+
+/**
+ * W-90: keeps --topbar-h on the root equal to the pinned block's height (the review bar and the Downloads panel; 0 when it
+ * is not pinned, on narrow screens), so focused controls of a section and section addresses scroll clear of it as of the
+ * header (shell.css scroll-margin-top). Measured as --header-h is, and again whenever the block changes height (the panel
+ * opened or closed, the bar wrapped).
+ */
+function usePinnedBlockHeight(ref: { current: HTMLElement | null }): void {
+  useLayoutEffect(() => {
+    const block = ref.current;
+    if (!block) return;
+    const update = () => {
+      const pinned = getComputedStyle(block).position === 'sticky';
+      setRootLength('--topbar-h', pinned ? block.offsetHeight : 0);
+    };
+    update();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    observer?.observe(block);
+    window.addEventListener('resize', update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+}
+
 /**
  * Keeps --header-h on the root equal to the pinned header's height (0 when it is not pinned), so the targets of
  * fragment links (the skip link's #main, a section address) scroll below it (shell.css, scroll-margin-top) and focused
@@ -91,7 +124,7 @@ function useHeaderHeight(): void {
     if (!header) return;
     const update = () => {
       const pinned = getComputedStyle(header).position === 'sticky';
-      document.documentElement.style.setProperty('--header-h', `${pinned ? header.offsetHeight : 0}px`);
+      setRootLength('--header-h', pinned ? header.offsetHeight : 0);
     };
     update();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
@@ -162,6 +195,15 @@ function SectionPanel({ section, focusRequest, content, store, pre, resetToken }
     // pinned header (D-037; M1.4 fix L1), with the focused heading under it: the browser would leave a heading that is
     // already on screen where it is, under the header. Without the review bar the heading is placed there.
     heading.focus({ preventScroll: true });
+    // W-90: where the review bar is pinned (in its block with the Downloads panel), its place on screen is fixed, so the
+    // heading is placed instead: just below the pinned block, which then sits at its own place in the page, right under
+    // the header (the same place as below, with an open panel's height added).
+    const block = document.querySelector<HTMLElement>('.top-bar');
+    if (block && getComputedStyle(block).position === 'sticky') {
+      const top = heading.getBoundingClientRect().top + window.scrollY - headerOffset() - block.offsetHeight;
+      window.scrollTo(0, Math.max(0, top));
+      return;
+    }
     const anchor = document.querySelector<HTMLElement>('.review-bar') ?? heading;
     const top = anchor.getBoundingClientRect().top + window.scrollY - headerOffset();
     window.scrollTo(0, Math.max(0, top));
@@ -215,6 +257,34 @@ export function App({ build, store, logos, chart }: {
   const [active, setActive] = useState<Section>(() => sectionFromHash(location.hash) ?? first);
   const [focusRequest, setFocusRequest] = useState(0);
   useHeaderHeight();
+  // W-90: the Downloads panel (open or closed), the bar's button, the panel and the pinned block holding both.
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const focusPanel = useRef(false);
+  const blockRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  usePinnedBlockHeight(blockRef);
+  // Opening moves focus into the panel (its own outline, shell.css [tabindex="-1"]); Tab then reaches its first control.
+  useEffect(() => {
+    if (downloadsOpen && focusPanel.current) {
+      focusPanel.current = false;
+      panelRef.current?.focus();
+    }
+  }, [downloadsOpen]);
+  // While a file is prepared the panel stays open (its buttons are busy), so the outcome is read where it was asked for.
+  const toggleDownloads = () => {
+    if (downloadsOpen) {
+      if (state.busy === null) setDownloadsOpen(false);
+      return;
+    }
+    focusPanel.current = true;
+    setDownloadsOpen(true);
+  };
+  const escapeDownloads = () => {
+    if (!downloadsOpen || state.busy !== null) return;
+    setDownloadsOpen(false);
+    buttonRef.current?.focus();
+  };
 
   useEffect(() => {
     const show = (next: Section) => {
@@ -269,7 +339,10 @@ export function App({ build, store, logos, chart }: {
 
   return (
     <>
-      <ReviewBar state={state} />
+      <div class="top-bar" ref={blockRef}>
+        <ReviewBar state={state} downloads={{ open: downloadsOpen, onToggle: toggleDownloads, onEscape: escapeDownloads, buttonRef }} />
+        <DownloadsPanel store={store} state={state} open={downloadsOpen} panelRef={panelRef} onEscape={escapeDownloads} />
+      </div>
       <SectionPanel section={active} focusRequest={focusRequest} content={content} store={store}
         pre={active.id === 'uploads' ? <S1BaseFile store={store} state={state} /> : null} resetToken={state.reviewSerial} />
       <footer class="app-footer">

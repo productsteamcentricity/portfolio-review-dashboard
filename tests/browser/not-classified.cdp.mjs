@@ -9,7 +9,7 @@
 // Checks:
 //   1. syn-standard (every product a mutual fund or PMS): section 2 shows no notice;
 //   2. a synthetic book with a structured product of 5 Cr, an unknown product text of 3 Cr and a fund of 92 Cr: the notice
-//      is above the Presentation group and reads "2 holdings (8.00% of the portfolio) could not be classified", the list
+//      is the last group of section 2 and reads "2 holdings (8.00% of the portfolio) could not be classified", the list
 //      (largest first, value, share, reason), the keeps line and the owner-default note; the allocation table still has the
 //      two holdings under their own product labels;
 //   3. no console error, exception or log error; no request but the page itself.
@@ -72,7 +72,8 @@ try {
     await page.waitFor(`(document.querySelector('#group-base-file .chip')?.textContent ?? null) === 'Accepted'`, 10000);
     await sleep(400);
     await go('overview');
-    await page.waitFor(`Boolean(document.getElementById('group-presentation'))`, 10000);
+    // section 2 drawn (its allocation table; the Presentation group is in the Downloads panel since ticket W90)
+    await page.waitFor(`Boolean(document.getElementById('allocation-table'))`, 10000);
   };
 
   // 1
@@ -88,7 +89,7 @@ try {
   check(/Made Up Note 15\.005\.00%.*structured.*Made Up Wrapper 23\.003\.00%no rule or fund word matches "Mystery Wrapper"/i.test(table), '2. the list: largest first, value, share, the classifier\'s reason', table);
   check(await page.eval(TEXT('#not-classified-keeps')) === 'Their figures stay in the allocation under the base file\'s own product label.', '2. the keeps line');
   check(/Default awaiting the owner/.test(await page.eval(TEXT('#not-classified-default'))), '2. the owner-default note');
-  check(await page.eval(`(() => { const n = document.getElementById('group-not-classified'); const p = document.getElementById('group-presentation'); return Boolean(n && p && (n.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)); })()`), '2. the notice is above the Presentation group');
+  check(await page.eval(`(() => { const n = document.getElementById('group-not-classified'); const groups = [...document.querySelectorAll('#overview .group')]; return Boolean(n) && groups[groups.length - 1] === n; })()`), '2. the notice is the last group of section 2');
   const alloc = await page.eval(TEXT('#allocation-table'));
   check(/Structured Product/.test(alloc) && /Mystery Wrapper/.test(alloc), '2. the allocation still holds both holdings under their own product labels', alloc.slice(0, 300));
   check(await page.eval(`document.querySelectorAll('#group-not-classified [style]').length === 0`), '2. no inline style in the notice');
