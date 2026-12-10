@@ -637,7 +637,8 @@ export function c07EditedUnits(text: string): string[] {
   for (const m of text.matchAll(/([.!?])(\s+)(?=\p{Lu})/gu)) {
     const at = m.index!;
     if (m[1] === '.') {
-      const word = (/(\S+)$/.exec(text.slice(start, at))?.[1] ?? '').replace(/^[("'\[]+/, '').toLowerCase();
+      // the word before the full stop, without an opening bracket or quote
+      const word = (/[("'\[]*([^\s("'\[]\S*)$/.exec(text.slice(start, at))?.[1] ?? '').toLowerCase();
       if (word.length <= 1 || C07_ABBREVIATIONS.includes(word)) continue;
     }
     out.push(text.slice(start, at + 1));
