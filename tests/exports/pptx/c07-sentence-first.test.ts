@@ -1,5 +1,5 @@
 // covers: I-34 M5b E-132 U-61
-// W-101 fix 2 (financial review B2; the Moderator's default, awaiting the owner): on C-07 a card's sentence parts print
+// W-101 fix 2 (financial review B2; the owner's ruling of 10 Dec 2026, 'Accept both (Recommended)'): on C-07 a card's sentence parts print
 // first and its Evidence part last, so a row too long for the slide is cut in the evidence (which continues on the
 // Observations slide) and never loses the Diagnosis. Long PERF-06 cards with ahead lines (W-101 fix 1), through the real
 // rule, composer, view-model and C-07 renderer. Fund and benchmark names are synthetic and long on purpose.
@@ -33,7 +33,7 @@ async function c07Of(funds: unknown[]) {
   return { card, rows, result, slide };
 }
 
-describe('W-101 fix 2: C-07 prints the diagnosis before the evidence', () => {
+describe('W-101 fix 2, the owner\'s ruling of 10 Dec 2026, \'Accept both (Recommended)\': C-07 prints the diagnosis before the evidence', () => {
   const cases: Array<[string, (i: number) => Record<string, number>, number, string]> = [
     ['8 funds, 1Y and 5Y lag, 3Y ahead', (i) => ({ r1y: 8 - i * 0.25, bm1y: 9.25, r3y: 14.5 + i * 0.25, bm3y: 13.5, r5y: 14 - i * 0.25, bm5y: 15.75 }), 8, 'lag on both the 1Y and 5Y readings'],
     ['8 funds, 3Y and 5Y lag, 1Y ahead', (i) => ({ r1y: 10.5 + i * 0.25, bm1y: 9.25, r3y: 12 - i * 0.25, bm3y: 13.5, r5y: 14 - i * 0.25, bm5y: 15.75 }), 8, 'lag on both the 3Y and 5Y readings'],
