@@ -266,7 +266,7 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
       assert.equal(result.pages, pages, `${n}`);
       const pieces = inv.slides.map((s) => s.shapes.filter((o) => / bullets$/.test(o.name)).flatMap((o) => o.text.split(NL))
-        .filter((l) => !l.startsWith('Data quality:')).map((l) => l.replace(/^\u2022 /, '')).join(' '));
+        .filter((l) => !l.startsWith('Data quality:')).map((l) => l.replace(/^\u2022 /, '').replace(/^.*? \(continued\): /, '')).join(' '));
       assert.equal(pieces.join(' '), k.text, `${n}: the slides hold the whole finding, once`);
       assert.ok(pieces[0]!.startsWith(part(k, 'Diagnosis')), `${n}: C-13 prints the whole sentence first`);
       for (let i = 0; i < n; i++) assert.equal(pieces.filter((p) => p.includes(`${nameOf(i)} 1Y:`)).length, 1, `${n}: F${i + 1} on one slide`);
@@ -325,7 +325,9 @@ describe('W-104a fix 1: an edited row is split only at an accepted sentence end;
     assert.deepEqual(c07EditedUnits('It is the No. 1 fund. It stays.'), ['It is the No. 1 fund.', 'It stays.']);
     assert.deepEqual(c07EditedUnits('Sold in parts etc. and kept the rest. Done.'), ['Sold in parts etc. and kept the rest.', 'Done.']);
     assert.deepEqual(c07EditedUnits('Moved Rs. 5 lakh into Alpha Fund Ltd. Direct plan, e.g. After the review. Then more.'), ['Moved Rs. 5 lakh into Alpha Fund Ltd. Direct plan, e.g. After the review.', 'Then more.']);
-    assert.deepEqual(c07EditedUnits('Is it right? Yes! It is.'), ['Is it right?', 'Yes!', 'It is.']);
+    // W-119b (part B, the reviews' "Yahoo! Finance" residual): after "!" or "?" a split needs a lower-case-initial word
+    // before the mark, so "Yes! It is." (a capitalised word before "!") stays one unit: in doubt no split (changed pin)
+    assert.deepEqual(c07EditedUnits('Is it right? Yes! It is.'), ['Is it right?', 'Yes! It is.']);
     assert.deepEqual(c07EditedUnits('Pvt. Ltd. Co. Corp. Mr. Mrs. Ms. Dr. St. Vs. Viz. I.e. Etc. Approx. Est. Sr. Jr. Inc. End.'), ['Pvt. Ltd. Co. Corp. Mr. Mrs. Ms. Dr. St. Vs. Viz. I.e. Etc. Approx. Est. Sr. Jr. Inc. End.']);
     assert.deepEqual(c07EditedUnits('no split point at all'), ['no split point at all']);
     for (const w of ['rs', 'ltd', 'govt', 'mgmt', 'sept', 'cr', 'lk', 'dec']) assert.ok(C07_ABBREVIATIONS.includes(w), w);

@@ -25,9 +25,11 @@ import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
-import { c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
+import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
 import { c07Facts, c07Renderer } from './components/C-07-review-snapshot.ts';
+import type { ObservationsVM } from '../../views/observations-vm.ts';
+import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
@@ -56,6 +58,19 @@ export type ScreenDeck =
 export function screenLookthroughOptions(inp: ScreenDeckInput): LookthroughViewOptions {
   const names = new Map<string, string>(inp.review.holdings.map((h) => [h.id, h.instrumentName]));
   return { unit: inp.review.displayUnit, holdingLabel: (id) => names.get(id) ?? 'Holding without a name', ...(inp.mfAsOn ? { mfAsOn: inp.mfAsOn } : {}) };
+}
+
+/**
+ * W-119b (the Moderator's decision D33 confirmed in Set 11, "the pointer is fixed", under the owner's delegation of 10 Dec
+ * 2026; he can overturn it): what the Review Snapshot (C-07) and the SWOT slide (C-14) of ONE deck may point to on the
+ * Observations slide. `leftOut`: the keys of the cards C-13 leaves out (c13LeftOutKeys, the code C-13 itself runs before it
+ * pages), empty when the deck has no C-13 (C-07 then says "not in this deck" for every card anyway); `narrativeIds`: the
+ * observation ids C-13 prints (W-66b B4: narrative cards with a text), without the left-out ones. Computed once a deck.
+ */
+export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): { leftOut: ReadonlySet<string>; narrativeIds: ReadonlySet<string> } {
+  const leftOut = c13InDeck ? c13LeftOutKeys(vm, scopeLabel, asOnText, measure, upload) : new Set<string>();
+  const narrativeIds = new Set(vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c)) && !leftOut.has(c.key)).map((c) => c.id));
+  return { leftOut, narrativeIds };
 }
 
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
@@ -87,6 +102,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const items = x ? scopeUploadItems(x, (id) => xmlSafe(label(id as never))) : [];
     return items.length === 0 ? undefined : { items, readsLookthrough: (id) => RULES.some((r) => r.id === id && readsLookthrough(r)) };
   };
+  // W-119b: the pointers of C-07 and C-14, once for the deck (observationPointers)
+  let pointers: ReturnType<typeof observationPointers> | null = null;
+  const pointersOf = (vm: ObservationsVM) => (pointers ??= observationPointers(vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload()));
   return {
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
@@ -116,8 +134,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx),
     'C-14': (pptx, slide, ctx) => {
       const o = observations('C-14');
-      // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to.
-      const narrativeIds = new Set(o.vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c))).map((c) => c.id));
+      // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to; W-119b:
+      // without the ones C-13 leaves out (D33)
+      const { narrativeIds } = pointersOf(o.vm);
       return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
@@ -143,7 +162,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       const noObservations = c13 && !c13.dataPresent ? c13.reason
         : !c13InDeck ? 'it is not among the slides of this deck; the observations are in section 3 of the review' : null;
-      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      const c13LeftOut = pointersOf(o.vm).leftOut;
+      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}) }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };

@@ -60,7 +60,12 @@ const headingsOf = (s: Slide) => s.shapes.filter((o) => / heading$/.test(o.name)
 const notesOf = (s: Slide) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-13 notes').map((o) => o.text).join(' ');
 /** The finding's text on one slide: the paragraphs of the bullets boxes without the data-quality line and the bullet mark. */
 const pieceOf = (s: Slide): string => s.shapes.filter((o) => / bullets$/.test(o.name)).flatMap((o) => o.text.split(NL))
-  .filter((l) => !l.startsWith('Data quality:')).map((l) => (l.startsWith(`${BULLET} `) ? l.slice(2) : l)).join(' ');
+  .filter((l) => !l.startsWith('Data quality:')).map((l) => (l.startsWith(`${BULLET} `) ? l.slice(2) : l.replace(/^.*? \(continued\): /, ''))).join(' ');
+/** W-119b: the continuation label of a later piece (c13ContinuationLabel, the proposal for the Moderator), or null. */
+const labelOf = (s: Slide): string | null => {
+  const t = s.shapes.filter((o) => / bullets$/.test(o.name)).map((o) => o.text).join(NL);
+  return t.startsWith(`${BULLET} `) ? null : (/^(.*?) \(continued\): /.exec(t)?.[1] ?? null);
+};
 
 /** The frame builder's full deck with the real C-07 and C-13 renderers (as screen-deck.ts wires them). */
 async function frameDeck(c: Composition, rules: AnyRule[], edits: Record<string, ObservationEdit> = {}): Promise<{ deck: FrameBuild; slides: Slide[]; vm: ObservationsVM }> {
@@ -114,6 +119,8 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
         assert.equal(bullets.startsWith(`${BULLET} `), i === 0);
         assert.equal(bullets.includes('Data quality:'), i === 0);
         assert.ok(!bullets.includes('PERF-06'), 'no rule id on the slide text');
+        // W-119b: a later piece opens with the label taken from the finding's own sentence (changed pin: W-119a had none)
+        assert.equal(labelOf(s), i === 0 ? null : 'Lag on all three readings, 1Y, 3Y and 5Y');
         // each piece ends a fund's block (";") or the finding (".")
         assert.ok(i < k - 1 ? pieceOf(s).endsWith(';') : pieceOf(s).endsWith('.'), pieceOf(s).slice(-80));
       });
@@ -199,9 +206,10 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
     assert.equal(result.pages, 1);
     assert.deepEqual(result.leftOut, [{ ruleId: 'PERF-06', reason: C13_TOO_LONG }]);
-    assert.equal(C13_TOO_LONG, 'its text is longer than one slide');
+    // W-119b (financial review N2; changed pin): the reason fits leftOutSentence's frame "<n> with <reason>"
+    assert.equal(C13_TOO_LONG, 'its text longer than one slide');
     const s = inv.slides[0]!;
-    assert.ok(notesOf(s).includes('1 observation is left out of this slide: 1 with its text is longer than one slide (PERF-06).'), notesOf(s));
+    assert.ok(notesOf(s).includes('1 observation is left out of this slide: 1 with its text longer than one slide (PERF-06).'), notesOf(s));
     assert.deepEqual(headingsOf(s), []);
     assert.equal(s.shapes.filter((o) => / bullets$/.test(o.name)).length, 0);
     assert.ok(!s.xml.includes(perfCard(vm).parts.find((p) => p.label === 'Diagnosis')!.text.slice(0, 200)), 'the sentence is never printed in part');
@@ -291,13 +299,23 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     assert.equal(inv.slides.filter((s) => s.shapes.some((o) => / bullets$/.test(o.name))).map(pieceOf).join(' ').includes(perfCard(vm).text!), true);
   });
 
-  test('EXPECTED GAP (W-119b): an analyst\'s edited text longer than a slide still refuses the slide, with today\'s message', async () => {
+  test('W-119b (was the EXPECTED GAP): an analyst\'s edited text longer than a slide continues at its sentences; nothing lost, no refusal', async () => {
     const { c, rules } = book(funds(28));
     const k = perfCard(observationsVM(c, {}, rules));
     const text = Array.from({ length: 90 }, (_x, i) => `The analyst writes sentence number ${i + 1} about the funds of this family and what to watch next.`).join(' ');
     const edit: ObservationEdit = { key: k.key, scopeKey: 'family', ruleId: k.ruleId, fingerprint: k.fingerprint, textGenerated: k.text!, text, editedAt: '2026-12-10T10:00:00Z' };
     const vm = observationsVM(c, { [k.key]: edit }, rules);
-    await assert.rejects(deckOf((pptx) => renderC13(pptx, vm, opts)), /^Error: C-13: the observation PERF-06 \(behind on 1Y\+3Y\+5Y\) and the notes that must stay with it do not fit an empty slide/);
+    const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
+    assert.ok(result.pages >= 2, `${result.pages}`);
+    assert.deepEqual(result.leftOut, []);
+    const texts = inv.slides.map(pieceOf);
+    assert.equal(texts.join(' '), text);
+    for (const t of texts) assert.ok(t.endsWith('next.'), t.slice(-60));
+    inv.slides.forEach((s, i) => {
+      assertContentArea(s); assertLint(s);
+      assert.equal(labelOf(s), null, 'an edit has no continuation label');
+      assert.equal(headingsOf(s)[0], i === 0 ? 'What drives portfolio return?' : 'What drives portfolio return? (continued)');
+    });
   });
 
   test('performance: 60 and 300 funds (reported, no wall-clock assertion)', async () => {
