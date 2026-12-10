@@ -1,7 +1,8 @@
 // The review bar: a slim row at the top of the section area, under the tabs, on every section (R4): the logo, the
 // family label and the as-on date of the review on screen (KI-020: a new logo shows here at once), and the base file
 // read; a refused file is never named ("Base file refused", N12). No heading, no link and no "panel" class, so the
-// section's own heading stays the first one (D-037 spike gates). M10 (W-45): the MF Screener data pack's status line, the
+// section's own heading stays the first one (D-037 spike gates) while the Downloads panel is closed; while it is open, the
+// panel's group headings come first. M10 (W-45): the MF Screener data pack's status line, the
 // §6.9 "sidebar" line (the new app has no sidebar, D-037), from views/screener-slot.ts. W-90 (the owner's item 13, "Top bar,
 // always visible"): the Downloads button at the end of the bar opens and closes the Downloads panel under it (App.tsx); it is
 // never disabled (the panel says why a file is not available) and is busy while a file is prepared. A disclosure button

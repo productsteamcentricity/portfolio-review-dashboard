@@ -31,9 +31,10 @@
 // EVIDENCE (review V-50 M2): one item per fund per tenor it LAGS on, naming the benchmark and giving both figures and the
 // difference in percentage points, each to two decimals (unchanged lines); and, for a fund that has a finding, one item
 // per tenor it is IN LINE on: "<fund> 5Y: 14.00% against <benchmark> 14.09%, in line (0.09 pp behind)" (the owner's
-// "mention it is in line"; wording a default); W-101 fix 1 (financial review): for a fund that has a finding, also one
-// item per tenor it is AHEAD on ("<fund> 3Y: 14.00% against <benchmark> 13.00%, 1.00 pp ahead") or LEVEL on ("<fund> 3Y:
-// 13.00% against <benchmark> 13.00%, level"), so a reading ahead is never read as a missing figure (wording the
+// "mention it is in line"; wording a default); W-101 fix 1 (financial review; showing these lines is the owner's ruling of
+// 10 Dec 2026, 'Accept both (Recommended)'): for a fund that has a finding, also one item per tenor it is AHEAD on
+// ("<fund> 3Y: 14.00% against <benchmark> 13.00%, 1.00 pp ahead") or LEVEL on ("<fund> 3Y: 13.00% against <benchmark>
+// 13.00%, level"), so a reading ahead is never read as a missing figure (wording the
 // Moderator's default, awaiting the owner; "in line" stays reserved for a fund behind by under 0.10). A tenor with a
 // missing figure prints no line. Within each fund the lines go in tenor order. The evidence part lists the items' lines.
 // Findings (defaults awaiting the owner where the owner's rule does not say):

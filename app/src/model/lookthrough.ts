@@ -494,7 +494,7 @@ export type OverlapFund = {
    * HYBRID_ANALYTICS. It follows the holding's route, not the block the record was found in (a hybrid found through the
    * EQUITY_ANALYTICS fallback is still hybrid). Every fund of the matrix has a known route (a blank class matching no or
    * several blocks is excluded, a fund of funds is excluded, a fund with no record has no company list), so no unknown is
-   * read as false here. Read by the overlap's whole-fund note (views/overlap.ts hybridFundsNote). */
+   * read as false here. Read by the overlap's list of the hybrid funds (views/overlap.ts hybridFundsNote). */
   hybrid: boolean;
 };
 

@@ -112,11 +112,11 @@ describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line
     assert.equal(r.byId.get('overlap-measure'), OVERLAP_MEASURE_NOTE);
     assert.equal(OVERLAP_MEASURE_NOTE, 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".');
     assert.ok(!/default awaiting the owner/.test(OVERLAP_MEASURE_NOTE));
-    /* W-85: no hybrid fund ticked, no whole-fund note */
+    /* W-85: no hybrid fund ticked, no list of the hybrid funds */
     assert.equal(r.byId.has('overlap-hybrid-note'), false);
   });
 
-  test('W-85: book K through the engine: the whole-fund note names Beta (hybrid) and Gamma (arbitrage), right after the gross note', () => {
+  test('W-85: book K through the engine: the list of the hybrid funds names Beta (hybrid) and Gamma (arbitrage), right after the measure sentence', () => {
     const { scope, holdings } = debtScope(BOOK_K);
     const { vm, r } = screen({ result: scope.overlap, holdings });
     const note = `This applies to: 2. ${BETA.name}; 3. ${GAMMA.name}.`;

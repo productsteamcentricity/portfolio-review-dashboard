@@ -523,3 +523,48 @@ function tiny(rows: TinyRow[], o: { sameHolding?: boolean } = {}): Workbook {
   ]);
   return { sheets: [sheetOf('Base File', [HEAD, ...data])], date1904: false };
 }
+
+// Boundary dates of the Valuation Date reader (W-95; V-107a: no boundary-date test existed). These pin what the reader
+// returns today: the latest readable Valuation Date of the holding rows, by the book's 1900 or 1904 date system.
+describe('Valuation Date: boundary serials in 1900- and 1904-based books', () => {
+  const VHEAD: Cell[] = [...HEAD, s('Valuation Date')];
+  const vbook = (serials: number[], date1904: boolean): Workbook => ({
+    sheets: [sheetOf('Base File', [VHEAD, ...serials.map((x, i): Cell[] => [s('Sample Client A'), s(`Sample Fund ${i + 1}`),
+      s('Mutual Funds'), s('Centricity'), n(100), n(1), n(10), n(44942), n(x)])])],
+    date1904,
+  });
+  const latest = (serials: number[], date1904: boolean): string | null => {
+    const l = parseBaseFile(vbook(serials, date1904), { sourceId: SRC, now: NOW }).latestValuationDate;
+    return l === undefined ? null : `${formatDay(l.day)} (${l.rows} ${l.rows === 1 ? 'row' : 'rows'})`;
+  };
+
+  test('1900 system: serial 60 (the 29 Feb 1900 Excel shows, a day that never was) is no date; 59 and 61 are the days around it', () => {
+    assert.equal(latest([60], false), null);
+    assert.equal(latest([59], false), '28 Feb 1900 (1 row)');
+    assert.equal(latest([61], false), '1 Mar 1900 (1 row)');
+  });
+
+  test('1900 system: serial 1 (1 Jan 1900) is the first day read; serial 0 is no date', () => {
+    assert.equal(latest([1], false), '1 Jan 1900 (1 row)');
+    assert.equal(latest([0], false), null);
+  });
+
+  test('1904 system: serial 0 is 1 Jan 1904, 59 is 29 Feb 1904 and 60 is 1 Mar 1904 (no gap in this system)', () => {
+    assert.equal(latest([0], true), '1 Jan 1904 (1 row)');
+    assert.equal(latest([59], true), '29 Feb 1904 (1 row)');
+    assert.equal(latest([60], true), '1 Mar 1904 (1 row)');
+    assert.equal(latest([61], true), '2 Mar 1904 (1 row)');
+  });
+
+  test('the same day in both systems: 1900 serial 45930 and 1904 serial 44468 are both 30 Sep 2025', () => {
+    assert.equal(latest([45930], false), '30 Sep 2025 (1 row)');
+    assert.equal(latest([44468], true), '30 Sep 2025 (1 row)');
+  });
+
+  test('latest wins across the boundary; a serial-60 cell in a 1900 book is not counted', () => {
+    assert.equal(latest([59, 60], false), '28 Feb 1900 (1 row)');
+    assert.equal(latest([1, 59, 60, 61], false), '1 Mar 1900 (3 rows)');
+    assert.equal(latest([1, 59, 60, 61], true), '2 Mar 1904 (4 rows)');
+    assert.equal(latest([61, 45930, 59], false), '30 Sep 2025 (3 rows)');
+  });
+});

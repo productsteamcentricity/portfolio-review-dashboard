@@ -115,7 +115,7 @@ describe('overlap view-model: known answers', () => {
     for (const t of texts(view(45))) assert.ok(!/[–—]/.test(t), t);
   });
 
-  test('W-85: the whole-fund note names the hybrid funds ticked (Beta and Gamma), only when a matrix is drawn', () => {
+  test('W-85: the list of the hybrid funds names the hybrid funds ticked (Beta and Gamma), only when a matrix is drawn', () => {
     assert.equal(view(0).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund; 3. Gamma Arbitrage Fund.`);
     assert.deepEqual(view(0).hybridFundIndexes, [1, 2]);
     assert.equal(view(0, [0, 1]).hybridNote, `This applies to: 2. Beta Balanced Advantage Fund.`);

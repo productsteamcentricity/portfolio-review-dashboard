@@ -605,7 +605,7 @@ table.data.overlap-matrix tbody td { position: relative; }
 .catalogue-tick ul { margin: 0.25rem 0 0; padding-left: 2.2rem; font-size: 0.9rem; }
 .catalogue-holdings { flex: 1 1 100%; margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
 
-/* A31 (M9a, W-7): the deck picker of section 2 */
+/* A31 (M9a, W-7): the deck picker, in the Downloads panel since W-90 (section 2 held it before) */
 .deck-sections { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.6rem; }
 .deck-section-title { font-weight: bold; }
 .deck-slides { list-style: none; margin: 0.25rem 0 0; padding-left: 1.4rem; font-size: 0.9rem; }

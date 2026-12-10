@@ -3,7 +3,7 @@
 // company in common, Infosys, min(40, 20) = 20.00%: the pair prints 20.00% and takes the 15% to under 35% fill. Fills of the
 // deck design system (§2.1) on the owner's cut-offs of 7 Dec 2026, 15, 35 and 50 (the screen's, W-85): 14.99% under 15;
 // 34.99% the 15 to 35 fill; 35.00% the 35 to 50 fill; 50.00% the top fill; the diagonal its own fill. A matrix of 12 funds
-// runs over two blocks of columns, no fund or pair dropped. W-85: the whole-fund note of the hybrid funds ticked is on the
+// runs over two blocks of columns, no fund or pair dropped. W-85: the list of the hybrid funds ticked is on the
 // slide, by name, or by count when 30 hybrid funds' names do not fit.
 
 import { describe, test } from 'node:test';
@@ -113,7 +113,7 @@ describe('C-17 overlap matrix', () => {
     assert.equal(r.figures.length, 300 * 299);
   });
 
-  test('W-85: the whole-fund note follows the gross basis on the slide; 30 ticked hybrid funds: by count, the names in the notes', async () => {
+  test('W-85: the list of the hybrid funds follows the measure sentence on the slide; 30 ticked hybrid funds: by count, the names in the notes', async () => {
     const vm = vmOf();
     const named: OverlapVM = { ...vm, hybridNote: `This applies to: 2. ${vm.funds[1]!.label}.`, hybridFundIndexes: [1] };
     const { inv } = await draw(named);
