@@ -113,6 +113,16 @@ describe('W-107a: the overlap family\'s neutral fact line (DIV-03)', () => {
     assert.ok(r.reason.startsWith('coverage of pairs is 0.4, below coverage_silent 0.5; no pair of'), r.reason);
     assert.equal(x.row('Overlap'), `Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); ${NEUTRAL_NOT_BUILT}. Not built: DIV-04, DIV-05.`);
   });
+  test('ticket check 8 amendment 6: the share counts the TICKED funds, DIV-03 every fund with a company list (both true, different universes)', async () => {
+    // three funds with a company list, pairs 27.36, 12.00 and 5.00; Alpha and Beta ticked in section 4
+    const m = {
+      'overlap.pairs': figure([{ a: 0, b: 1, pct: 27.36, commonCompanies: 20 }, { a: 0, b: 2, pct: 12, commonCompanies: 5 }, { a: 1, b: 2, pct: 5, commonCompanies: 2 }]),
+      'overlap.funds': figure(['Alpha Fund', 'Beta Fund', 'Gamma Fund'].map((label, index) => ({ index, sourceKey: `s-${index}`, label, weightPct: 10, passive: false }))),
+    };
+    const x = await rowsOf(compose([DIV_03], m));
+    assert.ok(x.row('Overlap')!.includes('DIV-03, silent: trigger not met; no pair of the 3 funds with a company list is at or above 35.00%;'), x.row('Overlap'));
+    assert.equal(c07OverlapShareSentence(c07OverlapHigh(overlapOf(27.36, 12, 5), [0, 1])), '0 of the 1 pair shares 35.00% or more.');
+  });
   test('DIV-03 fired (41.20): the card, never the neutral line', async () => {
     const x = await rowsOf(compose([DIV_03], pairMetrics(41.2)));
     assert.ok(!x.rows.some((r) => r.includes('no pair of the')), x.rows.join(' | '));
