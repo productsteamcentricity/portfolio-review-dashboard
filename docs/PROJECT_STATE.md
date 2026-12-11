@@ -1,6 +1,42 @@
 # Project state
 
-**Last updated:** 11 Dec 2026 (registers-21, records round 21, for the Moderator).
+**Last updated:** 11 Dec 2026 (registers-22, records round 22, for the Moderator).
+- **Records (11 Dec 2026, registers-22, docs only):** PRs #205 to #212 below and the Moderator's decisions D50 to D59 under the owner's delegation of
+  10 Dec 2026; no new owner ruling. Main `5061a7c`; `/next/` 12,550,031 bytes, SHA-256
+  `15ccfecfbabd6401ca1ff7ba75a927d860982fc6e5db28178534f22b6d27fde1` (it was 12,520,232 bytes at registers-21); the live page is unchanged by these PRs
+  (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`). On the preview now, as before, plus: the Client Allocation and Distributor Allocation
+  slides, family scope only (PRs #206, #208); the Review Snapshot's shortened fund list (PR #207, the owner's ruling 23); a client's or adviser's
+  workbook with a scoped Portfolio Overview and true scope wordings (PR #209); the deck's file properties naming the review mode (PR #212). Two
+  proof pieces add tests only (PRs #210, #211). Merge times are those of the merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #205 | 11 Dec 10:40 | `d5e82f3` | records round 21 (registers-21) | unchanged: 12,520,232 bytes |
+  | #206 | 11 Dec 11:00 | `b82368b` | deck: the Client Allocation slide (family scope only) | changed: 12,537,839 bytes |
+  | #207 | 11 Dec 12:35 | `523c445` | Review Snapshot: a long lagging-funds list prints as many names as fit, then the count of the others | changed: 12,542,525 bytes |
+  | #208 | 11 Dec 13:22 | `fb8173d` | deck: the Distributor Allocation slide (family scope only) | changed: 12,544,843 bytes |
+  | #209 | 11 Dec 13:39 | `ea539b4` | workbook: scope wordings made true; a Portfolio Overview for a client's or adviser's workbook | changed: 12,548,933 bytes |
+  | #210 | 11 Dec 13:58 | `5bbbd3e` | proof: the page's sections and navigation (tests only) | unchanged: 12,548,933 bytes |
+  | #211 | 11 Dec 14:16 | `b1dec16` | proof: missing benchmarks, the monitor upload and the Screener data pack (tests only; seven gaps pinned) | unchanged: 12,548,933 bytes |
+  | #212 | 11 Dec 14:34 | `5061a7c` | deck: the file's properties name the review mode (nothing visible changes) | changed: 12,550,031 bytes |
+
+- **The owner's rulings:** none new on 11 Dec 2026. His ruling 23 of 10 Dec 2026, "Shorten the list (Recommended)", is now built (PR #207).
+- **The Moderator's decisions under the delegation** (decision log section 2.6; the owner can overturn each): D50 and D51 built by PR #209; D52 and
+  D57 (the room a shortened list takes) in build, not merged; D53 (the allocation slides' "Chart not drawn." box) queued; D54, D55 and D58 (the
+  deck's title property and the title slide at a scope) in build, not merged; D56 and D59 queued with the wording piece. D7, D11, D12, D20 to D22,
+  D36 and D47 to D49 now name the PR that built them.
+- **Closed or narrowed by these PRs:** KI-423 (PR #212), KI-440 (PR #207), KI-467 and KI-468 (PR #209) closed; notes on KI-384, KI-386, KI-449,
+  KI-457, KI-458 and KI-471. New rows KI-474 to KI-486 (KI-480 to KI-486 are the seven gaps PR #211 pins). Open questions: 87 added (which funds a
+  shortened list names first); 83 (an adviser's deck too) and 85 (both allocation slides; no repair prompt with the mode property) updated.
+- **Matrix:** 14 rows moved to "in progress" after a check of the code and of the test headers (the allocation slides, the Review Snapshot, the
+  mode, the navigation and the Screener link, AC-11, AC-15, AC-16, E-139); none at parity. The sections proven only by a local browser script stay
+  "not started". The observation rules, SWOT and the fund-house sheet stay
+  "not started" in the matrix because no test header names their rows (the document's traceability rule).
+- **Next on the new build (11 Dec 2026, after PR #212):** the shortened list's room correction (D52, D57; KI-474); the title slide's scope line and
+  the deck's title property (D54, D55, D58; KI-455); the allocation follow-ups (D53; KI-475); the working marks and one wording for "section 3"
+  and the scope (D56, D59; KI-442, KI-453); the deck following the scope (KI-386); a PowerPoint check of the allocation slides before their
+  release (question 85); the release itself stays the owner's (question 86).
+
 - **Records (11 Dec 2026, registers-21, docs only):** PRs #188 to #204 below, the owner's rulings 22 to 28 of 10 Dec 2026, his delegation of the same
   evening and the Moderator's decisions under it; main `50fcb7e`; `/next/` 12,520,232 bytes, SHA-256
   `d5a0292be2b532f61492145ded34375d574e24b5cad1501736b0b45a76a1a440` (it was 12,476,466 bytes at registers-20); the live page is unchanged by these PRs
