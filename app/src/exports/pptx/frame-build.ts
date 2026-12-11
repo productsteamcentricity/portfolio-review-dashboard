@@ -64,9 +64,10 @@ export type FrameOptions = {
   coverText: string | null;
   /**
    * The title slide's (C-02) family label and the review's as-on date; absent or null: the report name only (as
-   * coverText null). scopeLabel is a hook for a later piece (W-118a) and is not drawn.
+   * coverText null). W-118a (D55, D58): scopeLabel, the scope's label at a client or adviser scope (null at family
+   * scope), and scopeWord, the file name's position word printed in its place when the label cannot fit.
    */
-  titleSlide?: { familyLabel: string | null; asOnText: string | null; scopeLabel?: string | null } | null;
+  titleSlide?: { familyLabel: string | null; asOnText: string | null; scopeLabel?: string | null; scopeWord?: string | null } | null;
   /** The closing slide's text; null for the default (awaiting the owner). */
   closingText?: string | null;
   /** W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026): the review mode, a file property of the deck only (not `mode`, which is final or preview). */
@@ -193,7 +194,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     else if (s.role === 'title') {
       renderC02(pptx, {
         familyLabel: opts.titleSlide?.familyLabel ?? null, asOnText: opts.titleSlide?.asOnText ?? null,
-        scopeLabel: opts.titleSlide?.scopeLabel ?? null, logo: opts.logo, previewMarker: marker, measure: opts.measure ?? cambria,
+        scopeLabel: opts.titleSlide?.scopeLabel ?? null, scopeWord: opts.titleSlide?.scopeWord ?? null, logo: opts.logo, previewMarker: marker, measure: opts.measure ?? cambria,
       });
     }
     else if (s.role === 'divider') renderC03(pptx, { title: s.title, logo: opts.logo, previewMarker: marker });
