@@ -5,6 +5,7 @@
 // view-models and are not drawn by the overview deck (deck.ts) until A31 wires them. A33 (M4c) adds C-11 AMC allocation,
 // C-15 equity analytics, C-16 debt analytics and C-17 overlap matrix (the current variants), drawn by the screen's deck.
 // A35 (M5) adds C-13 observations, C-14 SWOT and C-07 Review snapshot (the Review Only variant), drawn by the screen's deck.
+// W-117a adds C-09 Client Allocation (the family only), drawn by the screen's deck.
 
 import manifestJson from '../../config/slide-manifest.json' with { type: 'json' };
 import type { OverviewVM } from '../../views/overview-vm.ts';
@@ -21,7 +22,7 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-07', 'C-08', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-07', 'C-08', 'C-09', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The

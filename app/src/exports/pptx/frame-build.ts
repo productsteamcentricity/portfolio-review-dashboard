@@ -26,17 +26,20 @@ import { DECK_LAYOUT } from './deck.ts';
 import { CHROME_NAMES, FONT, type Logo } from './chrome.ts';
 import { cambria, type Measure } from './measure.ts';
 import type { PptxPresentation } from './pptxgen-types.ts';
-import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
+import { postprocessDeck, xmlSafe, type BarLabels, type ChartLabels } from './postprocess.ts';
 import { renderC01, type CoverArtwork } from './components/C-01-cover.ts';
 import { renderC02 } from './components/C-02-title.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER_MARKER, disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
 import { renderC06 } from './components/C-06-closing.ts';
 
-/** A content component's renderer: adds its slides (one or more pages) and returns its page count and chart labels. */
+/**
+ * A content component's renderer: adds its slides (one or more pages) and returns its page count and chart labels (a
+ * pie's, or a 100% stacked bar's since W-117a, C-09).
+ */
 export type ContentRenderer = (
   pptx: PptxPresentation, slide: DeckSlide, ctx: { logo: Logo | null; previewMarker: string | null },
-) => { pages: number; charts: readonly ChartLabels[] };
+) => { pages: number; charts: ReadonlyArray<ChartLabels | BarLabels> };
 
 export type BuildMode = 'final' | 'preview';
 
@@ -177,7 +180,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   pptx.subject = 'Portfolio review';
   pptx.author = 'Portfolio Review';
   pptx.company = 'Centricity';
-  const charts: ChartLabels[] = [];
+  const charts: Array<ChartLabels | BarLabels> = [];
   const numbering: SlideNumbering[] = [];
   let next = 1;
   for (const s of plan) {

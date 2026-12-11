@@ -19,8 +19,12 @@ import { slideInventory, textAt } from '../helpers/slide-inventory.ts';
 import { readWorkbookForEval, evaluateAll, closeTo } from '../helpers/formula-eval.ts';
 import { numberFormatAt, readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { excelFormatText, withoutZeroSign } from '../helpers/excel-text.ts';
+import { renderC09 } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
+import { cambria } from '../../app/src/exports/pptx/measure.ts';
+import { postprocessDeck } from '../../app/src/exports/pptx/postprocess.ts';
+import type { PptxPresentation } from '../../app/src/exports/pptx/pptxgen-types.ts';
 
-const { JSZip } = loadPptxGenJS();
+const { JSZip, PptxGenJS } = loadPptxGenJS();
 
 /** Every figure of the view-model by key (the pies and the matrices' totals repeat figures by identity). */
 function figuresByKey(vm: OverviewVM): Map<string, Figure> {
@@ -65,6 +69,25 @@ for (const id of FIXTURES) {
       const sheetCell = new Map<string, string>();
       for (const row of sheetTable(sheetByName(wb, '_manifest'))) {
         if (typeof row[0] === 'string' && row[0].startsWith('figure ')) sheetCell.set(row[0].slice('figure '.length), String(row[1]));
+      }
+      // W-117a (ticket check 10, amendment 10): slide C-09 records where each Client Allocation figure prints, as renderC08
+      // does; its cells join the screen and the Client Allocation sheet by the same keys (clients.*).
+      let c09Joined = 0;
+      if (vm.matrices.client.shown) {
+        const pptx = new PptxGenJS() as PptxPresentation;
+        pptx.layout = 'LAYOUT_WIDE';
+        const r = renderC09(pptx, vm, { withoutClient: review.totals.counts.withoutClient, logo: null, measure: cambria, previewMarker: null });
+        const c09 = await slideInventory(await postprocessDeck((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, { now: '2026-10-24T00:00:00.000Z', charts: r.charts }, JSZip as never), JSZip);
+        assert.ok(r.figures.length > 0);
+        for (const loc of r.figures) {
+          assert.ok(loc.key.startsWith('clients.'), loc.key);
+          const t = textAt(c09.slides[loc.page - 1]!, loc.cell);
+          const f = figures.get(loc.key)!;
+          assert.equal(t, f.display.text + (f.display.marker ?? ''), `C-09 ${loc.key} page ${loc.page}`);
+          slideText.set(loc.key, t);
+          if (sheetCell.has(loc.key)) c09Joined += 1;
+        }
+        assert.ok(c09Joined > 0, 'C-09 cells are joined to the Client Allocation sheet');
       }
       const sheetValue = (at: string): number | string | boolean | null => {
         if (evaluated.has(at)) return evaluated.get(at) as number;
