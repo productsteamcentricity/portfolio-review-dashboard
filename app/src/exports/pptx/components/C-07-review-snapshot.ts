@@ -18,13 +18,17 @@
 // labelled parts, in c07Parts' order, a part not ending a sentence joined with the next; an analyst-edited row: its whole
 // sentences, split only at an accepted sentence end, c07EditedUnits), never inside a sentence, and says it continues on
 // the Observations slide (W-66b C-F1); when even each row's first unit does not fit, a row becomes its family's title
-// with that note (the Moderator's default; the title by his decision D30 of 10 Dec 2026). A "What is working" text can still be cut at a word end (a
+// with that note (the Moderator's default; the title by his decision D30 of 10 Dec 2026). W-104b, the owner's ruling 23 of
+// 10 Dec 2026, "Shorten the list (Recommended)": before a lagging-funds row (PERF-06's switch-review sentence) becomes its
+// family's title, it prints that sentence with as many fund names as fit, then "and N other funds" and the rest of his
+// sentence unchanged (c07ShortenedSwitchText). A "What is working" text can still be cut at a word end (a
 // follow-up). DIV-03 prints its Evidence first (the owner's ruling 25 of 10 Dec 2026); the continuation notes, the banner
 // and the status rows carry no working mark (the owner's ruling 24 of 10 Dec 2026). The deck is refused only when no
 // layout exists.
 // Every figure is the view-model's; the only arithmetic is the layout. Observation modules read: views/observations-vm.ts
 // (the card's display fields), observations/snapshot.ts (the slots), the composition's shown and suppressed observations'
-// id, ruleId, severity, text presence and suppressedReason; never an observation's fills.
+// id, ruleId, severity, text presence and suppressedReason; and, for ruling 23 only (TC-8 amendment 2), one PERF-06
+// finding's evidence items (its fund names, c07SwitchFunds), never parsed from the printed sentence; never its fills.
 
 import type { Figure, OverviewVM } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
@@ -46,7 +50,11 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, displayText, markerNotes, noteBoxHeight, statusSentences, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
 import { byHolding, fundHoldings, uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadItem, type UploadLevel } from '../../upload-marks.ts';
-import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
+import { APPROVED_ADVICE_EXCEPTIONS, WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
+import { fillTemplate } from '../../../observations/framework.ts';
+import type { Observation } from '../../../model/observation.ts';
+import { PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT, PERF_TENORS } from '../../../observations/rules/perf-06.ts';
+import { nameList } from '../../../observations/rules/shared.ts';
 import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
@@ -272,9 +280,11 @@ export type C07Input = {
 /**
  * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` units (c07GeneratedUnits for a generated
  * row, c07EditedUnits for an edited one) and the continuation; or, the last resort, the family's title and the continuation
- * (TC-7 amendment 5, the Moderator's default; the title, not the rule id, by his decision D30 of 10 Dec 2026).
+ * (TC-7 amendment 5, the Moderator's default; the title, not the rule id, by his decision D30 of 10 Dec 2026). W-104b (the
+ * owner's ruling 23 of 10 Dec 2026): `short`, a PERF-06 switch-review row printing its first `names` fund names and "and
+ * `others` other funds" (c07ShortenedSwitchText), tried before the title row.
  */
-export type C07CutForm = { kind: 'whole' } | { kind: 'parts'; count: number } | { kind: 'name' };
+export type C07CutForm = { kind: 'whole' } | { kind: 'parts'; count: number } | { kind: 'short'; names: number; others: number } | { kind: 'name' };
 export type C07Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
 export type C07Result = {
   pages: 1;
@@ -417,6 +427,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const cutH = new Map<string, number>();
   const cutForm = new Map<string, C07CutForm>();
   const named = new Set<string>();
+  /** W-104b: the rows printed with their fund list shortened (ruling 23), by card key. */
+  const shortened = new Map<string, Extract<C07CutForm, { kind: 'short' }>>();
   const size = typeSize('dense');
   const dqSize = typeSize('footnote');
   const linesH = (t: string, w: number, sz: number) => measure.lines(t, sz, false, w - 2 * L.pad) * (sz === size ? L.lineHeight : sz * 1.2);
@@ -438,11 +450,26 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   // subject. Every row that reaches the cut has a family: a row of a rule outside SNAPSHOT_FAMILIES is never the last of
   // its family (onlyOfFamily), so it gives way before any cut; nameText is null only for such a row, which is never named.
   const nameText = (r: CardRow): string | null => (r.family === null ? null : `${FAMILY_TITLE[r.family]}${contOf(r.card.key)}`);
+  // W-104b, the owner's ruling 23 of 10 Dec 2026, "Shorten the list (Recommended)": the fund names of a row that may print
+  // its switch-review sentence shortened (c07SwitchFunds; null for any other row, and for an analyst's edited row, which
+  // keeps W-104a's cut: TC-7 amendment 1). The row's note is the one contOf gives for THIS deck (W-119b, D33): "on the
+  // Observations slide", or "not in this deck" when the deck has no Observations slide or that slide leaves the finding
+  // out (the Moderator's decision D12 as re-thought for W-104b under the owner's delegation of 10 Dec 2026; he can overturn
+  // it). A row whose note would point to the screen (CONTINUED_S3: a card in no group of section 3) is not shortened.
+  const switchMemo = new Map<string, C07SwitchFunds | null>();
+  const switchOf = (r: CardRow): C07SwitchFunds | null => {
+    if (!switchMemo.has(r.card.key)) {
+      const o = r.edited || contOf(r.card.key) === CONTINUED_S3 ? undefined : input.composition.shown.find((x) => x.observation.id === r.card.id)?.observation;
+      switchMemo.set(r.card.key, o === undefined ? null : c07SwitchFunds(r.card, o));
+    }
+    return switchMemo.get(r.card.key)!;
+  };
   const formText = (r: CardRow, f: C07CutForm): string => (f.kind === 'whole' ? mainText(r)
-    : f.kind === 'parts' ? unitsOf(r).slice(0, f.count).join(' ') + contOf(r.card.key) : nameText(r) ?? mainText(r));
+    : f.kind === 'parts' ? unitsOf(r).slice(0, f.count).join(' ') + contOf(r.card.key)
+      : f.kind === 'short' ? `Diagnosis: ${c07ShortenedSwitchText(switchOf(r)!, f.names)}${contOf(r.card.key)}` : nameText(r) ?? mainText(r));
   const hMemo = new Map<string, number>();
   const formH = (r: CardRow, f: C07CutForm): number => {
-    const id = `${r.card.key}|${f.kind}|${f.kind === 'parts' ? f.count : ''}`;
+    const id = `${r.card.key}|${f.kind}|${f.kind === 'parts' ? f.count : f.kind === 'short' ? f.names : ''}`;
     let h = hMemo.get(id);
     if (h === undefined) { h = linesH(formText(r, f), L.attention.w, size); hMemo.set(id, h); }
     return h;
@@ -452,7 +479,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   /** A row's floor (ticket part B): its lowest form short of the name row (first on a tie: more text). */
   const floorOf = (r: CardRow): C07CutForm => formsOf(r).reduce((a, f) => (formH(r, f) < formH(r, a) - 1e-9 ? f : a));
   /** The form of a row under the common cap: the longest that fits it, else the row's floor (TC-7 amendment 2). */
-  const formAt = (r: CardRow, cap: number): C07CutForm => (named.has(r.card.key) ? { kind: 'name' } : formsOf(r).find((f) => formH(r, f) <= cap + 1e-9) ?? floorOf(r));
+  const formAt = (r: CardRow, cap: number): C07CutForm => (named.has(r.card.key) ? { kind: 'name' } : shortened.get(r.card.key)
+    ?? formsOf(r).find((f) => formH(r, f) <= cap + 1e-9) ?? floorOf(r));
   /** A "What is working" text cut at a sentence end (else a word end) so its box is at most `maxH` high, with the
    * continuation line (unchanged by W-104a: it can still end at a word; a follow-up). */
   const cutText = (t: string, key: string, w: number, maxH: number): string => {
@@ -520,7 +548,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
         // sentence, with its continuation line), the largest that lets the column fit, but never below a row's own floor (its
         // first unit and the continuation: ticket part B, TC-7 amendment 2), so the other rows give way first. When even the
         // floors do not fit, at the last upload level only (TC-7 amendment 4), rows become their last-resort row (the family's
-        // title and the note, D30) one at a time, the largest floor first (tie: the lower row) (TC-7 amendment 3). Two rows of
+        // title and the note, D30) one at a time, the largest floor first (tie: the lower row) (TC-7 amendment 3); a PERF-06
+        // switch-review row picked so first shortens its fund list (W-104b, the owner's ruling 23). Two rows of
         // one family never reach this point: the lower one has already given way above. Refused only when the status rows, the data-quality lines and those name rows
         // do not fit.
         const cards = shown.filter((r): r is CardRow => r.kind === 'card');
@@ -530,9 +559,22 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
         while (total(0) > free + 1e-9) {
           const nameH = (r: CardRow) => formH(r, { kind: 'name' });
           // a row with no family title is never named (see nameText); one whose name row is no shorter than its floor neither
-          const open = cards.map((r, i) => ({ r, i, floor: formH(r, floorOf(r)) })).filter((x) => !named.has(x.r.card.key) && nameText(x.r) !== null && x.floor > nameH(x.r) + 1e-9);
+          const open = cards.map((r, i) => ({ r, i, floor: formH(r, floorOf(r)) })).filter((x) => !named.has(x.r.card.key) && !shortened.has(x.r.card.key) && nameText(x.r) !== null && x.floor > nameH(x.r) + 1e-9);
           if (!lastLevel || open.length === 0) throw new Error('C-07: no layout exists: the notes that must stay on the slide, the status rows and the data-quality lines leave too little room for the rows of the three families even with each text cut to its first part');
           const pick = open.reduce((a, x) => (x.floor > a.floor + 1e-9 || (Math.abs(x.floor - a.floor) <= 1e-9 && x.i > a.i) ? x : a));
+          // W-104b (the owner's ruling 23; TC-8 amendment 5): a row picked for its title first takes its switch-review
+          // sentence with the most fund names K (1 <= K <= n - 2, so "N other funds" has N >= 2: TC-8 amendment 4) for which
+          // the column fits with every other row at its current form, each K's height measured as printed, from the most
+          // names down; only when even K = 1 does not fit does it become the title row (D30; TC-8 amendment 6).
+          const sw = switchOf(pick.r);
+          if (sw !== null) {
+            const key = pick.r.card.key;
+            const fitsAt = (k: number): boolean => { shortened.set(key, { kind: 'short', names: k, others: sw.names.length - k }); return total(0) <= free + 1e-9; };
+            let k = sw.names.length - 2;
+            while (k >= 1 && !fitsAt(k)) k--;
+            if (k >= 1) continue;
+            shortened.delete(key);
+          }
           named.add(pick.r.card.key);
         }
         let lo = 0;
@@ -645,6 +687,95 @@ export function c07GeneratedUnits(card: ObservationCard): string[] {
   }
   if (acc) out.push(acc);
   return out;
+}
+
+/** W-104b: the fund names of a PERF-06 finding in its sentence's order, and the values of the approved template's other
+ * placeholders as the finding's sentence holds them (c07SwitchFunds). */
+export type C07SwitchFunds = { names: readonly string[]; slots: Readonly<Record<string, string>> };
+
+/**
+ * W-104b, the owner's ruling 23 of 10 Dec 2026, "Shorten the list (Recommended)" (his option: the slide prints as many names
+ * as fit, then "and N other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than
+ * continued monitoring."; the full list stays on the Observations slide): the fund names of a card whose row may print that
+ * sentence shortened, or null unless EVERY check holds (ticket check 8, W-104b amendment 3, as adapted below): rule PERF-06
+ * and severity attention (the watch sentence is not shortened: the Moderator's decision D11), no withheld part, the
+ * template is the owner's approved one (APPROVED_ADVICE_EXCEPTIONS), at least three funds (so N >= 2), the card's Diagnosis
+ * starts with the names joined as the rule joins them (nameList), the rest of it matches the template after {fund_list}
+ * with {lag_readings} the approved phrase of the card's own lagging set (PERF_06_SWITCH_READINGS), and the template filled
+ * with the names and those values gives the card's Diagnosis back exactly.
+ * The names come from the finding's evidence ITEMS, never from the printed sentence (a name may hold ", " or " and "):
+ * PERF-06 gives each fund consecutive items whose metric shares "perf.byFund[<key>]" and ends in the tenor's field
+ * ("r1y-vs-bm1y"); each item's line starts with the fund's name, a space, that tenor and ": " (perf-06.ts behindLine,
+ * inLineLine, aheadOrLevelLine). A fund of an attention finding lags on at least two readings, so it has at least two
+ * lines, of different tenors: the name is their common start less the space, checked against every line. The finding's
+ * fills are NOT read: no export may read them (the W-64 / W-64b guard, tests div-08-09-follow-up-b); ticket check 8 asked
+ * for a new fill in perf-06.ts (amendment 1), a file outside this piece's lane.
+ */
+export function c07SwitchFunds(card: ObservationCard, o: Pick<Observation, 'ruleId' | 'severity' | 'evidence'>): C07SwitchFunds | null {
+  if (card.ruleId !== 'PERF-06' || o.ruleId !== 'PERF-06' || card.severity !== 'attention' || o.severity !== 'attention' || hasWithheld(card)) return null;
+  if (!APPROVED_ADVICE_EXCEPTIONS.some((x) => x.ruleId === 'PERF-06' && x.part === 'diagnosis' && x.template === PERF_06_SWITCH_TEXT)) return null;
+  const dia = card.parts.find((p) => p.label === 'Diagnosis')?.text;
+  const readings = card.subject === null || !card.subject.startsWith('behind on ') ? undefined : PERF_06_SWITCH_READINGS[card.subject.slice('behind on '.length)];
+  if (dia === undefined || readings === undefined) return null;
+  const tenorOf = new Map<string, string>(PERF_TENORS.map(([t, r, bm]) => [`${r}-vs-${bm}`, t]));
+  const groups: { fund: string; lines: { t: string; line: string }[] }[] = [];
+  for (const e of o.evidence) {
+    const m = /^(perf\.byFund\[.*\])\.([^.\]]+)$/.exec(e.metric);
+    const t = m === null ? undefined : tenorOf.get(m[2]!);
+    if (m === null || t === undefined || typeof e.value !== 'string') return null;
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.fund === m[1]) last.lines.push({ t, line: e.value });
+    else if (groups.some((g) => g.fund === m[1])) return null;
+    else groups.push({ fund: m[1]!, lines: [{ t, line: e.value }] });
+  }
+  const names: string[] = [];
+  for (const g of groups) {
+    if (g.lines.length < 2) return null;
+    const first = g.lines[0]!.line;
+    let n = first.length;
+    for (const { line } of g.lines) { let i = 0; while (i < n && i < line.length && line[i] === first[i]) i++; n = i; }
+    const name = first.slice(0, n);
+    if (!name.endsWith(' ') || name.length < 2) return null;
+    const bare = name.slice(0, -1);
+    if (!g.lines.every(({ t, line }) => line.startsWith(`${bare} ${t}: `))) return null;
+    names.push(bare);
+  }
+  const list = xmlSafe(nameList(names));
+  if (names.length < 3 || !PERF_06_SWITCH_TEXT.startsWith('{fund_list}') || !dia.startsWith(list)) return null;
+  // the rest of the sentence against the template after {fund_list}: each placeholder takes the text up to the next literal
+  const pieces = PERF_06_SWITCH_TEXT.slice('{fund_list}'.length).split(/(\{\w+\})/).filter((x) => x !== '');
+  const slots: Record<string, string> = {};
+  let at = list.length;
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i]!;
+    const ph = /^\{(\w+)\}$/.exec(piece);
+    if (ph === null) { if (!dia.startsWith(piece, at)) return null; at += piece.length; continue; }
+    const next = pieces[i + 1];
+    const end = next === undefined ? dia.length : dia.indexOf(next, at);
+    if (end <= at || /^\{\w+\}$/.test(next ?? '')) return null;
+    slots[ph[1]!] = dia.slice(at, end);
+    at = end;
+  }
+  if (at !== dia.length || slots.lag_readings !== readings) return null;
+  const back = fillTemplate(PERF_06_SWITCH_TEXT, { ...slots, fund_list: nameList(names) });
+  if (!('text' in back) || xmlSafe(back.text) !== dia) return null;
+  return { names, slots };
+}
+
+/**
+ * W-104b (ticket check 8, W-104b amendment 4): the switch-review sentence with its first `k` fund names and "N other funds"
+ * in place of the rest, N = n - k, 1 <= k <= n - 2: the SAME approved template filled with the finding's own values,
+ * {fund_list} alone replaced (nameList of the k names and "N other funds", so the list reads "A, B and N other funds"), so
+ * every word after the list (the verb, the readings of that set, "so they warrant a switch review rather than continued
+ * monitoring.") is the owner's sentence for that finding, never retyped here. "N other funds" is the option's own words;
+ * with N >= 2 no singular arises. Made safe for the slide (xmlSafe) as the view-model's copy of the card is.
+ */
+export function c07ShortenedSwitchText(sw: C07SwitchFunds, k: number): string {
+  const n = sw.names.length;
+  if (!Number.isInteger(k) || k < 1 || k > n - 2) throw new Error(`C-07: a shortened fund list keeps 1 to ${n - 2} names, not ${k}`);
+  const t = fillTemplate(PERF_06_SWITCH_TEXT, { ...sw.slots, fund_list: nameList([...sw.names.slice(0, k), `${n - k} other funds`]) });
+  if (!('text' in t)) throw new Error('C-07: the switch-review template has an unfilled placeholder');
+  return xmlSafe(t.text);
 }
 
 /** W-119b (ticket check 12, W-119b amendment 1): the ONE abbreviation-safe splitter of an analyst's edit lives in C-13's

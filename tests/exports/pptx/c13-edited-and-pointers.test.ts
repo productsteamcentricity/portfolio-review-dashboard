@@ -238,7 +238,10 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     assert.ok(notesOf(c13[0]!).includes('1 observation is left out of this slide: 1 with its text longer than one slide (PERF-06).'), notesOf(c13[0]!));
     const c07 = slides.find((s) => s.shapes.some((o) => o.name === 'C-07 attention 1'))!;
     const row = c07.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0]!;
-    assert.equal(row, `Fund quality${CONTINUED_NOT_IN_DECK}`);
+    // W-104b (the owner's ruling 23; the Moderator's decision D12 as re-thought): the fund list shortened, with the note
+    // that is true for this deck (the Observations slide leaves the finding out); was "Fund quality" and the note (D30)
+    assert.match(row, /^Diagnosis: F001 .* and \d+ other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring\. \(the full text is in section 3 of the review, not in this deck\)$/);
+    assert.ok(row.endsWith(CONTINUED_NOT_IN_DECK));
     assert.ok(!c07.xml.includes(CONTINUED_C13.trim()), 'no pointer to the Observations slide on C-07');
     const c14 = slides.find((s) => s.shapes.some((o) => o.name.startsWith('C-14 ')));
     const threats = c14!.shapes.find((o) => o.name === 'C-14 T pointers')!.text;
