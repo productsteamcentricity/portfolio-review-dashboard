@@ -81,7 +81,7 @@ export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
   computeReview(req: ReviewRequest): Review;
   /** W-72: `stillCurrent`, asked before saving: false gives no file and null (the store says why). */
-  exportDeck(review: Review, vm: OverviewVM, logo: LogoAsset | null, stillCurrent?: () => boolean): Promise<ExportResult | null>;
+  exportDeck(review: Review, vm: OverviewVM, logo: LogoAsset | null, stillCurrent?: () => boolean, reviewMode?: ObservationMode): Promise<ExportResult | null>;
   /** `returns` (M3a, NB-03): the Fund IRR sheet when present. `extra.performance` (M3b, NB-02): the store's performance
    * tables, written as the Performance sheet. `extra.irrReturns`: the accepted IRR file's returns, so the client sheets'
    * subtotals come from the IRR file as section 5's do (MOD-05's review N2). W-72: `stillCurrent` as exportDeck's. */
@@ -162,8 +162,8 @@ export function browserWiring(build: BuildStamp): Wiring {
   return {
     loadBaseFile: (bytes, fileName, answers) => loadBaseFile(bytes, fileName, XLSX as SheetJSLike, { answers, now }),
     computeReview: (req) => computeReview(req, { now, build }),
-    exportDeck: async (_review, vm, logo, stillCurrent) => {
-      const bytes = await buildOverviewDeck(vm, { logo, now }, lib);
+    exportDeck: async (_review, vm, logo, stillCurrent, reviewMode) => {
+      const bytes = await buildOverviewDeck(vm, { logo, now, ...(reviewMode ? { reviewMode } : {}) }, lib); // W-109b (D7): the mode as a file property
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('pptx', vm, bytes, deckFileName(vm));
     },

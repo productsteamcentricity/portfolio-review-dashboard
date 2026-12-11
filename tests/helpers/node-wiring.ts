@@ -103,8 +103,8 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     last,
     loadBaseFile: (bytes, fileName, answers) => loadBaseFile(bytes, fileName, xlsx, { answers, now }),
     computeReview: (req) => computeReview(req, { now, build }),
-    exportDeck: async (_review, vm, logo) => {
-      const deck = await buildOverviewDeckDetailed(vm, { logo, now }, lib);
+    exportDeck: async (_review, vm, logo, _stillCurrent, reviewMode) => {
+      const deck = await buildOverviewDeckDetailed(vm, { logo, now, ...(reviewMode ? { reviewMode } : {}) }, lib); // W-109b (D7): as ui/wiring.ts
       const fileName = deckFileName(vm);
       last.pptx = { fileName, bytes: deck.bytes, deck };
       return finish('pptx', vm, deck.bytes, fileName);

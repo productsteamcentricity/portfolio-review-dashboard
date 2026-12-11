@@ -5,6 +5,7 @@
 // (services/download.ts); writeFile is never used (D-038, downloads under the CSP).
 
 import type { OverviewVM } from '../../views/overview-vm.ts';
+import type { ObservationMode } from '../../model/observation.ts';
 import type { JSZipStatic, PptxPresentation } from './pptxgen-types.ts';
 import { FONT } from './chrome.ts';
 import { cambria } from './measure.ts';
@@ -13,7 +14,11 @@ import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
 import { renderC08, type C08Result } from './components/C-08-asset-allocation.ts';
 
 export type PptxLib = { PptxGenJS: new () => PptxPresentation; JSZip: JSZipStatic };
-export type DeckOptions = { logo: { dataUri: string; widthPx: number; heightPx: number } | null; now: () => string };
+export type DeckOptions = {
+  logo: { dataUri: string; widthPx: number; heightPx: number } | null; now: () => string;
+  /** W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026): the review mode, written as a file property only. */
+  reviewMode?: ObservationMode;
+};
 
 export const DECK_LAYOUT = 'LAYOUT_WIDE';
 export const DECK_SUBJECT = 'Portfolio overview';
@@ -55,7 +60,7 @@ export async function buildOverviewDeckDetailed(vm: OverviewVM, opts: DeckOption
     }
   }
   const raw = asBytes(await pptx.write({ outputType: 'uint8array' }));
-  const bytes = await postprocessDeck(raw, { now: opts.now(), charts }, lib.JSZip);
+  const bytes = await postprocessDeck(raw, { now: opts.now(), charts, ...(opts.reviewMode ? { reviewMode: opts.reviewMode } : {}) }, lib.JSZip);
   return { bytes, slides, components };
 }
 

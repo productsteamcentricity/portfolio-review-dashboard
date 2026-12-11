@@ -75,6 +75,7 @@ import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { dayToExcelSerial, excelSerialToDay, formatDay } from '../../app/src/engine/dates.ts';
 import { C07_NO_VERDICT, C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { displayText } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { MODE_LABEL } from '../../app/src/views/observations-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
 
@@ -364,8 +365,12 @@ for (const id of FAMILIES) {
       const keys = manifest.map((x) => x[0]);
       assert.deepEqual(manifest.find((x) => x[0] === 'mode')?.slice(0, 2), ['mode', 'RO']);
       assert.equal(keys.indexOf('mode'), keys.indexOf('reviewFingerprint') + 1);
-      // EXPECTED GAP (KI-423b; the deck has no manifest part): no part of the deck names the mode.
-      assert.equal(Object.values(r.full.parts).some((p) => /Review Only|reviewMode|"RO"/.test(p)), false);
+      // W-109b (KI-423b, D7: the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the deck
+      // names the mode in its file properties only (docProps/core.xml, cp:category = the screen's label); no slide, layout,
+      // master, notes or chart part names it, and no part holds the code or the option's name.
+      const named = Object.entries(r.full.parts).filter(([, p]) => /Review Only|reviewMode|"RO"/.test(p)).map(([n]) => n);
+      assert.deepEqual(named, ['docProps/core.xml']);
+      assert.match(r.full.parts['docProps/core.xml'] as string, new RegExp(`<cp:category>${MODE_LABEL.RO}</cp:category>`));
     });
 
     test('the workbook: where each fact is, with its date or status', async () => {
