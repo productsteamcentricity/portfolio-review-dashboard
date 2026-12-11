@@ -118,13 +118,16 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       assertNoFragment(x);
       assertContentArea(x.s);
     });
-    test(`60 funds${div ? ', with a DIV-03 pair' : ' alone'}: the row is the family's title and the note (the last resort, D30), never a fragment`, async () => {
+    // W-104b: this was the family's title row (D30); the owner's ruling 23 of 10 Dec 2026 shortens the fund list instead
+    test(`60 funds${div ? ', with a DIV-03 pair' : ' alone'}: the ruled sentence with its fund list shortened (ruling 23), then the note, never a fragment`, async () => {
       const { c, rules } = composeBook({ funds: Array.from({ length: 60 }, (_x, i) => fundOf(i)), div: div ? pair() : null });
       const x = await slide(c, rules);
       const k = perfCard(x.cards);
-      assert.equal(x.rows[0], `Fund quality${CONTINUED_C13}`);
-      assert.deepEqual(x.result.cutForms[k.key], { kind: 'name' });
-      if (div) assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), DIV_ROW);
+      const f = x.result.cutForms[k.key]!;
+      assert.ok(f.kind === 'short' && f.names >= 1 && f.names <= 58 && f.names + f.others === 60, JSON.stringify(f));
+      const K = f.kind === 'short' ? f.names : 0;
+      assert.equal(x.rows[0], `Diagnosis: ${Array.from({ length: K }, (_x, i) => nameOf(i)).join(', ')} and ${60 - K} other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring.${CONTINUED_C13}`);
+      if (div) assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), `${DIV_EV}${CONTINUED_C13}`, 'DIV-03 at its floor (TC-8 amendment 5: K is taken with the other rows at their current form)');
       assertNoFragment(x);
       assertContentArea(x.s);
     });
@@ -168,7 +171,8 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     const x = await slide(c, rules);
     const k = perfCard(x.cards);
     const d = divCard(x.cards);
-    assert.deepEqual(x.result.cutForms[k.key], { kind: 'name' }, 'PERF-06 has the larger floor');
+    // W-104b: PERF-06, picked first (the larger floor), now takes its shortened list (the owner's ruling 23) before its title
+    assert.equal(x.result.cutForms[k.key]?.kind, 'short', 'PERF-06 has the larger floor');
     assert.notDeepEqual(x.result.cutForms[d.key], { kind: 'name' }, 'one at a time: DIV-03 keeps at least its Evidence');
     assert.ok(x.rows[x.result.attention.indexOf(d.key)]!.startsWith(`Evidence: ${long('Papa')} and ${long('Quebec')} share 41.20%`));
     assertNoFragment(x);
@@ -278,15 +282,20 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     }
   });
 
-  test('a deck without C-13: the 28-fund row ends with the note pointing to section 3 of the review; 60 funds: the name row with it', async () => {
-    for (const [n, kind] of [[28, 'parts'], [60, 'name']] as const) {
+  // W-104b (the Moderator's decision D12 as re-thought for W-104b): 60 funds was the title row; now the shortened list
+  test('a deck without C-13: the 28-fund row ends with the note pointing to section 3 of the review; 60 funds: the shortened list with it', async () => {
+    for (const [n, kind] of [[28, 'parts'], [60, 'short']] as const) {
       const { c, rules } = composeBook({ funds: Array.from({ length: n }, (_x, i) => fundOf(i)) });
       const vm = observationsVM(c, {}, rules);
       const k = perfCard(vm.groups.flatMap((g) => g.items));
       const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: c07Facts({ overview: standardVM(), scope: 'family' }), rules: RULES, observationsInDeck: false, noObservations: 'it is not among the slides of this deck' }, opts));
       const row = inv.slides[0]!.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0]!;
       assert.equal(result.cutForms[k.key]?.kind, kind);
-      assert.equal(row, kind === 'parts' ? `Diagnosis: ${part(k, 'Diagnosis')}${CONTINUED_NOT_IN_DECK}` : `Fund quality${CONTINUED_NOT_IN_DECK}`);
+      const f = result.cutForms[k.key]!;
+      const K = f.kind === 'short' ? f.names : 0;
+      assert.equal(row, kind === 'parts' ? `Diagnosis: ${part(k, 'Diagnosis')}${CONTINUED_NOT_IN_DECK}`
+        : `Diagnosis: ${Array.from({ length: K }, (_x, i) => nameOf(i)).join(', ')} and ${n - K} other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring.${CONTINUED_NOT_IN_DECK}`);
+      if (kind === 'short') assert.ok(K >= 1 && K <= n - 2, String(K));
       assert.equal(CONTINUED_NOT_IN_DECK, ' (the full text is in section 3 of the review, not in this deck)');
     }
   });
@@ -433,11 +442,15 @@ describe('W-104a fix 1: an edited row is split only at an accepted sentence end;
     assert.ok(forms.has('whole') && forms.has('last resort'), [...forms].join(', '));
   });
 
-  test('the last-resort rows (D30): "Fund quality" for 60 funds alone and beside DIV-03; "Overlap" for DIV-03; never a rule id or a source key', async () => {
+  // W-104b: 60 funds now print the shortened list (the owner's ruling 23); the title row stays for a list whose FIRST name
+  // with the rest of the sentence does not fit (three synthetic names of about 5,000 characters; TC-8 amendment 6)
+  test('the last-resort rows (D30): "Fund quality" when even one name and the sentence do not fit, alone and beside DIV-03; "Overlap" for DIV-03; never a rule id or a source key', async () => {
+    const giant = (i: number) => `G${i + 1} ${'Synthetic Giant Fund Name Segment '.repeat(150).trim()} Fund-Reg(G)`;
     for (const div of [false, true]) {
-      const { c, rules } = composeBook({ funds: Array.from({ length: 60 }, (_x, i) => fundOf(i)), div: div ? pair() : null });
+      const { c, rules } = composeBook({ funds: Array.from({ length: 3 }, (_x, i) => fundOf(i, '1Y+3Y+5Y', giant(i))), div: div ? pair() : null });
       const x = await slide(c, rules);
       assert.equal(x.rows[0], `Fund quality${C}`);
+      assert.deepEqual(x.result.cutForms[perfCard(x.cards).key], { kind: 'name' });
       assert.ok(!x.rows.join(' | ').includes('PERF-06') && !x.rows.join(' | ').includes('scheme-a'));
     }
     const long = (s: string) => `${s} ${'Very Long Synthetic Fund Name Segment '.repeat(18).trim()} Fund-Reg(G)`;
