@@ -208,7 +208,7 @@ test('(e) one source of truth: the plan derives rule, section and renderer list 
   assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);
   assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
   // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.
-  assert.deepEqual(RENDERED_COMPONENTS, ['C-07', 'C-08', 'C-09', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24']); // A33 adds C-11, C-15, C-16, C-17; A35 C-07, C-13, C-14; W-117a C-09
+  assert.deepEqual(RENDERED_COMPONENTS, ['C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24']); // A33 adds C-11, C-15, C-16, C-17; A35 C-07, C-13, C-14; W-117a C-09; W-117b C-10
   assert.deepEqual(['C-01', 'C-02', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25'].map((id) => isBuilt(id)), [true, true, true, true, true, true, true, true, false]); // A35: C-07 built; W-120: C-02 built
   // C-08's rule 'always' comes from slide-manifest.json: present with no statement.
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-08')!.dataPresent, true);

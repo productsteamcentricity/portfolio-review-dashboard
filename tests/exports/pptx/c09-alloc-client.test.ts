@@ -134,7 +134,7 @@ describe('C-09 the hand example, cell by cell', () => {
     assert.equal(c.legend?.size, typeSize('legend'));
     // The footnote: the screen's header note as a sentence; no left-out or rounding sentence here.
     assert.ok(footOf(s).includes('3 clients.'), footOf(s));
-    assert.ok(!footOf(s).includes(ROUNDING_SENTENCE) && !footOf(s).includes('Left out of the chart'));
+    assert.ok(!footOf(s).includes(ROUNDING_SENTENCE) && !footOf(s).includes('left out of the chart'));
     // The chart's embedded workbook holds the shares and the names as text.
     const files = unzip(bytes).files;
     const emb = [...files.keys()].find((k) => /^ppt\/embeddings\/.+\.xlsx$/.test(k))!;
@@ -167,7 +167,8 @@ describe('C-09 left out of the chart, the rounding sentence', () => {
     const cats = chartDetail(s.charts[0]!.xml).series[0]!.categories;
     assert.deepEqual(cats, m.columns.map((c) => c.label).filter((x) => x !== 'Five' && x !== 'Six'));
     const leftOut = m.columns.map((c) => c.label).filter((x) => x === 'Five' || x === 'Six');
-    assert.ok(footOf(s).includes(leftOutOfChartSentence(leftOut)), footOf(s));
+    assert.ok(footOf(s).includes(leftOutOfChartSentence('client', leftOut)), footOf(s));
+    assert.equal(leftOutOfChartSentence('client', leftOut), `Clients with a market value of 0 or less, or with a negative part, are left out of the chart: ${leftOut.join(', ')}.`); // D49 (a)
     assert.ok(footOf(s).includes(ROUNDING_SENTENCE), footOf(s));
     assert.deepEqual(result.layout[0]!.leftOut, leftOut);
     // Four's printed labels are 33.3 each (99.9), never adjusted.
@@ -183,7 +184,7 @@ describe('C-09 left out of the chart, the rounding sentence', () => {
     const note = s.shapes.find((x) => x.name === N.chartEmpty)!;
     assert.equal(note.text, 'Chart not drawn: not applicable.');
     for (const r of note.runs) assert.equal(r.size, typeSize('body'));
-    assert.ok(footOf(s).includes('Left out of the chart, a market value of 0 or less or a negative part: '), footOf(s));
+    assert.ok(footOf(s).includes(leftOutOfChartSentence('client', ['Beta', 'Alpha'])), footOf(s)); // D49 (a)
   });
 });
 

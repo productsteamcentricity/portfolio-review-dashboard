@@ -19,6 +19,10 @@
 // 458 x 245 pt (the level chart's one size, §2.4); the table starts on the next page when the room under the chart is
 // too small; a column with a market value of 0 or less or a negative asset part is left out of the chart (never of the
 // table) and named in the footnote; the rounding sentence when a drawn column's printed labels do not add to 100.0.
+// W-117b adds C-10 (C10_SPEC, renderC10) and D49 (set 17, the Moderator's decision under the owner's delegation of
+// 10 Dec 2026, he can overturn it) in this shared builder, so C-09 follows it too: (a) the left-out sentence in the pie
+// slide's pattern; (b) "Chart not drawn: not applicable." and (c) "Portfolio as on <date>." stay; (d) "(n/N)" only;
+// (e) the notes of the segments a chart draws print on that chart's slide.
 
 import type { EntityMatrixVM, Figure, MatrixRow, OverviewVM } from '../../../views/overview-vm.ts';
 import { PIE_LABEL_MIN_PCT } from '../../../views/overview.ts';
@@ -56,12 +60,23 @@ export const C09_HEADING = 'Asset mix of each client (% of that client\'s market
 
 export const C09_SPEC: EntityAllocationSpec = { id: C09_ID, level: 'client', heading: C09_HEADING };
 
+export const C10_ID = 'C-10';
+
+/** D22 (set 9): the heading over the chart of slide C-10. */
+export const C10_HEADING = 'Asset mix of each distributor (% of that distributor\'s market value)';
+
+export const C10_SPEC: EntityAllocationSpec = { id: C10_ID, level: 'distributor', heading: C10_HEADING };
+
 /**
- * The sentence naming the columns left out of the chart (ticket W-117, the Moderator's default under the owner's
- * delegation of 10 Dec 2026, modelled on views/notes.ts "... are left out of the pie: ..."; one wording for C-09 and C-10).
+ * The sentence naming the columns left out of the chart. D49 (a) (set 17; the Moderator's decision under the owner's
+ * delegation of 10 Dec 2026, he can overturn it): the pie slide's own pattern (views/notes.ts, "Asset classes with a
+ * market value of 0 or less are left out of the pie: ..."), "Clients ..." on C-09 and "Distributors ..." on C-10.
  */
-export const leftOutOfChartSentence = (labels: readonly string[]): string =>
-  `Left out of the chart, a market value of 0 or less or a negative part: ${labels.join(', ')}.`;
+export const leftOutOfChartSentence = (level: EntityMatrixVM['level'], labels: readonly string[]): string =>
+  `${level === 'client' ? 'Clients' : 'Distributors'} with a market value of 0 or less, or with a negative part, are left out of the chart: ${labels.join(', ')}.`;
+
+/** The note a chart that is not drawn shows (C-08's chartNotDrawnText pattern; D49 (b) keeps it). */
+export const ENTITY_CHART_NOT_DRAWN = `Chart not drawn: ${STATUS_PHRASE[STATUS.NOT_APPLICABLE]}.`;
 
 /** The screen's words for the table (ui/components/entity-matrix.tsx). */
 export const MATRIX_WORDS = { assetClass: 'Asset Class', total: 'Total', share: '% of total CMV' } as const;
@@ -114,6 +129,7 @@ export function entitySizes(id: string): SizeDeclaration {
   return { dense: false, roles: { [n.heading]: 'panelHeading', [n.tableLabel]: 'panelHeading', [n.chartEmpty]: 'body' } };
 }
 export const C09_SIZES: SizeDeclaration = entitySizes(C09_ID);
+export const C10_SIZES: SizeDeclaration = entitySizes(C10_ID);
 /** The chart's own declared sizes (stacked-bar.ts). */
 export const C09_CHART_SIZES: SizeDeclaration = STACKED_BAR_SIZES;
 
@@ -189,8 +205,12 @@ export function labelRotation(labels: readonly string[], measure: Measure): 0 | 
 // ---------------------------------------------------------------------------------------------------------------
 // Footnote
 
-function footnote(vm: OverviewVM, head: readonly string[], figures: readonly Figure[], tail: readonly string[], measure: Measure): { text: string; overflow: string[] } {
-  const ids = new Set(figures.flatMap((f) => f.notes));
+/**
+ * `segments`: the asset cells the page's chart draws as a segment (D49 (e)): their notes print on the chart's slide too
+ * (a note that explains a segment, the "Unknown" class for example), not only where the table row lands.
+ */
+function footnote(vm: OverviewVM, head: readonly string[], figures: readonly Figure[], segments: readonly Figure[], tail: readonly string[], measure: Measure): { text: string; overflow: string[] } {
+  const ids = new Set([...figures, ...segments].flatMap((f) => f.notes));
   const asOn = vm.meta.asOnText ? [`Portfolio as on ${vm.meta.asOnText}.`] : [];
   const noteTexts = vm.notes.filter((x) => ids.has(x.id)).map((x) => x.text);
   const sentences = [...asOn, ...head, ...noteTexts, ...tail];
@@ -223,6 +243,7 @@ export function renderEntityAllocation(
   const t = L.table;
   const names = entityNames(spec.id);
   const mix = entityMixOf(matrix);
+  const assetRows = matrix.rows.filter((r) => r.kind === 'asset');
   const head = [sentence(matrixNote(matrix, opts.withoutEntity))];
   const caption = `${matrix.title} ${vm.meta.unitHeader}`;
 
@@ -268,9 +289,23 @@ export function renderEntityAllocation(
     const drawn = blockMix.filter((c) => c.shares !== null);
     const leftOut = pg.chart ? blockMix.filter((c) => c.shares === null).map((c) => c.label) : [];
     const rounding = pg.chart && drawn.some((c) => !printedAddsUp(c.shares as number[]));
-    const tail = [...(leftOut.length ? [leftOutOfChartSentence(leftOut)] : []), ...(rounding ? [ROUNDING_SENTENCE] : [])];
+    const leftOutText = leftOut.length ? leftOutOfChartSentence(matrix.level, leftOut) : null;
+    const tail = [...(leftOutText ? [leftOutText] : []), ...(rounding ? [ROUNDING_SENTENCE] : [])];
     const pageFigures = pg.rows.flatMap((r) => [...pg.cols.map((c) => r.cells[c] as Figure), ...(r.total ? [r.total] : [])]);
-    const foot = footnote(vm, head, pageFigures, tail, measure);
+    // D49 (e): the asset cells the chart draws as a segment (a share above 0) carry their notes to this slide.
+    const segments = pg.chart
+      ? drawn.flatMap((c) => assetRows.filter((_r, k) => ((c.shares as number[])[k] as number) > 0).map((r) => r.cells[c.index] as Figure))
+      : [];
+    let foot = footnote(vm, head, pageFigures, segments, tail, measure);
+    // Code review V-123a2 F2: when no column of the block is drawn and the names are long, the left-out sentence would go
+    // to the speaker notes; it is then printed whole in the not-drawn note's box, after "Chart not drawn: ...", on this slide.
+    let emptyText = ENTITY_CHART_NOT_DRAWN;
+    if (pg.chart && drawn.length === 0 && leftOutText && foot.overflow.includes(leftOutText)) {
+      foot = footnote(vm, head, pageFigures, segments, tail.filter((s) => s !== leftOutText), measure);
+      emptyText = `${ENTITY_CHART_NOT_DRAWN} ${leftOutText}`;
+      const height = measure.lines(emptyText, typeSize('body'), false, L.chart.w) * typeSize('body') * 1.2;
+      if (height > L.chart.h) throw new Error(`${spec.id}: the left-out sentence does not fit the not-drawn note's box`);
+    }
     const slide: PptxSlide = pptx.addSlide();
     addChrome(slide, { title: matrix.title, page, pages: pages.length, logo: opts.logo, previewMarker: marker, footnote: foot.text });
     if (foot.overflow.length) {
@@ -282,7 +317,7 @@ export function renderEntityAllocation(
     if (pg.chart) {
       sectionLabel(slide, L.heading.x, L.heading.y, L.heading.textW, { text: spec.heading, name: names.heading });
       if (drawn.length === 0) {
-        slide.addText(`Chart not drawn: ${STATUS_PHRASE[STATUS.NOT_APPLICABLE]}.`, {
+        slide.addText(emptyText, {
           ...inchBox(L.chart), fontFace: FONT, fontSize: typeSize('body'), color: colour('textBody'), align: 'center',
           valign: 'middle', margin: NO_MARGIN, objectName: names.chartEmpty,
         });
@@ -323,4 +358,15 @@ export function renderC09(
   pptx: PptxPresentation, source: OverviewVM, opts: { withoutClient: number; logo: Logo | null; measure: Measure; previewMarker: string | null },
 ): EntityAllocationResult {
   return renderEntityAllocation(pptx, source, C09_SPEC, { withoutEntity: opts.withoutClient, logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker });
+}
+
+/**
+ * Slide C-10 (piece W-117b): the Distributor Allocation of the family, the screen's distributor matrix (section 2) with
+ * the same builder. The holdings that name no distributor are the matrix's own "Distributor not given" column, counted
+ * in the screen's header note (`withoutDistributor`: totals.counts.withoutDistributor), as the screen shows them.
+ */
+export function renderC10(
+  pptx: PptxPresentation, source: OverviewVM, opts: { withoutDistributor: number; logo: Logo | null; measure: Measure; previewMarker: string | null },
+): EntityAllocationResult {
+  return renderEntityAllocation(pptx, source, C10_SPEC, { withoutEntity: opts.withoutDistributor, logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker });
 }
