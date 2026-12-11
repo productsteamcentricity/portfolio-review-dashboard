@@ -556,30 +556,56 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
         if (cards.length === 0) throw new Error('C-07: no layout exists: the status rows of the three families and the notes that must stay on the slide do not fit');
         const fixedH = (r: Row) => (r.kind === 'card' ? linesH(dataQualityText(r.card), L.attention.w, dqSize) + 2 * L.pad : rowH(r));
         const total = (cap: number) => shown.reduce((t, r) => t + fixedH(r) + (r.kind === 'card' ? formH(r, formAt(r, cap)) : 0) + L.gap, 0);
+        /** The highest common cap at which the column fits with the rows' present forms (0 when none does). */
+        const capOf = (): number => {
+          let lo = 0;
+          let hi = Math.max(...cards.map((r) => formH(r, { kind: 'whole' })));
+          for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (total(mid) <= free + 1e-9) lo = mid; else hi = mid; }
+          return lo;
+        };
         while (total(0) > free + 1e-9) {
           const nameH = (r: CardRow) => formH(r, { kind: 'name' });
           // a row with no family title is never named (see nameText); one whose name row is no shorter than its floor neither
           const open = cards.map((r, i) => ({ r, i, floor: formH(r, floorOf(r)) })).filter((x) => !named.has(x.r.card.key) && !shortened.has(x.r.card.key) && nameText(x.r) !== null && x.floor > nameH(x.r) + 1e-9);
           if (!lastLevel || open.length === 0) throw new Error('C-07: no layout exists: the notes that must stay on the slide, the status rows and the data-quality lines leave too little room for the rows of the three families even with each text cut to its first part');
           const pick = open.reduce((a, x) => (x.floor > a.floor + 1e-9 || (Math.abs(x.floor - a.floor) <= 1e-9 && x.i > a.i) ? x : a));
-          // W-104b (the owner's ruling 23; TC-8 amendment 5): a row picked for its title first takes its switch-review
-          // sentence with the most fund names K (1 <= K <= n - 2, so "N other funds" has N >= 2: TC-8 amendment 4) for which
-          // the column fits with every other row at its current form, each K's height measured as printed, from the most
-          // names down; only when even K = 1 does not fit does it become the title row (D30; TC-8 amendment 6).
+          // W-104b (the owner's ruling 23): a row picked for its title first takes its switch-review sentence with the most
+          // fund names K (1 <= K <= n - 2, so "N other funds" has N >= 2: TC-8 amendment 4), each K's height measured as
+          // printed, from the most names down; only when even K = 1 does not fit does it become the title row (D30; TC-8
+          // amendment 6). W-104c, D52 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn
+          // it; it replaces TC-8 amendment 5's "every other row at its current form"): "a shortened list (the owner's ruling
+          // 23) must not cost another finding its sentences. The other rows keep the form they had beside the bare title row
+          // before W-104b (whole, where they were whole), and the list takes the room that is left: as many names as fit
+          // THERE, then "and N other funds" and the approved tail. Only if not even one name fits in that room do the other
+          // rows give way, part by part in the existing order, until one name fits; if it still does not, the title row
+          // stays (D30)." So K is first tested at lo0, the common cap the other rows had with this row as the bare title row;
+          // if no K fits there, K = 1 is tested with the other rows at their floor; when it fits, the other rows take the
+          // highest common cap that still lets one name fit, and K is then the most names that fit beside them at that cap.
+          // D57 (the Moderator's, same delegation): no minimum above one name.
           const sw = switchOf(pick.r);
           if (sw !== null) {
             const key = pick.r.card.key;
-            const fitsAt = (k: number): boolean => { shortened.set(key, { kind: 'short', names: k, others: sw.names.length - k }); return total(0) <= free + 1e-9; };
+            named.add(key);
+            const lo0 = capOf();
+            named.delete(key);
+            const fitsAt = (k: number, cap: number): boolean => { shortened.set(key, { kind: 'short', names: k, others: sw.names.length - k }); return total(cap) <= free + 1e-9; };
             let k = sw.names.length - 2;
-            while (k >= 1 && !fitsAt(k)) k--;
+            while (k >= 1 && !fitsAt(k, lo0)) k--;
             if (k >= 1) continue;
+            if (fitsAt(1, 0)) {
+              // The other rows gave way only as far as one name needs (cap1); the list then takes what that leaves, so K
+              // stays "the largest number for which the row fits" (ruling 23 b) when a cut at a part end frees more room.
+              const cap1 = capOf();
+              k = sw.names.length - 2;
+              while (k > 1 && !fitsAt(k, cap1)) k--;
+              if (k === 1) fitsAt(1, cap1);
+              continue;
+            }
             shortened.delete(key);
           }
           named.add(pick.r.card.key);
         }
-        let lo = 0;
-        let hi = Math.max(...cards.map((r) => formH(r, { kind: 'whole' })));
-        for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (total(mid) <= free + 1e-9) lo = mid; else hi = mid; }
+        const lo = capOf();
         const before = JSON.stringify([...cutForm]);
         cutForm.clear();
         for (const r of cards) { const fm = formAt(r, lo); if (fm.kind !== 'whole') cutForm.set(r.card.key, fm); }
