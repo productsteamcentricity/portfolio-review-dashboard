@@ -127,7 +127,9 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       assert.ok(f.kind === 'short' && f.names >= 1 && f.names <= 58 && f.names + f.others === 60, JSON.stringify(f));
       const K = f.kind === 'short' ? f.names : 0;
       assert.equal(x.rows[0], `Diagnosis: ${Array.from({ length: K }, (_x, i) => nameOf(i)).join(', ')} and ${60 - K} other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring.${CONTINUED_C13}`);
-      if (div) assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), `${DIV_EV}${CONTINUED_C13}`, 'DIV-03 at its floor (TC-8 amendment 5: K is taken with the other rows at their current form)');
+      // W-104c: D52 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it) replaced TC-8
+      // amendment 5's reading: K is taken in the room the other rows leave, so DIV-03 prints whole, as before the list was shortened
+      if (div) assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), DIV_ROW, 'DIV-03 prints whole, as before the list was shortened (D52; ruling 25 order)');
       assertNoFragment(x);
       assertContentArea(x.s);
     });
@@ -138,6 +140,8 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     const x = await slide(c, rules);
     const d = divCard(x.cards);
     assert.deepEqual(x.result.cutForms[d.key], { kind: 'parts', count: 1 });
+    // W-104c (ticket check 13, amendment 4): here PERF-06 is cut at a part end (its ruled sentence whole), not a shortened list
+    assert.deepEqual(x.result.cutForms[perfCard(x.cards).key], { kind: 'parts', count: 1 });
     assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), `${DIV_EV}${CONTINUED_C13}`, 'incomplete, not false: no sentence of DIV-03 on the slide');
     assert.ok(x.rows[0]!.endsWith(`continued monitoring.${CONTINUED_C13}`), x.rows[0]!.slice(-160));
     assertNoFragment(x);
