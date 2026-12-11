@@ -37,7 +37,9 @@ jobs:
   # (docs/new-build/toolchain.md). No npm cache: npm ci fetches exactly the lockfile's tarballs on every run.
   next:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30 minutes: the test suite runs twice (IST and UTC) and takes 13 to 15 minutes in all on a hosted runner (11 Dec 2026);
+    # at the earlier limit of 15 a slower runner was cut off in the second run with no test failing.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
