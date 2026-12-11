@@ -88,7 +88,7 @@ export type ProductSpec = { label: string } & LineSpec & { holdings?: number };
 export type AssetSpec = { asset: AssetKey; line: LineSpec; products: ProductSpec[] };
 
 const emptyMatrix = (level: 'client' | 'distributor'): EntityMatrixVM => ({
-  level, title: level === 'client' ? 'Allocation by client' : 'Allocation by distributor', shown: false, columns: [], rows: [],
+  level, title: level === 'client' ? 'Client Allocation' : 'Distributor Allocation', shown: false, columns: [], rows: [],
 });
 
 export type VMParts = {

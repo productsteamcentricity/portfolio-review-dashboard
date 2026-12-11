@@ -286,7 +286,13 @@ describe('W-9 family 2 (Yankee) in the same session: nothing of family 1 stays',
     assert.ok(Object.keys(f2.full.parts).some((p) => /^ppt\/notesSlides\//.test(p)), 'the full deck has notes parts (they were read)');
     assert.ok(Object.keys(f2.full.parts).includes('docProps/core.xml') && Object.keys(f2.full.parts).includes('docProps/app.xml'));
     assert.ok(Object.keys(f2.slideText.parts).includes('docProps/core.xml') && Object.keys(f2.slideText.parts).some((p) => /^ppt\/notesSlides\//.test(p)));
-    // Section 2's slide embeds its chart workbooks (the full deck of today has no chart part); their cells hold no figure of family 1
+    // W-117a: the full deck now carries slide C-09's chart (both families have two clients): its embedded workbook holds
+    // the client names and their shares, and none of family 1's.
+    assert.ok(Object.keys(f2.full.embedded).length > 0, 'the full deck embeds the C-09 chart workbook (it was read)');
+    const fullCells = Object.values(f2.full.embedded).flatMap((b) => b.cells.map((c) => c.v));
+    for (const t of F1_TEXT) assert.ok(!fullCells.some((v) => typeof v === 'string' && v.includes(t)), `the full deck's chart workbooks hold no "${t}"`);
+    assert.ok(fullCells.some((v) => typeof v === 'string' && F2_TEXT.some((t) => v.includes(t))), 'family 2\'s own client names are in its C-09 chart workbook (control)');
+    // Section 2's slide embeds its chart workbooks; their cells hold no figure of family 1
     assert.ok(Object.keys(f2.slideText.embedded).length > 0, 'section 2\'s slide embeds chart workbooks (they were read)');
     const chartCells = Object.values(f2.slideText.embedded).flatMap((b) => b.cells.map((c) => c.v));
     assert.deepEqual(F1_CHART_NUMS.filter((n) => chartCells.includes(n)), [], 'no chart figure of family 1 in family 2\'s chart workbooks');

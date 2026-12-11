@@ -38,7 +38,11 @@ type SectionDef = {
 const c = (id: string, title: string, rule: DataRule = 'data', role: SlideRole = 'content'): SlideDef => ({ id, title, role, rule });
 const BOTH: readonly DeckMode[] = ['RO', 'RB'];
 
-/** Section 6 of the design system, in order. Slide ids are component ids; ":variant" tells a component's second use apart. */
+/**
+ * Section 6 of the design system, in order. Slide ids are component ids; ":variant" tells a component's second use apart.
+ * W-117a, decision D20 (the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-09
+ * and C-10 take the screen's own titles, "Client Allocation" and "Distributor Allocation" (one fact, one wording).
+ */
 const SECTIONS: readonly SectionDef[] = [
   { id: 'opening', title: 'Opening', modes: BOTH, divider: false, downloadable: false, slides: [
     c('C-01', 'Cover', 'always', 'cover'), c('C-02', 'Title', 'always', 'title'),
@@ -50,7 +54,7 @@ const SECTIONS: readonly SectionDef[] = [
     c('C-07', 'Review snapshot'),
   ] },
   { id: 'portfolio-overview', title: 'Portfolio overview', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-08', 'Asset allocation'), c('C-09', 'Allocation by client'), c('C-10', 'Allocation by advisor'),
+    c('C-08', 'Asset allocation'), c('C-09', 'Client Allocation'), c('C-10', 'Distributor Allocation'),
     c('C-11', 'AMC allocation'), c('C-12', 'IPS compliance'),
   ] },
   { id: 'observations', title: 'Observations', modes: BOTH, divider: false, downloadable: true, slides: [

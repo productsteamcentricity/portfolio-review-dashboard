@@ -38,6 +38,7 @@ import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
+import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -51,6 +52,12 @@ export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group s
 export const PICKER_TITLE = 'Presentation';
 
 export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';
+/**
+ * W-117a, decisions D21 and D36 (the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
+ * them; the owner accepted "allocation for the family only" on 7 Dec 2026, item 50): C-09 at a client or adviser scope.
+ * A hidden matrix (fewer than two columns) gives the screen's own sentence (hiddenMatrixSentence) without its full stop.
+ */
+export const R_C09_SCOPE = 'Drawn for the family only: the Client Allocation compares the clients of the whole family';
 export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
 export const R_C22_NONE = 'No holding has a performance table';
 export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a deck: its 1Y, 3Y and 5Y CAGR variant is not built';
@@ -233,6 +240,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const absent = new Map<string, string>();
   const notes: Record<string, string> = {};
   if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
+  if (scope.kind !== 'family') absent.set('C-09', R_C09_SCOPE);
+  else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));
   if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
   const perf = deckPerformanceVM(inp.performance);
   if (scope.kind !== 'family') absent.set('C-22', R_C22_SCOPE);
@@ -242,7 +251,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
   for (const [id, reason] of analyticsAbsent(inp, scope.key)) absent.set(id, reason);
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
-  for (const id of ['C-07', 'C-08', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  for (const id of ['C-07', 'C-08', 'C-09', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }
