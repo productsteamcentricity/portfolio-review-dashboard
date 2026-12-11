@@ -103,8 +103,10 @@ describe('W-7: the full deck, in the manifest order', () => {
     for (const s of slides) assert.ok(s.xml.includes(DECK_PREVIEW_MARKER), `slide ${s.index} shows the marker`);
     assert.equal(DECK_PREVIEW_MARKER, PREVIEW_MARKER);
     // W-120 (D35): slide 2 is the title slide: the report name, the family label as the review bar prints it, the as-on date.
+    // W-118a (D44, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): no label is
+    // typed here, so the review bar's default word "Family" is not printed: report name and date only.
     assert.deepEqual(slides[1]!.shapes.filter((o) => o.name.startsWith('C-02 ') && o.hasText).map((o) => o.text),
-      ['Portfolio Review', reviewBar(store.get()).familyLabel, `Portfolio as on ${reviewBar(store.get()).asOnText}`]);
+      ['Portfolio Review', `Portfolio as on ${reviewBar(store.get()).asOnText}`]);
     assert.deepEqual([reviewBar(store.get()).familyLabel, reviewBar(store.get()).asOnText], ['Family', '30 Sep 2026']);
     // One audit entry: the file name (family label redacted), its SHA-256 and the slides it holds.
     const log = store.get().exportLog;

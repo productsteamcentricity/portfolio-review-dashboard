@@ -260,7 +260,9 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-13': C13_SIZES }; // W-120: C-02; W-117a: C-09
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-09 | C-09 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts
+const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts
+// W-118a (D44): these decks type no family label, so C-02 draws no label box here; the label at titleSlideName (54 pt) is
+// drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
 const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
@@ -753,9 +755,12 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
       else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
     assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-13': 5, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
-    // W-120: C-02 declares 4 (report name, family label, date, preview marker) and draws 4 on every title slide of these decks.
+    // W-120: C-02 declares 4 (report name, family label, date, preview marker). W-118a (D44, the Moderator's decision under
+    // the owner's delegation of 10 Dec 2026, he can overturn it): these decks type no family label, so the default word
+    // "Family" draws no label box and their title slides draw 3 (the family deck: report name, date, marker; the client
+    // deck: report name, the date box holding the scope line and the date, marker). The 4-box case is pinned in c02-title.
     assert.equal(BUDGETS['C-02'], 4);
-    assert.deepEqual(f.max['C-02'], { first: 4, continued: 0 });
+    assert.deepEqual(f.max['C-02'], { first: 3, continued: 0 });
     // D39: C-21's budget follows what it draws (title, footnote, preview marker, section label, notes box).
     assert.equal(BUDGETS['C-21'], 5);
     assert.equal(f.max['C-21']!.first, 5);
