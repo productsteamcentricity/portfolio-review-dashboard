@@ -201,14 +201,22 @@ export async function buildScreenDeck(
 ): Promise<ScreenDeck> {
   if (inp.overview.meta.previewMarker === null) throw new Error('A release deck needs the approved disclaimer (Q-07), which is not supplied yet');
   const plan = deckPlanOf(inp);
+  // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
+  const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
   const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids), ...(opts.renderers ?? {}) };
   for (const c of RENDERED_COMPONENTS) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
-    title: `${inp.overview.meta.familyLabel} Portfolio review`,
+    // W-118a (D54, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): at a client or
+    // adviser scope the file's title property adds the POSITION the file name carries (", Client 1" / ", Adviser 2"), never
+    // a name; a family deck's property is unchanged. Set here only (pptx.title), never in postprocessDeck.
+    title: `${inp.overview.meta.familyLabel} Portfolio review${scopeWord === null ? '' : `, ${scopeWord}`}`,
     logo: opts.logo, artwork: null, coverText: null, closingText: null,
-    // C-02 (W-120, D35): the family label as the review bar prints it and the analyst-set as-on date. The scope is not
-    // drawn on the title slide yet (hook for W-118a).
-    titleSlide: { familyLabel: inp.overview.meta.familyLabel, asOnText: inp.overview.meta.asOnText },
+    // C-02 (W-120, D35): the family label as the review bar prints it and the analyst-set as-on date. W-118a (D55, D58):
+    // at a client or adviser scope the scope's label (the words the other slides print), and its position word.
+    titleSlide: {
+      familyLabel: inp.overview.meta.familyLabel, asOnText: inp.overview.meta.asOnText,
+      scopeLabel: plan.scope.kind === 'family' ? null : plan.scope.label, scopeWord,
+    },
     reviewMode: inp.mode, // W-109b (D7): the review mode as a file property of the deck, no slide text
     mode: 'preview', disclaimer: null, previewMarker: DECK_PREVIEW_MARKER,
     content, now: opts.now,

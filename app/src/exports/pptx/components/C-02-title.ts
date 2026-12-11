@@ -13,7 +13,19 @@
 //     prints; never today's date.
 //   - a missing label or date draws NO box: never a dash alone, never today's date, never a guessed value.
 // Not built here: the grey circle, the black rule and band of the design row (as C-01 and C-03: default awaiting the
-// owner); the legacy ordinal superscript on the date; the scope (a client's or adviser's) on this slide (see scopeLabel).
+// owner); the legacy ordinal superscript on the date.
+//
+// W-118a, decisions D44, D55 and D58 (each the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+// overturn it; none is the owner's ruling):
+//   - D44: the family label is printed in its normalised form (checkLabel's: trimmed, inner runs of spaces collapsed);
+//     when it is the review bar's default word "Family" (exactly, after normalising; typed or not: the bar cannot tell
+//     them apart; "family" in lower case is printed) no label box is drawn and the date moves up;
+//   - D55: at a client or adviser scope the scope's own label (the words the scope picker and the other slides print) is
+//     the first paragraph of the existing date box, with no full stop and no new box; nothing new at family scope. A
+//     family label that cannot fit beside it is left out (never a refused deck, D26's principle);
+//   - D58: a scope label too long to fit even with no family label prints the position word of the deck's file name
+//     ("Client 1" / "Adviser 2") in its place.
+// A typed (non-default) label at family scope keeps the fixed layout of W-120, byte for byte; every other case flows.
 // Known issue (D35 addition): with no cover artwork the placeholder cover also prints "Portfolio Review", so two
 // consecutive slides show the same words until the artwork is supplied; the cover is unchanged.
 
@@ -22,7 +34,7 @@ import { colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration, typ
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 import type { Measure } from '../measure.ts';
-import { checkLabel } from '../../../views/labels.ts';
+import { checkLabel, DEFAULT_FAMILY_LABEL } from '../../../views/labels.ts';
 import { COVER_DEFAULT_TEXT } from './C-01-cover.ts';
 import { C03_LAYOUT } from './C-03-section-divider.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
@@ -82,11 +94,10 @@ export type C02Options = {
   familyLabel: string | null;
   /** The analyst-set as-on date of the review ("D Mon YYYY"); null: no date box. */
   asOnText: string | null;
-  /**
-   * HOOK, NOT DRAWN (a later piece, W-118a): the deck's scope (a client's or an adviser's) for this slide. Accepted and
-   * ignored today, so a client-scope deck's title slide names the family only (true, incomplete).
-   */
+  /** W-118a (D55): the deck's scope label at a client or adviser scope; null or absent at family scope (nothing printed). */
   scopeLabel?: string | null;
+  /** W-118a (D58): the position word of the deck's file name ("Client 1" / "Adviser 2"), printed when the label cannot fit. */
+  scopeWord?: string | null;
   logo: Logo | null;
   previewMarker: string | null;
   measure: Measure;
@@ -99,21 +110,94 @@ export function c02DateLine(asOnText: string): string {
   return line.slice(0, -1);
 }
 
-/** The text of each box, or null where no box is drawn. A label that fails checkLabel is a caller's error (throws). */
-export function c02Text(opts: Pick<C02Options, 'familyLabel' | 'asOnText'>): { report: string; family: string | null; date: string | null } {
+/**
+ * The text of each box before the fit, or null where no box is drawn. A label that fails checkLabel is a caller's error
+ * (throws). The family label is the normalised one (checkLabel's), and none when that is the default word "Family" (D44).
+ */
+export function c02Text(opts: Pick<C02Options, 'familyLabel' | 'asOnText' | 'scopeLabel'>): { report: string; family: string | null; scope: string | null; date: string | null } {
   const raw = opts.familyLabel === null ? '' : opts.familyLabel.trim();
   let family: string | null = null;
   if (raw !== '') {
     const c = checkLabel(opts.familyLabel as string);
     if (!c.ok) throw new Error(`C-02: the family label is refused: ${c.reason}`);
-    family = opts.familyLabel as string;
+    family = c.label === DEFAULT_FAMILY_LABEL ? null : c.label;
   }
+  const scope = opts.scopeLabel == null ? '' : opts.scopeLabel.trim();
   const asOn = opts.asOnText === null ? '' : opts.asOnText.trim();
-  return { report: COVER_DEFAULT_TEXT, family, date: asOn === '' ? null : c02DateLine(asOn) };
+  return { report: COVER_DEFAULT_TEXT, family, scope: scope === '' ? null : scope, date: asOn === '' ? null : c02DateLine(asOn) };
 }
 
-function addLine(slide: FrameSlideObject, text: string, box: Box, size: TypeRole, name: string, valign: 'top' | 'middle' | 'bottom'): void {
-  slide.addText(xmlSafe(text), {
+/** The content area's lower edge (y 70 to 495, the declared layout above): the rule ends on or above it. */
+const BOTTOM = 495;
+const NAME_LINE = 54 * LINE; // 64.8
+const REPORT_LINE = 28 * LINE; // 33.6
+
+export type C02Plan = {
+  family: string | null;
+  /** The date box's paragraphs: the scope line (if any), then the date line (if any). */
+  dateLines: string[];
+  boxes: { family: Box | null; date: Box | null; rule: Box };
+  /** True when the boxes are the fixed W-120 layout (a typed label at family scope, or no scope and no flow needed). */
+  fixed: boolean;
+  /** What was left out or replaced to fit, never a refused deck: D55 and D58. */
+  fallback: { familyLeftOut: boolean; scopeWord: boolean };
+};
+
+/**
+ * Where each box goes (W-118a). A typed label at family scope: the fixed layout. Otherwise the boxes flow from y 114 (8 pt
+ * under the report name): [family label, n lines x 64.8] then [date box: scope line(s) and date line, lines x 33.6], each
+ * followed by 8 pt, then the rule. The rule must end by y 495: 114 + 64.8n + 8 + 33.6(s + d) + 8 + 3.6 <= 495. Never throws.
+ */
+export function c02Plan(opts: Pick<C02Options, 'familyLabel' | 'asOnText' | 'scopeLabel' | 'scopeWord'>, measure: Measure): C02Plan {
+  const t = c02Text(opts);
+  const lines = (text: string, size: number): number => measure.lines(xmlSafe(text), size, true, W);
+  if (t.scope === null && t.family !== null) {
+    return {
+      family: t.family, dateLines: t.date === null ? [] : [t.date],
+      boxes: { family: C02_LAYOUT.family, date: t.date === null ? null : C02_LAYOUT.date, rule: C02_LAYOUT.rule },
+      fixed: true, fallback: { familyLeftOut: false, scopeWord: false },
+    };
+  }
+  const d = t.date === null ? 0 : 1;
+  const top = FAMILY_Y;
+  const ends = (n: number, s: number): number => {
+    let y = top;
+    if (n > 0) y += n * NAME_LINE + GAP;
+    if (s + d > 0) y += (s + d) * REPORT_LINE + GAP;
+    return y + C02_LAYOUT.rule.h;
+  };
+  const room = (n: number, s: number): boolean => ends(n, s) <= BOTTOM + 1e-9;
+  let scope = t.scope;
+  let scopeWord = false;
+  if (scope !== null && !room(0, lines(scope, 28))) {
+    const word = opts.scopeWord == null ? '' : opts.scopeWord.trim();
+    scope = word !== '' && room(0, lines(word, 28)) ? word : null;
+    scopeWord = true;
+  }
+  const s = scope === null ? 0 : lines(scope, 28);
+  let family = t.family;
+  const n = family === null ? 0 : lines(family, 54);
+  const familyLeftOut = family !== null && !room(n, s);
+  if (familyLeftOut) family = null;
+  let y = top;
+  let familyBox: Box | null = null;
+  if (family !== null) {
+    familyBox = { x: X, y, w: W, h: n * NAME_LINE };
+    y += familyBox.h + GAP;
+  }
+  const dateLines = [...(scope === null ? [] : [scope]), ...(t.date === null ? [] : [t.date])];
+  let dateBox: Box | null = null;
+  if (dateLines.length > 0) {
+    dateBox = { x: X, y, w: W, h: (s + d) * REPORT_LINE };
+    y += dateBox.h + GAP;
+  }
+  return { family, dateLines, boxes: { family: familyBox, date: dateBox, rule: { ...C02_LAYOUT.rule, y } }, fixed: false, fallback: { familyLeftOut, scopeWord } };
+}
+
+function addLine(slide: FrameSlideObject, text: string | string[], box: Box, size: TypeRole, name: string, valign: 'top' | 'middle' | 'bottom'): void {
+  const body = typeof text === 'string' ? xmlSafe(text)
+    : text.map((p, i) => ({ text: xmlSafe(p), options: i < text.length - 1 ? { breakLine: true } : {} }));
+  slide.addText(body, {
     ...inchBox(box), fontFace: FONT, fontSize: typeSize(size), bold: true, color: colour('ink'),
     align: 'left', valign, margin: NO_MARGIN, wrap: true, objectName: name,
   });
@@ -124,15 +208,17 @@ export function renderC02(pptx: PptxPresentation, opts: C02Options): void {
   const L = C02_LAYOUT;
   const fits = (text: string, role: TypeRole, lines: number): boolean => opts.measure.lines(xmlSafe(text), typeSize(role), true, L.report.w) <= lines;
   if (!fits(t.report, 'titleSlideReport', 1)) throw new Error('C-02: the report name does not fit its line');
+  // A checkLabel-valid label in its normalised form takes at most C02_FAMILY_LINES lines (see there): this cannot fail.
   if (t.family !== null && !fits(t.family, 'titleSlideName', L.familyLines)) throw new Error(`C-02: the family label needs more than ${L.familyLines} lines`);
   if (t.date !== null && !fits(t.date, 'titleSlideReport', 1)) throw new Error('C-02: the date line does not fit its line');
+  const p = c02Plan(opts, opts.measure);
   const slide = pptx.addSlide() as FrameSlideObject;
   slide.background = { color: colour('white') };
   addRing(slide, L.ring, C02_NAMES.ring, L.ringWidth);
   addLine(slide, t.report, L.report, 'titleSlideReport', C02_NAMES.report, 'bottom');
-  if (t.family !== null) addLine(slide, t.family, L.family, 'titleSlideName', C02_NAMES.family, 'middle');
-  if (t.date !== null) addLine(slide, t.date, L.date, 'titleSlideReport', C02_NAMES.date, 'top');
-  slide.addShape('rect', { ...inchBox(L.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C02_NAMES.rule });
+  if (p.family !== null && p.boxes.family) addLine(slide, p.family, p.boxes.family, 'titleSlideName', C02_NAMES.family, p.fixed ? 'middle' : 'top');
+  if (p.boxes.date) addLine(slide, p.dateLines.length === 1 ? p.dateLines[0] as string : p.dateLines, p.boxes.date, 'titleSlideReport', C02_NAMES.date, 'top');
+  slide.addShape('rect', { ...inchBox(p.boxes.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C02_NAMES.rule });
   if (opts.logo) addPlaceholderLogo(slide, opts.logo);
   addFooter(slide, { previewMarker: opts.previewMarker });
 }
