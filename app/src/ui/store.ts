@@ -936,7 +936,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     set({ ...s, busy: kind });
     try {
       const result = slide
-        ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same)
+        ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same, clickMode) // W-109b (D7): the mode read at the click, as the audit entry's
         : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct } }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {

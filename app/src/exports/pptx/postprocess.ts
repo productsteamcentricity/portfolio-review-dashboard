@@ -23,6 +23,8 @@
 
 import type { JSZipInstance, JSZipObject, JSZipStatic } from './pptxgen-types.ts';
 import { FONT } from './chrome.ts';
+import { MODE_LABEL } from '../../views/observations-vm.ts';
+import type { ObservationMode } from '../../model/observation.ts';
 
 export type LabelPosition = 'bestFit' | 'outEnd';
 
@@ -58,7 +60,17 @@ export type BarLabels = {
   series: ReadonlyArray<{ points: ReadonlyArray<string | null> }>;
 };
 
-export type PostprocessSpec = { now: string; charts: ReadonlyArray<ChartLabels | BarLabels> };
+export type PostprocessSpec = {
+  now: string;
+  charts: ReadonlyArray<ChartLabels | BarLabels>;
+  /**
+   * W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the review mode
+   * the deck was made in. Written into docProps/core.xml as `cp:category`, the screen's own label (MODE_LABEL), and nowhere
+   * else: no slide text, no audit entry, no manifest row. Left out, the file names no mode. Named `reviewMode` because
+   * frame-build's `mode` is preview or final.
+   */
+  reviewMode?: ObservationMode;
+};
 
 /**
  * Text that XML 1.0 can carry: control characters other than tab, line feed and carriage return, lone surrogates
@@ -299,6 +311,20 @@ export function w3cdtf(iso: string): string {
   return d.toISOString().replace(/\.\d{3}Z$/, () => 'Z');
 }
 
+/**
+ * W-109b (D7): the deck's file property naming the review mode: `<cp:category>label</cp:category>`, replacing the element when
+ * the part has one (once, attributes dropped) and else added before `</cp:coreProperties>`. The core properties schema
+ * (ECMA-376 Part 2, OPC, opc-coreProperties.xsd: CT_CoreProperties is an xsd:all, each element at most once, in any order)
+ * leaves the element's place free. The `cp:` prefix is the one the part already declares. A part with no root close is left as it is.
+ */
+export function setCoreCategory(coreXml: string, label: string): string {
+  const element = `<cp:category>${xmlEscape(xmlSafe(label))}</cp:category>`;
+  const existing = /<cp:category\b[^>]*?(?:\/>|>[^<]*<\/cp:category>)/;
+  if (existing.test(coreXml)) return coreXml.replace(existing, () => element);
+  if (!coreXml.includes('</cp:coreProperties>')) return coreXml;
+  return coreXml.replace('</cp:coreProperties>', () => `${element}</cp:coreProperties>`);
+}
+
 export function setCoreDates(coreXml: string, iso: string): string {
   const when = w3cdtf(iso);
   return coreXml
@@ -445,7 +471,13 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
   if (missing.length) throw new Error(`charts not found in the deck: ${missing.join(', ')}`);
 
   const core = zip.file('docProps/core.xml');
-  if (core) replaced.set('docProps/core.xml', setCoreDates(await core.async('string'), spec.now));
+  if (core) {
+    const dated = setCoreDates(await core.async('string'), spec.now);
+    // W-109b (D7): a caller that names no mode writes no property; a mode no label is known for is refused.
+    const label = spec.reviewMode === undefined ? null : MODE_LABEL[spec.reviewMode];
+    if (spec.reviewMode !== undefined && typeof label !== 'string') throw new Error(`the review mode must be 'RO' or 'RB', not ${JSON.stringify(spec.reviewMode) ?? String(spec.reviewMode)}`);
+    replaced.set('docProps/core.xml', label === null ? dated : setCoreCategory(dated, label));
+  }
   const app = zip.file('docProps/app.xml');
   if (app) replaced.set('docProps/app.xml', appFontsUsed(await app.async('string'), FONT));
 
