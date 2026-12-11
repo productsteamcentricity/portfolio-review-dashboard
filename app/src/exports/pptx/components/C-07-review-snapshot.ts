@@ -54,7 +54,11 @@ import { APPROVED_ADVICE_EXCEPTIONS, WORDING_AWAITING_OWNER } from '../../../obs
 import { fillTemplate } from '../../../observations/framework.ts';
 import type { Observation } from '../../../model/observation.ts';
 import { PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT, PERF_TENORS } from '../../../observations/rules/perf-06.ts';
-import { nameList } from '../../../observations/rules/shared.ts';
+import { fmtPct, nameList } from '../../../observations/rules/shared.ts';
+import { TRIGGER_NOT_MET } from '../../../observations/rules/index.ts';
+import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
+import { selectOverlap } from '../../../engine/overlap.ts';
+import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
 export const C07_ID = 'C-07';
@@ -74,7 +78,8 @@ export const C07_NOT_SHOWN = 'not shown on this slide yet';
 /** Default awaiting the owner: the tile of a fact whose text is in the notes under the cards. */
 export const C07_IN_NOTES = 'In the notes below';
 export const FAMILY_TITLE: Readonly<Record<SnapshotFamily, string>> = { concentration: 'Concentration', overlap: 'Overlap', 'fund-quality': 'Fund quality' };
-/** Default awaiting the owner: the status row of a family with no fired rule (the rule bank's neutral fact line is not built). */
+/** Default awaiting the owner: the status row of a family with no fired rule whose silent rules carry no neutral fact line
+ * (W-107a, ticket check 8 W-107 amendment 2: kept for such a family). */
 export const NEUTRAL_NOT_BUILT = 'its neutral fact line is not built yet';
 /** W-66b C-F1, default awaiting the owner: the end of a card text cut to fit the one C-07 (the working mark removed from
  * the printed text by the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)"). */
@@ -139,7 +144,25 @@ export type C07Sources = {
   overlapWhy?: string | null;
   /** W-74: the funds of the scope's overlap read from an uploaded statement, by the engine's fund index. */
   overlapUploaded?: ReadonlyMap<number, UploadItem>;
+  /** W-107a (F10, the share of pairs at or above the high-overlap threshold): c07OverlapHigh of the funds ticked in section 4. */
+  overlapHigh?: C07OverlapHigh | null;
 };
+
+/** W-107a: the pairs of the ticked funds that have a figure (`total`) and those at or above the approved high-overlap
+ * threshold (`high`, observations/thresholds.json overlap_pair_high_pct, D-030; never the analyst's threshold). */
+export type C07OverlapHigh = { high: number; total: number; thresholdText: string };
+export function c07OverlapHigh(result: OverlapResult, selected: readonly number[]): C07OverlapHigh {
+  const t = OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct;
+  // selectOverlap counts a pair only when it has a figure; a pair reading 35.00 is at 35 (the engine's figures are rounded)
+  return { high: selectOverlap(result, { selected, thresholdPct: t }).pairs.length, total: selectOverlap(result, { selected, thresholdPct: 0 }).pairs.length, thresholdText: fmtPct(t) };
+}
+/** W-107a: the share sentence in the rule bank's words (§6, DIV-04 evidence: "{pairs_high} of the {pairs_total} pairs share
+ * {pair_high_pct} or more."); for one pair "0 of the 1 pair shares 35.00% or more." (the singular is the Moderator's grammar
+ * default, ticket check 8 W-107 amendment 1). Null when no ticked pair has a figure. */
+export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
+  if (x.total <= 0) return null;
+  return x.total === 1 ? `${x.high} of the 1 pair shares ${x.thresholdText} or more.` : `${x.high} of the ${x.total} pairs share ${x.thresholdText} or more.`;
+}
 
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
 const fig = (id: string, label: string, f: Figure): C07Fact => ({ id, label, display: f.display, why: null });
@@ -217,7 +240,9 @@ export function c07Facts(src: C07Sources): C07Facts {
   const pair = ol?.pairs[0] ?? null;
   const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
     : dashOf('F10', 'Overlap', ol ? `no pair of the funds ticked in section 4 is at or above its threshold (${ol.meta.thresholdText})` : src.overlapWhy ?? 'the overlap of this scope is not available');
-  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the funds ticked in section 4 at or above ${ol.meta.thresholdText}.`, sentence(ol.asOn));
+  // W-107a: the share of the ticked pairs at or above the high-overlap threshold ends the F10 note (a protected note)
+  const share = ol && pair && src.overlapHigh ? c07OverlapShareSentence(src.overlapHigh) : null;
+  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the funds ticked in section 4 at or above ${ol.meta.thresholdText}.${share ? ` ${share}` : ''}`, sentence(ol.asOn));
   // W-74: the holdings behind F5 and F6 (the equity look-through) and the two funds of F10 read from an uploaded statement,
   // with section 4's mark, and its dates sentence (protected notes)
   const upEq = eq ? vmUploadItems(eq.contributors) : [];
@@ -312,7 +337,12 @@ function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly {
   const title = FAMILY_TITLE[fam];
   const notRun = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) !== 'silent');
   const notTested = vm.notTested.filter((r) => built.includes(r.ruleId)).map((r) => r.ruleId);
-  const silent = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) === 'silent').map((r) => r.ruleId);
+  const silentRows = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) === 'silent');
+  const silent = silentRows.map((r) => r.ruleId);
+  // W-107a: the neutral fact lines, each the view-model's own silent line, printed only for a rule evaluated that found
+  // nothing and that carries an outcome note (reason "trigger not met; <note>"; ticket check 8 W-107 amendment 3): never a
+  // bare "silent: trigger not met", never a line of a rule silent for another reason (coverage, a stale input)
+  const neutral = silentRows.filter((r) => r.reason.startsWith(`${TRIGGER_NOT_MET}; `)).map((r) => sentence(r.line));
   const tailNotBuilt = notBuilt.length ? ` Not built: ${notBuilt.join(', ')}.` : '';
   const out: string[] = [];
   if (notRun.length > 0 || notTested.length > 0) {
@@ -322,8 +352,15 @@ function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly {
     out.push(...notRun.map((r) => sentence(r.line)));
     if (notTested.length) out.push(`Not tested on this scope: ${notTested.join(', ')}.`);
     if (silent.length) out.push(`Evaluated and did not fire: ${silent.join(', ')}.`);
+    // W-107a (ticket check 9, W-107 amendment 6): a family with a rule not evaluated prints its neutral lines here too
+    out.push(...neutral);
   } else if (built.length > 0) {
-    out.push(`${title}: no rule of this family fired on the data supplied (evaluated: ${silent.join(', ') || built.join(', ')}); ${NEUTRAL_NOT_BUILT}.`);
+    const head = `${title}: no rule of this family fired on the data supplied (evaluated: ${silent.join(', ') || built.join(', ')})`;
+    if (neutral.length > 0) out.push(`${head}.`, ...neutral);
+    // D5 REVISED (R2, R3), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): "when
+    // PERF-06 is silent and shares are missing, the row ends at "(evaluated: ...)." and the "not built" tail is not printed"
+    else if (fam === 'fund-quality' && silent.includes('PERF-06')) return `${head}.`;
+    else out.push(`${head}; ${NEUTRAL_NOT_BUILT}.`);
   } else {
     out.push(`${title}: no rule of this family is built yet.`);
   }

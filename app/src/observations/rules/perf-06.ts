@@ -52,9 +52,10 @@
 
 import { defineRule } from '../framework.ts';
 import type { Finding } from '../framework.ts';
-import { isFiniteNum, isObj, isText, nameList } from './shared.ts';
+import { fmtPct, isFiniteNum, isObj, isText, nameList } from './shared.ts';
 import { displayRounded, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
+import type { ObservationInput } from '../../model/observation.ts';
 
 /** One fund as the adapter gives it (adapter.ts PerfFundRowOut). */
 export type PerfFundRow = {
@@ -209,6 +210,50 @@ function tenorLine(f: PerfFundRow, t: PerfTenor): string | null {
  * only). */
 const evidenceLines = (x: FundReadings): Array<{ t: PerfTenor; line: string }> =>
   PERF_TENORS.flatMap(([t]) => { const line = tenorLine(x.f, t); return line === null ? [] : [{ t, line }]; });
+
+// ---- W-107a: the fund-quality neutral fact line (decision D5, the Moderator's decision under the owner's delegation of 10 Dec
+// 2026; he can overturn it). Its last form, "D5 REVISED (R2, R3)": "as Set 2, with coverage "on at least one reading"; when
+// PERF-06 is silent and shares are missing, the row ends at "(evaluated: ...)." and the "not built" tail is not printed."
+// Set 2: the line reads "No fund lags its benchmark on two or more readings." ("lags" is PERF-06's own verb: behind by 0.10
+// points or more on the printed figures) and prints only when PERF-06 was evaluated and produced no finding. A silent PERF-06
+// means no fund lags on ANY reading, so the line is true at any persistence_tenors; a fund only "in line" (0.01 to 0.09 pp
+// behind) does not lag and the line stays true of it.
+
+/** D5 REVISED: the neutral line's words (lower case after "trigger not met; ", as the other outcome notes). ONE constant. */
+export const PERF_06_NEUTRAL_TEXT = 'no fund lags its benchmark on two or more readings';
+
+/**
+ * W-107a (ticket check 9, W-107 amendment 3): the share of the mutual fund book (quants.fundShare, the percent of ALL
+ * mutual-fund holdings of the scope) held by the funds PERF-06 could compare: the funds of perf.byFund.vsBenchmark, each with
+ * at least one reading where both its return and its benchmark's are present (adapter.ts). The unrounded percent, or null
+ * when either input is not a value, or a compared fund has no share (never a guessed 0). Pure: evaluate does not call it.
+ */
+export function perf06BookCoverage(m: ObservationInput['metrics']): number | null {
+  const f = m['perf.byFund.vsBenchmark'];
+  const s = m['quants.fundShare'];
+  if (f?.kind !== 'value' || !isPerfFundRows(f.v) || s?.kind !== 'value' || !isFundShares(s.v)) return null;
+  const share = new Map(s.v.map((x) => [x.key, x.pct]));
+  let sum = 0;
+  for (const x of f.v) {
+    const p = share.get(x.key);
+    if (p === undefined) return null;
+    sum += p;
+  }
+  return sum;
+}
+
+/** The coverage clause in the words of ticket check 9, R1 (D5 REVISED R2: "on at least one reading"); one function, for
+ * C-07's status line and for tile F11 (W-108b). `pct` is perf06BookCoverage's percent, printed as the texts print one. */
+export const perf06CoverageClause = (pct: number): string =>
+  `funds making up ${fmtPct(pct)} of the mutual fund book could be compared with their benchmarks on at least one reading`;
+
+/** W-107a: PERF-06's outcome note for a SILENT result (rules/index.ts OUTCOME_NOTES; added by views/observations-vm.ts only
+ * when the reason is exactly "trigger not met"): the neutral line and the coverage clause; null, and no line, when the
+ * shares are missing (D5 REVISED R3). */
+export function perf06OutcomeNote(m: ObservationInput['metrics']): string | null {
+  const cov = perf06BookCoverage(m);
+  return cov === null ? null : `${PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov)}`;
+}
 
 export const PERF_06 = defineRule({
   id: 'PERF-06',

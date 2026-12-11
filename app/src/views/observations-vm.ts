@@ -47,7 +47,7 @@ import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
-import { CARD_NOTES_FILL, OUTCOME_NOTES, RULES, shippedRules } from '../observations/rules/index.ts';
+import { CARD_NOTES_FILL, NEUTRAL_LINE_RULES, OUTCOME_NOTES, RULES, shippedRules, TRIGGER_NOT_MET } from '../observations/rules/index.ts';
 import { countOf } from '../observations/rules/shared.ts';
 
 export const MODE_LABEL: Readonly<Record<ObservationMode, string>> = Object.freeze({
@@ -209,11 +209,15 @@ export function compositionFor(
 
 const NL_CHAR = String.fromCharCode(10);
 
-/** W-60b H1: a silent result of a rule with an outcome note (rules/index.ts OUTCOME_NOTES) carries what the rule did not test. */
-function withOutcomeNotes(c: Composition, metrics: Record<string, Value<unknown>>): Composition {
+/** W-60b H1: a silent result of a rule with an outcome note (rules/index.ts OUTCOME_NOTES) carries what the rule did not test.
+ * W-107a (ticket check 8, W-107 amendment 4; ticket check 9, W-107 amendment 4): a neutral fact line (CON-01, PERF-06:
+ * NEUTRAL_LINE_RULES) is added only when the reason is exactly "trigger not met" (the rule was evaluated and found nothing);
+ * DIV-03, DIV-08 and DIV-09 keep their notes on any silent result, as before. Exported for the tests of the lines. */
+export function withOutcomeNotes(c: Composition, metrics: Record<string, Value<unknown>>): Composition {
   let changed = false;
   const notFired = c.notFired.map((r) => {
-    const note = r.kind === 'silent' ? OUTCOME_NOTES[r.ruleId]?.(metrics) ?? null : null;
+    const neutralOk = !NEUTRAL_LINE_RULES.has(r.ruleId) || r.reason === TRIGGER_NOT_MET;
+    const note = r.kind === 'silent' && neutralOk ? OUTCOME_NOTES[r.ruleId]?.(metrics) ?? null : null;
     if (note === null) return r;
     changed = true;
     return { ...r, reason: `${r.reason}; ${note}` };
