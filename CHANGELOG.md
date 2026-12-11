@@ -15,6 +15,56 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   without changing anything else."; on the slides' gold-price and US-dollar figures, shown as the research team wrote them: "Yes, as
   they are (Recommended)".
 
+### Changed (records, registers-22, 11 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #205 to #212 (11 Dec 2026), copied from the pull request texts, the workers' record lines and
+  the reviewers' notes, and the Moderator's decisions D50 to D59 under the owner's delegation of 10 Dec 2026. No new owner ruling was made on 11 Dec
+  2026 about what a screen, slide or sheet shows. `docs/project-control/DECISION_LOG.md`: the ruling-23 row says PR #207 built it; section 2.6 gains
+  D50 to D59 (each one the owner can overturn) and its "Built" column names the PR for D7, D11, D12, D20 to D22, D36 and D47 to D49.
+  `docs/KNOWN_ISSUES.md`: KI-423, KI-440, KI-467 and KI-468 closed; notes on KI-384, KI-386, KI-449, KI-457, KI-458 and KI-471; KI-474 to KI-486 added.
+  `docs/coordination/PENDING_USER_INPUT.md`: question 87 added; 77, 83 and 85 updated; none answered. `docs/new-build/05-feature-parity-matrix.md`
+  (14 rows to "in progress", each checked against the code and its test header; none at parity; the navigation rows' components corrected) and
+  `08-regression-test-plan.md` (AC-03, AC-11, AC-15, AC-16); `docs/PRD.md` §13 status; `docs/PROJECT_STATE.md`.
+
+### Added and changed (11 Dec 2026: PRs #205 to #212; the two allocation slides, the shortened fund list, the scoped workbook, the deck's mode property and two proof pieces; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge. "The Moderator's decision" means a
+decision under the owner's delegation of 10 Dec 2026 (decision log section 2.6; he can overturn it).
+- **#205 records round 21:** the entry "records, registers-21" below. Docs only; `/next/` unchanged (12,520,232 bytes).
+- **#206 deck: the Client Allocation slide, C-09 (changes `/next/`: 12,537,839 bytes):** under "Asset mix of each client (% of that client's market
+  value)" a native, editable 100% stacked bar chart, one bar per client, and below it the screen's Client Allocation table as a native table, cell for
+  cell (no second calculation; each bar on that client's own Grand Total, unrounded; one-decimal labels, none under 2%). A client with a market value of
+  0 or less, or a negative part, stays in the table, is left out of the chart and is named in the footnote. Clients in blocks of 10, the table running
+  on with "(n/N)". Family scope only (the owner's ruling of 7 Dec 2026): not offered for one client or one adviser, with the reason in words. Decks
+  without the slide are byte-identical. The title, heading, chart form and footnote are the Moderator's decisions (D20 to D22, D36, D49). Not
+  checked: how PowerPoint renders the chart (question 85). Full suite 4,958 tests, all pass (Asia/Kolkata and UTC). Two reviews (code; financial).
+- **#207 Review Snapshot: a long lagging-funds list prints as many names as fit, then the count of the others (changes `/next/`: 12,542,525 bytes):** the
+  owner's ruling 23, "Shorten the list (Recommended)": whole names in the finding's own order, then "and N other funds" and the approved sentence's
+  own ending; never "1 other fund"; the pointer is the true one. Not shortened: the one-reading sentence, an analyst's edited row, other findings. 792
+  of 805 test decks identical; the 13 that differ are those whose bare title row became the list. The Moderator's decisions D11 and D12 (revised).
+  The code review found that the shortened list can cost another finding on the slide its sentences; merged as is, the correction is a piece in
+  build (D52, D57; KI-474). Full suite 4,975 tests, all pass. Two reviews (code; what a client reads). KI-440 closed.
+- **#208 deck: the Distributor Allocation slide, C-10 (changes `/next/`: 12,544,843 bytes):** right after C-09, with the same code, under "Asset mix
+  of each distributor (% of that distributor's market value)"; a client split between two distributors appears under both by its parts, and both
+  Grand Totals equal the family total; holdings naming no distributor appear as "Distributor not given". Family scope only. On both slides the
+  left-out sentence now follows the pie slide's pattern and a note that explains a chart segment prints on the slide with the chart (D49). The code
+  review found an extreme input (nine or more left-out names of 120 characters) that makes the deck refuse instead of falling back: queued
+  (KI-475). Full suite 4,984 tests, all pass. Two reviews (code; financial).
+- **#209 workbook: scope wordings made true, and a Portfolio Overview for a client's or adviser's workbook (changes `/next/`: 12,548,933 bytes):** a
+  scoped Portfolio Overview of plain values from the screen's own figures for that scope (D48); the note on five family sheets and the Read Me's
+  Observations line reworded (D47); the Read Me's Purpose row at a scope; the Fund IRR reason at an adviser scope chosen by case (D50); an adviser's
+  scope said once in words (D51). The financial review found one sentence untrue in one case and one total unexplained; both were fixed before merge
+  and re-checked. A family workbook changes in six cells only. Full suite 4,971 tests: all pass in UTC; in Asia/Kolkata all but the known wall-clock
+  test (KI-448). Two reviews and a re-check. KI-467 and KI-468 closed; KI-477.
+- **#210 proof: the page's sections and navigation (tests only; `/next/` unchanged, 12,548,933 bytes):** 17 navigation tests in CI (the nine tabs, each
+  link worked out by hand; the MF Screener link opens in a new tab with "noopener noreferrer" and the build refuses an unsafe link); two browser
+  scripts run locally (222 and 18 checks). No expected gap. Full suite 4,992 tests, all pass. KI-479.
+- **#211 proof: missing benchmarks, the monitor upload and the Screener data pack (tests only; `/next/` unchanged, 12,548,933 bytes):** AC-11 (10 tests),
+  the upload half of AC-15 (11 tests), AC-16 with E-139 (19 tests); synthetic data only. Seven gaps pinned as `EXPECTED GAP` (KI-480 to KI-486). Full
+  suite 5,015 tests, all pass.
+- **#212 deck: the file's properties name the review mode (changes `/next/`: 12,550,031 bytes, SHA-256 `15ccfecf...`):** the existing mode label as the
+  Category property of the deck file, imported from its one definition, for every kind of deck; nothing visible changes (decks compared part by
+  part: only `docProps/core.xml` differs, by that one element). AC-03's pinned line is now a real assertion. The Moderator's decision D7. Full suite
+  4,998 tests, all pass (before a tests-only merge of main). One review. KI-423 closed; KI-478.
+
 ### Changed (records, registers-21, 11 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #188 to #204 (10 and 11 Dec 2026), copied from the pull request texts, the workers' record lines
   and the reviewers' notes; the owner's rulings 22 to 28 of 10 Dec 2026 and his delegation of the same evening; and the Moderator's decisions D1 to D49
