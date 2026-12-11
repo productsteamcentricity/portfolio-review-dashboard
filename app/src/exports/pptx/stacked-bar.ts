@@ -76,6 +76,10 @@ function check(spec: StackedBarSpec): void {
   if (n === 0) throw new RangeError(`${spec.objectName}: no category`);
   if (spec.series.length === 0) throw new RangeError(`${spec.objectName}: no series`);
   if (!(Number.isFinite(spec.labelMinPct) && spec.labelMinPct >= 0)) throw new RangeError(`${spec.objectName}: label threshold ${spec.labelMinPct}`);
+  // W-117a (review V-122 follow-up F3): two series of one name would make an ambiguous legend.
+  const names = spec.series.map((s) => s.name);
+  const twice = names.find((x, i) => names.indexOf(x) !== i);
+  if (twice !== undefined) throw new RangeError(`${spec.objectName}: two series are named ${twice}`);
   for (const s of spec.series) {
     if (s.values.length !== n) throw new RangeError(`${spec.objectName}: series ${s.name} has ${s.values.length} values for ${n} categories`);
     for (const v of s.values) if (!(Number.isFinite(v) && v >= 0)) throw new RangeError(`${spec.objectName}: series ${s.name} holds ${v}, not a share of 0 or more`);

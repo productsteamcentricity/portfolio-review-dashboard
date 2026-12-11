@@ -361,7 +361,7 @@ function matrix(level: 'client' | 'distributor', incl: SampleHolding[], total: n
     }
   }
   rows.push({ kind: 'total', asset: null, product: null, label: 'Grand Total', cells: columns.map((c) => c.cmv), total: figure(`${prefix}.total.cmv`, val(total, 'cr'), unit) });
-  return { level, title: level === 'client' ? 'Allocation by client' : 'Allocation by distributor', shown: columns.length >= 2, columns, rows };
+  return { level, title: level === 'client' ? 'Client Allocation' : 'Distributor Allocation', shown: columns.length >= 2, columns, rows };
 }
 
 /** The OverviewVM and holdings rows of a sample. */
