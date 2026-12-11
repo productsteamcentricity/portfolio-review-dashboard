@@ -467,6 +467,7 @@ owner decision first. "Legacy" says what the engine has today [OP §6].
 **PERF-07 Weight against quality inside a category** (v1) · both · performance
 - Trigger: inside one category a higher-weight fund trails a lower-weight fund by at least `weight_quality_gap_pp` on 3Y.
 - Text: "{weak_list} lag the same benchmark that {strong_list} beat comfortably: the better {category} managers are carrying the smaller cheques."
+- *Dated note, 11 Dec 2026 (built by PRs #189 and #198; the bank's words above stay as history):* in Review Only the sentence is "{weak_list} lag the same benchmark that {strong_list} beat." with no smaller-cheques clause and no "comfortably", by the owner's rulings 19 ("Keep 2 and 3, drop 1 and 4") and 22 ("Drop "comfortably" too (Recommended)") of 10 Dec 2026; the rebalancing set keeps the bank's full sentence. Since PR #198 each named fund has an evidence line (its 3Y return against the benchmark's) and a fund within PERF-06's 0.10-point "in line" band is named on neither side: the Moderator's decisions D18, D28 and D29 under the owner's delegation of 10 Dec 2026 (he can overturn them; D29 is question 82).
 
 **PERF-08 Risk-adjusted metrics against peers, with materiality** (v1) · both · performance
 - Trigger: a fund above or below the peer median on at least `peer_ratio_min_count` of alpha, Sharpe, downside capture.

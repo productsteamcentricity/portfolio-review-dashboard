@@ -15,6 +15,108 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   without changing anything else."; on the slides' gold-price and US-dollar figures, shown as the research team wrote them: "Yes, as
   they are (Recommended)".
 
+### Changed (records, registers-21, 11 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #188 to #204 (10 and 11 Dec 2026), copied from the pull request texts, the workers' record lines
+  and the reviewers' notes; the owner's rulings 22 to 28 of 10 Dec 2026 and his delegation of the same evening; and the Moderator's decisions D1 to D49
+  under that delegation. `docs/project-control/DECISION_LOG.md` section 2.4 gains 8 owner rows (rulings 22 to 28 in his option labels exactly, the text
+  shown with an option marked as the option's text; the delegation in his own words, with the Moderator's reading labelled) and the ruling-19 row now says
+  PR #189 built it; a new section 2.6 lists the Moderator's decisions under the delegation, D29 first (a rule threshold), each one the owner can overturn,
+  D15 and D23 withdrawn. `docs/KNOWN_ISSUES.md`: KI-421, KI-422, KI-424 to KI-430, KI-436, KI-437, KI-441 and KI-447 closed; KI-423, KI-440 and KI-442
+  narrowed; notes on KI-386, KI-404 and KI-448; KI-449 to KI-473 added. `docs/coordination/PENDING_USER_INPUT.md`: 8 "Answered" rows (rulings 22 to 28,
+  the delegation); questions 77 and 78 answered, 17, 79 and 80 reduced or updated; questions 82 to 86 added; none closed without a ruling.
+  `docs/new-build/05-feature-parity-matrix.md` and `08-regression-test-plan.md` (rows these pull requests moved; none at parity);
+  `docs/new-build/observation-rule-bank.md` (a dated note under PERF-07); `docs/PROJECT_STATE.md`; `docs/project-control/TASK_REGISTER.md` (TB-37
+  verified as merged). `CLAUDE.md`: the data-refresh rule names the coverage check and the built `/next/` page, the line the refresh piece (PR #190)
+  proposed, applied as proposed; the proposed line for `.claude/agents/refresh-operator.md` is not applied (it leaves the existing "Deliver" sentence's
+  fate open and lists a built `/next/` page with no case for the owner's ruling 27, "Publish live anyway (Recommended)").
+
+### Added and changed (10 and 11 Dec 2026: PRs #188 to #204; two advice-like sentences out of Review Only, the refresh covers the new dashboard, two proof pieces, the workbook's mode, Fund Houses sheet and scope, the Review Snapshot cut by whole parts, PERF-07's evidence, the Observations slide continuing, the title slide and a native bar chart; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge; SHA-256 values are given by their first
+eight characters. "The Moderator's decision" means a decision under the owner's delegation of 10 Dec 2026 (decision log section 2.6; he can overturn it).
+- **#188 records round 20:** the entry "records, registers-20" below. Docs only; `/next/` unchanged (12,476,466 bytes).
+- **#189 Review Only drops DIV-03's consolidating sentence and PERF-07's smaller-cheques clause (changes `/next/`: 12,476,410 bytes, SHA-256 `c162208c...`):**
+  the owner's rulings 19 ("Keep 2 and 3, drop 1 and 4") and 22 ("Drop "comfortably" too (Recommended)"). In Review Only a pair of active funds prints
+  its figures, diagnosis and implication with no "Consolidating the pair ..." sentence and no "wording awaiting the owner" line; a pair with a passive
+  or unknown-flag fund still withholds its diagnosis. PERF-07 reads "Alpha Fund lag the same benchmark that Beta Fund beat." Both full sentences stay
+  in the rebalancing set; CON-02 and PERF-06 untouched. Tests: one new file through the real composer, view-model, sheet row and both slides in both
+  modes. Full suite 4,738 tests, 4,737 pass, 1 skipped (Asia/Kolkata and UTC). Two reviews (code; financial). KI-447 closed.
+- **#190 the monthly refresh covers the new dashboard (no page, data or app file changes; `/next/` byte-identical, 12,476,410 bytes):** the owner's
+  ruling of 8 and 9 Dec 2026, "Same refresh, same day (Recommended)". `scripts/validation/refresh-coverage.mjs` (read-only, offline, prints names,
+  dates and hashes, never a figure) checks (a) the reference data equals what the live page yields, (b) the hybrid rows carry the live month's date,
+  (c) the price-days table has the data month, and with `--built` (d) each data block of the built page equals its file and (e) a sample of funds
+  agrees; checks (a) to (c) run in CI. `docs/MONTHLY_REFRESH.md` and the refresh-log and monthly-PRD templates build, check and record the new
+  dashboard; the owner's rulings 27 ("Publish live anyway (Recommended)") and 28 ("Live only (Recommended)") are written in. 24 synthetic tests;
+  one review, three findings fixed (a missing input or an empty flag value is a plain FAIL; an empty rows file fails). KI-437 closed.
+- **#191 comments, test titles and tests after the week's reviews (changes `/next/` by one style-sheet comment and its style hash: 12,476,459 bytes,
+  SHA-256 `2980354e...`):** no figure, sentence, rule or cut changes. Comments now cite the owner's ruling 21 for ahead and level readings and the
+  merged hybrid sentence; five boundary-date tests of the Valuation Date reader; the browser check of the performance slot fails when a lagging line is
+  skipped. Records that the owner's ruling 26 ("Leave as is") means no nudge for the statement date. Full suite 4,731 tests, 4,730 pass, 1 skipped.
+- **#192 proof: acceptance case AC-21, nothing private reaches the public repository (tests only; `/next/` unchanged, 12,476,459 bytes):** twelve
+  tests drive the pre-push scan on throwaway repositories with a synthetic deny-list (planted paths, a name, four kinds of secret, a base-file-like
+  workbook, an oversized deck, a Screener pack, approved files that must pass); the report never prints a planted value. Four gaps pinned as
+  `EXPECTED GAP` (KI-459 to KI-462). Full suite 4,738 tests, 4,737 pass, 1 skipped.
+- **#193 the workbook names its review mode, dates its equity rows and prints no "null" (changes `/next/`: 12,477,344 bytes, SHA-256 `c77f1e93...`):**
+  the Read Me's Mode row prints "Portfolio Review Only" (blank and marked not available with no mode); the manifest and every export's audit entry carry
+  the mode; Equity Analytics prints the "As On" date of the Market cap and Sector rows when every contributor has the same date, else blank; the Audit
+  Log leaves out keys without a value. No separate mode row in the Audit Log (the Moderator's decision D6). Nothing on screen or in a deck changes.
+  Full suite 4,776 tests, 4,775 pass, 1 skipped. Two reviews (code; financial). KI-421, KI-422, KI-425 and KI-436 closed; KI-423 narrowed.
+- **#194 proof: hand-worked known answers for six engine rows (tests only; `/next/` unchanged, 12,477,344 bytes):** category benchmarks (E-92,
+  11 cases), data dates (E-107, 5 cases), direct-equity returns fed back from legacy figures at 1Y, 3Y and 5Y (E-148; the comparison with real prices
+  is left out, the price pack is private), the MF portfolio 3Y and 5Y returns re-pointed (E-147); the five-year age gate (E-12) and peer medians
+  (E-93) are not built and not counted as passed; one `EXPECTED GAP` for E-12 (KI-463). Full suite 4,801 tests, 4,800 pass, 1 skipped.
+- **#195 Review Snapshot slide: a row never ends inside a sentence (changes `/next/`: 12,481,295 bytes, SHA-256 `fea63066...`):** a long attention row
+  prints whole, or its first whole parts with the note, or, as a last resort, the family's own title with the note ("Fund quality (continued on the
+  Observations slide)"); a part that does not end a sentence stays with the part that completes it; an analyst's edited text is split only at a real
+  sentence end (not after an abbreviation, an initial or a decimal point). DIV-03 prints its figures first (the owner's ruling 25); the note reads
+  "(continued on the Observations slide)" (ruling 24, this slide's own text). The last-resort row and the sentence-end rule are the Moderator's
+  decisions D30 to D32. Not in it: the shortened fund list (ruling 23). Tests for 8, 28 and 60 funds and random sweeps. Full suite 4,760 tests, 4,759
+  pass, 1 skipped. Two reviews; the code review refused the piece twice on edited rows (a split after "Rs." or "Ltd.", then after "U.S."), passed after
+  two fix rounds. KI-441 closed; KI-440 and KI-442 narrowed; KI-449.
+- **#196 workbook: a Fund Houses sheet (changes `/next/`: 12,488,066 bytes, SHA-256 `15aa0527...`):** after Overlap when the look-through is present:
+  each fund house's holdings, value, share of the mutual-fund book and whether it is above the cap, with the screen's cap and book sentences, fed by
+  the screen's view-model (D8, a values sheet). Equity Analytics takes its "As On" date only from the contributors its note names, and its note says
+  "As On" is the date of the look-through data, printed only when every date comes from that data (D38). Workbooks without the look-through are
+  byte-identical. Full suite 4,854 tests, 4,853 pass, 1 skipped. Two reviews (code; financial). KI-424 closed; KI-470.
+- **#197 deck format: declared text sizes and text-box budgets, no visual change (changes `/next/`: 12,490,995 bytes, SHA-256 `36ef801c...`):** the deck's
+  properties list only the font it uses; the cover, contents and divider sizes become tokens; the two dense slides declare the sizes they draw (D9);
+  budgets pinned where none was declared (D10) and the holdings slide's corrected from 4 to 5 (D39); the fund-house slide declares its cap line over
+  the bars; the AC-20 checks are real assertions with negative controls. Every slide part of 78 test decks byte-identical. Full suite 4,839 tests,
+  4,838 pass, 1 skipped. One review. KI-426 to KI-430 closed; KI-471.
+- **#198 PERF-07 shows its evidence and uses PERF-06's "in line" band (changes `/next/`: 12,492,398 bytes, SHA-256 `4334101d...`):** one line per named
+  fund (its 3Y return against the named benchmark's, and the gap) on the card, both slides and the sheet (D18, D28); a fund within 0.10 percentage
+  points of the benchmark is named on neither side, and the sentence is withheld only when a side is empty (D29, a rule threshold decided by the
+  Moderator; question 82). The owner's sentence is unchanged. Full suite 4,883 tests, 4,882 pass, 1 skipped. Two reviews. KI-464, KI-465.
+- **#199 Observations slide: a long finding continues on the next slides (changes `/next/`: 12,497,566 bytes, SHA-256 `77cd5c16...`):** a long generated
+  finding breaks only between funds, later slides carry "(continued)" and "(n/N)" (15 funds take 2 slides, 28 take 2, 60 take 4); a single sentence
+  longer than a slide (from about 133 long-named funds) is left out with a reason and the deck still builds (D26, D33, D34). Decks whose findings fit
+  are byte-identical. Full suite 4,876 tests, 4,875 pass, 1 skipped. Two reviews. KI-450, KI-451.
+- **#200 workbook: a scope or overlap change makes a built workbook stale (changes `/next/`: 12,497,873 bytes, SHA-256 `98cfbd94...`):** the workbook's
+  identity holds the scope key and the overlap choice, compared as the deck's; a change during a save stops with the existing sentence. No sheet
+  changes (D19). Eight store tests; full suite 4,906 tests, 4,905 pass, 1 skipped. One review.
+- **#201 deck: the title slide after the cover (changes `/next/`: 12,501,913 bytes, SHA-256 `f86cb278...`):** "Portfolio Review", the family label as the
+  review bar prints it and "Portfolio as on" with the review's as-on date; a missing label or date draws no box; the mode is not printed (D35, D42).
+  Other slides identical after renumbering. Full suite 4,909 tests, 4,908 pass, 1 skipped. Two reviews. KI-455, KI-456.
+- **#202 deck: a native 100% stacked bar chart, no slide uses it yet (changes `/next/`: 12,506,465 bytes, SHA-256 `5175cdb2...`):** one bar per entity,
+  one segment per asset class, an embedded workbook as the pies have; labels are the app's one-decimal text, none on 0 or under 2% (D22); the chart part
+  in the order the format demands; three library faults corrected for bar charts only. Not verified: PowerPoint opening it (KI-457, question 85). No
+  existing deck changes a byte. Sixteen tests; full suite 4,933 tests, 4,932 pass, 1 skipped. One review.
+- **#203 workbook: sheets, Read Me and file name follow the scope on screen (changes `/next/`: 12,514,587 bytes, SHA-256 `c357c6f3...`):** at a client or
+  adviser scope the Equity, Debt, Overlap, Fund Houses and Observations sheets show the scope; a sheet drawn for the whole family is left out with a
+  Read Me row "drawn for the whole family; make the workbook at family scope for it"; the Overlap sheet follows the overlap choice; the file name
+  carries the scope's position. At family scope the default workbook is byte-identical (D24, D36, D45, D46). The first code review refused it: a
+  family-wide Fund IRR note named other clients in a client's workbook; fixed (only that client, or not printed) with a scan including an IRR file; an
+  untrue Overlap heading found by the financial review now reads "Both ticked, at or above the threshold". Full suite 4,944 tests: all pass in UTC; in
+  Asia/Kolkata all but the known wall-clock test (KI-448). KI-467 to KI-469.
+- **#204 Observations slide: edited long text continues; a left-out finding is pointed to truthfully (changes `/next/`: 12,520,232 bytes, SHA-256
+  `d5a0292b...`):** an analyst's long edit continues over slides, cut at a sentence end by the Review Snapshot's splitter, else at a whole word; a finding
+  left off the slide gets the note "(the full text is in section 3 of the review, not in this deck)" on the Review Snapshot and is dropped from the
+  pointers slide; PERF-07 breaks between funds; later pieces carry a phrase of the finding's own sentence and "(continued)" (D31, D33, D34, D43). The
+  financial review refused the first head: the PERF-07 label began "Lag" in front of funds that beat the benchmark; fixed to "The same benchmark
+  (continued):". 765 decks compared with the base: 762 identical, 3 multi-slide Observations decks differ by the label. Full suite 4,943 tests, 4,942
+  pass, 1 skipped. Two reviews. KI-450 to KI-454.
+- **The owner's rulings 22 to 28 of 10 Dec 2026 and his delegation** are recorded in `docs/project-control/DECISION_LOG.md` section 2.4; the
+  Moderator's decisions under the delegation in section 2.6.
+
 ### Changed (records, registers-20, 10 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #179 to #187 (10 Dec 2026), copied from the pull request texts, the workers' record lines and the
   reviewers' notes, and one entry for the owner's rulings 13 to 17 and 19 to 21 of 10 Dec 2026. `docs/project-control/DECISION_LOG.md` section 2.4 gains 8
