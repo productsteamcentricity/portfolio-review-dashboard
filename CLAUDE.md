@@ -248,7 +248,10 @@ own working rules (below; `app/README.md`, `docs/new-build/toolchain.md`).
   `node scripts/validation/release-check.mjs` on the branch, its report attached to the pull request (`--after-push`
   once pushed).
 - `data/refdata/*.json` is generated from `index.html` by `node scripts/data-extract.ts`, never edited by hand; CI
-  checks it equal (`--check`), so a data refresh regenerates it in the same change (D-035). Every difference of the new
+  checks it equal (`--check`), so a data refresh regenerates it in the same change (D-035) and
+  `node scripts/validation/refresh-coverage.mjs` passes; /next/ is built (`npm run build`, `check-next --rebuild`,
+  `refresh-coverage --built`) and its SHA-256 recorded in the refresh log (owner's ruling "Same refresh, same day", 8/9 Dec
+  2026; decisions of 10 Dec 2026 "Live only" and "Publish live anyway"). Every difference of the new
   app from the legacy is classified in the area's parity ledger (`tests/parity/<area>-ledger.json`; an unclassified
   difference fails), and every test file starts with a `// covers:` line naming the parity-matrix rows it proves.
 - Every monthly cycle from the 2026-10 data month ends with `docs/monthly-prds/YYYY-MM-Portfolio-Review-PRD.md` (from

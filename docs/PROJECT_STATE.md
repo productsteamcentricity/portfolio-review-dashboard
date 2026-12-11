@@ -1,6 +1,55 @@
 # Project state
 
-**Last updated:** 10 Dec 2026 (registers-20, records round 20, for the Moderator).
+**Last updated:** 11 Dec 2026 (registers-21, records round 21, for the Moderator).
+- **Records (11 Dec 2026, registers-21, docs only):** PRs #188 to #204 below, the owner's rulings 22 to 28 of 10 Dec 2026, his delegation of the same
+  evening and the Moderator's decisions under it; main `50fcb7e`; `/next/` 12,520,232 bytes, SHA-256
+  `d5a0292be2b532f61492145ded34375d574e24b5cad1501736b0b45a76a1a440` (it was 12,476,466 bytes at registers-20); the live page is unchanged by these PRs
+  (16,545,749 bytes, as recorded below). On the preview now, as before, plus: Review Only without DIV-03's consolidating sentence and PERF-07's
+  smaller-cheques clause and "comfortably" (PR #189); the workbook's mode row, dated equity rows and no "null" (PR #193), a Fund Houses sheet (PR #196)
+  and sheets that follow the scope and the overlap choice (PRs #200, #203); the Review Snapshot cut only at whole parts, DIV-03's figures first and no
+  working mark in its own text (PR #195); declared deck sizes and budgets (PR #197); PERF-07's evidence and PERF-06's "in line" band (PR #198); the
+  Observations slide continuing long findings and edits (PRs #199, #204); a title slide after the cover (PR #201); a native bar chart no slide uses yet
+  (PR #202). The monthly refresh now builds and checks the new dashboard too (PR #190). Merge times are those of the merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #188 | 10 Dec 20:00 | `788440a` | records round 20 (registers-20) | unchanged: 12,476,466 bytes |
+  | #189 | 10 Dec 20:34 | `81ac4e5` | Review Only drops DIV-03's consolidating sentence and PERF-07's smaller-cheques clause and "comfortably" | changed: 12,476,410 bytes |
+  | #190 | 10 Dec 20:48 | `a448021` | the monthly refresh covers the new dashboard (coverage check and procedure) | unchanged: 12,476,410 bytes |
+  | #191 | 10 Dec 21:04 | `0c66762` | comments, test titles and tests after the week's reviews | changed (one comment): 12,476,459 bytes |
+  | #192 | 10 Dec 21:22 | `3785422` | proof: AC-21, nothing private reaches the public repository (four gaps pinned) | unchanged: 12,476,459 bytes |
+  | #193 | 10 Dec 22:05 | `ebf2da9` | workbook: the mode "Portfolio Review Only", "As On" dates, no "null" | changed: 12,477,344 bytes |
+  | #194 | 10 Dec 22:19 | `6f2bd5c` | proof: hand-worked known answers for six engine rows (one gap pinned) | unchanged: 12,477,344 bytes |
+  | #195 | 10 Dec 23:11 | `415107b` | Review Snapshot: a row cut only at whole parts and sentences; DIV-03 figures first; no working mark | changed: 12,481,295 bytes |
+  | #196 | 10 Dec 23:57 | `7278189` | workbook: a Fund Houses sheet; Equity Analytics dates tied to their note | changed: 12,488,066 bytes |
+  | #197 | 11 Dec 00:12 | `8475e60` | deck: declared text sizes and text-box budgets, no visual change | changed: 12,490,995 bytes |
+  | #198 | 11 Dec 00:49 | `1bb1af3` | PERF-07 prints its evidence and uses PERF-06's "in line" band | changed: 12,492,398 bytes |
+  | #199 | 11 Dec 01:04 | `6e0c5f4` | Observations slide: a long finding continues over slides | changed: 12,497,566 bytes |
+  | #200 | 11 Dec 01:48 | `c1f1841` | workbook: a scope or overlap change makes a built workbook stale | changed: 12,497,873 bytes |
+  | #201 | 11 Dec 02:04 | `82b094f` | deck: the title slide | changed: 12,501,913 bytes |
+  | #202 | 11 Dec 03:08 | `18ac62d` | deck: a native 100% stacked bar chart (no slide uses it yet) | changed: 12,506,465 bytes |
+  | #203 | 11 Dec 03:50 | `00b5c6f` | workbook: sheets, Read Me and file name follow the scope on screen | changed: 12,514,587 bytes |
+  | #204 | 11 Dec 04:19 | `50fcb7e` | Observations slide: edited long text continues; a left-out finding is pointed to truthfully | changed: 12,520,232 bytes |
+
+- **Owner's rulings 22 to 28 of 10 Dec 2026** (decision log section 2.4, his option labels exactly; the text shown with an option is the option's text):
+  PERF-07 in Review Only, "Drop "comfortably" too (Recommended)" (PR #189); the long fund list on the Review Snapshot, "Shorten the list (Recommended)"
+  (**not built yet**, in build); the working mark on deck rows, "Remove them now (Recommended)" (built for the Review Snapshot by PR #195; the rest of the
+  deck queued); DIV-03, "Figures first for DIV-03 (Recommended)" (PR #195; his exception to ruling 21 (B)); the statement-date nudge, "Leave as is" (no
+  work); the refresh, "Publish live anyway (Recommended)" and "Live only (Recommended)" (written into the procedure by PR #190).
+- **His delegation of 10 Dec 2026** (his words: "the questions you asked right now are related to what should show on the screen you can take a call
+  yourself as moderator we are trying to do what is possible and right for the client"). The Moderator's reading, not his words: what a screen, slide
+  or sheet shows is decided by the Moderator and listed for him to overturn; the live page, the release, publishing a refresh, tax law and anything
+  that sends data or spends money stay his. The decisions D1 to D49 are in the decision log, section 2.6 (D29, PERF-07's band, is a rule threshold:
+  question 82; D23 was withdrawn because it would have changed his ruling on item 50 of 7 Dec 2026).
+- **Closed or narrowed by these PRs:** KI-421, KI-422, KI-425 and KI-436 (PR #193), KI-424 (PR #196), KI-426 to KI-430 (PR #197), KI-437 (PR #190),
+  KI-441 (PR #195), KI-447 (PR #189) closed; KI-423, KI-440 and KI-442 narrowed; notes on KI-386 (the workbook follows the scope; the deck does not
+  yet), KI-404 and KI-448. New rows KI-449 to KI-473; new open questions 82 to 86.
+- **Next on the new build (11 Dec 2026, after PR #204):** the shortened fund list (ruling 23, KI-440); the rest of ruling 24 and the internal reasons on
+  the Review Snapshot (KI-442, KI-466, D37); the title slide's label and scope and the cover artwork (KI-455, question 17); the deck following the scope
+  (KI-386); the allocation slides with a PowerPoint check first (KI-457, question 85); the workbook wordings and the scoped overview (D47, D48; KI-467,
+  KI-468); the Review Snapshot tiles (D1 to D5); the gaps the proof pieces pin (KI-415 to KI-420, KI-459 to KI-463); the release itself stays the
+  owner's (question 86).
+
 - **Records (10 Dec 2026, registers-20, docs only):** PRs #179 to #187 below and the owner's rulings 13 to 17 and 19 to 21 of 10 Dec 2026; main
   `60eb4b0`; `/next/` 12,476,466 bytes, SHA-256 `fd6bb25d0ade8a661e1b2dcaca8a74fb902b4a693476c50be1a6969119df27ac` (it was 12,458,696
   bytes at registers-19); the live page is unchanged by these PRs (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`, as recorded below). On
