@@ -19,7 +19,7 @@ import { slideInventory, textAt } from '../helpers/slide-inventory.ts';
 import { readWorkbookForEval, evaluateAll, closeTo } from '../helpers/formula-eval.ts';
 import { numberFormatAt, readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { excelFormatText, withoutZeroSign } from '../helpers/excel-text.ts';
-import { renderC09 } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
+import { renderC09, renderC10 } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { postprocessDeck } from '../../app/src/exports/pptx/postprocess.ts';
 import type { PptxPresentation } from '../../app/src/exports/pptx/pptxgen-types.ts';
@@ -88,6 +88,24 @@ for (const id of FIXTURES) {
           if (sheetCell.has(loc.key)) c09Joined += 1;
         }
         assert.ok(c09Joined > 0, 'C-09 cells are joined to the Client Allocation sheet');
+      }
+      // W-117b: slide C-10 the same way, by the Distributor Allocation's keys (distributors.*).
+      let c10Joined = 0;
+      if (vm.matrices.distributor.shown) {
+        const pptx = new PptxGenJS() as PptxPresentation;
+        pptx.layout = 'LAYOUT_WIDE';
+        const r = renderC10(pptx, vm, { withoutDistributor: review.totals.counts.withoutDistributor, logo: null, measure: cambria, previewMarker: null });
+        const c10 = await slideInventory(await postprocessDeck((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, { now: '2026-10-24T00:00:00.000Z', charts: r.charts }, JSZip as never), JSZip);
+        assert.ok(r.figures.length > 0);
+        for (const loc of r.figures) {
+          assert.ok(loc.key.startsWith('distributors.'), loc.key);
+          const t = textAt(c10.slides[loc.page - 1]!, loc.cell);
+          const f = figures.get(loc.key)!;
+          assert.equal(t, f.display.text + (f.display.marker ?? ''), `C-10 ${loc.key} page ${loc.page}`);
+          slideText.set(loc.key, t);
+          if (sheetCell.has(loc.key)) c10Joined += 1;
+        }
+        assert.ok(c10Joined > 0, 'C-10 cells are joined to the Distributor Allocation sheet');
       }
       const sheetValue = (at: string): number | string | boolean | null => {
         if (evaluated.has(at)) return evaluated.get(at) as number;

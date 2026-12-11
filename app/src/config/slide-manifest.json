@@ -41,6 +41,15 @@
           "status": "in progress"
         },
         {
+          "id": "C-10",
+          "name": "distributor-allocation",
+          "include": "data",
+          "variants": [
+            "scope"
+          ],
+          "status": "in progress"
+        },
+        {
           "id": "C-11",
           "name": "amc-allocation",
           "include": "data",

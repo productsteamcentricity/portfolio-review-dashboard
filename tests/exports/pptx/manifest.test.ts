@@ -27,6 +27,8 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
       { id: 'C-08', name: 'asset-allocation', include: 'always', variants: ['scope'], status: 'in progress' },
       // W-117a: C-09 Client Allocation registered (the family only; its data rule: the client matrix is shown)
       { id: 'C-09', name: 'client-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
+      // W-117b: C-10 Distributor Allocation registered (the family only; its data rule: the distributor matrix is shown)
+      { id: 'C-10', name: 'distributor-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
       // A33 (M4c): C-11, C-15, C-16 and C-17 registered
       { id: 'C-11', name: 'amc-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
     ] }, { n: 5, id: 'observations', title: 'Observations', components: [
