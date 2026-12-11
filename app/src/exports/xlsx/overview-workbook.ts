@@ -179,7 +179,13 @@ function scopedParts(input: WorkbookInput): { clients: Array<{ i: number }>; ret
   if (!scope) return { clients: all.map((_, i) => ({ i })), returns: input.returns ?? null, returnsLeftOut: null };
   const clients = scope.kind === 'client' ? all.flatMap((c, i) => (scope.clientIds.includes(c.key) ? [{ i }] : [])) : [];
   if (!input.returns) return { clients, returns: null, returnsLeftOut: null };
-  if (scope.kind !== 'client') return { clients, returns: null, returnsLeftOut: LEFT_OUT_FAMILY_LINE }; // W-126, D47 (d)
+  // W-126, D47 (d) as revised by D50 (fix 1; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn
+  // it): "it holds a line drawn for the whole family" only when the returns have a view for this adviser scope; otherwise the
+  // existing reason (for example a transactions file with no distributor column: no adviser view, no unassigned line)
+  if (scope.kind !== 'client') {
+    const adviserView = input.returns.scopes.some((x) => x.key === scope.key);
+    return { clients, returns: null, returnsLeftOut: adviserView ? LEFT_OUT_FAMILY_LINE : LEFT_OUT_FAMILY_DRAWN };
+  }
   const rows = input.returns.scopes.filter((x) => x.key === scope.key).map((x) => ({ ...x, notes: clientScopeNotes(x.notes, scope, input.baseClientsWithoutRows) }));
   return rows.length === 0 ? { clients, returns: null, returnsLeftOut: R_C24_SCOPE } : { clients, returns: { ...input.returns, scopes: rows }, returnsLeftOut: null };
 }

@@ -32,8 +32,8 @@ import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { readXlsx, sheetByName, sheetTable, type ReadWorkbook } from '../helpers/xlsx-read.ts';
 import { unzip, partText } from '../helpers/unzip.ts';
 import { SHEETS, clientSheetNames } from '../../app/src/exports/xlsx/sheet-names.ts';
-import { CLIENT_SHEETS_ITEM, LEFT_OUT_FAMILY_DRAWN } from '../../app/src/exports/xlsx/overview-workbook.ts';
-import { equityAnalyticsSheet, LT_SHEET_HEADERS as H, SCOPE_NOTE, SCOPE_NOTE_PICKED } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
+import { CLIENT_SHEETS_ITEM, LEFT_OUT_FAMILY_DRAWN, LEFT_OUT_FAMILY_LINE } from '../../app/src/exports/xlsx/overview-workbook.ts';
+import { equityAnalyticsSheet, LT_SHEET_HEADERS as H, SCOPE_NOTE, SCOPE_NOTE_PICKED, ADVISER_SCOPE_NOTE } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { debtAnalyticsSheet } from '../../app/src/exports/xlsx/sheets/debt-analytics.ts';
 import { OVERLAP_HEADERS as OH } from '../../app/src/exports/xlsx/sheets/overlap.ts';
 import { OVERLAP_SCOPE_NOTE } from '../../app/src/views/overlap.ts';
@@ -99,6 +99,7 @@ function checkScopedOverview(wb: ReadWorkbook, s: AppState, key: string): number
   const unit = review.displayUnit;
   const uh = s.vm!.meta.unitHeader;
   const ds = deckScopeOf({ review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: key });
+  const adviser = ds.kind === 'advisor';
   const po = tab(wb, SHEETS.overview);
   const last = po[0]!.length - 1;
   assert.deepEqual([po[1]![0], po[1]![last]], [`Scope: ${ds.label}`, SCOPE_NOTE_PICKED], `${key}: the scope row`);
@@ -142,11 +143,28 @@ function checkScopedOverview(wb: ReadWorkbook, s: AppState, key: string): number
     assert.ok(lt, `${key}: the look-through of the scope`);
     assert.deepEqual(po[0], ['Block', 'Asset Class', `Current Market Value ${uh}`, '% CMV', 'Status']);
     const total = allocationVM(lt!, { unit, holdingLabel: (id) => review.holdings.find((h) => h.id === id)?.instrumentName ?? '' }).total;
-    assert.equal(po.length, 3, `${key}: the scope row and the Total row only`);
-    assert.deepEqual(po[2]!.slice(0, 2), ['Total', 'Grand Total']);
-    cell(po[2]![2], total.cr.shown, po[2]![4], 'Current Market Value', `${key} cmv`);
-    cell(po[2]![3], total.pct.shown, po[2]![4], '% CMV', `${key} % CMV`);
-    grand = po[2]![2];
+    const t = adviser ? 3 : 2; // W-126 fix 1, D51: at an adviser scope the adviser's note sits directly under the scope row
+    assert.equal(po.length, t + 1, `${key}: the scope row${adviser ? ', the adviser note' : ''} and the Total row only`);
+    assert.deepEqual(po[t]!.slice(0, 2), ['Total', 'Grand Total']);
+    cell(po[t]![2], total.cr.shown, po[t]![4], 'Current Market Value', `${key} cmv`);
+    cell(po[t]![3], total.pct.shown, po[t]![4], '% CMV', `${key} % CMV`);
+    grand = po[t]![2];
+  }
+  // W-126 fix 1, D51 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): at an adviser scope
+  // the sentence prints once on the Read Me (the row under the Scope row, Detail column) and once on the Portfolio Overview (the row
+  // under the scope note, Status column); at a client scope nowhere in the file
+  const d51 = "This scope holds the holdings that name this adviser as distributor in the base file; a holding that names no distributor is in no adviser's scope.";
+  assert.equal(ADVISER_SCOPE_NOTE, d51);
+  const rm = tab(wb, SHEETS.readMe);
+  const at = rm.findIndex((r) => r[0] === 'Scope');
+  const count = wb.sheets.reduce((k, sh) => k + (sheetTable(sh) as Rows).flat().filter((x) => x === d51).length, 0);
+  if (adviser) {
+    assert.deepEqual(rm[at + 1], [null, d51, null], `${key}: Read Me, under the Scope row`);
+    assert.deepEqual(po[2], [null, null, null, null, d51], `${key}: Portfolio Overview, under the scope note`);
+    assert.equal(count, 2, `${key}: the sentence twice in the file (Read Me and Portfolio Overview)`);
+  } else {
+    assert.equal(count, 0, `${key}: no adviser sentence at a client scope`);
+    assert.notEqual(rm[at + 1]?.[0], null, `${key}: no unlabelled row under the Scope row`);
   }
   if (lt) {
     const amc = buildAmcVM({ amc: lt.amc, holdings: review.holdings, unit });
@@ -193,6 +211,8 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
     const z = unzip(w.last.xlsx!.bytes);
     const text = [...z.files.keys()].map((p) => partText(z, p)).join('\n');
     assert.ok(!text.includes('does not change this sheet'), 'the dropped sentence is nowhere in the file');
+    // W-126 fix 1, D51: the adviser's sentence is not printed at the family scope
+    assert.ok(!text.includes('name this adviser as distributor'), 'no adviser sentence at the family scope');
   });
 
   for (const kind of ['client', 'advisor'] as const) {
@@ -480,6 +500,8 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
     for (const x of [...review.clients.map((c) => c.label), ...review.distributors.map((d) => `>${d.label}<`), ...review.holdings.flatMap((h) => [...h.folios, xmlText(h.instrumentName)])]) assert.ok(famText.includes(x), `family: ${x}`);
     let cells = 0;
     let scanned = 0;
+    let advisers = 0;
+    let d50Line = 0;
     const keys = [...scopeKeys(store.get())].filter((k) => k !== 'family');
     assert.equal(keys.length, 5, 'three clients and two advisers');
     for (const key of keys) {
@@ -487,6 +509,13 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
       const s = store.get();
       assert.ok(names(wb).includes(SHEETS.overview), `${key}: the Portfolio Overview is kept`);
       cells += checkScopedOverview(wb, s, key);
+      if (deckScopeOf({ review: s.review!, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: key }).kind === 'advisor') {
+        advisers++;
+        // W-126 fix 1, D50: the reason follows whether the returns have a view for this adviser scope
+        const view = s.irr.vm!.scopes.some((x) => x.key === key);
+        assert.deepEqual(readMe(wb, 'Sheet left out').filter((x) => String(x).startsWith(`${SHEETS.fundIrr}:`)), [`${SHEETS.fundIrr}: ${view ? LEFT_OUT_FAMILY_LINE : LEFT_OUT_FAMILY_DRAWN}.`], `${key}: Fund IRR reason`);
+        if (view) d50Line++;
+      }
       // D24: every zip part's text
       const scope = s.lookthrough.result!.scopes.find((x) => x.basis.key === key)!.basis.scope;
       const inScope = review.holdings.filter((h) => holdingInScope(h, scope));
@@ -509,6 +538,33 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
       for (const sh of wb.sheets) for (const r of sheetTable(sh) as Rows) for (const v of r) if (typeof v === 'number') { assert.ok(!bad.some((x) => Math.abs(x - v) < 1e-12), `${key}: ${sh.name} holds ${v}, an amount outside the scope`); scanned++; }
     }
     assert.ok(cells >= 5 && scanned > 0);
-    console.log(`W-126 proof: ${cells} Portfolio Overview figure cells compared; ${scanned} scan checks over ${keys.length} scopes`);
+    assert.equal(advisers, 2);
+    assert.ok(d50Line >= 1, 'at least one adviser scope with a returns view (D50: the "holds a line" reason)');
+    console.log(`W-126 proof: ${cells} Portfolio Overview figure cells compared; ${scanned} scan checks over ${keys.length} scopes; ${d50Line} of ${advisers} adviser scopes with a returns view`);
+  });
+
+  // W-126 fix 1, D50 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): a transactions file
+  // with no distributor column gives no adviser view and no unassigned line, so at an adviser scope the Fund IRR sheet is left out
+  // with the existing reason "drawn for the whole family; ...", never "it holds a line drawn for the whole family; ..."
+  test('W-126 fix 1 D50: at an adviser scope with a transactions file that has no distributor column, the Fund IRR reason is the plain one', async () => {
+    const w = nodeWiring();
+    const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'syn.xlsx', bytes: bookBytes(loadSheetJS(), SYNTHETIC_BOOK) });
+    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'irr-picked', fileName: 'irr-by-content.xlsx', bytes: irrFixtures().find((x) => x.id === 'irr-by-content')!.bytes });
+    store.dispatch({ type: 'irr-accept' });
+    acknowledgeAllCatalogue(store);
+    const s0 = store.get();
+    assert.ok(s0.irr.returns && s0.irr.vm, 'the transactions file is in use');
+    const advisers = [...scopeKeys(s0)].filter((k) => deckScopeOf({ review: s0.review!, returns: s0.irr.vm, lookthrough: s0.lookthrough.result, scopeKey: k }).kind === 'advisor');
+    assert.ok(advisers.length >= 1);
+    for (const key of advisers) {
+      assert.ok(!store.get().irr.vm!.scopes.some((x) => x.key === key), `${key}: no returns view for the adviser`);
+      const { wb } = await made(store, w, key);
+      assert.deepEqual(readMe(wb, 'Sheet left out').filter((x) => String(x).startsWith(`${SHEETS.fundIrr}:`)), ['Fund IRR: drawn for the whole family; make the workbook at family scope for it.'], key);
+      assert.ok(!names(wb).includes(SHEETS.fundIrr));
+      checkScopedOverview(wb, store.get(), key); // the D51 sentence, the scoped sheet
+    }
   });
 });

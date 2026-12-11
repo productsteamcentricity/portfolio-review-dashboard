@@ -25,13 +25,12 @@ import type { BuildContext, WorkbookInput, WorkbookScope } from '../overview-wor
 import type { AllocationRow, Figure } from '../../../views/overview-vm.ts';
 import type { CellSpec, ColumnSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { HoldingsClientVM } from '../../../views/holdings.ts';
-import type { HoldingId } from '../../../model/ids.ts';
 import type { Value } from '../../../model/value.ts';
 import type { ScopeLookthrough } from '../../../model/lookthrough.ts';
 import { fxCell, numCell, statusOf, strCell } from '../spec.ts';
 import { fromCrore } from '../../../engine/units.ts';
 import { allocationVM } from '../../../views/lookthrough.ts';
-import { SCOPE_NOTE_PICKED } from './equity-analytics.ts';
+import { ADVISER_SCOPE_NOTE, SCOPE_NOTE_PICKED } from './equity-analytics.ts';
 import { fx, type Fx } from '../formula.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
@@ -224,6 +223,7 @@ export function scopedPortfolioOverviewSheet(ctx: BuildContext, scope: WorkbookS
     rowStyles.push(style);
   };
   put({ block: strCell(`Scope: ${scope.label}`), status: strCell(SCOPE_NOTE_PICKED) });
+  if (scope.kind === 'advisor') put({ status: strCell(ADVISER_SCOPE_NOTE) }); // W-126 fix 1, D51: directly under the scope note
   const label = (k: string): string => FIELD_COLUMN.find(([, ck]) => ck === k)![2];
   const figures = (vals: Partial<Record<string, Value<number>>>, statusText: (k: string, v: Value<number>) => string | null): Partial<Record<string, CellSpec>> => {
     const out: Partial<Record<string, CellSpec>> = {};
@@ -251,8 +251,7 @@ export function scopedPortfolioOverviewSheet(ctx: BuildContext, scope: WorkbookS
       else put({ block: strCell('Asset and product'), asset: strCell(asset), ...(r.level === 'product' ? { product: strCell(name) } : {}), ...cells }, r.level === 'asset' ? ASSET_ROW : undefined);
     });
   } else {
-    const names = new Map(ctx.input.holdings.map((h) => [h.holdingId, h.instrument] as const));
-    const total = allocationVM(source.scope, { unit, holdingLabel: (id: HoldingId) => names.get(id) ?? 'Holding without a name' }).total;
+    const total = allocationVM(source.scope, { unit }).total; // only the total: no holding is named (W-126 fix 1, code review F1)
     const byKey: Record<string, Figure> = { cmv: total.cr, pct: total.pct };
     put({ block: strCell('Total'), asset: strCell('Grand Total'), ...figures({ cmv: total.cr.shown, pct: total.pct.shown }, (k) => figureStatus(byKey[k]!)) }, TOTAL_ROW);
   }

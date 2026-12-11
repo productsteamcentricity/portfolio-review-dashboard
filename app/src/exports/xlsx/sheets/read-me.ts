@@ -9,6 +9,7 @@ import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { packNotes, RETURNS_NOTE } from '../../../views/performance.ts';
 import { MODE_LABEL } from '../../../views/observations-vm.ts';
+import { ADVISER_SCOPE_NOTE } from './equity-analytics.ts';
 
 export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings as loaded, the allocation by asset class, '
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
@@ -55,6 +56,9 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   add('Review id', vm.meta.reviewFingerprint);
   add('Family label', vm.meta.familyLabel);
   add('Scope', ctx.scope?.label ?? 'Family'); // W-118b2: the picker's words for the scope (deckScopeOf), as the deck's
+  // W-126 fix 1, D51 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): at an adviser
+  // scope only, what the scope holds, in the Detail column of the row under the Scope row (no item label: no new words)
+  if (ctx.scope?.kind === 'advisor') rows.push([null, strCell(ADVISER_SCOPE_NOTE), null]);
   // W-106 (KI-422): the review mode's label as the screen's mode selector prints it (MODE_LABEL); no mode given: blank,
   // NOT AVAILABLE (never a default label). The milestone text this row held before is dropped (the Moderator's default).
   const mode = ctx.input.mode;

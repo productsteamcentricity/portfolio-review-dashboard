@@ -42,6 +42,12 @@ export const SCOPE_NOTE = 'This sheet shows the family scope (every client toget
  * made at a client or adviser scope (D19: the workbook follows the scope picked on the page). */
 export const SCOPE_NOTE_PICKED = 'This sheet shows the scope picked on screen when the workbook was made.';
 
+/** W-126 fix 1, D51 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): what an adviser's
+ * scope holds, printed at an adviser scope only, once on the Read Me (under the Scope row) and once on the scoped Portfolio Overview
+ * (under its scope note). The screen prints no sentence saying this (searched: scope picker, overview, look-through). */
+export const ADVISER_SCOPE_NOTE = 'This scope holds the holdings that name this adviser as distributor in the base file; a holding that '
+  + "names no distributor is in no adviser's scope.";
+
 /** The scope note of a sheet: SCOPE_NOTE at the family scope, SCOPE_NOTE_PICKED at any other. */
 export function scopeNoteOf(scope: ScopeLookthrough | string): string {
   const family = typeof scope === 'string' ? scope === FAMILY_SCOPE_KEY : scope.basis.scope.kind === 'family';
