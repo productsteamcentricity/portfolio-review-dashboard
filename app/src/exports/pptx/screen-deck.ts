@@ -209,6 +209,7 @@ export async function buildScreenDeck(
     // C-02 (W-120, D35): the family label as the review bar prints it and the analyst-set as-on date. The scope is not
     // drawn on the title slide yet (hook for W-118a).
     titleSlide: { familyLabel: inp.overview.meta.familyLabel, asOnText: inp.overview.meta.asOnText },
+    reviewMode: inp.mode, // W-109b (D7): the review mode as a file property of the deck, no slide text
     mode: 'preview', disclaimer: null, previewMarker: DECK_PREVIEW_MARKER,
     content, now: opts.now,
   }, lib);

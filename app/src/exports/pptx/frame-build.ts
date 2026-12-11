@@ -23,6 +23,7 @@ import { SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 import { resolveSelection, unavailableReason, type Selection, type SelectionRequest } from './deck-picker.ts';
 import type { PptxLib } from './deck.ts';
 import { DECK_LAYOUT } from './deck.ts';
+import type { ObservationMode } from '../../model/observation.ts';
 import { CHROME_NAMES, FONT, type Logo } from './chrome.ts';
 import { cambria, type Measure } from './measure.ts';
 import type { PptxPresentation } from './pptxgen-types.ts';
@@ -68,6 +69,8 @@ export type FrameOptions = {
   titleSlide?: { familyLabel: string | null; asOnText: string | null; scopeLabel?: string | null } | null;
   /** The closing slide's text; null for the default (awaiting the owner). */
   closingText?: string | null;
+  /** W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026): the review mode, a file property of the deck only (not `mode`, which is final or preview). */
+  reviewMode?: ObservationMode;
   /** The one source of truth for final or preview; required, no default. */
   mode: BuildMode;
   /** The approved disclaimer (Q-07); null while it is not supplied (only a preview build may then be made). */
@@ -215,7 +218,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   }
   const raw = asBytes(await pptx.write({ outputType: 'uint8array' }));
   await checkMarkers(raw, marker !== null, next - 1, lib);
-  const bytes = await postprocessDeck(raw, { now: opts.now(), charts }, lib.JSZip);
+  const bytes = await postprocessDeck(raw, { now: opts.now(), charts, ...(opts.reviewMode ? { reviewMode: opts.reviewMode } : {}) }, lib.JSZip);
   return { bytes, slides: next - 1, built: plan.map((s) => s.id), numbering, sections };
 }
 
