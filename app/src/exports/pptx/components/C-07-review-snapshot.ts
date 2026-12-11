@@ -28,7 +28,7 @@
 // Every figure is the view-model's; the only arithmetic is the layout. Observation modules read: views/observations-vm.ts
 // (the card's display fields), observations/snapshot.ts (the slots), the composition's shown and suppressed observations'
 // id, ruleId, severity, text presence and suppressedReason; and, for ruling 23 only (TC-8 amendment 2), one PERF-06
-// finding's fills and evidence items (its fund names, c07SwitchFunds), never parsed from the printed sentence.
+// finding's evidence items (its fund names, c07SwitchFunds), never parsed from the printed sentence; never its fills.
 
 import type { Figure, OverviewVM } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
@@ -53,7 +53,7 @@ import { byHolding, fundHoldings, uploadLevels, uploadPageDetails, vmUploadItems
 import { APPROVED_ADVICE_EXCEPTIONS, WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
 import { fillTemplate } from '../../../observations/framework.ts';
 import type { Observation } from '../../../model/observation.ts';
-import { PERF_06_SWITCH_TEXT, PERF_TENORS } from '../../../observations/rules/perf-06.ts';
+import { PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT, PERF_TENORS } from '../../../observations/rules/perf-06.ts';
 import { nameList } from '../../../observations/rules/shared.ts';
 import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
@@ -689,33 +689,34 @@ export function c07GeneratedUnits(card: ObservationCard): string[] {
   return out;
 }
 
-/** W-104b: the fund names of a PERF-06 finding in its sentence's order, with the finding's own fills (c07SwitchFunds). */
-export type C07SwitchFunds = { names: readonly string[]; fills: Readonly<Record<string, string>> };
+/** W-104b: the fund names of a PERF-06 finding in its sentence's order, and the values of the approved template's other
+ * placeholders as the finding's sentence holds them (c07SwitchFunds). */
+export type C07SwitchFunds = { names: readonly string[]; slots: Readonly<Record<string, string>> };
 
 /**
  * W-104b, the owner's ruling 23 of 10 Dec 2026, "Shorten the list (Recommended)" (his option: the slide prints as many names
  * as fit, then "and N other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than
  * continued monitoring."; the full list stays on the Observations slide): the fund names of a card whose row may print that
- * sentence shortened, or null unless EVERY check holds (TC-8 amendment 3): rule PERF-06 and severity attention (the watch
- * sentence is not shortened: the Moderator's decision D11), no withheld part, the template is the owner's approved one
- * (APPROVED_ADVICE_EXCEPTIONS), the card's Diagnosis is that template filled with the finding's own fills, at least three
- * funds (so N >= 2), and the names joined as the rule joins them (nameList) give the finding's {fund_list} exactly.
+ * sentence shortened, or null unless EVERY check holds (ticket check 8, W-104b amendment 3, as adapted below): rule PERF-06
+ * and severity attention (the watch sentence is not shortened: the Moderator's decision D11), no withheld part, the
+ * template is the owner's approved one (APPROVED_ADVICE_EXCEPTIONS), at least three funds (so N >= 2), the card's Diagnosis
+ * starts with the names joined as the rule joins them (nameList), the rest of it matches the template after {fund_list}
+ * with {lag_readings} the approved phrase of the card's own lagging set (PERF_06_SWITCH_READINGS), and the template filled
+ * with the names and those values gives the card's Diagnosis back exactly.
  * The names come from the finding's evidence ITEMS, never from the printed sentence (a name may hold ", " or " and "):
  * PERF-06 gives each fund consecutive items whose metric shares "perf.byFund[<key>]" and ends in the tenor's field
  * ("r1y-vs-bm1y"); each item's line starts with the fund's name, a space, that tenor and ": " (perf-06.ts behindLine,
  * inLineLine, aheadOrLevelLine). A fund of an attention finding lags on at least two readings, so it has at least two
- * lines, of different tenors: the name is their common start less the space, checked against every line. (TC-8 amendment 1
- * asked for a new fill in perf-06.ts; that file is outside this piece's lane, so the names are read from the items and
- * proven equal to {fund_list}.)
+ * lines, of different tenors: the name is their common start less the space, checked against every line. The finding's
+ * fills are NOT read: no export may read them (the W-64 / W-64b guard, tests div-08-09-follow-up-b); ticket check 8 asked
+ * for a new fill in perf-06.ts (amendment 1), a file outside this piece's lane.
  */
-export function c07SwitchFunds(card: ObservationCard, o: Pick<Observation, 'ruleId' | 'severity' | 'fills' | 'evidence'>): C07SwitchFunds | null {
+export function c07SwitchFunds(card: ObservationCard, o: Pick<Observation, 'ruleId' | 'severity' | 'evidence'>): C07SwitchFunds | null {
   if (card.ruleId !== 'PERF-06' || o.ruleId !== 'PERF-06' || card.severity !== 'attention' || o.severity !== 'attention' || hasWithheld(card)) return null;
   if (!APPROVED_ADVICE_EXCEPTIONS.some((x) => x.ruleId === 'PERF-06' && x.part === 'diagnosis' && x.template === PERF_06_SWITCH_TEXT)) return null;
-  const fills = o.fills;
-  if (fills === undefined || fills.fund_list === undefined) return null;
-  const whole = fillTemplate(PERF_06_SWITCH_TEXT, fills);
-  const dia = card.parts.find((p) => p.label === 'Diagnosis');
-  if (!('text' in whole) || dia === undefined || dia.text !== xmlSafe(whole.text)) return null;
+  const dia = card.parts.find((p) => p.label === 'Diagnosis')?.text;
+  const readings = card.subject === null || !card.subject.startsWith('behind on ') ? undefined : PERF_06_SWITCH_READINGS[card.subject.slice('behind on '.length)];
+  if (dia === undefined || readings === undefined) return null;
   const tenorOf = new Map<string, string>(PERF_TENORS.map(([t, r, bm]) => [`${r}-vs-${bm}`, t]));
   const groups: { fund: string; lines: { t: string; line: string }[] }[] = [];
   for (const e of o.evidence) {
@@ -733,26 +734,46 @@ export function c07SwitchFunds(card: ObservationCard, o: Pick<Observation, 'rule
     const first = g.lines[0]!.line;
     let n = first.length;
     for (const { line } of g.lines) { let i = 0; while (i < n && i < line.length && line[i] === first[i]) i++; n = i; }
-    const name = first.slice(0, n).replace(/ $/, '');
-    if (name === '' || !g.lines.every(({ t, line }) => line.startsWith(`${name} ${t}: `))) return null;
-    names.push(name);
+    const name = first.slice(0, n);
+    if (!name.endsWith(' ') || name.length < 2) return null;
+    const bare = name.slice(0, -1);
+    if (!g.lines.every(({ t, line }) => line.startsWith(`${bare} ${t}: `))) return null;
+    names.push(bare);
   }
-  if (names.length < 3 || nameList(names) !== fills.fund_list) return null;
-  return { names, fills };
+  const list = xmlSafe(nameList(names));
+  if (names.length < 3 || !PERF_06_SWITCH_TEXT.startsWith('{fund_list}') || !dia.startsWith(list)) return null;
+  // the rest of the sentence against the template after {fund_list}: each placeholder takes the text up to the next literal
+  const pieces = PERF_06_SWITCH_TEXT.slice('{fund_list}'.length).split(/(\{\w+\})/).filter((x) => x !== '');
+  const slots: Record<string, string> = {};
+  let at = list.length;
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i]!;
+    const ph = /^\{(\w+)\}$/.exec(piece);
+    if (ph === null) { if (!dia.startsWith(piece, at)) return null; at += piece.length; continue; }
+    const next = pieces[i + 1];
+    const end = next === undefined ? dia.length : dia.indexOf(next, at);
+    if (end <= at || /^\{\w+\}$/.test(next ?? '')) return null;
+    slots[ph[1]!] = dia.slice(at, end);
+    at = end;
+  }
+  if (at !== dia.length || slots.lag_readings !== readings) return null;
+  const back = fillTemplate(PERF_06_SWITCH_TEXT, { ...slots, fund_list: nameList(names) });
+  if (!('text' in back) || xmlSafe(back.text) !== dia) return null;
+  return { names, slots };
 }
 
 /**
- * W-104b (TC-8 amendment 4): the switch-review sentence with its first `k` fund names and "N other funds" in place of the
- * rest, N = n - k, 1 <= k <= n - 2: the SAME approved template filled with the finding's own fills, {fund_list} alone
- * replaced (nameList of the k names and "N other funds", so the list reads "A, B and N other funds"), so every word after
- * the list (the verb, the readings of that set, "so they warrant a switch review rather than continued monitoring.") is
- * the owner's sentence for that finding, never retyped here. "N other funds" is the option's own words; with N >= 2 no
- * singular arises. Made safe for the slide (xmlSafe) as the view-model's copy of the card is.
+ * W-104b (ticket check 8, W-104b amendment 4): the switch-review sentence with its first `k` fund names and "N other funds"
+ * in place of the rest, N = n - k, 1 <= k <= n - 2: the SAME approved template filled with the finding's own values,
+ * {fund_list} alone replaced (nameList of the k names and "N other funds", so the list reads "A, B and N other funds"), so
+ * every word after the list (the verb, the readings of that set, "so they warrant a switch review rather than continued
+ * monitoring.") is the owner's sentence for that finding, never retyped here. "N other funds" is the option's own words;
+ * with N >= 2 no singular arises. Made safe for the slide (xmlSafe) as the view-model's copy of the card is.
  */
 export function c07ShortenedSwitchText(sw: C07SwitchFunds, k: number): string {
   const n = sw.names.length;
   if (!Number.isInteger(k) || k < 1 || k > n - 2) throw new Error(`C-07: a shortened fund list keeps 1 to ${n - 2} names, not ${k}`);
-  const t = fillTemplate(PERF_06_SWITCH_TEXT, { ...sw.fills, fund_list: nameList([...sw.names.slice(0, k), `${n - k} other funds`]) });
+  const t = fillTemplate(PERF_06_SWITCH_TEXT, { ...sw.slots, fund_list: nameList([...sw.names.slice(0, k), `${n - k} other funds`]) });
   if (!('text' in t)) throw new Error('C-07: the switch-review template has an unfilled placeholder');
   return xmlSafe(t.text);
 }

@@ -189,11 +189,16 @@ describe('W-104b: the Review Snapshot shortens a long lagging-funds list (the ow
     const { inv, result } = await deckOf((pptx) => renderC07(pptx, { vm: vmE, composition: a.c, facts: c07Facts({ overview: standardVM(), scope: 'family' }), rules: RULES }, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '31 Oct 2026' }));
     assert.deepEqual(result.cutForms[ak.key], { kind: 'name' });
     assert.equal(inv.slides[0]!.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0], `Fund quality${CONTINUED_C13}`);
-    // a card whose Diagnosis is not the template filled with the finding's fills (here: the fills changed) is not shortened
+    // not shortened when the items do not give the sentence's list, or the sentence is not the approved template filled
     const ao = a.c.shown.find((x) => x.observation.id === ak.id)!.observation;
     assert.notEqual(c07SwitchFunds(ak, ao), null);
-    assert.equal(c07SwitchFunds(ak, { ...ao, fills: { ...ao.fills, fund_list: 'Another list' } }), null);
-    assert.equal(c07SwitchFunds({ ...ak, parts: ak.parts.map((p) => (p.label === 'Diagnosis' ? { ...p, text: `${p.text} ` } : p)) }, ao), null);
+    assert.equal(c07SwitchFunds(ak, { ...ao, evidence: ao.evidence.slice(3) }), null, 'a fund missing from the items');
+    assert.equal(c07SwitchFunds(ak, { ...ao, evidence: [...ao.evidence.slice(3), ...ao.evidence.slice(0, 3)] }), null, 'the items in another order');
+    const withDia = (t: (s: string) => string) => ({ ...ak, parts: ak.parts.map((p) => (p.label === 'Diagnosis' ? { ...p, text: t(p.text) } : p)) });
+    assert.equal(c07SwitchFunds(withDia((s) => `${s} `), ao), null, 'text after the template');
+    assert.equal(c07SwitchFunds(withDia((s) => s.split('all three readings, 1Y, 3Y and 5Y').join('both the 1Y and 3Y readings')), ao), null, 'readings of another set');
+    assert.equal(c07SwitchFunds(withDia((s) => s.split('a switch review').join('a review')), ao), null, 'not the approved words');
+    assert.equal(c07SwitchFunds({ ...ak, subject: 'behind on 1Y+3Y' }, ao), null, 'the subject names another set');
     // two funds: never shortened (K <= n - 2 leaves no K)
     const two = book(names.slice(0, 2), '1Y+3Y+5Y');
     const tk = perfCard(observationsVM(two.c, {}, two.rules));
