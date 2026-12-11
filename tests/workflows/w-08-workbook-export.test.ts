@@ -49,7 +49,7 @@ import { currentPackOf, performanceWithPack } from '../../app/src/data/performan
 import { notRunTickReason } from '../../app/src/views/validation-panel.ts';
 import { SHEETS, clientSheetNames } from '../../app/src/exports/xlsx/sheet-names.ts';
 import { SCOPE_NOTE, SCOPE_NOTE_PICKED } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { LEFT_OUT_FAMILY_DRAWN } from '../../app/src/exports/xlsx/overview-workbook.ts';
+import { LEFT_OUT_FAMILY_DRAWN, LEFT_OUT_FAMILY_LINE } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { OVERLAP_HEADERS as OH } from '../../app/src/exports/xlsx/sheets/overlap.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
@@ -338,10 +338,13 @@ describe('W-8 step 3: scope: what each sheet covers when a client or an adviser 
     assert.match(w.last.xlsx!.fileName, /_Portfolio_Overview_Client_1_/);
     assert.equal(find(tab(wb, SHEETS.readMe), { Item: 'Scope' })[1], 'Client: Sample Client A');
     const left = tab(wb, SHEETS.readMe).filter((r) => r[0] === 'Sheet left out').map((r) => r[1]);
-    for (const sh of [SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors]) {
+    for (const sh of [SHEETS.holdings, SHEETS.clients, SHEETS.distributors]) {
       assert.ok(left.includes(`${sh}: ${LEFT_OUT_FAMILY_DRAWN}.`), `${sh} left out`);
       assert.ok(!names(wb).includes(sh), `${sh} not in the workbook`);
     }
+    // W-126, D48 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the Portfolio Overview
+    // is kept at a scope, with the scope's own figures (tests/workflows/w-118b-workbook-scope.test.ts checks them cell by cell)
+    assert.ok(names(wb).includes(SHEETS.overview) && !left.some((x) => String(x).startsWith(`${SHEETS.overview}:`)), 'the Portfolio Overview is kept');
     const note = (rows: Rows) => rows.slice(1).map((r) => r[rows[0]!.length - 1]).find((x) => typeof x === 'string' && x.startsWith('This sheet shows'));
     for (const sh of [SHEETS.equityAnalytics, SHEETS.debtAnalytics]) assert.equal(note(tab(wb, sh)), SCOPE_NOTE_PICKED);
     const H = LT_SHEET_HEADERS;
@@ -377,7 +380,9 @@ describe('W-8 step 4: after an IRR sheet is added the returns the workbook print
       await store.exportWorkbook();
       const wb = book(w);
       assert.ok(!names(wb).includes(SHEETS.fundIrr));
-      assert.ok(tab(wb, SHEETS.readMe).some((r) => r[0] === 'Sheet left out' && r[1] === `${SHEETS.fundIrr}: ${LEFT_OUT_FAMILY_DRAWN}.`));
+      // W-126, D47 (d) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the exact reason
+      assert.ok(tab(wb, SHEETS.readMe).some((r) => r[0] === 'Sheet left out' && r[1] === `${SHEETS.fundIrr}: it holds a line drawn for the whole family; make the workbook at family scope for it.`));
+      assert.equal(`${SHEETS.fundIrr}: ${LEFT_OUT_FAMILY_LINE}.`, 'Fund IRR: it holds a line drawn for the whole family; make the workbook at family scope for it.');
     }
   });
 
