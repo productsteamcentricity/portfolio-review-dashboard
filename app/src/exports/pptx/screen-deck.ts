@@ -202,7 +202,7 @@ export async function buildScreenDeck(
   if (inp.overview.meta.previewMarker === null) throw new Error('A release deck needs the approved disclaimer (Q-07), which is not supplied yet');
   const plan = deckPlanOf(inp);
   // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
-  const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, ' ');
+  const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
   const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids), ...(opts.renderers ?? {}) };
   for (const c of RENDERED_COMPONENTS) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
