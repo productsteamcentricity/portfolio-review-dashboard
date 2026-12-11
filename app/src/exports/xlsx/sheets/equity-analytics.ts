@@ -33,13 +33,20 @@ import { equityVM, LT_DATED_PROVIDERS, LT_CONTRIBUTORS_SHARE_OF, LT_MIX_SHARE_OF
  * duration; absent: the Debt Analytics sheet says the date is not passed to the workbook. */
 export type LookthroughExport = { result: ReviewLookthrough | null; error: string | null; mfAsOn?: Value<DayNumber> };
 
-/** W-55b (V-53 F1): the scope a sheet shows, and its standing. DEFAULT AWAITING THE OWNER (A32 owner question 1). W-118b2: printed
- * at the family scope only, so a workbook made at the family scope keeps its bytes (the piece's rule); see SCOPE_NOTE_PICKED. */
-export const SCOPE_NOTE = 'This sheet shows the family scope (every client together). Showing the family only is a default, not yet confirmed by the owner.';
+/** W-55b (V-53 F1): the scope a sheet shows, printed at the family scope only (see SCOPE_NOTE_PICKED for any other). W-126, D47 (a)
+ * (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the old second sentence ("Showing the
+ * family only is a default, not yet confirmed by the owner.") became untrue when the workbook began to follow the scope (D19). */
+export const SCOPE_NOTE = 'This sheet shows the family scope (every client together), the scope picked on screen when the workbook was made.';
 
 /** W-118b2, D36 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the note of a sheet
  * made at a client or adviser scope (D19: the workbook follows the scope picked on the page). */
 export const SCOPE_NOTE_PICKED = 'This sheet shows the scope picked on screen when the workbook was made.';
+
+/** W-126 fix 1, D51 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): what an adviser's
+ * scope holds, printed at an adviser scope only, once on the Read Me (under the Scope row) and once on the scoped Portfolio Overview
+ * (under its scope note). The screen prints no sentence saying this (searched: scope picker, overview, look-through). */
+export const ADVISER_SCOPE_NOTE = 'This scope holds the holdings that name this adviser as distributor in the base file; a holding that '
+  + "names no distributor is in no adviser's scope.";
 
 /** The scope note of a sheet: SCOPE_NOTE at the family scope, SCOPE_NOTE_PICKED at any other. */
 export function scopeNoteOf(scope: ScopeLookthrough | string): string {

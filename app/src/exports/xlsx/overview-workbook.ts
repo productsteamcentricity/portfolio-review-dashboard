@@ -7,7 +7,8 @@
 // passed), Audit Log, _manifest (hidden, protected). Every figure comes from the view-model (cross-output rule) and every aggregate cell is a SUMIFS over
 // Holdings (as loaded) whose cached value is the figure's value in the display unit (Figure.shown). A missing figure
 // is a blank cell with its status in the row's Status column, never a formula or a zero. The holdings rows come
-// from WorkbookInput only.
+// from WorkbookInput only. W-126 (D48): at a client or adviser scope the Portfolio Overview holds the scope's own figures as values
+// (sheets/portfolio-overview.ts scopedPortfolioOverviewSheet), no formula and no figure of the family.
 
 import type { DayNumber, Value } from '../../model/value.ts';
 import type { SourceFile } from '../../model/source.ts';
@@ -28,7 +29,7 @@ import { readMeSheet } from './sheets/read-me.ts';
 import { exclusionReason } from '../../views/import-report.ts';
 import { sourceRegisterSheet } from './sheets/source-register.ts';
 import { holdingsSheet } from './sheets/holdings-as-loaded.ts';
-import { portfolioOverviewSheet } from './sheets/portfolio-overview.ts';
+import { portfolioOverviewSheet, scopedOverviewSource, scopedPortfolioOverviewSheet, type ScopedOverviewSource } from './sheets/portfolio-overview.ts';
 import { entityAllocationSheet } from './sheets/entity-allocation.ts';
 import { auditLogSheet } from './sheets/audit-log.ts';
 import { manifestSheet } from './sheets/manifest-sheet.ts';
@@ -67,6 +68,12 @@ export type { OverlapChoiceExport } from './sheets/overlap.ts';
 export const LEFT_OUT_FAMILY_DRAWN = 'drawn for the whole family; make the workbook at family scope for it';
 /** The Read Me's item for the client holdings sheets, used as the left-out row's sheet at an adviser scope (no client named). */
 export const CLIENT_SHEETS_ITEM = 'Client holdings sheets';
+/**
+ * W-126, D47 (d) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the reason the Fund
+ * IRR sheet is left out at an adviser scope. The adviser's returns view exists, but its unassigned line is the family's in every
+ * view (engine/returns/scope.ts), so "drawn for the whole family" alone was not quite true there.
+ */
+export const LEFT_OUT_FAMILY_LINE = 'it holds a line drawn for the whole family; make the workbook at family scope for it';
 
 /** The scope a workbook is made for: absent or the family, every sheet as before; a client or an adviser, W-118b2. */
 export type WorkbookScope = Pick<DeckScope, 'key' | 'kind' | 'label' | 'clientIds' | 'filePart'>;
@@ -172,7 +179,13 @@ function scopedParts(input: WorkbookInput): { clients: Array<{ i: number }>; ret
   if (!scope) return { clients: all.map((_, i) => ({ i })), returns: input.returns ?? null, returnsLeftOut: null };
   const clients = scope.kind === 'client' ? all.flatMap((c, i) => (scope.clientIds.includes(c.key) ? [{ i }] : [])) : [];
   if (!input.returns) return { clients, returns: null, returnsLeftOut: null };
-  if (scope.kind !== 'client') return { clients, returns: null, returnsLeftOut: LEFT_OUT_FAMILY_DRAWN };
+  // W-126, D47 (d) as revised by D50 (fix 1; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn
+  // it): "it holds a line drawn for the whole family" only when the returns have a view for this adviser scope; otherwise the
+  // existing reason (for example a transactions file with no distributor column: no adviser view, no unassigned line)
+  if (scope.kind !== 'client') {
+    const adviserView = input.returns.scopes.some((x) => x.key === scope.key);
+    return { clients, returns: null, returnsLeftOut: adviserView ? LEFT_OUT_FAMILY_LINE : LEFT_OUT_FAMILY_DRAWN };
+  }
   const rows = input.returns.scopes.filter((x) => x.key === scope.key).map((x) => ({ ...x, notes: clientScopeNotes(x.notes, scope, input.baseClientsWithoutRows) }));
   return rows.length === 0 ? { clients, returns: null, returnsLeftOut: R_C24_SCOPE } : { clients, returns: { ...input.returns, scopes: rows }, returnsLeftOut: null };
 }
@@ -220,6 +233,8 @@ export type BuildContext = {
   scope: WorkbookScope | null;
   /** W-118b2: the returns the Fund IRR sheet writes (the scope's rows), or null when it is not written. */
   returns: ReturnsVM | null;
+  /** W-126 (D48): at a client or adviser scope, where the scoped Portfolio Overview's figures come from; null: left out (or the family). */
+  scopedOverview: ScopedOverviewSource | null;
   /** Records where a figure is written. */
   record(figure: Figure, sheet: SheetSpec, columnKeyName: string, dataRow: number): void;
 };
@@ -353,7 +368,9 @@ export function buildContext(input: WorkbookInput): BuildContext {
   const family = (sheet: string): void => { leftOut.push({ sheet, reason: LEFT_OUT_FAMILY_DRAWN }); };
   if (scope) family(SHEETS.holdings);
   else sheets.push(SHEETS.holdings);
-  if (scope) family(SHEETS.overview);
+  // W-126, D48: at a scope the Portfolio Overview shows the scope's own figures (the screen's), left out only when there are none
+  const scopedOverview = scope ? scopedOverviewSource(input, scope, parts.clients.map((c) => c.i)) : null;
+  if (scope && !scopedOverview) family(SHEETS.overview);
   else sheets.push(SHEETS.overview);
   if (vm.matrices.client.shown) { if (scope) family(SHEETS.clients); else sheets.push(SHEETS.clients); }
   else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings (OD-21)' });
@@ -389,6 +406,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
     clientSheetIndexes: parts.clients.map((c) => c.i),
     scope,
     returns: parts.returns,
+    scopedOverview,
     record(figure, sheet, key, dataRow) {
       if (seen.has(figure.key)) return;
       const i = sheet.columns.findIndex((c) => columnKey(c) === key);
@@ -407,6 +425,7 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   const key = ctx.scope?.key ?? FAMILY_SCOPE_KEY;
   const sheets: SheetSpec[] = [readMeSheet(ctx), sourceRegisterSheet(ctx)];
   if (!scoped) sheets.push(holdingsSheet(ctx), portfolioOverviewSheet(ctx));
+  else if (ctx.scopedOverview) sheets.push(scopedPortfolioOverviewSheet(ctx, ctx.scope!, ctx.scopedOverview)); // W-126, D48
   if (!scoped && input.vm.matrices.client.shown) sheets.push(entityAllocationSheet(ctx, 'client'));
   if (!scoped && input.vm.matrices.distributor.shown) sheets.push(entityAllocationSheet(ctx, 'distributor'));
   /* M4c (A32): a holding is named as in Holdings (as loaded) */
