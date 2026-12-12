@@ -33,6 +33,7 @@ test('the memo lists the state path of every input the plan reads', () => {
   for (const f of fields) {
     if (f.field === 'mfAsOn') continue; // read by the C-16 slide at download time, never by the plan
     if (f.field === 'indexProxies') continue; // A35: the page's proxies, computed once per page (memoised in data/index-proxy-sources.ts)
+    if (f.field === 'scenario') continue; // W-132: the plan (null in Review Only); no slide plan reads it yet: the piece whose picker reads it (B12) adds state.scenario to the memo and removes this line
     const p = f.expr.replace(/^s\./, 'state.');
     assert.ok(deps.includes(p), `${f.field} (${f.expr}) is not a dependency of the picker's memo: ${deps.join(', ')}`);
   }
