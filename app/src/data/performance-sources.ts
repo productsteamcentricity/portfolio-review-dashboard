@@ -1,7 +1,8 @@
 // The performance tables' sources (engine/returns/performance.ts) from the page's refdata blocks and the uploaded
 // monitors (M3b, NB-02). An uploaded MF Monitor, Direct monitor or SIF Monitor stands in for its block; its date is
-// returnDataDay's: the month-end label of the date the file states (PD-57; W-149, the Moderator's decisions D136 (1) and
-// D137 (3) under the owner's delegation of 10 Dec 2026, which he can overturn), printed and compared alike (KI-083: the
+// returnDataDay's: the month end on or before the date the file states and within 7 days of it, else the stated date
+// (PD-57; W-149, the Moderator's decisions D136 (1), D137 (3) and D142 under the owner's delegation of 10 Dec 2026, which
+// he can overturn), printed and compared alike (KI-083: the
 // tables are captioned with the date of the data they show); every other block keeps its VINTAGE as-on date. The text source is the page's (domBlockText) in the browser and the committed files
 // in the Node tests, so both read the same way.
 
@@ -9,10 +10,10 @@ import type { DayNumber, Value } from '../model/value.ts';
 import type { MonitorBlocks } from '../ingest/load-monitor.ts';
 import type { PerformanceSources } from '../engine/returns/performance.ts';
 import type { FundReturnSource, FundReturnTable } from '../engine/returns/portfolio-returns.ts';
-import { monthEndLabel, TENOR_KEY, UPLOADED_PRICE_DAY_REASON } from '../engine/returns/portfolio-returns.ts';
+import { LABEL_WINDOW_DAYS, monthEndOf, TENOR_KEY, UPLOADED_PRICE_DAY_REASON } from '../engine/returns/portfolio-returns.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from '../engine/value.ts';
-import { parseDayText } from '../engine/dates.ts';
+import { dayToYmd, parseDayText } from '../engine/dates.ts';
 import { parseProductClassRules } from '../engine/match/product-class.ts';
 import { asOnOf, readBlock, type BlockText, domBlockText } from './refdata.ts';
 import { priceDayOf } from './price-days.ts';
@@ -71,16 +72,19 @@ export function uploadedDay(text: string | undefined, what: string): Value<DayNu
 /**
  * W-149: the ONE date of an uploaded file's return data, wherever it is printed (section 5's titles and benchmarks line,
  * the C-22 slide, the Performance sheet, the weighted-return notes, section 4, C-16 and the Debt Analytics sheet) and
- * wherever two return tables are compared. The month-end label of the date the file states when a month end lies
- * within 7 days of it, before or after (monthEndLabel: Mon 2 Nov 2026 and 24 Oct 2026 both give 31 Oct 2026; PD-57,
- * PD-58); otherwise the stated date itself, never "date not available" when the file states one (D137 (3)). No date, or
- * one that cannot be read: uploadedDay's reasons word for word. Applying the label to every upload is the Moderator's
- * routine decision of 28 Nov 2026 and D137 (2), not the owner's words (his answers are about the October files).
+ * wherever two return tables are compared. The month end ON OR BEFORE the date the file states when it lies within
+ * 7 days of it (a stated month end is itself; the 1st to the 7th take the previous month's end: Mon 2 Nov 2026 gives
+ * 31 Oct 2026, PD-57, PD-58); otherwise the stated date itself (27 Oct 2026 stays 27 Oct 2026; 15 Oct stays 15 Oct),
+ * never "date not available" when the file states one (D137 (3)). A label is never later than the stated day (D142).
+ * No date, or one that cannot be read: uploadedDay's reasons word for word. Applying the label to every upload is the
+ * Moderator's routine decision of 28 Nov 2026, D137 (2) and D142, not the owner's words (his answers are about the
+ * October files). The Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them.
  */
 export function returnDataDay(text: string | undefined, what: string): Value<DayNumber> {
   const d = uploadedDay(text, what);
   if (d.kind === 'missing') return d;
-  const label = monthEndLabel(d.v);
+  const before = monthEndOf(d.v) === d.v ? d.v : ((d.v - dayToYmd(d.v).d) as DayNumber); // the month end on or before
+  const label = d.v - before <= LABEL_WINDOW_DAYS ? before : null;
   return label === null
     ? d
     : present(label, 'date', { sources: [`uploaded ${what}`], method: 'month-end label of the date the file states (PD-57)', asOf: (text ?? '').trim() });

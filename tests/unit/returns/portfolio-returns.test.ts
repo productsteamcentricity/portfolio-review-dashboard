@@ -9,7 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asOnDay, coverageFootnote, excludedBy, footnoteOf, monitorAsOn, monthEndLabel, sharePct, UPLOADED_PRICE_DAY_REASON, weightItems, weightedFundReturn, WEIGHTED_RETURN_LABEL,
+  asOnDay, coverageFootnote, excludedBy, footnoteOf, monthEndLabel, sharePct, UPLOADED_PRICE_DAY_REASON, weightItems, weightedFundReturn, WEIGHTED_RETURN_LABEL,
   type FundHoldingInput, type FundPlan, type FundReturnSource, type FundReturnTable, type WeightInput,
 } from '../../../app/src/engine/returns/portfolio-returns.ts';
 import { fundReturnSourcesFrom } from '../../../app/src/data/performance-sources.ts';
@@ -362,27 +362,30 @@ describe('MOD-04 rulings of 26 Nov 2026', () => {
     assert.deepEqual(r.figure!.parts!.map((p) => [p.source, v(p.asOn), p.share]), [['uploaded-mf-monitor', OCT30, 0.5], ['uploaded-mf-monitor', OCT, 0.5]]); // parts: date ascending within a source
   });
   test('an uploaded monitor: the stated date gives the label and never a price day (ruling of 28 Nov 2026)', () => {
-    // The October 2026 Direct file states 31 Oct and is priced to 30 Oct; a Regular file states 2 Nov. The label is
-    // 31 Oct under either reading; the stated date is recorded as a price day in neither.
-    for (const text of ['31-Oct-2026', '30-Oct-2026', '02-Nov-2026', '31 Oct 2026']) {
-      const m = monitorAsOn(text);
+    // W-149 (D142, the Moderator's decision under the owner's delegation; he can overturn it): monitorAsOn is removed and
+    // its cases move to returnDataDay, the one date of an uploaded table, read through the page's own loader. The
+    // October 2026 Direct file states 31 Oct and is priced to 30 Oct; a Regular file states 2 Nov. Both give 31 Oct;
+    // the stated date is recorded as a price day in neither. A label is never later than the stated day: 30 Oct stays.
+    const upload = (text: string | undefined) => fundReturnSourcesFrom({ blocks: { MF_PERF_DIRECT: { [twin]: r3(13) } as never }, dates: text === undefined ? {} : { MF_PERF_DIRECT: text } }, FILE_BLOCK_TEXT)[0]!.plans.direct!;
+    for (const text of ['31-Oct-2026', '02-Nov-2026', '31 Oct 2026']) {
+      const m = upload(text);
       assert.equal(v(m.asOn), OCT, text);
-      assert.equal(m.priceDay.kind, 'missing', text);
-      assert.equal(m.priceDay.kind === 'missing' && m.priceDay.status, STATUS.NOT_AVAILABLE, text);
-      assert.equal(m.priceDay.kind === 'missing' && m.priceDay.reason, UPLOADED_PRICE_DAY_REASON, text);
+      assert.equal(m.priceDay!.kind, 'missing', text);
+      assert.equal(m.priceDay!.kind === 'missing' && m.priceDay!.status, STATUS.NOT_AVAILABLE, text);
+      assert.equal(m.priceDay!.kind === 'missing' && m.priceDay!.reason, UPLOADED_PRICE_DAY_REASON, text);
     }
-    const mid = monitorAsOn('15-Nov-2026');
-    assert.equal(mid.asOn.kind, 'missing');
-    assert.match(mid.asOn.kind === 'missing' ? mid.asOn.reason : '', /^the stated date 2026-11-15 is not within 7 days of a month end$/);
-    assert.equal(mid.priceDay.kind, 'missing');
-    for (const text of ['soon', '', null, undefined]) {
-      const m = monitorAsOn(text);
+    assert.equal(v(upload('30-Oct-2026').asOn), ymdToDay(2026, 10, 30), 'the month end after the stated day is never used (D142)');
+    const mid = upload('15-Nov-2026');
+    assert.equal(v(mid.asOn), ymdToDay(2026, 11, 15), 'no month end within 7 days before: the stated day (D137 (3))');
+    assert.equal(mid.priceDay!.kind, 'missing');
+    for (const text of ['soon', '', undefined]) {
+      const m = upload(text);
       assert.equal(m.asOn.kind, 'missing');
-      assert.equal(m.priceDay.kind === 'missing' && m.priceDay.reason, UPLOADED_PRICE_DAY_REASON);
+      assert.equal(m.priceDay!.kind === 'missing' && m.priceDay!.reason, UPLOADED_PRICE_DAY_REASON);
     }
     // The figure, its label and its footnote are what they were; no note is made for an uploaded monitor.
-    const m = monitorAsOn('31-Oct-2026');
-    const up: FundReturnSource = { source: 'uploaded-mf-monitor', plans: { direct: { asOn: m.asOn, priceDay: m.priceDay, funds: { [twin]: r3(13) } } } };
+    const m = upload('31-Oct-2026');
+    const up: FundReturnSource = { source: 'uploaded-mf-monitor', plans: { direct: { asOn: m.asOn, priceDay: m.priceDay!, funds: { [twin]: r3(13) } } } };
     const r = weightedFundReturn([fh('a', twin, 1, 'direct')], [up], '3y', 'family');
     assert.equal(v(r.figure!.value), 13);
     assert.equal(v(r.figure!.asOn), OCT);
@@ -390,14 +393,15 @@ describe('MOD-04 rulings of 26 Nov 2026', () => {
     assert.match(footnoteOf(r)!, /as on 2026-10-31/);
     const plain = weightedFundReturn([fh('a', twin, 1, 'direct')], [{ source: 'uploaded-mf-monitor', plans: { direct: table(OCT, { [twin]: r3(13) }) } }], '3y', 'family');
     assert.equal(footnoteOf(r), footnoteOf(plain));
-    // Labels worked out from the calendar (the financial review of 2 Dec 2026, LOW-4c): 23 Oct is 8 days before
-    // 31 Oct and has none; 2027 is not a leap year; a year end; the first days of a month take the month before.
+    // Labels worked out from the calendar (the financial review of 2 Dec 2026, LOW-4c; D142): 23 and 24 Oct keep their
+    // own day (the month end is after them); 2027 is not a leap year; a year end; the first days of a month take the
+    // month before; the 8th keeps its own day.
     const D = (y: number, mo: number, d: number) => ymdToDay(y, mo, d)!;
-    for (const [text, label] of [['23-Oct-2026', null], ['24-Oct-2026', OCT], ['28-Feb-2027', D(2027, 2, 28)], ['01-Mar-2027', D(2027, 2, 28)],
-      ['31-Dec-2026', D(2026, 12, 31)], ['04-Jan-2027', D(2026, 12, 31)], ['08-Jan-2027', null]] as const) {
-      const x = monitorAsOn(text);
+    for (const [text, label] of [['23-Oct-2026', D(2026, 10, 23)], ['24-Oct-2026', D(2026, 10, 24)], ['28-Feb-2027', D(2027, 2, 28)], ['01-Mar-2027', D(2027, 2, 28)],
+      ['31-Dec-2026', D(2026, 12, 31)], ['04-Jan-2027', D(2026, 12, 31)], ['08-Jan-2027', D(2027, 1, 8)]] as const) {
+      const x = upload(text);
       assert.equal(v(x.asOn), label, text);
-      assert.equal(x.priceDay.kind, 'missing', text);
+      assert.equal(x.priceDay!.kind, 'missing', text);
     }
     // A partly covered figure through an uploaded table (LOW-4b). By hand: 2.50, 1.50 and 1.00 Cr with 3Y returns
     // 18.40, 9.20 and none: (2.50 x 18.40 + 1.50 x 9.20) / 4.00 = 59.80 / 4.00 = 14.95% over 4.00 of 5.00 = 80%.

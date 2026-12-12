@@ -1,9 +1,9 @@
 // covers: E-31 E-147 U-08 KI-083
-// W-149: one uploaded return file prints ONE date, and two return tables are compared on it: the month-end label of the
-// date the file states (app/src/data/performance-sources.ts returnDataDay), or the stated day when no month end lies
-// within 7 days. Section 5's titles (screen and the C-22 slide, whose section label and footnote are the bucket title),
+// W-149: one uploaded return file prints ONE date, and two return tables are compared on it: the month end on or before
+// the date the file states and within 7 days of it (app/src/data/performance-sources.ts returnDataDay), otherwise the
+// stated day (D142: never a label later than the stated day). Section 5's titles (screen and the C-22 slide, whose section label and footnote are the bucket title),
 // "Benchmarks as on ...", the weighted-return notes (E-147), the Performance sheet's As On cells and section 4's date
-// (C-16, the Debt Analytics sheet) all read it. The Moderator's decisions D136 (1) and D137 (1), (3), (8) under the
+// (C-16, the Debt Analytics sheet) all read it. The Moderator's decisions D136 (1), D137 (1), (3), (8) and D142 under the
 // owner's delegation of 10 Dec 2026 (he can overturn them); PD-57 and PD-58 are the owner's answers on the October label.
 // D137 (8): the fund-quality findings' evidence date (PERF-06/07, observations/adapter.ts, from the quants' returns
 // date) moves with it on every upload review (2 Nov -> 31 Oct for the October pair), so their fingerprint changes too.
