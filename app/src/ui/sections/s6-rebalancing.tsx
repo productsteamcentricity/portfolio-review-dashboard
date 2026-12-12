@@ -66,7 +66,10 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     const id = focusNext.current;
     if (id === null) return;
     focusNext.current = null;
-    document.getElementById(id)?.focus();
+    const el = document.getElementById(id);
+    el?.focus();
+    // W-139: a new row's or proposed fund's amount starts at 0.00: its text is selected, so typing replaces it
+    if (el instanceof HTMLInputElement && el.type === 'text') el.select();
   });
   const rowOf = (rowId: string) => state.scenario.plan.rows.find((r) => r.id === rowId) ?? null;
   const rowVM = (rowId: string) => (vm.kind === 'review' ? vm.rows.find((r) => r.rowId === rowId) ?? null : null);
