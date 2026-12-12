@@ -284,8 +284,20 @@ for (const id of FAMILIES) {
         assert.equal(dashReason(snap, snap.tile(f).label), C07_NOT_SHOWN, `${f}: "${C07_NOT_SHOWN}" today`);
       }
       assert.ok(!snap.onSlide.includes('INSUFFICIENT EVIDENCE'), 'EXPECTED GAP: F8 prints no INSUFFICIENT EVIDENCE status today');
-      // EXPECTED GAP (c07Facts F9): the top-10 stock share of F9 is not shown; the note says so.
-      assert.ok(snap.onSlide.includes('The top 10 stock share is not shown on this slide yet.'));
+      // W-107b (was the EXPECTED GAP of c07Facts F9, "The top 10 stock share is not shown on this slide yet."; decision D4, the
+      // Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the top 10 company share is a
+      // note of its own, in CON-04's words, equal to the engine's figure (equity.ts top10) through the screen's equityVM.
+      assert.ok(!snap.onSlide.includes('The top 10 stock share is not shown on this slide yet.'), 'the gap sentence is gone');
+      {
+        const r = await RUNS[id]();
+        const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
+        const eq = equityVM(scope, { unit: r.state.review!.displayUnit, holdingLabel: (h: string) => r.state.review!.holdings.find((x) => x.id === h)?.instrumentName ?? '' } as never);
+        const t = eq.topTen;
+        assert.equal(t.figure.value.kind, 'value', 'the engine has a top 10 figure for this family');
+        assert.equal(t.count, scope.equity.top10.n);
+        assert.ok(t.count >= 2, `ranked companies: ${t.count}`);
+        assert.ok(snap.onSlide.includes(`The top ${t.count} holdings are ${displayText(t.figure.display)} of the equity portfolio (shares of the gross equity looked through).`), snap.onSlide);
+      }
       // W-107a (was the EXPECTED GAP of c07Facts F10): "the share of pairs at or above the high-overlap threshold" ends the F10
       // note, counted over the funds ticked in section 4 (all of them here) at the approved 35% (D-030), never the analyst's
       // threshold; the counts are taken from the screen's own overlap list (section 4, every pair with its printed figure).

@@ -167,6 +167,31 @@ export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
   return x.total === 1 ? `${x.high} of the 1 pair shares ${x.thresholdText} or more.` : `${x.high} of the ${x.total} pairs ${x.high === 1 ? 'shares' : 'share'} ${x.thresholdText} or more.`;
 }
 
+/** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; addendum D4
+ * item 5, ticket check 9 amendments 8 and 9): the sentence when the top 10 company share is missing ("is not available" is
+ * D4's new wording), and when fewer than two companies are ranked (CON-04 withholds "The top 1 holdings ..." as untrue). */
+export const C07_TOP10_NOT_AVAILABLE = 'The top 10 holdings share is not available';
+export const C07_TOP10_ONE = 'The top 10 holdings share is not shown: fewer than two companies are ranked.';
+/** W-107b: the note of the top 10 company share (the engine's equity.ts `top10`, through EquityVM.topTen), in CON-04's own words
+ * up to "portfolio" (rule bank line 393; con-04.ts diagnosis; its tail "so a few companies drive the result" is the rule's
+ * judgement and is not printed), on the base the equity screen's tables name (LT_MIX_SHARE_OF, in round brackets). The count is
+ * the engine's (`top10.n`, CON-04's top_n). Partial coverage is the figure's p mark (its display is pushed to `displays`, so the
+ * slide's status sentences explain it once) beside the coverage notes the slide already prints; CON-04's coverage clause is not
+ * printed (one coverage, one wording). A missing figure: the "not available" sentence and the figure's own status and "Why a
+ * dash" notes, less any text the slide already prints (`printed`); never 0. No equity looked through: `noEq`, the reason the
+ * F5 and F6 dashes give. */
+export function c07TopTenNotes(eq: EquityVM | null, noEq: string, printed: readonly string[], display: (d: CellDisplay) => void): string[] {
+  if (!eq) return [`${C07_TOP10_NOT_AVAILABLE}: ${noEq}.`];
+  const t = eq.topTen;
+  if (t.figure.value.kind === 'missing') {
+    const seen = new Set(printed);
+    return [`${C07_TOP10_NOT_AVAILABLE}.`, ...t.notes.map((n) => n.text).filter((x) => !seen.has(x))];
+  }
+  if (t.count < 2) return [C07_TOP10_ONE];
+  display(t.figure.display);
+  return [`The top ${t.count} holdings are ${displayText(t.figure.display)} of the equity portfolio (${eq.mix.shareOf}).`];
+}
+
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
 const fig = (id: string, label: string, f: Figure): C07Fact => ({ id, label, display: f.display, why: null });
 const labelOf = (overview: OverviewVM, id: string, fallback: string): string => overview.kpis.find((k) => k.id === id)?.label ?? fallback;
@@ -234,10 +259,12 @@ export function c07Facts(src: C07Sources): C07Facts {
   const top = amc?.rows.find((r) => r.kind === 'house') ?? null;
   const f9 = amc && top ? keep(fig('F9', 'Largest fund house share', top.pct)) : dashOf('F9', 'Concentration', 'this scope has no fund house share');
   if (amc && top) {
-    notes.push(`Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${sentence(amc.capSentence)} The top 10 stock share is not shown on this slide yet.`);
+    notes.push(`Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${sentence(amc.capSentence)}`);
     const ids = new Set(top.pct.notes);
     notes.push(...amc.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
   }
+  // W-107b: the top 10 company share, a note of its own after the F9 note (it prints whether or not a fund house exists)
+  notes.push(...c07TopTenNotes(eq, noEq, [...notes, ...statusSentences(displays)], (d) => displays.push(d)));
   // F10: the highest pair of the funds ticked in section 4, at or above its threshold (the overlap view-model, C-17).
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;
