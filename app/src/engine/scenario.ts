@@ -1,0 +1,604 @@
+// Apply the analyst's manual rebalancing plan to the holdings of a review (BR-16.3, U-35; architecture :369). Pure and
+// deterministic: the same plan and holdings give the same outcome, ids included.
+//
+// The owner's ruling 29 (11 Dec 2026) orders a MANUAL worksheet: this file builds no rule, no suggestion, no automatic
+// choice of what to sell or buy, and no tax or exit-load figure. It runs no observation rule, no performance and no
+// IRR (the rule logic is deferred; the recompute on the after-list is a later piece). It imports nothing from
+// observations/ or returns/ (a test checks it).
+//
+// Each choice below marked "Moderator" is the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can
+// overturn it), not the owner's ruling:
+// - D68: amounts in whole paise and percents in whole basis points; every split by largest remainder (ties to the
+//   earlier one in review order), so parts add up exactly; a bad row is refused with its reason, never clamped.
+//   ONE refused row refuses the whole plan: the outcome lists every refused row in plan order and no after-list.
+// - M2: a Top-Up releases no money (it is not in "released").
+// - M3: a New Addition names its client.
+// - D71 (revises M4): the invested value of a new holding is the amount added; of a top-up (or a holding that
+//   receives a proposed fund's money) the earlier invested value plus the amount; "not computed after a plan" only
+//   for a holding that had a redemption.
+// - M6: money may move between clients; money arriving is attributed to the clients whose redemptions funded it, in
+//   the proportions of the release.
+// - M8: an added holding carries no distributor.
+// - M11: Partial Rebalance at 100 % is allowed (the holding leaves the after-list).
+// - D70: the cash tick creates no cash holding; the totals carry the amount kept as cash.
+// - D74: deployed ("Proposed for Redeployment") = destinations + Top-Ups + New Additions.
+// - D75: a new holding of a fund another member holds takes that fund's classification from the existing holding,
+//   the client the row names and no distributor; a Top-Up percent is a percent of the holding's current market value;
+//   money into a holding another row redeems is refused.
+// - D73: a fund with no product from its source carries the product "Not classified", never "Mutual Funds" by guess.
+
+import type { Holding } from '../model/holding.ts';
+import type { AccountId, ClientId, HoldingId, InstrumentRef } from '../model/ids.ts';
+import type { Value } from '../model/value.ts';
+import type {
+  ClientNet, Destination, FundChoice, HoldingChange, Paise, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRefusal,
+  ScenarioRow, ScenarioRowId,
+} from '../model/scenario.ts';
+import { STATUS } from '../model/status.ts';
+import { idFactory, keyOf, normaliseLabel } from './ids.ts';
+import { missing, present } from './value.ts';
+
+/** Paise in one Crore. */
+export const PAISE_PER_CRORE = 1_000_000_000;
+
+/** The method written on every value this engine produces. */
+export const SCENARIO_METHOD = "engine: value after the analyst's plan (W-130)";
+
+/** The reason of a value that a plan makes unknown (D71). */
+export const NOT_COMPUTED = 'not computed after a plan';
+
+/** The reason of the invested value of a holding that had a redemption (D71; V-133b F5, D82). */
+export const NOT_COMPUTED_REDEEMED = 'not computed: the cost of the units redeemed is not known';
+
+/** The product of a fund whose source does not say what it is (D73). */
+export const NOT_CLASSIFIED = 'Not classified';
+
+/**
+ * The refusal words: the ticket's words, the worker's proposals accepted by the Moderator (D82) and the words D82 set.
+ */
+export const REASON = {
+  gone: 'the holding is no longer in this review',
+  noValueRedeem: 'the holding has no market value, so nothing can be redeemed from it',
+  noValueAdd: 'the holding has no market value, so nothing can be added to it',
+  notClients: "the holding is not this client's",
+  tooLarge: 'the redemption is larger than the holding',
+  redeemRange: 'a redemption is zero or more and at most the whole holding',
+  whole: 'amounts are in whole paise and percents to at most two decimals',
+  inRow: (n: number): string => `the holding is already in the plan in row ${n}`,
+  destTooMuch: 'the proposed funds take more than this row releases',
+  sameFund: 'money cannot go into the fund it leaves',
+  clientGone: 'the client is not in this review',
+  nameFund: 'name the fund',
+  alreadyHolds: 'this client already holds the fund: use Top-Up',
+  /** Zero or below (D82: an addition of zero is refused). */
+  addBelowZero: 'an addition must be above zero',
+  /** D82: a holding with a market value below zero is never redeemed, topped up or paid into (a Retain is allowed). */
+  negative: "the holding's market value is below zero, so it cannot be redeemed or added to",
+  /** D82: input outside the types. */
+  unknownAction: "the row's action is not recognised",
+  sameId: 'two rows share one id',
+  noHolding: 'choose the holding',
+  shareBelowZero: "a proposed fund's share is zero or more",
+} as const;
+
+// ---------- money helpers (exported for the tests and the screen) ----------
+
+/** A market value in Crore as whole paise: Math.round(Crore x 1e9) (a Crore base file can carry sub-paisa digits). */
+// Exact round trip with croreOfPaise below about 4.5e15 paise (4.5 million Crore in one holding): far above any portfolio.
+export function paiseOfCrore(v: number): Paise {
+  return Math.round(v * PAISE_PER_CRORE);
+}
+
+/** Whole paise as Crore. */
+export function croreOfPaise(p: Paise): number {
+  return p / PAISE_PER_CRORE;
+}
+
+/** n / d rounded half away from zero (half up for n >= 0), d != 0, in BigInt (V-133b F1, D82). */
+function divHalfUp(n: bigint, d: bigint): bigint {
+  const neg = (n < 0n) !== (d < 0n) && n !== 0n;
+  const a = n < 0n ? -n : n;
+  const b = d < 0n ? -d : d;
+  const q = (2n * a + b) / (2n * b);
+  return neg ? -q : q;
+}
+
+/**
+ * The amount of a quantity in paise: an amount as typed; a percent of `basePaise` rounded half up, computed in BigInt
+ * (base x bp can pass 2^53).
+ */
+export function amountOf(q: Quantity, basePaise: Paise): Paise {
+  if (q.basis === 'amount') return q.paise;
+  return Number(divHalfUp(BigInt(basePaise) * BigInt(q.bp), 10000n));
+}
+
+/**
+ * The percent `paise` is of `basePaise`, for display only: two decimals, rounded half away from zero (so -25.00, never
+ * -24.99). Missing when the base is 0.
+ */
+export function pctOf(paise: Paise, basePaise: Paise): Value<number> {
+  if (basePaise === 0) return missing(STATUS.NOT_APPLICABLE, 'the base is zero, so there is no percent');
+  const bp = Number(divHalfUp(BigInt(paise) * 10000n, BigInt(basePaise)));
+  return present(bp / 100, 'pct', { sources: [], method: SCENARIO_METHOD });
+}
+
+/**
+ * Splits whole paise over whole-number weights by largest remainder, ties to the earlier index; the parts add up
+ * exactly to `total`. In BigInt (total x weight reaches about 1e26). A total above zero over weights adding to zero
+ * cannot be split: a RangeError (the engine refuses such a row before it gets here).
+ */
+export function splitByWeights(total: Paise, weights: readonly number[]): Paise[] {
+  if (!Number.isSafeInteger(total) || total < 0) throw new RangeError(`a split total is whole paise, zero or more (got ${total})`);
+  for (const w of weights) if (!Number.isSafeInteger(w) || w < 0) throw new RangeError(`a split weight is a whole number, zero or more (got ${w})`);
+  const W = weights.reduce((s, w) => s + BigInt(w), 0n);
+  if (W === 0n) {
+    if (total === 0) return weights.map(() => 0);
+    throw new RangeError('a total above zero cannot be split over weights that add up to zero');
+  }
+  const T = BigInt(total);
+  const parts = weights.map((w) => (T * BigInt(w)) / W);
+  const rems = weights.map((w, i) => ({ i, r: (T * BigInt(w)) % W }));
+  let left = T - parts.reduce((s, p) => s + p, 0n);
+  rems.sort((a, b) => (a.r === b.r ? a.i - b.i : a.r > b.r ? -1 : 1));
+  for (let k = 0; left > 0n; k++, left--) parts[rems[k]!.i]! += 1n;
+  return parts.map((p) => Number(p));
+}
+
+// ---------- the engine ----------
+
+type Info = { h: Holding; idx: number; paise: Paise | null };
+type Target = { kind: 'existing'; infos: Info[] } | { kind: 'new'; template: Holding | null };
+type Delta = { minus: Paise; plus: Paise; exited: boolean; rows: ScenarioRowId[] };
+
+const isWhole = (n: number): boolean => Number.isSafeInteger(n);
+const quantityWhole = (q: Quantity | undefined): boolean =>
+  !!q && (q.basis === 'amount' ? isWhole(q.paise) : q.basis === 'pct' ? isWhole(q.bp) : false);
+const ACTIONS: ReadonlySet<string> = new Set(['Exit', 'Retain', 'Partial Rebalance', 'New Addition', 'Top-Up']);
+
+/** Input outside the types never throws (D82): a missing holding list or destinations list is read as empty. */
+function normalise(row: ScenarioRow): ScenarioRow {
+  if (!row || !ACTIONS.has(row.action)) return row;
+  if (row.action === 'New Addition') return row;
+  const holdingIds = Array.isArray(row.holdingIds) ? row.holdingIds : [];
+  if (row.action === 'Exit' || row.action === 'Partial Rebalance') {
+    return { ...row, holdingIds, destinations: Array.isArray(row.destinations) ? row.destinations : [] };
+  }
+  return { ...row, holdingIds };
+}
+function isRedeem(row: ScenarioRow): row is Extract<ScenarioRow, { action: 'Exit' | 'Partial Rebalance' }> {
+  return row.action === 'Exit' || row.action === 'Partial Rebalance';
+}
+function fundName(f: FundChoice): string | null {
+  return f.kind === 'held' ? null : String(f.name ?? '');
+}
+
+/**
+ * Applies `plan` to `holdings` (the review's, in review order). `clients` are the review's clients; a New Addition
+ * must name one of them. Returns every refused row with its reason, or the after-list, the changes, the totals and
+ * each client's money.
+ */
+export function applyScenario(
+  plan: ScenarioPlan,
+  holdings: readonly Holding[],
+  clients: readonly { id: ClientId; label?: string | null }[],
+): ScenarioOutcome {
+  const byId = new Map<HoldingId, Info>();
+  holdings.forEach((h, idx) => {
+    const paise = h.inclusion.status === 'included' && h.cmv.kind === 'value' ? paiseOfCrore(h.cmv.v) : null;
+    byId.set(h.id, { h, idx, paise });
+  });
+  const clientIds = new Set(clients.map((c) => c.id));
+  const rows = plan.rows.map(normalise);
+
+  // The first row that redeems each holding (any position), for money into a redeemed holding (A3, D75).
+  const redeemRowOf = new Map<HoldingId, number>();
+  rows.forEach((r, i) => {
+    if (isRedeem(r)) for (const id of r.holdingIds) if (!redeemRowOf.has(id)) redeemRowOf.set(id, i + 1);
+  });
+
+  /** The holdings money for `client` goes into for a fund, or a new holding (with the held fund's template). */
+  const targetOf = (fund: FundChoice, client: ClientId | null): Target => {
+    if (fund.kind === 'held') {
+      const infos = fund.holdingIds.map((id) => byId.get(id)).filter((x): x is Info => x !== undefined);
+      const own = infos.filter((x) => x.h.clientId === client).sort((a, b) => a.idx - b.idx);
+      if (own.length > 0) return { kind: 'existing', infos: own };
+      const first = [...infos].sort((a, b) => a.idx - b.idx)[0];
+      return { kind: 'new', template: first ? first.h : null };
+    }
+    if (fund.kind === 'listed') {
+      const own = holdings.filter((h) => h.clientId === client && h.instrument?.vendorKey === fund.key).map((h) => byId.get(h.id)!);
+      if (own.length > 0) return { kind: 'existing', infos: own };
+      // D75 made true for a listed choice (V-133b F3, D82): a fund ANY member already holds takes that holding's
+      // classification, never the list's (one fund, one classification).
+      const member = holdings.find((h) => h.instrument?.vendorKey === fund.key);
+      if (member) return { kind: 'new', template: member };
+    }
+    return { kind: 'new', template: null };
+  };
+
+  /** The clients funding a redeemed row, in review order, with each one's share of the release. */
+  const fundersOf = (infos: Info[], parts: Paise[]): { client: ClientId | null; paise: Paise; first: Holding }[] => {
+    const out: { client: ClientId | null; paise: Paise; first: Holding }[] = [];
+    infos.forEach((x, k) => {
+      const f = out.find((o) => o.client === x.h.clientId);
+      if (f) f.paise += parts[k]!;
+      else out.push({ client: x.h.clientId, paise: parts[k]!, first: x.h });
+    });
+    return out;
+  };
+
+  // ---- 1. validate every row ----
+  const refusals: ScenarioRefusal[] = [];
+  const seenIds = new Set<string>();
+  const firstAny = new Map<HoldingId, number>();
+  const firstRedeem = new Map<HoldingId, number>();
+  /** Per valid row: its holdings in review order, the release and its parts (redeem rows), the addition (Top-Up). */
+  const prepared: { infos: Info[]; release: Paise; parts: Paise[]; add: Paise }[] = [];
+
+  rows.forEach((row, i) => {
+    const pos = i + 1;
+    const refuse = (reason: string, amounts?: ScenarioRefusal['amounts']): void => {
+      const rowId = (row as { id?: ScenarioRowId } | null)?.id as ScenarioRowId;
+      refusals.push(amounts ? { rowId, row: pos, reason, amounts } : { rowId, row: pos, reason });
+    };
+    const check = (): string | { reason: string; amounts: { requested: Paise; available: Paise } } | null => {
+      if (!row || !ACTIONS.has(row.action)) return REASON.unknownAction;
+      if (seenIds.has(row.id)) return REASON.sameId;
+      seenIds.add(row.id);
+      // whole numbers
+      if (row.action === 'Partial Rebalance' && !quantityWhole(row.redeem)) return REASON.whole;
+      if ((row.action === 'Top-Up' || row.action === 'New Addition') && !quantityWhole(row.add)) return REASON.whole;
+      if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && row.destinations.some((d) => !quantityWhole(d?.share))) return REASON.whole;
+
+      if (row.action === 'New Addition') {
+        if (!clientIds.has(row.client)) return REASON.clientGone;
+        if (row.add.basis !== 'amount') return REASON.whole;
+        if (row.add.paise <= 0) return REASON.addBelowZero; // D82: zero is refused
+        const f = row.fund;
+        if (!f) return REASON.nameFund;
+        if (f.kind === 'held') {
+          if (f.holdingIds.length === 0) return REASON.nameFund;
+          if (f.holdingIds.some((id) => !byId.has(id))) return REASON.gone;
+        } else if (fundName(f)!.trim() === '') return REASON.nameFund;
+        if (targetOf(f, row.client).kind === 'existing') return REASON.alreadyHolds;
+        prepared[i] = { infos: [], release: 0, parts: [], add: row.add.paise };
+        return null;
+      }
+
+      // holding-based rows
+      if (row.holdingIds.length === 0) return REASON.noHolding;
+      const infos: Info[] = [];
+      const own = new Set<HoldingId>();
+      for (const id of row.holdingIds) {
+        const x = byId.get(id);
+        if (!x) return REASON.gone;
+        if (own.has(id)) return REASON.inRow(pos);
+        own.add(id);
+        if (row.client !== 'combined' && x.h.clientId !== row.client) return REASON.notClients;
+        if (row.action !== 'Retain' && x.paise === null) return isRedeem(row) ? REASON.noValueRedeem : REASON.noValueAdd;
+        if (row.action !== 'Retain' && x.paise !== null && x.paise < 0) return REASON.negative; // D82
+        infos.push(x);
+      }
+      const redeem = isRedeem(row);
+      for (const id of row.holdingIds) {
+        const earlier = redeem ? firstAny.get(id) : firstRedeem.get(id);
+        if (earlier !== undefined) return REASON.inRow(earlier);
+      }
+      for (const id of row.holdingIds) {
+        if (!firstAny.has(id)) firstAny.set(id, pos);
+        if (redeem && !firstRedeem.has(id)) firstRedeem.set(id, pos);
+      }
+      infos.sort((a, b) => a.idx - b.idx);
+      const value = infos.reduce((s, x) => s + (x.paise ?? 0), 0);
+      const weights = infos.map((x) => x.paise ?? 0);
+
+      if (row.action === 'Retain') {
+        prepared[i] = { infos, release: 0, parts: infos.map(() => 0), add: 0 };
+        return null;
+      }
+      if (row.action === 'Top-Up') {
+        const q = row.add;
+        if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero; // D82: zero is refused
+        const add = amountOf(q, value);
+        if (add <= 0) return REASON.addBelowZero; // a percent that comes to no money
+        if (add > 0 && value === 0 && infos.length > 1) return REASON.noValueAdd;
+        prepared[i] = { infos, release: 0, parts: value === 0 ? infos.map((_, k) => (k === 0 ? add : 0)) : splitByWeights(add, weights), add };
+        return null;
+      }
+
+      // Exit or Partial Rebalance
+      let release: Paise;
+      if (row.action === 'Exit') release = value;
+      else {
+        const q = row.redeem;
+        if (q.basis === 'amount' ? q.paise < 0 : q.bp < 0 || q.bp > 10000) return REASON.redeemRange;
+        release = amountOf(q, value);
+        if (release > value) return { reason: REASON.tooLarge, amounts: { requested: release, available: value } };
+      }
+      const parts = row.action === 'Exit' ? weights : splitByWeights(release, weights);
+      const funders = fundersOf(infos, parts);
+      let bpSum = 0;
+      let amountSum = 0;
+      for (const d of row.destinations) {
+        const q = d.share;
+        if ((q.basis === 'amount' ? q.paise : q.bp) < 0) return REASON.shareBelowZero;
+        if (q.basis === 'amount') amountSum += q.paise;
+        else bpSum += q.bp;
+        const f = d.fund;
+        if (!f) return REASON.nameFund;
+        if (f.kind === 'held') {
+          if (f.holdingIds.length === 0) return REASON.nameFund;
+          if (f.holdingIds.some((id) => !byId.has(id))) return REASON.gone;
+          if (f.holdingIds.some((id) => own.has(id))) return REASON.sameFund;
+        } else {
+          if (fundName(f)!.trim() === '') return REASON.nameFund;
+          if (f.kind === 'listed' && infos.some((x) => x.h.instrument?.vendorKey === f.key)) return REASON.sameFund;
+        }
+        for (const fu of funders) {
+          const t = targetOf(f, fu.client);
+          if (t.kind !== 'existing') continue;
+          for (const x of t.infos) {
+            if (own.has(x.h.id)) return REASON.sameFund;
+            const r = redeemRowOf.get(x.h.id);
+            if (r !== undefined) return REASON.inRow(r);
+            if (x.paise === null) return REASON.noValueAdd;
+            if (x.paise < 0) return REASON.negative; // D82
+          }
+        }
+      }
+      if (bpSum > 10000) return REASON.destTooMuch;
+      if (amountSum + amountOf({ basis: 'pct', bp: bpSum }, release) > release) return REASON.destTooMuch;
+      prepared[i] = { infos, release, parts, add: 0 };
+      return null;
+    };
+    const r = check();
+    if (r === null) return;
+    if (typeof r === 'string') refuse(r);
+    else refuse(r.reason, r.amounts);
+  });
+  if (refusals.length > 0) return { kind: 'refused', refusals };
+
+  // ---- 2. apply ----
+  const deltas = new Map<HoldingId, Delta>();
+  const deltaOf = (id: HoldingId): Delta => {
+    let d = deltas.get(id);
+    if (!d) deltas.set(id, (d = { minus: 0, plus: 0, exited: false, rows: [] }));
+    return d;
+  };
+  const touch = (d: Delta, rowId: ScenarioRowId): void => {
+    if (!d.rows.includes(rowId)) d.rows.push(rowId);
+  };
+  const added: { h: Holding; paise: Paise; rowId: ScenarioRowId }[] = [];
+  const newId = idFactory<'holding'>('hp');
+  const accountOf = idFactory<'account'>('ap');
+  const clientLabelOf = (c: ClientId | null): string | null => {
+    if (c === null) return null;
+    const h = holdings.find((x) => x.clientId === c);
+    if (h) return h.clientLabel;
+    return clients.find((x) => x.id === c)?.label ?? null;
+  };
+  const released = new Map<ClientId | null, Paise>();
+  const received = new Map<ClientId | null, Paise>();
+  const addTo = (m: Map<ClientId | null, Paise>, c: ClientId | null, p: Paise): void => {
+    m.set(c, (m.get(c) ?? 0) + p);
+  };
+  let totalReleased = 0;
+  let totalDeployed = 0;
+  let rowsMovingMoney = 0;
+
+  /** Puts `paise` of `fund` for `client` into its holding(s) or one new holding keyed by `key`. */
+  const deliver = (row: ScenarioRow, fund: FundChoice, client: ClientId | null, paise: Paise, key: string, funding: Holding | null): void => {
+    if (paise === 0) return;
+    addTo(received, client, paise);
+    const t = targetOf(fund, client);
+    if (t.kind === 'existing') {
+      const w = t.infos.map((x) => x.paise ?? 0);
+      const parts = w.some((v) => v > 0) ? splitByWeights(paise, w) : t.infos.map((_, k) => (k === 0 ? paise : 0));
+      t.infos.forEach((x, k) => {
+        if (parts[k]! === 0) return;
+        const d = deltaOf(x.h.id);
+        d.plus += parts[k]!;
+        touch(d, row.id);
+      });
+      return;
+    }
+    added.push({ h: newHolding(fund, t.template, client, paise, key, funding), paise, rowId: row.id });
+  };
+
+  const newHolding = (fund: FundChoice, template: Holding | null, client: ClientId | null, paise: Paise, key: string, funding: Holding | null): Holding => {
+    const cr = croreOfPaise(paise);
+    const first = funding ?? holdings.find((x) => x.clientId === client) ?? holdings[0] ?? null;
+    const src = first ?? template;
+    if (!src) throw new RangeError('a plan cannot add a holding to a review that has none');
+    const sourceId = src.sourceId;
+    const prov = { sources: [sourceId], method: SCENARIO_METHOD };
+    const nc = missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED);
+    let classification: Pick<Holding, 'instrumentName' | 'instrument' | 'productLabel' | 'product' | 'productDefaulted' | 'categoryLabel' | 'assetLabel' | 'assetClass' | 'amcLabel' | 'liquidity'> & { isin?: string };
+    if ((fund.kind === 'held' || fund.kind === 'listed') && template) {
+      classification = {
+        instrumentName: template.instrumentName, instrument: template.instrument, productLabel: template.productLabel,
+        product: template.product, productDefaulted: template.productDefaulted, categoryLabel: template.categoryLabel,
+        assetLabel: template.assetLabel, assetClass: template.assetClass, amcLabel: template.amcLabel, liquidity: template.liquidity,
+      };
+      if (template.isin !== undefined) classification.isin = template.isin;
+    } else if (fund.kind === 'listed') {
+      const instrument: InstrumentRef = {
+        productClass: fund.productClass, vendorKey: fund.key, nameKey: normaliseLabel(fund.name),
+        resolution: { method: 'vendor-key', confidence: 'exact' },
+      };
+      classification = {
+        instrumentName: fund.name, instrument, productLabel: fund.product, product: fund.product ?? NOT_CLASSIFIED,
+        productDefaulted: false, categoryLabel: fund.category, assetLabel: fund.assetClass, assetClass: fund.assetClass,
+        amcLabel: null, liquidity: null,
+      };
+    } else {
+      classification = {
+        instrumentName: fund.kind === 'typed' ? fund.name : '', instrument: null, productLabel: null, product: NOT_CLASSIFIED,
+        productDefaulted: false, categoryLabel: null, assetLabel: null, assetClass: null, amcLabel: null, liquidity: null,
+      };
+    }
+    const accountId: AccountId = funding && funding.clientId === client ? funding.accountId : accountOf(String(client ?? ''));
+    return {
+      id: newId(key),
+      sourceId,
+      rows: [],
+      ...classification,
+      clientLabel: clientLabelOf(client),
+      clientId: client,
+      distributorLabel: null,
+      distributorId: null,
+      accountId,
+      folios: [],
+      folioIds: [],
+      purchaseDate: nc,
+      units: nc,
+      invested: present(cr, 'cr', prov),
+      cmv: present(cr, 'cr', prov),
+      fileGain: nc,
+      xirr: nc,
+      bmXirr: nc,
+      holdingDays: nc,
+      mergeGaps: [],
+      inclusion: { status: 'included' },
+    };
+  };
+
+  rows.forEach((row, i) => {
+    const p = prepared[i]!;
+    if (row.action === 'Retain') return;
+    if (row.action === 'New Addition') {
+      if (p.add > 0) rowsMovingMoney++;
+      totalDeployed += p.add;
+      deliver(row, row.fund, row.client, p.add, keyOf([row.id, 'new', row.client]), null);
+      return;
+    }
+    if (row.action === 'Top-Up') {
+      if (p.add > 0) rowsMovingMoney++;
+      totalDeployed += p.add;
+      p.infos.forEach((x, k) => {
+        const part = p.parts[k]!;
+        if (part === 0) return;
+        const d = deltaOf(x.h.id);
+        d.plus += part;
+        touch(d, row.id);
+        addTo(received, x.h.clientId, part);
+      });
+      return;
+    }
+    // Exit or Partial Rebalance
+    if (p.release > 0) rowsMovingMoney++;
+    totalReleased += p.release;
+    p.infos.forEach((x, k) => {
+      const part = p.parts[k]!;
+      const exited = row.action === 'Exit' || (part > 0 && part === x.paise);
+      if (part === 0 && !exited) return;
+      const d = deltaOf(x.h.id);
+      d.minus += part;
+      d.exited = d.exited || exited;
+      touch(d, row.id);
+      addTo(released, x.h.clientId, part);
+    });
+    const funders = fundersOf(p.infos, p.parts);
+    const amounts = destinationAmounts(row.destinations, p.release);
+    row.destinations.forEach((dest, j) => {
+      const amount = amounts[j]!;
+      totalDeployed += amount;
+      const split = splitByWeights(amount, funders.map((f) => f.paise));
+      funders.forEach((f, k) => {
+        deliver(row, dest.fund, f.client, split[k]!, keyOf([row.id, String(j), f.client]), f.first);
+      });
+    });
+  });
+
+  // ---- 3. the after-list, the changes, the totals ----
+  const after: Holding[] = [];
+  const changes: HoldingChange[] = [];
+  let portfolio = 0;
+  const before = new Map<ClientId | null, Paise>();
+  const clientOrder: (ClientId | null)[] = clients.map((c) => c.id);
+  for (const x of byId.values()) {
+    if (!clientOrder.includes(x.h.clientId)) clientOrder.push(x.h.clientId);
+  }
+  for (const h of holdings) {
+    const x = byId.get(h.id)!;
+    if (x.paise !== null) {
+      portfolio += x.paise;
+      addTo(before, h.clientId, x.paise);
+    }
+    const d = deltas.get(h.id);
+    if (!d) {
+      after.push(h);
+      continue;
+    }
+    const was = x.paise ?? 0;
+    const now = was - d.minus + d.plus;
+    changes.push({ holdingId: h.id, before: was, after: d.exited ? 0 : now, rowIds: d.rows });
+    if (d.exited) continue;
+    after.push(changedHolding(h, now, d));
+  }
+  for (const a of added) {
+    after.push(a.h);
+    changes.push({ holdingId: a.h.id, before: 0, after: a.paise, rowIds: [a.rowId] });
+  }
+  const unallocated = totalReleased - totalDeployed;
+  const byClient: ClientNet[] = clientOrder.map((c) => {
+    const b = before.get(c) ?? 0;
+    const rel = released.get(c) ?? 0;
+    const rec = received.get(c) ?? 0;
+    return { clientId: c, before: b, after: b - rel + rec, released: rel, received: rec };
+  });
+  return {
+    kind: 'applied',
+    after,
+    changes,
+    totals: {
+      portfolio,
+      portfolioAfter: portfolio - totalReleased + totalDeployed,
+      released: totalReleased,
+      deployed: totalDeployed,
+      unallocated,
+      keptAsCash: plan.keepUnallocatedAsCash && unallocated > 0 ? unallocated : 0,
+      freshMoney: unallocated < 0 ? -unallocated : 0,
+      rowsMovingMoney,
+    },
+    byClient,
+  };
+}
+
+/**
+ * Each destination's amount of a row's release: an amount share as typed; the percent shares together take
+ * amountOf(release, their sum of basis points), split over them by largest remainder (amendment A1: rounding each part
+ * on its own could take more than the release). The rest of the release is unallocated.
+ */
+export function destinationAmounts(destinations: readonly Destination[], release: Paise): Paise[] {
+  const pct = destinations.map((d) => (d.share.basis === 'pct' ? d.share.bp : 0));
+  const bpSum = pct.reduce((s, b) => s + b, 0);
+  const pctTotal = amountOf({ basis: 'pct', bp: bpSum }, release);
+  const pctParts = splitByWeights(pctTotal, pct);
+  return destinations.map((d, j) => (d.share.basis === 'amount' ? d.share.paise : pctParts[j]!));
+}
+
+/** A holding with a new value: invested per D71; units, the file's gain, XIRR and holding days not computed. */
+function changedHolding(h: Holding, now: Paise, d: Delta): Holding {
+  const prov = { sources: [h.sourceId], method: SCENARIO_METHOD };
+  const nc = missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED);
+  const redeemed = d.minus > 0;
+  // D71; the sum in whole paise (V-133b F4, D82); the redeemed holding's own reason (F5, D82).
+  const invested: Value<number> = redeemed
+    ? missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED_REDEEMED)
+    : h.invested.kind === 'value'
+      ? present(croreOfPaise(paiseOfCrore(h.invested.v) + d.plus), 'cr', prov)
+      : h.invested;
+  return {
+    ...h,
+    cmv: present(croreOfPaise(now), 'cr', prov),
+    invested,
+    units: nc,
+    fileGain: nc,
+    xirr: nc,
+    bmXirr: nc,
+    holdingDays: nc,
+    purchaseDate: redeemed ? nc : h.purchaseDate,
+    mergeGaps: !redeemed && h.invested.kind === 'missing' ? h.mergeGaps.filter((g) => g === 'invested') : [],
+  };
+}
