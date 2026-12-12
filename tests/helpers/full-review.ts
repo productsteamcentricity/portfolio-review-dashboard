@@ -24,6 +24,7 @@ import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { compositionFor, observationsVM } from '../../app/src/views/observations-vm.ts';
 import { buildSourceRegister } from '../../app/src/views/source-register.ts';
+import { worksheetVM } from '../../app/src/views/worksheet-vm.ts';
 
 export const AS_ON = ymdToDay(2026, 9, 30)!;
 
@@ -101,6 +102,7 @@ export function screenOf(s: AppState): Record<string, unknown> {
     s5Holdings: buildHoldingsVM(review, { irr: irrHookFrom(s.irr.returns) }),
     s5Performance: buildPerformanceVM(s.performance as never),
     s5Returns: s.irr.vm,
+    s6Worksheet: worksheetVM(s), // W-138: so the "trim" scan of ac-03 covers section 6
   };
 }
 
