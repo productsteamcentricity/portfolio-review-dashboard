@@ -71,12 +71,16 @@ const body = (s: ReturnType<typeof slideOf>): string => s.shapes.find((x) => x.n
 const lines = (t: string): number => cambria.lines(t, typeSize('footnote'), false, CHROME.footnote.w);
 
 // the sentences, each printed by the view before this change
-const JOINED = 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds) and Nifty 500 - TRI (Diversified Funds).';
-const UNMATCHED_LC = '1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
+const JOINED = 'Benchmark returns not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds) and Nifty 500 - TRI (Diversified Funds).';
+const UNMATCHED_LC = '1 holding is not matched to the return data, so its returns are not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
 const NOT_RECOGNISED = 'The category Quark Mystery Fund was not recognised, so no benchmark is shown for it.';
 const NOT_NAMED = 'No benchmark is named yet for Balanced Advantage Fund.';
-const UNMATCHED_LIQ = '1 fund is not matched to reference data and is not shown: Zeta Invented Liquid Fund-Reg(G).';
-const UNMATCHED_BAL = '1 fund is not matched to reference data and is not shown: Zeta Invented Balanced Fund-Reg(G).';
+// W-115c (D126 (5), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the slide's one
+// sentence for a category with no benchmark named or not recognised; the screen keeps the two reasons above.
+const DECK_NOT_RECOGNISED = 'No benchmark is shown for the category Quark Mystery Fund.';
+const DECK_NOT_NAMED = 'No benchmark is shown for the category Balanced Advantage Fund.';
+const UNMATCHED_LIQ = '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Liquid Fund-Reg(G).';
+const UNMATCHED_BAL = '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Balanced Fund-Reg(G).';
 
 describe('KI-480 truth table: screen and slide', () => {
   test('row 1: matched fund, series present (the Debt control): its rows and no benchmark sentence, unchanged', async () => {
@@ -91,7 +95,7 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.deepEqual(rowsOf(vm, 'Equity MF'), ['group:Large Cap Funds', 'fund:Alpha Liquid Fund-Reg(G)', 'group:Diversified Funds', 'fund:Alpha Flexi Cap Fund-Reg(G)', 'group:Quark Mystery Fund', 'fund:Beta Liquid Fund-Reg(G)']);
     assert.deepEqual(bucket(vm, 'Equity MF').notes.slice(1), [JOINED, NOT_RECOGNISED]);
     const f = foot(slideOf(await family('v2'), 'Equity MF'));
-    assert.ok(f.includes(`${JOINED} ${NOT_RECOGNISED}`), f);
+    assert.ok(f.includes(`${JOINED} ${DECK_NOT_RECOGNISED}`), f);
   });
 
   test('row 3: every fund unmatched, series missing: no row for the group; the series sentence names the group, and the unmatched sentence stays its own', async () => {
@@ -100,7 +104,7 @@ describe('KI-480 truth table: screen and slide', () => {
     // D80: the funds left out first, then the benchmark reasons (a short footnote keeps why rows are absent)
     assert.deepEqual(bucket(vm, 'Equity MF').notes.slice(1), [UNMATCHED_LC, JOINED, NOT_RECOGNISED]);
     const s = slideOf(await family('v0'), 'Equity MF');
-    assert.ok(foot(s).includes(`${UNMATCHED_LC} ${JOINED} ${NOT_RECOGNISED}`), foot(s));
+    assert.ok(foot(s).includes(`${UNMATCHED_LC} ${JOINED} ${DECK_NOT_RECOGNISED}`), foot(s));
     assert.ok(lines(foot(s)) <= FOOTNOTE_LINES && !foot(s).includes('More notes in the slide notes.'), 'it fits the footnote');
     // never a row for the missing series, and no row for the group (nothing to show)
     const cells = s.tables.flatMap((t) => t.rows.map((x) => x.cells[0]!.text));
@@ -132,7 +136,7 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.equal(s.tables.length, 0, 'no header-only table');
     // W-140 (D107): the two notes in the body, two paragraphs, in the view-model's order; the footnote is the caption
     assert.equal(foot(s), `${b.title}.`);
-    assert.equal(body(s), `${UNMATCHED_BAL}\n${NOT_NAMED}`);
+    assert.equal(body(s), `${UNMATCHED_BAL}\n${DECK_NOT_NAMED}`);
     assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
     // the section label is the bucket's title, as the screen heads it
     assert.ok(s.shapes.some((x) => x.text === b.title), 'the title is on the slide');
@@ -146,7 +150,7 @@ describe('KI-480 truth table: screen and slide', () => {
     const b = bucket(r.screen['s5Performance'] as PerformanceVM, 'Debt MF');
     // before: group:Liquid Fund, fund, bench, group:Ultra Short Duration Fund, bench (5 body rows)
     assert.deepEqual(b.rows.map((x) => `${x.kind}:${x.name}`), ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index']);
-    assert.deepEqual(b.notes, [RETURNS_NOTE, 'Benchmarks as on 2 Nov 2026.', '1 fund is not matched to reference data and is not shown: Zeta Invented Ultra Short Fund-Reg(G).']);
+    assert.deepEqual(b.notes, [RETURNS_NOTE, 'Benchmarks as on 2 Nov 2026.', '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Ultra Short Fund-Reg(G).']);
     const s = slideOf(r, 'Debt MF');
     assert.equal(s.tables.length, 1);
     assert.deepEqual(s.tables[0]!.rows.map((x) => x.cells[0]!.text), ['Instrument Name', 'Liquid Fund', 'Alpha Liquid Fund-Reg(G)', 'CRISIL Liquid Debt Index']);
@@ -165,9 +169,9 @@ describe('KI-480 truth table: screen and slide', () => {
       assert.ok(!b.notes.includes(RETURNS_NOTE) && !b.notes.some((n) => n.startsWith('Benchmarks as on')), b.notes.join(' | '));
     }
     assert.deepEqual(vm.buckets.map((b) => b.notes), [
-      ['1 fund is not matched to reference data and is not shown: Zeta Invented Fund 6-Reg(G).', 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds).'],
-      ['1 fund is not matched to reference data and is not shown: Zeta Invented Fund 5-Reg(G).', NOT_NAMED],
-      ['1 fund is not matched to reference data and is not shown: Zeta Invented Fund 4-Reg(G).'],
+      ['1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Fund 6-Reg(G).', 'Benchmark returns not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds).'],
+      ['1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Fund 5-Reg(G).', NOT_NAMED],
+      ['1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Fund 4-Reg(G).'],
     ]);
     const slides = perfSlides(r);
     assert.equal(slides.length, 3, 'one slide per bucket');
@@ -176,7 +180,7 @@ describe('KI-480 truth table: screen and slide', () => {
       assert.equal(s.tables.length, 0, b.key);
       // W-140 (D107): each bucket's notes in its body, word for word and in order; the footnote is the caption
       assert.equal(foot(s), `${b.title}.`);
-      assert.equal(body(s), b.notes.join('\n'));
+      assert.equal(body(s), b.notes.map((n) => (n === NOT_NAMED ? DECK_NOT_NAMED : n)).join('\n'));
     });
   });
 
@@ -195,7 +199,7 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
   test('three missing series, two unknown categories, eight unmatched long names: never a throw; the footnote keeps its two lines and the rest moves to the slide notes', async () => {
     const r = await family('v5');
     const eq = bucket(r.screen['s5Performance'] as PerformanceVM, 'Equity MF').notes;
-    const SERIES = 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds), Nifty 500 - TRI (Diversified Funds) and Nifty Midcap 150 - TRI (Mid Cap Funds).';
+    const SERIES = 'Benchmark returns not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds), Nifty 500 - TRI (Diversified Funds) and Nifty Midcap 150 - TRI (Mid Cap Funds).';
     assert.ok(eq.includes(SERIES), eq.join(' | '));
     assert.ok(eq.includes('The categories Quark Mystery Fund and Another Mystery Category were not recognised, so no benchmark is shown for them.'));
     const s = slideOf(r, 'Equity MF');
@@ -203,7 +207,7 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
     assert.ok(foot(s).endsWith('More notes in the slide notes.'), foot(s));
     // the eight long names alone do not fit the two lines: fitFootnote stops at the first sentence that does not fit, so
     // the unmatched sentence and every reason after it (D80 order) go to the slide notes, in order
-    assert.ok(s.notes.startsWith('8 funds are not matched to reference data and are not shown: '), s.notes);
+    assert.ok(s.notes.startsWith('8 holdings are not matched to the return data, so their returns are not shown: '), s.notes);
     assert.ok(s.notes.includes(SERIES), s.notes);
   });
 
@@ -213,8 +217,8 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
     const r = await runFamily({ baseName: 'acb-family.xlsx', base: baseWith(book) });
     const b = bucket(r.screen['s5Performance'] as PerformanceVM, 'Equity MF');
     assert.deepEqual(b.rows, [], 'the table is empty');
-    const unmatched = b.notes.find((n) => n.startsWith('5 funds are not matched to reference data and are not shown: '))!;
-    const series = b.notes.find((n) => n.startsWith('Benchmark series not in the data, so not shown: '))!;
+    const unmatched = b.notes.find((n) => n.startsWith('5 holdings are not matched to the return data, so their returns are not shown: '))!;
+    const series = b.notes.find((n) => n.startsWith('Benchmark returns not in the data, so not shown: '))!;
     assert.ok(unmatched && series && b.notes.indexOf(unmatched) < b.notes.indexOf(series), b.notes.join(' | '));
     assert.equal(series.split(' TRI (').length - 1, 5, `five missing series: ${series}`);
     const s = slideOf(r, 'Equity MF');
@@ -248,7 +252,7 @@ describe('KI-480: a group whose matched funds have no returns', () => {
       h('h2', 'Alpha Flexi Cap Fund', 'Flexi Cap Fund', 'Alpha Flexi Cap Fund-Reg(G)'),
     ], src)).buckets[0]!;
     assert.ok(!b.rows.some((x) => x.name === 'Alpha Empty Fund' || x.name === 'Large Cap Funds'), JSON.stringify(b.rows));
-    assert.ok(b.notes.includes('Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds).'), JSON.stringify(b.notes));
-    assert.ok(b.notes.includes('1 fund has no returns in the data and is not shown: Alpha Empty Fund.'), JSON.stringify(b.notes));
+    assert.ok(b.notes.includes('Benchmark returns not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds).'), JSON.stringify(b.notes));
+    assert.ok(b.notes.includes('1 holding has no returns in the data and is not shown: Alpha Empty Fund.'), JSON.stringify(b.notes));
   });
 });

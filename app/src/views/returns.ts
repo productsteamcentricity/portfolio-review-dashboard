@@ -124,6 +124,19 @@ export function deckNoteText(note: Note): string {
   return id === undefined ? note.text : note.text.replace(id, '');
 }
 
+/**
+ * W-115c: whether a client slide prints this note at all. The reconcile note (id 'reconcile-d13') is never printed on a deck
+ * (D126 (3), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it: no reconcile rule exists,
+ * so a short form would read as a check that passed); the line on flows without a distributor is not printed when it counts no
+ * flow (a deck form proposed by W-115c, awaiting the Moderator's wording, D126 (3)). Chosen by id and by the count, never by
+ * matching words. The screen and the workbook keep both.
+ */
+export function printedOnDeck(note: Note, scope: Pick<ReturnsScopeVM, 'unassigned'>): boolean {
+  if (note.id === 'reconcile-d13') return false;
+  if (note.id === 'unassigned' && scope.unassigned !== null && scope.unassigned.flows === 0) return false;
+  return true;
+}
+
 /** The contributors list's empty sentence when no line contributes positively (E-29). */
 export const NO_CONTRIBUTOR_TEXT = 'No line contributes positively, so no line is called a contributor (E-29).';
 /** The same sentence as a client slide prints it, without the parity id (D102). */

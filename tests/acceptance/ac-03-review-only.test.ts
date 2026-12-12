@@ -508,7 +508,7 @@ describe('AC-03 family A without IRR: the performance fact on the trailing basis
     const alpha = t.rows.find((x) => x.cells[0]?.text === ALPHA)!;
     assert.equal(alpha.cells[t.rows[0]!.cells.findIndex((c) => c.text === '3Y')]!.text, '6.60%');
     // the benchmark of the fund's category is a status with its footnote (the series is not in the month's data)
-    assert.match(foot, /Benchmark series not in the data, so not shown: /);
+    assert.match(foot, /Benchmark returns not in the data, so not shown: /);
     // EXPECTED GAP: no portfolio-level figure on the trailing basis (architecture §11 F7: "the weighted average 3Y return of
     // current holdings (D-023 point 3, with coverage) against the weighted category benchmark on the same funds, labelled
     // with its basis") exists anywhere: NOT BUILT; C-07 F7 is the dash "not shown on this slide yet".
