@@ -164,9 +164,23 @@ async function runScope(scope: 'family' | 'client one'): Promise<Run> {
   }
   return { scope, run, decks };
 }
+/**
+ * W-133 (D85 (1) and D86, the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them): the
+ * family's performance buckets have no fund to show, so its C-22 slides draw no table (D84 (b)). A dedicated one-fund family
+ * (a matched Liquid fund with its benchmark) gives a drawn C-22 table, and its holdings-performance download goes through
+ * every package check below.
+ */
+async function runPerf(): Promise<Run> {
+  const run = await runFamily({ baseName: 'aqz-perf.xlsx', base: baseWith([row('Alpha Liquid Fund-Reg(G)', 'Debt', 3000000, 2900000, { client: ONE, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-P001', cat: 'Liquid Fund' })]) });
+  const { w } = familyWiring();
+  const src = deckSourceOf(run.state, { kind: 'section', sectionId: 'holdings-performance' })!;
+  const out = await w.exportFrameDeck!(src.input, src.req, src.logo);
+  if (out.kind !== 'deck') throw new Error(`one-fund family: ${out.kind}`);
+  return { scope: 'one fund', run, decks: [await deckOf('one fund section download holdings-performance', w.last.pptx!.bytes)] };
+}
 const RUNS = (() => {
   let p: Promise<Run[]> | null = null;
-  return () => (p ??= Promise.all([runScope('family'), runScope('client one')]));
+  return () => (p ??= Promise.all([runScope('family'), runScope('client one'), runPerf()]));
 })();
 const DECKS = async (): Promise<Deck[]> => (await RUNS()).flatMap((r) => r.decks);
 
@@ -550,6 +564,11 @@ describe('AC-20 tables and pictures', () => {
     assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-10 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
       'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
       'C-17 legend', 'C-17 matrix', 'C-21 table', 'C-22 table', 'C-24 contributors table']);
+    // W-133: the 'C-22 table' above comes from the one-fund deck only; the family's C-22 slides draw none (D84 (b))
+    const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
+    const decks = await DECKS();
+    assert.deepEqual(decks.filter((d) => c22Tables(d) > 0).map((d) => d.label), ['one fund section download holdings-performance']);
+    assert.ok(decks[0]!.inv.slides.filter((s) => compOfSlide(s) === 'C-22').length === 4, 'the family keeps its four table-less C-22 slides');
   });
 
   test('pictures: only the supplied logo; every image part and what references it', async () => {

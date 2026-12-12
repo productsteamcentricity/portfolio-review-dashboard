@@ -59,7 +59,10 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
   // Q-45: the equity groups in the brief's order; no 2Y on Debt MF only.
   const eq = inv.slides[0]!.tables[0]!;
   const groups = eq.rows.filter((r) => r.cells[0]!.fill === 'DBC8B2').map((r) => r.cells[0]!.text);
-  assert.deepEqual(groups, ['Large Cap Funds', 'Diversified Funds', 'Mid Cap Funds', 'Small Cap Funds', 'Thematic and Sectoral Funds']);
+  assert.deepEqual(groups, ['Large Cap Funds', 'Diversified Funds', 'Mid Cap Funds', 'Small Cap Funds']);
+  // W-133 (D84 (a), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the
+  // Thematic and Sectoral Funds group holds only the unmatched Sample Unknown Opportunities Fund, so it is no longer
+  // drawn (before: its group row and its benchmark row, with no fund row); its fund is named in the notes.
   assert.ok(!inv.slides[2]!.tables[0]!.rows[0]!.cells.some((c) => c.text === '2Y'), 'Debt MF has no 2Y');
   assert.ok(inv.slides[3]!.tables[0]!.rows[0]!.cells.some((c) => c.text === '2Y'), 'PMS keeps 2Y');
   // §2.3: a benchmark row honey, italic, brown; a negative red.
