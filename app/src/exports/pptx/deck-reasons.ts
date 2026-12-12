@@ -265,8 +265,8 @@ const andList = (parts: readonly string[]): string => (parts.length === 1 ? part
  *  - a fired finding feeds it (D103's sentence would be untrue there): "<Q>, the other tests behind it: <n> could not be
  *    assessed and <m> did not fire." (D106), a zero part dropped (amendment 9), "<k> are run on the family only" (D119 (2));
  *  - no fired finding feeds it: "<Q>: no finding on the data supplied; <n> of the tests behind it could not be assessed."
- *    (D103); with more than one kind of count, "...; of the <t> tests behind it, <n> could not be assessed and <m> did not
- *    fire." (the frame of the Observations slide's E8 count, D109; WORDING NEEDED, built from the nearest decided sentence).
+ *    (D103); with more than one kind of count, "...; of the tests behind it, <n> could not be assessed and <m> did not fire."
+ *    (D140 (2): no total, which could undercount when a feeding test fired outside the quadrant).
  */
 export function swotDeckStatus(title: string, feeding: readonly string[], counts: SwotCounts, fired: boolean): string {
   if (feeding.length === 0) return `${title}: no test of this review feeds this quadrant.`;
@@ -285,25 +285,30 @@ export function swotDeckStatus(title: string, feeding: readonly string[], counts
     const rest = couldNot > 0 ? 'could not be assessed' : didNot > 0 ? 'did not fire' : `${verb(n, 'are', 'is')} run on the family only`;
     return `${title}: no finding on the data supplied; ${n} of the tests behind it ${rest}.`;
   }
-  return `${title}: no finding on the data supplied; of the ${total} tests behind it, ${andList(parts)}.`;
+  return `${title}: no finding on the data supplied; of the tests behind it, ${andList(parts)}.`;
 }
 
-/** The box of an empty quadrant, deck form (the ticket's E9 box; R10's mark dropped; D109; D119): no rule id, no pointer to a
- * screen section, no composer reason. */
-export function swotNoWordingSentence(n: number, onObservationsSlide: boolean): string {
+/** Where the quadrant's findings can be read (D140 (1)): the printed title of the ONE slide of this deck that holds them
+ * all, 'not-in-deck' when none of them is printed in this deck, or null (mixed or not known): then no where-sentence. */
+export type SwotWhere = { slide: string } | 'not-in-deck' | null;
+/** The box of an empty quadrant, deck form (the ticket's E9 box; R10's mark dropped; D109; D119; D140 (1)): no rule id, no
+ * pointer to a screen section, no composer reason; the where-sentence only when it is true for every finding counted. */
+export function swotNoWordingSentence(n: number, where: SwotWhere): string {
   const lead = n === 1 ? '1 fired observation belongs here; its SWOT wording is not written yet.' : `${n} fired observations belong here; their SWOT wording is not written yet.`;
-  const where = onObservationsSlide ? (n === 1 ? 'It is on the Observations slide.' : 'They are on the Observations slide.') : (n === 1 ? 'Its text is not in this deck.' : 'Their texts are not in this deck.');
-  return `${lead} ${where}`;
+  if (where === null) return lead;
+  const w = where === 'not-in-deck' ? (n === 1 ? 'Its text is not in this deck.' : 'Their texts are not in this deck.')
+    : n === 1 ? `It is on the ${where.slide} slide.` : `They are on the ${where.slide} slide.`;
+  return `${lead} ${w}`;
 }
-/** A fired observation whose SWOT pointer failed the deck's text check (D119's "its text is not ready to print"). */
+/** A fired observation whose SWOT pointer failed the deck's text check (D140 (4)). */
 export function swotNotReadySentence(n: number): string {
-  return n === 1 ? '1 fired observation has its pointer here left out: its text is not ready to print.' : `${n} fired observations have their pointers here left out: their texts are not ready to print.`;
+  return n === 1 ? '1 fired observation belongs here; its line for this quadrant is not ready to print.' : `${n} fired observations belong here; their lines for this quadrant are not ready to print.`;
 }
 /** A fired observation of the quadrant that the composer did not show (D109: "its text is not in this deck."). */
 export function swotHiddenSentence(n: number): string {
   return n === 1 ? '1 fired observation of this quadrant is not shown; its text is not in this deck.' : `${n} fired observations of this quadrant are not shown; their texts are not in this deck.`;
 }
-/** The slide's count of pointers left out by the text check (D119). */
+/** The slide's count of lines left out by the text check (D140 (4)). */
 export function swotLeftOutSentence(n: number): string {
-  return n === 1 ? '1 pointer is left out: its text is not ready to print.' : `${n} pointers are left out: their texts are not ready to print.`;
+  return n === 1 ? '1 line is left out of this slide: its text is not ready to print.' : `${n} lines are left out of this slide: their texts are not ready to print.`;
 }

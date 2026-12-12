@@ -169,7 +169,11 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     const boxes = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
     for (const n of [14, 15, 28, 60, 140]) {
       const { inv } = await deckOf((pptx) => renderC13(pptx, observationsVM(book(funds(n)).c, {}, [PERF_06]), opts));
-      for (const s of inv.slides) assert.ok(boxes(s) <= C13_LAYOUT.textBoxBudget, `${n} funds, slide ${s.index}: ${boxes(s)} > ${C13_LAYOUT.textBoxBudget}`);
+      // V-150a F2 / D140 (5): this one-driver slide keeps its own limit of 5 (3 chrome + heading + bullets); the slide's budget
+      // C13_LAYOUT.textBoxBudget is 10 (all three drivers and a notes box), which would not catch a stray sixth box here
+      const ONE_DRIVER_BOXES = 5;
+      assert.ok(ONE_DRIVER_BOXES <= C13_LAYOUT.textBoxBudget);
+      for (const s of inv.slides) assert.ok(boxes(s) <= ONE_DRIVER_BOXES, `${n} funds, slide ${s.index}: ${boxes(s)} > ${ONE_DRIVER_BOXES}`);
       // a continuation slide: one heading and one bullets box of C-13, as a one-page slide
       for (const s of inv.slides.slice(1)) assert.equal(s.shapes.filter((o) => /^C-13 \w+ (heading|bullets)$/.test(o.name)).length, 2);
     }

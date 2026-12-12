@@ -57,6 +57,9 @@ const editOf = (k: ObservationCard, text: string): Record<string, ObservationEdi
 
 const C13 = (s: Slide) => s.shapes.some((o) => o.name.startsWith('C-13 '));
 const headingsOf = (s: Slide) => s.shapes.filter((o) => / heading$/.test(o.name) && o.name.startsWith('C-13 ')).map((o) => o.text);
+// V-150a F2 / D140 (5): this file's one-driver slides keep their own limit of 5 text boxes (3 chrome + heading + bullets);
+// C13_LAYOUT.textBoxBudget (10: all three drivers and a notes box) would not catch a stray sixth box here.
+const ONE_DRIVER_BOXES = 5;
 const notesOf = (s: Slide) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-13 notes').map((o) => o.text).join(' ');
 const bulletsOf = (s: Slide) => s.shapes.filter((o) => / bullets$/.test(o.name)).map((o) => o.text).join(NL);
 /** A slide's piece as printed: without the bullet mark and the data-quality line (the continuation label is kept). */
@@ -110,7 +113,7 @@ describe('W-119b A: an analyst\'s edited text longer than a slide continues; it 
       mine.forEach((s, i) => {
         assertContentArea(s); assertLint(s);
         assert.equal(headingsOf(s)[0], i === 0 ? 'What drives portfolio return?' : 'What drives portfolio return? (continued)');
-        assert.ok(s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length <= C13_LAYOUT.textBoxBudget, 'AC-20 budget');
+        assert.ok(s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length <= ONE_DRIVER_BOXES, 'AC-20 budget');
       });
       if (n > 30) console.log(`# W-119b: ${n} sentences: ${mine.length} slides; first slide ends "${pieces[0]!.slice(-50)}"`);
     });
@@ -251,7 +254,9 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     // W-115a2 (ticket row E9; D109: no screen section on a client slide; the rule id and the mark dropped): was "1 fired
     // observation belongs here (PERF-06); its SWOT wording is not written yet (default awaiting the owner). It is listed in
     // section 3 of the screen."
-    assert.equal(threats, '1 fired observation belongs here; its SWOT wording is not written yet. Its text is not in this deck.');
+    // fix round (D140 (1)): this test's own deck builder passes no Snapshot ids to C-14, so where PERF-06 is printed is not
+    // known to C-14: no where-sentence (the store's deck passes them: tests/workflows/w-115a2-c14-where.test.ts)
+    assert.equal(threats, '1 fired observation belongs here; its SWOT wording is not written yet.');
     const c14Text = threats;
     console.log(`# W-119b D: C-07 row "${row}"; C-14 "${c14Text.slice(0, 600)}"`);
     // the deck below the threshold points to the Observations slide as before

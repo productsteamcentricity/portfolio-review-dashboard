@@ -27,8 +27,9 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, noteBoxHeight } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
-import { observationLead } from './C-13-observations-narrative.ts';
-import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence } from '../deck-reasons.ts';
+import { C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
+import { C07_TITLE } from './C-07-review-snapshot.ts';
+import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence, type SwotWhere } from '../deck-reasons.ts';
 
 export const C14_ID = 'C-14';
 /** The slide title (the deck plan's "SWOT"): a default awaiting the owner. */
@@ -49,6 +50,10 @@ export type C14Input = {
   narrativeIds?: ReadonlySet<string>;
   /** W-66c N2: whether THIS deck holds the Observations slide; default true. */
   observationsInDeck?: boolean;
+  /** W-115a2 fix (D140 (1)): the observation ids the Review Snapshot slide of THIS deck prints (under "What is working" or
+   * "What needs attention"); an empty set when the deck has no Review Snapshot; absent = not known (no where-sentence then,
+   * unless every finding is on the Observations slide). */
+  snapshotIds?: ReadonlySet<string>;
   /** The rules of the run (their `swot`): rule bank §6.10. */
   rules: readonly Pick<AnyRule, 'id' | 'swot'>[];
 };
@@ -65,6 +70,22 @@ export function c14Included(c: Pick<Composition, 'swot'> | null | undefined): bo
 }
 
 /**
+ * D140 (1) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the slide of THIS deck
+ * that prints every one of these findings, by observation id (never by words): all on the Observations slide; else all on the
+ * Review Snapshot; 'not-in-deck' when each is known to be on neither; otherwise (mixed, or not known) null.
+ */
+export function whereOf(ids: readonly string[], input: Pick<C14Input, 'observationsInDeck' | 'snapshotIds'>, narrativeKeys?: ReadonlySet<string>): SwotWhere {
+  const inDeck = input.observationsInDeck !== false;
+  // on C-13: known only with the deck's narrative ids; known false when the deck has no Observations slide
+  const onC13 = (id: string): boolean | null => (!inDeck ? false : narrativeKeys ? narrativeKeys.has(id) : null);
+  const onC07 = (id: string): boolean | null => (input.snapshotIds ? input.snapshotIds.has(id) : null);
+  if (ids.every((id) => onC13(id) === true)) return { slide: C13_TITLE };
+  if (ids.every((id) => onC13(id) === false && onC07(id) === true)) return { slide: C07_TITLE };
+  if (ids.every((id) => onC13(id) === false && onC07(id) === false)) return 'not-in-deck';
+  return null;
+}
+
+/**
  * W-66b B4: the box of a quadrant with no pointer printed. "None identified on the data supplied" ONLY when no fired
  * observation feeds the quadrant; a fired observation that feeds it with no SWOT wording yet is said so and counted (W-115a2:
  * without its rule id or a mark; where it is not on the Observations slide, "not in this deck", D109).
@@ -77,9 +98,7 @@ export function emptyBoxText(q: SwotQuadrant, input: C14Input, narrativeKeys?: R
   const out: string[] = [];
   if (noWording.length > 0) {
     const n = noWording.length;
-    const inDeck = input.observationsInDeck !== false;
-    const onC13 = inDeck && narrativeKeys ? noWording.every((c) => narrativeKeys.has(c.observation.id)) : false;
-    out.push(swotNoWordingSentence(n, onC13));
+    out.push(swotNoWordingSentence(n, whereOf(noWording.map((c) => c.observation.id), input, narrativeKeys)));
   }
   if (failing.length > 0) out.push(swotNotReadySentence(failing.length));
   if (hidden.length > 0) out.push(swotHiddenSentence(hidden.length));

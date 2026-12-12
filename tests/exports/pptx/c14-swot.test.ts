@@ -55,8 +55,9 @@ describe('C-14 SWOT', () => {
     assert.ok(!w.includes('pointer 5'));
     for (const q of ['S', 'O']) assert.equal(s.shapes.find((o) => o.name === `C-14 ${q} pointers`)!.text, C14_EMPTY, q);
     // W-66b B4: DIV-03 fired and feeds T with no pointer: T does not read "None identified".
-    // W-115a2: no rule id, no mark, no section pointer (D109): the observation is not on an Observations slide of this call
-    assert.equal(s.shapes.find((o) => o.name === 'C-14 T pointers')!.text, '1 fired observation belongs here; its SWOT wording is not written yet. Its text is not in this deck.');
+    // W-115a2: no rule id, no mark, no section pointer (D109); fix round (D140 (1)): this call passes neither the Observations
+    // slide's ids nor the Snapshot's, so where the finding is printed is not known: no where-sentence
+    assert.equal(s.shapes.find((o) => o.name === 'C-14 T pointers')!.text, '1 fired observation belongs here; its SWOT wording is not written yet.');
     const on = onSlide(s);
     assert.ok(on.startsWith('Family. Portfolio as on 30 Sep 2026.'), on);
     assert.ok(on.includes('Weaknesses: 1 further pointer is not on the slide (four a quadrant, by materiality).'), on);
@@ -102,8 +103,11 @@ describe('C-14 SWOT', () => {
     assert.equal(w, '5 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.');
     assert.notEqual(emptyBoxText('S', { composition: c, vm, rules: RULES }), w);
     // W-66c N2: without C-13 in the deck, the box says where they are without pointing to an absent slide.
-    // W-115a2 (D109: no section pointer): was "... They are in section 3 of the review, not in this deck."
-    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false }), '5 fired observations belong here; their SWOT wording is not written yet. Their texts are not in this deck.');
+    // W-115a2 (D109: no section pointer): was "... They are in section 3 of the review, not in this deck."; fix round (D140 (1)):
+    // the sentence only where known true: on neither slide (no Snapshot in the deck) / on the Snapshot / not known
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false, snapshotIds: new Set() }), '5 fired observations belong here; their SWOT wording is not written yet. Their texts are not in this deck.');
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false, snapshotIds: new Set(c.shown.map((x) => x.observation.id)) }), '5 fired observations belong here; their SWOT wording is not written yet. They are on the Review Snapshot slide.');
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false }), '5 fired observations belong here; their SWOT wording is not written yet.');
     assert.equal(emptyBoxText('S', { composition: c, vm, rules: RULES }), C14_EMPTY);
   });
 
