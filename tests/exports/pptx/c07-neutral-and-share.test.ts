@@ -38,6 +38,10 @@ import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
 import { reviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
 import { AMC_CAP_PCT, amcHouseNames, computeAmc } from '../../../app/src/engine/aggregate/amc.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
+import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
+import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
+import { equityVM } from '../../../app/src/views/lookthrough.ts';
 
 const opts = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '31 Oct 2026' };
 const PROV = { sources: ['test'], method: 'set by hand for the case' };
@@ -293,6 +297,34 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     assert.ok(x.row('Concentration')!.includes('the largest is House A Synthetic Mutual Fund With A Long Name at 19.996%.'), x.rows.join(' | '));
     assert.ok(x.row('Fund quality')!.endsWith(`Evaluated and did not fire: PERF-06. ${fqLine('80.00%')} Not built: PERF-05, PERF-08, AMC-01.`), x.rows.join(' | '));
     assert.ok(x.notes.includes('0 of the 1 pair shares 35.00% or more.'), x.notes);
+    assertContentArea(x.slide);
+  });
+  // W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; addendum D4
+  // item 7): the same worst case with the longest top 10 note: partial coverage (the equity look-through notes) and company
+  // lines all unranked, so "not available" (the engine's reason is not printed: D105). c07-list-room and c07-part-cut unchanged.
+  test('worst case with the longest top 10 note (W-107b): it still renders on one slide inside the content area', async () => {
+    const hs: Array<[string, number]> = [['House A Synthetic Mutual Fund With A Long Name', 19.996], ['House B Synthetic Mutual Fund', 18]];
+    const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) }, 'family', amcOf(hs));
+    const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
+    const book = [bookRow({ name: 'Papa Flexi Cap Fund-Reg(G)', asset: 'Equity', mv: 9 * 1e6, folio: 'WB1', cat: 'Flexi Cap Fund' }), bookRow({ name: 'Tango Overseas Fund of Fund', asset: 'Equity', mv: 1e6, folio: 'WB2', cat: 'FoF' })];
+    const review = reviewOf(book);
+    const fam = lookthroughForReview(review, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((s) => s.basis.scope.kind === 'family')!;
+    const lines = [{ key: 'name:others', label: 'Others', pct: 30, marketCap: null },
+      { key: 'name:short ltd.', label: 'Shorted Synthetic Steel Company Ltd.', pct: -5, marketCap: null }];
+    const included = review.holdings.filter((h) => h.inclusion.status === 'included');
+    const items = itemsOf(included, new Map(included.map((h) => [h.id, lookthroughOf(h, WORLD)] as const)))
+      .map((it) => (it.lt.equity ? { ...it, lt: { ...it.lt, equity: { ...it.lt.equity, companies: lines } } } : it));
+    const scope = { ...fam, equity: computeEquity(items, present(items.reduce((sum, it) => sum + it.cmv, 0), 'cr', PROV)) };
+    const eq = equityVM(scope, { unit: 'crore', holdingLabel: () => 'Synthetic holding' } as never);
+    assert.equal(eq.topTen.figure.value.kind, 'missing');
+    const facts = c07Facts({ overview: standardVM(), scope: 'family', equity: eq, amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null), [0, 1]) });
+    const x = await rowsOf(c, facts);
+    assert.equal(x.inv.slides.length, 1);
+    assert.ok(x.notes.includes('The share of the 10 largest companies is not available.'), x.notes); // words: D113
+    // W-107b-fix (D105 item 4): the engine's reason carries a working mark, so the slide stops at "is not available."
+    assert.ok(!x.notes.includes('awaiting the owner'), x.notes);
+    assert.ok(x.notes.includes('0 of the 1 pair shares 35.00% or more.'), x.notes);
+    assert.ok(x.row('Fund quality')!.includes(fqLine('80.00%')), x.rows.join(' | '));
     assertContentArea(x.slide);
   });
 });

@@ -30,7 +30,8 @@ import { refdataBlock } from './legacy-engine.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO } from './sheetjs.ts';
-import { performanceWithPack } from '../../app/src/data/performance-sources.ts';
+import { packCodesByName, performanceSourcesFrom, performanceWithPack } from '../../app/src/data/performance-sources.ts';
+import { worksheetFundList } from '../../app/src/views/worksheet-fund-list.ts';
 import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
 import { buildLookthroughContext, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
@@ -128,6 +129,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, xlsx, { now }),
     matchHoldings: (loaded, overrides) => matchLoaded(loaded, committedMatchContext(overrides)),
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)
+    fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT), holdings, packCodesByName(FILE_BLOCK_TEXT).codesByName), // as ui/wiring.ts (W-136)
     loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
     lookthrough: (review, overrides) => {
       const ctx = nodeLookthroughContext(overrides);

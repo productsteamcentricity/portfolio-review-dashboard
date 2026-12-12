@@ -115,6 +115,12 @@ export type EquityVM = LtBlockVM & {
   /** W-39: the same for the company table (the engine's `top10.notRanked`: lines that name no company, lines of 0 or below);
    * W-42: it names the figure that leaves them out (the top 10 companies of the observations), which this screen does not show. */
   companiesNotRanked: string | null;
+  /** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the
+   * engine's top 10 company share itself (equity.ts topOf, `top10`: the ranked company lines, at most ten, over the gross
+   * equity exposure, its coverage mark included), for the Review Snapshot's note only; no screen element prints it. `count` is
+   * the engine's `top10.n` (the lines ranked). `notes` are the figure's own status and "Why a dash" notes, built in a context
+   * of their own, so none of them enters `notes` below (which the equity screen, C-15 and the Equity Analytics sheet print). */
+  topTen: { figure: Figure; count: number; notes: Note[] };
   companies: LtTable;
   /** The market-cap class of each company row, by row key. */
   companyMarketCap: Record<string, string>;

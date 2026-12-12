@@ -647,10 +647,12 @@ describe('the after-list feeds the existing engine unchanged (E5 on the syntheti
 
 // ---------- isolation ----------
 describe('isolation (amendment A5)', () => {
-  test('engine/scenario.ts imports nothing from observations/ or returns/ and only model/ and engine/ids, engine/value', () => {
+  // W-136 (TC-18 A1): the one moved pin: the held test (holdsListedFund) tells a Direct plan by its name through
+  // engine/match/rekey.ts isDirectKey, the matcher's own test (rekey.ts imports only engine/match files).
+  test('engine/scenario.ts imports nothing from observations/ or returns/ and only model/, engine/ids, engine/value and engine/match/rekey', () => {
     const src = fs.readFileSync(new URL('../../../app/src/engine/scenario.ts', import.meta.url), 'utf8');
     const imports = [...src.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
     assert.ok(imports.every((i) => !/observations|returns/.test(i!)), imports.join(', '));
-    assert.deepEqual([...new Set(imports)].sort(), ['../model/holding.ts', '../model/ids.ts', '../model/scenario.ts', '../model/status.ts', '../model/value.ts', './ids.ts', './value.ts']);
+    assert.deepEqual([...new Set(imports)].sort(), ['../model/holding.ts', '../model/ids.ts', '../model/scenario.ts', '../model/status.ts', '../model/value.ts', './ids.ts', './match/rekey.ts', './value.ts']);
   });
 });

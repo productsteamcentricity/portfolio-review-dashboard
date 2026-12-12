@@ -58,6 +58,7 @@ import { fmtPct, nameList } from '../../../observations/rules/shared.ts';
 import { TRIGGER_NOT_MET } from '../../../observations/rules/index.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
 import { selectOverlap } from '../../../engine/overlap.ts';
+import { NO_COMPANY_LISTED } from '../../../engine/lookthrough/equity.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
@@ -167,6 +168,37 @@ export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
   return x.total === 1 ? `${x.high} of the 1 pair shares ${x.thresholdText} or more.` : `${x.high} of the ${x.total} pairs ${x.high === 1 ? 'shares' : 'share'} ${x.thresholdText} or more.`;
 }
 
+/** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it), worded by the
+ * Moderator's decision D113 (same delegation, he can overturn it; after the financial review V-138b F1, F3): the note names
+ * COMPANIES (on this slide "holdings" are the client's funds) and its base, the gross equity looked through. */
+export const C07_TOP10_BASE = 'of the gross equity looked through';
+export const C07_TOP10_NOT_AVAILABLE = 'The share of the 10 largest companies is not available';
+export const C07_TOP10_ONE = 'The share of the largest companies is not shown: fewer than two companies are ranked.';
+/** W-107b fix 2 (decision D112 of the Moderator under the same delegation, he can overturn it; reviews V-138a F1, V-138b F2):
+ * a mark is never detected by words. The slide prints the engine's reason for a missing figure ONLY when that reason is on this
+ * allow-list of reasons known to be plain, compared by exact equality: today the engine's own "no company listed" reason. Every
+ * other reason (a working mark, a ruling, the engine's method, a company name, a reason added later) gives the bare sentence. */
+export const C07_TOP10_PLAIN_REASONS: readonly string[] = [NO_COMPANY_LISTED];
+/** W-107b: the note of the top 10 company share (the engine's equity.ts `top10`, through EquityVM.topTen). The count is the
+ * engine's (`top10.n`, CON-04's top_n). Partial coverage is the figure's p mark (its display is pushed to `displays`, so the
+ * slide's status sentences explain it once) beside the coverage notes the slide already prints; CON-04's coverage clause is not
+ * printed (one coverage, one wording). D105 (the Moderator's decision under the same delegation, he can overturn it): (1) no
+ * equity looked through (`eq` null): no note, the F5 and F6 dash reason already says so; (3) a missing figure is stated directly,
+ * never through "A dash marks ..." or "Why a dash" (no dash is printed for it); never 0. D112: its reason only from the
+ * allow-list above; the screen keeps every reason. */
+export function c07TopTenNotes(eq: EquityVM | null, printed: readonly string[], display: (d: CellDisplay) => void): string[] {
+  if (!eq) return [];
+  const t = eq.topTen;
+  if (t.figure.value.kind === 'missing') {
+    const reason = t.figure.value.reason;
+    const s = C07_TOP10_PLAIN_REASONS.includes(reason) ? `${C07_TOP10_NOT_AVAILABLE}: ${reason}.` : `${C07_TOP10_NOT_AVAILABLE}.`;
+    return printed.includes(s) ? [] : [s];
+  }
+  if (t.count < 2) return [C07_TOP10_ONE];
+  display(t.figure.display);
+  return [`The ${t.count} largest companies are ${displayText(t.figure.display)} ${C07_TOP10_BASE}.`];
+}
+
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
 const fig = (id: string, label: string, f: Figure): C07Fact => ({ id, label, display: f.display, why: null });
 const labelOf = (overview: OverviewVM, id: string, fallback: string): string => overview.kpis.find((k) => k.id === id)?.label ?? fallback;
@@ -234,10 +266,12 @@ export function c07Facts(src: C07Sources): C07Facts {
   const top = amc?.rows.find((r) => r.kind === 'house') ?? null;
   const f9 = amc && top ? keep(fig('F9', 'Largest fund house share', top.pct)) : dashOf('F9', 'Concentration', 'this scope has no fund house share');
   if (amc && top) {
-    notes.push(`Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${sentence(amc.capSentence)} The top 10 stock share is not shown on this slide yet.`);
+    notes.push(`Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${sentence(amc.capSentence)}`);
     const ids = new Set(top.pct.notes);
     notes.push(...amc.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
   }
+  // W-107b: the top 10 company share, a note of its own after the F9 note (it prints whether or not a fund house exists)
+  notes.push(...c07TopTenNotes(eq, notes, (d) => displays.push(d)));
   // F10: the highest pair of the funds ticked in section 4, at or above its threshold (the overlap view-model, C-17).
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;

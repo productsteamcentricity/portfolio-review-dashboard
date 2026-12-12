@@ -292,12 +292,13 @@ describe('W-132: the plan\'s audit entries (D68 M7): positions and counts only, 
     c.store.dispatch({ type: 'plan-cash', on: true });
     c.store.dispatch({ type: 'plan-cash', on: false });
     const audit = c.store.get().scenario.audit;
+    // W-136 (D94 (4)): each row entry carries the row's own id (row:<n>, never reused); the summaries stay (D90).
     assert.deepEqual(audit.map((e) => [e.id, e.kind, e.summary, e.detail]), [
-      ['plan:1', 'edit', 'Rebalancing plan: row 1 added (Exit).', { field: 'rebalancing-plan', action: 'row-added', row: 1, rows: 1, actionWord: 'Exit' }],
-      ['plan:2', 'edit', 'Rebalancing plan: row 2 added (Partial Rebalance).', { field: 'rebalancing-plan', action: 'row-added', row: 2, rows: 2, actionWord: 'Partial Rebalance' }],
-      ['plan:3', 'edit', 'Rebalancing plan: row 3 added (Top-Up).', { field: 'rebalancing-plan', action: 'row-added', row: 3, rows: 3, actionWord: 'Top-Up' }],
-      ['plan:4', 'edit', 'Rebalancing plan: row 2 changed.', { field: 'rebalancing-plan', action: 'row-changed', row: 2, rows: 3, actionWord: 'Partial Rebalance' }],
-      ['plan:5', 'edit', 'Rebalancing plan: row 1 removed.', { field: 'rebalancing-plan', action: 'row-removed', row: 1, rows: 2, actionWord: 'Exit' }],
+      ['plan:1', 'edit', 'Rebalancing plan: row 1 added (Exit).', { field: 'rebalancing-plan', action: 'row-added', row: 1, rows: 1, actionWord: 'Exit', rowId: 'row:1' }],
+      ['plan:2', 'edit', 'Rebalancing plan: row 2 added (Partial Rebalance).', { field: 'rebalancing-plan', action: 'row-added', row: 2, rows: 2, actionWord: 'Partial Rebalance', rowId: 'row:2' }],
+      ['plan:3', 'edit', 'Rebalancing plan: row 3 added (Top-Up).', { field: 'rebalancing-plan', action: 'row-added', row: 3, rows: 3, actionWord: 'Top-Up', rowId: 'row:3' }],
+      ['plan:4', 'edit', 'Rebalancing plan: row 2 changed.', { field: 'rebalancing-plan', action: 'row-changed', row: 2, rows: 3, actionWord: 'Partial Rebalance', rowId: 'row:2' }],
+      ['plan:5', 'edit', 'Rebalancing plan: row 1 removed.', { field: 'rebalancing-plan', action: 'row-removed', row: 1, rows: 2, actionWord: 'Exit', rowId: 'row:1' }],
       ['plan:6', 'edit', 'Rebalancing plan: the unallocated balance is kept as cash.', { field: 'rebalancing-plan', action: 'cash-on', row: null, rows: 2, actionWord: null }],
       ['plan:7', 'edit', 'Rebalancing plan: the unallocated balance is no longer kept as cash.', { field: 'rebalancing-plan', action: 'cash-off', row: null, rows: 2, actionWord: null }],
     ]);
