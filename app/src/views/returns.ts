@@ -39,6 +39,36 @@ export const IRR_ISSUES_NOTICE = 'Issues in the transactions (IRR) file do not b
 /** The D13 note: no reconcile rule is defined, so every scope counts as reconciled. */
 export const RECONCILE_D13_TEXT = 'No reconcile rule is set yet, so the flows are taken as reconciled (D13).';
 
+/** The id of the D11 note naming the holdings without flows (they keep the base file's XIRR). */
+export const HOLDINGS_WITHOUT_FLOWS_NOTE = 'holdings-without-flows';
+
+/**
+ * The D11 note as built: its text and the names it is built from, in the base file's order (W-135). The names travel
+ * with the note so that a shorter form is built from them, never by splitting the text (a fund name may hold a comma).
+ */
+export type HoldingsWithoutFlowsNote = Note & { names: readonly string[] };
+
+/**
+ * The D11 note over `names` (the scope's holdings without flows, in the base file's order; N = names.length, the true
+ * count). With `shown` below N (C-24 only: D89, the Moderator's decision under the owner's delegation of 10 Dec 2026; he
+ * can overturn it) it names the first `shown` holdings, then "and K more" (K = N - shown) in the form the performance
+ * slide prints after five names (views/performance.ts fiveThenMore); never fewer than one name. With `shown` at or above
+ * N it is the full note, the screen's and the workbook's text unchanged.
+ */
+export function holdingsWithoutFlowsText(names: readonly string[], shown: number = names.length): string {
+  const n = names.length;
+  const k = Math.max(1, Math.floor(shown));
+  const list = k >= n ? names.join(', ') : `${names.slice(0, k).join(', ')} and ${formatIndian(n - k, 0)} more`;
+  return `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR (D11): ${list}.`;
+}
+
+/** The names a D11 note was built from, or null for any other note (or a note without its names). */
+export function holdingsWithoutFlowsNames(note: Note): readonly string[] | null {
+  if (note.id !== HOLDINGS_WITHOUT_FLOWS_NOTE) return null;
+  const names = (note as Partial<HoldingsWithoutFlowsNote>).names;
+  return Array.isArray(names) && names.every((x) => typeof x === 'string') ? names : null;
+}
+
 /** The empty state of section 4. */
 export const RETURNS_EMPTY = 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.';
 
@@ -249,11 +279,9 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     });
   }
   if (rec.holdingsWithoutFlows.length > 0) {
-    const n = rec.holdingsWithoutFlows.length;
-    notes.push({
-      id: 'holdings-without-flows',
-      text: `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR (D11): ${rec.holdingsWithoutFlows.map((id) => holdingName.get(id) ?? 'a holding').join(', ')}.`,
-    });
+    const names = rec.holdingsWithoutFlows.map((id) => holdingName.get(id) ?? 'a holding');
+    const note: HoldingsWithoutFlowsNote = { id: HOLDINGS_WITHOUT_FLOWS_NOTE, text: holdingsWithoutFlowsText(names), names };
+    notes.push(note);
   }
   if (r.unassigned && unassigned) {
     const share = unassigned.share.value;
