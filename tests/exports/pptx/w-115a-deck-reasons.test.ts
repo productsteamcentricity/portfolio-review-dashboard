@@ -1,3 +1,4 @@
+// covers: W-115a1
 // W-115a1: the deck's plain words (app/src/exports/pptx/deck-reasons.ts), one form at a time, by hand-built results, through
 // renderC07 and renderC13. The Moderator's decisions D102, D103, D106, D109, D112 and D119 under the owner's delegation of
 // 10 Dec 2026 (he can overturn each) and the binding amendments of ticket check 19. Synthetic names only.
