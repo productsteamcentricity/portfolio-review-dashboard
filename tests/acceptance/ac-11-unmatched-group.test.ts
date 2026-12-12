@@ -66,6 +66,8 @@ const rowsOf = (vm: PerformanceVM, key: string): string[] => bucket(vm, key).row
 const perfSlides = (r: FamilyRun) => r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text === 'PERFORMANCE'));
 const slideOf = (r: FamilyRun, key: string) => perfSlides(r).find((s) => s.shapes.some((x) => x.text?.startsWith(`${key}, `)))!;
 const foot = (s: ReturnType<typeof slideOf>): string => s.shapes.find((x) => x.name === 'chrome footnote')!.text;
+/** W-140 (D107): the notes box of a C-22 page with no table, one paragraph per note ('' when the page has none). */
+const body = (s: ReturnType<typeof slideOf>): string => s.shapes.find((x) => x.name === 'C-22 notes')?.text ?? '';
 const lines = (t: string): number => cambria.lines(t, typeSize('footnote'), false, CHROME.footnote.w);
 
 // the sentences, each printed by the view before this change
@@ -113,7 +115,10 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.deepEqual(bucket(vm, 'Debt MF').notes, [UNMATCHED_LIQ]);
     const s = slideOf(await family('v3'), 'Debt MF');
     assert.equal(s.tables.length, 0, 'no table on the slide');
-    assert.equal(foot(s), `${bucket(vm, 'Debt MF').title}. ${UNMATCHED_LIQ}`);
+    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): the notes are in the body, the
+    // footnote keeps the bucket's caption (before: `${title}. ${UNMATCHED_LIQ}` in the footnote, the body empty)
+    assert.equal(foot(s), `${bucket(vm, 'Debt MF').title}.`);
+    assert.equal(body(s), UNMATCHED_LIQ);
     assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
   });
 
@@ -125,7 +130,9 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.deepEqual(b.notes, [UNMATCHED_BAL, NOT_NAMED]);
     const s = slideOf(await family('v4'), 'Hybrid MF');
     assert.equal(s.tables.length, 0, 'no header-only table');
-    assert.equal(foot(s), `${b.title}. ${UNMATCHED_BAL} ${NOT_NAMED}`);
+    // W-140 (D107): the two notes in the body, two paragraphs, in the view-model's order; the footnote is the caption
+    assert.equal(foot(s), `${b.title}.`);
+    assert.equal(body(s), `${UNMATCHED_BAL}\n${NOT_NAMED}`);
     assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
     // the section label is the bucket's title, as the screen heads it
     assert.ok(s.shapes.some((x) => x.text === b.title), 'the title is on the slide');
@@ -167,7 +174,9 @@ describe('KI-480 truth table: screen and slide', () => {
     slides.forEach((s, i) => {
       const b = vm.buckets[i]!;
       assert.equal(s.tables.length, 0, b.key);
-      assert.equal(foot(s), `${b.title}. ${b.notes.join(' ')}`);
+      // W-140 (D107): each bucket's notes in its body, word for word and in order; the footnote is the caption
+      assert.equal(foot(s), `${b.title}.`);
+      assert.equal(body(s), b.notes.join('\n'));
     });
   });
 
@@ -198,7 +207,7 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
     assert.ok(s.notes.includes(SERIES), s.notes);
   });
 
-  test('V-132b case (D80): an empty table, five unmatched funds, five missing series: the footnote says why the funds are absent and the benchmark reasons go to the slide notes', async () => {
+  test('V-132b case (D80): an empty table, five unmatched funds, five missing series: the body says why the funds are absent, then the benchmark reasons (W-140, D107)', async () => {
     const cats = ['Large Cap Fund', 'Flexi Cap Fund', 'Mid Cap Fund', 'Small Cap Fund', 'Sectoral Fund'];
     const book = cats.map((cat, i) => row(`Zeta Invented ${cat} ${i + 1}-Reg(G)`, 'Equity', 2000000 + i, { amc: 'ACB North Mutual Fund', folio: `ACB-E${i}`, cat }));
     const r = await runFamily({ baseName: 'acb-family.xlsx', base: baseWith(book) });
@@ -209,10 +218,13 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
     assert.ok(unmatched && series && b.notes.indexOf(unmatched) < b.notes.indexOf(series), b.notes.join(' | '));
     assert.equal(series.split(' TRI (').length - 1, 5, `five missing series: ${series}`);
     const s = slideOf(r, 'Equity MF');
-    assert.ok(lines(foot(s)) <= FOOTNOTE_LINES, `${lines(foot(s))} lines`);
-    assert.ok(foot(s).includes(unmatched) && foot(s).endsWith('More notes in the slide notes.'), foot(s));
-    assert.ok(!foot(s).includes(series), 'the benchmark sentence is not on the face of the slide');
-    assert.ok(s.notes.includes(series), s.notes);
+    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): before, the footnote held the
+    // unmatched sentence and "More notes in the slide notes." and the benchmark sentence was in the slide notes; now both
+    // are in the body, in order (the benchmark reasons stay in the body, D107), and the slide notes are empty
+    assert.equal(foot(s), `${b.title}.`);
+    assert.equal(body(s), b.notes.join('\n'));
+    assert.ok(b.notes.indexOf(unmatched) < b.notes.indexOf(series));
+    assert.equal(s.notes, '');
   });
 });
 
