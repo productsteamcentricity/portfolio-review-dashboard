@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'preact/hooks';
 import type { AppState } from '../store.ts';
-import type { PerformancePlan } from '../../views/performance.ts';
+import type { PerformanceBucketVM, PerformancePlan } from '../../views/performance.ts';
 import { buildPerformanceVM } from '../../views/performance.ts';
 import { Group } from '../components/group.tsx';
 
@@ -31,30 +31,7 @@ export function S5Performance({ state }: { state: AppState }) {
         {vm.empty && state.performance !== null ? <p class="muted">{vm.empty}</p> : null}
         {vm.notes.length ? <ul class="plain-list notes">{vm.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
       </Group>
-      {vm.buckets.map((b) => (
-        <Group key={`${vm.plan}-${b.key}`} id={`performance-${b.key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} title={b.title}>
-          <div class="table-scroll" tabIndex={0} role="region" aria-label={b.title}>
-            <table class="data performance">
-              <caption>{b.title}</caption>
-              <thead><tr><th scope="col">Scheme</th>{b.cols.map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
-              <tbody>
-                {b.rows.map((r, i) => (r.kind === 'group'
-                  ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.cols.length + 1}>{r.name}</th></tr>
-                  : (
-                    <tr key={`r${i}`} class={r.kind === 'bench' ? 'row-bench' : 'row-item'}>
-                      <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker"> {r.marker}</span> : null}</th>
-                      {b.cols.map((c) => {
-                        const d = r.cells[c]!;
-                        return <td key={c} class={d.negative ? 'num neg' : 'num'}>{d.text}{d.marker ? <sup>{d.marker}</sup> : null}</td>;
-                      })}
-                    </tr>
-                  )))}
-              </tbody>
-            </table>
-          </div>
-          {b.notes.length ? <ul class="plain-list notes">{b.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul> : null}
-        </Group>
-      ))}
+      {vm.buckets.map((b) => <PerformanceBucket key={`${vm.plan}-${b.key}`} b={b} />)}
       {vm.weighted ? (
         <Group id="group-weighted-returns" title={vm.weighted.title}>
           <div class="table-scroll" tabIndex={0} role="region" aria-label={vm.weighted.title}>
@@ -76,5 +53,39 @@ export function S5Performance({ state }: { state: AppState }) {
         </Group>
       ) : null}
     </>
+  );
+}
+
+/**
+ * One performance bucket: its title, its table and its notes. Hook-free, so a test renders it (D85 (3)). D84 (b), the
+ * Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with no row draws no
+ * table; its title and its notes, which say why no fund is shown, carry it.
+ */
+export function PerformanceBucket({ b }: { b: PerformanceBucketVM }) {
+  return (
+    <Group id={`performance-${b.key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} title={b.title}>
+      {b.rows.length > 0 ? (
+        <div class="table-scroll" tabIndex={0} role="region" aria-label={b.title}>
+          <table class="data performance">
+            <caption>{b.title}</caption>
+            <thead><tr><th scope="col">Scheme</th>{b.cols.map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
+            <tbody>
+              {b.rows.map((r, i) => (r.kind === 'group'
+                ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.cols.length + 1}>{r.name}</th></tr>
+                : (
+                  <tr key={`r${i}`} class={r.kind === 'bench' ? 'row-bench' : 'row-item'}>
+                    <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker"> {r.marker}</span> : null}</th>
+                    {b.cols.map((c) => {
+                      const d = r.cells[c]!;
+                      return <td key={c} class={d.negative ? 'num neg' : 'num'}>{d.text}{d.marker ? <sup>{d.marker}</sup> : null}</td>;
+                    })}
+                  </tr>
+                )))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {b.notes.length ? <ul class="plain-list notes">{b.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul> : null}
+    </Group>
   );
 }

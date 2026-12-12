@@ -242,7 +242,9 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
     if (g.noBenchmarkReason === 'not-named') notNamed.push(g.label);
     else if (g.noBenchmarkReason === 'not-recognised') notRecognised.push(g.label);
     else if (g.noBenchmarkReason === 'not-all-equity') notAllEquity.push(g.label);
-    if (shown.length === 0 && g.benchmarks.length === 0) continue;
+    /* D84 (a), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a group with no
+       fund row is not drawn, so no benchmark row stands alone; its reasons are already in the lists above */
+    if (shown.length === 0) continue;
     rows.push({ kind: 'group', name: plainText(g.label) });
     for (const f of shown) {
       if (f.plan === 'no-direct-twin') noTwin.push(f.name);
@@ -259,14 +261,17 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
       rows.push({ kind: 'bench', name: plainText(bm.name), cells });
     }
   }
-  const notes: string[] = [RETURNS_NOTE];
+  /* D85 (2), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with no
+     row draws no table, so the note on how returns are stated is left out; its notes say only why no fund is shown */
+  const notes: string[] = rows.length > 0 ? [RETURNS_NOTE] : [];
   if (absolute > 0) {
     notes.push(`${ABSOLUTE_MARKER}: ${plural(absolute, 'fund is', 'funds are')} under one year old, so ${absolute === 1 ? 'its' : 'their'} since-inception return is shown as an absolute return, worked from the data's annualised figure over the days from the fund's inception to the day the data is priced to.`);
   }
   for (const [why, list] of siNotShown) {
     notes.push(`Since-inception return not shown for ${plural(list.length, 'fund', 'funds')} (${names(list)}): ${SI_NOT_SHOWN_TEXT[why as keyof typeof SI_NOT_SHOWN_TEXT]}.`);
   }
-  if (b.hasBenchmarks && b.benchAsOn) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
+  /* D84 (a): the benchmarks' date describes benchmark rows, so it prints only when one is printed */
+  if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
   if (singlePlan > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
     notes.push(directList

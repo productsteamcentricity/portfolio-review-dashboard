@@ -33,7 +33,10 @@ describe('buildPerformanceVM', () => {
       'Direct Equity, as-on date not given in the data',
     ]);
     const eq = vm.buckets[0]!;
-    assert.deepEqual(eq.rows.filter((r) => r.kind === 'group').map((r) => r.name), ['Large Cap Funds', 'Diversified Funds', 'Mid Cap Funds', 'Small Cap Funds', 'Thematic and Sectoral Funds']);
+    assert.deepEqual(eq.rows.filter((r) => r.kind === 'group').map((r) => r.name), ['Large Cap Funds', 'Diversified Funds', 'Mid Cap Funds', 'Small Cap Funds']);
+    // W-133 (D84 (a), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the
+    // Thematic and Sectoral Funds group holds only the unmatched Sample Unknown Opportunities Fund, so it is no longer
+    // drawn (before: its group row and its benchmark row, with no fund row); its fund is named in the notes.
     assert.ok(eq.rows.some((r) => r.kind === 'bench' && r.name === 'NIFTY 100 - TRI'));
     assert.ok(eq.notes.some((n) => n === 'Benchmarks as on 31 Oct 2026.'));
   });
