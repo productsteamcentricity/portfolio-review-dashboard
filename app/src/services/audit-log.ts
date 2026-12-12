@@ -8,6 +8,7 @@ import type { ValidationResult } from '../model/validation.ts';
 import type { BuildStamp } from '../model/review.ts';
 import type { Clock } from './clock.ts';
 import type { ObservationMode } from '../model/observation.ts';
+import type { ScenarioAction } from '../model/scenario.ts';
 import { fnv1a64 } from '../engine/ids.ts';
 
 /** What an exported file name records in place of the family label (D-039). */
@@ -64,6 +65,41 @@ const EDIT_SUMMARY: Record<'family-label' | 'client-labels' | 'as-on', (n: numbe
 /** An edit by the analyst: which field and how many values, never the values themselves. */
 export function auditEdit(now: Clock, field: 'family-label' | 'client-labels' | 'as-on', count: number): Omit<AuditEntry, 'id'> {
   return { at: now(), kind: 'edit', summary: EDIT_SUMMARY[field](count), detail: { field, count } };
+}
+
+/** W-132: a committed change of the analyst's rebalancing plan. */
+export type PlanEditAction = 'row-added' | 'row-changed' | 'row-removed' | 'cash-on' | 'cash-off';
+
+/**
+ * W-132: the summaries of a plan edit. The ticket's words, a default awaiting the Moderator's wording (they are in no
+ * decision yet).
+ */
+const PLAN_SUMMARY: Record<PlanEditAction, (row: number | null, word: ScenarioAction | null) => string> = {
+  'row-added': (n, w) => `Rebalancing plan: row ${n} added${w ? ` (${w})` : ''}.`,
+  'row-changed': (n) => `Rebalancing plan: row ${n} changed.`,
+  'row-removed': (n) => `Rebalancing plan: row ${n} removed.`,
+  'cash-on': () => 'Rebalancing plan: the unallocated balance is kept as cash.',
+  'cash-off': () => 'Rebalancing plan: the unallocated balance is no longer kept as cash.',
+};
+
+/**
+ * W-132: an edit of the analyst's rebalancing plan: what was done, the row's position (1 = first, at the time of the edit;
+ * null for the cash tick), how many rows the plan has after it, and the row's action word. Positions and counts only:
+ * never a fund name, a client name or an amount (model/audit.ts). These entries are kept apart from the review's audit
+ * and reach an exported file only in the With Rebalancing mode: the Moderator's decision under the owner's delegation of
+ * 10 Dec 2026, he can overturn it (D68 M7).
+ */
+export function auditPlanEdit(
+  now: Clock, e: { action: PlanEditAction; row?: number; rows: number; actionWord?: ScenarioAction },
+): Omit<AuditEntry, 'id'> {
+  const row = e.row ?? null;
+  const word = e.actionWord ?? null;
+  return {
+    at: now(),
+    kind: 'edit',
+    summary: PLAN_SUMMARY[e.action](row, word),
+    detail: { field: 'rebalancing-plan', action: e.action, row, rows: e.rows, actionWord: word },
+  };
 }
 
 const MODE_TEXT: Record<ObservationMode, string> = { RO: 'Portfolio Review Only', RB: 'Portfolio Review with Rebalancing' };

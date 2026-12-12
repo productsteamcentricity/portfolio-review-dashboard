@@ -34,6 +34,7 @@ import { PREVIEW_MARKER } from './overview.ts';
 import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
 import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
+import type { ScenarioPlan } from '../model/scenario.ts';
 import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { dayToIso } from '../engine/dates.ts';
@@ -118,7 +119,18 @@ export type DeckInputs = {
   lookthroughError: string | null;
   /** A35: the page's index-fund proxies (data/index-proxy-sources.ts), null when the page has none: DIV-08 and DIV-09. */
   indexProxies: readonly IndexProxy[] | null;
+  /**
+   * W-132: the analyst's rebalancing plan and its fingerprint, ONLY in the With Rebalancing mode; null in Review Only. A file
+   * holds the plan only in With Rebalancing, so only then is the plan part of what it is made from (its save check): a plan
+   * edit never makes a Review Only file stale, and a Review Only file never carries anything of a plan (AC-03). The
+   * Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): design note section 4, D68 M7.
+   * No renderer reads it yet.
+   */
+  scenario: DeckScenario | null;
 };
+
+/** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
+export type DeckScenario = { plan: ScenarioPlan; fingerprint: string };
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
 export type DeckObservations = { composition: Composition; vm: ObservationsVM } | { why: string };
