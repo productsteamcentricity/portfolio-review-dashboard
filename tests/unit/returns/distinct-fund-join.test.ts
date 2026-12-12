@@ -1,4 +1,5 @@
-// covers: E-142 KI-048 OD-4 (the guarded holdings join, W-143; the Moderator's decisions D121 and D127, ticket check TC-20)
+// covers: E-142 KI-048 OD-4 (the guarded holdings join)
+// Worker piece W-143; the Moderator's decisions D121 and D127; ticket check TC-20.
 // Two different funds of one client never share one IRR instrument's flows: where the join is not certain the holding
 // keeps its base-file XIRR (marked "b", listed in the D11 note), never another fund's. Every name is invented.
 // Known answers (closed form, 365-day year): flows A -1,00,000 on day 0 and +1,12,000 on day 365 give 12.00%; flows B
