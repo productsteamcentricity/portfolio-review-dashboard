@@ -26,17 +26,23 @@
 //   the client the row names and no distributor; a Top-Up percent is a percent of the holding's current market value;
 //   money into a holding another row redeems is refused.
 // - D73: a fund with no product from its source carries the product "Not classified", never "Mutual Funds" by guess.
+// - D94 (1), revised by D98 (W-136; the ticket check TC-18 A1 to A3, A8): a client "already holds" a fund only through an
+//   INCLUDED holding of the same instrument and the same plan (holdsListedFund below); an excluded holding never blocks a
+//   New Addition, which then makes a new holding beside it. A New Addition is refused with REASON.negative only when EVERY
+//   included holding the client has in the fund is below zero; with one at zero or above, "use Top-Up" stays.
+// - D94 (3): a row outside the types is refused with an EXISTING sentence, never a throw.
 
 import type { Holding } from '../model/holding.ts';
-import type { AccountId, ClientId, HoldingId, InstrumentRef } from '../model/ids.ts';
+import type { AccountId, ClientId, HoldingId, InstrumentRef, ProductClass } from '../model/ids.ts';
 import type { Value } from '../model/value.ts';
 import type {
-  ClientNet, Destination, FundChoice, HoldingChange, Paise, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRefusal,
+  ClientNet, Destination, FundChoice, FundListName, HoldingChange, Paise, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRefusal,
   ScenarioRow, ScenarioRowId,
 } from '../model/scenario.ts';
 import { STATUS } from '../model/status.ts';
 import { idFactory, keyOf, normaliseLabel } from './ids.ts';
 import { missing, present } from './value.ts';
+import { isDirectKey } from './match/rekey.ts';
 
 /** Paise in one Crore. */
 export const PAISE_PER_CRORE = 1_000_000_000;
@@ -144,6 +150,42 @@ export function splitByWeights(total: Paise, weights: readonly number[]): Paise[
   return parts.map((p) => Number(p));
 }
 
+// ---------- which fund a holding is (D94 (1), W-136) ----------
+
+/** The universe a fund list table's keys belong to: the matcher's product class of a holding resolved to one of them
+ * (engine/match/crosswalk.ts resolveInstrument). One source: the fund list (views/worksheet-fund-list.ts) imports it. */
+const UNIVERSE_OF_LIST: Readonly<Record<FundListName, ProductClass>> = {
+  MF_PERF: 'MF', MF_PERF_DIRECT: 'MF', SIF_PERF: 'SIF', PMS_PERF: 'PMS', AIF_PERF: 'AIF',
+  EQUITY_ANALYTICS: 'MF', HYBRID_ANALYTICS: 'MF', DEBT_ANALYTICS: 'MF',
+};
+
+/** The universe of a fund list table; undefined for a name that is not one of the eight tables. */
+export function universeOfList(list: unknown): ProductClass | undefined {
+  return typeof list === 'string' && Object.prototype.hasOwnProperty.call(UNIVERSE_OF_LIST, list) ? UNIVERSE_OF_LIST[list as FundListName] : undefined;
+}
+
+/**
+ * Whether `h` is a holding of the listed fund (D94 (1), the Moderator's decision under the owner's delegation of 10 Dec
+ * 2026; he can overturn it): an INCLUDED holding, resolved by the matcher in the list's universe (not the entry's own
+ * product class: a look-through-only name carries 'OTHER' or a name rule's class) to the same key, and of the same plan:
+ * a holding whose name says Direct, resolved to a Regular MF key, is the Direct plan, a different fund (engine/match/
+ * rekey.ts isDirectKey; the matcher resolves a Direct plan to the Regular key, performance.ts weightedRows).
+ * Known limits (TC-18 A8; stated, not hidden): (1) a listed DIRECT key and a Direct holding resolved to the Regular key
+ * are the same fund, which this cannot see without the Direct index: the screen hands a held entry as the fund list's
+ * heldChoice (its holdings), never the listed key; (2) a holding the matcher did not resolve (no vendorKey) never holds
+ * a listed fund, so a New Addition may make a second line of what may be the same fund (no data to tell; never merged by
+ * name); (3) the plan is told only by the word "direct" in the name; (4) the fund list's AMFI-code marks are not used
+ * here (heldChoice covers them).
+ */
+export function holdsListedFund(h: Holding, fund: { list: unknown; key: unknown }): boolean {
+  if (h.inclusion.status !== 'included' || typeof fund.key !== 'string') return false;
+  const universe = universeOfList(fund.list);
+  const ins = h.instrument;
+  if (universe === undefined || !ins || ins.vendorKey === undefined) return false;
+  if (ins.productClass !== universe || ins.vendorKey !== fund.key) return false;
+  return !(universe === 'MF' && isDirectKey(h.instrumentName) && !isDirectKey(fund.key));
+}
+
 // ---------- the engine ----------
 
 type Info = { h: Holding; idx: number; paise: Paise | null };
@@ -153,6 +195,12 @@ type Delta = { minus: Paise; plus: Paise; exited: boolean; rows: ScenarioRowId[]
 const isWhole = (n: number): boolean => Number.isSafeInteger(n);
 const quantityWhole = (q: Quantity | undefined): boolean =>
   !!q && (q.basis === 'amount' ? isWhole(q.paise) : q.basis === 'pct' ? isWhole(q.bp) : false);
+/** A quantity that is not there at all (input outside the types: D94 (3) gives it its own existing sentence). */
+const absentQ = (q: unknown): boolean => q === null || typeof q !== 'object';
+/** A destination that is not an object (D94 (3): "name the fund"). */
+const absentD = (d: unknown): boolean => d === null || typeof d !== 'object';
+/** A 'held' fund's holding list, or null when it is not a list (D94 (3): "name the fund", never a throw). */
+const heldIds = (f: { holdingIds?: unknown }): readonly HoldingId[] | null => (Array.isArray(f.holdingIds) ? f.holdingIds as HoldingId[] : null);
 const ACTIONS: ReadonlySet<string> = new Set(['Exit', 'Retain', 'Partial Rebalance', 'New Addition', 'Top-Up']);
 
 /** Input outside the types never throws (D82): a missing holding list or destinations list is read as empty. */
@@ -193,24 +241,25 @@ export function applyScenario(
   // The first row that redeems each holding (any position), for money into a redeemed holding (A3, D75).
   const redeemRowOf = new Map<HoldingId, number>();
   rows.forEach((r, i) => {
-    if (isRedeem(r)) for (const id of r.holdingIds) if (!redeemRowOf.has(id)) redeemRowOf.set(id, i + 1);
+    if (r !== null && typeof r === 'object' && isRedeem(r)) for (const id of r.holdingIds) if (!redeemRowOf.has(id)) redeemRowOf.set(id, i + 1);
   });
 
   /** The holdings money for `client` goes into for a fund, or a new holding (with the held fund's template). */
   const targetOf = (fund: FundChoice, client: ClientId | null): Target => {
     if (fund.kind === 'held') {
-      const infos = fund.holdingIds.map((id) => byId.get(id)).filter((x): x is Info => x !== undefined);
-      const own = infos.filter((x) => x.h.clientId === client).sort((a, b) => a.idx - b.idx);
+      const infos = (heldIds(fund) ?? []).map((id) => byId.get(id)).filter((x): x is Info => x !== undefined);
+      // D94 (1): only the client's INCLUDED holdings are "held"; the template may be any of them (the base file's).
+      const own = infos.filter((x) => x.h.clientId === client && x.h.inclusion.status === 'included').sort((a, b) => a.idx - b.idx);
       if (own.length > 0) return { kind: 'existing', infos: own };
       const first = [...infos].sort((a, b) => a.idx - b.idx)[0];
       return { kind: 'new', template: first ? first.h : null };
     }
     if (fund.kind === 'listed') {
-      const own = holdings.filter((h) => h.clientId === client && h.instrument?.vendorKey === fund.key).map((h) => byId.get(h.id)!);
+      const own = holdings.filter((h) => h.clientId === client && holdsListedFund(h, fund)).map((h) => byId.get(h.id)!);
       if (own.length > 0) return { kind: 'existing', infos: own };
       // D75 made true for a listed choice (V-133b F3, D82): a fund ANY member already holds takes that holding's
       // classification, never the list's (one fund, one classification).
-      const member = holdings.find((h) => h.instrument?.vendorKey === fund.key);
+      const member = holdings.find((h) => holdsListedFund(h, fund));
       if (member) return { kind: 'new', template: member };
     }
     return { kind: 'new', template: null };
@@ -246,9 +295,13 @@ export function applyScenario(
       if (seenIds.has(row.id)) return REASON.sameId;
       seenIds.add(row.id);
       // whole numbers
+      // D94 (3): a missing quantity or destination reads its own existing sentence; REASON.whole stays for a fraction.
+      if (row.action === 'Partial Rebalance' && absentQ(row.redeem)) return REASON.redeemRange;
+      if ((row.action === 'Top-Up' || row.action === 'New Addition') && absentQ(row.add)) return REASON.addBelowZero;
+      if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && row.destinations.some(absentD)) return REASON.nameFund;
       if (row.action === 'Partial Rebalance' && !quantityWhole(row.redeem)) return REASON.whole;
       if ((row.action === 'Top-Up' || row.action === 'New Addition') && !quantityWhole(row.add)) return REASON.whole;
-      if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && row.destinations.some((d) => !quantityWhole(d?.share))) return REASON.whole;
+      if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && row.destinations.some((d) => !quantityWhole(d.share))) return REASON.whole;
 
       if (row.action === 'New Addition') {
         if (!clientIds.has(row.client)) return REASON.clientGone;
@@ -257,10 +310,16 @@ export function applyScenario(
         const f = row.fund;
         if (!f) return REASON.nameFund;
         if (f.kind === 'held') {
-          if (f.holdingIds.length === 0) return REASON.nameFund;
-          if (f.holdingIds.some((id) => !byId.has(id))) return REASON.gone;
+          const ids = heldIds(f);
+          if (ids === null || ids.length === 0) return REASON.nameFund;
+          if (ids.some((id) => !byId.has(id))) return REASON.gone;
         } else if (fundName(f)!.trim() === '') return REASON.nameFund;
-        if (targetOf(f, row.client).kind === 'existing') return REASON.alreadyHolds;
+        const t = targetOf(f, row.client);
+        if (t.kind === 'existing') {
+          // D98: "below zero" only when EVERY included holding of the client in the fund is below zero (a Top-Up of one
+          // at zero or above is open, so "use Top-Up" is true).
+          return t.infos.every((x) => x.paise !== null && x.paise < 0) ? REASON.negative : REASON.alreadyHolds;
+        }
         prepared[i] = { infos: [], release: 0, parts: [], add: row.add.paise };
         return null;
       }
@@ -327,12 +386,13 @@ export function applyScenario(
         const f = d.fund;
         if (!f) return REASON.nameFund;
         if (f.kind === 'held') {
-          if (f.holdingIds.length === 0) return REASON.nameFund;
-          if (f.holdingIds.some((id) => !byId.has(id))) return REASON.gone;
-          if (f.holdingIds.some((id) => own.has(id))) return REASON.sameFund;
+          const ids = heldIds(f);
+          if (ids === null || ids.length === 0) return REASON.nameFund;
+          if (ids.some((id) => !byId.has(id))) return REASON.gone;
+          if (ids.some((id) => own.has(id))) return REASON.sameFund;
         } else {
           if (fundName(f)!.trim() === '') return REASON.nameFund;
-          if (f.kind === 'listed' && infos.some((x) => x.h.instrument?.vendorKey === f.key)) return REASON.sameFund;
+          if (f.kind === 'listed' && infos.some((x) => holdsListedFund(x.h, f))) return REASON.sameFund;
         }
         for (const fu of funders) {
           const t = targetOf(f, fu.client);

@@ -87,10 +87,12 @@ const PLAN_SUMMARY: Record<PlanEditAction, (row: number | null, word: ScenarioAc
  * null for the cash tick), how many rows the plan has after it, and the row's action word. Positions and counts only:
  * never a fund name, a client name or an amount (model/audit.ts). These entries are kept apart from the review's audit
  * and reach an exported file only in the With Rebalancing mode: the Moderator's decision under the owner's delegation of
- * 10 Dec 2026, he can overturn it (D68 M7).
+ * 10 Dec 2026, he can overturn it (D68 M7). W-136 (D94 (4), same form; V-134b F4): a row's entry also carries the row's
+ * own id `rowId` ('row:<n>', never reused; neither a name nor an amount), so "row 1 changed" after "row 1 removed" can be
+ * told apart; the summaries stay as D90. A cash entry has none.
  */
 export function auditPlanEdit(
-  now: Clock, e: { action: PlanEditAction; row?: number; rows: number; actionWord?: ScenarioAction },
+  now: Clock, e: { action: PlanEditAction; row?: number; rows: number; actionWord?: ScenarioAction; rowId?: string },
 ): Omit<AuditEntry, 'id'> {
   const row = e.row ?? null;
   const word = e.actionWord ?? null;
@@ -98,7 +100,7 @@ export function auditPlanEdit(
     at: now(),
     kind: 'edit',
     summary: PLAN_SUMMARY[e.action](row, word),
-    detail: { field: 'rebalancing-plan', action: e.action, row, rows: e.rows, actionWord: word },
+    detail: { field: 'rebalancing-plan', action: e.action, row, rows: e.rows, actionWord: word, ...(e.rowId !== undefined ? { rowId: e.rowId } : {}) },
   };
 }
 
