@@ -107,7 +107,7 @@ function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, pl
       push(row, { font: 'italic' });
     }
     for (const m of g.missingBenchmarks) {
-      push({ ...base, group, row: strCell('Note'), name: strCell(`Benchmark ${m}: its series is not in the data, so it is not shown.`), status: strCell(STATUS.NOT_AVAILABLE) });
+      push({ ...base, group, row: strCell('Note'), name: strCell(`Benchmark returns not in the data, so not shown: ${m}.`), status: strCell(STATUS.NOT_AVAILABLE) });
     }
     const why = g.noBenchmarkReason === 'not-all-equity'
       ? 'No benchmark is shown: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding (KI-024).'
