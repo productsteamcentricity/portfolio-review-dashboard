@@ -182,9 +182,12 @@ describe('C-09 left out of the chart, the rounding sentence', () => {
     const s = inv.slides[0]!;
     assert.equal(s.charts.length, 0);
     const note = s.shapes.find((x) => x.name === N.chartEmpty)!;
-    assert.equal(note.text, 'Chart not drawn: not applicable.');
+    // D53 (W-117c; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): "Chart not
+    // drawn." followed, in the same box, by the D49 (a) sentence; the footnote no longer carries that sentence.
+    assert.equal(note.text, 'Chart not drawn. Clients with a market value of 0 or less, or with a negative part, are left out of the chart: Beta, Alpha.');
+    assert.equal(note.text, `Chart not drawn. ${leftOutOfChartSentence('client', ['Beta', 'Alpha'])}`);
     for (const r of note.runs) assert.equal(r.size, typeSize('body'));
-    assert.ok(footOf(s).includes(leftOutOfChartSentence('client', ['Beta', 'Alpha'])), footOf(s)); // D49 (a)
+    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026. 2 clients.');
   });
 });
 
