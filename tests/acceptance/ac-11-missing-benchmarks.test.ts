@@ -13,8 +13,8 @@
 // (a benchmark row of dashes). The three clauses, and where each is found today:
 //   1. A benchmark the table names whose series the month's data lacks (engine/returns/performance.ts groupsOf and buildBucket:
 //      the name goes to `missingBenchmarks`, no row is made). Screen (views/performance.ts), deck (C-22) and workbook
-//      (Performance sheet) each print it as a status: "Benchmark series not in the data, so not shown: <name> (<group>)." on
-//      the screen and the slide footnote, a Note row "Benchmark <name>: its series is not in the data, so it is not shown."
+//      (Performance sheet) each print it as a status: "Benchmark returns not in the data, so not shown: <name> (<group>)." on
+//      the screen and the slide footnote, a Note row "Benchmark returns not in the data, so not shown: <name>."
 //      with the status NOT AVAILABLE IN SUPPLIED DATA in the sheet. Never a row of dashes.
 //   2. A category the table names no benchmark for (OD-7: balanced advantage here): "No benchmark is named yet for <category>."
 //      on the screen and the slide; "No benchmark is named yet for this category (OD-7)." in the sheet.
@@ -87,10 +87,14 @@ const family = (): Promise<FamilyRun> => (memo ??= runFamily({ baseName: 'acb-fa
 
 // ---- the sentences each clause prints ------------------------------------------------------------------------------------
 // KI-480 (D63): the Large Cap group, left off the table (its only fund is unmatched), still gives its missing series
-const MISSING_SERIES = 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds) and Nifty 500 - TRI (Diversified Funds).';
+const MISSING_SERIES = 'Benchmark returns not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds) and Nifty 500 - TRI (Diversified Funds).';
 const NOT_NAMED = 'No benchmark is named yet for Balanced Advantage Fund.';
 const NOT_RECOGNISED = 'The category Quark Mystery Fund was not recognised, so no benchmark is shown for it.';
-const SHEET_MISSING_SERIES = 'Benchmark Nifty 500 - TRI: its series is not in the data, so it is not shown.';
+// W-115c (D126 (5), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the slide's one
+// sentence for a category with no benchmark named or not recognised; the screen and the sheet keep the two reasons.
+const DECK_NOT_NAMED = 'No benchmark is shown for the category Balanced Advantage Fund.';
+const DECK_NOT_RECOGNISED = 'No benchmark is shown for the category Quark Mystery Fund.';
+const SHEET_MISSING_SERIES = 'Benchmark returns not in the data, so not shown: Nifty 500 - TRI.';
 const SHEET_NOT_NAMED = 'No benchmark is named yet for this category (OD-7).';
 const SHEET_NOT_RECOGNISED = 'The category was not recognised, so no benchmark is shown for it.';
 const OD4 = `1 instrument is left out of both the fund and the benchmark figures because its benchmark flows are not valid (OD-4): ${FLEXI} (${ONE}), the benchmark flows give no rate (one-sign).`;
@@ -134,9 +138,9 @@ describe('AC-11 bench-gaps: the screen (section 5)', () => {
     const eq = bucket(vm, 'Equity MF');
     assert.ok(!eq.rows.some((x) => x.name === 'Large Cap Funds'), 'the group has no row');
     assert.ok(eq.notes.includes(MISSING_SERIES), eq.notes.join(' | '));
-    assert.ok(eq.notes.includes('1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).'));
+    assert.ok(eq.notes.includes('1 holding is not matched to the return data, so its returns are not shown: Aditya Birla SL Large Cap Fund-Reg(G).'));
     // D80: the fund left out comes before the benchmark reasons on the screen too (one fact, one order)
-    assert.ok(eq.notes.indexOf('1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).') < eq.notes.indexOf(MISSING_SERIES));
+    assert.ok(eq.notes.indexOf('1 holding is not matched to the return data, so its returns are not shown: Aditya Birla SL Large Cap Fund-Reg(G).') < eq.notes.indexOf(MISSING_SERIES));
     // the control group's notes hold neither
     assert.ok(!bucket(vm, 'Debt MF').notes.some((n) => /Nifty 100|not matched/.test(n)));
   });
@@ -148,14 +152,15 @@ describe('AC-11 bench-gaps: the deck (C-22 slides of section 5)', () => {
     const notes = footnotes(r);
     assert.equal(notes.length, 3, 'one slide each for Equity, Hybrid and Debt');
     assert.equal(notes.filter((n) => n.includes(MISSING_SERIES)).length, 1);
-    assert.equal(notes.filter((n) => n.includes(NOT_RECOGNISED)).length, 1);
-    assert.equal(notes.filter((n) => n.includes(NOT_NAMED)).length, 1);
-    assert.ok(notes[0]!.includes(MISSING_SERIES) && notes[0]!.includes(NOT_RECOGNISED), 'the Equity slide');
+    assert.equal(notes.filter((n) => n.includes(DECK_NOT_RECOGNISED)).length, 1);
+    assert.equal(notes.filter((n) => n.includes(DECK_NOT_NAMED)).length, 1);
+    assert.ok(!notes.some((n) => n.includes(NOT_RECOGNISED) || n.includes(NOT_NAMED)), 'the screen\'s reasons are not on a slide');
+    assert.ok(notes[0]!.includes(MISSING_SERIES) && notes[0]!.includes(DECK_NOT_RECOGNISED), 'the Equity slide');
     // D80: on the slide the fund left out is said before the benchmark reasons, so a short footnote keeps it on the face
-    const UNMATCHED = '1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
-    assert.ok(notes[0]!.includes(`${UNMATCHED} ${MISSING_SERIES} ${NOT_RECOGNISED}`), notes[0]);
-    assert.ok(notes[1]!.includes(NOT_NAMED), 'the Hybrid slide');
-    assert.ok(!/not in the data|not recognised|No benchmark is named/.test(notes[2]!), 'the Debt slide has no gap');
+    const UNMATCHED = '1 holding is not matched to the return data, so its returns are not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
+    assert.ok(notes[0]!.includes(`${UNMATCHED} ${MISSING_SERIES} ${DECK_NOT_RECOGNISED}`), notes[0]);
+    assert.ok(notes[1]!.includes(DECK_NOT_NAMED), 'the Hybrid slide');
+    assert.ok(!/not in the data|not recognised|No benchmark is named|No benchmark is shown/.test(notes[2]!), 'the Debt slide has no gap');
     assert.ok(notes.every((n) => n.includes(`A dash marks a figure that is missing: ${STATUS.NOT_AVAILABLE.toLowerCase()}`)), 'the dash of a cell is footnoted with its status');
   });
 
@@ -197,7 +202,7 @@ describe('AC-11 bench-gaps: the workbook (Performance sheet)', () => {
     const p = sheet(await family(), 'Performance');
     const kind = col(p, /^Row$/), name = col(p, /^Name$/), group = col(p, /^Group$/);
     const x = p.find((y) => y[kind] === 'Note' && y[group] === 'Large Cap Funds')!;
-    assert.equal(x[name], 'Benchmark Nifty 100 - TRI: its series is not in the data, so it is not shown.');
+    assert.equal(x[name], 'Benchmark returns not in the data, so not shown: Nifty 100 - TRI.');
   });
 });
 

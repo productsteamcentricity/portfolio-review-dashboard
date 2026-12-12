@@ -103,7 +103,7 @@ test('KI-073, AC-11: a benchmark series not in the data is the note, never an al
   const { inv } = await deckOf((p) => renderC22(p, vm, opts));
   const s = inv.slides[0]!;
   const text = `${foot(s)} ${s.notes}`;
-  assert.ok(text.includes('Benchmark series not in the data, so not shown: Synthetic Large Cap Index TRI (Large Cap Funds).'), text);
+  assert.ok(text.includes('Benchmark returns not in the data, so not shown: Synthetic Large Cap Index TRI (Large Cap Funds).'), text);
   for (const sl of inv.slides) {
     for (const row of sl.tables[0]!.rows.slice(1)) {
       const figs = row.cells.slice(1);
