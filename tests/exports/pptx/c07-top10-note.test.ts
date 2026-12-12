@@ -30,6 +30,7 @@ import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
 import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { excelFixed } from '../../../app/src/views/format.ts';
+import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { equityVM, LT_MIX_SHARE_OF } from '../../../app/src/views/lookthrough.ts';
 import { observationInputOf } from '../../../app/src/observations/adapter.ts';
 import { evaluateRules } from '../../../app/src/observations/framework.ts';
@@ -57,13 +58,13 @@ const TWELVE_DOWN = Array.from({ length: 12 }, (_, i) => 12 - i);
 
 /** The family scope of a synthetic book on the made-up world; with `companies`, every equity record lists those companies
  * (the engine's computeEquity on the scope's own items, as engine-metrics.test.ts does). */
-function scopeOf(book: readonly BookRow[], companies: ReturnType<typeof cos> | null = null): ScopeLookthrough {
+function scopeOf(book: readonly BookRow[], companies: ReturnType<typeof cos> | null = null, noSectors = false): ScopeLookthrough {
   const review = reviewOf(book);
   const fam = lookthroughForReview(review, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((s) => s.basis.scope.kind === 'family')!;
-  if (!companies) return fam;
+  if (!companies && !noSectors) return fam;
   const hs = review.holdings.filter((h) => h.inclusion.status === 'included');
   const items = itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, WORLD)] as const)))
-    .map((x) => (x.lt.equity ? { ...x, lt: { ...x.lt, equity: { ...x.lt.equity, companies } } } : x));
+    .map((x) => (x.lt.equity ? { ...x, lt: { ...x.lt, equity: { ...x.lt.equity, ...(companies ? { companies } : {}), ...(noSectors ? { sectors: [] } : {}) } } } : x));
   return { ...fam, equity: computeEquity(items, present(items.reduce((s, x) => s + x.cmv, 0), 'cr', { sources: [], method: 'test' })) };
 }
 function vmOf(book: readonly BookRow[], s: ScopeLookthrough): EquityVM {
@@ -78,6 +79,13 @@ const AMC = () => {
   const s = lookthroughForReview(reviewOf(book), WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((x) => x.basis.scope.kind === 'family')!;
   return buildAmcVM({ amc: s.amc, holdings: [] });
 };
+/** The rendered slide (no observation fired) of some facts: every text of its notes and tiles. */
+async function slideOf(facts: C07Facts) {
+  const c = composeRun(evaluateRules([CON_04], { scopeKey: 'family', mode: 'RO', asOf: AS_OF, metrics: {} } as never), [CON_04]);
+  const { inv } = await deckOf((pptx) => renderC07(pptx, { vm: observationsVM(c, {}), composition: c, facts, rules: RULES }, opts));
+  const sl = inv.slides[0]!;
+  return { all: sl.shapes.map((o) => o.text).join(' '), tile: (id: string) => sl.shapes.find((o) => o.name === `C-07 ${id} value`)!.text };
+}
 const sentenceOf = (n: number, text: string) => `The top ${n} holdings are ${text} of the equity portfolio (shares of the gross equity looked through).`;
 /** CON-04 on the scope through the real adapter, framework and composer. */
 function con04(s: ScopeLookthrough) {
@@ -141,34 +149,54 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.ok(!f.notes.some((n) => n.includes('with look-through data')), 'CON-04\'s coverage clause is not printed');
   });
 
-  test('a record that names no company: "not available" with the screen\'s own reason (the working mark of equity.ts is reported, not stripped)', () => {
+  // W-107b-fix (decision D105 of the Moderator under the owner's delegation of 10 Dec 2026, he can overturn it): a missing
+  // figure is stated directly with the engine's reason; never through "A dash marks ..." or "Why a dash" (no dash is printed
+  // for it); a reason carrying a working mark is not printed on the slide; no equity: no note.
+  test('a record that names no company: "not available" with the engine\'s reason, stated directly (D105 item 3)', () => {
     const book = [fund('Sierra Nameless Fund-Reg(G)', 1)];
     const vm = vmOf(book, scopeOf(book));
     assert.equal(vm.topTen.figure.value.kind, 'missing');
-    const t = topNotes(factsOf(vm));
-    assert.equal(t[0], `${C07_TOP10_NOT_AVAILABLE}.`);
-    assert.deepEqual(t, [`${C07_TOP10_NOT_AVAILABLE}.`, 'A dash marks a figure that is missing: not available in supplied data.',
-      'Why a dash: No holding of the scope lists a company: each has no company list, or one whose only lines name no company (cash, the source\'s own "Others") or give no weight.']);
-    // the same reason is already among the screen's notes (the positions counts' dash) but NOT printed on the slide: dropping
-    // what eq.notes holds (ticket check 9 amendment 8, literally) would lose it; only what the slide already prints is dropped
-    assert.ok(vm.notes.some((n) => n.text === t[2]));
+    assert.deepEqual(topNotes(factsOf(vm)), [`${C07_TOP10_NOT_AVAILABLE}: no holding of the scope lists a company: each has no company list, or one whose only lines name no company (cash, the source's own "Others") or give no weight.`]);
   });
 
-  test('company lines that are all unranked: the engine\'s reason, its working mark included (ticket check 9 amendment 10: reported for W-115, not stripped)', () => {
+  test('company lines all unranked: the reason carries a working mark, so the slide stops at "is not available." (D105 item 4); the screen keeps it', async () => {
     const book = [PAPA()];
     const lines = [{ key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:short ltd.', label: 'Short Ltd.', pct: -5, marketCap: null }];
     const vm = vmOf(book, scopeOf(book, lines));
-    const t = topNotes(factsOf(vm));
-    assert.equal(t[0], `${C07_TOP10_NOT_AVAILABLE}.`);
-    assert.ok(t.includes('Why a dash: The scope\'s only company lines are never ranked: lines that name no company, not ranked by a default awaiting the owner: Others (30.00%); lines of 0 or below, never ranked by the owner\'s ruling of 4 Dec 2026: Short Ltd. (-5.00%).'), t.join(' | '));
+    const f = factsOf(vm);
+    assert.deepEqual(topNotes(f), [`${C07_TOP10_NOT_AVAILABLE}.`]);
+    const x = await slideOf(f);
+    assert.ok(x.all.includes(`${C07_TOP10_NOT_AVAILABLE}.`), x.all);
+    assert.ok(!/awaiting the owner|not ranked by a default/i.test(x.all), 'the mark\'s words appear nowhere on the slide');
+    // the screen's own text keeps the reason unchanged (the company table's sentence and the figure's note)
+    assert.ok(vm.topTen.notes.some((n) => n.text.includes('not ranked by a default awaiting the owner')), JSON.stringify(vm.topTen.notes));
   });
 
-  test('no equity looked through: the reason the F5 and F6 dashes give; never 0', () => {
+  test('the dash sentence explains only a dash the slide shows (D105 item 3, both ways)', async () => {
+    // no dash for the top 10: the missing figure adds no "A dash marks a figure that is missing" sentence
+    const book = [fund('Sierra Nameless Fund-Reg(G)', 1)];
+    const a = await slideOf(factsOf(vmOf(book, scopeOf(book))));
+    assert.ok(a.all.includes(`${C07_TOP10_NOT_AVAILABLE}: no holding of the scope lists a company`), a.all);
+    assert.ok(!a.all.includes('A dash marks a figure that is missing'), a.all);
+    assert.ok(!a.all.includes('Why a dash'), a.all);
+    // a dash the slide shows (the F6 tile, no sector split): the sentence prints, for that dash
+    const b0 = [PAPA()];
+    const vmB = vmOf(b0, scopeOf(b0, cos(W12), true));
+    assert.equal(vmB.topThreeSectors.display.text, MISSING_MARKER);
+    const b = await slideOf(factsOf(vmB));
+    assert.equal(b.tile('F6'), MISSING_MARKER);
+    assert.ok(b.all.includes('A dash marks a figure that is missing'), b.all);
+    assert.ok(b.all.includes(sentenceOf(10, '48.20%')), b.all);
+  });
+
+  test('no equity looked through: no top 10 note (D105 item 1; the F5 and F6 dash reason says it); never 0', async () => {
     const book = [fund('Delta Corporate Bond Fund-Reg(G)', 1, { asset: 'Debt', cat: 'Corporate Bond Fund' })];
-    const s = scopeOf(book);
-    const f = factsOf(vmOf(book, s));
-    assert.deepEqual(topNotes(f), [`${C07_TOP10_NOT_AVAILABLE}: this scope has no equity looked through.`]);
-    assert.deepEqual(topNotes(factsOf(null)), [`${C07_TOP10_NOT_AVAILABLE}: this scope has no equity looked through.`]);
+    const f = factsOf(vmOf(book, scopeOf(book)));
+    assert.deepEqual(topNotes(f), []);
+    assert.deepEqual(topNotes(factsOf(null)), []);
+    const x = await slideOf(factsOf(null));
+    assert.ok(!/top 10 holdings|The top \d+ holdings/.test(x.all), x.all);
+    assert.ok(x.all.includes('this scope has no equity looked through: Market-cap exposure, Sector exposure.'), x.all);
   });
 
   test('a holding of negative value in the scope', () => {

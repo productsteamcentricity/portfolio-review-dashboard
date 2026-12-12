@@ -301,7 +301,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
   });
   // W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; addendum D4
   // item 7): the same worst case with the longest top 10 note: partial coverage (the equity look-through notes) and company
-  // lines all unranked, so "not available" with the engine's long reason. c07-list-room and c07-part-cut are unchanged.
+  // lines all unranked, so "not available" (the engine's reason is not printed: D105). c07-list-room and c07-part-cut unchanged.
   test('worst case with the longest top 10 note (W-107b): it still renders on one slide inside the content area', async () => {
     const hs: Array<[string, number]> = [['House A Synthetic Mutual Fund With A Long Name', 19.996], ['House B Synthetic Mutual Fund', 18]];
     const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) }, 'family', amcOf(hs));
@@ -321,7 +321,8 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     const x = await rowsOf(c, facts);
     assert.equal(x.inv.slides.length, 1);
     assert.ok(x.notes.includes('The top 10 holdings share is not available.'), x.notes);
-    assert.ok(x.notes.includes('not ranked by a default awaiting the owner'), x.notes);
+    // W-107b-fix (D105 item 4): the engine's reason carries a working mark, so the slide stops at "is not available."
+    assert.ok(!x.notes.includes('awaiting the owner'), x.notes);
     assert.ok(x.notes.includes('0 of the 1 pair shares 35.00% or more.'), x.notes);
     assert.ok(x.row('Fund quality')!.includes(fqLine('80.00%')), x.rows.join(' | '));
     assertContentArea(x.slide);

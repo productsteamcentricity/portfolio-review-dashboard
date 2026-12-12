@@ -171,21 +171,26 @@ export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
  * item 5, ticket check 9 amendments 8 and 9): the sentence when the top 10 company share is missing ("is not available" is
  * D4's new wording), and when fewer than two companies are ranked (CON-04 withholds "The top 1 holdings ..." as untrue). */
 export const C07_TOP10_NOT_AVAILABLE = 'The top 10 holdings share is not available';
+/** W-107b-fix (D105, the owner's ruling 24, D102): the working marks a reason may carry; such a reason is not printed on the slide. */
+const WORKING_MARK = /awaiting the owner|not yet confirmed by the owner|pending the owner/i;
 export const C07_TOP10_ONE = 'The top 10 holdings share is not shown: fewer than two companies are ranked.';
 /** W-107b: the note of the top 10 company share (the engine's equity.ts `top10`, through EquityVM.topTen), in CON-04's own words
  * up to "portfolio" (rule bank line 393; con-04.ts diagnosis; its tail "so a few companies drive the result" is the rule's
  * judgement and is not printed), on the base the equity screen's tables name (LT_MIX_SHARE_OF, in round brackets). The count is
  * the engine's (`top10.n`, CON-04's top_n). Partial coverage is the figure's p mark (its display is pushed to `displays`, so the
  * slide's status sentences explain it once) beside the coverage notes the slide already prints; CON-04's coverage clause is not
- * printed (one coverage, one wording). A missing figure: the "not available" sentence and the figure's own status and "Why a
- * dash" notes, less any text the slide already prints (`printed`); never 0. No equity looked through: `noEq`, the reason the
- * F5 and F6 dashes give. */
-export function c07TopTenNotes(eq: EquityVM | null, noEq: string, printed: readonly string[], display: (d: CellDisplay) => void): string[] {
-  if (!eq) return [`${C07_TOP10_NOT_AVAILABLE}: ${noEq}.`];
+ * printed (one coverage, one wording). W-107b-fix (decision D105 of the Moderator under the owner's delegation of 10 Dec 2026,
+ * he can overturn it): (1) no equity looked through (`eq` null): no note, the F5 and F6 dash reason already says so; (3) a
+ * missing figure is stated directly, "... is not available: <the engine's reason>.", never through "A dash marks ..." or "Why
+ * a dash" (no dash is printed for it); never 0; (4) a reason that carries a working mark (equity.ts, "... awaiting the owner")
+ * is not printed on the slide (the owner's ruling 24, D102): the sentence stops at "is not available."; the screen keeps it. */
+export function c07TopTenNotes(eq: EquityVM | null, printed: readonly string[], display: (d: CellDisplay) => void): string[] {
+  if (!eq) return [];
   const t = eq.topTen;
   if (t.figure.value.kind === 'missing') {
-    const seen = new Set(printed);
-    return [`${C07_TOP10_NOT_AVAILABLE}.`, ...t.notes.map((n) => n.text).filter((x) => !seen.has(x))];
+    const reason = t.figure.value.reason;
+    const s = reason === '' || WORKING_MARK.test(reason) ? `${C07_TOP10_NOT_AVAILABLE}.` : `${C07_TOP10_NOT_AVAILABLE}: ${reason}.`;
+    return printed.includes(s) ? [] : [s];
   }
   if (t.count < 2) return [C07_TOP10_ONE];
   display(t.figure.display);
@@ -264,7 +269,7 @@ export function c07Facts(src: C07Sources): C07Facts {
     notes.push(...amc.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
   }
   // W-107b: the top 10 company share, a note of its own after the F9 note (it prints whether or not a fund house exists)
-  notes.push(...c07TopTenNotes(eq, noEq, [...notes, ...statusSentences(displays)], (d) => displays.push(d)));
+  notes.push(...c07TopTenNotes(eq, notes, (d) => displays.push(d)));
   // F10: the highest pair of the funds ticked in section 4, at or above its threshold (the overlap view-model, C-17).
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;
