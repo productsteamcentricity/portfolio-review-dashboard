@@ -42,6 +42,7 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { dayToYmd, formatDay, parseDayText, ymdToDay } from '../dates.ts';
 import { isIncluded } from '../aggregate/totals.ts';
+import { inMfBook } from '../aggregate/amc.ts';
 import { isDirectEquityProduct } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule, type ProductClassRule } from '../match/product-class.ts';
 import { directTwin, directTwinIndex, isDirectKey, type DirectTwinIndex } from '../match/rekey.ts';
@@ -501,9 +502,11 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
 
 /**
  * E-147 (D-023 point 3; NB-04's engine/returns/portfolio-returns.ts): the weighted 3Y and 5Y returns of the scope's
- * mutual-fund holdings, the family and then each client in the order of first appearance. A mutual fund is a holding
- * routed to an MF bucket, or one left out as a mutual fund of no known class (it stays in the MF value and is counted as
- * not matched). The sources are in the caller's order (the uploaded MF Monitor, then the embedded one).
+ * mutual-fund holdings, the family and then each client in the order of first appearance. The mutual-fund holdings are
+ * the fund-house book's, holding by holding (inMfBook, aggregate/amc.ts; W-108b, the Moderator's decision D128 (1) under
+ * the owner's delegation of 10 Dec 2026, he can overturn it): a holding of the book with no figure stays in the MF value
+ * and is counted as not matched, and a holding outside the book (a government security, a SIF product, NPS, a ULIP) is
+ * not in the MF value. The sources are in the caller's order (the uploaded MF Monitor, then the embedded one).
  *
  * The plan (B1 of the follow-up's financial review, 27 Nov 2026; CLAUDE.md rule 3: never another plan's figure): the
  * matcher resolves a mutual fund in MF_PERF and reads Regular and Direct names alike, so a holding of a Direct plan
@@ -513,9 +516,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
  * never weighted at the Regular figure. A key that itself names a Direct plan (a Direct-only scheme MF_PERF carries) is
  * that scheme's own figure and is read as it is.
  */
-function weightedRows(routed: readonly Routed[], leftOut: PerformanceResult['leftOut'], holdings: readonly Holding[], sources: readonly FundReturnSource[]): WeightedReturnRow[] {
-  const unknownMf = new Set(leftOut.filter((x) => x.reason === 'mf-class-unknown').map((x) => x.holdingId));
-  const mf = holdings.filter((h) => unknownMf.has(h.id) || routed.some((x) => x.h === h && x.bucket.endsWith(' MF')));
+function weightedRows(holdings: readonly Holding[], sources: readonly FundReturnSource[]): WeightedReturnRow[] {
+  const mf = holdings.filter(inMfBook);
   if (mf.length === 0) return [];
   const directFunds = sources.find((x) => x.plans.direct)?.plans.direct?.funds;
   const input = (h: Holding): FundHoldingInput => {
@@ -554,6 +556,6 @@ export function computePerformance(holdings: readonly Holding[], s: PerformanceS
   /* the Direct list exists only with a Direct block and at least one matched mutual fund (the live page's hasDirect) */
   const anyMatchedMf = regular.some((bk) => bk.key.endsWith(' MF') && bk.groups.some((g) => g.funds.some((x) => x.key !== null)));
   const direct = s.MF_DIRECT && anyMatchedMf ? present.map((k) => (k.endsWith(' MF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
-  const weighted = opts.fundSources ? weightedRows(routed, leftOut, holdings.filter(isIncluded), opts.fundSources) : null;
+  const weighted = opts.fundSources ? weightedRows(holdings.filter(isIncluded), opts.fundSources) : null;
   return { regular, direct, noDirectTwin, leftOut, weighted };
 }
