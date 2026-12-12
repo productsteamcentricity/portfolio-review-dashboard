@@ -248,17 +248,22 @@ describe('the list feeds the real engine (engine/scenario.ts, unchanged)', () =>
     const again = applyScenario(plan(heldChoice(dir), B, 1 * CR), FAMILY, CLIENTS);
     assert.deepEqual(again, { kind: 'refused', refusals: [{ rowId: 'r1', row: 1, reason: REASON.alreadyHolds }] });
   });
-  test('EXPECTED GAP (engine, reported to the Moderator): the Regular twin of a held Direct plan, handed as listed', () => {
-    // The engine finds a listed fund by vendorKey (engine/scenario.ts targetOf), and the Direct-plan holding h2 carries
-    // the Regular key: B is told to Top-Up, and a new holding for A copies h2 (the Direct plan's name).
+  test('GAP CLOSED (W-136, D94 (1), the Moderator\'s decision under the owner\'s delegation of 10 Dec 2026): the Regular twin of a held Direct plan, handed as listed', () => {
+    // Was EXPECTED GAP (W-131): the engine found a listed fund by vendorKey alone. Now (engine/scenario.ts holdsListedFund)
+    // only an INCLUDED holding of the same plan holds it: B (Direct plan h2 on the Regular key) gets a new Regular holding
+    // named as the list; A's new holding is named as the list, not as h2; A's EXCLUDED h3 no longer counts as held.
     const reg = find(list, 'Bravo Liquid Fund(G)')!;
     assert.equal(reg.held, false);
-    assert.deepEqual(applyScenario(plan(heldChoice(reg), B, CR), FAMILY, CLIENTS), { kind: 'refused', refusals: [{ rowId: 'r1', row: 1, reason: REASON.alreadyHolds }] });
+    const named = (o: ReturnType<typeof applyScenario>): unknown => (o.kind === 'applied' ? [o.after[o.after.length - 1]!.instrumentName, o.after[o.after.length - 1]!.cmv] : o);
+    const forB = applyScenario(plan(heldChoice(reg), B, CR), FAMILY, CLIENTS);
+    assert.equal(forB.kind === 'applied' && forB.after[forB.after.length - 1]!.instrumentName, 'Bravo Liquid Fund(G)');
+    assert.equal(forB.kind === 'applied' && forB.after.find((h) => h.id === h2.id), h2, 'the Direct holding unchanged');
     const noH3 = FAMILY.filter((h) => h !== h3);
     const forA = applyScenario(plan(heldChoice(reg), A, CR), noH3, CLIENTS);
-    assert.equal(forA.kind === 'applied' && forA.after[forA.after.length - 1]!.instrumentName, 'Bravo Liquid Fund - Direct Plan - Growth');
-    // and an EXCLUDED holding of the key (h3, client A) also counts as held for the engine
-    assert.deepEqual(applyScenario(plan(heldChoice(reg), A, CR), FAMILY, CLIENTS), { kind: 'refused', refusals: [{ rowId: 'r1', row: 1, reason: REASON.alreadyHolds }] });
+    assert.equal(forA.kind === 'applied' && forA.after[forA.after.length - 1]!.instrumentName, 'Bravo Liquid Fund(G)');
+    const withH3 = applyScenario(plan(heldChoice(reg), A, CR), FAMILY, CLIENTS);
+    assert.equal(withH3.kind, 'applied', JSON.stringify(named(withH3)));
+    assert.equal(withH3.kind === 'applied' && withH3.after.find((h) => h.id === h3.id), h3, 'the excluded holding stays as it is');
   });
 });
 

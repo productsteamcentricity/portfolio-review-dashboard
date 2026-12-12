@@ -42,7 +42,7 @@ import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performanc
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { renderC24, C24_BASE_MARKER, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
-import { buildReturnsVM } from '../../app/src/views/returns.ts';
+import { buildReturnsVM, deckNoteText } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
@@ -638,7 +638,9 @@ test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the s
   const rows = fam.lists.flatMap((l) => l.rows);
   const kinds = new Set(rows.map((r) => r.xirrSource));
   assert.ok(kinds.has('irr') && (kinds.has('base') || kinds.has('mixed')), 'the family scope has both kinds of line (the reviewer case)');
-  const d11 = fam.notes.find((x) => x.id === 'holdings-without-flows')!.text;
+  // W-141 re-pin (D111, the Moderator's decision under the owner's delegation of 10 Dec 2026): the slide prints the note's
+  // deck form, without "(D11)" (here all names fit: the full list, the base file's order).
+  const d11 = deckNoteText(fam.notes.find((x) => x.id === 'holdings-without-flows')!);
   const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.tables.some((t) => t.name.startsWith('C-24 ')));
   assert.ok(slides.length > 0);
   let base = 0;

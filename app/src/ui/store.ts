@@ -29,11 +29,14 @@ import type { ObservationEdit } from '../views/observations-vm.ts';
 import { rebalancingRefusal } from '../views/observations-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
-import type { FundChoice, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../model/scenario.ts';
-import { applyScenario } from '../engine/scenario.ts';
+import type { FundChoice, FundListName, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../model/scenario.ts';
+import { applyScenario, universeOfList } from '../engine/scenario.ts';
 import { canonicalJson } from '../engine/review.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import type { DeckScenario } from '../views/deck-picker-vm.ts';
+import type { HoldingId, ProductClass } from '../model/ids.ts';
+import type { AssetClass } from '../model/holding.ts';
+import { planAgainstList, type FundListEntry } from '../views/worksheet-fund-list.ts';
 import type { SectionErrorRecord } from '../views/error-card.ts'; // U-56 (M13)
 import { exportGate } from '../views/validation-panel.ts'; // U-56, E-124 (M13)
 import type { ReviewGate } from '../model/review.ts';
@@ -351,6 +354,15 @@ export type Store = {
   screenerRemove(): Promise<void>;
   /** Reads what this browser's store holds (on opening the page). */
   screenerRefresh(): Promise<void>;
+  /** W-136 (D101, TC-18 A5): the worksheet's fund list for the current review and the uploaded monitors; null without a
+   * review or without the wiring's fundList (or when it fails). Memoised on the review and the monitors by identity: the
+   * same array while neither changes; a monitor upload, a failed upload, a removal or a new review gives a new one. */
+  fundList(): readonly FundListEntry[] | null;
+  /** W-136 (D101, TC-18 C1): the engine's outcome of the plan read against the fund list in use now (planAgainstList);
+   * every reader of the outcome takes it here, so the screen and the files agree. */
+  scenarioOutcome(): ScenarioOutcome | null;
+  /** W-136: where the plan stands (scenarioStatusOf) against the fund list in use now. */
+  scenarioStatus(): ScenarioStatus;
 };
 
 /** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
@@ -383,17 +395,20 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan) };
 }
 
-const outcomeMemo = new WeakMap<ScenarioPlan, { review: Review; out: ScenarioOutcome }>();
+const outcomeMemo = new WeakMap<ScenarioPlan, { review: Review; list: readonly FundListEntry[] | null; out: ScenarioOutcome }>();
 /** W-132: the engine's outcome of the plan over the review's holdings and clients; null without a review. Memoised on the
- * plan and the review, by identity. Every row reached the plan through scenarioReduce, so it has the model's shape. */
-export function scenarioOutcomeOf(s: AppState): ScenarioOutcome | null {
+ * plan, the review and the fund list, by identity. Every row reached the plan through scenarioReduce, so it has the model's
+ * shape. W-136 (D101, TC-18 A9, C1): the plan is read against `list` (planAgainstList: a listed fund takes the list's
+ * current classification; one no longer listed is read as a typed name); null: as stored. The store's scenarioOutcome()
+ * passes its fundList(). */
+export function scenarioOutcomeOf(s: AppState, list: readonly FundListEntry[] | null = null): ScenarioOutcome | null {
   const review = s.review;
   if (!review) return null;
   const plan = s.scenario.plan;
   const m = outcomeMemo.get(plan);
-  if (m && m.review === review) return m.out;
-  const out = applyScenario(plan, review.holdings, review.clients);
-  outcomeMemo.set(plan, { review, out });
+  if (m && m.review === review && m.list === list) return m.out;
+  const out = applyScenario(planAgainstList(plan, list), review.holdings, review.clients);
+  outcomeMemo.set(plan, { review, list, out });
   return out;
 }
 
@@ -407,8 +422,8 @@ export type ScenarioStatus =
   | { kind: 'empty' }
   | { kind: 'outcome'; outcome: ScenarioOutcome }
   | { kind: 'kept-without-review'; failed: string | null };
-export function scenarioStatusOf(s: AppState): ScenarioStatus {
-  const outcome = scenarioOutcomeOf(s);
+export function scenarioStatusOf(s: AppState, list: readonly FundListEntry[] | null = null): ScenarioStatus {
+  const outcome = scenarioOutcomeOf(s, list);
   if (outcome && s.scenario.plan.rows.length > 0) return { kind: 'outcome', outcome };
   if (s.scenario.plan.rows.length === 0) return { kind: 'empty' };
   const err = s.upload.error;
@@ -417,17 +432,29 @@ export function scenarioStatusOf(s: AppState): ScenarioStatus {
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isIdList = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
+/** W-136 (V-134a F2): paise and basis points are safe whole numbers (the model's); NaN, Infinity, a fraction or a number
+ * past 2^53 is no quantity, so the row is ignored. A whole number below zero passes: the engine refuses it in words. */
 function quantityOf(x: unknown): Quantity | null {
   if (!isObj(x)) return null;
-  if (x.basis === 'amount' && typeof x.paise === 'number') return { basis: 'amount', paise: x.paise };
-  if (x.basis === 'pct' && typeof x.bp === 'number') return { basis: 'pct', bp: x.bp };
+  if (x.basis === 'amount' && Number.isSafeInteger(x.paise)) return { basis: 'amount', paise: x.paise as number };
+  if (x.basis === 'pct' && Number.isSafeInteger(x.bp)) return { basis: 'pct', bp: x.bp as number };
   return null;
 }
+const textOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+/** W-136 (V-134a F1, V-134b F5, TC-18 A6): a fresh object per kind, so a caller's later change of its own object never
+ * reaches the stored plan; a listed fund needs its key, name, one of the eight list names and a product class; asset
+ * class, product and category are null when absent. */
 function fundOf(x: unknown): FundChoice | null {
   if (!isObj(x)) return null;
-  if (x.kind === 'held') return isIdList(x.holdingIds) ? (x as FundChoice) : null;
-  if (x.kind === 'listed') return typeof x.key === 'string' && typeof x.name === 'string' && typeof x.list === 'string' ? (x as FundChoice) : null;
-  if (x.kind === 'typed') return typeof x.name === 'string' ? (x as FundChoice) : null;
+  if (x.kind === 'held') return isIdList(x.holdingIds) ? { kind: 'held', holdingIds: [...x.holdingIds] as HoldingId[] } : null;
+  if (x.kind === 'listed') {
+    if (typeof x.key !== 'string' || typeof x.name !== 'string' || universeOfList(x.list) === undefined || typeof x.productClass !== 'string') return null;
+    return {
+      kind: 'listed', list: x.list as FundListName, key: x.key, name: x.name, productClass: x.productClass as ProductClass,
+      assetClass: textOrNull(x.assetClass) as AssetClass | null, product: textOrNull(x.product), category: textOrNull(x.category),
+    };
+  }
+  if (x.kind === 'typed') return typeof x.name === 'string' ? { kind: 'typed', name: x.name } : null;
   return null;
 }
 
@@ -484,7 +511,7 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
       const row = planRowOf(a.row, `row:${sc.nextRow}` as ScenarioRowId);
       if (!row) return sc;
       const next = [...rows, row];
-      return { plan: { ...sc.plan, rows: next }, nextRow: sc.nextRow + 1, audit: [...sc.audit, entry({ action: 'row-added', row: next.length, rows: next.length, actionWord: row.action })] };
+      return { plan: { ...sc.plan, rows: next }, nextRow: sc.nextRow + 1, audit: [...sc.audit, entry({ action: 'row-added', row: next.length, rows: next.length, actionWord: row.action, rowId: row.id })] };
     }
     case 'plan-row-change': {
       const at = rows.findIndex((r) => r.id === a.id);
@@ -492,13 +519,13 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
       const row = planRowOf(a.row, rows[at]!.id);
       if (!row || canonicalJson(row) === canonicalJson(rows[at])) return sc;
       const next = rows.map((r, i) => (i === at ? row : r));
-      return { ...sc, plan: { ...sc.plan, rows: next }, audit: [...sc.audit, entry({ action: 'row-changed', row: at + 1, rows: next.length, actionWord: row.action })] };
+      return { ...sc, plan: { ...sc.plan, rows: next }, audit: [...sc.audit, entry({ action: 'row-changed', row: at + 1, rows: next.length, actionWord: row.action, rowId: row.id })] };
     }
     case 'plan-row-remove': {
       const at = rows.findIndex((r) => r.id === a.id);
       if (at < 0) return sc;
       const next = rows.filter((_, i) => i !== at);
-      return { ...sc, plan: { ...sc.plan, rows: next }, audit: [...sc.audit, entry({ action: 'row-removed', row: at + 1, rows: next.length, actionWord: rows[at]!.action })] };
+      return { ...sc, plan: { ...sc.plan, rows: next }, audit: [...sc.audit, entry({ action: 'row-removed', row: at + 1, rows: next.length, actionWord: rows[at]!.action, rowId: rows[at]!.id })] };
     }
     case 'plan-cash': {
       if (a.on === sc.plan.keepUnallocatedAsCash) return sc;
@@ -1176,9 +1203,29 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     }
   };
 
+  /** W-136 (D101, TC-18 A5): the fund list memo, keyed on the review and the monitors by identity. Every monitor upload,
+   * failed upload and removal builds a new monitors object, and a new base file, as-on date or rematch a new review. */
+  let fundListMemo: { review: Review; monitors: AppState['monitors']; out: readonly FundListEntry[] | null } | null = null;
+  const fundList = (): readonly FundListEntry[] | null => {
+    const { review, monitors } = state;
+    if (!review || !deps.wiring.fundList) return null;
+    if (fundListMemo && fundListMemo.review === review && fundListMemo.monitors === monitors) return fundListMemo.out;
+    let out: readonly FundListEntry[] | null;
+    try {
+      out = deps.wiring.fundList(review.holdings, uploadsOf(monitors), overridesOf(monitors));
+    } catch {
+      out = null; // a failure leaves the list out; the plan is then read as stored
+    }
+    fundListMemo = { review, monitors, out };
+    return out;
+  };
+
   return {
     get: () => state,
     dispatch,
+    fundList,
+    scenarioOutcome: () => scenarioOutcomeOf(state, fundList()),
+    scenarioStatus: () => scenarioStatusOf(state, fundList()),
     exportFrameDeck: runDeck,
     subscribe(fn) {
       subscribers.add(fn);

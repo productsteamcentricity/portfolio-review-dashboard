@@ -28,7 +28,8 @@ import { deckFileName, workbookFileName } from '../views/labels.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
 import { loadIrrFile, type LoadedIrrFile } from '../ingest/load-irr.ts';
 import { readBlock } from '../data/refdata.ts';
-import { currentPackOf, performanceWithPack, type MonitorUploads } from '../data/performance-sources.ts';
+import { currentPackOf, packCodesByName, performanceSourcesFrom, performanceWithPack, type MonitorUploads } from '../data/performance-sources.ts';
+import { worksheetFundList, type FundListEntry } from '../views/worksheet-fund-list.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { Holding } from '../model/holding.ts';
 import { buildMatchContext, matchLoaded, type MatchContext, type MatchReport } from '../engine/match/resolve-holdings.ts';
@@ -102,6 +103,9 @@ export type Wiring = {
   /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks.
    * W-67: the accepted MF Screener data pack, when there is one, is the last fund-return source (data/performance-sources.ts). */
   performance?(holdings: readonly Holding[], uploads: MonitorUploads, pack?: AcceptedPack | null): PerformanceResult;
+  /** W-136 (D101, TC-18 A5): the worksheet's fund list for the review's holdings, the uploaded monitors standing in for their
+   * blocks (views/worksheet-fund-list.ts); optional, so the test fakes stay valid. The store memoises it (Store.fundList). */
+  fundList?(holdings: readonly Holding[], uploads: MonitorUploads, overrides: MonitorBlocks): FundListEntry[];
   /** M4b V3 (W-29): the look-through of every scope of an accepted review; null when the page carries no look-through data.
    * Optional, so the test fakes stay valid. */
   lookthrough?(review: Review, overrides?: MonitorBlocks, uploads?: ClientUploads): ReviewLookthrough | null;
@@ -193,6 +197,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null),
+    fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads), lookthroughSourcesFrom(overrides), holdings, packCodesByName().codesByName),
     lookthrough: (review, overrides, uploads) => {
       const ctx = pageLookthroughContext(overrides, uploads);
       /* W-29b (review F4): a missing or refused rating map throws with its reason (the store keeps it for the screen) */
