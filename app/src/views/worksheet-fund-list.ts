@@ -21,13 +21,14 @@
 import type { Holding } from '../model/holding.ts';
 import type { AssetClass } from '../model/holding.ts';
 import type { ClientId, HoldingId, ProductClass } from '../model/ids.ts';
-import type { FundChoice, FundListName } from '../model/scenario.ts';
+import type { Destination, FundChoice, FundListName, ScenarioPlan, ScenarioRow } from '../model/scenario.ts';
 import type { PerformanceSources, PerfRecord } from '../engine/returns/performance.ts';
 import type { LookthroughSources } from '../engine/lookthrough/provider.ts';
 import { readAssetLabel } from '../engine/classify/asset.ts';
 import { nonMfRule } from '../engine/match/product-class.ts';
 import { directTwin, directTwinIndex, isDirectKey } from '../engine/match/rekey.ts';
 import { DEFAULT_PRODUCT } from '../ingest/base-file.ts';
+import { universeOfList } from '../engine/scenario.ts';
 
 export type ListedChoice = Extract<FundChoice, { kind: 'listed' }>;
 export type TypedChoice = Extract<FundChoice, { kind: 'typed' }>;
@@ -74,11 +75,9 @@ const PRODUCT_OF: Readonly<Partial<Record<FundListName, string>>> = {
   MF_PERF: DEFAULT_PRODUCT, MF_PERF_DIRECT: DEFAULT_PRODUCT, SIF_PERF: 'SIF', PMS_PERF: 'PMS', AIF_PERF: 'AIF',
 };
 
-/** The universe a table's keys belong to: the matcher's product class of a holding resolved to one of them. */
-const UNIVERSE_OF: Readonly<Record<FundListName, ProductClass>> = {
-  MF_PERF: 'MF', MF_PERF_DIRECT: 'MF', SIF_PERF: 'SIF', PMS_PERF: 'PMS', AIF_PERF: 'AIF',
-  EQUITY_ANALYTICS: 'MF', HYBRID_ANALYTICS: 'MF', DEBT_ANALYTICS: 'MF',
-};
+/** The universe a table's keys belong to: the matcher's product class of a holding resolved to one of them. One source
+ * with the engine's held test (engine/scenario.ts universeOfList, W-136). */
+const UNIVERSE_OF = (list: FundListName): ProductClass => universeOfList(list)!;
 
 type Book = Readonly<Record<string, unknown>> | null | undefined;
 
@@ -173,7 +172,7 @@ export function worksheetFundList(
     for (const [key, rec] of Object.entries(book)) {
       if (byKey.has(key) || !isRecord(rec) || key.trim() === '' || isBenchmark(rec)) continue; // F7: no fund without a record and a name
       // Analytics records carry no `bm`; a benchmark key of a performance table is never offered from them either.
-      if (UNIVERSE_OF[list] === 'MF' && (isBenchmark(perf.MF?.[key]) || isBenchmark(perf.MF_DIRECT?.[key]))) continue;
+      if (UNIVERSE_OF(list) === 'MF' && (isBenchmark(perf.MF?.[key]) || isBenchmark(perf.MF_DIRECT?.[key]))) continue;
       const { choice, notClassified } = entryOf(list, key, rec, perf);
       byKey.set(key, { choice, held: false, heldHoldingIds: [], heldBy: [], notClassified });
     }
@@ -183,7 +182,7 @@ export function worksheetFundList(
 }
 
 /** The universe of an entry: the table its key came from. */
-const universeOf = (e: FundListEntry): ProductClass => UNIVERSE_OF[e.choice.list];
+const universeOf = (e: FundListEntry): ProductClass => UNIVERSE_OF(e.choice.list);
 
 /**
  * U-36: an entry is held when an INCLUDED holding resolved by the matcher (engine/match/crosswalk.ts resolveInstrument)
@@ -260,4 +259,50 @@ export function typedChoice(input: string, entries: readonly FundListEntry[]): T
   const hit = entries.find((e) => e.choice.key === name);
   if (hit) return { kind: 'listed', entry: hit };
   return { kind: 'typed', choice: { kind: 'typed', name }, notClassified: NOT_CLASSIFIED_REASON.typed };
+}
+
+/**
+ * W-136 item 9 (D96 K and D101, the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn
+ * them; the ticket check TC-18 A9, C1): the plan as the engine reads it against the fund list in use now. A listed choice
+ * whose key is in the list takes the list's current entry (its classification as the list gives it now); a listed choice
+ * whose key is no longer in the list is read as a typed name (no data, never shown as classified). The stored plan is
+ * never changed. `list` null (no fund list in this wiring): the plan as stored. The same plan object when nothing changes,
+ * so a memo keyed on it holds. Every reader of the plan's outcome reads it through this one function.
+ */
+export function planAgainstList(plan: ScenarioPlan, list: readonly FundListEntry[] | null): ScenarioPlan {
+  if (list === null) return plan;
+  const byKey = new Map<string, ListedChoice>();
+  for (const e of list) byKey.set(e.choice.key, e.choice);
+  const fundOf = (f: FundChoice): FundChoice => {
+    if (f === null || typeof f !== 'object' || f.kind !== 'listed') return f;
+    const now = typeof f.key === 'string' ? byKey.get(f.key) : undefined;
+    if (!now) return { kind: 'typed', name: String(f.name ?? '') };
+    const same = (Object.keys(now) as (keyof ListedChoice)[]).every((k) => f[k] === now[k]) && Object.keys(f).length === Object.keys(now).length;
+    return same ? f : now;
+  };
+  let changed = false;
+  const rows = plan.rows.map((row): ScenarioRow => {
+    if (row === null || typeof row !== 'object') return row;
+    if (row.action === 'New Addition') {
+      const fund = fundOf(row.fund);
+      if (fund === row.fund) return row;
+      changed = true;
+      return { ...row, fund };
+    }
+    if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && Array.isArray(row.destinations)) {
+      let moved = false;
+      const destinations = row.destinations.map((d): Destination => {
+        if (d === null || typeof d !== 'object') return d;
+        const fund = fundOf(d.fund);
+        if (fund === d.fund) return d;
+        moved = true;
+        return { ...d, fund };
+      });
+      if (!moved) return row;
+      changed = true;
+      return { ...row, destinations };
+    }
+    return row;
+  });
+  return changed ? { ...plan, rows } : plan;
 }
