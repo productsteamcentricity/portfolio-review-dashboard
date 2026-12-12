@@ -137,6 +137,46 @@ describe('the hand example (ticket, with TC-15 B2 and B3)', () => {
   });
 });
 
+describe('Fix after V-135 (D92, the Moderator\'s decision under the owner\'s delegation of 10 Dec 2026; he can overturn it)', () => {
+  const MIXED = 'the monitor sheet it is listed on holds funds of more than one asset class';
+  const text = textOf({
+    MF_PERF: {
+      'November Nifty India Defence ETF FOF-Reg(G)': { type: 'debt', sheet: 'Debt Oriented' },
+      'Oscar Retirement Fund-Pure Equity Plan-Reg(G)': { type: 'debt', sheet: 'Debt Oriented' },
+      'Papa Liquid Fund-Reg(G)': { type: 'debt', sheet: 'Liquid' },
+      'Quebec Midcap Fund-Reg(G)': { type: 'equity', sheet: 'Mid Cap Fund' },
+      'Romeo New Sheet Fund-Reg(G)': { type: 'equity', sheet: 'A Sheet Not Reviewed' },
+      'Sierra No Sheet Fund-Reg(G)': { type: 'hybrid' },
+      'Tango Wrong Bucket Fund-Reg(G)': { type: 'debt', sheet: 'Mid Cap Fund' },
+      'Bad Null': null, 'Bad Number': 7, 'Bad List': [1], '   ': { type: 'equity', sheet: 'Index' },
+    },
+    PMS_PERF: { 'Uniform Capital - No Category': {}, 'Victor Capital - Value': { category: 'Multi Cap' } },
+  });
+  const list = worksheetFundList(performanceSourcesFrom(NO_UPLOADS, text), null, []);
+  const of = (k: string) => { const e = find(list, k)!; return [e.choice.assetClass, e.notClassified]; };
+  test('(1) an equity fund of funds and a "Pure Equity" retirement plan of "Debt Oriented" are Not classified, never Debt', () => {
+    assert.deepEqual(of('November Nifty India Defence ETF FOF-Reg(G)'), [null, MIXED]);
+    assert.deepEqual(of('Oscar Retirement Fund-Pure Equity Plan-Reg(G)'), [null, MIXED]);
+  });
+  test('(1) a plain debt fund of a single-class debt sheet stays Debt; an equity sheet stays Equity', () => {
+    assert.deepEqual(of('Papa Liquid Fund-Reg(G)'), ['Debt', null]);
+    assert.deepEqual(of('Quebec Midcap Fund-Reg(G)'), ['Equity', null]);
+  });
+  test('(1) a sheet this list does not name, no sheet, or a sheet of another bucket: cannot be told, so mixed', () => {
+    assert.deepEqual(of('Romeo New Sheet Fund-Reg(G)'), [null, MIXED]);
+    assert.deepEqual(of('Sierra No Sheet Fund-Reg(G)'), [null, MIXED]);
+    assert.deepEqual(of('Tango Wrong Bucket Fund-Reg(G)'), [null, MIXED]);
+  });
+  test('(3) a PMS record with no category: "the PMS table gives no asset class"', () => {
+    assert.deepEqual(of('Uniform Capital - No Category'), [null, 'the PMS table gives no asset class']);
+    assert.deepEqual(of('Victor Capital - Value'), [null, 'the PMS table gives a category, not an asset class']);
+  });
+  test('(4) a malformed vendor row (null, a number, a list, no usable name) is never offered', () => {
+    for (const k of ['Bad Null', 'Bad Number', 'Bad List', '   ']) assert.equal(find(list, k), undefined, k);
+    assert.equal(list.length, 9);
+  });
+});
+
 describe('KI-013 and KI-096: a monitor uploaded later is read on the next call, without a reload', () => {
   test('an uploaded MF Monitor replaces MF_PERF: old-only names gone, new ones present, its benchmark rows absent', () => {
     const before = handList();
@@ -257,10 +297,16 @@ describe('the embedded data (data/refdata, the committed blocks)', () => {
     assert.deepEqual(Object.fromEntries([...reasons].sort()), {
       'listed only in a look-through table, which gives no asset class or product': 88,
       'the AIF table gives a category, not an asset class': 12,
-      'the PMS table gives a category, not an asset class': 721,
+      'the PMS table gives a category, not an asset class': 526,
+      'the PMS table gives no asset class': 195,
       'the SIF table gives a category, not an asset class': 30,
       "the fund list gives the type 'other'": 392,
+      'the monitor sheet it is listed on holds funds of more than one asset class': 238,
     });
+    // D92 (1): no entry of the mixed sheet "Debt Oriented" has an asset class; every classified entry's sheet is single-class
+    assert.equal(count((e) => e.choice.category === 'Debt Oriented' && e.choice.assetClass !== null), 0);
+    assert.equal(count((e) => e.choice.category === 'Debt Oriented'), 238);
+    assert.equal(count((e) => e.choice.assetClass !== null), 4706 - 1481);
     assert.equal(count((e) => ['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].includes(e.choice.list) && (e.choice.productClass === 'MF' || e.choice.product !== null)), 0);
   });
   test('with the embedded AMFI codes given, the list is the same 4,706 entries', () => {

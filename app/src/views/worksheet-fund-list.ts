@@ -57,6 +57,10 @@ export const NOT_CLASSIFIED_REASON = {
   mfNoType: 'the fund list gives no type',
   sif: 'the SIF table gives a category, not an asset class',
   pms: 'the PMS table gives a category, not an asset class',
+  /** A PMS record with no category (V-135 F2; D92 (3)). */
+  pmsNoCategory: 'the PMS table gives no asset class',
+  /** A monitor sheet that holds more than one asset class (V-135 F1; D92 (1), the Moderator's words). */
+  mixedSheet: 'the monitor sheet it is listed on holds funds of more than one asset class',
   /** The ticket writes "the AIF table ..."; completed as the PMS line: WORDING FOR THE MODERATOR. */
   aif: 'the AIF table gives a category, not an asset class',
   lookthroughOnly: 'listed only in a look-through table, which gives no asset class or product',
@@ -81,6 +85,28 @@ type Book = Readonly<Record<string, unknown>> | null | undefined;
 const isBenchmark = (rec: unknown): boolean =>
   rec !== null && typeof rec === 'object' && (rec as { bm?: unknown }).bm === true; // KI-096 (PerfRecord has no `bm`: read untyped)
 
+/**
+ * D92 (1) (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; V-135 F1): an MF
+ * record's `type` is the app's sheet bucket (ingest/vendor/mf-monitor.ts kindOf), not an asset class. The class is read
+ * only where the record's sheet is one this list names as holding ONE asset class and the sheet's bucket is the type:
+ * the sheets of EQUITY_SHEETS, DEBT_SHEETS and HYBRID_SHEETS, each checked by name on the October 2026 data (W-131
+ * report, "Fix after V-135"), except "Debt Oriented" (mixed: equity funds of funds and retirement plans, KI-165,
+ * KI-179) and "Equity Oriented" (no record on the data: it cannot be told, so it counts as mixed). Any other sheet,
+ * or none, with a type that reads a class: mixed.
+ */
+const SINGLE_CLASS_SHEETS: ReadonlyMap<string, string> = new Map([
+  ...['Large Cap Fund', 'Large & Mid Cap', 'Flexi Cap Fund', 'Multi Cap Fund', 'Focused Fund', 'Mid Cap Fund', 'Small cap Fund', 'Value Fund',
+    'Thematic Fund', 'Contra', 'Dividend Yield', 'Sector', 'Equity Linked Savings Scheme', 'Index', 'Global'].map((x) => [x, 'equity'] as const),
+  ...['Overnight Fund', 'Liquid', 'Ultra Short Duration', 'Low Duration', 'Money Market', 'Short Duration', 'Banking and PSU Fund', 'Corporate Bond',
+    'Dynamic Bond', 'Floating Rate', 'Short & Mid Term', 'Medium Duration', 'Medium to Long Duration', 'Long Duration', 'Credit Risk Fund',
+    'Gilt Fund with 10 year constan', 'Debt'].map((x) => [x, 'debt'] as const),
+  ...['Arbitrage Fund', 'Equity Savings', 'Conservative Hybrid Fund', 'Balanced Advantage', 'Dynamic Asset Allocation', 'Multi Asset Allocation',
+    'Aggressive Hybrid Fund', 'Hybrid'].map((x) => [x, 'hybrid'] as const),
+]);
+
+/** V-135 F7: a record that is not an object is no fund (null, a number, a list). */
+const isRecord = (rec: unknown): boolean => rec !== null && typeof rec === 'object' && !Array.isArray(rec);
+
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 
 function entryOf(list: FundListName, key: string, rec: unknown, perf: PerformanceSources): { choice: ListedChoice; notClassified: string | null } {
@@ -88,16 +114,22 @@ function entryOf(list: FundListName, key: string, rec: unknown, perf: Performanc
   const base = { kind: 'listed' as const, list, key, name: key };
   if (list === 'MF_PERF' || list === 'MF_PERF_DIRECT') {
     const type = text(r.type);
-    const assetClass: AssetClass | null = readAssetLabel(type).assetClass;
+    const sheet = text(r.sheet);
+    const read: AssetClass | null = readAssetLabel(type).assetClass;
+    const single = read !== null && sheet !== null && SINGLE_CLASS_SHEETS.get(sheet) === String(type).trim().toLowerCase();
+    const assetClass: AssetClass | null = single ? read : null;
     return {
-      choice: { ...base, productClass: 'MF', assetClass, product: PRODUCT_OF[list]!, category: text(r.sheet) },
-      notClassified: assetClass !== null ? null : type === null ? NOT_CLASSIFIED_REASON.mfNoType : NOT_CLASSIFIED_REASON.mfType(type),
+      choice: { ...base, productClass: 'MF', assetClass, product: PRODUCT_OF[list]!, category: sheet },
+      notClassified: assetClass !== null ? null : read !== null ? NOT_CLASSIFIED_REASON.mixedSheet
+        : type === null ? NOT_CLASSIFIED_REASON.mfNoType : NOT_CLASSIFIED_REASON.mfType(type),
     };
   }
   if (list === 'SIF_PERF' || list === 'PMS_PERF' || list === 'AIF_PERF') {
     const productClass: ProductClass = list === 'SIF_PERF' ? 'SIF' : list === 'PMS_PERF' ? 'PMS' : 'AIF';
-    const reason = list === 'SIF_PERF' ? NOT_CLASSIFIED_REASON.sif : list === 'PMS_PERF' ? NOT_CLASSIFIED_REASON.pms : NOT_CLASSIFIED_REASON.aif;
-    return { choice: { ...base, productClass, assetClass: null, product: PRODUCT_OF[list]!, category: text(r.category) }, notClassified: reason };
+    const category = text(r.category);
+    const reason = list === 'SIF_PERF' ? NOT_CLASSIFIED_REASON.sif : list === 'AIF_PERF' ? NOT_CLASSIFIED_REASON.aif
+      : category === null ? NOT_CLASSIFIED_REASON.pmsNoCategory : NOT_CLASSIFIED_REASON.pms;
+    return { choice: { ...base, productClass, assetClass: null, product: PRODUCT_OF[list]!, category }, notClassified: reason };
   }
   // A look-through-only name (TC-15 B2; D73): the app's product-class rules read on the name; no rule, no class.
   // The type needs a product class: with no rule it is 'OTHER' (none of the fund classes a source names), and the
@@ -139,7 +171,7 @@ export function worksheetFundList(
   for (const [list, book] of sources) {
     if (!book) continue;
     for (const [key, rec] of Object.entries(book)) {
-      if (byKey.has(key) || isBenchmark(rec)) continue;
+      if (byKey.has(key) || !isRecord(rec) || key.trim() === '' || isBenchmark(rec)) continue; // F7: no fund without a record and a name
       // Analytics records carry no `bm`; a benchmark key of a performance table is never offered from them either.
       if (UNIVERSE_OF[list] === 'MF' && (isBenchmark(perf.MF?.[key]) || isBenchmark(perf.MF_DIRECT?.[key]))) continue;
       const { choice, notClassified } = entryOf(list, key, rec, perf);
