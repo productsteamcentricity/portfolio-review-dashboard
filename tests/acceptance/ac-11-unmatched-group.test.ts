@@ -1,12 +1,14 @@
-// covers: AC-11 BR-13.4 KI-073 KI-480
+// covers: AC-11 AC-20 BR-13.4 KI-073 KI-480
 // KI-480 (D63, the Moderator's decision under the owner's delegation of 10 Dec 2026, which he can overturn): a performance group
 // left off the screen and the slide because none of its funds can be shown still gives its benchmark reasons (a missing series,
 // a benchmark not named, not recognised, equity-only), as the workbook prints them. The "not matched" sentence and the
 // "series missing" sentence stay two sentences. No new words: every sentence below is one the view printed before.
 // The truth table runs on the invented AC-11 family `bench-gaps` (ac-11-missing-benchmarks.test.ts) and variants of it,
 // through the real store (tests/helpers/full-review.ts), screen and full deck; one case (a matched fund with no returns) on
-// the engine directly. D66 (the same delegation): the benchmark row under a group with no fund row, and a bucket whose table is
-// empty, are not changed here: each is pinned as an EXPECTED GAP.
+// the engine directly. W-133 closes the two gaps D66 pinned here (D84, D85 (2), D86: the Moderator's decisions under the owner's
+// delegation of 10 Dec 2026, he can overturn them): a group with no fund row is not drawn, so no benchmark row stands alone and
+// "Benchmarks as on <date>." prints only beside a benchmark row; a bucket with no row draws no table on the screen or the slide,
+// leaves out the returns note and keeps only the sentences that say why no fund is shown.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +16,7 @@ import type { BookRow } from '../fixtures/make-books.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { DayNumber, Value } from '../../app/src/model/value.ts';
 import type { PerformanceVM } from '../../app/src/views/performance.ts';
-import { buildPerformanceVM } from '../../app/src/views/performance.ts';
+import { buildPerformanceVM, RETURNS_NOTE } from '../../app/src/views/performance.ts';
 import { computePerformance, benchKey, type PerfRecord, type PerformanceSources } from '../../app/src/engine/returns/performance.ts';
 import { parseProductClassRules } from '../../app/src/engine/match/product-class.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
@@ -71,6 +73,8 @@ const JOINED = 'Benchmark series not in the data, so not shown: Nifty 100 - TRI 
 const UNMATCHED_LC = '1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
 const NOT_RECOGNISED = 'The category Quark Mystery Fund was not recognised, so no benchmark is shown for it.';
 const NOT_NAMED = 'No benchmark is named yet for Balanced Advantage Fund.';
+const UNMATCHED_LIQ = '1 fund is not matched to reference data and is not shown: Zeta Invented Liquid Fund-Reg(G).';
+const UNMATCHED_BAL = '1 fund is not matched to reference data and is not shown: Zeta Invented Balanced Fund-Reg(G).';
 
 describe('KI-480 truth table: screen and slide', () => {
   test('row 1: matched fund, series present (the Debt control): its rows and no benchmark sentence, unchanged', async () => {
@@ -101,27 +105,80 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.ok(!cells.includes('Nifty 100 - TRI') && !cells.includes('Large Cap Funds'));
   });
 
-  test('row 4 EXPECTED GAP (D66): every fund unmatched, series present: the group and its benchmark row print with no fund row (unchanged)', async () => {
-    // What the rule would want: a reader can tell which group lost its fund; no benchmark row under a group that shows no
-    // fund (M4 (b), its own piece; it changes the figures shown). Today: the group row and the benchmark row, and the
-    // unmatched sentence, which names the fund, not the group. Where it would change: the `continue` in bucketVM
-    // (app/src/views/performance.ts), which keeps a group with a benchmark row.
+  test('row 4 (D84 (a)): every fund unmatched, series present: no group row and no lone benchmark row; the bucket draws no table', async () => {
+    // before W-133 (D66 EXPECTED GAP): rows group:Liquid Fund, bench:CRISIL Liquid Debt Index, and "Benchmarks as on 2 Nov 2026."
     const vm = await screen('v3');
-    assert.deepEqual(rowsOf(vm, 'Debt MF'), ['group:Liquid Fund', 'bench:CRISIL Liquid Debt Index']);
-    // the benchmarks' date is a note about the rows shown, so it stays before the funds left out (D80 moves the reasons only)
-    assert.deepEqual(bucket(vm, 'Debt MF').notes.slice(1), ['Benchmarks as on 2 Nov 2026.', '1 fund is not matched to reference data and is not shown: Zeta Invented Liquid Fund-Reg(G).']);
+    assert.deepEqual(rowsOf(vm, 'Debt MF'), []);
+    // D85 (2): no returns note and no benchmarks' date (no benchmark row is printed): only why the fund is absent
+    assert.deepEqual(bucket(vm, 'Debt MF').notes, [UNMATCHED_LIQ]);
+    const s = slideOf(await family('v3'), 'Debt MF');
+    assert.equal(s.tables.length, 0, 'no table on the slide');
+    assert.equal(foot(s), `${bucket(vm, 'Debt MF').title}. ${UNMATCHED_LIQ}`);
+    assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
   });
 
-  test('EXPECTED GAP (D66): a bucket whose only group has no fund to show is an empty table; it now carries the group\'s reason', async () => {
-    // What the rule would want: a slide with an empty table says why in words (D66: its own small piece). Today the screen's
-    // table has no row and the C-22 slide a header row only. After KI-480 the notes name the category (D63).
+  test('empty bucket (D84 (b)): a bucket whose only group has no fund to show draws no table; its title and its notes say why', async () => {
+    // before W-133 (D66 EXPECTED GAP): the screen's table had no row and the C-22 slide a header row only
     const vm = await screen('v4');
-    assert.deepEqual(rowsOf(vm, 'Hybrid MF'), []);
-    // D80: the fund left out first, then the group's benchmark reason
-    assert.deepEqual(bucket(vm, 'Hybrid MF').notes.slice(1), ['1 fund is not matched to reference data and is not shown: Zeta Invented Balanced Fund-Reg(G).', NOT_NAMED]);
+    const b = bucket(vm, 'Hybrid MF');
+    assert.deepEqual(b.rows, []);
+    assert.deepEqual(b.notes, [UNMATCHED_BAL, NOT_NAMED]);
     const s = slideOf(await family('v4'), 'Hybrid MF');
-    assert.equal(s.tables[0]!.rows.length, 1, 'a header row only');
-    assert.ok(foot(s).includes(NOT_NAMED), foot(s));
+    assert.equal(s.tables.length, 0, 'no header-only table');
+    assert.equal(foot(s), `${b.title}. ${UNMATCHED_BAL} ${NOT_NAMED}`);
+    assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
+    // the section label is the bucket's title, as the screen heads it
+    assert.ok(s.shapes.some((x) => x.text === b.title), 'the title is on the slide');
+  });
+
+  test('mixed bucket (D84 (a)): a shown group keeps its rows and the benchmarks\' date; the row-less group and its benchmark row are gone', async () => {
+    const r = await runFamily({ baseName: 'acb-family.xlsx', base: baseWith([
+      row('Alpha Liquid Fund-Reg(G)', 'Debt', 6000000, { amc: 'ACB South Mutual Fund', folio: 'ACB-F003', cat: 'Liquid Fund' }),
+      row('Zeta Invented Ultra Short Fund-Reg(G)', 'Debt', 6000000, { amc: 'ACB South Mutual Fund', folio: 'ACB-F005', cat: 'Ultra Short Duration Fund' }),
+    ]) });
+    const b = bucket(r.screen['s5Performance'] as PerformanceVM, 'Debt MF');
+    // before: group:Liquid Fund, fund, bench, group:Ultra Short Duration Fund, bench (5 body rows)
+    assert.deepEqual(b.rows.map((x) => `${x.kind}:${x.name}`), ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index']);
+    assert.deepEqual(b.notes, [RETURNS_NOTE, 'Benchmarks as on 2 Nov 2026.', '1 fund is not matched to reference data and is not shown: Zeta Invented Ultra Short Fund-Reg(G).']);
+    const s = slideOf(r, 'Debt MF');
+    assert.equal(s.tables.length, 1);
+    assert.deepEqual(s.tables[0]!.rows.map((x) => x.cells[0]!.text), ['Instrument Name', 'Liquid Fund', 'Alpha Liquid Fund-Reg(G)', 'CRISIL Liquid Debt Index']);
+  });
+
+  test('every bucket empty (D86): one table-less slide per bucket, each with its title and the reasons; the deck keeps C-22', async () => {
+    const r = await runFamily({ baseName: 'acb-family.xlsx', base: baseWith([
+      row('Zeta Invented Fund 4-Reg(G)', 'Debt', 6000000, { amc: 'ACB South Mutual Fund', folio: 'ACB-F003', cat: 'Liquid Fund' }),
+      row('Zeta Invented Fund 5-Reg(G)', 'Hybrid', 6000000, { amc: 'ACB West Mutual Fund', folio: 'ACB-F004', cat: 'Balanced Advantage Fund' }),
+      row('Zeta Invented Fund 6-Reg(G)', 'Equity', 6000000, { amc: 'ACB West Mutual Fund', folio: 'ACB-F006', cat: 'Large Cap Fund' }),
+    ]) });
+    const vm = r.screen['s5Performance'] as PerformanceVM;
+    assert.deepEqual(vm.buckets.map((b) => b.key), ['Equity MF', 'Hybrid MF', 'Debt MF']);
+    for (const b of vm.buckets) {
+      assert.deepEqual(b.rows, [], b.key);
+      assert.ok(!b.notes.includes(RETURNS_NOTE) && !b.notes.some((n) => n.startsWith('Benchmarks as on')), b.notes.join(' | '));
+    }
+    assert.deepEqual(vm.buckets.map((b) => b.notes), [
+      ['1 fund is not matched to reference data and is not shown: Zeta Invented Fund 6-Reg(G).', 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds).'],
+      ['1 fund is not matched to reference data and is not shown: Zeta Invented Fund 5-Reg(G).', NOT_NAMED],
+      ['1 fund is not matched to reference data and is not shown: Zeta Invented Fund 4-Reg(G).'],
+    ]);
+    const slides = perfSlides(r);
+    assert.equal(slides.length, 3, 'one slide per bucket');
+    slides.forEach((s, i) => {
+      const b = vm.buckets[i]!;
+      assert.equal(s.tables.length, 0, b.key);
+      assert.equal(foot(s), `${b.title}. ${b.notes.join(' ')}`);
+    });
+  });
+
+  test('control: a bucket with no row-less group keeps its table, the returns note and the benchmarks\' date', async () => {
+    const vm = await screen('v4');
+    const b = bucket(vm, 'Debt MF');
+    assert.equal(JSON.stringify({ rows: b.rows.map((x) => `${x.kind}:${x.name}`), notes: b.notes }),
+      JSON.stringify({ rows: ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index'], notes: [RETURNS_NOTE, 'Benchmarks as on 2 Nov 2026.'] }));
+    const s = slideOf(await family('v4'), 'Debt MF');
+    assert.equal(s.tables.length, 1);
+    assert.ok(foot(s).startsWith(`${b.title}. ${RETURNS_NOTE} Benchmarks as on 2 Nov 2026.`), foot(s));
   });
 });
 

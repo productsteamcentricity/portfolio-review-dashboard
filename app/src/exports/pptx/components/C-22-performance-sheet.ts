@@ -147,13 +147,17 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
         // The bucket's title, as the screen heads its table: it names the plan (Regular or Direct plans) and its date.
         text: page.continued ? `${b.title} (continued)` : b.title, name: C22_NAMES.sectionLabel,
       });
-      const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b.cols))];
-      const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];
-      slide.addTable(rows, {
-        ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
-        colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-        margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C22_NAMES.table,
-      });
+      // D84 (b), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with
+      // no row draws no table (no header-only table); its title and footnote carry it.
+      if (page.rows.length > 0) {
+        const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b.cols))];
+        const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];
+        slide.addTable(rows, {
+          ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
+          colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
+          margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C22_NAMES.table,
+        });
+      }
       page.rows.forEach((r, i) => {
         b.cols.forEach((c, ci) => {
           const d = cellOf(r, c);
