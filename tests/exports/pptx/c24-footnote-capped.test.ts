@@ -1,4 +1,4 @@
-// covers: W-135 (C-24 Contributors and laggards: the D11 note naming the holdings whose XIRR comes from the base file).
+// covers: E-61 AC-20 (C-24 Contributors and laggards: the D11 note naming the holdings whose XIRR comes from the base file).
 // D89, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it; it revises D88 and
 // D87 (2); background D11): on the slide the note keeps the scope's true count N and names the first k holdings in the
 // base file's order, then "and K more" (K = N - k); k is set once per scope, the largest k up to five that fits beside
