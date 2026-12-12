@@ -286,7 +286,7 @@ for (const id of FAMILIES) {
       assert.ok(!snap.onSlide.includes('INSUFFICIENT EVIDENCE'), 'EXPECTED GAP: F8 prints no INSUFFICIENT EVIDENCE status today');
       // W-107b (was the EXPECTED GAP of c07Facts F9, "The top 10 stock share is not shown on this slide yet."; decision D4, the
       // Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the top 10 company share is a
-      // note of its own, in CON-04's words, equal to the engine's figure (equity.ts top10) through the screen's equityVM.
+      // note of its own (words: D113), equal to the engine's figure (equity.ts top10) through the screen's equityVM.
       assert.ok(!snap.onSlide.includes('The top 10 stock share is not shown on this slide yet.'), 'the gap sentence is gone');
       {
         const r = await RUNS[id]();
@@ -296,7 +296,8 @@ for (const id of FAMILIES) {
         assert.equal(t.figure.value.kind, 'value', 'the engine has a top 10 figure for this family');
         assert.equal(t.count, scope.equity.top10.n);
         assert.ok(t.count >= 2, `ranked companies: ${t.count}`);
-        assert.ok(snap.onSlide.includes(`The top ${t.count} holdings are ${displayText(t.figure.display)} of the equity portfolio (shares of the gross equity looked through).`), snap.onSlide);
+        // the words: the Moderator's decision D113 under the owner's delegation of 10 Dec 2026 (he can overturn it)
+        assert.ok(snap.onSlide.includes(`The ${t.count} largest companies are ${displayText(t.figure.display)} of the gross equity looked through.`), snap.onSlide);
       }
       // W-107a (was the EXPECTED GAP of c07Facts F10): "the share of pairs at or above the high-overlap threshold" ends the F10
       // note, counted over the funds ticked in section 4 (all of them here) at the approved 35% (D-030), never the analyst's

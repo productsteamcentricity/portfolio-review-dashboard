@@ -1,21 +1,24 @@
 // covers: E-121 U-60 M5b CON-04 AC-03
 // W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; W-107
 // addendum D4 items 1 to 7 as amended by ticket check 9 amendments 7 to 11): the Review Snapshot (C-07) states the top 10
-// company share in a note of its own after the F9 note, in CON-04's words up to "portfolio" (rule bank line 393), on the base
-// the equity screen's tables name ("shares of the gross equity looked through", LT_MIX_SHARE_OF), the coverage as the figure's
-// p mark. Through the REAL engine (equity.ts top10 via lookthroughForReview / computeEquity), equityVM, c07Facts and renderC07;
+// company share in a note of its own after the F9 note, in the words of the Moderator's decision D113 ("The 10 largest
+// companies are X of the gross equity looked through.": companies, never "holdings", which on this slide are the client's
+// funds; the base the equity screen's tables name), the coverage as the figure's p mark; a missing figure's reason only from
+// the allow-list of D112. Through the REAL engine (equity.ts top10 via lookthroughForReview / computeEquity), equityVM, c07Facts and renderC07;
 // CON-04 through the real adapter, framework and composer. Synthetic names only ("Invented Company n"; the funds are the made-up
 // funds of tests/helpers/lookthrough-world.ts).
 // Hand-worked figures (one fund of 1.00 Crore unless said; a company's share of the fund is its share of the gross equity):
 //   12 companies 8.40 7.10 6.30 5.20 4.80 4.10 3.60 3.30 2.90 2.50 1.20 0.80: the ten largest = 48.20 -> "48.20%", count 10.
-//   exactly those ten: 48.20 -> "48.20%", count 10.   4 companies 8.40 7.10 6.30 5.20 = 27.00 -> "The top 4 holdings", 27.00%.
-//   1 company 8.40: fewer than two ranked -> "The top 10 holdings share is not shown: fewer than two companies are ranked."
+//   exactly those ten: 48.20 -> "48.20%", count 10.   4 companies 8.40 7.10 6.30 5.20 = 27.00 -> "The 4 largest companies", 27.00%.
+//   1 company 8.40: fewer than two ranked -> "The share of the largest companies is not shown: fewer than two companies are ranked."
 //   Partial: the fund at 0.90 Crore and a fund of funds of 0.10 Crore with no look-through: coverage 0.90 / 1.00 = 90.00%; the
 //     share is of the part looked through: 0.90 x 48.20% / 0.90 = 48.20% -> "48.20%p".
 //   CON-04 firing: 12 companies 12, 11, ..., 1 (78 listed): ten largest 12 + 11 + ... + 3 = 75 -> "75.00%" (60 bar, D-030).
 //   CON-04 firing with its coverage clause: the fund at 0.75 and the fund of funds at 0.25: coverage 75.00% (below 0.8):
 //     card "The top 10 holdings are 75.00% of the equity portfolio across the 75.00% of the equity holdings with look-through
-//     data, ..."; note "The top 10 holdings are 75.00%p of the equity portfolio (shares of the gross equity looked through)."
+//     data, ..." (CON-04's own card, not this piece); note "The 10 largest companies are 75.00%p of the gross equity looked through."
+// W-107b fix 2: the words are the Moderator's decision D113 and the reason allow-list his decision D112 (under the owner's
+// delegation of 10 Dec 2026; he can overturn them).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +30,7 @@ import { reviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
 import { lookthroughOf } from '../../../app/src/engine/lookthrough/provider.ts';
-import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
+import { computeEquity, NO_COMPANY_LISTED } from '../../../app/src/engine/lookthrough/equity.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { excelFixed } from '../../../app/src/views/format.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
@@ -40,7 +43,7 @@ import { fmtPct } from '../../../app/src/observations/rules/shared.ts';
 import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { observationsVM } from '../../../app/src/views/observations-vm.ts';
 import { buildAmcVM } from '../../../app/src/views/amc.ts';
-import { C07_TOP10_NOT_AVAILABLE, C07_TOP10_ONE, c07Facts, renderC07, type C07Facts } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C07_TOP10_NOT_AVAILABLE, C07_TOP10_ONE, C07_TOP10_PLAIN_REASONS, c07Facts, renderC07, type C07Facts } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
 import { standardVM } from './sample-vm.ts';
@@ -73,7 +76,7 @@ function vmOf(book: readonly BookRow[], s: ScopeLookthrough): EquityVM {
 }
 const factsOf = (equity: EquityVM | null, amc = false): C07Facts => c07Facts({ overview: standardVM(), scope: 'family', equity, ...(amc ? { amc: AMC() } : {}) });
 /** The notes from the top 10 note on (it follows the F9 note; the F10 note follows it when there is an overlap). */
-const topNotes = (f: C07Facts): string[] => { const i = f.notes.findIndex((n) => n.startsWith('The top ')); return i < 0 ? [] : f.notes.slice(i); };
+const topNotes = (f: C07Facts): string[] => { const i = f.notes.findIndex((n) => /^The (\d+ largest companies|share of the)/.test(n)); return i < 0 ? [] : f.notes.slice(i); };
 const AMC = () => {
   const book = [fund('Invented Large Cap Fund-Reg(G)', 3, { amc: 'House A Mutual Fund' }), fund('Invented Mid Cap Fund-Reg(G)', 2, { amc: 'House B Mutual Fund' })];
   const s = lookthroughForReview(reviewOf(book), WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((x) => x.basis.scope.kind === 'family')!;
@@ -86,7 +89,7 @@ async function slideOf(facts: C07Facts) {
   const sl = inv.slides[0]!;
   return { all: sl.shapes.map((o) => o.text).join(' '), tile: (id: string) => sl.shapes.find((o) => o.name === `C-07 ${id} value`)!.text };
 }
-const sentenceOf = (n: number, text: string) => `The top ${n} holdings are ${text} of the equity portfolio (shares of the gross equity looked through).`;
+const sentenceOf = (n: number, text: string) => `The ${n} largest companies are ${text} of the gross equity looked through.`;
 /** CON-04 on the scope through the real adapter, framework and composer. */
 function con04(s: ScopeLookthrough) {
   const metrics = observationInputOf(s, 'RO', AS_OF).metrics;
@@ -123,18 +126,18 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.deepEqual(topNotes(factsOf(vm)), [sentenceOf(10, '48.20%')]);
   });
 
-  test('4 companies (fewer than ten): "The top 4 holdings are 27.00% ..." (CON-04\'s top_n)', () => {
+  test('4 companies (fewer than ten): "The 4 largest companies are 27.00% ..." (CON-04\'s top_n)', () => {
     const book = [PAPA()];
     const vm = vmOf(book, scopeOf(book, cos(W12.slice(0, 4))));
     assert.equal(vm.topTen.count, 4);
     assert.deepEqual(topNotes(factsOf(vm)), [sentenceOf(4, '27.00%')]);
   });
 
-  test('1 company: the share is not shown (fewer than two ranked), never "The top 1 holdings"', () => {
+  test('1 company: the share is not shown (fewer than two ranked), never "The 1 largest companies"', () => {
     const book = [PAPA()];
     const f = factsOf(vmOf(book, scopeOf(book, cos([8.4]))));
     assert.deepEqual(topNotes(f), [C07_TOP10_ONE]);
-    assert.ok(!f.notes.some((n) => n.includes('The top 1 holdings')));
+    assert.ok(!f.notes.some((n) => n.includes('The 1 largest') || n.includes('The top 1')));
   });
 
   test('look-through missing for part of the equity book: the p mark on the figure, the coverage notes already on the slide, no CON-04 clause', () => {
@@ -172,6 +175,30 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.ok(vm.topTen.notes.some((n) => n.text.includes('not ranked by a default awaiting the owner')), JSON.stringify(vm.topTen.notes));
   });
 
+  test('only lines of 0 or below: the engine\'s reason (a ruling, company names) is NOT on the allow-list: bare sentence (D112)', async () => {
+    const book = [PAPA()];
+    const lines = [{ key: 'name:zero ltd.', label: 'Zeromade Ltd.', pct: 0, marketCap: null }, { key: 'name:short ltd.', label: 'Short Ltd.', pct: -5, marketCap: null }];
+    const vm = vmOf(book, scopeOf(book, lines));
+    const reason = (vm.topTen.figure.value as { reason: string }).reason;
+    assert.match(reason, /never ranked by the owner's ruling of 4 Dec 2026: Zeromade Ltd\. \(0\.00%\), Short Ltd\. \(-5\.00%\)/, 'the screen keeps the reason');
+    const f = factsOf(vm);
+    assert.deepEqual(topNotes(f), [`${C07_TOP10_NOT_AVAILABLE}.`]);
+    const x = await slideOf(f);
+    assert.ok(x.all.includes(`${C07_TOP10_NOT_AVAILABLE}.`), x.all);
+    for (const w of ['ruling', 'never ranked', 'Short Ltd', 'Zeromade', 'owner']) assert.ok(!x.all.includes(w), `${w}: ${x.all}`);
+  });
+
+  test('a reason not on the allow-list (a made-up future reason) prints the bare sentence; the allow-list is exactly the engine\'s "no company listed" reason', () => {
+    assert.deepEqual(C07_TOP10_PLAIN_REASONS, [NO_COMPANY_LISTED]);
+    const book = [PAPA()];
+    const vm = vmOf(book, scopeOf(book, cos(W12)));
+    const future = { ...vm, topTen: { ...vm.topTen, figure: { ...vm.topTen.figure, value: { kind: 'missing', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason: 'a reason the engine may give in a later build', prov: { sources: [], method: 'test' } } } } } as never as EquityVM;
+    assert.deepEqual(topNotes(factsOf(future)), [`${C07_TOP10_NOT_AVAILABLE}.`]);
+    // the allow-listed reason itself, compared by exact equality: printed after the sentence
+    const listed = { ...future, topTen: { ...future.topTen, figure: { ...future.topTen.figure, value: { ...(future.topTen.figure.value as object), reason: NO_COMPANY_LISTED } } } } as never as EquityVM;
+    assert.deepEqual(topNotes(factsOf(listed)), [`${C07_TOP10_NOT_AVAILABLE}: ${NO_COMPANY_LISTED}.`]);
+  });
+
   test('the dash sentence explains only a dash the slide shows (D105 item 3, both ways)', async () => {
     // no dash for the top 10: the missing figure adds no "A dash marks a figure that is missing" sentence
     const book = [fund('Sierra Nameless Fund-Reg(G)', 1)];
@@ -195,7 +222,7 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.deepEqual(topNotes(f), []);
     assert.deepEqual(topNotes(factsOf(null)), []);
     const x = await slideOf(factsOf(null));
-    assert.ok(!/top 10 holdings|The top \d+ holdings/.test(x.all), x.all);
+    assert.ok(!/largest companies|The \d+ largest/.test(x.all), x.all);
     assert.ok(x.all.includes('this scope has no equity looked through: Market-cap exposure, Sector exposure.'), x.all);
   });
 
@@ -215,7 +242,7 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     const f = factsOf(vm, true);
     const i = f.notes.findIndex((n) => n.startsWith('Concentration: the largest fund house is '));
     assert.ok(i >= 0 && !f.notes[i]!.includes('top 10'), f.notes[i]);
-    assert.equal(f.notes.find((n, k) => k > i && n.startsWith('The top ')), sentenceOf(10, '48.20%'));
+    assert.equal(f.notes.find((n, k) => k > i && /^The (\d+ largest companies|share of the)/.test(n)), sentenceOf(10, '48.20%'));
     assert.ok(!f.notes.some((n) => n.includes('The top 10 stock share is not shown on this slide yet.')));
   });
 });

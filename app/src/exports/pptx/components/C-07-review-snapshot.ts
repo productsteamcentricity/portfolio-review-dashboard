@@ -58,6 +58,7 @@ import { fmtPct, nameList } from '../../../observations/rules/shared.ts';
 import { TRIGGER_NOT_MET } from '../../../observations/rules/index.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
 import { selectOverlap } from '../../../engine/overlap.ts';
+import { NO_COMPANY_LISTED } from '../../../engine/lookthrough/equity.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
 
@@ -167,34 +168,35 @@ export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
   return x.total === 1 ? `${x.high} of the 1 pair shares ${x.thresholdText} or more.` : `${x.high} of the ${x.total} pairs ${x.high === 1 ? 'shares' : 'share'} ${x.thresholdText} or more.`;
 }
 
-/** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; addendum D4
- * item 5, ticket check 9 amendments 8 and 9): the sentence when the top 10 company share is missing ("is not available" is
- * D4's new wording), and when fewer than two companies are ranked (CON-04 withholds "The top 1 holdings ..." as untrue). */
-export const C07_TOP10_NOT_AVAILABLE = 'The top 10 holdings share is not available';
-/** W-107b-fix (D105, the owner's ruling 24, D102): the working marks a reason may carry; such a reason is not printed on the slide. */
-const WORKING_MARK = /awaiting the owner|not yet confirmed by the owner|pending the owner/i;
-export const C07_TOP10_ONE = 'The top 10 holdings share is not shown: fewer than two companies are ranked.';
-/** W-107b: the note of the top 10 company share (the engine's equity.ts `top10`, through EquityVM.topTen), in CON-04's own words
- * up to "portfolio" (rule bank line 393; con-04.ts diagnosis; its tail "so a few companies drive the result" is the rule's
- * judgement and is not printed), on the base the equity screen's tables name (LT_MIX_SHARE_OF, in round brackets). The count is
- * the engine's (`top10.n`, CON-04's top_n). Partial coverage is the figure's p mark (its display is pushed to `displays`, so the
+/** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it), worded by the
+ * Moderator's decision D113 (same delegation, he can overturn it; after the financial review V-138b F1, F3): the note names
+ * COMPANIES (on this slide "holdings" are the client's funds) and its base, the gross equity looked through. */
+export const C07_TOP10_BASE = 'of the gross equity looked through';
+export const C07_TOP10_NOT_AVAILABLE = 'The share of the 10 largest companies is not available';
+export const C07_TOP10_ONE = 'The share of the largest companies is not shown: fewer than two companies are ranked.';
+/** W-107b fix 2 (decision D112 of the Moderator under the same delegation, he can overturn it; reviews V-138a F1, V-138b F2):
+ * a mark is never detected by words. The slide prints the engine's reason for a missing figure ONLY when that reason is on this
+ * allow-list of reasons known to be plain, compared by exact equality: today the engine's own "no company listed" reason. Every
+ * other reason (a working mark, a ruling, the engine's method, a company name, a reason added later) gives the bare sentence. */
+export const C07_TOP10_PLAIN_REASONS: readonly string[] = [NO_COMPANY_LISTED];
+/** W-107b: the note of the top 10 company share (the engine's equity.ts `top10`, through EquityVM.topTen). The count is the
+ * engine's (`top10.n`, CON-04's top_n). Partial coverage is the figure's p mark (its display is pushed to `displays`, so the
  * slide's status sentences explain it once) beside the coverage notes the slide already prints; CON-04's coverage clause is not
- * printed (one coverage, one wording). W-107b-fix (decision D105 of the Moderator under the owner's delegation of 10 Dec 2026,
- * he can overturn it): (1) no equity looked through (`eq` null): no note, the F5 and F6 dash reason already says so; (3) a
- * missing figure is stated directly, "... is not available: <the engine's reason>.", never through "A dash marks ..." or "Why
- * a dash" (no dash is printed for it); never 0; (4) a reason that carries a working mark (equity.ts, "... awaiting the owner")
- * is not printed on the slide (the owner's ruling 24, D102): the sentence stops at "is not available."; the screen keeps it. */
+ * printed (one coverage, one wording). D105 (the Moderator's decision under the same delegation, he can overturn it): (1) no
+ * equity looked through (`eq` null): no note, the F5 and F6 dash reason already says so; (3) a missing figure is stated directly,
+ * never through "A dash marks ..." or "Why a dash" (no dash is printed for it); never 0. D112: its reason only from the
+ * allow-list above; the screen keeps every reason. */
 export function c07TopTenNotes(eq: EquityVM | null, printed: readonly string[], display: (d: CellDisplay) => void): string[] {
   if (!eq) return [];
   const t = eq.topTen;
   if (t.figure.value.kind === 'missing') {
     const reason = t.figure.value.reason;
-    const s = reason === '' || WORKING_MARK.test(reason) ? `${C07_TOP10_NOT_AVAILABLE}.` : `${C07_TOP10_NOT_AVAILABLE}: ${reason}.`;
+    const s = C07_TOP10_PLAIN_REASONS.includes(reason) ? `${C07_TOP10_NOT_AVAILABLE}: ${reason}.` : `${C07_TOP10_NOT_AVAILABLE}.`;
     return printed.includes(s) ? [] : [s];
   }
   if (t.count < 2) return [C07_TOP10_ONE];
   display(t.figure.display);
-  return [`The top ${t.count} holdings are ${displayText(t.figure.display)} of the equity portfolio (${eq.mix.shareOf}).`];
+  return [`The ${t.count} largest companies are ${displayText(t.figure.display)} ${C07_TOP10_BASE}.`];
 }
 
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });

@@ -320,7 +320,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     const facts = c07Facts({ overview: standardVM(), scope: 'family', equity: eq, amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null), [0, 1]) });
     const x = await rowsOf(c, facts);
     assert.equal(x.inv.slides.length, 1);
-    assert.ok(x.notes.includes('The top 10 holdings share is not available.'), x.notes);
+    assert.ok(x.notes.includes('The share of the 10 largest companies is not available.'), x.notes); // words: D113
     // W-107b-fix (D105 item 4): the engine's reason carries a working mark, so the slide stops at "is not available."
     assert.ok(!x.notes.includes('awaiting the owner'), x.notes);
     assert.ok(x.notes.includes('0 of the 1 pair shares 35.00% or more.'), x.notes);
