@@ -43,6 +43,8 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { addOverflow, C21_LAYOUT, noteBoxHeight, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel, placeNotes, sentence } from './C-15-analytics-equity.ts';
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
+import type { Composition } from '../../../observations/compose.ts';
+import { deckDataQuality, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence } from '../deck-reasons.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared: the text of a card on a slide (C-07, C-13)
@@ -293,6 +295,9 @@ export type C13Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null;
   /** W-74b: the scope's holdings read from an uploaded statement and which rules read the look-through (upload-marks.ts). */
   upload?: ObservationUpload;
+  /** W-115a1 (E6; ticket check 19 amendment 8): the composition the view-model was built from: each bullet's data-quality line
+   * is the deck form read from its observation (deck-reasons.ts deckDataQuality); without it no data-quality line prints. */
+  composition?: Pick<Composition, 'shown' | 'qualifiers'>;
 };
 export type C13Result = {
   pages: number;
@@ -320,9 +325,9 @@ export function c13Included(vm: ObservationsVM | null | undefined): boolean {
  * on the same inputs, so the Review Snapshot (C-07) and the SWOT slide (C-14) of the same deck never point to the
  * Observations slide for a finding it does not hold. screen-deck.ts computes it once a deck and gives it to both.
  */
-export function c13LeftOutKeys(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): ReadonlySet<string> {
+export function c13LeftOutKeys(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>): ReadonlySet<string> {
   if (!c13Included(vm)) return new Set();
-  return planC13(vm, { logo: null, previewMarker: null, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}) }).leftOutKeys;
+  return planC13(vm, { logo: null, previewMarker: null, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}), ...(composition ? { composition } : {}) }).leftOutKeys;
 }
 
 export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: C13Options): C13Result {
@@ -361,20 +366,25 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   const leftOut: C13Result['leftOut'] = [];
   const leftOutKeys = new Set<string>();
   const entries: Entry[] = [];
+  // W-115a1 (the Moderator's decisions D102, D103, D106 under the owner's delegation of 10 Dec 2026, he can overturn them): the
+  // slide prints the deck forms (deck-reasons.ts): no status in capitals, no framework note, no rule id, no mark; the workbook
+  // keeps the working forms of the helpers above
+  const obsById = new Map([...(opts.composition?.shown ?? []), ...(opts.composition?.qualifiers ?? [])].map((x) => [x.observation.id, x.observation]));
+  const deckQuality = (c: ObservationCard): string => { const o = obsById.get(c.id); return o ? xmlSafe(deckDataQuality(o, c.statusNotes)) : ''; };
   for (const g of vm.groups) {
     for (const card of g.items) {
       const t = deckTextOf(card);
       if ('leftOut' in t) { leftOut.push({ ruleId: card.ruleId, reason: t.leftOut }); continue; }
-      entries.push({ driver: g.driver, heading: g.heading, note: g.note, card, text: t.text, quality: dataQualityText(card), setAside: t.setAside, withheld: !t.edited && hasWithheld(card), edited: t.edited, first: true });
+      entries.push({ driver: g.driver, heading: g.heading, note: g.note, card, text: t.text, quality: deckQuality(card), setAside: t.setAside, withheld: !t.edited && hasWithheld(card), edited: t.edited, first: true });
     }
   }
   const lead = observationLead(opts.scopeLabel, opts.asOnText);
   // W-119a: `left` grows when a finding is left out as longer than one slide (decided before paging, below)
-  let left = leftOutSentence(leftOut, 'this slide');
+  let left = deckLeftOutSentence(leftOut, 'this slide');
   const protectedOf = (es: readonly Entry[]): string[] => {
     const notes = [...new Set(es.flatMap((e) => (e.note ? [e.note] : [])))];
-    const asides = setAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside, card: e.card }] : [])));
-    const withheld = withheldSentence([...new Set(es.filter((e) => e.withheld).map((e) => e.card.ruleId))]);
+    const asides = deckSetAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside }] : [])));
+    const withheld = deckWithheldSentence(new Set(es.filter((e) => e.withheld).map((e) => e.card.key)).size);
     return [...lead, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
   };
   // W-74b: the upload line of a page, when an observation printed on it comes from a rule that reads the look-through
@@ -398,7 +408,7 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   // W-66b B2: each bullet carries its card's data quality and status notes under it, as section 3 prints them.
   // W-119a: a later piece of a long finding prints without the bullet mark and without the data-quality line (measured as printed).
   const bulletH = (e: Entry): number => (e.first
-    ? measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight + measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight
+    ? measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight + (e.quality === '' ? 0 : measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight)
     : measure.lines(e.text, size, false, textW) * L.lineHeight) + L.bulletGap;
   const heightOf = (es: readonly Entry[]): number => es.reduce((y, e, i) => y + (i === 0 ? FLOW_LAYOUT.labelH : e.driver !== es[i - 1]!.driver ? L.groupGap + FLOW_LAYOUT.labelH : 0) + bulletH(e), 0);
   const fitsPage = (es: readonly Entry[]): boolean => top + heightOf(es) <= FLOW_LAYOUT.bottom - reserveOf(es) + 1e-9;
@@ -510,7 +520,7 @@ function planC13(source: ObservationsVM, opts: C13Options) {
     if (out.length === 0) break;
     for (const e of out) { leftOut.push({ ruleId: e.card.ruleId, reason: C13_TOO_LONG }); leftOutKeys.add(e.card.key); }
     printable = printable.filter((e) => !out.includes(e));
-    left = leftOutSentence(leftOut, 'this slide');
+    left = deckLeftOutSentence(leftOut, 'this slide');
   }
   return { leftOut, leftOutKeys, printable, fitsPage, notesFit, cutOf, editedCut, footOf, bulletH, top, measure, L, size, dqSize };
 }
@@ -554,10 +564,12 @@ function drawC13(pptx: PptxPresentation, pages: readonly Entry[][], leftOut: C13
       sectionLabel(slide, L.x, yy, L.w - 13, { text: continued ? `${s.heading} (continued)` : s.heading, name: `${C13_ID} ${s.driver} heading` });
       yy += FLOW_LAYOUT.labelH;
       const h = s.items.reduce((a, e) => a + bulletH(e), 0);
-      const runs: PptxTextRun[] = s.items.flatMap((e, i): PptxTextRun[] => (e.first ? [
-        { text: `${BULLET} ${e.text}`, options: { breakLine: true } },
-        { text: e.quality, options: { fontSize: dqSize, italic: true, color: colour('textFootnote'), ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
-      ] : [
+      const runs: PptxTextRun[] = s.items.flatMap((e, i): PptxTextRun[] => (e.first ? (e.quality === ''
+        ? [{ text: `${BULLET} ${e.text}`, options: { ...(i < s.items.length - 1 ? { breakLine: true } : {}) } }]
+        : [
+          { text: `${BULLET} ${e.text}`, options: { breakLine: true } },
+          { text: e.quality, options: { fontSize: dqSize, italic: true, color: colour('textFootnote'), ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
+        ]) : [
         // W-119a: a later piece of a long finding: its text only, a continuation paragraph under the "(continued)" heading
         { text: e.text, options: { ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
       ]));
@@ -575,10 +587,10 @@ function drawC13(pptx: PptxPresentation, pages: readonly Entry[][], leftOut: C13
 }
 
 /** C-13 for one scope's view-model, as a content renderer of the frame builder. */
-export function c13Renderer(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): ContentRenderer {
+export function c13Renderer(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C13_ID) throw new Error(`the C-13 renderer cannot draw ${slide.id}`);
-    const r = renderC13(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}) });
+    const r = renderC13(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}), ...(composition ? { composition } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

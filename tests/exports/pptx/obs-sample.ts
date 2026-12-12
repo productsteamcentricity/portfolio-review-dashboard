@@ -4,6 +4,7 @@
 
 import type { Observation, ObservationDriver, ObservationSeverity, SwotQuadrant } from '../../../app/src/model/observation.ts';
 import type { ComposedObservation, Composition } from '../../../app/src/observations/compose.ts';
+import { CARD_NOTES_FILL } from '../../../app/src/observations/rules/index.ts';
 import { editKeyOf, observationsVM, type ObservationEdit, type ObservationsVM } from '../../../app/src/views/observations-vm.ts';
 
 export type Spec = {
@@ -18,6 +19,8 @@ export type Spec = {
   /** W-66b B2: the observation's data quality. */
   status?: Observation['dataQuality']['status'];
   notes?: string[];
+  /** W-115a1: the rule's card-only lines (its CARD_NOTES_FILL fill, as div-08.ts writes it), which the deck prints. */
+  cardNotes?: string[];
 };
 
 export function composed(s: Spec, k: number): ComposedObservation {
@@ -27,6 +30,7 @@ export function composed(s: Spec, k: number): ComposedObservation {
     severity: s.severity ?? 'attention', driver: s.driver ?? 'risk', swot: s.swot ?? (s.pointers ? Object.keys(s.pointers) as SwotQuadrant[] : []),
     ...(s.subject ? { subject: s.subject } : {}), affectedShare: 0.5, evidence: [], fingerprint: fp, thresholds: { version: 1, values: {} },
     dataQuality: { status: s.status ?? 'OK', notes: s.notes ?? [] },
+    ...(s.cardNotes ? { fills: { [CARD_NOTES_FILL]: s.cardNotes.join(String.fromCharCode(10)) } } : {}),
   };
   const text = s.text === null ? null : s.text ?? `Made up finding number ${k + 1} of rule ${s.ruleId} on the synthetic book.`;
   return {
