@@ -24,6 +24,10 @@ import { pctOf } from '../../../app/src/engine/aggregate/totals.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { buildHoldingsVM, CLIENT_NEGATIVE_TOTAL_NOTE } from '../../../app/src/views/holdings.ts';
 import { NEGATIVE_TOTAL_NOTE } from '../../../app/src/views/notes.ts';
+import * as mb from '../../fixtures/make-books.ts';
+import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
+import { computeReview } from '../../../app/src/engine/review.ts';
+import { reconcile } from '../../../app/src/engine/validate/reconcile.ts';
 
 const FAMILY = 'The total market value is below zero, so each share of it is not applicable.';
 const CLIENT = "The client's total market value is below zero, so each share of it is not applicable.";
@@ -247,5 +251,75 @@ describe('W-144: a family total of exactly 0 (N3) and a positive family (P1)', (
     const o = await exportsOf(store, saved);
     const all = [...o.deck, ...o.book.values(), ...vm.notes.map((n) => n.text)];
     assert.ok(!all.some((x) => x.includes('below zero')));
+  });
+});
+
+describe('W-144 fix round: the client sentence stays on the C-21 slide (D139)', () => {
+  /** The slide text (every shape but the slide notes) and the slide notes of the C-21 slides of a client scope. */
+  async function c21Of(id: Fam, client: string) {
+    const { store, saved } = storeOf(id);
+    store.dispatch({ type: 'scope-picked', key: clientKeyOf(store, client) });
+    acknowledgeAllCatalogue(store);
+    const o = await exportsOf(store, saved);
+    const slides = new Set(o.deck.filter((l) => / C-21 section label: /.test(l)).map((l) => l.split(' ')[0]));
+    const of = (n: string) => o.deck.filter((l) => l.startsWith(`${n} `));
+    return {
+      onSlide: [...slides].flatMap((n) => of(n).filter((l) => !l.startsWith(`${n} notes:`))),
+      notes: [...slides].flatMap((n) => of(n).filter((l) => l.startsWith(`${n} notes:`))),
+      tableRows: [...slides].flatMap((n) => of(n).filter((l) => l.startsWith(`${n} table:`))).length,
+      pages: slides.size,
+    };
+  }
+  test('N2 Esha Pal (a total below zero and the "both signs" XIRR note): the sentence is on the slide, not only in the slide notes; same rows and pages', async () => {
+    const c = await c21Of('N2', 'Esha Pal');
+    assert.ok(c.onSlide.some((l) => l.includes(CLIENT)), 'on the slide');
+    assert.ok(!c.notes.some((l) => l.includes(CLIENT)), 'not in the slide notes');
+    assert.ok(c.onSlide.some((l) => l.includes('market values of both signs')));
+    assert.equal(c.tableRows, 6); // the header and five rows, as before the fix round
+    assert.equal(c.pages, 1);
+  });
+  for (const id of ['N1', 'N3', 'N4'] as const) {
+    test(`${id} Esha Pal (a client total below zero): the sentence is on the slide`, async () => {
+      const c = await c21Of(id, 'Esha Pal');
+      assert.ok(c.onSlide.some((l) => l.includes(CLIENT)));
+    });
+  }
+});
+
+describe('W-144 fix round: the export gate (engine/validate/reconcile.ts) for a total below zero', () => {
+  const host = mb.loadLegacyHost();
+  const NOW = () => '2026-10-24T00:00:00.000Z';
+  const reviewOf = (id: Fam) => {
+    const loaded = loadBaseFile(baseWith(BOOKS[id]), `${id}.xlsx`, host.XLSX, { now: NOW });
+    if (!isLoaded(loaded)) throw new Error('base refused');
+    return computeReview({ loaded, asOn: ymdToDay(2026, 9, 30)!, labels: { family: 'Family', clients: {} }, acknowledged: [], answers: {} } as never,
+      { now: NOW, build: { buildId: 'x', channel: 'preview', libraries: [] } } as never);
+  };
+  const blocking = (r: unknown): string[] => reconcile(r as never).filter((x) => x.severity === 'Blocking').map((x) => x.message.replace(' No deck or workbook can be exported until the totals reconcile.', ''));
+  const pctValue = (v: number) => ({ kind: 'value' as const, v, unit: 'pct' as const, prov: { sources: [], method: 't' } });
+  type R = ReturnType<typeof reviewOf>;
+  const edit = (r: R, f: (x: any) => void): R => { const t = structuredClone(r) as any; f(t); return t; };
+  test('a total below zero with no share given passes; a class share given is refused with its message', () => {
+    const r = reviewOf('N4');
+    assert.ok(r.totals.cmv.kind === 'value' && r.totals.cmv.v < 0);
+    assert.deepEqual(blocking(r), []);
+    assert.deepEqual(blocking(edit(r, (t) => { t.assets.assets[0].line.pct = pctValue(60); })),
+      ['Percentages are given although the total market value is below zero.']);
+  });
+  test('a total of 0: as before', () => {
+    const r = reviewOf('N3');
+    assert.deepEqual(blocking(r), []);
+    assert.deepEqual(blocking(edit(r, (t) => { t.assets.assets[0].line.pct = pctValue(60); })),
+      ['Percentages are given although the total market value is 0 or missing.']);
+  });
+  test('a total above zero (also with a negative line): class or client shares that do not add up are still refused', () => {
+    for (const id of ['P1', 'N2'] as const) {
+      const r = reviewOf(id);
+      assert.deepEqual(blocking(r), [], id);
+      const cls = blocking(edit(r, (t) => { const l = t.assets.assets[1].line; l.pct = pctValue(l.pct.v + 1); }));
+      assert.ok(cls.some((m) => /^The class percentages add up to 101/.test(m)), `${id}: ${cls}`);
+      const cli = blocking(edit(r, (t) => { const c = t.byClient.columns[0]; c.sharePct = pctValue(c.sharePct.v + 1); }));
+      assert.ok(cli.includes('The client shares do not add up to 100.'), `${id}: ${cli}`);
+    }
   });
 });
