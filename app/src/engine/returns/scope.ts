@@ -76,20 +76,28 @@ function statedPayout(name: string): 'payout' | 'reinvest' | null {
 const numbersOf = (name: string): string => (name.match(/\d+(?:\.\d+)?/g) ?? []).join(' ');
 const isFundOfFunds = (name: string): boolean => / fund of funds? | fof /.test(` ${wordsOf(name)} `);
 
-// The guard's own reading of a name (the fix round of W-143, the Moderator's decision D133 (2)): for the guard ONLY, never
-// for the normaliser or the matcher's input, both names are cleaned of what does not tell one scheme from another:
-//   R1 the holding form "Demat" / "Non-Demat"; R2 an old name in a bracket opening "formerly", "erstwhile" or "earlier";
-//   R3 an ISIN (where BOTH names carry one, they must be equal, else no join); R4 a folio number; R5 "-P" / "-R" right
-//   after IDCW or Div read as payout / reinvestment.
+// The guard's own reading of a name (the fix round of W-143, the Moderator's decision D133 (2), narrowed by its second fix
+// after the financial re-check): for the guard ONLY, never for the normaliser or the matcher's input, both names are
+// cleaned of what does not tell one scheme from another, and only where the removed text cannot carry a difference
+// between two funds (when in doubt nothing is cleaned: a refused join is the safe failure):
+//   R1 the holding-form words "Demat" / "Non-Demat" alone (any other word beside them stays);
+//   R2 an old name in a bracket opening "formerly", "erstwhile" or "earlier", ONLY when the bracket holds no digit and
+//      no plan, option, payout or Fund-of-Fund word (else it stays and is compared);
+//   R3 an ISIN of the Indian layout (IN, E or F, issuer 4, security type 2 digits, serial 2, check digit); where BOTH
+//      names carry one, they must be equal, else no join;
+//   R4 a folio number of at least 5 digits after the word "folio" (a shorter number may be the fund's own: an index
+//      size, a series, a year);
+//   R5 "-P" / "-R" right after IDCW or Div read as payout / reinvestment (after any other word they stay).
 // Not cleaned and so still refused (D133 (3), until measured on real files): "DP" / "RP" as a plan, a scheme-code prefix,
 // an index provider ("Nifty Midcap 150" against "Midcap 150"); a name without a plan is never read as either plan.
-const ISIN = /\bIN[EF][A-Z0-9]{8}[0-9]\b/gi;
+const ISIN = /\bIN[EF][A-Z0-9]{4}[0-9]{2}[A-Z0-9]{2}[0-9]\b/gi;
+const FEATURE_WORD = /\d|\b(?:direct|regular|dir|reg|growth|gr|idcw|dividend|div|payout|reinvest|reinvestment|bonus|income|distribution|withdrawal|fof|fund\s+of\s+funds?)\b/i;
 function guardClean(name: string): string {
   return name
-    .replace(/\((?:formerly|erstwhile|earlier)\b[^)]*\)/gi, ' ')
-    .replace(/\(?\b(?:non[\s-]?demat|demat)\b\)?/gi, ' ')
+    .replace(/\((?:formerly|erstwhile|earlier)\b[^)]*\)/gi, (b) => (FEATURE_WORD.test(b) ? b : ' '))
+    .replace(/\b(?:non[\s-]?demat|demat)\b/gi, ' ')
     .replace(ISIN, ' ')
-    .replace(/\(?\bfolio(?:\s*no\.?)?\s*[:#]?\s*[0-9/]+\)?/gi, ' ')
+    .replace(/\bfolio(?:\s*no\.?)?\s*[:#]?\s*\d{5,}(?:\/\d+)?\b/gi, ' ')
     .replace(/\b(idcw|div)\s*-\s*p\b/gi, '$1 payout')
     .replace(/\b(idcw|div)\s*-\s*r\b/gi, '$1 reinvestment');
 }
@@ -139,6 +147,8 @@ const legacyKey = (name: string): string => normalize(name).join(' ');
  *      are the holding's; the holding joins only when exactly one name (one normaliseLabel) remains and no other agreeing
  *      name has its legacy key or the same distinctive words (no tie is broken; the answer never depends on the order of
  *      the IRR names or of the holdings: D133 (1));
+ *      A name stating no plan joins one stating a plan only when no name of the client with the same distinctive words
+ *      states the other plan;
  *   4. an IRR name picked in 3 by holdings of two or more different normaliseLabels joins none of them.
  * The stated features and distinctive words are read on the guard's cleaned names (guardClean, D133 (2)).
  * A holding that joins nothing is "without flows" (its base-file XIRR, D11), and an IRR instrument no holding joins is
@@ -161,6 +171,8 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     if (w === undefined) { w = distinctiveWords(stated(n).clean, amc); wordsMemo.set(k, w); }
     return w;
   };
+  const heldNamesOf = new Map<ClientId, string[]>();
+  for (const h of holdings) if (h.clientId !== null) heldNamesOf.set(h.clientId, [...(heldNamesOf.get(h.clientId) ?? []), h.instrumentName]);
   const m = new Map<string, HoldingId[]>();
   const claimers = new Map<string, Holding[]>();
   const rest: Holding[] = [];
@@ -195,6 +207,11 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     const label = normaliseLabel(hit);
     const key = legacyKey(hit);
     if (cands.some((c) => normaliseLabel(c) !== label && (legacyKey(c) === key || words(c, amc) === mine))) continue;
+    // A name that states no plan is never read as either plan where the client has a name of the same scheme stating the
+    // other plan (D133 (3)): "X - Growth" beside "X - Direct Plan - Growth" may be either plan, so it joins no Regular.
+    const plan = me.plan ?? stated(hit).plan;
+    if ((me.plan === null) !== (stated(hit).plan === null)
+      && [...namesOf.get(clientId)!, ...(heldNamesOf.get(clientId) ?? [])].some((n) => { const q = stated(n).plan; return q !== null && q !== plan && words(n, amc) === mine; })) continue;
     const k = instrumentKey(clientId, hit);
     const p = picks.get(k) ?? { labels: new Set<string>(), ids: [] };
     p.labels.add(normaliseLabel(h.instrumentName));

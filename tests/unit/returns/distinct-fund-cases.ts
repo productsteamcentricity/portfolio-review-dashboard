@@ -179,7 +179,70 @@ const RISK: [string, [string, string][], string[], Record<string, string | null>
   ['demat + non-demat same fund, both IRR names, one holding', [['d', OD]], ['Invented Orion Flexi Cap Fund Direct Growth (Demat)', 'Invented Orion Flexi Cap Fund Direct Growth (Non-Demat)'], { d: null }],
 ];
 
-/** The 497 cases of V-147b (TC-23's 399, V-147b's 88 shapes, its 10 risk cases), with the expected IRR name per holding. */
+/** V-147b's 26 adversarial cases of its re-check (amc "Invented Lyra Mutual Fund"): [id, holdings, IRR names, expected]. */
+export const ADV: [string, [string, string][], string[], Record<string, string | null>][] = [
+  ["1 two ISINs, same words", [["h", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth INF100L01AB3"]], ["Invented Lyra Flexi Cap Fund - Direct Plan - Growth INF100L01CD5"], {"h":null}],
+  ["2 two ISINs in brackets, plan-less", [["h", "Invented Lyra Flexi Cap Fund Growth (INF100L01AB3)"]], ["Invented Lyra Flexi Cap Fund Growth (INF100L01ZZ7)"], {"h":null}],
+  ["3 ISIN on holding, IRR other plan with ISIN", [["h", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth - INF100L01AB3"]], ["Invented Lyra Flexi Cap Fund - Regular Plan - Growth - INF100L01AC1"], {"h":null}],
+  ["4 ISIN-lookalike word hides the fund word", [["h", "Invented Lyra Technology INFOTECH2025 Fund - Direct Plan - Growth"]], ["Invented Lyra Technology Fund - Direct Plan - Growth"], {"h":null}],
+  ["5 ISIN-lookalike word in IRR name", [["h", "Invented Lyra Technology Fund - Direct Plan - Growth"]], ["Invented Lyra Technology INFOTECH2025 Fund - Direct Plan - Growth"], {"h":null}],
+  ["6 formerly X where X is held, no flows", [["m", "Invented Lyra Multi Cap Fund - Direct Plan - Growth"]], ["Invented Lyra Flexi Cap Fund (formerly Invented Lyra Multi Cap Fund) - Direct Plan - Growth"], {"m":null}],
+  ["7 formerly X held; both names held, only renamed has flows", [["m", "Invented Lyra Multi Cap Fund - Direct Plan - Growth"], ["f", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth"]], ["Invented Lyra Flexi Cap Fund (formerly Invented Lyra Multi Cap Fund) - Direct Plan - Growth"], {"m":null,"f":"Invented Lyra Flexi Cap Fund (formerly Invented Lyra Multi Cap Fund) - Direct Plan - Growth"}],
+  ["8 option only inside formerly bracket vs held Growth", [["g", "Invented Lyra Balanced Advantage Fund - Direct Plan - Growth"]], ["Invented Lyra Balanced Advantage Fund - Direct Plan (formerly Dividend Option)"], {"g":null}],
+  ["9 option only inside erstwhile bracket vs held IDCW", [["i", "Invented Lyra Balanced Advantage Fund - Direct Plan - IDCW"]], ["Invented Lyra Balanced Advantage Fund - Direct Plan (Erstwhile Growth Option)"], {"i":null}],
+  ["10 plan only inside formerly bracket vs held Regular", [["r", "Invented Lyra Liquid Fund - Regular Plan - Growth"]], ["Invented Lyra Liquid Fund (formerly Direct Plan) - Growth"], {"r":null}],
+  ["11 numbers only inside formerly bracket", [["n", "Invented Lyra Nifty Index Fund - Direct Plan - Growth"]], ["Invented Lyra Nifty Index Fund (formerly Nifty Next 50) - Direct Plan - Growth"], {"n":null}],
+  ["12 Demat Regular beside Direct no flows", [["d", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth"]], ["Invented Lyra Flexi Cap Fund - Regular Plan - Growth (Demat)"], {"d":null}],
+  ["13 Non-Demat IDCW beside Growth no flows", [["g", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth"]], ["Invented Lyra Flexi Cap Fund - Direct Plan - IDCW (Non-Demat)"], {"g":null}],
+  ["14 Demat Large and Mid beside Large Cap", [["l", "Invented Lyra Large Cap Fund - Direct Plan - Growth"]], ["Invented Lyra Large and Mid Cap Fund - Direct Plan - Growth (Demat)"], {"l":null}],
+  ["15 folio beside Next 50", [["n", "Invented Lyra Nifty 50 Index Fund - Direct Plan - Growth"]], ["Invented Lyra Nifty Next 50 Index Fund - Direct Plan - Growth (Folio 50123)"], {"n":null}],
+  ["16 folio number equals index number", [["n", "Invented Lyra Nifty 100 Index Fund - Direct Plan - Growth"]], ["Invented Lyra Nifty Index Fund - Direct Plan - Growth Folio 100"], {"n":null}],
+  ["17 folio hides series number", [["s", "Invented Lyra Fixed Term Plan Series 12 - Direct Plan - Growth"]], ["Invented Lyra Fixed Term Plan Series - Direct Plan - Growth (Folio No. 12)"], {"s":null}],
+  ["18 IDCW-P beside held Reinvestment", [["r", "Invented Lyra Balanced Advantage Fund - Regular Plan - IDCW Reinvestment"]], ["Invented Lyra Balanced Advantage Fund Reg IDCW-P"], {"r":null}],
+  ["19 Div-R beside held Payout", [["p", "Invented Lyra Balanced Advantage Fund - Regular Plan - IDCW Payout"]], ["Invented Lyra Balanced Advantage Fund Reg Div - R"], {"p":null}],
+  ["20 IDCW-P beside held Growth", [["g", "Invented Lyra Balanced Advantage Fund - Regular Plan - Growth"]], ["Invented Lyra Balanced Advantage Fund Reg IDCW-P"], {"g":null}],
+  ["21 both P and R spellings, held Payout and Reinvest, only P flows", [["p", "Invented Lyra Equity Savings Fund - Direct Plan - IDCW Payout"], ["r", "Invented Lyra Equity Savings Fund - Direct Plan - IDCW Reinvestment"]], ["Invented Lyra Equity Savings Fund Dir IDCW-P"], {"p":"Invented Lyra Equity Savings Fund Dir IDCW-P","r":null}],
+  ["22 DP read as plan stays refused vs Regular", [["r", "Invented Lyra Flexi Cap Fund - Regular Plan - Growth"]], ["Invented Lyra Flexi Cap Fund - DP - GR"], {"r":null}],
+  ["23 plan-less IRR vs held Direct + held Regular (Regular no flows)", [["d", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth"], ["r", "Invented Lyra Flexi Cap Fund - Regular Plan - Growth"]], ["Invented Lyra Flexi Cap Fund - Direct Plan - Growth", "Invented Lyra Flexi Cap Fund - Growth"], {"d":"Invented Lyra Flexi Cap Fund - Direct Plan - Growth","r":null}],
+  ["24 Midcap 150 vs Nifty Midcap 150 stays refused", [["m", "Invented Lyra Midcap 150 Index Fund - Direct Plan - Growth"]], ["Invented Lyra Nifty Midcap 150 Index Fund Direct Growth"], {"m":null}],
+  ["25 scheme-code prefix stays refused", [["h", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth"]], ["LFCDG - Invented Lyra Flexi Cap Fund Direct Growth"], {"h":null}],
+  ["26 Demat + ISIN differ, two IRR forms", [["h", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth (Demat) INF100L01AB3"]], ["Invented Lyra Flexi Cap Fund - Direct Plan - Growth INF100L01AB3", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth INF100L01XY9"], {"h":"Invented Lyra Flexi Cap Fund - Direct Plan - Growth INF100L01AB3"}],
+];
+/** The financial re-check's five wrong joins at the fix round's head (15450da), by id in ADV. */
+export const ADV_WRONG_AT_FIX_ROUND = ['4 ISIN-lookalike word hides the fund word', '5 ISIN-lookalike word in IRR name', '8 option only inside formerly bracket vs held Growth', '10 plan only inside formerly bracket vs held Regular', '11 numbers only inside formerly bracket'];
+/** Fix 2's own adversarial cases: two DIFFERENT funds that differ only by, or beside, a cleaned part: [rule: why, holding, IRR name]. */
+export const OWN_ADVERSARIAL: [string, string, string][] = [
+  ["R1: plan beside the marker", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth", "Invented Lyra Flexi Cap Fund (Demat - Regular Plan) - Growth"],
+  ["R1: option beside the marker", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth", "Invented Lyra Flexi Cap Fund - Direct Plan - Demat IDCW"],
+  ["R1: index words beside the marker", "Invented Lyra Nifty 50 Index Fund - Direct Plan - Growth", "Invented Lyra Nifty Next 50 Index Fund Demat - Direct Plan - Growth"],
+  ["R1: Fund of Fund beside the marker", "Invented Lyra Gold ETF - Direct Plan - Growth", "Invented Lyra Gold ETF Fund of Fund (Non-Demat) - Direct Plan - Growth"],
+  ["R1: series beside the marker", "Invented Lyra Fixed Maturity Plan Series 7 - Direct Plan - Growth", "Invented Lyra Fixed Maturity Plan Series 8 (Demat) - Direct Plan - Growth"],
+  ["R2: plan inside an earlier bracket", "Invented Lyra Liquid Fund - Direct Plan - Growth", "Invented Lyra Liquid Fund (earlier Regular Plan) - Growth"],
+  ["R2: option inside an erstwhile bracket", "Invented Lyra Liquid Fund - Direct Plan - IDCW", "Invented Lyra Liquid Fund - Direct Plan (erstwhile Bonus Option)"],
+  ["R2: year inside a formerly bracket", "Invented Lyra Target Maturity Fund 2028 - Direct Plan - Growth", "Invented Lyra Target Maturity Fund (formerly 2027 Series) - Direct Plan - Growth"],
+  ["R2: Fund of Fund inside a formerly bracket", "Invented Lyra Global Equity Fund - Direct Plan - Growth", "Invented Lyra Global Equity Fund (formerly Invented Lyra Global Equity Fund of Fund) - Direct Plan - Growth"],
+  ["R2: payout inside a formerly bracket", "Invented Lyra Balanced Advantage Fund - Direct Plan - IDCW Payout", "Invented Lyra Balanced Advantage Fund - Direct Plan - IDCW (formerly Dividend Reinvestment)"],
+  ["R2: old name is the held fund beside a wider one", "Invented Lyra Large Cap Fund - Direct Plan - Growth", "Invented Lyra Large and Mid Cap Fund (formerly Invented Lyra Large Cap Fund) - Direct Plan - Growth"],
+  ["R2: Gr inside a formerly bracket", "Invented Lyra Liquid Fund - Direct Plan - IDCW", "Invented Lyra Liquid Fund - Direct Plan (formerly Gr)"],
+  ["R3: 12-character lookalike INEQUITY2025", "Invented Lyra Equity Fund - Direct Plan - Growth", "Invented Lyra INEQUITY2025 Fund - Direct Plan - Growth"],
+  ["R3: 12-character lookalike INFRA2030ABC", "Invented Lyra Infra Fund - Direct Plan - Growth", "Invented Lyra INFRA2030AB1 Fund - Direct Plan - Growth"],
+  ["R3: two valid ISINs differ by the check digit", "Invented Lyra Nifty 50 Index Fund - Direct Plan - Growth INF100L01AB3", "Invented Lyra Nifty 50 Index Fund - Direct Plan - Growth (INF100L01AB4)"],
+  ["R3: valid ISIN beside the other plan", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth", "Invented Lyra Flexi Cap Fund - Regular Growth INF100L01AB3"],
+  ["R3: ISIN beside a missing index size", "Invented Lyra Nifty 100 Index Fund - Direct Plan - Growth", "Invented Lyra Nifty Index Fund INF100L01AB3 - Direct Plan - Growth"],
+  ["R4: two-digit folio equals the index size", "Invented Lyra Nifty 50 Index Fund - Direct Plan - Growth", "Invented Lyra Nifty Index Fund - Direct Plan - Growth (Folio 50)"],
+  ["R4: folio equals the series number", "Invented Lyra Fixed Term Plan Series 12 - Direct Plan - Growth", "Invented Lyra Fixed Term Plan Series - Direct Plan - Growth (Folio No. 12)"],
+  ["R4: three-digit folio equals the index size", "Invented Lyra Nifty 500 Index Fund - Direct Plan - Growth", "Invented Lyra Nifty Index Fund - Direct Plan - Growth Folio 500"],
+  ["R4: four-digit folio equals the maturity year", "Invented Lyra Target Maturity 2030 Fund - Direct Plan - Growth", "Invented Lyra Target Maturity Fund - Direct Plan - Growth (Folio 2030)"],
+  ["R4: long folio beside Next 50", "Invented Lyra Nifty 50 Index Fund - Direct Plan - Growth", "Invented Lyra Nifty Next 50 Index Fund - Direct Plan - Growth Folio 12345678"],
+  ["R4: long folio beside the other plan", "Invented Lyra Flexi Cap Fund - Direct Plan - Growth", "Invented Lyra Flexi Cap Fund - Regular Plan - Growth (Folio 98765432)"],
+  ["R5: IDCW-R beside a held payout", "Invented Lyra Balanced Advantage Fund - Regular Plan - IDCW Payout", "Invented Lyra Balanced Advantage Fund Reg IDCW-R"],
+  ["R5: Div-P beside a held reinvestment", "Invented Lyra Value Fund - Regular Plan - IDCW Reinvestment", "Invented Lyra Value Fund Reg Div-P"],
+  ["R5: -P after a word that is not IDCW", "Invented Lyra Liquid Fund - Direct Plan - Growth", "Invented Lyra Liquid Fund Direct Series-P Growth"],
+  ["R5: -P after Growth beside a held IDCW", "Invented Lyra Balanced Advantage Fund - Regular Plan - IDCW", "Invented Lyra Balanced Advantage Fund - Regular Plan - Growth-P"],
+  ["R5: Div-R beside a held Bonus", "Invented Lyra Balanced Advantage Fund - Regular Plan - Bonus", "Invented Lyra Balanced Advantage Fund Reg Div-R"],
+];
+
+/** The 523 cases of V-147b (TC-23's 399, V-147b's 88 shapes, its 10 risk and 26 adversarial cases), with the expected IRR name per holding. */
 export function joinCases(): JoinCase[] {
   const out: JoinCase[] = [];
   for (const [house, amc] of HOUSES) for (const [held, gone] of OPEN) {
@@ -216,6 +279,7 @@ export function joinCases(): JoinCase[] {
     out.push({ g: 'shape-is-other-plan', id, hold: [['s', s, OA, 'C1']], irr: [[irr, 'C1']], exp: { s: null } });
   }
   for (const [id, hs, irr, exp] of RISK) out.push({ g: 'risk', id, hold: hs.map(([i, n]) => [i, n, OA, 'C1'] as [string, string, string, string]), irr: irr.map((n) => [n, 'C1'] as [string, string]), exp });
+  for (const [id, hs, irr, exp] of ADV) out.push({ g: 'adv', id, hold: hs.map(([i, n]) => [i, n, 'Invented Lyra Mutual Fund', 'C1'] as [string, string, string, string]), irr: irr.map((n) => [n, 'C1'] as [string, string]), exp });
   return out;
 }
 

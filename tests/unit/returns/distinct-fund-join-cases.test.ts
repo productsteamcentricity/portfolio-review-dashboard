@@ -10,7 +10,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matcherJoin } from '../../../app/src/engine/returns/scope.ts';
 import { normaliseLabel } from '../../../app/src/engine/ids.ts';
-import { ORDER_BOOKS, joinCases, type JoinCase } from './distinct-fund-cases.ts';
+import { ADV, ADV_WRONG_AT_FIX_ROUND, OWN_ADVERSARIAL, ORDER_BOOKS, joinCases, type JoinCase } from './distinct-fund-cases.ts';
 
 type Any = any;
 
@@ -126,9 +126,9 @@ const REFUSED_BY_DESIGN = [
   ...['shape-alone', 'shape-sibling-own-flows', 'shape-sibling-no-flows'].flatMap((g) => ['scheme code bracket', 'scheme code prefix', 'house first word dropped'].map((s) => `${g} | ${s}`)),
 ].sort();
 
-describe('W-143 fix round (3): V-147b\'s 497 cases with the expected answer per case', () => {
+describe('W-143 fix round (3): V-147b\'s 523 cases with the expected answer per case', () => {
   const cases = joinCases();
-  test('497 cases: 0 wrong joins; every case right except the pinned same-fund refusals (478 right, 19 refused)', (t) => {
+  test('523 cases: 0 wrong joins; every case right except the pinned same-fund refusals (504 right, 19 refused)', (t) => {
     const wrong: string[] = [], refused: string[] = [], tally: Record<string, [number, number, number]> = {};
     for (const c of cases) {
       const got = run(c);
@@ -142,7 +142,7 @@ describe('W-143 fix round (3): V-147b\'s 497 cases with the expected answer per 
       if (isWrong) { wrong.push(`${key}: ${JSON.stringify(got)}`); row[1]++; } else if (isRefused) { refused.push(key); row[2]++; } else row[0]++;
     }
     t.diagnostic(`right/wrong/refused by group: ${Object.entries(tally).map(([g, v]) => `${g} ${v.join('/')}`).join('; ')}`);
-    assert.equal(cases.length, 497);
+    assert.equal(cases.length, 523);
     assert.deepEqual(wrong, []);
     assert.deepEqual(refused.sort(), REFUSED_BY_DESIGN);
   });
@@ -195,4 +195,23 @@ describe('W-143 fix round (3): two different funds beside each cleaned part neve
       assert.deepEqual(matcherJoin(H, [{ clientId: 'C', instrumentName: irrName }] as Any)('C' as Any, irrName), []);
     });
   }
+});
+
+describe('W-143 fix 2: no cleaning rule can hide a difference between two funds', () => {
+  const run1 = (held: string, irrName: string) => matcherJoin([{ id: 'h', instrumentName: held, clientId: 'C', amcLabel: 'Invented Lyra Mutual Fund' }] as Any, [{ clientId: 'C', instrumentName: irrName }] as Any)('C' as Any, irrName);
+  test('the financial re-check\'s five wrong joins at the fix round\'s head are refused (ISIN-shaped word; a formerly bracket holding the only option, plan or number)', () => {
+    for (const id of ADV_WRONG_AT_FIX_ROUND) {
+      const [, hs, irr, exp] = ADV.find((x) => x[0] === id)!;
+      const got = run({ g: 'adv', id, hold: hs.map(([i, n]) => [i, n, 'Invented Lyra Mutual Fund', 'C1']), irr: irr.map((n) => [n, 'C1']), exp });
+      assert.deepEqual(got, exp, id);
+    }
+  });
+  test('a plan-less IRR name beside the same scheme\'s Direct name joins no Regular holding (re-check case 23)', () => {
+    const [, hs, irr, exp] = ADV.find((x) => x[0].startsWith('23 '))!;
+    assert.deepEqual(run({ g: 'adv', id: '23', hold: hs.map(([i, n]) => [i, n, 'Invented Lyra Mutual Fund', 'C1']), irr: irr.map((n) => [n, 'C1']), exp }), exp);
+  });
+  for (const [why, held, irrName] of OWN_ADVERSARIAL) test(`${why}: never joined`, () => assert.deepEqual(run1(held, irrName), []));
+  test('at least five own cases per cleaning rule', () => {
+    for (const r of ['R1', 'R2', 'R3', 'R4', 'R5']) assert.ok(OWN_ADVERSARIAL.filter(([w]) => w.startsWith(`${r}:`)).length >= 5, r);
+  });
 });
