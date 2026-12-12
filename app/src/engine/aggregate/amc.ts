@@ -38,6 +38,17 @@ const ROUNDING = 1e-9;
 const cmvOf = (h: Holding): number => (h.cmv.kind === 'value' ? h.cmv.v : 0);
 
 /**
+ * A holding of the scope's mutual-fund book: its product passes the book's product test (isMfBookProduct, KI-099) and its
+ * value is not negative (a negative row is left out, as above). ONE test for every reader of "the mutual fund book": this
+ * page's shares, and the returns reader's funds (Portfolio Quants, E-132) and weighted returns (E-147) (W-108b; the
+ * Moderator's decision D128 (1) under the owner's delegation of 10 Dec 2026, he can overturn it). A holding with no value
+ * given is a holding of the book (the reader then treats its value as it does).
+ */
+export function inMfBook(h: Holding): boolean {
+  return isMfBookProduct(h.product) && !(cmvOf(h) < 0);
+}
+
+/**
  * The name of each house, by key (the live page's rule, KI-061 and OD-32): a house under one label keeps that label; a house
  * under several, or with a former name among them, takes the name the engine knows it by (AMC_DISPLAY), else the label with
  * the most market value, equal ones by the alphabet. `holdings` are the family's, so that no scope names a house differently.
@@ -67,7 +78,7 @@ export function amcHouseNames(holdings: readonly Holding[]): Map<string, string>
 export function computeAmc(holdings: readonly Holding[], capPct: number | null, names: ReadonlyMap<string, string>): AmcConcentration {
   if (capPct !== null && !(capPct > 0 && capPct <= 100)) throw new RangeError('the fund-house cap is a percent number above 0, up to 100');
   const negative = holdings.filter((h) => isMfBookProduct(h.product) && cmvOf(h) < 0);
-  const inBook = holdings.filter((h) => isMfBookProduct(h.product) && !(cmvOf(h) < 0));
+  const inBook = holdings.filter(inMfBook);
   const outside = holdings.filter((h) => !isMfBookProduct(h.product));
   const sum = (hs: readonly Holding[]): number => hs.reduce((s, h) => s + cmvOf(h), 0);
   const prov = (method: string, hs: readonly Holding[] = inBook): Provenance => ({ sources: sourcesOf(hs), method: `engine: ${method}` });
