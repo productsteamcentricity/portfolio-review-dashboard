@@ -30,6 +30,8 @@ import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-obser
 import { c14Renderer } from './components/C-14-swot.ts';
 import { c07Facts, c07OverlapHigh, c07Renderer } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
+import type { Composition } from '../../observations/compose.ts';
+import { noneFiredDeckReason } from './deck-reasons.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
@@ -68,8 +70,9 @@ export function screenLookthroughOptions(inp: ScreenDeckInput): LookthroughViewO
  * pages), empty when the deck has no C-13 (C-07 then says "not in this deck" for every card anyway); `narrativeIds`: the
  * observation ids C-13 prints (W-66b B4: narrative cards with a text), without the left-out ones. Computed once a deck.
  */
-export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): { leftOut: ReadonlySet<string>; narrativeIds: ReadonlySet<string> } {
-  const leftOut = c13InDeck ? c13LeftOutKeys(vm, scopeLabel, asOnText, measure, upload) : new Set<string>();
+export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>): { leftOut: ReadonlySet<string>; narrativeIds: ReadonlySet<string> } {
+  // W-115a1: with the composition, so C-13's plan measures the deck's data-quality lines it prints (deck-reasons.ts)
+  const leftOut = c13InDeck ? c13LeftOutKeys(vm, scopeLabel, asOnText, measure, upload, composition) : new Set<string>();
   const narrativeIds = new Set(vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c)) && !leftOut.has(c.key)).map((c) => c.id));
   return { leftOut, narrativeIds };
 }
@@ -105,7 +108,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   };
   // W-119b: the pointers of C-07 and C-14, once for the deck (observationPointers)
   let pointers: ReturnType<typeof observationPointers> | null = null;
-  const pointersOf = (vm: ObservationsVM) => (pointers ??= observationPointers(vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload()));
+  const pointersOf = (o: { vm: ObservationsVM; composition: Composition }) => (pointers ??= observationPointers(o.vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload(), o.composition));
   return {
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
@@ -142,12 +145,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
       return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap))(pptx, slide, ctx);
     },
-    'C-13': (pptx, slide, ctx) => c13Renderer(observations('C-13').vm, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx),
+    'C-13': (pptx, slide, ctx) => { const o = observations('C-13'); return c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition)(pptx, slide, ctx); },
     'C-14': (pptx, slide, ctx) => {
       const o = observations('C-14');
       // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to; W-119b:
       // without the ones C-13 leaves out (D33)
-      const { narrativeIds } = pointersOf(o.vm);
+      const { narrativeIds } = pointersOf(o);
       return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
@@ -170,13 +173,20 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
       // W-107a: the F10 note's share of the ticked pairs at or above the high-overlap threshold (the same ticked funds)
       const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap, sel) : null;
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap, overlapWhy, overlapHigh, ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
+      const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
-      const noObservations = c13 && !c13.dataPresent ? c13.reason
+      // W-115a1 (E8; the Moderator's decisions D103, D106, D109 under the owner's delegation of 10 Dec 2026, he can overturn them;
+      // ticket check 19 amendment 4): when no observation is shown, the deck form of the picker's reason (deck-reasons.ts
+      // noneFiredDeckReason; no "rules", no "not evaluated", no section pointer); the picker keeps its own line
+      const noObservations = c13 && !c13.dataPresent
+        ? ((o.composition.shown.length === 0 ? noneFiredDeckReason(o.composition, new Set(o.vm.notTested.map((r) => r.ruleId))) : null) ?? c13.reason)
         : !c13InDeck ? 'it is not among the slides of this deck; the observations are in section 3 of the review' : null;
-      const c13LeftOut = pointersOf(o.vm).leftOut;
-      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}) }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      const c13LeftOut = pointersOf(o).leftOut;
+      // W-115a1: the F5/F6 test (c07Facts: equity looked through when its exposure is a positive value), for the concentration row
+      const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;
+      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };

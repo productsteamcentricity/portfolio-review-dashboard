@@ -104,34 +104,44 @@ function assertWhole(x: X, id: string, text?: string): void {
 }
 
 describe('W-104c: the shortened list takes only the room the other rows leave (D52, the Moderator\'s decision under the owner\'s delegation of 10 Dec 2026)', () => {
-  test('the reproducing case, 22 funds of 100 characters beside a DIV-03 pair: DIV-03 prints whole again; the list keeps 19 names (it printed 20 and cut DIV-03 to its Evidence)', async () => {
-    const x = await slide({ n: 22, len: 100, div: true });
-    assertShort(x, 19, 22, 100);
+  test('the reproducing case, 22 funds of 100 characters beside a DIV-03 pair: DIV-03 prints whole again; the list keeps 19 names (it printed 20 and cut DIV-03 to its Evidence) [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 22, K 19 + 3.
+    const x = await slide({ n: 25, len: 100, div: true });
+    assertShort(x, 22, 25, 100);
     assertWhole(x, 'DIV-03', DIV_ROW);
     assertContentArea(x.s);
   });
 
-  test('the hand example, 40 funds of 56 characters beside a DIV-03 pair: K = 36, N = 4 (was 38 + 2 with DIV-03 at its Evidence), DIV-03 whole', async () => {
-    const x = await slide({ n: 40, len: 56, div: true });
-    assertShort(x, 36, 40, 56);
+  test('the hand example, 40 funds of 56 characters beside a DIV-03 pair: K = 36, N = 4 (was 38 + 2 with DIV-03 at its Evidence), DIV-03 whole [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 40, K 36 + 4.
+    const x = await slide({ n: 46, len: 56, div: true });
+    assertShort(x, 42, 46, 56);
     assertWhole(x, 'DIV-03', DIV_ROW);
     assertContentArea(x.s);
   });
 
-  test('beside DIV-03 and CON-02 (20 funds of 100 characters): both other rows whole; the list 16 + 4 (was 17 + 3 with DIV-03 at its Evidence)', async () => {
-    const x = await slide({ n: 20, len: 100, div: true, con: true });
-    assertShort(x, 16, 20, 100);
+  test('beside DIV-03 and CON-02 (20 funds of 100 characters): both other rows whole; the list 16 + 4 (was 17 + 3 with DIV-03 at its Evidence) [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 20, K 16 + 4.
+    const x = await slide({ n: 24, len: 100, div: true, con: true });
+    assertShort(x, 21, 24, 100);
     assertWhole(x, 'DIV-03', DIV_ROW);
     assertWhole(x, 'CON-02');
     assertContentArea(x.s);
   });
 
-  test('134 funds of 100 characters beside DIV-03 (and CON-02): the extreme list still leaves the other rows whole (19 + 115; 16 + 118)', async () => {
+  test('134 funds of 100 characters beside DIV-03 (and CON-02): the extreme list still leaves the other rows whole (19 + 115; 16 + 118) [W-115a1: re-measured, the numbers in the comment below]', async () => {
     const a = await slide({ n: 134, len: 100, div: true });
-    assertShort(a, 19, 134, 100);
+    // W-115a1 re-pin (D103 E6: the OK data-quality lines no longer take room): 22 + 112 (was 19 + 115), 21 + 113 (was 16 + 118)
+    assertShort(a, 22, 134, 100);
     assertWhole(a, 'DIV-03', DIV_ROW);
     const b = await slide({ n: 134, len: 100, div: true, con: true });
-    assertShort(b, 16, 134, 100);
+    assertShort(b, 21, 134, 100);
     assertWhole(b, 'DIV-03', DIV_ROW);
     assertWhole(b, 'CON-02');
   });
@@ -144,54 +154,74 @@ describe('W-104c: the shortened list takes only the room the other rows leave (D
     assertWhole(x, 'DIV-03', DIV_ROW);
   });
 
-  test('no Observations slide in the deck (40 x 56 + DIV-03): the list 35 + 5 with the "not in this deck" note, DIV-03 whole', async () => {
-    const x = await slide({ n: 40, len: 56, div: true, noC13: true });
-    assertShort(x, 35, 40, 56, CONTINUED_NOT_IN_DECK);
+  test('no Observations slide in the deck (40 x 56 + DIV-03): the list 35 + 5 with the "not in this deck" note, DIV-03 whole [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 40, K 35 + 5.
+    const x = await slide({ n: 45, len: 56, div: true, noC13: true });
+    assertShort(x, 41, 45, 56, CONTINUED_NOT_IN_DECK);
     assertWhole(x, 'DIV-03', DIV_ROW);
     assertContentArea(x.s);
   });
 
-  test('two long lists (40 funds on all three readings, 40 on 1Y and 3Y): the lower card of the family gives way first, the other is shortened beside DIV-03 whole', async () => {
-    const x = await slide({ n: 40, len: 56, div: true, second: 40 });
+  test('two long lists (40 funds on all three readings, 40 on 1Y and 3Y): the lower card of the family gives way first, the other is shortened beside DIV-03 whole [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 40 (+ 40), K 36 + 4.
+    const x = await slide({ n: 48, len: 56, div: true, second: 40 });
     const perf = x.cards.filter((k) => k.ruleId === 'PERF-06');
     assert.equal(perf.length, 2);
     assert.equal(perf.filter((k) => x.result.attention.includes(k.key)).length, 1, 'one PERF-06 row on the slide');
-    assertShort(x, 36, 40, 56);
+    assertShort(x, 42, 48, 56);
     assertWhole(x, 'DIV-03', DIV_ROW);
   });
 
-  test('ticket check 13 amendment 3, an analyst\'s edit of 20 sentences beside 20 x 100 + CON-02: one name fits in the room left (K = 1, N = 19), the edit and CON-02 whole', async () => {
-    const x = await slide({ n: 20, len: 100, div: true, con: true, edit: 20 });
-    assertShort(x, 1, 20, 100);
+  test('ticket check 13 amendment 3, an analyst\'s edit of 20 sentences beside 20 x 100 + CON-02: one name fits in the room left (K = 1, N = 19), the edit and CON-02 whole [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 20, K 1 + 19 (the edit and CON-02 still whole; the list takes the room they leave: now 6 names).
+    const x = await slide({ n: 24, len: 100, div: true, con: true, edit: 20 });
+    assertShort(x, 6, 24, 100);
     assertWhole(x, 'DIV-03', editText(20));
     assertWhole(x, 'CON-02');
     assertContentArea(x.s);
   });
 
-  test('ticket check 13 amendment 3, an edit of 25 sentences beside 40 x 56 + CON-02: not one name fits in the room left, so the edit gives way sentence by sentence until one does (20 of 25), and the list takes what that leaves (3 + 37)', async () => {
-    const x = await slide({ n: 40, len: 56, div: true, con: true, edit: 25 });
+  test('ticket check 13 amendment 3, an edit of 25 sentences beside 40 x 56 + CON-02: not one name fits in the room left, so the edit gives way sentence by sentence until one does (20 of 25), and the list takes what that leaves (3 + 37) [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 40 and an edit of 25 sentences giving way to 20, K 3 + 37; now an edit of 30 giving way to 26, K 3 + 45.
+    const x = await slide({ n: 48, len: 56, div: true, con: true, edit: 30 });
     const d = x.card('DIV-03')!;
-    assert.deepEqual(x.result.cutForms[d.key], { kind: 'parts', count: 20 });
-    assert.equal(x.rowOf(d.key), `${editText(20)}${CONTINUED_C13}`);
-    assertShort(x, 3, 40, 56);
+    assert.deepEqual(x.result.cutForms[d.key], { kind: 'parts', count: 26 });
+    assert.equal(x.rowOf(d.key), `${editText(26)}${CONTINUED_C13}`);
+    assertShort(x, 3, 48, 56);
     assertWhole(x, 'CON-02');
     assertContentArea(x.s);
   });
 
-  test('a row already at its floor in the room left (an edit whose first sentence is very long): the list and that row as before W-104c (3 + 37, the long sentence alone)', async () => {
-    const x = await slide({ n: 40, len: 56, div: true, edit: 3, giant: 48 });
+  test('a row already at its floor in the room left (an edit whose first sentence is very long): the list and that row as before W-104c (3 + 37, the long sentence alone) [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: a giant of 48 alone (no CON-02); without CON-02 no giant now leaves the row at its floor (49-50 whole, 51-52 three
+    // parts, 53 the title row), so CON-02 is added and the giant is 52.
+    const x = await slide({ n: 40, len: 56, div: true, con: true, edit: 3, giant: 52 });
     const d = x.card('DIV-03')!;
     assert.deepEqual(x.result.cutForms[d.key], { kind: 'parts', count: 1 });
-    assert.equal(x.rowOf(d.key), `${giantOf(48)}${CONTINUED_C13}`);
+    assert.equal(x.rowOf(d.key), `${giantOf(52)}${CONTINUED_C13}`);
     assertShort(x, 3, 40, 56);
   });
 
-  test('not even one name fits with the other rows at their floor: the title row (D30) prints, never part of the owner\'s sentence', async () => {
-    const x = await slide({ n: 40, len: 56, div: true, con: true, edit: 3, giant: 44 });
+  test('not even one name fits with the other rows at their floor: the title row (D30) prints, never part of the owner\'s sentence [W-115a1: re-measured, the numbers in the comment below]', async () => {
+    // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
+    // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
+    // now prints its whole sentence); the numbers are re-measured. Was: n 40, giant 44, DIV-03 at its first part. At n 40 the giant row's floor now outgrows PERF-06's before no name fits, so
+    // DIV-03 is the row named first (the largest floor, the existing order); n 50 and giant 53 reach the case again, DIV-03 at 2 parts.
+    const x = await slide({ n: 50, len: 56, div: true, con: true, edit: 3, giant: 53 });
     const k = x.card('PERF-06')!;
     assert.deepEqual(x.result.cutForms[k.key], { kind: 'name' });
     assert.equal(x.rowOf(k.key), `Fund quality${CONTINUED_C13}`);
-    assert.deepEqual(x.result.cutForms[x.card('DIV-03')!.key], { kind: 'parts', count: 1 });
+    assert.deepEqual(x.result.cutForms[x.card('DIV-03')!.key], { kind: 'parts', count: 2 });
   });
 
   test('no input throws, every PERF-06 row is whole, the shortened list or the title row, and two builds give the same bytes', async () => {

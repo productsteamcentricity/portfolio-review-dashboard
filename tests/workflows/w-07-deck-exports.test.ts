@@ -1220,7 +1220,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     assert.ok(all.includes(fresh), 'the fresh edit as typed');
     assert.ok(!all.includes('since changed'), 'the stale edit is not printed');
     assert.ok(all.includes(b!.text!), 'its generated text is');
-    assert.ok(c13.some((s) => notesOn(s, 'C-13').includes(`1 analyst edit was set aside: evidence changed (${b!.subject ? `${b!.ruleId} (${b!.subject})` : b!.ruleId})`)), c13.map((s) => notesOn(s, 'C-13')).join(' | '));
+    // W-115a1 re-pin (D106 R1; D102): the set-aside sentence names no rule or subject and carries no mark
+    assert.ok(c13.some((s) => notesOn(s, 'C-13').includes('1 analyst edit was set aside: evidence changed; the generated text is printed.')), c13.map((s) => notesOn(s, 'C-13')).join(' | '));
     for (const s of c13) assert.doesNotThrow(() => parseXml(s.xml));
   });
 
@@ -1259,9 +1260,10 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       const ol = rows.find((r) => r.startsWith('Overlap'))!;
       // the review's fault case: the strip's "Highest overlap pair" 27.36% (below 35) beside a row that now reads "evaluated"
       if (key === 'family') assert.equal(tile(s!, 'F10'), '27.36%');
-      assert.ok(ol.startsWith('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03)'), `${key}: ${ol}`);
-      assert.doesNotMatch(ol, /not evaluated|not produced by any engine/, `${key}: ${ol}`);
-      assert.ok(ol.endsWith('Not built: DIV-04, DIV-05.'), ol);
+      // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3): the row head without "(evaluated: ...)", the count tail
+      assert.ok(ol.startsWith('Overlap: no finding on the data supplied.'), `${key}: ${ol}`);
+      assert.doesNotMatch(ol, /not evaluated|not produced by any engine|DIV-0\d/, `${key}: ${ol}`);
+      assert.ok(ol.endsWith('Some tests are not built yet.'), ol);
     }
   });
 
