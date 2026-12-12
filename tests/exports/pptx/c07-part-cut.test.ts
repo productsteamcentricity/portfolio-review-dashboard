@@ -135,8 +135,10 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     });
   }
 
-  test('36 funds with a DIV-03 pair: both rows are cut at part ends; DIV-03 keeps its names and figure (Evidence alone), PERF-06 its ruled sentence', async () => {
-    const { c, rules } = composeBook({ funds: Array.from({ length: 36 }, (_x, i) => fundOf(i)), div: pair() });
+  test('36 funds with a DIV-03 pair: both rows are cut at part ends; DIV-03 keeps its names and figure (Evidence alone), PERF-06 its ruled sentence [W-115a1: now 41 funds]', async () => {
+    // W-115a1 re-pin (D103 E6: the OK data-quality lines no longer take room; the algorithm is unchanged): at 36 to 40 funds
+    // DIV-03 now prints whole; 41 funds reach the same case (both rows cut at part ends)
+    const { c, rules } = composeBook({ funds: Array.from({ length: 41 }, (_x, i) => fundOf(i)), div: pair() });
     const x = await slide(c, rules);
     const d = divCard(x.cards);
     assert.deepEqual(x.result.cutForms[d.key], { kind: 'parts', count: 1 });
@@ -252,7 +254,8 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     const d = divCard(x.cards);
     assert.ok(d.parts.some((p) => p.text === WORDING_AWAITING_OWNER), 'the screen card keeps the placeholder');
     assert.equal(x.rows.find((r) => r.startsWith('Evidence: ')), `${DIV_EV} Implication: The second fund adds little diversification.`);
-    assert.ok(x.notes.includes(`A part of DIV-03 is withheld (${WORDING_AWAITING_OWNER}); the other parts are printed.`), x.notes);
+    // W-115a1 re-pin (D106 R2; D102): the withheld sentence names no rule and carries no mark
+    assert.ok(x.notes.includes('A part of a finding on this slide is withheld; the other parts are printed.'), x.notes);
     assert.ok(!x.rows.join(' ').includes(WORDING_AWAITING_OWNER));
     // a CON-02 card with its implication withheld (synthetic composition)
     const con = composed({ ruleId: 'CON-02', severity: 'watch' }, 0);
@@ -261,13 +264,14 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     const y = await slide(c2, [], {});
     const row = y.rows.find((r) => r.startsWith('Diagnosis: Alpha AMC'))!;
     assert.equal(row, 'Diagnosis: Alpha AMC at 18.00% and Beta AMC at 17.00%: neither breaches the cap.');
-    assert.ok(y.notes.includes(`A part of CON-02 is withheld (${WORDING_AWAITING_OWNER}); the other parts are printed.`), y.notes);
+    assert.ok(y.notes.includes('A part of a finding on this slide is withheld; the other parts are printed.'), y.notes);
   });
 
   test('W-119a (was the EXPECTED GAP of TC-7 amendment 8): C-13 builds at 14, 15, 28 and 60 long-named funds; the C-07 row\'s "(continued on the Observations slide)" points at slides that hold the rest', async () => {
     // W-119a: a long generated finding continues on the following Observations slides, cut only between funds (the
     // Moderator's decisions D26 and D34 under the owner's delegation of 10 Dec 2026). 14 funds: one slide, as before.
-    for (const [n, pages] of [[14, 1], [15, 2], [28, 2], [60, 4]] as const) {
+    // W-115a1 re-pin (D103 E6: no "Data quality: OK." line under an OK bullet): 15 funds now fit one slide, 16 split (was 15)
+    for (const [n, pages] of [[14, 1], [15, 1], [16, 2], [28, 2], [60, 4]] as const) {
       const { c, rules } = composeBook({ funds: Array.from({ length: n }, (_x, i) => fundOf(i)) });
       const vm = observationsVM(c, {}, rules);
       const k = perfCard(vm.groups.flatMap((g) => g.items));
@@ -318,7 +322,9 @@ async function editedSlide(n: number, text: string, div = false) {
   const x = await slide(c, rules, { [k.key]: edit });
   // the whole text of the row's box up to its data-quality line (an edit may hold a line break)
   const box = x.s.shapes.find((o) => o.name === `C-07 attention ${x.result.attention.indexOf(k.key) + 1}`)!.text;
-  return { x, row: box.slice(0, box.lastIndexOf(`${NL}Data quality:`)), k };
+  // W-115a1 re-pin (D103 E6): an OK card prints no data-quality line on the deck, so the row is then the whole box
+  const dq = box.lastIndexOf(`${NL}Data quality:`);
+  return { x, row: dq >= 0 ? box.slice(0, dq) : box, k };
 }
 /** The edited-row oracle: the row is the whole text, the family's last-resort row, or the first k of the INTENDED sentences
  * (as the test built them, never as the code split them) followed by exactly the continuation note. */
@@ -470,7 +476,9 @@ describe('W-104a fix 1: an edited row is split only at an accepted sentence end;
     const c2 = { ...sampleComposition([]), shown: [held] } as Composition;
     const y = await slide(c2, [], {});
     assert.deepEqual(y.cards[0]!.parts.map((p) => p.text), [WORDING_AWAITING_OWNER]);
-    assert.ok(y.rows.includes(`Concentration: CON-01 fired; its text is left out (${WORDING_AWAITING_OWNER}).`), y.rows.join(' | '));
-    assert.ok(y.notes.includes(`1 observation is left out of this slide: 1 with ${WORDING_AWAITING_OWNER} (CON-01).`), y.notes);
+    // W-115a1 re-pin (D106; ticket check 19 amendment 6): no rule id in the row or the count (the composer's reason, a mark,
+    // stays for W-115b)
+    assert.ok(y.rows.includes(`Concentration: a finding fired; its text is left out (${WORDING_AWAITING_OWNER}).`), y.rows.join(' | '));
+    assert.ok(y.notes.includes(`1 observation is left out of this slide: 1 with ${WORDING_AWAITING_OWNER}.`), y.notes);
   });
 });

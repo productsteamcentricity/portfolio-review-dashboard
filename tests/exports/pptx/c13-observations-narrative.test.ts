@@ -56,7 +56,8 @@ describe('C-13 observations narrative', () => {
     assert.ok(text.includes(c.shown[0]!.text!.full), 'the generated text is printed instead');
     assert.ok(text.includes(fresh), 'the fresh edit is printed exactly');
     assert.ok(!text.includes(c.shown[1]!.text!.full));
-    assert.ok(onSlide(s).includes('1 analyst edit was set aside: evidence changed (CON-01); the generated text is printed'), onSlide(s));
+    // W-115a1 re-pin (D106 R1; D102): no rule id and no mark in the set-aside sentence
+    assert.ok(onSlide(s).includes('1 analyst edit was set aside: evidence changed; the generated text is printed.'), onSlide(s));
     const risk = s.shapes.find((o) => o.name === 'C-13 risk bullets')!;
     const ret = s.shapes.find((o) => o.name === 'C-13 return bullets')!;
     assert.ok(risk.y < ret.y);
@@ -69,7 +70,8 @@ describe('C-13 observations narrative', () => {
     const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
     assert.deepEqual(result.leftOut, [{ ruleId: 'CON-02', reason: 'no text' }]);
     const on = onSlide(inv.slides[0]!);
-    assert.ok(on.includes('1 observation is left out of this slide: 1 with no text (CON-02).'), on);
+    // W-115a1 re-pin (D106: no rule id in the count)
+    assert.ok(on.includes('1 observation is left out of this slide: 1 with no text.'), on);
     assert.ok(on.includes(vm.groups.find((g) => g.driver === 'both')!.note!), on);
   });
 
@@ -91,22 +93,29 @@ describe('C-13 observations narrative', () => {
   });
 
   test('W-66b B2: each bullet carries its data quality and status notes (STALE DATA card, DIV-08 basis lines), every page', async () => {
+    // W-115a1 re-pin (D103 E6; ticket check 19 amendments 7, 8; D109): the deck form read from the composition's observation: no
+    // status in capitals, no framework note (the coverage ratio, the ISO date), nothing for OK; the rule's card notes (DIV-08's
+    // basis lines, CARD_NOTES_FILL) still print, the "DIV-08 on this scope: " head dropped
     const basis = ['Basis: the index fund proxy of the scope (default awaiting the owner).', 'The proxy is chosen by assets under management.'];
     const c = composition([
       { ruleId: 'PERF-06', driver: 'return', status: 'STALE DATA', notes: ['input funds is stale, as on 2026-06-30'] },
-      { ruleId: 'DIV-08', driver: 'return', status: 'PARTIAL COVERAGE', notes: basis },
+      { ruleId: 'DIV-08', driver: 'return', status: 'PARTIAL COVERAGE', notes: ['coverage of top10Pct is 0.65, below coverage_qualify 0.8'], cardNotes: [...basis, 'DIV-08 on this scope: the proxy holds 40.00%.'] },
       { ruleId: 'CON-01' },
     ]);
-    const { inv } = await deckOf((pptx) => renderC13(pptx, vmOf(c), opts));
+    const { inv } = await deckOf((pptx) => renderC13(pptx, vmOf(c), { ...opts, composition: c }));
     const text = inv.slides.map(bullets).join(' | ');
-    assert.ok(text.includes('Data quality: STALE DATA. input funds is stale, as on 2026-06-30.'), text);
-    assert.ok(text.includes(`Data quality: PARTIAL COVERAGE. ${basis.join(' ')}`), text);
-    assert.ok(text.includes('Data quality: OK.'));
+    assert.ok(text.includes('Data quality: stale data, as on 30 Jun 2026.'), text);
+    assert.ok(text.includes(`Data quality: partial coverage. ${basis.join(' ')} The proxy holds 40.00%.`), text);
+    assert.ok(!/OK\.|STALE DATA|PARTIAL COVERAGE|2026-06-30|coverage_qualify|DIV-08 on this scope/.test(text), text);
+    // without the composition no data-quality line prints (the renderer never falls back to the view-model's merged notes)
+    const bare = (await deckOf((pptx) => renderC13(pptx, vmOf(c), opts))).inv.slides.map(bullets).join(' | ');
+    assert.ok(!bare.includes('Data quality'), bare);
     // Forced overflow: 8 cards with many status notes page on (fewer a slide); every card and every note printed once.
+    // W-115a1 re-pin (D103 E6): the deck prints the card notes, not the framework's, so the many lines are card notes here
     const many = composition(Array.from({ length: 8 }, (_x, k) => ({ ruleId: 'CON-01', subject: `h${k}`, status: 'STALE DATA' as const,
-      notes: Array.from({ length: 12 }, (_y, j) => `Made up status note ${j + 1} of card ${k + 1}, long enough to take most of a line on the slide at this size.`) })));
+      cardNotes: Array.from({ length: 12 }, (_y, j) => `Made up status note ${j + 1} of card ${k + 1}, long enough to take most of a line on the slide at this size.`) })));
     const vm = vmOf(many);
-    const r = await deckOf((pptx) => renderC13(pptx, vm, opts));
+    const r = await deckOf((pptx) => renderC13(pptx, vm, { ...opts, composition: many }));
     assert.ok(r.result.pages > 1, `${r.result.pages}`);
     assert.deepEqual(r.result.printed.flat(), vm.groups.flatMap((g) => g.items.map((x) => x.key)));
     const all = r.inv.slides.map(bullets).join(' | ');
@@ -118,7 +127,8 @@ describe('C-13 observations narrative', () => {
     const c = composition([{ ruleId: 'CON-01', subject: 'house-a' }, { ruleId: 'CON-01', subject: 'house-b' }]);
     const vm = vmOf(c, [editOf(c, 0, 'Edit one made on old figures.', true), editOf(c, 1, 'Edit two made on old figures.', true)]);
     const { inv } = await deckOf((pptx) => renderC13(pptx, vm, opts));
-    assert.ok(onSlide(inv.slides[0]!).includes('2 analyst edits were set aside: evidence changed (CON-01 (house-a); CON-01 (house-b)); the generated text is printed'), onSlide(inv.slides[0]!));
+    // W-115a1 re-pin (D106 R1; D119 (4) plural): counted, no rule id or subject, no mark
+    assert.ok(onSlide(inv.slides[0]!).includes('2 analyst edits were set aside: evidence changed; the generated texts are printed.'), onSlide(inv.slides[0]!));
     const c25 = composition(Array.from({ length: 25 }, (_x, k) => ({ ruleId: 'CON-01', subject: `h${k}` })));
     const vm25 = vmOf(c25, Array.from({ length: 25 }, (_x, k) => editOf(c25, k, `Old edit ${k}.`, true)));
     const r = await deckOf((pptx) => renderC13(pptx, vm25, opts));

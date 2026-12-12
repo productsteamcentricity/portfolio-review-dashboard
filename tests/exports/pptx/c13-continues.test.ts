@@ -87,13 +87,15 @@ async function frameDeck(c: Composition, rules: AnyRule[], edits: Record<string,
 /** The hand-worked split (ticket check 12 amendment 8, recomputed without the drafter's prefix): first and last fund a slide. */
 const HAND: Record<number, [number, number][]> = {
   14: [[1, 14]],
-  15: [[1, 14], [15, 15]],
+  // W-115a1 re-pin (D103 E6: no "Data quality: OK." line under an OK bullet): 15 funds now fit one slide; 16 split as 15 did
+  15: [[1, 15]],
+  16: [[1, 15], [16, 16]],
   28: [[1, 13], [14, 28]],
   60: [[1, 9], [10, 26], [27, 43], [44, 60]],
 };
 
 describe('W-119a: C-13 continues a long generated finding on the following slides', () => {
-  for (const n of [14, 15, 28, 60]) {
+  for (const n of [14, 15, 16, 28, 60]) {
     test(`${n} long-named funds on all three readings, through the full frame build: ${HAND[n]!.length} Observations slide(s), cut between funds, nothing lost`, async () => {
       const { c, rules } = book(funds(n));
       const { deck, slides, vm } = await frameDeck(c, rules);
@@ -117,7 +119,8 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
         const bullets = s.shapes.filter((o) => / bullets$/.test(o.name)).map((o) => o.text).join(NL);
         // piece 1: bullet mark and the data-quality line; a later piece: neither, and no rule id
         assert.equal(bullets.startsWith(`${BULLET} `), i === 0);
-        assert.equal(bullets.includes('Data quality:'), i === 0);
+        // W-115a1 re-pin (D103 E6): an OK finding prints no data-quality line on any piece (was: on piece 1)
+        assert.equal(bullets.includes('Data quality:'), false);
         assert.ok(!bullets.includes('PERF-06'), 'no rule id on the slide text');
         // W-119b: a later piece opens with the label taken from the finding's own sentence (changed pin: W-119a had none)
         assert.equal(labelOf(s), i === 0 ? null : 'Lag on all three readings, 1Y, 3Y and 5Y');
@@ -148,8 +151,9 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     });
   }
 
-  test('renderC13 alone: 14 funds print whole as today (one bullet, the text as composed); 15 split; pieces and printed', async () => {
-    for (const [n, pages] of [[14, 1], [15, 2], [28, 2], [60, 4]] as const) {
+  test('renderC13 alone: 14 funds print whole as today (one bullet, the text as composed); 15 split; pieces and printed [W-115a1: 15 whole, 16 split]', async () => {
+    // W-115a1 re-pin (D103 E6): 15 funds now fit one slide, 16 split
+    for (const [n, pages] of [[14, 1], [15, 1], [16, 2], [28, 2], [60, 4]] as const) {
       const vm = observationsVM(book(funds(n)).c, {}, [PERF_06]);
       const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
       const key = perfCard(vm).key;
@@ -209,7 +213,8 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     // W-119b (financial review N2; changed pin): the reason fits leftOutSentence's frame "<n> with <reason>"
     assert.equal(C13_TOO_LONG, 'its text longer than one slide');
     const s = inv.slides[0]!;
-    assert.ok(notesOf(s).includes('1 observation is left out of this slide: 1 with its text longer than one slide (PERF-06).'), notesOf(s));
+    // W-115a1 re-pin (D106: no rule id in the count)
+    assert.ok(notesOf(s).includes('1 observation is left out of this slide: 1 with its text longer than one slide.'), notesOf(s));
     assert.deepEqual(headingsOf(s), []);
     assert.equal(s.shapes.filter((o) => / bullets$/.test(o.name)).length, 0);
     assert.ok(!s.xml.includes(perfCard(vm).parts.find((p) => p.label === 'Diagnosis')!.text.slice(0, 200)), 'the sentence is never printed in part');
@@ -286,13 +291,17 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     const key = perfCard(vm).key;
     const perfPages = result.printed.flatMap((p, i) => (p.includes(key) ? [i] : []));
     assert.equal(perfPages.length, 2);
-    const aside = inv.slides.map((s) => notesOf(s).split('1 analyst edit was set aside: evidence changed (PERF-06 (behind on 1Y+3Y+5Y))').length - 1);
+    // W-115a1 re-pin (D106 R1): the set-aside sentence without rule id, subject or mark
+    const aside = inv.slides.map((s) => notesOf(s).split('1 analyst edit was set aside: evidence changed; the generated text is printed.').length - 1);
     assert.equal(aside.reduce((a, b) => a + b, 0), 1, aside.join(','));
     assert.equal(aside[perfPages[0]!], 1);
     const dq = inv.slides.map((s) => s.shapes.filter((o) => / bullets$/.test(o.name)).map((o) => o.text).join(NL).split(`Data quality: ${perfCard(vm).status}.`).length - 1);
     const div = vm.groups.flatMap((g) => g.items).find((k) => k.ruleId === 'DIV-03');
-    assert.equal(dq.reduce((a, b) => a + b, 0), div ? 2 : 1);
-    const withheld = inv.slides.map((s) => (notesOf(s).match(/A part of DIV-03 is withheld/g) ?? []).length);
+    // W-115a1 re-pin (D103 E6): OK findings print no data-quality line on the deck (was 2 or 1); D106 R2: the withheld sentence names no rule
+    assert.equal(perfCard(vm).status, 'OK');
+    assert.equal(dq.reduce((a, b) => a + b, 0), 0);
+    assert.ok(div === undefined || div.status === 'OK');
+    const withheld = inv.slides.map((s) => (notesOf(s).match(/A part of a finding on this slide is withheld/g) ?? []).length);
     assert.ok(withheld.reduce((a, b) => a + b, 0) <= 1, withheld.join(','));
     // the long finding starts on a fresh page: no other card shares the page of its first piece
     assert.deepEqual(result.printed[perfPages[0]!], [key]);
@@ -302,7 +311,8 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
   test('W-119b (was the EXPECTED GAP): an analyst\'s edited text longer than a slide continues at its sentences; nothing lost, no refusal', async () => {
     const { c, rules } = book(funds(28));
     const k = perfCard(observationsVM(c, {}, rules));
-    const text = Array.from({ length: 90 }, (_x, i) => `The analyst writes sentence number ${i + 1} about the funds of this family and what to watch next.`).join(' ');
+    // W-115a1 re-pin (D103 E6: the OK data-quality line no longer takes room): 90 sentences now fit one slide, 92 do not (was 90)
+    const text = Array.from({ length: 92 }, (_x, i) => `The analyst writes sentence number ${i + 1} about the funds of this family and what to watch next.`).join(' ');
     const edit: ObservationEdit = { key: k.key, scopeKey: 'family', ruleId: k.ruleId, fingerprint: k.fingerprint, textGenerated: k.text!, text, editedAt: '2026-12-10T10:00:00Z' };
     const vm = observationsVM(c, { [k.key]: edit }, rules);
     const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));

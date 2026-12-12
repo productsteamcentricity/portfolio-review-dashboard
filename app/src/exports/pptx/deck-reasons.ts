@@ -82,10 +82,12 @@ export type DeckReasonContext = { equityLookedThrough?: boolean };
 
 const ruleOf = (id: string) => RULES.find((r) => r.id === id);
 
-/** A silent result where the rule was evaluated and found nothing (the framework's TRIGGER_NOT_MET, alone or with the
- * outcome note withOutcomeNotes adds after "; "): "did not fire". Any other silent result (coverage, stale data,
- * framework.ts:282-287 and :303-307) could not be assessed (ticket check 19 amendment 3; D109). */
-export const didNotFire = (r: NotFired): boolean => r.kind === 'silent' && (r.reason === TRIGGER_NOT_MET || r.reason.startsWith(`${TRIGGER_NOT_MET}; `));
+/** A silent result where the rule was evaluated and found nothing: "did not fire". A rule silent because coverage is too low
+ * or the data is stale (framework.ts:282-287 and :303-307: status PARTIAL COVERAGE or STALE DATA and a reason other than the
+ * framework's TRIGGER_NOT_MET, alone or with the outcome note withOutcomeNotes adds after "; ") could not be assessed (ticket
+ * check 19 amendment 3; D109). The status and the exact constant are compared, never words of the reason. */
+const triggerNotMet = (reason: string): boolean => reason === TRIGGER_NOT_MET || reason.startsWith(`${TRIGGER_NOT_MET}; `);
+export const didNotFire = (r: NotFired): boolean => r.kind === 'silent' && !((r.status === STATUS.PARTIAL || r.status === STATUS.STALE) && !triggerNotMet(r.reason));
 /** The rule's outcome note of a "did not fire" result (the text after "trigger not met; "), or null. */
 export const outcomeNoteOf = (r: NotFired): string | null => (didNotFire(r) && r.reason.startsWith(`${TRIGGER_NOT_MET}; `) ? r.reason.slice(TRIGGER_NOT_MET.length + 2) : null);
 
@@ -146,7 +148,7 @@ export function noteSentence(note: string): string {
  * E8, the deck form of the picker's noneFiredReason (D103, D106, D109; ticket check 19 amendment 4): "No observation of this
  * scope fired" only when nothing is hidden, else "<n> findings fired; their texts are not printed"; then the counts of the
  * other tests: could not be assessed (not evaluated, not applicable, error, silent for coverage or stale data), did not fire,
- * tested on the family only (D106's words); a zero part is dropped; no pointer to a section. The picker keeps its own line.
+ * run on the family only (D119 (2)); a zero part is dropped; no pointer to a section. The picker keeps its own line.
  */
 export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppressed'>, notTestedIds: ReadonlySet<string>): string | null {
   const rows = c.notFired.filter((r) => !notTestedIds.has(r.ruleId));
@@ -160,7 +162,8 @@ export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppresse
   const parts = [
     ...(couldNot > 0 ? [`${couldNot} could not be assessed on the data supplied`] : []),
     ...(didNot > 0 ? [`${didNot} did not fire`] : []),
-    ...(tested > 0 ? [`${tested} ${tested === 1 ? 'is' : 'are'} tested on the family only`] : []),
+    // D119 (2): one voice, "run"
+    ...(tested > 0 ? [`${tested} ${tested === 1 ? 'is' : 'are'} run on the family only`] : []),
   ];
   if (parts.length === 0) return lead;
   const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]!}`;
@@ -187,7 +190,8 @@ export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality' | 
       const d = m ? ymdToDay(Number(m[1]), Number(m[2]), Number(m[3])) : null;
       return d === null ? [] : [d];
     }));
-    out.push(days.length > 0 ? `Data quality: ${STATUS_PHRASE[STATUS.STALE]}, as on ${formatDay(Math.min(...days) as never)}.` : `Data quality: ${STATUS_PHRASE[STATUS.STALE]}.`);
+    // D119 (5): with no date to give, "Data quality: some of the data is out of date."
+    out.push(days.length > 0 ? `Data quality: ${STATUS_PHRASE[STATUS.STALE]}, as on ${formatDay(Math.min(...days) as never)}.` : 'Data quality: some of the data is out of date.');
   } else if (st !== 'OK') {
     out.push(`Data quality: ${STATUS_PHRASE[st as keyof typeof STATUS_PHRASE] ?? 'not known'}.`);
   }
@@ -218,7 +222,9 @@ export function deckSetAsideSentences(list: readonly { kind: 'stale' | 'lint' }[
   for (const [kind, lead] of [['stale', 'evidence changed'], ['lint', 'its text is not ready to print']] as const) {
     const n = list.filter((x) => x.kind === kind).length;
     if (n === 0) continue;
-    out.push(`${n === 1 ? '1 analyst edit was set aside' : `${n} analyst edits were set aside`}: ${lead}; the generated text is printed.`);
+    // D119 (4): the plural "their texts are not ready to print; the generated texts are printed."
+    if (n === 1) out.push(`1 analyst edit was set aside: ${lead}; the generated text is printed.`);
+    else out.push(`${n} analyst edits were set aside: ${kind === 'lint' ? 'their texts are not ready to print' : lead}; the generated texts are printed.`);
   }
   return out;
 }

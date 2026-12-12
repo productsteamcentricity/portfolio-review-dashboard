@@ -58,14 +58,18 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.ok(on.startsWith('Family. Portfolio as on 30 Sep 2026.'), on);
     assert.ok(on.includes('3 further observations needing attention are not on this slide'), on);
     assert.ok(on.includes('1 further positive observation is not on this slide (4 at most), on the Observations slide.'), on);
-    assert.ok(on.includes('1 analyst edit was set aside: evidence changed (CON-01)'), on);
+    // W-115a1 re-pin (D106 R1; D102): no rule id and no mark in the set-aside sentence
+    assert.ok(on.includes('1 analyst edit was set aside: evidence changed; the generated text is printed.'), on);
+    assert.ok(!on.includes('(CON-01)'), on);
     const rows = rowsOf(s);
     assert.equal(rows.length, 6);
     assert.ok(rows[0]!.startsWith('Diagnosis: ') && rows[0]!.includes(c.shown[5]!.text!.full), rows[0]);
-    assert.ok(rows[0]!.includes('Data quality: OK.'), rows[0]);
+    // W-115a1 re-pin (D103 E6): an OK card prints no data-quality line on the deck
+    assert.ok(!rows[0]!.includes('Data quality'), rows[0]);
     assert.ok(!rows.join(' ').includes('since changed'), 'the stale edit is not printed');
-    // B5: DIV-03 (the overlap family's only built rule) not evaluated: the row leads with it; DIV-04, DIV-05 named as not built.
-    assert.equal(rows[4], 'Overlap: not evaluated. DIV-03, not evaluated: no overlap data. Not built: DIV-04, DIV-05.');
+    // B5: DIV-03 (the overlap family's only built rule) not evaluated: the row leads with it; DIV-04, DIV-05 counted as not built.
+    // W-115a1 re-pin (D102, D103, D109): no missing input on the allow-list, so the fallback; no rule id
+    assert.equal(rows[4], 'Overlap: could not be assessed on the data supplied. Some tests are not built yet.');
     assert.equal(s.shapes.find((o) => o.name === 'C-07 verdict text')!.text, `OUR VIEW  ${C07_NO_VERDICT}`);
     // B1: F1 to F3 and F4 the overview's own strings; the facts no view-model gives say "not shown on this slide yet".
     const kpi = (id: string) => overview.kpis.find((k) => k.id === id)!.figure.display;
@@ -88,7 +92,16 @@ describe('C-07 Review snapshot (Review Only)', () => {
   test('B2: a STALE DATA card prints its status and notes in its row', async () => {
     const c = composition([{ ruleId: 'CON-01', status: 'STALE DATA', notes: ['input funds is stale, as on 2026-06-30'] }]);
     const { inv } = await draw(c, vmOf(c));
-    assert.ok(rowsOf(inv.slides[0]!)[0]!.includes('Data quality: STALE DATA. input funds is stale, as on 2026-06-30.'));
+    // W-115a1 re-pin (D103 E6; D119 (5)): no status in capitals, no framework note; "funds" is not an input key of CON-01, so
+    // the framework's stale note cannot be rebuilt and no date is given
+    const row = rowsOf(inv.slides[0]!)[0]!;
+    assert.ok(row.includes('Data quality: some of the data is out of date.'), row);
+    assert.ok(!/STALE DATA|input funds|2026-06-30/.test(row), row);
+    // the framework's own note for CON-01's input "houses": the date in the house format, never ISO (D103)
+    const c2 = composition([{ ruleId: 'CON-01', status: 'STALE DATA', notes: ['input houses is stale, as on 2026-06-30'] }]);
+    const row2 = rowsOf((await draw(c2, vmOf(c2))).inv.slides[0]!)[0]!;
+    assert.ok(row2.includes('Data quality: stale data, as on 30 Jun 2026.'), row2);
+    assert.ok(!row2.includes('2026-06-30'), row2);
   });
 
   test('B5: every built rule evaluated and silent: "no rule of this family fired", with the rules evaluated and not built', async () => {
@@ -98,7 +111,8 @@ describe('C-07 Review snapshot (Review Only)', () => {
     // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": no working mark on the slide
     // W-107a-fix (decision D76 of the Moderator under the owner's delegation of 10 Dec 2026, revising D67): pin moved: a
     // family with no neutral line ends at "(evaluated: ...)." and keeps "Not built"; "its neutral fact line is not built yet" goes
-    assert.ok(rows.includes('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). Not built: DIV-04, DIV-05.'), rows.join(' | '));
+    // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3 with D103's E9 words): no "(evaluated: <ids>)", the count tail
+    assert.ok(rows.includes('Overlap: no finding on the data supplied. Some tests are not built yet.'), rows.join(' | '));
   });
 
   test('B6: a positive card of a family rule is printed once, under "What is working"; the family row points to it', async () => {
@@ -108,7 +122,8 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const s = inv.slides[0]!;
     const all = s.shapes.map((o) => o.text).join(' | ');
     assert.equal(all.split(c.shown[0]!.text!.full).length - 1, 1, 'printed once');
-    assert.ok(rowsOf(s).includes('Concentration: CON-05 (x) fired; it is under "What is working".'), rowsOf(s).join(' | '));
+    // W-115a1 re-pin (D109; ticket check 19 amendment 6): the pointer row without the rule id
+    assert.ok(rowsOf(s).includes('Concentration: a finding fired; it is under "What is working".'), rowsOf(s).join(' | '));
     assert.equal(result.working.length, 1);
   });
 
@@ -136,7 +151,8 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const { c, vm } = run();
     const adv = c07Facts({ overview: standardVM(), scope: 'advisor' });
     assert.ok(adv.facts.slice(0, 3).every((f) => f.display === null && f.why === 'an adviser\'s totals are not shown on this slide yet'));
-    assert.equal(adv.facts[3]!.why, 'the asset allocation is drawn for the family only in this build');
+    // W-115a1 re-pin (D106: "drawn for the family only", no "this build")
+    assert.equal(adv.facts[3]!.why, 'the asset allocation is drawn for the family only');
     const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: adv, rules: RULES }, opts));
     assert.ok(onSlide(inv.slides[0]!).includes('an adviser\'s totals are not shown on this slide yet'));
     assert.throws(() => renderC07({} as never, { vm, composition: { ...c, mode: 'RB' }, facts: adv, rules: RULES }, opts), /With Rebalancing variant is not built/);
@@ -151,7 +167,8 @@ describe('C-07 Review snapshot (Review Only)', () => {
     });
     const { inv } = await draw(c, vmOf(c));
     const row = rowsOf(inv.slides[0]!).find((r) => r.startsWith('Concentration'))!;
-    assert.equal(row, `Concentration: CON-04 fired; its text is not printed (${gate}).`);
+    // W-115a1 re-pin (D37 as revised by D109; ticket check 19 amendments 5, 6): no rule id, no composer reason, no pointer
+    assert.equal(row, 'Concentration: a finding fired; its text is not in this deck.');
     assert.ok(!/no rule of this family fired/.test(row));
   });
 

@@ -224,8 +224,10 @@ describe('W-119b C: PERF-07 breaks between funds (one evidence group a named fun
 });
 
 describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or C-14', () => {
-  test('134 long-named funds: the exact C-13 line, the exact C-07 row, and C-14 without the pointer', async () => {
-    const { c, rules } = book(134);
+  test('134 long-named funds: the exact C-13 line, the exact C-07 row, and C-14 without the pointer [W-115a1: now 137]', async () => {
+    // W-115a1 re-pin (D103 E6: no "Data quality: OK." line under the bullet): the owner's sentence of 134 to 136 funds now fits
+    // an empty slide; 137 funds is the first book it does not (the same case: left out, counted, not pointed to)
+    const { c, rules } = book(137);
     const vm = observationsVM(c, {}, rules);
     const k = cardOf(vm, 'PERF-06');
     assert.deepEqual([...c13LeftOutKeys(vm, 'Family', '31 Oct 2026', cambria)], [k.key]);
@@ -235,7 +237,8 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     const at = deck.numbering.find((x) => x.id === 'C-13')!;
     assert.equal(at.pages, 1);
     const c13 = [slides[at.first - 1]!];
-    assert.ok(notesOf(c13[0]!).includes('1 observation is left out of this slide: 1 with its text longer than one slide (PERF-06).'), notesOf(c13[0]!));
+    // W-115a1 re-pin (D106: no rule id in the count)
+    assert.ok(notesOf(c13[0]!).includes('1 observation is left out of this slide: 1 with its text longer than one slide.'), notesOf(c13[0]!));
     const c07 = slides.find((s) => s.shapes.some((o) => o.name === 'C-07 attention 1'))!;
     const row = c07.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0]!;
     // W-104b (the owner's ruling 23; the Moderator's decision D12 as re-thought): the fund list shortened, with the note
