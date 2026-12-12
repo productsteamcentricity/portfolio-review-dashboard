@@ -381,7 +381,7 @@ describe('W-118c: a slide of a scoped deck whose own words say "family" is liste
     //  P3 (C-07 at East only): "no rule of this family fired ... (evaluated: DIV-03)": "family" is the rule family of the diversification rules, not the client family.
     const P1 = 'A dash marks a fact left blank, the asset allocation is drawn for the family only in this build: Asset allocation.';
     const P2 = 'The fund-house cap is tested on the family only: this scope shows shares with no cap test.';
-    const P3 = 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet.';
+    const P3 = 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03).';
     for (const sc of typed.scopes.filter((x) => x.kind !== 'family')) {
       const d = typed.decks.find((x) => x.scope === sc.name && x.what === 'full')!;
       const found = await familySentences(d);

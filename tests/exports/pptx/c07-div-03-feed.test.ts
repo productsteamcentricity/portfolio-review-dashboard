@@ -67,7 +67,9 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.deepEqual([x.f10Label, x.f10.text], ['Highest overlap pair', '27.36%']);
     const ol = x.rows.find((r) => r.startsWith('Overlap'))!;
     // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": no working mark in the row
-    assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet. Not built: DIV-04, DIV-05.');
+    // W-107a: the overlap family's neutral fact line is DIV-03's own silent line (the view-model's), in place of "its neutral
+    // fact line is not built yet" (the W-107 ticket's exact output)
+    assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one. Not built: DIV-04, DIV-05.');
     assert.doesNotMatch(x.all, /Overlap: not evaluated|DIV-03, not evaluated|None identified/);
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
     assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one');

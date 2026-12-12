@@ -96,7 +96,9 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const { inv } = await draw(c, vmOf(c));
     const rows = rowsOf(inv.slides[0]!);
     // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": no working mark on the slide
-    assert.ok(rows.includes('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); its neutral fact line is not built yet. Not built: DIV-04, DIV-05.'), rows.join(' | '));
+    // W-107a-fix (decision D76 of the Moderator under the owner's delegation of 10 Dec 2026, revising D67): pin moved: a
+    // family with no neutral line ends at "(evaluated: ...)." and keeps "Not built"; "its neutral fact line is not built yet" goes
+    assert.ok(rows.includes('Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). Not built: DIV-04, DIV-05.'), rows.join(' | '));
   });
 
   test('B6: a positive card of a family rule is printed once, under "What is working"; the family row points to it', async () => {
