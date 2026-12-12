@@ -1,6 +1,11 @@
 // Portfolio Quants, current (parity rows E-132 and BR-7.2; architecture row "Portfolio Quants" and F8;
 // docs/new-build/inputs/mf-screener.md §3, §4; open questions Q-20, Q-51; D-026). Engine only: no screen reads it yet.
 //
+//   - The book (W-108b; the Moderator's decision D128 (1) under the owner's delegation of 10 Dec 2026, he can overturn it):
+//     the holdings of the fund-house book, holding by holding (inMfBook, aggregate/amc.ts: the KI-099 product test and no
+//     negative row), so "the mutual fund book" is one set of holdings on every page. A holding outside it is not a fund
+//     here even when the performance engine routes it to an MF bucket; a holding of it that the engine routes elsewhere
+//     ("Mutual Fund SIF", "Mutual Fund (GIFT City)", "ETF Shares") is a fund with no returns.
 //   - Funds: the mutual funds of the scope's Regular performance list (performance.ts computePerformance(...).regular,
 //     the MF buckets), merged by the performance engine's own scheme key (the vendor key, or `name:<instrument name>`
 //     for an unmatched holding), so a fund two clients hold in the family scope is ONE fund with the summed value. A
@@ -37,6 +42,7 @@ import type { FundRow, PerfBucket, PerfGroup, PerformanceResult } from './perfor
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { isIncluded } from '../aggregate/totals.ts';
+import { inMfBook } from '../aggregate/amc.ts';
 import { benchmarkOf } from '../classify/benchmarks.ts';
 import { benchKey } from './performance.ts';
 import { dayToIso } from '../dates.ts';
@@ -183,15 +189,22 @@ export function portfolioQuants(
     order.push(key);
   };
 
-  const idsOf = (ids: readonly HoldingId[]): readonly HoldingId[] => (opts.perfCoversMore ? ids.filter((id) => byId.has(id)) : ids);
+  /* W-108b (D128 (1)): the book is the fund-house book, holding by holding (inMfBook): a holding of a performance row that
+     is outside it (a government security, a SIF product, NPS, a ULIP, a negative row) is not a holding of a fund here, and a
+     row left with none is not a fund. A holding not in `holdings` is kept without perfCoversMore (the guard below). */
+  const outsideBook = (id: HoldingId): boolean => {
+    const h = byId.get(id);
+    return h !== undefined && !inMfBook(h);
+  };
+  const idsOf = (ids: readonly HoldingId[]): readonly HoldingId[] => ids.filter((id) => !outsideBook(id) && (!opts.perfCoversMore || byId.has(id)));
   for (const bucket of perf.regular) {
     if (!bucket.key.endsWith(' MF')) continue;
-    if (opts.perfCoversMore && !bucket.groups.some((g) => g.funds.some((row) => idsOf(row.holdingIds).length > 0))) continue;
+    if (!bucket.groups.some((g) => g.funds.some((row) => idsOf(row.holdingIds).length > 0))) continue;
     returnsAsOn ??= bucket.asOn;
     for (const g of bucket.groups) {
       for (const row of g.funds) {
         const ids = idsOf(row.holdingIds);
-        if (ids.length === 0 && opts.perfCoversMore) continue;
+        if (ids.length === 0) continue;
         const key = row.key ?? `name:${row.name}`;
         const cat = categoryOf(ids, byId);
         add(key, row.name, ids, () => ({
@@ -203,7 +216,7 @@ export function portfolioQuants(
     }
   }
   for (const x of perf.leftOut) {
-    if (x.reason !== 'mf-class-unknown' || !byId.has(x.holdingId)) continue;
+    if (x.reason !== 'mf-class-unknown' || !byId.has(x.holdingId) || outsideBook(x.holdingId)) continue;
     const h = byId.get(x.holdingId)!;
     const key = h.instrument?.vendorKey ?? `name:${h.instrumentName}`;
     const none = missing(STATUS.NOT_AVAILABLE, 'the mutual fund is of no known class, so it is not in the performance tables');
@@ -211,6 +224,20 @@ export function portfolioQuants(
       r: { '1Y': none, '3Y': none, '5Y': none },
       asOn: missing(STATUS.NOT_AVAILABLE, 'no returns'),
       benchmark: { name: null, why: 'benchmark not identified: the mutual fund is of no known class' },
+    }));
+  }
+  /* W-108b (D128 (1)): a holding of the fund-house book that the performance engine routes to no MF bucket ("Mutual Fund
+     SIF" to SIF, "Mutual Fund (GIFT City)" by its rule, "ETF Shares" to Direct Equity) is a fund of the book with no
+     returns, so the two books are the same holdings. */
+  const taken = new Set<HoldingId>();
+  for (const a of accs.values()) for (const id of a.fund.holdingIds) taken.add(id);
+  for (const h of inScope) {
+    if (taken.has(h.id) || !inMfBook(h)) continue;
+    const none = missing(STATUS.NOT_AVAILABLE, 'the holding is not in the mutual-fund performance tables, so it has no returns here');
+    add(h.instrument?.vendorKey ?? `name:${h.instrumentName}`, h.instrumentName, [h.id], () => ({
+      r: { '1Y': none, '3Y': none, '5Y': none },
+      asOn: missing(STATUS.NOT_AVAILABLE, 'no returns'),
+      benchmark: { name: null, why: 'benchmark not identified: the holding is not in the mutual-fund performance tables' },
     }));
   }
 
