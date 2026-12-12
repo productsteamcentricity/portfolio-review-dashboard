@@ -17,13 +17,16 @@ import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/ids.ts';
 import type { ScenarioRow, ScenarioRowId } from '../../../app/src/model/scenario.ts';
-import { createStore, type AppState } from '../../../app/src/ui/store.ts';
+import { createStore, scenarioStatusOf, type AppState } from '../../../app/src/ui/store.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { REASON } from '../../../app/src/engine/scenario.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
-import { addRowInput, fundEntries, worksheetVM, WS, type WorksheetVM } from '../../../app/src/views/worksheet-vm.ts';
+import { addRowInput, fundEntries, worksheetVM as worksheetVMOf, WS, type WorksheetVM } from '../../../app/src/views/worksheet-vm.ts';
+
+/** W-139 (D120 (a)): the view-model takes the store's reading; these held-fund plans hold no listed fund (list null). */
+const worksheetVM = (s: AppState): WorksheetVM => worksheetVMOf(s, { status: scenarioStatusOf(s, null), list: null });
 
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'sections', 's6-rebalancing.tsx');
 const S2 = path.join(REPO, 'app', 'src', 'ui', 'sections', 's2-overview.tsx');
@@ -130,7 +133,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
       'Exit 0 instruments 0.00 0.00% of portfolio + Add fund',
       'Retain 0 instruments 0.00 0.00% of portfolio + Add fund',
       'Partial Rebalance 0 instruments 0.00 0.00% of portfolio + Add fund',
-      'New Addition 0 instruments 0.00 0.00% of portfolio',
+      'New Addition 0 instruments 0.00 0.00% of portfolio + Add new instrument', // W-139: the live control (:10102)
       'Top-Up 0 instruments 0.00 0.00% of portfolio + Add fund',
       'No instruments selected. Use the + Add fund control on any action box above to build the plan.',
       'Total Portfolio CMV10.00 Amount Being Rebalanced0.00 % of Portfolio Rebalanced0.00% Proposed for Redeployment0.00 Unallocated Balance0.00',
@@ -279,5 +282,213 @@ describe('W-138 section 6 on screen (Node render)', () => {
     const els = elementsOf(tree);
     assert.deepEqual(['exit', 'retain', 'partial-rebalance', 'top-up'].map((k) => els.find((e) => e.props.id === `ws-add-${k}`)!.props.disabled), [true, true, true, true]);
     assert.equal(els.some((e) => e.tag === 'form'), false);
+  });
+});
+
+// ================================================================================================================
+// W-139: section 6, part 2 on screen: a redeemed row's proposed funds (the live columns "Proposed Funds", "Category",
+// "Product Class", "Asset Class", "Amount / %"; "Existing"; "Remove" naming the fund; the linked amount and "% of the amount
+// released from this row" as visible labels; "+ fund"; "Unallocated <x> Crore"), the New Addition row (the "% Allocation"
+// dash, the client choice), the fund picker (search box, polite status, buttons, L1, L3, Cancel), every refusal beside its
+// row. The Moderator's decisions under the owner's delegation of 10 Dec 2026 (he can overturn them): D120, D116, SET 33,
+// TC-18 C1 to C8, SET 32. Synthetic names only.
+
+import type { FundChoice } from '../../../app/src/model/scenario.ts';
+import { heldChoice, worksheetFundList, type FundListEntry } from '../../../app/src/views/worksheet-fund-list.ts';
+import { newAdditionInput } from '../../../app/src/views/worksheet-vm.ts';
+
+const PERF2 = {
+  MF: {
+    'Delta Balanced Advantage Fund-Reg(G)': { type: 'Hybrid', sheet: 'Balanced Advantage' }, 'Echo Midcap Fund-Reg(G)': { type: 'Equity', sheet: 'Mid Cap Fund' },
+    'Bravo Corporate Bond Fund': { type: 'Debt', sheet: 'Corporate Bond' }, 'Golf Mixed Fund-Reg(G)': { type: 'Equity', sheet: 'Debt Oriented' },
+  },
+  MF_DIRECT: { 'Echo Midcap Fund(G)-Direct Plan': { type: 'Equity', sheet: 'Mid Cap Fund' } },
+};
+const LIST2: FundListEntry[] = worksheetFundList(PERF2 as never, { EQUITY_ANALYTICS: { 'Hotel Look Through Fund': {} } } as never, FAMILY);
+const pick2 = (name: string): FundChoice => heldChoice(LIST2.find((e) => e.choice.name === name)!);
+const vmL = (s: AppState, list: readonly FundListEntry[] | null = LIST2): WorksheetVM => worksheetVMOf(s, { status: scenarioStatusOf(s, list), list });
+const GILT: FundChoice = { kind: 'typed', name: 'Echo Gilt Fund' };
+const optionsOf = (els: ReturnType<typeof elementsOf>, id: string) => elementsOf(els.find((e) => e.props.id === id)!.props.children).filter((e) => e.tag === 'option');
+
+describe('W-139 section 6 on screen, part 2 (Node render)', () => {
+  test('E5 by share: the proposed funds under the Exit row, every label exact; Retain and Top-Up disabled while the row has proposed funds (C6)', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [{ fund: pick2('Delta Balanced Advantage Fund-Reg(G)'), share: { basis: 'pct', bp: 6000 } }, { fund: pick2('Bravo Corporate Bond Fund'), share: { basis: 'pct', bp: 4000 } }], rationale: '' }]);
+    const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
+    const els = elementsOf(tree);
+    const r = render(tree);
+    assert.deepEqual(elementsOf(els.find((e) => e.props.id === 'ws-row-1-dests')!.props.children).filter((e) => e.tag === 'th').map(textOf), ['Proposed Funds', 'Category', 'Product Class', 'Asset Class', 'Amount / %']);
+    assert.equal(r.byId.get('ws-row-1-d0'), 'Delta Balanced Advantage Fund-Reg(G)Remove Delta Balanced Advantage Fund-Reg(G) Balanced Advantage Mutual Funds Hybrid Amount (Crore) % of the amount released from this row');
+    assert.equal(r.byId.get('ws-row-1-d1'), 'Bravo Corporate Bond Fund held by Sample Client A Remove Bravo Corporate Bond Fund Sample Category Mutual Funds Debt Amount (Crore) % of the amount released from this row');
+    const val = (id: string) => els.find((e) => e.props.id === id)!.props.value;
+    assert.deepEqual(['ws-row-1-d0-amount', 'ws-row-1-d0-pct', 'ws-row-1-d1-amount', 'ws-row-1-d1-pct'].map(val), ['1.20', '60.00', '0.80', '40.00']);
+    assert.equal(r.byId.get('ws-row-1-add-dest'), '+ fund');
+    assert.equal(r.byId.has('ws-row-1-unallocated'), false, 'the proposed funds take the whole release');
+    assert.equal(r.byId.get('ws-line'), 'Reconciled: the proposed amounts net to zero.');
+    assert.deepEqual(optionsOf(els, 'ws-row-1-action').map((o) => [textOf(o), o.props.disabled ?? false]), [['Exit', false], ['Retain', true], ['Partial Rebalance', false], ['Top-Up', true]]);
+    const labels = els.filter((e) => e.tag === 'label').map(textOf);
+    assert.equal(labels.filter((l) => l === '% of the amount released from this row').length, 2, 'the share\'s visible label, not a title');
+    assert.equal(els.filter((e) => e.props.title !== undefined).length, 0, 'no title attribute');
+    checkMarkup(tree, 'E5');
+  });
+
+  test('by amount, a listed fund the client does not hold and a typed name: "Not classified: typed by the analyst; no data"; "Unallocated 0.50 Crore" under the row', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [{ fund: pick2('Echo Midcap Fund-Reg(G)'), share: { basis: 'amount', paise: CR / 2 } }, { fund: GILT, share: { basis: 'amount', paise: CR } }], rationale: '' }]);
+    const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
+    const r = render(tree);
+    assert.equal(r.byId.get('ws-row-1-d1'), 'Echo Gilt Fund Not classified: typed by the analyst; no data Remove Echo Gilt Fund Not classified Not classified Amount (Crore) % of the amount released from this row');
+    assert.equal(r.byId.get('ws-row-1-d0-note'), undefined);
+    assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 0.50 Crore');
+    const els = elementsOf(tree);
+    assert.deepEqual(['ws-row-1-d0-amount', 'ws-row-1-d0-pct', 'ws-row-1-d1-amount', 'ws-row-1-d1-pct'].map((id) => els.find((e) => e.props.id === id)!.props.value), ['0.50', '25.00', '1.00', '50.00']);
+    assert.match(String(els.find((e) => e.props.id === 'ws-row-1-d1-amount')!.props['aria-describedby']), /^ws-row-1-d1-name ws-row-1-n ws-row-1-name$/);
+    checkMarkup(tree, 'by amount');
+  });
+
+  test('a Partial Rebalance with cash kept and a New Addition: the row\'s "Unallocated", the New Addition\'s client choice, its amount, the "% Allocation" dash, the box', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([
+      { action: 'Partial Rebalance', holdingIds: ['h3'], client: 'cl_a', redeem: { basis: 'amount', paise: 750_000_000 }, destinations: [], rationale: '' },
+      { ...newAdditionInput(GILT, 'cl_a'), add: { basis: 'amount', paise: CR / 2 } },
+    ], true);
+    const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
+    const r = render(tree);
+    const els = elementsOf(tree);
+    assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 0.75 Crore');
+    assert.equal(r.byId.get('ws-row-2'), '2 Client, row 2, Echo Gilt Fund Sample Client A Sample Client B Echo Gilt Fund Not classified: typed by the analyst; no data Not classified Not classified Amount, row 2, Echo Gilt Fund \u2014 New AdditionRemove this row Rationale, row 2, Echo Gilt Fund');
+    assert.equal(r.byId.get('ws-row-2-pct'), '\u2014');
+    assert.equal(els.find((e) => e.props.id === 'ws-row-2-amount')!.props.value, '0.50');
+    assert.deepEqual(optionsOf(els, 'ws-row-2-client').map(textOf), ['Sample Client A', 'Sample Client B']);
+    assert.equal(r.byId.get('ws-box-new-addition-count'), '1 instrument');
+    assert.equal(r.byId.get('ws-box-new-addition-amount'), '0.50');
+    assert.match(r.text, /Unallocated Balance kept as cash0\.25/);
+    assert.equal(r.byId.has('ws-line'), false);
+    checkMarkup(tree, 'partial and new addition');
+  });
+
+  test('each refusal beside its row: "use Top-Up", the fund it leaves, a holding another row redeems, no amount yet, no client chosen', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([
+      { ...newAdditionInput(pick2('Bravo Corporate Bond Fund'), 'cl_a'), add: { basis: 'amount', paise: CR } },
+      { action: 'Exit', holdingIds: ['h3'], client: 'cl_a', destinations: [{ fund: pick2('Bravo Corporate Bond Fund'), share: { basis: 'pct', bp: 1000 } }], rationale: '' },
+      { action: 'Partial Rebalance', holdingIds: ['h2'], client: 'cl_b', redeem: { basis: 'pct', bp: 1000 }, destinations: [], rationale: '' },
+      { action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [{ fund: { kind: 'held', holdingIds: ['h1', 'h2'] }, share: { basis: 'pct', bp: 1000 } }], rationale: '' },
+      newAdditionInput(GILT, 'cl_a'),
+      { ...newAdditionInput(GILT, ''), add: { basis: 'amount', paise: CR } },
+    ]);
+    const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
+    const r = render(tree);
+    const els = elementsOf(tree);
+    assert.equal(r.byId.get('ws-r1'), WS.r1);
+    assert.deepEqual([1, 2, 4, 5, 6].map((n) => r.byId.get(`ws-row-${n}-refusal`)), [
+      'Row 1: this client already holds the fund: use Top-Up.', 'Row 2: money cannot go into the fund it leaves.',
+      'Row 4: the holding is already in the plan in row 3.', 'Row 5: an addition must be above zero.', 'Row 6: choose the client.', // D125 (1)
+    ]);
+    assert.equal(r.byId.has('ws-row-3-refusal'), false);
+    for (const id of ['ws-row-2-d0-amount', 'ws-row-2-d0-pct', 'ws-row-5-amount', 'ws-row-6-client']) assert.match(String(els.find((e) => e.props.id === id)!.props['aria-describedby']), /-refusal\b/, id);
+    assert.deepEqual(optionsOf(els, 'ws-row-6-client').map((o) => o.props.value), ['', 'cl_a', 'cl_b']);
+    assert.equal(r.byId.has('ws-row-2-unallocated'), false, 'refused: no row figure of the plan');
+    checkMarkup(tree, 'refusals');
+  });
+
+  test('the picker for a New Addition: "Client", "Search the fund list", the polite status, result buttons with plan and holders, L3 with the typed text, Cancel', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const ui = { ...NO_UI, picker: { target: 'new', query: 'echo', client: '' } };
+    const tree = h(Worksheet as never, { vm: vmL(stateOf([])), ui, fns: FNS });
+    const r = render(tree);
+    const els = elementsOf(tree);
+    assert.equal(els.find((e) => e.props.id === 'ws-add-new-addition')!.props['aria-expanded'], 'true');
+    assert.equal(r.byId.get('ws-add-new-addition'), '+ Add new instrument');
+    assert.deepEqual(optionsOf(els, 'ws-pick-client').map((o) => [o.props.value, textOf(o)]), [['', 'Choose the client'], ['cl_a', 'Sample Client A'], ['cl_b', 'Sample Client B']]);
+    const labels = els.filter((e) => e.tag === 'label').map((e) => [e.props.for, textOf(e)]);
+    assert.ok(labels.some(([f, t]) => f === 'ws-pick-search' && t === 'Search the fund list'));
+    const status = els.find((e) => e.props.id === 'ws-pick-status')!;
+    assert.deepEqual([textOf(status), status.props.role, status.props['aria-live']], ['2 funds match.', 'status', 'polite']);
+    assert.deepEqual(els.filter((e) => e.tag === 'button' && String(e.props.id).startsWith('ws-pick-r')).map(textOf), [
+      'Echo Midcap Fund(G)-Direct Plan Mutual Funds · Direct plan · Equity', 'Echo Midcap Fund-Reg(G) Mutual Funds · Regular plan · Equity',
+    ]);
+    assert.equal(r.byId.get('ws-pick-typed'), 'Use the typed name echo');
+    assert.equal(r.byId.get('ws-pick-cancel'), 'Cancel');
+    assert.equal(els.find((e) => e.props.id === 'ws-pick-search')!.props.type, 'search');
+    assert.equal(els.filter((e) => e.props.role === 'combobox' || e.props.role === 'listbox').length, 0, 'a plain list of buttons, no combobox');
+    checkMarkup(tree, 'picker new');
+  });
+
+  test('the picker for "+ fund" under a row: no client choice; a one-client family preselects its client for a New Addition (no choice drawn)', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '' }]);
+    const tree = h(Worksheet as never, { vm: vmL(s), ui: { ...NO_UI, picker: { target: 'row:1', query: '', client: '' } }, fns: FNS });
+    const els = elementsOf(tree);
+    const r = render(tree);
+    assert.equal(els.find((e) => e.props.id === 'ws-row-1-add-dest')!.props['aria-expanded'], 'true');
+    assert.equal(els.some((e) => e.props.id === 'ws-pick-client'), false);
+    assert.equal(r.byId.get('ws-pick-status'), '6 funds match.');
+    assert.equal(r.byId.has('ws-pick-typed'), false, 'no L3 for an empty text');
+    assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 2.00 Crore');
+    checkMarkup(tree, 'picker dest');
+    const one: AppState = { ...stateOf([]), review: { holdings: FAMILY.filter((x) => x.clientId === A), clients: [CLIENTS[0]!], displayUnit: 'crore' } as never };
+    const t1 = h(Worksheet as never, { vm: vmL(one), ui: { ...NO_UI, picker: { target: 'new', query: '', client: 'cl_a' } }, fns: FNS });
+    assert.equal(elementsOf(t1).some((e) => e.props.id === 'ws-pick-client'), false);
+    checkMarkup(t1, 'picker one client');
+  });
+
+  test('a fund that leaves the list after an upload: the row stays, read as a typed name with no data (K3)', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const delta = LIST2.find((e) => e.choice.name === 'Delta Balanced Advantage Fund-Reg(G)')!.choice;
+    const s = stateOf([{ ...newAdditionInput(delta, 'cl_a'), add: { basis: 'amount', paise: CR } }]);
+    const without = LIST2.filter((e) => e.choice.name !== 'Delta Balanced Advantage Fund-Reg(G)');
+    const r = render(h(Worksheet as never, { vm: vmL(s, without), ui: NO_UI, fns: FNS }));
+    assert.equal(r.byId.get('ws-row-1-note'), 'Not classified: not in the fund list in use now; kept as entered, with no data');
+    assert.equal(r.byId.get('ws-row-1-name'), 'Delta Balanced Advantage Fund-Reg(G)');
+    assert.equal(r.byId.get('ws-strip-deployed'), '1.00');
+    const listed = render(h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS }));
+    assert.equal(listed.byId.has('ws-row-1-note'), false);
+  });
+});
+
+describe('W-139 fix round on screen (D125 (3), D127 (4): the Moderator\'s decisions under the owner\'s delegation of 10 Dec 2026)', () => {
+  test('D125 (3): while a row has proposed funds, the visible hint under the action select, tied to it; V-145a F2: each proposed fund\'s inputs and "Remove" name their row', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([
+      { action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [{ fund: GILT, share: { basis: 'amount', paise: CR / 2 } }], rationale: '' },
+      { action: 'Exit', holdingIds: ['h3'], client: 'cl_a', destinations: [{ fund: GILT, share: { basis: 'amount', paise: CR / 2 } }], rationale: '' },
+    ]);
+    const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
+    const els = elementsOf(tree);
+    const r = render(tree);
+    const prop = (id: string, k: string) => els.find((e) => e.props.id === id)!.props[k];
+    assert.equal(r.byId.get('ws-row-1-hint'), 'Remove the proposed funds first to change this row to Retain or Top-Up.');
+    assert.equal(prop('ws-row-1-action', 'aria-describedby'), 'ws-row-1-hint');
+    for (const n of [1, 2]) {
+      for (const f of ['amount', 'pct']) assert.equal(prop(`ws-row-${n}-d0-${f}`, 'aria-describedby'), `ws-row-${n}-d0-name ws-row-${n}-n ws-row-${n}-name`);
+      assert.equal(prop(`ws-row-${n}-d0-remove`, 'aria-describedby'), `ws-row-${n}-n ws-row-${n}-name`);
+    }
+    assert.notEqual(r.byId.get('ws-row-1-name'), r.byId.get('ws-row-2-name'), 'the two rows are told apart by their own fund');
+    checkMarkup(tree, 'fix hint');
+    const none = render(h(Worksheet as never, { vm: vmL(stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '' }])), ui: NO_UI, fns: FNS }));
+    assert.equal(none.byId.has('ws-row-1-hint'), false, 'no proposed funds: no hint');
+  });
+
+  test('V-145b F1 on screen: "Existing" for a fund this row\'s client holds; "held by <client>" for one only another client holds', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const s = stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [{ fund: { kind: 'held', holdingIds: ['h1', 'h2'] }, share: { basis: 'pct', bp: 5000 } }, { fund: pick2('Bravo Corporate Bond Fund'), share: { basis: 'pct', bp: 5000 } }], rationale: '' }]);
+    const r = render(h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS }));
+    assert.deepEqual([r.byId.get('ws-row-1-d0-existing'), r.byId.has('ws-row-1-d0-held')], ['Existing', false]);
+    assert.deepEqual([r.byId.has('ws-row-1-d1-existing'), r.byId.get('ws-row-1-d1-held')], [false, 'held by Sample Client A']);
+  });
+
+  test('the New Addition picker with its client chosen: "held: use Top-Up" on a fund that client holds, before the pick', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const tree = h(Worksheet as never, { vm: vmL(stateOf([])), ui: { ...NO_UI, picker: { target: 'new', query: 'bravo', client: 'cl_a' } }, fns: FNS });
+    assert.deepEqual(elementsOf(tree).filter((e) => e.tag === 'button' && String(e.props.id).startsWith('ws-pick-r')).map(textOf), ['Bravo Corporate Bond Fund Mutual Funds · Regular plan · Debt · held by Sample Client A · held: use Top-Up']);
+    checkMarkup(tree, 'picker client');
+  });
+
+  test('V-145a F4: the picker and the "+ Add fund" form can be open together (neither drops the other\'s text)', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const ui = { open: 'Partial Rebalance', fundKey: null, errors: {}, picker: { target: 'new', query: 'del', client: 'cl_a' } };
+    const els = elementsOf(h(Worksheet as never, { vm: vmL(stateOf([])), ui, fns: FNS }));
+    assert.deepEqual([els.some((e) => e.props.id === 'ws-add-partial-rebalance-form'), els.find((e) => e.props.id === 'ws-pick-search')?.props.value], [true, 'del']);
   });
 });
