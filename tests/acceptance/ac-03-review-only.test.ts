@@ -191,8 +191,10 @@ function factTable(r: FamilyRun): FactRow[] {
 const V = { v: 'value with date', s: 'status with footnote', g: 'EXPECTED GAP' } as const;
 const EXPECTED: Record<FamilyId, Verdict[]> = {
   //            F1   F2   F3   F4   F5   F6   F7   F8   F9   F10  F11  conc. overlap fund quality
-  'family-a': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.v, V.g, V.v, V.g, V.s],
-  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.v, V.g, V.v, V.g, V.s],
+  // W-107a: the overlap finding of family A is DIV-03's neutral fact line (a status row with the rule's own line; was an
+  // EXPECTED GAP, "its neutral fact line is not built yet")
+  'family-a': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.v, V.g, V.v, V.s, V.s],
+  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.v, V.g, V.v, V.s, V.s],
   'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.s, V.g, V.v, V.s, V.s],
 };
 
@@ -284,8 +286,21 @@ for (const id of FAMILIES) {
       assert.ok(!snap.onSlide.includes('INSUFFICIENT EVIDENCE'), 'EXPECTED GAP: F8 prints no INSUFFICIENT EVIDENCE status today');
       // EXPECTED GAP (c07Facts F9): the top-10 stock share of F9 is not shown; the note says so.
       assert.ok(snap.onSlide.includes('The top 10 stock share is not shown on this slide yet.'));
-      // EXPECTED GAP (c07Facts F10): "the share of pairs at or above the high-overlap threshold" is printed nowhere on C-07.
-      assert.ok(!/share of (?:the )?pairs/i.test(snap.onSlide));
+      // W-107a (was the EXPECTED GAP of c07Facts F10): "the share of pairs at or above the high-overlap threshold" ends the F10
+      // note, counted over the funds ticked in section 4 (all of them here) at the approved 35% (D-030), never the analyst's
+      // threshold; the counts are taken from the screen's own overlap list (section 4, every pair with its printed figure).
+      const r = await RUNS[id]();
+      const shareRe = /(\d+) of the (\d+) (?:pairs share|pair shares) 35\.00% or more\./;
+      if (id === 'family-single-fund') assert.doesNotMatch(snap.onSlide, shareRe, 'one fund: no pair, no share sentence');
+      else {
+        assert.equal(r.state.overlap.selected, null, 'every fund is ticked in section 4');
+        const pairs = (r.screen['s4Overlap'] as OverlapVM[])[0]!.pairs;
+        const high = pairs.filter((p) => Number(displayText(p.figure.display).replace('%', '')) >= 35).length;
+        const total = pairs.length;
+        assert.ok(total >= 1);
+        const want = total === 1 ? `${high} of the 1 pair shares 35.00% or more.` : `${high} of the ${total} pairs share 35.00% or more.`;
+        assert.match(snap.onSlide, new RegExp(`at or above [0-9.]+%\\. ${want.replace(/[.]/g, '\\.')}`), snap.onSlide);
+      }
     });
 
     test('the three findings: concentration, overlap and fund quality each have a row (a fired rule or a status)', async () => {
@@ -303,9 +318,13 @@ for (const id of FAMILIES) {
         assert.equal(snap.tile('F10').value, MISSING_MARKER);
         assert.equal(dashReason(snap, snap.tile('F10').label), 'the overlap of this scope is not available: the scope holds fewer than two funds with equity');
       } else {
-        // EXPECTED GAP (C-07-review-snapshot.ts familyStatus, NEUTRAL_NOT_BUILT; the rule bank's neutral fact line is not
-        // built): DIV-03 evaluated and silent gives "its neutral fact line is not built yet", not the neutral fact line.
-        assert.ok(ol.includes(`no rule of this family fired on the data supplied (evaluated: DIV-03); ${NEUTRAL_NOT_BUILT}.`), ol);
+        // W-107a (was the EXPECTED GAP of familyStatus, NEUTRAL_NOT_BUILT): DIV-03 evaluated and silent gives the overlap
+        // family's neutral fact line, DIV-03's own silent line as section 3 prints it (the screen's view-model, cross-output)
+        const s3 = (await RUNS[id]()).screen['s3Observations'] as { notFired: { ruleId: string; line: string }[] };
+        const line = s3.notFired.find((n) => n.ruleId === 'DIV-03')!.line;
+        assert.ok(line.startsWith('DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; '), line);
+        assert.equal(ol, `Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). ${line}. Not built: DIV-04, DIV-05.`);
+        assert.ok(!ol.includes(NEUTRAL_NOT_BUILT), ol);
       }
     });
 
