@@ -14,7 +14,7 @@ import type { Figure, Note } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import {
-  deckNoteText, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+  deckNoteText, printedOnDeck, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
   NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT,
 } from '../../../views/returns.ts';
 import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -268,6 +268,9 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   // note and the full list never also reaches the slide notes; it stays protected on the slide's face (W-56c N1).
   // D111 (D102): every note this slide prints, on its face or in its slide notes, leaves out its decision or parity id
   // ("(D11)", "(D13)", "(OD-4)", "(E-142)"). The screen and the workbook keep the full note with its id (views/returns.ts).
+  // W-115c (D126 (3)): the notes a client slide does not print are left out first, before the D11 note is found by its place
+  // and before any footnote is built.
+  scope.notes = scope.notes.filter((x) => printedOnDeck(x, scope));
   const d11 = scope.notes.findIndex((x) => x.id === D11_NOTE);
   const d11Names = d11 >= 0 ? holdingsWithoutFlowsNames(scope.notes[d11] as Note) : null;
   const d11Order = d11 >= 0 ? holdingsWithoutFlowsLargestFirst(scope.notes[d11] as Note) : null;

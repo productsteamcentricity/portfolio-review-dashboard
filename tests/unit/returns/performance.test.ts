@@ -210,8 +210,8 @@ describe('N10: an unmatched fund and a matched fund with no returns are told apa
       h('Alpha Empty Fund', 'Mutual Funds', 'Equity', 'Large Cap Fund', 'Alpha Empty Fund-Reg(G)'),
       h('Alpha Large Cap Fund', 'Mutual Funds', 'Equity', 'Large Cap Fund', 'Alpha Large Cap Fund-Reg(G)'),
     ], src)).buckets[0]!;
-    assert.ok(b.notes.includes('1 fund is not matched to reference data and is not shown: Synthetic Unknown Fund.'), JSON.stringify(b.notes));
-    assert.ok(b.notes.includes('1 fund has no returns in the data and is not shown: Alpha Empty Fund.'), JSON.stringify(b.notes));
+    assert.ok(b.notes.includes('1 holding is not matched to the return data, so its returns are not shown: Synthetic Unknown Fund.'), JSON.stringify(b.notes));
+    assert.ok(b.notes.includes('1 holding has no returns in the data and is not shown: Alpha Empty Fund.'), JSON.stringify(b.notes));
   });
 });
 
@@ -227,7 +227,7 @@ describe('N2 of the Gate B of 80e875e: a PMS, AIF or SIF key whose record is not
     const stray = funds.find((f) => f.name === 'Stray Strategy PMS')!;
     assert.ok(stray.r['1Y']!.kind === 'missing' && stray.r['1Y']!.reason === 'the holding is not matched to reference data');
     const notes = buildPerformanceVM(res2).buckets.find((b) => b.key === 'PMS')!.notes;
-    assert.ok(notes.includes('1 fund is not matched to reference data and is not shown: Stray Strategy PMS.'), JSON.stringify(notes));
+    assert.ok(notes.includes('1 holding is not matched to the return data, so its returns are not shown: Stray Strategy PMS.'), JSON.stringify(notes));
     assert.ok(!notes.some((x) => /no returns in the data/.test(x)), JSON.stringify(notes));
     /* the sheet's Matched To cell is blank for it */
     const sheet = performanceSheet(res2);

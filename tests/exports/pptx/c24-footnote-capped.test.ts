@@ -161,7 +161,9 @@ test('(d) N at most k: short names, N = 3: the full list in the base file\'s ord
   assert.equal(namesOf(s).length, 3);
   const before = await render(today(s));
   const after = await render(s);
-  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the IRR file\'s transactions, except a figure marked b, which uses the base file\'s XIRR for its holdings without flows. No reconcile rule is set yet, so the flows are taken as reconciled. 3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04.');
+  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the IRR file\'s transactions, except a figure marked b, which uses the base file\'s XIRR for its holdings without flows. 3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04.');
+  // W-115c re-pin (D126 (3), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
+  // reconcile note is not printed on a deck, so it left this footnote.
   // The ids gone, the whole footnote now fits its two lines (at base the D13 sentence went to the slide notes).
   // Without the names on the note (no shortening possible) the slide is the same: only "(D11)" left the text.
   assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => x.xml));

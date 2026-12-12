@@ -37,8 +37,8 @@ const NO_RETURNS = group('Liquid Fund', [fund('Alpha Empty Liquid Fund', 'K1', {
 // a PMS group that is not all equity (no benchmark by rule), whose only strategy is not matched
 const PMS_NON_EQUITY = group('Fixed Income', [fund('Zeta Invented Debt PMS', null, {})], { benchmarks: [], noBenchmarkNamed: true, noBenchmarkReason: 'not-all-equity' });
 const SHOWN = group('Overnight Fund', [fund('Alpha Overnight Fund', 'K2')]);
-const SENT_NO_RETURNS = '1 fund has no returns in the data and is not shown: Alpha Empty Liquid Fund.';
-const SENT_UNMATCHED_PMS = '1 fund is not matched to reference data and is not shown: Zeta Invented Debt PMS.';
+const SENT_NO_RETURNS = '1 holding has no returns in the data and is not shown: Alpha Empty Liquid Fund.';
+const SENT_UNMATCHED_PMS = '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Debt PMS.';
 const SENT_NOT_ALL_EQUITY = 'No benchmark is shown for Fixed Income: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding.';
 
 describe('bucketVM: a dropped group keeps its reasons (D84 (a)); the returns note only under a table (D85 (2))', () => {
@@ -122,8 +122,8 @@ describe('family-a-fifty, Debt MF (the financial review\'s F4)', () => {
     // notes are in the body, in the view-model's order, the footnote is the caption and the slide notes are empty
     const body = slide.shapes.find((x) => x.name === 'C-22 notes')!.text.split('\n');
     assert.equal(body.length, 2, body.join(' | '));
-    assert.ok(body[0]!.startsWith('6 funds are not matched to reference data and are not shown: '), body[0]);
-    assert.ok(body[1]!.startsWith('Benchmark series not in the data, so not shown: '), body[1]);
+    assert.ok(body[0]!.startsWith('6 holdings are not matched to the return data, so their returns are not shown: '), body[0]);
+    assert.ok(body[1]!.startsWith('Benchmark returns not in the data, so not shown: '), body[1]);
     assert.ok(foot.startsWith('Debt MF, ') && !foot.includes('not matched') && !foot.includes('More notes in the slide notes.'), foot);
     assert.equal(slide.notes, '');
   });
