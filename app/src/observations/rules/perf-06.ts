@@ -56,6 +56,7 @@ import { fmtPct, isFiniteNum, isObj, isText, nameList } from './shared.ts';
 import { displayRounded, formatIndian } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import type { ObservationInput } from '../../model/observation.ts';
+import { OBSERVATION_THRESHOLDS } from '../thresholds.ts';
 
 /** One fund as the adapter gives it (adapter.ts PerfFundRowOut). */
 export type PerfFundRow = {
@@ -249,10 +250,16 @@ export const perf06CoverageClause = (pct: number): string =>
 
 /** W-107a: PERF-06's outcome note for a SILENT result (rules/index.ts OUTCOME_NOTES; added by views/observations-vm.ts only
  * when the reason is exactly "trigger not met"): the neutral line and the coverage clause; null, and no line, when the
- * shares are missing (D5 REVISED R3). */
+ * shares are missing (D5 REVISED R3).
+ * W-107a-fix (decision D78, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it;
+ * financial review V-130b F2): the line prints only when the compared funds make up at least the rule bank's coverage_silent
+ * of the mutual fund book (thresholds.json coverage_silent 0.50, D-030; observation-rule-bank.md lines 199 and 207), compared
+ * on the unrounded percent as the framework compares coverage; below it, null and no line. The rule's own result and reason
+ * are unchanged (that PERF-06 does not record PARTIAL COVERAGE below 0.50 is a known issue for the fund-quality piece). */
 export function perf06OutcomeNote(m: ObservationInput['metrics']): string | null {
   const cov = perf06BookCoverage(m);
-  return cov === null ? null : `${PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov)}`;
+  if (cov === null || cov < OBSERVATION_THRESHOLDS.values.coverage_silent * 100) return null;
+  return `${PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov)}`;
 }
 
 export const PERF_06 = defineRule({

@@ -78,8 +78,9 @@ export const C07_NOT_SHOWN = 'not shown on this slide yet';
 /** Default awaiting the owner: the tile of a fact whose text is in the notes under the cards. */
 export const C07_IN_NOTES = 'In the notes below';
 export const FAMILY_TITLE: Readonly<Record<SnapshotFamily, string>> = { concentration: 'Concentration', overlap: 'Overlap', 'fund-quality': 'Fund quality' };
-/** Default awaiting the owner: the status row of a family with no fired rule whose silent rules carry no neutral fact line
- * (W-107a, ticket check 8 W-107 amendment 2: kept for such a family). */
+/** The words the status row of a family with no fired rule used to carry when no neutral fact line printed. NO LONGER
+ * PRINTED (W-107a-fix, decision D76 of the Moderator under the owner's delegation of 10 Dec 2026, he can overturn it); kept
+ * so the tests can assert that no row carries them. */
 export const NEUTRAL_NOT_BUILT = 'its neutral fact line is not built yet';
 /** W-66b C-F1, default awaiting the owner: the end of a card text cut to fit the one C-07 (the working mark removed from
  * the printed text by the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)"). */
@@ -161,7 +162,9 @@ export function c07OverlapHigh(result: OverlapResult, selected: readonly number[
  * default, ticket check 8 W-107 amendment 1). Null when no ticked pair has a figure. */
 export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
   if (x.total <= 0) return null;
-  return x.total === 1 ? `${x.high} of the 1 pair shares ${x.thresholdText} or more.` : `${x.high} of the ${x.total} pairs share ${x.thresholdText} or more.`;
+  // W-107a-fix (decision D79 of the Moderator under the owner's delegation of 10 Dec 2026, he can overturn it): the singular
+  // verb when exactly 1 of N pairs is at or above it ("1 of the 6 pairs shares ..."); 0 and 2 or more keep "share"
+  return x.total === 1 ? `${x.high} of the 1 pair shares ${x.thresholdText} or more.` : `${x.high} of the ${x.total} pairs ${x.high === 1 ? 'shares' : 'share'} ${x.thresholdText} or more.`;
 }
 
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
@@ -355,12 +358,10 @@ function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly {
     // W-107a (ticket check 9, W-107 amendment 6): a family with a rule not evaluated prints its neutral lines here too
     out.push(...neutral);
   } else if (built.length > 0) {
-    const head = `${title}: no rule of this family fired on the data supplied (evaluated: ${silent.join(', ') || built.join(', ')})`;
-    if (neutral.length > 0) out.push(`${head}.`, ...neutral);
-    // D5 REVISED (R2, R3), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): "when
-    // PERF-06 is silent and shares are missing, the row ends at "(evaluated: ...)." and the "not built" tail is not printed"
-    else if (fam === 'fund-quality' && silent.includes('PERF-06')) return `${head}.`;
-    else out.push(`${head}; ${NEUTRAL_NOT_BUILT}.`);
+    // W-107a-fix (decision D76, revising D67; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+    // overturn it): a family with no neutral line to print ends at "(evaluated: ...)." and keeps its true tail "Not built:
+    // ..."; only the words "its neutral fact line is not built yet" go
+    out.push(`${title}: no rule of this family fired on the data supplied (evaluated: ${silent.join(', ') || built.join(', ')}).`, ...neutral);
   } else {
     out.push(`${title}: no rule of this family is built yet.`);
   }

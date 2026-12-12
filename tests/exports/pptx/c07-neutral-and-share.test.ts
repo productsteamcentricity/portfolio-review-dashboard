@@ -1,4 +1,6 @@
 // covers: E-121 U-60 U-61 M5b DIV-03 CON-01 PERF-06 AC-03
+// W-107a-fix (financial review V-130b F1 and F2; decisions D76 to D79 of the Moderator under the owner's delegation of 10 Dec
+// 2026, he can overturn them): see the last four describe blocks.
 // W-107a: the Review Snapshot (C-07) after W-107a, through the REAL rules (DIV-03, CON-01, PERF-06, PERF-07), framework,
 // composer, outcome notes (views/observations-vm.ts withOutcomeNotes), view-model and renderC07. Synthetic names only.
 //   F10: the share of the pairs of the ticked funds at or above the approved 35% (observations/thresholds.json, D-030) ends
@@ -16,11 +18,11 @@ import { evaluateRules, type AnyRule } from '../../../app/src/observations/frame
 import { composeRun, type Composition } from '../../../app/src/observations/compose.ts';
 import { DIV_03 } from '../../../app/src/observations/rules/div-03.ts';
 import { CON_01 } from '../../../app/src/observations/rules/con-01.ts';
-import { PERF_06, PERF_06_NEUTRAL_TEXT, perf06BookCoverage, perf06CoverageClause, perfReadings } from '../../../app/src/observations/rules/perf-06.ts';
+import { PERF_06, PERF_06_NEUTRAL_TEXT, perf06BookCoverage, perf06CoverageClause, perf06OutcomeNote, perfReadings } from '../../../app/src/observations/rules/perf-06.ts';
 import { PERF_07 } from '../../../app/src/observations/rules/perf-07.ts';
 import { con01OutcomeNote, OUTCOME_NOTES, RULES } from '../../../app/src/observations/rules/index.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../app/src/observations/thresholds.ts';
-import { observationsVM, withOutcomeNotes } from '../../../app/src/views/observations-vm.ts';
+import { compositionFor, observationsVM, withOutcomeNotes } from '../../../app/src/views/observations-vm.ts';
 import { buildAmcVM } from '../../../app/src/views/amc.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { c07Facts, c07OverlapHigh, c07OverlapShareSentence, NEUTRAL_NOT_BUILT, renderC07, type C07Facts } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
@@ -31,6 +33,11 @@ import { figure } from '../../helpers/observation-example-rule.ts';
 import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
 import { standardVM } from './sample-vm.ts';
 import { composition } from './obs-sample.ts';
+import type { BookRow } from '../../fixtures/make-books.ts';
+import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
+import { reviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
+import { AMC_CAP_PCT, amcHouseNames, computeAmc } from '../../../app/src/engine/aggregate/amc.ts';
+import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 
 const opts = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '31 Oct 2026' };
 const PROV = { sources: ['test'], method: 'set by hand for the case' };
@@ -38,8 +45,8 @@ const val = <T>(v: T): Value<T> => ({ kind: 'value', v, unit: 'pct', prov: { sou
 const missing = (reason: string): Value<never> => ({ kind: 'missing', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason } as never);
 
 /** The run as compositionFor builds it (framework, composer, then the outcome notes), on synthetic metrics. */
-function compose(rules: AnyRule[], metrics: Record<string, Value<unknown>>, scopeKey = 'family'): Composition {
-  return withOutcomeNotes(composeRun(evaluateRules(rules, { scopeKey, mode: 'RO', asOf: '2026-10-31', metrics } as never), rules), metrics);
+function compose(rules: AnyRule[], metrics: Record<string, Value<unknown>>, scopeKey = 'family', amc: AmcConcentration | null = null): Composition {
+  return withOutcomeNotes(composeRun(evaluateRules(rules, { scopeKey, mode: 'RO', asOf: '2026-10-31', metrics } as never), rules), metrics, amc);
 }
 async function rowsOf(c: Composition, facts: C07Facts = c07Facts({ overview: standardVM(), scope: 'family' })) {
   const vm = observationsVM(c, {});
@@ -68,13 +75,14 @@ describe('W-107a F10: the share of the ticked pairs at or above 35.00%', () => {
     // 30.00, 12.00, 5.00: none
     assert.equal(s(overlapOf(30, 12, 5), [0, 1, 2]), '0 of the 3 pairs share 35.00% or more.');
     // a pair at exactly 35.00 is counted (the engine's figures are rounded to two decimals)
-    assert.equal(s(overlapOf(35, 12, 5), [0, 1, 2]), '1 of the 3 pairs share 35.00% or more.');
+    // W-107a-fix (D79): exactly 1 of N takes the singular verb (pin moved from "share")
+    assert.equal(s(overlapOf(35, 12, 5), [0, 1, 2]), '1 of the 3 pairs shares 35.00% or more.');
     // 34.99 is not
     assert.equal(s(overlapOf(34.99, 12, 5), [0, 1, 2]), '0 of the 3 pairs share 35.00% or more.');
     // two funds ticked, one pair 27.36: the singular (grammar default)
     assert.equal(s(overlapOf(27.36, 36, 5), [0, 1]), '0 of the 1 pair shares 35.00% or more.');
     // a pair with no figure is out of both counts: 41.20 and 5.00 of the two with a figure
-    assert.equal(s(overlapOf(41.2, null, 5), [0, 1, 2]), '1 of the 2 pairs share 35.00% or more.');
+    assert.equal(s(overlapOf(41.2, null, 5), [0, 1, 2]), '1 of the 2 pairs shares 35.00% or more.');
     // no ticked pair with a figure: no sentence (never "0 of the 0")
     assert.equal(s(overlapOf(null, 36, 5), [0, 1]), null);
   });
@@ -107,11 +115,13 @@ describe('W-107a: the overlap family\'s neutral fact line (DIV-03)', () => {
     assert.equal(x.row('Overlap'), `Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). ${line}. Not built: DIV-04, DIV-05.`);
   });
   test('a DIV-03 silent for another reason (coverage; DIV-03 has no coverage gate today, so the result is synthetic): its note is added as before, but NO neutral line on the slide; today\'s row', async () => {
-    const c = withOutcomeNotes(composition([{ ruleId: 'CON-01' }], { notFired: [{ kind: 'silent', ruleId: 'DIV-03', reason: 'coverage of pairs is 0.4, below coverage_silent 0.5', status: 'PARTIAL COVERAGE' }] as never }), pairMetrics(27.36));
+    const c = withOutcomeNotes(composition([{ ruleId: 'CON-01' }], { notFired: [{ kind: 'silent', ruleId: 'DIV-03', reason: 'coverage of pairs is 0.4, below coverage_silent 0.5', status: 'PARTIAL COVERAGE' }] as never }), pairMetrics(27.36), null);
     const x = await rowsOf(c);
     const r = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
     assert.ok(r.reason.startsWith('coverage of pairs is 0.4, below coverage_silent 0.5; no pair of'), r.reason);
-    assert.equal(x.row('Overlap'), `Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03); ${NEUTRAL_NOT_BUILT}. Not built: DIV-04, DIV-05.`);
+    // W-107a-fix (D76, revising D67): pin moved: the row ends at "(evaluated: ...)." and keeps its "Not built" tail
+    assert.equal(x.row('Overlap'), 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). Not built: DIV-04, DIV-05.');
+    assert.ok(!x.row('Overlap')!.includes(NEUTRAL_NOT_BUILT));
   });
   test('ticket check 8 amendment 6: the share counts the TICKED funds, DIV-03 every fund with a company list (both true, different universes)', async () => {
     // three funds with a company list, pairs 27.36, 12.00 and 5.00; Alpha and Beta ticked in section 4
@@ -142,7 +152,7 @@ function amcOf(hs: Array<[string, number]>): AmcConcentration {
 }
 const concRow = async (hs: Array<[string, number]>) => {
   const facts = c07Facts({ overview: standardVM(), scope: 'family', amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }) });
-  return rowsOf(compose([CON_01], housesM(hs)), facts);
+  return rowsOf(compose([CON_01], housesM(hs), 'family', amcOf(hs)), facts);
 };
 
 describe('W-107a: the concentration family\'s neutral fact line (CON-01)', () => {
@@ -172,12 +182,12 @@ describe('W-107a: the concentration family\'s neutral fact line (CON-01)', () =>
     assert.ok(!x.rows.some((r) => r.includes('no fund house exceeds the cap')));
   });
   test('a client scope: CON-01 is not tested there (family only): no neutral claim', async () => {
-    const x = await rowsOf(compose([CON_01], housesM([['House A', 18]]), 'client:c1'));
+    const x = await rowsOf(compose([CON_01], housesM([['House A', 18]]), 'client:c1', amcOf([['House A', 18]])));
     const row = x.row('Concentration')!;
     assert.ok(row.startsWith('Concentration: not tested on this scope.'), row);
     assert.ok(!row.includes('no fund house exceeds'), row);
   });
-  test('no house in amc.rows: no note (null), the row keeps "not built yet"', () => {
+  test('no house in amc.rows: no note (null)', () => {
     assert.equal(con01OutcomeNote(housesM([])), null);
   });
 });
@@ -229,11 +239,12 @@ describe('W-107a: the fund-quality neutral fact line (D5 REVISED (R2, R3))', () 
     const x = await rowsOf(compose([PERF_06], perfM([inLine, BETA, GAMMA])));
     assert.equal(x.row('Fund quality'), `${FQ_HEAD} ${fqLine('100.00%')} Not built: PERF-05, PERF-08, AMC-01.`);
   });
-  test('shares missing: no line, and the row ends at "(evaluated: ...)." with no "not built" tail (D5 REVISED R3)', async () => {
+  test('shares missing: no line; the row ends at "(evaluated: ...)." and keeps its "Not built" tail (D76, revising D67)', async () => {
     const m = perfM([ALPHA, BETA, GAMMA], null);
     assert.equal(perf06BookCoverage(m), null);
     const x = await rowsOf(compose([PERF_06], m));
-    assert.equal(x.row('Fund quality'), FQ_HEAD);
+    // pin moved (W-107a-fix, D76): was FQ_HEAD alone (D67's literal reading)
+    assert.equal(x.row('Fund quality'), `${FQ_HEAD} Not built: PERF-05, PERF-08, AMC-01.`);
   });
   test('no returns: PERF-06 not evaluated, the existing status line, no neutral line', async () => {
     const x = await rowsOf(compose([PERF_06], { 'perf.byFund.vsBenchmark': missing('perf.byFund.vsBenchmark: no fund has a tenor where both its return and its benchmark\'s are present') }));
@@ -263,7 +274,7 @@ describe('W-107a: the guard (ticket check 8 and 9, amendment 4): a neutral line 
   test('a CON-01 or PERF-06 silent for another reason gets no note; DIV-03 keeps its note as before', () => {
     const m = { ...housesM([['House A', 18]]), ...perfM([ALPHA]), ...pairMetrics(27.36) };
     const c = { notFired: ['CON-01', 'PERF-06', 'DIV-03'].map((ruleId) => ({ kind: 'silent', ruleId, reason: 'coverage of x is 0.1, below coverage_silent 0.5', status: 'PARTIAL COVERAGE' })) } as never as Composition;
-    const out = withOutcomeNotes(c, m).notFired.map((r) => [r.ruleId, r.reason]);
+    const out = withOutcomeNotes(c, m, amcOf([['House A', 18]])).notFired.map((r) => [r.ruleId, r.reason]);
     assert.deepEqual(out.slice(0, 2), [['CON-01', 'coverage of x is 0.1, below coverage_silent 0.5'], ['PERF-06', 'coverage of x is 0.1, below coverage_silent 0.5']]);
     assert.ok(out[2]![1]!.startsWith('coverage of x is 0.1, below coverage_silent 0.5; no pair of'), out[2]![1]);
     assert.ok(OUTCOME_NOTES['CON-01'] && OUTCOME_NOTES['PERF-06']);
@@ -273,7 +284,7 @@ describe('W-107a: the guard (ticket check 8 and 9, amendment 4): a neutral line 
 describe('W-107a: the room rule with the neutral lines (status rows are never cut)', () => {
   test('worst case: three silent families with their lines, PERF-07 not evaluated, F9 and F10 notes with the share: it renders', async () => {
     const hs: Array<[string, number]> = [['House A Synthetic Mutual Fund With A Long Name', 19.996], ['House B Synthetic Mutual Fund', 18]];
-    const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) });
+    const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) }, 'family', amcOf(hs));
     const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
     const facts = c07Facts({ overview: standardVM(), scope: 'family', amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null), [0, 1]) });
     const x = await rowsOf(c, facts);
@@ -283,5 +294,104 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     assert.ok(x.row('Fund quality')!.endsWith(`Evaluated and did not fire: PERF-06. ${fqLine('80.00%')} Not built: PERF-05, PERF-08, AMC-01.`), x.rows.join(' | '));
     assert.ok(x.notes.includes('0 of the 1 pair shares 35.00% or more.'), x.notes);
     assertContentArea(x.slide);
+  });
+});
+
+// ---- W-107a-fix -----------------------------------------------------------------------------------------------------------
+const CR = 1e7;
+let fno = 0;
+const mfRow = (amc: string, cr: number): BookRow => bookRow({ name: `Invented Equity Fund ${++fno}`, asset: 'Equity', amc, mv: Math.round(cr * CR), folio: `W${fno}` });
+/** The engine's fund houses of a synthetic family book (cap 20). */
+function realAmc(book: BookRow[]): AmcConcentration {
+  const hs = reviewOf(book).holdings.filter((h) => h.inclusion.status === 'included');
+  return computeAmc(hs, AMC_CAP_PCT, amcHouseNames(hs));
+}
+/** amc.rows as the adapter gives them (adapter.ts amcRows): the houses with the engine's verdict, then "House not given". */
+const amcMetrics = (a: AmcConcentration) => ({
+  'amc.rows': figure([
+    ...a.houses.map((h) => ({ key: h.key, name: h.name, pct: (h.pct as { v: number }).v, kind: 'house' as const, breach: h.breach })),
+    ...(a.notGiven ? [{ key: 'not-given', name: 'House not given', pct: (a.notGiven.pct as { v: number }).v, kind: 'not-given' as const }] : []),
+  ]),
+});
+/** Section 2's sentence as the fund-house view-model gives it (the note the fund-house table prints). */
+const unsafeNote = (a: AmcConcentration) => buildAmcVM({ amc: a, holdings: [] }).notes.find((n) => n.id === 'not-given-unsafe')?.text;
+const SECTION_2_UNSAFE = 'A house could be above the cap if the funds with no fund house given belong to it.';
+const CONC_HEAD = 'Concentration: no rule of this family fired on the data supplied (evaluated: CON-01).';
+/** The reviewer's family D2 with invented names: five houses at 11.00 Crore each and 45.00 Crore with no house, book 100.00. */
+const D2 = (): BookRow[] => [...['Alder', 'Birch', 'Cedar', 'Dogwood', 'Elm'].map((h) => mfRow(`${h} Mutual Fund`, 11)), mfRow('', 45)];
+
+describe('W-107a-fix D77: CON-01\'s neutral line only when the cap test is safe (the engine\'s capSafe)', () => {
+  test('five houses at 11.00% and 45.00% with no house: 11 + 45 = 56 > 20, capSafe false: section 2\'s sentence, not "no fund house exceeds"', async () => {
+    const a = realAmc(D2());
+    assert.equal(a.notGiven?.capSafe, false);
+    assert.equal(unsafeNote(a), SECTION_2_UNSAFE);
+    const x = await rowsOf(compose([CON_01], amcMetrics(a), 'family', a));
+    assert.equal(x.vm.notFired.find((n) => n.ruleId === 'CON-01')!.line, `CON-01, silent: trigger not met; ${SECTION_2_UNSAFE}`);
+    assert.equal(x.row('Concentration'), `${CONC_HEAD} CON-01, silent: trigger not met; ${SECTION_2_UNSAFE} Not built: CON-03, CON-05.`);
+    assert.ok(!x.rows.some((r) => r.includes('no fund house exceeds')), x.rows.join(' | '));
+  });
+  test('the boundary: largest 11.00 + not given 9.00 = 20.00, exactly the cap, is not above it: capSafe true, the line prints', async () => {
+    // eight houses at 11.00, one at 3.00, 9.00 not given: book 100.00
+    const a = realAmc([...['Alder', 'Birch', 'Cedar', 'Dogwood', 'Elm', 'Fir', 'Gorse', 'Hazel'].map((h) => mfRow(`${h} Mutual Fund`, 11)), mfRow('Ivy Mutual Fund', 3), mfRow('', 9)]);
+    assert.equal(a.notGiven?.capSafe, true);
+    const x = await rowsOf(compose([CON_01], amcMetrics(a), 'family', a));
+    assert.equal(x.row('Concentration'), `${CONC_HEAD} CON-01, silent: trigger not met; no fund house exceeds the cap; the largest is ${a.houses[0]!.name} at 11.00%. Not built: CON-03, CON-05.`);
+  });
+  test('just past the boundary: 11.00 + 9.01 = 20.01 > 20: capSafe false, section 2\'s sentence', async () => {
+    const a = realAmc([...['Alder', 'Birch', 'Cedar', 'Dogwood', 'Elm', 'Fir', 'Gorse', 'Hazel'].map((h) => mfRow(`${h} Mutual Fund`, 11)), mfRow('Ivy Mutual Fund', 2.99), mfRow('', 9.01)]);
+    assert.equal(a.notGiven?.capSafe, false);
+    const x = await rowsOf(compose([CON_01], amcMetrics(a), 'family', a));
+    assert.equal(x.row('Concentration'), `${CONC_HEAD} CON-01, silent: trigger not met; ${SECTION_2_UNSAFE} Not built: CON-03, CON-05.`);
+  });
+  test('without the engine\'s fund houses (null): no neutral line; the row keeps its tail', async () => {
+    const x = await rowsOf(compose([CON_01], housesM([['House A', 18]]), 'family', null));
+    assert.equal(x.row('Concentration'), `${CONC_HEAD} Not built: CON-03, CON-05.`);
+  });
+  test('the real path (look-through, adapter, compositionFor): the reviewer\'s family D2 gives section 2\'s sentence in section 3\'s CON-01 line', () => {
+    const review = reviewOf(D2());
+    const lt = lookthroughForReview(review, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 });
+    const fam = lt.scopes.find((s) => s.basis.scope.kind === 'family')!;
+    assert.equal(fam.amc.notGiven?.capSafe, false);
+    const vm = observationsVM(compositionFor({ result: lt, error: null }, 'family', 'RO', '2026-09-30').composition, {});
+    assert.equal(vm.notFired.find((n) => n.ruleId === 'CON-01')!.line, `CON-01, silent: trigger not met; ${SECTION_2_UNSAFE}`);
+  });
+});
+
+describe('W-107a-fix D78: PERF-06\'s neutral line only at 50.00% of the mutual fund book or more (coverage_silent 0.50)', () => {
+  const cov = (pct: number) => perfM([ALPHA], [{ key: 'a', pct }, { key: 'b', pct: 100 - pct }] as typeof SHARES);
+  test('the floor is the rule bank\'s coverage_silent (thresholds.json 0.5, D-030)', () => {
+    assert.equal(OBSERVATION_THRESHOLDS.values.coverage_silent, 0.5);
+  });
+  test('15.00% and 49.99%: no line; the rule\'s own result is unchanged (silent, "trigger not met"); the row keeps its tail', async () => {
+    for (const p of [15, 49.99]) {
+      assert.equal(perf06BookCoverage(cov(p)), p);
+      assert.equal(perf06OutcomeNote(cov(p)), null);
+      const x = await rowsOf(compose([PERF_06], cov(p)));
+      const r = x.vm.notFired.find((n) => n.ruleId === 'PERF-06')!;
+      assert.deepEqual([r.outcome, r.reason, r.line], ['silent', 'trigger not met', 'PERF-06, silent: trigger not met'], String(p));
+      assert.equal(x.row('Fund quality'), `${FQ_HEAD} Not built: PERF-05, PERF-08, AMC-01.`, String(p));
+    }
+  });
+  test('50.00% and 70.00%: the line with its coverage', async () => {
+    for (const [p, t] of [[50, '50.00%'], [70, '70.00%']] as const) {
+      const x = await rowsOf(compose([PERF_06], cov(p)));
+      assert.equal(x.row('Fund quality'), `${FQ_HEAD} ${fqLine(t)} Not built: PERF-05, PERF-08, AMC-01.`, t);
+    }
+  });
+  test('the reviewer\'s C2 (one fund of 15.00% compared, PERF-07 beside it): no "no fund lags" anywhere on the slide', async () => {
+    const x = await rowsOf(compose([PERF_06, PERF_07], cov(15)));
+    assert.ok(!x.rows.some((r) => r.includes(PERF_06_NEUTRAL_TEXT)), x.rows.join(' | '));
+  });
+});
+
+describe('W-107a-fix D79: "1 of the N pairs shares"', () => {
+  test('the reviewer\'s six pairs 100, 30, 25, 25, 20, 20: one at or above 35, the singular verb', () => {
+    const P = [[0, 1, 100], [0, 2, 30], [0, 3, 25], [1, 2, 25], [1, 3, 20], [2, 3, 20]] as const;
+    const r = { funds: [0, 1, 2, 3].map((index) => ({ index })), pairs: P.map(([a, b, v]) => ({ a, b, pct: present(v, 'pct', PROV), commonCompanies: 1 })), unavailable: null, notCovered: null } as never as OverlapResult;
+    assert.equal(c07OverlapShareSentence(c07OverlapHigh(r, [0, 1, 2, 3])), '1 of the 6 pairs shares 35.00% or more.');
+    // 0 and 2 or more keep "share"; the one-pair form is unchanged
+    assert.equal(c07OverlapShareSentence({ high: 0, total: 6, thresholdText: '35.00%' }), '0 of the 6 pairs share 35.00% or more.');
+    assert.equal(c07OverlapShareSentence({ high: 2, total: 6, thresholdText: '35.00%' }), '2 of the 6 pairs share 35.00% or more.');
+    assert.equal(c07OverlapShareSentence({ high: 1, total: 1, thresholdText: '35.00%' }), '1 of the 1 pair shares 35.00% or more.');
   });
 });
