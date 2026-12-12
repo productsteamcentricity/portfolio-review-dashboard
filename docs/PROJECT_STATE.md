@@ -1,6 +1,52 @@
 # Project state
 
-**Last updated:** 11 Dec 2026 (registers-22, records round 22, for the Moderator).
+**Last updated:** 12 Dec 2026 (registers-23, records round 23, for the Moderator).
+
+- **Records (12 Dec 2026, registers-23, docs only):** PRs #214 to #232 below, the owner's rulings 29 to 32 (11 and 12 Dec 2026) and his instructions of 12 Dec 2026, and the
+  Moderator's decisions D60 to D121 under the owner's delegation of 10 Dec 2026. Main `0ada4a9`; `/next/` 12,648,643 bytes, SHA-256
+  `935f8c20c1349404b50926921099abe6b6fd25c0435973cb27f5752f7920f3be` (it was 12,550,031 bytes at registers-22); the live page is unchanged by these PRs
+  (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`). On the preview now, as before, plus: the Review Snapshot's shortened list giving the other rows their room back
+  (PR #214), a title slide that says the scope (PR #215), allocation slides that never refuse a deck (PR #218), performance slides with no lone benchmark row, no
+  table of headers only and the notes in the body of a table-less slide (PRs #219, #223, #232), neutral lines for silent families and the share of the 10 largest
+  companies on the Review Snapshot (PRs #221, #229), a Contributors slide whose note no longer takes the table's room and keeps its caveat (PRs #224, #227, #230),
+  and the first screen of the manual worksheet, section 6 (PR #231; its calculation, store and fund list are in PRs #220, #222, #225, #228 and are reached through that
+  screen). Three pieces add tests only or a workflow line (PRs #216, #217, #226; #216 is the CI limit). Merge times are those of the merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #214 | 11 Dec 15:36 | `d7870a2` | Review Snapshot: a shortened fund list no longer costs another finding its sentences | changed: 12,550,520 bytes |
+  | #215 | 11 Dec 16:43 | `5b2fa12` | deck: the title slide and the file's title say the scope | changed: 12,553,784 bytes |
+  | #216 | 12 Dec 13:43 | `38da594` | CI: the test job gets 30 minutes instead of 15 | unchanged: 12,553,784 bytes |
+  | #217 | 12 Dec 14:23 | `ec37016` | tests: privacy scan of decks made for one client or one adviser (tests only) | unchanged: 12,553,784 bytes |
+  | #218 | 12 Dec 15:13 | `35ad4cf` | allocation slides: no refused deck, a count when names cannot fit, C-10 under AC-20 | changed: 12,555,181 bytes |
+  | #219 | 12 Dec 16:04 | `63e0430` | performance: a group with no fund to show still footnotes its benchmark reasons | changed (same size): 12,555,181 bytes |
+  | #220 | 12 Dec 16:36 | `0a6a5b0` | worksheet: the plan model and the pure engine that applies it | unchanged: 12,555,181 bytes |
+  | #221 | 12 Dec 16:51 | `31c8e0b` | Review Snapshot: overlap share and neutral lines for silent families | changed: 12,558,411 bytes |
+  | #222 | 12 Dec 17:46 | `ed37d39` | worksheet: the plan in the store | changed: 12,564,650 bytes |
+  | #223 | 12 Dec 18:23 | `5a4da0f` | performance: no lone benchmark row, no empty table | changed: 12,564,842 bytes |
+  | #224 | 12 Dec 18:50 | `55b4bf6` | Contributors slide: the base-file XIRR note no longer takes the table's room | changed: 12,566,589 bytes |
+  | #225 | 12 Dec 19:08 | `9612ff1` | worksheet: the list of funds that can be added | unchanged: 12,566,589 bytes |
+  | #226 | 12 Dec 20:00 | `85b08d4` | deck acceptance: recognised funds join the AC-20 family (tests only) | unchanged: 12,566,589 bytes |
+  | #227 | 12 Dec 20:36 | `d4295f6` | Contributors slide: the caveat stays on the slide; largest holdings named first | changed: 12,568,755 bytes |
+  | #228 | 12 Dec 21:07 | `513092b` | worksheet: corrections to the calculation and the store | changed: 12,603,736 bytes |
+  | #229 | 12 Dec 21:26 | `7a449f2` | Review Snapshot: the share of the 10 largest companies | changed: 12,604,914 bytes |
+  | #230 | 12 Dec 21:43 | `b8a2036` | Contributors slide: the note gives the count when a name does not fit | changed: 12,605,100 bytes |
+  | #231 | 12 Dec 22:02 | `9f06b7e` | worksheet: the screen, part 1 (section 6) | changed: 12,646,766 bytes |
+  | #232 | 12 Dec 22:56 | `0ada4a9` | Performance slide: a page with no table says why in its body | changed: 12,648,643 bytes |
+
+- **The owner's rulings:** 29 and 30 (11 Dec 2026) and 31 and 32 (12 Dec 2026), each as an owner row in his own words in the decision log (section 2.4); and two
+  instructions of 12 Dec 2026 ("Keep coding; ...", "Yes, raise it"). None changes what an existing screen, slide or sheet shows.
+- **The Moderator's decisions under the delegation** (decision log section 2.6; the owner can overturn each): D60 to D121 (sixty-two), each with its built status.
+- **Release blockers** (known issues KI-487 to KI-492 and KI-504): closed on the preview by PRs #223, #224, #227, #230 and #232; OPEN: engine text on client slides (KI-487;
+  its first piece is in build, not merged) and the join of IRR flows to holdings (KI-504; D121: a guarded join, under an independent ticket check).
+- **Closed or narrowed by these PRs:** KI-480 (PR #219) closed; notes on KI-384, KI-386, KI-442, KI-453 to KI-455, KI-458, KI-474 to KI-476. New rows KI-487 to KI-504.
+- **Matrix and regression plan:** 14 matrix rows and two rows of the regression plan (AC-11, AC-20) brought up to date after a check of the code and the test headers (the performance, Contributors, title and allocation rows, AC-11 and AC-20; the row U-35, the worksheet, moves to "in progress"); none at parity. The worksheet's after-plan rows stay "not started" because no test header names them.
+- **Next on the new build (after PR #232):** engine text off the client slides (KI-487: the Review Snapshot and the Observations helpers first, then the SWOT slide,
+  then the working marks, the analytics notes and the remaining wording points); the worksheet's second screen (where redeemed money goes, the fund picker for a
+  New Addition), a small store follow-up, a warning under section 1's file slot, the "as live" parity piece, the views after the plan, the slides, the sheet and the
+  mode piece (ruling 32); the guarded join of IRR flows to holdings (KI-504, D121); the allocation follow-up for a negative total on the screen (KI-500); the remaining Review Only pieces and proofs; a PowerPoint and Excel
+  check of the synthetic decks and workbook (question 85); the release itself stays the owner's (question 86).
+
 - **Records (11 Dec 2026, registers-22, docs only):** PRs #205 to #212 below and the Moderator's decisions D50 to D59 under the owner's delegation of
   10 Dec 2026; no new owner ruling. Main `5061a7c`; `/next/` 12,550,031 bytes, SHA-256
   `15ccfecfbabd6401ca1ff7ba75a927d860982fc6e5db28178534f22b6d27fde1` (it was 12,520,232 bytes at registers-21); the live page is unchanged by these PRs
