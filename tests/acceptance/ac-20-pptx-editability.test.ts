@@ -75,8 +75,14 @@
 //     DEBT_NAME (a corporate bond fund) Two    Debt     1,20,00,000  1,10,00,000
 //     AQZ Balanced Advantage Fund      One     Hybrid     60,00,000    55,00,000
 //     AQZ Value Strategy PMS (PMS)     Two     Equity     70,00,000    60,00,000
-//   CMV 6,80,00,000 = 6.80 Cr. The asset pie (C-08) by hand: Equity 2.50 + 1.80 + 0.70 = 5.00 / 6.80 = 73.5294%,
-//   Debt 1.20 / 6.80 = 17.6471%, Hybrid 0.60 / 6.80 = 8.8235%; its embedded workbook holds the same three numbers.
+//     MATCHED_LIQUID (Debt, Liquid Fund)  Two  Debt        30,00,000    29,00,000
+//     MATCHED_FLEXI (Equity, Flexi Cap)   One  Equity      40,00,000    35,00,000
+//     MATCHED_INDEX (Equity, Index Fund)  One  Equity      20,00,000    18,00,000
+//   W-134 (D87, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the last three are
+//   entries of the app's embedded reference data (keys MATCHED_*), so the deck draws returns, benchmark rows and look-through
+//   for them; no index value or return figure is copied into this file. All three: adviser ADV, AMC 'AQZ North Mutual Fund'.
+//   CMV 7,70,00,000 = 7.70 Cr. The asset pie (C-08) by hand: Equity 2.50 + 1.80 + 0.70 + 0.40 + 0.20 = 5.60 / 7.70 = 72.7273%,
+//   Debt 1.20 + 0.30 = 1.50 / 7.70 = 19.4805%, Hybrid 0.60 / 7.70 = 7.7922%; its embedded workbook holds the same three numbers.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -93,6 +99,9 @@ import { baseWith, runFamily, type FamilyRun } from '../helpers/full-review.ts';
 import { FAULTS, faultLines, packageFaults, readPackage, rangeCells, targets, typeOf } from '../helpers/pptx-package.ts';
 import { orderFaults } from '../helpers/bar-chart-checks.ts';
 import { FUND_HEADER, BENCH_HEADER, dateCell, fundRow, toWorkbook } from '../fixtures/make-irr-files.ts';
+import { cambria } from '../../app/src/exports/pptx/measure.ts';
+import { composition, vmOf } from '../exports/pptx/obs-sample.ts';
+import { deckOf as deckOf2 } from '../exports/pptx/sheet-deck.ts';
 import { deckInputsOf, deckSourceOf } from '../../app/src/ui/store.ts';
 import { deckPlanOf, DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker-vm.ts';
 import { buildPicker } from '../../app/src/exports/pptx/deck-picker.ts';
@@ -101,7 +110,7 @@ import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/
 import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
-import { C13_LAYOUT, C13_SIZES } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
 import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 import { C16_LAYOUT } from '../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
@@ -124,6 +133,10 @@ const ADV = 'AQZ Adviser';
 // Allocation C-10 and every check of this test runs on it. No IRR row names it (the IRR file names ADV for One's fund).
 const ADV2 = 'AQZ Adviser Two';
 const DEBT_NAME = Object.keys(committedLookthroughSources().DEBT_ANALYTICS as Record<string, unknown>).sort().find((k) => /Corporate Bond Fund-Reg\(G\)/.test(k))!;
+/** Entries of the embedded reference data (the month's Regular monitor holds them): the matched funds of the family. */
+const MATCHED_LIQUID = 'Alpha Liquid Fund-Reg(G)';
+const MATCHED_FLEXI = 'Alpha Flexi Cap Fund-Reg(G)';
+const MATCHED_INDEX = 'Alpha Nifty 50 Index Fund-Reg(G)';
 const row = (name: string, asset: string, mv: number, invested: number, o: Partial<BookRow>): BookRow => bookRow({ name, asset, mv, invested, ...o });
 const FAMILY: BookRow[] = [
   row(MF_NAME, 'Equity', 25000000, 20000000, { client: ONE, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-F001', cat: 'Large Cap Fund' }),
@@ -131,6 +144,10 @@ const FAMILY: BookRow[] = [
   row(DEBT_NAME, 'Debt', 12000000, 11000000, { client: TWO, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-F003', cat: 'Corporate Bond Fund' }),
   row('AQZ Balanced Advantage Fund', 'Hybrid', 6000000, 5500000, { client: ONE, dist: ADV, amc: 'AQZ South Mutual Fund', folio: 'AQZ-F004', cat: 'Balanced Advantage Fund' }),
   row('AQZ Value Strategy PMS', 'Equity', 7000000, 6000000, { client: TWO, dist: ADV2, product: 'PMS', folio: 'AQZ-F005' }),
+  // W-134: three funds the reference data recognises (matched): a Debt / Liquid Fund, two Equity (Flexi Cap, Index Fund).
+  row(MATCHED_LIQUID, 'Debt', 3000000, 2900000, { client: TWO, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-F006', cat: 'Liquid Fund' }),
+  row(MATCHED_FLEXI, 'Equity', 4000000, 3500000, { client: ONE, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-F007', cat: 'Flexi Cap Fund' }),
+  row(MATCHED_INDEX, 'Equity', 2000000, 1800000, { client: ONE, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-F008', cat: 'Index Fund' }),
 ];
 const IRR = toWorkbook(loadSheetJS(), [
   { name: 'SI Xirr', rows: [FUND_HEADER,
@@ -277,19 +294,26 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES, 'C-22': C22_SIZES }; // W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
+const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets']; // W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
 // W-118a (D44): these decks type no family label, so C-02 draws no label box here; the label at titleSlideName (54 pt) is
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
 const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
+/**
+ * W-134 (D87 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-13's budget in
+ * this test is what the component can really draw: 3 chrome boxes (title, footnote, preview marker) + 3 drivers (risk, return,
+ * both) x (heading + bullets) + 1 notes box = 10. The app's own constant (C13_LAYOUT.textBoxBudget) is 5, the family's old
+ * largest count; a matched fund adds the return driver (7 boxes). EXPECTED GAP, FOR THE MODERATOR: raise that constant to 10.
+ */
+const C13_TEST_BUDGET = 10;
 const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
-  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_LAYOUT.textBoxBudget,
+  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget,
 };
-const PINNED = ['C-07', 'C-11', 'C-13', 'C-15', 'C-16', 'C-17'];
+const PINNED = ['C-07', 'C-11', 'C-15', 'C-16', 'C-17'];
 
 type InvDeck = { label: string; inv: SlideInventory };
 type SizeFaults = { off: string[]; unknown: string[]; dense: string[]; badKeys: string[]; notProduced: string[]; used: Set<number> };
@@ -488,33 +512,34 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
         }
       }
     }
-    // By hand (header): Equity 5.00 / 6.80, Debt 1.20 / 6.80, Hybrid 0.60 / 6.80 of the family's CMV.
+    // By hand (header): Equity 5.60 / 7.70, Debt 1.50 / 7.70, Hybrid 0.60 / 7.70 of the family's CMV (W-134: with the three matched funds).
     const fam = (await RUNS())[0]!.decks[0]!;
     const pie = fam.inv.slides.flatMap((s) => s.charts).find((c) => c.name === 'C-08 asset pie')!;
     const byCat = Object.fromEntries(pie.categories.map((k, i) => [k, pie.values[i]!]));
     assert.deepEqual(Object.keys(byCat).sort(), ['Debt', 'Equity', 'Hybrid']);
-    assert.ok(Math.abs(byCat.Equity! - (5.0 / 6.8) * 100) < 1e-9 && Math.abs(byCat.Equity! - 73.5294) < 1e-4);
-    assert.ok(Math.abs(byCat.Debt! - 17.6471) < 1e-4 && Math.abs(byCat.Hybrid! - 8.8235) < 1e-4);
+    assert.ok(Math.abs(byCat.Equity! - (5.6 / 7.7) * 100) < 1e-9 && Math.abs(byCat.Equity! - 72.7273) < 1e-4);
+    assert.ok(Math.abs(byCat.Debt! - 19.4805) < 1e-4 && Math.abs(byCat.Hybrid! - 7.7922) < 1e-4);
     const nums = fam.text.embedded[pie.embedding!]!.cells.filter((x) => typeof x.v === 'number').map((x) => x.v as number).sort((a, b) => b - a);
-    assert.deepEqual(nums.map((v) => Math.round(v * 1e4) / 1e4), [73.5294, 17.6471, 8.8235]);
-    // W-117a, C-09 by hand: One 2.50 + 1.80 Equity, 0.60 Hybrid (4.90 Cr); Two 1.20 Debt, 0.70 Equity (1.90 Cr). Each
-    // client's mix of ITS market value: One Equity 4.30 / 4.90 = 87.7551%, Hybrid 12.2449%; Two Equity 0.70 / 1.90 =
-    // 36.8421%, Debt 63.1579%. Series in ASSET_ORDER (Equity, Debt, Hybrid); the labels the app's one-decimal text.
+    assert.deepEqual(nums.map((v) => Math.round(v * 1e4) / 1e4), [72.7273, 19.4805, 7.7922]);
+    // W-117a, C-09 by hand (W-134: with the three matched funds): One 2.50 + 1.80 + 0.40 + 0.20 Equity, 0.60 Hybrid (5.50 Cr);
+    // Two 1.20 + 0.30 Debt, 0.70 Equity (2.20 Cr). Each client's mix of ITS market value: One Equity 4.90 / 5.50 =
+    // 89.0909%, Hybrid 10.9091%; Two Equity 0.70 / 2.20 = 31.8182%, Debt 68.1818%. Series in ASSET_ORDER (Equity, Debt, Hybrid); the labels the app's one-decimal text.
     const bar = fam.inv.slides.flatMap((s) => s.charts).find((c) => c.name === 'C-09 mix chart 1')!;
     const x = chartDetail(bar.xml);
     assert.deepEqual(x.series.map((sr) => sr.name), ['Equity', 'Debt', 'Hybrid']);
     assert.deepEqual(x.series[0]!.categories, [ONE, TWO]);
-    assert.deepEqual(x.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[87.7551, 36.8421], [0, 63.1579], [12.2449, 0]]);
-    assert.deepEqual(x.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['87.8%', '36.8%'], [null, '63.2%'], ['12.2%', null]]);
-    // W-117c, C-10 by hand: AQZ Adviser 2.50 + 1.80 Equity, 1.20 Debt, 0.60 Hybrid (6.10 Cr); AQZ Adviser Two 0.70 Equity
-    // (0.70 Cr); family 6.80. Mix of each distributor's own market value: Adviser Equity 4.30 / 6.10 = 70.4918%, Debt
-    // 1.20 / 6.10 = 19.6721%, Hybrid 0.60 / 6.10 = 9.8361%; Adviser Two Equity 100%.
+    assert.deepEqual(x.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[89.0909, 31.8182], [0, 68.1818], [10.9091, 0]]);
+    assert.deepEqual(x.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['89.1%', '31.8%'], [null, '68.2%'], ['10.9%', null]]);
+    // W-117c, C-10 by hand (W-134: with the three matched funds): AQZ Adviser 2.50 + 1.80 + 0.40 + 0.20 Equity (4.90), 1.20 +
+    // 0.30 Debt (1.50), 0.60 Hybrid (7.00 Cr); AQZ Adviser Two 0.70 Equity (0.70 Cr); family 7.70. Mix of each distributor's
+    // own market value: Adviser Equity 4.90 / 7.00 = 70.0000%, Debt 1.50 / 7.00 = 21.4286%, Hybrid 0.60 / 7.00 = 8.5714%;
+    // Adviser Two Equity 100%.
     const bar10 = fam.inv.slides.flatMap((s) => s.charts).find((c) => c.name === 'C-10 mix chart 1')!;
     const x10 = chartDetail(bar10.xml);
     assert.deepEqual(x10.series.map((sr) => sr.name), ['Equity', 'Debt', 'Hybrid']);
     assert.deepEqual(x10.series[0]!.categories, [ADV, ADV2]);
-    assert.deepEqual(x10.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[70.4918, 100], [19.6721, 0], [9.8361, 0]]);
-    assert.deepEqual(x10.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['70.5%', '100.0%'], ['19.7%', null], ['9.8%', null]]);
+    assert.deepEqual(x10.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[70, 100], [21.4286, 0], [8.5714, 0]]);
+    assert.deepEqual(x10.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['70.0%', '100.0%'], ['21.4%', null], ['8.6%', null]]);
   });
 
   test('legend colours by category name (§2.1, §2.4) and the slice outlines', async () => {
@@ -563,12 +588,43 @@ describe('AC-20 tables and pictures', () => {
     }
     assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-10 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
       'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
-      'C-17 legend', 'C-17 matrix', 'C-21 table', 'C-22 table', 'C-24 contributors table']);
-    // W-133: the 'C-22 table' above comes from the one-fund deck only; the family's C-22 slides draw none (D84 (b))
+      'C-17 legend', 'C-17 matrix', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table']);
+    // W-133 (D84 (b)): a C-22 slide draws a table only when its bucket has a fund to show. W-134: the family now holds matched
+    // funds, so its Equity MF and Debt MF slides draw one (its Hybrid MF and PMS slides, with no matched fund, draw none).
     const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
     const decks = await DECKS();
-    assert.deepEqual(decks.filter((d) => c22Tables(d) > 0).map((d) => d.label), ['one fund section download holdings-performance']);
-    assert.ok(decks[0]!.inv.slides.filter((s) => compOfSlide(s) === 'C-22').length === 4, 'the family keeps its four table-less C-22 slides');
+    assert.deepEqual(decks.filter((d) => c22Tables(d) > 0).map((d) => d.label), ['family full deck', 'family section download holdings-performance', 'one fund section download holdings-performance']);
+    for (const d of [decks[0]!, decks.find((x) => x.label === 'family section download holdings-performance')!]) {
+      const c22 = d.inv.slides.filter((s) => compOfSlide(s) === 'C-22');
+      assert.deepEqual(c22.map((s) => [/^[A-Za-z]+/.exec(s.shapes.find((x) => x.name === 'C-22 section label')!.text)![0], s.tables.length]), [['Equity', 1], ['Hybrid', 0], ['Debt', 1], ['PMS', 0]], d.label);
+    }
+  });
+
+  test('W-134: the family\'s three matched funds are really matched: returns and benchmark rows drawn, a return driver on C-13, and the same figures as a one-fund deck', async () => {
+    const [fam, , one] = await RUNS();
+    const deck = fam!.decks[0]!;
+    const c22 = deck.inv.slides.filter((s) => compOfSlide(s) === 'C-22');
+    const tableOf = (bucket: string): string[][] => {
+      const sl = c22.find((s) => s.shapes.find((x) => x.name === 'C-22 section label')!.text.startsWith(bucket))!;
+      assert.equal(sl.tables.length, 1, `${bucket}: one C-22 table`);
+      return sl.tables[0]!.rows.map((r) => r.cells.map((c) => c.runs.map((u) => u.text).join('')));
+    };
+    const eq = tableOf('Equity MF'), debt = tableOf('Debt MF');
+    for (const [rows, name] of [[eq, MATCHED_FLEXI], [eq, MATCHED_INDEX], [debt, MATCHED_LIQUID]] as const) {
+      assert.equal(rows.filter((r) => r[0] === name).length, 1, `${name}: a row of its table`);
+    }
+    // each bucket's table holds a benchmark row beneath a group row, and no matched name is in a "not matched" note
+    assert.ok(eq.length >= 5 && debt.length >= 3);
+    for (const s of c22) for (const n of [MATCHED_FLEXI, MATCHED_INDEX, MATCHED_LIQUID]) assert.ok(!s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes(n), `${n} is not named in a footnote`);
+    // the same fund through the same engine gives the same printed figures in the one-fund deck
+    const solo = one!.decks[0]!.inv.slides.find((s) => compOfSlide(s) === 'C-22')!.tables[0]!.rows.map((r) => r.cells.map((c) => c.runs.map((u) => u.text).join('')));
+    assert.deepEqual(debt.find((r) => r[0] === MATCHED_LIQUID), solo.find((r) => r[0] === MATCHED_LIQUID));
+    // C-24 lists matched funds beside the others; C-13 draws the return driver beside the risk driver
+    const names = deck.inv.slides.filter((s) => compOfSlide(s) === 'C-24').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells[0]!.runs.map((u) => u.text).join(''))));
+    for (const n of [MATCHED_FLEXI, MATCHED_INDEX, MATCHED_LIQUID]) assert.ok(names.includes(n), `${n} is on the Contributors and laggards slide`);
+    const c13 = deck.inv.slides.find((s) => compOfSlide(s) === 'C-13')!;
+    assert.deepEqual(['C-13 risk bullets', 'C-13 return bullets'].map((n) => c13.shapes.some((x) => x.name === n)), [true, true]);
+    assert.ok(!c13.shapes.some((x) => x.name === 'C-13 both bullets'));
   });
 
   test('pictures: only the supplied logo; every image part and what references it', async () => {
@@ -787,7 +843,7 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
       if (typeof b === 'number') assert.equal(b, Math.max(m.first, m.continued), c);
       else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
-    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-13': 5, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
+    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
     // W-120: C-02 declares 4 (report name, family label, date, preview marker). W-118a (D44, the Moderator's decision under
     // the owner's delegation of 10 Dec 2026, he can overturn it): these decks type no family label, so the default word
     // "Family" draws no label box and their title slides draw 3 (the family deck: report name, date, marker; the client
@@ -797,17 +853,27 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
     // D39: C-21's budget follows what it draws (title, footnote, preview marker, section label, notes box).
     assert.equal(BUDGETS['C-21'], 5);
     assert.equal(f.max['C-21']!.first, 5);
+    // W-134 (D87 (1)): C-13's budget is what the component can draw. A slide with the risk, return and both drivers (the
+    // fullest the engine composes) counts 9 boxes (3 chrome + 3 x heading and bullets), a notes box makes 10; the matched
+    // funds' slide (risk and return) counts fewer, so the budget holds for both; the app's constant still says 5 (EXPECTED GAP).
+    assert.equal(BUDGETS['C-13'], 10);
+    assert.ok(f.max['C-13']!.first > 5 && f.max['C-13']!.first <= 10, 'the family deck now draws the return driver beside the risk driver');
+    const vm = vmOf(composition([{ ruleId: 'CON-01' }, { ruleId: 'PERF-06', driver: 'return' }, { ruleId: 'REB-01', driver: 'both' }]));
+    const full = await deckOf2((pptx) => renderC13(pptx, vm, { logo: null, measure: cambria, previewMarker: DECK_PREVIEW_MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026' }));
+    assert.equal(full.inv.slides[0]!.shapes.filter((x) => x.hasText && x.text.trim() !== '').length, 9, 'risk + return + both: 3 chrome + 3 x (heading, bullets)');
+    assert.equal(C13_LAYOUT.textBoxBudget, 5, 'EXPECTED GAP (FOR THE MODERATOR): the app constant is below what C-13 draws; D87 asks 10, an app change outside this piece');
     // Negative controls: one text box more than the budget on a doctored slide fails (a one-number and a two-number budget).
     const boxesOf = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
-    /** Every deck copied; on the fullest slide of `comp` (first or continued), one text box more. */
-    const plusOne = (comp: string, first: boolean): InvDeck[] => {
+    /** Every deck copied; on the fullest slide of `comp` (first or continued), `extra` text boxes more. */
+    const plusOne = (comp: string, first: boolean, extra = 1): InvDeck[] => {
       const out = decks.map((d) => ({ label: d.label, inv: structuredClone(d.inv) }));
       const cands = out.flatMap((d) => d.inv.slides.filter((x, i) => compOfSlide(x) === comp && (i === 0 || compOfSlide(d.inv.slides[i - 1]!) !== comp) === first));
       const s = cands.sort((p, q) => boxesOf(q) - boxesOf(p))[0]!;
-      s.shapes.push({ ...s.shapes.find((x) => x.hasText && x.text.trim() !== '')!, name: `${comp} doctored` });
+      for (let i = 0; i < extra; i++) s.shapes.push({ ...s.shapes.find((x) => x.hasText && x.text.trim() !== '')!, name: `${comp} doctored ${i}` });
       return out;
     };
-    assert.deepEqual(budgetFaults(plusOne('C-13', true), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-13 | first slide | 6 text boxes, declared 5'].sort());
+    assert.deepEqual(budgetFaults(plusOne('C-13', true, 10 - f.max['C-13']!.first + 1), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-13 | first slide | 11 text boxes, declared 10'].sort());
+    assert.deepEqual(budgetFaults(plusOne('C-13', true, 10 - f.max['C-13']!.first), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET].sort(), 'a slide AT the budget passes');
     assert.deepEqual(budgetFaults(plusOne('C-16', false), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-16 | continued slide | 7 text boxes, declared 6'].sort());
     assert.deepEqual(budgetFaults(decks, { ...BUDGETS, 'C-17': undefined as unknown as number }).without, ['C-17']);
   });
