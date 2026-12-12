@@ -220,7 +220,7 @@ export function deckScopeOf(inp: Pick<DeckInputs, 'review' | 'returns' | 'lookth
 
 /** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
 export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
-  const all = buildPerformanceVM(performance, 'regular');
+  const all = buildPerformanceVM(performance, 'regular', { deck: true });
   const buckets = all.buckets.filter((b) => b.key !== 'Direct Equity');
   return { vm: { ...all, buckets }, directEquityLeftOut: buckets.length !== all.buckets.length };
 }
