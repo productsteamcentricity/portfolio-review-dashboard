@@ -91,9 +91,10 @@ describe('KI-480 truth table: screen and slide', () => {
   test('row 3: every fund unmatched, series missing: no row for the group; the series sentence names the group, and the unmatched sentence stays its own', async () => {
     const vm = await screen('v0');
     assert.deepEqual(rowsOf(vm, 'Equity MF'), ['group:Diversified Funds', 'fund:Alpha Flexi Cap Fund-Reg(G)', 'group:Quark Mystery Fund', 'fund:Beta Liquid Fund-Reg(G)']);
-    assert.deepEqual(bucket(vm, 'Equity MF').notes.slice(1), [JOINED, NOT_RECOGNISED, UNMATCHED_LC]);
+    // D80: the funds left out first, then the benchmark reasons (a short footnote keeps why rows are absent)
+    assert.deepEqual(bucket(vm, 'Equity MF').notes.slice(1), [UNMATCHED_LC, JOINED, NOT_RECOGNISED]);
     const s = slideOf(await family('v0'), 'Equity MF');
-    assert.ok(foot(s).includes(`${JOINED} ${NOT_RECOGNISED} ${UNMATCHED_LC}`), foot(s));
+    assert.ok(foot(s).includes(`${UNMATCHED_LC} ${JOINED} ${NOT_RECOGNISED}`), foot(s));
     assert.ok(lines(foot(s)) <= FOOTNOTE_LINES && !foot(s).includes('More notes in the slide notes.'), 'it fits the footnote');
     // never a row for the missing series, and no row for the group (nothing to show)
     const cells = s.tables.flatMap((t) => t.rows.map((x) => x.cells[0]!.text));
@@ -107,6 +108,7 @@ describe('KI-480 truth table: screen and slide', () => {
     // (app/src/views/performance.ts), which keeps a group with a benchmark row.
     const vm = await screen('v3');
     assert.deepEqual(rowsOf(vm, 'Debt MF'), ['group:Liquid Fund', 'bench:CRISIL Liquid Debt Index']);
+    // the benchmarks' date is a note about the rows shown, so it stays before the funds left out (D80 moves the reasons only)
     assert.deepEqual(bucket(vm, 'Debt MF').notes.slice(1), ['Benchmarks as on 2 Nov 2026.', '1 fund is not matched to reference data and is not shown: Zeta Invented Liquid Fund-Reg(G).']);
   });
 
@@ -115,7 +117,8 @@ describe('KI-480 truth table: screen and slide', () => {
     // table has no row and the C-22 slide a header row only. After KI-480 the notes name the category (D63).
     const vm = await screen('v4');
     assert.deepEqual(rowsOf(vm, 'Hybrid MF'), []);
-    assert.deepEqual(bucket(vm, 'Hybrid MF').notes.slice(1), [NOT_NAMED, '1 fund is not matched to reference data and is not shown: Zeta Invented Balanced Fund-Reg(G).']);
+    // D80: the fund left out first, then the group's benchmark reason
+    assert.deepEqual(bucket(vm, 'Hybrid MF').notes.slice(1), ['1 fund is not matched to reference data and is not shown: Zeta Invented Balanced Fund-Reg(G).', NOT_NAMED]);
     const s = slideOf(await family('v4'), 'Hybrid MF');
     assert.equal(s.tables[0]!.rows.length, 1, 'a header row only');
     assert.ok(foot(s).includes(NOT_NAMED), foot(s));
@@ -126,12 +129,33 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
   test('three missing series, two unknown categories, eight unmatched long names: never a throw; the footnote keeps its two lines and the rest moves to the slide notes', async () => {
     const r = await family('v5');
     const eq = bucket(r.screen['s5Performance'] as PerformanceVM, 'Equity MF').notes;
-    assert.ok(eq.includes('Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds), Nifty 500 - TRI (Diversified Funds) and Nifty Midcap 150 - TRI (Mid Cap Funds).'), eq.join(' | '));
+    const SERIES = 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds), Nifty 500 - TRI (Diversified Funds) and Nifty Midcap 150 - TRI (Mid Cap Funds).';
+    assert.ok(eq.includes(SERIES), eq.join(' | '));
     assert.ok(eq.includes('The categories Quark Mystery Fund and Another Mystery Category were not recognised, so no benchmark is shown for them.'));
     const s = slideOf(r, 'Equity MF');
     assert.ok(lines(foot(s)) <= FOOTNOTE_LINES, `${lines(foot(s))} lines`);
-    assert.ok(foot(s).includes('More notes in the slide notes.') && foot(s).includes('Nifty Midcap 150 - TRI (Mid Cap Funds)'), foot(s));
+    assert.ok(foot(s).endsWith('More notes in the slide notes.'), foot(s));
+    // the eight long names alone do not fit the two lines: fitFootnote stops at the first sentence that does not fit, so
+    // the unmatched sentence and every reason after it (D80 order) go to the slide notes, in order
     assert.ok(s.notes.startsWith('8 funds are not matched to reference data and are not shown: '), s.notes);
+    assert.ok(s.notes.includes(SERIES), s.notes);
+  });
+
+  test('V-132b case (D80): an empty table, five unmatched funds, five missing series: the footnote says why the funds are absent and the benchmark reasons go to the slide notes', async () => {
+    const cats = ['Large Cap Fund', 'Flexi Cap Fund', 'Mid Cap Fund', 'Small Cap Fund', 'Sectoral Fund'];
+    const book = cats.map((cat, i) => row(`Zeta Invented ${cat} ${i + 1}-Reg(G)`, 'Equity', 2000000 + i, { amc: 'ACB North Mutual Fund', folio: `ACB-E${i}`, cat }));
+    const r = await runFamily({ baseName: 'acb-family.xlsx', base: baseWith(book) });
+    const b = bucket(r.screen['s5Performance'] as PerformanceVM, 'Equity MF');
+    assert.deepEqual(b.rows, [], 'the table is empty');
+    const unmatched = b.notes.find((n) => n.startsWith('5 funds are not matched to reference data and are not shown: '))!;
+    const series = b.notes.find((n) => n.startsWith('Benchmark series not in the data, so not shown: '))!;
+    assert.ok(unmatched && series && b.notes.indexOf(unmatched) < b.notes.indexOf(series), b.notes.join(' | '));
+    assert.equal(series.split(' TRI (').length - 1, 5, `five missing series: ${series}`);
+    const s = slideOf(r, 'Equity MF');
+    assert.ok(lines(foot(s)) <= FOOTNOTE_LINES, `${lines(foot(s))} lines`);
+    assert.ok(foot(s).includes(unmatched) && foot(s).endsWith('More notes in the slide notes.'), foot(s));
+    assert.ok(!foot(s).includes(series), 'the benchmark sentence is not on the face of the slide');
+    assert.ok(s.notes.includes(series), s.notes);
   });
 });
 

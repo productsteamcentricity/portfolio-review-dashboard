@@ -135,6 +135,8 @@ describe('AC-11 bench-gaps: the screen (section 5)', () => {
     assert.ok(!eq.rows.some((x) => x.name === 'Large Cap Funds'), 'the group has no row');
     assert.ok(eq.notes.includes(MISSING_SERIES), eq.notes.join(' | '));
     assert.ok(eq.notes.includes('1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).'));
+    // D80: the fund left out comes before the benchmark reasons on the screen too (one fact, one order)
+    assert.ok(eq.notes.indexOf('1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).') < eq.notes.indexOf(MISSING_SERIES));
     // the control group's notes hold neither
     assert.ok(!bucket(vm, 'Debt MF').notes.some((n) => /Nifty 100|not matched/.test(n)));
   });
@@ -149,6 +151,9 @@ describe('AC-11 bench-gaps: the deck (C-22 slides of section 5)', () => {
     assert.equal(notes.filter((n) => n.includes(NOT_RECOGNISED)).length, 1);
     assert.equal(notes.filter((n) => n.includes(NOT_NAMED)).length, 1);
     assert.ok(notes[0]!.includes(MISSING_SERIES) && notes[0]!.includes(NOT_RECOGNISED), 'the Equity slide');
+    // D80: on the slide the fund left out is said before the benchmark reasons, so a short footnote keeps it on the face
+    const UNMATCHED = '1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
+    assert.ok(notes[0]!.includes(`${UNMATCHED} ${MISSING_SERIES} ${NOT_RECOGNISED}`), notes[0]);
     assert.ok(notes[1]!.includes(NOT_NAMED), 'the Hybrid slide');
     assert.ok(!/not in the data|not recognised|No benchmark is named/.test(notes[2]!), 'the Debt slide has no gap');
     assert.ok(notes.every((n) => n.includes(`A dash marks a figure that is missing: ${STATUS.NOT_AVAILABLE.toLowerCase()}`)), 'the dash of a cell is footnoted with its status');
