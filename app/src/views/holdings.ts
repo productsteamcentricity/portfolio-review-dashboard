@@ -50,6 +50,8 @@ export type HoldingsVM = { columns: HoldingsColumn[]; clients: HoldingsClientVM[
 const DAGGER = String.fromCharCode(0x2020);
 const DOUBLE_DAGGER = String.fromCharCode(0x2021);
 const SECTION = String.fromCharCode(0x00a7);
+/** The sentence of a client's total below zero, word for word as decided (D124 (3)). */
+export const CLIENT_NEGATIVE_TOTAL_NOTE = "The client's total market value is below zero, so each share of it is not applicable.";
 
 /**
  * The holdings sheet's IRR hook over the accepted IRR file's returns, or undefined (no file: the CMV-weighted path).
@@ -156,6 +158,9 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number): Holdin
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
+  /* W-144: a client's total below zero: every share of it is a dash (pctOf), and this sentence says why (the Moderator's
+     decision D124 (3) / D128 (4) under the owner's delegation of 10 Dec 2026). A client total of exactly 0 is unchanged. */
+  if (s.cmv.kind === 'value' && s.cmv.v < 0) notes.push(CLIENT_NEGATIVE_TOTAL_NOTE);
   const noInvRows = s.rows.filter((r) => r.level === 'item' && r.invested.kind !== 'value');
   if (noInvRows.length > 0) {
     /* N5: the legacy's share of the client's CMV held by those holdings (07_engine.js:1284) */
