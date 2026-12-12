@@ -14,7 +14,7 @@ import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/i
 import type { Destination, FundChoice, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../../../app/src/model/scenario.ts';
 import type { BookRow } from '../../fixtures/make-books.ts';
 import {
-  amountOf, applyScenario, croreOfPaise, destinationAmounts, NOT_CLASSIFIED, NOT_COMPUTED, paiseOfCrore, pctOf, REASON, splitByWeights,
+  amountOf, applyScenario, croreOfPaise, destinationAmounts, NOT_CLASSIFIED, NOT_COMPUTED, NOT_COMPUTED_REDEEMED, paiseOfCrore, pctOf, REASON, splitByWeights,
 } from '../../../app/src/engine/scenario.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
@@ -151,7 +151,9 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
     const p = pctOf(o.totals.released, 3 * CR);
     assert.equal(p.kind === 'value' ? p.v : null, 25);
     assert.equal(a3.invested.kind, 'missing');
-    assert.equal(a3.invested.kind === 'missing' ? a3.invested.reason : '', NOT_COMPUTED);
+    assert.equal(a3.invested.kind === 'missing' ? a3.invested.reason : '', 'not computed: the cost of the units redeemed is not known');
+    assert.equal(NOT_COMPUTED_REDEEMED, 'not computed: the cost of the units redeemed is not known');
+    assert.equal(a3.units.kind === 'missing' ? a3.units.reason : '', NOT_COMPUTED); // the general words stay for the other figures
     assert.equal(a3.invested.kind === 'missing' ? a3.invested.status : '', STATUS.NOT_APPLICABLE);
     assert.equal(a3.units.kind, 'missing');
     assert.equal(a3.distributorId, h3.distributorId); // a changed holding keeps its own distributor
@@ -280,7 +282,7 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
     assert.deepEqual(e.after, FAMILY);
     assert.ok(e.after.every((h, i) => h === FAMILY[i]));
     assert.equal(e.totals.rowsMovingMoney, 0);
-    const z = applied(applyScenario(plan([partial('r1', ['h3'], A, amt(0)), topUp('r2', ['h1'], A, amt(0)), newAdd('r3', typed('Zero Fund'), B, 0), retain('r4', ['h4'], B)]), FAMILY, CLIENTS));
+    const z = applied(applyScenario(plan([partial('r1', ['h3'], A, amt(0)), retain('r4', ['h4'], B)]), FAMILY, CLIENTS));
     assert.equal(z.totals.rowsMovingMoney, 0);
     assert.deepEqual(z.changes, []);
     assert.ok(z.after.every((h, i) => h === FAMILY[i]));
@@ -308,7 +310,7 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
 // ---------- the refusal table ----------
 describe('refusals: every invalid row refused with its reason in words; ONE refused row refuses the whole plan (D68)', () => {
   const excluded = mk('hx', 'Kilo Fund', A, 0, 'Equity', { cmv: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'blank' }, inclusion: { status: 'excluded', reasons: ['no-market-value'] } });
-  const FX = [...FAMILY, excluded];
+  const FX = [...FAMILY, excluded, mk('t0', 'Tiny Zero Fund', A, 10 / CR)]; // t0: 10 paise, 0.01 % of it rounds to 0
   const cases: [string, ScenarioRow[], string][] = [
     ['holding gone', [exit('r1', ['nope'], A)], 'the holding is no longer in this review'],
     ['excluded, redeemed', [exit('r1', ['hx'], A)], 'the holding has no market value, so nothing can be redeemed from it'],
@@ -317,9 +319,9 @@ describe('refusals: every invalid row refused with its reason in words; ONE refu
     ['redemption above the holding', [partial('r1', ['h3'], A, amt(3 * CR + 1))], 'the redemption is larger than the holding'],
     ['redemption below zero', [partial('r1', ['h3'], A, amt(-1))], 'a redemption is zero or more and at most the whole holding'],
     ['percent above 10000 bp', [partial('r1', ['h3'], A, pct(10001))], 'a redemption is zero or more and at most the whole holding'],
-    ['fractional paise', [partial('r1', ['h3'], A, amt(1.5))], 'amounts are whole paise and percents whole basis points'],
-    ['fractional basis points', [topUp('r1', ['h3'], A, pct(33.3))], 'amounts are whole paise and percents whole basis points'],
-    ['not finite', [newAdd('r1', typed('X'), A, Number.NaN)], 'amounts are whole paise and percents whole basis points'],
+    ['fractional paise', [partial('r1', ['h3'], A, amt(1.5))], 'amounts are in whole paise and percents to at most two decimals'],
+    ['fractional basis points', [topUp('r1', ['h3'], A, pct(33.3))], 'amounts are in whole paise and percents to at most two decimals'],
+    ['not finite', [newAdd('r1', typed('X'), A, Number.NaN)], 'amounts are in whole paise and percents to at most two decimals'],
     ['two Exit/Partial rows', [exit('r1', ['h3'], A), partial('r2', ['h3'], A, amt(1))], 'the holding is already in the plan in row 1'],
     ['topped up while redeemed', [topUp('r1', ['h3'], A, amt(1)), exit('r2', ['h3'], A)], 'the holding is already in the plan in row 1'],
     ['redeemed then topped up', [exit('r1', ['h3'], A), topUp('r2', ['h3'], A, amt(1))], 'the holding is already in the plan in row 1'],
@@ -333,8 +335,14 @@ describe('refusals: every invalid row refused with its reason in words; ONE refu
     ['new addition: empty name', [newAdd('r1', typed('  '), A, 1)], 'name the fund'],
     ['new addition: held fund this client holds', [newAdd('r1', held('h1', 'h2'), B, 1)], 'this client already holds the fund: use Top-Up'],
     ['new addition: listed fund this client holds', [newAdd('r1', listed('Bravo Corporate Bond Fund'), A, 1)], 'this client already holds the fund: use Top-Up'],
-    ['top-up below zero', [topUp('r1', ['h1'], A, amt(-1))], 'an addition is an amount above zero'],
-    ['new addition below zero', [newAdd('r1', typed('X'), A, -1)], 'an addition is an amount above zero'],
+    ['top-up below zero', [topUp('r1', ['h1'], A, amt(-1))], 'an addition must be above zero'],
+    ['new addition below zero', [newAdd('r1', typed('X'), A, -1)], 'an addition must be above zero'],
+    ['top-up of zero (amount)', [topUp('r1', ['h1'], A, amt(0))], 'an addition must be above zero'],
+    ['top-up of zero (percent)', [topUp('r1', ['h1'], A, pct(0))], 'an addition must be above zero'],
+    ['top-up below zero (percent)', [topUp('r1', ['h1'], A, pct(-1))], 'an addition must be above zero'],
+    ['top-up percent that comes to no money', [topUp('r1', ['t0'], A, pct(1))], 'an addition must be above zero'],
+    ['new addition of zero', [newAdd('r1', typed('X'), A, 0)], 'an addition must be above zero'],
+    ['unknown action', [{ id: rid('r1'), action: 'Sell', holdingIds: [hid('h1')], client: A, rationale: '' } as unknown as ScenarioRow], "the row's action is not recognised"],
     ['two rows share one id', [retain('r1', ['h1'], A), retain('r1', ['h3'], A)], 'two rows share one id'],
     ['no holding named', [exit('r1', [], A)], REASON.noHolding],
     ['share below zero', [exit('r1', ['h4'], B, [{ fund: typed('X'), share: amt(-1) }])], REASON.shareBelowZero],
@@ -360,9 +368,85 @@ describe('refusals: every invalid row refused with its reason in words; ONE refu
     assert.deepEqual(o, { kind: 'refused', refusals: [
       { rowId: 'r1', row: 1, reason: 'the holding is no longer in this review' },
       { rowId: 'r3', row: 3, reason: 'name the fund' },
-      { rowId: 'r4', row: 4, reason: 'an addition is an amount above zero' },
+      { rowId: 'r4', row: 4, reason: 'an addition must be above zero' },
     ] });
     assert.equal('after' in o, false);
+  });
+});
+
+// ---------- fix after V-133a and V-133b (the Moderator's decision D82) ----------
+describe('fix after V-133a and V-133b (D82)', () => {
+  const NEG = "the holding's market value is below zero, so it cannot be redeemed or added to";
+  const hn = mk('hn', 'Lima Negative Fund', B, -0.0001); // -100,000 paise (-Rs 10,000)
+  const hn2 = mk('hn2', 'Alpha Flexi Cap Fund', A, -0.0002); // A's negative line of the fund B also holds as h2
+  const NX = [...FAMILY, hn, hn2];
+  const refusedWith = (rows: ScenarioRow[]): string[] => {
+    const o = applyScenario(plan(rows), NX, CLIENTS);
+    assert.equal(o.kind, 'refused');
+    return o.kind === 'refused' ? o.refusals.map((r) => r.reason) : [];
+  };
+  test('(1) N1 Exit of a holding below zero without destinations: refused with the D82 words (not "the proposed funds take more")', () => {
+    assert.deepEqual(refusedWith([exit('r1', ['hn'], B)]), [NEG]);
+  });
+  test('(1) N2 Exit with a destination: refused, no throw', () => {
+    assert.deepEqual(refusedWith([exit('r1', ['hn'], B, [{ fund: typed('X'), share: pct(10000) }])]), [NEG]);
+  });
+  test('(1) N3 Partial 50 %: refused (not "the redemption is larger than the holding")', () => {
+    assert.deepEqual(refusedWith([partial('r1', ['hn'], B, pct(5000))]), [NEG]);
+  });
+  test('(1) N4 combined Exit of a positive and a negative holding: refused (no netting)', () => {
+    assert.deepEqual(refusedWith([exit('r1', ['h1', 'hn2'], 'combined')]), [NEG]);
+  });
+  test('(1) N5 Top-Up by amount and N6 by percent: refused, no throw', () => {
+    assert.deepEqual(refusedWith([topUp('r1', ['hn'], B, amt(1_000_000))]), [NEG]);
+    assert.deepEqual(refusedWith([topUp('r1', ['hn'], B, pct(1000))]), [NEG]);
+  });
+  test('(1) a held-fund destination mixing a negative and a positive holding of the funding client: refused', () => {
+    const mixed = mk('hp2', 'Alpha Flexi Cap Fund', B, -0.0003);
+    const o = applyScenario(plan([exit('r1', ['h4'], B, [{ fund: held('h1', 'h2', 'hp2'), share: pct(10000) }])]), [...FAMILY, mixed], CLIENTS);
+    assert.deepEqual(o, { kind: 'refused', refusals: [{ rowId: 'r1', row: 1, reason: NEG }] });
+    // money into the fund for a client whose own holdings of it are positive only is fine (A's negative line is not a target)
+    const ok = applied(applyScenario(plan([exit('r1', ['h4'], B, [{ fund: held('h1', 'h2', 'hn2'), share: pct(10000) }])]), NX, CLIENTS));
+    assert.equal(paiseOf(byIdIn(ok.after, 'h2')!), 3 * CR);
+  });
+  test('(1) a Retain row on a holding below zero is allowed and changes nothing', () => {
+    const o = applied(applyScenario(plan([retain('r1', ['hn'], B)]), NX, CLIENTS));
+    assert.ok(o.after.every((h, i) => h === NX[i]));
+  });
+  test('(2) pctOf rounds half away from zero on both signs', () => {
+    const v = (x: ReturnType<typeof pctOf>): number | null => (x.kind === 'value' ? x.v : null);
+    assert.equal(v(pctOf(-25_000_000, 100_000_000)), -25);
+    assert.equal(v(pctOf(25_000_000, 100_000_000)), 25);
+    assert.equal(v(pctOf(5, 100_000)), 0.01); // 0.005 % -> 0.01
+    assert.equal(v(pctOf(-5, 100_000)), -0.01); // -0.005 % -> -0.01
+    assert.equal(v(pctOf(4, 100_000)), 0); // 0.004 % -> 0.00
+    assert.equal(v(pctOf(-4, 100_000)), 0); // -0.004 % -> 0.00 (a -0 compares equal)
+    assert.equal(v(pctOf(1, -2)), -50);
+  });
+  test('(3) a listed fund another member holds takes the existing holding\'s classification, never the list\'s', () => {
+    const C3 = [...CLIENTS, { id: C }];
+    const hc = mk('hc', 'Mike Fund', C, 1);
+    // list says Hybrid / "Some Product" / no category for "Alpha Flexi Cap Fund"; A and B hold it as Equity
+    const fund: FundChoice = { kind: 'listed', list: 'MF_PERF', key: 'Alpha Flexi Cap Fund', name: 'Alpha Flexi Cap Fund', productClass: 'MF', assetClass: 'Hybrid', product: 'Some Product', category: null };
+    const o = applied(applyScenario(plan([newAdd('r1', fund, C, 500_000_000)]), [...FAMILY, hc], C3));
+    const n = o.after[o.after.length - 1]!;
+    assert.deepEqual([n.clientId, n.assetClass, n.product, n.categoryLabel, n.instrument], [C, 'Equity', 'Mutual Funds', 'Sample Category', h1.instrument]);
+    assert.equal(n.distributorId, null);
+  });
+  test('(4) the invested value after a top-up is added in whole paise', () => {
+    const lotus = mk('hl', 'Lotus Fund', A, 0.01, 'Hybrid', { invested: present(0.009, 'cr', P) });
+    const o = applied(applyScenario(plan([topUp('r1', ['hl'], A, amt(1_000_000))]), [lotus], [{ id: A }]));
+    const inv = o.after[0]!.invested;
+    assert.equal(inv.kind === 'value' ? inv.v : null, 0.01); // not 0.009999999999999998
+  });
+  test('(8) input outside the types never throws: missing destinations read as none; unknown action refused', () => {
+    const noDest = { id: rid('r1'), action: 'Exit', holdingIds: [hid('h4')], client: B, rationale: '' } as unknown as ScenarioRow;
+    const o = applied(applyScenario(plan([noDest]), FAMILY, CLIENTS));
+    assert.equal(o.totals.unallocated, 2 * CR);
+    const bad = { id: rid('r2'), action: 'Swap', client: A, rationale: '' } as unknown as ScenarioRow;
+    assert.deepEqual(applyScenario(plan([bad]), FAMILY, CLIENTS), { kind: 'refused', refusals: [{ rowId: 'r2', row: 1, reason: "the row's action is not recognised" }] });
+    const noAdd = { id: rid('r3'), action: 'Top-Up', holdingIds: [hid('h1')], client: A, rationale: '' } as unknown as ScenarioRow;
+    assert.equal(applyScenario(plan([noAdd]), FAMILY, CLIENTS).kind, 'refused');
   });
 });
 
@@ -390,7 +474,8 @@ function generate(seed: number): { holdings: Holding[]; clients: { id: ClientId 
     const client = clients[int(0, nc - 1)]!.id;
     const fund = funds[int(0, funds.length - 1)]!;
     if (holdings.some((h) => h.clientId === client && h.instrumentName === fund)) continue;
-    const paise = int(1_000_000, 1_000_000_000_000);
+    const kind = rnd();
+    const paise = kind < 0.06 ? -int(1, 1_000_000_000) : kind < 0.08 ? 0 : int(1_000_000, 1_000_000_000_000); // negatives and zeros (D82)
     const cr = paise / CR + (rnd() < 0.3 ? rnd() * 4e-10 : 0); // sub-paisa digits sometimes (A4)
     holdings.push(mk(`g${i}`, fund, client, cr, (['Equity', 'Debt', 'Hybrid', null] as const)[int(0, 3)]));
   }
@@ -440,9 +525,18 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
     let appliedCount = 0;
     let refusedCount = 0;
     let seed = 1;
+    let negativeRefusals = 0;
+    let withNegative = 0;
     for (; appliedCount < 2000 && seed < 10000; seed++) {
       const g = generate(seed);
-      const o = applyScenario(g.plan, g.holdings, g.clients);
+      if (g.holdings.some((h) => paiseOf(h) < 0)) withNegative++;
+      let o: ScenarioOutcome;
+      try {
+        o = applyScenario(g.plan, g.holdings, g.clients);
+      } catch (e) {
+        assert.fail(`seed ${seed}: the engine threw ${String(e)}`);
+      }
+      if (o.kind === 'refused' && o.refusals.some((r) => r.reason === REASON.negative)) negativeRefusals++;
       const o2 = applyScenario(g.plan, g.holdings, g.clients);
       assert.deepEqual(o2, o, `seed ${seed}: deterministic`);
       if (o.kind === 'refused') {
@@ -461,7 +555,8 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
       assert.equal(afterSum, before - (t.unallocated > 0 ? t.unallocated : 0) + t.freshMoney, msg);
       if (g.plan.keepUnallocatedAsCash) assert.equal(afterSum, before - t.keptAsCash + t.freshMoney, msg);
       assert.equal(afterSum, t.portfolioAfter, msg);
-      for (const h of o.after) assert.ok(paiseOf(h) >= 0, `${msg}: ${h.id} below zero`);
+      // no holding the plan touches or adds is below zero (a holding already below zero is only ever left as it was)
+      for (const h of o.after) if (!g.holdings.includes(h)) assert.ok(paiseOf(h) >= 0, `${msg}: ${h.id} below zero`);
       // every changed holding's after = before - redemptions + receipts, and the after-list agrees
       for (const c of o.changes) {
         const a = o.after.find((h) => h.id === c.holdingId);
@@ -482,12 +577,14 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
       for (const row of g.plan.rows) {
         if (row.action !== 'Partial Rebalance' || row.redeem.basis !== 'pct') continue;
         const base = row.holdingIds.reduce((s, id) => s + paiseOf(g.holdings.find((h) => h.id === id)!), 0);
+        if (base === 0) continue; // a holding of value 0: no percent (pctOf missing, tested above)
         const p = pctOf(amountOf(row.redeem, base), base);
         assert.equal(p.kind === 'value' ? Math.round(p.v * 100) : null, row.redeem.bp, msg);
       }
     }
     assert.ok(appliedCount >= 2000, `applied ${appliedCount} (refused ${refusedCount}, seeds ${seed - 1})`);
-    console.log(`# scenario property checks: ${appliedCount} applied plans, ${refusedCount} refused, ${seed - 1} seeds`);
+    console.log(`# scenario property checks: ${appliedCount} applied plans, ${refusedCount} refused (${negativeRefusals} for a value below zero), ${seed - 1} seeds, ${withNegative} with a holding below zero, 0 throws`);
+    assert.ok(negativeRefusals > 0 && withNegative > 0);
   });
 });
 

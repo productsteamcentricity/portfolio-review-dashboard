@@ -47,39 +47,44 @@ export const SCENARIO_METHOD = "engine: value after the analyst's plan (W-130)";
 /** The reason of a value that a plan makes unknown (D71). */
 export const NOT_COMPUTED = 'not computed after a plan';
 
+/** The reason of the invested value of a holding that had a redemption (D71; V-133b F5, D82). */
+export const NOT_COMPUTED_REDEEMED = 'not computed: the cost of the units redeemed is not known';
+
 /** The product of a fund whose source does not say what it is (D73). */
 export const NOT_CLASSIFIED = 'Not classified';
 
 /**
- * The refusal words. Most are the ticket's words; the four marked WORDING NEEDED are this piece's proposals, awaiting
- * the Moderator.
+ * The refusal words: the ticket's words, the worker's proposals accepted by the Moderator (D82) and the words D82 set.
  */
 export const REASON = {
   gone: 'the holding is no longer in this review',
   noValueRedeem: 'the holding has no market value, so nothing can be redeemed from it',
-  /** WORDING NEEDED (proposal): a Top-Up or proposed fund into a holding without a market value. */
   noValueAdd: 'the holding has no market value, so nothing can be added to it',
   notClients: "the holding is not this client's",
   tooLarge: 'the redemption is larger than the holding',
   redeemRange: 'a redemption is zero or more and at most the whole holding',
-  whole: 'amounts are whole paise and percents whole basis points',
+  whole: 'amounts are in whole paise and percents to at most two decimals',
   inRow: (n: number): string => `the holding is already in the plan in row ${n}`,
   destTooMuch: 'the proposed funds take more than this row releases',
   sameFund: 'money cannot go into the fund it leaves',
   clientGone: 'the client is not in this review',
   nameFund: 'name the fund',
   alreadyHolds: 'this client already holds the fund: use Top-Up',
-  addBelowZero: 'an addition is an amount above zero',
+  /** Zero or below (D82: an addition of zero is refused). */
+  addBelowZero: 'an addition must be above zero',
+  /** D82: a holding with a market value below zero is never redeemed, topped up or paid into (a Retain is allowed). */
+  negative: "the holding's market value is below zero, so it cannot be redeemed or added to",
+  /** D82: input outside the types. */
+  unknownAction: "the row's action is not recognised",
   sameId: 'two rows share one id',
-  /** WORDING NEEDED (proposal): a holding-based row that names no holding. */
   noHolding: 'choose the holding',
-  /** WORDING NEEDED (proposal): a proposed fund's share below zero. */
   shareBelowZero: "a proposed fund's share is zero or more",
 } as const;
 
 // ---------- money helpers (exported for the tests and the screen) ----------
 
 /** A market value in Crore as whole paise: Math.round(Crore x 1e9) (a Crore base file can carry sub-paisa digits). */
+// Exact round trip with croreOfPaise below about 4.5e15 paise (4.5 million Crore in one holding): far above any portfolio.
 export function paiseOfCrore(v: number): Paise {
   return Math.round(v * PAISE_PER_CRORE);
 }
@@ -89,9 +94,13 @@ export function croreOfPaise(p: Paise): number {
   return p / PAISE_PER_CRORE;
 }
 
-/** Round half up of n / d for n >= 0 and d > 0, in BigInt. */
+/** n / d rounded half away from zero (half up for n >= 0), d != 0, in BigInt (V-133b F1, D82). */
 function divHalfUp(n: bigint, d: bigint): bigint {
-  return (2n * n + d) / (2n * d);
+  const neg = (n < 0n) !== (d < 0n) && n !== 0n;
+  const a = n < 0n ? -n : n;
+  const b = d < 0n ? -d : d;
+  const q = (2n * a + b) / (2n * b);
+  return neg ? -q : q;
 }
 
 /**
@@ -104,7 +113,8 @@ export function amountOf(q: Quantity, basePaise: Paise): Paise {
 }
 
 /**
- * The percent `paise` is of `basePaise`, for display only: two decimals, rounded half up. Missing when the base is 0.
+ * The percent `paise` is of `basePaise`, for display only: two decimals, rounded half away from zero (so -25.00, never
+ * -24.99). Missing when the base is 0.
  */
 export function pctOf(paise: Paise, basePaise: Paise): Value<number> {
   if (basePaise === 0) return missing(STATUS.NOT_APPLICABLE, 'the base is zero, so there is no percent');
@@ -141,16 +151,25 @@ type Target = { kind: 'existing'; infos: Info[] } | { kind: 'new'; template: Hol
 type Delta = { minus: Paise; plus: Paise; exited: boolean; rows: ScenarioRowId[] };
 
 const isWhole = (n: number): boolean => Number.isSafeInteger(n);
-const quantityWhole = (q: Quantity): boolean => (q.basis === 'amount' ? isWhole(q.paise) : isWhole(q.bp));
+const quantityWhole = (q: Quantity | undefined): boolean =>
+  !!q && (q.basis === 'amount' ? isWhole(q.paise) : q.basis === 'pct' ? isWhole(q.bp) : false);
+const ACTIONS: ReadonlySet<string> = new Set(['Exit', 'Retain', 'Partial Rebalance', 'New Addition', 'Top-Up']);
 
-function holdingIdsOf(row: ScenarioRow): readonly HoldingId[] {
-  return row.action === 'New Addition' ? [] : row.holdingIds;
+/** Input outside the types never throws (D82): a missing holding list or destinations list is read as empty. */
+function normalise(row: ScenarioRow): ScenarioRow {
+  if (!row || !ACTIONS.has(row.action)) return row;
+  if (row.action === 'New Addition') return row;
+  const holdingIds = Array.isArray(row.holdingIds) ? row.holdingIds : [];
+  if (row.action === 'Exit' || row.action === 'Partial Rebalance') {
+    return { ...row, holdingIds, destinations: Array.isArray(row.destinations) ? row.destinations : [] };
+  }
+  return { ...row, holdingIds };
 }
 function isRedeem(row: ScenarioRow): row is Extract<ScenarioRow, { action: 'Exit' | 'Partial Rebalance' }> {
   return row.action === 'Exit' || row.action === 'Partial Rebalance';
 }
 function fundName(f: FundChoice): string | null {
-  return f.kind === 'held' ? null : f.name;
+  return f.kind === 'held' ? null : String(f.name ?? '');
 }
 
 /**
@@ -169,7 +188,7 @@ export function applyScenario(
     byId.set(h.id, { h, idx, paise });
   });
   const clientIds = new Set(clients.map((c) => c.id));
-  const rows = plan.rows;
+  const rows = plan.rows.map(normalise);
 
   // The first row that redeems each holding (any position), for money into a redeemed holding (A3, D75).
   const redeemRowOf = new Map<HoldingId, number>();
@@ -189,6 +208,10 @@ export function applyScenario(
     if (fund.kind === 'listed') {
       const own = holdings.filter((h) => h.clientId === client && h.instrument?.vendorKey === fund.key).map((h) => byId.get(h.id)!);
       if (own.length > 0) return { kind: 'existing', infos: own };
+      // D75 made true for a listed choice (V-133b F3, D82): a fund ANY member already holds takes that holding's
+      // classification, never the list's (one fund, one classification).
+      const member = holdings.find((h) => h.instrument?.vendorKey === fund.key);
+      if (member) return { kind: 'new', template: member };
     }
     return { kind: 'new', template: null };
   };
@@ -215,20 +238,24 @@ export function applyScenario(
   rows.forEach((row, i) => {
     const pos = i + 1;
     const refuse = (reason: string, amounts?: ScenarioRefusal['amounts']): void => {
-      refusals.push(amounts ? { rowId: row.id, row: pos, reason, amounts } : { rowId: row.id, row: pos, reason });
+      const rowId = (row as { id?: ScenarioRowId } | null)?.id as ScenarioRowId;
+      refusals.push(amounts ? { rowId, row: pos, reason, amounts } : { rowId, row: pos, reason });
     };
     const check = (): string | { reason: string; amounts: { requested: Paise; available: Paise } } | null => {
+      if (!row || !ACTIONS.has(row.action)) return REASON.unknownAction;
       if (seenIds.has(row.id)) return REASON.sameId;
       seenIds.add(row.id);
       // whole numbers
       if (row.action === 'Partial Rebalance' && !quantityWhole(row.redeem)) return REASON.whole;
       if ((row.action === 'Top-Up' || row.action === 'New Addition') && !quantityWhole(row.add)) return REASON.whole;
-      if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && row.destinations.some((d) => !quantityWhole(d.share))) return REASON.whole;
+      if ((row.action === 'Exit' || row.action === 'Partial Rebalance') && row.destinations.some((d) => !quantityWhole(d?.share))) return REASON.whole;
 
       if (row.action === 'New Addition') {
         if (!clientIds.has(row.client)) return REASON.clientGone;
-        if (row.add.paise < 0) return REASON.addBelowZero;
+        if (row.add.basis !== 'amount') return REASON.whole;
+        if (row.add.paise <= 0) return REASON.addBelowZero; // D82: zero is refused
         const f = row.fund;
+        if (!f) return REASON.nameFund;
         if (f.kind === 'held') {
           if (f.holdingIds.length === 0) return REASON.nameFund;
           if (f.holdingIds.some((id) => !byId.has(id))) return REASON.gone;
@@ -249,6 +276,7 @@ export function applyScenario(
         own.add(id);
         if (row.client !== 'combined' && x.h.clientId !== row.client) return REASON.notClients;
         if (row.action !== 'Retain' && x.paise === null) return isRedeem(row) ? REASON.noValueRedeem : REASON.noValueAdd;
+        if (row.action !== 'Retain' && x.paise !== null && x.paise < 0) return REASON.negative; // D82
         infos.push(x);
       }
       const redeem = isRedeem(row);
@@ -270,8 +298,9 @@ export function applyScenario(
       }
       if (row.action === 'Top-Up') {
         const q = row.add;
-        if ((q.basis === 'amount' ? q.paise : q.bp) < 0) return REASON.addBelowZero;
+        if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero; // D82: zero is refused
         const add = amountOf(q, value);
+        if (add <= 0) return REASON.addBelowZero; // a percent that comes to no money
         if (add > 0 && value === 0 && infos.length > 1) return REASON.noValueAdd;
         prepared[i] = { infos, release: 0, parts: value === 0 ? infos.map((_, k) => (k === 0 ? add : 0)) : splitByWeights(add, weights), add };
         return null;
@@ -296,6 +325,7 @@ export function applyScenario(
         if (q.basis === 'amount') amountSum += q.paise;
         else bpSum += q.bp;
         const f = d.fund;
+        if (!f) return REASON.nameFund;
         if (f.kind === 'held') {
           if (f.holdingIds.length === 0) return REASON.nameFund;
           if (f.holdingIds.some((id) => !byId.has(id))) return REASON.gone;
@@ -312,6 +342,7 @@ export function applyScenario(
             const r = redeemRowOf.get(x.h.id);
             if (r !== undefined) return REASON.inRow(r);
             if (x.paise === null) return REASON.noValueAdd;
+            if (x.paise < 0) return REASON.negative; // D82
           }
         }
       }
@@ -383,7 +414,7 @@ export function applyScenario(
     const prov = { sources: [sourceId], method: SCENARIO_METHOD };
     const nc = missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED);
     let classification: Pick<Holding, 'instrumentName' | 'instrument' | 'productLabel' | 'product' | 'productDefaulted' | 'categoryLabel' | 'assetLabel' | 'assetClass' | 'amcLabel' | 'liquidity'> & { isin?: string };
-    if (fund.kind === 'held' && template) {
+    if ((fund.kind === 'held' || fund.kind === 'listed') && template) {
       classification = {
         instrumentName: template.instrumentName, instrument: template.instrument, productLabel: template.productLabel,
         product: template.product, productDefaulted: template.productDefaulted, categoryLabel: template.categoryLabel,
@@ -552,10 +583,11 @@ function changedHolding(h: Holding, now: Paise, d: Delta): Holding {
   const prov = { sources: [h.sourceId], method: SCENARIO_METHOD };
   const nc = missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED);
   const redeemed = d.minus > 0;
+  // D71; the sum in whole paise (V-133b F4, D82); the redeemed holding's own reason (F5, D82).
   const invested: Value<number> = redeemed
-    ? nc
+    ? missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED_REDEEMED)
     : h.invested.kind === 'value'
-      ? present(h.invested.v + croreOfPaise(d.plus), 'cr', prov)
+      ? present(croreOfPaise(paiseOfCrore(h.invested.v) + d.plus), 'cr', prov)
       : h.invested;
   return {
     ...h,
