@@ -32,7 +32,7 @@ export function displayUnitFor(moneyUnit: MoneyUnit | null, totalCmvCr: number |
 }
 
 /** JSON with object keys sorted at every level, so equal inputs give equal text. */
-function canonicalJson(x: unknown): string {
+export function canonicalJson(x: unknown): string {
   if (x === null || typeof x !== 'object') return JSON.stringify(x) ?? 'null';
   if (Array.isArray(x)) return `[${x.map((e) => canonicalJson(e === undefined ? null : e)).join(',')}]`;
   const o = x as Record<string, unknown>;

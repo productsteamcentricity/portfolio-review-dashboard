@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import type { AuditEntry } from '../../../app/src/model/audit.ts';
 import type { ValidationResult } from '../../../app/src/model/validation.ts';
 import {
-  appendAudit, auditBuild, auditEdit, auditExport, auditNameLeaks, auditValidationDecision, FAMILY_LABEL_PLACEHOLDER,
+  appendAudit, auditBuild, auditEdit, auditExport, auditNameLeaks, auditPlanEdit, auditValidationDecision, FAMILY_LABEL_PLACEHOLDER,
   redactFamilyLabel, renumberAudit,
 } from '../../../app/src/services/audit-log.ts';
 import { fixedClock, systemClock } from '../../../app/src/services/clock.ts';
@@ -74,5 +74,19 @@ describe('the audit log', () => {
       { id: 'audit:3', at: 'T', kind: 'edit', summary: 'Clean.', detail: { count: 1 } },
     ];
     assert.deepEqual(auditNameLeaks(entries, ['Sample Client A', 'SYN-1001', '', '  ']), ['audit:1 holds "Sample Client A"', 'audit:2 holds "SYN-1001"']);
+  });
+});
+
+// W-132: a plan edit's entry (the summaries are the ticket's words, a default awaiting the Moderator's wording)
+describe('auditPlanEdit (W-132)', () => {
+  test('positions, counts and the action word only', () => {
+    assert.deepEqual(auditPlanEdit(now, { action: 'row-added', row: 2, rows: 2, actionWord: 'Top-Up' }), {
+      at: '2026-10-24T10:00:00.000Z', kind: 'edit', summary: 'Rebalancing plan: row 2 added (Top-Up).',
+      detail: { field: 'rebalancing-plan', action: 'row-added', row: 2, rows: 2, actionWord: 'Top-Up' },
+    });
+    assert.equal(auditPlanEdit(now, { action: 'row-changed', row: 1, rows: 3 }).summary, 'Rebalancing plan: row 1 changed.');
+    assert.equal(auditPlanEdit(now, { action: 'row-removed', row: 3, rows: 2 }).summary, 'Rebalancing plan: row 3 removed.');
+    assert.deepEqual(auditPlanEdit(now, { action: 'cash-on', rows: 0 }).detail, { field: 'rebalancing-plan', action: 'cash-on', row: null, rows: 0, actionWord: null });
+    assert.equal(auditPlanEdit(now, { action: 'cash-off', rows: 0 }).summary, 'Rebalancing plan: the unallocated balance is no longer kept as cash.');
   });
 });
