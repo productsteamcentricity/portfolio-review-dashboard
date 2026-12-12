@@ -28,7 +28,7 @@ import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
-import { c07Facts, c07Renderer } from './components/C-07-review-snapshot.ts';
+import { c07Facts, c07OverlapHigh, c07Renderer } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
@@ -168,7 +168,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
       const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap, overlapWhy, ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
+      // W-107a: the F10 note's share of the ticked pairs at or above the high-overlap threshold (the same ticked funds)
+      const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap, sel) : null;
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: x ? equityVM(x, screenLookthroughOptions(inp)) : null, amc, overlap, overlapWhy, overlapHigh, ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       const noObservations = c13 && !c13.dataPresent ? c13.reason
