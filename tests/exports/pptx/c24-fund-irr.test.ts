@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import type { LoadedIrrFile } from '../../../app/src/ingest/load-irr.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
-import { buildReturnsVM, ppFigure } from '../../../app/src/views/returns.ts';
+import { buildReturnsVM, deckNoteText, ppFigure } from '../../../app/src/views/returns.ts';
 import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -64,7 +64,8 @@ test('the family: five contributors beside one laggard, every figure the view-mo
   // The scope, the method and the coverage first in the footnote; the rest in the slide notes.
   assert.ok(foot(s).startsWith('Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 6 holdings; none is left out.'), foot(s));
   const all = `${foot(s)} ${s.notes}`;
-  for (const n of family.notes.filter((x) => !x.id.startsWith('missing-'))) assert.ok(all.includes(n.text), n.id);
+  // W-141 re-pin (D111): the slide prints each note in its deck form, without its decision or parity id.
+  for (const n of family.notes.filter((x) => !x.id.startsWith('missing-'))) assert.ok(all.includes(deckNoteText(n)), n.id);
   assert.ok(s.shapes.filter((o) => o.hasText).length <= 7);
   assertContentArea(s);
   assertLint(s);

@@ -13,7 +13,10 @@
 import type { Figure, Note } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsNames, holdingsWithoutFlowsText } from '../../../views/returns.ts';
+import {
+  deckNoteText, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+  NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT,
+} from '../../../views/returns.ts';
 import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
@@ -93,7 +96,8 @@ function rowCells(r: ReturnsContributionRow, marked: boolean): PptxTableCell[] {
 
 /** The screen's sentence for a list with no line (contributions-table.tsx: the title in bold, then the sentence). */
 export function c24EmptyText(list: ReturnsList): string {
-  return `${list.title}: ${list.emptyText}`;
+  // W-141 (D102; D111): the slide leaves out the parity id "(E-29)" of the contributors' empty sentence; the screen keeps it.
+  return `${list.title}: ${list.emptyText === NO_CONTRIBUTOR_TEXT ? NO_CONTRIBUTOR_DECK_TEXT : list.emptyText}`;
 }
 
 export type C24Options = {
@@ -116,7 +120,9 @@ export type C24Options = {
 export const C24_BASE_MARKER = 'b';
 export const C24_SOURCE_IRR = "XIRR: computed from the IRR file's transactions.";
 export const C24_SOURCE_BASE = 'XIRR: as given in the base file.';
-export const C24_SOURCE_MIXED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows (D11).`;
+// W-141, D111 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; D102): no
+// decision id on a client slide, so "(D11)" is no longer at the end of this sentence.
+export const C24_SOURCE_MIXED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows.`;
 const D11_NOTE = HOLDINGS_WITHOUT_FLOWS_NOTE;
 
 /** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */
@@ -230,8 +236,13 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     return { list, panel, colW, headerH, heights, emptyH };
   });
   const asOn = opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : [];
-  // The protected sentences of a page (F5; W-56c N1): the as-on date, the source sentence, the notes the page's figures
-  // refer to (with the D11 note when a printed line uses the base file's XIRR) and the status sentences of its figures.
+  // W-141, D108 as revised by D111 (the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn
+  // them): the method sentence with its caveat "(an approximation, not an attribution)" stays on the face of every page
+  // that shows a contribution (every page with a row): it is protected, so the shortened D11 note's k gives way to it.
+  const methodText = `Contribution in percentage points: ${scope.method}.`;
+  // The protected sentences of a page (F5; W-56c N1): the as-on date, the method sentence (W-141), the source sentence, the
+  // notes the page's figures refer to (with the D11 note when a printed line uses the base file's XIRR) and the status
+  // sentences of its figures.
   const explainingOf = (rows: readonly ReturnsContributionRow[]): string[] => {
     const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => r[f]));
     const ids = new Set(shown.flatMap((f) => f.notes));
@@ -239,6 +250,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     if (source.length > 0 && rows.some(usesBase)) ids.add(D11_NOTE);
     return [
       ...asOn,
+      ...(rows.length > 0 ? [methodText] : []),
       ...source,
       ...scope.notes.filter((x) => ids.has(x.id)).map((x) => x.text),
       // a figure whose own note names its status needs no other sentence
@@ -246,16 +258,22 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     ];
   };
   // W-135, D89 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; revises D88 and
-  // D87 (2)): the D11 note keeps the scope's true count N and names the first k holdings in the base file's order, then
-  // "and K more" (K = N - k). k is set once per scope: the largest k up to five whose note fits the footnote's two lines
-  // beside the scope's worst-case protected sentences (every page's protected sentences at once, and "More notes in the
-  // slide notes."), never below one; N at most k keeps today's note. The note is swapped once, here, before any footnote is
-  // built, so every C-24 page of the scope carries the same note and the full list never also reaches the slide notes; it
-  // stays protected on the slide's face (W-56c N1). The screen and the workbook keep the full note (views/returns.ts).
+  // D87 (2)), then W-141 (D104, and D108 as revised by D111, the Moderator's decisions under the same delegation; he can
+  // overturn them): the D11 note keeps the scope's true count N and names the k largest holdings by current market value
+  // (a missing value last, ties in the base file's order), then "and K other holdings" ("and 1 other holding"; K = N - k).
+  // k is set once per scope: the largest k up to five whose note fits the footnote's two lines beside the scope's
+  // worst-case protected sentences (every page's protected sentences at once, the method sentence with its caveat among
+  // them, and "More notes in the slide notes."), never below one; N at most k prints the full list in the base file's
+  // order. The note is swapped once, here, before any footnote is built, so every C-24 page of the scope carries the same
+  // note and the full list never also reaches the slide notes; it stays protected on the slide's face (W-56c N1).
+  // D111 (D102): every note this slide prints, on its face or in its slide notes, leaves out its decision or parity id
+  // ("(D11)", "(D13)", "(OD-4)", "(E-142)"). The screen and the workbook keep the full note with its id (views/returns.ts).
   const d11 = scope.notes.findIndex((x) => x.id === D11_NOTE);
   const d11Names = d11 >= 0 ? holdingsWithoutFlowsNames(scope.notes[d11] as Note) : null;
-  if (d11Names !== null && d11Names.length > 1 && sourceOf(allRows).length > 0 && allRows.some(usesBase)) {
-    const original = scope.notes[d11] as Note;
+  const d11Order = d11 >= 0 ? holdingsWithoutFlowsLargestFirst(scope.notes[d11] as Note) : null;
+  scope.notes = scope.notes.map((x) => ({ id: x.id, text: deckNoteText(x) }));
+  if (d11Names !== null && d11Order !== null && d11Names.length > 1 && sourceOf(allRows).length > 0 && allRows.some(usesBase)) {
+    const form = { order: d11Order, deck: true };
     const withNote = (text: string): void => { scope.notes[d11] = { id: D11_NOTE, text }; };
     const fitsWorst = (): boolean => {
       const unique: string[] = [];
@@ -264,12 +282,11 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     };
     let k = Math.min(5, d11Names.length);
     for (; k > 1; k--) {
-      withNote(holdingsWithoutFlowsText(d11Names, k));
+      withNote(holdingsWithoutFlowsText(d11Names, k, form));
       if (fitsWorst()) break;
     }
-    // N at most k: today's note, byte for byte (the copied note as it came).
-    if (k >= d11Names.length) scope.notes[d11] = original;
-    else withNote(holdingsWithoutFlowsText(d11Names, k));
+    // N at most k: the full list in the base file's order (without the id).
+    withNote(holdingsWithoutFlowsText(d11Names, k, form));
   }
   const general = scope.notes.filter((x) => !x.id.startsWith('missing-'));
   const footOf = (rows: readonly ReturnsContributionRow[]) => {
