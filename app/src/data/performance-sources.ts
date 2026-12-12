@@ -1,14 +1,15 @@
 // The performance tables' sources (engine/returns/performance.ts) from the page's refdata blocks and the uploaded
-// monitors (M3b, NB-02). An uploaded MF Monitor, Direct monitor or SIF Monitor stands in for its block with the data
-// date the file states (KI-083: the tables are captioned with the date of the data they show); every other block
-// keeps its VINTAGE as-on date. The text source is the page's (domBlockText) in the browser and the committed files
+// monitors (M3b, NB-02). An uploaded MF Monitor, Direct monitor or SIF Monitor stands in for its block; its date is
+// returnDataDay's: the month-end label of the date the file states (PD-57; W-149, the Moderator's decisions D136 (1) and
+// D137 (3) under the owner's delegation of 10 Dec 2026, which he can overturn), printed and compared alike (KI-083: the
+// tables are captioned with the date of the data they show); every other block keeps its VINTAGE as-on date. The text source is the page's (domBlockText) in the browser and the committed files
 // in the Node tests, so both read the same way.
 
 import type { DayNumber, Value } from '../model/value.ts';
 import type { MonitorBlocks } from '../ingest/load-monitor.ts';
 import type { PerformanceSources } from '../engine/returns/performance.ts';
 import type { FundReturnSource, FundReturnTable } from '../engine/returns/portfolio-returns.ts';
-import { monitorAsOn, TENOR_KEY } from '../engine/returns/portfolio-returns.ts';
+import { monthEndLabel, TENOR_KEY, UPLOADED_PRICE_DAY_REASON } from '../engine/returns/portfolio-returns.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from '../engine/value.ts';
 import { parseDayText } from '../engine/dates.ts';
@@ -68,8 +69,26 @@ export function uploadedDay(text: string | undefined, what: string): Value<DayNu
 }
 
 /**
+ * W-149: the ONE date of an uploaded file's return data, wherever it is printed (section 5's titles and benchmarks line,
+ * the C-22 slide, the Performance sheet, the weighted-return notes, section 4, C-16 and the Debt Analytics sheet) and
+ * wherever two return tables are compared. The month-end label of the date the file states when a month end lies
+ * within 7 days of it, before or after (monthEndLabel: Mon 2 Nov 2026 and 24 Oct 2026 both give 31 Oct 2026; PD-57,
+ * PD-58); otherwise the stated date itself, never "date not available" when the file states one (D137 (3)). No date, or
+ * one that cannot be read: uploadedDay's reasons word for word. Applying the label to every upload is the Moderator's
+ * routine decision of 28 Nov 2026 and D137 (2), not the owner's words (his answers are about the October files).
+ */
+export function returnDataDay(text: string | undefined, what: string): Value<DayNumber> {
+  const d = uploadedDay(text, what);
+  if (d.kind === 'missing') return d;
+  const label = monthEndLabel(d.v);
+  return label === null
+    ? d
+    : present(label, 'date', { sources: [`uploaded ${what}`], method: 'month-end label of the date the file states (PD-57)', asOf: (text ?? '').trim() });
+}
+
+/**
  * E-147's fund-return sources in their order (NB-04's portfolio-returns.ts): the uploaded MF Monitors (Regular and/or
- * Direct), each table labelled with its month-end as-on date and its true price day (PD-57, PD-58: monitorAsOn), then
+ * Direct), each table dated by returnDataDay (W-149: the same date the tables print; its price day is not known, PD-58), then
  * the embedded MF_PERF and MF_PERF_DIRECT with their VINTAGE dates, then (W-67, M10u) the accepted MF Screener data
  * pack, LAST: its Regular-plan table (engine/returns/pack-sources.ts) only fills a fund that no earlier table of the same
  * date lists, as the engine's rules allow. A pack the engine refuses adds no source.
@@ -79,8 +98,9 @@ export function fundReturnSourcesFrom(uploads: MonitorUploads = { blocks: {}, da
   type Funds = FundReturnTable['funds'];
   const out: FundReturnSource[] = [];
   const uploaded: { regular?: FundReturnTable; direct?: FundReturnTable } = {};
-  if (up.MF_PERF) { const d = monitorAsOn(dateOnly(uploads.dates.MF_PERF ?? '')); uploaded.regular = { asOn: d.asOn, priceDay: d.priceDay, funds: up.MF_PERF as unknown as Funds }; }
-  if (up.MF_PERF_DIRECT) { const d = monitorAsOn(dateOnly(uploads.dates.MF_PERF_DIRECT ?? '')); uploaded.direct = { asOn: d.asOn, priceDay: d.priceDay, funds: up.MF_PERF_DIRECT as unknown as Funds }; }
+  const noPriceDay = () => missing(STATUS.NOT_AVAILABLE, UPLOADED_PRICE_DAY_REASON);
+  if (up.MF_PERF) uploaded.regular = { asOn: returnDataDay(uploads.dates.MF_PERF, 'MF Monitor'), priceDay: noPriceDay(), funds: up.MF_PERF as unknown as Funds };
+  if (up.MF_PERF_DIRECT) uploaded.direct = { asOn: returnDataDay(uploads.dates.MF_PERF_DIRECT, 'Direct monitor'), priceDay: noPriceDay(), funds: up.MF_PERF_DIRECT as unknown as Funds };
   if (uploaded.regular || uploaded.direct) out.push({ source: 'uploaded-mf-monitor', plans: uploaded });
   const embedded: { regular?: FundReturnTable; direct?: FundReturnTable } = {};
   const reg = readBlock('MF_PERF', text);
@@ -205,13 +225,13 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
     STOCK: readBlock('STOCK_RET', text) as PerformanceSources['STOCK'],
     BENCH: (up.BENCH_RET ?? readBlock('BENCH_RET', text)) as PerformanceSources['BENCH'],
     asOn: {
-      MF: up.MF_PERF ? uploadedDay(uploads.dates.MF_PERF, 'MF Monitor') : asOnOf('MF_PERF', text),
-      MF_DIRECT: up.MF_PERF_DIRECT ? uploadedDay(uploads.dates.MF_PERF_DIRECT, 'Direct monitor') : asOnOf('MF_PERF_DIRECT', text),
+      MF: up.MF_PERF ? returnDataDay(uploads.dates.MF_PERF, 'MF Monitor') : asOnOf('MF_PERF', text),
+      MF_DIRECT: up.MF_PERF_DIRECT ? returnDataDay(uploads.dates.MF_PERF_DIRECT, 'Direct monitor') : asOnOf('MF_PERF_DIRECT', text),
       PMS: asOnOf('PMS_PERF', text),
       AIF: asOnOf('AIF_PERF', text),
-      SIF: up.SIF_PERF ? uploadedDay(uploads.dates.SIF_PERF, 'SIF Monitor') : asOnOf('SIF_PERF', text),
+      SIF: up.SIF_PERF ? returnDataDay(uploads.dates.SIF_PERF, 'SIF Monitor') : asOnOf('SIF_PERF', text),
       STOCK: asOnOf('STOCK_RET', text),
-      BENCH: up.BENCH_RET ? uploadedDay(uploads.dates.BENCH_RET, 'MF Monitor') : asOnOf('BENCH_RET', text),
+      BENCH: up.BENCH_RET ? returnDataDay(uploads.dates.BENCH_RET, 'MF Monitor') : asOnOf('BENCH_RET', text),
     },
     /* KI-302: the day each block's figures are priced to. An embedded block: the day recorded for its month
        (data/price-days.ts); none recorded is missing, never the label. An uploaded monitor: not known. The date its

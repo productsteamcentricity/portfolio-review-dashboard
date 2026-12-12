@@ -59,7 +59,7 @@ import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs }
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
-import { uploadedDay } from '../data/performance-sources.ts';
+import { returnDataDay } from '../data/performance-sources.ts';
 // A15 (M2.3, U-11, U-12): the client look-through uploads (the PMS/AIF statement and direct bonds) of one family's review.
 import type { LoadedSoa } from '../ingest/soa-lookthrough.ts';
 import type { LoadedBonds } from '../ingest/bonds.ts';
@@ -538,7 +538,7 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
  * uploaded file's when one stands in for the embedded block, else the block's. */
 export function mfAsOnOf(monitors: AppState['monitors']): Value<DayNumber> {
   const up = Object.values(monitors).find((m) => m?.loaded?.blocks.MF_PERF);
-  return up?.loaded ? uploadedDay(up.loaded.date, 'MF Monitor') : asOnOf('MF_PERF');
+  return up?.loaded ? returnDataDay(up.loaded.date, 'MF Monitor') : asOnOf('MF_PERF');
 }
 
 /** A31 (C): the look-through the workbook writes (its three sheets), with the MF Monitor's date; null when the store has none. */
