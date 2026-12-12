@@ -1,0 +1,227 @@
+// covers: E-61 AC-20 (C-24 Contributors and laggards: the method caveat on the face, the shortened D11 note's order and
+// words, no decision id on the slide).
+// W-141: D108 as revised by D111, and D104, the Moderator's decisions under the owner's delegation of 10 Dec 2026 (he can
+// overturn each; the ticket check TC-19's three amendments bind): (1) "Contribution in percentage points: allocation x
+// XIRR (an approximation, not an attribution)." stays on the face of every page that shows a contribution: the shortened
+// note's k gives way to it; (2) the shortened note names the largest holdings by current market value first, a missing
+// value last, ties in the base file's order (the screen and the workbook keep the file's order and every name); (3) "and K
+// other holdings", "and 1 other holding"; (4) "(D11)", "(D13)", "(E-142)", "(OD-4)" and "(E-29)" leave the slide and its
+// slide notes (the screen keeps them); (5) the very long name limit, measured and pinned.
+// Synthetic families only (names "Sample ... Fund"); every deck is read back through the project's own readers.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
+import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
+import {
+  buildReturnsVM, deckNoteText, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+} from '../../../app/src/views/returns.ts';
+import { missing, present } from '../../../app/src/engine/value.ts';
+import { STATUS } from '../../../app/src/model/status.ts';
+import { ymdToDay } from '../../../app/src/engine/dates.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { CHROME, FOOTNOTE_LINES, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
+import { C24_NAMES, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
+import type { Slide } from '../../helpers/slide-inventory.ts';
+import { deckOf } from './sheet-deck.ts';
+
+const SRC = 'f'.repeat(64);
+const P = { sources: [], method: 'test' };
+const D0 = ymdToDay(2023, 4, 1)!;
+const D11 = HOLDINGS_WITHOUT_FLOWS_NOTE;
+const LISTS = ['contributors', 'laggards', 'drags'] as const;
+const opts = { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' };
+const CAVEAT = 'Contribution in percentage points: allocation x XIRR (an approximation, not an attribution).';
+const IDS = /\((?:D\d+|E-\d+|OD-\d+)\)/g;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+function holding(id: string, name: string, cmv: number | null, x: number, client = 'cl_A', dist: string | null = null): Any {
+  return {
+    id, sourceId: SRC, rows: [], instrumentName: name, instrument: null, clientLabel: client === 'cl_A' ? 'Sample Client A' : 'Sample Client B', clientId: client,
+    distributorLabel: dist === null ? null : (dist === 'd_1' ? 'Sample Dist One' : 'Sample Dist Two'), distributorId: dist, accountId: `ac_${id}`,
+    productLabel: 'Mutual Funds', product: 'Mutual Funds', productDefaulted: false, categoryLabel: null, assetLabel: 'Equity', assetClass: 'Equity',
+    amcLabel: null, liquidity: null, folios: [], folioIds: [],
+    purchaseDate: missing(STATUS.NOT_AVAILABLE, 'n'), units: missing(STATUS.NOT_AVAILABLE, 'n'), invested: missing(STATUS.NOT_AVAILABLE, 'n'),
+    cmv: cmv === null ? missing(STATUS.NOT_AVAILABLE, 'n') : present(cmv, 'cr', P), fileGain: missing(STATUS.NOT_AVAILABLE, 'n'), xirr: present(x, 'pct', P),
+    bmXirr: missing(STATUS.NOT_AVAILABLE, 'n'), holdingDays: missing(STATUS.NOT_AVAILABLE, 'n'), mergeGaps: [], inclusion: { status: 'included' },
+  };
+}
+let row = 1;
+function tx(name: string, days: number, amount: number, client = 'cl_A', dist: string | null = null): Any {
+  row += 1;
+  return {
+    side: 'fund', at: { sourceId: SRC, sheet: 'fund', row }, clientLabel: client === 'cl_A' ? 'Sample Client A' : 'Sample Client B', clientId: client,
+    accountLabel: null, instrumentName: name, instrument: null, folio: null, folioId: null, assetLabel: 'Equity', productLabel: 'Mutual Funds',
+    categoryLabel: null, benchmarkLabel: null, distributorLabel: dist === null ? null : (dist === 'd_1' ? 'Sample Dist One' : 'Sample Dist Two'),
+    distributorId: dist, day: D0 + days, dayForm: 'excel-serial', amountRupees: amount, price: missing(STATUS.NOT_AVAILABLE, 'n'), typeLabel: null,
+    rowTypeLabel: null, kind: 'untyped', direction: 'unknown',
+  };
+}
+const WORDS = ['Alder', 'Birch', 'Cedar', 'Holly', 'Larch', 'Maple', 'Olive', 'Hazel', 'Rowan', 'Aspen', 'Ebony', 'Lotus', 'Mango', 'Peach', 'Lemon',
+  'Guava', 'Cocoa', 'Thyme', 'Basil', 'Sorrel', 'Poplar', 'Willow', 'Spruce', 'Laurel', 'Myrtle', 'Cherry', 'Walnut', 'Juniper', 'Cypress', 'Redwood'];
+const nm = (i: number, long: boolean): string => (long ? `Sample ${WORDS[i]} Opportunities Fund - Regular Plan - Growth` : `Sample ${WORDS[i]} Fund`);
+const ONE_CLIENT = [{ id: 'cl_A', label: 'Sample Client A', displayLabel: null }];
+const TWO_CLIENTS = [...ONE_CLIENT, { id: 'cl_B', label: 'Sample Client B', displayLabel: null }];
+function scopesOf(holdings: Any[], fund: Any[], clients: Any[] = ONE_CLIENT, hasDistributor = false): ReturnsScopeVM[] {
+  const review: Any = {
+    clients, distributors: hasDistributor ? [{ id: 'd_1', label: 'Sample Dist One' }, { id: 'd_2', label: 'Sample Dist Two' }] : [], holdings,
+    asOn: { kind: 'value', v: D0 + 900 },
+  };
+  return buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench: [], hasDistributor } as Any), review).scopes;
+}
+const redeemedOnly = (): Any[] => [tx('Sample Redeemed Fund', 0, -1000), tx('Sample Redeemed Fund', 365, 1100)];
+/** TC-19's shapes: N base-XIRR holdings; 'one' adds a first holding the IRR file covers (a mixed scope). */
+function family(N: number, long: boolean, cover: 'none' | 'one'): ReturnsScopeVM {
+  const total = cover === 'one' ? N + 1 : N;
+  const holdings = Array.from({ length: total }, (_, i) => holding(`h${i}`, nm(i, long), 1 + (total - i) * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7)));
+  const fund = cover === 'one' ? [tx(holdings[0].instrumentName, 0, -1000), tx(holdings[0].instrumentName, 365, 1050)] : redeemedOnly();
+  return scopesOf(holdings, fund).find((s) => s.kind === 'family')!;
+}
+/** TC-19's two-client, two-distributor review: client A 16 instruments over both distributors, client B 10 through the first; flows for A's 0 to 2. */
+function multi(): ReturnsScopeVM[] {
+  const holdings: Any[] = [];
+  for (let i = 0; i < 16; i++) holdings.push(holding(`a${i}`, nm(i, true), 1 + (16 - i) * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7), 'cl_A', i % 2 === 0 ? 'd_1' : 'd_2'));
+  for (let i = 0; i < 10; i++) holdings.push(holding(`b${i}`, nm(16 + i, true), 0.5 + (10 - i) * 0.1, 7 + (i % 3), 'cl_B', 'd_1'));
+  const fund: Any[] = [];
+  for (let i = 0; i < 3; i++) fund.push(tx(nm(i, true), 0, -1000, 'cl_A', i % 2 === 0 ? 'd_1' : 'd_2'), tx(nm(i, true), 365, 1100, 'cl_A', i % 2 === 0 ? 'd_1' : 'd_2'));
+  return scopesOf(holdings, fund, TWO_CLIENTS, true);
+}
+
+const foot = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '';
+const rowsOn = (s: Slide): number => LISTS.reduce((a, id) => a + ((s.tables.find((t) => t.name === C24_NAMES.table(id))?.rows.length ?? 1) - 1), 0);
+async function render(scope: ReturnsScopeVM) {
+  const { bytes, inv, result } = await deckOf((p) => renderC24(p, scope, opts));
+  return { bytes, slides: inv.slides, pages: result.pages, rows: inv.slides.map(rowsOn), foots: inv.slides.map(foot), notes: inv.slides.map((s) => s.notes) };
+}
+const noteOf = (s: ReturnsScopeVM) => s.notes.find((x) => x.id === D11)!;
+const othersOf = (f: string): number | null => {
+  const m = f.match(/ and (\d+) other holdings?\./);
+  return m ? Number(m[1]) : null;
+};
+const lines = (t: string): number => cambria.lines(t, typeSize('footnote'), false, CHROME.footnote.w);
+
+test('(1) the caveat stays on the face of every page with a contribution: adviser 1, long N9 mixed, long N30; pages and rows as at base, K one higher', async () => {
+  const adviser = multi().find((s) => s.pickerLabel === 'Adviser: Sample Dist One')!;
+  // [scope, pages, rows per page, N, K]: hand-counted from TC-19's runs at base (pages, rows and N the same; K one lower there).
+  const cases: Array<[ReturnsScopeVM, number, number[], number, number]> = [
+    [adviser, 1, [12], 16, 14],
+    [family(9, true, 'one'), 1, [12], 9, 7],
+    [family(30, true, 'none'), 1, [16], 30, 26],
+  ];
+  for (const [s, pages, rows, N, K] of cases) {
+    const r = await render(s);
+    assert.deepEqual([r.pages, r.rows], [pages, rows], s.pickerLabel);
+    assert.equal(holdingsWithoutFlowsNames(noteOf(s))!.length, N);
+    r.foots.forEach((f, i) => { if (r.rows[i]! > 0) assert.ok(f.includes(CAVEAT), f); });
+    for (const n of r.notes) assert.ok(!n.includes('(an approximation, not an attribution)'), 'not in the slide notes');
+    assert.equal(othersOf(r.foots[0]!), K, r.foots[0]);
+    assert.ok(r.foots[0]!.includes(`${N} holdings of this scope have no flow`), 'the true count N');
+  }
+  // Adviser 1, pasted (the two largest by value: Larch 2.2 Cr, Olive 2.0 Cr; base named the same two, "and 13 more").
+  const r = await render(adviser);
+  assert.equal(r.foots[0], `Portfolio as on 30 Sep 2026. ${CAVEAT} XIRR: computed from the IRR file's transactions, except a figure marked b, which uses the base file's XIRR for its holdings without flows. 16 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${nm(4, true)}, ${nm(6, true)} and 14 other holdings. More notes in the slide notes.`);
+});
+
+test('(2) the order: cmv 1, 9, 3, 9, 7, 2, 5, 4 Cr: the 9 first in the file, the other 9, then 7; a missing value last; the screen keeps the file\'s order', async () => {
+  const cmv = [1, 9, 3, 9, 7, 2, 5, 4];
+  const holdings = cmv.map((c, i) => holding(`h${i}`, nm(i, true), c, 6 + i));
+  const s = scopesOf(holdings, redeemedOnly()).find((x) => x.kind === 'family')!;
+  const note = noteOf(s);
+  const names = holdingsWithoutFlowsNames(note)!;
+  const order = holdingsWithoutFlowsLargestFirst(note)!;
+  assert.deepEqual(names, cmv.map((_, i) => nm(i, true)), 'the base file\'s order on the note');
+  assert.deepEqual(order, [1, 3, 4, 6, 7, 2, 5, 0].map((i) => nm(i, true)), 'value descending, the tie at 9 in file order');
+  assert.equal(holdingsWithoutFlowsText(names, 3, { order, deck: true }),
+    `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${nm(1, true)}, ${nm(3, true)}, ${nm(4, true)} and 5 other holdings.`);
+  // The screen's (and the workbook's) note: every name, in the file's order, with its id: today's text.
+  assert.equal(note.text, `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`);
+  // The slide: whatever k fits, it names the first k of the value order.
+  const r = await render(s);
+  const K = othersOf(r.foots[0]!)!;
+  assert.ok(K > 0 && K < 8, r.foots[0]);
+  assert.ok(r.foots[0]!.includes(`XIRR: ${order.slice(0, 8 - K).join(', ')} and ${K} other holding`), r.foots[0]);
+  // A holding with no value figure is never named before one with a figure (a negative value comes after the positives).
+  const m = scopesOf([holding('m0', nm(10, false), null, 6), holding('m1', nm(11, false), -2, 7), holding('m2', nm(12, false), 1, 8)], redeemedOnly())
+    .find((x) => x.kind === 'family')!;
+  assert.deepEqual(holdingsWithoutFlowsLargestFirst(noteOf(m)), [nm(12, false), nm(11, false), nm(10, false)]);
+  assert.deepEqual(holdingsWithoutFlowsNames(noteOf(m)), [nm(10, false), nm(11, false), nm(12, false)]);
+});
+
+test('(3) the words: K = 1 "and 1 other holding", K = 2 "and 2 other holdings"; N at most k: the full list in the file\'s order without (D11)', async () => {
+  const names = ['Sample A Fund', 'Sample B Fund', 'Sample C Fund'];
+  const order = ['Sample C Fund', 'Sample A Fund', 'Sample B Fund'];
+  const lead = '3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: ';
+  assert.equal(holdingsWithoutFlowsText(names, 2, { order, deck: true }), `${lead}Sample C Fund, Sample A Fund and 1 other holding.`);
+  assert.equal(holdingsWithoutFlowsText(names, 1, { order, deck: true }), `${lead}Sample C Fund and 2 other holdings.`);
+  assert.equal(holdingsWithoutFlowsText(names, 3, { order, deck: true }), `${lead}Sample A Fund, Sample B Fund, Sample C Fund.`);
+  // Rendered: six short-named base holdings, k = 5 fits: "and 1 other holding."
+  const r = await render(family(6, false, 'none'));
+  assert.ok(r.foots[0]!.includes(`XIRR: ${[0, 1, 2, 3, 4].map((i) => nm(i, false)).join(', ')} and 1 other holding.`), r.foots[0]);
+});
+
+test('(4) k is the largest that fits: the footnote holds its two lines, the same note with k + 1 names does not (V-137a F2)', async () => {
+  const adviser = multi().find((s) => s.pickerLabel === 'Adviser: Sample Dist One')!;
+  for (const s of [adviser, family(30, true, 'none'), family(9, true, 'one')]) {
+    const r = await render(s);
+    const f = r.foots[0]!;
+    const note = noteOf(s);
+    const names = holdingsWithoutFlowsNames(note)!;
+    const order = holdingsWithoutFlowsLargestFirst(note)!;
+    const k = names.length - othersOf(f)!;
+    const now = holdingsWithoutFlowsText(names, k, { order, deck: true });
+    assert.ok(f.includes(now), f);
+    // Every sentence of this footnote is protected (as-on, method, source, the note, the pointer): it is the worst case.
+    assert.ok(lines(f) <= FOOTNOTE_LINES, `${lines(f)} lines`);
+    assert.ok(lines(f.replace(now, holdingsWithoutFlowsText(names, k + 1, { order, deck: true }))) > FOOTNOTE_LINES, 'k + 1 would not fit');
+  }
+});
+
+test('(5) the very long name limit, measured (W-141): a mixed scope of 8 base holdings whose largest has a name of 110 characters keeps 1 page; at 124 one-row pages come back (KNOWN LIMIT, for the Moderator)', async () => {
+  const one = (L: number): ReturnsScopeVM => {
+    const longName = `Sample Zelkova Opportunities Fund - Regular Plan - Growth ${'Series Long Wording '.repeat(10)}`.slice(0, L);
+    const hs = [holding('h0', longName, 10, 8)];
+    for (let i = 1; i < 8; i++) hs.push(holding(`h${i}`, `Sample Fund ${String(i).padStart(2, '0')}`, 1 + i * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7)));
+    hs.push(holding('hc', 'Sample Covered Fund', 0.5, 7));
+    return scopesOf(hs, [tx('Sample Covered Fund', 0, -1000), tx('Sample Covered Fund', 365, 1050)]).find((x) => x.kind === 'family')!;
+  };
+  const ok = await render(one(110));
+  assert.deepEqual([ok.pages, ok.rows], [1, [10]]);
+  assert.ok(ok.foots[0]!.includes(CAVEAT) && ok.foots[0]!.includes('Sample Zelkova'), ok.foots[0]);
+  // EXPECTED GAP (KI line proposed): at k = 1 the largest holding's name alone no longer fits beside the protected
+  // sentences, so the layout falls back to one row a page (W-135's "never below one"). Base 9612ff1 reached this at
+  // about 208 characters in this shape; with the caveat protected it is about 120 (real fund names run up to about 120).
+  const gap = await render(one(124));
+  assert.deepEqual([gap.pages, gap.rows], [10, Array(10).fill(1)]);
+  for (const f of gap.foots) assert.ok(f.includes(CAVEAT), 'the caveat still on every face');
+});
+
+test('(6) no decision or parity id on the slide or its slide notes; the screen keeps them; each sentence still whole', async () => {
+  // All lines negative (E-29), a redeemed instrument (OD-4), a client only in the transactions file (OD-4), flows without
+  // a distributor (E-142), no reconcile rule (D13), base-XIRR holdings (D11).
+  const hs = [0, 1, 2, 3].map((i) => holding(`h${i}`, nm(i, false), 1 + i, -3 - i, 'cl_A', 'd_1'));
+  hs.push(holding('hc', 'Sample Covered Fund', 0.5, -2, 'cl_A', 'd_1'));
+  const fund = [
+    tx('Sample Covered Fund', 0, -1000, 'cl_A', 'd_1'), tx('Sample Covered Fund', 365, 950, 'cl_A', 'd_1'),
+    tx('Sample Redeemed Fund', 0, -1000, 'cl_A', null), tx('Sample Redeemed Fund', 365, 900, 'cl_A', null),
+    tx('Sample Other Fund', 0, -500, 'cl_B', 'd_1'), tx('Sample Other Fund', 365, 520, 'cl_B', 'd_1'),
+  ];
+  const s = scopesOf(hs, fund, ONE_CLIENT, true).find((x) => x.kind === 'family')!;
+  const ids = new Set(s.notes.flatMap((n) => n.text.match(IDS) ?? []));
+  for (const id of ['(D11)', '(D13)', '(OD-4)', '(E-142)']) assert.ok(ids.has(id), `the screen keeps ${id}`);
+  assert.equal(s.lists.find((l) => l.id === 'contributors')!.emptyText, 'No line contributes positively, so no line is called a contributor (E-29).');
+  const r = await render(s);
+  const text = [...r.foots, ...r.notes, ...r.slides.flatMap((x) => x.shapes.map((o) => o.text ?? ''))].join(' ');
+  assert.deepEqual(text.match(IDS), null, 'no id on the slide');
+  assert.ok(text.includes('Contributors: No line contributes positively, so no line is called a contributor.'));
+  // Each note's deck form, pasted: the sentence without the id, whole.
+  const deck = new Map(s.notes.map((n) => [n.id, deckNoteText(n)]));
+  assert.equal(deck.get('reconcile-d13'), 'No reconcile rule is set yet, so the flows are taken as reconciled.');
+  assert.equal(deck.get('irr-only-clients'), '1 client has flows in the transactions file and no holding in the base file, and is left out of every figure: Sample Client B (2 flows).');
+  assert.equal(deck.get('redeemed'), '1 instrument has flows and no current holding; it stays in the since-inception figures: Sample Redeemed Fund (Sample Client A).');
+  assert.match(deck.get('unassigned')!, /^Flows without a distributor: 2 fund flows over 1 instrument, .*, reported on their own line and never spread across distributors\.$/);
+  assert.equal(deck.get(D11), `4 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${[0, 1, 2, 3].map((i) => nm(i, false)).join(', ')}.`);
+  for (const [id, t] of deck) if (!id.startsWith('missing-')) assert.ok(text.includes(t), `${id} printed in its deck form`);
+  assert.deepEqual(faultLines(packageFaults(readPackage(r.bytes))), [], 'AC-20 package checks');
+});

@@ -45,21 +45,31 @@ export const HOLDINGS_WITHOUT_FLOWS_NOTE = 'holdings-without-flows';
 /**
  * The D11 note as built: its text and the names it is built from, in the base file's order (W-135). The names travel
  * with the note so that a shorter form is built from them, never by splitting the text (a fund name may hold a comma).
+ * `largestFirst` (W-141; D108 as revised by D111, the Moderator's decisions under the owner's delegation of 10 Dec 2026;
+ * he can overturn them) holds the same names ordered by the holding's current market value, largest first, a holding
+ * with no value figure last, ties in the base file's order: the order a shortened note names them in (C-24 only).
  */
-export type HoldingsWithoutFlowsNote = Note & { names: readonly string[] };
+export type HoldingsWithoutFlowsNote = Note & { names: readonly string[]; largestFirst: readonly string[] };
+
+/** How holdingsWithoutFlowsText builds a note: `order` names a shortened note's holdings; `deck` drops the "(D11)" id. */
+export type HoldingsWithoutFlowsForm = { order?: readonly string[]; deck?: boolean };
 
 /**
  * The D11 note over `names` (the scope's holdings without flows, in the base file's order; N = names.length, the true
- * count). With `shown` below N (C-24 only: D89, the Moderator's decision under the owner's delegation of 10 Dec 2026; he
- * can overturn it) it names the first `shown` holdings, then "and K more" (K = N - shown) in the form the performance
- * slide prints after five names (views/performance.ts fiveThenMore); never fewer than one name. With `shown` at or above
- * N it is the full note, the screen's and the workbook's text unchanged.
+ * count). With `shown` below N (C-24 only: D89, then D104 and D108 as revised by D111, the Moderator's decisions under the
+ * owner's delegation of 10 Dec 2026; he can overturn them) it names the first `shown` holdings of `form.order` (the
+ * largest first; `names` when not given), then "and K other holdings" ("and 1 other holding"; K = N - shown), the form
+ * of the Review Snapshot's shortened list (ruling 23, "N other funds") with this list's own noun; never fewer than one
+ * name. With `shown` at or above N it is the full note in the base file's order. `form.deck` (D102, D111: no decision
+ * id on a client slide) leaves out "(D11)"; without it the note is the screen's and the workbook's text unchanged.
  */
-export function holdingsWithoutFlowsText(names: readonly string[], shown: number = names.length): string {
+export function holdingsWithoutFlowsText(names: readonly string[], shown: number = names.length, form: HoldingsWithoutFlowsForm = {}): string {
   const n = names.length;
   const k = Math.max(1, Math.floor(shown));
-  const list = k >= n ? names.join(', ') : `${names.slice(0, k).join(', ')} and ${formatIndian(n - k, 0)} more`;
-  return `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR (D11): ${list}.`;
+  const others = n - k;
+  const list = k >= n ? names.join(', ')
+    : `${(form.order ?? names).slice(0, k).join(', ')} and ${formatIndian(others, 0)} ${others === 1 ? 'other holding' : 'other holdings'}`;
+  return `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR${form.deck === true ? '' : ' (D11)'}: ${list}.`;
 }
 
 /** The names a D11 note was built from, or null for any other note (or a note without its names). */
@@ -68,6 +78,52 @@ export function holdingsWithoutFlowsNames(note: Note): readonly string[] | null 
   const names = (note as Partial<HoldingsWithoutFlowsNote>).names;
   return Array.isArray(names) && names.every((x) => typeof x === 'string') ? names : null;
 }
+
+/** The names of a D11 note, largest current market value first (W-141); its names in file order when it has no such list. */
+export function holdingsWithoutFlowsLargestFirst(note: Note): readonly string[] | null {
+  const names = holdingsWithoutFlowsNames(note);
+  if (names === null) return null;
+  const order = (note as Partial<HoldingsWithoutFlowsNote>).largestFirst;
+  return Array.isArray(order) && order.length === names.length && order.every((x) => typeof x === 'string') ? order : names;
+}
+
+/**
+ * The order of a shortened D11 note (W-141; D108 as revised by D111): the holdings by current market value, descending
+ * (a negative value after every positive one, by value), a holding with no value figure last, ties in the base file's
+ * order (a stable sort).
+ */
+export function largestFirst<T>(items: readonly T[], value: (x: T) => Value<number> | undefined): T[] {
+  const v = (x: T): number | null => {
+    const c = value(x);
+    return c !== undefined && c.kind === 'value' && Number.isFinite(c.v) ? c.v : null;
+  };
+  return items.map((x, i) => ({ x, i, v: v(x) }))
+    .sort((a, b) => (a.v === null ? (b.v === null ? a.i - b.i : 1) : b.v === null ? -1 : b.v - a.v || a.i - b.i))
+    .map((e) => e.x);
+}
+
+/**
+ * The ids the notes of this view-model carry (D13, OD-4, E-142), which a client slide leaves out (D102; D111, the
+ * Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the id and the space before it,
+ * in the note's fixed wording (it comes before any name the note lists). The screen and the workbook keep them.
+ */
+const DECK_DROPPED_ID: Readonly<Record<string, string>> = {
+  'reconcile-d13': ' (D13)', 'irr-only-clients': ' (OD-4)', redeemed: ' (OD-4)', 'invalid-benchmark': ' (OD-4)', unassigned: ' (E-142)',
+};
+
+/** A note's text as a client slide prints it: without the decision or parity id (D102; D111); the D11 note in full, without "(D11)". */
+export function deckNoteText(note: Note): string {
+  const names = holdingsWithoutFlowsNames(note);
+  if (names !== null) return holdingsWithoutFlowsText(names, names.length, { deck: true });
+  if (note.id === HOLDINGS_WITHOUT_FLOWS_NOTE) return note.text.replace(' (D11)', '');
+  const id = DECK_DROPPED_ID[note.id];
+  return id === undefined ? note.text : note.text.replace(id, '');
+}
+
+/** The contributors list's empty sentence when no line contributes positively (E-29). */
+export const NO_CONTRIBUTOR_TEXT = 'No line contributes positively, so no line is called a contributor (E-29).';
+/** The same sentence as a client slide prints it, without the parity id (D102). */
+export const NO_CONTRIBUTOR_DECK_TEXT = 'No line contributes positively, so no line is called a contributor.';
 
 /** The empty state of section 4. */
 export const RETURNS_EMPTY = 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.';
@@ -174,6 +230,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
   const book: NoteBook = { notes: [], reasons: new Map() };
   const clientName = new Map<ClientId, string>(review.clients.map((c) => [c.id, plainText(c.displayLabel ?? c.label)]));
   const holdingName = new Map<HoldingId, string>(review.holdings.map((h) => [h.id, plainText(h.instrumentName)]));
+  const holdingCmv = new Map<HoldingId, Value<number>>(review.holdings.map((h) => [h.id, h.cmv]));
 
   const period = r.fund.firstDay !== null && r.fund.lastDay !== null ? `${formatDay(r.fund.firstDay)} to ${formatDay(r.fund.lastDay)}` : null;
   const headline = {
@@ -219,8 +276,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     id, title: LIST_TITLE[id], rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
   });
   const lists = [
-    listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0
-      ? 'No line contributes positively, so no line is called a contributor (E-29).' : 'No line has an XIRR.'),
+    listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No line has an XIRR.'),
     listOf('laggards', c.laggards, 'No other line.'),
     listOf('drags', c.drags, 'No line has a negative contribution.'),
   ];
@@ -280,7 +336,9 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
   }
   if (rec.holdingsWithoutFlows.length > 0) {
     const names = rec.holdingsWithoutFlows.map((id) => holdingName.get(id) ?? 'a holding');
-    const note: HoldingsWithoutFlowsNote = { id: HOLDINGS_WITHOUT_FLOWS_NOTE, text: holdingsWithoutFlowsText(names), names };
+    // W-141: the same names by current market value, largest first (a shortened note on C-24 names these first).
+    const order = largestFirst(rec.holdingsWithoutFlows.map((id, i) => ({ id, name: names[i] as string })), (x) => holdingCmv.get(x.id)).map((x) => x.name);
+    const note: HoldingsWithoutFlowsNote = { id: HOLDINGS_WITHOUT_FLOWS_NOTE, text: holdingsWithoutFlowsText(names), names, largestFirst: order };
     notes.push(note);
   }
   if (r.unassigned && unassigned) {
