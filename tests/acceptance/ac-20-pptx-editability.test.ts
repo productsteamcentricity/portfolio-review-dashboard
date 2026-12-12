@@ -304,10 +304,10 @@ const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYO
 /**
  * W-134 (D87 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-13's budget in
  * this test is what the component can really draw: 3 chrome boxes (title, footnote, preview marker) + 3 drivers (risk, return,
- * both) x (heading + bullets) + 1 notes box = 10. The app's own constant (C13_LAYOUT.textBoxBudget) is 5, the family's old
- * largest count; a matched fund adds the return driver (7 boxes). EXPECTED GAP, FOR THE MODERATOR: raise that constant to 10.
+ * both) x (heading + bullets) + 1 notes box = 10. W-115a2: the app's own constant (C13_LAYOUT.textBoxBudget) now says 10 (it
+ * said 5, the family's old largest count; that EXPECTED GAP is closed), and this test reads it.
  */
-const C13_TEST_BUDGET = 10;
+const C13_TEST_BUDGET = C13_LAYOUT.textBoxBudget;
 const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
   'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
@@ -861,7 +861,33 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
     const vm = vmOf(composition([{ ruleId: 'CON-01' }, { ruleId: 'PERF-06', driver: 'return' }, { ruleId: 'REB-01', driver: 'both' }]));
     const full = await deckOf2((pptx) => renderC13(pptx, vm, { logo: null, measure: cambria, previewMarker: DECK_PREVIEW_MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026' }));
     assert.equal(full.inv.slides[0]!.shapes.filter((x) => x.hasText && x.text.trim() !== '').length, 9, 'risk + return + both: 3 chrome + 3 x (heading, bullets)');
-    assert.equal(C13_LAYOUT.textBoxBudget, 5, 'EXPECTED GAP (FOR THE MODERATOR): the app constant is below what C-13 draws; D87 asks 10, an app change outside this piece');
+    // W-115a2 (D87 (1)): was `assert.equal(C13_LAYOUT.textBoxBudget, 5, 'EXPECTED GAP ...')`; the app constant now says 10.
+    assert.equal(C13_LAYOUT.textBoxBudget, 10, 'the app constant is what C-13 can draw (D87 (1))');
+    // W-115a2: C-22's budget by page. A page WITH a table draws title, footnote, preview marker and section label (4); a page
+    // with NO table adds the notes box (5, D107). Each C-22 page is checked against its own kind, so a table page carrying a
+    // fifth text box fails although the component's single budget (5) would let it pass; the largest of each kind is pinned.
+    assert.deepEqual(C22_LAYOUT.textBoxes, { table: 4, noTable: 5 });
+    assert.equal(C22_LAYOUT.textBoxBudget, Math.max(C22_LAYOUT.textBoxes.table, C22_LAYOUT.textBoxes.noTable));
+    const c22Max = { table: 0, noTable: 0 };
+    const c22Over = (ds: readonly InvDeck[]): string[] => {
+      const out: string[] = [];
+      for (const d of ds) for (const s of d.inv.slides) {
+        if (compOfSlide(s) !== 'C-22') continue;
+        const kind = s.shapes.some((x) => x.kind === 'table') ? 'table' : 'noTable';
+        const n = s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
+        if (ds === decks) c22Max[kind] = Math.max(c22Max[kind], n);
+        if (n > C22_LAYOUT.textBoxes[kind]) out.push(`${d.label} slide ${s.index} | ${kind} | ${n} text boxes, declared ${C22_LAYOUT.textBoxes[kind]}`);
+      }
+      return out;
+    };
+    assert.deepEqual(c22Over(decks), [], 'every C-22 page within the budget of its kind');
+    assert.deepEqual(c22Max, C22_LAYOUT.textBoxes, 'the largest count of each kind in these decks equals its budget (a table page and a table-less page both drawn)');
+    // negative control: a fifth text box on a table page fails the by-page check, which the component's single budget misses
+    const doctored = decks.map((d) => ({ label: d.label, inv: structuredClone(d.inv) }));
+    const tp = doctored.flatMap((d) => d.inv.slides).find((x) => compOfSlide(x) === 'C-22' && x.shapes.some((y) => y.kind === 'table'))!;
+    tp.shapes.push({ ...tp.shapes.find((x) => x.hasText && x.text.trim() !== '')!, name: 'C-22 doctored' });
+    assert.equal(c22Over(doctored).length, 1, 'a table page with 5 text boxes fails');
+    assert.deepEqual(budgetFaults(doctored, BUDGETS).over.filter((x) => x.startsWith('C-22')), [], 'the single budget alone would let it pass');
     // Negative controls: one text box more than the budget on a doctored slide fails (a one-number and a two-number budget).
     const boxesOf = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
     /** Every deck copied; on the fullest slide of `comp` (first or continued), `extra` text boxes more. */

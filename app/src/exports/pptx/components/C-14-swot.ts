@@ -5,10 +5,12 @@
 // orders or words a pointer.
 //
 // A quadrant with no pointer says "None identified on the data supplied" only when no fired observation feeds it; when
-// fired observations feed it with no SWOT wording yet, the box counts and names them and says where they are (W-66b B4).
-// Under the slide's footnote: what the other rules that feed it did (each outcome under its own name, W-66b C-F2). That
-// wording is a default awaiting the owner, as are the quadrant titles. A pointer that fails the deck's text lint is left out
-// and counted; pointers beyond the four of a quadrant are counted on the slide.
+// fired observations feed it with no SWOT wording yet, the box counts them and says where they are (W-66b B4).
+// Under the slide's footnote: what the other tests that feed it did, as counts. W-115a2 (the Moderator's decisions D102, D103,
+// D106, D109 and D119 under the owner's delegation of 10 Dec 2026; he can overturn each): the slide prints no rule id, no
+// engine status, no composer reason, no working mark and no pointer to a screen section; every sentence comes from
+// deck-reasons.ts. A pointer that fails the deck's text check is left out and counted; pointers beyond the four of a quadrant
+// are counted on the slide.
 
 import type { SwotQuadrant } from '../../../model/observation.ts';
 import type { Composition } from '../../../observations/compose.ts';
@@ -26,6 +28,7 @@ import { addOverflow, C21_LAYOUT, noteBoxHeight } from './C-21-holdings-sheet.ts
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
+import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence } from '../deck-reasons.ts';
 
 export const C14_ID = 'C-14';
 /** The slide title (the deck plan's "SWOT"): a default awaiting the owner. */
@@ -35,11 +38,12 @@ export const C14_EMPTY = 'None identified on the data supplied';
 export const C14_QUADRANTS: readonly SwotQuadrant[] = ['S', 'W', 'O', 'T'];
 /** Default awaiting the owner: the quadrant titles. */
 export const C14_QUADRANT_TITLE: Readonly<Record<SwotQuadrant, string>> = { S: 'Strengths', W: 'Weaknesses', O: 'Opportunities', T: 'Threats' };
+/** A working mark (D27 (d)): no longer printed on the deck (W-115a2, ticket row R11; D102); kept for the analyst's record. */
 export const C14_STATUS_NOTE = 'The status of an empty quadrant and the quadrant titles are defaults awaiting the owner.';
 const BULLET = String.fromCharCode(0x2022);
 
 export type C14Input = {
-  composition: Pick<Composition, 'swot' | 'shown' | 'suppressed'>;
+  composition: Pick<Composition, 'swot' | 'shown' | 'suppressed' | 'notFired'>;
   vm: Pick<ObservationsVM, 'notFired' | 'notTested'>;
   /** The ids of the observations printed on the Observations slide (C-13), so an empty quadrant can point to them. */
   narrativeIds?: ReadonlySet<string>;
@@ -60,12 +64,10 @@ export function c14Included(c: Pick<Composition, 'swot'> | null | undefined): bo
   return !!c && C14_QUADRANTS.some((q) => c.swot[q].pointers.length > 0);
 }
 
-const list = (ids: readonly string[]): string => [...new Set(ids)].join(', ');
-
 /**
  * W-66b B4: the box of a quadrant with no pointer printed. "None identified on the data supplied" ONLY when no fired
- * observation feeds the quadrant; a fired observation that feeds it with no SWOT wording yet is said so, counted and named
- * (default awaiting the owner, the wording).
+ * observation feeds the quadrant; a fired observation that feeds it with no SWOT wording yet is said so and counted (W-115a2:
+ * without its rule id or a mark; where it is not on the Observations slide, "not in this deck", D109).
  */
 export function emptyBoxText(q: SwotQuadrant, input: C14Input, narrativeKeys?: ReadonlySet<string>): string {
   const feeding = input.composition.shown.filter((c) => c.observation.swot.includes(q));
@@ -77,37 +79,26 @@ export function emptyBoxText(q: SwotQuadrant, input: C14Input, narrativeKeys?: R
     const n = noWording.length;
     const inDeck = input.observationsInDeck !== false;
     const onC13 = inDeck && narrativeKeys ? noWording.every((c) => narrativeKeys.has(c.observation.id)) : false;
-    const it = n === 1 ? 'It is' : 'They are';
-    const where = onC13 ? `${it} on the Observations slide.` : inDeck ? `${it} listed in section 3 of the screen.` : `${it} in section 3 of the review, not in this deck.`;
-    out.push(`${n} fired ${n === 1 ? 'observation belongs' : 'observations belong'} here (${list(noWording.map((c) => c.observation.ruleId))}); ${n === 1 ? 'its' : 'their'} SWOT wording is not written yet (default awaiting the owner). ${where}`);
+    out.push(swotNoWordingSentence(n, onC13));
   }
-  if (failing.length > 0) out.push(`${failing.length} fired ${failing.length === 1 ? 'observation has its pointer' : 'observations have their pointers'} here left out: not passing the deck text lint (${list(failing.map((c) => c.observation.ruleId))}).`);
-  if (hidden.length > 0) out.push(`${hidden.length} fired ${hidden.length === 1 ? 'observation of this quadrant is' : 'observations of this quadrant are'} not shown (${list(hidden.map((c) => c.observation.ruleId))}); section 3 gives the reason.`);
+  if (failing.length > 0) out.push(swotNotReadySentence(failing.length));
+  if (hidden.length > 0) out.push(swotHiddenSentence(hidden.length));
   return out.length > 0 ? out.join(' ') : C14_EMPTY;
 }
 
 /**
- * The status sentence of an empty quadrant: what the rules feeding it that did not fire did on this run. W-66b C-F2: each
- * outcome under its own name, as the view-model gives it ("silent" reads "did not fire"); an outcome this code does not know
- * is printed as it is, never under another outcome's label.
+ * The status sentence of an empty quadrant: what the tests feeding it that did not fire did on this run, as counts
+ * (deck-reasons.ts swotDeckStatus: D103, D106, D109, D119). Each test is counted from the composer's own result (its kind and
+ * status, never its words): could not be assessed (not evaluated, not applicable, error, silent for coverage or stale data),
+ * did not fire, run on the family only (the view-model's notTested). W-66b C-F2's "never under another outcome's label"
+ * holds: an outcome is counted only where the composer's kind puts it.
  */
 export function emptyStatus(q: SwotQuadrant, input: C14Input): string {
   const feeding = input.rules.filter((r) => r.swot.includes(q)).map((r) => r.id);
-  const byOutcome = new Map<string, string[]>();
-  for (const r of input.vm.notFired) {
-    if (!feeding.includes(r.ruleId)) continue;
-    const label = String(r.outcome) === 'silent' ? 'did not fire' : String(r.outcome);
-    byOutcome.set(label, [...(byOutcome.get(label) ?? []), r.ruleId]);
-  }
-  const notTested = list(input.vm.notTested.filter((r) => feeding.includes(r.ruleId)).map((r) => r.ruleId));
-  const parts = [
-    ...[...byOutcome].map(([label, ids]) => `${label}: ${list(ids)}`),
-    ...(notTested ? [`not tested on this scope: ${notTested}`] : []),
-  ];
-  const title = C14_QUADRANT_TITLE[q];
+  const notTestedIds = new Set(input.vm.notTested.map((r) => r.ruleId));
+  const counts = swotCounts(feeding, input.composition.notFired, notTestedIds);
   const fired = input.composition.shown.some((c) => c.observation.swot.includes(q)) || input.composition.suppressed.some((c) => c.observation.swot.includes(q));
-  if (parts.length === 0) return fired ? `${title}: every other rule of this build that feeds it fired.` : `${title}: no rule of this build feeds this quadrant.`;
-  return `${title}, the rules that feed it and did not fire: ${parts.join('; ')}.`;
+  return swotDeckStatus(C14_QUADRANT_TITLE[q], feeding, counts, fired);
 }
 
 export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Options): C14Result {
@@ -131,9 +122,8 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
   const protectedS = [
     ...observationLead(opts.scopeLabel, opts.asOnText),
     ...empties.map((q) => emptyStatus(q, input)),
-    ...(empties.length > 0 ? [C14_STATUS_NOTE] : []),
     ...notes,
-    ...(leftOut > 0 ? [`${leftOut} ${leftOut === 1 ? 'pointer is' : 'pointers are'} left out: not passing the deck text lint.`] : []),
+    ...(leftOut > 0 ? [swotLeftOutSentence(leftOut)] : []),
   ];
   // W-74b: the upload line when a printed pointer comes from a rule that reads the look-through: five names, or the count when
   // the quadrants would not fit with them; the count line is required (W-74c): if even it does not fit, the existing refusal decides

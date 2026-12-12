@@ -10,7 +10,11 @@
 // applicable:", "this build", "(evaluated: ", "suppressed by", "lint"). A rule-id, camelCase or "fill" match inside one of the
 // review's holding names is not a hit (a scheme named "NIFTY-50 ..." is a name). REPORTED only (counted, asserted by W-115b
 // and after W-141): the working marks, /\bdefaults?\b/ and the decision-id pattern of D108; the C-05 disclaimer placeholder is
-// exempt from those by equality. The slides of the SWOT (C-14) are W-115a2's: their hits are returned apart (`c14`).
+// exempt from those by equality. W-115a2 closed the SWOT gap: the slides and notes pages of C-14 are asserted as every other
+// slide (their hits are in `hits`, and copied to `c14` for the report's counts), and two forms join the asserted set: "not
+// tested on this scope" (ticket check 19 amendment 10, "once a2 has merged") and "section 3" (D109: no sentence on a client
+// slide points to a screen section; the deck has none). Other section numbers ("the funds ticked in section 4", E11, W-115c/d)
+// are REPORTED only until their piece merges.
 
 import { STATUS } from '../../app/src/model/status.ts';
 import { RULES } from '../../app/src/observations/rules/index.ts';
@@ -46,12 +50,15 @@ export const ASSERTED: readonly ScanForm[] = [
   { id: '(evaluated: ', re: /\(evaluated: /g },
   { id: 'suppressed by', re: /suppressed by/g },
   { id: 'lint', re: /\blint\b/g, inName: true },
+  { id: 'not tested on this scope', re: /not tested on this scope/g },
+  { id: 'section 3', re: /\bsection 3\b/g },
 ];
 /** Reported only (ticket check 11 amendment 6's mark list; "default"; D108's decision ids). */
 export const REPORTED: readonly ScanForm[] = [
   { id: 'mark', re: /awaiting the owner|not yet confirmed by the owner|pending the owner|with the owner|until the owner|question for the owner|owner question|engine's owner|Moderator|\(default\)|EXPECTED GAP|(?:^|[^A-Za-z0-9])(?:Q|KI)-\d+|\(Q\d+\)/g },
   { id: 'default', re: /\bdefaults?\b/g },
   { id: 'decision-id', re: /\([A-Z]{0,2}-?\d{1,3}\)/g },
+  { id: 'section-n', re: /\bsection [0-9]\b/g },
 ];
 
 export type ScanText = { part: string; slide: number; c14: boolean; text: string };
@@ -114,7 +121,9 @@ export function scanTexts(texts: readonly ScanText[], names: readonly string[] =
     for (const f of ASSERTED) {
       for (const m of x.text.matchAll(new RegExp(f.re.source, 'g'))) {
         if (f.inName && inName(x.text, m.index!, m[0].length)) continue;
-        (x.c14 ? c14 : hits).push({ form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text });
+        const hit = { form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text };
+        hits.push(hit);
+        if (x.c14) c14.push(hit);
       }
     }
     if (x.text === C05_PLACEHOLDER) continue;

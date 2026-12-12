@@ -275,11 +275,12 @@ export const C13_ID = 'C-13';
 export const C13_TITLE = 'Observations';
 /** Bullets a slide at most (rule bank §4 item 5: 6 to 8 a slide; the ticket's 8). */
 export const C13_PER_SLIDE = 8;
-export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10, textBoxBudget: 5 } as const;
+export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10, textBoxBudget: 10 } as const;
 /**
  * The sizes built, declared (decision D9, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
- * overturn it; no visual change): the bullets of each driver at body (9 pt). C13_LAYOUT.textBoxBudget (decision D10, the
- * same delegation): the largest count in the AC-20 test decks (title, footnote, preview marker, a heading, its bullets).
+ * overturn it; no visual change): the bullets of each driver at body (9 pt). C13_LAYOUT.textBoxBudget (decision D87 (1), the
+ * same delegation; W-115a2): what the component can draw: 3 chrome boxes (title, footnote, preview marker) + 3 drivers (risk,
+ * return, both) x (heading + bullets) + 1 notes box = 10 (was 5, the family's old largest count under D10).
  */
 export const C13_SIZES = {
   dense: false,

@@ -91,7 +91,9 @@ export const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F10-aif-mf-house-cap': ['A part of a finding on this slide is withheld; the other parts are printed.'],
   'F11-synthetic-book-pack-scope': ['Concentration: could not be assessed: this scope has no equity looked through.', '2 tests are run on the family only.', '7 could not be assessed on the data supplied, 1 did not fire and 2 are run on the family only.', 'the asset allocation is drawn for the family only:'],
   'F12-two-families-zulu': ['A part of a finding on this slide is withheld; the other parts are printed.'],
-  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.'],
+  // W-115a2 (C-14, E9: D103, D106, D109; ticket check 19 amendment 9): the SWOT footnote and box of F16 and F17
+  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Strengths: no test of this review feeds this quadrant.', 'Weaknesses, the other tests behind it: 4 could not be assessed and 1 did not fire.', 'Opportunities: no finding on the data supplied; 1 of the tests behind it could not be assessed.', '3 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.'],
+  'F17-shares-three-sectors': ['Weaknesses, the other tests behind it: 6 could not be assessed.', '2 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.'],
   'F18-low-coverage-many-houses': ['Concentration: a finding fired; its text is not in this deck.', '1 finding fired; its text is not printed; of the 9 tests, 7 could not be assessed on the data supplied and 2 did not fire.'],
 };
 /** Every family: the banner (E10) and the not-built tail (D102). */

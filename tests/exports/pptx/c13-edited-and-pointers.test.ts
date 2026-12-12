@@ -248,7 +248,10 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     assert.ok(!c07.xml.includes(CONTINUED_C13.trim()), 'no pointer to the Observations slide on C-07');
     const c14 = slides.find((s) => s.shapes.some((o) => o.name.startsWith('C-14 ')));
     const threats = c14!.shapes.find((o) => o.name === 'C-14 T pointers')!.text;
-    assert.equal(threats, '1 fired observation belongs here (PERF-06); its SWOT wording is not written yet (default awaiting the owner). It is listed in section 3 of the screen.');
+    // W-115a2 (ticket row E9; D109: no screen section on a client slide; the rule id and the mark dropped): was "1 fired
+    // observation belongs here (PERF-06); its SWOT wording is not written yet (default awaiting the owner). It is listed in
+    // section 3 of the screen."
+    assert.equal(threats, '1 fired observation belongs here; its SWOT wording is not written yet. Its text is not in this deck.');
     const c14Text = threats;
     console.log(`# W-119b D: C-07 row "${row}"; C-14 "${c14Text.slice(0, 600)}"`);
     // the deck below the threshold points to the Observations slide as before
