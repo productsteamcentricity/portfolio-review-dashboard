@@ -99,7 +99,7 @@ describe('W-136 item 6: quantityOf takes safe whole numbers only (V-134a F2)', (
 });
 
 describe('W-136 item 7: the fund list in the store (Store.fundList), memoised on the review and the monitors (TC-18 A5)', () => {
-  test('the same array (===) while nothing changed, the second call under 1 ms; a new list after an upload and after a removal', () => {
+  test('the same array (===) while nothing changed, the second call does no rebuild; a new list after an upload and after a removal', () => {
     const c = ready();
     const first = c.store.fundList();
     assert.ok(first && first.length > 4000, `the real list: ${first?.length}`);
@@ -107,7 +107,9 @@ describe('W-136 item 7: the fund list in the store (Store.fundList), memoised on
     const second = c.store.fundList();
     const ms = performance.now() - t0;
     assert.ok(second === first, 'same array');
-    assert.ok(ms < 1, `second call ${ms} ms`);
+    // the identity above is the proof of memoisation; the wall-clock bound only guards against a rebuild (tens of ms for the
+    // real list) and is wide enough for a loaded machine: a 1 ms bound failed once at 1.24 ms in a full run
+    assert.ok(ms < 50, `second call ${ms} ms`);
     const g = holding(c.store, 'Sample Gold');
     add(c, { action: 'Retain', holdingIds: [g.id], client: g.clientId, rationale: '' });
     c.store.dispatch({ type: 'plan-cash', on: true });

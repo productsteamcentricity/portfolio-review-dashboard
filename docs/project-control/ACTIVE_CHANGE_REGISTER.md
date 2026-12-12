@@ -27,6 +27,7 @@ UNKNOWN / NEEDS INVESTIGATION; SUPERSEDED. **Evidence labels:** [VERIFIED], [INF
 | 6 | TC-01 handover package | MOD-01 → MOD-02 | `handover/mod-01-to-mod-02-20261028` @ 5f551cc | yes | VERIFIED COMPLETE (merged as PR #17, 4a1a747, 30 Oct) | Yes (merged) |
 | 7 | TC-02 register update | MOD-02 | `docs/registers-1` @ 2f48d13, merged as PR #18 (234fa31, 2 Nov) | yes | VERIFIED COMPLETE (Gate B GO and security delta GO for 2f48d13; CI green; D-020 merge) | Yes (merged) |
 | 8 | TC-02 follow-up register update | MOD-02 | `docs/registers-2` | after its first push | IN PROGRESS | No |
+| 9 | TA-28 live-page change to the IRR join (CR-0015) | a build worker (after records round 24) | `live/guarded-irr-join` (not created yet) | no | PLANNED | No |
 
 All SHAs [VERIFIED: `git rev-parse` and `git ls-remote origin`, 28 Oct; rows 1, 6, 7 and the NB-01 heads re-checked 2 Nov]. Every worktree listed is clean: 0 staged, 0 unstaged,
 0 untracked [VERIFIED: `git status --porcelain`, repo-env investigation, 28 Oct].
@@ -134,6 +135,24 @@ All three are based on 07a6460, each holds one commit that exists nowhere else, 
 | Outstanding blockers | None known |
 | Ownership released | Yes (merged) |
 
+## 7. TA-28: the live page's IRR join (CR-0015)
+
+| Field | Value |
+|---|---|
+| Task id | TA-28 (CR-0015; KI-504, KI-512; D121, D127, D129, D132; the owner's ruling 33) |
+| Responsible | Moderator; a build worker after records round 24 |
+| Workstream | A |
+| Worktree and branch | not created; the branch will be `live/guarded-irr-join` |
+| Source baseline | main at the worker's start; the live page is 16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc` |
+| Files and modules being modified | the IRR join lines of `index.html` (the join function beside `irrKey`) through ONE new anchored patch script under `tools/patches/`; one new regression test under `tools/regression/` with the SAME known answers as the new build's guarded join (D-028); the records |
+| Blocks of `index.html` changed | the engine block only |
+| Shared interfaces affected | every reader of the holding's XIRR and benchmark XIRR (client sheets, deck, workbook, Contributors, SWOT, AI Analyst, subtotals); `matchInstrument` and its callers are NOT changed |
+| Dependencies and overlapping tasks | the new build's guarded join merges first (D129 (4), D132 (2)) |
+| Current status | PLANNED; prepared, not published: the live page changes only on the owner's own typed word naming the change |
+| Review and integration status | none yet |
+| Ownership released | No |
+| Change-impact contract (Gate B pre-work) | 1 Identity: TA-28; CR-0015; KI-504, KI-512; D121, D127, D129, D132; ruling 33. 2 Objective: the live page joins IRR-file transactions to holdings by a guarded rule; where the join is not certain the holding keeps the base file's XIRR and the page's existing note says so; proven by known-answer tests (an independent XIRR of the holding's own flows, or its base figure). 3 Preserve: `matchInstrument`, `normalize`, the junk words, synonyms, aliases, exact-only list and thresholds (the matcher slice hash in the matching ledger stays); every other caller of `matchInstrument` (product class, performance keys, Direct-plan row, UI lookups); the client join (KI-032); the Grand Total and headline XIRR; the Fund IRR sheet and tab; performance, allocation and tax; no new word on the page. 4 Change: the join of IRR names to holdings is guarded (same name first; a claimed name is not offered to another holding unless it is the same fund; plan, option, payout or reinvestment, numbers and Fund of Fund agree; same distinctive words; two equal candidates join neither; a name picked by two different names joins none). 5 Files: `index.html` (the join lines, through the patch only), the patch script, the regression test, the records; not `app/`, `tests/`, `data/`. 6 Interfaces: see the rows above; `/next/` must stay byte-identical to its base. 7 Schema, config, dependencies: none. 8 Financial: a calculated figure on client screens, slides and sheets, so the financial-domain-reviewer's verdict inside the Gate A report and a known-answer test (rule 7). 9 Overlaps: none on `index.html` at drafting; the new build's guarded join is a read-only reference. 10 Tests: the new test; the instrumented run over every regression script, the smoke test, the AI Analyst test, the side-by-side and tax parity tests (one script is known to change joins to the right answer: state it); run-regression, `node --test` (IST and UTC); `check-invariants --expect-md5`; privacy and pre-push scans with the deny-list on the final head; the browser check on synthetic files. 11 Rollback: a forward fix (a new dated patch script that restores the previous join text); a plain revert deletes the patch script and release-check fails it; later branches take main by merge. 12 Non-goals: no change to matching rules or thresholds; no new wording; no recovery of refused same-fund spellings on the live page (KI-512 is judged separately and put to the owner); no tax change; no data refresh. |
+
 ## Change log of this register
 
 | Date (IST) | By | Change |
@@ -143,3 +162,4 @@ All three are based on 07a6460, each holds one commit that exists nowhere else, 
 | 2 Nov 2026 | MOD-02 | TA-03 now EX-01's (branch `fix/legacy-batch-3-tax-cr-0008`, contract accepted with changes C1 to C5, interface notes I-04 and I-09); TC-01 merged (PR #17); TC-02 (PR #18) added; "Ownership released" for TA-03 reads No until it merges |
 | 2 Nov 2026 | MOD-02 | TA-03 "Ownership released" corrected to No (files stay reserved; responsibility passed); PD-02 and PD-03 answered; scope additions (T5 items 9 and 10, six ENGINE keys); self-references to the PR head removed |
 | 2 Nov 2026 | MOD-02 | TB-08 done (rows 2 to 5 on origin); contract verdict and early cross-build signal added to TB-06; row 7 merged (PR #18) and row 8 added |
+| 13 Dec 2026 | Moderator (registers-24) | TA-28 added: planned, contract written; no branch yet |

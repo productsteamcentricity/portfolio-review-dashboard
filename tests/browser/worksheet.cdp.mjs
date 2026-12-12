@@ -12,8 +12,12 @@
 // Top-Up by amount through each box's "+ Add fund"; change a percent and an action; a refusal shown beside its row with R1
 // above the table and the row's input tied to it; a text that is not a number keeps the stored value with its message; the
 // cash tick; Cancel; "Remove this row" with focus moving to the next row's action select, else to the box's "+ Add fund"
-// (TC-18 B10). Throughout: focus stays on the control used, no inline style in the section, no console error. The rules and
-// wordings are the Moderator's decisions under the owner's delegation of 10 Dec 2026 (SET 33, TC-18, SET 32).
+// (TC-18 B10). W-139 (part 2): "+ fund" opens the fund picker over the real fund list (timed: the list is built on first
+// use), a search, a result picked by Enter, a destination by share and a typed name by amount, Retain and Top-Up disabled
+// while the row has proposed funds, a New Addition from a search with the client chosen by the arrow key, the engine's
+// sentence beside it until its amount is typed, Cancel, and "Remove <fund>". Throughout: focus stays on the control used,
+// no inline style in the section, no console error. The rules and wordings are the Moderator's decisions under the owner's
+// delegation of 10 Dec 2026 (D120, D116, SET 33, TC-18, SET 32).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -203,6 +207,116 @@ try {
   await page.press('Enter');
   s = await state();
   check(s.rows.length === 1 && s.active === 'ws-add-partial-rebalance', 'the last row removed: focus on its box\'s "+ Add fund"', s);
+
+  // ---- W-139 (part 2): proposed funds, a New Addition, the fund picker, keyboard only ----
+  const tx = (id) => page.eval(`document.getElementById(${JSON.stringify(id)})?.textContent.replace(/\\s+/g, ' ').trim() ?? null`);
+  const vx = (id) => page.eval(`document.getElementById(${JSON.stringify(id)})?.value ?? null`);
+  const act = () => page.eval(`document.activeElement?.id ?? null`);
+  const rowKeys = () => page.eval(`[...document.querySelectorAll('#ws-plan tbody tr[data-key]')].map((tr) => tr.dataset.key)`);
+  const lastKey = async () => (await rowKeys()).at(-1).replace('ws-row-', '');
+  // 10. "+ fund" under the Partial Rebalance row (Enter): the picker opens with focus in "Search the fund list"; the list is
+  //     built on this first use (timed with the open); a search filters (timed in the page, one frame included).
+  const pr = await lastKey();
+  await focus(`ws-row-${pr}-add-dest`);
+  let t0 = Date.now();
+  await page.press('Enter');
+  await page.waitFor(`document.activeElement?.id === 'ws-pick-search' ? true : null`, 10000, 20);
+  const openMs = Date.now() - t0;
+  check((await tx('ws-pick-status')) !== null && /^\d+ funds match\.$/.test(await tx('ws-pick-status')), `"+ fund" (Enter) opens the picker, focus in the search box; status "${await tx('ws-pick-status')}"; opened in ${openMs} ms (the fund list built on first use)`);
+  const filterMs = await page.eval(`(async () => { const el = document.getElementById('ws-pick-search'); const t = performance.now(); el.value = 'hdfc mid'; el.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); const ms = performance.now() - t; el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 50)); return Math.round(ms); })()`);
+  await focus('ws-pick-search');
+  await type('hdfc mid');
+  const st = await tx('ws-pick-status');
+  check(/^\d+ funds? match(es)?\.$/.test(st ?? '') && (await page.eval(`document.getElementById('ws-pick-status').getAttribute('role')`)) === 'status', `typing "hdfc mid": the polite status "${st}"; a filter and its render took ${filterMs} ms in the page`);
+  await page.press('Tab');
+  const firstResult = await act();
+  const firstName = await page.eval(`document.activeElement?.querySelector('.ws-pick-name')?.textContent ?? null`);
+  check(/^ws-pick-r\d+$/.test(firstResult ?? '') && /hdfc/i.test(firstName ?? ''), `Tab reaches the first result button (${firstName})`, firstResult);
+  await page.press('Enter');
+  await sleep(300);
+  check((await act()) === `ws-row-${pr}-d0-amount` && (await tx(`ws-row-${pr}-d0-name`)) === firstName, 'Enter picks it: the proposed fund is under the row; focus on its amount', await act());
+  // by share: Tab to "% of the amount released from this row", type 40
+  await page.press('Tab');
+  check((await act()) === `ws-row-${pr}-d0-pct`, 'Tab: the amount, then the share', await act());
+  await type('40');
+  await page.press('Tab');
+  await sleep(200);
+  check((await vx(`ws-row-${pr}-d0-pct`)) === '40.00' && /^\d+\.\d\d$/.test((await vx(`ws-row-${pr}-d0-amount`)) ?? ''), `a destination by share: 40.00, its amount shown ${await vx(`ws-row-${pr}-d0-amount`)}`);
+  // 11. a typed name by amount: "+ fund", type a name no list holds, Tab reaches "Use the typed name", Enter, type 0.01
+  await focus(`ws-row-${pr}-add-dest`);
+  await page.press('Enter');
+  await page.waitFor(`document.activeElement?.id === 'ws-pick-search' ? true : null`, 5000, 20);
+  await type('Synthetic Typed Fund');
+  check((await tx('ws-pick-status')) === '0 funds match.', 'a name no list holds: "0 funds match."', await tx('ws-pick-status'));
+  await page.press('Tab');
+  check((await act()) === 'ws-pick-typed' && (await tx('ws-pick-typed')) === 'Use the typed name Synthetic Typed Fund', 'Tab reaches "Use the typed name" with the typed text', await tx('ws-pick-typed'));
+  await page.press('Enter');
+  await sleep(300);
+  check((await act()) === `ws-row-${pr}-d1-amount`, 'the typed name is the second proposed fund; focus on its amount', await act());
+  await type('0.01');
+  await page.press('Tab');
+  await sleep(200);
+  check((await vx(`ws-row-${pr}-d1-amount`)) === '0.01' && (await tx(`ws-row-${pr}-d1-note`)) === 'Not classified: typed by the analyst; no data', 'a destination by amount, 0.01 as typed; "Not classified: typed by the analyst; no data"', await tx(`ws-row-${pr}-d1-note`));
+  check((await tx(`ws-row-${pr}-unallocated`)) === null || /^Unallocated \d+\.\d\d (Crore|Lakh)$/.test(await tx(`ws-row-${pr}-unallocated`)), `the row's line: ${await tx(`ws-row-${pr}-unallocated`)}`);
+  // Retain and Top-Up are disabled in the row's action select while it has proposed funds (TC-18 C6)
+  check((await page.eval(`[...document.getElementById('ws-row-${pr}-action').options].filter((o) => o.disabled).map((o) => o.value).join('|')`)) === 'Retain|Top-Up', 'C6: Retain and Top-Up disabled while the row has proposed funds');
+  // fix round D125 (3): the visible reason, tied to the select; V-145a F2: a proposed fund's inputs and Remove name their row
+  check((await tx(`ws-row-${pr}-hint`)) === 'Remove the proposed funds first to change this row to Retain or Top-Up.' && /ws-row-\d+-hint/.test((await page.eval(`document.getElementById('ws-row-${pr}-action').getAttribute('aria-describedby')`)) ?? ''), 'D125 (3): the hint is visible under the action select and describes it');
+  const dd = await page.eval(`['ws-row-${pr}-d0-amount', 'ws-row-${pr}-d0-pct', 'ws-row-${pr}-d1-remove'].map((id) => document.getElementById(id).getAttribute('aria-describedby'))`);
+  check(dd.every((x) => x.includes(`ws-row-${pr}-n`) && x.includes(`ws-row-${pr}-name`)), 'V-145a F2: the proposed funds\' inputs and Remove name their row', dd);
+  // 12. a New Addition from a search: "+ Add new instrument", the client chosen with the arrow key, a fund picked, its amount
+  await focus('ws-add-new-addition');
+  await page.press('Enter');
+  await page.waitFor(`document.activeElement?.id === 'ws-pick-search' ? true : null`, 5000, 20);
+  if (await page.eval(`!!document.getElementById('ws-pick-client')`)) {
+    await page.press('Tab', { shift: true });
+    await arrow('ArrowDown');
+    await page.press('Tab');
+  }
+  check((await act()) === 'ws-pick-search', 'the client chosen (Shift+Tab, arrow key), back in the search box', await act());
+  await type('hdfc');
+  await page.press('Tab');
+  await page.press('Tab');
+  const naName = await page.eval(`document.activeElement?.querySelector('.ws-pick-name')?.textContent ?? null`);
+  await page.press('Space');
+  await sleep(300);
+  const na = await lastKey();
+  check((await act()) === `ws-row-${na}-amount` && (await tx(`ws-row-${na}-name`)) === naName, `Space picks the second result (${naName}): a New Addition row, focus on its amount`, await act());
+  check((await tx(`ws-row-${na}-refusal`)) === `Row ${(await rowKeys()).length}: an addition must be above zero.` && (await tx('ws-r1')) !== null, 'D120 (b): with no amount yet the row stays, the engine\'s sentence beside it, R1 above the table', await tx(`ws-row-${na}-refusal`));
+  await type('0.05');
+  await page.press('Tab');
+  await sleep(200);
+  check((await vx(`ws-row-${na}-amount`)) === '0.05' && (await tx(`ws-row-${na}-pct`)) === '\u2014' && (await tx('ws-box-new-addition-count')) === '1 instrument', 'the amount 0.05 as typed; "% Allocation" the dash; the New Addition box counts it', { a: await vx(`ws-row-${na}-amount`), b: await tx('ws-box-new-addition-count') });
+  check((await tx(`ws-row-${na}-refusal`)) === null, 'the refusal is gone once an amount is typed');
+  // fix round V-145a F4: a half-typed amount in "+ Add fund" and a half-typed search are both kept when the other opens
+  await focus('ws-add-partial-rebalance');
+  await page.press('Enter');
+  await focus('ws-add-partial-rebalance-amount');
+  await type('0.3');
+  await focus(`ws-row-${pr}-add-dest`);
+  await page.press('Enter');
+  await page.waitFor(`document.activeElement?.id === 'ws-pick-search' ? true : null`, 5000, 20);
+  await type('abc');
+  check((await vx('ws-add-partial-rebalance-amount')) === '0.3' && (await vx('ws-pick-search')) === 'abc', 'V-145a F4: opening the picker keeps the form\'s typed amount', { a: await vx('ws-add-partial-rebalance-amount') });
+  await focus('ws-add-partial-rebalance-cancel');
+  await page.press('Enter');
+  check(!(await page.eval(`!!document.getElementById('ws-add-partial-rebalance-form')`)) && (await vx('ws-pick-search')) === 'abc', 'the form\'s Cancel closes the form only; the picker keeps its text');
+  await focus('ws-pick-cancel');
+  await page.press('Enter');
+  check((await act()) === `ws-row-${pr}-add-dest` && !(await page.eval(`!!document.getElementById('ws-pick')`)), 'the picker\'s Cancel closes it; focus back on "+ fund"', await act());
+  // 13. Cancel returns focus to the opener
+  await focus('ws-add-new-addition');
+  await page.press('Enter');
+  await page.waitFor(`document.activeElement?.id === 'ws-pick-search' ? true : null`, 5000, 20);
+  await focus('ws-pick-cancel');
+  await page.press('Enter');
+  check((await act()) === 'ws-add-new-addition' && !(await page.eval(`!!document.getElementById('ws-pick')`)), 'Cancel closes the picker; focus back on "+ Add new instrument"', await act());
+  // 14. remove a proposed fund: focus to the row's "+ fund"
+  await focus(`ws-row-${pr}-d1-remove`);
+  const removeName = await page.eval(`document.getElementById('ws-row-${pr}-d1-remove').textContent.replace(/\\s+/g, ' ').trim()`);
+  await page.press('Enter');
+  await sleep(300);
+  check((await act()) === `ws-row-${pr}-add-dest` && !(await page.eval(`!!document.getElementById('ws-row-${pr}-d1')`)) && removeName === 'Remove Synthetic Typed Fund', `"${removeName}" removes it; focus on the row's "+ fund"`, await act());
 
   s = await state();
   check(s.styled === 0, 'no inline style in the section', s.styled);
