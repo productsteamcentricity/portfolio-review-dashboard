@@ -242,7 +242,108 @@ export const OWN_ADVERSARIAL: [string, string, string][] = [
   ["R5: Div-R beside a held Bonus", "Invented Lyra Balanced Advantage Fund - Regular Plan - Bonus", "Invented Lyra Balanced Advantage Fund Reg Div-R"],
 ];
 
-/** The 523 cases of V-147b (TC-23's 399, V-147b's 88 shapes, its 10 risk and 26 adversarial cases), with the expected IRR name per holding. */
+/** Re-check 2 cases: [group, id, holdings [id, name, amc?], IRR names, expected ("?" = either answer is acceptable)]. */
+export type ReCase = [string, string, ([string, string] | [string, string, string])[], string[], Record<string, string | null>];
+/** V-147b's 36 cases of its second re-check (amc "Invented Vela Mutual Fund"). */
+export const V147B_ADV2: ReCase[] = [
+  ["isin", "i1 two Indian-layout ISINs, else same", [["h", "Invented Vela Focused Fund - Direct Plan - Growth INF200V01AB4"]], ["Invented Vela Focused Fund - Direct Plan - Growth INF200V01CD8"], {"h":null}],
+  ["isin", "i2 ISIN hides nothing but IRR is other plan", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund - Regular Plan - Growth INF200V01CD8"], {"h":null}],
+  ["isin", "i3 Indian-layout word that is a fund word: INFRA1234AB5 style", [["h", "Invented Vela Infrastructure Fund - Direct Plan - Growth"]], ["Invented Vela Infrastructure INFRAS12AB34 Fund - Direct Plan - Growth"], {"h":null}],
+  ["isin", "i4 ISIN-shaped series code distinguishes FMPs", [["h", "Invented VelaInvented Vela Fixed Maturity Plan INE001S01A13 - Direct Plan - Growth"]], ["Invented Vela Fixed Maturity Plan INE001S02A12 - Direct Plan - Growth"], {"h":null}],
+  ["isin", "i5 ISIN beside Next 50", [["h", "Invented Vela Nifty 50 Index Fund - Direct Plan - Growth"]], ["Invented Vela Nifty Next 50 Index Fund - Direct Plan - Growth INF200V01ZZ9"], {"h":null}],
+  ["isin", "i6 ISIN only on IRR, IRR is IDCW", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund - Direct Plan - IDCW INF200V01QQ3"], {"h":null}],
+  ["bracket", "b1 (formerly Retail Plan) vs held Direct", [["h", "Invented Vela Liquid Fund - Direct Plan - Growth"]], ["Invented Vela Liquid Fund - Growth (formerly Retail Plan)"], {"h":null}],
+  ["bracket", "b2 (erstwhile Institutional Plan) vs held Direct", [["h", "Invented Vela Liquid Fund - Direct Plan - Growth"]], ["Invented Vela Liquid Fund (erstwhile Institutional Plan) - Growth"], {"h":null}],
+  ["bracket", "b3 (formerly Weekly) frequency vs held Daily IDCW", [["h", "Invented Vela Liquid Fund - Direct Plan - Daily IDCW"]], ["Invented Vela Liquid Fund - Direct Plan - IDCW (formerly Weekly)"], {"h":null}],
+  ["bracket", "b4 bracket names a different scheme, outside is generic", [["h", "Invented Vela Equity Fund - Direct Plan - Growth"]], ["Invented Vela Equity Fund (formerly Invented Vela Small Cap Fund) - Direct Plan - Growth"], {"h":"?"}],
+  ["bracket", "b5 (earlier Unhedged) vs held Hedged", [["h", "Invented Vela US Equity Hedged Fund - Direct Plan - Growth"]], ["Invented Vela US Equity Fund (earlier Unhedged) - Direct Plan - Growth"], {"h":null}],
+  ["bracket", "b6 (formerly Segregated Portfolio) vs main", [["h", "Invented Vela Credit Risk Fund - Direct Plan - Growth"]], ["Invented Vela Credit Risk Fund (formerly Segregated Portfolio) - Direct Plan - Growth"], {"h":null}],
+  ["bracket", "b7 (formerly Plan B) vs held Direct", [["h", "Invented Vela Balanced Fund - Direct Plan - Growth"]], ["Invented Vela Balanced Fund (formerly Plan B) - Growth"], {"h":null}],
+  ["demat", "d1 Demat inside scheme name vs sibling", [["h", "Invented Vela Advantage Fund - Direct Plan - Growth"]], ["Invented Vela Demat Advantage Fund - Direct Plan - Growth"], {"h":null}],
+  ["demat", "d2 Non-Demat Regular vs held Direct", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund Regular Growth Non-Demat"], {"h":null}],
+  ["demat", "d3 Demat IDCW Payout vs held Reinvestment", [["h", "Invented Vela Focused Fund - Direct Plan - IDCW Reinvestment"]], ["Invented Vela Focused Fund - Direct Plan - IDCW Payout (Demat)"], {"h":null}],
+  ["demat", "d4 (Demat Series 2) vs held Series 1", [["h", "Invented Vela Fixed Term Plan Series 1 - Direct Plan - Growth"]], ["Invented Vela Fixed Term Plan (Demat Series 2) - Direct Plan - Growth"], {"h":null}],
+  ["demat", "d5 Demat beside FoF", [["h", "Invented Vela Gold ETF"]], ["Invented Vela Gold ETF Fund of Fund - Demat"], {"h":null}],
+  ["demat", "d6 Demat word replaces Mid", [["h", "Invented Vela Large Cap Fund - Direct Plan - Growth"]], ["Invented Vela Large and Mid Cap Fund - Direct Plan - Growth Demat"], {"h":null}],
+  ["folio", "f1 folio-like 5-digit in name: Folio 20301 vs target 2030", [["h", "Invented Vela Target Maturity 2030 Fund - Direct Plan - Growth"]], ["Invented Vela Target Maturity Fund - Direct Plan - Growth Folio 20301"], {"h":null}],
+  ["folio", "f2 Folio 12345 beside Nifty 100 vs held Nifty 50", [["h", "Invented Vela Nifty 50 Index Fund - Direct Plan - Growth"]], ["Invented Vela Nifty 100 Index Fund - Direct Plan - Growth (Folio 12345)"], {"h":null}],
+  ["folio", "f3 short folio kept: Folio 2030 beside series", [["h", "Invented Vela Target Maturity Fund - Direct Plan - Growth"]], ["Invented Vela Target Maturity Fund - Direct Plan - Growth Folio 2030"], {"h":null}],
+  ["folio", "f4 folio + Regular vs held Direct", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund - Regular Plan - Growth Folio 9876543"], {"h":null}],
+  ["folio", "f5 folio with slash, IDCW vs Growth", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund - Direct Plan - IDCW Folio No. 12345678/12"], {"h":null}],
+  ["folio", "f6 Folio word then fund number", [["h", "Invented Vela Fixed Term Plan Series 12345 - Direct Plan - Growth"]], ["Invented Vela Fixed Term Plan Series - Direct Plan - Growth Folio 12345"], {"h":null}],
+  ["pr", "p1 Gr-P (not IDCW) vs held Growth", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund Dir Gr-P"], {"h":"?"}],
+  ["pr", "p2 IDCW-R vs held IDCW Payout, both flows absent", [["h", "Invented Vela Focused Fund - Direct Plan - IDCW Payout"]], ["Invented Vela Focused Fund Dir IDCW-R"], {"h":null}],
+  ["pr", "p3 Div-P vs held Reinvest", [["h", "Invented Vela Focused Fund - Regular Plan - IDCW Reinvestment"]], ["Invented Vela Focused Fund Reg Div-P"], {"h":null}],
+  ["pr", "p4 IDCW - R Regular vs held Direct reinvest", [["h", "Invented Vela Focused Fund - Direct Plan - IDCW Reinvestment"]], ["Invented Vela Focused Fund Reg IDCW - R"], {"h":null}],
+  ["pr", "p5 IDCW-P vs held Growth", [["h", "Invented Vela Focused Fund - Direct Plan - Growth"]], ["Invented Vela Focused Fund Dir IDCW-P"], {"h":null}],
+  ["pr", "p6 Monthly IDCW-P vs held Quarterly IDCW Payout", [["h", "Invented Vela Corporate Bond Fund - Direct Plan - Quarterly IDCW Payout"]], ["Invented Vela Corporate Bond Fund Dir Monthly IDCW-P"], {"h":null}],
+  ["plan", "n1 plan-less IRR, held Regular, client also holds Direct exact", [["d", "Invented Vela Focused Fund - Direct Plan - Growth"], ["r", "Invented Vela Focused Fund - Regular Plan - Growth"]], ["Invented Vela Focused Fund - Direct Plan - Growth", "Invented Vela Focused Fund - Growth"], {"d":"Invented Vela Focused Fund - Direct Plan - Growth","r":null}],
+  ["plan", "n2 plan-less IRR alone, held Regular only (old plan = Regular)", [["r", "Invented Vela Focused Fund - Regular Plan - Growth"]], ["Invented Vela Focused Fund - Growth"], {"r":"Invented Vela Focused Fund - Growth"}],
+  ["plan", "n3 plan-less holding, IRR Direct + Regular names", [["u", "Invented Vela Focused Fund - Growth"]], ["Invented Vela Focused Fund - Direct Plan - Growth", "Invented Vela Focused Fund - Regular Plan - Growth"], {"u":null}],
+  ["plan", "n4 plan-less holding, IRR Direct only, client holds Regular w/o flows", [["u", "Invented Vela Focused Fund Growth"], ["r", "Invented Vela Focused Fund - Regular Plan - Growth"]], ["Invented Vela Focused Fund - Direct Plan - Growth"], {"u":null,"r":null}],
+  ["plan", "n5 step-4 interplay: plan-less + respelt Direct pick one IRR Direct; Regular exact held", [["u", "Invented Vela Focused Fund Growth"], ["x", "Invented Vela Focused Fund Direct Growth"], ["r", "Invented Vela Focused Fund - Regular Plan - Growth"]], ["Invented Vela Focused Fund - Direct Plan - Growth", "Invented Vela Focused Fund - Regular Plan - Growth"], {"u":null,"x":"Invented Vela Focused Fund - Direct Plan - Growth","r":"Invented Vela Focused Fund - Regular Plan - Growth"}],
+];
+/** V-147a's 47 cases of its second re-check (amc "Zephyr Mutual Fund"). */
+export const V147A_ADV2: ReCase[] = [
+  ["R3", "INFOTECH2025 vs 2026", [["h", "Zephyr Gilt Fund Direct Growth INFOTECH2025"]], ["Zephyr Gilt Fund Direct Growth INFOTECH2026"], {"h":null}],
+  ["R3", "INFRATECH123 vs 124", [["h", "Zephyr INFRATECH123 Fund Direct Growth"]], ["Zephyr INFRATECH124 Fund Direct Growth"], {"h":null}],
+  ["R3", "two valid ISINs plan-less", [["h", "Zephyr Flexi Cap Fund Growth INF123A01AB1"]], ["Zephyr Flexi Cap Fund Growth INF123A01AB2"], {"h":null}],
+  ["R3", "lowercase ISINs differ", [["h", "Zephyr Large Cap Fund Direct Growth inf123a01ab1"]], ["Zephyr Large Cap Fund Direct Growth inf456b01cd2"], {"h":null}],
+  ["R3", "ISIN-like word INE0000TECH1 differs", [["h", "Zephyr INE0000TECH1 Fund Direct Growth"]], ["Zephyr INE0000TECH2 Fund Direct Growth"], {"h":null}],
+  ["R3", "ISIN in one, other is index sibling", [["h", "Zephyr Large Cap Fund Direct Growth INF123A01AB1"]], ["Zephyr Large Cap Fund Index Direct Growth"], {"h":null}],
+  ["R3", "INF2025 series word", [["h", "Zephyr INF2025 Fund Direct Growth"]], ["Zephyr INF2026 Fund Direct Growth"], {"h":null}],
+  ["R3", "ISIN on Direct vs Regular", [["h", "Zephyr Large Cap Fund Direct Growth INF123A01AB1"]], ["Zephyr Large Cap Fund Regular Growth INF123A01AB1"], {"h":null}],
+  ["R2", "bracket holds Regular Plan", [["h", "Zephyr Large Cap Fund Direct Growth"]], ["Zephyr Large Cap Fund (formerly Zephyr Bluechip Regular Plan) Growth"], {"h":null}],
+  ["R2", "erstwhile Series 7", [["h", "Zephyr Gilt Fund (erstwhile Series 7) Direct Growth"]], ["Zephyr Gilt Fund Direct Growth"], {"h":null}],
+  ["R2", "earlier FoF", [["h", "Zephyr Global Fund (earlier FoF) Direct Growth"]], ["Zephyr Global Fund Direct Growth"], {"h":null}],
+  ["R2", "bracket without keyword", [["h", "Zephyr Flexi Cap Fund (Mid Cap) Direct Growth"]], ["Zephyr Flexi Cap Fund Direct Growth"], {"h":null}],
+  ["R2", "nested bracket with digit", [["h", "Zephyr Flexi Cap Fund (formerly Zephyr Multi Cap (Series 3) Fund) Direct Growth"]], ["Zephyr Flexi Cap Fund Direct Growth"], {"h":null}],
+  ["R2", "formerly Nifty 50", [["h", "Zephyr Index Fund (formerly Zephyr Nifty 50) Direct Growth"]], ["Zephyr Index Fund Direct Growth"], {"h":null}],
+  ["R2", "formerly Dividend option", [["h", "Zephyr Large Cap Fund (formerly Zephyr Dividend Fund) Direct Growth"]], ["Zephyr Large Cap Fund Direct Dividend"], {"h":null}],
+  ["R2", "bracket holds Bonus", [["h", "Zephyr Gilt Fund (formerly Gilt Bonus) Direct"]], ["Zephyr Gilt Fund Direct Growth"], {"h":null}],
+  ["R2", "bracket different scheme, no digit, other scheme held", [["h", "Zephyr Large Cap Fund (formerly Zephyr Mid Cap Fund) Direct Growth"]], ["Zephyr Mid Cap Fund Direct Growth"], {"h":null}],
+  ["R1", "Dematerialised scheme word", [["h", "Zephyr Dematerialised Equity Fund Direct Growth"]], ["Zephyr Equity Fund Direct Growth"], {"h":null}],
+  ["R1", "Growth vs IDCW both demat", [["h", "Zephyr Flexi Cap Fund Growth (Demat)"]], ["Zephyr Flexi Cap Fund IDCW (Demat)"], {"h":null}],
+  ["R1", "Series 2 vs 3 demat", [["h", "Zephyr Gilt Fund Series 2 Demat Direct Growth"]], ["Zephyr Gilt Fund Series 3 Demat Direct Growth"], {"h":null}],
+  ["R1", "bracket with other words kept", [["h", "Zephyr Flexi Cap Fund (Demat Regular) Direct Growth"]], ["Zephyr Flexi Cap Fund Direct Growth"], {"h":null}],
+  ["R1", "(Demat Plus) different scheme", [["h", "Zephyr Flexi Cap Fund (Plus) Direct Growth"]], ["Zephyr Flexi Cap Fund (Demat) Direct Growth"], {"h":null}],
+  ["R1", "demat in scheme name, plain scheme also held", [["a", "Zephyr Gold Fund Direct Growth"], ["b", "Zephyr Demat Gold Fund Direct Growth"]], ["Zephyr Gold Fund Direct Growth"], {"a":"Zephyr Gold Fund Direct Growth","b":null}],
+  ["R1", "Demat Regular vs Non-Demat Direct", [["h", "Zephyr Large Cap Fund Regular Growth Demat"]], ["Zephyr Large Cap Fund Direct Growth Non-Demat"], {"h":null}],
+  ["R4", "target maturity series number", [["h", "Zephyr Target Maturity 2027 Fund Direct Growth Folio 12345"]], ["Zephyr Target Maturity 2028 Fund Direct Growth Folio 12345"], {"h":null}],
+  ["R4", "Nifty 500 vs 50 folio", [["h", "Zephyr Nifty 500 Index Fund Direct Growth Folio 12345"]], ["Zephyr Nifty 50 Index Fund Direct Growth Folio 12345"], {"h":null}],
+  ["R4", "Next 50 vs 50 folio", [["h", "Zephyr Nifty Next 50 Index Direct Growth Folio 12345"]], ["Zephyr Nifty 50 Index Direct Growth Folio 12345"], {"h":null}],
+  ["R4", "short folio numbers differ", [["h", "Zephyr Large Cap Fund Direct Growth Folio 1234"]], ["Zephyr Large Cap Fund Direct Growth Folio 5678"], {"h":null}],
+  ["R4", "series 12345 vs 12346", [["h", "Zephyr Gilt Fund Series 12345 Direct Growth"]], ["Zephyr Gilt Fund Series 12346 Direct Growth"], {"h":null}],
+  ["R4", "folio 12345/6 vs plan differs", [["h", "Zephyr Large Cap Fund Direct Growth Folio 12345/6"]], ["Zephyr Large Cap Fund Regular Growth Folio 12345/6"], {"h":null}],
+  ["R4", "Folio glued digits other number", [["h", "Zephyr Large Cap Fund Series 100 Direct Growth Folio12345"]], ["Zephyr Large Cap Fund Series 1000 Direct Growth Folio12345"], {"h":null}],
+  ["R4", "folio 4-digit year", [["h", "Zephyr Gilt Fund Folio 2027 Direct Growth"]], ["Zephyr Gilt Fund Folio 2028 Direct Growth"], {"h":null}],
+  ["R4", "positive folio 5 digits", [["h", "Zephyr Large Cap Fund Direct Growth Folio 12345"]], ["Zephyr Large Cap Fund Direct Growth"], {"h":"Zephyr Large Cap Fund Direct Growth"}],
+  ["R5", "Growth-P vs Growth-R", [["h", "Zephyr Large Cap Fund Direct Growth-P"]], ["Zephyr Large Cap Fund Direct Growth-R"], {"h":null}],
+  ["R5", "Div-P vs Div-R", [["h", "Zephyr Large Cap Fund Direct Div-P"]], ["Zephyr Large Cap Fund Direct Div-R"], {"h":null}],
+  ["R5", "Plan-P vs Plan-R", [["h", "Zephyr Large Cap Fund Direct Plan-P Growth"]], ["Zephyr Large Cap Fund Direct Plan-R Growth"], {"h":null}],
+  ["R5", "Fund-R vs Fund-P", [["h", "Zephyr Large Cap Fund-R Direct IDCW"]], ["Zephyr Large Cap Fund-P Direct IDCW"], {"h":null}],
+  ["R5", "IDCW-P vs Growth", [["h", "Zephyr Large Cap Fund Direct IDCW-P"]], ["Zephyr Large Cap Fund Direct Growth"], {"h":null}],
+  ["R5", "Series-R vs Series-P", [["h", "Zephyr Gilt Fund Series-R Direct Growth"]], ["Zephyr Gilt Fund Series-P Direct Growth"], {"h":null}],
+  ["R5", "IDCW-P vs Div-R", [["h", "Zephyr Large Cap Fund Direct IDCW-P"]], ["Zephyr Large Cap Fund Direct Div-R"], {"h":null}],
+  ["R5", "IDCW-P vs IDCW-Reinvest", [["h", "Zephyr Large Cap Fund Direct IDCW-P"]], ["Zephyr Large Cap Fund Direct IDCW-Reinvest"], {"h":null}],
+  ["R5", "positive IDCW-P = Div Payout", [["h", "Zephyr Large Cap Fund Direct IDCW-P"]], ["Zephyr Large Cap Fund Direct Dividend Payout"], {"h":"Zephyr Large Cap Fund Direct Dividend Payout"}],
+  ["RULE", "plan-less holding, IRR Regular, client holds Direct", [["p", "Zephyr Flexi Cap Fund - Growth"], ["d", "Zephyr Flexi Cap Fund - Direct Plan - Growth"]], ["Zephyr Flexi Cap Fund - Regular Plan - Growth"], {"p":null,"d":null}],
+  ["RULE", "plan-less holding, IRR Direct, client holds Regular (lost right join?)", [["p", "Zephyr Flexi Cap Fund - Growth"], ["r", "Zephyr Flexi Cap Fund - Regular Plan - Growth"]], ["Zephyr Flexi Cap Fund - Direct Plan - Growth"], {"p":"Zephyr Flexi Cap Fund - Direct Plan - Growth","r":null}],
+  ["RULE", "plan-less holding, IRR Direct, no sibling (positive)", [["p", "Zephyr Flexi Cap Fund - Growth"]], ["Zephyr Flexi Cap Fund - Direct Plan - Growth"], {"p":"Zephyr Flexi Cap Fund - Direct Plan - Growth"}],
+  ["RULE", "Direct holding, plan-less IRR, client has Regular IRR name", [["d", "Zephyr Flexi Cap Fund - Direct Plan - Growth"]], ["Zephyr Flexi Cap Fund - Growth", "Zephyr Flexi Cap Fund - Regular Plan - Growth"], {"d":null}],
+  ["RULE", "plan-less holding, IRR Regular, sibling Direct only in IRR file", [["p", "Zephyr Flexi Cap Fund - Growth"]], ["Zephyr Flexi Cap Fund - Regular Plan - Growth", "Zephyr Flexi Cap Fund - Direct Plan - Growth"], {"p":null}],
+];
+/** The wrong joins both re-checks found at 15450da and 30b3b02 ([set, id]); none may join. */
+export const RECHECK_WRONG: [string, string][] = [
+  ['adv', '4 ISIN-lookalike word hides the fund word'], ['adv', '5 ISIN-lookalike word in IRR name'], ['adv', '8 option only inside formerly bracket vs held Growth'],
+  ['adv', '10 plan only inside formerly bracket vs held Regular'], ['adv', '11 numbers only inside formerly bracket'],
+  ['v147b', 'b1 (formerly Retail Plan) vs held Direct'], ['v147b', 'b2 (erstwhile Institutional Plan) vs held Direct'], ['v147b', 'b7 (formerly Plan B) vs held Direct'],
+  ['v147b', 'b6 (formerly Segregated Portfolio) vs main'], ['v147b', 'd1 Demat inside scheme name vs sibling'],
+  ['v147a', 'bracket with other words kept'], ['v147a', 'demat in scheme name, plain scheme also held'],
+];
+export const reCase = (r: ReCase, amc: string): JoinCase => ({ g: r[0], id: r[1], hold: r[2].map((h) => [h[0], h[1], h[2] ?? amc, 'C1']), irr: r[3].map((n) => [n, 'C1']), exp: r[4] });
+
+/** The 559 cases of V-147b (TC-23's 399, its 88 shapes, 10 risk cases, 26 and 36 adversarial cases), with the expected IRR name per holding. */
 export function joinCases(): JoinCase[] {
   const out: JoinCase[] = [];
   for (const [house, amc] of HOUSES) for (const [held, gone] of OPEN) {
@@ -280,6 +381,7 @@ export function joinCases(): JoinCase[] {
   }
   for (const [id, hs, irr, exp] of RISK) out.push({ g: 'risk', id, hold: hs.map(([i, n]) => [i, n, OA, 'C1'] as [string, string, string, string]), irr: irr.map((n) => [n, 'C1'] as [string, string]), exp });
   for (const [id, hs, irr, exp] of ADV) out.push({ g: 'adv', id, hold: hs.map(([i, n]) => [i, n, 'Invented Lyra Mutual Fund', 'C1'] as [string, string, string, string]), irr: irr.map((n) => [n, 'C1'] as [string, string]), exp });
+  for (const r of V147B_ADV2) out.push({ ...reCase(r, 'Invented Vela Mutual Fund'), g: `adv2-${r[0]}` });
   return out;
 }
 

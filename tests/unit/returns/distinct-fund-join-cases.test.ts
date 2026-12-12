@@ -10,7 +10,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matcherJoin } from '../../../app/src/engine/returns/scope.ts';
 import { normaliseLabel } from '../../../app/src/engine/ids.ts';
-import { ADV, ADV_WRONG_AT_FIX_ROUND, OWN_ADVERSARIAL, ORDER_BOOKS, joinCases, type JoinCase } from './distinct-fund-cases.ts';
+import { ADV, ADV_WRONG_AT_FIX_ROUND, OWN_ADVERSARIAL, ORDER_BOOKS, RECHECK_WRONG, V147A_ADV2, V147B_ADV2, joinCases, reCase, type JoinCase } from './distinct-fund-cases.ts';
 
 type Any = any;
 
@@ -124,17 +124,24 @@ const REFUSED_BY_DESIGN = [
   'more20 | Zephyr Midcap 150 Index Fund - Direct Plan - Growth ~ Zephyr Nifty Midcap 150 Index Fund Direct Growth [Zephyr Mutual Fund]',
   'folio | two folios: exact Direct + plan-less spelling, one IRR name',
   ...['shape-alone', 'shape-sibling-own-flows', 'shape-sibling-no-flows'].flatMap((g) => ['scheme code bracket', 'scheme code prefix', 'house first word dropped'].map((s) => `${g} | ${s}`)),
+  // added by D141 (the demat marker and the "formerly" / "erstwhile" bracket are compared as written)
+  'more20 | Zephyr Flexi Cap Fund - Direct Plan - Growth ~ Zephyr Flexi Cap Fund Direct-Growth (Non-Demat) [Zephyr Mutual Fund]',
+  'more20 | Zephyr Flexi Cap Fund - Direct Plan - Growth ~ Zephyr Flexi Cap Fund (formerly Zephyr Multi Cap Fund) - Direct Plan - Growth [Zephyr Mutual Fund]',
+  ...['shape-alone', 'shape-sibling-own-flows', 'shape-sibling-no-flows'].flatMap((g) => ['(Demat) suffix', '- Non Demat suffix', '(Erstwhile ...)', '(formerly ...) word-only', 'Nifty index (formerly ...) with no number'].map((s) => `${g} | ${s}`)),
+  'risk | two demat spellings, plan pair, both held',
+  'adv | 7 formerly X held; both names held, only renamed has flows',
+  'adv | 26 Demat + ISIN differ, two IRR forms',
 ].sort();
 
-describe('W-143 fix round (3): V-147b\'s 523 cases with the expected answer per case', () => {
+describe('W-143 fix round (3): V-147b\'s 559 cases with the expected answer per case', () => {
   const cases = joinCases();
-  test('523 cases: 0 wrong joins; every case right except the pinned same-fund refusals (504 right, 19 refused)', (t) => {
+  test('559 cases: 0 wrong joins; every case right except the pinned same-fund refusals (520 right, 39 refused)', (t) => {
     const wrong: string[] = [], refused: string[] = [], tally: Record<string, [number, number, number]> = {};
     for (const c of cases) {
       const got = run(c);
       let isWrong = false, isRefused = false;
       for (const [id, want] of Object.entries(c.exp)) {
-        if (got[id] === want) continue;
+        if (want === '?' || got[id] === want) continue;
         if (got[id] === null) isRefused = true; else isWrong = true;
       }
       const key = `${c.g} | ${c.id}`;
@@ -142,18 +149,16 @@ describe('W-143 fix round (3): V-147b\'s 523 cases with the expected answer per 
       if (isWrong) { wrong.push(`${key}: ${JSON.stringify(got)}`); row[1]++; } else if (isRefused) { refused.push(key); row[2]++; } else row[0]++;
     }
     t.diagnostic(`right/wrong/refused by group: ${Object.entries(tally).map(([g, v]) => `${g} ${v.join('/')}`).join('; ')}`);
-    assert.equal(cases.length, 523);
+    assert.equal(cases.length, 559);
     assert.deepEqual(wrong, []);
     assert.deepEqual(refused.sort(), REFUSED_BY_DESIGN);
   });
 
-  test('the shapes the guard\'s cleaning recovers join, alone and beside a held sibling of the other plan', () => {
-    const recovered = ['(Demat) suffix', '- Non Demat suffix', 'ISIN suffix', 'ISIN prefix', 'ISIN after slash', 'folio in name', '(Erstwhile ...)', '(formerly ...) word-only', 'Reg IDCW-P', 'Nifty index (formerly ...) with no number'];
-    for (const c of cases.filter((x) => x.g.startsWith('shape-') && recovered.includes(x.id))) assert.deepEqual(run(c), c.exp, `${c.g} | ${c.id}`);
-    for (const id of ['Zephyr Flexi Cap Fund Direct-Growth (Non-Demat)', 'Zephyr Flexi Cap Fund (formerly Zephyr Multi Cap Fund) - Direct Plan - Growth']) {
-      const c = cases.find((x) => x.g === 'more20' && x.id.includes(`~ ${id} [`))!;
-      assert.equal(run(c).h, id);
-    }
+  test('the shapes the guard\'s cleaning recovers join (ISIN, folio, IDCW-P), alone and beside a held sibling of the other plan', () => {
+    const recovered = ['ISIN suffix', 'ISIN prefix', 'ISIN after slash', 'folio in name', 'Reg IDCW-P'];
+    const got = cases.filter((x) => x.g.startsWith('shape-') && x.g !== 'shape-is-other-plan' && recovered.includes(x.id));
+    assert.equal(got.length, 15);
+    for (const c of got) assert.deepEqual(run(c), c.exp, `${c.g} | ${c.id}`);
   });
 
   test('D133 (3): "DP" read as a plan, a plan-less name taken as either plan, a scheme-code prefix, "Nifty Midcap 150" against "Midcap 150" stay refused', () => {
@@ -213,5 +218,46 @@ describe('W-143 fix 2: no cleaning rule can hide a difference between two funds'
   for (const [why, held, irrName] of OWN_ADVERSARIAL) test(`${why}: never joined`, () => assert.deepEqual(run1(held, irrName), []));
   test('at least five own cases per cleaning rule', () => {
     for (const r of ['R1', 'R2', 'R3', 'R4', 'R5']) assert.ok(OWN_ADVERSARIAL.filter(([w]) => w.startsWith(`${r}:`)).length >= 5, r);
+  });
+});
+
+describe('W-143 fix 3 (D141): no demat or "formerly" cleaning; a name stating both plans never joins', () => {
+  const amcOf = (set: string): string => (set === 'v147b' ? 'Invented Vela Mutual Fund' : set === 'v147a' ? 'Zephyr Mutual Fund' : 'Invented Lyra Mutual Fund');
+  const find = (set: string, id: string): JoinCase => {
+    if (set === 'adv') { const [, hs, irr, exp] = ADV.find((x) => x[0] === id)!; return { g: 'adv', id, hold: hs.map(([i, n]) => [i, n, amcOf(set), 'C1']), irr: irr.map((n) => [n, 'C1']), exp }; }
+    return reCase((set === 'v147b' ? V147B_ADV2 : V147A_ADV2).find((x) => x[1] === id)!, amcOf(set));
+  };
+  test('every wrong join both re-checks found (12) is refused', () => {
+    for (const [set, id] of RECHECK_WRONG) {
+      const c = find(set, id);
+      for (const [h, want] of Object.entries(c.exp)) if (want !== '?') assert.equal(run(c)[h], want, `${set} | ${id} | ${h}`);
+    }
+  });
+  test('V-147a\'s 47 cases: 0 wrong joins (46 right, 1 refused: a plan-less holding beside a held Regular)', () => {
+    let right = 0, refused = 0;
+    for (const r of V147A_ADV2) {
+      const c = reCase(r, 'Zephyr Mutual Fund'); const got = run(c);
+      let isRefused = false;
+      for (const [h, want] of Object.entries(c.exp)) { if (want === '?' || got[h] === want) continue; assert.equal(got[h], null, `${c.g} | ${c.id}: wrong join`); isRefused = true; }
+      if (isRefused) refused++; else right++;
+    }
+    assert.deepEqual([right, refused], [46, 1]);
+  });
+  test('W1 and two more: a name stating both Direct and Regular never joins, whatever else it carries', () => {
+    const one = (held: string, irrName: string) => matcherJoin([{ id: 'h', instrumentName: held, clientId: 'C', amcLabel: 'Zephyr Mutual Fund' }] as Any, [{ clientId: 'C', instrumentName: irrName }] as Any)('C' as Any, irrName);
+    assert.deepEqual(one('Zephyr Flexi Cap Fund (Demat Regular) Direct Growth', 'Zephyr Flexi Cap Fund Direct Growth'), []);
+    assert.deepEqual(one('Zephyr Flexi Cap Fund - Direct Plan - Growth', 'Zephyr Flexi Cap Fund Regular to Direct Plan Growth'), []);
+    // even the same name written twice: the contradictory name joins nothing (step 1 included)
+    assert.deepEqual(one('Zephyr Liquid Fund Dir Reg Growth', 'ZEPHYR LIQUID FUND DIR REG GROWTH'), []);
+  });
+  test('the plan rule: n5 (a right join it ADDS through step 4) and n1 (a possibly right join it loses)', () => {
+    // n5: the plan-less holding is refused, so the respelt Direct holding is the only one picking the Direct name and joins
+    // it: the same join it gets in a book without the plan-less holding (right).
+    const n5 = find('v147b', 'n5 step-4 interplay: plan-less + respelt Direct pick one IRR Direct; Regular exact held');
+    assert.deepEqual(run(n5), n5.exp);
+    // n1: a plan-less IRR "X - Growth" is refused for the held Regular while "X - Direct Plan - Growth" is also held (the old
+    // plan-less name is often the Regular plan, so that join may have been right; refusing it is the safe failure).
+    const n1 = find('v147b', 'n1 plan-less IRR, held Regular, client also holds Direct exact');
+    assert.deepEqual(run(n1), n1.exp);
   });
 });

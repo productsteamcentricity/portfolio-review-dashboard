@@ -76,39 +76,35 @@ function statedPayout(name: string): 'payout' | 'reinvest' | null {
 const numbersOf = (name: string): string => (name.match(/\d+(?:\.\d+)?/g) ?? []).join(' ');
 const isFundOfFunds = (name: string): boolean => / fund of funds? | fof /.test(` ${wordsOf(name)} `);
 
-// The guard's own reading of a name (the fix round of W-143, the Moderator's decision D133 (2), narrowed by its second fix
-// after the financial re-check): for the guard ONLY, never for the normaliser or the matcher's input, both names are
-// cleaned of what does not tell one scheme from another, and only where the removed text cannot carry a difference
-// between two funds (when in doubt nothing is cleaned: a refused join is the safe failure):
-//   R1 the holding-form words "Demat" / "Non-Demat" alone (any other word beside them stays);
-//   R2 an old name in a bracket opening "formerly", "erstwhile" or "earlier", ONLY when the bracket holds no digit and
-//      no plan, option, payout or Fund-of-Fund word (else it stays and is compared);
+// The guard's own reading of a name (W-143; the Moderator's decisions D133 and D141): for the guard ONLY, never for the
+// normaliser or the matcher's input, both names are cleaned of what cannot tell one scheme from another:
 //   R3 an ISIN of the Indian layout (IN, E or F, issuer 4, security type 2 digits, serial 2, check digit); where BOTH
 //      names carry one, they must be equal, else no join;
 //   R4 a folio number of at least 5 digits after the word "folio" (a shorter number may be the fund's own: an index
 //      size, a series, a year);
 //   R5 "-P" / "-R" right after IDCW or Div read as payout / reinvestment (after any other word they stay).
-// Not cleaned and so still refused (D133 (3), until measured on real files): "DP" / "RP" as a plan, a scheme-code prefix,
-// an index provider ("Nifty Midcap 150" against "Midcap 150"); a name without a plan is never read as either plan.
+// Nothing else is cleaned (D141: the demat marker and the "formerly" / "erstwhile" bracket are compared as written, so
+// those spellings are refused; they are a later piece). Also refused (D133 (3)): "DP" / "RP" as a plan, a scheme-code
+// prefix, an index provider ("Nifty Midcap 150" against "Midcap 150"); a name stating BOTH plans never joins.
 const ISIN = /\bIN[EF][A-Z0-9]{4}[0-9]{2}[A-Z0-9]{2}[0-9]\b/gi;
-const FEATURE_WORD = /\d|\b(?:direct|regular|dir|reg|growth|gr|idcw|dividend|div|payout|reinvest|reinvestment|bonus|income|distribution|withdrawal|fof|fund\s+of\s+funds?)\b/i;
 function guardClean(name: string): string {
   return name
-    .replace(/\((?:formerly|erstwhile|earlier)\b[^)]*\)/gi, (b) => (FEATURE_WORD.test(b) ? b : ' '))
-    .replace(/\b(?:non[\s-]?demat|demat)\b/gi, ' ')
     .replace(ISIN, ' ')
     .replace(/\bfolio(?:\s*no\.?)?\s*[:#]?\s*\d{5,}(?:\/\d+)?\b/gi, ' ')
     .replace(/\b(idcw|div)\s*-\s*p\b/gi, '$1 payout')
     .replace(/\b(idcw|div)\s*-\s*r\b/gi, '$1 reinvestment');
 }
 
-/** What the guard reads of one name (on its cleaned form; the ISINs on the name as written). */
-type Stated = { clean: string; isins: string; plan: 'direct' | 'regular' | null; payout: 'payout' | 'reinvest' | null; option: string; numbers: string; fof: boolean };
+/** What the guard reads of one name (on its cleaned form; the ISINs on the name as written). `bothPlans`: the name states
+ * Direct AND Regular (its plan then reads null for the tie checks, but the name itself never joins). */
+type Stated = { clean: string; isins: string; plan: 'direct' | 'regular' | null; bothPlans: boolean; payout: 'payout' | 'reinvest' | null; option: string; numbers: string; fof: boolean };
 function statedOf(name: string): Stated {
   const clean = guardClean(name);
+  const w = ` ${wordsOf(clean)} `;
   return {
     clean, isins: (name.match(ISIN) ?? []).map((x) => x.toUpperCase()).sort().join(' '),
-    plan: statedPlan(clean), payout: statedPayout(clean), option: optionOf(clean), numbers: numbersOf(clean), fof: isFundOfFunds(clean),
+    plan: statedPlan(clean), bothPlans: (w.includes(' direct ') || w.includes(' dir ')) && (w.includes(' regular ') || w.includes(' reg ')),
+    payout: statedPayout(clean), option: optionOf(clean), numbers: numbersOf(clean), fof: isFundOfFunds(clean),
   };
 }
 
@@ -150,7 +146,8 @@ const legacyKey = (name: string): string => normalize(name).join(' ');
  *      A name stating no plan joins one stating a plan only when no name of the client with the same distinctive words
  *      states the other plan;
  *   4. an IRR name picked in 3 by holdings of two or more different normaliseLabels joins none of them.
- * The stated features and distinctive words are read on the guard's cleaned names (guardClean, D133 (2)).
+ * The stated features and distinctive words are read on the guard's cleaned names (guardClean, D133 (2), D141); a name
+ * stating both Direct and Regular never joins (step 1 included).
  * A holding that joins nothing is "without flows" (its base-file XIRR, D11), and an IRR instrument no holding joins is
  * redeemed (OD-4): where the join is not certain the holding keeps its base-file figure, never another fund's (D121).
  */
@@ -184,10 +181,11 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     const hit = names.find((n) => normaliseLabel(n) === own);
     if (hit === undefined) { rest.push(h); continue; }
     const k = instrumentKey(h.clientId, hit);
-    const l = m.get(k);
-    if (l) l.push(h.id); else m.set(k, [h.id]);
     const c = claimers.get(k);
     if (c) c.push(h); else claimers.set(k, [h]);
+    if (stated(h.instrumentName).bothPlans || stated(hit).bothPlans) continue; // a name stating both plans never joins
+    const l = m.get(k);
+    if (l) l.push(h.id); else m.set(k, [h.id]);
   }
   const cache: TokenCache = new Map();
   const picks = new Map<string, { labels: Set<string>; ids: HoldingId[] }>();
@@ -198,10 +196,12 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     const mine = words(h.instrumentName, amc);
     const open = (n: string): boolean => {
       const by = claimers.get(instrumentKey(clientId, n));
-      return !by || by.some((o) => statedFeaturesEqual(stated(o.instrumentName), me) && words(o.instrumentName, amc) === mine);
+      return !by || by.some((o) => !me.bothPlans && !stated(o.instrumentName).bothPlans && statedFeaturesEqual(stated(o.instrumentName), me) && words(o.instrumentName, amc) === mine);
     };
     const cands = namesOf.get(clientId)!.filter((n) => open(n) && statedFeaturesAgree(me, stated(n)));
-    const kept = cands.filter((c) => words(c, amc) === mine && matchInstrument(h.instrumentName, amc, [c], cache) === c);
+    // a name stating both plans never joins: such a holding keeps nothing, such a name is never kept (both stay in `cands`
+    // for the tie checks below, so this can only refuse)
+    const kept = me.bothPlans ? [] : cands.filter((c) => !stated(c).bothPlans && words(c, amc) === mine && matchInstrument(h.instrumentName, amc, [c], cache) === c);
     if (new Set(kept.map((c) => normaliseLabel(c))).size !== 1) continue;
     const hit = kept[0]!;
     const label = normaliseLabel(hit);
