@@ -1,0 +1,239 @@
+// The plain words of the client deck (W-115a1): ONE place for every reason, count and data-quality line that a slide of the
+// client deck or its speaker notes prints about the observation rules. THE PRINCIPLE (the Moderator's decision D102 under the
+// owner's delegation of 10 Dec 2026; he can overturn it): a slide and its speaker notes print no engine key, no status in
+// capitals, no rule id, no decision id, no composer reason and no working mark. The screen (views/observations-vm.ts) and the
+// workbook (exports/xlsx) keep every technical line, unchanged: nothing here is read by them.
+//
+// D112 (the Moderator's decision, same delegation): a reason reaches a slide ONLY through the allow-list below, compared
+// exactly (a path, a status and, where the path has several producers of that status, the engine's exact reason); nothing is
+// detected by matching words or patterns in a reason. A reason not on the list prints the decided bare sentence. The top-10
+// share of the Review Snapshot (C-07 c07TopTenNotes) reads the same list (DECK_REASON_ROWS, its row for the top-10 path).
+//
+// The words: D103, D106 and D109 (Sets 34 to 36, the Moderator's decisions, same delegation) and the binding amendments of
+// ticket check 19 (W-115a 1 to 7). The producers each row was checked against are named on the row.
+
+import type { Composition, NotFired } from '../../observations/compose.ts';
+import type { Observation } from '../../model/observation.ts';
+import { STATUS } from '../../model/status.ts';
+import { STATUS_PHRASE } from '../../views/format.ts';
+import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
+import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
+import { formatDay, ymdToDay } from '../../engine/dates.ts';
+
+/** D103: no fund compared (perf-06.ts's own clause "compared with their benchmarks on at least one reading"). */
+export const R_NO_COMPARE = 'no fund could be compared with its benchmark on any reading';
+/** D109 (ticket check 19 amendment 2): true for amc.ts:78, :106-107, :118 and adapter.ts:298-302. */
+export const R_NO_MF = 'this scope holds no mutual fund of positive value';
+/** D103 (the engine's own reason, quants.ts:229). */
+export const R_BOOK_TOTAL = 'the mutual-fund book\'s total is not known';
+/** D103 (engine/overlap.ts:156, word for word). */
+export const R_NO_COMPANY_LIST = 'fewer than two funds of the scope have a company list';
+/** D103 E3 (engine/overlap.ts:157, word for word). */
+export const R_FEWER_EQUITY_FUNDS = 'the scope holds fewer than two funds with equity';
+/** D103 (C-07's own F5/F6 dash reason). */
+export const R_NO_EQUITY = 'this scope has no equity looked through';
+/** Ticket check 19 amendment 3 (binding): a rule silent because too little equity is looked through (coverage_silent). */
+export const R_LOW_COVERAGE = 'too little of the scope\'s equity is looked through';
+
+/**
+ * One row of the allow-list: a missing input's path and status (and, when that pair has producers of different meaning, the
+ * engine's exact reason), and the plain clause printed for it. Producers (grepped, W-115a1):
+ *  - perf.byFund.vsBenchmark NOT AVAILABLE: adapter.ts:286 (no returns at all), :303 (no fund with a comparable tenor);
+ *    framework.ts:251 (path absent) is not reached: returnsMetricsOf always supplies RETURNS_PATHS. Each: no fund compared.
+ *  - perf.byFund, perf.byFund.vsBenchmark, quants.fundShare NOT APPLICABLE: adapter.ts:298-302 (no mutual fund in quants),
+ *    quants.ts:231 through firstGap (the book has no positive value). Each: no mutual fund of positive value.
+ *  - amc.rows NOT APPLICABLE: amc.ts:106-107 (book), :78 and :118 (a share) through amcRows/firstGap. Same.
+ *  - amc.top2Pct NOT APPLICABLE: amc.ts:140 (no positive value) ONLY: :141 ("names no fund house") means something else, so
+ *    the row compares the reason exactly.
+ *  - quants.fundShare INVALID SOURCE DATA: quants.ts:229 (the book's total missing; sumValues, quants.ts:86, makes the book
+ *    missing whenever a fund's value is, so :230 is not reached first); the framework's shape guard does not fail on the
+ *    adapter's own rows.
+ *  - overlap.pairs, overlap.funds: the engine's two reasons of noPair (overlap.ts:156, :157), compared exactly; a missing
+ *    pair figure or fund weight (adapter.ts firstGap) gives the fallback.
+ *  - lookthrough.equity.top10Pct NOT AVAILABLE with NO_COMPANY_LISTED: the top-10 note's one plain reason (D112), printed as
+ *    the engine words it (C-07). For the rules, lookthrough.equity.* is NOT on this list: those paths have producers that do
+ *    not mean "no equity" (equity.ts:50, :120-125); C-07 prints R_NO_EQUITY only from the scope's own equity exposure (the
+ *    F5/F6 test), passed in as `equityLookedThrough`.
+ */
+export type DeckReasonRow = { paths: readonly string[]; status: string; reason?: string; plain: string };
+export const DECK_REASON_ROWS: readonly DeckReasonRow[] = Object.freeze([
+  { paths: ['perf.byFund.vsBenchmark'], status: STATUS.NOT_AVAILABLE, plain: R_NO_COMPARE },
+  { paths: ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.fundShare', 'amc.rows'], status: STATUS.NOT_APPLICABLE, plain: R_NO_MF },
+  { paths: ['amc.top2Pct'], status: STATUS.NOT_APPLICABLE, reason: 'the mutual-fund book of the scope has no positive market value', plain: R_NO_MF },
+  { paths: ['quants.fundShare'], status: STATUS.INVALID_SOURCE, plain: R_BOOK_TOTAL },
+  { paths: ['overlap.pairs', 'overlap.funds'], status: STATUS.NOT_AVAILABLE, reason: R_NO_COMPANY_LIST, plain: R_NO_COMPANY_LIST },
+  { paths: ['overlap.pairs', 'overlap.funds'], status: STATUS.NOT_APPLICABLE, reason: R_FEWER_EQUITY_FUNDS, plain: R_FEWER_EQUITY_FUNDS },
+  { paths: ['lookthrough.equity.top10Pct'], status: STATUS.NOT_AVAILABLE, reason: NO_COMPANY_LISTED, plain: NO_COMPANY_LISTED },
+]);
+
+/** The plain clause of one missing input, or null (not on the allow-list). Exact comparison only (D112). */
+export function deckReasonOf(path: string, status: string, reason: string): string | null {
+  const row = DECK_REASON_ROWS.find((r) => r.paths.includes(path) && r.status === status && (r.reason === undefined || r.reason === reason));
+  return row ? row.plain : null;
+}
+
+/** The engine reasons the top-10 note of the Review Snapshot may print as they are (D112): this list's row for its path. */
+export const TOP10_PLAIN_REASONS: readonly string[] = DECK_REASON_ROWS
+  .filter((r) => r.paths.includes('lookthrough.equity.top10Pct') && r.reason !== undefined && r.reason === r.plain).map((r) => r.reason!);
+
+/** What the deck knows about the scope beyond the composition: whether its equity is looked through (C-07's F5/F6 test);
+ * absent = not known (the fallback is printed). */
+export type DeckReasonContext = { equityLookedThrough?: boolean };
+
+const ruleOf = (id: string) => RULES.find((r) => r.id === id);
+
+/** A silent result where the rule was evaluated and found nothing: "did not fire". A rule silent because coverage is too low
+ * or the data is stale (framework.ts:282-287 and :303-307: status PARTIAL COVERAGE or STALE DATA and a reason other than the
+ * framework's TRIGGER_NOT_MET, alone or with the outcome note withOutcomeNotes adds after "; ") could not be assessed (ticket
+ * check 19 amendment 3; D109). The status and the exact constant are compared, never words of the reason. */
+const triggerNotMet = (reason: string): boolean => reason === TRIGGER_NOT_MET || reason.startsWith(`${TRIGGER_NOT_MET}; `);
+export const didNotFire = (r: NotFired): boolean => r.kind === 'silent' && !((r.status === STATUS.PARTIAL || r.status === STATUS.STALE) && !triggerNotMet(r.reason));
+/** The rule's outcome note of a "did not fire" result (the text after "trigger not met; "), or null. */
+export const outcomeNoteOf = (r: NotFired): string | null => (didNotFire(r) && r.reason.startsWith(`${TRIGGER_NOT_MET}; `) ? r.reason.slice(TRIGGER_NOT_MET.length + 2) : null);
+
+/**
+ * The plain reasons why one rule could not be assessed (each distinct clause once), or null for the fallback. A rule with
+ * several missing inputs is blocked by each one, so every input on the allow-list is a true reason; when none is, null.
+ */
+export function plainReasons(r: NotFired, ctx: DeckReasonContext): string[] | null {
+  if (r.kind === 'not-evaluated') {
+    const out: string[] = [];
+    for (const m of r.missing) {
+      const p = deckReasonOf(m.path, m.status, m.reason)
+        ?? (m.path.startsWith('lookthrough.equity.') && ctx.equityLookedThrough === false ? R_NO_EQUITY : null);
+      if (p !== null && !out.includes(p)) out.push(p);
+    }
+    return out.length > 0 ? out : null;
+  }
+  if (r.kind === 'silent' && !didNotFire(r) && r.status === STATUS.PARTIAL) {
+    // every coverage-gated input of the rule (the registry) is of the equity look-through
+    const gated = Object.values(ruleOf(r.ruleId)?.inputs ?? {}).filter((s) => (s as { coverageGate?: boolean }).coverageGate);
+    if (gated.length > 0 && gated.every((s) => (s as { path: string }).path.startsWith('lookthrough.equity.'))) return [R_LOW_COVERAGE];
+  }
+  return null;
+}
+
+/** D103, D109: the lead of a family that could not be assessed: "<Family>: could not be assessed: <r1>; <r2>." (ticket check
+ * 19 amendment 1), or the fallback "<Family>: could not be assessed on the data supplied." when any rule has no plain reason. */
+export function couldNotBeAssessed(title: string, rows: readonly NotFired[], ctx: DeckReasonContext): string {
+  const all: string[] = [];
+  for (const r of rows) {
+    const p = plainReasons(r, ctx);
+    if (p === null) return `${title}: could not be assessed on the data supplied.`;
+    for (const x of p) if (!all.includes(x)) all.push(x);
+  }
+  return `${title}: could not be assessed: ${all.join('; ')}.`;
+}
+
+/** D109 / ticket check 19 amendment 6: the count sentences of a status row. */
+export const SOME_NOT_BUILT = 'Some tests are not built yet.';
+export const otherDidNotFire = (n: number): string => (n === 1 ? '1 other test did not fire.' : `${n} other tests did not fire.`);
+export const runOnFamilyOnly = (n: number): string => (n === 1 ? '1 test is run on the family only.' : `${n} tests are run on the family only.`);
+/** D109 / amendment 6 (WFM-3 with D103's E9 words): the row of a family evaluated with nothing found. */
+export const noFindingRow = (title: string): string => `${title}: no finding on the data supplied.`;
+/** D109 / amendment 6: a family's finding printed under "What is working". */
+export const underWorkingRow = (title: string, working: string): string => `${title}: a finding fired; it is under "${working}".`;
+/** D109 / amendments 5, 6: hidden findings (suppressed, gate failed, wording withheld). */
+export const hiddenRow = (title: string, n: number): string => (n === 1 ? `${title}: a finding fired; its text is not in this deck.` : `${title}: ${n} findings fired; their texts are not in this deck.`);
+
+/** A rule's outcome note as its own sentence (E4): the first letter upper-case, a full stop at the end. */
+export function noteSentence(note: string): string {
+  const t = note.trim();
+  if (t === '') return '';
+  const s = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
+/**
+ * E8, the deck form of the picker's noneFiredReason (D103, D106, D109; ticket check 19 amendment 4): "No observation of this
+ * scope fired" only when nothing is hidden, else "<n> findings fired; their texts are not printed"; then the counts of the
+ * other tests: could not be assessed (not evaluated, not applicable, error, silent for coverage or stale data), did not fire,
+ * run on the family only (D119 (2)); a zero part is dropped; no pointer to a section. The picker keeps its own line.
+ */
+export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppressed'>, notTestedIds: ReadonlySet<string>): string | null {
+  const rows = c.notFired.filter((r) => !notTestedIds.has(r.ruleId));
+  const couldNot = rows.filter((r) => !didNotFire(r)).length;
+  const didNot = rows.filter(didNotFire).length;
+  const tested = c.notFired.filter((r) => notTestedIds.has(r.ruleId)).length;
+  const n = c.suppressed.length;
+  // every test evaluated and found nothing, nothing hidden: null, the picker's own sentence (R_OBS_NONE) stays, true as worded
+  if (n === 0 && couldNot === 0 && tested === 0) return null;
+  const lead = n === 0 ? 'No observation of this scope fired' : n === 1 ? '1 finding fired; its text is not printed' : `${n} findings fired; their texts are not printed`;
+  const parts = [
+    ...(couldNot > 0 ? [`${couldNot} could not be assessed on the data supplied`] : []),
+    ...(didNot > 0 ? [`${didNot} did not fire`] : []),
+    // D119 (2): one voice, "run"
+    ...(tested > 0 ? [`${tested} ${tested === 1 ? 'is' : 'are'} run on the family only`] : []),
+  ];
+  if (parts.length === 0) return lead;
+  const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]!}`;
+  const total = couldNot + didNot + tested;
+  return `${lead}; of the ${total} ${total === 1 ? 'test' : 'tests'}, ${list}`;
+}
+
+/**
+ * E6, the deck's data-quality line of a fired finding (D103; ticket check 19 amendment 8): the status read from the
+ * COMPOSITION's observation; OK prints nothing (an empty string, no line); a status not OK prints "Data quality: <plain
+ * status>." (STALE DATA: "..., as on <date>." from the framework's own stale note, rebuilt exactly as framework.ts words it
+ * for one of the rule's input keys; with no date to give, D119 (5): "Data quality: some of the data is out of date."). The
+ * framework's notes (optional inputs, coverage ratios) are not printed; the rule's card notes are, without a "<rule id> on
+ * this scope: " head (D109; amendment 7). The card notes are the view-model's statusNotes after the observation's own
+ * dataQuality.notes (observations-vm.ts card(): [...o.dataQuality.notes, ...card notes]): split by the observation's count,
+ * never by text, and without reading an observation's fills in an export (the W-64 L2 guard).
+ */
+export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality'>, statusNotes: readonly string[]): string {
+  const out: string[] = [];
+  const st = o.dataQuality.status;
+  if (st === STATUS.STALE) {
+    const keys = Object.keys(ruleOf(o.ruleId)?.inputs ?? {});
+    const days = o.dataQuality.notes.flatMap((n) => keys.flatMap((k) => {
+      const head = `input ${k} is stale, as on `;
+      const iso = n.startsWith(head) ? n.slice(head.length) : null;
+      const m = iso !== null ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+      const d = m ? ymdToDay(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+      return d === null ? [] : [d];
+    }));
+    // D119 (5): with no date to give, "Data quality: some of the data is out of date."
+    out.push(days.length > 0 ? `Data quality: ${STATUS_PHRASE[STATUS.STALE]}, as on ${formatDay(Math.min(...days) as never)}.` : 'Data quality: some of the data is out of date.');
+  } else if (st !== 'OK') {
+    out.push(`Data quality: ${STATUS_PHRASE[st as keyof typeof STATUS_PHRASE] ?? 'not known'}.`);
+  }
+  const head = `${o.ruleId} on this scope: `;
+  const cardNotes = statusNotes.length >= o.dataQuality.notes.length ? statusNotes.slice(o.dataQuality.notes.length) : [];
+  for (const line of cardNotes) {
+    if (line === '') continue;
+    out.push(noteSentence(line.startsWith(head) ? line.slice(head.length) : line));
+  }
+  return out.join(' ');
+}
+
+/** E12 (D106, ticket check 19 amendment 7): the deck's words for a card left out (no rule id). */
+export const LINT_NOT_READY = 'its text not ready to print';
+export function deckLeftOutReason(reason: string): string {
+  return reason === 'its text does not pass the deck text lint' ? LINT_NOT_READY : reason;
+}
+/** C-13's count of cards left out, deck form: the counts by reason, no rule id (D106). */
+export function deckLeftOutSentence(left: readonly { ruleId: string; reason: string }[], where: string): string | null {
+  if (left.length === 0) return null;
+  const byReason = new Map<string, number>();
+  for (const l of left) { const r = deckLeftOutReason(l.reason); byReason.set(r, (byReason.get(r) ?? 0) + 1); }
+  const parts = [...byReason].map(([r, n]) => `${n} with ${r}`);
+  return `${left.length} ${left.length === 1 ? 'observation is' : 'observations are'} left out of ${where}: ${parts.join('; ')}.`;
+}
+/** R1 (D106): the set-aside sentences, deck form: no rule id, no mark. */
+export function deckSetAsideSentences(list: readonly { kind: 'stale' | 'lint' }[]): string[] {
+  const out: string[] = [];
+  for (const [kind, lead] of [['stale', 'evidence changed'], ['lint', 'its text is not ready to print']] as const) {
+    const n = list.filter((x) => x.kind === kind).length;
+    if (n === 0) continue;
+    // D119 (4): the plural "their texts are not ready to print; the generated texts are printed."
+    if (n === 1) out.push(`1 analyst edit was set aside: ${lead}; the generated text is printed.`);
+    else out.push(`${n} analyst edits were set aside: ${kind === 'lint' ? 'their texts are not ready to print' : lead}; the generated texts are printed.`);
+  }
+  return out;
+}
+/** R2 (D106): the withheld sentence, deck form, by the number of findings with a withheld part. */
+export function deckWithheldSentence(n: number): string | null {
+  if (n <= 0) return null;
+  return n === 1 ? 'A part of a finding on this slide is withheld; the other parts are printed.' : `Parts of ${n} findings on this slide are withheld; the other parts are printed.`;
+}

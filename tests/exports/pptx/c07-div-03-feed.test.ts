@@ -69,7 +69,8 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": no working mark in the row
     // W-107a: the overlap family's neutral fact line is DIV-03's own silent line (the view-model's), in place of "its neutral
     // fact line is not built yet" (the W-107 ticket's exact output)
-    assert.equal(ol, 'Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one. Not built: DIV-04, DIV-05.');
+    // W-115a1 re-pin (D103 E4, D109, ticket check 19 amendment 6): the rule's note as its own sentence, no id, no "silent:"
+    assert.equal(ol, 'Overlap: no finding on the data supplied. No pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one. Some tests are not built yet.');
     assert.doesNotMatch(x.all, /Overlap: not evaluated|DIV-03, not evaluated|None identified/);
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
     assert.equal(line.line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; no holding of a fund expected to hold equity is without one');
@@ -92,7 +93,8 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     // Evidence first on C-07 (every other rule keeps the sentence parts first, ruling 21 B)
     assert.equal(ol, `Evidence: ${PAPA} and ${QUEBEC} share 41.20% of their holdings. Diagnosis: Two active fees are being paid for substantially the same portfolio. `
       + `Implication: The second fund adds little diversification.${String.fromCharCode(10)}`
-      + 'Data quality: OK. Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
+      // W-115a1 re-pin (D103 E6): OK prints no "Data quality" words; the rule's card notes stay (W-115b owns their mark)
+      + 'Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
       + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
     assert.ok(!ol.includes('Consolidating'), ol);
     assert.ok(!x.notes.includes('A part of DIV-03 is withheld'), x.notes);
@@ -105,7 +107,8 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
     assert.equal(x.f10Label, 'Overlap');
     assert.equal(x.f10.text, String.fromCharCode(0x2014));
     const ol = x.rows.find((r) => r.startsWith('Overlap'))!;
-    assert.ok(ol.startsWith('Overlap: not evaluated. DIV-03, not evaluated: missing input pairs (overlap.pairs: NOT AVAILABLE IN SUPPLIED DATA), funds (overlap.funds: NOT AVAILABLE IN SUPPLIED DATA)'), ol);
+    // W-115a1 re-pin (D102, D109, D112): "this page carries no look-through data" is not on the allow-list: the fallback
+    assert.equal(ol, 'Overlap: could not be assessed on the data supplied. Some tests are not built yet.');
     assert.ok(x.notes.includes('A dash marks a fact left blank, this page carries no look-through for this scope: Overlap.'), x.notes);
     assert.doesNotMatch(x.all, /\d+\.\d\d% of their holdings|Highest overlap pair/);
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!;
@@ -123,7 +126,8 @@ describe('W-71b FIX 3: a scope with one fund with equity', () => {
     const facts = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: `the overlap of this scope is not available: ${fam.overlap.unavailable!.reason}` });
     const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition, facts, rules: RULES }, opts));
     const rows = inv.slides[0]!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
-    assert.equal(rows.find((r) => r.startsWith('Overlap')), 'Overlap: not applicable. DIV-03, not applicable: the scope holds fewer than two funds with equity. Not built: DIV-04, DIV-05.');
+    // W-115a1 re-pin (D103 E3: the engine's own reason, on the allow-list; no id; the screen line below is unchanged)
+    assert.equal(rows.find((r) => r.startsWith('Overlap')), 'Overlap: could not be assessed: the scope holds fewer than two funds with equity. Some tests are not built yet.');
     assert.equal(vm.notFired.find((n) => n.ruleId === 'DIV-03')!.line, 'DIV-03, not applicable: the scope holds fewer than two funds with equity');
   });
 });

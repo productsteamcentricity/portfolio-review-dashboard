@@ -320,14 +320,15 @@ for (const id of FAMILIES) {
       const snap = snapshotOf(await RUNS[id]());
       // concentration: CON-01 fires (a house above the 20% cap) in every family
       assert.ok(snap.attention.some((x) => x.includes('past the 20% per-house cap')), 'CON-01 fired');
-      // fund quality: a status leading with "not evaluated" and the engine's reason (PERF-06 has no benchmark comparison)
+      // fund quality: a status leading with what the app could not do and why (PERF-06 has no benchmark comparison)
+      // W-115a1 re-pin (D102, D103, D109; ticket check 19 amendment 6): the plain reason of the allow-list, PERF-07 counted, no id
       const fq = snap.attention.find((x) => x.startsWith('Fund quality:'))!;
-      assert.match(fq, /^Fund quality: not evaluated\. PERF-06, not evaluated: /);
-      assert.match(fq, /Not built: PERF-05, PERF-08, AMC-01\.$/);
+      assert.equal(fq, 'Fund quality: could not be assessed: no fund could be compared with its benchmark on any reading. 1 other test did not fire. Some tests are not built yet.');
       const ol = snap.attention.find((x) => x.startsWith('Overlap:'))!;
       if (id === 'family-single-fund') {
         // the single fund: the overlap is a status (no pair is possible), never a figure invented
-        assert.match(ol, /^Overlap: not applicable\. DIV-03, not applicable: the scope holds fewer than two funds with equity\./);
+        // W-115a1 re-pin (D103 E3: the engine's own reason, on the allow-list; no id)
+        assert.equal(ol, 'Overlap: could not be assessed: the scope holds fewer than two funds with equity. Some tests are not built yet.');
         assert.equal(snap.tile('F10').value, MISSING_MARKER);
         assert.equal(dashReason(snap, snap.tile('F10').label), 'the overlap of this scope is not available: the scope holds fewer than two funds with equity');
       } else {
@@ -336,7 +337,9 @@ for (const id of FAMILIES) {
         const s3 = (await RUNS[id]()).screen['s3Observations'] as { notFired: { ruleId: string; line: string }[] };
         const line = s3.notFired.find((n) => n.ruleId === 'DIV-03')!.line;
         assert.ok(line.startsWith('DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; '), line);
-        assert.equal(ol, `Overlap: no rule of this family fired on the data supplied (evaluated: DIV-03). ${line}. Not built: DIV-04, DIV-05.`);
+        // W-115a1 re-pin (D103 E4, D109): the screen keeps its line; the slide prints its note alone, upper-case first letter
+        const note = line.slice('DIV-03, silent: trigger not met; '.length);
+        assert.equal(ol, `Overlap: no finding on the data supplied. ${note.charAt(0).toUpperCase()}${note.slice(1)}. Some tests are not built yet.`);
         assert.ok(!ol.includes(NEUTRAL_NOT_BUILT), ol);
       }
     });

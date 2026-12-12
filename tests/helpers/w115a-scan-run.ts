@@ -1,0 +1,19 @@
+// W-115a1: the body shared by the two workflow files of the permanent deck scan (w-115a-engine-text-1 / -2): each family's
+// full deck through the real store, scanned (zero asserted hits outside the SWOT slide), each decided plain sentence present.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { countsByForm, scanDeck } from './deck-engine-text-scan.ts';
+import { families, fullDeckOf, PRESENT, PRESENT_ALL, type Fam } from './w115a-families.ts';
+
+export function scanFamilies(pick: (f: Fam, i: number) => boolean): void {
+  for (const f of families().filter(pick)) {
+    test(`${f.id}: no engine text on any slide or notes page (C-14 apart, W-115a2), the plain sentences present`, async () => {
+      const { bytes, names } = await fullDeckOf(f);
+      const r = await scanDeck(bytes, names);
+      assert.deepEqual(r.hits.map((h) => `${h.form} | ${h.part} | ${h.match} | ${h.text.slice(0, 200)}`), [], `${f.id}: asserted forms on the deck`);
+      const all = r.texts.filter((x) => !x.c14).map((x) => x.text).join('\n');
+      for (const s of [...PRESENT_ALL, ...(PRESENT[f.id] ?? [])]) assert.ok(all.includes(s), `${f.id}: "${s}" is printed`);
+      console.log(`# W-115a1 ${f.id}: texts ${r.texts.length}; asserted hits 0; C-14 (W-115a2) ${JSON.stringify(countsByForm(r.c14))}; reported ${JSON.stringify(countsByForm(r.reported))}`);
+    });
+  }
+}
