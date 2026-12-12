@@ -11,9 +11,10 @@
 //   - "What needs attention": up to 6 rows that always cover the three families (concentration, overlap, fund quality): the
 //     slots' `attention` in the composition's order, and for each family not among them a row of its own: its first fired
 //     observation shown (a pointer line when that card is under "What is working", W-66b B6), else its status, which leads with
-//     what the app did: not evaluated / not tested (the engine's reason), and says "no rule of this family fired" only when
-//     every built rule of it was evaluated; rules of the family not built are named (W-66b B5).
-// Each card carries its data quality and status notes as section 3 prints them (W-66b B2). A card's text follows C-13's
+//     what the app did, in the deck's plain words (W-115a1: deck-reasons.ts; no rule id, status in capitals or engine key, the
+//     Moderator's decisions D102, D103, D106, D109), and says "no finding on the data supplied" only when every built rule of
+//     it was evaluated; rules of the family not built are counted (W-66b B5).
+// Each card carries its data quality line in the deck's form (W-115a1: deck-reasons.ts deckDataQuality; nothing when OK). A card's text follows C-13's
 // rule (deckTextOf). W-104a: an attention row too long for the one C-07 is cut at a part end (a generated row: its whole
 // labelled parts, in c07Parts' order, a part not ending a sentence joined with the next; an analyst-edited row: its whole
 // sentences, split only at an accepted sentence end, c07EditedUnits), never inside a sentence, and says it continues on
@@ -55,12 +56,14 @@ import { fillTemplate } from '../../../observations/framework.ts';
 import type { Observation } from '../../../model/observation.ts';
 import { PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT, PERF_TENORS } from '../../../observations/rules/perf-06.ts';
 import { fmtPct, nameList } from '../../../observations/rules/shared.ts';
-import { TRIGGER_NOT_MET } from '../../../observations/rules/index.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
 import { selectOverlap } from '../../../engine/overlap.ts';
-import { NO_COMPANY_LISTED } from '../../../engine/lookthrough/equity.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
-import { cardName, dataQualityText, deckTextOf, endsSentence, hasWithheld, leftOutSentence, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, setAsideSentences, withheldSentence, type SetAside } from './C-13-observations-narrative.ts';
+import { deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
+import {
+  couldNotBeAssessed, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
+  noFindingRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, SOME_NOT_BUILT, TOP10_PLAIN_REASONS, underWorkingRow,
+} from '../deck-reasons.ts';
 
 export const C07_ID = 'C-07';
 /** The slide title (the deck plan's "Review snapshot"): a default awaiting the owner. */
@@ -69,7 +72,9 @@ export const C07_TITLE = 'Review Snapshot';
 export const C07_BANNER_LABEL = 'OUR VIEW';
 /** Default awaiting the owner: the banner while no verdict is written (SYN-01 is not built). */
 // W-104a: the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)": the working mark is not printed on a slide.
-export const C07_NO_VERDICT = 'No verdict is written in this build: the synthesis rule (SYN-01) is not built.';
+// W-115a1 (the Moderator's decision D103, E10, under the owner's delegation of 10 Dec 2026; he can overturn it): no rule id and
+// no "this build" on a client slide.
+export const C07_NO_VERDICT = 'No overall verdict is written in this review.';
 export const C07_WORKING = 'What is working';
 export const C07_ATTENTION = 'What needs attention';
 /** Default awaiting the owner: the "What is working" area with no positive observation to print. */
@@ -178,7 +183,8 @@ export const C07_TOP10_ONE = 'The share of the largest companies is not shown: f
  * a mark is never detected by words. The slide prints the engine's reason for a missing figure ONLY when that reason is on this
  * allow-list of reasons known to be plain, compared by exact equality: today the engine's own "no company listed" reason. Every
  * other reason (a working mark, a ruling, the engine's method, a company name, a reason added later) gives the bare sentence. */
-export const C07_TOP10_PLAIN_REASONS: readonly string[] = [NO_COMPANY_LISTED];
+// W-115a1: ONE allow-list for the deck (D112): this is deck-reasons.ts's row for the top-10 path, not a second list.
+export const C07_TOP10_PLAIN_REASONS: readonly string[] = TOP10_PLAIN_REASONS;
 /** W-107b: the note of the top 10 company share (the engine's equity.ts `top10`, through EquityVM.topTen). The count is the
  * engine's (`top10.n`, CON-04's top_n). Partial coverage is the figure's p mark (its display is pushed to `displays`, so the
  * slide's status sentences explain it once) beside the coverage notes the slide already prints; CON-04's coverage clause is not
@@ -242,7 +248,7 @@ export function c07Facts(src: C07Sources): C07Facts {
   // F4: the family's asset allocation (the overview's asset rows), as section 2 and C-08 print it.
   let f4: C07Fact;
   const assets = ov.allocation.rows.filter((r) => r.kind === 'asset');
-  if (src.scope !== 'family') f4 = dashOf('F4', 'Asset allocation', 'the asset allocation is drawn for the family only in this build');
+  if (src.scope !== 'family') f4 = dashOf('F4', 'Asset allocation', 'the asset allocation is drawn for the family only');
   else if (assets.length === 0) f4 = dashOf('F4', 'Asset allocation', 'the overview has no asset line');
   else { f4 = { id: 'F4', label: 'Asset allocation (share of value)', display: null, text: assets.map((r) => `${xmlSafe(r.label)} ${displayText(r.pct.display)}`).join(', '), why: null }; displays.push(...assets.map((r) => r.pct.display)); }
   // F5, F6: the scope's equity look-through, as section 4 prints it.
@@ -338,6 +344,9 @@ export type C07Input = {
    * it): the keys of the cards THIS deck's Observations slide leaves out (C-13's c13LeftOutKeys, computed once a deck by
    * screen-deck.ts); such a row says CONTINUED_NOT_IN_DECK, never that it continues on the Observations slide. */
   c13LeftOut?: ReadonlySet<string>;
+  /** W-115a1: whether the scope's equity is looked through (the F5/F6 test, screen-deck.ts); absent = not known, so a
+   * concentration row never says "no equity looked through" on a guess (the fallback prints). */
+  equityLookedThrough?: boolean;
 };
 /**
  * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` units (c07GeneratedUnits for a generated
@@ -366,40 +375,38 @@ export type C07Result = {
   charts: [];
 };
 
-/** W-66b B5: the status row of a family none of whose observations is printed (see the header). */
-function familyStatus(fam: SnapshotFamily, vm: ObservationsVM, rules: readonly { id: string }[]): string {
+/** W-66b B5: the status row of a family none of whose observations is printed (see the header). W-115a1 (the Moderator's
+ * decisions D102, D103, D106 and D109 under the owner's delegation of 10 Dec 2026, he can overturn them; ticket check 19
+ * amendments 1, 3, 6): the deck form only, every word from deck-reasons.ts: no rule id, no status in capitals, no engine key or
+ * reason. A family that could not be assessed leads with "<Family>: could not be assessed: <plain reasons>." (a rule silent for
+ * coverage or stale data counts here, never as "did not fire"); the other tests are counts; the rules' outcome notes print as
+ * their own sentences (W-107a's neutral lines); "Some tests are not built yet." ends a family with a rule not built. The
+ * composition's results are read (structured), never the view-model's line; the screen keeps its technical lines. */
+function familyStatus(fam: SnapshotFamily, composition: Composition, vm: ObservationsVM, rules: readonly { id: string }[], equityLookedThrough: boolean | undefined): string {
   const ids = SNAPSHOT_FAMILIES[fam];
   const built = ids.filter((id) => rules.some((r) => r.id === id));
   const notBuilt = ids.filter((id) => !built.includes(id));
   const title = FAMILY_TITLE[fam];
-  const notRun = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) !== 'silent');
-  const notTested = vm.notTested.filter((r) => built.includes(r.ruleId)).map((r) => r.ruleId);
-  const silentRows = vm.notFired.filter((r) => built.includes(r.ruleId) && String(r.outcome) === 'silent');
-  const silent = silentRows.map((r) => r.ruleId);
-  // W-107a: the neutral fact lines, each the view-model's own silent line, printed only for a rule evaluated that found
-  // nothing and that carries an outcome note (reason "trigger not met; <note>"; ticket check 8 W-107 amendment 3): never a
-  // bare "silent: trigger not met", never a line of a rule silent for another reason (coverage, a stale input)
-  const neutral = silentRows.filter((r) => r.reason.startsWith(`${TRIGGER_NOT_MET}; `)).map((r) => sentence(r.line));
-  const tailNotBuilt = notBuilt.length ? ` Not built: ${notBuilt.join(', ')}.` : '';
+  const testedIds = new Set(vm.notTested.map((r) => r.ruleId));
+  const rows = composition.notFired.filter((r) => built.includes(r.ruleId) && !testedIds.has(r.ruleId));
+  const couldNot = rows.filter((r) => !didNotFire(r));
+  const didNot = rows.filter(didNotFire);
+  const notTested = vm.notTested.filter((r) => built.includes(r.ruleId)).length;
+  // W-107a: the neutral fact lines: a rule evaluated that found nothing and carries an outcome note (E4: the note alone)
+  const neutral = didNot.map(outcomeNoteOf).filter((n): n is string => n !== null).map((n) => xmlSafe(noteSentence(n)));
   const out: string[] = [];
-  if (notRun.length > 0 || notTested.length > 0) {
-    // Each outcome under its own name, with the engine's reason (the view-model's line), never read as a clean result.
-    const leads = [...new Set(notRun.map((r) => String(r.outcome)))];
-    out.push(`${title}: ${[...leads, ...(notTested.length ? ['not tested on this scope'] : [])].join('; ')}.`);
-    out.push(...notRun.map((r) => sentence(r.line)));
-    if (notTested.length) out.push(`Not tested on this scope: ${notTested.join(', ')}.`);
-    if (silent.length) out.push(`Evaluated and did not fire: ${silent.join(', ')}.`);
-    // W-107a (ticket check 9, W-107 amendment 6): a family with a rule not evaluated prints its neutral lines here too
+  if (couldNot.length > 0 || notTested > 0) {
+    if (couldNot.length > 0) out.push(couldNotBeAssessed(title, couldNot, equityLookedThrough === undefined ? {} : { equityLookedThrough }));
+    if (notTested > 0) out.push(couldNot.length > 0 ? runOnFamilyOnly(notTested) : `${title}: ${runOnFamilyOnly(notTested)}`);
+    if (didNot.length > 0) out.push(otherDidNotFire(didNot.length));
     out.push(...neutral);
   } else if (built.length > 0) {
-    // W-107a-fix (decision D76, revising D67; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
-    // overturn it): a family with no neutral line to print ends at "(evaluated: ...)." and keeps its true tail "Not built:
-    // ..."; only the words "its neutral fact line is not built yet" go
-    out.push(`${title}: no rule of this family fired on the data supplied (evaluated: ${silent.join(', ') || built.join(', ')}).`, ...neutral);
+    out.push(noFindingRow(title), ...neutral);
   } else {
     out.push(`${title}: no rule of this family is built yet.`);
   }
-  return out.join(' ') + tailNotBuilt;
+  if (notBuilt.length > 0) out.push(SOME_NOT_BUILT);
+  return out.join(' ');
 }
 
 /** W-74b, W-74c: the slide with the upload line as five names, else the count line (required content: upload-marks.ts
@@ -457,17 +464,16 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const familyRowOf = (fam: SnapshotFamily, firedIds: readonly string[]): Row => {
     const first = firedIds.map((id) => cards.get(id)).find((c): c is ObservationCard => !!c);
     const title = FAMILY_TITLE[fam];
-    if (first && workKeys.has(first.key)) return { kind: 'status', family: fam, text: `${title}: ${cardName(first)} fired; it is under "${C07_WORKING}".` };
+    if (first && workKeys.has(first.key)) return { kind: 'status', family: fam, text: underWorkingRow(title, C07_WORKING) };
     if (first) return { kind: 'card', card: first, text: null, edited: false, setAside: null, family: fam };
     // W-66c N1: a fired observation of the family that is not printed (suppressed, gate failed, wording withheld) is named
     // as fired, with the composer's own reason; never "no rule fired".
     const hidden = input.composition.suppressed.filter((x) => firedIds.includes(x.observation.id) || SNAPSHOT_FAMILIES[fam].includes(x.observation.ruleId));
     if (hidden.length > 0) {
-      const ids = [...new Set(hidden.map((x) => x.observation.ruleId))];
-      const reasons = [...new Set(hidden.map((x) => xmlSafe(x.suppressedReason ?? '')))].join('; ');
-      return { kind: 'status', family: fam, text: `${title}: ${ids.join(', ')} fired; ${hidden.length === 1 ? 'its text is' : 'their texts are'} not printed (${reasons}).` };
+      // W-115a1 (D37 as revised by D109; ticket check 19 amendments 5, 6): no rule id and no composer reason on the deck
+      return { kind: 'status', family: fam, text: hiddenRow(title, hidden.length) };
     }
-    return { kind: 'status', family: fam, text: familyStatus(fam, vm, input.rules) };
+    return { kind: 'status', family: fam, text: familyStatus(fam, input.composition, vm, input.rules, input.equityLookedThrough) };
   };
   const familyRows: Row[] = [];
   let kept: Row[] = [];
@@ -487,7 +493,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
     if (r.kind === 'status' || r.text !== null) return [r];
     const fam = r.family;
     if (fam === null || rows.some((x) => x !== r && x.family === fam && (x.kind === 'status' || x.text !== null))) return [];
-    return [{ kind: 'status', family: fam, text: `${FAMILY_TITLE[fam]}: ${cardName(r.card)} fired; its text is left out (${leftOut.find((l) => l.ruleId === r.card.ruleId)?.reason ?? 'no text'}).` }];
+    return [{ kind: 'status', family: fam, text: `${FAMILY_TITLE[fam]}: a finding fired; its text is left out (${deckLeftOutReason(leftOut.find((l) => l.ruleId === r.card.ruleId)?.reason ?? 'no text')}).` }];
   });
   const attentionKeys = input.composition.shown.filter((x) => x.text !== null && isAttention(x.observation.severity))
     .map((x) => cards.get(x.observation.id)?.key).filter((k): k is string => !!k && !leftKeys.has(k));
@@ -504,6 +510,11 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const size = typeSize('dense');
   const dqSize = typeSize('footnote');
   const linesH = (t: string, w: number, sz: number) => measure.lines(t, sz, false, w - 2 * L.pad) * (sz === size ? L.lineHeight : sz * 1.2);
+  // W-115a1 (E6; D103; ticket check 19 amendment 8): a card's data-quality line, the deck form read from the composition's
+  // observation; empty when the status is OK and the rule has no card note, and then it takes no line and no run
+  const obsById = new Map([...input.composition.shown, ...input.composition.qualifiers].map((x) => [x.observation.id, x.observation]));
+  const dqText = (c: ObservationCard): string => { const o = obsById.get(c.id); return o ? xmlSafe(deckDataQuality(o)) : ''; };
+  const dqH = (c: ObservationCard, w: number): number => { const t = dqText(c); return t === '' ? 0 : linesH(t, w, dqSize); };
   const mainText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
   const c13In = input.observationsInDeck !== false;
   const contOf = (key: string) => (!c13In || c13LeftOut.has(key) ? CONTINUED_NOT_IN_DECK : narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
@@ -570,8 +581,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const rowKey = (r: Row) => (r.kind === 'card' ? r.card.key : `status:${r.family}`);
   const attText = (r: Row): string => (r.kind === 'status' ? r.text : formText(r, cutForm.get(r.card.key) ?? { kind: 'whole' }));
   const rowH = (r: Row): number => linesH(attText(r), L.attention.w, size)
-    + (r.kind === 'card' ? linesH(dataQualityText(r.card), L.attention.w, dqSize) : 0) + 2 * L.pad;
-  const workH = (x: Work): number => linesH(shownText(x.card.key, x.text, L.working.w), L.working.w, size) + linesH(dataQualityText(x.card), L.working.w, dqSize) + 2 * L.pad;
+    + (r.kind === 'card' ? dqH(r.card, L.attention.w) : 0) + 2 * L.pad;
+  const workH = (x: Work): number => linesH(shownText(x.card.key, x.text, L.working.w), L.working.w, size) + dqH(x.card, L.working.w) + 2 * L.pad;
 
   // The notes that stay on the slide, from the layout state. A fact text too long for its tile (two lines) goes to the notes,
   // and the tile says so.
@@ -587,13 +598,14 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
     const extraPos = positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).length;
     const posWhere = !c13In ? 'they are in section 3 of the review, not in this deck' : positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).every((k) => narrative.has(k)) ? 'on the Observations slide' : 'in section 3 of the screen';
     // W-104a: a row printed as its name alone prints no part, so it is not counted as "the other parts are printed"
-    const withheld = withheldSentence([...new Set(printedCards.filter((x) => !x.edited && hasWithheld(x.card) && !named.has(x.card.key)).map((x) => x.card.ruleId))]);
-    const left = leftOutSentence(leftOut, 'this slide');
+    // W-115a1 (D106, R1, R2): the deck forms, no rule id and no mark
+    const withheld = deckWithheldSentence(new Set(printedCards.filter((x) => !x.edited && hasWithheld(x.card) && !named.has(x.card.key)).map((x) => x.card.key)).size);
+    const left = deckLeftOutSentence(leftOut, 'this slide');
     return [
       ...observationLead(opts.scopeLabel, opts.asOnText),
       ...(input.noObservations ? [`This deck has no Observations slide: ${sentence(xmlSafe(input.noObservations))}`] : []),
       ...dashSentences(f.facts), ...factNotes, ...statusSentences(f.displays), ...f.notes.map((s) => xmlSafe(s)),
-      ...setAsideSentences(printedCards.flatMap((x) => (x.setAside ? [{ kind: x.setAside, card: x.card }] : []))),
+      ...deckSetAsideSentences(printedCards.flatMap((x) => (x.setAside ? [{ kind: x.setAside }] : []))),
       ...(withheld ? [withheld] : []), ...(left ? [left] : []),
       ...(extraPos > 0 ? [`${extraPos} further positive ${extraPos === 1 ? 'observation is' : 'observations are'} not on this slide (${SNAPSHOT_WORKING_MAX} at most), ${posWhere}.`] : []),
       ...(extraAtt > 0 ? [`${extraAtt} further ${extraAtt === 1 ? 'observation needing attention is' : 'observations needing attention are'} not on this slide (six rows at most, each family kept).`] : []),
@@ -626,7 +638,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
         // do not fit.
         const cards = shown.filter((r): r is CardRow => r.kind === 'card');
         if (cards.length === 0) throw new Error('C-07: no layout exists: the status rows of the three families and the notes that must stay on the slide do not fit');
-        const fixedH = (r: Row) => (r.kind === 'card' ? linesH(dataQualityText(r.card), L.attention.w, dqSize) + 2 * L.pad : rowH(r));
+        const fixedH = (r: Row) => (r.kind === 'card' ? dqH(r.card, L.attention.w) + 2 * L.pad : rowH(r));
         const total = (cap: number) => shown.reduce((t, r) => t + fixedH(r) + (r.kind === 'card' ? formH(r, formAt(r, cap)) : 0) + L.gap, 0);
         /** The highest common cap at which the column fits with the rows' present forms (0 when none does). */
         const capOf = (): number => {
@@ -687,7 +699,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       work = work.slice(0, -1);
     } else {
       const x = work[0]!;
-      const target = workH(x) - (wH - free) - 2 * L.pad - linesH(dataQualityText(x.card), L.working.w, dqSize);
+      const target = workH(x) - (wH - free) - 2 * L.pad - dqH(x.card, L.working.w);
       if (cutH.get(x.card.key) === target) throw new Error('C-07: the "What is working" card does not fit even when cut');
       cutH.set(x.card.key, Math.max(target, linesH(contOf(x.card.key), L.working.w, size)));
     }
@@ -723,12 +735,13 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       align: 'left', valign: 'top', margin: [L.pad, L.pad, L.pad, L.pad], objectName: name,
     });
   };
-  const dqRun = (c: ObservationCard): PptxTextRun => ({ text: dataQualityText(c), options: { fontSize: dqSize, italic: true, color: colour('textFootnote') } });
+  const dqRuns = (c: ObservationCard): PptxTextRun[] => { const t = dqText(c); return t === '' ? [] : [{ text: t, options: { fontSize: dqSize, italic: true, color: colour('textFootnote') } }]; };
   let y = contentTop;
   if (work.length === 0) box(L.working.x, y, L.working.w, linesH(C07_NO_WORKING, L.working.w, size) + 2 * L.pad, C07_NO_WORKING, `${C07_ID} working none`, true);
   work.forEach((x, i) => {
     const h = workH(x);
-    box(L.working.x, y, L.working.w, h, [{ text: shownText(x.card.key, x.text, L.working.w), options: { breakLine: true } }, dqRun(x.card)], `${C07_ID} working ${i + 1}`);
+    const dq = dqRuns(x.card);
+    box(L.working.x, y, L.working.w, h, [{ text: shownText(x.card.key, x.text, L.working.w), ...(dq.length > 0 ? { options: { breakLine: true } } : {}) }, ...dq], `${C07_ID} working ${i + 1}`);
     y += h + L.gap;
   });
   y = contentTop;
@@ -738,9 +751,10 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
     if (r.kind === 'status') box(L.attention.x, y, L.attention.w, h, r.text, name, true);
     else {
       const body: PptxTextRun[] = cutForm.has(r.card.key) || r.edited ? [{ text: attText(r) }] : partsRuns(r.card);
+      const dq = dqRuns(r.card);
       const last = body[body.length - 1]!;
-      body[body.length - 1] = { ...last, options: { ...(last.options ?? {}), breakLine: true } };
-      box(L.attention.x, y, L.attention.w, h, [...body, dqRun(r.card)], name);
+      if (dq.length > 0) body[body.length - 1] = { ...last, options: { ...(last.options ?? {}), breakLine: true } };
+      box(L.attention.x, y, L.attention.w, h, [...body, ...dq], name);
     }
     y += h + L.gap;
   });
