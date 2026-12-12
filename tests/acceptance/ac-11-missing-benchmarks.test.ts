@@ -86,7 +86,8 @@ let memo: Promise<FamilyRun> | null = null;
 const family = (): Promise<FamilyRun> => (memo ??= runFamily({ baseName: 'acb-family.xlsx', base: baseWith(BOOK), irr: IRR }));
 
 // ---- the sentences each clause prints ------------------------------------------------------------------------------------
-const MISSING_SERIES = 'Benchmark series not in the data, so not shown: Nifty 500 - TRI (Diversified Funds).';
+// KI-480 (D63): the Large Cap group, left off the table (its only fund is unmatched), still gives its missing series
+const MISSING_SERIES = 'Benchmark series not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds) and Nifty 500 - TRI (Diversified Funds).';
 const NOT_NAMED = 'No benchmark is named yet for Balanced Advantage Fund.';
 const NOT_RECOGNISED = 'The category Quark Mystery Fund was not recognised, so no benchmark is shown for it.';
 const SHEET_MISSING_SERIES = 'Benchmark Nifty 500 - TRI: its series is not in the data, so it is not shown.';
@@ -126,16 +127,16 @@ describe('AC-11 bench-gaps: the screen (section 5)', () => {
     for (const key of ['Equity MF', 'Hybrid MF']) assert.deepEqual(bucket(vm, key).rows.filter((x) => x.kind === 'bench'), []);
   });
 
-  test('EXPECTED GAP 1: a group whose funds are all unmatched is left off the screen, so its missing series (Nifty 100 - TRI) is not footnoted there', async () => {
+  test('a group whose funds are all unmatched is left off the screen, and its missing series (Nifty 100 - TRI) is still footnoted there (KI-480)', async () => {
     const vm = (await family()).screen['s5Performance'] as PerformanceVM;
-    // The row wants a missing series shown as a status with a footnote. MF_NAME is in no monitor, so the Large Cap Funds group
-    // has no fund to show and views/performance.ts skips the group (`shown.length === 0 && benchmarks.length === 0`) BEFORE it
-    // collects `missingBenchmarks`: the screen and the slide say "1 fund is not matched ... and is not shown" and are silent
-    // about Nifty 100 - TRI; the workbook (below) prints the status for the same group. Where it would change: the `continue`
-    // before `missingBench.push` in buildBucketVM (app/src/views/performance.ts).
-    const all = bucket(vm, 'Equity MF').notes.join(' ');
-    assert.ok(!all.includes('Nifty 100 - TRI'));
-    assert.ok(all.includes('1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).'));
+    // MF_NAME is in no monitor, so the Large Cap Funds group has no fund to show and no row; its missing series is footnoted
+    // as the workbook prints it (below), and the unmatched sentence stays its own sentence (D63).
+    const eq = bucket(vm, 'Equity MF');
+    assert.ok(!eq.rows.some((x) => x.name === 'Large Cap Funds'), 'the group has no row');
+    assert.ok(eq.notes.includes(MISSING_SERIES), eq.notes.join(' | '));
+    assert.ok(eq.notes.includes('1 fund is not matched to reference data and is not shown: Aditya Birla SL Large Cap Fund-Reg(G).'));
+    // the control group's notes hold neither
+    assert.ok(!bucket(vm, 'Debt MF').notes.some((n) => /Nifty 100|not matched/.test(n)));
   });
 });
 
@@ -187,7 +188,7 @@ describe('AC-11 bench-gaps: the workbook (Performance sheet)', () => {
     assert.ok(!bench.some((x) => /Nifty 500/.test(String(x[name]))));
   });
 
-  test('the workbook prints the status for the Large Cap group the screen and the slide leave off (see EXPECTED GAP 1)', async () => {
+  test('the workbook prints the status for the Large Cap group the screen and the slide leave off, as they now footnote it (KI-480)', async () => {
     const p = sheet(await family(), 'Performance');
     const kind = col(p, /^Row$/), name = col(p, /^Name$/), group = col(p, /^Group$/);
     const x = p.find((y) => y[kind] === 'Note' && y[group] === 'Large Cap Funds')!;

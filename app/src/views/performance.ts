@@ -237,6 +237,11 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
     const shown = g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin');
     /* N10: a fund with no match is not the same as a matched fund whose data has no returns */
     for (const f of g.funds) if (!shown.includes(f)) (f.key === null ? unmatched : noReturns).push(f.name);
+    /* KI-480 (D63): a group left off the table still gives its benchmark reasons, as the workbook prints them */
+    for (const m of g.missingBenchmarks) missingBench.push(`${m} (${g.label})`);
+    if (g.noBenchmarkReason === 'not-named') notNamed.push(g.label);
+    else if (g.noBenchmarkReason === 'not-recognised') notRecognised.push(g.label);
+    else if (g.noBenchmarkReason === 'not-all-equity') notAllEquity.push(g.label);
     if (shown.length === 0 && g.benchmarks.length === 0) continue;
     rows.push({ kind: 'group', name: plainText(g.label) });
     for (const f of shown) {
@@ -253,10 +258,6 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
       for (const c of b.cols) cells[c] = displayPct(bm.r[c]!);
       rows.push({ kind: 'bench', name: plainText(bm.name), cells });
     }
-    for (const m of g.missingBenchmarks) missingBench.push(`${m} (${g.label})`);
-    if (g.noBenchmarkReason === 'not-named') notNamed.push(g.label);
-    else if (g.noBenchmarkReason === 'not-recognised') notRecognised.push(g.label);
-    else if (g.noBenchmarkReason === 'not-all-equity') notAllEquity.push(g.label);
   }
   const notes: string[] = [RETURNS_NOTE];
   if (absolute > 0) {
