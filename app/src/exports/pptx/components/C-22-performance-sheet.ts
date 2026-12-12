@@ -15,7 +15,7 @@ import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, typeSize, type Logo } from '../chrome.ts';
+import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -34,7 +34,7 @@ export const C22_TITLE = 'Performance';
 export const C22_NAME_HEADER = 'Instrument Name';
 
 const n = (s: string): string => `${C22_ID} ${s}`;
-export const C22_NAMES = { sectionLabel: n('section label'), table: n('table') } as const;
+export const C22_NAMES = { sectionLabel: n('section label'), table: n('table'), notes: n('notes') } as const;
 
 export const C22_LAYOUT = {
   sectionLabel: { x: 13, y: 76, textW: 900 },
@@ -45,9 +45,25 @@ export const C22_LAYOUT = {
     /** Left margin of the name cell: group rows 5 pt, fund and benchmark rows 14 pt (as a product row, §2.3). */
     indent: { group: 5, fund: 14, bench: 14 } as Record<PerformanceRowVM['kind'], number>,
   },
-  /** Text boxes per slide (§8 item 7): title, footnote, preview marker, section label. */
-  textBoxBudget: 4,
+  /**
+   * D107 and D110 (the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn them): a page
+   * with no table prints its bucket's notes in one text box where the table would be, at body size; its line height is
+   * C-13's for the same size (1.2 x 9 pt).
+   */
+  notes: { lineHeight: 10.8 },
+  /**
+   * Text boxes per slide (§8 item 7): title, footnote, preview marker, section label, and on a page with no table the
+   * notes box (D107; D10: the largest count in the AC-20 decks, whose family has table-less C-22 pages).
+   */
+  textBoxBudget: 5,
 } as const;
+
+/**
+ * The sizes built, declared (D9; D110, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+ * overturn it): the notes box of a page with no table is body text (9 pt), not a footnote, although its name ends in
+ * "notes".
+ */
+export const C22_SIZES = { dense: false, roles: { [C22_NAMES.notes]: 'body' } } as const satisfies SizeDeclaration;
 
 export type C22Figure = { page: number; bucket: string; row: number; tenor: Tenor; cell: string; text: string };
 export type C22Result = { pages: number; overflowNotes: string[]; figures: C22Figure[]; charts: [] };
@@ -106,6 +122,29 @@ function footOf(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[], secti
   return fitFootnote([`${b.title}.`, ...notes, ...status, ...sectionNotes], measure, [...markerNotes(notes, markers), ...status]);
 }
 
+/**
+ * D107 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): a page with no table.
+ * Its notes (no marker is printed, so no marker note: check TC-19 A2), word for word and in the view-model's order, go
+ * in the body while whole notes fit (the first always prints); the rest follow the bucket's caption into the footnote as
+ * unprotected sentences, so fitFootnote keeps them there while they fit and moves the others to the slide notes behind
+ * "More notes in the slide notes." (TC-19 A3). No note is cut inside a sentence.
+ */
+function tableLessOf(b: PerformanceBucketVM, sectionNotes: readonly string[], measure: Measure) {
+  const t = C22_LAYOUT.table;
+  const notes = [...new Set(notesForPage(b.notes, []))];
+  const maxH = t.bottom - t.y;
+  const body: string[] = [];
+  let h = 0;
+  for (const note of notes) {
+    const nh = measure.lines(note, typeSize('body'), false, t.width) * C22_LAYOUT.notes.lineHeight;
+    if (body.length > 0 && h + nh > maxH) break;
+    body.push(note);
+    h += nh;
+  }
+  const rest = notes.slice(body.length);
+  return { body, foot: fitFootnote([`${b.title}.`, ...rest, ...sectionNotes], measure, []) };
+}
+
 /** The pages of one bucket's table. */
 function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH: number, measure: Measure, sectionNotes: readonly string[]) {
   const t = C22_LAYOUT.table;
@@ -139,7 +178,9 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     pages.forEach((page, p) => {
       slideNo += 1;
       const last = bi === lastBucket && p === pages.length - 1;
-      const foot = footOf(b, page.rows, last ? vm.notes : [], measure);
+      // D107: a page with no table puts its notes in the body (tableLessOf); a page with a table is as before.
+      const tableLess = page.rows.length === 0 ? tableLessOf(b, last ? vm.notes : [], measure) : null;
+      const foot = tableLess ? tableLess.foot : footOf(b, page.rows, last ? vm.notes : [], measure);
       const slide = pptx.addSlide();
       addChrome(slide, { title: C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
@@ -148,7 +189,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
         text: page.continued ? `${b.title} (continued)` : b.title, name: C22_NAMES.sectionLabel,
       });
       // D84 (b), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with
-      // no row draws no table (no header-only table); its title and footnote carry it.
+      // no row draws no table (no header-only table); its title, its notes in the body (D107) and its footnote carry it.
       if (page.rows.length > 0) {
         const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b.cols))];
         const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];
@@ -156,6 +197,14 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
           ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
           colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
           margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C22_NAMES.table,
+        });
+      } else if (tableLess && tableLess.body.length > 0) {
+        // D107 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the bucket's
+        // notes where the table would be, at body size, one paragraph per note, so the slide does not look broken.
+        const paras = tableLess.body.map((s, i) => ({ text: s, options: i < tableLess.body.length - 1 ? { breakLine: true } : {} }));
+        slide.addText(paras, {
+          ...inchBox({ x: t.x, y: t.y, w: t.width, h: t.bottom - t.y }), fontFace: FONT, fontSize: typeSize('body'), color: colour('textBody'),
+          align: 'left', valign: 'top', margin: NO_MARGIN, objectName: C22_NAMES.notes,
         });
       }
       page.rows.forEach((r, i) => {

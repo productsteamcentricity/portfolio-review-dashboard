@@ -76,12 +76,17 @@ describe('C-22: a table-less page among full ones (D84 (b))', () => {
     assert.equal(result.pages, 3);
     assert.deepEqual(inv.slides.map((s) => s.tables.length), [1, 0, 1]);
     const names = (i: number): string[] => inv.slides[i]!.shapes.filter((x) => x.kind !== 'table').map((x) => x.name);
-    assert.deepEqual(names(1), names(0), 'the empty page keeps the chrome, the section label and the footnote');
+    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): the empty page keeps the chrome,
+    // the section label and the footnote, and gains one shape, the notes box where the table would be
+    assert.deepEqual(names(1), [...names(0), C22_NAMES.notes], 'the empty page keeps every box of a full page and adds the notes box');
+    assert.ok(!names(0).includes(C22_NAMES.notes) && !names(2).includes(C22_NAMES.notes), 'no notes box on a page with a table');
     assert.ok(!inv.slides[1]!.shapes.some((x) => x.name === C22_NAMES.table));
     const empty = inv.slides[1]!;
     assert.equal(empty.shapes.find((x) => x.name === C22_NAMES.sectionLabel)!.text, vm.buckets[1]!.title);
     // the dash sentence explains figures of the page and the returns note figures shown: neither on a page with no row
-    assert.equal(empty.shapes.find((x) => x.name === 'chrome footnote')!.text, `${vm.buckets[1]!.title}. ${SENT_NO_RETURNS}`);
+    // W-140 (D107): the bucket's notes are in the body now (before: `${title}. ${SENT_NO_RETURNS}` in the footnote)
+    assert.equal(empty.shapes.find((x) => x.name === 'chrome footnote')!.text, `${vm.buckets[1]!.title}.`);
+    assert.equal(empty.shapes.find((x) => x.name === C22_NAMES.notes)!.text, SENT_NO_RETURNS);
     assert.ok(!result.figures.some((f) => f.page === 2), 'no figure on the empty page');
     for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
   });
@@ -105,16 +110,21 @@ describe('screen: the hook-free bucket component (D85 (3))', () => {
 });
 
 describe('family-a-fifty, Debt MF (the financial review\'s F4)', () => {
-  test('the "not matched" sentence is back on the face of the slide; the benchmark-series sentence is in the slide notes', async () => {
+  test('the "not matched" sentence and the benchmark-series sentence are in the body of the slide, in order (W-140, D107)', async () => {
     const host = loadLegacyHost();
     const s = sampleFixtures(host);
     const f = overviewVariants(host.XLSX, s.book, 'family-a').find((x) => x.id === 'family-a-fifty')!;
     const r = await runFamily({ baseName: `${f.id}.xlsx`, base: f.bytes });
     const slide = r.fullInv.slides.find((x) => x.shapes.some((y) => y.name === 'chrome title' && y.text === 'PERFORMANCE') && x.shapes.some((y) => y.text?.startsWith('Debt MF, ')))!;
     const foot = slide.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(/ 6 funds are not matched to reference data and are not shown: /.test(foot), foot);
-    assert.ok(foot.endsWith('More notes in the slide notes.'), foot);
-    assert.ok(!foot.includes('Benchmark series not in the data'), foot);
-    assert.ok(slide.notes.includes('Benchmark series not in the data, so not shown: '), slide.notes);
+    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): before, the footnote held the
+    // unmatched sentence and "More notes in the slide notes.", and the benchmark sentence was in the slide notes; now both
+    // notes are in the body, in the view-model's order, the footnote is the caption and the slide notes are empty
+    const body = slide.shapes.find((x) => x.name === 'C-22 notes')!.text.split('\n');
+    assert.equal(body.length, 2, body.join(' | '));
+    assert.ok(body[0]!.startsWith('6 funds are not matched to reference data and are not shown: '), body[0]);
+    assert.ok(body[1]!.startsWith('Benchmark series not in the data, so not shown: '), body[1]);
+    assert.ok(foot.startsWith('Debt MF, ') && !foot.includes('not matched') && !foot.includes('More notes in the slide notes.'), foot);
+    assert.equal(slide.notes, '');
   });
 });

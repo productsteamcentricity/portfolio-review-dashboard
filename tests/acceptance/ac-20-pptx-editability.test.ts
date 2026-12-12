@@ -107,7 +107,7 @@ import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics
 import { C16_LAYOUT } from '../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
 import { C17_LAYOUT } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { C21_LAYOUT } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
-import { C22_LAYOUT } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { C22_LAYOUT, C22_SIZES } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { C24_LAYOUT } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 
 type Tokens = { font: string; colour: Record<string, string>; category: Record<string, string>; liquidity: Record<string, string>; type: Record<string, number> };
@@ -274,7 +274,7 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
-const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES }; // W-120: C-02; W-117a: C-09; W-117c: C-10
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES, 'C-22': C22_SIZES }; // W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
 const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
