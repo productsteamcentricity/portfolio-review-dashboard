@@ -21,6 +21,7 @@ import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { deckOf } from '../../exports/pptx/sheet-deck.ts';
+import { EXTRA, HOUSES, OPEN, PAIRS, RESP, Z, openName, respell } from './distinct-fund-cases.ts';
 
 type Any = any;
 const SRC = 'c'.repeat(64);
@@ -59,29 +60,6 @@ const r2 = (v: Any): number | null => (v && v.kind === 'value' ? Math.round(v.v 
 const FAMILY: Any = { kind: 'family' };
 
 // ---- (a) T-24's 44 pairs: 11 kinds x 4 lengths (the investigation's generator) -------------------------------------
-const FILL = ['Long', 'Horizon', 'Equity', 'Savings', 'Strategy', 'Scheme', 'Quantitative', 'Allocation', 'Programme', 'Wealth', 'Builder', 'Portfolio', 'Selection', 'Prime', 'Value', 'Discovery', 'Leaders', 'Momentum', 'Quality', 'Focus'];
-const KINDS: Record<string, [string, string, string]> = {
-  'plan Direct/Regular': ['Invented Meridian Flexi Cap', 'Fund - Direct Plan - Growth Option', 'Fund - Regular Plan - Growth Option'],
-  'option Growth/IDCW': ['Invented Meridian Large Cap', 'Fund - Direct Plan - Growth Option', 'Fund - Direct Plan - IDCW Option'],
-  'IDCW payout/reinvestment': ['Invented Meridian Balanced Advantage', 'Fund - Regular Plan - IDCW Payout', 'Fund - Regular Plan - IDCW Reinvestment'],
-  'Growth/Bonus': ['Invented Meridian Liquid', 'Fund - Regular Plan - Growth', 'Fund - Regular Plan - Bonus'],
-  'Direct Growth/Regular IDCW': ['Invented Meridian Small Cap', 'Fund - Direct Plan - Growth', 'Fund - Regular Plan - Income Distribution cum Capital Withdrawal'],
-  'series number': ['Invented Meridian Fixed Maturity Plan', 'Series 7 - Direct Plan - Growth', 'Series 8 - Direct Plan - Growth'],
-  'maturity year': ['Invented Meridian CRISIL IBX Gilt Index', 'April 2027 Fund - Direct Plan - Growth', 'April 2028 Fund - Direct Plan - Growth'],
-  'index last word': ['Invented Meridian Nifty India', 'Consumption Index Fund - Direct Plan - Growth', 'Manufacturing Index Fund - Direct Plan - Growth'],
-  'index number': ['Invented Meridian Nifty', '50 Index Fund - Direct Plan - Growth', '100 Index Fund - Direct Plan - Growth'],
-  'Fund / Fund of Fund': ['Invented Meridian Global Innovation', 'Fund - Direct Plan - Growth', 'Fund of Fund - Direct Plan - Growth'],
-  'coupon percent': ['Invented Meridian Target Maturity', 'Bond 7.25% Fund - Direct Plan - Growth', 'Bond 7.52% Fund - Direct Plan - Growth'],
-};
-function pair(kind: string, L: number): [string, string] {
-  const [head, a, b] = KINDS[kind]!;
-  const longer = Math.max(a.length, b.length);
-  let mid = ''; let i = 0;
-  while (head.length + mid.length + longer + 2 < L && i < 40) { mid += ' ' + FILL[i % FILL.length]; i++; }
-  return [`${head}${mid} ${a}`, `${head}${mid} ${b}`];
-}
-const PAIRS = Object.keys(KINDS).flatMap((k) => [60, 90, 120, 150].map((L) => ({ kind: k, L, ab: pair(k, L) })));
-const respell = (s: string): string => s.replace(/ Plan/g, '').replace(/ Option/g, '').replace(/ - /g, ' ');
 const PLACEMENTS = ['one-client-both-flows', 'one-client-B-first-in-file', 'one-client-B-without-flows', 'one-client-irr-respelt', 'two-clients-both-flows', 'two-clients-B-without-flows'] as const;
 
 function placement(s: (typeof PLACEMENTS)[number], A: string, B: string) {
@@ -126,19 +104,6 @@ describe('W-143 (a): T-24\'s 44 pairs in all 6 placements through returnsForRevi
 });
 
 // ---- (g) the open case: held B without flows, the IRR file holds only a similar fund A the client no longer holds ----
-const OPEN: [string, string][] = [
-  ['Large Cap', 'Large and Mid Cap'], ['Flexi Cap', 'Multi Cap'], ['Corporate Bond', 'Banking and PSU Debt'], ['Nifty Next 50 Index', 'Nifty Midcap 150 Index'],
-  ['Nifty 50 Index', 'Nifty Next 50 Index'], ['Nifty Bank Index', 'Nifty IT Index'], ['Nifty Bank Index', 'Nifty Private Bank Index'], ['Mid Cap', 'Large and Mid Cap'],
-  ['Large and Mid Cap', 'Mid Cap'], ['Short Duration', 'Ultra Short Duration'], ['Ultra Short Duration', 'Short Duration'], ['Medium Duration', 'Medium to Long Duration'],
-  ['Low Duration', 'Short Duration'], ['Equity Savings', 'Equity Hybrid'], ['Dynamic Asset Allocation', 'Multi Asset Allocation'], ['Gold ETF Fund of Fund', 'Silver ETF Fund of Fund'],
-  ['Equity', 'Focused Equity'], ['Emerging Opportunities', 'Special Opportunities'], ['Banking and Financial Services', 'Banking and PSU Debt'], ['Global Innovation Fund of Fund', 'Global Equity Opportunities Fund of Fund'],
-  ['Aggressive Hybrid', 'Conservative Hybrid'], ['Retirement Fund Pure Equity Plan', 'Retirement Fund Hybrid Aggressive Plan'], ['Nifty India Consumption Index', 'Nifty India Manufacturing Index'],
-  ['Housing Opportunities', 'Special Opportunities'], ['Equity Opportunities', 'Emerging Opportunities'], ['Nifty 50 Index', 'Nifty 50 Equal Weight Index'], ['Nifty Smallcap 250 Index', 'Nifty Midcap 150 Index'],
-  ['Dynamic Bond', 'Corporate Bond'], ['Credit Risk', 'Medium Duration'], ['Value', 'Contra'], ['Large Cap', 'Large Cap Index'], ['Arbitrage', 'Equity Savings'],
-  ['Nifty Bank ETF Fund of Fund', 'Nifty IT ETF Fund of Fund'], ['Business Cycle', 'Manufacturing'], ['Long Duration', 'Medium to Long Duration'], ['ELSS Tax Saver', 'Tax Saver Index'],
-];
-const HOUSES: [string, string][] = [['Zephyr', 'Zephyr Mutual Fund'], ['Quill Harbour', 'Quill Harbour Mutual Fund']];
-const openName = (house: string, s: string): string => `${house} ${s}${/Fund of Fund|Plan$/.test(s) ? ' - Direct Plan - Growth' : ' Fund - Direct Plan - Growth'}`;
 
 describe('W-143 (g): a held fund without flows never takes a redeemed similar fund\'s flows (72 pairs, one- and two-word houses)', () => {
   test('none of 72 joins: the holding keeps its base 22.22%, is listed without flows, the other fund stays redeemed', (t) => {
@@ -158,43 +123,6 @@ describe('W-143 (g): a held fund without flows never takes a redeemed similar fu
 });
 
 // ---- (c), (m) one fund respelt in the IRR file still joins: the D9 name, T-24's three and TC-20's 30 ----------------
-const Z = 'Zephyr Mutual Fund', Q = 'Quill Harbour Mutual Fund', S = 'Sample Mutual Fund', M = MERIDIAN;
-const RESP: [string, string, string][] = [
-  ['Sample Flexi Cap Fund - Regular Plan - Growth', 'SAMPLE FLEXI CAP FUND REGULAR PLAN GROWTH', S],
-  ['Invented Meridian Flexi Cap Fund - Direct Plan - Growth', 'Invented Meridian Flexi Cap Fund Direct Growth', M],
-  ['Invented Meridian Flexi Cap Fund - Direct Plan - Growth Option', 'INVENTED MERIDIAN FLEXI CAP FUND - DIRECT - GROWTH', M],
-  ['Invented Meridian Opportunities Fund - Direct Plan - Growth', 'Invented Meridian Opp Fund Direct Growth', M],
-  ['Zephyr Flexi Cap Fund - Direct Plan - Growth', 'ZEPHYR FLEXI CAP FUND DIRECT PLAN GROWTH', Z],
-  ['Zephyr Flexi Cap Fund - Direct Plan - Growth', 'Zephyr Flexi Cap Fund Dir Gr', Z],
-  ['Zephyr Flexi Cap Fund - Direct Plan - Growth', 'Zephyr Flexi Cap Fund - Direct - (G)', Z],
-  ['Zephyr Flexi Cap Fund - Regular Plan - IDCW', 'Zephyr Flexi Cap Fund - Regular Plan - Income Distribution cum Capital Withdrawal', Z],
-  ['Zephyr Flexi Cap Fund - Direct Plan - Growth', 'Zephyr Flexi Cap - Direct Plan - Growth', Z],
-  ['Zephyr Emerging Opportunities Fund - Regular Plan - Growth', 'Zephyr Emerging Opp Fund Reg Growth', Z],
-  ['Quill Harbour Large Cap Fund - Direct Plan - Growth', 'Quill Harbour Largecap Fund Direct Growth', Q],
-  ['Quill Harbour Large Cap Fund - Direct Plan - Growth', 'Quill Large Cap Fund - Direct Growth', Q],
-  ['Zephyr Large & Mid Cap Fund - Regular Plan - Growth', 'Zephyr Large and Mid Cap Fund Regular Growth', Z],
-  ['Zephyr Banking & PSU Debt Fund - Direct Plan - Growth', 'ZEPHYR BANKING AND PSU DEBT FUND - DIRECT PLAN - GROWTH OPTION', Z],
-  ['Zephyr Corporate Bond Fund - Regular Plan - Growth', 'Zephyr Corp Bond Fund Regular Growth', Z],
-  ['Zephyr Nifty Next 50 Index Fund - Direct Plan - Growth', 'Zephyr Nifty Next 50 Index Fund Direct Growth', Z],
-  ['Zephyr Gilt Fund - Direct Plan - Growth', 'Zephyr Gilt Fund-Direct Plan-Growth Option', Z],
-  ['Zephyr Government Securities Fund - Regular Plan - Growth', 'Zephyr Govt Securities Fund Regular Growth', Z],
-  ['Quill Harbour Balanced Advantage Fund - Direct Plan - IDCW Payout', 'Quill Harbour Balanced Advantage Fund Direct IDCW Payout', Q],
-  ['Zephyr ELSS Tax Saver Fund - Regular Plan - Growth', 'Zephyr ELSS Tax Saver Fund Reg Gr', Z],
-  ['Zephyr Multi Asset Allocation Fund - Direct Plan - Growth', 'Zephyr Multi Asset Alloc Fund Dir Growth', Z],
-  ['Zephyr Small Cap Fund - Direct Plan - Growth', 'Zephyr Smallcap Fund (Direct) (Growth)', Z],
-  ['Zephyr Focused Equity Fund - Regular Plan - Growth', 'Zephyr Focused Equity Fund - Regular Growth Plan', Z],
-  ['Quill Harbour Global Innovation Fund of Fund - Direct Plan - Growth', 'Quill Harbour Global Innovation FoF Direct Growth', Q],
-  ['Zephyr Infrastructure Fund - Regular Plan - Growth', 'Zephyr Infra Fund Regular Growth', Z],
-  ['Zephyr Pharma and Healthcare Fund - Direct Plan - Growth', 'Zephyr Pharma & Healthcare Fund Direct Growth', Z],
-  ['Zephyr Arbitrage Fund - Regular Plan - Growth', 'Zephyr Arbitrage Fund Regular Plan Growth Option', Z],
-  ['Zephyr Flexi Cap Fund - Direct Plan - Growth', 'Zephyr Flexi Cap Direct Growth', Z],
-  ['Zephyr Money Market Fund - Direct Plan - Growth', 'Zephyr Money Market Fund Dir Plan Gr', Z],
-  ['Zephyr Value Fund - Regular Plan - IDCW Reinvestment', 'Zephyr Value Fund Regular IDCW Reinvest', Z],
-  ['Zephyr Bluechip Fund - Direct Plan - Growth', 'Zephyr Blue Chip Fund Direct Growth', Z],
-  ['Zephyr Liquid Fund - Direct Plan - Growth', 'Zephyr Liquid Fund - Growth - Direct Plan', Z],
-  ['Zephyr Nifty 50 Index Fund - Regular Plan - Growth', 'ZEPHYR NIFTY 50 INDEX FUND REGULAR GROWTH', Z],
-  ['Zephyr Overnight Fund - Direct Plan - Growth', 'Zephyr Overnight Fund Direct Plan Growth Option (G)', Z],
-];
 /** Refused by the legacy join and by this one alike (the matcher misses them; TC-20 item 2): the holding keeps its base. */
 const STILL_REFUSED = new Set(['Zephyr Blue Chip Fund Direct Growth', 'Zephyr Govt Securities Fund Regular Growth']);
 
@@ -221,34 +149,6 @@ describe('W-143 (c), (m): one fund respelt in the IRR file still joins (34 respe
 });
 
 // ---- (h) to (l) TC-20's six extra cases, and the ticket's rule-4 case (d) ----------------------------------------------
-type Case = [string, [string, string][], [string, 'A' | 'B'][], Record<string, string[]>];
-const ZF = 'Zephyr Flexi Cap Fund';
-const EXTRA: Case[] = [
-  ['(h) unstated plan, its own flows respelt, the other plan\'s redeemed flows earlier in the file: none joins',
-    [['h', `${ZF} - Growth`]], [[`${ZF} - Direct Plan - Growth`, 'A'], ['ZEPHYR FLEXI CAP FUND GROWTH', 'B']],
-    { [`${ZF} - Direct Plan - Growth`]: [], 'ZEPHYR FLEXI CAP FUND GROWTH': [] }],
-  ['(i) one fund in two folios spelt differently, one IRR name: both join',
-    [['h1', `${ZF} - Direct Plan - Growth`], ['h2', `${ZF} Direct Growth`]], [[`${ZF} - Direct Plan - Growth`, 'A']],
-    { [`${ZF} - Direct Plan - Growth`]: ['h1', 'h2'] }],
-  ['(j) Direct (exact) and an unstated-plan holding without flows: the unstated one refuses',
-    [['d', `${ZF} - Direct Plan - Growth`], ['u', `${ZF} - Growth`]], [[`${ZF} - Direct Plan - Growth`, 'A']],
-    { [`${ZF} - Direct Plan - Growth`]: ['d'] }],
-  ['(k) Direct and Regular held, the IRR file only "Dir Gr": Direct joins, Regular refuses',
-    [['d', `${ZF} - Direct Plan - Growth`], ['r', `${ZF} - Regular Plan - Growth`]], [[`${ZF} Dir Gr`, 'A']],
-    { [`${ZF} Dir Gr`]: ['d'] }],
-  ['(l1) three holdings of one scheme (Direct G, Regular G without flows, Direct IDCW)',
-    [['d', `${ZF} - Direct Plan - Growth`], ['r', `${ZF} - Regular Plan - Growth`], ['i', `${ZF} - Direct Plan - IDCW`]],
-    [[`${ZF} - Direct Plan - Growth`, 'A'], [`${ZF} - Direct Plan - IDCW`, 'B']],
-    { [`${ZF} - Direct Plan - Growth`]: ['d'], [`${ZF} - Direct Plan - IDCW`]: ['i'] }],
-  ['(l2) the same three, every IRR name respelt',
-    [['d', `${ZF} - Direct Plan - Growth`], ['r', `${ZF} - Regular Plan - Growth`], ['i', `${ZF} - Direct Plan - IDCW`]],
-    [['ZEPHYR FLEXI CAP FUND REGULAR GROWTH', 'A'], ['ZEPHYR FLEXI CAP FUND DIRECT GROWTH', 'B'], ['ZEPHYR FLEXI CAP FUND DIRECT IDCW', 'A']],
-    { 'ZEPHYR FLEXI CAP FUND REGULAR GROWTH': ['r'], 'ZEPHYR FLEXI CAP FUND DIRECT GROWTH': ['d'], 'ZEPHYR FLEXI CAP FUND DIRECT IDCW': ['i'] }],
-  ['(d) two holdings of different names, neither in the IRR file, one unheld IRR name similar to both: neither joins',
-    [['p', 'Zephyr Nifty India Consumption Index Fund - Direct Plan - Growth'], ['q', 'Zephyr Nifty India Manufacturing Index Fund - Direct Plan - Growth']],
-    [['Zephyr Nifty India Digital Index Fund - Direct Plan - Growth', 'A']],
-    { 'Zephyr Nifty India Digital Index Fund - Direct Plan - Growth': [] }],
-];
 
 describe('W-143 (d), (h) to (l): the extra cases through matcherJoin and computeScopeReturns', () => {
   for (const [what, hs, fs, expected] of EXTRA) {

@@ -55,7 +55,8 @@ const instrumentKey = (clientId: ClientId | null, name: string | null): string =
 // client never share one IRR instrument's flows. Small pure helpers over a name's words; the normaliser and the matcher
 // are called, never changed (CLAUDE.md rule 4).
 
-/** The plan a name states: Direct ("dir" reads as Direct) or Regular ("reg" as Regular); null when neither or both. */
+/** The plan a name states: Direct ("dir" reads as Direct) or Regular ("reg" as Regular); null when neither or both.
+ * "DP" / "RP" are not read as a plan (in registrar codes "DP" is also Dividend Payout: D133 (3)). */
 function statedPlan(name: string): 'direct' | 'regular' | null {
   const w = ` ${wordsOf(name)} `;
   const d = w.includes(' direct ') || w.includes(' dir ');
@@ -75,28 +76,54 @@ function statedPayout(name: string): 'payout' | 'reinvest' | null {
 const numbersOf = (name: string): string => (name.match(/\d+(?:\.\d+)?/g) ?? []).join(' ');
 const isFundOfFunds = (name: string): boolean => / fund of funds? | fof /.test(` ${wordsOf(name)} `);
 
+// The guard's own reading of a name (the fix round of W-143, the Moderator's decision D133 (2)): for the guard ONLY, never
+// for the normaliser or the matcher's input, both names are cleaned of what does not tell one scheme from another:
+//   R1 the holding form "Demat" / "Non-Demat"; R2 an old name in a bracket opening "formerly", "erstwhile" or "earlier";
+//   R3 an ISIN (where BOTH names carry one, they must be equal, else no join); R4 a folio number; R5 "-P" / "-R" right
+//   after IDCW or Div read as payout / reinvestment.
+// Not cleaned and so still refused (D133 (3), until measured on real files): "DP" / "RP" as a plan, a scheme-code prefix,
+// an index provider ("Nifty Midcap 150" against "Midcap 150"); a name without a plan is never read as either plan.
+const ISIN = /\bIN[EF][A-Z0-9]{8}[0-9]\b/gi;
+function guardClean(name: string): string {
+  return name
+    .replace(/\((?:formerly|erstwhile|earlier)\b[^)]*\)/gi, ' ')
+    .replace(/\(?\b(?:non[\s-]?demat|demat)\b\)?/gi, ' ')
+    .replace(ISIN, ' ')
+    .replace(/\(?\bfolio(?:\s*no\.?)?\s*[:#]?\s*[0-9/]+\)?/gi, ' ')
+    .replace(/\b(idcw|div)\s*-\s*p\b/gi, '$1 payout')
+    .replace(/\b(idcw|div)\s*-\s*r\b/gi, '$1 reinvestment');
+}
+
+/** What the guard reads of one name (on its cleaned form; the ISINs on the name as written). */
+type Stated = { clean: string; isins: string; plan: 'direct' | 'regular' | null; payout: 'payout' | 'reinvest' | null; option: string; numbers: string; fof: boolean };
+function statedOf(name: string): Stated {
+  const clean = guardClean(name);
+  return {
+    clean, isins: (name.match(ISIN) ?? []).map((x) => x.toUpperCase()).sort().join(' '),
+    plan: statedPlan(clean), payout: statedPayout(clean), option: optionOf(clean), numbers: numbersOf(clean), fof: isFundOfFunds(clean),
+  };
+}
+
 /** The stated features of two names agree: the plan and the payout / reinvestment where both state one (unstated agrees
- * with either), the option (optionOf), the numbers and Fund of Fund(s) equal. */
-function statedFeaturesAgree(a: string, b: string): boolean {
-  const pa = statedPlan(a), pb = statedPlan(b);
-  if (pa !== null && pb !== null && pa !== pb) return false;
-  const ya = statedPayout(a), yb = statedPayout(b);
-  if (ya !== null && yb !== null && ya !== yb) return false;
-  return optionOf(a) === optionOf(b) && numbersOf(a) === numbersOf(b) && isFundOfFunds(a) === isFundOfFunds(b);
+ * with either), the option (optionOf), the numbers and Fund of Fund(s) equal; ISINs equal where both carry one. */
+function statedFeaturesAgree(a: Stated, b: Stated): boolean {
+  if (a.isins !== '' && b.isins !== '' && a.isins !== b.isins) return false;
+  if (a.plan !== null && b.plan !== null && a.plan !== b.plan) return false;
+  if (a.payout !== null && b.payout !== null && a.payout !== b.payout) return false;
+  return a.option === b.option && a.numbers === b.numbers && a.fof === b.fof;
 }
 
 /** The stated features of two names are equal ("agree" is not enough: an unstated plan equals only an unstated one). */
-const statedFeaturesEqual = (a: string, b: string): boolean =>
-  statedFeaturesAgree(a, b) && statedPlan(a) === statedPlan(b) && statedPayout(a) === statedPayout(b);
+const statedFeaturesEqual = (a: Stated, b: Stated): boolean => statedFeaturesAgree(a, b) && a.plan === b.plan && a.payout === b.payout;
 
 const LONG_IDCW = /income\s+distribution\s+cum\s+capital\s+withdrawal/gi;
 const NOT_DISTINCTIVE: ReadonlySet<string> = new Set(['fund', 'mutual', 'dir', 'gr']);
 
-/** The distinctive words of a name: the set of the matcher's normalised tokens without the long IDCW phrase (the option
- * is compared by optionOf), the tokens of the holding's house (AMC label) and the words fund, mutual, dir, gr. */
-function distinctiveWords(name: string, amc: string): string {
+/** The distinctive words of a (cleaned) name: the set of the matcher's normalised tokens without the long IDCW phrase
+ * (the option is compared by optionOf), the tokens of the holding's house (AMC label) and the words fund, mutual, dir, gr. */
+function distinctiveWords(clean: string, amc: string): string {
   const house = new Set(normalize(amc));
-  return [...new Set(normalize(name.replace(LONG_IDCW, ' ')))].filter((t) => !house.has(t) && !NOT_DISTINCTIVE.has(t)).sort().join(' ');
+  return [...new Set(normalize(clean.replace(LONG_IDCW, ' ')))].filter((t) => !house.has(t) && !NOT_DISTINCTIVE.has(t)).sort().join(' ');
 }
 
 const legacyKey = (name: string): string => normalize(name).join(' ');
@@ -107,10 +134,13 @@ const legacyKey = (name: string): string => normalize(name).join(' ');
  *      name join it together (one fund in two folios or distributors);
  *   2. an IRR name claimed in 1 is no candidate for another holding, except for a holding whose stated features EQUAL
  *      the claimer's and whose distinctive words are the same (one fund spelt two ways): it joins with the claimer;
- *   3. every other holding: engine/match matchInstrument (legacy path, unchanged) over the open IRR names whose stated
- *      features agree with the holding's; the hit joins only when its distinctive words are the holding's, and no other
- *      such name (a different normaliseLabel) has the hit's legacy key or the same distinctive words (no tie is broken);
+ *   3. every other holding: each open IRR name whose stated features agree with the holding's is tried ON ITS OWN by
+ *      engine/match matchInstrument (legacy path, unchanged) and kept when the matcher takes it and its distinctive words
+ *      are the holding's; the holding joins only when exactly one name (one normaliseLabel) remains and no other agreeing
+ *      name has its legacy key or the same distinctive words (no tie is broken; the answer never depends on the order of
+ *      the IRR names or of the holdings: D133 (1));
  *   4. an IRR name picked in 3 by holdings of two or more different normaliseLabels joins none of them.
+ * The stated features and distinctive words are read on the guard's cleaned names (guardClean, D133 (2)).
  * A holding that joins nothing is "without flows" (its base-file XIRR, D11), and an IRR instrument no holding joins is
  * redeemed (OD-4): where the join is not certain the holding keeps its base-file figure, never another fund's (D121).
  */
@@ -122,6 +152,15 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     if (!l.includes(t.instrumentName)) l.push(t.instrumentName);
     namesOf.set(t.clientId, l);
   }
+  const statedMemo = new Map<string, Stated>();
+  const stated = (n: string): Stated => { let s = statedMemo.get(n); if (!s) { s = statedOf(n); statedMemo.set(n, s); } return s; };
+  const wordsMemo = new Map<string, string>();
+  const words = (n: string, amc: string): string => {
+    const k = keyOf([n, amc]);
+    let w = wordsMemo.get(k);
+    if (w === undefined) { w = distinctiveWords(stated(n).clean, amc); wordsMemo.set(k, w); }
+    return w;
+  };
   const m = new Map<string, HoldingId[]>();
   const claimers = new Map<string, Holding[]>();
   const rest: Holding[] = [];
@@ -143,19 +182,19 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
   for (const h of rest) {
     const clientId = h.clientId as ClientId;
     const amc = h.amcLabel ?? '';
-    const mine = distinctiveWords(h.instrumentName, amc);
+    const me = stated(h.instrumentName);
+    const mine = words(h.instrumentName, amc);
     const open = (n: string): boolean => {
       const by = claimers.get(instrumentKey(clientId, n));
-      return !by || by.some((o) => statedFeaturesEqual(o.instrumentName, h.instrumentName) && distinctiveWords(o.instrumentName, amc) === mine);
+      return !by || by.some((o) => statedFeaturesEqual(stated(o.instrumentName), me) && words(o.instrumentName, amc) === mine);
     };
-    const cands = namesOf.get(clientId)!.filter((n) => open(n) && statedFeaturesAgree(h.instrumentName, n));
-    const hit = matchInstrument(h.instrumentName, amc, cands, cache);
-    if (hit === null) continue;
-    const words = distinctiveWords(hit, amc);
-    if (words !== mine) continue;
+    const cands = namesOf.get(clientId)!.filter((n) => open(n) && statedFeaturesAgree(me, stated(n)));
+    const kept = cands.filter((c) => words(c, amc) === mine && matchInstrument(h.instrumentName, amc, [c], cache) === c);
+    if (new Set(kept.map((c) => normaliseLabel(c))).size !== 1) continue;
+    const hit = kept[0]!;
     const label = normaliseLabel(hit);
     const key = legacyKey(hit);
-    if (cands.some((c) => normaliseLabel(c) !== label && (legacyKey(c) === key || distinctiveWords(c, amc) === words))) continue;
+    if (cands.some((c) => normaliseLabel(c) !== label && (legacyKey(c) === key || words(c, amc) === mine))) continue;
     const k = instrumentKey(clientId, hit);
     const p = picks.get(k) ?? { labels: new Set<string>(), ids: [] };
     p.labels.add(normaliseLabel(h.instrumentName));
