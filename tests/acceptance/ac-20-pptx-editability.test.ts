@@ -100,7 +100,7 @@ import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-asset-all
 import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
 import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
-import { C09_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
+import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { C13_LAYOUT, C13_SIZES } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
 import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
@@ -120,6 +120,9 @@ const hex = (token: string): string => TOKENS.colour[token]!.slice(1).toUpperCas
 const ONE = 'AQZ Client One';
 const TWO = 'AQZ Client Two';
 const ADV = 'AQZ Adviser';
+// W-117c (code review V-126a F3): a second distributor on the PMS row only, so the family deck carries the Distributor
+// Allocation C-10 and every check of this test runs on it. No IRR row names it (the IRR file names ADV for One's fund).
+const ADV2 = 'AQZ Adviser Two';
 const DEBT_NAME = Object.keys(committedLookthroughSources().DEBT_ANALYTICS as Record<string, unknown>).sort().find((k) => /Corporate Bond Fund-Reg\(G\)/.test(k))!;
 const row = (name: string, asset: string, mv: number, invested: number, o: Partial<BookRow>): BookRow => bookRow({ name, asset, mv, invested, ...o });
 const FAMILY: BookRow[] = [
@@ -127,7 +130,7 @@ const FAMILY: BookRow[] = [
   row(MF2_NAME, 'Equity', 18000000, 15000000, { client: ONE, dist: ADV, amc: 'AQZ South Mutual Fund', folio: 'AQZ-F002', cat: 'Flexi Cap Fund' }),
   row(DEBT_NAME, 'Debt', 12000000, 11000000, { client: TWO, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-F003', cat: 'Corporate Bond Fund' }),
   row('AQZ Balanced Advantage Fund', 'Hybrid', 6000000, 5500000, { client: ONE, dist: ADV, amc: 'AQZ South Mutual Fund', folio: 'AQZ-F004', cat: 'Balanced Advantage Fund' }),
-  row('AQZ Value Strategy PMS', 'Equity', 7000000, 6000000, { client: TWO, dist: ADV, product: 'PMS', folio: 'AQZ-F005' }),
+  row('AQZ Value Strategy PMS', 'Equity', 7000000, 6000000, { client: TWO, dist: ADV2, product: 'PMS', folio: 'AQZ-F005' }),
 ];
 const IRR = toWorkbook(loadSheetJS(), [
   { name: 'SI Xirr', rows: [FUND_HEADER,
@@ -257,10 +260,10 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
-const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-13': C13_SIZES }; // W-120: C-02; W-117a: C-09
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES }; // W-120: C-02; W-117a: C-09; W-117c: C-10
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts
+const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-13 | C-13 return bullets']; // W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
 // W-118a (D44): these decks type no family label, so C-02 draws no label box here; the label at titleSlideName (54 pt) is
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
@@ -268,7 +271,7 @@ type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly 
 const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
 const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
-  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_LAYOUT.textBoxBudget,
+  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_LAYOUT.textBoxBudget,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget,
 };
@@ -361,7 +364,8 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     const comps = (d: Deck): string[] => d.inv.slides.map(compOfSlide);
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-05', 'C-06']);
+    // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-10', 'C-10', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-05', 'C-06']);
     assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-03', 'C-21', 'C-05', 'C-06']);
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance']);
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance']);
@@ -440,7 +444,8 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     // and its portfolio-overview download, and in the client's section 2 slide (section 2 is the family's). Bars on C-11,
     // C-15 and C-16 are drawn as shapes beside native tables: the owner-accepted default for the analytics slides.
     // W-117a: C-09's 100% stacked column chart, in the family's full deck and its portfolio-overview download (family only).
-    assert.deepEqual(counts, { 'C-08 asset pie': 4, 'C-08 liquidity pie': 4, 'C-09 mix chart 1': 2 });
+    // W-117c: C-10's chart likewise (the family has two distributors).
+    assert.deepEqual(counts, { 'C-08 asset pie': 4, 'C-08 liquidity pie': 4, 'C-09 mix chart 1': 2, 'C-10 mix chart 1': 2 });
   });
 
   test('each chart\'s cached values and categories equal its workbook\'s cells (every series); the asset pie by hand', async () => {
@@ -487,6 +492,15 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     assert.deepEqual(x.series[0]!.categories, [ONE, TWO]);
     assert.deepEqual(x.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[87.7551, 36.8421], [0, 63.1579], [12.2449, 0]]);
     assert.deepEqual(x.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['87.8%', '36.8%'], [null, '63.2%'], ['12.2%', null]]);
+    // W-117c, C-10 by hand: AQZ Adviser 2.50 + 1.80 Equity, 1.20 Debt, 0.60 Hybrid (6.10 Cr); AQZ Adviser Two 0.70 Equity
+    // (0.70 Cr); family 6.80. Mix of each distributor's own market value: Adviser Equity 4.30 / 6.10 = 70.4918%, Debt
+    // 1.20 / 6.10 = 19.6721%, Hybrid 0.60 / 6.10 = 9.8361%; Adviser Two Equity 100%.
+    const bar10 = fam.inv.slides.flatMap((s) => s.charts).find((c) => c.name === 'C-10 mix chart 1')!;
+    const x10 = chartDetail(bar10.xml);
+    assert.deepEqual(x10.series.map((sr) => sr.name), ['Equity', 'Debt', 'Hybrid']);
+    assert.deepEqual(x10.series[0]!.categories, [ADV, ADV2]);
+    assert.deepEqual(x10.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[70.4918, 100], [19.6721, 0], [9.8361, 0]]);
+    assert.deepEqual(x10.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['70.5%', '100.0%'], ['19.7%', null], ['9.8%', null]]);
   });
 
   test('legend colours by category name (§2.1, §2.4) and the slice outlines', async () => {
@@ -533,7 +547,7 @@ describe('AC-20 tables and pictures', () => {
         assert.ok(shared.length < 3, `${d.label} slide ${s.index}: a grid of loose text boxes`);
       }
     }
-    assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
+    assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-10 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
       'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
       'C-17 legend', 'C-17 matrix', 'C-21 table', 'C-22 table', 'C-24 contributors table']);
   });
@@ -558,7 +572,7 @@ describe('AC-20 tables and pictures', () => {
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }
     // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
-    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-11 chrome logo', 'C-13 chrome logo',
+    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-13 chrome logo',
       'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo']);
   });
 });
