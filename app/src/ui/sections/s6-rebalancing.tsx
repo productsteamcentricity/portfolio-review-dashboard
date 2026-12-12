@@ -5,23 +5,26 @@
 // message, and where focus goes after an add or a remove (TC-18 B10). The store (ui/store.ts, plan-row-add / -change /
 // -remove / plan-cash) and the engine (engine/scenario.ts) are used as merged, never changed. Choices here are the
 // Moderator's decisions under the owner's delegation of 10 Dec 2026 (he can overturn them): SET 33, TC-18 B1 to B11, SET 32.
-// Not here (later pieces): where released money goes and New Addition (W-139), the holdings after the plan, the With
+// W-139 (part 2): a redeemed row's proposed funds and the New Addition row, both through the fund picker over the store's
+// fund list; D120 (a): the section reads Store.scenarioStatus() and Store.fundList() (the plan read against the fund list
+// in use now), never the selectors with no list. Not here (later pieces): the holdings after the plan, the With
 // Rebalancing mode (refused by the store), the warning under section 1's file slot and section 3's reason (W-138b).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
-import type { Quantity, ScenarioRowId } from '../../model/scenario.ts';
+import type { FundChoice, Quantity, ScenarioRowId } from '../../model/scenario.ts';
 import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
   addRowInput, changeAction, commitField, withoutRowErrors, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
+  newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
 } from '../../views/worksheet-vm.ts';
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
 import { WorksheetBoxes } from '../components/worksheet-boxes.tsx';
-import { KeptPlanTable, WorksheetPlanTable, type WsFns, type WsUi } from '../components/worksheet-plan-table.tsx';
+import { KeptPlanTable, WorksheetPlanTable, type WsFns, type WsPick, type WsUi } from '../components/worksheet-plan-table.tsx';
 import { WorksheetStrip } from '../components/worksheet-strip.tsx';
 
-export const NO_UI: WsUi = { open: null, fundKey: null, errors: {} };
+export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
 export function Worksheet({ vm, ui, fns }: { vm: WorksheetVM; ui: WsUi; fns: WsFns }) {
@@ -40,13 +43,14 @@ export function Worksheet({ vm, ui, fns }: { vm: WorksheetVM; ui: WsUi; fns: WsF
       </Group>
     );
   }
+  const pick: WsPick = { list: vm.list, ctx: vm.pick, unit: vm.unit, clients: vm.clients };
   return (
     <Group id="group-rebalancing" title={WS.title} note={`Amounts in ${unitName(vm.unit)}`}>
       <p class="field-help" id="ws-adviser">{WS.adviser}</p>
       <p class="field-help" id="ws-w1">{WS.w1}</p>
-      <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} />
+      <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
-      <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} />
+      <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} />
       <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
     </Group>
   );
@@ -56,7 +60,8 @@ export function Worksheet({ vm, ui, fns }: { vm: WorksheetVM; ui: WsUi; fns: WsF
 export function S6Rebalancing({ store, state }: { store: Store; state: AppState }) {
   const [ui, setUi] = useState<WsUi>(NO_UI);
   const focusNext = useRef<string | null>(null);
-  const vm = worksheetVM(state);
+  // D120 (a): the store's reading of the plan against the fund list in use now (the list is built on first use)
+  const vm = worksheetVM(state, { status: store.scenarioStatus(), list: store.fundList() });
   useEffect(() => {
     const id = focusNext.current;
     if (id === null) return;
@@ -83,7 +88,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const commit = (rowId: string, field: 'amount' | 'pct', text: string) => {
     const row = rowOf(rowId);
     const r = rowVM(rowId);
-    if (!row || !r || r.amount.kind !== 'qty' || vm.kind !== 'review') return;
+    if (!row || !r || (r.amount.kind !== 'qty' && r.amount.kind !== 'add') || vm.kind !== 'review') return;
     const key = `ws-row-${r.key}-${field}`;
     const c = commitField(r.amount, field, text, vm.unit);
     if (c.kind === 'same') return setError(key, null);
@@ -91,14 +96,23 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     clearRow(rowId);
     change(rowId, withQuantity(row, c.q));
   };
+  // W-139: a proposed fund's typed field, through the same commit rule and parser as the row's own fields
+  const commitDest = (rowId: string, j: number, field: 'amount' | 'pct', text: string) => {
+    const row = rowOf(rowId);
+    const r = rowVM(rowId);
+    const d = r?.dests?.[j];
+    if (!row || !r || !d || vm.kind !== 'review') return;
+    const key = `ws-row-${r.key}-d${j}-${field}`;
+    const c = commitField(d.cell, field, text, vm.unit);
+    if (c.kind === 'same') return setError(key, null);
+    if (c.kind === 'error') return setError(key, { text, message: c.message });
+    clearRow(rowId);
+    change(rowId, withDestinationShare(row, j, c.q));
+  };
   const fns: WsFns = {
     onOpen: (a) => {
       focusNext.current = `ws-add-${slugOf(a)}-fund`;
       setUi({ open: a, fundKey: null, errors: {} });
-    },
-    onCancel: () => {
-      if (ui.open) focusNext.current = `ws-add-${slugOf(ui.open)}`;
-      setUi(NO_UI);
     },
     onFund: (key) => setUi((u) => ({ ...u, fundKey: key })),
     onAdd: (a, form) => {
@@ -138,6 +152,10 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     },
     onClient: (rowId, choice) => {
       const row = rowOf(rowId);
+      if (row && row.action === 'New Addition') {
+        clearRow(rowId);
+        return change(rowId, withNewAdditionClient(row, choice));
+      }
       const entry = row && vm.kind === 'review' ? entryOfRow(row, vm.entries) : null;
       if (!row || !entry) return;
       clearRow(rowId);
@@ -159,6 +177,46 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       store.dispatch({ type: 'plan-row-remove', id: rowId });
     },
     onCash: (on) => store.dispatch({ type: 'plan-cash', on }),
+    // W-139: the fund picker ("+ fund" of a redeemed row, or 'new' for the New Addition box)
+    onPickOpen: (target) => {
+      const clients = vm.kind === 'review' ? vm.clients : [];
+      focusNext.current = 'ws-pick-search';
+      setUi({ ...NO_UI, picker: { target, query: '', client: clients.length === 1 ? clients[0]!.value : '' } });
+    },
+    onQuery: (text) => setUi((u) => (u.picker ? { ...u, picker: { ...u.picker, query: text } } : u)),
+    onPickClient: (client) => setUi((u) => (u.picker ? { ...u, picker: { ...u.picker, client } } : u)),
+    onPick: (choice: FundChoice) => {
+      const p = ui.picker;
+      if (!p) return;
+      if (p.target === 'new') {
+        focusNext.current = `ws-row-${state.scenario.nextRow}-amount`;
+        setUi(NO_UI);
+        store.dispatch({ type: 'plan-row-add', row: newAdditionInput(choice, p.client) });
+        return;
+      }
+      const row = rowOf(p.target);
+      const r = rowVM(p.target);
+      if (!row || !r || (row.action !== 'Exit' && row.action !== 'Partial Rebalance')) return;
+      focusNext.current = `ws-row-${r.key}-d${row.destinations.length}-amount`;
+      setUi(NO_UI);
+      change(p.target, withDestinationAdded(row, choice));
+    },
+    onCancel: () => {
+      const p = ui.picker;
+      if (p) focusNext.current = p.target === 'new' ? 'ws-add-new-addition' : `ws-row-${rowVM(p.target)?.key ?? ''}-add-dest`;
+      else if (ui.open) focusNext.current = `ws-add-${slugOf(ui.open)}`;
+      setUi(NO_UI);
+    },
+    onDestAmount: (rowId, j, text) => commitDest(rowId, j, 'amount', text),
+    onDestPct: (rowId, j, text) => commitDest(rowId, j, 'pct', text),
+    onDestRemove: (rowId, j) => {
+      const row = rowOf(rowId);
+      const r = rowVM(rowId);
+      if (!row || !r) return;
+      clearRow(rowId);
+      focusNext.current = `ws-row-${r.key}-add-dest`;
+      change(rowId, withoutDestination(row, j));
+    },
   };
   return <Worksheet vm={vm} ui={ui} fns={fns} />;
 }

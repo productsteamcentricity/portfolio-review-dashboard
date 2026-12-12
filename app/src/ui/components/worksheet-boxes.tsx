@@ -2,14 +2,19 @@
 // "<n> instrument(s)", its amount and "<x>% of portfolio"; the four held actions carry "+ Add fund", which opens a native form
 // inside the box (a fund per entry, grouped as the live picker groups them; a client choice for a fund several clients hold;
 // for Partial Rebalance and Top-Up an amount or a percent, with no default figure). Hookless: the section keeps the form's
-// state (ui/sections/s6-rebalancing.tsx). The New Addition box draws no control in this piece (part 2 adds it).
+// state (ui/sections/s6-rebalancing.tsx). W-139: the New Addition box's "+ Add new instrument" (:10102) opens the fund
+// picker (worksheet-fund-picker.tsx) with the review's clients; D120 (c): a fund only partly in the plan is marked on the
+// client's option, "<client> (<amount> <unit>, <action>)" (the Moderator's decision under the owner's delegation of 10 Dec
+// 2026; he can overturn it).
 
 import type { ScenarioPlan } from '../../model/scenario.ts';
 import type { BoxVM, FundEntry, HeldAction } from '../../views/worksheet-vm.ts';
 import { clientChoices, entryOptionText, WS } from '../../views/worksheet-vm.ts';
 import type { DisplayUnit } from '../../model/review.ts';
-import type { WsFns, WsUi } from './worksheet-plan-table.tsx';
+import type { WsFns, WsPick, WsUi } from './worksheet-plan-table.tsx';
 import { FieldMessage } from './worksheet-plan-table.tsx';
+import { pickerVM } from '../../views/worksheet-vm.ts';
+import { FundPicker } from './worksheet-fund-picker.tsx';
 
 export type AddForm = { fund: string; client: string; amount: string; pct: string };
 
@@ -17,7 +22,7 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
   const action = box.action as HeldAction;
   const id = `ws-add-${box.slug}`;
   const picked = entries.find((e) => e.key === ui.fundKey) ?? entries[0] ?? null;
-  const choices = picked ? clientChoices(picked, unit) : null;
+  const choices = picked ? clientChoices(picked, unit, plan) : null;
   const groups: { label: string; entries: FundEntry[] }[] = [];
   for (const e of entries) {
     const g = groups.find((x) => x.label === e.group);
@@ -80,7 +85,8 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
   );
 }
 
-export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns }: { boxes: readonly BoxVM[]; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns }) {
+export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns, pick }: { boxes: readonly BoxVM[]; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns; pick: WsPick }) {
+  const picker = ui.picker && ui.picker.target === 'new' ? ui.picker : null;
   return (
     <ul class="ws-boxes">
       {boxes.map((b) => (
@@ -96,6 +102,17 @@ export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns }: { boxes:
                 <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={ui.open === b.action && entries.length > 0 ? 'true' : 'false'}
                   disabled={entries.length === 0} aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onOpen(b.action as HeldAction)}>{WS.addFund}</button>
                 {ui.open === b.action && entries.length > 0 ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} /> : null}
+              </>
+            )
+            : null}
+          {b.action === 'New Addition'
+            ? (
+              <>
+                <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={picker ? 'true' : 'false'}
+                  disabled={pick.clients.length === 0} aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onPickOpen('new')}>{WS.addNew}</button>
+                {picker && pick.clients.length > 0
+                  ? <FundPicker vm={pickerVM(pick.list, picker.query, pick.ctx)} ui={picker} clients={pick.clients.length > 1 ? [{ value: '', label: '' }, ...pick.clients] : null} fns={fns} />
+                  : null}
               </>
             )
             : null}

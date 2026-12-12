@@ -6,7 +6,7 @@
 
 import type { AppState } from '../../app/src/ui/store.ts';
 import type { BookRow } from '../fixtures/make-books.ts';
-import { createStore } from '../../app/src/ui/store.ts';
+import { createStore, scenarioStatusOf } from '../../app/src/ui/store.ts';
 import { memoryPrefs } from './sample-review.ts';
 import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
 import { loadSheetJS } from './sheetjs.ts';
@@ -102,7 +102,7 @@ export function screenOf(s: AppState): Record<string, unknown> {
     s5Holdings: buildHoldingsVM(review, { irr: irrHookFrom(s.irr.returns) }),
     s5Performance: buildPerformanceVM(s.performance as never),
     s5Returns: s.irr.vm,
-    s6Worksheet: worksheetVM(s), // W-138: so the "trim" scan of ac-03 covers section 6
+    s6Worksheet: worksheetVM(s, { status: scenarioStatusOf(s, null), list: null }), // W-138: so the "trim" scan of ac-03 covers section 6 (no plan in these runs)
   };
 }
 

@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/ids.ts';
 import type { ScenarioOutcome, ScenarioRow, ScenarioRowId } from '../../../app/src/model/scenario.ts';
-import { createStore, type AppState } from '../../../app/src/ui/store.ts';
+import { createStore, scenarioStatusOf, type AppState } from '../../../app/src/ui/store.ts';
 import { applyScenario, REASON } from '../../../app/src/engine/scenario.ts';
 import { present, missing } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
@@ -28,7 +28,7 @@ import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
   withoutRowErrors, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  parseAmount, parsePercent, worksheetVM, WS, x1, type WorksheetVM,
+  parseAmount, parsePercent, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
 const SRC = 'a'.repeat(64) as SourceFileId;
@@ -56,6 +56,9 @@ const h3 = mk('h3', 'Bravo Corporate Bond Fund', A, 3, 'Debt');
 const h4 = mk('h4', 'Charlie Large Cap Fund', B, 2);
 const FAMILY = [h1, h2, h3, h4];
 
+/** W-139 (D120 (a)): the view-model takes the store's reading; these held-fund plans hold no listed fund, so the list is
+ * null here (the same figures as with the real list: proved in worksheet-screen-2.test.ts). */
+const worksheetVM = (s: AppState): WorksheetVM => worksheetVMOf(s, { status: scenarioStatusOf(s, null), list: null });
 const BLANK: AppState = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] }).get();
 const rid = (n: number) => `row:${n}` as ScenarioRowId;
 /** A state with a synthetic review (the fields the worksheet reads) and a plan whose rows get ids row:1, row:2, ... */
@@ -397,5 +400,339 @@ describe('W-138 fix (D116, V-142a F1): a row\'s refused texts are cleared when i
     const errs = { 'ws-row-2-amount': 1, 'ws-row-2-pct': 2, 'ws-row-3-amount': 3, 'add-amount': 4 };
     assert.deepEqual(withoutRowErrors(errs, '2'), { 'ws-row-3-amount': 3, 'add-amount': 4 });
     assert.deepEqual(withoutRowErrors(errs, '9'), errs);
+  });
+});
+
+// ================================================================================================================
+// W-139: section 6, part 2: a redeemed row's proposed funds, the New Addition row and the fund picker. Every figure is worked
+// out by hand (1 Crore = 1,000,000,000 paise), never from the code under test. The rules are the Moderator's decisions under
+// the owner's delegation of 10 Dec 2026 (he can overturn them): D120 (a) to (c), D116, D115, SET 33 (D100 K3, L1, L2), TC-18
+// C1 to C8, SET 32 (D96). The fund list is built by W-131's own worksheetFundList over a SYNTHETIC performance table (the
+// ticket's names) and, for the count and the timing, over the real embedded blocks (4,706 entries).
+//
+// E5: Exit h4 (B, 2.00): Delta 60 % = 2,000,000,000 x 6000 / 10000 = 1,200,000,000 (1.20); Bravo 40 % = 800,000,000 (0.80),
+//     "Existing" (held by A in h3); strip 10.00 | 2.00 | 20.00% | 2.00 | 0.00, "Reconciled"; B gets a NEW Bravo holding of
+//     800,000,000 on A's classification; A's h3 stays 3,000,000,000.
+// Odd paisa: Exit of 1,000,000,001 paise at 50 % / 50 %: 500,000,000.5 each; the one left over goes to the earlier (largest
+//     remainder, ties to the earlier): 500,000,001 + 500,000,000 = 1,000,000,001, conserved. Three-way 100 paise at 33.33 /
+//     33.33 / 33.34 %: 33.33, 33.33, 33.34 -> 33, 33, 33 and the last paisa to the largest remainder (0.34): 33, 33, 34.
+// E6: Partial h3 0.75 (750,000,000) and New Addition typed "Echo Gilt Fund" 0.50 for A: deployed 500,000,000, unallocated
+//     250,000,000 (0.25); under the Partial row "Unallocated 0.75 Crore"; New Addition box 1 instrument 0.50 5.00%.
+// Plan 3: Partial h1 25 % (4.00 x 25 % = 1.00) to Echo Regular 0.40 and typed "Echo Gilt Fund" 30 % (0.30), Top-Up h3 0.10,
+//     New Addition Delta 0.50 for B: released 1.00; deployed 0.40 + 0.30 + 0.10 + 0.50 = 1.30; unallocated -0.30 ("More is
+//     being invested (0.30 Crore) ..."); under the Partial row "Unallocated 0.30 Crore" (1.00 - 0.70).
+
+import type { FundChoice, ScenarioPlan } from '../../../app/src/model/scenario.ts';
+import { heldChoice, worksheetFundList, type FundListEntry } from '../../../app/src/views/worksheet-fund-list.ts';
+import {
+  choiceInfo, filterFundList, l1, l2, newAdditionInput, pickerVM, withDestinationAdded, withDestinationShare, withNewAdditionClient,
+  withoutDestination, withQuantity, PICK_MAX,
+} from '../../../app/src/views/worksheet-vm.ts';
+
+const SYN_PERF = {
+  MF: {
+    'Delta Balanced Advantage Fund-Reg(G)': { type: 'Hybrid', sheet: 'Balanced Advantage' }, 'Echo Midcap Fund-Reg(G)': { type: 'Equity', sheet: 'Mid Cap Fund' },
+    'Bravo Corporate Bond Fund': { type: 'Debt', sheet: 'Corporate Bond' }, 'Golf Mixed Fund-Reg(G)': { type: 'Equity', sheet: 'Debt Oriented' },
+  },
+  MF_DIRECT: { 'Echo Midcap Fund(G)-Direct Plan': { type: 'Equity', sheet: 'Mid Cap Fund' } },
+};
+const SYN_LT = { EQUITY_ANALYTICS: { 'Hotel Look Through Fund': {} } };
+const listOf = (holdings: Holding[], perf: object = SYN_PERF): FundListEntry[] => worksheetFundList(perf as never, SYN_LT as never, holdings);
+const LIST = listOf(FAMILY);
+const readWith = (s: AppState, list: readonly FundListEntry[] | null) => ({ status: scenarioStatusOf(s, list), list });
+const vm2 = (s: AppState, list: readonly FundListEntry[] | null = LIST): Review => {
+  const vm = worksheetVMOf(s, readWith(s, list));
+  assert.equal(vm.kind, 'review');
+  return vm as Review;
+};
+const listed = (name: string, list = LIST): FundChoice => heldChoice(list.find((e) => e.choice.name === name)!);
+const TYPED_GILT: FundChoice = { kind: 'typed', name: 'Echo Gilt Fund' };
+type Qty = { basis: 'amount'; paise: number } | { basis: 'pct'; bp: number };
+const pctOfRelease = (bp: number): Qty => ({ basis: 'pct', bp });
+const amt = (paise: number): Qty => ({ basis: 'amount', paise });
+const exitRow = (ids: string[], client: string, destinations: { fund: FundChoice; share: Qty }[]) => ({ action: 'Exit', holdingIds: ids, client, destinations, rationale: '' }) as never;
+const partialRow = (ids: string[], client: string, redeem: Qty, destinations: { fund: FundChoice; share: Qty }[] = []) => ({ action: 'Partial Rebalance', holdingIds: ids, client, redeem, destinations, rationale: '' }) as never;
+const naRow = (fund: FundChoice, client: string, paise: number) => ({ ...newAdditionInput(fund, client), add: amt(paise) }) as never;
+const applied = (s: AppState, list: readonly FundListEntry[] | null = LIST) => {
+  const st = scenarioStatusOf(s, list);
+  assert.equal(st.kind, 'outcome');
+  const out = (st as { outcome: ScenarioOutcome }).outcome;
+  assert.equal(out.kind, 'applied', JSON.stringify(out));
+  return out as Extract<ScenarioOutcome, { kind: 'applied' }>;
+};
+
+describe('W-139: proposed funds of a redeemed row (E5, the odd paisa, the three-way split)', () => {
+  test('E5: Delta 60 % shown 1.20, Bravo 40 % shown 0.80 "Existing"; the strip reconciles; B gets a new Bravo holding, A\'s h3 unchanged', () => {
+    const s = stateOf(FAMILY, [exitRow(['h4'], 'cl_b', [{ fund: listed('Delta Balanced Advantage Fund-Reg(G)'), share: pctOfRelease(6000) }, { fund: listed('Bravo Corporate Bond Fund'), share: pctOfRelease(4000) }])]);
+    const vm = vm2(s);
+    const r = vm.rows[0]!;
+    assert.deepEqual(r.dests!.map((d) => [d.name, d.existing, d.cell.amount, d.cell.pct, d.category, d.product, d.asset, d.note]), [
+      ['Delta Balanced Advantage Fund-Reg(G)', false, '1.20', '60.00', 'Balanced Advantage', 'Mutual Funds', 'Hybrid', null],
+      ['Bravo Corporate Bond Fund', true, '0.80', '40.00', 'Sample Category', 'Mutual Funds', 'Debt', null],
+    ]);
+    assert.deepEqual(listed('Bravo Corporate Bond Fund'), { kind: 'held', holdingIds: ['h3'] }, 'a held entry is handed as its holdings (heldChoice)');
+    assert.deepEqual(strip(vm), ['Total Portfolio CMV=10.00', 'Amount Being Rebalanced=2.00', '% of Portfolio Rebalanced=20.00%', 'Proposed for Redeployment=2.00', 'Unallocated Balance=0.00']);
+    assert.equal(vm.line, 'Reconciled: the proposed amounts net to zero.');
+    assert.equal(r.unallocated, null);
+    const out = applied(s);
+    const added = out.after.filter((h) => h.id.startsWith('hp'));
+    assert.deepEqual(added.map((h) => [h.instrumentName, h.clientId, Math.round((h.cmv as { v: number }).v * CR), h.categoryLabel]), [
+      ['Delta Balanced Advantage Fund-Reg(G)', 'cl_b', 1_200_000_000, 'Balanced Advantage'], ['Bravo Corporate Bond Fund', 'cl_b', 800_000_000, 'Sample Category'],
+    ]);
+    assert.equal(out.after.find((h) => h.id === 'h3'), h3, 'A\'s h3 is the same object, 3.00');
+  });
+
+  test('the odd paisa: 1,000,000,001 at 50 % / 50 % gives 500,000,001 + 500,000,000, conserved; 100 paise at 33.33 / 33.33 / 33.34 % gives 33, 33, 34', () => {
+    const odd = mk('h6', 'India Odd Fund', A, 1.000000001);
+    const s = stateOf([...FAMILY, odd], [exitRow(['h6'], 'cl_a', [{ fund: listed('Delta Balanced Advantage Fund-Reg(G)'), share: pctOfRelease(5000) }, { fund: listed('Echo Midcap Fund-Reg(G)'), share: pctOfRelease(5000) }])]);
+    const out = applied(s, LIST);
+    assert.deepEqual(out.changes.filter((c) => c.before === 0).map((c) => c.after), [500_000_001, 500_000_000]);
+    assert.deepEqual([out.totals.released, out.totals.deployed, out.totals.unallocated], [1_000_000_001, 1_000_000_001, 0]);
+    const vm = vm2(s);
+    assert.deepEqual(vm.rows[0]!.dests!.map((d) => d.cell.amount), ['0.50', '0.50']);
+    assert.equal(vm.line, WS.reconciled);
+    const tiny = mk('h7', 'Juliet Tiny Fund', A, 0.0000001);
+    const s3 = stateOf([...FAMILY, tiny], [exitRow(['h7'], 'cl_a', [3333, 3333, 3334].map((bp, k) => ({ fund: { kind: 'typed', name: `Kilo ${k}` } as FundChoice, share: pctOfRelease(bp) })))]);
+    assert.deepEqual(applied(s3).changes.filter((c) => c.before === 0).map((c) => c.after), [33, 33, 34]);
+  });
+
+  test('by amount: the typed amount is the share, the percent shown of the release; less than the release leaves "Unallocated <x> Crore"', () => {
+    const s = stateOf(FAMILY, [exitRow(['h4'], 'cl_b', [{ fund: listed('Echo Midcap Fund-Reg(G)'), share: amt(500_000_000) }, { fund: TYPED_GILT, share: amt(1_000_000_000) }])]);
+    const vm = vm2(s);
+    const r = vm.rows[0]!;
+    assert.deepEqual(r.dests!.map((d) => [d.cell.basis, d.cell.amount, d.cell.pct, d.note]), [
+      ['amount', '0.50', '25.00', null], ['amount', '1.00', '50.00', 'Not classified: typed by the analyst; no data'],
+    ]);
+    assert.deepEqual([r.dests![1]!.product, r.dests![1]!.asset, r.dests![1]!.category], ['Not classified', 'Not classified', '']);
+    assert.equal(r.unallocated, 'Unallocated 0.50 Crore');
+    assert.deepEqual(strip(vm).slice(1), ['Amount Being Rebalanced=2.00', '% of Portfolio Rebalanced=20.00%', 'Proposed for Redeployment=1.50', 'Unallocated Balance=0.50']);
+  });
+
+  test('a Partial Rebalance with cash kept: Partial h1 25 % (1.00) to Echo 0.40; the tick on: "kept as cash 0.60", no line; the row shows "Unallocated 0.60 Crore"', () => {
+    const s = stateOf(FAMILY, [partialRow(['h1'], 'cl_a', pctOfRelease(2500), [{ fund: listed('Echo Midcap Fund-Reg(G)'), share: amt(400_000_000) }])], { cash: true });
+    const vm = vm2(s);
+    assert.deepEqual(strip(vm).slice(1), ['Amount Being Rebalanced=1.00', '% of Portfolio Rebalanced=10.00%', 'Proposed for Redeployment=0.40', 'Unallocated Balance kept as cash=0.60']);
+    assert.equal(vm.line, null);
+    assert.equal(vm.rows[0]!.unallocated, 'Unallocated 0.60 Crore');
+    assert.equal(applied(s).totals.keptAsCash, 600_000_000);
+  });
+
+  test('a Top-Up as a destination: Exit h3 (A) to Alpha, "Existing": A\'s own h1 receives 3,000,000,000 (4.00 to 7.00), B\'s h2 unchanged', () => {
+    const alpha = fundEntries(FAMILY, CLIENTS)[0]!;
+    const s = stateOf(FAMILY, [exitRow(['h3'], 'cl_a', [{ fund: { kind: 'held', holdingIds: alpha.holdingIds }, share: pctOfRelease(10000) }])]);
+    const vm = vm2(s);
+    assert.deepEqual([vm.rows[0]!.dests![0]!.name, vm.rows[0]!.dests![0]!.existing, vm.rows[0]!.dests![0]!.cell.amount], ['Alpha Flexi Cap Fund', true, '3.00']);
+    const out = applied(s);
+    assert.deepEqual(out.changes.map((c) => [c.holdingId, c.before, c.after]), [['h1', 4 * CR, 7 * CR], ['h3', 3 * CR, 0]]);
+    assert.equal(out.after.find((h) => h.id === 'h2'), h2);
+  });
+
+  test('the row operations: add (share 0), a share typed, remove; each is one whole row for plan-row-change; Retain and Top-Up rows take none', () => {
+    const row = { id: rid(1), action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: 'R' } as never as ScenarioRow;
+    const a = withDestinationAdded(row, TYPED_GILT) as { destinations: unknown[]; rationale: string };
+    assert.deepEqual(a.destinations, [{ fund: TYPED_GILT, share: { basis: 'amount', paise: 0 } }]);
+    assert.equal(a.rationale, 'R');
+    const withOne = { ...a, id: rid(1) } as never as ScenarioRow;
+    assert.deepEqual((withDestinationShare(withOne, 0, pctOfRelease(2500)) as { destinations: { share: unknown }[] }).destinations[0]!.share, { basis: 'pct', bp: 2500 });
+    assert.equal(withDestinationShare(withOne, 1, pctOfRelease(1)), null);
+    assert.deepEqual((withoutDestination(withOne, 0) as { destinations: unknown[] }).destinations, []);
+    assert.equal(withDestinationAdded({ id: rid(2), action: 'Retain', holdingIds: ['h1'], client: 'cl_a', rationale: '' } as never, TYPED_GILT), null);
+  });
+
+  test('Exit + Partial box amounts = totals.released; proposed funds + Top-Up + New Addition = totals.deployed (plan 3, hand-worked)', () => {
+    const s = stateOf(FAMILY, [
+      partialRow(['h1'], 'cl_a', pctOfRelease(2500), [{ fund: listed('Echo Midcap Fund-Reg(G)'), share: amt(400_000_000) }, { fund: TYPED_GILT, share: pctOfRelease(3000) }]),
+      { action: 'Top-Up', holdingIds: ['h3'], client: 'cl_a', add: amt(100_000_000), rationale: '' } as never,
+      naRow(listed('Delta Balanced Advantage Fund-Reg(G)'), 'cl_b', 500_000_000),
+    ]);
+    const out = applied(s);
+    assert.deepEqual([out.totals.released, out.totals.deployed, out.totals.unallocated], [1_000_000_000, 1_300_000_000, -300_000_000]);
+    const vm = vm2(s);
+    const box = (a: string) => vm.boxes.find((b) => b.action === a)!;
+    assert.deepEqual(boxLine(vm), [
+      'Exit|0 instruments|0.00|0.00% of portfolio', 'Retain|0 instruments|0.00|0.00% of portfolio', 'Partial Rebalance|1 instrument|1.00|10.00% of portfolio',
+      'New Addition|1 instrument|0.50|5.00% of portfolio', 'Top-Up|1 instrument|0.10|1.00% of portfolio',
+    ]);
+    assert.equal(moneyText(out.totals.released, 'crore'), box('Partial Rebalance').amountText);
+    const dests = vm.rows[0]!.dests!.map((d) => d.cell.amount);
+    assert.deepEqual(dests, ['0.40', '0.30']);
+    assert.equal(400_000_000 + 300_000_000 + 100_000_000 + 500_000_000, out.totals.deployed);
+    assert.equal(vm.rows[0]!.unallocated, 'Unallocated 0.30 Crore');
+    assert.equal(vm.line, 'More is being invested (0.30 Crore) than is being released. The plan needs a funding source.');
+  });
+});
+
+describe('W-139: the New Addition row (E6, money between clients, D120 (b))', () => {
+  test('E6: Partial h3 0.75 and typed "Echo Gilt Fund" 0.50 for A: deployed 0.50, unallocated 0.25; "Unallocated 0.75 Crore" under the Partial row; the row "Not classified"', () => {
+    const s = stateOf(FAMILY, [partialRow(['h3'], 'cl_a', amt(750_000_000)), naRow(TYPED_GILT, 'cl_a', 500_000_000)]);
+    const vm = vm2(s);
+    assert.deepEqual(strip(vm).slice(3), ['Proposed for Redeployment=0.50', 'Unallocated Balance=0.25']);
+    assert.equal(vm.rows[0]!.unallocated, 'Unallocated 0.75 Crore');
+    const na = vm.rows[1]!;
+    assert.deepEqual([na.name, na.note, na.product, na.asset, na.amount, na.ofText, na.dests, na.clientSelect?.value],
+      ['Echo Gilt Fund', 'Not classified: typed by the analyst; no data', 'Not classified', 'Not classified', { kind: 'add', amount: '0.50' }, null, null, 'cl_a']);
+    assert.deepEqual(na.clientSelect!.options, [{ value: 'cl_a', label: 'Sample Client A' }, { value: 'cl_b', label: 'Sample Client B' }], 'the review\'s clients only, no "All clients (combined)"');
+    assert.equal(boxLine(vm)[3], 'New Addition|1 instrument|0.50|5.00% of portfolio');
+  });
+
+  test('money between clients: Exit h4 of B (2.00) funds a New Addition of Delta for A (2.00): reconciled; B released 2,000,000,000, A received it', () => {
+    const s = stateOf(FAMILY, [exitRow(['h4'], 'cl_b', []), naRow(listed('Delta Balanced Advantage Fund-Reg(G)'), 'cl_a', 2 * CR)]);
+    const vm = vm2(s);
+    assert.equal(vm.line, WS.reconciled);
+    assert.deepEqual([vm.rows[1]!.category, vm.rows[1]!.product, vm.rows[1]!.asset, vm.rows[1]!.note], ['Balanced Advantage', 'Mutual Funds', 'Hybrid', null]);
+    const out = applied(s);
+    assert.deepEqual(out.byClient.map((c) => [c.clientId, c.released, c.received]), [['cl_a', 0, 2 * CR], ['cl_b', 2 * CR, 0]]);
+  });
+
+  test('D120 (b): a New Addition with no amount is kept with 0 and refused beside its row; with no client chosen (two clients) the engine\'s nearest sentence', () => {
+    const s = stateOf(FAMILY, [newAdditionInput(TYPED_GILT, 'cl_a') as never, newAdditionInput(TYPED_GILT, '') as never]);
+    const vm = vm2(s);
+    assert.equal(vm.rows.length, 2, 'no row vanishes');
+    assert.deepEqual(vm.rows.map((r) => r.refusal), [`Row 1: ${REASON.addBelowZero}.`, `Row 2: ${REASON.clientGone}.`]);
+    assert.deepEqual(vm.rows[0]!.amount, { kind: 'add', amount: '0.00' });
+    assert.deepEqual(vm.rows[1]!.clientSelect, { options: [{ value: '', label: '' }, ...vm.clients], value: '' });
+    // the typed amount through the same commit rule and parser as part 1
+    const c = commitField(vm.rows[0]!.amount, 'amount', '0.5', 'crore');
+    assert.deepEqual(c, { kind: 'change', q: { basis: 'amount', paise: 500_000_000 } });
+    assert.deepEqual(commitField(vm.rows[0]!.amount, 'amount', '1,5', 'crore'), { kind: 'error', message: x1('crore') });
+    assert.deepEqual(commitField(vm.rows[0]!.amount, 'amount', '0.00', 'crore'), { kind: 'same' });
+    assert.deepEqual(commitField(vm.rows[0]!.amount, 'pct', '5', 'crore'), { kind: 'same' }, 'no percent on a New Addition');
+    const row0 = s.scenario.plan.rows[0]!;
+    assert.deepEqual((withQuantity(row0, { basis: 'amount', paise: 7 }) as { add: unknown }).add, { basis: 'amount', paise: 7 });
+    assert.equal(withQuantity(row0, { basis: 'pct', bp: 7 }), null);
+    assert.deepEqual((withNewAdditionClient(row0, 'cl_b') as { client: string }).client, 'cl_b');
+    assert.equal(withNewAdditionClient(row0, 'cl_a'), null);
+  });
+
+  test('item 4, the engine\'s words beside the row: already holds, below zero, the fund it leaves, a holding another row redeems', () => {
+    const neg = mk('h8', 'Lima Negative Fund', B, -0.1);
+    const fam = [...FAMILY, neg];
+    const L = listOf(fam, { ...SYN_PERF, MF: { ...SYN_PERF.MF, 'Lima Negative Fund': { type: 'Equity', sheet: 'Mid Cap Fund' } } });
+    const bravo = heldChoice(L.find((e) => e.choice.name === 'Bravo Corporate Bond Fund')!);
+    const lima = heldChoice(L.find((e) => e.choice.name === 'Lima Negative Fund')!);
+    const alpha = fundEntries(FAMILY, CLIENTS)[0]!;
+    const vm = vm2(stateOf(fam, [
+      naRow(bravo, 'cl_a', CR),
+      naRow(lima, 'cl_b', CR),
+      exitRow(['h3'], 'cl_a', [{ fund: bravo, share: pctOfRelease(1000) }]),
+      partialRow(['h2'], 'cl_b', pctOfRelease(1000)),
+      exitRow(['h4'], 'cl_b', [{ fund: { kind: 'held', holdingIds: alpha.holdingIds }, share: pctOfRelease(1000) }]),
+    ]), L);
+    assert.deepEqual(vm.rows.map((r) => r.refusal), [
+      'Row 1: this client already holds the fund: use Top-Up.', "Row 2: the holding's market value is below zero, so it cannot be redeemed or added to.",
+      'Row 3: money cannot go into the fund it leaves.', null, 'Row 5: the holding is already in the plan in row 4.',
+    ]);
+    assert.equal(vm.refused, true);
+    assert.equal(vm.rows[4]!.unallocated, null, 'no row figure of the plan while it is refused');
+  });
+});
+
+describe('W-139: the fund picker (item 3, L1 L2 L3, C2 to C5, D116)', () => {
+  const ECHO_FAMILY = [...FAMILY, mk('h5', 'Echo Midcap Fund - Direct Plan - Growth', B, 1, 'Equity', { instrument: { productClass: 'MF', vendorKey: 'Echo Midcap Fund-Reg(G)', nameKey: 'echo', resolution: { method: 'vendor-key', confidence: 'exact' } } })];
+  const EL = listOf(ECHO_FAMILY);
+  const ctx = { holdings: ECHO_FAMILY, clients: CLIENTS };
+  test('"echo midcap": two entries, Direct then Regular (the list\'s order), each with its plan; "held by" on the Direct entry only', () => {
+    const p = pickerVM(EL, 'echo midcap', ctx);
+    assert.equal(p.status, '2 funds match.');
+    assert.deepEqual(p.results.map((r) => [r.name, r.meta]), [
+      ['Echo Midcap Fund(G)-Direct Plan', 'Mutual Funds · Direct plan · held by Sample Client B'],
+      ['Echo Midcap Fund-Reg(G)', 'Mutual Funds · Regular plan'],
+    ]);
+    assert.deepEqual(p.results[0]!.choice, { kind: 'held', holdingIds: ['h5'] }, 'heldChoice for a held entry');
+    assert.equal(p.more, null);
+    assert.deepEqual(p.typed?.choice, { kind: 'typed', name: 'echo midcap' });
+    // W-136 P1: a New Addition of the REGULAR entry for B (who holds the Direct plan) is applied; of the Direct entry it is refused
+    const reg = applied(stateOf(ECHO_FAMILY, [naRow(p.results[1]!.choice, 'cl_b', CR)]), EL);
+    assert.equal(reg.after.at(-1)!.instrumentName, 'Echo Midcap Fund-Reg(G)');
+    assert.equal(vm2(stateOf(ECHO_FAMILY, [naRow(p.results[0]!.choice, 'cl_b', CR)]), EL).rows[0]!.refusal, `Row 1: ${REASON.alreadyHolds}.`);
+  });
+
+  test('"Not classified: <reason>" as W-131 gives it; a look-through-only name has no product; a below-zero holder is "(<client>, value below zero)"', () => {
+    const neg = mk('h8', 'Golf Mixed Fund-Reg(G)', B, -0.1);
+    const fam = [...FAMILY, neg];
+    const p = pickerVM(listOf(fam), '', { holdings: fam, clients: CLIENTS });
+    assert.equal(p.status, '6 funds match.');
+    const meta = Object.fromEntries(p.results.map((r) => [r.name, r.meta]));
+    assert.equal(meta['Golf Mixed Fund-Reg(G)'], 'Mutual Funds · Regular plan · Not classified: the monitor sheet it is listed on holds funds of more than one asset class · (Sample Client B, value below zero)');
+    assert.equal(meta['Hotel Look Through Fund'], 'Not classified: listed only in a look-through table, which gives no asset class or product');
+    assert.equal(meta['Bravo Corporate Bond Fund'], 'Mutual Funds · Regular plan · held by Sample Client A');
+    const look = choiceInfo(listed('Hotel Look Through Fund'), new Map(), LIST);
+    assert.deepEqual(look, { name: 'Hotel Look Through Fund', existing: false, note: 'Not classified: listed only in a look-through table, which gives no asset class or product', category: '', product: 'Not classified', asset: 'Not classified' });
+  });
+
+  test('L3 (C4): not offered for an empty text or a listed name equal ignoring case and spaces; its text is the typed name; L1 and L2 with their singulars (C2)', () => {
+    assert.equal(pickerVM(LIST, '   ', ctx).typed, null);
+    assert.equal(pickerVM(LIST, 'BRAVO  corporate bondfund', ctx).typed, null);
+    assert.deepEqual(pickerVM(LIST, '  Echo   Gilt Fund ', ctx).typed, { text: 'Echo Gilt Fund', choice: TYPED_GILT });
+    assert.equal(pickerVM(LIST, 'delta', ctx).status, '1 fund matches.');
+    const many: FundListEntry[] = Array.from({ length: 51 }, (_, k) => ({ ...LIST[1]!, choice: { ...LIST[1]!.choice, key: `Mike ${String(k).padStart(2, '0')} Fund`, name: `Mike ${String(k).padStart(2, '0')} Fund` } }));
+    const p = pickerVM(many, 'mike', ctx);
+    assert.deepEqual([p.status, p.results.length, p.more, p.results.at(-1)!.name], ['51 funds match.', PICK_MAX, '1 more fund matches: type more of the name.', 'Mike 49 Fund']);
+    assert.equal(pickerVM([...many, { ...many[0]!, choice: { ...many[0]!.choice, key: 'Mike X Fund', name: 'Mike X Fund' } }], 'mike', ctx).more, '2 more funds match: type more of the name.');
+    assert.deepEqual([l1(3), l2(0)], ['3 more funds match: type more of the name.', '0 funds match.']);
+    assert.deepEqual(pickerVM(null, 'Oscar', ctx), { status: '0 funds match.', results: [], more: null, typed: { text: 'Oscar', choice: { kind: 'typed', name: 'Oscar' } } });
+  });
+
+  test('the real fund list: 4,706 entries; a Direct and a Regular twin are two entries; the filter takes under 5 ms a call after the first', () => {
+    const real = nodeWiring().fundList!([], { blocks: {}, dates: {} }, {});
+    assert.equal(real.length, 4706);
+    const axis = filterFundList(real, 'axis midcap fund').map((i) => `${real[i]!.choice.name}|${real[i]!.choice.list}`);
+    assert.ok(axis.includes('Axis Midcap Fund(G)-Direct Plan|MF_PERF_DIRECT') && axis.includes('Axis Midcap Fund-Reg(G)|MF_PERF'), axis.join('; '));
+    filterFundList(real, 'a'); // the first call makes the lower-case copy
+    const qs = ['h', 'hd', 'hdfc', 'hdfc m', 'hdfc mid', 'axis', 'parag parikh', 'kotak flexi', 'nippon small', 'mid cap'];
+    const t0 = performance.now();
+    for (const q of qs) filterFundList(real, q);
+    const per = (performance.now() - t0) / qs.length;
+    assert.ok(per < 5, `${per.toFixed(2)} ms a call`);
+    const p = pickerVM(real, 'hdfc mid', { holdings: [], clients: CLIENTS });
+    assert.ok(p.results.length > 0 && p.results.every((r) => /hdfc/i.test(r.name) && /mid/i.test(r.name)));
+  });
+});
+
+describe('W-139: D120 (a) the store\'s reading, (c) the marks per client, item 5 (K3)', () => {
+  test('(a) part 1\'s held-fund plans: every figure the same with the real fund list as with none', () => {
+    const real = nodeWiring().fundList!(FAMILY, { blocks: {}, dates: {} }, {});
+    const e = fundEntries(FAMILY, CLIENTS);
+    for (const rows of [HAND(), [addRowInput(e[2]!, 'combined', 'Exit', null)!, addRowInput(e[1]!, 'combined', 'Partial Rebalance', { basis: 'amount', paise: 4 * CR })!] as never]) {
+      const s = stateOf(FAMILY, rows);
+      const { list: _a, ...withList } = vm2(s, real);
+      const { list: _b, ...without } = vm2(s, null);
+      assert.deepEqual(withList, without);
+    }
+  });
+
+  test('(c) Exit of A\'s part of Alpha only: the fund is not marked; A\'s option reads "<client> (<amount> <unit>, <action>)"; both parts in the plan: the fund is marked', () => {
+    const alpha = fundEntries(FAMILY, CLIENTS)[0]!;
+    const one: ScenarioPlan = { rows: [{ id: rid(1), action: 'Exit', holdingIds: ['h1'] as never, client: A, destinations: [], rationale: '' }], keepUnallocatedAsCash: false };
+    assert.equal(entryOptionText(alpha, one), 'Alpha Flexi Cap Fund');
+    assert.deepEqual(clientChoices(alpha, 'crore', one)!.map((c) => c.label), ['All clients (combined)', 'Sample Client A (4.00 Crore, Exit)', 'Sample Client B (1.00 Crore)']);
+    const both: ScenarioPlan = { rows: [...one.rows, { id: rid(2), action: 'Retain', holdingIds: ['h2'] as never, client: B, rationale: '' }], keepUnallocatedAsCash: false };
+    assert.equal(entryOptionText(alpha, both), 'Alpha Flexi Cap Fund (Exit, Retain)');
+    assert.deepEqual(clientChoices(alpha, 'crore', both)!.map((c) => c.label), ['All clients (combined)', 'Sample Client A (4.00 Crore)', 'Sample Client B (1.00 Crore)']);
+  });
+
+  test('item 5 (D96 K, D100 K3): a listed fund that leaves the list stays in the plan and reads as a typed name with no data', () => {
+    const deltaEntry = LIST.find((e) => e.choice.name === 'Delta Balanced Advantage Fund-Reg(G)')!;
+    const delta = deltaEntry.choice;
+    const s = stateOf(FAMILY, [naRow(delta, 'cl_a', CR), exitRow(['h4'], 'cl_b', [{ fund: delta, share: pctOfRelease(5000) }])]);
+    const after = listOf(FAMILY, { MF: { 'Echo Midcap Fund-Reg(G)': SYN_PERF.MF['Echo Midcap Fund-Reg(G)'] } });
+    const vm = vm2(s, after);
+    const k3 = 'Not classified: not in the fund list in use now; kept as entered, with no data';
+    assert.deepEqual([vm.rows[0]!.name, vm.rows[0]!.note, vm.rows[0]!.product, vm.rows[0]!.asset], ['Delta Balanced Advantage Fund-Reg(G)', k3, 'Not classified', 'Not classified']);
+    assert.deepEqual([vm.rows[1]!.dests![0]!.note, vm.rows[1]!.dests![0]!.cell.amount], [k3, '1.00']);
+    assert.equal(s.scenario.plan.rows[0]!.action === 'New Addition' && s.scenario.plan.rows[0]!.fund, delta, 'the stored plan is unchanged');
+    const out = applied(s, after);
+    const added = out.after.filter((h) => h.id.startsWith('hp'));
+    assert.deepEqual(added.map((h) => [h.instrumentName, h.product, h.assetClass]), [['Delta Balanced Advantage Fund-Reg(G)', 'Not classified', null], ['Delta Balanced Advantage Fund-Reg(G)', 'Not classified', null]]);
+    // with the list in use it is classified as the list gives it
+    assert.deepEqual([vm2(s).rows[0]!.note, vm2(s).rows[0]!.asset], [null, 'Hybrid']);
+  });
+
+  test('kept without a review: a New Addition row is named by its fund and client, without figures', () => {
+    const s = stateOf(FAMILY, [naRow(TYPED_GILT, 'cl_a', CR)]);
+    const kept: AppState = { ...s, review: null, upload: { ...s.upload, loaded: { source: {} as never, base: { holdings: FAMILY } as never }, error: null } };
+    const vm = worksheetVMOf(kept, readWith(kept, null));
+    assert.equal(vm.kind, 'kept');
+    assert.deepEqual(vm.kind === 'kept' && vm.rows.map((r) => [r.n, r.clientText, r.name, r.product, r.action]), [[1, 'Sample Client A', 'Echo Gilt Fund', 'Not classified', 'New Addition']]);
   });
 });

@@ -651,3 +651,16 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-strip dd.neg { color: var(--c-negative); }
 .ws-line, .ws-kept { margin: 0.4rem 0; }
 .ws-cash { margin-top: 0.4rem; }
+/* W-139: proposed funds, the New Addition row and the fund picker (existing tokens only) */
+.ws-dest-row > td { background: var(--c-cream); }
+.ws-dests { margin: 0 0 0.4rem; }
+.ws-dests .field { margin: 0 0 0.25rem; }
+.ws-dests label { display: block; font-size: 0.8rem; color: var(--c-textLabel); }
+.ws-badge { display: inline-block; padding: 0 0.35rem; border: 1px solid var(--c-ok); font-size: 0.75rem; color: var(--c-ink); }
+.ws-picker { margin-top: 0.5rem; padding: 0.5rem; border: 1px solid var(--c-grey85); background: var(--c-white); max-width: 40rem; }
+.ws-search { font: inherit; width: 100%; max-width: 28rem; }
+.ws-pick-list { list-style: none; margin: 0.25rem 0; padding: 0; max-height: 22rem; overflow-y: auto; }
+.ws-pick { display: block; width: 100%; text-align: left; font: inherit; padding: 0.3rem 0.4rem; border: 0; border-bottom: 1px solid var(--c-grey85); background: var(--c-white); color: var(--c-ink); cursor: pointer; }
+.ws-pick:hover, .ws-pick:focus { background: var(--c-sand); }
+.ws-pick-name { display: block; }
+.ws-pick-meta { display: block; font-size: 0.8rem; color: var(--c-textLabel); }
