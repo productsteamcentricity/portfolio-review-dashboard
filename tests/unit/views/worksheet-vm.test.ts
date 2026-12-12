@@ -27,7 +27,7 @@ import { OBSERVATIONS_EMPTY } from '../../../app/src/views/observations-vm.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
-  addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
+  withoutRowErrors, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
   parseAmount, parsePercent, worksheetVM, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
@@ -120,6 +120,7 @@ describe('W-138 worksheet view-model: the hand example, figure by figure', () =>
     const on = reviewVM(stateOf(FAMILY, HAND(), { cash: true }));
     assert.equal(on.strip[4]!.label, 'Unallocated Balance kept as cash');
     assert.equal(on.cash, true);
+    assert.equal(on.line, null, 'D116 (F3): tick on and above zero: no "not yet allocated" sentence');
   });
 
   test('Exit + Partial box amounts equal totals.released; the Top-Up box equals totals.deployed (in this piece)', () => {
@@ -192,20 +193,36 @@ describe('W-138: a fund held in two folios by one client (TC-18 hand-worked case
     assert.deepEqual(run('Top-Up', { basis: 'amount', paise: CR }).d, [666_666_667, 333_333_333]);
     assert.deepEqual(run('Top-Up', { basis: 'pct', bp: 1000 }).d, [300_000_000, 150_000_000]);
   });
-  test('D98: an excluded or a below-zero third folio is its own entry, so the fund\'s Exit is applied (not refused)', () => {
+  test('D116 (revises D98): an excluded folio is not offered; a below-zero folio is its own entry, "(<client>, value below zero)"', () => {
     const f3 = mk('f3', 'Alpha Flexi Cap Fund', A, 0.5, 'Equity', { inclusion: { status: 'excluded', reasons: [] as never } });
     const f4 = mk('f4', 'Alpha Flexi Cap Fund', A, -0.2);
     const all = [f1, f2, f3, f4];
     const e = fundEntries(all, CLIENTS);
-    assert.deepEqual(e.map((x) => [x.key, x.holdingIds.join(','), x.own]), [
-      ['k|MF|Alpha Flexi Cap Fund|R', 'f1,f2', false], ['h|f3', 'f3', true], ['h|f4', 'f4', true],
+    assert.deepEqual(e.map((x) => [x.key, x.holdingIds.join(','), x.own, x.belowZero]), [
+      ['k|MF|Alpha Flexi Cap Fund|R', 'f1,f2', false, false], ['h|f4', 'f4', true, true],
     ]);
+    assert.ok(!e.some((x) => x.holdingIds.includes('f3' as HoldingId)), 'the excluded folio is in no entry');
     const plan = { rows: [{ ...addRowInput(e[0]!, 'combined', 'Exit', null)!, id: rid(1) } as ScenarioRow], keepUnallocatedAsCash: false };
     assert.equal(applyScenario(plan, all, CLIENTS).kind, 'applied');
-    // the own entries are named with their client (default awaiting the Moderator); the engine refuses what it cannot do
-    assert.equal(entryOptionText(e[1]!, plan), 'Alpha Flexi Cap Fund (Sample Client A)');
-    const neg = stateOf(all, [addRowInput(e[2]!, 'combined', 'Exit', null)!] as never);
+    assert.equal(entryOptionText(e[1]!, { rows: [], keepUnallocatedAsCash: false }), 'Alpha Flexi Cap Fund (Sample Client A, value below zero)');
+    const neg = stateOf(all, [addRowInput(e[1]!, 'combined', 'Exit', null)!] as never);
     assert.equal(reviewVM(neg).rows[0]!.refusal, `Row 1: ${REASON.negative}.`);
+  });
+  test('D116: a client whose ONLY folio of a fund is excluded: that fund is not in the list; the other client\'s holding stays', () => {
+    const x = mk('x1', 'Golf Value Fund', A, 0.7, 'Equity', { inclusion: { status: 'excluded', reasons: [] as never } });
+    const y = mk('y1', 'Hotel Gilt Fund', A, 0.3, 'Debt', { inclusion: { status: 'excluded', reasons: [] as never } });
+    const yb = mk('y2', 'Hotel Gilt Fund', B, 0.4, 'Debt');
+    const e = fundEntries([f1, x, y, yb], CLIENTS);
+    assert.deepEqual(e.map((z) => [z.name, z.holdingIds.join(','), z.clients.map((c) => c.client).join(',')]), [
+      ['Alpha Flexi Cap Fund', 'f1', 'cl_a'], ['Hotel Gilt Fund', 'y2', 'cl_b'],
+    ]);
+    // no row can be made for an excluded holding through the screen: every entry and every client choice holds included ones only
+    for (const z of e) for (const ch of ['combined', 'cl_a', 'cl_b']) {
+      for (const act of HELD_ACTIONS) {
+        const row = addRowInput(z, ch, act, { basis: 'amount', paise: 1 }) as { holdingIds: string[] } | null;
+        assert.ok(row && !row.holdingIds.includes('x1') && !row.holdingIds.includes('y1'));
+      }
+    }
   });
   test('B3: a Direct plan and its Regular twin are two entries; an unresolved holding is keyed by its name, tagged', () => {
     const d = mk('d1', 'Alpha Flexi Cap Fund - Direct Plan', A, 1, 'Equity', { instrument: { ...f1.instrument!, vendorKey: 'Alpha Flexi Cap Fund' } });
@@ -372,5 +389,13 @@ describe('W-138: the states (B7 order: kept-without-review before "Nothing to sh
     const vm = reviewVM(stateOf([...FAMILY, z], [addRowInput(own, 'combined', 'Exit', null)!] as never));
     assert.equal(vm.rows[0]!.refusal, `Row 1: ${REASON.noValueRedeem}.`);
     assert.equal(vm.strip[0]!.text, '10.00');
+  });
+});
+
+describe('W-138 fix (D116, V-142a F1): a row\'s refused texts are cleared when its other field, action or client changes', () => {
+  test('withoutRowErrors drops both fields of that row only', () => {
+    const errs = { 'ws-row-2-amount': 1, 'ws-row-2-pct': 2, 'ws-row-3-amount': 3, 'add-amount': 4 };
+    assert.deepEqual(withoutRowErrors(errs, '2'), { 'ws-row-3-amount': 3, 'add-amount': 4 });
+    assert.deepEqual(withoutRowErrors(errs, '9'), errs);
   });
 });

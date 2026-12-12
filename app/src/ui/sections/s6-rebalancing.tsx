@@ -13,7 +13,7 @@ import type { AppState, Store } from '../store.ts';
 import type { Quantity, ScenarioRowId } from '../../model/scenario.ts';
 import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
-  addRowInput, changeAction, commitField, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
+  addRowInput, changeAction, commitField, withoutRowErrors, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
 } from '../../views/worksheet-vm.ts';
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
@@ -74,6 +74,11 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const change = (id: string, row: unknown) => {
     if (row !== null) store.dispatch({ type: 'plan-row-change', id, row: row as never });
   };
+  // V-142a F1: a change of the row's other field, its action or its client clears the row's refused texts and messages
+  const clearRow = (rowId: string) => {
+    const r = rowVM(rowId);
+    if (r) setUi((u) => ({ ...u, errors: withoutRowErrors(u.errors, r.key) }));
+  };
   // A typed field: the shown text typed back changes nothing; text that is not a number keeps the stored value, with its message.
   const commit = (rowId: string, field: 'amount' | 'pct', text: string) => {
     const row = rowOf(rowId);
@@ -83,9 +88,8 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     const c = commitField(r.amount, field, text, vm.unit);
     if (c.kind === 'same') return setError(key, null);
     if (c.kind === 'error') return setError(key, { text, message: c.message });
-    setError(key, null);
-    const q = c.q;
-    change(rowId, withQuantity(row, q));
+    clearRow(rowId);
+    change(rowId, withQuantity(row, c.q));
   };
   const fns: WsFns = {
     onOpen: (a) => {
@@ -128,12 +132,16 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     },
     onAction: (rowId, to) => {
       const row = rowOf(rowId);
-      if (row) change(rowId, changeAction(row, to));
+      if (!row) return;
+      clearRow(rowId);
+      change(rowId, changeAction(row, to));
     },
     onClient: (rowId, choice) => {
       const row = rowOf(rowId);
       const entry = row && vm.kind === 'review' ? entryOfRow(row, vm.entries) : null;
-      if (row && entry) change(rowId, withClient(row, entry, choice));
+      if (!row || !entry) return;
+      clearRow(rowId);
+      change(rowId, withClient(row, entry, choice));
     },
     onAmount: (rowId, text) => commit(rowId, 'amount', text),
     onPct: (rowId, text) => commit(rowId, 'pct', text),

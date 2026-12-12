@@ -92,9 +92,10 @@ export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns }: { boxes:
           {b.addable
             ? (
               <>
-                <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={ui.open === b.action ? 'true' : 'false'}
-                  aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onOpen(b.action as HeldAction)}>{WS.addFund}</button>
-                {ui.open === b.action ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} /> : null}
+                {/* V-142a F2 (D116): with no holding to offer the control is disabled (no new words; WORDING NEEDED) */}
+                <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={ui.open === b.action && entries.length > 0 ? 'true' : 'false'}
+                  disabled={entries.length === 0} aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onOpen(b.action as HeldAction)}>{WS.addFund}</button>
+                {ui.open === b.action && entries.length > 0 ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} /> : null}
               </>
             )
             : null}

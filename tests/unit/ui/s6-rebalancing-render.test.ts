@@ -251,5 +251,33 @@ describe('W-138 section 6 on screen (Node render)', () => {
     const tree = h(Worksheet as never, { vm: worksheetVM(stateOf([addRowInput(CHARLIE, 'combined', 'Exit', null)], true)), ui: NO_UI, fns: FNS });
     assert.match(render(tree).text, /Unallocated Balance kept as cash2\.00/);
     assert.equal(elementsOf(tree).find((e) => e.props.id === 'ws-cash')!.props.checked, true);
+    assert.equal(render(tree).byId.has('ws-line'), false, 'D116 (F3): no "not yet allocated" sentence with the tick on');
+    const off = h(Worksheet as never, { vm: worksheetVM(stateOf([addRowInput(CHARLIE, 'combined', 'Exit', null)], false)), ui: NO_UI, fns: FNS });
+    assert.equal(render(off).byId.get('ws-line'), '2.00 Crore of released proceeds are not yet allocated to a proposed fund.');
+  });
+
+  test('D116: a holding below zero is offered as "<fund> (<client>, value below zero)"; picked, the engine\'s sentence prints beside its row; an excluded one is not offered', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const neg = { ...mk('h5', 'Foxtrot Arbitrage Fund', B, -0.1, 'Hybrid') };
+    const exc = { ...mk('h6', 'Alpha Flexi Cap Fund', A, 0.5), inclusion: { status: 'excluded', reasons: [] } } as never as Holding;
+    const holdings = [...FAMILY, neg, exc];
+    const entries = fundEntries(holdings, CLIENTS);
+    const base = (rows: unknown[]): AppState => ({ ...stateOf(rows), review: { holdings, clients: CLIENTS, displayUnit: 'crore' } as never });
+    const tree = h(Worksheet as never, { vm: worksheetVM(base([])), ui: { open: 'Exit', fundKey: null, errors: {} }, fns: FNS });
+    const options = elementsOf(elementsOf(tree).find((e) => e.props.id === 'ws-add-exit-fund')!.props.children).filter((e) => e.tag === 'option').map(textOf);
+    assert.deepEqual(options, ['Alpha Flexi Cap Fund', 'Charlie Large Cap Fund', 'Bravo Corporate Bond Fund', 'Foxtrot Arbitrage Fund (Sample Client B, value below zero)']);
+    const own = entries.find((e) => e.key === 'h|h5')!;
+    const picked = h(Worksheet as never, { vm: worksheetVM(base([addRowInput(own, 'combined', 'Exit', null)])), ui: NO_UI, fns: FNS });
+    assert.equal(render(picked).byId.get('ws-row-1-refusal'), "Row 1: the holding's market value is below zero, so it cannot be redeemed or added to.");
+    checkMarkup(picked, 'below zero');
+  });
+
+  test('V-142a F2: a review with no holding to offer: "+ Add fund" is disabled and opens no empty form', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const empty: AppState = { ...stateOf([]), review: { holdings: [], clients: CLIENTS, displayUnit: 'crore' } as never };
+    const tree = h(Worksheet as never, { vm: worksheetVM(empty), ui: { open: 'Exit', fundKey: null, errors: {} }, fns: FNS });
+    const els = elementsOf(tree);
+    assert.deepEqual(['exit', 'retain', 'partial-rebalance', 'top-up'].map((k) => els.find((e) => e.props.id === `ws-add-${k}`)!.props.disabled), [true, true, true, true]);
+    assert.equal(els.some((e) => e.tag === 'form'), false);
   });
 });

@@ -196,6 +196,14 @@ export function commitField(cell: AmountCell, field: 'amount' | 'pct', text: str
   return p.ok ? { kind: 'change', q: { basis: 'pct', bp: p.value } } : { kind: 'error', message: p.message };
 }
 
+/** V-142a F1 (D116): the section's field messages without those of one row (`ws-row-<key>-amount` and `-pct`), so no stale
+ * message stays beside a row whose other field, action or client changed. */
+export function withoutRowErrors<T>(errors: Readonly<Record<string, T>>, rowKey: string): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(errors)) if (k !== `ws-row-${rowKey}-amount` && k !== `ws-row-${rowKey}-pct`) out[k] = v;
+  return out;
+}
+
 // ---------- one entry per fund (D98, B2, B3) ----------
 
 export type FundClient = { client: ClientId | null; label: string; holdingIds: HoldingId[]; paise: Paise };
@@ -207,8 +215,10 @@ export type FundEntry = {
   group: string;
   holdingIds: HoldingId[];
   clients: FundClient[];
-  /** An excluded holding, one with no market value, or one below zero: its own entry, fund and client named (D98). */
+  /** A holding with no market value or one below zero: its own entry, fund and client named (D98, D116). */
   own: boolean;
+  /** D116: the own entry of a holding whose market value is below zero (its option says so). */
+  belowZero: boolean;
 };
 
 const paiseOfHolding = (h: Holding): Paise | null =>
@@ -231,16 +241,19 @@ function clientNamer(clients: readonly { id: ClientId; label: string; displayLab
   };
 }
 
-/** The held funds of the review, one entry per fund, in review order of their first holding. */
+/** The held funds of the review, one entry per fund, in review order of their first holding. D116 (the Moderator's decision
+ * under the owner's delegation of 10 Dec 2026, revising D98): an EXCLUDED holding is not offered at all: it is not part of
+ * the review and the calculation cannot act on it; the client's included holdings of the same fund stay offered. */
 export function fundEntries(holdings: readonly Holding[], clients: readonly { id: ClientId; label: string; displayLabel?: string | null }[]): FundEntry[] {
   const name = clientNamer(clients);
   const byKey = new Map<string, FundEntry>();
   for (const h of holdings) {
+    if (h.inclusion.status !== 'included') continue; // D116
     const key = fundKeyOf(h);
     let e = byKey.get(key);
     if (!e) {
       const asset = h.assetClass ?? h.assetLabel ?? NOT_CLASSIFIED;
-      e = { key, name: plainText(h.instrumentName), group: `${plainText(asset)} · ${plainText(h.product || NOT_CLASSIFIED)}`, holdingIds: [], clients: [], own: key.startsWith('h|') };
+      e = { key, name: plainText(h.instrumentName), group: `${plainText(asset)} · ${plainText(h.product || NOT_CLASSIFIED)}`, holdingIds: [], clients: [], own: key.startsWith('h|'), belowZero: (paiseOfHolding(h) ?? 0) < 0 };
       byKey.set(key, e);
     }
     e.holdingIds.push(h.id);
@@ -252,10 +265,11 @@ export function fundEntries(holdings: readonly Holding[], clients: readonly { id
   return [...byKey.values()];
 }
 
-/** The text of a fund in the "+ Add fund" choice: its name; an own entry with its client; a fund already in the plan marked
- * with its action(s) (D101). The two parenthesised forms are a default awaiting the Moderator (WORDING NEEDED). */
+/** The text of a fund in the "+ Add fund" choice: its name; an own entry with its client, and a holding below zero says so,
+ * "<fund> (<client>, value below zero)" (D116); a fund already in the plan marked with its action(s) (D101). The marks other
+ * than D116's are a default awaiting the Moderator (WORDING NEEDED). */
 export function entryOptionText(e: FundEntry, plan: ScenarioPlan): string {
-  const own = e.own && e.clients[0] ? ` (${e.clients[0].label})` : '';
+  const own = e.own && e.clients[0] ? ` (${e.clients[0].label}${e.belowZero ? ', value below zero' : ''})` : '';
   const acts = [...new Set(plan.rows.filter((r) => r.action !== 'New Addition' && r.holdingIds.some((id) => e.holdingIds.includes(id))).map((r) => r.action))];
   return `${e.name}${own}${acts.length > 0 ? ` (${acts.join(', ')})` : ''}`;
 }
@@ -496,7 +510,8 @@ export function worksheetVM(s: AppState): WorksheetVM {
   ];
   const line = applied === null ? null
     : applied.unallocated === 0 ? WS.reconciled
-      : applied.unallocated > 0 ? notAllocatedLine(moneyText(applied.unallocated, unit), unit)
+      // D116 (TC F3): with the cash tick on, the strip already reads "Unallocated Balance kept as cash": no "not yet allocated"
+      : applied.unallocated > 0 ? (plan.keepUnallocatedAsCash ? null : notAllocatedLine(moneyText(applied.unallocated, unit), unit))
         : fundingLine(moneyText(-applied.unallocated, unit), unit);
   return { kind: 'review', unit, boxes, entries, plan, refused, rows, strip, line, cash: plan.keepUnallocatedAsCash };
 }
