@@ -1,0 +1,105 @@
+// Section 6, the worksheet's five action boxes (W-138; the live page's boxes, index.html :10090-10104): each action's word,
+// "<n> instrument(s)", its amount and "<x>% of portfolio"; the four held actions carry "+ Add fund", which opens a native form
+// inside the box (a fund per entry, grouped as the live picker groups them; a client choice for a fund several clients hold;
+// for Partial Rebalance and Top-Up an amount or a percent, with no default figure). Hookless: the section keeps the form's
+// state (ui/sections/s6-rebalancing.tsx). The New Addition box draws no control in this piece (part 2 adds it).
+
+import type { ScenarioPlan } from '../../model/scenario.ts';
+import type { BoxVM, FundEntry, HeldAction } from '../../views/worksheet-vm.ts';
+import { clientChoices, entryOptionText, WS } from '../../views/worksheet-vm.ts';
+import type { DisplayUnit } from '../../model/review.ts';
+import type { WsFns, WsUi } from './worksheet-plan-table.tsx';
+import { FieldMessage } from './worksheet-plan-table.tsx';
+
+export type AddForm = { fund: string; client: string; amount: string; pct: string };
+
+function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns }) {
+  const action = box.action as HeldAction;
+  const id = `ws-add-${box.slug}`;
+  const picked = entries.find((e) => e.key === ui.fundKey) ?? entries[0] ?? null;
+  const choices = picked ? clientChoices(picked, unit) : null;
+  const groups: { label: string; entries: FundEntry[] }[] = [];
+  for (const e of entries) {
+    const g = groups.find((x) => x.label === e.group);
+    if (g) g.entries.push(e);
+    else groups.push({ label: e.group, entries: [e] });
+  }
+  const needsQty = action === 'Partial Rebalance' || action === 'Top-Up';
+  const amountErr = ui.errors['add-amount'];
+  const pctErr = ui.errors['add-pct'];
+  return (
+    <form class="ws-add-form" id={`${id}-form`} onSubmit={(ev) => {
+      ev.preventDefault();
+      const f = (ev.currentTarget as HTMLFormElement).elements;
+      const val = (name: string): string => ((f.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '');
+      fns.onAdd(action, { fund: val('fund'), client: val('client') || 'combined', amount: val('amount'), pct: val('pct') });
+    }}>
+      <div class="field">
+        <label for={`${id}-fund`}>Instrument Name</label>
+        <select id={`${id}-fund`} name="fund" value={picked?.key ?? ''} onChange={(ev) => fns.onFund((ev.currentTarget as HTMLSelectElement).value)}>
+          {groups.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.entries.map((e) => <option key={e.key} value={e.key}>{entryOptionText(e, plan)}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      {choices
+        ? (
+          <div class="field">
+            <label for={`${id}-client`}>Client</label>
+            <select id={`${id}-client`} name="client" key={picked?.key}>
+              {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+          </div>
+        )
+        : null}
+      {needsQty
+        ? (
+          <div class="ws-add-qty">
+            <div class="field">
+              <label for={`${id}-amount`}>Amount</label>
+              <input type="text" inputMode="decimal" id={`${id}-amount`} name="amount" value={amountErr ? amountErr.text : undefined}
+                aria-invalid={amountErr ? 'true' : undefined} aria-describedby={amountErr ? `${id}-amount-msg` : undefined} />
+              <FieldMessage id={`${id}-amount-msg`} message={amountErr?.message ?? null} />
+            </div>
+            <div class="field">
+              <label for={`${id}-pct`}>% Allocation</label>
+              <input type="text" inputMode="decimal" id={`${id}-pct`} name="pct" value={pctErr ? pctErr.text : undefined}
+                aria-invalid={pctErr ? 'true' : undefined} aria-describedby={pctErr ? `${id}-pct-msg` : undefined} />
+              <FieldMessage id={`${id}-pct-msg`} message={pctErr?.message ?? null} />
+            </div>
+          </div>
+        )
+        : null}
+      <div class="actions">
+        <button type="submit" class="btn btn-primary btn-small" id={`${id}-done`}>{WS.done}</button>
+        <button type="button" class="btn btn-small" id={`${id}-cancel`} onClick={() => fns.onCancel()}>{WS.cancel}</button>
+      </div>
+    </form>
+  );
+}
+
+export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns }: { boxes: readonly BoxVM[]; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns }) {
+  return (
+    <ul class="ws-boxes">
+      {boxes.map((b) => (
+        <li key={b.slug} class={`ws-box ws-box-${b.slug}`} id={`ws-box-${b.slug}`}>
+          <h4 class="ws-box-head" id={`ws-box-${b.slug}-heading`}>{b.action}</h4>
+          <p class="ws-box-count" id={`ws-box-${b.slug}-count`}>{b.countText}</p>
+          <p class="ws-box-amount" id={`ws-box-${b.slug}-amount`}>{b.amountText}</p>
+          <p class="ws-box-pct" id={`ws-box-${b.slug}-pct`}>{b.pctText}</p>
+          {b.addable
+            ? (
+              <>
+                <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={ui.open === b.action ? 'true' : 'false'}
+                  aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onOpen(b.action as HeldAction)}>{WS.addFund}</button>
+                {ui.open === b.action ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} /> : null}
+              </>
+            )
+            : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
