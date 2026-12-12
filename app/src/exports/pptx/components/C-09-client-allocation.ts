@@ -23,16 +23,18 @@
 // 10 Dec 2026, he can overturn it) in this shared builder, so C-09 follows it too: (a) the left-out sentence in the pie
 // slide's pattern; (b) "Chart not drawn: not applicable." and (c) "Portfolio as on <date>." stay; (d) "(n/N)" only;
 // (e) the notes of the segments a chart draws print on that chart's slide.
+// W-117c: D53 replaces (b) (the box reads "Chart not drawn." and the sentence naming who was left out); D61 and D65 give
+// the count that stands for names that cannot fit, in the box or in the footnote; D26: no input makes the deck refuse.
+// Each is the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it).
 
 import type { EntityMatrixVM, Figure, MatrixRow, OverviewVM } from '../../../views/overview-vm.ts';
 import { PIE_LABEL_MIN_PCT } from '../../../views/overview.ts';
 import { ROUNDING_SENTENCE } from '../../../views/amc.ts';
 import { entityMixOf, type EntityMixColumn } from '../../../views/entity-mix.ts';
-import { displayRounded, STATUS_PHRASE } from '../../../views/format.ts';
+import { displayRounded } from '../../../views/format.ts';
 import { categoryColour } from '../../../views/colours.ts';
-import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
-import { matrixNote } from '../../../ui/matrix-text.ts';
+import { isNotGivenColumn, matrixNote } from '../../../ui/matrix-text.ts';
 import type { PptxBorder, PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo, type SizeDeclaration, type TextBoxBudget } from '../chrome.ts';
 import { displayRuns, sectionLabel } from '../blocks.ts';
@@ -41,7 +43,7 @@ import type { Measure } from '../measure.ts';
 import type { BarLabels } from '../postprocess.ts';
 import { addPercentStackedBar, STACKED_BAR_SIZES } from '../stacked-bar.ts';
 import { inchBox, type Box } from '../units.ts';
-import { DASH_FALLBACK, xmlSafeVM, type FigureLocation } from './C-08-asset-allocation.ts';
+import { DASH_FALLBACK, MORE_NOTES, xmlSafeVM, type FigureLocation } from './C-08-asset-allocation.ts';
 import { MIN_TABLE_ROOM, sentence } from './C-15-analytics-equity.ts';
 import { fitFootnote, markerNotes } from './C-21-holdings-sheet.ts';
 
@@ -75,8 +77,27 @@ export const C10_SPEC: EntityAllocationSpec = { id: C10_ID, level: 'distributor'
 export const leftOutOfChartSentence = (level: EntityMatrixVM['level'], labels: readonly string[]): string =>
   `${level === 'client' ? 'Clients' : 'Distributors'} with a market value of 0 or less, or with a negative part, are left out of the chart: ${labels.join(', ')}.`;
 
-/** The note a chart that is not drawn shows (C-08's chartNotDrawnText pattern; D49 (b) keeps it). */
-export const ENTITY_CHART_NOT_DRAWN = `Chart not drawn: ${STATUS_PHRASE[STATUS.NOT_APPLICABLE]}.`;
+/**
+ * The sentence that stands for the names when they cannot fit (piece W-117c). D61 (set 24) and D65 (set 25), each the
+ * Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it), quoted: D61 "the names give
+ * way to a count: "N clients with a market value of 0 or less, or with a negative part, are left out of the chart; their
+ * names are in the notes under this slide." (and "N distributors ...")"; D65 (M2) "The singular reads "1 distributor
+ * with a market value of 0 or less, or with a negative part, is left out of the chart; its name is in the notes under
+ * this slide." (and "1 client ...")". D65 (M1): `n` counts only the NAMED clients or distributors that are left out.
+ */
+export const leftOutCountSentence = (level: EntityMatrixVM['level'], n: number): string => {
+  const who = level === 'client' ? 'client' : 'distributor';
+  return n === 1
+    ? `1 ${who} with a market value of 0 or less, or with a negative part, is left out of the chart; its name is in the notes under this slide.`
+    : `${n} ${who}s with a market value of 0 or less, or with a negative part, are left out of the chart; their names are in the notes under this slide.`;
+};
+
+/**
+ * The note a chart that is not drawn shows. D53 (set 21; the Moderator's decision under the owner's delegation of 10 Dec
+ * 2026, he can overturn it), quoted: ""Chart not drawn: not applicable." reads as if no asset mix applied (V-126b F1). It
+ * becomes "Chart not drawn." followed, in the same box, by the existing sentence that names who was left out and why."
+ */
+export const ENTITY_CHART_NOT_DRAWN = 'Chart not drawn.';
 
 /** The screen's words for the table (ui/components/entity-matrix.tsx). */
 export const MATRIX_WORDS = { assetClass: 'Asset Class', total: 'Total', share: '% of total CMV' } as const;
@@ -217,7 +238,10 @@ function footnote(vm: OverviewVM, head: readonly string[], figures: readonly Fig
   const dashIds = new Set(figures.filter((f) => f.display.text === MISSING_MARKER).flatMap((f) => f.notes));
   const dashReasons = vm.notes.filter((x) => dashIds.has(x.id)).map((x) => x.text);
   const protectedNotes = [...asOn, ...tail, ...markerNotes(sentences, figures.map((f) => f.display.marker ?? '')), ...dashReasons];
-  const r = fitFootnote(sentences, measure, protectedNotes, DASH_FALLBACK);
+  // D61 (set 24; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): "The footnote
+  // no longer says "Further reasons for a dash ..." when the slide shows no dash." The bounded fallback is DASH_FALLBACK
+  // only when this page prints a dash, else the existing MORE_NOTES (C-08); never null (ticket check 14, amendment 4).
+  const r = fitFootnote(sentences, measure, protectedNotes, dashReasons.length ? DASH_FALLBACK : MORE_NOTES);
   if (measure.lines(r.text, typeSize('footnote'), false, CHROME.footnote.w) > FOOTNOTE_LINES) throw new Error('the allocation slide\'s footnote does not fit its two lines');
   return { text: r.text, overflow: r.overflow };
 }
@@ -287,30 +311,59 @@ export function renderEntityAllocation(
     const page = p + 1;
     const blockMix = pg.cols.map((c) => mix.columns[c] as EntityMixColumn);
     const drawn = blockMix.filter((c) => c.shares !== null);
-    const leftOut = pg.chart ? blockMix.filter((c) => c.shares === null).map((c) => c.label) : [];
+    const leftCols = pg.chart ? blockMix.filter((c) => c.shares === null) : [];
+    const leftOut = leftCols.map((c) => c.label);
     const rounding = pg.chart && drawn.some((c) => !printedAddsUp(c.shares as number[]));
     const leftOutText = leftOut.length ? leftOutOfChartSentence(matrix.level, leftOut) : null;
-    const tail = [...(leftOutText ? [leftOutText] : []), ...(rounding ? [ROUNDING_SENTENCE] : [])];
+    const roundingTail = rounding ? [ROUNDING_SENTENCE] : [];
     const pageFigures = pg.rows.flatMap((r) => [...pg.cols.map((c) => r.cells[c] as Figure), ...(r.total ? [r.total] : [])]);
     // D49 (e): the asset cells the chart draws as a segment (a share above 0) carry their notes to this slide.
     const segments = pg.chart
       ? drawn.flatMap((c) => assetRows.filter((_r, k) => ((c.shares as number[])[k] as number) > 0).map((r) => r.cells[c.index] as Figure))
       : [];
-    let foot = footnote(vm, head, pageFigures, segments, tail, measure);
-    // Code review V-123a2 F2: when no column of the block is drawn and the names are long, the left-out sentence would go
-    // to the speaker notes; it is then printed whole in the not-drawn note's box, after "Chart not drawn: ...", on this slide.
+    // D61 and D65 (M1) (the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them): when
+    // the names cannot fit, they give way to the count of the NAMED columns left out; a "Client not given" / "Distributor
+    // not given" column left out keeps the existing D49 (a) sentence for that column alone. The named columns' full
+    // sentence goes to the slide's speaker notes, where the count points.
+    const namedOut = leftCols.filter((c) => !isNotGivenColumn(matrix, c)).map((c) => c.label);
+    const notGivenOut = leftCols.filter((c) => isNotGivenColumn(matrix, c)).map((c) => c.label);
+    const countText = namedOut.length ? leftOutCountSentence(matrix.level, namedOut.length) : null;
+    const countForm = [
+      ...(countText ? [countText] : []),
+      ...(notGivenOut.length ? [leftOutOfChartSentence(matrix.level, notGivenOut)] : []),
+    ];
+    const moved: string[] = [];
+    const moveNamed = (): void => { if (namedOut.length) moved.push(leftOutOfChartSentence(matrix.level, namedOut)); };
+    let foot: { text: string; overflow: string[] };
     let emptyText = ENTITY_CHART_NOT_DRAWN;
-    if (pg.chart && drawn.length === 0 && leftOutText && foot.overflow.includes(leftOutText)) {
-      foot = footnote(vm, head, pageFigures, segments, tail.filter((s) => s !== leftOutText), measure);
-      emptyText = `${ENTITY_CHART_NOT_DRAWN} ${leftOutText}`;
-      const height = measure.lines(emptyText, typeSize('body'), false, L.chart.w) * typeSize('body') * 1.2;
-      if (height > L.chart.h) throw new Error(`${spec.id}: the left-out sentence does not fit the not-drawn note's box`);
+    if (pg.chart && drawn.length === 0) {
+      // D53: every column of the block is left out: the box reads "Chart not drawn." and the sentence naming who was left
+      // out and why, and the footnote no longer carries that sentence (it would say it twice). D61: when the box cannot
+      // hold the names, the count stands in the box and the names go to the notes; a deck never refuses (D26).
+      foot = footnote(vm, head, pageFigures, segments, roundingTail, measure);
+      const boxH = (text: string): number => measure.lines(text, typeSize('body'), false, L.chart.w) * typeSize('body') * 1.2;
+      emptyText = leftOutText ? `${ENTITY_CHART_NOT_DRAWN} ${leftOutText}` : ENTITY_CHART_NOT_DRAWN;
+      if (boxH(emptyText) > L.chart.h) {
+        emptyText = [ENTITY_CHART_NOT_DRAWN, ...countForm].join(' ');
+        moveNamed();
+      }
+    } else {
+      foot = footnote(vm, head, pageFigures, segments, [...(leftOutText ? [leftOutText] : []), ...roundingTail], measure);
+      // D61: a chart IS drawn and the sentence naming the columns left out cannot stay in the footnote (code review V-126a
+      // F2): the count takes its place there, protected, and the names go to the notes. A sentence that fits stays whole.
+      if (leftOutText && foot.overflow.includes(leftOutText)) {
+        foot = footnote(vm, head, pageFigures, segments, [...countForm, ...roundingTail], measure);
+        moveNamed();
+      }
     }
+    // The speaker notes: what the footnote could not hold, then the names the count points to. A count that itself did
+    // not fit the footnote is not repeated there: the names it stands for are.
+    const notes = [...foot.overflow.filter((s) => !(moved.length > 0 && s === countText)), ...moved];
     const slide: PptxSlide = pptx.addSlide();
     addChrome(slide, { title: matrix.title, page, pages: pages.length, logo: opts.logo, previewMarker: marker, footnote: foot.text });
-    if (foot.overflow.length) {
-      slide.addNotes(foot.overflow.join(' '));
-      for (const s of foot.overflow) if (!overflowNotes.includes(s)) overflowNotes.push(s);
+    if (notes.length) {
+      slide.addNotes(notes.join(' '));
+      for (const s of notes) if (!overflowNotes.includes(s)) overflowNotes.push(s);
     }
     layout.push({ block: pg.block, chart: pg.chart, table: pg.rows.length > 0, leftOut, rounding });
 

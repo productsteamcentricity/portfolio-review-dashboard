@@ -240,19 +240,22 @@ describe('D49 (e) and code review F2 in the shared builder (C-10 and C-09)', () 
     assert.ok(!result.overflowNotes.includes(sentenceText), 'not moved to the speaker notes');
     const note = s.shapes.find((x) => x.name === N.chartEmpty)!;
     assert.equal(note.text, `${ENTITY_CHART_NOT_DRAWN} ${sentenceText}`);
-    assert.equal(ENTITY_CHART_NOT_DRAWN, 'Chart not drawn: not applicable.');
+    // D53 (W-117c; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it).
+    assert.equal(ENTITY_CHART_NOT_DRAWN, 'Chart not drawn.');
     for (const r of note.runs) assert.equal(r.size, typeSize('body'));
     assert.ok(!footOf(s).includes(sentenceText));
     const boxes = s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
     assert.ok(boxes <= (ENTITY_LAYOUT.textBoxBudget as number), `${boxes} text boxes`);
   });
 
-  test('short names, every column left out: the note alone, the sentence in the footnote (as before)', async () => {
+  test('short names, every column left out: D53, the note and the sentence in the box, the footnote without it', async () => {
     const { review, vm } = run([row('Alpha', 'Equity', 1.0, { dist: 'P' }), row('Alpha', 'Debt', -0.2, { dist: 'P' }), row('Beta', 'Equity', 1.0, { dist: 'Q' }), row('Beta', 'Hybrid', -0.1, { dist: 'Q' })]);
-    const { inv } = await deck(vm, review.totals.counts.withoutDistributor);
+    const { inv, result } = await deck(vm, review.totals.counts.withoutDistributor);
     const s = inv.slides[0]!;
-    assert.equal(s.shapes.find((x) => x.name === N.chartEmpty)!.text, ENTITY_CHART_NOT_DRAWN);
-    assert.ok(footOf(s).includes(leftOutOfChartSentence('distributor', vm.matrices.distributor.columns.map((c) => c.label))), footOf(s));
+    // D53 (W-117c; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it).
+    assert.equal(s.shapes.find((x) => x.name === N.chartEmpty)!.text, 'Chart not drawn. Distributors with a market value of 0 or less, or with a negative part, are left out of the chart: Q, P.');
+    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026. 2 distributors.');
+    assert.deepEqual([s.notes, result.overflowNotes], ['', []]);
   });
 });
 
