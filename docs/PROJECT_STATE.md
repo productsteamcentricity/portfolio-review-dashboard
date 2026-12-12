@@ -1,6 +1,22 @@
 # Project state
 
-**Last updated:** 12 Dec 2026 (registers-23, records round 23, for the Moderator).
+**Last updated:** 13 Dec 2026 (registers-24, records round 24, for the Moderator).
+
+- **Records (13 Dec 2026, registers-24, docs only):** PRs #233 to #236 below, the owner's rulings 33 and 34, the Moderator's decisions D122 to D132 under the delegation of 10 Dec 2026, and the change to the live page's join of IRR-file transactions to holdings being prepared (CR-0015, TA-28; prepared, NOT published). Main `f095281`; `/next/` 12,658,880 bytes, SHA-256
+  `24e5038463530033a03f298307faa8c2776ab06efbc920a85cb09883589c8a30` (it was 12,648,643 bytes at registers-23); the live page is unchanged (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`). On the preview now, plus: the Review Snapshot and the Observations slide print no engine key, no status in capitals, no rule id and no composer reason (PR #233); plain sentences on the Performance, Overlap and Contributors slides, with the reconcile note and the zero-flows line off the deck (PR #236); proof tests that client and adviser scopes add up to the family (PR #235; tests only). Merge times are those of the merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #233 | 12 Dec 23:29 | `0786118` | client deck: no engine text on the Review Snapshot and Observations slides | changed: 12,657,800 bytes |
+  | #234 | 12 Dec 23:43 | `e343bf2` | records round 23 (documents only) | unchanged: 12,657,800 bytes |
+  | #235 | 13 Dec 00:11 | `8752ee9` | tests: client and adviser scopes add up to the family; titles and file names carry the scope (tests only) | unchanged: 12,657,800 bytes |
+  | #236 | 13 Dec 00:48 | `f095281` | client deck: plain sentences on the Performance, Overlap and Contributors slides | changed: 12,658,880 bytes |
+
+- **The owner's rulings:** 33 (12 Dec 2026: "Yes, prepare it", preparing a fix for the live dashboard's XIRR join only) and 34 (13 Dec 2026: "Build reduced slide", the Portfolio Quants slide in the first release in a reduced form), each as an owner row in his own words in the decision log (section 2.4).
+- **The Moderator's decisions under the delegation** (decision log section 2.6; the owner can overturn each): D122 to D132 (eleven), each with its built status.
+- **Release blockers:** OPEN: engine text on client slides (KI-487: first piece merged, PR #233; the system sentences are built, PR #236; the SWOT slide, the working marks and the wording points are queued or in build), the join of IRR flows to holdings (KI-504; the guarded join for the new build is built and under review, not merged: no pull request for it is open at this base) and the two books of the mutual fund book (KI-505) and the Direct-plan reading (KI-506).
+- **New rows** KI-505 to KI-512; notes on KI-487, KI-495, KI-499, KI-500, KI-374, KI-386; KI-504 updated.
+- **Next:** the guarded join in the new build (KI-504) and the prepared change to the live page's join (CR-0015), the book check, the Direct-plan reading, no percent of a negative total (KI-507), the wording pieces, the worksheet's second screen, the reduced Portfolio Quants slide (ruling 34, D131), the proofs still to do; the release stays the owner's (question 86).
 
 - **Records (12 Dec 2026, registers-23, docs only):** PRs #214 to #232 below, the owner's rulings 29 to 32 (11 and 12 Dec 2026) and his instructions of 12 Dec 2026, and the
   Moderator's decisions D60 to D121 under the owner's delegation of 10 Dec 2026. Main `0ada4a9`; `/next/` 12,648,643 bytes, SHA-256
