@@ -416,6 +416,17 @@ function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector'
   return `${lead}: ${parts.join('; ')}. ${standing}`;
 }
 
+/** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; ticket check 9
+ * amendment 7): the engine's top 10 company share as a figure, in a context of its OWN (context(o, scope), so a reason naming a
+ * holding of negative value keeps its tail): a missing figure's status and "Why a dash" notes stay in `notes` here and never
+ * enter the equity view-model's notes. */
+function topTenOf(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM['topTen'] {
+  const ctx = context(o, scope);
+  const t = scope.equity.top10;
+  const figure = fig(ctx, 'lt.equity.top10', t.pct, 'pct');
+  return { figure, count: t.n, notes: notesOf(ctx) };
+}
+
 /** The equity look-through of one scope. */
 export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): EquityVM {
   const ctx = context(o, scope);
@@ -461,6 +472,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
       e.sectorTop3.keys.map((k) => plainText(e.sectors.lines.find((l) => l.key === k)?.label ?? k))),
     sectorsNotRanked: notRankedText(e.sectors, e.sectorTop3, 'sector'),
     companiesNotRanked: notRankedText(e.companies, e.top10, 'company'),
+    topTen: topTenOf(scope, o),
     companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
     /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
     companyMarketCap: Object.fromEntries(e.companies.shown.filter((l) => l.kind === 'component' && e.companyMarketCap[l.key] !== undefined)
