@@ -272,7 +272,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const d11Names = d11 >= 0 ? holdingsWithoutFlowsNames(scope.notes[d11] as Note) : null;
   const d11Order = d11 >= 0 ? holdingsWithoutFlowsLargestFirst(scope.notes[d11] as Note) : null;
   scope.notes = scope.notes.map((x) => ({ id: x.id, text: deckNoteText(x) }));
-  if (d11Names !== null && d11Order !== null && d11Names.length > 1 && sourceOf(allRows).length > 0 && allRows.some(usesBase)) {
+  if (d11Names !== null && d11Order !== null && d11Names.length > 0 && sourceOf(allRows).length > 0 && allRows.some(usesBase)) {
     const form = { order: d11Order, deck: true };
     const withNote = (text: string): void => { scope.notes[d11] = { id: D11_NOTE, text }; };
     const fitsWorst = (): boolean => {
@@ -287,6 +287,11 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     }
     // N at most k: the full list in the base file's order (without the id).
     withNote(holdingsWithoutFlowsText(d11Names, k, form));
+    // W-141b, D114 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; it revises
+    // D89's "never fewer than one name"): when even one name does not fit (naming it would bring back pages of one row),
+    // the note names no holding and keeps the count N; every such row stays marked on the table (or the page says
+    // "XIRR: as given in the base file."). A note that fits is untouched.
+    if (k === 1 && !fitsWorst()) withNote(holdingsWithoutFlowsText(d11Names, k, { ...form, countOnly: true }));
   }
   const general = scope.notes.filter((x) => !x.id.startsWith('missing-'));
   const footOf = (rows: readonly ReturnsContributionRow[]) => {
