@@ -15,6 +15,102 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   without changing anything else."; on the slides' gold-price and US-dollar figures, shown as the research team wrote them: "Yes, as
   they are (Recommended)".
 
+### Changed (records, registers-23, 12 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
+- **Scope:** one entry for each pull request merged from #214 to #232 (11 and 12 Dec 2026), copied from the pull request texts and the reviews' follow-ups; the owner's rulings 29 to 32 and his two instructions of 12 Dec 2026 as owner rows; the Moderator's decisions D60 to D121 under the delegation (each one the owner can overturn); `docs/KNOWN_ISSUES.md`: KI-480 closed, notes on the rows named in `docs/PROJECT_STATE.md`, KI-487 to KI-504 added (KI-487 and KI-504 are open release blockers); `docs/coordination/PENDING_USER_INPUT.md`: question 88 added, 85, 86 and 87 updated, none answered; the matrix and regression plan rows checked against the code and the test headers; `docs/PRD.md` section 13; `docs/PROJECT_STATE.md`.
+
+### Added and changed (11 and 12 Dec 2026: PRs #214 to #232; the Review Snapshot, title, allocation, performance and Contributors slide corrections, the first screen of the manual worksheet and its calculation and store; the live page is unchanged throughout)
+Each entry names whether the preview page (`/next/`) changed. Bytes are those of the preview read after the merge. "The Moderator's decision" means a decision under the owner's delegation of 10 Dec 2026 (decision log section 2.6; he can overturn it).
+- **#214 Review Snapshot: a shortened fund list no longer costs another finding its sentences (changes `/next/`: 12,550,520 bytes):** the other rows keep the form they had
+  before the shortening and the list takes the room that is left; only if not even one name fits do the other rows give way, just far enough for one name, and the list then
+  prints as many names as fit in that room; if nothing fits the title row stays. The approved sentence and "and N other funds" print whole or not at all; the names are the
+  first of the existing order. Of 864 test decks 858 are identical part by part; the other 6 differ on this slide only. The Moderator's decisions D52, D57 and D60. Two
+  reviews (code: 940 generated cases, no throw; figures and what a client reads: 14 cases). Merged before records round 22 (round 22 still called it in build). KI-474 narrowed. Full suite: 5,067 of 5,067 in UTC; in Asia/Kolkata 5,066 pass, the one failure being the known wall-clock timing test on a loaded local machine.
+- **#215 deck: the title slide and the file's title say the scope (changes `/next/`: 12,553,784 bytes):** at a client or adviser scope the scope's label, in the words the other
+  slides already print for it, is the first line of the existing date box (no new box); the file's title property reads "<family> Portfolio review, Client 1" or "..., Adviser 2",
+  never a name; with no family label typed the title slide draws no label box and the date moves up; the family label is normalised (runs of spaces no longer make the deck
+  fail); a deck is never refused (a family label that cannot fit beside the scope line is left out; a scope label too long to fit prints the position word). A family deck
+  with a typed label is byte-identical. The Moderator's decisions D44, D54, D55 and D58. Two reviews (code: 608 generated cases, no throw, no name in the file properties;
+  what a client reads: five scopes). KI-455 narrowed. Full suite in Asia/Kolkata and in UTC: 5,080 tests, 5,079 pass in each (the one failure is the known wall-clock timing test on a loaded local machine; before the last merge of main: 5,068 of 5,068 in both).
+- **#216 CI: the test job gets 30 minutes instead of 15 (`/next/` unchanged):** the suite runs twice in the `next` job (Asia/Kolkata and UTC) and took 13 to 15 minutes on a hosted
+  runner; at the limit of 15 minutes a slower runner was cancelled during the second run with no test failing (it happened on a documents-only pull request and on one run on
+  main on 11 Dec 2026). One line of the workflow and its comment. The owner's "Yes, raise it" (12 Dec 2026). A later piece may run the two time zones as parallel jobs. No test or application code changes.
+- **#217 tests: privacy scan of decks made for one client or one adviser (tests only; `/next/` unchanged):** a synthetic family (three clients, one split between two advisers,
+  a holding with no client, one with no adviser, an excluded one, a negative one) goes through the real store and deck builder at every client and adviser scope; every slide
+  text, speaker note, alt text, chart cache, chart workbook cell and document property of 37 decks is searched for any out-of-scope client label, adviser label, holding name
+  or amount: none found; negative controls prove the scan finds a planted leak in each of the five kinds of part. Six tests for a deck built before the overlap fund or threshold
+  changed. One expected gap pinned: when two clients carry the same label the title slide prints the picker's working ending "(in the base file: ...)". KI-501. Full suite: 5,110 of 5,110 in Asia/Kolkata and in UTC; the new files 30 of 30 in both.
+- **#218 allocation slides: no refused deck, a count when names cannot fit (changes `/next/`: 12,555,181 bytes):** a long list of clients or distributors left out of the chart no
+  longer stops the deck from building; the box that replaces a chart reads "Chart not drawn." followed by the sentence saying who is left out and why; when names cannot fit,
+  "N clients with a market value of 0 or less, or with a negative part, are left out of the chart; their names are in the notes under this slide." (only named clients or
+  distributors are counted; the full sentence is in the speaker notes); "Further reasons for a dash are in the notes under this slide." prints only when the slide shows a dash;
+  the Distributor Allocation slide is under AC-20. The Moderator's decisions D53, D61 and D65. 320 generated families: no throw, every count right. Two reviews (financial: 36
+  cases per slide; code: 360 generated families). KI-475 narrowed; KI-500. Full suite: 5,108 of 5,108 in Asia/Kolkata and in UTC; AC-20 19 of 19.
+- **#219 performance: a group with no fund to show still footnotes its benchmark reasons (changes `/next/`, same size: 12,555,181 bytes):** the screen and the performance slide now say
+  in the notes why a group's benchmark cannot be shown (series missing, benchmark not named, not recognised, equity-only), as the workbook did; no new wording; the sentences about
+  the funds come before the benchmark reasons, one order everywhere. The Moderator's decisions D63, D66, D80 and D83. The financial review refused the first version on the
+  order of the notes; after the fix both reviews GO. KI-480 closed. Full suite: 5,146 of 5,146 in Asia/Kolkata and in UTC; the AC-11 and performance files 61 of 61 in both.
+- **#220 worksheet: the plan model and the pure engine that applies it (`/next/` unchanged: nothing imports the engine yet):** the first piece of the manual worksheet: the
+  analyst's rows (Exit, Retain, Partial Rebalance, New Addition, Top-Up; an amount or a percent; where each redeemed rupee goes), money held in whole paise and percents in whole
+  basis points, one bad row refuses the whole plan with every refused row listed in words, three totals (Amount Being Rebalanced, Proposed for Redeployment, Unallocated), the
+  holdings after the plan; no rule, no suggestion, no tax or exit-load figure. The Moderator's decisions D68 to D75 and D82. 4,024 generated plans: no throw, money exact to the
+  paisa; 11 hand-worked plans equal to the paisa. Both reviews refused the first version on small points (a negative-value holding stopped the calculation; a rounding slip on
+  negative percentages); after the fix both GO WITH FOLLOW-UPS. KI-493. Full suite: 5,210 of 5,210 in Asia/Kolkata; 5,209 of 5,210 in UTC (the one failure is the known wall-clock test "300 funds under 5 s of CPU" on a loaded machine); the piece's tests 72 of 72 in both.
+- **#221 Review Snapshot: overlap share and neutral lines for silent families (changes `/next/`: 12,558,411 bytes):** the overlap tile's note ends with how many pairs of the
+  funds ticked share 35.00% or more; when the overlap, concentration or fund-quality rule was evaluated and its trigger was not met the row prints the rule's own neutral line, only
+  where it can be known (the reason is exactly "trigger not met"; for concentration only when funds with no fund house given cannot put a house above the cap, else section 2's
+  existing sentence; for fund quality only when at least 50.00% of the mutual fund book could be compared); a row with no neutral line keeps its "Not built: ..." tail. The
+  Moderator's decisions D4 and D5 (revised), D67, D76 to D79. 26 of 34 compared decks byte-identical; 8 differ on this slide only. The financial review refused the first version
+  on the two guards; after the fix both reviews GO WITH FOLLOW-UPS. KI-496. Full suite on the final head: 5,182 of 5,182 in Asia/Kolkata and in UTC; the piece's files 277 of 277 in both.
+- **#222 worksheet: the plan in the store (changes `/next/`: 12,564,650 bytes; no screen, no file content):** add, change and remove a row and the "keep the Unallocated Balance as cash"
+  tick; the plan resets only on a new base file, an unreadable or refused file, or Remove, and survives an as-on change, a label edit, a monitor upload and a failed recalculation
+  (a row whose holding has gone is kept and refused in words); the plan is outside a Review Only file's identity (bytes identical with and without a plan); audit entries hold
+  positions and counts only. The Moderator's decisions D68, D72 and D90. 1,200 random sequences of 30,000 events kept or reset the plan exactly as decided. Both reviews GO WITH
+  FOLLOW-UPS. KI-493. Full suite: 5,290 of 5,290 in Asia/Kolkata and in UTC.
+- **#223 performance: no lone benchmark row, no empty table (changes `/next/`: 12,564,842 bytes):** a group in which no fund could be shown is no longer drawn (its notes still name or
+  count the funds and say why); "Benchmarks as on" prints only beside a benchmark row; a bucket with no row prints its title and notes and draws no table and leaves out the note on how
+  returns are stated; the workbook's Performance sheet and the Review Snapshot are unchanged; the deck acceptance test still checks a drawn performance table through a one-fund deck.
+  The Moderator's decisions D81 and D84 to D86. 39 fixture families before and after. Both reviews GO (financial with follow-ups). Release blocker closed: KI-488. Full suite: 5,264 of 5,264 in Asia/Kolkata and in UTC.
+- **#224 Contributors slide: the base-file XIRR note no longer takes the table's room (changes `/next/`: 12,566,589 bytes):** the note keeps the true count of holdings whose XIRR is taken
+  from the base file, names the first few that fit (at most five, never fewer than one) then "and K more", the same note on every page; each such row stays marked on the table; the
+  screen and the workbook name every holding; where all names fit the slide is byte-identical. The worst measured case goes from 12 pages to 1. The Moderator's decisions D87 to D89.
+  Both reviews GO (financial with follow-ups). Release blocker closed in part: KI-489. Full suite: 5,261 of 5,261 in Asia/Kolkata and in UTC.
+- **#225 worksheet: the list of funds that can be added (`/next/` unchanged: nothing imports it yet):** 4,706 entries from the embedded performance tables, the look-through names and
+  files uploaded in the review; a typed name is kept exactly as typed and marked as having no data; a benchmark row is never offered; no asset class is guessed (taken from the
+  monitor's sheet only where that sheet holds one asset class; 1,481 entries read "Not classified" with a reason); held funds are marked per client; a Direct plan and its Regular
+  twin are two entries. The Moderator's decisions D73, D91 and D92. One review (code and domain) refused the first head because a sheet that mixes asset classes was read as Debt;
+  after the fix GO WITH FOLLOW-UPS. KI-494. Full suite: 5,315 of 5,315 in Asia/Kolkata and in UTC; the page's bytes equal the base's.
+- **#226 deck acceptance: recognised funds join the AC-20 family (tests only; `/next/` unchanged):** AC-20 was built from a family whose funds the reference data does not recognise;
+  three recognised funds join it, with new assertions (the performance tables by bucket; one fund's row equals the one-fund deck's row; the Observations slide's text-box count);
+  one EXPECTED GAP pinned (the app's text-box budget for the Observations slide is below what the slide draws with a matched fund). The Moderator's decision D87 (1). KI-502. AC-20: 20 of 20 and the full suite 5,333 of 5,333 in Asia/Kolkata and in UTC.
+- **#227 Contributors slide: the caveat stays on the slide; largest holdings named first (changes `/next/`: 12,568,755 bytes):** "(an approximation, not an attribution)" is protected on
+  the face of every page that shows contributions (before, 58 of 135 measured scopes had a page without it); the note names the largest holdings by current market value first
+  (a missing value last; ties in the file's order) and ends "and K other holdings"; decision and requirement ids leave the slide's face and its notes page; the screen and the
+  workbook keep the file's order and their ids. The Moderator's decisions D97, D102, D108 and D111. Both reviews GO WITH FOLLOW-UPS. Release blocker closed: KI-490. Full suite: 5,338 of 5,338 in Asia/Kolkata and in UTC.
+- **#228 worksheet: corrections to the calculation and the store (changes `/next/`: 12,603,736 bytes; nothing on screen):** a fund is "already held" only through an included holding
+  of the same instrument and plan; the below-zero refusal only when every included holding is below zero; a malformed row is refused with an existing sentence and never throws;
+  the audit detail carries the row's own number; the fund list is read through one memoised store method and one function reads the plan against it. The Moderator's decisions D94,
+  D98 and D101. Every reported fault reproduces at the base and is gone at the head; 2,000 random plans: no throw. Both reviews GO WITH FOLLOW-UPS. KI-493. Full suite: 5,364 of 5,364 in Asia/Kolkata and in UTC.
+- **#229 Review Snapshot: the share of the 10 largest companies (changes `/next/`: 12,604,914 bytes):** one note line, "The 10 largest companies are 48.20% of the gross equity looked
+  through." (fewer than ten: the number ranked; one company: the share is not shown; missing: not available), the same figure and count as the concentration card; a reason for a missing
+  figure prints only from a short allow-list of plain reasons, compared exactly; no note when the scope has no equity view. A fully covered note costs the shortened list no names;
+  under partial coverage it can cost up to six names in the largest cases (the dropped names stay counted in "and N other funds"). The Moderator's decisions D105, D112, D113 and
+  D118. 39 families: 24 identical, 15 differ on this slide only. Both reviews refused the first version (a working mark could reach the slide; "holdings" meant two things); after
+  the fix both GO WITH FOLLOW-UPS. KI-497. Full suite: 5,356 of 5,356 in Asia/Kolkata and in UTC.
+- **#230 Contributors slide: the note gives the count when a name does not fit (changes `/next/`: 12,605,100 bytes):** when even one holding's name does not fit beside the caveat the
+  note names no holding and gives the count ("3 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR."); each such row stays
+  marked; a note that fits is unchanged (335 measured scopes byte-identical); with the largest holding's name at 100 to 400 characters no page has one row. The Moderator's decision
+  D114. Both reviews GO. Release blocker closed: KI-491. Full suite: 5,339 of 5,339 in Asia/Kolkata and in UTC; decks and workbooks for 48 synthetic families byte-identical.
+- **#231 worksheet: the screen, part 1 (changes `/next/`: 12,646,766 bytes; section 6 of the app):** five action boxes (Exit, Retain, Partial Rebalance, New Addition, Top-Up) and a plan table
+  that starts empty; rows for funds a client holds, with linked amount and percent, an action select and a rationale; the totals strip (Total Portfolio CMV, Amount Being Rebalanced, %
+  of Portfolio Rebalanced, Proposed for Redeployment, Unallocated Balance, the cash tick); every refusal beside its row ("Row n: reason."); a typed amount never silently becomes another
+  amount; an excluded holding is not offered and a holding below zero has its own label. Not in it: where redeemed money goes, the fund picker, the holdings after the plan, the With
+  Rebalancing files. The Moderator's decisions D95, D98 to D101, D115 to D117. Browser tests 246 of 246, keyboard only. The financial review refused the first version on one wording
+  fault (an excluded holding's entry could be mistaken for the client's real holding; every figure right to the paisa); after the fix both GO WITH FOLLOW-UPS. KI-495. Full suite: 5,450 of 5,450 in Asia/Kolkata and in UTC.
+- **#232 Performance slide: a page with no table says why in its body (changes `/next/`: 12,648,643 bytes, SHA-256 `935f8c20...`):** a bucket with nothing to tabulate prints its notes in one
+  body text box ("C-22 notes", 9 pt) in the same words and order; notes that do not fit go to the footnote, then to the slide notes behind "More notes in the slide notes."; a slide with a
+  table is byte-identical (0 of 52 changed; 135 of 135 table-less slides changed as intended). The Moderator's decisions D107 and D110. Both reviews GO WITH FOLLOW-UPS. Release blocker
+  closed: KI-492. Full suite: 5,471 of 5,471 in Asia/Kolkata and in UTC.
+
 ### Changed (records, registers-22, 11 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` byte-identical to its base)
 - **Scope:** one entry for each pull request merged from #205 to #212 (11 Dec 2026), copied from the pull request texts, the workers' record lines and
   the reviewers' notes, and the Moderator's decisions D50 to D59 under the owner's delegation of 10 Dec 2026. No new owner ruling was made on 11 Dec
