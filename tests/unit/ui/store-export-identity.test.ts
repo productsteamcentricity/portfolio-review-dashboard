@@ -228,3 +228,23 @@ describe('W-72 item 3: the section 2 slide and the workbook', () => {
     assert.equal(exportsOf(c.store), log + 1);
   });
 });
+
+// W-132 (the design note's identity rule; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+// overturn it): the plan is in a deck's identity only in the With Rebalancing mode. Review Only: a plan edit while the deck is
+// made leaves it saved. With Rebalancing (a hand-built state: the store refuses RB until B12): a plan edit is a change.
+describe('W-132: the rebalancing plan and the deck\'s save check', () => {
+  const holdingRow = (s: ReturnType<Store['get']>) => {
+    const h = s.review!.holdings.find((x) => x.inclusion.status === 'included' && x.cmv.kind === 'value')!;
+    return { action: 'Exit', holdingIds: [h.id], client: h.clientId!, destinations: [], rationale: '' } as never;
+  };
+  test('Review Only: a plan row added while the deck is made: saved and audited once', () => keepsTheDeck((c) => c.store.dispatch({ type: 'plan-row-add', row: holdingRow(c.store.get()) })));
+  test('With Rebalancing: a source made before a plan edit is not the same', async () => {
+    const c = await ready();
+    const rb = (s: ReturnType<Store['get']>) => ({ ...s, observations: { ...s.observations, mode: 'RB' as const } });
+    const check = deckSourceCheck(deckSourceOf(rb(c.store.get()), { kind: 'full' })!);
+    assert.equal(check(deckSourceOf(rb(c.store.get()), { kind: 'full' })), true);
+    c.store.dispatch({ type: 'plan-row-add', row: holdingRow(c.store.get()) });
+    assert.equal(check(deckSourceOf(rb(c.store.get()), { kind: 'full' })), false);
+    assert.equal(deckSourceCheck(deckSourceOf(c.store.get(), { kind: 'full' })!)(deckSourceOf(c.store.get(), { kind: 'full' })), true);
+  });
+});

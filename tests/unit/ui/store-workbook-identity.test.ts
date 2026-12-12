@@ -190,3 +190,26 @@ describe('W-118b1: a change of the scope or the overlap choice DURING a save sto
     assert.deepEqual(c.saved, []);
   });
 });
+
+// W-132 (the design note's identity rule; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
+// overturn it): the plan is in the workbook's identity only in the With Rebalancing mode (the RO and RB rows of the truth
+// table). With Rebalancing is a hand-built state: the store refuses it until B12.
+describe('W-132: the rebalancing plan and the workbook\'s save check', () => {
+  test('Review Only: plan rows added while the workbook and the deck are made: both saved; With Rebalancing: a plan edit is a change', async () => {
+    const c = ready();
+    const add = () => {
+      const s = c.store.get();
+      const used = new Set(s.scenario.plan.rows.flatMap((r) => ('holdingIds' in r ? r.holdingIds : [])));
+      const h = s.review!.holdings.find((x) => x.inclusion.status === 'included' && x.cmv.kind === 'value' && !used.has(x.id))!;
+      c.store.dispatch({ type: 'plan-row-add', row: { action: 'Exit', holdingIds: [h.id], client: h.clientId!, destinations: [], rationale: '' } as never });
+    };
+    assert.deepEqual(await duringSave(c, add), { workbook: 'current', deck: 'current' });
+    assert.deepEqual(c.saved, ['workbook', 'deck']);
+    const rb = (s: AppState): AppState => ({ ...s, observations: { ...s.observations, mode: 'RB' } });
+    const check = workbookAt(rb(c.store.get()));
+    assert.equal(check(rb(c.store.get())), true);
+    add();
+    assert.equal(check(rb(c.store.get())), false);
+    assert.equal(workbookAt(c.store.get())(c.store.get()), true);
+  });
+});
