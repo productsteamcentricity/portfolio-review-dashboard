@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import {
-  buildReturnsVM, deckNoteText, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+  buildReturnsVM, deckNoteText, printedOnDeck, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
 } from '../../../app/src/views/returns.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
@@ -245,6 +245,9 @@ test('(6) no decision or parity id on the slide or its slide notes; the screen k
   assert.equal(deck.get('redeemed'), '1 instrument has flows and no current holding; it stays in the since-inception figures: Sample Redeemed Fund (Sample Client A).');
   assert.match(deck.get('unassigned')!, /^Flows without a distributor: 2 fund flows over 1 instrument, .*, reported on their own line and never spread across distributors\.$/);
   assert.equal(deck.get(D11), `4 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${[0, 1, 2, 3].map((i) => nm(i, false)).join(', ')}.`);
-  for (const [id, t] of deck) if (!id.startsWith('missing-')) assert.ok(text.includes(t), `${id} printed in its deck form`);
+  // W-115c re-pin (D126 (3), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
+  // reconcile note is not printed on a deck; every other note is, in its deck form.
+  for (const [id, t] of deck) if (!id.startsWith('missing-') && id !== 'reconcile-d13') assert.ok(text.includes(t), `${id} printed in its deck form`);
+  assert.ok(!text.includes('reconcile rule') && !printedOnDeck(s.notes.find((n) => n.id === 'reconcile-d13')!, s), 'the reconcile note is not on the slide');
   assert.deepEqual(faultLines(packageFaults(readPackage(r.bytes))), [], 'AC-20 package checks');
 });

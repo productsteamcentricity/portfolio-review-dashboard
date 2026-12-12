@@ -17,6 +17,8 @@
 
 import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/overlap-vm.ts';
 import { HEAT_BAND_FROM_PCT, overlapCountSentence, overlapHeatBandOf } from '../../../views/overlap.ts';
+import { displayPct } from '../../../views/format.ts';
+import { SAME_PORTFOLIO_PCT } from '../../../engine/overlap.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
@@ -47,8 +49,18 @@ export const C17_BANDS = [
 export const C17_DIAGONAL = '#B98C5A';
 /** W-62b follow-up 3: the legend's swatches: the bands, then the diagonal's fill. */
 export const C17_LEGEND: ReadonlyArray<{ fill: string; label: string }> = [...C17_BANDS, { fill: C17_DIAGONAL, label: 'The same fund' }];
-/** The line on index overlap (moderator's addition 5): the engine exists, no screen view-model carries its figures yet. */
-export const C17_INDEX_LINE = 'Overlap with an index: not computed, because index overlap is not shown in this version.';
+/** The line on index overlap (moderator's addition 5): the engine exists, no screen view-model carries its figures yet.
+ * W-115c (D122 (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them): a
+ * client slide does not say "in this version". */
+export const C17_INDEX_LINE = 'Overlap with an index is not shown.';
+/** The id of the view-model's note that defines the overlap (views/overlap.ts). */
+export const C17_OVERLAP_DEF_ID = 'overlap-def';
+/** W-115c (amendment c1 of the ticket check TC-21; D122 (10), D126; the Moderator's decisions under the owner's delegation of
+ * 10 Dec 2026, he can overturn them): the deck's form of that note, chosen here by the note's id (the screen keeps "the engine
+ * reads"): the same definition and line, without the program speaking. */
+export const C17_OVERLAP_DEF_DECK = `The overlap of two funds is the sum, over the companies both hold, of the smaller of the two weights, each as a share of the whole fund. A pair from ${displayPct({ kind: 'value', v: SAME_PORTFOLIO_PCT, unit: 'pct', prov: { sources: [], method: 'the same-portfolio line' } }).text} up prints 100.00%: the two are taken as the same portfolio.`;
+/** A note of the overlap view-model as this slide prints it (by id; the text of every other note unchanged). */
+const deckNote = (n: { id: string; text: string }): string => (n.id === C17_OVERLAP_DEF_ID ? C17_OVERLAP_DEF_DECK : n.text);
 /** W-85: the legend's lead (wording a default awaiting the owner; the cut-offs are his ruling of 7 Dec 2026). */
 export const C17_LEGEND_LEAD = `Fills of this slide (the same cut-offs as the screen, ${HEAT_BAND_FROM_PCT.medium}%, ${HEAT_BAND_FROM_PCT.high}% and ${HEAT_BAND_FROM_PCT['very-high']}%):`;
 /** W-85, W-98: the line that stands for the names of the hybrid funds when they do not fit on the slide (the words "This applies
@@ -126,7 +138,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     sentence(xmlSafe(opts.scopeLabel)), sentence(vm.asOn),
     `${overlapCountSentence(vm)} (the funds ticked and the threshold set in section 4).`,
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
-    ...vm.notes.filter((n) => n.id === 'overlap-def').map((n) => n.text),
+    ...vm.notes.filter((n) => n.id === C17_OVERLAP_DEF_ID).map(deckNote),
     C17_INDEX_LINE,
     // W-62b F-B1: the basis of the pair figures (how a hybrid or arbitrage fund is measured, the owner's sentence) and
     // what the matrix covers (the funds left out for lack of a company list) are protected: never only in the slide notes.
@@ -150,8 +162,8 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   let cap: number = MAX_NOTE_BOX;
   const footOf = (cells: readonly OverlapCellVM[], funds: readonly OverlapFundVM[]) => {
     const ids = new Set([...cells.flatMap((c) => c.figure?.notes ?? []), ...funds.filter((f) => f.listedInPart).flatMap((f) => f.listedPct.notes)]);
-    const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map((n) => n.text), ...statusSentences(cells.flatMap((c) => (c.figure ? [c.figure.display] : [])))];
-    return placeLevel(explaining, details, level, [...general, ...vm.notes.map((n) => n.text)], measure, cap);
+    const explaining = [...lead, ...vm.notes.filter((n) => ids.has(n.id)).map(deckNote), ...statusSentences(cells.flatMap((c) => (c.figure ? [c.figure.display] : [])))];
+    return placeLevel(explaining, details, level, [...general, ...vm.notes.map(deckNote)], measure, cap);
   };
   const lw = [L.width - C17_LEGEND.length * L.legend.swatchW, ...C17_LEGEND.map(() => L.legend.swatchW)];
   const lh = measuredRowHeight([C17_LEGEND_LEAD, ...C17_LEGEND.map((b) => b.label)], lw, lw.map(() => margin), false, measure);

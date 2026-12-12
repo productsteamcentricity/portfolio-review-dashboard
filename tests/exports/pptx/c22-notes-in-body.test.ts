@@ -67,10 +67,10 @@ describe('C-22: a table-less page prints its notes in the body (D107, D110)', ()
   test('a marker note never prints on a page without its marker (TC-19 A2); the section notes close the last page\'s footnote', async () => {
     const base = vmOf(bucket('Equity MF', [SHOWN]), bucket('Debt MF', [NO_RETURNS]));
     const marker = 'p: a figure marked p is provisional.';
-    const vm = withNotes(base, 1, ['1 fund has no returns in the data and is not shown: Alpha Empty Liquid Fund.', marker], ['Section note one.']);
+    const vm = withNotes(base, 1, ['1 holding has no returns in the data and is not shown: Alpha Empty Liquid Fund.', marker], ['Section note one.']);
     const { inv } = await render(vm);
     const s = inv.slides[1]!;
-    assert.equal(shape(s, C22_NAMES.notes)!.text, '1 fund has no returns in the data and is not shown: Alpha Empty Liquid Fund.');
+    assert.equal(shape(s, C22_NAMES.notes)!.text, '1 holding has no returns in the data and is not shown: Alpha Empty Liquid Fund.');
     assert.equal(shape(s, 'chrome footnote')!.text, `${vm.buckets[1]!.title}. Section note one.`);
     assert.ok(!shape(inv.slides[0]!, 'chrome footnote')!.text.includes('Section note one.'));
   });

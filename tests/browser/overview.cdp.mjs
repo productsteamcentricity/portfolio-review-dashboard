@@ -632,14 +632,14 @@ async function runMode({ browser, mode, files, opt, expect }) {
   // N10: the sample's funds are not in the reference data, so each table names them as not matched (not as matched
   // funds with no returns); the same six funds the page hid before the notes were split.
   const NOT_MATCHED = [
-    '2 funds are not matched to reference data and are not shown: Sample Bluechip Fund - Regular Plan - Growth and Sample Flexi Cap Fund - Regular Plan - Growth.',
-    '1 fund is not matched to reference data and is not shown: Sample Balanced Advantage Fund - Regular Plan - Growth.',
-    '1 fund is not matched to reference data and is not shown: Sample Corporate Bond Fund - Regular Plan - Growth.',
-    '1 fund is not matched to reference data and is not shown: Sample Gold ETF Fund of Fund - Growth.',
-    '1 fund is not matched to reference data and is not shown: Sample Value Strategy PMS.',
+    '2 holdings are not matched to the return data, so their returns are not shown: Sample Bluechip Fund - Regular Plan - Growth and Sample Flexi Cap Fund - Regular Plan - Growth.',
+    '1 holding is not matched to the return data, so its returns are not shown: Sample Balanced Advantage Fund - Regular Plan - Growth.',
+    '1 holding is not matched to the return data, so its returns are not shown: Sample Corporate Bond Fund - Regular Plan - Growth.',
+    '1 holding is not matched to the return data, so its returns are not shown: Sample Gold ETF Fund of Fund - Growth.',
+    '1 holding is not matched to the return data, so its returns are not shown: Sample Value Strategy PMS.',
   ];
-  const shownNotMatched = s5.notes.filter((n) => / not matched to reference data /.test(n));
-  expect('section 5: each table names the funds not matched to reference data, and none as "no returns in the data" (N10)',
+  const shownNotMatched = s5.notes.filter((n) => / not matched to the return data, /.test(n));
+  expect('section 5: each table names the holdings not matched to the return data, and none as "no returns in the data" (N10)',
     JSON.stringify(shownNotMatched) === JSON.stringify(NOT_MATCHED) && !s5.notes.some((n) => / no returns in the data /.test(n)), s5.notes);
   await page.screenshot(path.join(out, '1440-section-5.png'));
   await tab('overview');

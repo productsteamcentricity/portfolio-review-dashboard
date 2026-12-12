@@ -218,7 +218,7 @@ function names(list: readonly string[]): string {
 /* a fund whose only figure is a since-inception return that is not shown keeps its row: the dash has a reason (KI-302) */
 const hasReturn = (f: FundRow): boolean => Object.values(f.r).some((v) => v !== undefined && v.kind === 'value') || f.si?.basis === 'not-shown';
 
-function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): PerformanceBucketVM {
+function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, deck: boolean): PerformanceBucketVM {
   const mf = b.key.endsWith(' MF');
   const planText = mf ? (directList ? ', Direct plans' : ', Regular plans') : '';
   const title = `${b.key}${planText}, ${dateText(b.asOn)}`;
@@ -280,11 +280,23 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
   }
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);
   /* D80: the funds left out come before the benchmark reasons, so a short footnote keeps why rows are absent */
-  if (unmatched.length > 0) notes.push(`${plural(unmatched.length, 'fund is', 'funds are')} not matched to reference data and ${unmatched.length === 1 ? 'is' : 'are'} not shown: ${names(unmatched)}.`);
-  if (noReturns.length > 0) notes.push(`${plural(noReturns.length, 'fund has', 'funds have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`);
-  if (missingBench.length > 0) notes.push(`Benchmark series not in the data, so not shown: ${names(missingBench)}.`);
-  if (notNamed.length > 0) notes.push(`No benchmark is named yet for ${names(notNamed)}.`);
-  if (notRecognised.length > 0) {
+  /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
+     them): ONE wording on the screen and the slide; a name listed is one of the client's holdings (a fund, a PMS strategy, an
+     AIF or a share), so the sentence says "holding" and says it is the returns that are not shown */
+  if (unmatched.length > 0) notes.push(unmatched.length === 1 ? `1 holding is not matched to the return data, so its returns are not shown: ${names(unmatched)}.` : `${unmatched.length} holdings are not matched to the return data, so their returns are not shown: ${names(unmatched)}.`);
+  if (noReturns.length > 0) notes.push(`${plural(noReturns.length, 'holding has', 'holdings have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`);
+  /* W-115c (same decisions): one wording with the workbook's Note row (exports/xlsx/sheets/performance.ts) */
+  if (missingBench.length > 0) notes.push(`Benchmark returns not in the data, so not shown: ${names(missingBench)}.`);
+  /* W-115c (D126 (5), amendment c2 of the ticket check TC-21; the Moderator's decision under the owner's delegation of 10 Dec
+     2026, he can overturn it): a deck prints one sentence for the categories with no benchmark named and those not
+     recognised (the first list's names first), keeping the word "category"; the screen keeps both reasons (the analyst
+     needs them). Chosen by the caller's flag, from the two lists: never by matching words. */
+  if (deck) {
+    const none = [...notNamed, ...notRecognised];
+    if (none.length > 0) notes.push(`No benchmark is shown for the ${none.length === 1 ? 'category' : 'categories'} ${names(none)}.`);
+  }
+  if (!deck && notNamed.length > 0) notes.push(`No benchmark is named yet for ${names(notNamed)}.`);
+  if (!deck && notRecognised.length > 0) {
     notes.push(notRecognised.length === 1
       ? `The category ${names(notRecognised)} was not recognised, so no benchmark is shown for it.`
       : `The categories ${names(notRecognised)} were not recognised, so no benchmark is shown for them.`);
@@ -293,7 +305,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
   return { key: b.key, title, cols: b.cols, rows, notes };
 }
 
-export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>> } = {}): PerformanceVM {
+export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true } = {}): PerformanceVM {
   if (!res) return { plan: 'regular', directAvailable: false, buckets: [], notes: [], empty: 'The performance tables appear once a base file is accepted in section 1.', weighted: null };
   const direct = plan === 'direct' && res.direct !== null;
   const list = direct ? res.direct! : res.regular;
@@ -310,7 +322,7 @@ export function buildPerformanceVM(res: PerformanceWithPack | null, plan: Perfor
   return {
     plan: direct ? 'direct' : 'regular',
     directAvailable: res.direct !== null,
-    buckets: list.map((b) => bucketVM(b, direct ? 'direct' : 'regular', direct)),
+    buckets: list.map((b) => bucketVM(b, direct ? 'direct' : 'regular', direct, opts.deck === true)),
     notes,
     empty: list.length === 0 ? 'No holding has a performance table.' : null,
     weighted: weightedVM(res.weighted, opts.clientLabels ?? {}, res.pack),
