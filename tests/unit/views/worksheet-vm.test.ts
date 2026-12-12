@@ -772,3 +772,16 @@ describe('W-139 fix round (D125, D127 (4): the Moderator\'s decisions under the 
     assert.equal(out.after.find((h) => h.id === 'h9'), exc, 'the excluded holding beside it, unchanged');
   });
 });
+
+describe('W-139 fix 2 (V-145b F6; D127 (4))', () => {
+  test('a fund the chosen client holds ONLY below zero: no "held: use Top-Up" (the engine refuses it); once below and once above zero: it stays', () => {
+    const neg = mk('h8', 'Golf Mixed Fund-Reg(G)', B, -0.1);
+    const pos = mk('h9', 'Golf Mixed Fund-Reg(G)', B, 0.3);
+    const only = [...FAMILY, neg];
+    assert.equal(pickerVM(listOf(only), 'golf', { holdings: only, clients: CLIENTS }, 'cl_b').results[0]!.meta,
+      'Mutual Funds · Regular plan · Not classified: the monitor sheet it is listed on holds funds of more than one asset class · (Sample Client B, value below zero)');
+    const both = [...FAMILY, neg, pos];
+    assert.equal(pickerVM(listOf(both), 'golf', { holdings: both, clients: CLIENTS }, 'cl_b').results[0]!.meta,
+      'Mutual Funds · Regular plan · Not classified: the monitor sheet it is listed on holds funds of more than one asset class · held by Sample Client B · held: use Top-Up');
+  });
+});

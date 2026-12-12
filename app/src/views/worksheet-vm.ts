@@ -522,7 +522,13 @@ function resultMeta(e: FundListEntry, ctx: PickContext, byId: ReadonlyMap<Holdin
   // or holds it only as an excluded holding ("held, excluded from this review": a new line may be opened beside it)
   let mark: string | null = null;
   if (client !== null && client !== '') {
-    if (e.heldBy.some((x) => x.clientId === client)) mark = WS.heldUseTopUp;
+    const own = e.heldBy.find((x) => x.clientId === client);
+    if (own) {
+      // V-145b F6: no "use Top-Up" when every included holding of this client in the fund is below zero (the engine refuses
+      // that Top-Up); the "(<client>, value below zero)" mark above stays
+      const hs = own.holdingIds.map((id) => byId.get(id)).filter((h): h is Holding => h !== undefined);
+      if (!(hs.length > 0 && hs.every((h) => (paiseOfHolding(h) ?? 0) < 0))) mark = WS.heldUseTopUp;
+    }
     else if (ctx.holdings.some((h) => h.clientId === client && h.inclusion.status !== 'included' && holdsListedFund({ ...h, inclusion: { status: 'included' } }, e.choice))) mark = WS.heldExcluded;
   }
   return [
