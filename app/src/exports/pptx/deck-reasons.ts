@@ -17,7 +17,7 @@ import type { Observation } from '../../model/observation.ts';
 import { STATUS } from '../../model/status.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
 import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
-import { CARD_NOTES_FILL, RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
+import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
 import { formatDay, ymdToDay } from '../../engine/dates.ts';
 
 /** D103: no fund compared (perf-06.ts's own clause "compared with their benchmarks on at least one reading"). */
@@ -172,13 +172,16 @@ export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppresse
 }
 
 /**
- * E6, the deck's data-quality line of a fired finding (D103; ticket check 19 amendment 8): read from the COMPOSITION's
- * observation, never the view-model's merged notes. OK prints nothing (an empty string, no line); a status not OK prints
- * "Data quality: <plain status>." (STALE DATA: "..., as on <date>." from the framework's own stale note, rebuilt exactly as
- * framework.ts words it for one of the rule's input keys); the framework's notes (optional inputs, coverage ratios) are not
- * printed; the rule's card notes (CARD_NOTES_FILL) are, without a "<rule id> on this scope: " head (D109; amendment 7).
+ * E6, the deck's data-quality line of a fired finding (D103; ticket check 19 amendment 8): the status read from the
+ * COMPOSITION's observation; OK prints nothing (an empty string, no line); a status not OK prints "Data quality: <plain
+ * status>." (STALE DATA: "..., as on <date>." from the framework's own stale note, rebuilt exactly as framework.ts words it
+ * for one of the rule's input keys; with no date to give, D119 (5): "Data quality: some of the data is out of date."). The
+ * framework's notes (optional inputs, coverage ratios) are not printed; the rule's card notes are, without a "<rule id> on
+ * this scope: " head (D109; amendment 7). The card notes are the view-model's statusNotes after the observation's own
+ * dataQuality.notes (observations-vm.ts card(): [...o.dataQuality.notes, ...card notes]): split by the observation's count,
+ * never by text, and without reading an observation's fills in an export (the W-64 L2 guard).
  */
-export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality' | 'fills'>): string {
+export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality'>, statusNotes: readonly string[]): string {
   const out: string[] = [];
   const st = o.dataQuality.status;
   if (st === STATUS.STALE) {
@@ -196,7 +199,8 @@ export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality' | 
     out.push(`Data quality: ${STATUS_PHRASE[st as keyof typeof STATUS_PHRASE] ?? 'not known'}.`);
   }
   const head = `${o.ruleId} on this scope: `;
-  for (const line of (o.fills?.[CARD_NOTES_FILL] ?? '').split('\n')) {
+  const cardNotes = statusNotes.length >= o.dataQuality.notes.length ? statusNotes.slice(o.dataQuality.notes.length) : [];
+  for (const line of cardNotes) {
     if (line === '') continue;
     out.push(noteSentence(line.startsWith(head) ? line.slice(head.length) : line));
   }

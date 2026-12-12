@@ -102,14 +102,15 @@ describe('W-115a1: E8, the deck form of the empty Observations reason (ticket ch
 });
 
 describe('W-115a1: E6, the data-quality line (D103; ticket check 19 amendments 7, 8; D119 (5))', () => {
-  const o = (ruleId: string, status: string, notes: string[] = [], card?: string) => ({ ruleId, dataQuality: { status, notes }, ...(card ? { fills: { card_notes: card } } : {}) }) as never;
+  // the view-model's statusNotes are the observation's own notes, then the rule's card notes (observations-vm.ts card())
+  const dq = (ruleId: string, status: string, notes: string[] = [], card: string[] = []) => deckDataQuality({ ruleId, dataQuality: { status, notes } } as never, [...notes, ...card]);
   test('OK prints nothing; not OK the plain status; stale with the house date or without one; card notes without the id head', () => {
-    assert.equal(deckDataQuality(o('CON-01', 'OK', ['optional input shares not used: x (NOT AVAILABLE IN SUPPLIED DATA)'])), '');
-    assert.equal(deckDataQuality(o('CON-04', STATUS.PARTIAL, ['coverage of top10Pct is 0.65, below coverage_qualify 0.8'])), 'Data quality: partial coverage.');
-    assert.equal(deckDataQuality(o('CON-01', STATUS.STALE, ['input houses is stale, as on 2026-10-02'])), 'Data quality: stale data, as on 2 Oct 2026.');
-    assert.equal(deckDataQuality(o('CON-01', STATUS.STALE, ['input somethingElse is stale, as on 2026-10-02'])), 'Data quality: some of the data is out of date.');
-    assert.equal(deckDataQuality(o('DIV-09', 'OK', [], 'Basis: the category index.\nDIV-09 on this scope: the sleeve holds 40.00%.')), 'Basis: the category index. The sleeve holds 40.00%.');
-    assert.equal(deckDataQuality(o('CON-01', STATUS.INVALID_SOURCE)), 'Data quality: invalid source data.');
+    assert.equal(dq('CON-01', 'OK', ['optional input shares not used: x (NOT AVAILABLE IN SUPPLIED DATA)']), '');
+    assert.equal(dq('CON-04', STATUS.PARTIAL, ['coverage of top10Pct is 0.65, below coverage_qualify 0.8']), 'Data quality: partial coverage.');
+    assert.equal(dq('CON-01', STATUS.STALE, ['input houses is stale, as on 2026-10-02']), 'Data quality: stale data, as on 2 Oct 2026.');
+    assert.equal(dq('CON-01', STATUS.STALE, ['input somethingElse is stale, as on 2026-10-02']), 'Data quality: some of the data is out of date.');
+    assert.equal(dq('DIV-09', 'OK', ['optional input x not used: y (NOT APPLICABLE)'], ['Basis: the category index.', 'DIV-09 on this scope: the sleeve holds 40.00%.']), 'Basis: the category index. The sleeve holds 40.00%.');
+    assert.equal(dq('CON-01', STATUS.INVALID_SOURCE), 'Data quality: invalid source data.');
   });
 });
 

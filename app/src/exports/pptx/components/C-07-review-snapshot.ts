@@ -513,7 +513,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   // W-115a1 (E6; D103; ticket check 19 amendment 8): a card's data-quality line, the deck form read from the composition's
   // observation; empty when the status is OK and the rule has no card note, and then it takes no line and no run
   const obsById = new Map([...input.composition.shown, ...input.composition.qualifiers].map((x) => [x.observation.id, x.observation]));
-  const dqText = (c: ObservationCard): string => { const o = obsById.get(c.id); return o ? xmlSafe(deckDataQuality(o)) : ''; };
+  const dqText = (c: ObservationCard): string => { const o = obsById.get(c.id); return o ? xmlSafe(deckDataQuality(o, c.statusNotes)) : ''; };
   const dqH = (c: ObservationCard, w: number): number => { const t = dqText(c); return t === '' ? 0 : linesH(t, w, dqSize); };
   const mainText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
   const c13In = input.observationsInDeck !== false;

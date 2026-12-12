@@ -370,7 +370,7 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   // slide prints the deck forms (deck-reasons.ts): no status in capitals, no framework note, no rule id, no mark; the workbook
   // keeps the working forms of the helpers above
   const obsById = new Map([...(opts.composition?.shown ?? []), ...(opts.composition?.qualifiers ?? [])].map((x) => [x.observation.id, x.observation]));
-  const deckQuality = (c: ObservationCard): string => { const o = obsById.get(c.id); return o ? xmlSafe(deckDataQuality(o)) : ''; };
+  const deckQuality = (c: ObservationCard): string => { const o = obsById.get(c.id); return o ? xmlSafe(deckDataQuality(o, c.statusNotes)) : ''; };
   for (const g of vm.groups) {
     for (const card of g.items) {
       const t = deckTextOf(card);

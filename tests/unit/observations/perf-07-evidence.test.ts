@@ -146,10 +146,12 @@ describe('W-116 (b) the truth table (RO and RB)', () => {
         'perf.byFund[a].r3y 11.95 (pct)', 'quants.fundShare[a] 60.00 (pct)', 'Alpha Fund 3Y: 11.95% against Nifty 500 - TRI 12.00%, in line (0.05 pp behind)',
         'perf.byFund[b].r3y 15.00 (pct)', 'quants.fundShare[b] 40.00 (pct)', L_BETA,
       ]);
-      // C-07: the family's status row carries the composer's reason (now with the evidence_list clause); C-13 has no slide
+      // C-07: the family's status row says a finding fired and is not in the deck; C-13 has no slide
+      // W-115a1 re-pin (D37 as revised by D109; ticket check 19 amendments 5, 6): no rule id, no composer reason on the slide
+      // (the screen keeps the reason: vm.suppressed above)
       if (mode === 'RO') {
         const s7 = await c07Of(c);
-        assert.ok(s7.rows.includes(`Fund quality: PERF-07 fired; its text is not printed (${GATE}).`), s7.rows.join(' | '));
+        assert.ok(s7.rows.includes('Fund quality: a finding fired; its text is not in this deck.'), s7.rows.join(' | '));
       } else await assert.rejects(c07Of(c), /With Rebalancing variant is not built/);
       assert.equal(c13Included(observationsVM(c, {}, RULES)), false);
       // the sheet: no PERF-07 row (a suppressed finding is not a sheet row); its note says no observation is shown
@@ -291,7 +293,8 @@ describe('W-116 (d) the edit fingerprint covers the evidence lines; an edit hold
     assert.deepEqual(edited!.edit!.lint.map((l) => l.split(':')[0]), ['D-029 hyphen as dash']);
     assert.deepEqual(deckTextOf(edited!), { text: card!.text!, edited: false, setAside: 'lint' });
     const s13 = await c13Of(c, { [card!.key]: edit });
-    assert.ok(s13.text.includes('1 analyst edit was set aside: it does not pass the text lint (PERF-07'), s13.text);
+    // W-115a1 re-pin (D106 R1; D119 (4)): the set-aside sentence names no rule and says the text is not ready to print
+    assert.ok(s13.text.includes('1 analyst edit was set aside: its text is not ready to print; the generated text is printed.'), s13.text);
     assert.ok(s13.text.includes(`${SENT_RO} ${EV}`));
   });
 });
