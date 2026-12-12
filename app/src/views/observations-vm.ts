@@ -30,7 +30,8 @@
 // wording yet, so "None identified" would read as a clean result. A later ticket builds it.
 
 import type { Observation, ObservationDriver, ObservationMode, ObservationSeverity } from '../model/observation.ts';
-import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
+import type { AmcConcentration, ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
+import { buildAmcVM } from './amc.ts';
 import type { ScopeKey } from '../model/scope.ts';
 import type { Value } from '../model/value.ts';
 import type { Holding } from '../model/holding.ts';
@@ -47,7 +48,7 @@ import { DEFAULT_DECIMALS } from '../config/formats.ts';
 import { evaluateRules, ruleRunsOnScope, type AnyRule } from '../observations/framework.ts';
 import { composeRun, NARRATIVE_DRIVERS, WORDING_AWAITING_OWNER, type ComposedObservation, type Composition } from '../observations/compose.ts';
 import { lintObservationText } from '../observations/lint.ts';
-import { CARD_NOTES_FILL, OUTCOME_NOTES, RULES, shippedRules } from '../observations/rules/index.ts';
+import { CARD_NOTES_FILL, NEUTRAL_LINE_RULES, OUTCOME_NOTES, RULES, shippedRules, TRIGGER_NOT_MET } from '../observations/rules/index.ts';
 import { countOf } from '../observations/rules/shared.ts';
 
 export const MODE_LABEL: Readonly<Record<ObservationMode, string>> = Object.freeze({
@@ -201,7 +202,7 @@ export function compositionFor(
     const r = scope ? returnsOfScope(scope, returns) : null;
     const ix = scope && lt.result ? indexOfScope(scope, lt.result, index, ixKey) : null;
     const input = scope ? observationInputOf(scope, mode, asOf, r?.returns, r?.why, ix?.results, ix?.why, ix?.values) : { scopeKey: 'family' as ScopeKey, mode, asOf, metrics: noData(lt.error) };
-    composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics);
+    composition = withOutcomeNotes(composeRun(evaluateRules(shippedRules(), input), RULES), input.metrics, scope?.amc ?? null);
     byKey.set(key, composition);
   }
   return { composition, lead };
@@ -209,16 +210,42 @@ export function compositionFor(
 
 const NL_CHAR = String.fromCharCode(10);
 
-/** W-60b H1: a silent result of a rule with an outcome note (rules/index.ts OUTCOME_NOTES) carries what the rule did not test. */
-function withOutcomeNotes(c: Composition, metrics: Record<string, Value<unknown>>): Composition {
+/** W-60b H1: a silent result of a rule with an outcome note (rules/index.ts OUTCOME_NOTES) carries what the rule did not test.
+ * W-107a (ticket check 8, W-107 amendment 4; ticket check 9, W-107 amendment 4): a neutral fact line (CON-01, PERF-06:
+ * NEUTRAL_LINE_RULES) is added only when the reason is exactly "trigger not met" (the rule was evaluated and found nothing);
+ * DIV-03, DIV-08 and DIV-09 keep their notes on any silent result, as before. Exported for the tests of the lines.
+ * W-107a-fix: `amc` is the scope's fund houses (the engine's AmcConcentration, null without a look-through scope), for
+ * CON-01's cap test (con01CapNote). */
+export function withOutcomeNotes(c: Composition, metrics: Record<string, Value<unknown>>, amc: AmcConcentration | null): Composition {
   let changed = false;
   const notFired = c.notFired.map((r) => {
-    const note = r.kind === 'silent' ? OUTCOME_NOTES[r.ruleId]?.(metrics) ?? null : null;
+    const neutralOk = !NEUTRAL_LINE_RULES.has(r.ruleId) || r.reason === TRIGGER_NOT_MET;
+    let note = r.kind === 'silent' && neutralOk ? OUTCOME_NOTES[r.ruleId]?.(metrics) ?? null : null;
+    if (note !== null && r.ruleId === 'CON-01') note = con01CapNote(note, amc);
     if (note === null) return r;
     changed = true;
     return { ...r, reason: `${r.reason}; ${note}` };
   });
   return changed ? { ...c, notFired } : c;
+}
+
+/** The id of section 2's note on funds with no fund house given that could put a house above the cap (views/amc.ts). */
+const NOT_GIVEN_UNSAFE_NOTE = 'not-given-unsafe';
+
+/**
+ * W-107a-fix (decision D77, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it;
+ * financial review V-130b F1): CON-01's neutral line ("no fund house exceeds the cap; the largest is ...") is kept only when
+ * the cap test is safe by the ENGINE's own verdict: no fund without a fund house given, or AmcConcentration.notGiven.capSafe
+ * true. When capSafe is false the line is replaced by section 2's existing sentence, taken from the fund-house view-model
+ * itself (buildAmcVM, the note the fund-house table prints), never a second copy of its words. Without the engine's fund
+ * houses, or with no cap verdict (capSafe null), no line.
+ */
+function con01CapNote(note: string, amc: AmcConcentration | null): string | null {
+  if (amc === null) return null;
+  const g = amc.notGiven;
+  if (g === null || g.capSafe === true) return note;
+  if (g.capSafe === false) return buildAmcVM({ amc, holdings: [] }).notes.find((n) => n.id === NOT_GIVEN_UNSAFE_NOTE)?.text ?? null;
+  return null;
 }
 
 function noData(error: string | null): Record<string, Value<unknown>> {
