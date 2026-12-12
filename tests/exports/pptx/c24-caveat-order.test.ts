@@ -6,7 +6,7 @@
 // note's k gives way to it; (2) the shortened note names the largest holdings by current market value first, a missing
 // value last, ties in the base file's order (the screen and the workbook keep the file's order and every name); (3) "and K
 // other holdings", "and 1 other holding"; (4) "(D11)", "(D13)", "(E-142)", "(OD-4)" and "(E-29)" leave the slide and its
-// slide notes (the screen keeps them); (5) the very long name limit, measured and pinned.
+// slide notes (the screen keeps them); (5) W-141b, D114: when even one name does not fit, the note gives the count alone.
 // Synthetic families only (names "Sample ... Fund"); every deck is read back through the project's own readers.
 
 import { test } from 'node:test';
@@ -178,23 +178,46 @@ test('(4) k is the largest that fits: the footnote holds its two lines, the same
   }
 });
 
-test('(5) the very long name limit, measured (W-141): a mixed scope of 8 base holdings whose largest has a name of 110 characters keeps 1 page; at 124 one-row pages come back (KNOWN LIMIT, for the Moderator)', async () => {
-  const one = (L: number): ReturnsScopeVM => {
-    const longName = `Sample Zelkova Opportunities Fund - Regular Plan - Growth ${'Series Long Wording '.repeat(10)}`.slice(0, L);
-    const hs = [holding('h0', longName, 10, 8)];
-    for (let i = 1; i < 8; i++) hs.push(holding(`h${i}`, `Sample Fund ${String(i).padStart(2, '0')}`, 1 + i * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7)));
+test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for the largest holding, mixed, all-base and N = 1: never a page of one row; the note gives the count alone when even one name does not fit', async () => {
+  // D114, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it; it revises D89's
+  // "never fewer than one name"). Shapes of V-139b F1: the largest base holding with the long name, the others short.
+  const LONG = `Sample Zelkova Opportunities Fund - Regular Plan - Growth ${'Series Long Wording '.repeat(20)}`;
+  const shape = (kind: 'mixed' | 'allbase' | 'n1', L: number): ReturnsScopeVM => {
+    const hs = [holding('h0', LONG.slice(0, L).trim(), 10, 8)];
+    const others = kind === 'n1' ? 0 : 7;
+    for (let i = 1; i <= others; i++) hs.push(holding(`h${i}`, `Sample Fund ${String(i).padStart(2, '0')}`, 1 + i * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7)));
+    if (kind === 'allbase') return scopesOf(hs, redeemedOnly()).find((x) => x.kind === 'family')!;
     hs.push(holding('hc', 'Sample Covered Fund', 0.5, 7));
     return scopesOf(hs, [tx('Sample Covered Fund', 0, -1000), tx('Sample Covered Fund', 365, 1050)]).find((x) => x.kind === 'family')!;
   };
-  const ok = await render(one(110));
-  assert.deepEqual([ok.pages, ok.rows], [1, [10]]);
-  assert.ok(ok.foots[0]!.includes(CAVEAT) && ok.foots[0]!.includes('Sample Zelkova'), ok.foots[0]);
-  // EXPECTED GAP (KI line proposed): at k = 1 the largest holding's name alone no longer fits beside the protected
-  // sentences, so the layout falls back to one row a page (W-135's "never below one"). Base 9612ff1 reached this at
-  // about 208 characters in this shape; with the caveat protected it is about 120 (real fund names run up to about 120).
-  const gap = await render(one(124));
-  assert.deepEqual([gap.pages, gap.rows], [10, Array(10).fill(1)]);
-  for (const f of gap.foots) assert.ok(f.includes(CAVEAT), 'the caveat still on every face');
+  const N8 = "8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR";
+  const N1 = "1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR";
+  // [shape, rows on the one page, the note's lead, the first length at which the count alone is printed] (measured:
+  // mixed from 122, all-base from 218, N = 1 mixed from 150; main d4295f6 gave one-row pages from there).
+  const cases: Array<['mixed' | 'allbase' | 'n1', number, string, number]> = [['mixed', 10, N8, 122], ['allbase', 9, N8, 218], ['n1', 2, N1, 150]];
+  for (const [kind, rows, lead, from] of cases) {
+    for (const L of [100, 122, 150, 220, 320, 400]) {
+      const s = shape(kind, L);
+      const r = await render(s);
+      const label = `${kind} ${L}`;
+      assert.deepEqual([r.pages, r.rows], [1, [rows]], label);
+      const f = r.foots[0]!;
+      assert.ok(f.includes(CAVEAT), label);
+      if (L >= from) {
+        // The note's own sentence with its list left out: the count N kept, no name.
+        assert.ok(f.endsWith(`${lead}.`) || f.includes(`${lead}. `), `${label}: ${f}`);
+        assert.ok(!f.includes(`${lead}:`) && !f.includes('Sample Zelkova'), label);
+      } else assert.ok(f.includes(`${lead}: Sample Zelkova`), `${label}: ${f}`);
+      // Every base-XIRR row stays identified: marked b in a mixed scope, the source sentence in an all-base one.
+      const zrow = r.slides[0]!.tables.flatMap((t) => t.rows).find((x) => x.cells[0]!.text.startsWith('Sample Zelkova'))!;
+      if (kind === 'allbase') assert.ok(f.includes('XIRR: as given in the base file.'), label);
+      else assert.ok(zrow.cells[2]!.text.endsWith('b'), `${label}: ${zrow.cells[2]!.text}`);
+    }
+  }
+  // The count-only form is the full note's own words up to the colon (the screen's note, the workbook's cell unchanged).
+  const names = ['Sample A Fund', 'Sample B Fund'];
+  assert.equal(holdingsWithoutFlowsText(names, 1, { deck: true, countOnly: true }), holdingsWithoutFlowsText(names, 2, { deck: true }).replace(/: .*$/, '.'));
+  assert.equal(holdingsWithoutFlowsText(['Sample A Fund'], 1, { deck: true, countOnly: true }), `${N1}.`);
 });
 
 test('(6) no decision or parity id on the slide or its slide notes; the screen keeps them; each sentence still whole', async () => {

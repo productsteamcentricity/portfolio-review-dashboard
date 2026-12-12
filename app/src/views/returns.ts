@@ -52,7 +52,7 @@ export const HOLDINGS_WITHOUT_FLOWS_NOTE = 'holdings-without-flows';
 export type HoldingsWithoutFlowsNote = Note & { names: readonly string[]; largestFirst: readonly string[] };
 
 /** How holdingsWithoutFlowsText builds a note: `order` names a shortened note's holdings; `deck` drops the "(D11)" id. */
-export type HoldingsWithoutFlowsForm = { order?: readonly string[]; deck?: boolean };
+export type HoldingsWithoutFlowsForm = { order?: readonly string[]; deck?: boolean; countOnly?: boolean };
 
 /**
  * The D11 note over `names` (the scope's holdings without flows, in the base file's order; N = names.length, the true
@@ -69,7 +69,11 @@ export function holdingsWithoutFlowsText(names: readonly string[], shown: number
   const others = n - k;
   const list = k >= n ? names.join(', ')
     : `${(form.order ?? names).slice(0, k).join(', ')} and ${formatIndian(others, 0)} ${others === 1 ? 'other holding' : 'other holdings'}`;
-  return `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR${form.deck === true ? '' : ' (D11)'}: ${list}.`;
+  // W-141b, D114 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; it revises
+  // D89's "never fewer than one name"): `form.countOnly` (C-24 only, when even one name does not fit beside the protected
+  // sentences) gives the same sentence with its list of names left out, the count N kept.
+  const lead = `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR${form.deck === true ? '' : ' (D11)'}`;
+  return form.countOnly === true ? `${lead}.` : `${lead}: ${list}.`;
 }
 
 /** The names a D11 note was built from, or null for any other note (or a note without its names). */
