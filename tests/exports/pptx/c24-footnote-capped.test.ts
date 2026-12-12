@@ -1,8 +1,9 @@
 // covers: E-61 AC-20 (C-24 Contributors and laggards: the D11 note naming the holdings whose XIRR comes from the base file).
 // D89, the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it; it revises D88 and
-// D87 (2); background D11): on the slide the note keeps the scope's true count N and names the first k holdings in the
-// base file's order, then "and K more" (K = N - k); k is set once per scope, the largest k up to five that fits beside
-// the scope's worst-case protected footnote sentences, never below one; N at most k keeps today's note byte for byte.
+// D87 (2); background D11): on the slide the note keeps the scope's true count N and names k holdings (W-141, D108 as
+// revised by D111: the largest by current market value first), then "and K other holdings" (D104; K = N - k); k is set
+// once per scope, the largest k up to five that fits beside the scope's worst-case protected footnote sentences (W-141:
+// the method sentence with its caveat among them), never below one; N at most k prints the full list without "(D11)".
 // Every C-24 page of a scope carries the same note; it stays protected on the slide's face (W-56c N1 not reversed).
 // The screen and the workbook keep naming all N. The ticket check TC-17's numbers: 14 holdings, one covered, long names,
 // 12 one-row pages become 1 page with k = 3; an adviser-like scope with N = 4: 6 pages become 1.
@@ -14,7 +15,7 @@ import type { LoadedIrrFile } from '../../../app/src/ingest/load-irr.ts';
 import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import {
-  buildReturnsVM, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+  buildReturnsVM, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
 } from '../../../app/src/views/returns.ts';
 import { fiveThenMore } from '../../../app/src/views/performance.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
@@ -89,10 +90,13 @@ async function render(scope: ReturnsScopeVM) {
 }
 const namesOf = (s: ReturnsScopeVM): readonly string[] => holdingsWithoutFlowsNames(s.notes.find((x) => x.id === D11)!)!;
 /** The capped note written out by hand from its parts (the template of views/returns.ts, the tail of fiveThenMore). */
+// W-141 re-pin (D104, D111: "and K other holdings", no "(D11)" on the slide; the Moderator's decisions under the owner's
+// delegation of 10 Dec 2026): the deck form of the note.
 const capped = (names: readonly string[], k: number): string =>
-  `${names.length} holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.slice(0, k).join(', ')} and ${names.length - k} more.`;
+  `${names.length} holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${names.slice(0, k).join(', ')} and ${names.length - k} ${names.length - k === 1 ? 'other holding' : 'other holdings'}.`;
+const DECK = { deck: true } as const;
 
-test('(a) TC-17: 14 holdings, 55-character names, one covered: 12 one-row pages become 1 page of 12 rows; the note names 3 of 13, "and 10 more"', async () => {
+test('(a) TC-17: 14 holdings, 55-character names, one covered: 12 one-row pages become 1 page of 12 rows; the note names 2 of 13, "and 11 other holdings" (W-141: k gives way to the caveat)', async () => {
   const s = family(14, true, 'one');
   const names = namesOf(s);
   assert.equal(names.length, 13, 'N is the scope\'s count');
@@ -101,25 +105,28 @@ test('(a) TC-17: 14 holdings, 55-character names, one covered: 12 one-row pages 
   assert.deepEqual([before.pages, before.rows], [12, Array(12).fill(1)], 'today: 12 pages of one row');
   const after = await render(s);
   assert.deepEqual([after.pages, after.rows], [1, [12]]);
-  const note = capped(names, 3);
-  assert.equal(note, `13 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${nm(1, true)}, ${nm(2, true)}, ${nm(3, true)} and 10 more.`);
+  // W-141 re-pin: k was 3 at base; the protected caveat takes the room of one name (k = 2). Value order = file order here
+  // (cmv falls along the file).
+  const note = capped(names, 2);
+  assert.equal(note, `13 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${nm(1, true)}, ${nm(2, true)} and 11 other holdings.`);
   assert.ok(after.foots[0]!.includes(note), after.foots[0]);
+  assert.ok(after.foots[0]!.includes('Contribution in percentage points: allocation x XIRR (an approximation, not an attribution).'), 'the caveat on the face');
   assert.ok(!after.notes[0]!.includes(nm(4, true)), 'the full list is not in the slide notes either');
   assert.deepEqual(listLines(after.slides), listLines(before.slides), 'every row, its figures and the order of each list unchanged');
   assertContentArea(after.slides[0]!);
-  // k = 4 would not fit (hand-measured by TC-17: 3 lines): the largest k that fits is 3.
-  assert.equal(holdingsWithoutFlowsText(names, 3), note);
+  assert.equal(holdingsWithoutFlowsText(names, 2, { ...DECK, order: names }), note);
 });
 
-test('(b) the same family, the IRR file covering none: k = 5, "14 holdings ... and 9 more", 1 page', async () => {
+test('(b) the same family, the IRR file covering none: k = 3 (5 at base: the caveat now stays on the face), "14 holdings ... and 11 other holdings", 1 page', async () => {
   const s = family(14, true, 'none');
   const names = namesOf(s);
   assert.equal(names.length, 14);
   const after = await render(s);
   assert.equal(after.pages, 1);
-  assert.ok(after.foots[0]!.includes(capped(names, 5)), after.foots[0]);
-  // k = 5 with N > 5 is word for word the performance slide's form (fiveThenMore).
-  assert.ok(capped(names, 5).endsWith(`(D11): ${fiveThenMore(names)}.`));
+  assert.ok(after.foots[0]!.includes(capped(names, 3)), after.foots[0]);
+  assert.ok(after.foots[0]!.includes('(an approximation, not an attribution).') && !after.notes[0]!.includes('(an approximation'), 'the caveat on the face, not in the slide notes');
+  // W-141 re-pin: no longer the performance slide's "and K more" (fiveThenMore) but D104's "and K other holdings".
+  assert.ok(!after.foots[0]!.includes(fiveThenMore(names)));
 });
 
 test('(c) an adviser-like scope with N = 4 (a line with both kinds, long names): 6 pages become 1', async () => {
@@ -143,18 +150,20 @@ test('(c) an adviser-like scope with N = 4 (a line with both kinds, long names):
     assert.deepEqual([before.pages, before.rows], [6, [2, 1, 1, 1, 1, 1]], 'today: 6 pages, five of one row');
     assert.equal(after.pages, 1, s.pickerLabel);
     const names = namesOf(s);
-    const k = [3, 2, 1].find((x) => after.foots[0]!.includes(capped(names, x)));
+    const k = [3, 2, 1].find((x) => after.foots[0]!.includes(capped(holdingsWithoutFlowsLargestFirst(s.notes.find((y) => y.id === D11)!)!, x)));
     assert.ok(k !== undefined, after.foots[0]);
     assert.deepEqual(listLines(after.slides), listLines(before.slides));
   }
 });
 
-test('(d) N at most k: short names, N = 3: the footnote and the slide part byte-identical to today\'s', async () => {
+test('(d) N at most k: short names, N = 3: the full list in the base file\'s order, without (D11) (W-141 re-pin, D111)', async () => {
   const s = family(4, false, 'one');
   assert.equal(namesOf(s).length, 3);
   const before = await render(today(s));
   const after = await render(s);
-  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the IRR file\'s transactions, except a figure marked b, which uses the base file\'s XIRR for its holdings without flows (D11). 3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR (D11): Sample Fund 02, Sample Fund 03, Sample Fund 04. More notes in the slide notes.');
+  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the IRR file\'s transactions, except a figure marked b, which uses the base file\'s XIRR for its holdings without flows. No reconcile rule is set yet, so the flows are taken as reconciled. 3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04.');
+  // The ids gone, the whole footnote now fits its two lines (at base the D13 sentence went to the slide notes).
+  // Without the names on the note (no shortening possible) the slide is the same: only "(D11)" left the text.
   assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => x.xml));
 });
 
@@ -165,23 +174,25 @@ test('(e) a scope over several pages: every C-24 page with a base-XIRR line carr
   const tall: ReturnsScopeVM = { ...s, lists: s.lists.map((l) => ({ ...l, rows: l.rows.map((r) => ({ ...r, label: long(r.label) })) })) };
   const r = await render(tall);
   assert.ok(r.pages > 1, `several pages (${r.pages})`);
-  const withNote = r.foots.filter((f) => f.includes('(D11): '));
+  const withNote = r.foots.filter((f) => f.includes("the base file's XIRR: "));
   assert.ok(withNote.length > 1);
-  const form = (f: string): string => f.slice(f.indexOf('13 holdings'), f.indexOf(' more.', f.indexOf('13 holdings')) + 6);
+  const form = (f: string): string => f.slice(f.indexOf('13 holdings'), f.indexOf(' other holdings.', f.indexOf('13 holdings')) + 16);
   assert.equal(new Set(withNote.map(form)).size, 1, 'the same note on every page');
-  assert.ok(withNote.every((f) => f.includes(capped(namesOf(s), 3))));
+  assert.ok(withNote.every((f) => f.includes(capped(namesOf(s), 2))));
+  assert.ok(r.foots.every((f, i) => r.rows[i] === 0 || f.includes('(an approximation, not an attribution).')), 'the caveat on every page with a row');
   for (const n of r.notes) assert.ok(!n.includes(nm(5, true)), 'never the full list in the slide notes');
   for (const sl of r.slides) assertContentArea(sl);
   assert.deepEqual(faultLines(packageFaults(readPackage(r.bytes))), [], 'AC-20 package checks');
 });
 
-test('(f) N = 1: the singular note, untouched', async () => {
+test('(f) N = 1: the singular note on the screen untouched; on the slide without (D11) only (W-141 re-pin, D111)', async () => {
   const s = family(2, true, 'one');
   const n = s.notes.find((x) => x.id === D11)!;
   assert.equal(n.text, `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${nm(1, true)}.`);
   const before = await render(today(s));
   const after = await render(s);
   assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => x.xml));
+  assert.ok(after.foots[0]!.includes(`1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR: ${nm(1, true)}.`), after.foots[0]);
 });
 
 test('(g) the screen and the workbook keep naming all N: the note\'s text is today\'s template, the workbook byte-identical', () => {
@@ -193,9 +204,9 @@ test('(g) the screen and the workbook keep naming all N: the note\'s text is tod
   assert.equal(holdingsWithoutFlowsText(names), n.text);
   assert.equal(holdingsWithoutFlowsText(names, 13), n.text);
   assert.equal(holdingsWithoutFlowsText(names, 99), n.text);
-  assert.equal(holdingsWithoutFlowsText(names, 0), capped(names, 1), 'never fewer than one name');
+  assert.equal(holdingsWithoutFlowsText(names, 0, DECK), capped(names, 1), 'never fewer than one name');
   // A fund name holding a comma is never split: the names travel with the note.
-  assert.equal(holdingsWithoutFlowsText(['Sample Fund, Series A', 'Sample Fund B'], 1), '2 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR (D11): Sample Fund, Series A and 1 more.');
+  assert.equal(holdingsWithoutFlowsText(['Sample Fund, Series A', 'Sample Fund B'], 1), '2 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR (D11): Sample Fund, Series A and 1 other holding.');
   // The workbook from the real fixtures, with the names on the note and without them (base 0a6a5b0's note): the same bytes.
   const w = nodeWiring();
   const { review, vm } = reviewOf(w, fixtureById('syn-standard'));

@@ -220,7 +220,10 @@ describe('AC-11 bench-gaps: comparisons are left out where a side is missing', (
     // the slide's notes, whole
     const c24 = r.fullInv.slides.find((s) => s.shapes.some((x) => x.name === 'C-24 contributors table'))!;
     assert.ok(c24.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('More notes in the slide notes.'));
-    assert.ok(c24.notes.includes(OD4), 'the slide notes');
+    // W-141 re-pin (D111, the Moderator's decision under the owner's delegation of 10 Dec 2026; D102): the slide notes print
+    // the sentence whole without its id "(OD-4)"; the screen and the sheet keep it.
+    assert.ok(c24.notes.includes(OD4.replace(' (OD-4)', '')), 'the slide notes');
+    assert.ok(!c24.notes.includes('(OD-4)'), 'no id in the slide notes');
     const fi = sheet(r, 'Fund IRR');
     const [part, label, fundX, benchX, flows] = [col(fi, /^Part$/), col(fi, /^Label$/), col(fi, /^Fund XIRR \(%\)$/), col(fi, /^Benchmark XIRR \(%\)$/), col(fi, /^Flows$/)];
     assert.ok(fi.some((x) => x[part] === 'Note' && x[label] === OD4), 'the sheet');
