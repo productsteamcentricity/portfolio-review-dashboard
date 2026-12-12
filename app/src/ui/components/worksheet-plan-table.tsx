@@ -67,7 +67,7 @@ function DestRows({ r, base, refusalId, ui, fns, pick }: { r: RowVM; base: strin
           ? (
             <table class="data ws-dests" id={`${base}-dests`}>
               <thead><tr>{DEST_COLUMNS.map((c) => <th key={c} scope="col" class={c === 'Amount / %' ? 'num' : undefined}>{c}</th>)}</tr></thead>
-              <tbody>{dests.map((d) => <DestRow key={d.j} r={r} d={d} base={`${base}-d${d.j}`} refusalId={refusalId} ui={ui} fns={fns} unit={pick.unit} />)}</tbody>
+              <tbody>{dests.map((d) => <DestRow key={d.j} r={r} d={d} rowBase={base} base={`${base}-d${d.j}`} refusalId={refusalId} ui={ui} fns={fns} unit={pick.unit} />)}</tbody>
             </table>
           )
           : null}
@@ -80,7 +80,10 @@ function DestRows({ r, base, refusalId, ui, fns, pick }: { r: RowVM; base: strin
   );
 }
 
-function DestRow({ r, d, base, refusalId, ui, fns, unit }: { r: RowVM; d: DestVM; base: string; refusalId: string | null; ui: WsUi; fns: WsFns; unit: DisplayUnit }) {
+function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; d: DestVM; rowBase: string; base: string; refusalId: string | null; ui: WsUi; fns: WsFns; unit: DisplayUnit }) {
+  // V-145a F2 (D127 (4)): the inputs and "Remove" name their row too (its number and fund), so two rows with the same
+  // proposed fund are told apart by a screen reader
+  const row = `${rowBase}-n ${rowBase}-name`;
   const amountErr = ui.errors[`${base}-amount`];
   const pctErr = ui.errors[`${base}-pct`];
   return (
@@ -88,8 +91,9 @@ function DestRow({ r, d, base, refusalId, ui, fns, unit }: { r: RowVM; d: DestVM
       <td>
         <span id={`${base}-name`}>{d.name}</span>
         {d.existing ? <> <span class="ws-badge" id={`${base}-existing`}>{WS.existing}</span></> : null}
+        {d.heldBy !== null ? <p class="ws-of" id={`${base}-held`}>{d.heldBy}</p> : null}
         {d.note !== null ? <p class="ws-of" id={`${base}-note`}>{d.note}</p> : null}
-        <button type="button" class="btn btn-small ws-remove" id={`${base}-remove`} onClick={() => fns.onDestRemove(r.rowId, d.j)}>
+        <button type="button" class="btn btn-small ws-remove" id={`${base}-remove`} aria-describedby={row} onClick={() => fns.onDestRemove(r.rowId, d.j)}>
           {WS.destRemove}<span class="sr-only"> {d.name}</span>
         </button>
       </td>
@@ -100,14 +104,14 @@ function DestRow({ r, d, base, refusalId, ui, fns, unit }: { r: RowVM; d: DestVM
         <div class="field">
           <label for={`${base}-amount`}>{destAmountLabel(unit)}</label>
           <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? d.cell.amount}
-            aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, amountErr && `${base}-amount-msg`, refusalId)}
+            aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, amountErr && `${base}-amount-msg`, refusalId)}
             onChange={(ev) => fns.onDestAmount(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
           <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
         </div>
         <div class="field">
           <label for={`${base}-pct`}>{WS.destShare}</label>
           <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? d.cell.pct}
-            aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, pctErr && `${base}-pct-msg`, refusalId)}
+            aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, pctErr && `${base}-pct-msg`, refusalId)}
             onChange={(ev) => fns.onDestPct(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
           <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
         </div>
@@ -182,10 +186,12 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
             ? (
               <>
                 <label class="sr-only" for={`${base}-action`}>{cellLabel('Actionables', r.n, r.name)}</label>
-                <select id={`${base}-action`} value={r.action} aria-describedby={ids(refusalId)}
+                <select id={`${base}-action`} value={r.action} aria-describedby={ids(withDests && `${base}-hint`, refusalId)}
                   onChange={(ev) => fns.onAction(r.rowId, (ev.currentTarget as HTMLSelectElement).value as HeldAction)}>
                   {HELD_ACTIONS.map((a) => <option key={a} value={a} disabled={withDests && (a === 'Retain' || a === 'Top-Up') ? true : undefined}>{a}</option>)}
                 </select>
+                {/* D125 (3): why Retain and Top-Up are disabled, visible and tied to the select */}
+                {withDests ? <p class="field-help" id={`${base}-hint`}>{WS.removeDestsFirst}</p> : null}
               </>
             )
             : r.action}

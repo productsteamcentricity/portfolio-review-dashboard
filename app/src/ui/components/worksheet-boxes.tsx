@@ -111,7 +111,7 @@ export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns, pick }: { 
                 <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={picker ? 'true' : 'false'}
                   disabled={pick.clients.length === 0} aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onPickOpen('new')}>{WS.addNew}</button>
                 {picker && pick.clients.length > 0
-                  ? <FundPicker vm={pickerVM(pick.list, picker.query, pick.ctx)} ui={picker} clients={pick.clients.length > 1 ? [{ value: '', label: '' }, ...pick.clients] : null} fns={fns} />
+                  ? <FundPicker vm={pickerVM(pick.list, picker.query, pick.ctx, picker.client)} ui={picker} clients={pick.clients.length > 1 ? [{ value: '', label: WS.chooseClientOption }, ...pick.clients] : null} fns={fns} />
                   : null}
               </>
             )

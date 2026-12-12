@@ -468,8 +468,9 @@ describe('W-139: proposed funds of a redeemed row (E5, the odd paisa, the three-
     const r = vm.rows[0]!;
     assert.deepEqual(r.dests!.map((d) => [d.name, d.existing, d.cell.amount, d.cell.pct, d.category, d.product, d.asset, d.note]), [
       ['Delta Balanced Advantage Fund-Reg(G)', false, '1.20', '60.00', 'Balanced Advantage', 'Mutual Funds', 'Hybrid', null],
-      ['Bravo Corporate Bond Fund', true, '0.80', '40.00', 'Sample Category', 'Mutual Funds', 'Debt', null],
+      ['Bravo Corporate Bond Fund', false, '0.80', '40.00', 'Sample Category', 'Mutual Funds', 'Debt', null],
     ]);
+    assert.deepEqual(r.dests!.map((d) => d.heldBy), [null, 'held by Sample Client A'], 'D127 (4): only A holds Bravo: "held by", never "Existing" for B\'s row');
     assert.deepEqual(listed('Bravo Corporate Bond Fund'), { kind: 'held', holdingIds: ['h3'] }, 'a held entry is handed as its holdings (heldChoice)');
     assert.deepEqual(strip(vm), ['Total Portfolio CMV=10.00', 'Amount Being Rebalanced=2.00', '% of Portfolio Rebalanced=20.00%', 'Proposed for Redeployment=2.00', 'Unallocated Balance=0.00']);
     assert.equal(vm.line, 'Reconciled: the proposed amounts net to zero.');
@@ -584,13 +585,13 @@ describe('W-139: the New Addition row (E6, money between clients, D120 (b))', ()
     assert.deepEqual(out.byClient.map((c) => [c.clientId, c.released, c.received]), [['cl_a', 0, 2 * CR], ['cl_b', 2 * CR, 0]]);
   });
 
-  test('D120 (b): a New Addition with no amount is kept with 0 and refused beside its row; with no client chosen (two clients) the engine\'s nearest sentence', () => {
+  test('D120 (b): a New Addition with no amount is kept with 0 and refused beside its row; with no client chosen "choose the client" (D125 (1))', () => {
     const s = stateOf(FAMILY, [newAdditionInput(TYPED_GILT, 'cl_a') as never, newAdditionInput(TYPED_GILT, '') as never]);
     const vm = vm2(s);
     assert.equal(vm.rows.length, 2, 'no row vanishes');
-    assert.deepEqual(vm.rows.map((r) => r.refusal), [`Row 1: ${REASON.addBelowZero}.`, `Row 2: ${REASON.clientGone}.`]);
+    assert.deepEqual(vm.rows.map((r) => r.refusal), [`Row 1: ${REASON.addBelowZero}.`, 'Row 2: choose the client.']);
     assert.deepEqual(vm.rows[0]!.amount, { kind: 'add', amount: '0.00' });
-    assert.deepEqual(vm.rows[1]!.clientSelect, { options: [{ value: '', label: '' }, ...vm.clients], value: '' });
+    assert.deepEqual(vm.rows[1]!.clientSelect, { options: [{ value: '', label: 'Choose the client' }, ...vm.clients], value: '' });
     // the typed amount through the same commit rule and parser as part 1
     const c = commitField(vm.rows[0]!.amount, 'amount', '0.5', 'crore');
     assert.deepEqual(c, { kind: 'change', q: { basis: 'amount', paise: 500_000_000 } });
@@ -635,8 +636,8 @@ describe('W-139: the fund picker (item 3, L1 L2 L3, C2 to C5, D116)', () => {
     const p = pickerVM(EL, 'echo midcap', ctx);
     assert.equal(p.status, '2 funds match.');
     assert.deepEqual(p.results.map((r) => [r.name, r.meta]), [
-      ['Echo Midcap Fund(G)-Direct Plan', 'Mutual Funds · Direct plan · held by Sample Client B'],
-      ['Echo Midcap Fund-Reg(G)', 'Mutual Funds · Regular plan'],
+      ['Echo Midcap Fund(G)-Direct Plan', 'Mutual Funds · Direct plan · Equity · held by Sample Client B'],
+      ['Echo Midcap Fund-Reg(G)', 'Mutual Funds · Regular plan · Equity'],
     ]);
     assert.deepEqual(p.results[0]!.choice, { kind: 'held', holdingIds: ['h5'] }, 'heldChoice for a held entry');
     assert.equal(p.more, null);
@@ -655,9 +656,9 @@ describe('W-139: the fund picker (item 3, L1 L2 L3, C2 to C5, D116)', () => {
     const meta = Object.fromEntries(p.results.map((r) => [r.name, r.meta]));
     assert.equal(meta['Golf Mixed Fund-Reg(G)'], 'Mutual Funds · Regular plan · Not classified: the monitor sheet it is listed on holds funds of more than one asset class · (Sample Client B, value below zero)');
     assert.equal(meta['Hotel Look Through Fund'], 'Not classified: listed only in a look-through table, which gives no asset class or product');
-    assert.equal(meta['Bravo Corporate Bond Fund'], 'Mutual Funds · Regular plan · held by Sample Client A');
+    assert.equal(meta['Bravo Corporate Bond Fund'], 'Mutual Funds · Regular plan · Debt · held by Sample Client A', 'D127 (4): the asset class of a classified fund');
     const look = choiceInfo(listed('Hotel Look Through Fund'), new Map(), LIST);
-    assert.deepEqual(look, { name: 'Hotel Look Through Fund', existing: false, note: 'Not classified: listed only in a look-through table, which gives no asset class or product', category: '', product: 'Not classified', asset: 'Not classified' });
+    assert.deepEqual(look, { name: 'Hotel Look Through Fund', existing: false, heldBy: null, note: 'Not classified: listed only in a look-through table, which gives no asset class or product', category: '', product: 'Not classified', asset: 'Not classified' });
   });
 
   test('L3 (C4): not offered for an empty text or a listed name equal ignoring case and spaces; its text is the typed name; L1 and L2 with their singulars (C2)', () => {
@@ -734,5 +735,40 @@ describe('W-139: D120 (a) the store\'s reading, (c) the marks per client, item 5
     const vm = worksheetVMOf(kept, readWith(kept, null));
     assert.equal(vm.kind, 'kept');
     assert.deepEqual(vm.kind === 'kept' && vm.rows.map((r) => [r.n, r.clientText, r.name, r.product, r.action]), [[1, 'Sample Client A', 'Echo Gilt Fund', 'Not classified', 'New Addition']]);
+  });
+});
+
+describe('W-139 fix round (D125, D127 (4): the Moderator\'s decisions under the owner\'s delegation of 10 Dec 2026)', () => {
+  test('D125 (1): an EMPTY client reads "choose the client"; a client id that is not in the review keeps the engine\'s sentence', () => {
+    const vm = vm2(stateOf(FAMILY, [naRow(TYPED_GILT, '', CR), naRow(TYPED_GILT, 'cl_z', CR)]));
+    assert.deepEqual(vm.rows.map((r) => r.refusal), ['Row 1: choose the client.', `Row 2: ${REASON.clientGone}.`]);
+    assert.deepEqual(vm.rows[1]!.clientSelect!.options[0], { value: '', label: 'Choose the client' }, 'D125 (2)');
+  });
+
+  test('V-145b F1: "Existing" only when this row\'s clients hold the fund; one only another client holds reads "held by <client>"', () => {
+    const alpha = fundEntries(FAMILY, CLIENTS)[0]!;
+    // B's Exit of h4 into Alpha: B holds Alpha (h2): "Existing" (the money goes into h2)
+    const own = vm2(stateOf(FAMILY, [exitRow(['h4'], 'cl_b', [{ fund: { kind: 'held', holdingIds: alpha.holdingIds }, share: pctOfRelease(10000) }])]));
+    assert.deepEqual([own.rows[0]!.dests![0]!.existing, own.rows[0]!.dests![0]!.heldBy], [true, null]);
+    // Alpha for both clients (combined) into Bravo, which only A holds: not every funder holds it: "held by Sample Client A"
+    const mixed = vm2(stateOf(FAMILY, [partialRow(['h1', 'h2'], 'combined', pctOfRelease(1000), [{ fund: listed('Bravo Corporate Bond Fund'), share: pctOfRelease(10000) }])]));
+    assert.deepEqual([mixed.rows[0]!.dests![0]!.existing, mixed.rows[0]!.dests![0]!.heldBy], [false, 'held by Sample Client A']);
+    // a listed fund nobody holds: neither
+    assert.deepEqual([mixed.rows[0]!.dests![0]!.name, vm2(stateOf(FAMILY, [exitRow(['h4'], 'cl_b', [{ fund: listed('Delta Balanced Advantage Fund-Reg(G)'), share: amt(1) }])])).rows[0]!.dests![0]!.heldBy], ['Bravo Corporate Bond Fund', null]);
+  });
+
+  test('V-145b F2: with the New Addition\'s client chosen, a fund it holds says "held: use Top-Up" BEFORE the pick; one it holds only as an excluded holding "held, excluded from this review", and a new line opens', () => {
+    const ctx = { holdings: FAMILY, clients: CLIENTS };
+    assert.equal(pickerVM(LIST, 'bravo', ctx, 'cl_a').results[0]!.meta, 'Mutual Funds · Regular plan · Debt · held by Sample Client A · held: use Top-Up');
+    assert.equal(pickerVM(LIST, 'bravo', ctx, 'cl_b').results[0]!.meta, 'Mutual Funds · Regular plan · Debt · held by Sample Client A');
+    assert.equal(pickerVM(LIST, 'bravo', ctx, '').results[0]!.meta, 'Mutual Funds · Regular plan · Debt · held by Sample Client A', 'no client chosen: no mark');
+    const exc = mk('h9', 'Echo Midcap Fund-Reg(G)', A, 0.5, 'Equity', { inclusion: { status: 'excluded', reasons: [] } as never });
+    const fam = [...FAMILY, exc];
+    const L = listOf(fam);
+    const p = pickerVM(L, 'echo midcap fund-reg', { holdings: fam, clients: CLIENTS }, 'cl_a');
+    assert.equal(p.results[0]!.meta, 'Mutual Funds · Regular plan · Equity · held, excluded from this review');
+    const out = applied(stateOf(fam, [naRow(p.results[0]!.choice, 'cl_a', CR)]), L);
+    assert.deepEqual(out.after.filter((h) => h.id.startsWith('hp')).map((h) => [h.instrumentName, h.clientId]), [['Echo Midcap Fund-Reg(G)', 'cl_a']], 'a new line');
+    assert.equal(out.after.find((h) => h.id === 'h9'), exc, 'the excluded holding beside it, unchanged');
   });
 });

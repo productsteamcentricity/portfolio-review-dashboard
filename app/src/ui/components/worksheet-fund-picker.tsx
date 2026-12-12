@@ -17,7 +17,7 @@ export type PickerFns = {
   onQuery: (text: string) => void;
   onPickClient: (client: string) => void;
   onPick: (choice: FundChoice) => void;
-  onCancel: () => void;
+  onPickCancel: () => void;
 };
 
 export function FundPicker({ vm, ui, clients, fns }: { vm: PickerVM; ui: PickerUi; clients: { value: string; label: string }[] | null; fns: PickerFns }) {
@@ -62,7 +62,7 @@ export function FundPicker({ vm, ui, clients, fns }: { vm: PickerVM; ui: PickerU
             </button>
           )
           : null}
-        <button type="button" class="btn btn-small" id={`${id}-cancel`} onClick={() => fns.onCancel()}>{WS.cancel}</button>
+        <button type="button" class="btn btn-small" id={`${id}-cancel`} onClick={() => fns.onPickCancel()}>{WS.cancel}</button>
       </div>
     </div>
   );

@@ -25,6 +25,10 @@ import { KeptPlanTable, WorksheetPlanTable, type WsFns, type WsPick, type WsUi }
 import { WorksheetStrip } from '../components/worksheet-strip.tsx';
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
+const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('add-')));
+/** V-145a F4: closing the picker keeps the "+ Add fund" form; closing the form keeps the picker. */
+const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
+const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
 export function Worksheet({ vm, ui, fns }: { vm: WorksheetVM; ui: WsUi; fns: WsFns }) {
@@ -115,7 +119,8 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const fns: WsFns = {
     onOpen: (a) => {
       focusNext.current = `ws-add-${slugOf(a)}-fund`;
-      setUi({ open: a, fundKey: null, errors: {} });
+      // V-145a F4 (D127 (4)): an open picker and its typed text stay
+      setUi((u) => ({ ...u, open: a, fundKey: null, errors: withoutAddErrors(u.errors) }));
     },
     onFund: (key) => setUi((u) => ({ ...u, fundKey: key })),
     onAdd: (a, form) => {
@@ -144,7 +149,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const row = addRowInput(entry, form.client, a, q);
       if (!row) return;
       focusNext.current = `ws-row-${state.scenario.nextRow}-action`;
-      setUi(NO_UI);
+      setUi(closeForm);
       store.dispatch({ type: 'plan-row-add', row });
     },
     onAction: (rowId, to) => {
@@ -184,7 +189,8 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     onPickOpen: (target) => {
       const clients = vm.kind === 'review' ? vm.clients : [];
       focusNext.current = 'ws-pick-search';
-      setUi({ ...NO_UI, picker: { target, query: '', client: clients.length === 1 ? clients[0]!.value : '' } });
+      // V-145a F4 (D127 (4)): an open "+ Add fund" form and its typed text stay
+      setUi((u) => ({ ...u, picker: { target, query: '', client: clients.length === 1 ? clients[0]!.value : '' } }));
     },
     onQuery: (text) => setUi((u) => (u.picker ? { ...u, picker: { ...u.picker, query: text } } : u)),
     onPickClient: (client) => setUi((u) => (u.picker ? { ...u, picker: { ...u.picker, client } } : u)),
@@ -193,7 +199,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       if (!p) return;
       if (p.target === 'new') {
         focusNext.current = `ws-row-${state.scenario.nextRow}-amount`;
-        setUi(NO_UI);
+        setUi(closePicker);
         store.dispatch({ type: 'plan-row-add', row: newAdditionInput(choice, p.client) });
         return;
       }
@@ -201,14 +207,18 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const r = rowVM(p.target);
       if (!row || !r || (row.action !== 'Exit' && row.action !== 'Partial Rebalance')) return;
       focusNext.current = `ws-row-${r.key}-d${row.destinations.length}-amount`;
-      setUi(NO_UI);
+      setUi(closePicker);
       change(p.target, withDestinationAdded(row, choice));
     },
     onCancel: () => {
+      // the "+ Add fund" form's Cancel: the picker, if open, stays (V-145a F4)
+      if (ui.open) focusNext.current = `ws-add-${slugOf(ui.open)}`;
+      setUi(closeForm);
+    },
+    onPickCancel: () => {
       const p = ui.picker;
       if (p) focusNext.current = p.target === 'new' ? 'ws-add-new-addition' : `ws-row-${rowVM(p.target)?.key ?? ''}-add-dest`;
-      else if (ui.open) focusNext.current = `ws-add-${slugOf(ui.open)}`;
-      setUi(NO_UI);
+      setUi(closePicker);
     },
     onDestAmount: (rowId, j, text) => commitDest(rowId, j, 'amount', text),
     onDestPct: (rowId, j, text) => commitDest(rowId, j, 'pct', text),

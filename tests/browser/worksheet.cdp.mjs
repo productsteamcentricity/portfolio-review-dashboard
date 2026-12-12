@@ -260,6 +260,10 @@ try {
   check((await tx(`ws-row-${pr}-unallocated`)) === null || /^Unallocated \d+\.\d\d (Crore|Lakh)$/.test(await tx(`ws-row-${pr}-unallocated`)), `the row's line: ${await tx(`ws-row-${pr}-unallocated`)}`);
   // Retain and Top-Up are disabled in the row's action select while it has proposed funds (TC-18 C6)
   check((await page.eval(`[...document.getElementById('ws-row-${pr}-action').options].filter((o) => o.disabled).map((o) => o.value).join('|')`)) === 'Retain|Top-Up', 'C6: Retain and Top-Up disabled while the row has proposed funds');
+  // fix round D125 (3): the visible reason, tied to the select; V-145a F2: a proposed fund's inputs and Remove name their row
+  check((await tx(`ws-row-${pr}-hint`)) === 'Remove the proposed funds first to change this row to Retain or Top-Up.' && /ws-row-\d+-hint/.test((await page.eval(`document.getElementById('ws-row-${pr}-action').getAttribute('aria-describedby')`)) ?? ''), 'D125 (3): the hint is visible under the action select and describes it');
+  const dd = await page.eval(`['ws-row-${pr}-d0-amount', 'ws-row-${pr}-d0-pct', 'ws-row-${pr}-d1-remove'].map((id) => document.getElementById(id).getAttribute('aria-describedby'))`);
+  check(dd.every((x) => x.includes(`ws-row-${pr}-n`) && x.includes(`ws-row-${pr}-name`)), 'V-145a F2: the proposed funds\' inputs and Remove name their row', dd);
   // 12. a New Addition from a search: "+ Add new instrument", the client chosen with the arrow key, a fund picked, its amount
   await focus('ws-add-new-addition');
   await page.press('Enter');
@@ -284,6 +288,22 @@ try {
   await sleep(200);
   check((await vx(`ws-row-${na}-amount`)) === '0.05' && (await tx(`ws-row-${na}-pct`)) === '\u2014' && (await tx('ws-box-new-addition-count')) === '1 instrument', 'the amount 0.05 as typed; "% Allocation" the dash; the New Addition box counts it', { a: await vx(`ws-row-${na}-amount`), b: await tx('ws-box-new-addition-count') });
   check((await tx(`ws-row-${na}-refusal`)) === null, 'the refusal is gone once an amount is typed');
+  // fix round V-145a F4: a half-typed amount in "+ Add fund" and a half-typed search are both kept when the other opens
+  await focus('ws-add-partial-rebalance');
+  await page.press('Enter');
+  await focus('ws-add-partial-rebalance-amount');
+  await type('0.3');
+  await focus(`ws-row-${pr}-add-dest`);
+  await page.press('Enter');
+  await page.waitFor(`document.activeElement?.id === 'ws-pick-search' ? true : null`, 5000, 20);
+  await type('abc');
+  check((await vx('ws-add-partial-rebalance-amount')) === '0.3' && (await vx('ws-pick-search')) === 'abc', 'V-145a F4: opening the picker keeps the form\'s typed amount', { a: await vx('ws-add-partial-rebalance-amount') });
+  await focus('ws-add-partial-rebalance-cancel');
+  await page.press('Enter');
+  check(!(await page.eval(`!!document.getElementById('ws-add-partial-rebalance-form')`)) && (await vx('ws-pick-search')) === 'abc', 'the form\'s Cancel closes the form only; the picker keeps its text');
+  await focus('ws-pick-cancel');
+  await page.press('Enter');
+  check((await act()) === `ws-row-${pr}-add-dest` && !(await page.eval(`!!document.getElementById('ws-pick')`)), 'the picker\'s Cancel closes it; focus back on "+ fund"', await act());
   // 13. Cancel returns focus to the opener
   await focus('ws-add-new-addition');
   await page.press('Enter');
