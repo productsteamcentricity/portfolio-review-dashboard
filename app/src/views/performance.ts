@@ -237,6 +237,11 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
     const shown = g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin');
     /* N10: a fund with no match is not the same as a matched fund whose data has no returns */
     for (const f of g.funds) if (!shown.includes(f)) (f.key === null ? unmatched : noReturns).push(f.name);
+    /* KI-480 (D63): a group left off the table still gives its benchmark reasons, as the workbook prints them */
+    for (const m of g.missingBenchmarks) missingBench.push(`${m} (${g.label})`);
+    if (g.noBenchmarkReason === 'not-named') notNamed.push(g.label);
+    else if (g.noBenchmarkReason === 'not-recognised') notRecognised.push(g.label);
+    else if (g.noBenchmarkReason === 'not-all-equity') notAllEquity.push(g.label);
     if (shown.length === 0 && g.benchmarks.length === 0) continue;
     rows.push({ kind: 'group', name: plainText(g.label) });
     for (const f of shown) {
@@ -253,10 +258,6 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
       for (const c of b.cols) cells[c] = displayPct(bm.r[c]!);
       rows.push({ kind: 'bench', name: plainText(bm.name), cells });
     }
-    for (const m of g.missingBenchmarks) missingBench.push(`${m} (${g.label})`);
-    if (g.noBenchmarkReason === 'not-named') notNamed.push(g.label);
-    else if (g.noBenchmarkReason === 'not-recognised') notRecognised.push(g.label);
-    else if (g.noBenchmarkReason === 'not-all-equity') notAllEquity.push(g.label);
   }
   const notes: string[] = [RETURNS_NOTE];
   if (absolute > 0) {
@@ -273,6 +274,9 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
       : `${DAGGER} ${plural(singlePlan, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`);
   }
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);
+  /* D80: the funds left out come before the benchmark reasons, so a short footnote keeps why rows are absent */
+  if (unmatched.length > 0) notes.push(`${plural(unmatched.length, 'fund is', 'funds are')} not matched to reference data and ${unmatched.length === 1 ? 'is' : 'are'} not shown: ${names(unmatched)}.`);
+  if (noReturns.length > 0) notes.push(`${plural(noReturns.length, 'fund has', 'funds have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`);
   if (missingBench.length > 0) notes.push(`Benchmark series not in the data, so not shown: ${names(missingBench)}.`);
   if (notNamed.length > 0) notes.push(`No benchmark is named yet for ${names(notNamed)}.`);
   if (notRecognised.length > 0) {
@@ -281,8 +285,6 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean): Pe
       : `The categories ${names(notRecognised)} were not recognised, so no benchmark is shown for them.`);
   }
   if (notAllEquity.length > 0) notes.push(`No benchmark is shown for ${names(notAllEquity)}: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding.`);
-  if (unmatched.length > 0) notes.push(`${plural(unmatched.length, 'fund is', 'funds are')} not matched to reference data and ${unmatched.length === 1 ? 'is' : 'are'} not shown: ${names(unmatched)}.`);
-  if (noReturns.length > 0) notes.push(`${plural(noReturns.length, 'fund has', 'funds have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`);
   return { key: b.key, title, cols: b.cols, rows, notes };
 }
 
