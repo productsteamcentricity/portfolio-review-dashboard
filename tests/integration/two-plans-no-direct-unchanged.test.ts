@@ -4,7 +4,9 @@
 // Asia/Kolkata and UTC, taken on the base main cb04820 and unchanged by W-108d: (1) the full deck of every family of the
 // permanent deck scan (helpers/w115a-families.ts), hashed one by one and the list hashed once; (2) the two-families
 // fixture (ZULU and YANKEE: base file, external IRR, both monitors) deck and workbook. A later piece that changes one of
-// these outputs on purpose re-pins here and says why.
+// these outputs on purpose re-pins here and says why. Re-pinned once, when the client-wording piece (no pointer to the
+// review screen on a slide) merged: its wording moves these decks; the new values were taken on that piece alone and on
+// the merge of the two, in both time zones, and are equal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -16,10 +18,10 @@ import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
-const W115A_DECKS = '9a5c2c05ae464e13154ec7674677a1242b7e5c0aee3ca375524d60e7df6e9d52';
+const W115A_DECKS = 'ca3a5c71d9a5386c9c7b18a24081130692cc86a9ea99e6ae5e81d56beea21cc0';
 const TWO_FAMILIES = [
-  'pptx 4603eaf7e158de620a347d0e33bf6caacce97349a7bba0d873fa08bec201ee3f xlsx c169adfcf902c988a7b9f2094399d637a10698d86e925d9beffb481713faca07',
-  'pptx 45a45854d300be6ab0872bff88e6561695e14d7f9f60d322b01a700bcb145460 xlsx 062806e20b795ed4aaadac5feabdebcfb664ef92019bc0379a9465a0d9bce085',
+  'pptx addb5ed788300172cf1bed91ce84417db91da253e565792301e550c3670f119e xlsx a58748d2c94d28e9ef29828c5db82726d4241850d54f58492b32dc0cfb32dcf7',
+  'pptx 38038836c0983cb793c71e2e975eeb370a9504a74c2b8a94916468b974919ddf xlsx 5f1317732330b5c85aa4dc6dec08599a690bc8311db9c72394d33ad138c35973',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
