@@ -23,7 +23,7 @@ import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { pctOf } from '../../../app/src/engine/aggregate/totals.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { buildHoldingsVM, CLIENT_NEGATIVE_TOTAL_NOTE } from '../../../app/src/views/holdings.ts';
-import { NEGATIVE_TOTAL_NOTE } from '../../../app/src/views/notes.ts';
+import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from '../../../app/src/views/notes.ts';
 import * as mb from '../../fixtures/make-books.ts';
 import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
 import { computeReview } from '../../../app/src/engine/review.ts';
@@ -143,10 +143,12 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
     const esha = hv.clients.find((c) => c.title === 'Esha Pal')!;
     for (const r of esha.rows) assert.equal(r.cells.allocation.text, DASH);
     assert.deepEqual(esha.notes, [CLIENT]);
-    // TC-22 amendment 4: a client total of exactly 0 prints bare dashes with no note, unchanged (the words are a gap)
+    // TC-22 amendment 4 pinned the gap (bare dashes, no note); W-153 re-pin (ticket check 28 amendment 3; D153 (6) as D154
+    // corrects it, the Moderator's decisions under the owner's delegation of 10 Dec 2026): a client total of exactly 0 now
+    // takes the existing zero sentence.
     const dev = hv.clients.find((c) => c.title === 'Dev Nair')!;
     for (const r of dev.rows) assert.equal(r.cells.allocation.text, DASH);
-    assert.deepEqual(dev.notes, []);
+    assert.deepEqual(dev.notes, [ZERO_TOTAL_NOTE]);
   });
 
   test('N1 deck and workbook: no share of the negative total; the dash and the sentence where the share stood', async () => {
