@@ -150,6 +150,12 @@ export type Contributions = {
   drags: string[];
   /** The all-negative guard: true when no line contributes positively, so no line is called a contributor. */
   allNegative: boolean;
+  /**
+   * The scope's total market value (every holding of the scope): above zero, exactly zero or below zero. At a total of
+   * 0 or below no line has a share of it, so no allocation, contribution or role is given (W-144b; the Moderator's
+   * decisions D147 (2) and D149 under the owner's delegation of 10 Dec 2026).
+   */
+  base: 'positive' | 'zero' | 'negative';
   coverage: ReturnsCoverage;
 };
 

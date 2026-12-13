@@ -25,6 +25,8 @@ import type { BuildContext, WorkbookInput, WorkbookScope } from '../overview-wor
 import type { AllocationRow, Figure } from '../../../views/overview-vm.ts';
 import type { CellSpec, ColumnSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import type { HoldingsClientVM } from '../../../views/holdings.ts';
+import { CLIENT_NEGATIVE_TOTAL_NOTE } from '../../../views/holdings.ts';
+import { NEGATIVE_TOTAL_NOTE } from '../../../views/notes.ts';
 import type { Value } from '../../../model/value.ts';
 import type { ScopeLookthrough } from '../../../model/lookthrough.ts';
 import { fxCell, numCell, statusOf, strCell } from '../spec.ts';
@@ -247,13 +249,23 @@ export function scopedPortfolioOverviewSheet(ctx: BuildContext, scope: WorkbookS
       if (r.level === 'asset') asset = name;
       const vals = { invested: money(r.invested), cmv: money(r.cmv), pct: r.allocationPct, gain: money(r.gain), absReturn: r.absReturnPct };
       const cells = figures(vals, (_k, v) => statusOf(v));
-      if (r.level === 'grand') put({ block: strCell('Total'), asset: strCell('Grand Total'), ...cells }, TOTAL_ROW);
-      else put({ block: strCell('Asset and product'), asset: strCell(asset), ...(r.level === 'product' ? { product: strCell(name) } : {}), ...cells }, r.level === 'asset' ? ASSET_ROW : undefined);
+      if (r.level === 'grand') {
+        put({ block: strCell('Total'), asset: strCell('Grand Total'), ...cells }, TOTAL_ROW);
+        // W-144b (the Moderator's decisions D139, D144 and D147 (1) under the owner's delegation of 10 Dec 2026): a client
+        // total below zero (the test of views/holdings.ts) says why its shares are not applicable, in its own row.
+        if (source.client.sheet.cmv.kind === 'value' && source.client.sheet.cmv.v < 0) put({ status: strCell(CLIENT_NEGATIVE_TOTAL_NOTE) });
+      } else put({ block: strCell('Asset and product'), asset: strCell(asset), ...(r.level === 'product' ? { product: strCell(name) } : {}), ...cells }, r.level === 'asset' ? ASSET_ROW : undefined);
     });
   } else {
     const total = allocationVM(source.scope, { unit }).total; // only the total: no holding is named (W-126 fix 1, code review F1)
     const byKey: Record<string, Figure> = { cmv: total.cr, pct: total.pct };
-    put({ block: strCell('Total'), asset: strCell('Grand Total'), ...figures({ cmv: total.cr.shown, pct: total.pct.shown }, (k) => figureStatus(byKey[k]!)) }, TOTAL_ROW);
+    // W-144b (the Moderator's decisions D139, D144 and D147 (1) under the owner's delegation of 10 Dec 2026): the scope's
+    // own total below zero (data: the scope's market value) makes its share NOT APPLICABLE, not the look-through's
+    // INSUFFICIENT EVIDENCE, and the scope's sentence follows in its own row. A positive total keeps the look-through status.
+    const cmv = source.scope.basis.cmv;
+    const below = cmv.kind === 'value' && cmv.v < 0;
+    put({ block: strCell('Total'), asset: strCell('Grand Total'), ...figures({ cmv: total.cr.shown, pct: total.pct.shown }, (k) => (below && k === 'pct' ? STATUS.NOT_APPLICABLE : figureStatus(byKey[k]!))) }, TOTAL_ROW);
+    if (below) put({ status: strCell(scope.kind === 'client' ? CLIENT_NEGATIVE_TOTAL_NOTE : NEGATIVE_TOTAL_NOTE) });
   }
   const negative = ['invested', 'cmv', 'gain', 'absReturn'].filter((k) => keys.includes(k));
   return {
