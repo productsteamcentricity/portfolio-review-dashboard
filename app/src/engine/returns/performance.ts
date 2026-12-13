@@ -159,7 +159,32 @@ export type PerformanceResult = {
   /** E-147: the weighted 3Y and 5Y returns of the mutual-fund holdings, the family then each client; null when the
    * caller gave no fund-return sources (the tables only), and absent when there is no mutual-fund holding. */
   weighted?: WeightedReturnRow[] | null;
+  /** W-108c: the plan each routed mutual-fund holding is read at (mfPlanRead), by holding id, with the same Direct table
+   * E-147 reads (the first Direct table of the fund-return sources, else MF_DIRECT). Optional: a result built by hand has
+   * none, and a holding with no entry is read as before (as its row's scheme). */
+  planReads?: Readonly<Record<string, MfPlanRead>>;
 };
+
+/**
+ * W-108c (CLAUDE.md rule 3, never another plan's figure; the owner's item 27 of 7 Dec 2026, "Each holding's own plan",
+ * KI-398; D136 (2) and D128 (3), the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
+ * them): the plan a mutual-fund holding is read at, ONE decision for E-147 (weightedRows) and Portfolio Quants. The
+ * matcher gives a Direct-plan holding ("... - Direct Plan - Growth") the Regular key; its plan is taken from its own name:
+ * 'direct' at the Direct twin of that key (directTwin, the same scheme only, KI-054) in `directIndex`; with no twin
+ * 'direct-no-record' (the account's plan has no figure: never the Regular figure); a key that itself names a Direct plan
+ * (a Direct-only scheme of the Regular block) is that scheme's own figure, 'regular'; no key, 'unmatched'.
+ */
+export type MfPlanRead = { plan: 'regular'; key: string } | { plan: 'direct'; key: string } | { plan: 'direct-no-record'; key: string } | { plan: 'unmatched' };
+
+export function mfPlanRead(h: Holding, directIndex: DirectTwinIndex | null): MfPlanRead {
+  const key = h.instrument?.vendorKey ?? null;
+  if (key === null) return { plan: 'unmatched' };
+  if (isDirectKey(h.instrumentName) && !isDirectKey(key)) {
+    const twin = directIndex ? directTwin(key, directIndex) : null;
+    return twin !== null ? { plan: 'direct', key: twin } : { plan: 'direct-no-record', key };
+  }
+  return { plan: 'regular', key };
+}
 
 /** E-147's tenors on screen and in the sheet (D-023 point 3). */
 export const WEIGHTED_TENORS = ['3y', '5y'] as const;
@@ -520,16 +545,13 @@ function weightedRows(holdings: readonly Holding[], sources: readonly FundReturn
   const mf = holdings.filter(inMfBook);
   if (mf.length === 0) return [];
   const directFunds = sources.find((x) => x.plans.direct)?.plans.direct?.funds;
+  const directIndex = directFunds ? twinIndexOf(directFunds) : null;
   const input = (h: Holding): FundHoldingInput => {
-    const key = h.instrument?.vendorKey ?? null;
-    if (key === null) return { holdingId: h.id, schemeName: null, plan: null, cmvCr: h.cmv };
-    if (isDirectKey(h.instrumentName) && !isDirectKey(key)) {
-      const twin = directFunds ? directTwin(key, twinIndexOf(directFunds)) : null;
-      return twin !== null
-        ? { holdingId: h.id, schemeName: twin, plan: 'direct', accountPlan: 'direct', cmvCr: h.cmv }
-        : { holdingId: h.id, schemeName: key, plan: 'regular', accountPlan: 'direct', cmvCr: h.cmv };
-    }
-    return { holdingId: h.id, schemeName: key, plan: 'regular', cmvCr: h.cmv };
+    const pr = mfPlanRead(h, directIndex);
+    if (pr.plan === 'unmatched') return { holdingId: h.id, schemeName: null, plan: null, cmvCr: h.cmv };
+    if (pr.plan === 'direct') return { holdingId: h.id, schemeName: pr.key, plan: 'direct', accountPlan: 'direct', cmvCr: h.cmv };
+    if (pr.plan === 'direct-no-record') return { holdingId: h.id, schemeName: pr.key, plan: 'regular', accountPlan: 'direct', cmvCr: h.cmv };
+    return { holdingId: h.id, schemeName: pr.key, plan: 'regular', cmvCr: h.cmv };
   };
   const row = (scope: ScopeKey, clientId: ClientId | null, clientLabel: string | null, members: readonly Holding[]): WeightedReturnRow => {
     const ins = members.map(input);
@@ -557,5 +579,11 @@ export function computePerformance(holdings: readonly Holding[], s: PerformanceS
   const anyMatchedMf = regular.some((bk) => bk.key.endsWith(' MF') && bk.groups.some((g) => g.funds.some((x) => x.key !== null)));
   const direct = s.MF_DIRECT && anyMatchedMf ? present.map((k) => (k.endsWith(' MF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
   const weighted = opts.fundSources ? weightedRows(holdings.filter(isIncluded), opts.fundSources) : null;
-  return { regular, direct, noDirectTwin, leftOut, weighted };
+  /* W-108c: the plan of each routed mutual-fund holding, read with the Direct table weightedRows reads (the first Direct
+     table of the fund-return sources; without fund-return sources, MF_DIRECT: the same object, performance-sources.ts) */
+  const firstDirect = opts.fundSources?.find((x) => x.plans.direct)?.plans.direct?.funds ?? s.MF_DIRECT ?? null;
+  const directIndex = firstDirect ? twinIndexOf(firstDirect) : null;
+  const planReads: Record<string, MfPlanRead> = {};
+  for (const x of routed) if (x.bucket.endsWith(' MF')) planReads[x.h.id] = mfPlanRead(x.h, directIndex);
+  return { regular, direct, noDirectTwin, leftOut, weighted, planReads };
 }
