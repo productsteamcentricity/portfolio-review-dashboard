@@ -21,6 +21,7 @@ import type { HoldingId } from '../../model/ids.ts';
 import type { Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
+import { moneyTotal } from '../aggregate/sum.ts';
 
 export const TOP_N = 5;
 
@@ -39,7 +40,11 @@ type Line = { key: string; label: string; holdingIds: HoldingId[]; cmv: number; 
 export function computeContributions(inputs: readonly ContributionInput[], sources: readonly string[] = []): Contributions {
   const prov = (method: string) => ({ sources: [...sources], method });
   let total = 0;
-  for (const h of inputs) if (h.cmvCr.kind === 'value') total += h.cmvCr.v;
+  const parts: number[] = [];
+  for (const h of inputs) if (h.cmvCr.kind === 'value') { total += h.cmvCr.v; parts.push(h.cmvCr.v); }
+  // W-153 (the Moderator's decisions D149 (2) and D154 (1) under the owner's delegation of 10 Dec 2026): a total that is
+  // zero to the paisa is exactly 0, so `base` is 'zero' for a rounding residue of either sign.
+  total = moneyTotal(total, parts);
   const lines = new Map<string, Line>();
   let includedHoldings = 0;
   let coveredCmv = 0;

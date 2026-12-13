@@ -14,6 +14,7 @@ import type { Client, Distributor } from '../model/ownership.ts';
 import type { Value } from '../model/value.ts';
 import { STATUS } from '../model/status.ts';
 import { missing, present } from './value.ts';
+import { moneyTotal } from './aggregate/sum.ts';
 
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -55,8 +56,9 @@ export function scopeLabelOf(scope: Scope, entities: { clients: readonly Client[
 
 function sumCmv(hs: readonly Holding[]): number {
   let s = 0;
-  for (const h of hs) if (h.cmv.kind === 'value') s += h.cmv.v;
-  return s;
+  const parts: number[] = [];
+  for (const h of hs) if (h.cmv.kind === 'value') { s += h.cmv.v; parts.push(h.cmv.v); }
+  return moneyTotal(s, parts); // W-153: zero to the paisa is zero
 }
 
 /**

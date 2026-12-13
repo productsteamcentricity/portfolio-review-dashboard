@@ -10,6 +10,7 @@ import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
+import { moneyTotal } from '../aggregate/sum.ts';
 import { exposureOf, type Item } from './block.ts';
 import { SUM_TOLERANCE } from './hybrid.ts';
 import { holdingNet } from './net.ts';
@@ -208,7 +209,9 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
       unexplained: { ...amount(t.rest - leftOutCr, 'the part of looked-through records their weights do not explain (weights that do not add up to 100)'), holdingIds: unexplainedIds },
     },
     excess: { ...amount(t.excess, 'what records with two stated weights above 100 count above their value'), ...excess },
-    total: amount(t.total, `the market value of the scope's included holdings`),
+    /* W-153 fix round (D160, the Moderator's decision under the owner's delegation of 10 Dec 2026): the scope's total is
+       decided at the paisa, as every total of signed money (a residue of either sign is 0) */
+    total: amount(moneyTotal(t.total, items.map((x) => x.cmv)), `the market value of the scope's included holdings`),
     grossEquity: amount(t.gross, 'look-through equity, gross'),
     shortFutures: amount(t.fut, 'short futures legs listed by the vendor'),
     soldOptions: amount(t.opt, 'sold options listed by the vendor'),

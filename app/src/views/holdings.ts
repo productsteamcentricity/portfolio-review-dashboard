@@ -29,6 +29,7 @@ import { PARTIAL_MARKER } from '../config/formats.ts';
 import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
 import { formatDay } from '../engine/dates.ts';
 import { displayMoney, displayPct, plainText, plural, unitHeader } from './format.ts';
+import { ZERO_TOTAL_NOTE } from './notes.ts';
 
 export type HoldingsColumnId = 'name' | 'purchaseDate' | 'distributor' | 'invested' | 'cmv' | 'gain' | 'allocation' | 'xirr' | 'bmXirr' | 'absReturn';
 export type HoldingsColumn = { id: HoldingsColumnId; label: string; locked: boolean; numeric: boolean };
@@ -159,8 +160,10 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number): Holdin
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
   /* W-144: a client's total below zero: every share of it is a dash (pctOf), and this sentence says why (the Moderator's
-     decision D124 (3) / D128 (4) under the owner's delegation of 10 Dec 2026). A client total of exactly 0 is unchanged. */
+     decision D124 (3) / D128 (4) under the owner's delegation of 10 Dec 2026). W-153: a client total of 0 (to the paisa,
+     moneyTotal) takes the existing zero sentence (the Moderator's decisions D153 (6) and D154 under the same delegation). */
   if (s.cmv.kind === 'value' && s.cmv.v < 0) notes.push(CLIENT_NEGATIVE_TOTAL_NOTE);
+  else if (s.cmv.kind === 'value' && s.cmv.v === 0) notes.push(ZERO_TOTAL_NOTE);
   const noInvRows = s.rows.filter((r) => r.level === 'item' && r.invested.kind !== 'value');
   if (noInvRows.length > 0) {
     /* N5: the legacy's share of the client's CMV held by those holdings (07_engine.js:1284) */

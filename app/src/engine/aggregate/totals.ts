@@ -19,7 +19,7 @@ import type { Provenance, Value } from '../../model/value.ts';
 import type { Totals } from '../../model/review.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
-import { sumPresent } from './sum.ts';
+import { moneyTotal, presentValues, sumPresent } from './sum.ts';
 
 export const METHOD = {
   cmv: 'engine: sum of the market values of the included holdings (OD-8)',
@@ -67,7 +67,10 @@ function sharedStatus(values: readonly Value<number>[]): MissingStatus {
  */
 export function groupFigures(members: readonly Holding[], what: string): GroupFigures {
   const prov = (method: string): Provenance => ({ sources: sourcesOf(members), method });
-  const cmvSum = sumPresent(members.map((h) => h.cmv));
+  // W-153: every money total below is decided at the paisa (moneyTotal): a total that is zero only through rounding of
+  // its parts is exactly 0, so the zero rules (NOT APPLICABLE shares, coverage, return) apply to it as to a real zero.
+  const cmvRaw = sumPresent(members.map((h) => h.cmv));
+  const cmvSum = { ...cmvRaw, sum: moneyTotal(cmvRaw.sum, presentValues(members.map((h) => h.cmv))) };
   if (cmvSum.present === 0) {
     const none = missing(STATUS.NOT_AVAILABLE, `no included holding in ${what} has a market value`, prov(METHOD.cmv));
     return { cmv: none, invested: none, gain: none, absReturnPct: none, investedCoveragePct: none,
@@ -75,8 +78,11 @@ export function groupFigures(members: readonly Holding[], what: string): GroupFi
   }
   const valued = members.filter((h) => h.cmv.kind === 'value');
   const withInv = valued.filter((h) => h.invested.kind === 'value');
-  const inv = sumPresent(withInv.map((h) => h.invested));
-  const cmvWithInv = sumPresent(withInv.map((h) => h.cmv)).sum;
+  const invRaw = sumPresent(withInv.map((h) => h.invested));
+  const invParts = presentValues(withInv.map((h) => h.invested));
+  const inv = { ...invRaw, sum: moneyTotal(invRaw.sum, invParts) };
+  const cmvWithInvParts = presentValues(withInv.map((h) => h.cmv));
+  const cmvWithInv = moneyTotal(sumPresent(withInv.map((h) => h.cmv)).sum, cmvWithInvParts);
   const allInv = sumPresent(valued.map((h) => h.invested));
   const cmv = present(cmvSum.sum, 'cr', prov(METHOD.cmv));
   const investedCoveragePct: Value<number> = cmvSum.sum === 0
@@ -104,7 +110,7 @@ export function groupFigures(members: readonly Holding[], what: string): GroupFi
   }
   const extra = coverage !== undefined && coverage < 1 ? { coverage } : undefined;
   const invested = present(inv.sum, 'cr', prov(METHOD.invested), extra);
-  const g = cmvWithInv - inv.sum;
+  const g = moneyTotal(cmvWithInv - inv.sum, [...cmvWithInvParts, ...invParts.map((x) => -x)]);
   const gain = present(g, 'cr', prov(METHOD.gain), extra);
   const absReturnPct: Value<number> = inv.sum === 0
     ? missing(STATUS.NOT_APPLICABLE, 'the invested value is 0', prov(METHOD.absReturnPct))
