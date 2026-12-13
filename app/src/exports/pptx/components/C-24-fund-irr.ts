@@ -249,6 +249,11 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   // The protected sentences of a page (F5; W-56c N1): the as-on date, the method sentence (W-141), the source sentence, the
   // notes the page's figures refer to (with the D11 note when a printed line uses the base file's XIRR) and the status
   // sentences of its figures.
+  // W-152 fix round (the Moderator's decision D158 under the owner's delegation of 10 Dec 2026; he can overturn it): when a
+  // scope has both notes and both would print in their count-only form, the "b" sentence alone explains the marked rows on
+  // the face and neither note is protected (both go to the slide notes when the footnote is full), so the rows keep the
+  // base's pages and the scope label stays on the face.
+  let bothCountOnly = false;
   const explainingOf = (rows: readonly ReturnsContributionRow[]): string[] => {
     const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => r[f]));
     const ids = new Set(shown.flatMap((f) => f.notes));
@@ -257,7 +262,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     // line holds one of its holdings; without one, the D11 note as before.
     if (source.length > 0 && rows.some(usesBase)) {
       if (!refusedNote) ids.add(D11_NOTE);
-      else {
+      else if (!bothCountOnly) {
         if (rows.some((r) => usesBase(r) && refusedNote.d11Lines.includes(r.key))) ids.add(D11_NOTE);
         if (rows.some((r) => usesBase(r) && refusedNote.lines.includes(r.key))) ids.add(REFUSED_JOINS_NOTE);
       }
@@ -322,7 +327,10 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     // D89's "never fewer than one name"): when even one name does not fit (naming it would bring back pages of one row),
     // the note names no holding and keeps the count N; every such row stays marked on the table (or the page says
     // "XIRR: as given in the base file."). A note that fits is untouched.
-    if (k === 1 && !fitsWorst()) withNotes(k, true);
+    if (k === 1 && !fitsWorst()) {
+      withNotes(k, true);
+      if (short.length === 2) bothCountOnly = true;
+    }
   }
   const general = scope.notes.filter((x) => !x.id.startsWith('missing-'));
   const footOf = (rows: readonly ReturnsContributionRow[]) => {

@@ -9,7 +9,8 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeScopeReturns, matcherJoin } from '../../../app/src/engine/returns/scope.ts';
+import { createHash } from 'node:crypto';
+import { computeScopeReturns, matcherJoin, refusedCandidates } from '../../../app/src/engine/returns/scope.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
 import { irrAggregateFor } from '../../../app/src/engine/returns/irr-aggregate.ts';
 import { buildReturnsVM, deckNoteText } from '../../../app/src/views/returns.ts';
@@ -246,3 +247,89 @@ describe('W-152: EXPECTED GAP (ticket check 26, amendment 6; D149 (3)): a holdin
     assert.equal(note('holdings-without-flows'), `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${CREDIT}.`);
   });
 });
+
+describe('W-152 fix round (code review F2; D158 (2), (3)): the cases the reviews asked for', () => {
+  test('R4b: a held name with no plan beside the exact Direct folio: the refused note names the joined Direct name; no not-matched note, no "Redeemed"', () => {
+    const NOPLAN = 'Invented Lyra Midcap Fund - Growth';
+    const DIRECT = 'Invented Lyra Midcap Fund - Direct Plan - Growth';
+    const { fam, note } = vmOf([holding('hN', NOPLAN, 2, 11.11), holding('hD', DIRECT, 1, 22.22)], B(DIRECT));
+    assert.equal(note('refused-joins'), `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): ${NOPLAN} (similar name: ${DIRECT}).`);
+    assert.equal(note('not-matched'), undefined); assert.equal(note('redeemed'), undefined);
+    assert.ok(fam.tree.every((t: Any) => t.redeemedText === null));
+  });
+  test('a different fund as the similar name (Large and Mid Cap held, Mid Cap in the file): refused, never called the same fund', () => {
+    const LMC = 'Invented Lyra Large and Mid Cap Fund - Direct Plan - Growth';
+    const MC = 'Invented Lyra Mid Cap Fund - Direct Plan - Growth';
+    const { note } = vmOf([holding('hL', LMC, 2, 11.11), holding('hC', CTRL, 1, 22.22)], [...A(MC), ...B(CTRL)]);
+    assert.equal(note('refused-joins'), `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): ${LMC} (similar name: ${MC}).`);
+    assert.equal(note('not-matched'), `1 instrument has flows and is not matched to a holding; it stays in the since-inception figures (OD-4): ${MC} (${CL}).`);
+    assert.doesNotMatch(note('refused-joins')!, /same fund/);
+  });
+  test('a similar name whose benchmark flows are not valid: left out of both sides (its own note); the refused note only, no not-matched note', () => {
+    const bench = [{ ...tx(R, 0, -100000, null), side: 'bench' }, { ...tx(R, 365, -50000, null), side: 'bench' }];
+    const review = reviewOf([holding('hH', H, 2, 11.11), holding('hC', CTRL, 1, 22.22)]);
+    const rr = returnsForReview(review, { ...irrOf([...A(R), ...B(CTRL)]), bench });
+    const fam: Any = (buildReturnsVM(rr, review) as Any).scopes.find((x: Any) => x.kind === 'family');
+    const note = (id: string) => fam.notes.find((n: Any) => n.id === id)?.text;
+    assert.equal(note('refused-joins'), REFUSED_ONE);
+    assert.equal(note('not-matched'), undefined); assert.equal(note('redeemed'), undefined);
+    assert.match(note('invalid-benchmark')!, /^1 instrument is left out of both the fund and the benchmark figures because its benchmark flows are not valid \(OD-4\): Invented Lyra Flexi Cap Fund Direct-Growth \(Non-Demat\) /);
+  });
+  test('EXPECTED GAP (D158 (2); its own piece, W-154): a refused holding with a BLANK base XIRR is left out of the contributions, yet the note says "so its contribution uses the base file\'s XIRR"', () => {
+    const blank = { ...holding('hH', H, 2, 11.11), xirr: missing(STATUS.NOT_AVAILABLE, 'blank in the base file') };
+    const { fam, note } = vmOf([blank, holding('hC', CTRL, 1, 22.22)], [...A(R), ...B(CTRL)]);
+    assert.equal(fam.coverageText, 'Contributions cover 1 holding; 1 holding is left out (no XIRR, or no positive market value).');
+    assert.equal(note('refused-joins'), REFUSED_ONE);
+  });
+});
+
+describe('W-152 fix round (D158 (1)): both notes count-only on one Contributors slide', () => {
+  // Three refused holdings and three holdings with truly no flows, long names: both notes would print count-only; the b
+  // sentence alone stays on the face, both notes go to the slide notes, and the rows keep one page (the base's pages).
+  const names = ['Flexi Cap', 'Focused', 'Value'];
+  const gone = ['Gilt', 'Liquid', 'Overnight'];
+  const holdings = [
+    ...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - 2 * i, 11.11)),
+    ...gone.map((x, i) => holding(`g${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 5 - 2 * i, 7.5)),
+    holding('hC', CTRL, 1, 22.22),
+  ];
+  const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
+  test('one page; the face keeps the scope label and the b sentence; both count-only notes are on the notes page; every row printed', async () => {
+    const { fam } = vmOf(holdings, fund);
+    const { inv, result } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
+    assert.equal(result.pages, 1);
+    const s: Any = inv.slides[0];
+    const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
+    assert.ok(foot.includes('Family.') && foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
+    const notes = String(s.notes).replace(/\s+/g, ' ');
+    assert.ok(notes.includes("3 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR."), notes);
+    assert.ok(notes.includes("3 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR."), notes);
+    const rows = s.tables.flatMap((t: Any) => t.rows.slice(1)).map((rw: Any) => rw.cells[0].text);
+    for (const h of holdings) assert.ok(rows.includes(h.instrumentName), h.instrumentName);
+  });
+});
+
+describe('W-152 fix round (code review F3): the refused-candidates step over 240 seeded books', () => {
+  // A pin of the step's whole output taken BEFORE the step kept each name's stated features in a map; the same output after.
+  test('the output over 240 seeded books is the pinned one', () => {
+    let seed = 152;
+    const rnd = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const houses = ['Invented Lyra', 'Invented Cetus', 'Invented Orion Prime'];
+    const schemes = ['Flexi Cap', 'Mid Cap', 'Large and Mid Cap', 'Nifty 50 Index', 'Nifty Next 50 Index', 'Regular Savings', 'Small Cap', 'Value'];
+    const plans = [' - Direct Plan - Growth', ' - Regular Plan - Growth', ' Direct-Growth (Non-Demat)', ' DP - GR', ' - Growth', ' - Direct Plan - IDCW', ' Direct Growth'];
+    const name = (): string => `${houses[rnd(houses.length)]} ${schemes[rnd(schemes.length)]} Fund${plans[rnd(plans.length)]}`;
+    const out: string[] = []; let refused = 0;
+    for (let b = 0; b < 240; b++) {
+      const hs: Any[] = []; const fund: Any[] = [];
+      const nh = 1 + rnd(6), nf = 1 + rnd(6);
+      for (let i = 0; i < nh; i++) hs.push({ ...holding(`b${b}h${i}`, name(), 1, 10), amcLabel: rnd(2) ? AMC : null });
+      for (let i = 0; i < nf; i++) fund.push(...A(name()));
+      const m = refusedCandidates(hs, fund, matcherJoin(hs, fund));
+      refused += m.size;
+      out.push(JSON.stringify([...m].sort((x, y) => (x[0] < y[0] ? -1 : 1))));
+    }
+    const hash = createHash('sha256').update(out.join('\n')).digest('hex');
+    assert.deepEqual([refused, hash], PINNED_SEEDED);
+  });
+});
+const PINNED_SEEDED: [number, string] = [182, '481dc294bd1be608e29fc13795bfd60da41b85945dc59e5c9abef5c1d43c1631']; // taken at 17b642d, before the map

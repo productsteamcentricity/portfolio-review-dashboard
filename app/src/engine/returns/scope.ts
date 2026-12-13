@@ -434,11 +434,14 @@ export function refusedCandidates(holdings: readonly Holding[], fund: readonly T
   for (const [c, ns] of namesOf) for (const n of ns) for (const id of join(c, n)) joined.add(id);
   const out = new Map<HoldingId, string[]>();
   const cache: TokenCache = new Map();
+  // Each name's stated features read once (statedOf is a function of the name alone; code review F3, D158 (3)).
+  const statedMemo = new Map<string, Stated>();
+  const stated = (n: string): Stated => { let x = statedMemo.get(n); if (!x) { x = statedOf(n); statedMemo.set(n, x); } return x; };
   for (const h of holdings) {
     if (h.clientId === null || joined.has(h.id)) continue;
-    const me = statedOf(h.instrumentName);
+    const me = stated(h.instrumentName);
     const c = (namesOf.get(h.clientId) ?? []).filter((n) => normaliseLabel(n) === normaliseLabel(h.instrumentName)
-      || (statedFeaturesAgree(me, statedOf(n)) && matchInstrument(h.instrumentName, h.amcLabel ?? '', [n], cache) === n));
+      || (statedFeaturesAgree(me, stated(n)) && matchInstrument(h.instrumentName, h.amcLabel ?? '', [n], cache) === n));
     if (c.length > 0) out.set(h.id, c);
   }
   return out;
