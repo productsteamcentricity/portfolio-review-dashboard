@@ -228,6 +228,9 @@ export const SCOPES_DIFFER = 'inputs are from different scopes';
 /** One fund as perf.byFund gives it (rules/perf-06.ts PerfFundRow): a missing figure is absent, never 0. */
 export type PerfFundRowOut = {
   key: string; name: string; category: string | null;
+  /** W-108d: the fund's scheme (QuantsFund.scheme), present only when it differs from `key` (a Direct-plan fund), so a
+   * book with no Direct-plan holding gives the same rows as before. */
+  scheme?: string;
   r1y?: number; r3y?: number; r5y?: number;
   bench: string | null; benchWhy?: string;
   bm1y?: number; bm3y?: number; bm5y?: number;
@@ -239,6 +242,7 @@ const TENOR_FIELDS = [['1Y', 'r1y', 'bm1y'], ['3Y', 'r3y', 'bm3y'], ['5Y', 'r5y'
 
 function fundRowOut(f: QuantsFund): PerfFundRowOut {
   const row: PerfFundRowOut = { key: f.key, name: f.name, category: f.category, bench: f.benchmark.name };
+  if (f.scheme !== f.key) row.scheme = f.scheme;
   if (f.benchmark.name === null) row.benchWhy = f.benchmark.why;
   for (const [t, r, bm] of TENOR_FIELDS) {
     const fv = f.r[t];

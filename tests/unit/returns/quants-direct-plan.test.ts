@@ -232,7 +232,7 @@ describe('W-108c Portfolio Quants reads each holding at its own plan', () => {
     assert.equal(dir!.asOn.kind === 'value' && dir!.asOn.v, SEP30);
   });
 
-  test('amendment 5: a result with no planReads (built by hand) is read as before', () => {
+  test('amendment 5: a result with no planReads (built by hand) reads the Regular list\'s rows as they are', () => {
     const H = [h(AFD, 3, 'c1', AF)];
     const perf = perfOf(H);
     const { planReads: _drop, ...hand } = perf;
