@@ -202,12 +202,21 @@ function weightedVM(rows: readonly WeightedReturnRow[] | null | undefined, label
 }
 
 const DAGGER = String.fromCharCode(0x2020);
+/** W-150 (D137 (6), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; not the
+ * double dagger, which means "no invested value" on the holdings slide of the same deck): the mark of a Direct-plan
+ * holding's own row in the Regular list. */
+export const DIRECT_HOLDING_MARKER = 'd';
 
 /** "as on 31 Oct 2026"; for an uploaded file whose date text could not be read, that text (S5); else "not given". */
 function dateText(v: Value<DayNumber> | null): string {
   if (v && v.kind === 'value') return `as on ${formatDay(v.v)}`;
   if (v && v.status === STATUS.INVALID_SOURCE) return plainText(v.reason);
   return 'as-on date not given in the data';
+}
+
+/** W-150 (D137 (6)): the note of the marked rows, word for word, without its mark (the workbook prints no mark). */
+export function directHoldingNoteText(asOn: Value<DayNumber> | null): string {
+  return `Held in the Direct plan: the figures are the Direct plan's, from the Direct plans' data, ${dateText(asOn)}.`;
 }
 
 function names(list: readonly string[]): string {
@@ -233,6 +242,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   let absolute = 0;
   const siNotShown = new Map<string, string[]>();
   let singlePlan = 0;
+  let directHolding = 0;
   for (const g of b.groups) {
     const shown = g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin');
     /* N10: a fund with no match is not the same as a matched fund whose data has no returns */
@@ -249,11 +259,12 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     for (const f of shown) {
       if (f.plan === 'no-direct-twin') noTwin.push(f.name);
       if (f.plan === 'single-plan') singlePlan += 1;
+      if (f.plan === 'direct-holding') directHolding += 1;
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
       if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : null, cells });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.plan === 'direct-holding' ? DIRECT_HOLDING_MARKER : null, cells });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
@@ -278,6 +289,8 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       ? `${DAGGER} ${plural(singlePlan, 'ETF has', 'ETFs have')} a single plan: the figures are the fund's own, from the Regular plans' data, ${dateText(b.singlePlanAsOn ?? null)}.`
       : `${DAGGER} ${plural(singlePlan, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`);
   }
+  /* W-150 (D137 (6)): one note for the marked rows, dated by the Direct block (D142's date rule, returnDataDay) */
+  if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNoteText(b.directHoldingAsOn ?? null)}`);
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);
   /* D80: the funds left out come before the benchmark reasons, so a short footnote keeps why rows are absent */
   /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn

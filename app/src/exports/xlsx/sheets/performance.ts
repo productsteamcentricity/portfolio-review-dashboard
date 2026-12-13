@@ -26,7 +26,7 @@ import { STATUS } from '../../../model/status.ts';
 import { WEIGHTED_TENORS } from '../../../engine/returns/performance.ts';
 import { footnoteOf, TENOR_KEY, WEIGHTED_RETURN_LABEL } from '../../../engine/returns/portfolio-returns.ts';
 import type { PerformanceWithPack } from '../../../data/performance-sources.ts';
-import { footnoteText, packNotes, scopeName, withoutClientNote } from '../../../views/performance.ts';
+import { directHoldingNoteText, footnoteText, packNotes, scopeName, withoutClientNote } from '../../../views/performance.ts';
 
 const TENORS: readonly Tenor[] = ['1M', '3M', '6M', '1Y', '2Y', '3Y', '5Y', '10Y', 'SI'];
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -40,8 +40,12 @@ const COLUMNS = [
 type Col = (typeof COLUMNS)[number];
 type Row = Partial<Record<Col, CellSpec>>;
 
+/** W-150 (amendment 3 of the ticket check TC-25): the Plan of a Direct-plan holding's row in the Regular list. */
+const DIRECT_HOLDING_PLAN = 'Direct (the holding\'s plan)';
+
 const PLAN_TEXT: Readonly<Record<FundRow['plan'], string>> = {
   regular: 'Regular', direct: 'Direct', 'single-plan': 'Single plan (ETF)', 'no-direct-twin': 'No Direct plan in the data', 'not-applicable': '',
+  'direct-holding': DIRECT_HOLDING_PLAN,
 };
 
 const v = (x: Value<number> | undefined, style: StyleSpec): CellSpec => (x && x.kind === 'value' ? numCell(x.v, style) : null);
@@ -89,14 +93,20 @@ function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, pl
       if (mf && planList === 'Regular' && f.plan === 'single-plan') row.plan = strCell('Direct only (single plan)');
       /* N8: in the Direct list a single-plan ETF shows the Regular block's figures, so its row carries that block's date */
       if (mf && planList === 'Direct' && f.plan === 'single-plan' && b.singlePlanAsOn) row.asOn = dateCell(b.singlePlanAsOn);
-      const planNote = mf && planList === 'Direct' ? PLAN_TEXT[f.plan] : '';
+      /* W-150 (D137 (6); amendment 3): in the Regular list a Direct-plan holding's row, marked or blank, is of the
+         holding's plan; the marked row carries the Direct block's date and the note */
+      const heldDirect = mf && planList === 'Regular' && (f.plan === 'direct-holding' || f.plan === 'no-direct-twin');
+      if (heldDirect) row.plan = strCell(DIRECT_HOLDING_PLAN);
+      const dh = mf && planList === 'Regular' && f.plan === 'direct-holding';
+      if (dh && b.directHoldingAsOn) row.asOn = dateCell(b.directHoldingAsOn);
+      const planNote = mf && planList === 'Direct' ? PLAN_TEXT[f.plan] : dh ? directHoldingNoteText(b.directHoldingAsOn ?? null).slice(0, -1) : '';
       /* KI-302: an absolute since-inception return says so, with what it was worked from */
       const siNote = f.si?.basis === 'absolute'
         ? `SI is an absolute return over ${f.si.days} days, from the fund's inception to the day its data is priced to: the fund is under one year old; the data's annualised figure is ${f.si.vendorAnnualised}%`
         : '';
       /* without an SI note the text is as before; the SI note closes with its own full stop when nothing follows it */
       const parts = [planNote, siNote, s.note ?? ''].filter((x) => x !== '');
-      row.note = opt(`${parts.join('. ')}${siNote && !s.note ? '.' : ''}` || null);
+      row.note = opt(`${parts.join('. ')}${(siNote || dh) && !s.note ? '.' : ''}` || null);
       push(row);
     }
     for (const bm of g.benchmarks) {
