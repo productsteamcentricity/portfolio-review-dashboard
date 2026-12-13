@@ -28,7 +28,7 @@ import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
-import { c07Facts, c07OverlapHigh, c07Renderer } from './components/C-07-review-snapshot.ts';
+import { C07_ID, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
 import { noneFiredDeckReason } from './deck-reasons.ts';
@@ -109,6 +109,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   // W-119b: the pointers of C-07 and C-14, once for the deck (observationPointers)
   let pointers: ReturnType<typeof observationPointers> | null = null;
   const pointersOf = (o: { vm: ObservationsVM; composition: Composition }) => (pointers ??= observationPointers(o.vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload(), o.composition));
+  // W-115a2 fix (D140 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
+  // observation ids the Review Snapshot of THIS deck printed (C-07 is drawn before C-14 in every deck order), so the SWOT box
+  // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
+  let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
   return {
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
@@ -151,7 +155,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to; W-119b:
       // without the ones C-13 leaves out (D33)
       const { narrativeIds } = pointersOf(o);
-      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
+      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck, ...(snapshotIds ? { snapshotIds } : {}) }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the
@@ -186,7 +190,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const c13LeftOut = pointersOf(o).leftOut;
       // W-115a1: the F5/F6 test (c07Facts: equity looked through when its exposure is a positive value), for the concentration row
       const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;
-      return c07Renderer({ vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough }, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      // as c07Renderer does, keeping the result: the card keys printed under "What is working" and "What needs attention"
+      if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
+      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
+      const printed = new Set([...r.working, ...r.attention]);
+      snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
+      return { pages: r.pages, charts: r.charts };
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };

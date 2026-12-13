@@ -18,7 +18,9 @@ const row = (name: string, asset: string, mv: number, o: O = {}) => bookRow({ na
 const MF = TF.MF_NAME, MF2 = TF.MF2_NAME, AIF = TF.AIF_NAME;
 const inv = (n: string, cat: string, asset = 'Equity', mv = 6e6, o: O = {}) => row(n, asset, mv, { amc: 'Orion Invented Mutual Fund', folio: 'F' + n.length, cat, ...o });
 
-export type Fam = { id: string; book?: unknown[]; bytes?: Uint8Array; asOn?: [number, number, number]; monitors?: 'all' | 'none' | 'garbage' | 'stale'; pack?: boolean; scopeClient?: string; irr?: Uint8Array; soa?: Uint8Array };
+export type Fam = { id: string; book?: unknown[]; bytes?: Uint8Array; asOn?: [number, number, number]; monitors?: 'all' | 'none' | 'garbage' | 'stale'; pack?: boolean; scopeClient?: string; irr?: Uint8Array; soa?: Uint8Array;
+  /** W-115a2 fix: a picked deck of exactly these slides of the C-07/C-08/C-13/C-14 group (the others of the group off). */
+  picks?: readonly string[] };
 
 export function families(): Fam[] {
   const fams: Fam[] = [
@@ -75,7 +77,8 @@ export async function fullDeckOf(f: Fam): Promise<{ bytes: Uint8Array; names: st
     if (c) store.dispatch({ type: 'scope-picked', key: `client:${c.id}` } as never);
   }
   acknowledgeAllCatalogue(store);
-  const out = await store.exportFrameDeck({ kind: 'full' });
+  if (f.picks) for (const id of ['C-07', 'C-08', 'C-13', 'C-14']) store.dispatch({ type: 'deck-pick', id, on: f.picks.includes(id) } as never);
+  const out = await store.exportFrameDeck({ kind: f.picks ? 'picked' : 'full' } as never);
   if (out.kind !== 'deck') throw new Error(`${f.id}: no full deck`);
   const deck = saved.find((x: { kind: string }) => x.kind === 'pptx')!;
   const names = store.get().review!.holdings.map((h: { instrumentName: string }) => h.instrumentName);
@@ -91,7 +94,9 @@ export const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F10-aif-mf-house-cap': ['A part of a finding on this slide is withheld; the other parts are printed.'],
   'F11-synthetic-book-pack-scope': ['Concentration: could not be assessed: this scope has no equity looked through.', '2 tests are run on the family only.', '7 could not be assessed on the data supplied, 1 did not fire and 2 are run on the family only.', 'the asset allocation is drawn for the family only:'],
   'F12-two-families-zulu': ['A part of a finding on this slide is withheld; the other parts are printed.'],
-  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.'],
+  // W-115a2 (C-14, E9: D103, D106, D109; ticket check 19 amendment 9): the SWOT footnote and box of F16 and F17
+  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Strengths: no test of this review feeds this quadrant.', 'Weaknesses, the other tests behind it: 4 could not be assessed and 1 did not fire.', 'Opportunities: no finding on the data supplied; 1 of the tests behind it could not be assessed.', '3 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.'],
+  'F17-shares-three-sectors': ['Weaknesses, the other tests behind it: 6 could not be assessed.', '2 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.'],
   'F18-low-coverage-many-houses': ['Concentration: a finding fired; its text is not in this deck.', '1 finding fired; its text is not printed; of the 9 tests, 7 could not be assessed on the data supplied and 2 did not fire.'],
 };
 /** Every family: the banner (E10) and the not-built tail (D102). */

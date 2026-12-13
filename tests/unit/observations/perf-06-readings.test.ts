@@ -263,7 +263,9 @@ describe('W-93: the guard, the lint, and the other places the change shows (amen
     assert.equal(c.shown.length, 0);
     assert.equal(reviewOnlySnapshotSlots(c).families.find((f) => f.family === 'fund-quality')!.neutralFactNeeded, true);
     const vm = observationsVM(c, {}, [PERF_06]);
-    assert.equal(emptyStatus('T', { composition: c, vm, rules: [PERF_06] }), 'Threats, the rules that feed it and did not fire: did not fire: PERF-06.');
+    // W-115a2 (D102, D103: counts, no rule id on the deck; nothing fired feeds Threats): was "Threats, the rules that feed it
+    // and did not fire: did not fire: PERF-06."
+    assert.equal(emptyStatus('T', { composition: c, vm, rules: [PERF_06] }), 'Threats: no finding on the data supplied; 1 of the tests behind it did not fire.');
   });
 });
 

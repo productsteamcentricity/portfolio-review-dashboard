@@ -237,3 +237,78 @@ export function deckWithheldSentence(n: number): string | null {
   if (n <= 0) return null;
   return n === 1 ? 'A part of a finding on this slide is withheld; the other parts are printed.' : `Parts of ${n} findings on this slide are withheld; the other parts are printed.`;
 }
+
+// ---- W-115a2: the SWOT slide (C-14), deck form. The words: D103 (E9), D106 (the corrected sentence where D103's would be
+// untrue), D109 (coverage or stale silence counted as "could not be assessed"; no section pointer; "its text is not in this
+// deck."), D119 ("run on the family only"; "its text is not ready to print") and ticket check 19 amendments 3, 5, 7 and 9 (a
+// zero part dropped). All are the Moderator's decisions under the owner's delegation of 10 Dec 2026 (he can overturn each).
+// Producers: the composer's notFired results (observations/framework.ts: not-evaluated :274-277, error :270/:299/:308, silent
+// :282-287/:303-307 through didNotFire above) and the view-model's notTested list (observations-vm.ts: rules not run on the
+// scope). Nothing here reads a reason's words: each rule is counted by its kind and status only.
+
+/** The counts of the tests behind one quadrant that did not fire: could not be assessed, did not fire, run on the family only. */
+export type SwotCounts = { couldNot: number; didNot: number; familyOnly: number };
+export function swotCounts(feeding: readonly string[], notFired: readonly NotFired[], notTestedIds: ReadonlySet<string>): SwotCounts {
+  const rows = notFired.filter((r) => feeding.includes(r.ruleId) && !notTestedIds.has(r.ruleId));
+  return {
+    couldNot: rows.filter((r) => !didNotFire(r)).length,
+    didNot: rows.filter(didNotFire).length,
+    familyOnly: [...notTestedIds].filter((id) => feeding.includes(id)).length,
+  };
+}
+const andList = (parts: readonly string[]): string => (parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]!}`);
+
+/**
+ * E9, the status sentence of an empty SWOT quadrant (D103, D106, D109, D119; ticket check 19 amendment 9):
+ *  - no test feeds it: "<Q>: no test of this review feeds this quadrant." (D103);
+ *  - every test that feeds it fired: "<Q>: every other test of this review that feeds it fired." (D103);
+ *  - a fired finding feeds it (D103's sentence would be untrue there): "<Q>, the other tests behind it: <n> could not be
+ *    assessed and <m> did not fire." (D106), a zero part dropped (amendment 9), "<k> are run on the family only" (D119 (2));
+ *  - no fired finding feeds it: "<Q>: no finding on the data supplied; <n> of the tests behind it could not be assessed."
+ *    (D103); with more than one kind of count, "...; of the tests behind it, <n> could not be assessed and <m> did not fire."
+ *    (D140 (2): no total, which could undercount when a feeding test fired outside the quadrant).
+ */
+export function swotDeckStatus(title: string, feeding: readonly string[], counts: SwotCounts, fired: boolean): string {
+  if (feeding.length === 0) return `${title}: no test of this review feeds this quadrant.`;
+  const { couldNot, didNot, familyOnly } = counts;
+  const total = couldNot + didNot + familyOnly;
+  if (total === 0) return `${title}: every other test of this review that feeds it fired.`;
+  const verb = (n: number, many: string, one: string): string => (n === 1 ? one : many);
+  const parts = [
+    ...(couldNot > 0 ? [`${couldNot} could not be assessed`] : []),
+    ...(didNot > 0 ? [`${didNot} did not fire`] : []),
+    ...(familyOnly > 0 ? [`${familyOnly} ${verb(familyOnly, 'are', 'is')} run on the family only`] : []),
+  ];
+  if (fired) return `${title}, the other tests behind it: ${andList(parts)}.`;
+  if (parts.length === 1) {
+    const n = couldNot || didNot || familyOnly;
+    const rest = couldNot > 0 ? 'could not be assessed' : didNot > 0 ? 'did not fire' : `${verb(n, 'are', 'is')} run on the family only`;
+    return `${title}: no finding on the data supplied; ${n} of the tests behind it ${rest}.`;
+  }
+  return `${title}: no finding on the data supplied; of the tests behind it, ${andList(parts)}.`;
+}
+
+/** Where the quadrant's findings can be read (D140 (1)): the printed title of the ONE slide of this deck that holds them
+ * all, 'not-in-deck' when none of them is printed in this deck, or null (mixed or not known): then no where-sentence. */
+export type SwotWhere = { slide: string } | 'not-in-deck' | null;
+/** The box of an empty quadrant, deck form (the ticket's E9 box; R10's mark dropped; D109; D119; D140 (1)): no rule id, no
+ * pointer to a screen section, no composer reason; the where-sentence only when it is true for every finding counted. */
+export function swotNoWordingSentence(n: number, where: SwotWhere): string {
+  const lead = n === 1 ? '1 fired observation belongs here; its SWOT wording is not written yet.' : `${n} fired observations belong here; their SWOT wording is not written yet.`;
+  if (where === null) return lead;
+  const w = where === 'not-in-deck' ? (n === 1 ? 'Its text is not in this deck.' : 'Their texts are not in this deck.')
+    : n === 1 ? `It is on the ${where.slide} slide.` : `They are on the ${where.slide} slide.`;
+  return `${lead} ${w}`;
+}
+/** A fired observation whose SWOT pointer failed the deck's text check (D140 (4)). */
+export function swotNotReadySentence(n: number): string {
+  return n === 1 ? '1 fired observation belongs here; its line for this quadrant is not ready to print.' : `${n} fired observations belong here; their lines for this quadrant are not ready to print.`;
+}
+/** A fired observation of the quadrant that the composer did not show (D109: "its text is not in this deck."). */
+export function swotHiddenSentence(n: number): string {
+  return n === 1 ? '1 fired observation of this quadrant is not shown; its text is not in this deck.' : `${n} fired observations of this quadrant are not shown; their texts are not in this deck.`;
+}
+/** The slide's count of lines left out by the text check (D140 (4)). */
+export function swotLeftOutSentence(n: number): string {
+  return n === 1 ? '1 line is left out of this slide: its text is not ready to print.' : `${n} lines are left out of this slide: their texts are not ready to print.`;
+}

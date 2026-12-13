@@ -52,9 +52,12 @@ export const C22_LAYOUT = {
    */
   notes: { lineHeight: 10.8 },
   /**
-   * Text boxes per slide (§8 item 7): title, footnote, preview marker, section label, and on a page with no table the
-   * notes box (D107; D10: the largest count in the AC-20 decks, whose family has table-less C-22 pages).
+   * Text boxes per slide (§8 item 7), by page (W-115a2): a page WITH a table draws 4 (title, footnote, preview marker,
+   * section label; the table is not a text box); a page with NO table draws 5 (the same and the notes box, D107). AC-20
+   * checks each C-22 page against its own kind, so a table page cannot carry a fifth text box unnoticed.
    */
+  textBoxes: { table: 4, noTable: 5 },
+  /** The per-component budget (D10) AC-20's generic check reads: the larger of the two above. */
   textBoxBudget: 5,
 } as const;
 

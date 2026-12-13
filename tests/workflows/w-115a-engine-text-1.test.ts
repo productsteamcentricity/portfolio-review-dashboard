@@ -19,6 +19,8 @@ const PLANTED: Readonly<Record<string, string>> = {
   'gate failed': 'The gate failed here.', fill: 'The fill is missing.', 'optional input': 'An optional input is unused.',
   'not applicable:': 'DIV-03, not applicable: no pair.', 'this build': 'Not written in this build.', '(evaluated: ': 'No finding (evaluated: x).',
   'suppressed by': 'It was suppressed by another.', lint: 'It fails the lint.',
+  // W-115a2: the two forms asserted since the SWOT gap closed
+  'not tested on this scope': 'CON-01 is not tested on this scope here.', 'section 3': 'It is listed in section 3 of the screen.',
 };
 
 test('the scan fails on a planted example of each asserted form, in a slide and in its speaker notes', async () => {
