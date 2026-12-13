@@ -61,6 +61,8 @@ import { OBSERVATION_THRESHOLDS } from '../thresholds.ts';
 /** One fund as the adapter gives it (adapter.ts PerfFundRowOut). */
 export type PerfFundRow = {
   key: string; name: string; category: string | null;
+  /** W-108d: the fund's scheme when it differs from `key` (absent: the scheme is `key`); PERF-07 reads it. */
+  scheme?: string;
   r1y?: number; r3y?: number; r5y?: number;
   bench: string | null; benchWhy?: string;
   bm1y?: number; bm3y?: number; bm5y?: number;
@@ -68,7 +70,7 @@ export type PerfFundRow = {
 const optNum = (v: unknown): boolean => v === undefined || isFiniteNum(v);
 export const isPerfFundRow = (v: unknown): v is PerfFundRow =>
   isObj(v) && isText(v.key) && isText(v.name) && (v.category === null || typeof v.category === 'string')
-  && (v.bench === null || isText(v.bench))
+  && (v.bench === null || isText(v.bench)) && (v.scheme === undefined || isText(v.scheme))
   && optNum(v.r1y) && optNum(v.r3y) && optNum(v.r5y) && optNum(v.bm1y) && optNum(v.bm3y) && optNum(v.bm5y);
 
 export type FundShare = { key: string; pct: number };

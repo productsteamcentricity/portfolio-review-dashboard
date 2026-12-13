@@ -185,7 +185,8 @@ export function portfolioQuants(
   const order: string[] = [];
   let returnsAsOn: Value<DayNumber> | null = null;
 
-  const add = (key: string, name: string, ids: readonly HoldingId[], make: () => Omit<QuantsFund, 'key' | 'name' | 'holdingIds' | 'valueCr' | 'sharePct' | 'category'>): void => {
+  type Made = Omit<QuantsFund, 'key' | 'scheme' | 'plan' | 'name' | 'holdingIds' | 'valueCr' | 'sharePct' | 'category'>;
+  const add = (key: string, name: string, ids: readonly HoldingId[], scheme: string, plan: QuantsFund['plan'], make: () => Made): void => {
     const known = accs.get(key);
     const values = ids.map((id) => holdingValue(byId.get(id), id));
     if (known) {
@@ -194,7 +195,7 @@ export function portfolioQuants(
       return;
     }
     const base = make();
-    const fund: QuantsFund = { key, name, category: null, holdingIds: [...ids], valueCr: missing(STATUS.NOT_AVAILABLE, 'not yet summed'), sharePct: missing(STATUS.NOT_AVAILABLE, 'not yet computed'), ...base };
+    const fund: QuantsFund = { key, scheme, plan, name, category: null, holdingIds: [...ids], valueCr: missing(STATUS.NOT_AVAILABLE, 'not yet summed'), sharePct: missing(STATUS.NOT_AVAILABLE, 'not yet computed'), ...base };
     accs.set(key, { fund, values });
     order.push(key);
   };
@@ -216,7 +217,10 @@ export function portfolioQuants(
     }
     return null;
   };
-  const noRecord = (): Omit<QuantsFund, 'key' | 'name' | 'holdingIds' | 'valueCr' | 'sharePct' | 'category'> => {
+  /* W-108d (ticket check 28, amendment 1): the scheme of a matched row is its holdings' own matcher key (all holdings of
+     one row share it), never the row's key: since W-150 a Direct-plan holding's Regular-list row is keyed by its twin */
+  const schemeOf = (ids: readonly HoldingId[], fallback: string): string => byId.get(ids[0]!)?.instrument?.vendorKey ?? fallback;
+  const noRecord = (): Made => {
     const none = missing(STATUS.NOT_AVAILABLE, NO_DIRECT_RECORD);
     return { r: { '1Y': none, '3Y': none, '5Y': none }, asOn: missing(STATUS.NOT_AVAILABLE, 'no returns'), benchmark: { name: null, why: NO_DIRECT_RECORD } };
   };
@@ -232,33 +236,37 @@ export function portfolioQuants(
         const mixed = row.holdingIds.some((id) => { const p = reads[id]?.plan; return p === 'direct' || p === 'direct-no-record'; });
         if (!mixed) {
           const cat = categoryOf(ids, byId);
-          add(regularKey, row.name, ids, () => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, cat.category, bucket) }));
+          add(regularKey, row.name, ids, row.key === null ? regularKey : schemeOf(ids, regularKey), row.key === null ? 'unmatched' : 'regular', () => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, cat.category, bucket) }));
           continue;
         }
         /* the row holds a Direct-plan holding: each plan is its own fund, read at its own figures */
-        const parts = new Map<string, { ids: HoldingId[]; make: (pids: readonly HoldingId[]) => ReturnType<typeof noRecord> }>();
+        const parts = new Map<string, { ids: HoldingId[]; plan: QuantsFund['plan']; make: (pids: readonly HoldingId[]) => ReturnType<typeof noRecord> }>();
         for (const id of ids) {
           const pr = reads[id];
           let key = regularKey;
+          let plan: QuantsFund['plan'] = row.key === null ? 'unmatched' : 'regular';
           let make = (pids: readonly HoldingId[]): ReturnType<typeof noRecord> => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, categoryOf(pids, byId).category, bucket) });
           if (pr?.plan === 'direct') {
             const d = directRowOf(bucket.key, pr.key, id);
             if (d) {
               key = pr.key;
+              plan = 'direct';
               make = (pids) => ({ r: tenorsOf(d.row), asOn: d.b.asOn, benchmark: fundBenchmark(d.g, categoryOf(pids, byId).category, d.b) });
             } else {
               key = `direct-no-record:${regularKey}`;
+              plan = 'direct-no-record';
               make = noRecord;
             }
           } else if (pr?.plan === 'direct-no-record') {
             key = `direct-no-record:${regularKey}`;
+            plan = 'direct-no-record';
             make = noRecord;
           }
           const p = parts.get(key);
           if (p) p.ids.push(id);
-          else parts.set(key, { ids: [id], make });
+          else parts.set(key, { ids: [id], plan, make });
         }
-        for (const [key, p] of parts) add(key, byId.get(p.ids[0]!)?.instrumentName ?? row.name, p.ids, () => p.make(p.ids));
+        for (const [key, p] of parts) add(key, byId.get(p.ids[0]!)?.instrumentName ?? row.name, p.ids, row.key === null ? regularKey : schemeOf(p.ids, regularKey), p.plan, () => p.make(p.ids));
       }
     }
   }
@@ -267,7 +275,7 @@ export function portfolioQuants(
     const h = byId.get(x.holdingId)!;
     const key = h.instrument?.vendorKey ?? `name:${h.instrumentName}`;
     const none = missing(STATUS.NOT_AVAILABLE, 'the mutual fund is of no known class, so it is not in the performance tables');
-    add(key, h.instrumentName, [h.id], () => ({
+    add(key, h.instrumentName, [h.id], key, h.instrument?.vendorKey ? 'regular' : 'unmatched', () => ({
       r: { '1Y': none, '3Y': none, '5Y': none },
       asOn: missing(STATUS.NOT_AVAILABLE, 'no returns'),
       benchmark: { name: null, why: 'benchmark not identified: the mutual fund is of no known class' },
@@ -281,7 +289,8 @@ export function portfolioQuants(
   for (const h of inScope) {
     if (taken.has(h.id) || !inMfBook(h)) continue;
     const none = missing(STATUS.NOT_AVAILABLE, 'the holding is not in the mutual-fund performance tables, so it has no returns here');
-    add(h.instrument?.vendorKey ?? `name:${h.instrumentName}`, h.instrumentName, [h.id], () => ({
+    const key = h.instrument?.vendorKey ?? `name:${h.instrumentName}`;
+    add(key, h.instrumentName, [h.id], key, h.instrument?.vendorKey ? 'regular' : 'unmatched', () => ({
       r: { '1Y': none, '3Y': none, '5Y': none },
       asOn: missing(STATUS.NOT_AVAILABLE, 'no returns'),
       benchmark: { name: null, why: 'benchmark not identified: the holding is not in the mutual-fund performance tables' },
