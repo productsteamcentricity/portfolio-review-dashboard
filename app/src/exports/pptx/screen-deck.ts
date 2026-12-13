@@ -123,7 +123,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const x = deckLookthroughOf(inp, plan.scope.key);
     if (!x || x.amc.excluded.length === 0) return null;
     const vm = amcVM ?? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-    return negativeMfSentence(vm.excluded.map((e) => ({ label: xmlSafe(e.label), figure: displayText(e.cmv.display) })), unitName(vm.meta.unit));
+    return negativeMfSentence(vm.excluded.map((e) => ({ label: xmlSafe(e.label), figure: displayText(e.cmv.display) })), unitName(vm.meta.unit), plan.scope.kind);
   };
   const c13Extra = (): string[] => { if (ids.includes('C-07')) return []; const s = negativeMfOf(null); return s ? [s] : []; };
   const pointersOf = (o: { vm: ObservationsVM; composition: Composition }) => (pointers ??= observationPointers(o.vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra()));

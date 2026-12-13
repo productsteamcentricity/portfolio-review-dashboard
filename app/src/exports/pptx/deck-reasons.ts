@@ -361,12 +361,17 @@ export function whereSentence(n: number, where: SwotWhere): string | null {
  * figures (engine/aggregate/amc.ts `excluded`), each with its name and figure as the AMC view-model gives them, the unit once
  * at the end. True on the Review Snapshot: such a holding IS counted in the current market value and the asset allocation.
  * Null when there is none. */
-export function negativeMfSentence(rows: readonly { label: string; figure: string }[], unit: string): string | null {
+export function negativeMfSentence(rows: readonly { label: string; figure: string }[], unit: string, scope: 'family' | 'client' | 'advisor' = 'family'): string | null {
   if (rows.length === 0) return null;
   const list = rows.map((r) => `${r.label} ${r.figure}`).join('; ');
+  // W-115d1a fix (the Moderator's decision D155 (F1) under the owner's delegation of 10 Dec 2026; he can overturn it): the second
+  // sentence names only what the deck's scope shows, chosen by the scope kind: a client's Review Snapshot shows its current market
+  // value but no asset allocation; an adviser's shows neither
+  const what = scope === 'family' ? 'counted in the current market value and the asset allocation, and left out of the fund-house shares'
+    : scope === 'client' ? 'counted in the current market value, and left out of the fund-house shares' : 'left out of the fund-house shares';
   return rows.length === 1
-    ? `1 mutual-fund holding has a negative market value: ${list} ${unit}. It is counted in the current market value and the asset allocation, and left out of the fund-house shares.`
-    : `${rows.length} mutual-fund holdings have a negative market value: ${list} ${unit}. They are counted in the current market value and the asset allocation, and left out of the fund-house shares.`;
+    ? `1 mutual-fund holding has a negative market value: ${list} ${unit}. It is ${what}.`
+    : `${rows.length} mutual-fund holdings have a negative market value: ${list} ${unit}. They are ${what}.`;
 }
 /** A fired observation whose SWOT pointer failed the deck's text check (D140 (4)). */
 export function swotNotReadySentence(n: number): string {

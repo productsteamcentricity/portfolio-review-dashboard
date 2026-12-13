@@ -20,6 +20,7 @@ import {
   LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_AS_ON, LT_UPLOAD_DATES_TEXT_DECK_OF, LT_UPLOAD_DATES_TEXT_SOME,
   LT_UPLOAD_DATES_TEXT_TYPED, LT_UPLOAD_DATES_TEXT_VALUATION,
 } from '../../app/src/views/lookthrough.ts';
+import { noneFiredReason, R_C17_SELECTION, R_OBS_NO_TEXT, R_OBS_NONE } from '../../app/src/views/deck-picker-vm.ts';
 import { DECK_WHERE, uploadDetail, uploadNotes, UPLOAD_LEADS, type UploadWhere } from '../../app/src/exports/upload-marks.ts';
 
 const C1 = 'Vela Client One', C2 = 'Vela Client Two', ADV = 'Vela Adviser North', ADV2 = 'Vela Adviser South';
@@ -34,9 +35,12 @@ const byId = (id: string): Fam => families().find((f) => f.id === id)!;
 const F15 = () => byId('F15-perf06-shares-missing').book!;
 
 const NEG_TAIL = 'It is counted in the current market value and the asset allocation, and left out of the fund-house shares.';
+// W-115d1a fix (the Moderator's decision D155 (F1) under the owner's delegation of 10 Dec 2026; he can overturn it): the scope forms
+const NEG_TAIL_CLIENT = 'It is counted in the current market value, and left out of the fund-house shares.';
+const NEG_TAIL_ADVISER = 'It is left out of the fund-house shares.';
 const POINTER = /\bsection \d+\b|\b(?:as|on|in|of|from) the (?:review )?screen\b|\bof the review\b|\bticked\b|six rows at most|each family kept/i;
 
-type Case = { fam: Fam; on?: Record<string, string[]>; anywhere?: string[]; absent?: string[] };
+type Case = { fam: Fam; on?: Record<string, string[]>; anywhere?: string[]; absent?: string[]; firstOnly?: { title: string; text: string } };
 const CASES: Case[] = [
   // A1, A4, A5, amendment 5: F10's full deck (family scope)
   { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Overlap: the highest pair is 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G), 43.96%, of the selected funds at or above 0.00%.'], 'OVERLAP MATRIX': ['1 of 1 pair among the 2 selected funds is at or above 0.00%. Largest pair', 'Fills of this slide:', 'Overlap of the selected funds'] } },
@@ -55,9 +59,14 @@ const CASES: Case[] = [
   { fam: { id: 'Z06-negmf-plus-mf', book: [MF1(), NEG()] }, on: { 'REVIEW SNAPSHOT': [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}`, 'Equity 105.26%, Debt -5.26%', '1.90'] } },
   { fam: { id: 'Z01-f15-only-c13', book: F15(), picks: ['C-13'], only: true }, on: { OBSERVATIONS: [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -10.00 Lakh. ${NEG_TAIL}`] } },
   { fam: { id: 'Z02-f15-only-c08', book: F15(), picks: ['C-08'], only: true }, absent: ['negative market value'] },
+  // W-115d1a fix (code review F4; D155 (F3)): Z04 (C-11 + C-13 only), the crowded N11 book with a negative fund (exports), and an
+  // Observations slide of two pages (N05 + a negative fund, C-13 only): the sentence on its first page only
+  { fam: { id: 'Z04-f15-only-c11-c13', book: F15(), picks: ['C-11', 'C-13'], only: true }, on: { OBSERVATIONS: [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -10.00 Lakh. ${NEG_TAIL}`] } },
+  { fam: { id: 'Z11-n11-plus-negmf', book: [...(byId('F10-aif-mf-house-cap').book as unknown[]), row('Alpha', 'Equity', 2e7, { product: 'PMS', amc: 'Alpha Advisors', folio: 'P1', cat: 'Multi Cap' }), row('HDFC Bank', 'Equity', 1.5e7, { product: 'Direct Equity', folio: 'D1', cat: 'Large Cap' }), row('Alpha Liquid Fund-Reg(G)', 'Debt', 6e6, { amc: 'Vela South Mutual Fund', folio: 'L1', cat: 'Liquid Fund' }), row(MF2, 'Equity', 3e7, { amc: 'Vela North Mutual Fund', folio: 'M2', cat: 'Flexi Cap Fund' }), ...['Aster', 'Bryony', 'Crocus', 'Dahlia', 'Erica', 'Freesia'].map((h, i) => row(`Orion Invented ${h} Flexi Cap Fund-Reg(G)`, 'Equity', 1.2e6, { amc: `${h} Invented Mutual Fund`, folio: 'H' + i, cat: 'Flexi Cap Fund' })), NEG()], thr: 0 }, on: { 'REVIEW SNAPSHOT': [`Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}`] } },
+  { fam: { id: 'X-n05-neg-c13-only', book: [...N05(), NEG()], picks: ['C-13'], only: true }, firstOnly: { title: 'OBSERVATIONS', text: `1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}` } },
   { fam: { id: 'Z10-two-negmf', book: [MF1(), NEG(), NEG2()] }, on: { 'REVIEW SNAPSHOT': ['2 mutual-fund holdings have a negative market value: Beta Liquid Fund-Reg(G) -0.10; Gamma Overnight Fund-Reg(G) -0.05 Crore. They are counted in the current market value and the asset allocation, and left out of the fund-house shares.'] } },
-  { fam: { id: 'Z08-negmf-client-scope', book: [MF1(), NEG(), row(MF2, 'Equity', 1e7, { amc: 'Vela North Mutual Fund', folio: 'M2', cat: 'Flexi Cap Fund', client: C2, dist: ADV2 })], scopeClient: C1 }, on: { 'REVIEW SNAPSHOT': [`Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}`, '1.90'] } },
-  { fam: { id: 'Z09-negmf-adviser-scope', book: [MF1(), NEG(), row(MF2, 'Equity', 1e7, { amc: 'Vela North Mutual Fund', folio: 'M2', cat: 'Flexi Cap Fund', client: C2, dist: ADV2 })], advisor: ADV }, on: { 'REVIEW SNAPSHOT': [`Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}`] } },
+  { fam: { id: 'Z08-negmf-client-scope', book: [MF1(), NEG(), row(MF2, 'Equity', 1e7, { amc: 'Vela North Mutual Fund', folio: 'M2', cat: 'Flexi Cap Fund', client: C2, dist: ADV2 })], scopeClient: C1 }, on: { 'REVIEW SNAPSHOT': [`Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL_CLIENT}`, '1.90'] } },
+  { fam: { id: 'Z09-negmf-adviser-scope', book: [MF1(), NEG(), row(MF2, 'Equity', 1e7, { amc: 'Vela North Mutual Fund', folio: 'M2', cat: 'Flexi Cap Fund', client: C2, dist: ADV2 })], advisor: ADV }, on: { 'REVIEW SNAPSHOT': [`Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL_ADVISER}`] } },
 ];
 
 describe('W-115d1a: the client deck through the real store (pointers and untrue sentences)', () => {
@@ -77,6 +86,12 @@ describe('W-115d1a: the client deck through the real store (pointers and untrue 
       }
       for (const s of c.anywhere ?? []) assert.ok(all.includes(s), `${c.fam.id}: "${s}"`);
       for (const s of c.absent ?? []) assert.ok(!all.includes(s), `${c.fam.id}: "${s}" must not print`);
+      if (c.firstOnly) {
+        const num = (p: string) => Number(p.match(/slide(\d+)\.xml$/)?.[1] ?? 1e9);
+        const pages = [...byPart.entries()].filter(([p, ts]) => /ppt\/slides\//.test(p) && ts.some((t) => t.startsWith(c.firstOnly!.title))).sort((a, b) => num(a[0]) - num(b[0]));
+        assert.ok(pages.length >= 2, `${c.fam.id}: the ${c.firstOnly.title} slide runs to ${pages.length} page(s)`);
+        assert.deepEqual(pages.map(([, ts]) => ts.join(' ').includes(c.firstOnly!.text)), pages.map((_x, i) => i === 0), `${c.fam.id}: the first page only`);
+      }
       // the negative-value sentence prints once at most (C-07, else C-13)
       assert.ok((all.match(/mutual-fund holdings? (?:has|have) a negative market value/g) ?? []).length <= 1, `${c.fam.id}: once`);
     });
@@ -110,6 +125,18 @@ describe('W-115d1a: the deck forms, unit level', () => {
     assert.equal(negativeMfSentence([{ label: 'Beta', figure: '-0.10' }, { label: 'Gamma', figure: '-0.05' }], 'Crore'), '2 mutual-fund holdings have a negative market value: Beta -0.10; Gamma -0.05 Crore. They are counted in the current market value and the asset allocation, and left out of the fund-house shares.');
     assert.equal(negativeMfSentence([], 'Crore'), null);
     assert.equal(whereSentence(2, null), null);
+    // D155 (F1): the scope forms, singular and plural
+    assert.equal(negativeMfSentence([{ label: 'Beta', figure: '-0.10' }], 'Crore', 'client'), `1 mutual-fund holding has a negative market value: Beta -0.10 Crore. ${NEG_TAIL_CLIENT}`);
+    assert.equal(negativeMfSentence([{ label: 'Beta', figure: '-0.10' }], 'Crore', 'advisor'), `1 mutual-fund holding has a negative market value: Beta -0.10 Crore. ${NEG_TAIL_ADVISER}`);
+    assert.equal(negativeMfSentence([{ label: 'Beta', figure: '-0.10' }, { label: 'Gamma', figure: '-0.05' }], 'Crore', 'client'), '2 mutual-fund holdings have a negative market value: Beta -0.10; Gamma -0.05 Crore. They are counted in the current market value, and left out of the fund-house shares.');
+    assert.equal(negativeMfSentence([{ label: 'Beta', figure: '-0.10' }, { label: 'Gamma', figure: '-0.05' }], 'Crore', 'advisor'), '2 mutual-fund holdings have a negative market value: Beta -0.10; Gamma -0.05 Crore. They are left out of the fund-house shares.');
+    assert.equal(negativeMfSentence([{ label: 'Beta', figure: '-0.10' }, { label: 'Gamma', figure: '-0.05' }], 'Crore', 'family'), negativeMfSentence([{ label: 'Beta', figure: '-0.10' }, { label: 'Gamma', figure: '-0.05' }], 'Crore'));
+  });
+  test('ticket check 27 amendment 6: the deck picker\'s reasons (the screen\'s words) are those of the base, unchanged by this piece', () => {
+    assert.equal(R_OBS_NONE, 'No observation of this scope fired on the data supplied, so there is no observations slide');
+    assert.equal(R_OBS_NO_TEXT, 'No fired observation of this scope has a text that can be printed');
+    assert.equal(R_C17_SELECTION, 'Fewer than two funds are ticked in the overlap of section 4');
+    assert.equal(noneFiredReason({ notFired: [{ outcome: 'silent', ruleId: 'A' }, { outcome: 'not evaluated', ruleId: 'B' }], notTested: [{ ruleId: 'C' }] } as never), 'No observation of this scope fired; of the 3 rules: 1 did not fire, 1 not evaluated, 1 not tested on this scope (section 3 lists them)');
   });
   test('A6: a slide prints the deck form for each of the five sources; a sheet keeps section 4\'s sentence', () => {
     const marks: Record<string, string[]> = {

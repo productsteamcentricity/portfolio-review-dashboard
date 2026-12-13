@@ -397,13 +397,18 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   // W-119a: `left` grows when a finding is left out as longer than one slide (decided before paging, below)
   let left = c13LeftOutSentence(leftOut);
   const extra = opts.extraNotes ?? [];
+  // W-115d1a fix (the Moderator's decision D155 (F3) under the owner's delegation of 10 Dec 2026; he can overturn it): the extra
+  // notes print on the FIRST page only (once a deck): the page that opens with the first printable finding (its first piece),
+  // or the notes-only page; by card key and piece flag, never by words. Updated when a finding is left out as too long.
+  let firstKey: string | undefined = entries[0]?.card.key;
+  const firstPage = (es: readonly Entry[]): boolean => es.length === 0 || (es[0]!.first && es[0]!.card.key === firstKey);
   const protectedOf = (es: readonly Entry[]): string[] => {
     // W-115b (D27c, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the "both"
     // heading's note carries a working mark and is not printed on a deck (compared by equality with the exported constant)
     const notes = [...new Set(es.flatMap((e) => (e.note && e.note !== BOTH_HEADING_NOTE ? [e.note] : [])))];
     const asides = deckSetAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside }] : [])));
     const withheld = deckWithheldSentence(new Set(es.filter((e) => e.withheld).map((e) => e.card.key)).size);
-    return [...lead, ...extra, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
+    return [...lead, ...(firstPage(es) ? extra : []), ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
   };
   // W-74b: the upload line of a page, when an observation printed on it comes from a rule that reads the look-through
   const detailsOf = (es: readonly Entry[]) => observationUploadDetails(opts.upload, es.map((e) => e.card.ruleId));
@@ -538,6 +543,7 @@ function planC13(source: ObservationsVM, opts: C13Options) {
     if (out.length === 0) break;
     for (const e of out) { leftOut.push({ ruleId: e.card.ruleId, reason: C13_TOO_LONG }); leftOutKeys.add(e.card.key); }
     printable = printable.filter((e) => !out.includes(e));
+    firstKey = printable[0]?.card.key;
     left = c13LeftOutSentence(leftOut);
   }
   return { leftOut, leftOutKeys, printable, fitsPage, notesFit, cutOf, editedCut, footOf, bulletH, top, measure, L, size, dqSize };
