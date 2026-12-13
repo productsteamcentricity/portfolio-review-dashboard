@@ -1,0 +1,54 @@
+// covers: E-132 PERF-07
+// W-108d (ticket check 28, amendment 6; D153 (1) and D154, the Moderator's decisions under the owner's delegation of 10
+// Dec 2026, he can overturn them): books with NO Direct-plan holding are byte-identical. Two hash pins, the same in
+// Asia/Kolkata and UTC, taken on the base main cb04820 and unchanged by W-108d: (1) the full deck of every family of the
+// permanent deck scan (helpers/w115a-families.ts), hashed one by one and the list hashed once; (2) the two-families
+// fixture (ZULU and YANKEE: base file, external IRR, both monitors) deck and workbook. A later piece that changes one of
+// these outputs on purpose re-pins here and says why. Re-pinned once, when the client-wording piece (no pointer to the
+// review screen on a slide) merged: its wording moves these decks; the new values were taken on that piece alone and on
+// the merge of the two, in both time zones, and are equal.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { families, fullDeckOf } from '../helpers/w115a-families.ts';
+import * as TF from '../helpers/two-families.ts';
+import { createStore } from '../../app/src/ui/store.ts';
+import { memoryPrefs } from '../helpers/sample-review.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
+import { ymdToDay } from '../../app/src/engine/dates.ts';
+
+const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
+const W115A_DECKS = 'ca3a5c71d9a5386c9c7b18a24081130692cc86a9ea99e6ae5e81d56beea21cc0';
+const TWO_FAMILIES = [
+  'pptx addb5ed788300172cf1bed91ce84417db91da253e565792301e550c3670f119e xlsx a58748d2c94d28e9ef29828c5db82726d4241850d54f58492b32dc0cfb32dcf7',
+  'pptx 38038836c0983cb793c71e2e975eeb370a9504a74c2b8a94916468b974919ddf xlsx 5f1317732330b5c85aa4dc6dec08599a690bc8311db9c72394d33ad138c35973',
+];
+
+async function deckAndBook(f: TF.FamilyDef): Promise<string> {
+  const { w, saved } = TF.familyWiring();
+  const scr = TF.screenerPort();
+  const logos = TF.pageLogos();
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
+  store.dispatch({ type: 'logo', logo: logos[0]! });
+  store.dispatch({ type: 'file-picked', fileName: 'f.xlsx', bytes: TF.baseBytes(f) });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
+  store.dispatch({ type: 'irr-picked', fileName: 'ext-irr.xlsx', bytes: TF.irrBytes(f) });
+  store.dispatch({ type: 'irr-accept' });
+  for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
+  acknowledgeAllCatalogue(store);
+  await store.exportFrameDeck({ kind: 'full' } as never);
+  await store.exportWorkbook();
+  return saved.map((s) => `${s.kind} ${sha(s.bytes)}`).join(' ');
+}
+
+test('W-108d pin 1: the deck-scan families (no Direct-plan holding) give the same decks, byte for byte', async () => {
+  const each: string[] = [];
+  for (const f of families()) each.push(`${f.id} ${sha((await fullDeckOf(f)).bytes)}`);
+  assert.equal(each.length, 20);
+  assert.equal(sha(each.join('\n')), W115A_DECKS, each.join('\n'));
+});
+
+test('W-108d pin 2: the two-families fixture gives the same deck and workbook, byte for byte', async () => {
+  assert.deepEqual([await deckAndBook(TF.ZULU), await deckAndBook(TF.YANKEE)], TWO_FAMILIES);
+});

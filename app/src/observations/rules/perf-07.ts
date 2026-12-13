@@ -110,6 +110,12 @@ export const PERF_07 = defineRule({
       // weight"), and a fund of zero value is a "lower-weight" fund like any other.
       for (const hi of c.funds) {
         for (const lo of c.funds) {
+          // W-108d (D146, D153 (1) and (2), D154: the Moderator's decisions under the owner's delegation of 10 Dec 2026, he
+          // can overturn them; ticket check 28, amendment 5): two funds of ONE scheme (the same `scheme`, the holding's
+          // matcher key; absent, the fund's key) are never a pair: the Regular plan and its own Direct plan are one fund
+          // compared with itself. When the only peer is the other plan the rule stays silent. A fund and ANOTHER scheme's
+          // other plan stay a pair (D153 (2)): each is read at its own plan's figures against the same benchmark.
+          if ((hi.scheme ?? hi.key) === (lo.scheme ?? lo.key)) continue;
           // W-75b: "higher weight" on the shares as the evidence prints them (two shares printing the same are never a pair)
           if (printed(hi.pct) > printed(lo.pct) && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }
         }

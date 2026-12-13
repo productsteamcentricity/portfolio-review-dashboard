@@ -227,6 +227,15 @@ export type QuantsFundBenchmark =
 export type QuantsFund = {
   /** The performance engine's scheme key: the vendor key, or `name:<instrument name>` for an unmatched holding. */
   key: string;
+  /** W-108d (D146, D153 (1), D154 (3): the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can
+   * overturn them): the scheme, the holding's own matcher key (`instrument.vendorKey`, the key mfPlanRead reads), or
+   * `name:<instrument name>` for an unmatched holding; never the performance row's key (a Direct-plan holding's row is
+   * keyed by its Direct twin) and never parsed from a name. Both plans of one scheme carry the same `scheme`. */
+  scheme: string;
+  /** W-108d: the plan the figures are READ AT (engine/returns/performance.ts mfPlanRead, the one plan decision): a
+   * Direct-only scheme of the Regular block reads 'regular'; a fund with no returns row carries 'regular' when matched,
+   * else 'unmatched'. It is NOT the plan held: no view may print it as such. */
+  plan: 'regular' | 'direct' | 'direct-no-record' | 'unmatched';
   name: string;
   /** The category label as written on its holdings; null when they give none or give different ones (`categoryWhy`). */
   category: string | null;
