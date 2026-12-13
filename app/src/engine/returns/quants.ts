@@ -10,8 +10,16 @@
 //     the MF buckets), merged by the performance engine's own scheme key (the vendor key, or `name:<instrument name>`
 //     for an unmatched holding), so a fund two clients hold in the family scope is ONE fund with the summed value. A
 //     mutual fund the performance tables leave out for want of a class (leftOut 'mf-class-unknown') is still a mutual
-//     fund of the book: it is a fund here, with no returns. The Regular list as the basis is a default awaiting the
-//     owner (a Direct-plan holding is read at its Regular scheme's figures here; E-147 itself reads its Direct twin).
+//     fund of the book: it is a fund here, with no returns.
+//   - The plan (W-108c; CLAUDE.md rule 3, never another plan's figure; the owner's item 27 of 7 Dec 2026, "Each
+//     holding's own plan", KI-398; D128 (3) and D136 (2), the Moderator's decisions under the owner's delegation of
+//     10 Dec 2026, he can overturn them): each holding is read at the plan perf.planReads gives it (mfPlanRead, the ONE
+//     decision E-147 also takes). A Direct-plan holding is a fund of the Direct twin's key, with that twin's 1Y, 3Y and
+//     5Y, as-on date and benchmark from perf.direct's row in the same bucket and group (so a Direct table dated apart
+//     from the benchmarks gives "dates differ"); with no Direct record it is a fund of its own with no returns ("no
+//     Direct plan of this scheme in the Direct data"), counted in the book and left out of every weight: never the
+//     Regular figure. A Direct and a Regular holding of one scheme are two funds; where a row holds both plans, a fund's
+//     name is the instrument name of its first holding of that plan. A holding with no plan entry is read as its row.
 //   - Value and share: a fund's value is the sum of its holdings' market values at the review's as-on date; its share
 //     is that value over the value of ALL mutual-fund holdings of the scope. A holding with no value makes its fund's
 //     value missing, and the book's total missing, so every share is missing with the reason: never 0, never a share
@@ -75,6 +83,8 @@ export function categoryLabelKey(label: string): string {
 }
 
 const METHOD = 'Portfolio Quants (E-132): value-weighted over the funds with the figure';
+/** The performance engine's own words for a Direct-plan holding with no Direct record (performance.ts buildBucket). */
+const NO_DIRECT_RECORD = 'no Direct plan of this scheme in the Direct data';
 
 type Acc = { fund: QuantsFund; values: Array<Value<number>> };
 
@@ -197,6 +207,19 @@ export function portfolioQuants(
     return h !== undefined && !inMfBook(h);
   };
   const idsOf = (ids: readonly HoldingId[]): readonly HoldingId[] => ids.filter((id) => !outsideBook(id) && (!opts.perfCoversMore || byId.has(id)));
+  /* W-108c: the plan each holding is read at (see the header); no entry: as its row (a result built by hand) */
+  const reads = perf.planReads ?? {};
+  const directRowOf = (bucketKey: string, twin: string, id: HoldingId): { b: PerfBucket; g: PerfGroup; row: FundRow } | null => {
+    for (const b of perf.direct ?? []) {
+      if (b.key !== bucketKey) continue;
+      for (const g of b.groups) for (const row of g.funds) if (row.plan === 'direct' && row.key === twin && row.holdingIds.includes(id)) return { b, g, row };
+    }
+    return null;
+  };
+  const noRecord = (): Omit<QuantsFund, 'key' | 'name' | 'holdingIds' | 'valueCr' | 'sharePct' | 'category'> => {
+    const none = missing(STATUS.NOT_AVAILABLE, NO_DIRECT_RECORD);
+    return { r: { '1Y': none, '3Y': none, '5Y': none }, asOn: missing(STATUS.NOT_AVAILABLE, 'no returns'), benchmark: { name: null, why: NO_DIRECT_RECORD } };
+  };
   for (const bucket of perf.regular) {
     if (!bucket.key.endsWith(' MF')) continue;
     if (!bucket.groups.some((g) => g.funds.some((row) => idsOf(row.holdingIds).length > 0))) continue;
@@ -205,13 +228,37 @@ export function portfolioQuants(
       for (const row of g.funds) {
         const ids = idsOf(row.holdingIds);
         if (ids.length === 0) continue;
-        const key = row.key ?? `name:${row.name}`;
-        const cat = categoryOf(ids, byId);
-        add(key, row.name, ids, () => ({
-          r: tenorsOf(row),
-          asOn: bucket.asOn,
-          benchmark: fundBenchmark(g, cat.category, bucket),
-        }));
+        const regularKey = row.key ?? `name:${row.name}`;
+        const mixed = row.holdingIds.some((id) => { const p = reads[id]?.plan; return p === 'direct' || p === 'direct-no-record'; });
+        if (!mixed) {
+          const cat = categoryOf(ids, byId);
+          add(regularKey, row.name, ids, () => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, cat.category, bucket) }));
+          continue;
+        }
+        /* the row holds a Direct-plan holding: each plan is its own fund, read at its own figures */
+        const parts = new Map<string, { ids: HoldingId[]; make: (pids: readonly HoldingId[]) => ReturnType<typeof noRecord> }>();
+        for (const id of ids) {
+          const pr = reads[id];
+          let key = regularKey;
+          let make = (pids: readonly HoldingId[]): ReturnType<typeof noRecord> => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, categoryOf(pids, byId).category, bucket) });
+          if (pr?.plan === 'direct') {
+            const d = directRowOf(bucket.key, pr.key, id);
+            if (d) {
+              key = pr.key;
+              make = (pids) => ({ r: tenorsOf(d.row), asOn: d.b.asOn, benchmark: fundBenchmark(d.g, categoryOf(pids, byId).category, d.b) });
+            } else {
+              key = `direct-no-record:${regularKey}`;
+              make = noRecord;
+            }
+          } else if (pr?.plan === 'direct-no-record') {
+            key = `direct-no-record:${regularKey}`;
+            make = noRecord;
+          }
+          const p = parts.get(key);
+          if (p) p.ids.push(id);
+          else parts.set(key, { ids: [id], make });
+        }
+        for (const [key, p] of parts) add(key, byId.get(p.ids[0]!)?.instrumentName ?? row.name, p.ids, () => p.make(p.ids));
       }
     }
   }
