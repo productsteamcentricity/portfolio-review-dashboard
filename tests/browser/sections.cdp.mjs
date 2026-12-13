@@ -55,7 +55,7 @@ const GROUPS = {
   overview: ['group-allocation', 'group-charts', 'group-clients', 'group-distributors', 'group-notes'],
   observations: ['group-scope', 'group-review-mode', 'group-observations'],
   analytics: ['group-scope', 'group-lt-equity', 'group-lt-debt', 'group-overlap'],
-  holdings: ['group-holdings', 'group-performance', 'group-weighted-returns'],
+  holdings: ['group-holdings', 'group-performance', 'group-weighted-returns', 'group-portfolio-quants'],
   rebalancing: ['group-rebalancing'],
 };
 // Before a file: what a built section shows instead (element id, or the sentence the section's empty state carries).

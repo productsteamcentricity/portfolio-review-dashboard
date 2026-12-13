@@ -113,11 +113,17 @@ export const DE_NOT_COMPUTED = 'E-148, the direct-equity CAGR, is not computed o
 const MF_NOT_COMPUTED = 'E-147, the weighted mutual-fund return, is not computed: no fund return source was given';
 const MF_NOT_FOR_SCOPE = 'E-147 is computed for the family and each client only, not for this scope';
 
+/** The holdings of one scope: the review's holdings that its look-through basis lists (section 3's selection; C-20a's
+ * Portfolio Quants block reads the same function, views/quants-vm.ts). */
+export function scopeHoldingsOf(scope: ScopeLookthrough, holdings: readonly Holding[]): Holding[] {
+  const ids = new Set(scope.basis.holdingIds);
+  return holdings.filter((h) => ids.has(h.id));
+}
+
 /** The returns arguments of one scope, from the scope's own included holdings; or why there are none. */
 function returnsOfScope(scope: ScopeLookthrough, r: ReturnsState | undefined): { returns?: ReturnsForObservations; why?: string } {
   if (r === undefined || r.performance === null) return { why: RETURNS_NOT_COMPUTED };
-  const ids = new Set(scope.basis.holdingIds);
-  const holdings = r.holdings.filter((h) => ids.has(h.id));
+  const holdings = scopeHoldingsOf(scope, r.holdings);
   const key = scope.basis.key;
   const quants = portfolioQuants(holdings, r.performance, { scope: key, risk: null, perfCoversMore: true });
   const row = r.performance.weighted?.find((w) => w.scope === key) ?? null;
