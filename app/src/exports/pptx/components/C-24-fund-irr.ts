@@ -15,6 +15,7 @@ import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import {
   deckNoteText, printedOnDeck, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
+  noContributionOf, REFUSED_JOINS_NOTE, refusedJoinsText, type HoldingsWithoutFlowsForm, type RefusedJoinsNote,
   NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT,
 } from '../../../views/returns.ts';
 import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -123,6 +124,8 @@ export const C24_SOURCE_BASE = 'XIRR: as given in the base file.';
 // W-141, D111 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; D102): no
 // decision id on a client slide, so "(D11)" is no longer at the end of this sentence.
 export const C24_SOURCE_MIXED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows.`;
+/** W-152 (the ticket's b variant; D147, D149): the same sentence where the scope has a holding whose join the guard refused. */
+export const C24_SOURCE_MIXED_REFUSED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows or not matched to flows under a similar name.`;
 const D11_NOTE = HOLDINGS_WITHOUT_FLOWS_NOTE;
 
 /** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */
@@ -219,9 +222,12 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const marking = opts.sourceSentence === true
     && allRows.some((r) => r.xirrSource === 'mixed' || (usesBase(r) && allRows.some((x) => x.xirrSource === 'irr')));
   const isMarked = (r: ReturnsContributionRow): boolean => marking && usesBase(r);
+  // W-152: the refused-joins note, read before the notes are reduced to their deck text (its lines and d11Lines).
+  const refusedNote = scope.notes.find((x) => x.id === REFUSED_JOINS_NOTE) as RefusedJoinsNote | undefined;
+  const mixedText = refusedNote ? C24_SOURCE_MIXED_REFUSED : C24_SOURCE_MIXED;
   const sourceOf = (rows: readonly ReturnsContributionRow[]): string[] => {
     if (opts.sourceSentence !== true || rows.length === 0 || rows.some((r) => r.xirrSource === undefined)) return [];
-    if (rows.some(isMarked)) return [C24_SOURCE_MIXED];
+    if (rows.some(isMarked)) return [mixedText];
     if (rows.every((r) => r.xirrSource === 'irr')) return [C24_SOURCE_IRR];
     if (rows.every((r) => r.xirrSource === 'base')) return [C24_SOURCE_BASE];
     return [];
@@ -243,11 +249,24 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   // The protected sentences of a page (F5; W-56c N1): the as-on date, the method sentence (W-141), the source sentence, the
   // notes the page's figures refer to (with the D11 note when a printed line uses the base file's XIRR) and the status
   // sentences of its figures.
+  // W-152 fix round (the Moderator's decision D158 under the owner's delegation of 10 Dec 2026; he can overturn it): when a
+  // scope has both notes and both would print in their count-only form, the "b" sentence alone explains the marked rows on
+  // the face and neither note is protected (both go to the slide notes when the footnote is full), so the rows keep the
+  // base's pages and the scope label stays on the face.
+  let bothCountOnly = false;
   const explainingOf = (rows: readonly ReturnsContributionRow[]): string[] => {
     const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => r[f]));
     const ids = new Set(shown.flatMap((f) => f.notes));
     const source = sourceOf(rows);
-    if (source.length > 0 && rows.some(usesBase)) ids.add(D11_NOTE);
+    // W-152 (amendment 4 of ticket check 26): with a refused-joins note, each of the two notes is protected when a printed
+    // line holds one of its holdings; without one, the D11 note as before.
+    if (source.length > 0 && rows.some(usesBase)) {
+      if (!refusedNote) ids.add(D11_NOTE);
+      else if (!bothCountOnly) {
+        if (rows.some((r) => usesBase(r) && refusedNote.d11Lines.includes(r.key))) ids.add(D11_NOTE);
+        if (rows.some((r) => usesBase(r) && refusedNote.lines.includes(r.key))) ids.add(REFUSED_JOINS_NOTE);
+      }
+    }
     return [
       ...asOn,
       ...(rows.length > 0 ? [methodText] : []),
@@ -274,27 +293,44 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const d11 = scope.notes.findIndex((x) => x.id === D11_NOTE);
   const d11Names = d11 >= 0 ? holdingsWithoutFlowsNames(scope.notes[d11] as Note) : null;
   const d11Order = d11 >= 0 ? holdingsWithoutFlowsLargestFirst(scope.notes[d11] as Note) : null;
+  // W-152 (amendment 4 of ticket check 26): the refused-joins note is shortened by the same k-largest and count-only rules,
+  // with the same k as the D11 note (both set together against the worst case).
+  const rj = scope.notes.findIndex((x) => x.id === REFUSED_JOINS_NOTE);
+  const rjNames = rj >= 0 ? holdingsWithoutFlowsNames(scope.notes[rj] as Note) : null;
+  const rjOrder = rj >= 0 ? holdingsWithoutFlowsLargestFirst(scope.notes[rj] as Note) : null;
+  const short: Array<{ at: number; id: string; names: readonly string[]; form: HoldingsWithoutFlowsForm; text: typeof holdingsWithoutFlowsText }> = [];
+  const shortens = sourceOf(allRows).length > 0 && allRows.some(usesBase);
+  if (shortens && d11Names !== null && d11Order !== null && d11Names.length > 0) {
+    short.push({ at: d11, id: D11_NOTE, names: d11Names, form: { order: d11Order, deck: true, ...(noContributionOf(scope.notes[d11] as Note) ? { noContribution: true } : {}) }, text: holdingsWithoutFlowsText });
+  }
+  if (shortens && rjNames !== null && rjOrder !== null && rjNames.length > 0) {
+    short.push({ at: rj, id: REFUSED_JOINS_NOTE, names: rjNames, form: { order: rjOrder, deck: true, ...(noContributionOf(scope.notes[rj] as Note) ? { noContribution: true } : {}) }, text: refusedJoinsText });
+  }
   scope.notes = scope.notes.map((x) => ({ id: x.id, text: deckNoteText(x) }));
-  if (d11Names !== null && d11Order !== null && d11Names.length > 0 && sourceOf(allRows).length > 0 && allRows.some(usesBase)) {
-    const form = { order: d11Order, deck: true };
-    const withNote = (text: string): void => { scope.notes[d11] = { id: D11_NOTE, text }; };
+  if (short.length > 0) {
+    const withNotes = (k: number, countOnly: boolean): void => {
+      for (const e of short) scope.notes[e.at] = { id: e.id, text: e.text(e.names, k, countOnly ? { ...e.form, countOnly: true } : e.form) };
+    };
     const fitsWorst = (): boolean => {
       const unique: string[] = [];
       for (const s of explainingOf(allRows)) if (s !== '' && !unique.includes(s)) unique.push(s);
       return measure.lines([...unique, MORE_NOTES].join(' '), typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES;
     };
-    let k = Math.min(5, d11Names.length);
+    let k = Math.min(5, Math.max(...short.map((e) => e.names.length)));
     for (; k > 1; k--) {
-      withNote(holdingsWithoutFlowsText(d11Names, k, form));
+      withNotes(k, false);
       if (fitsWorst()) break;
     }
     // N at most k: the full list in the base file's order (without the id).
-    withNote(holdingsWithoutFlowsText(d11Names, k, form));
+    withNotes(k, false);
     // W-141b, D114 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; it revises
     // D89's "never fewer than one name"): when even one name does not fit (naming it would bring back pages of one row),
     // the note names no holding and keeps the count N; every such row stays marked on the table (or the page says
     // "XIRR: as given in the base file."). A note that fits is untouched.
-    if (k === 1 && !fitsWorst()) withNote(holdingsWithoutFlowsText(d11Names, k, { ...form, countOnly: true }));
+    if (k === 1 && !fitsWorst()) {
+      withNotes(k, true);
+      if (short.length === 2) bothCountOnly = true;
+    }
   }
   const general = scope.notes.filter((x) => !x.id.startsWith('missing-'));
   const footOf = (rows: readonly ReturnsContributionRow[]) => {
@@ -306,7 +342,8 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
     return fitFootnote([
       // The scope ("Family.", "Client: <label>.") is named as the footnote's first sentence: a default awaiting the
       // owner (owner question: keep it in the footnote, or name it in the title or a label).
-      ...asOn, `${scope.pickerLabel}.`, `Contribution in percentage points: ${scope.method}.`, scope.coverageText, ...source,
+      // W-152 (D152, F4): the sentence that defines a contribution is not printed where no contribution prints.
+      ...asOn, `${scope.pickerLabel}.`, ...(scope.contributionBase !== 'zero' && scope.contributionBase !== 'negative' ? [`Contribution in percentage points: ${scope.method}.`] : []), scope.coverageText, ...source,
       ...general.map((x) => x.text), ...explaining,
     ], measure, explaining);
   };

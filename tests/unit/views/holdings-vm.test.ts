@@ -223,7 +223,7 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     const node = (level: string, key: string, parentKey: string | null, label: string, ids: string[]) => ({ level, key, parentKey, label, clientId: A0.clientId, holdingIds: ids, redeemed: false, benchmarkName: null, fund: { xirr: gap }, bench: { xirr: gap } });
     const returns = { scopes: [{ scope: { kind: 'family' }, result: {
       tree: [node('portfolio', 'p', null, 'P', ['ha']), node('client', 'c', 'p', 'Client', ['ha']), node('asset', 'c/H', 'c', 'Hybrid', ['ha']), node('product', 'c/H/MF', 'c/H', 'Mutual Funds', ['ha'])],
-      reconciliation: { holdingsWithoutFlows: ['hc'] },
+      reconciliation: { holdingsWithoutFlows: ['hc'], refusedJoins: [] }, // W-152: the record of refused joins (none here)
     } }] };
     const c = buildHoldingsVM({ ...review, holdings: hs } as unknown as Review, { irr: irrHookFrom(returns as never) }).clients[0]!;
     const eq = c.sheet.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
@@ -244,7 +244,7 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     const node = (level: string, key: string, parentKey: string | null, label: string, ids: string[]) => ({ level, key, parentKey, label, clientId: A0.clientId, holdingIds: ids, redeemed: false, benchmarkName: null, fund: { xirr: gap }, bench: { xirr: gap } });
     const returns = { scopes: [{ scope: { kind: 'family' }, result: {
       tree: [node('portfolio', 'p', null, 'P', ['hg']), node('client', 'c', 'p', 'Client', ['hg']), node('asset', 'c/H', 'c', 'Hybrid', ['hg']), node('product', 'c/H/MF', 'c/H', 'Mutual Funds', ['hg'])],
-      reconciliation: { holdingsWithoutFlows: ['he'] },
+      reconciliation: { holdingsWithoutFlows: ['he'], refusedJoins: [] }, // W-152: the record of refused joins (none here)
     } }] };
     const c = buildHoldingsVM({ ...review, holdings: hs } as unknown as Review, { irr: irrHookFrom(returns as never) }).clients[0]!;
     const tail = 'so the line\'s XIRR cannot be read from the IRR file, and the base file\'s figure is not shown in its place.';
