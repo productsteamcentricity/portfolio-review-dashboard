@@ -136,13 +136,25 @@ test('engine: a total below zero or of exactly 0 gives no share, contribution or
   assert.deepEqual([z2.contributors, z2.drags], [['a', 'b'], ['b']]); // as today: the top five of two lines
 });
 
-test('EXPECTED GAP (its own piece, D149 (2)): a total that is zero only through rounding of its parts still prints an absurd share', () => {
+// W-153 flipped the two EXPECTED GAP tests of this file (the Moderator's decisions D149 (2), D152 (F2) and D154 (1) under the
+// owner's delegation of 10 Dec 2026, he can overturn them; ticket check 28 amendment 5): a total that is zero to the
+// paisa is exactly 0 (engine/aggregate/sum.ts moneyTotal), whatever the sign of its float residue.
+test('W-153 (was EXPECTED GAP, D149 (2)): a total that is zero only through rounding of its parts is zero: no share, contribution or role', () => {
   const h = (id: string, cmv: number): ContributionInput => ({ holdingId: id as HoldingId, lineKey: id, label: id, cmvCr: { kind: 'value', v: cmv, unit: 'cr' } as never, xirrPct: { kind: 'value', v: 12, unit: 'pct' } as never });
-  const z1 = computeContributions([h('a', 0.1), h('b', 0.2), h('c', -0.3)]);
-  // EXPECTED GAP: today the float sum 5.55e-17 Cr counts as a positive total; when the gap is fixed this becomes 'zero'.
-  assert.equal(z1.base, 'positive');
-  const a = z1.rows[0]!.allocationPct;
-  assert.ok(a.kind === 'value' && a.v > 1e15);
+  // Z1: 10 + 20 - 30 lakh (float sum +5.55e-17 Cr); Z3n: -5 + 3 + 1 + 1 lakh (float sum -2.78e-17 Cr, the residue below zero)
+  for (const parts of [[0.1, 0.2, -0.3], [-0.05, 0.03, 0.01, 0.01]]) {
+    const z = computeContributions(parts.map((v, i) => h(String.fromCharCode(97 + i), v)));
+    assert.equal(z.base, 'zero', String(parts));
+    assert.deepEqual([z.contributors, z.laggards, z.drags], [[], [], []]);
+    assert.ok(z.rows.length > 0);
+    for (const r of z.rows) {
+      const a = r.allocationPct;
+      assert.equal(a.kind, 'missing');
+      assert.equal(a.kind === 'missing' && a.status, STATUS.NOT_APPLICABLE);
+      assert.equal(a.kind === 'missing' && a.reason, 'the total market value is 0');
+      assert.equal(r.contributionPp.kind, 'missing');
+    }
+  }
 });
 
 test('N7 (family = one client below zero): screen, C-24 and the Fund IRR sheet give the sentence and no share, role or point', async () => {
@@ -213,17 +225,36 @@ test('Portfolio Overview sheet: adviser = family below zero (A1b), a positive ad
   const b2 = a2.get(keyOf(a2, 'advisor:'))!.book;
   assert.deepEqual([b2.get('Portfolio Overview!R4C5'), b2.get('Portfolio Overview!R5C5')], ['% CMV: INSUFFICIENT EVIDENCE', undefined]);
   const a3 = await run(baseWith([row(CTRL, 5e6, { folio: 'Z2' }), row(FX, 3e6, { folio: 'Z5', client: C2, dist: S }), row(CR, -3e6, { folio: 'Z4', client: C2, dist: S, ...debt })]), irrOf([[C, CTRL, 'A'], [C2, FX, 'A']]));
-  for (const k of [...a3.keys()].filter((x) => x.startsWith('advisor:'))) assert.equal(a3.get(k)!.book.get('Portfolio Overview!R5C5'), undefined);
+  // W-153 re-pin (ticket check 28 amendment 3, D153 (6) as D154 corrects it: the Moderator's decisions under the owner's
+  // delegation of 10 Dec 2026): the adviser at exactly 0 (30 - 30 L) now takes NOT APPLICABLE and the zero sentence (was:
+  // INSUFFICIENT EVIDENCE and no sentence); the positive adviser (50 L) is unchanged.
+  const a3b = [...a3.keys()].filter((x) => x.startsWith('advisor:')).map((k) => a3.get(k)!.book);
+  const a3z = a3b.find((b) => b.get('Portfolio Overview!R4C3') === '0')!;
+  assert.deepEqual([a3z.get('Portfolio Overview!R4C5'), a3z.get('Portfolio Overview!R5C5')], ['% CMV: NOT APPLICABLE', ZERO_TOTAL_NOTE]);
+  assert.deepEqual(a3b.filter((b) => b !== a3z).map((b) => [b.get('Portfolio Overview!R4C3'), b.get('Portfolio Overview!R5C5')]), [['50', undefined]]);
   const a4 = await run(baseWith([row(CTRL, 5e6, { folio: 'Z2' }), row(FX, 1e6, { folio: 'Z5', client: C2, dist: S }), row(CR, -1000400, { folio: 'Z4', client: C2, dist: S, ...debt })]), irrOf([[C, CTRL, 'A'], [C2, FX, 'A']]));
   const tiny = [...a4.keys()].filter((x) => x.startsWith('advisor:')).map((k) => a4.get(k)!.book).find((b) => (b.get('Portfolio Overview!R4C3') ?? '').startsWith('-0.00'))!;
   assert.deepEqual([tiny.get('Portfolio Overview!R4C5'), tiny.get('Portfolio Overview!R5C5')], ['% CMV: NOT APPLICABLE', NEGATIVE_TOTAL_NOTE]);
 });
 
-test('EXPECTED GAP (its own piece, D149 (2)): a float zero total (10 + 20 - 30 lakh) still refuses both exports', async () => {
-  const m = await run(baseWith([row(CTRL, 1e6, { folio: 'Z2' }), row(FX, 2e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
-  const fam = m.get('family')!;
-  assert.equal(fam.errors.length, 2);
-  for (const e of fam.errors) assert.match(e, /class percentages add up to/);
+test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh, and -5 + 3 + 1 + 1 lakh) exports and reads as Z0', async () => {
+  const z0 = await run(baseWith([row(CTRL, 1.5e6, { folio: 'Z2' }), row(FX, 1.5e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
+  const z1 = await run(baseWith([row(CTRL, 1e6, { folio: 'Z2' }), row(FX, 2e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
+  const z3n = await run(baseWith([row(CR, -5e5, { folio: 'Z4', ...debt }), row(CTRL, 3e5, { folio: 'Z2' }), row(FX, 1e5, { folio: 'Z5' }), row('Invented Lyra Gilt Fund - Direct Plan - Growth', 1e5, { folio: 'Z1' })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
+  const texts = (o: Out): string[] => [...o.deck, ...o.book.values(), JSON.stringify(o.vm.scopes)];
+  for (const [id, m] of [['Z1', z1], ['Z3n', z3n]] as const) {
+    assert.deepEqual([...m.keys()].length, [...z0.keys()].length, id);
+    for (const [k, o] of m) {
+      assert.deepEqual(o.errors, [], `${id} ${k}: both exports go through`);
+      const ref = z0.get(k)!;
+      assert.equal(count(texts(o), ZERO_TOTAL_NOTE), count(texts(ref), ZERO_TOTAL_NOTE), `${id} ${k}: the zero sentence where Z0 prints it`);
+      assert.ok(count(texts(o), ZERO_TOTAL_NOTE) > 0, `${id} ${k}`);
+      for (const w of ['below zero', 'add up to']) assert.equal(count(texts(o), w), 0, `${id} ${k}: ${w}`);
+      assert.equal(texts(o).filter((t) => /\d{1,3}(,\d{2,3}){4,}(\.\d+)?%/.test(t)).length, 0, `${id} ${k}: no absurd share`);
+    }
+    const s = scopeVM(m.get('family')!, 'family');
+    assert.deepEqual([s.lists.length, s.lists[0].emptyText, s.coverageText, s.lines.length], [1, ZERO_TOTAL_NOTE, ZERO_TOTAL_NOTE, 0], id);
+  }
 });
 
 // Protection books (amendment 6): positive totals that LOAD AN IRR FILE, every output byte-identical to the base 5a04a48.

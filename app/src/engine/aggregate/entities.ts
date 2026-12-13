@@ -15,6 +15,7 @@ import { ASSET_ORDER } from '../../model/review.ts';
 import { present } from '../value.ts';
 import { isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
+import { moneyTotal } from './sum.ts';
 
 export const NOT_GIVEN = {
   client: { id: 'client:none', label: 'Client not given' },
@@ -33,13 +34,15 @@ const METHOD_CELL = 'engine: sum of the market values of the included holdings i
 export function cmvSum(members: readonly Holding[], method: string = METHOD_CELL): Value<number> {
   let s = 0;
   let first = true;
+  const parts: number[] = [];
   for (const h of members) {
     if (h.cmv.kind !== 'value') continue;
     s = first ? h.cmv.v : s + h.cmv.v;
     first = false;
+    parts.push(h.cmv.v);
   }
   const prov: Provenance = { sources: sourcesOf(members), method };
-  return present(s, 'cr', prov);
+  return present(moneyTotal(s, parts), 'cr', prov); // W-153: zero to the paisa is zero
 }
 
 const num = (v: Value<number>): number => (v.kind === 'value' ? v.v : Number.NEGATIVE_INFINITY);

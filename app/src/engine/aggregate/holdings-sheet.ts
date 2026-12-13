@@ -22,6 +22,7 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
+import { moneyTotal } from './sum.ts';
 
 export type HoldingsRowLevel = 'asset' | 'product' | 'item' | 'grand';
 
@@ -148,8 +149,9 @@ function groupBy<K>(members: readonly Holding[], keyOf: (h: Holding) => K): Map<
 
 function sumCmv(members: readonly Holding[]): number {
   let s = 0;
-  for (const h of members) if (h.cmv.kind === 'value') s += h.cmv.v;
-  return s;
+  const parts: number[] = [];
+  for (const h of members) if (h.cmv.kind === 'value') { s += h.cmv.v; parts.push(h.cmv.v); }
+  return moneyTotal(s, parts); // W-153: zero to the paisa is zero
 }
 
 export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?: IrrAggregateHook } = {}): ClientHoldingsSheet[] {
