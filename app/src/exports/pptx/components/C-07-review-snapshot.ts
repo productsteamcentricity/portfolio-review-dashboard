@@ -38,7 +38,7 @@ import type { AmcVM, OverlapVM } from '../../../views/overlap-vm.ts';
 import type { HoldingsClientVM } from '../../../views/holdings.ts';
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
 import type { Composition } from '../../../observations/compose.ts';
-import { reviewOnlySnapshotSlots, SNAPSHOT_ATTENTION_MAX, SNAPSHOT_FAMILIES, SNAPSHOT_WORKING_MAX, type SnapshotFamily } from '../../../observations/snapshot.ts';
+import { reviewOnlySnapshotSlots, SNAPSHOT_ATTENTION_MAX, SNAPSHOT_FAMILIES, type SnapshotFamily } from '../../../observations/snapshot.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
 import type { PptxPresentation, PptxSlide, PptxTextRun } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
@@ -59,11 +59,24 @@ import { fmtPct, nameList } from '../../../observations/rules/shared.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
 import { selectOverlap } from '../../../engine/overlap.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
-import { deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
+import { C13_TITLE, deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
 import {
   couldNotBeAssessed, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
   noFindingRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, SOME_NOT_BUILT, TOP10_PLAIN_REASONS, underWorkingRow,
+  whereSentence, type SwotWhere,
 } from '../deck-reasons.ts';
+
+/** W-115d1a (the Moderator's decisions D150 (M4) and D151 (3) under the owner's delegation of 10 Dec 2026; he can overturn
+ * them; ticket items A8, A9 as amended by ticket check 27 amendment 3): the line for the findings the slide has no room for,
+ * in one voice ("finding"), no reason given (the old "(six rows at most, each family kept)" was untrue when a row gave way for
+ * room), then D140's where-sentence when it is true for all of them. */
+export function furtherSentence(n: number, kind: 'positive' | 'attention', where: SwotWhere): string {
+  const lead = kind === 'positive'
+    ? (n === 1 ? '1 further positive finding is not on this slide.' : `${n} further positive findings are not on this slide.`)
+    : (n === 1 ? '1 further finding needing attention is not on this slide.' : `${n} further findings needing attention are not on this slide.`);
+  const w = whereSentence(n, where);
+  return w === null ? lead : `${lead} ${w}`;
+}
 
 export const C07_ID = 'C-07';
 /** The slide title (the deck plan's "Review snapshot"): a default awaiting the owner. */
@@ -91,9 +104,14 @@ export const NEUTRAL_NOT_BUILT = 'its neutral fact line is not built yet';
 /** W-66b C-F1, default awaiting the owner: the end of a card text cut to fit the one C-07 (the working mark removed from
  * the printed text by the owner's ruling 24 of 10 Dec 2026, "Remove them now (Recommended)"). */
 export const CONTINUED_C13 = ' (continued on the Observations slide)';
-export const CONTINUED_S3 = ' (continued in section 3 of the screen)';
-/** W-66c N2: the end of a cut text when the deck has no Observations slide (ruling 24 as above). */
-export const CONTINUED_NOT_IN_DECK = ' (the full text is in section 3 of the review, not in this deck)';
+/** W-66c N2: the end of a cut text when the deck has no Observations slide or that slide leaves the card out (ruling 24 as
+ * above). W-115d1a (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; he can overturn
+ * them; ticket item A7): no pointer to the screen, a section of which the client never sees. */
+export const CONTINUED_NOT_IN_DECK = ' (the full text is not in this deck)';
+/** The end of a cut text of a card in no group of the observations (not on the Observations slide): W-115d1a (A7), the same
+ * words as CONTINUED_NOT_IN_DECK. The row keeps its own rule (it is not shortened, W-104b), chosen by its kind, never by
+ * these words. */
+export const CONTINUED_S3 = CONTINUED_NOT_IN_DECK;
 
 export const C07_LAYOUT = {
   banner: { x: 13, y: 76, w: 934, h: 36 },
@@ -153,6 +171,11 @@ export type C07Sources = {
   overlapUploaded?: ReadonlyMap<number, UploadItem>;
   /** W-107a (F10, the share of pairs at or above the high-overlap threshold): c07OverlapHigh of the funds ticked in section 4. */
   overlapHigh?: C07OverlapHigh | null;
+  /** W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check
+   * 27 amendment 1): the sentence naming the scope's mutual-fund holdings of negative market value (deck-reasons.ts
+   * negativeMfSentence, from the engine's own list of funds left out of the fund-house figures); printed after the F9 note.
+   * It never changes F9 or any figure. */
+  negativeMf?: string | null;
 };
 
 /** W-107a: the pairs of the ticked funds that have a figure (`total`) and those at or above the approved high-overlap
@@ -280,16 +303,19 @@ export function c07Facts(src: C07Sources): C07Facts {
     const ids = new Set(top.pct.notes);
     notes.push(...amc.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
   }
+  if (src.negativeMf) notes.push(src.negativeMf);
   // W-107b: the top 10 company share, a note of its own after the F9 note (it prints whether or not a fund house exists)
   notes.push(...c07TopTenNotes(eq, notes, (d) => displays.push(d)));
-  // F10: the highest pair of the funds ticked in section 4, at or above its threshold (the overlap view-model, C-17).
+  // F10: the highest pair of the funds ticked in section 4, at or above its threshold (the overlap view-model, C-17). W-115d1a
+  // (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; he can overturn them; ticket items
+  // A1, A2): the slide says "the selected funds", never the screen's section.
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;
   const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
-    : dashOf('F10', 'Overlap', ol ? `no pair of the funds ticked in section 4 is at or above its threshold (${ol.meta.thresholdText})` : src.overlapWhy ?? 'the overlap of this scope is not available');
+    : dashOf('F10', 'Overlap', ol ? `no pair of the selected funds is at or above its threshold (${ol.meta.thresholdText})` : src.overlapWhy ?? 'the overlap of this scope is not available');
   // W-107a: the share of the ticked pairs at or above the high-overlap threshold ends the F10 note (a protected note)
   const share = ol && pair && src.overlapHigh ? c07OverlapShareSentence(src.overlapHigh) : null;
-  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the funds ticked in section 4 at or above ${ol.meta.thresholdText}.${share ? ` ${share}` : ''}`, sentence(ol.asOn));
+  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the selected funds at or above ${ol.meta.thresholdText}.${share ? ` ${share}` : ''}`, sentence(ol.asOn));
   // W-74: the holdings behind F5 and F6 (the equity look-through) and the two funds of F10 read from an uploaded statement,
   // with section 4's mark, and its dates sentence (protected notes)
   const upEq = eq ? vmUploadItems(eq.contributors) : [];
@@ -521,7 +547,13 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const dqH = (c: ObservationCard, w: number): number => { const t = dqText(c); return t === '' ? 0 : linesH(t, w, dqSize); };
   const mainText = (r: Row): string => (r.kind === 'status' ? r.text : r.edited ? r.text! : partsText(r.card));
   const c13In = input.observationsInDeck !== false;
-  const contOf = (key: string) => (!c13In || c13LeftOut.has(key) ? CONTINUED_NOT_IN_DECK : narrative.has(key) ? CONTINUED_C13 : CONTINUED_S3);
+  // W-115d1a (A7): where a cut card continues, by kind (never by the note's words, now equal for 'out' and 's3')
+  const contKind = (key: string): 'out' | 'c13' | 's3' => (!c13In || c13LeftOut.has(key) ? 'out' : narrative.has(key) ? 'c13' : 's3');
+  const contOf = (key: string) => { const k = contKind(key); return k === 'out' ? CONTINUED_NOT_IN_DECK : k === 'c13' ? CONTINUED_C13 : CONTINUED_S3; };
+  // W-115d1a (A8, A9; ticket check 27 amendment 3): where the cards a "further ..." line counts can be read, by card key: on the
+  // Observations slide iff it is in this deck and holds the card; otherwise not in this deck; a mix gives no where-sentence
+  const furtherWhere = (keys: readonly string[]): SwotWhere => (keys.every((k) => contKind(k) === 'c13') ? { slide: C13_TITLE }
+    : keys.every((k) => contKind(k) !== 'c13') ? 'not-in-deck' : null);
   type CardRow = Extract<Row, { kind: 'card' }>;
   /** W-104a: the units an attention row is cut by, each ending a sentence: a generated row's labelled parts (c07Parts'
    * order), a part not ending in ".", "!" or "?" joined with the parts after it (c07GeneratedUnits); an edited row's
@@ -546,7 +578,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
   const switchMemo = new Map<string, C07SwitchFunds | null>();
   const switchOf = (r: CardRow): C07SwitchFunds | null => {
     if (!switchMemo.has(r.card.key)) {
-      const o = r.edited || contOf(r.card.key) === CONTINUED_S3 ? undefined : input.composition.shown.find((x) => x.observation.id === r.card.id)?.observation;
+      const o = r.edited || contKind(r.card.key) === 's3' ? undefined : input.composition.shown.find((x) => x.observation.id === r.card.id)?.observation;
       switchMemo.set(r.card.key, o === undefined ? null : c07SwitchFunds(r.card, o));
     }
     return switchMemo.get(r.card.key)!;
@@ -598,9 +630,10 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       ...work.map((x) => ({ card: x.card, setAside: x.setAside, edited: x.edited })),
       ...shown.flatMap((r) => (r.kind === 'card' ? [{ card: r.card, setAside: r.setAside, edited: r.edited }] : [])),
     ];
-    const extraAtt = attentionKeys.filter((k) => !shown.some((r) => r.kind === 'card' && r.card.key === k)).length;
-    const extraPos = positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).length;
-    const posWhere = !c13In ? 'they are in section 3 of the review, not in this deck' : positiveKeys.filter((k) => !work.some((w) => w.card.key === k)).every((k) => narrative.has(k)) ? 'on the Observations slide' : 'in section 3 of the screen';
+    const attOut = attentionKeys.filter((k) => !shown.some((r) => r.kind === 'card' && r.card.key === k));
+    const posOut = positiveKeys.filter((k) => !work.some((w) => w.card.key === k));
+    const extraAtt = attOut.length;
+    const extraPos = posOut.length;
     // W-104a: a row printed as its name alone prints no part, so it is not counted as "the other parts are printed"
     // W-115a1 (D106, R1, R2): the deck forms, no rule id and no mark
     const withheld = deckWithheldSentence(new Set(printedCards.filter((x) => !x.edited && hasWithheld(x.card) && !named.has(x.card.key)).map((x) => x.card.key)).size);
@@ -611,8 +644,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       ...dashSentences(f.facts), ...factNotes, ...statusSentences(f.displays), ...f.notes.map((s) => xmlSafe(s)),
       ...deckSetAsideSentences(printedCards.flatMap((x) => (x.setAside ? [{ kind: x.setAside }] : []))),
       ...(withheld ? [withheld] : []), ...(left ? [left] : []),
-      ...(extraPos > 0 ? [`${extraPos} further positive ${extraPos === 1 ? 'observation is' : 'observations are'} not on this slide (${SNAPSHOT_WORKING_MAX} at most), ${posWhere}.`] : []),
-      ...(extraAtt > 0 ? [`${extraAtt} further ${extraAtt === 1 ? 'observation needing attention is' : 'observations needing attention are'} not on this slide (six rows at most, each family kept).`] : []),
+      ...(extraPos > 0 ? [furtherSentence(extraPos, 'positive', furtherWhere(posOut))] : []),
+      ...(extraAtt > 0 ? [furtherSentence(extraAtt, 'attention', furtherWhere(attOut))] : []),
     ];
   };
   const contentTop = L.labelsY + FLOW_LAYOUT.labelH;

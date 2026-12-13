@@ -11,7 +11,7 @@
 import type { HoldingId } from '../model/ids.ts';
 import type { LookthroughProvider, OverlapResult, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
-import { LT_UPLOAD_MARK, uploadDatesText, uploadMarkOf } from '../views/lookthrough.ts';
+import { LT_UPLOAD_DATES_TEXT_DECK_OF, LT_UPLOAD_MARK, uploadDatesText, uploadMarkOf } from '../views/lookthrough.ts';
 import { formatIndian } from '../views/format.ts';
 import { cutName } from '../ingest/soa-lookthrough.ts';
 import type { Detail } from './pptx/components/C-15-analytics-equity.ts';
@@ -118,12 +118,20 @@ export function uploadLine(where: UploadWhere, items: readonly UploadItem[]): st
 /** W-81: section 4's dates sentence for the items' marks: "date not stated", the date the analyst typed, or both (W-95: or the
  * base file's latest Valuation Date or the review's as-on date; one helper,
  * views/lookthrough.ts uploadDatesText, so a sheet or slide says what section 4 says). Called with at least one item. */
-const datesOf = (items: readonly UploadItem[]): string => uploadDatesText(items.map((x) => x.mark))!;
+const datesOf = (where: UploadWhere, items: readonly UploadItem[]): string => {
+  const s = uploadDatesText(items.map((x) => x.mark))!;
+  // W-115d1a (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; he can overturn them;
+  // ticket item A6): a slide prints the deck form (no pointer to the screen's section), chosen by where the line prints; the
+  // sheets keep section 4's sentence
+  return DECK_WHERE.has(where) ? LT_UPLOAD_DATES_TEXT_DECK_OF.get(s) ?? s : s;
+};
+/** W-115d1a: the places of a slide (the sheet and overlapSheet lines keep section 4's sentence). */
+export const DECK_WHERE: ReadonlySet<UploadWhere> = new Set<UploadWhere>(['slide', 'overlapSlide', 'snapshot', 'observations']);
 
 /** The line and section 4's sentence on the dates, in that order; empty when none is marked (a sheet). */
 export function uploadNotes(where: UploadWhere, items: readonly UploadItem[]): string[] {
   const line = uploadLine(where, items);
-  return line === null ? [] : [line, datesOf(items)];
+  return line === null ? [] : [line, datesOf(where, items)];
 }
 
 /** C-17: the matrix numbers, compact ("fund 3", "funds 1, 3 and 5 to 9"). */
@@ -159,7 +167,7 @@ export function uploadDetail(where: UploadWhere, items: readonly UploadItem[], n
   const marks = [...new Set(items.map((x) => x.mark))];
   const count = L.count(items.length, marks.length === 1 ? marks[0]! : LT_UPLOAD_MARK);
   const pointer = numbers ? count.replace(/ (is|are) read from/, ` (${fundNumbers(numbers)}) $1 read from`) : count;
-  const dates = datesOf(items);
+  const dates = datesOf(where, items);
   return {
     full: `${opening}: ${list}. ${dates}`,
     pointer: `${pointer} ${dates}`,

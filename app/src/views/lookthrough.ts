@@ -301,6 +301,22 @@ export const LT_UPLOAD_DATES_TEXT_AS_ON = `A holding marked "uploaded statement"
 /** W-81, W-95: the marked holdings carry dates of more than one source (a state the one statement slot of section 1 does not
  * produce today; said truly should it arise): the rule, true of each mark. Wording a default. */
 export const LT_UPLOAD_DATES_TEXT_SOME = `A holding marked "uploaded statement" is read from a client statement uploaded in section 1, which states no date; the date beside it is the date the analyst typed for that statement; where none was typed, the latest Valuation Date in the base file, marked "${LT_UPLOAD_SUFFIX_VALUATION.trim()}", else the review's as-on date, marked "${LT_UPLOAD_SUFFIX_AS_ON.trim()}"; and "date not stated" where there is none of these.`;
+/** W-115d1a (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; he can overturn them;
+ * ticket item A6): the deck forms of the five dates sentences above, for the slides only (exports/upload-marks.ts chooses them
+ * by where the line prints): the same facts without the pointer to the screen's section the client never sees. The screen and
+ * the workbook's sheets keep the forms above. */
+export const LT_UPLOAD_DATES_TEXT_DECK = 'A holding marked "uploaded statement" is read from an uploaded client statement, which states no date, so it reads "date not stated": the analyst typed no date for it, the base file gives no Valuation Date and the review has no as-on date.';
+export const LT_UPLOAD_DATES_TEXT_TYPED_DECK = 'A holding marked "uploaded statement" is read from an uploaded client statement; the date beside it is the date the analyst typed for that statement, as the file states none.';
+export const LT_UPLOAD_DATES_TEXT_VALUATION_DECK = `A holding marked "uploaded statement" is read from an uploaded client statement; the date beside it, marked "${LT_UPLOAD_SUFFIX_VALUATION.trim()}", is the latest Valuation Date in the base file, as the statement states none and the analyst typed none.`;
+export const LT_UPLOAD_DATES_TEXT_AS_ON_DECK = `A holding marked "uploaded statement" is read from an uploaded client statement; the date beside it, marked "${LT_UPLOAD_SUFFIX_AS_ON.trim()}", is the review's as-on date, as the statement states none, the analyst typed none and the base file gives no Valuation Date.`;
+export const LT_UPLOAD_DATES_TEXT_SOME_DECK = `A holding marked "uploaded statement" is read from an uploaded client statement, which states no date; the date beside it is the date the analyst typed for that statement; where none was typed, the latest Valuation Date in the base file, marked "${LT_UPLOAD_SUFFIX_VALUATION.trim()}", else the review's as-on date, marked "${LT_UPLOAD_SUFFIX_AS_ON.trim()}"; and "date not stated" where there is none of these.`;
+/** W-115d1a: each screen form with its deck form (exports/upload-marks.ts looks the deck form up by the screen form uploadDatesText
+ * returns: an exact key of this table, never a match of words). */
+export const LT_UPLOAD_DATES_TEXT_DECK_OF: ReadonlyMap<string, string> = new Map([
+  [LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_DECK], [LT_UPLOAD_DATES_TEXT_TYPED, LT_UPLOAD_DATES_TEXT_TYPED_DECK],
+  [LT_UPLOAD_DATES_TEXT_VALUATION, LT_UPLOAD_DATES_TEXT_VALUATION_DECK], [LT_UPLOAD_DATES_TEXT_AS_ON, LT_UPLOAD_DATES_TEXT_AS_ON_DECK],
+  [LT_UPLOAD_DATES_TEXT_SOME, LT_UPLOAD_DATES_TEXT_SOME_DECK],
+]);
 /** W-81: whether a mark carries a date (one test for every caller: a contributor's uploadMark, an export item's mark). */
 export const markIsDated = (mark: string): boolean => mark !== LT_UPLOAD_CELL_NO_DATE;
 const DATES_TEXT_ONE: Readonly<Record<UploadDateFrom | 'none', string>> = {
