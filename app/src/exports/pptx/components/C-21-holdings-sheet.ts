@@ -14,6 +14,7 @@
 import type { CellDisplay } from '../../../views/format.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { HoldingsColumnId, HoldingsRowVM, HoldingsVM } from '../../../views/holdings.ts';
+import { CLIENT_NEGATIVE_TOTAL_NOTE } from '../../../views/holdings.ts';
 import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../../config/formats.ts';
@@ -411,7 +412,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const numeric = cols.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor');
     const dashedRows = rows.filter((r) => numeric.some((c) => r.cells[c.id as NumericId].text === MISSING_MARKER)).map((r) => r.name);
     const lead = [...(asOn ? [`Portfolio as on ${asOn}.`] : []), client.caption];
-    const protectedNotes = [...lead, ...markerNotes(notes, markers), ...dashReasonNotes(notes, dashedRows), ...status, ...(blank ? [SUBTOTAL_NOTE] : [])];
+    const protectedNotes = [...lead, ...notes.filter((n) => n === CLIENT_NEGATIVE_TOTAL_NOTE), ...markerNotes(notes, markers), ...dashReasonNotes(notes, dashedRows), ...status, ...(blank ? [SUBTOTAL_NOTE] : [])];
     const sentences = [...lead, ...notes, ...(blank ? [SUBTOTAL_NOTE] : []), ...status];
     if (once) return splitFootnote(sentences, measure, protectedNotes);
     // The default mode (left out: 'every-page') keeps W-56 F5's rule: protected sentences in the footnote, fewer rows.

@@ -112,11 +112,17 @@ export function groupFigures(members: readonly Holding[], what: string): GroupFi
   return { cmv, invested, gain, absReturnPct, investedCoveragePct, ...counts };
 }
 
-/** A line's share of the total market value, in percent, unrounded; NOT APPLICABLE when the total is 0 or missing. */
+/**
+ * A line's share of the total market value, in percent, unrounded; NOT APPLICABLE when the total is 0 or below zero (a
+ * share of a total below zero means nothing: W-144, the Moderator's decision D124 (3) / D128 (4) under the owner's
+ * delegation of 10 Dec 2026), the total's own status when it is missing. A negative line of a total above zero keeps
+ * its true share (below zero).
+ */
 export function pctOf(cmv: Value<number>, total: Value<number>): Value<number> {
   const prov = (p: Provenance | undefined): Provenance => ({ sources: p ? [...p.sources] : [], method: METHOD.pct });
   if (total.kind !== 'value') return missing(total.status, 'there is no total market value', prov(total.prov));
   if (total.v === 0) return missing(STATUS.NOT_APPLICABLE, 'the total market value is 0', prov(total.prov));
+  if (total.v < 0) return missing(STATUS.NOT_APPLICABLE, 'the total market value is below zero', prov(total.prov));
   if (cmv.kind !== 'value') return missing(cmv.status, cmv.reason, prov(cmv.prov));
   return present(cmv.v / total.v * 100, 'pct', prov(cmv.prov));
 }
