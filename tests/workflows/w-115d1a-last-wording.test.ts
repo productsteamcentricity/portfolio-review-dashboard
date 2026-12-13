@@ -115,9 +115,9 @@ describe('W-115d1a: the deck forms, unit level', () => {
   });
   test('A10 (amendment 2): C-13 adds "full text" to its own count; the shared sentence (C-07) is unchanged', () => {
     const one = [{ ruleId: 'X', reason: 'its text longer than one slide' }];
-    assert.equal(c13LeftOutSentence(one), '1 observation is left out of this slide: 1 with its text longer than one slide; its full text is not in this deck.');
-    assert.equal(c13LeftOutSentence([...one, { ruleId: 'Y', reason: 'no text' }]), '2 observations are left out of this slide: 1 with its text longer than one slide; 1 with no text; their full texts are not in this deck.');
-    assert.equal(deckLeftOutSentence(one, 'this slide'), '1 observation is left out of this slide: 1 with its text longer than one slide.');
+    assert.equal(c13LeftOutSentence(one), '1 finding is left out of this slide: 1 with its text longer than one slide; its full text is not in this deck.');
+    assert.equal(c13LeftOutSentence([...one, { ruleId: 'Y', reason: 'no text' }]), '2 findings are left out of this slide: 1 with its text longer than one slide; 1 with no text; their full texts are not in this deck.');
+    assert.equal(deckLeftOutSentence(one, 'this slide'), '1 finding is left out of this slide: 1 with its text longer than one slide.');
     assert.equal(c13LeftOutSentence([]), null);
   });
   test('A11 (amendment 1): the sentence, singular and plural; none without a row', () => {

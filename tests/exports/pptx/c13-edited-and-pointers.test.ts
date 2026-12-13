@@ -242,7 +242,7 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     const c13 = [slides[at.first - 1]!];
     // W-115a1 re-pin (D106: no rule id in the count)
     // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket check 27 amendment 2): C-13's count ends "its full text is not in this deck"
-    assert.ok(notesOf(c13[0]!).includes('1 observation is left out of this slide: 1 with its text longer than one slide; its full text is not in this deck.'), notesOf(c13[0]!));
+    assert.ok(notesOf(c13[0]!).includes('1 finding is left out of this slide: 1 with its text longer than one slide; its full text is not in this deck.'), notesOf(c13[0]!));
     const c07 = slides.find((s) => s.shapes.some((o) => o.name === 'C-07 attention 1'))!;
     const row = c07.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0]!;
     // W-104b (the owner's ruling 23; the Moderator's decision D12 as re-thought): the fund list shortened, with the note
@@ -257,7 +257,7 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     // section 3 of the screen."
     // fix round (D140 (1)): this test's own deck builder passes no Snapshot ids to C-14, so where PERF-06 is printed is not
     // known to C-14: no where-sentence (the store's deck passes them: tests/workflows/w-115a2-c14-where.test.ts)
-    assert.equal(threats, '1 fired observation belongs here; its SWOT wording is not written yet.');
+    assert.equal(threats, '1 finding belongs here.');
     const c14Text = threats;
     console.log(`# W-119b D: C-07 row "${row}"; C-14 "${c14Text.slice(0, 600)}"`);
     // the deck below the threshold points to the Observations slide as before

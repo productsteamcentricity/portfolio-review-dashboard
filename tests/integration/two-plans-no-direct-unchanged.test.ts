@@ -6,7 +6,8 @@
 // fixture (ZULU and YANKEE: base file, external IRR, both monitors) deck and workbook. A later piece that changes one of
 // these outputs on purpose re-pins here and says why. Re-pinned once, when the client-wording piece (no pointer to the
 // review screen on a slide) merged: its wording moves these decks; the new values were taken on that piece alone and on
-// the merge of the two, in both time zones, and are equal.
+// the merge of the two, in both time zones, and are equal. Re-pinned by W-115d1b (one voice on the client slides, the
+// Moderator's decisions D148, D150, D151, D155): its wording moves these decks, and the workbooks through their Audit Log line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -18,10 +19,10 @@ import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
-const W115A_DECKS = 'ca3a5c71d9a5386c9c7b18a24081130692cc86a9ea99e6ae5e81d56beea21cc0';
+const W115A_DECKS = '54ae37b1ae632b3479c857ceef9bfb0813ae7fc38cfaf144e45b4a674f2cb1fb';
 const TWO_FAMILIES = [
-  'pptx addb5ed788300172cf1bed91ce84417db91da253e565792301e550c3670f119e xlsx a58748d2c94d28e9ef29828c5db82726d4241850d54f58492b32dc0cfb32dcf7',
-  'pptx 38038836c0983cb793c71e2e975eeb370a9504a74c2b8a94916468b974919ddf xlsx 5f1317732330b5c85aa4dc6dec08599a690bc8311db9c72394d33ad138c35973',
+  'pptx 2700db733f5ec2e034f4e815bb88de27433f39597515f653cfcba12dd8f3b44c xlsx 663c3fe2297da611e8cbf005b2368eebe4916c340ea92a886060db33a85a05c2',
+  'pptx 1e6b63e534e186ff499e9daefaa7eb366a08738096f888177bd8cdc486972a61 xlsx 1755bf40f752dc2ee3c812d1b8af6497df1bc4b20073fd44c080a35173b6039e',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

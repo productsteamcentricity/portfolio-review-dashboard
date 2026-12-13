@@ -118,13 +118,13 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     assert.deepEqual(q.funds.map((f) => [f.name, v(f.sharePct)]), [[AF, 100]]);
     const fam = L.perf.weighted!.find((x) => x.scope === 'family')!;
     assert.equal(footnoteOf(fam.byTenor['3y']!)!.includes('covers'), false, 'no coverage clause: 6 of 6 Cr covered, nothing excluded (was "3Y covers 60.0% of MF value; 1 holding not matched to a fund excluded")');
-    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests are not built yet.`);
+    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests of this kind are not yet part of this review.`);
   });
 
   test('B2 (fund 4 Cr + security 6 Cr): 4 / 4 = 100.00% is above D78\'s floor, so the neutral line prints (was 40.00%: no line)', async () => {
     const L = await load(FAMS.B2);
     assert.equal(reasonOf(L.comp('family'), 'PERF-06'), `trigger not met; ${CLAUSE('100.00%')}`);
-    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests are not built yet.`);
+    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests of this kind are not yet part of this review.`);
   });
 
   test('B4 (a "Cash" row of -0.10 Cr): PERF-07 is evaluated and the clause prints (was "the mutual-fund book\'s total is not known")', async () => {

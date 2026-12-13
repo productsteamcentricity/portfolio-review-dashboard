@@ -40,7 +40,9 @@ const PLANTED: Readonly<Record<string, readonly string[]>> = {
   owner: ['The owner ruled it so.'],
   'parity row': ['Kept as is (parity row E-35).'],
   'the live page': ['Counted as the live page does.'],
-  'a default': ['The three buckets are a default.', 'The base is the default here.', 'Two defaults awaiting review.'],
+  'a default': ['The three buckets are a default.', 'The base is a default value.', 'Two defaults awaiting review.'],
+  // W-115d1b (ticket item B11): the bare decision ids
+  'decision-id-bare': ['As Set 56 has it.', 'Per D126 it holds.'],
 };
 
 test('the scan asserts each W-115b form on a slide and on a notes page; the placeholder, "In default" and a name are exempt', async () => {
@@ -98,7 +100,8 @@ test('card notes: one list by equality; DIV-03 rebuilt from its evidence; the wi
   const dq = deckDataQuality({ ruleId: 'DIV-03', dataQuality: { status: 'OK', notes: [] } as never, evidence: ev }, ['Compared: the 2 funds with a company list.', card, diag]);
   assert.equal(dq, 'Compared: the 2 funds with a company list. Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value.');
   // D123 (1): the composer's left-out reason loses its mark
-  assert.equal(deckLeftOutReason(WORDING_AWAITING_OWNER), LINT_NOT_READY);
+  // W-115d1b re-pin (the Moderator's decision D145 (1); ticket item B9): "every part withheld"
+  assert.equal(deckLeftOutReason(WORDING_AWAITING_OWNER), 'every part withheld');
 });
 
 test('the look-through deck forms state the same method as the screen\'s line, without the mark, ruling date or parity row', () => {

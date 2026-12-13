@@ -10,13 +10,13 @@ import { deckTexts, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 import { families, fullDeckOf, type Fam } from '../helpers/w115a-families.ts';
 import { emptyBoxText, whereOf, type C14Input } from '../../app/src/exports/pptx/components/C-14-swot.ts';
 
-const LEAD = '3 fired observations belong here; their SWOT wording is not written yet.';
+const LEAD = '3 findings belong here.';
 const f16 = (): Fam => families().find((x) => x.id === 'F16-shares-partial-lookthrough')!;
 
 async function swotAndSnapshot(f: Fam): Promise<{ box: string; snapshot: string[]; hits: number }> {
   const { bytes, names } = await fullDeckOf(f);
   const texts = await deckTexts(bytes);
-  const box = texts.find((x) => x.c14 && x.text.startsWith('3 fired observations'))!.text;
+  const box = texts.find((x) => x.c14 && x.text.startsWith('3 findings belong here'))!.text;
   const r = await scanDeck(bytes, names);
   // the finding texts printed outside the SWOT slide (in these picked decks only the Review Snapshot prints them)
   // C-14's own hits (slide and notes). A picked deck without the Observations slide also shows a pre-existing C-07 line

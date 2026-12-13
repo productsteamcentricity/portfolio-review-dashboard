@@ -135,7 +135,7 @@ function snapshotOf(r: FamilyRun): Snap {
 
 /** The dash sentence of the slide that names a tile's label: its reason. */
 function dashReason(snap: Snap, label: string): string | null {
-  for (const m of snap.onSlide.matchAll(/A dash marks a fact (not shown on this slide yet|left blank, ([^.]+)): ([^:.]+)\./g)) {
+  for (const m of snap.onSlide.matchAll(/A dash marks a fact (not shown on this slide|left blank, ([^.]+)): ([^:.]+)\./g)) {
     if (m[3]!.split(', ').includes(label)) return m[2] ?? C07_NOT_SHOWN;
   }
   return null;
@@ -274,7 +274,7 @@ for (const id of FAMILIES) {
       }
     });
 
-    test('EXPECTED GAPS of the facts strip: F7, F8 and F11 are dashes "not shown on this slide yet"; F9 and F10 lack their second half', async () => {
+    test('EXPECTED GAPS of the facts strip: F7, F8 and F11 are dashes "not shown on this slide"; F9 and F10 lack their second half', async () => {
       const snap = snapshotOf(await RUNS[id]());
       // EXPECTED GAP (C-07-review-snapshot.ts c07Facts: F7, F8 and F11 are dashOf(..., C07_NOT_SHOWN) whatever the data; the
       // C-07 renderer of screen-deck.ts passes no performance, returns or quants view-model). The row wants a value with its
@@ -284,10 +284,10 @@ for (const id of FAMILIES) {
         assert.equal(dashReason(snap, snap.tile(f).label), C07_NOT_SHOWN, `${f}: "${C07_NOT_SHOWN}" today`);
       }
       assert.ok(!snap.onSlide.includes('INSUFFICIENT EVIDENCE'), 'EXPECTED GAP: F8 prints no INSUFFICIENT EVIDENCE status today');
-      // W-107b (was the EXPECTED GAP of c07Facts F9, "The top 10 stock share is not shown on this slide yet."; decision D4, the
+      // W-107b (was the EXPECTED GAP of c07Facts F9, "The top 10 stock share is not shown on this slide."; decision D4, the
       // Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the top 10 company share is a
       // note of its own (words: D113), equal to the engine's figure (equity.ts top10) through the screen's equityVM.
-      assert.ok(!snap.onSlide.includes('The top 10 stock share is not shown on this slide yet.'), 'the gap sentence is gone');
+      assert.ok(!snap.onSlide.includes('The top 10 stock share is not shown on this slide.'), 'the gap sentence is gone');
       {
         const r = await RUNS[id]();
         const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
@@ -323,12 +323,12 @@ for (const id of FAMILIES) {
       // fund quality: a status leading with what the app could not do and why (PERF-06 has no benchmark comparison)
       // W-115a1 re-pin (D102, D103, D109; ticket check 19 amendment 6): the plain reason of the allow-list, PERF-07 counted, no id
       const fq = snap.attention.find((x) => x.startsWith('Fund quality:'))!;
-      assert.equal(fq, 'Fund quality: could not be assessed: no fund could be compared with its benchmark on any reading. 1 other test did not fire. Some tests are not built yet.');
+      assert.equal(fq, 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading. 1 other test found nothing. Some tests of this kind are not yet part of this review.');
       const ol = snap.attention.find((x) => x.startsWith('Overlap:'))!;
       if (id === 'family-single-fund') {
         // the single fund: the overlap is a status (no pair is possible), never a figure invented
         // W-115a1 re-pin (D103 E3: the engine's own reason, on the allow-list; no id)
-        assert.equal(ol, 'Overlap: could not be assessed: the scope holds fewer than two funds with equity. Some tests are not built yet.');
+        assert.equal(ol, 'Overlap: could not be assessed: the scope holds fewer than two funds with equity. Some tests of this kind are not yet part of this review.');
         assert.equal(snap.tile('F10').value, MISSING_MARKER);
         assert.equal(dashReason(snap, snap.tile('F10').label), 'the overlap of this scope is not available: the scope holds fewer than two funds with equity');
       } else {
@@ -339,7 +339,7 @@ for (const id of FAMILIES) {
         assert.ok(line.startsWith('DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; '), line);
         // W-115a1 re-pin (D103 E4, D109): the screen keeps its line; the slide prints its note alone, upper-case first letter
         const note = line.slice('DIV-03, silent: trigger not met; '.length);
-        assert.equal(ol, `Overlap: no finding on the data supplied. ${note.charAt(0).toUpperCase()}${note.slice(1)}. Some tests are not built yet.`);
+        assert.equal(ol, `Overlap: no finding on the data supplied. ${note.charAt(0).toUpperCase()}${note.slice(1)}. Some tests of this kind are not yet part of this review.`);
         assert.ok(!ol.includes(NEUTRAL_NOT_BUILT), ol);
       }
     });
@@ -511,7 +511,7 @@ describe('AC-03 family A without IRR: the performance fact on the trailing basis
     assert.match(foot, /Benchmark returns not in the data, so not shown: /);
     // EXPECTED GAP: no portfolio-level figure on the trailing basis (architecture §11 F7: "the weighted average 3Y return of
     // current holdings (D-023 point 3, with coverage) against the weighted category benchmark on the same funds, labelled
-    // with its basis") exists anywhere: NOT BUILT; C-07 F7 is the dash "not shown on this slide yet".
+    // with its basis") exists anywhere: NOT BUILT; C-07 F7 is the dash "not shown on this slide".
     const snap = snapshotOf(r);
     assert.equal(snap.tile('F7').value, MISSING_MARKER);
     assert.ok(!outputs(r).some((s) => /weighted (?:average )?3Y/i.test(s.text)));

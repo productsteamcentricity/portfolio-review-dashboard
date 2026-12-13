@@ -12,6 +12,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { C07_IN_NOTES, CONTINUED_NOT_IN_DECK, C07_NO_VERDICT, C07_NOT_SHOWN, c07Facts, CONTINUED_C13, furtherSentence, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { NO_C13_DECK } from '../../../app/src/exports/pptx/deck-reasons.ts';
 import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
@@ -70,9 +71,9 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.ok(!rows.join(' ').includes('since changed'), 'the stale edit is not printed');
     // B5: DIV-03 (the overlap family's only built rule) not evaluated: the row leads with it; DIV-04, DIV-05 counted as not built.
     // W-115a1 re-pin (D102, D103, D109): no missing input on the allow-list, so the fallback; no rule id
-    assert.equal(rows[4], 'Overlap: could not be assessed on the data supplied. Some tests are not built yet.');
+    assert.equal(rows[4], 'Overlap: could not be assessed on the data supplied. Some tests of this kind are not yet part of this review.');
     assert.equal(s.shapes.find((o) => o.name === 'C-07 verdict text')!.text, `OUR VIEW  ${C07_NO_VERDICT}`);
-    // B1: F1 to F3 and F4 the overview's own strings; the facts no view-model gives say "not shown on this slide yet".
+    // B1: F1 to F3 and F4 the overview's own strings; the facts no view-model gives say "not shown on this slide".
     const kpi = (id: string) => overview.kpis.find((k) => k.id === id)!.figure.display;
     assert.equal(result.facts[0]!.text, kpi('cmv').text + (kpi('cmv').marker ?? ''));
     assert.equal(result.facts[2]!.text, kpi('gain').text + (kpi('gain').marker ?? ''));
@@ -113,7 +114,7 @@ describe('C-07 Review snapshot (Review Only)', () => {
     // W-107a-fix (decision D76 of the Moderator under the owner's delegation of 10 Dec 2026, revising D67): pin moved: a
     // family with no neutral line ends at "(evaluated: ...)." and keeps "Not built"; "its neutral fact line is not built yet" goes
     // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3 with D103's E9 words): no "(evaluated: <ids>)", the count tail
-    assert.ok(rows.includes('Overlap: no finding on the data supplied. Some tests are not built yet.'), rows.join(' | '));
+    assert.ok(rows.includes('Overlap: no finding on the data supplied. Some tests of this kind are not yet part of this review.'), rows.join(' | '));
   });
 
   test('B6: a positive card of a family rule is printed once, under "What is working"; the family row points to it', async () => {
@@ -124,14 +125,16 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const all = s.shapes.map((o) => o.text).join(' | ');
     assert.equal(all.split(c.shown[0]!.text!.full).length - 1, 1, 'printed once');
     // W-115a1 re-pin (D109; ticket check 19 amendment 6): the pointer row without the rule id
-    assert.ok(rowsOf(s).includes('Concentration: a finding fired; it is under "What is working".'), rowsOf(s).join(' | '));
+    assert.ok(rowsOf(s).includes('Concentration: 1 finding; it is under "What is working".'), rowsOf(s).join(' | '));
     assert.equal(result.working.length, 1);
   });
 
   test('F2: a deck with no Observations slide says so on C-07', async () => {
     const c = composition([{ ruleId: 'CON-01' }]);
-    const { inv } = await draw(c, vmOf(c), { noObservations: 'No fired observation of this scope has a text that can be printed' });
-    assert.ok(onSlide(inv.slides[0]!).includes('This deck has no Observations slide: No fired observation of this scope has a text that can be printed.'));
+    // W-115d1b re-pin (ticket check 27 amendment 1): the line is given whole (screen-deck.ts chooses it by branch); never the
+    // picker's words
+    const { inv } = await draw(c, vmOf(c), { noObservations: NO_C13_DECK });
+    assert.ok(onSlide(inv.slides[0]!).includes('This deck has no Observations slide.'));
   });
 
   test('C-F1: a 5,000-character edit on the only concentration row is cut at a sentence end and continues on C-13; no refusal', async () => {
@@ -151,11 +154,11 @@ describe('C-07 Review snapshot (Review Only)', () => {
   test('a client scope without a holdings sheet and an adviser: the totals are dashes with true reasons; RB refused', async () => {
     const { c, vm } = run();
     const adv = c07Facts({ overview: standardVM(), scope: 'advisor' });
-    assert.ok(adv.facts.slice(0, 3).every((f) => f.display === null && f.why === 'an adviser\'s totals are not shown on this slide yet'));
+    assert.ok(adv.facts.slice(0, 3).every((f) => f.display === null && f.why === 'an adviser\'s totals are not shown on this slide'));
     // W-115a1 re-pin (D106: "drawn for the family only", no "this build")
     assert.equal(adv.facts[3]!.why, 'the asset allocation is drawn for the family only');
     const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition: c, facts: adv, rules: RULES }, opts));
-    assert.ok(onSlide(inv.slides[0]!).includes('an adviser\'s totals are not shown on this slide yet'));
+    assert.ok(onSlide(inv.slides[0]!).includes('an adviser\'s totals are not shown on this slide'));
     assert.throws(() => renderC07({} as never, { vm, composition: { ...c, mode: 'RB' }, facts: adv, rules: RULES }, opts), /With Rebalancing variant is not built/);
   });
 
@@ -169,7 +172,7 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const { inv } = await draw(c, vmOf(c));
     const row = rowsOf(inv.slides[0]!).find((r) => r.startsWith('Concentration'))!;
     // W-115a1 re-pin (D37 as revised by D109; ticket check 19 amendments 5, 6): no rule id, no composer reason, no pointer
-    assert.equal(row, 'Concentration: a finding fired; its text is not in this deck.');
+    assert.equal(row, 'Concentration: 1 finding; its text is not in this deck.');
     assert.ok(!/no rule of this family fired/.test(row));
   });
 
@@ -177,7 +180,7 @@ describe('C-07 Review snapshot (Review Only)', () => {
     const c = composition([...Array.from({ length: 5 }, (_x, k): Spec => ({ ruleId: `POS-0${k + 1}`, severity: 'positive' })), { ruleId: 'CON-01' }, { ruleId: 'PERF-06', driver: 'return' }]);
     const long = Array.from({ length: 90 }, (_x, k) => `Sentence ${k + 1} of a long analyst edit, kept as typed here.`).join(' ');
     const vm = vmOf(c, [editOf(c, 5, long)]);
-    const { inv, result } = await draw(c, vm, { observationsInDeck: false, noObservations: 'it is not among the slides of this deck; the observations are in section 3 of the review' });
+    const { inv, result } = await draw(c, vm, { observationsInDeck: false, noObservations: NO_C13_DECK });
     assert.equal(result.cut.length, 1);
     const s = inv.slides[0]!;
     assert.ok(rowsOf(s)[0]!.includes(`here.${CONTINUED_NOT_IN_DECK}`), rowsOf(s)[0]!.slice(-200));
@@ -185,7 +188,7 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.ok(!/Observations slide\)|on the Observations slide/.test(rowsOf(s).join(' ') + on.replace('This deck has no Observations slide', '')), on);
     // W-115d1a re-pin (amendment 3): no Observations slide in the deck, so "not in this deck"
     assert.ok(on.includes('1 further positive finding is not on this slide. Its text is not in this deck.'), on);
-    assert.ok(on.includes('This deck has no Observations slide: it is not among the slides of this deck; the observations are in section 3 of the review.'), on);
+    assert.ok(on.includes('This deck has no Observations slide.') && !/section \d/.test(on), on); // W-115d1b re-pin (amendment 1)
   });
 
   test('W-66c C-H: three family cards with 1,500-character edits are all cut to fit; the deck is not refused', async () => {

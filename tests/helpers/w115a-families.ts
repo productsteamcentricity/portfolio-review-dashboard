@@ -100,22 +100,24 @@ export async function fullDeckOf(f: Fam): Promise<{ bytes: Uint8Array; names: st
   return { bytes: deck.bytes, names };
 }
 
-/** The plain sentence each family must print (so the scan cannot pass by absence): E1-E10 as decided (D103, D106, D109, D119). */
+/** The plain sentence each family must print (so the scan cannot pass by absence): E1-E10 as decided (D103, D106, D109, D119).
+ * W-115d1b re-pinned to one voice (the Moderator's decisions D148, D150, D151 under the owner's delegation of 10 Dec 2026; he can
+ * overturn each; ticket check 27 amendments 1 to 3, 6): "finding", "found nothing", the count of B2, the status tail. */
 export const PRESENT: Readonly<Record<string, readonly string[]>> = {
-  'F01-no-fund-matched': ['Overlap: could not be assessed: fewer than two funds of the scope have a company list.', 'Fund quality: could not be assessed: no fund could be compared with its benchmark on any reading.', '1 other test did not fire.'],
-  'F02-only-pms': ['Concentration: could not be assessed: this scope holds no mutual fund of positive value; this scope has no equity looked through.', 'Fund quality: could not be assessed: this scope holds no mutual fund of positive value.', 'No observation of this scope fired; of the 10 tests, 10 could not be assessed on the data supplied.'],
-  'F03-only-shares': ['Concentration: 2 findings fired; their texts are not in this deck.', 'Overlap: could not be assessed: the scope holds fewer than two funds with equity.', '2 findings fired; their texts are not printed; of the 8 tests, 8 could not be assessed on the data supplied.'],
+  'F01-no-fund-matched': ['Overlap: could not be assessed: fewer than two funds of the scope have a company list.', 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.', '1 other test found nothing.'],
+  'F02-only-pms': ['Concentration: could not be assessed: this scope holds no mutual fund of positive value; this scope has no equity looked through.', 'Fund quality: could not be assessed: this scope holds no mutual fund of positive value.', 'No finding for this scope; of the 10 tests, 10 could not be assessed on the data supplied.'],
+  'F03-only-shares': ['Concentration: 2 findings; their texts are not in this deck.', 'Overlap: could not be assessed: the scope holds fewer than two funds with equity.', '2 findings; their texts are not in this deck; of the 8 other tests, 8 could not be assessed on the data supplied.'],
   'F05-two-matched-overlap': ['Overlap: no finding on the data supplied. No pair of the 2 funds with a company list is at or above 35.00%'],
   'F10-aif-mf-house-cap': ['A part of a finding on this slide is withheld; the other parts are printed.'],
-  'F11-synthetic-book-pack-scope': ['Concentration: could not be assessed: this scope has no equity looked through.', '2 tests are run on the family only.', '7 could not be assessed on the data supplied, 1 did not fire and 2 are run on the family only.', 'the asset allocation is drawn for the family only:'],
+  'F11-synthetic-book-pack-scope': ['Concentration: 2 tests could not be assessed: this scope has no equity looked through.', '2 tests are run on the family only.', '7 could not be assessed on the data supplied, 1 found nothing and 2 are run on the family only.', 'the asset allocation is drawn for the family only:'],
   'F12-two-families-zulu': ['A part of a finding on this slide is withheld; the other parts are printed.'],
   // W-115a2 (C-14, E9: D103, D106, D109; ticket check 19 amendment 9): the SWOT footnote and box of F16 and F17
-  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Strengths: no test of this review feeds this quadrant.', 'Weaknesses, the other tests behind it: 4 could not be assessed and 1 did not fire.', 'Opportunities: no finding on the data supplied; 1 of the tests behind it could not be assessed.', '3 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.'],
-  'F17-shares-three-sectors': ['Weaknesses, the other tests behind it: 6 could not be assessed.', '2 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.'],
-  'F18-low-coverage-many-houses': ['Concentration: a finding fired; its text is not in this deck.', '1 finding fired; its text is not printed; of the 9 tests, 7 could not be assessed on the data supplied and 2 did not fire.'],
+  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Strengths: no test of this review looks at this quadrant.', 'Weaknesses, the other tests behind it: 4 could not be assessed and 1 found nothing.', 'Opportunities: no finding on the data supplied; the test behind it could not be assessed.', '3 findings belong here. They are on the Observations slide.'],
+  'F17-shares-three-sectors': ['Weaknesses, the other tests behind it: 6 could not be assessed.', '2 findings belong here. They are on the Observations slide.'],
+  'F18-low-coverage-many-houses': ['Concentration: 1 finding; its text is not in this deck.', '1 finding; its text is not in this deck; of the 9 other tests, 7 could not be assessed on the data supplied and 2 found nothing.'],
 };
 /** Every family: the banner (E10) and the not-built tail (D102). */
-export const PRESENT_ALL: readonly string[] = ['No overall verdict is written in this review.', 'Some tests are not built yet.'];
+export const PRESENT_ALL: readonly string[] = ['No overall verdict is written in this review.', 'Some tests of this kind are not yet part of this review.'];
 
 // ---- W-115b: the working marks off the client deck (the owner's ruling 24 of 10 Dec 2026; the Moderator's decisions D102,
 // D111, D113, D122, D123, D126 under the owner's delegation of 10 Dec 2026, he can overturn each; ticket check 21 amendments
@@ -140,7 +142,25 @@ export const PRESENT_W115B: Readonly<Record<string, readonly string[]>> = {
   'family-a-all-classes': ['Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.', 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them.', 'Other ratings under 2%: 2 ratings together, 0.64%.', 'Other issuers under 2%: 25 issuers together, 19.37%.'],
   'B01-hybrid-zero-lines': ['Left out of the share of the 10 largest companies, though in the total and in the table, as a row of its own or inside the row Other companies: AGS Transact Technologies Ltd. 0.00%, inside the row Other companies', '(lines of 0 or below). Lines of 0 or below are never ranked.'],
   'B02-f10-edited-div03': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the scope\'s market value.'],
-  'B03-f10-picked-no-observations': ['This deck has no Observations slide: it is not among the slides of this deck. '],
+  'B03-f10-picked-no-observations': ['This deck has no Observations slide. '],
 };
 /** W-115b: text that must be absent from every slide and notes page of every family (the marks' sentences and pointers). */
 export const ABSENT_W115B: readonly string[] = ['Diagnosis withheld', 'the observations are in section 3 of the review', 'The three credit buckets and the lines beside them', 'Folding lines under 2%', 'as the live page does', 'this screen lists', 'Not counted among the largest sectors (the top sectors together above), though in the total and in the table, as a row of its own or inside the row Other sectors: Others 2.16%, inside the row Other sectors (a catch-all line of the source). The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked. Concentration'];
+
+// ---- W-115d1b (ticket "ADVERSARIAL CASES": K01 K03 K04 K16 K17 and F15 picked without C-11; with a client and an adviser scope and
+// the crowded low-look-through book of the drafter's probe). Picked decks use `picks` (and `only` for a deck of exactly those).
+const famBook = (id: string): unknown[] => families().find((f) => f.id === id)!.book!;
+const f05Book = (): unknown[] => [row(MF, 'Equity', 2.5e7, { amc: 'Vela North Mutual Fund', folio: 'M1', cat: 'Large Cap Fund' }), row(MF2, 'Equity', 2e7, { amc: 'Vela North Mutual Fund', folio: 'M2', cat: 'Flexi Cap Fund' }), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 1e7, { amc: 'Vela South Mutual Fund', folio: 'M3', cat: 'Flexi Cap Fund' })];
+export function familiesW115d1b(): Fam[] {
+  return [
+    { id: 'K01-f17-picked-c07-c14', book: famBook('F17-shares-three-sectors'), picks: ['C-07', 'C-14'] },
+    { id: 'K03-f17-only-c14', book: famBook('F17-shares-three-sectors'), picks: ['C-14'], only: true },
+    { id: 'K04-n05-picked-c07', book: [row('Choice Nifty 50 Index Fund-Reg(G)', 'Equity', 1e7, { amc: 'Choice Mutual Fund', folio: 'X1', cat: 'Index Fund' }), row('360 ONE ELSS Tax Saver Nifty 50 Index Fund-Reg(G)', 'Equity', 8e6, { amc: '360 ONE Mutual Fund', folio: 'X2', cat: 'ELSS' }), row('Sundaram ELSS Tax Saver Fund-Reg(G)', 'Equity', 7e6, { amc: 'Sundaram Mutual Fund', folio: 'X3', cat: 'ELSS' }), row('Sundaram Flexi Cap Fund-Reg(G)', 'Equity', 6e6, { amc: 'Sundaram Mutual Fund', folio: 'X4', cat: 'Flexi Cap Fund' })], picks: ['C-07'] },
+    { id: 'K16-f05-threshold-99', book: f05Book(), thr: 99 },
+    { id: 'K17-f05-one-fund-ticked', book: f05Book(), sel: [0] },
+    { id: 'K19-f15-picked-c07-c13', book: famBook('F15-perf06-shares-missing'), picks: ['C-07', 'C-13'], only: true },
+    { id: 'K10-client-picked-c07-c14', book: [row(AIF, 'Equity', 1e7, { product: 'AIF', amc: 'Vela AIF Trust', folio: 'A1', cat: 'Category III' }), row(MF, 'Equity', 4e7, { amc: 'Vela North Mutual Fund', folio: 'M1', cat: 'Large Cap Fund' }), row('Beta Flexi Cap Fund-Reg(G)', 'Equity', 1e7, { amc: '', folio: 'M4', cat: 'Flexi Cap Fund', client: 'Vela Client Two', dist: 'Vela Adviser South' })], scopeClient: C1, picks: ['C-07', 'C-14'] },
+    { id: 'K11-zulu-adviser-picked-c07', bytes: TF.baseBytes(TF.ZULU), irr: TF.irrBytes(TF.ZULU), soa: TF.statementBytes(TF.ZULU), advisor: 'ZQ1-DIST', picks: ['C-07'] },
+    { id: 'K13-shares-lowlt-many-houses', book: [row('HDFC Bank', 'Equity', 1.2e6, { product: 'Direct Equity', folio: 'D1', cat: 'Large Cap' }), ...['Aster', 'Bryony', 'Crocus', 'Dahlia', 'Erica', 'Freesia', 'Gerbera'].map((h, i) => row(`Orion Invented ${h} Equity Fund-Reg(G)`, 'Equity', 1.2e6, { amc: `${h} Invented Mutual Fund`, folio: 'H' + i, cat: 'Flexi Cap Fund' }))] },
+  ];
+}

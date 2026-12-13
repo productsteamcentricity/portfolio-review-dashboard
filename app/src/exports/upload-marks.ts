@@ -75,11 +75,13 @@ export const UPLOAD_LEADS = {
   overlapSheet: lead('A fund of this sheet is read from an uploaded statement', 'Funds of this sheet are read from an uploaded statement', ['fund', 'funds'], 'of this sheet'),
   overlapSlide: lead('A fund of this matrix is read from an uploaded statement', 'Funds of this matrix are read from an uploaded statement', ['fund', 'funds'], 'of this matrix'),
   snapshot: lead('A holding in the look-through facts of this slide is read from an uploaded statement', 'Holdings in the look-through facts of this slide are read from an uploaded statement', ['holding', 'holdings'], 'in the look-through facts of this slide'),
-  /* W-74b (FIX 3): C-13 and C-14, only when an observation printed on the slide comes from a rule that reads the look-through */
+  /* W-74b (FIX 3): C-13 and C-14, only when an observation printed on the slide comes from a rule that reads the look-through.
+   * W-115d1b (the Moderator's decision D155 under the owner's delegation of 10 Dec 2026; he can overturn it): "Findings", one
+   * voice on the client slides (D151 (3)); this lead is printed on the deck only */
   observations: {
-    one: 'Observations on this slide that use the look-through rest, for this holding, on an uploaded statement',
-    many: 'Observations on this slide that use the look-through rest, for these holdings, on an uploaded statement',
-    count: (n: number, mark: string) => `Observations on this slide that use the look-through rest, for ${n} ${n === 1 ? 'holding' : 'holdings'}, on an uploaded statement (${mark}); ${n === 1 ? 'it is' : 'they are'} ${NAMED_IN_NOTES}.`,
+    one: 'Findings on this slide that use the look-through rest, for this holding, on an uploaded statement',
+    many: 'Findings on this slide that use the look-through rest, for these holdings, on an uploaded statement',
+    count: (n: number, mark: string) => `Findings on this slide that use the look-through rest, for ${n} ${n === 1 ? 'holding' : 'holdings'}, on an uploaded statement (${mark}); ${n === 1 ? 'it is' : 'they are'} ${NAMED_IN_NOTES}.`,
     unit: 'holdings',
   } satisfies Lead,
 } as const;

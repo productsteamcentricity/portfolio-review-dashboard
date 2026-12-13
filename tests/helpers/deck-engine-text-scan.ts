@@ -15,6 +15,14 @@
 // tested on this scope" (ticket check 19 amendment 10, "once a2 has merged") and "section 3" (D109: no sentence on a client
 // slide points to a screen section; the deck has none). Other section numbers ("the funds ticked in section 4", E11, W-115c/d)
 // are REPORTED only until their piece merges.
+//
+// W-115d1b (the Moderator's decisions D145 (3), D148, D150 (M7) and D151 under the owner's delegation of 10 Dec 2026; he can
+// overturn each; ticket item B11 and ticket check 27 amendments 2 and 5): every loop keeps each pattern's own flags (an /i form
+// fires in any letter case); the program's words of one voice join the asserted set (ASSERTED_W115D: a section of the screen,
+// the screen, "fired" / "fires" / "did not fire", "pointer", "feeds this quadrant", "SWOT wording", "text check", the slide
+// methods, "not built"); the owner, parity-row, live-page and default-mark forms read any letter case without raising honest
+// credit or policy words; the id forms stay after the placeholder exemption. HONEST_PHRASES lists the words none may raise
+// (the reference data's company names among them: "Avanti Feeds", "Roopa Screen", "HD Fire Protect", "Logix Built").
 
 import { STATUS } from '../../app/src/model/status.ts';
 import { RULES } from '../../app/src/observations/rules/index.ts';
@@ -51,7 +59,8 @@ export const ASSERTED: readonly ScanForm[] = [
   { id: 'suppressed by', re: /suppressed by/g },
   { id: 'lint', re: /\blint\b/g, inName: true },
   { id: 'not tested on this scope', re: /not tested on this scope/g },
-  { id: 'section 3', re: /\bsection 3\b/g },
+  // W-115d1b: widened to every section of the screen in any letter case (never "Section 80C", "Section 2(42A)"); see ASSERTED_W115D
+  { id: 'section 3', re: /\bsection [1-5]\b(?![(\d])/gi },
 ];
 /**
  * W-115b: ASSERTED since the working marks left the client deck (the owner's ruling 24 of 10 Dec 2026, "Remove them now"; the
@@ -63,11 +72,35 @@ export const ASSERTED: readonly ScanForm[] = [
  */
 export const ASSERTED_W115B: readonly ScanForm[] = [
   { id: 'mark', re: /awaiting the owner|not yet confirmed by the owner|pending the owner|with the owner|until the owner|question for the owner|owner question|engine's owner|Moderator|\(default\)|EXPECTED GAP|(?:^|[^A-Za-z0-9])(?:Q|KI)-\d+|\(Q\d+\)/g },
-  { id: 'decision-id', re: /\([A-Z]{0,2}-?\d{1,3}\)/g },
-  { id: 'owner', re: /\bowner\b/g, inName: true },
-  { id: 'parity row', re: /parity row/g },
-  { id: 'the live page', re: /the live page/g },
-  { id: 'a default', re: /\b(?:a|the) default\b|\bdefaults awaiting\b/g },
+  // W-115d1b (B11): the decision ids in brackets and bare, capitals only (never "(A1)", "(AAA)", "Fund (1)", "D-Mart")
+  { id: 'decision-id', re: /\((?:D|E|Q|KI|OD|PD|CR|TC|SET)-?\d{1,4}[a-z]?\)/g },
+  { id: 'decision-id-bare', re: /\b(?:D|PD|OD|KI|CR)-?\d{2,4}[a-z]?\b|\bSet \d{1,3}\b|\bDecision\s+[A-Z]{1,2}-?\d+/g },
+  // W-115d1b (B11): any letter case; never "the owner of the policy", "Policy owner"
+  { id: 'owner', re: /(?<!\bpolicy\s)\bowner\b(?!\s+of\s+(?:the|a|this|that)\s+(?:policy|account|property|holding|asset|unit)s?\b)/gi, inName: true },
+  { id: 'parity row', re: /\bparity row\b/gi },
+  { id: 'the live page', re: /\blive page\b/gi },
+  // W-115d1b (B11; D150 (M7)): the MARK forms of "default" only; "default risk", "In default", "The default was cured." are honest
+  { id: 'a default', re: /\bdefaults?\s+(?:awaiting|not yet confirmed|pending|until)\b|\b(?:is|are|as)\s+an?\s+default\b|\b(?:a|the)\s+default\s+(?:value|wording|setting|choice)\b|\bby default\b|\(default\)/gi },
+];
+/** W-115d1b (B11; ticket check 27 amendments 2 and 5): one voice on a client slide; any letter case; after the exemption. A bare
+ * "feeds", "fire" or "built" is never a form (reference companies: "Avanti Feeds Ltd.", "HD Fire Protect Ltd.", "Logix Built
+ * Solutions Ltd."). */
+export const ASSERTED_W115D: readonly ScanForm[] = [
+  { id: 'screen', re: /\bthe (?:review )?screen\b/gi },
+  { id: 'fired', re: /\bfired\b|\bdid not fire\b|\bfires\b/gi },
+  { id: 'pointer', re: /\bpointers?\b/gi },
+  { id: 'feeds', re: /\bfeeds? (?:it|this quadrant|the quadrant)\b/gi },
+  { id: 'SWOT wording', re: /\bSWOT wording\b/gi },
+  { id: 'text check', re: /\btext check\b/gi },
+  { id: 'method', re: /\bfour a quadrant\b|\bsix rows at most\b|\beach family kept\b|\bby materiality\b/gi },
+  { id: 'not built', re: /\bnot built\b|\bbuilt yet\b/gi },
+];
+/** W-115d1b (B11; ticket check 27 amendment 5): phrases no asserted form may raise (tests/exports/pptx/w-115d1b-scan.test.ts). */
+export const HONEST_PHRASES: readonly string[] = [
+  'default risk', 'the default rate rose', 'in the default category', 'In default', 'Of which in default', 'the default on the bond',
+  'a default of the issuer', 'The default was cured.', 'The owner of the policy is the client.', 'Policy owner details.', 'Fund (1) holds it',
+  'Note (12) below', '(A1)', '(AAA)', '(A1+)', 'Avanti Feeds Ltd.', 'Khanna Feed Ltd.', 'Taiyo Feed Mill Ltd.', 'Roopa Screen Ltd.',
+  'HD Fire Protect Ltd.', 'Logix Built Solutions Ltd.', 'Kirloskar Oil Engines Ltd.', 'feeder fund', 'Section 80C', 'Section 2(42A)', 'D-Mart',
 ];
 /** Reported only: "default" (the C-16 labels "In default" are legal) and other section numbers (W-115d's). */
 export const REPORTED: readonly ScanForm[] = [
@@ -121,6 +154,9 @@ export async function deckTexts(bytes: Uint8Array): Promise<ScanText[]> {
   return out;
 }
 
+/** W-115d1b (ticket check 27 amendment 5): the pattern with its own flags, 'g' added when absent (matchAll needs it). */
+export const globalOf = (re: RegExp): RegExp => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+
 /** Scans texts for the forms; `names` are the review's holding names (a rule-id, camelCase or "fill" inside one is a name). */
 export function scanTexts(texts: readonly ScanText[], names: readonly string[] = []): ScanResult {
   const hits: ScanHit[] = [];
@@ -133,7 +169,7 @@ export function scanTexts(texts: readonly ScanText[], names: readonly string[] =
   });
   for (const x of texts) {
     for (const f of ASSERTED) {
-      for (const m of x.text.matchAll(new RegExp(f.re.source, 'g'))) {
+      for (const m of x.text.matchAll(globalOf(f.re))) {
         if (f.inName && inName(x.text, m.index!, m[0].length)) continue;
         const hit = { form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text };
         hits.push(hit);
@@ -141,15 +177,15 @@ export function scanTexts(texts: readonly ScanText[], names: readonly string[] =
       }
     }
     if (x.text === C05_PLACEHOLDER) continue;
-    for (const f of ASSERTED_W115B) {
-      for (const m of x.text.matchAll(new RegExp(f.re.source, 'g'))) {
+    for (const f of [...ASSERTED_W115B, ...ASSERTED_W115D]) {
+      for (const m of x.text.matchAll(globalOf(f.re))) {
         if (f.inName && inName(x.text, m.index!, m[0].length)) continue;
         const hit = { form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text };
         hits.push(hit);
         if (x.c14) c14.push(hit);
       }
     }
-    for (const f of REPORTED) for (const m of x.text.matchAll(new RegExp(f.re.source, 'g'))) reported.push({ form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text });
+    for (const f of REPORTED) for (const m of x.text.matchAll(globalOf(f.re))) reported.push({ form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text });
   }
   return { texts: [...texts], hits, c14, reported };
 }

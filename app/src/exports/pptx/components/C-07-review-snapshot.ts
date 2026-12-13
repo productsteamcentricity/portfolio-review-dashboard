@@ -61,8 +61,8 @@ import { selectOverlap } from '../../../engine/overlap.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { C13_TITLE, deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
 import {
-  couldNotBeAssessed, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
-  noFindingRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, SOME_NOT_BUILT, TOP10_PLAIN_REASONS, underWorkingRow,
+  couldNotBeAssessed, couldNotBeAssessedCounted, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
+  leftOutRow, noFindingRow, noTestOfKindRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, SOME_NOT_BUILT, TOP10_PLAIN_REASONS, underWorkingRow,
   whereSentence, type SwotWhere,
 } from '../deck-reasons.ts';
 
@@ -91,9 +91,12 @@ export const C07_NO_VERDICT = 'No overall verdict is written in this review.';
 export const C07_WORKING = 'What is working';
 export const C07_ATTENTION = 'What needs attention';
 /** Default awaiting the owner: the "What is working" area with no positive observation to print. */
-export const C07_NO_WORKING = 'No positive observation with a text to print on the data supplied.';
+// W-115d1b (the Moderator's decisions D122 (10) and D151 (3) under the owner's delegation of 10 Dec 2026; he can overturn them;
+// ticket item B10): "finding", one voice on the slide; true also when a positive finding is held back
+export const C07_NO_WORKING = 'No positive finding is shown on the data supplied.';
 /** W-66b B1: the reason of a fact the deck receives no view-model figure for. */
-export const C07_NOT_SHOWN = 'not shown on this slide yet';
+// W-115d1b (the Moderator's decision D155 under the owner's delegation of 10 Dec 2026; he can overturn it): without "yet"
+export const C07_NOT_SHOWN = 'not shown on this slide';
 /** Default awaiting the owner: the tile of a fact whose text is in the notes under the cards. */
 export const C07_IN_NOTES = 'In the notes below';
 export const FAMILY_TITLE: Readonly<Record<SnapshotFamily, string>> = { concentration: 'Concentration', overlap: 'Overlap', 'fund-quality': 'Fund quality' };
@@ -176,6 +179,9 @@ export type C07Sources = {
    * negativeMfSentence, from the engine's own list of funds left out of the fund-house figures); printed after the F9 note.
    * It never changes F9 or any figure. */
   negativeMf?: string | null;
+  /** W-115d1b (ticket check 27 amendment 4): the number of sectors the engine ranks for the scope (model/lookthrough.ts
+   * sectorTop3.n); absent = not known, then the line keeps "the top three sectors". */
+  sectorsRanked?: number;
 };
 
 /** W-107a: the pairs of the ticked funds that have a figure (`total`) and those at or above the approved high-overlap
@@ -264,7 +270,8 @@ export function c07Facts(src: C07Sources): C07Facts {
       notes.push(...markerNotes(src.client.notes, markers).map(xmlSafe));
     }
   } else {
-    const why = src.scope === 'advisor' ? 'an adviser\'s totals are not shown on this slide yet' : 'the client\'s holdings sheet is not available';
+    // W-115d1b (D155): without "yet"
+    const why = src.scope === 'advisor' ? 'an adviser\'s totals are not shown on this slide' : 'the client\'s holdings sheet is not available';
     f123 = [dashOf('F1', labelOf(ov, 'cmv', 'Current value'), why), dashOf('F2', labelOf(ov, 'invested', 'Invested value'), why), dashOf('F3', labelOf(ov, 'gain', 'Unrealised gain/loss'), why)];
   }
   f123.forEach(keep);
@@ -291,7 +298,10 @@ export function c07Facts(src: C07Sources): C07Facts {
     // W-115b (the Moderator's decision D126 (4) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check 21
     // amendment 5): this slide has no sector table, total or "Other sectors" row, so the line names the lines left out only; the
     // full form (true on C-15) is printed where only the screen's form is given (a view-model made without the deck flag)
-    if (eq.sectorsNotRankedParts) { if (eq.sectorsNotRankedParts.length > 0) notes.push(`Not counted among the top three sectors: ${eq.sectorsNotRankedParts.join('; ')}.`); }
+    // W-115d1b (the Moderator's decision D145 (2) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check 27
+    // amendment 4): "the ranked sectors" when the engine ranks fewer than three (the scope's sectorTop3.n, given by the caller)
+    const ranked = src.sectorsRanked !== undefined && src.sectorsRanked < 3 ? 'the ranked sectors' : 'the top three sectors';
+    if (eq.sectorsNotRankedParts) { if (eq.sectorsNotRankedParts.length > 0) notes.push(`Not counted among ${ranked}: ${eq.sectorsNotRankedParts.join('; ')}.`); }
     else if (eq.sectorsNotRanked) notes.push(eq.sectorsNotRanked);
   }
   // F9: the largest fund house's share of the scope's mutual-fund book (section 4's AMC view-model, C-11).
@@ -366,7 +376,9 @@ export type C07Input = {
   facts: C07Facts;
   /** The rules of the run (their ids): a family's rules not among them are not built (W-66b B5). */
   rules: readonly { id: string }[];
-  /** W-66b F2: why the deck has no Observations slide (C-13), or null when it has one. */
+  /** W-66b F2: the line of a deck with no Observations slide (C-13), or null when it has one. W-115d1b (ticket check 27
+   * amendment 1): the line itself, printed as its own sentence (screen-deck.ts gives the deck reason, NO_FINDING_DECK or
+   * NO_C13_DECK, by branch); never the picker's words. */
   noObservations?: string | null;
   /** W-66c N2: whether THIS deck holds the Observations slide (C-13); default true. */
   observationsInDeck?: boolean;
@@ -410,7 +422,7 @@ export type C07Result = {
  * amendments 1, 3, 6): the deck form only, every word from deck-reasons.ts: no rule id, no status in capitals, no engine key or
  * reason. A family that could not be assessed leads with "<Family>: could not be assessed: <plain reasons>." (a rule silent for
  * coverage or stale data counts here, never as "did not fire"); the other tests are counts; the rules' outcome notes print as
- * their own sentences (W-107a's neutral lines); "Some tests are not built yet." ends a family with a rule not built. The
+ * their own sentences (W-107a's neutral lines); SOME_NOT_BUILT ends a family with a rule not built. The
  * composition's results are read (structured), never the view-model's line; the screen keeps its technical lines. */
 function familyStatus(fam: SnapshotFamily, composition: Composition, vm: ObservationsVM, rules: readonly { id: string }[], equityLookedThrough: boolean | undefined): string {
   const ids = SNAPSHOT_FAMILIES[fam];
@@ -426,14 +438,16 @@ function familyStatus(fam: SnapshotFamily, composition: Composition, vm: Observa
   const neutral = didNot.map(outcomeNoteOf).filter((n): n is string => n !== null).map((n) => xmlSafe(noteSentence(n)));
   const out: string[] = [];
   if (couldNot.length > 0 || notTested > 0) {
-    if (couldNot.length > 0) out.push(couldNotBeAssessed(title, couldNot, equityLookedThrough === undefined ? {} : { equityLookedThrough }));
+    // W-115d1b (D150 (M1), ticket item B2): the count opens the lead when another test of the row is counted
+    const ctx = equityLookedThrough === undefined ? {} : { equityLookedThrough };
+    if (couldNot.length > 0) out.push(notTested > 0 || didNot.length > 0 ? couldNotBeAssessedCounted(title, couldNot, ctx) : couldNotBeAssessed(title, couldNot, ctx));
     if (notTested > 0) out.push(couldNot.length > 0 ? runOnFamilyOnly(notTested) : `${title}: ${runOnFamilyOnly(notTested)}`);
     if (didNot.length > 0) out.push(otherDidNotFire(didNot.length));
     out.push(...neutral);
   } else if (built.length > 0) {
     out.push(noFindingRow(title), ...neutral);
   } else {
-    out.push(`${title}: no rule of this family is built yet.`);
+    out.push(noTestOfKindRow(title)); // W-115d1b (D151 (2); ticket check 27 amendment 2)
   }
   if (notBuilt.length > 0) out.push(SOME_NOT_BUILT);
   return out.join(' ');
@@ -523,7 +537,8 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
     if (r.kind === 'status' || r.text !== null) return [r];
     const fam = r.family;
     if (fam === null || rows.some((x) => x !== r && x.family === fam && (x.kind === 'status' || x.text !== null))) return [];
-    return [{ kind: 'status', family: fam, text: `${FAMILY_TITLE[fam]}: a finding fired; its text is left out (${deckLeftOutReason(leftOut.find((l) => l.ruleId === r.card.ruleId)?.reason ?? 'no text')}).` }];
+    // W-115d1b (D150 (M2), ticket item B3): "1 finding", never "fired"
+    return [{ kind: 'status', family: fam, text: leftOutRow(FAMILY_TITLE[fam], deckLeftOutReason(leftOut.find((l) => l.ruleId === r.card.ruleId)?.reason ?? 'no text')) }];
   });
   const attentionKeys = input.composition.shown.filter((x) => x.text !== null && isAttention(x.observation.severity))
     .map((x) => cards.get(x.observation.id)?.key).filter((k): k is string => !!k && !leftKeys.has(k));
@@ -640,7 +655,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
     const left = deckLeftOutSentence(leftOut, 'this slide');
     return [
       ...observationLead(opts.scopeLabel, opts.asOnText),
-      ...(input.noObservations ? [`This deck has no Observations slide: ${sentence(xmlSafe(input.noObservations))}`] : []),
+      ...(input.noObservations ? [sentence(xmlSafe(input.noObservations))] : []),
       ...dashSentences(f.facts), ...factNotes, ...statusSentences(f.displays), ...f.notes.map((s) => xmlSafe(s)),
       ...deckSetAsideSentences(printedCards.flatMap((x) => (x.setAside ? [{ kind: x.setAside }] : []))),
       ...(withheld ? [withheld] : []), ...(left ? [left] : []),

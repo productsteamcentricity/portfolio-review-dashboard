@@ -89,15 +89,15 @@ describe('W-115a1: plain reasons of a rule and the family lead (ticket check 19 
 describe('W-115a1: E8, the deck form of the empty Observations reason (ticket check 19 amendment 4; D109; D119 (1), (2))', () => {
   const nf = [ne('CON-02', [['amc.rows', NAP, 'a']]), silent('CON-04', STATUS.PARTIAL, 'coverage of top10Pct is 0.3, below coverage_silent 0.5'), silent('PERF-07', 'OK', 'trigger not met'), ne('CON-01', [['amc.rows', NAP, 'a']])];
   test('nothing hidden; counts with zero parts dropped; coverage-silent counted as could not be assessed; "run" on the family only', () => {
-    assert.equal(noneFiredDeckReason({ notFired: nf, suppressed: [] }, new Set(['CON-01'])), 'No observation of this scope fired; of the 4 tests, 2 could not be assessed on the data supplied, 1 did not fire and 1 is run on the family only');
-    assert.equal(noneFiredDeckReason({ notFired: nf.slice(0, 2), suppressed: [] }, new Set()), 'No observation of this scope fired; of the 2 tests, 2 could not be assessed on the data supplied');
+    assert.equal(noneFiredDeckReason({ notFired: nf, suppressed: [] }, new Set(['CON-01'])), 'No finding for this scope; of the 4 tests, 2 could not be assessed on the data supplied, 1 found nothing and 1 is run on the family only');
+    assert.equal(noneFiredDeckReason({ notFired: nf.slice(0, 2), suppressed: [] }, new Set()), 'No finding for this scope; of the 2 tests, 2 could not be assessed on the data supplied');
     assert.equal(noneFiredDeckReason({ notFired: [silent('PERF-07', 'OK', 'trigger not met')], suppressed: [] }, new Set()), null, 'the picker\'s own sentence stays');
   });
   test('hidden findings lead, singular and plural', () => {
     const one = composition([], { suppressed: [composition([{ ruleId: 'CON-04' }]).shown[0]!] });
-    assert.equal(noneFiredDeckReason({ notFired: nf.slice(2, 3), suppressed: one.suppressed }, new Set()), '1 finding fired; its text is not printed; of the 1 test, 1 did not fire');
+    assert.equal(noneFiredDeckReason({ notFired: nf.slice(2, 3), suppressed: one.suppressed }, new Set()), '1 finding; its text is not in this deck; of the 1 other test, 1 found nothing');
     const two = composition([{ ruleId: 'CON-04' }, { ruleId: 'CON-06' }]).shown;
-    assert.equal(noneFiredDeckReason({ notFired: nf.slice(0, 1), suppressed: two }, new Set()), '2 findings fired; their texts are not printed; of the 1 test, 1 could not be assessed on the data supplied');
+    assert.equal(noneFiredDeckReason({ notFired: nf.slice(0, 1), suppressed: two }, new Set()), '2 findings; their texts are not in this deck; of the 1 other test, 1 could not be assessed on the data supplied');
   });
 });
 
@@ -125,7 +125,7 @@ describe('W-115a1: E7, E12 and the code-only forms through renderC07 and renderC
     assert.match(observationsVM(c, {}, [CON_01]).notFired[0]!.line, /threshold table \(version 99\) has no value for amc_cap_pct/, 'the screen keeps the engine line');
     const { rows, s } = await rowsOf(c);
     const row = rows.find((r) => r.startsWith('Concentration'))!;
-    assert.equal(row, 'Concentration: could not be assessed on the data supplied. Some tests are not built yet.');
+    assert.equal(row, 'Concentration: could not be assessed on the data supplied. Some tests of this kind are not yet part of this review.');
     assert.deepEqual(scanTexts(s.shapes.map((x) => ({ part: 'slide', slide: 1, c14: false, text: x.text }))).hits, []);
   });
   test('E12: a stale edit, a text failing the deck lint, a positive under "What is working": no rule id anywhere on C-07 or C-13', async () => {
@@ -136,26 +136,26 @@ describe('W-115a1: E7, E12 and the code-only forms through renderC07 and renderC
     const s = inv.slides[0]!;
     const all = s.shapes.map((x) => x.text).join(' | ');
     assert.ok(all.includes('1 analyst edit was set aside: evidence changed; the generated text is printed.'), all);
-    assert.ok(all.includes('Fund quality: a finding fired; its text is left out (its text not ready to print).'), all);
-    assert.ok(all.includes('1 observation is left out of this slide: 1 with its text not ready to print.'), all);
+    assert.ok(all.includes('Fund quality: 1 finding; its text is left out (its text not ready to print).'), all);
+    assert.ok(all.includes('1 finding is left out of this slide: 1 with its text not ready to print.'), all); // W-115d1b re-pin (amendment 6)
     assert.doesNotMatch(all, /\b[A-Z]{2,5}-\d{2}\b|deck text lint|default awaiting/, all);
     const c13 = await deckOf((pptx) => renderC13(pptx, vm, { ...opts, composition: c }));
     const t13 = c13.inv.slides.map((x) => x.shapes.map((y) => y.text).join(' | ')).join(' || ');
     assert.ok(t13.includes('1 analyst edit was set aside: evidence changed; the generated text is printed.'), t13);
     // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket check 27 amendment 2): C-13's count ends "its full text is not in this deck"
-    assert.ok(t13.includes('1 observation is left out of this slide: 1 with its text not ready to print; its full text is not in this deck.'), t13);
+    assert.ok(t13.includes('1 finding is left out of this slide: 1 with its text not ready to print; its full text is not in this deck.'), t13);
     assert.doesNotMatch(t13, /\b[A-Z]{2,5}-\d{2}\b|deck text lint|default awaiting/, t13);
     // the positive under "What is working" and its family row
     const p = composition([{ ruleId: 'CON-05', severity: 'positive' }, { ruleId: 'PERF-06', driver: 'return' }]);
     const { rows } = await rowsOf(p);
-    assert.ok(rows.includes('Concentration: a finding fired; it is under "What is working".'), rows.join(' | '));
+    assert.ok(rows.includes('Concentration: 1 finding; it is under "What is working".'), rows.join(' | '));
   });
   test('R1, R2 and the left-out count, deck forms (D106; D119 (4))', () => {
     assert.deepEqual(deckSetAsideSentences([{ kind: 'lint' }, { kind: 'lint' }, { kind: 'stale' }]), ['1 analyst edit was set aside: evidence changed; the generated text is printed.', '2 analyst edits were set aside: their texts are not ready to print; the generated texts are printed.']);
     assert.deepEqual(deckSetAsideSentences([{ kind: 'lint' }]), ['1 analyst edit was set aside: its text is not ready to print; the generated text is printed.']);
     assert.equal(deckWithheldSentence(0), null);
     assert.equal(deckWithheldSentence(2), 'Parts of 2 findings on this slide are withheld; the other parts are printed.');
-    assert.equal(deckLeftOutSentence([{ ruleId: 'PERF-06', reason: 'no text' }, { ruleId: 'CON-01', reason: 'its text does not pass the deck text lint' }], 'this slide'), '2 observations are left out of this slide: 1 with no text; 1 with its text not ready to print.');
+    assert.equal(deckLeftOutSentence([{ ruleId: 'PERF-06', reason: 'no text' }, { ruleId: 'CON-01', reason: 'its text does not pass the deck text lint' }], 'this slide'), '2 findings are left out of this slide: 1 with no text; 1 with its text not ready to print.');
   });
   test('the C-07 hidden row and family rows hold no engine text (hand composition)', async () => {
     const c = composition([{ ruleId: 'PERF-06', driver: 'return', text: 'A synthetic fund finding.' }], {
@@ -163,8 +163,8 @@ describe('W-115a1: E7, E12 and the code-only forms through renderC07 and renderC
       notFired: [ne('DIV-03', [['overlap.pairs', NA, R_NO_COMPANY_LIST], ['overlap.funds', NA, R_NO_COMPANY_LIST]])],
     });
     const { rows, s } = await rowsOf(c);
-    assert.ok(rows.includes('Concentration: 2 findings fired; their texts are not in this deck.'), rows.join(' | '));
-    assert.ok(rows.includes(`Overlap: could not be assessed: ${R_NO_COMPANY_LIST}. Some tests are not built yet.`), rows.join(' | '));
+    assert.ok(rows.includes('Concentration: 2 findings; their texts are not in this deck.'), rows.join(' | '));
+    assert.ok(rows.includes(`Overlap: could not be assessed: ${R_NO_COMPANY_LIST}. Some tests of this kind are not yet part of this review.`), rows.join(' | '));
     assert.deepEqual(scanTexts(s.shapes.map((x) => ({ part: 'slide', slide: 1, c14: false, text: x.text }))).hits, []);
   });
 });
