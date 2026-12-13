@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSERTED, ASSERTED_W115B, ASSERTED_W115D, globalOf, HONEST_PHRASES, scanTexts, type ScanText } from '../../helpers/deck-engine-text-scan.ts';
 
-/** The must-catch list: ticket B11's caught list, the drafter's forms (C:\Temp\t33\scan\pat.mjs) and amendment 5's widenings. */
+/** The must-catch list: ticket B11's caught list, the drafter's forms and amendment 5's widenings. */
 const MUST: readonly string[] = [
   // owner, parity row, live page, the default marks, ids (B11)
   'Owner ruled it.', 'Ask the Owner.', 'awaiting the owner', 'OWNER QUESTION', 'Parity row E-35.', 'as the parity row says', 'The live page shows it.',
