@@ -18,7 +18,7 @@ import { scopeOptions } from '../../views/scope-options.ts';
 import { EquityLookthrough } from '../components/lookthrough-equity.tsx';
 import { DebtLookthrough } from '../components/lookthrough-debt.tsx';
 import { asOnOf } from '../../data/refdata.ts';
-import { uploadedDay } from '../../data/performance-sources.ts';
+import { returnDataDay } from '../../data/performance-sources.ts';
 import type { Value, DayNumber } from '../../model/value.ts';
 import { RETURNS_EMPTY } from '../../views/returns.ts';
 import { allocationVM, debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
@@ -40,7 +40,7 @@ export const LOOKTHROUGH_FAILED = 'The equity look-through could not be computed
 /** W-32: the MF Monitor's own date: the uploaded file's when one stands in for the embedded block, else the block's (VINTAGE). */
 export function mfMonitorAsOn(monitors: AppState['monitors']): Value<DayNumber> {
   const up = Object.values(monitors).find((m) => m?.loaded?.blocks.MF_PERF);
-  return up?.loaded ? uploadedDay(up.loaded.date, 'MF Monitor') : asOnOf('MF_PERF');
+  return up?.loaded ? returnDataDay(up.loaded.date, 'MF Monitor') : asOnOf('MF_PERF');
 }
 
 /** W-29b (review F7), W-32: the three view-models of a scope, built once per scope result, display unit, MF Monitor date and
