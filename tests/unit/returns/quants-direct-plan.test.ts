@@ -237,7 +237,9 @@ describe('W-108c Portfolio Quants reads each holding at its own plan', () => {
     const perf = perfOf(H);
     const { planReads: _drop, ...hand } = perf;
     const q = portfolioQuants(H, hand as PerformanceResult, { scope: 'family' });
-    assert.deepEqual([q.funds[0]!.key, v(q.funds[0]!.r['3Y'])], [AF, 6.6]);
+    // re-pinned by W-150: the Regular list's row of a Direct-plan holding is now its own row at its Direct figures (was
+    // the Regular row, AF 6.6), so a result with no planReads reads that row as it is
+    assert.deepEqual([q.funds[0]!.key, v(q.funds[0]!.r['3Y'])], [AFD, 6]);
   });
 
   test('a missing market value: quants makes the weights missing with the reason (the one exception to the E-147 equality)', () => {

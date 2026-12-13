@@ -84,8 +84,9 @@ export type PerformanceSources = {
 };
 
 /** 'not-applicable' outside the MF buckets and for an unmatched fund. 'single-plan': in the Direct list an ETF (its one
- * plan's figures); in the Regular list a scheme the Regular block carries only as a Direct plan (S3). */
-export type Plan = 'regular' | 'direct' | 'single-plan' | 'no-direct-twin' | 'not-applicable';
+ * plan's figures); in the Regular list a scheme the Regular block carries only as a Direct plan (S3). 'direct-holding'
+ * (W-150): in the Regular list, a holding of a Direct plan on its own row at its Direct twin's figures (mfPlanRead). */
+export type Plan = 'regular' | 'direct' | 'single-plan' | 'no-direct-twin' | 'not-applicable' | 'direct-holding';
 
 /**
  * How a row's since-inception figure is stated (KI-302). 'annualised': the data's own figure, for a fund at least one
@@ -145,6 +146,9 @@ export type PerfBucket = {
   /** N8 (financial review of 27 Nov 2026): in the Direct list, the date of the Regular block whose figures its
    * single-plan ETF rows show (the bucket's own date is the Direct block's); absent elsewhere. */
   singlePlanAsOn?: Value<DayNumber>;
+  /** W-150: in the Regular list, the date of the Direct block whose figures its 'direct-holding' rows show; absent
+   * elsewhere. */
+  directHoldingAsOn?: Value<DayNumber>;
   groups: PerfGroup[];
 };
 export type PerformanceResult = {
@@ -446,7 +450,7 @@ function twinIndexOf(block: object): DirectTwinIndex {
   return ix;
 }
 
-function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: PerformanceSources, direct: boolean, noTwin: string[]): PerfBucket {
+function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: PerformanceSources, direct: boolean, noTwin: string[], planIndex: DirectTwinIndex | null = null): PerfBucket {
   const def = CFG.buckets.find((b) => b.key === bucket)!;
   const cols = def.cols;
   const byCat = new Map<string, Routed[]>();
@@ -461,16 +465,34 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const mfBucket = bucket.endsWith(' MF');
   const hasBenchmarks = bucket !== 'SIF' && bucket !== 'Direct Equity';
   const groups: PerfGroup[] = groupsOf(bucket, [...byCat.keys()]).map((g) => {
-    const funds: FundRow[] = [];
+    /* W-150: the rows of one scheme (its Regular row and the rows of its Direct-plan holdings) stand together, at the
+       scheme's first-seen place, each plan's row in first-seen order; a book with no Direct-plan holding keeps one row
+       per scheme, in the order as before */
+    const clusters = new Map<string, FundRow[]>();
     const seen = new Map<string, FundRow>();
     for (const c of g.cats) {
       for (const x of byCat.get(c)!) {
-        const dedup = x.key ?? `name:${x.h.instrumentName}`;
+        const anchor = x.key ?? `name:${x.h.instrumentName}`;
+        /* W-150 (CLAUDE.md rule 3; D136 (3) and D137 (6), the Moderator's decisions under the owner's delegation of 10 Dec
+           2026, he can overturn them): in the Regular list a Direct-plan holding is read at the plan W-108c's mfPlanRead
+           gives it, with the Direct table E-147 and Portfolio Quants read: its own row at its Direct twin's figures, or,
+           with no Direct record, the blank row; never the Regular figure under its name, never merged with the Regular row */
+        const pr = !direct && mfBucket && x.key ? mfPlanRead(x.h, planIndex) : null;
+        const twinRecord = pr?.plan === 'direct' ? s.MF_DIRECT?.[pr.key] : undefined;
+        const dedup = pr?.plan === 'direct' && twinRecord ? `direct:${pr.key}` : pr?.plan === 'direct' || pr?.plan === 'direct-no-record' ? `direct-no-record:${anchor}` : anchor;
         const known = seen.get(dedup);
         if (known) { known.holdingIds.push(x.h.id); continue; }
         let row: FundRow;
         const name = bucket === 'PMS' && x.key ? x.key : x.h.instrumentName;
-        if (direct && mfBucket && x.key) {
+        if (pr?.plan === 'direct' && twinRecord) {
+          row = fundRow(name, pr.key, twinRecord, cols, 'direct-holding', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
+        } else if (pr?.plan === 'direct' || pr?.plan === 'direct-no-record') {
+          /* the Direct list's blank row; its key stays the scheme the holding is matched to (the account's plan has no
+             figure); the Regular list keeps its own list of names (PerformanceResult.noDirectTwin is the Direct list's) */
+          row = fundRow(name, x.key, null, cols, 'no-direct-twin', 'MF_PERF_DIRECT', [x.h.id]);
+          for (const t of cols) row.r[t] = missing(STATUS.NOT_AVAILABLE, 'no Direct plan of this scheme in the Direct data');
+          noTwin.push(name);
+        } else if (direct && mfBucket && x.key) {
           const twin = directTwin(x.key, directKeys);
           if (twin !== null) row = fundRow(name, twin, s.MF_DIRECT![twin]!, cols, 'direct', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
           /* a single-plan ETF shows the Regular block's figures, so its age is counted to that block's price day (N8) */
@@ -487,9 +509,12 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           row = fundRow(name, x.key, x.record, cols, plan, source, [x.h.id], priceDayOfBucket(s, bucket));
         }
         seen.set(dedup, row);
-        funds.push(row);
+        const cluster = clusters.get(anchor);
+        if (cluster) cluster.push(row);
+        else clusters.set(anchor, [row]);
       }
     }
+    const funds: FundRow[] = [...clusters.values()].flat();
     const benchmarks: BenchRow[] = [];
     const missingBenchmarks: string[] = [];
     const names: string[] = [];
@@ -522,6 +547,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const benchAsOn = groups.some((g) => g.benchmarks.length > 0) ? (s.asOn.BENCH ?? missing(STATUS.NOT_AVAILABLE, 'BENCH_RET records no as-on date')) : null;
   const out: PerfBucket = { key: bucket, cols, mcap: def.mcap, debt: def.debt, hasBenchmarks, asOn: asOnOfBucket(s, bucket, direct && mfBucket), benchAsOn, groups };
   if (direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'single-plan'))) out.singlePlanAsOn = asOnOfBucket(s, bucket, false);
+  if (!direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'direct-holding'))) out.directHoldingAsOn = asOnOfBucket(s, bucket, true);
   return out;
 }
 
@@ -573,16 +599,19 @@ export function computePerformance(holdings: readonly Holding[], s: PerformanceS
   const routed = route(holdings, s, leftOut);
   const present = CFG.buckets.map((b) => b.key).filter((k) => routed.some((x) => x.bucket === k));
   const of = (k: BucketKey): Routed[] => routed.filter((x) => x.bucket === k);
-  const regular = present.map((k) => buildBucket(k, of(k), s, false, []));
-  const noDirectTwin: string[] = [];
-  /* the Direct list exists only with a Direct block and at least one matched mutual fund (the live page's hasDirect) */
-  const anyMatchedMf = regular.some((bk) => bk.key.endsWith(' MF') && bk.groups.some((g) => g.funds.some((x) => x.key !== null)));
-  const direct = s.MF_DIRECT && anyMatchedMf ? present.map((k) => (k.endsWith(' MF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
-  const weighted = opts.fundSources ? weightedRows(holdings.filter(isIncluded), opts.fundSources) : null;
   /* W-108c: the plan of each routed mutual-fund holding, read with the Direct table weightedRows reads (the first Direct
-     table of the fund-return sources; without fund-return sources, MF_DIRECT: the same object, performance-sources.ts) */
+     table of the fund-return sources; without fund-return sources, MF_DIRECT: the same object, performance-sources.ts);
+     W-150: the Regular list reads its Direct-plan holdings with the same table */
   const firstDirect = opts.fundSources?.find((x) => x.plans.direct)?.plans.direct?.funds ?? s.MF_DIRECT ?? null;
   const directIndex = firstDirect ? twinIndexOf(firstDirect) : null;
+  /* W-150 amendment 2: the Regular list's blank rows are not the Direct list's names (a throwaway list) */
+  const regular = present.map((k) => buildBucket(k, of(k), s, false, [], directIndex));
+  const noDirectTwin: string[] = [];
+  /* the Direct list exists only with a Direct block and at least one matched mutual fund (the live page's hasDirect);
+     W-150 amendment 1: read from the routing, as a Regular-list row of a Direct holding may carry no figure */
+  const anyMatchedMf = routed.some((x) => x.bucket.endsWith(' MF') && x.key !== null);
+  const direct = s.MF_DIRECT && anyMatchedMf ? present.map((k) => (k.endsWith(' MF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
+  const weighted = opts.fundSources ? weightedRows(holdings.filter(isIncluded), opts.fundSources) : null;
   const planReads: Record<string, MfPlanRead> = {};
   for (const x of routed) if (x.bucket.endsWith(' MF')) planReads[x.h.id] = mfPlanRead(x.h, directIndex);
   return { regular, direct, noDirectTwin, leftOut, weighted, planReads };
