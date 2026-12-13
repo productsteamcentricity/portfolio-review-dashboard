@@ -13,6 +13,7 @@
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
+import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
@@ -121,7 +122,10 @@ function footOf(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[], secti
   const status = statusSentences(cells);
   // A31: the notes that explain a marker the page prints (a fund's dagger, a cell's "a" or "p") stay on the slide too.
   const markers = [...rows.map((r) => (r.kind === 'fund' ? r.marker ?? '' : '')), ...cells.map((c) => c.marker ?? '')];
-  const notes = notesForPage(b.notes, markers); // W-56b F3: a marker note only on a page with its marker
+  // W-56b F3: a marker note only on a page with its marker; W-150: the Direct-plan holding's "d" likewise (its note is
+  // protected on a page that prints the mark and left off a page that does not)
+  const dNote = (x: string): boolean => markerNotes([x], [DIRECT_HOLDING_MARKER]).length > 0;
+  const notes = notesForPage(b.notes, markers).filter((x) => !dNote(x) || markers.includes(DIRECT_HOLDING_MARKER));
   return fitFootnote([`${b.title}.`, ...notes, ...status, ...sectionNotes], measure, [...markerNotes(notes, markers), ...status]);
 }
 
