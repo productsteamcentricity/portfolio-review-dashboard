@@ -133,6 +133,9 @@ export function negativeTotal(review: Review): boolean {
   return review.totals.cmv.kind === 'value' && review.totals.cmv.v < 0;
 }
 
+/** The sentence of a total of exactly 0 (the review's or the scope's total), one shared spelling (W-144b). */
+export const ZERO_TOTAL_NOTE = 'The total market value is 0.00, so each share of it is not applicable.';
+
 /** The sentence of a total below zero (the review's or the scope's total), word for word as decided (D124 (3)). */
 export const NEGATIVE_TOTAL_NOTE = 'The total market value is below zero, so each share of it is not applicable.';
 
@@ -209,7 +212,7 @@ export function fixedNotes(review: Review): Map<FixedNoteId, string> {
   if (c.withoutClient > 0) parts.push(`${plural(c.withoutClient, 'holding names', 'holdings name')} no client (shown under Client not given)`);
   if (c.withoutDistributor > 0) parts.push(`${plural(c.withoutDistributor, 'holding names', 'holdings name')} no distributor (shown under Distributor not given)`);
   if (parts.length > 0) out.set('no-client', `${parts.join('; ')}.`);
-  if (zeroTotal(review)) out.set('zero-total', 'The total market value is 0.00, so each share of it is not applicable.');
+  if (zeroTotal(review)) out.set('zero-total', ZERO_TOTAL_NOTE);
   if (negativeTotal(review)) out.set('negative-total', NEGATIVE_TOTAL_NOTE);
   return out;
 }
