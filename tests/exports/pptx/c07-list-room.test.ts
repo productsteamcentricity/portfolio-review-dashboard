@@ -158,8 +158,11 @@ describe('W-104c: the shortened list takes only the room the other rows leave (D
     // W-115a1 re-pin (D103 E6: an OK card's "Data quality: OK." line and the framework notes no longer take room on the deck; the
     // algorithm is unchanged): about three more names fit, so n is raised to stay in the shortening regime (at the old n the row
     // now prints its whole sentence); the numbers are re-measured. Was: n 40, K 35 + 5.
-    const x = await slide({ n: 45, len: 56, div: true, noC13: true });
-    assertShort(x, 41, 45, 56, CONTINUED_NOT_IN_DECK);
+    // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket item A7): the note
+    // "not in this deck" lost its pointer to the screen and is shorter, so at n 45 the whole sentence fits again (parts 1); n is
+    // raised to stay in the shortening regime and re-measured (the algorithm is unchanged). Was: n 45, K 41 + 4.
+    const x = await slide({ n: 46, len: 56, div: true, noC13: true });
+    assertShort(x, 42, 46, 56, CONTINUED_NOT_IN_DECK);
     assertWhole(x, 'DIV-03', DIV_ROW);
     assertContentArea(x.s);
   });

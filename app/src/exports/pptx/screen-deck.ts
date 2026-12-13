@@ -31,7 +31,10 @@ import { c14Renderer } from './components/C-14-swot.ts';
 import { C07_ID, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { noneFiredDeckReason } from './deck-reasons.ts';
+import { negativeMfSentence, noneFiredDeckReason } from './deck-reasons.ts';
+import { displayText } from './components/C-21-holdings-sheet.ts';
+import { unitName } from '../../views/format.ts';
+import type { AmcVM } from '../../views/overlap-vm.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
@@ -72,9 +75,10 @@ export function screenLookthroughOptions(inp: ScreenDeckInput): LookthroughViewO
  * pages), empty when the deck has no C-13 (C-07 then says "not in this deck" for every card anyway); `narrativeIds`: the
  * observation ids C-13 prints (W-66b B4: narrative cards with a text), without the left-out ones. Computed once a deck.
  */
-export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>): { leftOut: ReadonlySet<string>; narrativeIds: ReadonlySet<string> } {
+export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>, c13ExtraNotes?: readonly string[]): { leftOut: ReadonlySet<string>; narrativeIds: ReadonlySet<string> } {
   // W-115a1: with the composition, so C-13's plan measures the deck's data-quality lines it prints (deck-reasons.ts)
-  const leftOut = c13InDeck ? c13LeftOutKeys(vm, scopeLabel, asOnText, measure, upload, composition) : new Set<string>();
+  // W-115d1a: with C-13's extra protected notes of THIS deck, so the plan measures the notes the slide prints
+  const leftOut = c13InDeck ? c13LeftOutKeys(vm, scopeLabel, asOnText, measure, upload, composition, c13ExtraNotes) : new Set<string>();
   const narrativeIds = new Set(vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c)) && !leftOut.has(c.key)).map((c) => c.id));
   return { leftOut, narrativeIds };
 }
@@ -110,7 +114,19 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   };
   // W-119b: the pointers of C-07 and C-14, once for the deck (observationPointers)
   let pointers: ReturnType<typeof observationPointers> | null = null;
-  const pointersOf = (o: { vm: ObservationsVM; composition: Composition }) => (pointers ??= observationPointers(o.vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload(), o.composition));
+  // W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check 27
+  // amendment 1): the sentence naming the scope's mutual-fund holdings of negative market value, read from the engine's own list
+  // of funds left out of the fund-house figures (the scope's `amc.excluded`); names and figures from the AMC view-model's
+  // `excluded` rows (the C-07 one when it exists, else one made for this sentence only, never passed on as `amc`). On the Review
+  // Snapshot's notes; in a deck without it, on the Observations slide's; nowhere else.
+  const negativeMfOf = (amcVM: AmcVM | null): string | null => {
+    const x = deckLookthroughOf(inp, plan.scope.key);
+    if (!x || x.amc.excluded.length === 0) return null;
+    const vm = amcVM ?? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
+    return negativeMfSentence(vm.excluded.map((e) => ({ label: xmlSafe(e.label), figure: displayText(e.cmv.display) })), unitName(vm.meta.unit), plan.scope.kind);
+  };
+  const c13Extra = (): string[] => { if (ids.includes('C-07')) return []; const s = negativeMfOf(null); return s ? [s] : []; };
+  const pointersOf = (o: { vm: ObservationsVM; composition: Composition }) => (pointers ??= observationPointers(o.vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra()));
   // W-115a2 fix (D140 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
   // observation ids the Review Snapshot of THIS deck printed (C-07 is drawn before C-14 in every deck order), so the SWOT box
   // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
@@ -151,7 +167,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
       return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap))(pptx, slide, ctx);
     },
-    'C-13': (pptx, slide, ctx) => { const o = observations('C-13'); return c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition)(pptx, slide, ctx); },
+    'C-13': (pptx, slide, ctx) => { const o = observations('C-13'); return c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx); },
     'C-14': (pptx, slide, ctx) => {
       const o = observations('C-14');
       // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to; W-119b:
@@ -172,7 +188,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const overlapWhy = !x ? 'this page carries no look-through for this scope'
         : x.overlap.unavailable !== null ? `the overlap of this scope is not available: ${xmlSafe(x.overlap.unavailable.reason)}`
           : x.overlap.funds.length < 2 ? 'fewer than two funds of this scope have a company list'
-            : sel.length < 2 ? 'fewer than two funds are ticked for the overlap in section 4' : null;
+            // W-115d1a (D148 (6), D151; ticket item A3): no pointer to the screen's section
+            : sel.length < 2 ? 'fewer than two funds are selected for the overlap' : null;
       const overlap = x && sel.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
@@ -180,7 +197,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // W-107a: the F10 note's share of the ticked pairs at or above the high-overlap threshold (the same ticked funds)
       const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap, sel) : null;
       const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       // W-115a1 (E8; the Moderator's decisions D103, D106, D109 under the owner's delegation of 10 Dec 2026, he can overturn them;

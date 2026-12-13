@@ -15,7 +15,9 @@ import { sample, FUND_A, FUND_B, DELTA } from './xlsx/analytics-sample.ts';
 import { equityAnalyticsSheet, LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { debtAnalyticsSheet } from '../../app/src/exports/xlsx/sheets/debt-analytics.ts';
 import { overlapSheet, OVERLAP_HEADERS } from '../../app/src/exports/xlsx/sheets/overlap.ts';
-import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_DECK } from '../../app/src/views/lookthrough.ts';
+// W-115d1a re-pin (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; ticket item A6): the
+// slides print the deck form of the dates sentence (LT_UPLOAD_DATES_TEXT_*_DECK, no pointer to the screen's section); sheets keep it.
 import { overlapUploadItems, UPLOAD_LINE_LEAD, UPLOAD_NOTE_ROW, uploadLine } from '../../app/src/exports/upload-marks.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
@@ -125,7 +127,7 @@ describe('W-74 the slides', () => {
     for (const sl of inv.slides) {
       const t = onSlide(sl, 'C-15');
       assert.ok(t.includes(line) || t.includes(`${UPLOAD_LINE_LEAD.slide[1]}: ${mark(FUND_B)} and ${mark(FUND_A)}.`), t);
-      assert.ok(t.includes(LT_UPLOAD_DATES_TEXT), `slide ${sl.index}`);
+      assert.ok(t.includes(LT_UPLOAD_DATES_TEXT_DECK), `slide ${sl.index}`);
     }
     const plain = await deckOf((pptx) => renderC15(pptx, equityVM(familyOf(S.lt), { unit: 'crore', holdingLabel: S.label }), opts));
     assert.ok(plain.inv.slides.every((sl) => !UP.test(onSlide(sl, 'C-15') + sl.notes)));
@@ -136,7 +138,7 @@ describe('W-74 the slides', () => {
     const { inv } = await deckOf((pptx) => renderC16(pptx, vm, opts));
     for (const sl of inv.slides) {
       const t = onSlide(sl, 'C-16');
-      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.slide[0]}: ${mark(DELTA)}.`) && t.includes(LT_UPLOAD_DATES_TEXT), t);
+      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.slide[0]}: ${mark(DELTA)}.`) && t.includes(LT_UPLOAD_DATES_TEXT_DECK), t);
     }
   });
 
@@ -148,7 +150,7 @@ describe('W-74 the slides', () => {
     const n = o.funds.find((f) => f.label === FUND_A)!.index + 1;
     for (const sl of inv.slides) {
       const t = onSlide(sl, 'C-17');
-      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.overlapSlide[0]} (fund ${n}): ${n}. ${mark(FUND_A)}.`) && t.includes(LT_UPLOAD_DATES_TEXT), t);
+      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.overlapSlide[0]} (fund ${n}): ${n}. ${mark(FUND_A)}.`) && t.includes(LT_UPLOAD_DATES_TEXT_DECK), t);
     }
     assert.equal(overlapUploadItems(familyOf(S.lt).overlap).size, 0, 'no upload: no fund marked');
   });
@@ -161,7 +163,7 @@ describe('W-74 the slides', () => {
     const f = c07Facts({ overview: standardVM(), scope: 'family', equity: eq, overlap: ol, overlapUploaded: overlapUploadItems(sc.overlap) });
     // Fund A is a holding of the equity facts and a fund of the highest pair: named once
     assert.equal(f.details?.length, 1);
-    assert.equal(f.details![0]!.full, `${UPLOAD_LINE_LEAD.snapshot[0]}: ${mark(FUND_A)}. ${LT_UPLOAD_DATES_TEXT}`);
+    assert.equal(f.details![0]!.full, `${UPLOAD_LINE_LEAD.snapshot[0]}: ${mark(FUND_A)}. ${LT_UPLOAD_DATES_TEXT_DECK}`);
     const plain = c07Facts({ overview: standardVM(), scope: 'family', equity: equityVM(familyOf(S.lt), { unit: 'crore', holdingLabel: S.label }) });
     assert.ok(!UP.test(plain.notes.join(' ')) && plain.details === undefined);
   });

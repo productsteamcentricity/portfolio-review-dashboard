@@ -29,7 +29,7 @@ import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
 import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
-import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_DECK } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { notCoveredPointer, notCoveredSentence, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
@@ -960,7 +960,8 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     const onSlide = (s: Slide, id: string): string => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
     const marked = `${name} (${LT_UPLOAD_CELL_NO_DATE})`;
     const c15 = await slidesOf(out.bytes, 'Equity Analytics');
-    assert.ok(c15.length >= 1 && c15.every((s) => onSlide(s, 'C-15').includes(marked) && onSlide(s, 'C-15').includes(LT_UPLOAD_DATES_TEXT)), 'C-15: every page');
+    // W-115d1a re-pin (D148 (6), D151; ticket item A6): the slides print the deck form of the dates sentence (no section pointer)
+    assert.ok(c15.length >= 1 && c15.every((s) => onSlide(s, 'C-15').includes(marked) && onSlide(s, 'C-15').includes(LT_UPLOAD_DATES_TEXT_DECK)), 'C-15: every page');
     const fund = fam.overlap.funds.find((f) => f.holdingIds.includes(id));
     assert.ok(fund && out.slideIds.includes('C-17:current') && out.slideIds.includes('C-07'), 'family-a: the holding is a fund of the overlap; C-17 and C-07 are in the deck');
     {
@@ -970,7 +971,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     {
       const c07 = slides.filter((s) => s.shapes.some((o) => o.name === 'C-07 notes' || o.name === 'chrome footnote') && s.shapes.some((o) => o.name.startsWith('C-07')));
       // C-07 counts holdings: the holding of the equity facts and the holdings of the fund of the highest pair (W-74b)
-      assert.ok(c07.every((s) => onSlide(s, 'C-07').includes(`${name} (`) && onSlide(s, 'C-07').includes(LT_UPLOAD_DATES_TEXT)), 'C-07');
+      assert.ok(c07.every((s) => onSlide(s, 'C-07').includes(`${name} (`) && onSlide(s, 'C-07').includes(LT_UPLOAD_DATES_TEXT_DECK)), 'C-07');
     }
     // the slides that print no look-through figure stay as they were: no mark on them
     for (const s of slides) {
@@ -1017,10 +1018,10 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
           // the line and the dates sentence on the slide; or, only where even the count and dates sentences leave C-07 no layout (a name of
           // 1,000 characters that also crowds its other notes), form 2 of uploadLevels: the count sentence on the slide, the notes
           // under the slide name the holding and give the dates sentence
-          const full = on(s).includes('read from an uploaded statement') && on(s).includes(LT_UPLOAD_DATES_TEXT);
+          const full = on(s).includes('read from an uploaded statement') && on(s).includes(LT_UPLOAD_DATES_TEXT_DECK);
           // W-104a (TC-7 amendment 4): at that last form a row may become its finding's name instead of C-07 refusing, so form 2
           // is reached for the 1,100 and 1,150 character names too
-          assert.ok(full || (id === 'C-07' && len >= 1000 && /\d+ holdings? in the look-through facts of this slide (is|are) read from an uploaded statement/.test(on(s)) && s.notes.includes(LT_UPLOAD_DATES_TEXT) && s.notes.includes(`(${len} characters)`)), `${n} x ${len} ${id} slide ${s.index}: the line and the dates sentence`);
+          assert.ok(full || (id === 'C-07' && len >= 1000 && /\d+ holdings? in the look-through facts of this slide (is|are) read from an uploaded statement/.test(on(s)) && s.notes.includes(LT_UPLOAD_DATES_TEXT_DECK) && s.notes.includes(`(${len} characters)`)), `${n} x ${len} ${id} slide ${s.index}: the line and the dates sentence`);
           assert.ok(on(s).includes(`... (${len} characters) (`) || on(s).includes('are named in the notes under this slide') || on(s).includes('is named in the notes under this slide'), `${id}: the marked names are cut on the slide (the length stated), or the count stands for them`);
           if (on(s).includes('named in the notes under this slide')) assert.ok(s.notes.includes(`(${len} characters)`), `${id}: the notes name them, cut, the length stated`);
         }
@@ -1293,7 +1294,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const c07Of = async (): Promise<Slide> => (await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!;
     const textOf = (s: Slide) => s.shapes.map((x) => x.text).join(' | ');
     const IN = '(continued on the Observations slide)';
-    const OUT = '(the full text is in section 3 of the review, not in this deck)';
+    // W-115d1a re-pin (D148 (6), D151; ticket item A7): the note no longer points to a screen section
+    const OUT = '(the full text is not in this deck)';
     // W-115b re-pin (the Moderator's addition of 13 Dec): no pointer to a screen section on the picked deck
     const NONE = 'This deck has no Observations slide: it is not among the slides of this deck.';
     let out = await store.exportFrameDeck({ kind: 'full' });
@@ -1322,7 +1324,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck');
     let on = notesOn((await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!, 'C-07');
-    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds are ticked for the overlap in section 4: Overlap.'), on);
+    // W-115d1a re-pin (D148 (6), D151; ticket item A3): no pointer to the screen's section
+    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds are selected for the overlap: Overlap.'), on);
     assert.ok(!on.includes('company list'), on);
     const st = store.get();
     const base = deckInputsOf(st)!;
