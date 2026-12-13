@@ -44,7 +44,8 @@ describe('performanceSourcesFrom', () => {
       instrument: { productClass: 'MF', nameKey: 'zeta', vendorKey: 'Zeta Large Cap Fund-Reg(G)', resolution: { method: 'name-match', confidence: 'exact' } } } as unknown as Holding;
     const read = performanceSourcesFrom({ blocks: { MF_PERF: UPLOADED as never }, dates: { MF_PERF: 'As on 2026-Nov-02' } }, FILE_BLOCK_TEXT);
     assert.deepEqual(Object.keys(read.MF!), ['Zeta Large Cap Fund-Reg(G)']);
-    assert.equal(buildPerformanceVM(computePerformance([h], read)).buckets[0]!.title, 'Equity MF, Regular plans, as on 2 Nov 2026');
+    // W-149: one date per upload (PD-57): the month-end label of the stated Mon 2 Nov 2026, not the stated day
+    assert.equal(buildPerformanceVM(computePerformance([h], read)).buckets[0]!.title, 'Equity MF, Regular plans, as on 31 Oct 2026');
     const unread = performanceSourcesFrom({ blocks: { MF_PERF: UPLOADED as never }, dates: { MF_PERF: '2-November-26' } }, FILE_BLOCK_TEXT);
     assert.equal(buildPerformanceVM(computePerformance([h], unread)).buckets[0]!.title, 'Equity MF, Regular plans, the file\'s date could not be read: 2-November-26');
   });

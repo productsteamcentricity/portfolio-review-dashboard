@@ -82,11 +82,13 @@ const DECK_NOT_NAMED = 'No benchmark is shown for the category Balanced Advantag
 const UNMATCHED_LIQ = '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Liquid Fund-Reg(G).';
 const UNMATCHED_BAL = '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Balanced Fund-Reg(G).';
 
+// W-149: one date per upload (PD-57): the benchmarks' date is the month-end label of the monitor's stated Mon 2 Nov
+// 2026 (31 Oct 2026), the date the tables print; only that date was re-pinned here.
 describe('KI-480 truth table: screen and slide', () => {
   test('row 1: matched fund, series present (the Debt control): its rows and no benchmark sentence, unchanged', async () => {
     const vm = await screen('v0');
     assert.deepEqual(rowsOf(vm, 'Debt MF'), ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index']);
-    assert.deepEqual(bucket(vm, 'Debt MF').notes.slice(1), ['Benchmarks as on 2 Nov 2026.']);
+    assert.deepEqual(bucket(vm, 'Debt MF').notes.slice(1), ['Benchmarks as on 31 Oct 2026.']);
     assert.ok(!/not in the data|not recognised|No benchmark is named|not matched/.test(foot(slideOf(await family('v0'), 'Debt MF'))));
   });
 
@@ -150,7 +152,7 @@ describe('KI-480 truth table: screen and slide', () => {
     const b = bucket(r.screen['s5Performance'] as PerformanceVM, 'Debt MF');
     // before: group:Liquid Fund, fund, bench, group:Ultra Short Duration Fund, bench (5 body rows)
     assert.deepEqual(b.rows.map((x) => `${x.kind}:${x.name}`), ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index']);
-    assert.deepEqual(b.notes, [RETURNS_NOTE, 'Benchmarks as on 2 Nov 2026.', '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Ultra Short Fund-Reg(G).']);
+    assert.deepEqual(b.notes, [RETURNS_NOTE, 'Benchmarks as on 31 Oct 2026.', '1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Ultra Short Fund-Reg(G).']);
     const s = slideOf(r, 'Debt MF');
     assert.equal(s.tables.length, 1);
     assert.deepEqual(s.tables[0]!.rows.map((x) => x.cells[0]!.text), ['Instrument Name', 'Liquid Fund', 'Alpha Liquid Fund-Reg(G)', 'CRISIL Liquid Debt Index']);
@@ -188,10 +190,10 @@ describe('KI-480 truth table: screen and slide', () => {
     const vm = await screen('v4');
     const b = bucket(vm, 'Debt MF');
     assert.equal(JSON.stringify({ rows: b.rows.map((x) => `${x.kind}:${x.name}`), notes: b.notes }),
-      JSON.stringify({ rows: ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index'], notes: [RETURNS_NOTE, 'Benchmarks as on 2 Nov 2026.'] }));
+      JSON.stringify({ rows: ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index'], notes: [RETURNS_NOTE, 'Benchmarks as on 31 Oct 2026.'] }));
     const s = slideOf(await family('v4'), 'Debt MF');
     assert.equal(s.tables.length, 1);
-    assert.ok(foot(s).startsWith(`${b.title}. ${RETURNS_NOTE} Benchmarks as on 2 Nov 2026.`), foot(s));
+    assert.ok(foot(s).startsWith(`${b.title}. ${RETURNS_NOTE} Benchmarks as on 31 Oct 2026.`), foot(s));
   });
 });
 
