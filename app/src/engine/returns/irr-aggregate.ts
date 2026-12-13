@@ -83,7 +83,8 @@ export function irrAggregateFor(returns: ReviewReturns, clientId: ClientId, scop
   if (scope.holdingIds.length === 0) {
     return missingBoth(STATUS.NOT_AVAILABLE, 'No holdings are named for this line, so the transactions file\'s XIRR cannot be shown to cover it.');
   }
-  const gap = coverageGap(tree, node, scope.holdingIds, family.result.reconciliation.holdingsWithoutFlows);
+  const rec = family.result.reconciliation;
+  const gap = coverageGap(tree, node, scope.holdingIds, rec.holdingsWithoutFlows, rec.refusedJoins.map((x) => x.holdingId));
   if (gap) return missingBoth(gap.status, gap.reason);
   return { fund: node.fund.xirr, bench: node.bench.xirr, basis: 'irr-tree' };
 }
@@ -104,25 +105,33 @@ function childByLabel(tree: readonly IrrNode[], parent: IrrNode, level: 'asset' 
 
 /** Why the node may not stand for the line (B2), or null when it may: the same holdings and no redeemed instrument. */
 function coverageGap(tree: readonly IrrNode[], node: IrrNode, lineIds: readonly HoldingId[],
-  withoutFlows: readonly HoldingId[]): { status: MissingStatus; reason: string } | null {
+  withoutFlows: readonly HoldingId[], refusedIds: readonly HoldingId[] = []): { status: MissingStatus; reason: string } | null {
   const line = new Set(lineIds);
   const inNode = new Set(node.holdingIds);
   const lacking = [...line].filter((id) => !inNode.has(id));
   const outside = [...inNode].filter((id) => !line.has(id));
-  const redeemed = descendants(tree, node).filter((n) => n.level === 'instrument' && n.redeemed).length;
-  if (lacking.length === 0 && outside.length === 0 && redeemed === 0) return null;
+  const instruments = descendants(tree, node).filter((n) => n.level === 'instrument');
+  const redeemed = instruments.filter((n) => n.redeemed).length;
+  // W-152 (amendment 5 of ticket check 26; D147, D149): an instrument not matched to a holding (a similar name the join
+  // refused) counts as a redeemed one does (NOT COMPARABLE), in its own part.
+  const notMatched = instruments.filter((n) => n.refusedFor !== undefined).length;
+  if (lacking.length === 0 && outside.length === 0 && redeemed === 0 && notMatched === 0) return null;
   const parts: string[] = [];
   if (lacking.length > 0) {
     const noFlow = new Set(withoutFlows);
-    const nf = lacking.filter((id) => noFlow.has(id)).length;
-    const elsewhere = lacking.length - nf;
+    const refused = new Set(refusedIds);
+    const rf = lacking.filter((id) => noFlow.has(id) && refused.has(id)).length;
+    const nf = lacking.filter((id) => noFlow.has(id)).length - rf;
+    const elsewhere = lacking.length - nf - rf;
     if (nf > 0) parts.push(`${plural(nf, 'holding has', 'holdings have')} no flow in the IRR file`);
+    if (rf > 0) parts.push(`${plural(rf, 'holding is', 'holdings are')} not matched to the flows the IRR file holds under a similar name`);
     if (elsewhere > 0) parts.push(`${plural(elsewhere, 'holding has', 'holdings have')} flows that are not in this node (left out for an invalid benchmark, or under another label in the IRR file)`);
   }
   if (outside.length > 0) parts.push(`the node also holds ${plural(outside.length, 'holding', 'holdings')} not on this line`);
   if (redeemed > 0) parts.push(`the node also holds ${plural(redeemed, 'redeemed instrument', 'redeemed instruments')} (flows in the IRR file, no current holding)`);
+  if (notMatched > 0) parts.push(`the node also holds ${plural(notMatched, 'instrument', 'instruments')} not matched to a holding (flows in the IRR file)`);
   const head = `XIRR covers ${line.size - lacking.length} of ${plural(line.size, 'holding', 'holdings')} on this line`;
-  return { status: outside.length > 0 || redeemed > 0 ? STATUS.NOT_COMPARABLE : STATUS.PARTIAL, reason: `${head}: ${parts.join('; ')}.` };
+  return { status: outside.length > 0 || redeemed > 0 || notMatched > 0 ? STATUS.NOT_COMPARABLE : STATUS.PARTIAL, reason: `${head}: ${parts.join('; ')}.` };
 }
 
 /** The node's descendants (the tree lists every parent before its children). */

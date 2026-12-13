@@ -112,6 +112,8 @@ export type ReturnsScopeVM = {
   method: string;
   /** "Contributions cover 5 holdings; 1 holding is left out (no XIRR, or no positive market value)." */
   coverageText: string;
+  /** W-152 (D152): the engine's Contributions.base; at 'zero' or 'negative' no contribution prints. */
+  contributionBase: 'positive' | 'zero' | 'negative';
   unassigned: ReturnsUnassigned | null;
   reconciled: boolean;
   /** Reconciliation and missing-value notes, plain sentences without an en or em dash (D-029). */

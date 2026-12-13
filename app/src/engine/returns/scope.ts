@@ -262,7 +262,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     const gap = irr ? 'no-flows' : 'no-irr-file';
     return {
       scope: key, fund: xirrGap(gap), bench: xirrGap(irr ? 'no-benchmark' : 'no-irr-file'), tree: [],
-      reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [] },
+      reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [], refusedJoins: [], notMatched: [] },
       unassigned: null,
       contributions: computeContributions(inScope.map((h) => contributionInput(h, h.xirr)), [h0(holdings)].filter(Boolean) as string[]),
     };
@@ -319,10 +319,24 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   const fund = familyFund.filter((t) => scopeKeys.has(kOf(t)) && keepKey(kOf(t)));
   const bench = irr.bench.filter((t) => scopeKeys.has(kOf(t)) && keepKey(kOf(t)));
 
-  // 4. The tree, redeemed instruments and holdings without flows.
-  const tree = buildIrrTree(fund, bench, { holdingsFor: scopedJoin, clientLabel: opts.clientLabel });
+  // 4. The tree, redeemed instruments and holdings without flows. W-152: an instrument no holding joins whose name is a
+  // similar name of a refused holding of its client (over the whole review, in the scope or not) is "not matched to a
+  // holding", never redeemed; the join itself is unchanged (read only).
+  const refused = opts.join ? new Map<HoldingId, string[]>() : refusedCandidates(holdings, irr.fund, join);
+  const refusedForName = new Map<string, HoldingId[]>();
+  for (const [id, names] of refused) {
+    const clientId = holdings.find((h) => h.id === id)!.clientId as ClientId;
+    for (const n of names) { const k = instrumentKey(clientId, n); refusedForName.set(k, [...(refusedForName.get(k) ?? []), id]); }
+  }
+  const tree = buildIrrTree(fund, bench, { holdingsFor: scopedJoin, clientLabel: opts.clientLabel }).map((n) => {
+    const by = n.level === 'instrument' && n.redeemed ? refusedForName.get(instrumentKey(n.clientId, n.label)) : undefined;
+    return by ? { ...n, redeemed: false, refusedFor: by } : n;
+  });
   const instrumentNodes = tree.filter((n) => n.level === 'instrument');
   const redeemed = instrumentNodes.filter((n) => n.redeemed).map((n) => ({
+    clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows,
+  }));
+  const notMatched = instrumentNodes.filter((n) => n.refusedFor !== undefined).map((n) => ({
     clientId: n.clientId!, instrumentName: n.label, flows: n.fund.flows,
   }));
   // A holding's own flows are those of its instrument across the whole family (base-file clients), before the
@@ -337,12 +351,15 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     }
   }
   const holdingsWithoutFlows = inScope.filter((h) => !flowsOfHolding.has(h.id)).map((h) => h.id);
+  const refusedJoins = inScope.filter((h) => refused.has(h.id) && !flowsOfHolding.has(h.id))
+    .map((h) => ({ holdingId: h.id, clientId: h.clientId as ClientId, irrNames: refused.get(h.id)! }));
 
   // 5. Reconciliation: the split instruments of an advisor scope (step 2), then the injected rule (D13; none defined).
   const reasons = [...splitReasons, ...(opts.reconcile ? opts.reconcile({ scope, fund, holdings: inScope }) : [])];
   const reconciliation: IrrReconciliation = {
     reconciled: reasons.length === 0, reasons, irrOnlyClients: [...irrOnly.values()], redeemed,
     invalidBenchmark: [...invalid].filter(([k]) => scopeKeys.has(k)).map(([, x]) => x), holdingsWithoutFlows,
+    refusedJoins, notMatched,
   };
   const guard = (r: XirrResult, flows: readonly Transaction[]): XirrResult => (reconciliation.reconciled ? r : xirrGap('not-reconciled', flowsOf(flows)));
   const root = tree[0]!;
@@ -395,6 +412,36 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     unassigned,
     contributions,
   };
+}
+
+/**
+ * W-152 (D141, D143 and D147, the Moderator's decisions under the owner's delegation of 10 Dec 2026; he can overturn
+ * them): the holdings the join refused, each with its candidate IRR names (the client's names in the file's order, one
+ * per normalised spelling). A holding is refused when `join` joins it to no name of the file and a name of its client is
+ * a candidate: the same normalised name, or a name whose stated features agree with the holding's and that the matcher
+ * (engine/match, unchanged) takes on its own. A candidate may be a different fund: a refusal never says the two are one
+ * fund. Reads the join and the guard's helpers; changes neither.
+ */
+export function refusedCandidates(holdings: readonly Holding[], fund: readonly Transaction[], join: HoldingJoin): Map<HoldingId, string[]> {
+  const namesOf = new Map<ClientId, string[]>();
+  for (const t of fund) {
+    if (t.instrumentName === null) continue;
+    const l = namesOf.get(t.clientId) ?? [];
+    if (!l.some((n) => normaliseLabel(n) === normaliseLabel(t.instrumentName))) l.push(t.instrumentName);
+    namesOf.set(t.clientId, l);
+  }
+  const joined = new Set<HoldingId>();
+  for (const [c, ns] of namesOf) for (const n of ns) for (const id of join(c, n)) joined.add(id);
+  const out = new Map<HoldingId, string[]>();
+  const cache: TokenCache = new Map();
+  for (const h of holdings) {
+    if (h.clientId === null || joined.has(h.id)) continue;
+    const me = statedOf(h.instrumentName);
+    const c = (namesOf.get(h.clientId) ?? []).filter((n) => normaliseLabel(n) === normaliseLabel(h.instrumentName)
+      || (statedFeaturesAgree(me, statedOf(n)) && matchInstrument(h.instrumentName, h.amcLabel ?? '', [n], cache) === n));
+    if (c.length > 0) out.set(h.id, c);
+  }
+  return out;
 }
 
 function contributionInput(h: Holding, x: Value<number>): ContributionInput {

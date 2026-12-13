@@ -88,6 +88,12 @@ export type IrrNode = {
   holdingIds: HoldingId[];
   /** True for an instrument with flows and no current holding: kept in since-inception totals, footnoted (OD-4). */
   redeemed: boolean;
+  /**
+   * W-152: set (and `redeemed` false) on an instrument no holding joins whose name is a similar name of a holding of its
+   * client that the join refused (IrrReconciliation.refusedJoins, over the whole review): "not matched to a holding",
+   * never "Redeemed". Absent on every other node.
+   */
+  refusedFor?: HoldingId[];
 };
 
 /** How the flows of a scope reconcile to its holdings (OD-4; KI-049). */
@@ -106,6 +112,15 @@ export type IrrReconciliation = {
   invalidBenchmark: Array<{ clientId: ClientId; instrumentName: string; reason: string }>;
   /** Included holdings of the scope with no fund flow in the IRR file. */
   holdingsWithoutFlows: HoldingId[];
+  /**
+   * W-152 (the Moderator's decisions D147 and D149, under the owner's delegation of 10 Dec 2026; he can overturn them):
+   * the scope's holdings without flows (a subset of `holdingsWithoutFlows`) for which the IRR file holds a similar name of
+   * their client that the join refused; `irrNames` in the file's order. Data only: the join is not changed. Empty when a
+   * join is given to computeScopeReturns.
+   */
+  refusedJoins: Array<{ holdingId: HoldingId; clientId: ClientId; irrNames: string[] }>;
+  /** W-152: instruments with flows and no holding of the scope that are a similar name of a refused holding (not in `redeemed`). */
+  notMatched: Array<{ clientId: ClientId; instrumentName: string; flows: number }>;
 };
 
 /**

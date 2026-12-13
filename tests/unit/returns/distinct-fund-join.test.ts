@@ -107,16 +107,22 @@ describe('W-143 (a): T-24\'s 44 pairs in all 6 placements through returnsForRevi
 
 describe('W-143 (g): a held fund without flows never takes a redeemed similar fund\'s flows (72 pairs, one- and two-word houses)', () => {
   test('none of 72 joins: the holding keeps its base 22.22%, is listed without flows, the other fund stays redeemed', (t) => {
-    const wrong: string[] = [];
+    const wrong: string[] = []; let refusedCount = 0;
     for (const [house, amc] of HOUSES) for (const [held, gone] of OPEN) {
       const B = openName(house, held), A = openName(house, gone);
       const H = [holding('hB', B, 1, 22.22, 'c', amc)];
       const r = computeScopeReturns(FAMILY, irrOf(flowsA(A, 'c')), H);
+      // W-152 (re-pinned): the join is unchanged (no join, base 22.22%); the other fund is "Redeemed" when it is no candidate
+      // of the holding, else the join refused it: it is "not matched to a holding" and the holding is listed as refused.
+      const refused = r.reconciliation.refusedJoins.some((x: Any) => x.holdingId === 'hB' && x.irrNames.includes(A));
       const ok = r2(r.contributions.rows[0]!.xirr) === 22.22 && r.reconciliation.holdingsWithoutFlows.includes('hB' as Any)
-        && r.reconciliation.redeemed.some((x: Any) => x.instrumentName === A);
+        && (refused ? r.reconciliation.notMatched.some((x: Any) => x.instrumentName === A) && r.reconciliation.redeemed.length === 0
+          : r.reconciliation.redeemed.some((x: Any) => x.instrumentName === A) && r.reconciliation.notMatched.length === 0);
+      if (refused) refusedCount++;
       if (!ok) wrong.push(`${house}: ${held} <- ${gone}`);
     }
-    t.diagnostic(`open case: wrong joins ${wrong.length} of ${OPEN.length * HOUSES.length}`);
+    t.diagnostic(`open case: wrong joins ${wrong.length} of ${OPEN.length * HOUSES.length}; refused (a different fund, not matched to a holding) ${refusedCount}`);
+    assert.equal(refusedCount, 45);
     assert.equal(OPEN.length * HOUSES.length, 72);
     assert.deepEqual(wrong, []);
   });
