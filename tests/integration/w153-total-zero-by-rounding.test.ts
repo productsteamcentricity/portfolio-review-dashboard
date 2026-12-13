@@ -258,17 +258,46 @@ test('IV (invested 10 + 20 - 30 L): the invested total is 0, so the absolute ret
   assert.ok(m.get(keyOf(m, 'client:'))!.deck.some((x) => x.endsWith('table: Grand Total§ |  |  | 0.00 | 30.00 | 30.00 | 100.00% | — | — | —')));
 });
 
-test('S3 (sub-paise parts, true total -0.002 rupee): the screen gives the zero sentence and no absurd figure', async () => {
-  const m = await run(exact([row(CTRL, 1e6, { folio: 'Z2' }), row(FX, 2e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })], [1000000.006, 1999999.996, -3000000.004], [1e6, 1e6, 1e6], false), I2());
+// W-153 fix round (the Moderator's decision D160 under the owner's delegation of 10 Dec 2026): the reconciliation decides
+// its sums at the paisa as the totals are (engine/validate/reconcile.ts), so a book whose sub-paise parts net to under half
+// a paisa exports, and reads as its exactly-zero twin. S3 was an EXPECTED GAP (both exports refused): flipped.
+const twinPairs: Record<string, [unknown[], number[], number[], number[]]> = {
+  // id: [book, values, twin values (the part that is zero, exactly), invested]
+  S3: [[row(CTRL, 1e6, { folio: 'Z2' }), row(FX, 2e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })], [1000000.006, 1999999.996, -3000000.004], [1000000, 2000000, -3000000], [1e6, 1e6, 1e6]],
+  // B18 (financial review V-159b): a fund at 1,00,002.29877 bought for 1,00,002.30 (true gain -0.00123 rupee) beside 5,00,000 at cost
+  B18: [[row(CTRL, 1, { folio: 'A1' }), row(CR, 1, { folio: 'A2', ...debt })], [100002.29877, 500000], [100002.30, 500000], [100002.30, 500000]],
+};
+for (const [id, [book, mv, twin, inv]] of Object.entries(twinPairs)) {
+  test(`${id} (sub-paise parts netting to under half a paisa): both exports go through at every scope and every sentence and status reads as its exactly-zero twin`, async () => {
+    const m = await run(exact(book, mv, inv, false), I2());
+    const z = await run(exact(book, twin, inv, false), I2());
+    assert.deepEqual([...m.keys()], [...z.keys()]);
+    for (const [k, o] of m) {
+      assert.deepEqual(o.errors, [], `${id} ${k}`);
+      assert.deepEqual(totalLines(o), totalLines(z.get(k)!), `${id} ${k}`);
+      assert.equal(texts(o).filter((t) => ABSURD.test(t)).length, 0, `${id} ${k}`);
+    }
+  });
+}
+
+test('B16 (a 10 L family whose Debt holds +5,639.2779 and -5,639.28 rupees): EXPECTED GAP, FOR THE MODERATOR', async () => {
+  // The Debt class is 0 to the paisa (true -0.0021 rupee) while the family total keeps that remainder in its float sum, so
+  // the classes no longer add up to the total within the unchanged tolerance, and the class percentages (a check this round
+  // may not touch) add up to a hair under 100. No reconcile change without a wider tolerance clears it: both exports are
+  // refused at every scope, as at the head before this round. It exported at the base.
+  const m = await run(exact([row(CTRL, 1, { folio: 'A1' }), row(CR, 1, { folio: 'A2', ...debt }), row(GILT, 1, { folio: 'A3', ...debt })], [1e6, 5639.2779, -5639.28], [9e5, 5000, -5000], false), I2());
   for (const [k, o] of m) {
-    const s = o.vm.scopes.find((x: any) => x.key === k) ?? o.vm.scopes[0];
-    assert.ok([ZERO_TOTAL_NOTE].includes(s.coverageText), k);
-    assert.equal(count([JSON.stringify(o.vm.scopes)], 'below zero'), 0, k);
-    assert.equal(texts(o).filter((t) => ABSURD.test(t)).length, 0, k);
-    // EXPECTED GAP (FOR THE MODERATOR, outside this piece's files): the reconciliation (engine/validate/reconcile.ts,
-    // tolerance 1e-12 Cr) compares the total of 0 with the holdings' own float sum (-2e-10 Cr) and refuses both exports.
     assert.equal(o.errors.length, 2, k);
-    for (const e of o.errors) assert.match(e, /is not the sum of its holdings/);
+    for (const e of o.errors) assert.match(e, /Classes do not add up to the total: the market values of the classes, the total line and the review total differ/);
+  }
+});
+
+test('F2: the adviser sheet\'s Grand Total holds 0 for -33 + 22 + 11 lakh in either row order (the look-through total at the paisa)', async () => {
+  for (const book of [[row(CR, -3.3e6, { folio: 'A3', ...debt }), row(CTRL, 2.2e6, { folio: 'A1' }), row(FX, 1.1e6, { folio: 'A2' })],
+    [row(FX, 1.1e6, { folio: 'A2' }), row(CTRL, 2.2e6, { folio: 'A1' }), row(CR, -3.3e6, { folio: 'A3', ...debt })]]) {
+    const m = await run(baseWith(book), I2());
+    const ad = m.get(keyOf(m, 'advisor:'))!.book;
+    assert.deepEqual([ad.get('Portfolio Overview!R4C3'), ad.get('Portfolio Overview!R4C5'), ad.get('Portfolio Overview!R5C5')], ['0', '% CMV: NOT APPLICABLE', ZERO_TOTAL_NOTE]);
   }
 });
 
