@@ -118,6 +118,11 @@ export function reconcile(r: Input): ValidationResult[] {
       const anyPct = r.assets.assets.some((a) => a.line.pct.kind === 'value');
       return anyPct ? fail('Percentages are given although the total market value is 0 or missing.', incIds) : null;
     }
+    /* W-144: a share of a total below zero is not applicable (pctOf, the Moderator's decision D124 (3) / D128 (4)) */
+    if (t < 0) {
+      const anyPct = r.assets.assets.some((a) => a.line.pct.kind === 'value');
+      return anyPct ? fail('Percentages are given although the total market value is below zero.', incIds) : null;
+    }
     const s = sumOf(r.assets.assets.map((a) => v(a.line.pct)));
     if (s === null || !sameAmount(s, 100)) return fail(`The class percentages add up to ${s === null ? 'nothing' : s}, not 100.`, incIds);
     for (const a of r.assets.assets) {
@@ -172,7 +177,7 @@ export function reconcile(r: Input): ValidationResult[] {
         const fromRows = sumOf(mx.rows.filter((row) => row.kind === 'asset').map((row) => vu(row.cells[j])));
         if (!agree(v(c.cmv), fromRows ?? 0)) return fail(`The ${mx.level} column "${c.label}" is not the sum of its classes.`, incIds);
       }
-      if (t !== null && t !== 0) {
+      if (t !== null && t > 0) {
         const share = sumOf(mx.columns.map((c) => v(c.sharePct)));
         if (share === null || !sameAmount(share, 100)) return fail(`The ${mx.level} shares do not add up to 100.`, incIds);
       }

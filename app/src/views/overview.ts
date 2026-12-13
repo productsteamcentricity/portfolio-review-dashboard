@@ -13,7 +13,7 @@ import type {
 import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
 import { categoryColour, liquidityColours } from './colours.ts';
-import { buildNotes, liquidityLinesLeftOut, moneyFindingsAffecting, pieLeftOut, statusNoteId, zeroTotal } from './notes.ts';
+import { buildNotes, liquidityLinesLeftOut, moneyFindingsAffecting, pieLeftOut, negativeTotal, statusNoteId, zeroTotal } from './notes.ts';
 import { displayCount, displayMoney, displayPct, displayRounded, plainText, scaleMoney, unitHeader } from './format.ts';
 
 export const PREVIEW_MARKER = 'Preview build, not for client use';
@@ -39,6 +39,8 @@ function figureNotes(ctx: Ctx, x: Value<number>, role: FigureRole, extra: readon
   if (x.kind === 'missing') {
     if (investedLike && t.invested.kind === 'missing') out.push('no-invested');
     else if ((role === 'pct' || role === 'coverage') && zeroTotal(ctx.review) && x.status === STATUS.NOT_APPLICABLE) out.push('zero-total');
+    /* W-144 (TC-22 amendment 1): only a share maps to the below-zero note; a coverage of a zero line keeps its own */
+    else if (role === 'pct' && negativeTotal(ctx.review) && x.status === STATUS.NOT_APPLICABLE) out.push('negative-total');
     else out.push(statusNoteId(x.status));
   } else if (x.stale) {
     out.push(statusNoteId(STATUS.STALE));
@@ -94,7 +96,7 @@ function pie(id: PieChart['id'], title: string, slices: PieSlice[], total: Value
   const shown = slices.filter((s) => s.pct.value.kind === 'value' && s.pct.value.v > 0);
   let emptyStatus: MissingStatus | null = null;
   if (shown.length === 0) {
-    emptyStatus = total.kind === 'missing' ? total.status : zeroTotal(review) ? STATUS.NOT_APPLICABLE : STATUS.NOT_AVAILABLE;
+    emptyStatus = total.kind === 'missing' ? total.status : zeroTotal(review) || negativeTotal(review) ? STATUS.NOT_APPLICABLE : STATUS.NOT_AVAILABLE;
   }
   return { id, title, slices: shown, emptyStatus };
 }

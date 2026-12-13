@@ -21,6 +21,7 @@ import { STATUS_PHRASE, displayPct, plainText, plural, unitName } from './format
 export const NOTE_ORDER = [
   'as-on', 'unit', 'gain-def', 'partial-invested', 'no-invested', 'excluded', 'unknown', 'pie-left-out',
   'liquidity-left-out', 'money-invalid', 'money-disagree', 'no-client', 'zero-total',
+  'negative-total',
 ] as const;
 export type FixedNoteId = (typeof NOTE_ORDER)[number];
 
@@ -125,6 +126,17 @@ export function zeroTotal(review: Review): boolean {
 }
 
 /**
+ * True when the review's total market value is below zero, so every share of it is NOT APPLICABLE (W-144: the
+ * Moderator's decision D124 (3) / D128 (4) under the owner's delegation of 10 Dec 2026; the live page prints the share).
+ */
+export function negativeTotal(review: Review): boolean {
+  return review.totals.cmv.kind === 'value' && review.totals.cmv.v < 0;
+}
+
+/** The sentence of a total below zero (the review's or the scope's total), word for word as decided (D124 (3)). */
+export const NEGATIVE_TOTAL_NOTE = 'The total market value is below zero, so each share of it is not applicable.';
+
+/**
  * The asset classes the asset pie leaves out because their market value is 0 or less (a pie shows shares above zero;
  * D-039 point 2), in the asset order. Only while the total market value is above zero: then a share above zero is a
  * market value above zero; otherwise the pie is not drawn and says why.
@@ -198,6 +210,7 @@ export function fixedNotes(review: Review): Map<FixedNoteId, string> {
   if (c.withoutDistributor > 0) parts.push(`${plural(c.withoutDistributor, 'holding names', 'holdings name')} no distributor (shown under Distributor not given)`);
   if (parts.length > 0) out.set('no-client', `${parts.join('; ')}.`);
   if (zeroTotal(review)) out.set('zero-total', 'The total market value is 0.00, so each share of it is not applicable.');
+  if (negativeTotal(review)) out.set('negative-total', NEGATIVE_TOTAL_NOTE);
   return out;
 }
 
