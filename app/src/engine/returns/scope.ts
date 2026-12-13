@@ -85,7 +85,7 @@ const isFundOfFunds = (name: string): boolean => / fund of funds? | fof /.test(`
 //   R5 "-P" / "-R" right after IDCW or Div read as payout / reinvestment (after any other word they stay).
 // Nothing else is cleaned (D141: the demat marker and the "formerly" / "erstwhile" bracket are compared as written, so
 // those spellings are refused; they are a later piece). Also refused (D133 (3)): "DP" / "RP" as a plan, a scheme-code
-// prefix, an index provider ("Nifty Midcap 150" against "Midcap 150"); a name stating BOTH plans never joins.
+// prefix, an index provider ("Nifty Midcap 150" against "Midcap 150"); a name stating BOTH plans never joins a name it does not equal (W-143c, D143: an equal name always joins).
 const ISIN = /\bIN[EF][A-Z0-9]{4}[0-9]{2}[A-Z0-9]{2}[0-9]\b/gi;
 function guardClean(name: string): string {
   return name
@@ -96,7 +96,7 @@ function guardClean(name: string): string {
 }
 
 /** What the guard reads of one name (on its cleaned form; the ISINs on the name as written). `bothPlans`: the name states
- * Direct AND Regular (its plan then reads null for the tie checks, but the name itself never joins). */
+ * Direct AND Regular (its plan then reads null for the tie checks, but the name itself joins only an equal name: step 1, W-143c, D143). */
 type Stated = { clean: string; isins: string; plan: 'direct' | 'regular' | null; bothPlans: boolean; payout: 'payout' | 'reinvest' | null; option: string; numbers: string; fof: boolean };
 function statedOf(name: string): Stated {
   const clean = guardClean(name);
@@ -147,7 +147,7 @@ const legacyKey = (name: string): string => normalize(name).join(' ');
  *      states the other plan;
  *   4. an IRR name picked in 3 by holdings of two or more different normaliseLabels joins none of them.
  * The stated features and distinctive words are read on the guard's cleaned names (guardClean, D133 (2), D141); a name
- * stating both Direct and Regular never joins (step 1 included).
+ * stating both Direct and Regular joins only an equal name (step 1; W-143c, the Moderator's decision D143).
  * A holding that joins nothing is "without flows" (its base-file XIRR, D11), and an IRR instrument no holding joins is
  * redeemed (OD-4): where the join is not certain the holding keeps its base-file figure, never another fund's (D121).
  */
@@ -183,7 +183,9 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     const k = instrumentKey(h.clientId, hit);
     const c = claimers.get(k);
     if (c) c.push(h); else claimers.set(k, [h]);
-    if (stated(h.instrumentName).bothPlans || stated(hit).bothPlans) continue; // a name stating both plans never joins
+    // An equal name always joins (W-143c; the Moderator's decision D143): none of the guard's refusals applies to this
+    // pair, a name stating both plan words included ("Regular Savings Fund - Direct Plan"). Such a claimed name stays
+    // closed to every holding of another name (step 2 below), so this adds only joins of equal names.
     const l = m.get(k);
     if (l) l.push(h.id); else m.set(k, [h.id]);
   }
@@ -199,7 +201,7 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
       return !by || by.some((o) => !me.bothPlans && !stated(o.instrumentName).bothPlans && statedFeaturesEqual(stated(o.instrumentName), me) && words(o.instrumentName, amc) === mine);
     };
     const cands = namesOf.get(clientId)!.filter((n) => open(n) && statedFeaturesAgree(me, stated(n)));
-    // a name stating both plans never joins: such a holding keeps nothing, such a name is never kept (both stay in `cands`
+    // a name stating both plans joins only an equal name (step 1): such a holding keeps nothing, such a name is never kept (both stay in `cands`
     // for the tie checks below, so this can only refuse)
     const kept = me.bothPlans ? [] : cands.filter((c) => !stated(c).bothPlans && words(c, amc) === mine && matchInstrument(h.instrumentName, amc, [c], cache) === c);
     if (new Set(kept.map((c) => normaliseLabel(c))).size !== 1) continue;
