@@ -192,7 +192,8 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
     const perf = x.cards.filter((k) => k.ruleId === 'PERF-06');
     assert.equal(perf.length, 2);
     assert.equal(x.result.attention.filter((key) => perf.some((k) => k.key === key)).length, 1);
-    assert.ok(x.notes.includes('1 further observation needing attention is not on this slide'), x.notes);
+    // W-115d1a re-pin (D150 (M4), D151 (3); ticket check 27 amendment 3): one voice, no reason, the where-sentence by card key
+    assert.ok(x.notes.includes('1 further finding needing attention is not on this slide. It is on the Observations slide.'), x.notes);
     assert.ok(x.rows[0]!.endsWith(`continued monitoring.${CONTINUED_C13}`), x.rows[0]!.slice(-160));
     assertNoFragment(x);
   });
@@ -304,7 +305,8 @@ describe('W-104a: C-07 cuts a long row at a part end, never inside a sentence', 
       assert.equal(row, kind === 'parts' ? `Diagnosis: ${part(k, 'Diagnosis')}${CONTINUED_NOT_IN_DECK}`
         : `Diagnosis: ${Array.from({ length: K }, (_x, i) => nameOf(i)).join(', ')} and ${n - K} other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring.${CONTINUED_NOT_IN_DECK}`);
       if (kind === 'short') assert.ok(K >= 1 && K <= n - 2, String(K));
-      assert.equal(CONTINUED_NOT_IN_DECK, ' (the full text is in section 3 of the review, not in this deck)');
+      // W-115d1a re-pin (D148 (6), D151; ticket item A7): no pointer to the screen's section
+      assert.equal(CONTINUED_NOT_IN_DECK, ' (the full text is not in this deck)');
     }
   });
 });

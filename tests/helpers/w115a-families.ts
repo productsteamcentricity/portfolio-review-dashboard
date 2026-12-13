@@ -23,7 +23,9 @@ export type Fam = { id: string; book?: unknown[]; bytes?: Uint8Array; asOn?: [nu
   /** W-115a2 fix: a picked deck of exactly these slides of the C-07/C-08/C-13/C-14 group (the others of the group off). */
   picks?: readonly string[];
   /** W-115b (ticket check 21 amendment 1): the analyst edits the first card of this rule that has a text before the deck is made. */
-  edit?: string };
+  edit?: string;
+  /** W-115d1a: the overlap's ticked funds and threshold, an adviser scope by its label, and a picked deck of ONLY `picks`. */
+  sel?: number[]; thr?: number; advisor?: string; only?: boolean };
 
 export function families(): Fam[] {
   const fams: Fam[] = [
@@ -86,8 +88,11 @@ export async function fullDeckOf(f: Fam): Promise<{ bytes: Uint8Array; names: st
     if (!card) throw new Error(`${f.id}: no ${f.edit} card to edit`);
     store.dispatch({ type: 'observation-edit', key: card.key, scopeKey: st.scopeKey, ruleId: card.ruleId, fingerprint: card.fingerprint, textGenerated: card.text, text: 'The analyst reworded this finding for the review.' } as never);
   }
+  if (f.advisor) { const d = store.get().review!.distributors.find((x: { label: string }) => x.label === f.advisor)!; store.dispatch({ type: 'scope-picked', key: `advisor:${d.id}` } as never); }
+  if (f.sel) store.dispatch({ type: 'overlap-funds', selected: f.sel } as never);
+  if (f.thr !== undefined) store.dispatch({ type: 'overlap-threshold', pct: f.thr } as never);
   acknowledgeAllCatalogue(store);
-  if (f.picks) for (const id of ['C-07', 'C-08', 'C-13', 'C-14']) store.dispatch({ type: 'deck-pick', id, on: f.picks.includes(id) } as never);
+  if (f.picks) for (const id of f.only ? Array.from({ length: 30 }, (_x, i) => `C-${String(i + 1).padStart(2, '0')}`) : ['C-07', 'C-08', 'C-13', 'C-14']) store.dispatch({ type: 'deck-pick', id, on: f.picks.includes(id) } as never);
   const out = await store.exportFrameDeck({ kind: f.picks ? 'picked' : 'full' } as never);
   if (out.kind !== 'deck') throw new Error(`${f.id}: no full deck`);
   const deck = saved.find((x: { kind: string }) => x.kind === 'pptx')!;

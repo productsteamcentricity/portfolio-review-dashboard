@@ -227,9 +227,13 @@ test('EXPECTED GAP (its own piece, D149 (2)): a float zero total (10 + 20 - 30 l
 });
 
 // Protection books (amendment 6): positive totals that LOAD AN IRR FILE, every output byte-identical to the base 5a04a48.
+// W-115d1a re-pin (the Moderator's decisions D148, D151 and D155 under the owner's delegation of 10 Dec 2026): the deck bytes change
+// with the client-deck wording (Z2: the negative fund named on the Review Snapshot, the overlap lines; ZULU: the overlap lines and the
+// slide form of the upload dates sentence); the workbook bytes change only through its Audit Log line, which records the deck's bytes
+// and SHA-256 (the deck is exported first); every section 4 view-model hash (vm) is unchanged.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '0ae2c74751794dc291381a5044faedeb40257f473159f7941ca99c503e741d52', book: '2eafdd4b32b6f207b7dcaf4083d8908bb98738fb18988ab299cfeedf5d283e57', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
-  ZULU: { deck: '4603eaf7e158de620a347d0e33bf6caacce97349a7bba0d873fa08bec201ee3f', book: 'fa0b099ca39c54685b96d1d01924447406c4d70fd006116a69220da4ec582aed', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: 'd2faae426fcc6b9a5163bbbb601e0c19b4c6c46972f162b44613a5222e6c2843', book: '1fe7502b1f207e96ee873258b62a07d2b977cdbed17a378704854cb75c856d4a', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
+  ZULU: { deck: 'addb5ed788300172cf1bed91ce84417db91da253e565792301e550c3670f119e', book: '61c62456e3c02fcfe8e76378bb63f21b2079920b57251be21d07d0f7ea27649c', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

@@ -11,7 +11,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C07_IN_NOTES, CONTINUED_NOT_IN_DECK, C07_NO_VERDICT, C07_NOT_SHOWN, c07Facts, CONTINUED_C13, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C07_IN_NOTES, CONTINUED_NOT_IN_DECK, C07_NO_VERDICT, C07_NOT_SHOWN, c07Facts, CONTINUED_C13, furtherSentence, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { RULES } from '../../../app/src/observations/rules/index.ts';
 import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
@@ -56,8 +56,9 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.deepEqual(result.covered, ['concentration', 'overlap', 'fund-quality']);
     const on = onSlide(s);
     assert.ok(on.startsWith('Family. Portfolio as on 30 Sep 2026.'), on);
-    assert.ok(on.includes('3 further observations needing attention are not on this slide'), on);
-    assert.ok(on.includes('1 further positive observation is not on this slide (4 at most), on the Observations slide.'), on);
+    // W-115d1a re-pin (D150 (M4), D151 (3); ticket check 27 amendment 3): one voice, no reason, the where-sentence by card key
+    assert.ok(on.includes('3 further findings needing attention are not on this slide. They are on the Observations slide.'), on);
+    assert.ok(on.includes('1 further positive finding is not on this slide. It is on the Observations slide.'), on);
     // W-115a1 re-pin (D106 R1; D102): no rule id and no mark in the set-aside sentence
     assert.ok(on.includes('1 analyst edit was set aside: evidence changed; the generated text is printed.'), on);
     assert.ok(!on.includes('(CON-01)'), on);
@@ -182,7 +183,8 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.ok(rowsOf(s)[0]!.includes(`here.${CONTINUED_NOT_IN_DECK}`), rowsOf(s)[0]!.slice(-200));
     const on = onSlide(s);
     assert.ok(!/Observations slide\)|on the Observations slide/.test(rowsOf(s).join(' ') + on.replace('This deck has no Observations slide', '')), on);
-    assert.ok(on.includes('1 further positive observation is not on this slide (4 at most), they are in section 3 of the review, not in this deck.'), on);
+    // W-115d1a re-pin (amendment 3): no Observations slide in the deck, so "not in this deck"
+    assert.ok(on.includes('1 further positive finding is not on this slide. Its text is not in this deck.'), on);
     assert.ok(on.includes('This deck has no Observations slide: it is not among the slides of this deck; the observations are in section 3 of the review.'), on);
   });
 
@@ -195,5 +197,32 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.equal(result.cut.length, 3, JSON.stringify(result.cut));
     assert.deepEqual(result.covered, ['concentration', 'overlap', 'fund-quality']);
     assertContentArea(inv.slides[0]!);
+  });
+});
+
+// W-115d1a (the Moderator's decisions D150 (M4) and D151 (3) under the owner's delegation of 10 Dec 2026; he can overturn them;
+// ticket items A8, A9 as amended by ticket check 27 amendment 3): the "further ..." lines in one voice, no reason, and D140's
+// where-sentence chosen by card key: all on the Observations slide, none on it (left out by it), or a mix (no where-sentence).
+describe('W-115d1a: the further lines of C-07 and their where-sentence', () => {
+  const keysOf = (c: ReturnType<typeof composition>, vm: ReturnType<typeof vmOf>, ks: number[]) => new Set(ks.map((k) => vm.groups.flatMap((g) => g.items).find((x) => x.id === c.shown[k]!.observation.id)!.key));
+  test('a mix: one of the 3 further attention cards is left out of the Observations slide: no where-sentence', async () => {
+    const { c, vm } = run();
+    const on = onSlide((await draw(c, vm, { c13LeftOut: keysOf(c, vm, [9]) })).inv.slides[0]!);
+    assert.ok(on.includes('3 further findings needing attention are not on this slide.'), on);
+    assert.ok(!/needing attention are not on this slide\. (They|Their)/.test(on), on);
+    assert.ok(on.includes('1 further positive finding is not on this slide. It is on the Observations slide.'), on);
+  });
+  test('none on the Observations slide (all left out by it): "Their texts are not in this deck." / "Its text is not in this deck."', async () => {
+    const { c, vm } = run();
+    const on = onSlide((await draw(c, vm, { c13LeftOut: keysOf(c, vm, [4, 9, 10, 11]) })).inv.slides[0]!);
+    assert.ok(on.includes('1 further positive finding is not on this slide. Its text is not in this deck.'), on);
+    assert.ok(on.includes('3 further findings needing attention are not on this slide. Their texts are not in this deck.'), on);
+    assert.ok(!/six rows at most|at most\)|section \d|observations? needing attention|further positive observation/.test(on), on);
+  });
+  test('the sentence forms, singular and plural (furtherSentence)', () => {
+    assert.equal(furtherSentence(1, 'attention', { slide: 'Observations' }), '1 further finding needing attention is not on this slide. It is on the Observations slide.');
+    assert.equal(furtherSentence(2, 'attention', 'not-in-deck'), '2 further findings needing attention are not on this slide. Their texts are not in this deck.');
+    assert.equal(furtherSentence(1, 'positive', null), '1 further positive finding is not on this slide.');
+    assert.equal(furtherSentence(4, 'positive', { slide: 'Observations' }), '4 further positive findings are not on this slide. They are on the Observations slide.');
   });
 });

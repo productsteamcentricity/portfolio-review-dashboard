@@ -241,12 +241,13 @@ describe('W-119b D: a finding C-13 leaves out (D33) is not pointed to by C-07 or
     assert.equal(at.pages, 1);
     const c13 = [slides[at.first - 1]!];
     // W-115a1 re-pin (D106: no rule id in the count)
-    assert.ok(notesOf(c13[0]!).includes('1 observation is left out of this slide: 1 with its text longer than one slide.'), notesOf(c13[0]!));
+    // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket check 27 amendment 2): C-13's count ends "its full text is not in this deck"
+    assert.ok(notesOf(c13[0]!).includes('1 observation is left out of this slide: 1 with its text longer than one slide; its full text is not in this deck.'), notesOf(c13[0]!));
     const c07 = slides.find((s) => s.shapes.some((o) => o.name === 'C-07 attention 1'))!;
     const row = c07.shapes.find((o) => o.name === 'C-07 attention 1')!.text.split(NL)[0]!;
     // W-104b (the owner's ruling 23; the Moderator's decision D12 as re-thought): the fund list shortened, with the note
     // that is true for this deck (the Observations slide leaves the finding out); was "Fund quality" and the note (D30)
-    assert.match(row, /^Diagnosis: F001 .* and \d+ other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring\. \(the full text is in section 3 of the review, not in this deck\)$/);
+    assert.match(row, /^Diagnosis: F001 .* and \d+ other funds lag on all three readings, 1Y, 3Y and 5Y, so they warrant a switch review rather than continued monitoring\. \(the full text is not in this deck\)$/);
     assert.ok(row.endsWith(CONTINUED_NOT_IN_DECK));
     assert.ok(!c07.xml.includes(CONTINUED_C13.trim()), 'no pointer to the Observations slide on C-07');
     const c14 = slides.find((s) => s.shapes.some((o) => o.name.startsWith('C-14 ')));

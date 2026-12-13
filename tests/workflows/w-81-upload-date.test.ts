@@ -45,8 +45,10 @@ import {
   soaDateAsOnText, soaDateBoxHelp, soaDateFromText, soaDateTypedText,
 } from '../../app/src/views/client-upload-report.ts';
 import {
-  allocationVM, equityVM, LT_DATES_TEXT_TYPED, LT_DATES_TEXT_UPLOAD, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_SOME, LT_UPLOAD_DATES_TEXT_TYPED, uploadDatesText,
+  allocationVM, equityVM, LT_DATES_TEXT_TYPED, LT_DATES_TEXT_UPLOAD, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_SOME, LT_UPLOAD_DATES_TEXT_TYPED, LT_UPLOAD_DATES_TEXT_TYPED_DECK, LT_UPLOAD_DATES_TEXT_DECK, uploadDatesText,
 } from '../../app/src/views/lookthrough.ts';
+// W-115d1a re-pin (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; ticket item A6): the
+// slides print the deck form of the dates sentence (LT_UPLOAD_DATES_TEXT_*_DECK, no pointer to the screen's section); sheets keep it.
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
@@ -231,9 +233,9 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     const items = [{ ids: ['a'], label: 'Alpha', mark: MARK }, { ids: ['b'], label: 'Beta', mark: LT_UPLOAD_CELL_NO_DATE }];
     assert.equal(uploadNotes('sheet', items)[1], LT_UPLOAD_DATES_TEXT_SOME);
     const d = uploadDetail('slide', [items[0]!])!;
-    assert.ok(d.full.endsWith(LT_UPLOAD_DATES_TEXT_TYPED) && d.pointer.endsWith(LT_UPLOAD_DATES_TEXT_TYPED), d.full);
-    assert.deepEqual(uploadLevels([d])[2]!.extraNotes, [LT_UPLOAD_DATES_TEXT_TYPED], 'the notes form carries the dated sentence');
-    assert.deepEqual(uploadLevels([uploadDetail('slide', [items[1]!])!])[2]!.extraNotes, [LT_UPLOAD_DATES_TEXT], 'undated: as before');
+    assert.ok(d.full.endsWith(LT_UPLOAD_DATES_TEXT_TYPED_DECK) && d.pointer.endsWith(LT_UPLOAD_DATES_TEXT_TYPED_DECK), d.full);
+    assert.deepEqual(uploadLevels([d])[2]!.extraNotes, [LT_UPLOAD_DATES_TEXT_TYPED_DECK], 'the notes form carries the dated sentence');
+    assert.deepEqual(uploadLevels([uploadDetail('slide', [items[1]!])!])[2]!.extraNotes, [LT_UPLOAD_DATES_TEXT_DECK], 'undated: as before');
   });
 });
 
@@ -296,7 +298,7 @@ describe('W-81 d: the workbook and the decks print the date', () => {
     const slides = await inv(w.last.pptx!.bytes);
     const text = slides.map(slideText).join('\n');
     const c15 = slides.filter((sl) => sl.shapes.some((o) => o.name.startsWith('C-15 ')));
-    assert.ok(c15.length > 0 && c15.every((sl) => slideText(sl).includes(`${PMS_NAME} (${MARK})`) && slideText(sl).includes(LT_UPLOAD_DATES_TEXT_TYPED)), 'C-15: the line and the dated sentence');
+    assert.ok(c15.length > 0 && c15.every((sl) => slideText(sl).includes(`${PMS_NAME} (${MARK})`) && slideText(sl).includes(LT_UPLOAD_DATES_TEXT_TYPED_DECK)), 'C-15: the line and the dated sentence');
     assert.ok(c15.every((sl) => slideText(sl).includes(`the uploaded client statement as on ${SHOWN}, the date the analyst typed`)), 'C-15: the heading names the typed date');
     assert.ok(!text.includes('date not stated') && !text.includes(LT_UPLOAD_DATES_TEXT) && !text.includes('the only data with a recorded date'), 'no undated sentence in the deck');
   });

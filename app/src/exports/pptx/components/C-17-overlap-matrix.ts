@@ -61,8 +61,13 @@ export const C17_OVERLAP_DEF_ID = 'overlap-def';
 export const C17_OVERLAP_DEF_DECK = `The overlap of two funds is the sum, over the companies both hold, of the smaller of the two weights, each as a share of the whole fund. A pair from ${displayPct({ kind: 'value', v: SAME_PORTFOLIO_PCT, unit: 'pct', prov: { sources: [], method: 'the same-portfolio line' } }).text} up prints 100.00%: the two are taken as the same portfolio.`;
 /** A note of the overlap view-model as this slide prints it (by id; the text of every other note unchanged). */
 const deckNote = (n: { id: string; text: string }): string => (n.id === C17_OVERLAP_DEF_ID ? C17_OVERLAP_DEF_DECK : n.text);
-/** W-85: the legend's lead (wording a default awaiting the owner; the cut-offs are his ruling of 7 Dec 2026). */
-export const C17_LEGEND_LEAD = `Fills of this slide (the same cut-offs as the screen, ${HEAT_BAND_FROM_PCT.medium}%, ${HEAT_BAND_FROM_PCT.high}% and ${HEAT_BAND_FROM_PCT['very-high']}%):`;
+/** W-85: the legend's lead (the cut-offs are the owner's ruling of 7 Dec 2026). W-115d1a (the Moderator's decisions D150 (M3)
+ * and D151 under the owner's delegation of 10 Dec 2026; he can overturn them; ticket check 27 amendment 4): no pointer to the
+ * screen; the four labels under it (C17_BANDS) state the cut-offs, and a test holds them equal to HEAT_BAND_FROM_PCT. */
+export const C17_LEGEND_LEAD = 'Fills of this slide:';
+/** W-115d1a (D151 (4), ticket check 27 amendment 5): the matrix's label on the deck, in the same word as the lead ("selected");
+ * the screen keeps its own label. */
+export const C17_MATRIX_LABEL = 'Overlap of the selected funds';
 /** W-85, W-98: the line that stands for the names of the hybrid funds when they do not fit on the slide (the words "This applies
  * to" are a default awaiting the owner, W-85 question 5); the names go to the notes under the slide. The measure sentence is
  * in the protected lead. */
@@ -136,7 +141,8 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const largest = vm.pairs[0];
   const lead = [
     sentence(xmlSafe(opts.scopeLabel)), sentence(vm.asOn),
-    `${overlapCountSentence(vm)} (the funds ticked and the threshold set in section 4).`,
+    // W-115d1a (D148 (6), D151; ticket item A4): no pointer to the screen; the sentence already says "selected"
+    `${overlapCountSentence(vm)}.`,
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
     ...vm.notes.filter((n) => n.id === C17_OVERLAP_DEF_ID).map(deckNote),
     C17_INDEX_LINE,
@@ -213,7 +219,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     const first = idx[pg.cols[0] as number] as number;
     const last = idx[pg.cols[pg.cols.length - 1] as number] as number;
     const more = pages.length > 1 ? ` (funds ${fundOf(first).number} to ${fundOf(last).number} across${p > 0 && pages[p - 1]!.cols === pg.cols ? ', continued' : ''})` : '';
-    sectionLabel(slide, L.x, L.top, L.width - 13, { text: `Overlap of the funds ticked${more}`, name: `${C17_ID} label` });
+    sectionLabel(slide, L.x, L.top, L.width - 13, { text: `${C17_MATRIX_LABEL}${more}`, name: `${C17_ID} label` });
     const m = C21_LAYOUT.table.margin;
     const base = { valign: 'middle' as const, border: tableBorders(), margin: [m[0], m[1], m[2], m[3]] as [number, number, number, number] };
     const rows: PptxTableCell[][] = [
