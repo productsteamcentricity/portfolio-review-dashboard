@@ -231,6 +231,15 @@ export function c13GeneratedUnits(card: Pick<ObservationCard, 'parts' | 'text' |
  * W-119b (the financial review's N2): worded to fit leftOutSentence's frame "<n> with <reason> (<rule>)", as "no text" does:
  * "1 with its text longer than one slide (PERF-06)" (D33's words, the verb dropped; no new word). */
 export const C13_TOO_LONG = 'its text longer than one slide';
+/** W-115d1a (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; he can overturn it; ticket item A10 as
+ * amended by ticket check 27 amendment 2): C-13's count of the cards it leaves out ends by saying their full text is not in
+ * this deck ("full": a card too long for this slide can print cut on the Review Snapshot, with CONTINUED_NOT_IN_DECK). Added
+ * here only, never inside the shared deckLeftOutSentence, which the Review Snapshot also prints. */
+export function c13LeftOutSentence(left: readonly { ruleId: string; reason: string }[]): string | null {
+  const s = deckLeftOutSentence(left, 'this slide');
+  if (s === null) return null;
+  return `${s.slice(0, -1)}; ${left.length === 1 ? 'its full text is' : 'their full texts are'} not in this deck.`;
+}
 
 /** W-119b: the mark at the end of a slide's piece of an analyst's edit that breaks inside a sentence (D34: no accepted
  * sentence end within a slide, so it breaks at the last whole word); the existing word of C-21 and C-24. */
@@ -300,6 +309,10 @@ export type C13Options = {
   /** W-115a1 (E6; ticket check 19 amendment 8): the composition the view-model was built from: each bullet's data-quality line
    * is the deck form read from its observation (deck-reasons.ts deckDataQuality); without it no data-quality line prints. */
   composition?: Pick<Composition, 'shown' | 'qualifiers'>;
+  /** W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check
+   * 27 amendment 1): protected sentences of the deck printed after the lead (the negative-value sentence in a deck without the
+   * Review Snapshot); none by default. */
+  extraNotes?: readonly string[];
 };
 export type C13Result = {
   pages: number;
@@ -327,9 +340,9 @@ export function c13Included(vm: ObservationsVM | null | undefined): boolean {
  * on the same inputs, so the Review Snapshot (C-07) and the SWOT slide (C-14) of the same deck never point to the
  * Observations slide for a finding it does not hold. screen-deck.ts computes it once a deck and gives it to both.
  */
-export function c13LeftOutKeys(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>): ReadonlySet<string> {
+export function c13LeftOutKeys(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>, extraNotes?: readonly string[]): ReadonlySet<string> {
   if (!c13Included(vm)) return new Set();
-  return planC13(vm, { logo: null, previewMarker: null, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}), ...(composition ? { composition } : {}) }).leftOutKeys;
+  return planC13(vm, { logo: null, previewMarker: null, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}), ...(composition ? { composition } : {}), ...(extraNotes && extraNotes.length > 0 ? { extraNotes } : {}) }).leftOutKeys;
 }
 
 export function renderC13(pptx: PptxPresentation, source: ObservationsVM, opts: C13Options): C13Result {
@@ -382,14 +395,15 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   }
   const lead = observationLead(opts.scopeLabel, opts.asOnText);
   // W-119a: `left` grows when a finding is left out as longer than one slide (decided before paging, below)
-  let left = deckLeftOutSentence(leftOut, 'this slide');
+  let left = c13LeftOutSentence(leftOut);
+  const extra = opts.extraNotes ?? [];
   const protectedOf = (es: readonly Entry[]): string[] => {
     // W-115b (D27c, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the "both"
     // heading's note carries a working mark and is not printed on a deck (compared by equality with the exported constant)
     const notes = [...new Set(es.flatMap((e) => (e.note && e.note !== BOTH_HEADING_NOTE ? [e.note] : [])))];
     const asides = deckSetAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside }] : [])));
     const withheld = deckWithheldSentence(new Set(es.filter((e) => e.withheld).map((e) => e.card.key)).size);
-    return [...lead, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
+    return [...lead, ...extra, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];
   };
   // W-74b: the upload line of a page, when an observation printed on it comes from a rule that reads the look-through
   const detailsOf = (es: readonly Entry[]) => observationUploadDetails(opts.upload, es.map((e) => e.card.ruleId));
@@ -524,7 +538,7 @@ function planC13(source: ObservationsVM, opts: C13Options) {
     if (out.length === 0) break;
     for (const e of out) { leftOut.push({ ruleId: e.card.ruleId, reason: C13_TOO_LONG }); leftOutKeys.add(e.card.key); }
     printable = printable.filter((e) => !out.includes(e));
-    left = deckLeftOutSentence(leftOut, 'this slide');
+    left = c13LeftOutSentence(leftOut);
   }
   return { leftOut, leftOutKeys, printable, fitsPage, notesFit, cutOf, editedCut, footOf, bulletH, top, measure, L, size, dqSize };
 }
@@ -591,10 +605,10 @@ function drawC13(pptx: PptxPresentation, pages: readonly Entry[][], leftOut: C13
 }
 
 /** C-13 for one scope's view-model, as a content renderer of the frame builder. */
-export function c13Renderer(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>): ContentRenderer {
+export function c13Renderer(vm: ObservationsVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload, composition?: Pick<Composition, 'shown' | 'qualifiers'>, extraNotes?: readonly string[]): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C13_ID) throw new Error(`the C-13 renderer cannot draw ${slide.id}`);
-    const r = renderC13(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}), ...(composition ? { composition } : {}) });
+    const r = renderC13(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}), ...(composition ? { composition } : {}), ...(extraNotes && extraNotes.length > 0 ? { extraNotes } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

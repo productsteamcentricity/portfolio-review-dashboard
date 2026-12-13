@@ -218,7 +218,8 @@ describe('W-119a: C-13 continues a long generated finding on the following slide
     assert.equal(C13_TOO_LONG, 'its text longer than one slide');
     const s = inv.slides[0]!;
     // W-115a1 re-pin (D106: no rule id in the count)
-    assert.ok(notesOf(s).includes('1 observation is left out of this slide: 1 with its text longer than one slide.'), notesOf(s));
+    // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket check 27 amendment 2): C-13's count ends "its full text is not in this deck"
+    assert.ok(notesOf(s).includes('1 observation is left out of this slide: 1 with its text longer than one slide; its full text is not in this deck.'), notesOf(s));
     assert.deepEqual(headingsOf(s), []);
     assert.equal(s.shapes.filter((o) => / bullets$/.test(o.name)).length, 0);
     assert.ok(!s.xml.includes(perfCard(vm).parts.find((p) => p.label === 'Diagnosis')!.text.slice(0, 200)), 'the sentence is never printed in part');

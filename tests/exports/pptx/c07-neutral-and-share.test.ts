@@ -93,14 +93,16 @@ describe('W-107a F10: the share of the ticked pairs at or above 35.00%', () => {
   test('the F10 note ends with the sentence; without the counts the note is as before', () => {
     const ol = (t: string) => ({ pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '41.20%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], meta: { thresholdText: t }, asOn: 'Company lists as on 30 Sep 2026' }) as never;
     const f = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
-    assert.ok(f.notes.includes('Overlap: the highest pair is Alpha Fund and Beta Fund, 41.20%, of the funds ticked in section 4 at or above 0.00%. 2 of the 3 pairs share 35.00% or more.'), f.notes.join(' | '));
+    // W-115d1a re-pin (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; ticket item A1):
+    // "of the selected funds", no pointer to the screen's section
+    assert.ok(f.notes.includes('Overlap: the highest pair is Alpha Fund and Beta Fund, 41.20%, of the selected funds at or above 0.00%. 2 of the 3 pairs share 35.00% or more.'), f.notes.join(' | '));
     // the analyst's threshold 100 leaves the count at 35 (the highest-pair sentence keeps the analyst's threshold)
     const g = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('100.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
     assert.ok(g.notes.some((n) => n.endsWith('at or above 100.00%. 2 of the 3 pairs share 35.00% or more.')), g.notes.join(' | '));
     const h = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%') });
-    assert.ok(h.notes.includes('Overlap: the highest pair is Alpha Fund and Beta Fund, 41.20%, of the funds ticked in section 4 at or above 0.00%.'));
+    assert.ok(h.notes.includes('Overlap: the highest pair is Alpha Fund and Beta Fund, 41.20%, of the selected funds at or above 0.00%.'));
     // no overlap view-model (F10 dash): no sentence, the dash reason stays
-    const d = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: 'fewer than two funds are ticked for the overlap in section 4', overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
+    const d = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: 'fewer than two funds are selected for the overlap', overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
     assert.ok(!d.notes.some((n) => /pairs? shares? 35\.00%/.test(n)));
   });
 });
