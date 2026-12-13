@@ -9,7 +9,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sample } from './xlsx/analytics-sample.ts';
-import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_DECK } from '../../app/src/views/lookthrough.ts';
+// W-115d1a re-pin (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; ticket item A6): the
+// slides print the deck form of the dates sentence (LT_UPLOAD_DATES_TEXT_*_DECK, no pointer to the screen's section); sheets keep it.
 import type { EquityVM, DebtVM } from '../../app/src/views/lookthrough-vm.ts';
 import type { OverlapVM } from '../../app/src/views/overlap-vm.ts';
 import { NAMED_IN_NOTES, readsLookthrough, uploadDetail, uploadLine, type UploadItem } from '../../app/src/exports/upload-marks.ts';
@@ -40,7 +42,7 @@ function assertPages(slides: Array<{ index: number; notes: string; shapes: { nam
   assert.ok(slides.length > 0);
   for (const sl of slides) {
     const t = onSlide(sl, id);
-    assert.ok(t.includes(LT_UPLOAD_DATES_TEXT), `${id} slide ${sl.index}: the dates sentence`);
+    assert.ok(t.includes(LT_UPLOAD_DATES_TEXT_DECK), `${id} slide ${sl.index}: the dates sentence`);
     assert.ok(t.includes('read from an uploaded statement'), `${id} slide ${sl.index}: the line`);
     for (const n of all) assert.ok(!t.includes(n) || Array.from(n).length <= 120, `${id}: no name over 120 code points on the slide`);
     if (all.length > 5 || t.includes(NAMED_IN_NOTES)) {
@@ -77,7 +79,7 @@ describe('W-74b the line on the slides', () => {
       const numbered = funds.slice(0, n).map((f) => `${f.number}. ${cut(f.label)}`);
       for (const sl of inv.slides) {
         const t = onSlide(sl, 'C-17');
-        assert.ok(t.includes(LT_UPLOAD_DATES_TEXT));
+        assert.ok(t.includes(LT_UPLOAD_DATES_TEXT_DECK));
         assert.ok(t.includes(n === 1 ? 'fund 1' : n === 6 ? 'funds 1 to 6' : 'funds 1 to 60'), t.slice(0, 400));
         if (n > 5 || t.includes(NAMED_IN_NOTES)) for (const x of numbered) assert.ok(sl.notes.includes(x), `notes name ${x.slice(0, 12)}`);
       }
@@ -115,8 +117,8 @@ describe('W-74b counting and names', () => {
   test('the slide detail: five names and "and K more", the count alone as the pointer, all names for the notes', () => {
     const items = names(7).map((label, i) => ({ ids: [`h${i}`], label, mark: LT_UPLOAD_CELL_NO_DATE }));
     const d = uploadDetail('slide', items)!;
-    assert.ok(d.full.includes(`and 2 more, ${NAMED_IN_NOTES}`) && d.full.endsWith(LT_UPLOAD_DATES_TEXT), d.full);
-    assert.equal(d.pointer, `7 holdings in the figures of this slide are read from an uploaded statement (${LT_UPLOAD_CELL_NO_DATE}); they are ${NAMED_IN_NOTES}. ${LT_UPLOAD_DATES_TEXT}`);
+    assert.ok(d.full.includes(`and 2 more, ${NAMED_IN_NOTES}`) && d.full.endsWith(LT_UPLOAD_DATES_TEXT_DECK), d.full);
+    assert.equal(d.pointer, `7 holdings in the figures of this slide are read from an uploaded statement (${LT_UPLOAD_CELL_NO_DATE}); they are ${NAMED_IN_NOTES}. ${LT_UPLOAD_DATES_TEXT_DECK}`);
     for (const x of names(7)) assert.ok(d.notes!.includes(x));
     assert.equal(d.notesAlways, true);
     assert.equal(uploadDetail('slide', items.slice(0, 5))!.notesAlways, false);
@@ -143,7 +145,7 @@ describe('W-74b C-13 and C-14', () => {
       const b = await deckOf((pptx) => renderC14(pptx, { composition: c, vm, rules: RULES }, { ...opts, asOnText: null, upload }));
       for (const [sl, id] of [...a.inv.slides.map((s) => [s, 'C-13'] as const), ...b.inv.slides.map((s) => [s, 'C-14'] as const)]) {
         const t = onSlide(sl, id);
-        assert.equal(t.includes(line) && t.includes(LT_UPLOAD_DATES_TEXT), want, `${ruleId} ${id}: ${t}`);
+        assert.equal(t.includes(line) && t.includes(LT_UPLOAD_DATES_TEXT_DECK), want, `${ruleId} ${id}: ${t}`);
       }
     }
   });
@@ -196,7 +198,8 @@ describe('W-74c: the count line is required content of C-07 (never notes only)',
         const { inv } = await deckOf((pptx) => renderC07(pptx, { vm: vmOf(c), composition: c, facts, rules: RULES }, { ...opts, asOnText: '30 Sep 2026' }));
         const sl = inv.slides[0]!;
         assert.ok(/read from an uploaded statement/.test(sl.xml), `${len}: built without the line on the slide`);
-        forms.add(sl.xml.includes('is read from the client statement uploaded in section 1') ? 'with dates' : 'count alone');
+        // W-115d1a re-pin (A6): the slide's deck form of the dates sentence
+        forms.add(sl.xml.includes('is read from an uploaded client statement') ? 'with dates' : 'count alone');
       } catch (e) {
         assert.match((e as Error).message, /^C-07: (no layout exists|the notes that must stay|the "What is working" card)/, `${len}`);
         forms.add('refused');

@@ -344,10 +344,34 @@ export type SwotWhere = { slide: string } | 'not-in-deck' | null;
  * pointer to a screen section, no composer reason; the where-sentence only when it is true for every finding counted. */
 export function swotNoWordingSentence(n: number, where: SwotWhere): string {
   const lead = n === 1 ? '1 fired observation belongs here; its SWOT wording is not written yet.' : `${n} fired observations belong here; their SWOT wording is not written yet.`;
-  if (where === null) return lead;
-  const w = where === 'not-in-deck' ? (n === 1 ? 'Its text is not in this deck.' : 'Their texts are not in this deck.')
+  const w = whereSentence(n, where);
+  return w === null ? lead : `${lead} ${w}`;
+}
+/** D140 (1)'s where-sentence alone, for n findings (one source for the SWOT box and, W-115d1a, the Review Snapshot's
+ * "further ..." lines: the Moderator's decisions D150 (M4) and D151 under the owner's delegation of 10 Dec 2026, he can
+ * overturn them; ticket check 27 amendment 3). Null when not known to be true for all of them (mixed). */
+export function whereSentence(n: number, where: SwotWhere): string | null {
+  if (where === null) return null;
+  return where === 'not-in-deck' ? (n === 1 ? 'Its text is not in this deck.' : 'Their texts are not in this deck.')
     : n === 1 ? `It is on the ${where.slide} slide.` : `They are on the ${where.slide} slide.`;
-  return `${lead} ${w}`;
+}
+
+/** W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026, he can overturn it; ticket check
+ * 27 amendment 1, its words): the mutual-fund holdings of negative market value the engine leaves out of the fund-house
+ * figures (engine/aggregate/amc.ts `excluded`), each with its name and figure as the AMC view-model gives them, the unit once
+ * at the end. True on the Review Snapshot: such a holding IS counted in the current market value and the asset allocation.
+ * Null when there is none. */
+export function negativeMfSentence(rows: readonly { label: string; figure: string }[], unit: string, scope: 'family' | 'client' | 'advisor' = 'family'): string | null {
+  if (rows.length === 0) return null;
+  const list = rows.map((r) => `${r.label} ${r.figure}`).join('; ');
+  // W-115d1a fix (the Moderator's decision D155 (F1) under the owner's delegation of 10 Dec 2026; he can overturn it): the second
+  // sentence names only what the deck's scope shows, chosen by the scope kind: a client's Review Snapshot shows its current market
+  // value but no asset allocation; an adviser's shows neither
+  const what = scope === 'family' ? 'counted in the current market value and the asset allocation, and left out of the fund-house shares'
+    : scope === 'client' ? 'counted in the current market value, and left out of the fund-house shares' : 'left out of the fund-house shares';
+  return rows.length === 1
+    ? `1 mutual-fund holding has a negative market value: ${list} ${unit}. It is ${what}.`
+    : `${rows.length} mutual-fund holdings have a negative market value: ${list} ${unit}. They are ${what}.`;
 }
 /** A fired observation whose SWOT pointer failed the deck's text check (D140 (4)). */
 export function swotNotReadySentence(n: number): string {

@@ -142,7 +142,8 @@ describe('W-115a1: E7, E12 and the code-only forms through renderC07 and renderC
     const c13 = await deckOf((pptx) => renderC13(pptx, vm, { ...opts, composition: c }));
     const t13 = c13.inv.slides.map((x) => x.shapes.map((y) => y.text).join(' | ')).join(' || ');
     assert.ok(t13.includes('1 analyst edit was set aside: evidence changed; the generated text is printed.'), t13);
-    assert.ok(t13.includes('1 observation is left out of this slide: 1 with its text not ready to print.'), t13);
+    // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket check 27 amendment 2): C-13's count ends "its full text is not in this deck"
+    assert.ok(t13.includes('1 observation is left out of this slide: 1 with its text not ready to print; its full text is not in this deck.'), t13);
     assert.doesNotMatch(t13, /\b[A-Z]{2,5}-\d{2}\b|deck text lint|default awaiting/, t13);
     // the positive under "What is working" and its family row
     const p = composition([{ ruleId: 'CON-05', severity: 'positive' }, { ruleId: 'PERF-06', driver: 'return' }]);

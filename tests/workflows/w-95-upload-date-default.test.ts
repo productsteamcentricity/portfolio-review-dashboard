@@ -47,7 +47,7 @@ import {
 } from '../../app/src/views/client-upload-report.ts';
 import {
   equityVM, LT_DATES_TEXT_TYPED, LT_DATES_TEXT_UPLOAD, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT, LT_UPLOAD_DATES_TEXT_AS_ON, LT_UPLOAD_DATES_TEXT_SOME,
-  LT_UPLOAD_DATES_TEXT_TYPED, LT_UPLOAD_DATES_TEXT_VALUATION, uploadDatesText, uploadMarkOf, uploadMarkSource,
+  LT_UPLOAD_DATES_TEXT_TYPED, LT_UPLOAD_DATES_TEXT_VALUATION, LT_UPLOAD_DATES_TEXT_DECK_OF, uploadDatesText, uploadMarkOf, uploadMarkSource,
 } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
@@ -330,11 +330,12 @@ describe('W-95 the workbook and the decks print the same words', () => {
       assert.equal((await store.exportFrameDeck({ kind: 'full' })).kind, 'deck');
       const slides = await inv(w.last.pptx!.bytes);
       const of = (id: string) => slides.filter((sl) => sl.shapes.some((o) => o.name.startsWith(`${id} `)));
+      // W-115d1a re-pin (D148 (6), D151; ticket item A6): a slide prints the deck form of the dates sentence; the workbook keeps section 4's
       const c15 = of('C-15');
-      assert.ok(c15.length > 0 && c15.every((sl) => slideText(sl).includes(`${PMS_NAME} (${mark})`) && slideText(sl).includes(sentence)), 'C-15: the line and the dates sentence');
+      assert.ok(c15.length > 0 && c15.every((sl) => slideText(sl).includes(`${PMS_NAME} (${mark})`) && slideText(sl).includes(LT_UPLOAD_DATES_TEXT_DECK_OF.get(sentence)!)), 'C-15: the line and the dates sentence');
       assert.ok(c15.every((sl) => slideText(sl).includes(`the uploaded client statement as on ${shown}, ${day === AS_ON_30_SEP_2026 ? 'the review\'s as-on date' : 'the latest Valuation Date in the base file'}`)), 'C-15: the heading says which date');
       const c07 = of('C-07');
-      assert.ok(c07.length > 0 && c07.every((sl) => slideText(sl).includes(sentence)), 'C-07: the dates sentence');
+      assert.ok(c07.length > 0 && c07.every((sl) => slideText(sl).includes(LT_UPLOAD_DATES_TEXT_DECK_OF.get(sentence)!)), 'C-07: the dates sentence');
       const c17 = of('C-17');
       assert.ok(c17.every((sl) => slideText(sl).includes(`(${mark})`)), 'C-17: the fund with its mark');
       const text = slides.map(slideText).join('\n');
