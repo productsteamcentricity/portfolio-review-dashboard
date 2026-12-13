@@ -29,7 +29,7 @@ import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.t
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
 import { C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
 import { C07_TITLE } from './C-07-review-snapshot.ts';
-import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence, type SwotWhere } from '../deck-reasons.ts';
+import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence, type SwotWhere, whereSentence } from '../deck-reasons.ts';
 
 export const C14_ID = 'C-14';
 /** The slide title (the deck plan's "SWOT"): a default awaiting the owner. */
@@ -125,18 +125,27 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
   const { measure } = opts;
   const printed = { S: [], W: [], O: [], T: [] } as Record<SwotQuadrant, string[]>;
   const notes: string[] = [];
-  let leftOut = 0;
+  const failedOf = { S: 0, W: 0, O: 0, T: 0 } as Record<SwotQuadrant, number>;
   for (const q of C14_QUADRANTS) {
     for (const p of input.composition.swot[q].pointers) {
       const t = xmlSafe(p.text);
-      if (lintText([{ text: t, context: 'text' }]).length > 0 || t.trim() === '') { leftOut += 1; continue; }
+      if (lintText([{ text: t, context: 'text' }]).length > 0 || t.trim() === '') { failedOf[q] += 1; continue; }
       printed[q].push(t);
     }
     // The pointers the composer did not take (four a quadrant), counted from the same shown observations it read.
-    const offered = input.composition.shown.filter((c) => c.observation.swot.includes(q) && c.pointers[q] !== undefined).length;
-    const more = offered - input.composition.swot[q].pointers.length;
-    if (more > 0) notes.push(`${C14_QUADRANT_TITLE[q]}: ${more} further ${more === 1 ? 'pointer is' : 'pointers are'} not on the slide (four a quadrant, by materiality).`);
+    // W-115d1b (the Moderator's decisions D150 (M4), D148 (1) and D140 (1) under the owner's delegation of 10 Dec 2026; he can
+    // overturn them; ticket item B8): "finding", no method note, then D140's where-sentence for the findings not taken (by id)
+    const taken = new Set(input.composition.swot[q].pointers.map((p) => p.observationId));
+    const offered = input.composition.shown.filter((c) => c.observation.swot.includes(q) && c.pointers[q] !== undefined);
+    const more = offered.length - input.composition.swot[q].pointers.length;
+    if (more > 0) {
+      const w = whereSentence(more, whereOf(offered.filter((c) => !taken.has(c.observation.id)).map((c) => c.observation.id), input, input.narrativeIds));
+      notes.push(`${C14_QUADRANT_TITLE[q]}: ${more} further ${more === 1 ? 'finding is' : 'findings are'} not on this slide.${w === null ? '' : ` ${w}`}`);
+    }
   }
+  // W-115d1b (B8): the slide's line counts only the lines not already stated in an empty quadrant's box (emptyBoxText counts a
+  // quadrant's failed lines there)
+  const leftOut = C14_QUADRANTS.reduce((a, q) => a + (printed[q].length > 0 ? failedOf[q] : 0), 0);
   const empties = C14_QUADRANTS.filter((q) => printed[q].length === 0);
   const protectedS = [
     ...observationLead(opts.scopeLabel, opts.asOnText),

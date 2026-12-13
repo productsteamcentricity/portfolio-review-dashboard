@@ -103,7 +103,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 const txt = (x: Value<number>) => { const d = displayPct(x); return d.text + (d.marker ?? ''); };
 const LAG_ALR = `${ALR} 1Y: 6.90% against CRISIL Liquid Debt Index 7.00%, 0.10 pp behind`;
 const OLD_ALD = `${ALD} 1Y: 6.90%`;
-const NO_COMPARE = 'Fund quality: could not be assessed: no fund could be compared with its benchmark on any reading.';
+// W-115d1b re-pin (the Moderator's decision D150 (M1); ticket item B2): another test of the row is counted, so the lead opens with the count
+const NO_COMPARE = 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.';
 
 const FAM = {
   W1: [af(AFD, 3e7)],

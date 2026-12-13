@@ -151,7 +151,7 @@ describe('W-116 (b) the truth table (RO and RB)', () => {
       // (the screen keeps the reason: vm.suppressed above)
       if (mode === 'RO') {
         const s7 = await c07Of(c);
-        assert.ok(s7.rows.includes('Fund quality: a finding fired; its text is not in this deck.'), s7.rows.join(' | '));
+        assert.ok(s7.rows.includes('Fund quality: 1 finding; its text is not in this deck.'), s7.rows.join(' | '));
       } else await assert.rejects(c07Of(c), /With Rebalancing variant is not built/);
       assert.equal(c13Included(observationsVM(c, {}, RULES)), false);
       // the sheet: no PERF-07 row (a suppressed finding is not a sheet row); its note says no observation is shown

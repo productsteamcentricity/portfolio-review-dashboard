@@ -72,7 +72,7 @@ describe('C-13 observations narrative', () => {
     const on = onSlide(inv.slides[0]!);
     // W-115a1 re-pin (D106: no rule id in the count)
     // W-115d1a re-pin (the Moderator's decision D151 under the owner's delegation of 10 Dec 2026; ticket check 27 amendment 2): C-13's count ends "its full text is not in this deck"
-    assert.ok(on.includes('1 observation is left out of this slide: 1 with no text; its full text is not in this deck.'), on);
+    assert.ok(on.includes('1 finding is left out of this slide: 1 with no text; its full text is not in this deck.'), on);
     // W-115b re-pin (D27c): the "both" heading's note carries a working mark and is not printed on a deck (the screen keeps it)
     assert.ok(vm.groups.find((g) => g.driver === 'both')!.note !== null);
     assert.ok(!on.includes(vm.groups.find((g) => g.driver === 'both')!.note!), on);

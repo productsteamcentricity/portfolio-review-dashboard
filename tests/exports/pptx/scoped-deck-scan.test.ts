@@ -387,7 +387,7 @@ describe('W-118c: a slide of a scoped deck whose own words say "family" is liste
     const P1 = 'A dash marks a fact left blank, the asset allocation is drawn for the family only: Asset allocation.';
     const P2 = 'The fund-house cap is tested on the family only: this scope shows shares with no cap test.';
     const P4 = ['Beta', 'East'];
-    const P5 = 'This deck has no Observations slide: No observation of this scope fired; of the 10 tests, 8 could not be assessed on the data supplied and 2 are run on the family only.';
+    const P5 = 'No finding for this scope; of the 10 tests, 8 could not be assessed on the data supplied and 2 are run on the family only.';
     for (const sc of typed.scopes.filter((x) => x.kind !== 'family')) {
       const d = typed.decks.find((x) => x.scope === sc.name && x.what === 'full')!;
       const found = await familySentences(d);

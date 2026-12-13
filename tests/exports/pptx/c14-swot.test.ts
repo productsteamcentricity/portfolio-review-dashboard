@@ -57,21 +57,22 @@ describe('C-14 SWOT', () => {
     // W-66b B4: DIV-03 fired and feeds T with no pointer: T does not read "None identified".
     // W-115a2: no rule id, no mark, no section pointer (D109); fix round (D140 (1)): this call passes neither the Observations
     // slide's ids nor the Snapshot's, so where the finding is printed is not known: no where-sentence
-    assert.equal(s.shapes.find((o) => o.name === 'C-14 T pointers')!.text, '1 fired observation belongs here; its SWOT wording is not written yet.');
+    assert.equal(s.shapes.find((o) => o.name === 'C-14 T pointers')!.text, '1 finding belongs here.');
     const on = onSlide(s);
     assert.ok(on.startsWith('Family. Portfolio as on 30 Sep 2026.'), on);
-    assert.ok(on.includes('Weaknesses: 1 further pointer is not on the slide (four a quadrant, by materiality).'), on);
+    // W-115d1b re-pin (D150 (M4), D148 (1); ticket item B8): "finding", no method note; no where-sentence (not known here)
+    assert.ok(on.includes('Weaknesses: 1 further finding is not on this slide.') && !/pointer|four a quadrant|materiality/.test(on), on);
     // T: DIV-03 fired with no T pointer; PERF-06 did not fire; DIV-08 not evaluated; CON-09 not tested. CON-01's
     // observations feed W only (the observation's own quadrants, a finding may narrow its rule's), so they are not counted for T.
     // W-115a2 (D106, a fired finding feeds T; D119 (2) "run on the family only"): was "Threats, the rules that feed it and did
     // not fire: did not fire: PERF-06; not evaluated: DIV-08; not tested on this scope: CON-09."
     const t = emptyStatus('T', inp);
-    assert.equal(t, 'Threats, the other tests behind it: 1 could not be assessed, 1 did not fire and 1 is run on the family only.');
+    assert.equal(t, 'Threats, the other tests behind it: 1 could not be assessed, 1 found nothing and 1 is run on the family only.');
     assert.ok(on.includes(t), on);
     assert.ok(on.includes(emptyStatus('S', inp)) && !on.includes(C14_STATUS_NOTE), 'R11: the working mark is not printed');
     assert.ok(on.includes(emptyStatus('O', inp)));
     // D103: was "Opportunities: no rule of this build feeds this quadrant."
-    assert.equal(emptyStatus('O', inp), 'Opportunities: no test of this review feeds this quadrant.');
+    assert.equal(emptyStatus('O', inp), 'Opportunities: no test of this review looks at this quadrant.');
     assert.ok(!/[A-Z]{2,5}-\d{2}|awaiting the owner|section 3|this build/.test(s.shapes.map((o) => o.text).join(' ')), 'no rule id, mark, pointer or "this build" on the slide');
     assertContentArea(s);
     assertLint(s);
@@ -100,14 +101,14 @@ describe('C-14 SWOT', () => {
     const { inv } = await deckOf((pptx) => renderC14(pptx, { composition: c, vm, rules: RULES, narrativeIds }, opts));
     const w = inv.slides[0]!.shapes.find((o) => o.name === 'C-14 W pointers')!.text;
     // W-115a2 (ticket row E9, the box): was "... belong here (CON-04); their SWOT wording is not written yet (default awaiting the owner). ..."
-    assert.equal(w, '5 fired observations belong here; their SWOT wording is not written yet. They are on the Observations slide.');
+    assert.equal(w, '5 findings belong here. They are on the Observations slide.');
     assert.notEqual(emptyBoxText('S', { composition: c, vm, rules: RULES }), w);
     // W-66c N2: without C-13 in the deck, the box says where they are without pointing to an absent slide.
     // W-115a2 (D109: no section pointer): was "... They are in section 3 of the review, not in this deck."; fix round (D140 (1)):
     // the sentence only where known true: on neither slide (no Snapshot in the deck) / on the Snapshot / not known
-    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false, snapshotIds: new Set() }), '5 fired observations belong here; their SWOT wording is not written yet. Their texts are not in this deck.');
-    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false, snapshotIds: new Set(c.shown.map((x) => x.observation.id)) }), '5 fired observations belong here; their SWOT wording is not written yet. They are on the Review Snapshot slide.');
-    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false }), '5 fired observations belong here; their SWOT wording is not written yet.');
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false, snapshotIds: new Set() }), '5 findings belong here. Their texts are not in this deck.');
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false, snapshotIds: new Set(c.shown.map((x) => x.observation.id)) }), '5 findings belong here. They are on the Review Snapshot slide.');
+    assert.equal(emptyBoxText('W', { composition: c, vm, rules: RULES, narrativeIds, observationsInDeck: false }), '5 findings belong here.');
     assert.equal(emptyBoxText('S', { composition: c, vm, rules: RULES }), C14_EMPTY);
   });
 
@@ -128,6 +129,6 @@ describe('C-14 SWOT', () => {
     const none = { ...inp.composition, shown: inp.composition.shown.filter((x) => !x.observation.swot.includes('T')), notFired };
     assert.equal(emptyStatus('T', { ...inp, vm, composition: none }), 'Threats: no finding on the data supplied; 3 of the tests behind it could not be assessed.');
     // every feeding test fired
-    assert.equal(emptyStatus('T', { ...inp, vm, composition: { ...inp.composition, notFired: [] } }), 'Threats: every other test of this review that feeds it fired.');
+    assert.equal(emptyStatus('T', { ...inp, vm, composition: { ...inp.composition, notFired: [] } }), 'Threats: every other test of this review that looks at it has a finding.');
   });
 });

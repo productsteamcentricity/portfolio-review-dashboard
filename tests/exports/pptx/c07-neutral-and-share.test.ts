@@ -119,7 +119,7 @@ describe('W-107a: the overlap family\'s neutral fact line (DIV-03)', () => {
     const line = x.vm.notFired.find((n) => n.ruleId === 'DIV-03')!.line;
     assert.equal(line, 'DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; the number of holdings of funds without a company list is not available');
     // W-115a1 re-pin (D103 E4, D109, ticket check 19 amendment 6): the neutral line's words unchanged, printed as its own sentence (first letter upper-case), no rule id, no "silent: trigger not met", "(evaluated: ...)" or "Not built: <ids>"
-    assert.equal(x.row('Overlap'), 'Overlap: no finding on the data supplied. No pair of the 2 funds with a company list is at or above 35.00%; the number of holdings of funds without a company list is not available. Some tests are not built yet.');
+    assert.equal(x.row('Overlap'), 'Overlap: no finding on the data supplied. No pair of the 2 funds with a company list is at or above 35.00%; the number of holdings of funds without a company list is not available. Some tests of this kind are not yet part of this review.');
   });
   test('a DIV-03 silent for another reason (coverage; DIV-03 has no coverage gate today, so the result is synthetic): its note is added as before, but NO neutral line on the slide; today\'s row', async () => {
     const c = withOutcomeNotes(composition([{ ruleId: 'CON-01' }], { notFired: [{ kind: 'silent', ruleId: 'DIV-03', reason: 'coverage of pairs is 0.4, below coverage_silent 0.5', status: 'PARTIAL COVERAGE' }] as never }), pairMetrics(27.36), null);
@@ -129,7 +129,7 @@ describe('W-107a: the overlap family\'s neutral fact line (DIV-03)', () => {
     // W-107a-fix (D76, revising D67): pin moved: the row ends at "(evaluated: ...)." and keeps its "Not built" tail
     // W-115a1 re-pin (ticket check 19 amendment 3, D109): a rule silent for coverage could not be assessed, never "did not fire";
     // no plain reason for DIV-03's coverage, so the fallback; still NO neutral line
-    assert.equal(x.row('Overlap'), 'Overlap: could not be assessed on the data supplied. Some tests are not built yet.');
+    assert.equal(x.row('Overlap'), 'Overlap: could not be assessed on the data supplied. Some tests of this kind are not yet part of this review.');
     assert.ok(!x.row('Overlap')!.includes(NEUTRAL_NOT_BUILT));
   });
   test('ticket check 8 amendment 6: the share counts the TICKED funds, DIV-03 every fund with a company list (both true, different universes)', async () => {
@@ -170,7 +170,7 @@ describe('W-107a: the concentration family\'s neutral fact line (CON-01)', () =>
     const x = await concRow([['House A', 18], ['House B', 12.5]]);
     const row = x.row('Concentration')!;
     // W-115a1 re-pin (D103 E4, D109, ticket check 19 amendment 6): the neutral line's words unchanged, printed as its own sentence (first letter upper-case), no rule id, no "silent: trigger not met", "(evaluated: ...)" or "Not built: <ids>"
-    assert.equal(row, 'Concentration: no finding on the data supplied. No fund house exceeds the cap; the largest is House A at 18.00%. Some tests are not built yet.');
+    assert.equal(row, 'Concentration: no finding on the data supplied. No fund house exceeds the cap; the largest is House A at 18.00%. Some tests of this kind are not yet part of this review.');
     assert.ok(x.notes.includes('Concentration: the largest fund house is House A, 18.00% of the mutual fund book.'), x.notes);
   });
   test('a house at exactly 20.00 is within the cap: silent, "House A at 20.00%"', async () => {
@@ -196,7 +196,7 @@ describe('W-107a: the concentration family\'s neutral fact line (CON-01)', () =>
     const x = await rowsOf(compose([CON_01], housesM([['House A', 18]]), 'client:c1', amcOf([['House A', 18]])));
     const row = x.row('Concentration')!;
     // W-115a1 re-pin (D119 (2), (3)): the count in one voice, "run", no rule id
-    assert.equal(row, 'Concentration: 1 test is run on the family only. Some tests are not built yet.');
+    assert.equal(row, 'Concentration: 1 test is run on the family only. Some tests of this kind are not yet part of this review.');
     assert.ok(!row.includes('no fund house exceeds'), row);
   });
   test('no house in amc.rows: no note (null)', () => {
@@ -219,9 +219,9 @@ const perfM = (funds: F[], shares: typeof SHARES | null = SHARES) => ({
   'quants.fundShare': shares === null ? missing('quants.fundShare: a fund\'s share is not available') : val(shares),
 });
 // W-115a1 re-pin (D103 E4, D109, ticket check 19 amendment 6): the row head without "(evaluated: ...)", the line as its own
-// sentence (words unchanged), "Some tests are not built yet." for the ids not built (FQ_TAIL)
+// sentence (words unchanged), "Some tests of this kind are not yet part of this review." for the ids not built (FQ_TAIL)
 const FQ_HEAD = 'Fund quality: no finding on the data supplied.';
-const FQ_TAIL = 'Some tests are not built yet.';
+const FQ_TAIL = 'Some tests of this kind are not yet part of this review.';
 const fqLine = (pct: string) => `No fund lags its benchmark on two or more readings; funds making up ${pct} of the mutual fund book could be compared with their benchmarks on at least one reading.`;
 
 describe('W-107a: the fund-quality neutral fact line (D5 REVISED (R2, R3))', () => {
@@ -274,7 +274,7 @@ describe('W-107a: the fund-quality neutral fact line (D5 REVISED (R2, R3))', () 
     const row = x.row('Fund quality')!;
     // W-115a1 re-pin (D109; ticket check 19 amendments 1, 6): PERF-07's missing input is not on the allow-list (the fallback);
     // PERF-06 counted, its line follows as its own sentence
-    assert.equal(row, `Fund quality: could not be assessed on the data supplied. 1 other test did not fire. ${fqLine('100.00%')} ${FQ_TAIL}`);
+    assert.equal(row, `Fund quality: could not be assessed on the data supplied. 1 other test found nothing. ${fqLine('100.00%')} ${FQ_TAIL}`);
   });
   test('client and adviser scopes: PERF-06 has no scope limit, each scope its own line', async () => {
     for (const k of ['client:c1', 'advisor:d1']) {
@@ -311,7 +311,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     assert.ok(x.row('Overlap')!.includes('No pair of the 2 funds'), x.rows.join(' | '));
     assert.ok(x.row('Concentration')!.includes('the largest is House A Synthetic Mutual Fund With A Long Name at 19.996%.'), x.rows.join(' | '));
     // W-115a1 re-pin (D109; ticket check 19 amendment 6): the count in place of "Evaluated and did not fire: PERF-06."
-    assert.ok(x.row('Fund quality')!.endsWith(`1 other test did not fire. ${fqLine('80.00%')} ${FQ_TAIL}`), x.rows.join(' | '));
+    assert.ok(x.row('Fund quality')!.endsWith(`1 other test found nothing. ${fqLine('80.00%')} ${FQ_TAIL}`), x.rows.join(' | '));
     assert.ok(x.notes.includes('0 of the 1 pair shares 35.00% or more.'), x.notes);
     assertContentArea(x.slide);
   });

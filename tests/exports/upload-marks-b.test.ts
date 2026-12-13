@@ -132,7 +132,7 @@ describe('W-74b counting and names', () => {
 
 describe('W-74b C-13 and C-14', () => {
   const items = [{ ids: ['h1'], label: 'Alpha', mark: LT_UPLOAD_CELL_NO_DATE }];
-  const line = `Observations on this slide that use the look-through rest, for this holding, on an uploaded statement: Alpha (${LT_UPLOAD_CELL_NO_DATE}).`;
+  const line = `Findings on this slide that use the look-through rest, for this holding, on an uploaded statement: Alpha (${LT_UPLOAD_CELL_NO_DATE}).`;
   const run = (ruleId: string) => {
     const c = composition([{ ruleId, pointers: { T: `A made up pointer of ${ruleId}.` } }, { ruleId: 'CON-01', pointers: { W: 'A made up pointer of CON-01.' } }]);
     return { c, vm: vmOf(c) };

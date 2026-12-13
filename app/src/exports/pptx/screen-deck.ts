@@ -31,7 +31,7 @@ import { c14Renderer } from './components/C-14-swot.ts';
 import { C07_ID, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { negativeMfSentence, noneFiredDeckReason } from './deck-reasons.ts';
+import { negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
 import { unitName } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
@@ -197,17 +197,21 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // W-107a: the F10 note's share of the ticked pairs at or above the high-overlap threshold (the same ticked funds)
       const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap, sel) : null;
       const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap) } : {}) });
+      // W-115d1b (ticket check 27 amendment 4; the Moderator's decision D145 (2) under the owner's delegation of 10 Dec 2026, he
+      // can overturn it): the number of sectors the engine ranks for the scope, for the "Not counted among ..." line
+      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap), sectorsRanked: x.equity.sectorTop3.n } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       // W-115a1 (E8; the Moderator's decisions D103, D106, D109 under the owner's delegation of 10 Dec 2026, he can overturn them;
       // ticket check 19 amendment 4): when no observation is shown, the deck form of the picker's reason (deck-reasons.ts
       // noneFiredDeckReason; no "rules", no "not evaluated", no section pointer); the picker keeps its own line
-      const noObservations = c13 && !c13.dataPresent
-        ? ((o.composition.shown.length === 0 ? noneFiredDeckReason(o.composition, new Set(o.vm.notTested.map((r) => r.ruleId))) : null) ?? c13.reason)
-        // W-115b (the Moderator's addition of 13 Dec under the owner's delegation of 10 Dec 2026; he can overturn it): no pointer
-        // to a screen section the client never sees (D109); the sentence that remains is true and complete
-        : !c13InDeck ? 'it is not among the slides of this deck' : null;
+      // W-115d1b (ticket check 27 amendment 1; the Moderator's decisions D148 (6) and D151 (3) under the owner's delegation of 10
+      // Dec 2026, he can overturn them), by branch, never by words: no finding shown -> the deck reason, or NO_FINDING_DECK when it
+      // is null; every other deck without an Observations slide (C-13 not picked; findings shown but none printable) ->
+      // NO_C13_DECK alone. The picker's own words (R_OBS_NONE, R_OBS_NO_TEXT) never print on a slide; the picker keeps them.
+      const noObservations = c13 && !c13.dataPresent && o.composition.shown.length === 0
+        ? (noneFiredDeckReason(o.composition, new Set(o.vm.notTested.map((r) => r.ruleId))) ?? NO_FINDING_DECK)
+        : (c13 && !c13.dataPresent) || !c13InDeck ? NO_C13_DECK : null;
       const c13LeftOut = pointersOf(o).leftOut;
       // W-115a1: the F5/F6 test (c07Facts: equity looked through when its exposure is a positive value), for the concentration row
       const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;
