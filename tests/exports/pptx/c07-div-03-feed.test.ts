@@ -95,7 +95,8 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
       + `Implication: The second fund adds little diversification.${String.fromCharCode(10)}`
       // W-115a1 re-pin (D103 E6): OK prints no "Data quality" words; the rule's card notes stay (W-115b owns their mark)
       + 'Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
-      + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value (the base a default awaiting the owner).`);
+      // W-115b re-pin (D102; ticket check 21 amendment 2): the weights line in its deck form, without the working mark
+      + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value.`);
     assert.ok(!ol.includes('Consolidating'), ol);
     assert.ok(!x.notes.includes('A part of DIV-03 is withheld'), x.notes);
     assert.ok(!x.all.includes(WORDING_AWAITING_OWNER), x.all);

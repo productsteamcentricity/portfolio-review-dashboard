@@ -60,7 +60,9 @@ export type ScreenDeck =
  */
 export function screenLookthroughOptions(inp: ScreenDeckInput): LookthroughViewOptions {
   const names = new Map<string, string>(inp.review.holdings.map((h) => [h.id, h.instrumentName]));
-  return { unit: inp.review.displayUnit, holdingLabel: (id) => names.get(id) ?? 'Holding without a name', ...(inp.mfAsOn ? { mfAsOn: inp.mfAsOn } : {}) };
+  // W-115b: `deck` (the look-through notes in their client-deck forms, views/lookthrough.ts LT_DECK); set here only, so the
+  // screen (s4-analytics.tsx) and the workbook (exports/xlsx) never see it
+  return { unit: inp.review.displayUnit, holdingLabel: (id) => names.get(id) ?? 'Holding without a name', ...(inp.mfAsOn ? { mfAsOn: inp.mfAsOn } : {}), deck: true };
 }
 
 /**
@@ -186,7 +188,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // noneFiredDeckReason; no "rules", no "not evaluated", no section pointer); the picker keeps its own line
       const noObservations = c13 && !c13.dataPresent
         ? ((o.composition.shown.length === 0 ? noneFiredDeckReason(o.composition, new Set(o.vm.notTested.map((r) => r.ruleId))) : null) ?? c13.reason)
-        : !c13InDeck ? 'it is not among the slides of this deck; the observations are in section 3 of the review' : null;
+        // W-115b (the Moderator's addition of 13 Dec under the owner's delegation of 10 Dec 2026; he can overturn it): no pointer
+        // to a screen section the client never sees (D109); the sentence that remains is true and complete
+        : !c13InDeck ? 'it is not among the slides of this deck' : null;
       const c13LeftOut = pointersOf(o).leftOut;
       // W-115a1: the F5/F6 test (c07Facts: equity looked through when its exposure is a positive value), for the concentration row
       const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;

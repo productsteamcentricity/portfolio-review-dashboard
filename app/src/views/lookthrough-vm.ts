@@ -115,6 +115,10 @@ export type EquityVM = LtBlockVM & {
   /** W-39: the same for the company table (the engine's `top10.notRanked`: lines that name no company, lines of 0 or below);
    * W-42: it names the figure that leaves them out (the top 10 companies of the observations), which this screen does not show. */
   companiesNotRanked: string | null;
+  /** W-115b (the Moderator's decision D126 (4) under the owner's delegation of 10 Dec 2026; he can overturn it): the sector lines
+   * left out of the ranking, each "<label> <share> (<kind>)", without the table's places, for the Review Snapshot's short line.
+   * Present only for the client deck (LookthroughViewOptions.deck); absent on the screen and in the workbook. */
+  sectorsNotRankedParts?: readonly string[];
   /** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the
    * engine's top 10 company share itself (equity.ts topOf, `top10`: the ranked company lines, at most ten, over the gross
    * equity exposure, its coverage mark included), for the Review Snapshot's note only; no screen element prints it. `count` is

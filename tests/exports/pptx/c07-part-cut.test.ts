@@ -478,7 +478,9 @@ describe('W-104a fix 1: an edited row is split only at an accepted sentence end;
     assert.deepEqual(y.cards[0]!.parts.map((p) => p.text), [WORDING_AWAITING_OWNER]);
     // W-115a1 re-pin (D106; ticket check 19 amendment 6): no rule id in the row or the count (the composer's reason, a mark,
     // stays for W-115b)
-    assert.ok(y.rows.includes(`Concentration: a finding fired; its text is left out (${WORDING_AWAITING_OWNER}).`), y.rows.join(' | '));
-    assert.ok(y.notes.includes(`1 observation is left out of this slide: 1 with ${WORDING_AWAITING_OWNER}.`), y.notes);
+    // W-115b re-pin (D123 (1)): the composer's reason loses its mark on the deck (D119's words for a text not ready to print)
+    assert.ok(y.rows.includes('Concentration: a finding fired; its text is left out (its text not ready to print).'), y.rows.join(' | '));
+    assert.ok(y.notes.includes('1 observation is left out of this slide: 1 with its text not ready to print.'), y.notes);
+    assert.ok(!`${y.rows.join(' ')} ${y.notes}`.includes(WORDING_AWAITING_OWNER));
   });
 });

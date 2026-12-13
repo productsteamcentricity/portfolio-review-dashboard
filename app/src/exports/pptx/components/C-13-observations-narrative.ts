@@ -31,6 +31,7 @@
 // findings this slide leaves out, so they do not point here for them.
 
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
+import { BOTH_HEADING_NOTE } from '../../../views/observations-vm.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
 import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
@@ -383,7 +384,9 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   // W-119a: `left` grows when a finding is left out as longer than one slide (decided before paging, below)
   let left = deckLeftOutSentence(leftOut, 'this slide');
   const protectedOf = (es: readonly Entry[]): string[] => {
-    const notes = [...new Set(es.flatMap((e) => (e.note ? [e.note] : [])))];
+    // W-115b (D27c, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the "both"
+    // heading's note carries a working mark and is not printed on a deck (compared by equality with the exported constant)
+    const notes = [...new Set(es.flatMap((e) => (e.note && e.note !== BOTH_HEADING_NOTE ? [e.note] : [])))];
     const asides = deckSetAsideSentences(es.flatMap((e) => (e.setAside ? [{ kind: e.setAside }] : [])));
     const withheld = deckWithheldSentence(new Set(es.filter((e) => e.withheld).map((e) => e.card.key)).size);
     return [...lead, ...notes, ...asides, ...(withheld ? [withheld] : []), ...(left ? [left] : [])];

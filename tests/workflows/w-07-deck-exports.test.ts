@@ -1294,7 +1294,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const textOf = (s: Slide) => s.shapes.map((x) => x.text).join(' | ');
     const IN = '(continued on the Observations slide)';
     const OUT = '(the full text is in section 3 of the review, not in this deck)';
-    const NONE = 'This deck has no Observations slide: it is not among the slides of this deck; the observations are in section 3 of the review.';
+    // W-115b re-pin (the Moderator's addition of 13 Dec): no pointer to a screen section on the picked deck
+    const NONE = 'This deck has no Observations slide: it is not among the slides of this deck.';
     let out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
     let t = textOf(await c07Of());

@@ -265,7 +265,11 @@ export function c07Facts(src: C07Sources): C07Facts {
     notes.push(`Sector exposure: ${eq.topThreeLabel}, ${eq.mix.shareOf}.`);
     const ids = new Set([...eq.topThreeSectors.notes, ...caps.flatMap((r) => r.pct.notes)]);
     notes.push(...eq.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
-    if (eq.sectorsNotRanked) notes.push(eq.sectorsNotRanked);
+    // W-115b (the Moderator's decision D126 (4) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check 21
+    // amendment 5): this slide has no sector table, total or "Other sectors" row, so the line names the lines left out only; the
+    // full form (true on C-15) is printed where only the screen's form is given (a view-model made without the deck flag)
+    if (eq.sectorsNotRankedParts) { if (eq.sectorsNotRankedParts.length > 0) notes.push(`Not counted among the top three sectors: ${eq.sectorsNotRankedParts.join('; ')}.`); }
+    else if (eq.sectorsNotRanked) notes.push(eq.sectorsNotRanked);
   }
   // F9: the largest fund house's share of the scope's mutual-fund book (section 4's AMC view-model, C-11).
   const amc = src.amc ? xmlSafeCopy(src.amc) : null;

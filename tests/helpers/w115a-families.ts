@@ -10,7 +10,8 @@ import * as mm from '../fixtures/make-monitors.ts';
 import { createStore } from '../../app/src/ui/store.ts';
 import { memoryPrefs } from './sample-review.ts';
 import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
-import { ymdToDay } from '../../app/src/engine/dates.ts';
+import { dayToIso, ymdToDay } from '../../app/src/engine/dates.ts';
+import * as OV from '../../app/src/views/observations-vm.ts';
 
 const C1 = 'Vela Client One', ADV = 'Vela Adviser North';
 type O = Record<string, unknown>;
@@ -20,7 +21,9 @@ const inv = (n: string, cat: string, asset = 'Equity', mv = 6e6, o: O = {}) => r
 
 export type Fam = { id: string; book?: unknown[]; bytes?: Uint8Array; asOn?: [number, number, number]; monitors?: 'all' | 'none' | 'garbage' | 'stale'; pack?: boolean; scopeClient?: string; irr?: Uint8Array; soa?: Uint8Array;
   /** W-115a2 fix: a picked deck of exactly these slides of the C-07/C-08/C-13/C-14 group (the others of the group off). */
-  picks?: readonly string[] };
+  picks?: readonly string[];
+  /** W-115b (ticket check 21 amendment 1): the analyst edits the first card of this rule that has a text before the deck is made. */
+  edit?: string };
 
 export function families(): Fam[] {
   const fams: Fam[] = [
@@ -76,6 +79,13 @@ export async function fullDeckOf(f: Fam): Promise<{ bytes: Uint8Array; names: st
     const c = store.get().review!.clients.find((x: { label: string }) => x.label === f.scopeClient);
     if (c) store.dispatch({ type: 'scope-picked', key: `client:${c.id}` } as never);
   }
+  if (f.edit) {
+    const st = store.get() as never as { lookthrough: never; scopeKey: string; observations: { mode: never; edits: never }; review: { asOn: { v: never }; holdings: never }; performance: never };
+    const comp = OV.compositionFor(st.lookthrough, st.scopeKey, st.observations.mode, dayToIso(st.review.asOn.v), { performance: st.performance, holdings: st.review.holdings } as never).composition;
+    const card = OV.observationsVM(comp, st.observations.edits).groups.flatMap((g) => g.items).find((c) => c.ruleId === f.edit && c.text !== null);
+    if (!card) throw new Error(`${f.id}: no ${f.edit} card to edit`);
+    store.dispatch({ type: 'observation-edit', key: card.key, scopeKey: st.scopeKey, ruleId: card.ruleId, fingerprint: card.fingerprint, textGenerated: card.text, text: 'The analyst reworded this finding for the review.' } as never);
+  }
   acknowledgeAllCatalogue(store);
   if (f.picks) for (const id of ['C-07', 'C-08', 'C-13', 'C-14']) store.dispatch({ type: 'deck-pick', id, on: f.picks.includes(id) } as never);
   const out = await store.exportFrameDeck({ kind: f.picks ? 'picked' : 'full' } as never);
@@ -101,3 +111,31 @@ export const PRESENT: Readonly<Record<string, readonly string[]>> = {
 };
 /** Every family: the banner (E10) and the not-built tail (D102). */
 export const PRESENT_ALL: readonly string[] = ['No overall verdict is written in this review.', 'Some tests are not built yet.'];
+
+// ---- W-115b: the working marks off the client deck (the owner's ruling 24 of 10 Dec 2026; the Moderator's decisions D102,
+// D111, D113, D122, D123, D126 under the owner's delegation of 10 Dec 2026, he can overturn each; ticket check 21 amendments
+// 1, 4, 6 and the Moderator's addition (ii) of 13 Dec: a picked deck in the scan).
+const f10Book = (): unknown[] => [row(AIF, 'Equity', 1e7, { product: 'AIF', amc: 'Vela AIF Trust', folio: 'A1', cat: 'Category III' }), row(MF, 'Equity', 4e7, { amc: 'Vela North Mutual Fund', folio: 'M1', cat: 'Large Cap Fund' }), row('Beta Flexi Cap Fund-Reg(G)', 'Equity', 1e7, { amc: '', folio: 'M4', cat: 'Flexi Cap Fund' })];
+export function familiesW115b(): Fam[] {
+  return [
+    // amendment 4: two hybrid schemes whose company lines of 0 reach the company lead on C-15's notes page (reference-data names)
+    { id: 'B01-hybrid-zero-lines', book: [row('ICICI Pru Multi Asset Allocation Fund(G)', 'Hybrid', 1e7, { amc: 'ICICI Prudential Mutual Fund', folio: 'H1', cat: 'Multi Asset Allocation Fund' }), row('HDFC Balanced Advantage Fund(G)', 'Hybrid', 1e7, { amc: 'HDFC Mutual Fund', folio: 'H2', cat: 'Balanced Advantage Fund' }), row('Aditya Birla SL Balanced Advantage Fund(G)', 'Hybrid', 8e6, { amc: 'Aditya Birla Sun Life Mutual Fund', folio: 'H3', cat: 'Balanced Advantage Fund' }), row('Alpha Liquid Fund-Reg(G)', 'Debt', 6e6, { amc: 'Vela South Mutual Fund', folio: 'L1', cat: 'Liquid Fund' })] },
+    // amendment 1: F10 with the DIV-03 card edited by the analyst (the withheld sentence does not print; neither does the note)
+    { id: 'B02-f10-edited-div03', book: f10Book(), edit: 'DIV-03' },
+    // the Moderator's addition (ii): a picked deck, the Review Snapshot without the Observations slide
+    { id: 'B03-f10-picked-no-observations', book: f10Book(), picks: ['C-07', 'C-08'] },
+  ];
+}
+/** W-115b: sentences each family must print (deck forms), on any slide or notes page. */
+export const PRESENT_W115B: Readonly<Record<string, readonly string[]>> = {
+  'F03-only-shares': ['Stock positions count each company line of each holding: a scheme two clients hold counts twice, and so does a company in two schemes. Different companies counts each company once.'],
+  // the fund weights from the base: 1.00 / 6.00 Crore = 16.67%, 4.00 / 6.00 = 66.67%
+  'F10-aif-mf-house-cap': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the scope\'s market value.', 'Not counted among the top three sectors: Others 2.16% (a catch-all line of the source).', 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked.'],
+  'F12-two-families-zulu': ['Not counted among the top three sectors: Others 4.42% (a catch-all line of the source).', 'Fund weights: Aditya Birla SL Large Cap Fund-Reg(G) 27.37%, 3P INDIA EQUITY FUND 1 40.'],
+  'family-a-all-classes': ['Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.', 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them.', 'Other ratings under 2%: 2 ratings together, 0.64%.', 'Other issuers under 2%: 25 issuers together, 19.37%.'],
+  'B01-hybrid-zero-lines': ['Left out of the share of the 10 largest companies, though in the total and in the table, as a row of its own or inside the row Other companies: AGS Transact Technologies Ltd. 0.00%, inside the row Other companies', '(lines of 0 or below). Lines of 0 or below are never ranked.'],
+  'B02-f10-edited-div03': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the scope\'s market value.'],
+  'B03-f10-picked-no-observations': ['This deck has no Observations slide: it is not among the slides of this deck. '],
+};
+/** W-115b: text that must be absent from every slide and notes page of every family (the marks' sentences and pointers). */
+export const ABSENT_W115B: readonly string[] = ['Diagnosis withheld', 'the observations are in section 3 of the review', 'The three credit buckets and the lines beside them', 'Folding lines under 2%', 'as the live page does', 'this screen lists', 'Not counted among the largest sectors (the top sectors together above), though in the total and in the table, as a row of its own or inside the row Other sectors: Others 2.16%, inside the row Other sectors (a catch-all line of the source). The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked. Concentration'];

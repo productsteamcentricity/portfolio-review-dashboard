@@ -71,7 +71,7 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const oneLine = (s: string): string => plainText(s.replace(/\p{Cc}/gu, ' '));
 
 /** Why the diagnosis ("Two active fees") is not true for the pair, or null when both funds are known to be active (W-71 4b). */
-function diagnosisWithheldWhy(fa: FundIn, fb: FundIn): string | null {
+function diagnosisWithheldWhy(fa: Pick<FundIn, 'label' | 'passive'>, fb: Pick<FundIn, 'label' | 'passive'>): string | null {
   const passive = [fa, fb].filter((f) => f.passive === true).map((f) => `${oneLine(f.label)} is passive (an index fund or ETF by the app's word test, a default awaiting the owner)`);
   const unknown = [fa, fb].filter((f) => f.passive !== true && f.passive !== false).map((f) => `the app cannot tell whether ${oneLine(f.label)} is passive (no index comparison of this scope gives its flag, or it is a fund of funds)`);
   const why = [...passive, ...unknown];
@@ -80,6 +80,25 @@ function diagnosisWithheldWhy(fa: FundIn, fb: FundIn): string | null {
 
 /** W-80: the fixed internal text of a fund's passive flag in the evidence (never printed): true, false, or null / absent (not known). */
 const passiveText = (v: boolean | null | undefined): string => (v === true ? 'passive' : v === false ? 'active' : 'not known');
+/** W-115b: the flag back from its evidence text (passiveText's inverse), for the deck's rebuild of the card notes. */
+export const passiveOf = (t: unknown): boolean | null => (t === 'passive' ? true : t === 'active' ? false : null);
+
+type WeightIn = Pick<FundIn, 'label' | 'weightPct'>;
+/**
+ * The card note of the pair's two fund weights. 'card' is the screen's and the workbook's line (byte for byte the line this rule
+ * has always written); 'deck' is the client deck's form without the working mark (W-115b; the Moderator's decision D102 under
+ * the owner's delegation of 10 Dec 2026, he can overturn it; ticket check 21 amendment 2: the deck rebuilds both forms from the
+ * observation's evidence and compares the card line by equality).
+ */
+export function fundWeightsLine(fa: WeightIn, fb: WeightIn, form: 'card' | 'deck'): string {
+  return `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)} of the scope's market value${form === 'card' ? ' (the base a default awaiting the owner)' : ''}.`;
+}
+/** The card note of the withheld diagnosis, or null when nothing is withheld. Not printed on a deck in any case (W-115b; the
+ * Moderator's decision D126 (1), same delegation). */
+export function diagnosisWithheldLine(fa: Pick<FundIn, 'label' | 'passive'>, fb: Pick<FundIn, 'label' | 'passive'>): string | null {
+  const why = diagnosisWithheldWhy(fa, fb);
+  return why === null ? null : `Diagnosis withheld (wording awaiting the owner): ${why}.`;
+}
 
 /** W-60b H1 / W-71 4c: what a SILENT DIV-03 tested, for section 3's line (rules/index.ts OUTCOME_NOTES). */
 export function div03OutcomeNote(m: ObservationInput['metrics']): string | null {
@@ -134,11 +153,8 @@ export const DIV_03 = defineRule({
       // see it, so the rule fails (an error naming it), never a sentence with a hole.
       if (fa === undefined || fb === undefined) throw new Error(`overlap pair ${p.a}-${p.b} names a fund that overlap.funds lacks`);
       const diagWhy = diagnosisWithheldWhy(fa, fb);
-      const notes = [
-        compared,
-        `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)} of the scope's market value (the base a default awaiting the owner).`,
-        ...(diagWhy === null ? [] : [`Diagnosis withheld (wording awaiting the owner): ${diagWhy}.`]),
-      ];
+      const diagLine = diagnosisWithheldLine(fa, fb);
+      const notes = [compared, fundWeightsLine(fa, fb, 'card'), ...(diagLine === null ? [] : [diagLine])];
       out.push({
         severity: p.pct >= veryHigh ? 'attention' as const : 'watch' as const,
         subject: `${fa.sourceKey}|${fb.sourceKey}`,
