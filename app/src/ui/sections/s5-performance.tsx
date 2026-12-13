@@ -1,12 +1,14 @@
 // Section 5, the performance tables (U-41; M3b, test build 1): one Regular/Direct switch for the section (OD-10), one
 // table per bucket captioned with its plan and data date (KI-083, KI-034), rendered from views/performance.ts; then the
-// weighted average return of current holdings (E-147), with one coverage footnote per figure.
+// weighted average return of current holdings (E-147), with one coverage footnote per figure; then Portfolio quants
+// (C-20a, s5-quants.tsx).
 
 import { useMemo, useState } from 'preact/hooks';
 import type { AppState } from '../store.ts';
 import type { PerformanceBucketVM, PerformancePlan } from '../../views/performance.ts';
 import { buildPerformanceVM } from '../../views/performance.ts';
 import { Group } from '../components/group.tsx';
+import { S5Quants } from './s5-quants.tsx';
 
 const PLAN_LABEL: Readonly<Record<PerformancePlan, string>> = { regular: 'Regular plans', direct: 'Direct plans' };
 
@@ -52,6 +54,7 @@ export function S5Performance({ state }: { state: AppState }) {
           <ul class="plain-list notes">{vm.weighted.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul>
         </Group>
       ) : null}
+      <S5Quants state={state} />
     </>
   );
 }

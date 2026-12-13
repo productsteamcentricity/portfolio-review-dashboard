@@ -164,6 +164,16 @@ export function coverageNote(v: Value<number>): string | null {
 }
 
 /**
+ * C-20a (ticket check 24): the share of the row's value that has a Quants figure, as a percent Value (a figure with no
+ * coverage mark is 100), so a view prints it through views/format.ts and multiplies nothing. A missing figure gives its
+ * own missing value, reason unchanged. The same coverage coverageNote words.
+ */
+export function coveragePct(v: Value<number>): Value<number> {
+  if (v.kind === 'missing') return v;
+  return present((v.coverage ?? 1) * 100, 'pct', { sources: [...v.prov.sources], method: 'the share of the row\'s value that has the figure (Portfolio Quants coverage)' });
+}
+
+/**
  * E-132 for one scope. `holdings` are the scope's holdings (those computePerformance was given); `perf` is that
  * call's result; `risk` is MF_RISK keyed by scheme key, or null when it is not supplied (every ratio then missing).
  * `perfCoversMore` (W-53b, section 3): `perf` was computed on MORE holdings than `holdings` (the family's, as the store
