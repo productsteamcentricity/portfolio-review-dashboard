@@ -371,7 +371,7 @@ describe('W-3: exports after an upload', () => {
 });
 
 describe('W-3: C-13 and C-14 after an upload (W-74b)', () => {
-  const OBS_LINE = `Observations on this slide that use the look-through rest, for this holding, on an uploaded statement: ${PMS_NAME} (${LT_UPLOAD_CELL_NO_DATE}).`;
+  const OBS_LINE = `Findings on this slide that use the look-through rest, for this holding, on an uploaded statement: ${PMS_NAME} (${LT_UPLOAD_CELL_NO_DATE}).`;
   const onSlide = (sl: Slide, id: string): string => sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
   const slidesOf = (slides: Slide[], id: string): Slide[] => slides.filter((sl) => sl.shapes.some((o) => o.name === `${id} notes` || o.name.startsWith(`${id} `)));
   test('Client A (Alpha only): C-13 and C-14 carry the line and the dates sentence; Client B carries none; the observations section alone carries it', async () => {

@@ -94,7 +94,8 @@ function quotesOf(D: Deck, names: readonly string[]): Array<{ name: string; teno
   }
   return out;
 }
-const NO_COMPARE = 'Fund quality: could not be assessed: no fund could be compared with its benchmark on any reading.';
+// W-115d1b re-pin (the Moderator's decision D150 (M1); ticket item B2): another test of the row is counted, so the lead opens with the count
+const NO_COMPARE = 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.';
 const txt = (x: { kind: string }) => { const d = displayPct(x as never); return d.text + (d.marker ?? ''); };
 
 describe('W-150: one deck, one figure per Direct-plan holding (Review Snapshot / Observations against the Performance slide)', () => {

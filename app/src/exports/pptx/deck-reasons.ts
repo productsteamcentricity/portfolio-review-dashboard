@@ -127,17 +127,37 @@ export function couldNotBeAssessed(title: string, rows: readonly NotFired[], ctx
   }
   return `${title}: could not be assessed: ${all.join('; ')}.`;
 }
+/** W-115d1b (the Moderator's decision D150 (M1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket item
+ * B2): when another test of the family's row is counted (found nothing, or run on the family only), the lead opens with the
+ * count of the tests that could not be assessed: "<Family>: 1 test could not be assessed: <r1>; <r2>." ("N tests ..."). With
+ * no plain reason for a rule, the fallback sentence above stays unchanged (no count: its words are D109's). */
+export function couldNotBeAssessedCounted(title: string, rows: readonly NotFired[], ctx: DeckReasonContext): string {
+  const all: string[] = [];
+  for (const r of rows) {
+    const p = plainReasons(r, ctx);
+    if (p === null) return `${title}: could not be assessed on the data supplied.`;
+    for (const x of p) if (!all.includes(x)) all.push(x);
+  }
+  return `${title}: ${rows.length === 1 ? '1 test' : `${rows.length} tests`} could not be assessed: ${all.join('; ')}.`;
+}
 
 /** D109 / ticket check 19 amendment 6: the count sentences of a status row. */
-export const SOME_NOT_BUILT = 'Some tests are not built yet.';
-export const otherDidNotFire = (n: number): string => (n === 1 ? '1 other test did not fire.' : `${n} other tests did not fire.`);
+// W-115d1b (the Moderator's decisions D151 (2) and D148 (2) under the owner's delegation of 10 Dec 2026; he can overturn them;
+// ticket check 27 amendment 2, ticket item B1): the fact stays, the program's word "built" goes; "found nothing", never "fire"
+export const SOME_NOT_BUILT = 'Some tests of this kind are not yet part of this review.';
+/** W-115d1b (D151 (2); ticket check 27 amendment 2): the row of a family none of whose tests is part of this review. */
+export const noTestOfKindRow = (title: string): string => `${title}: no test of this kind is part of this review yet.`;
+export const otherDidNotFire = (n: number): string => (n === 1 ? '1 other test found nothing.' : `${n} other tests found nothing.`);
 export const runOnFamilyOnly = (n: number): string => (n === 1 ? '1 test is run on the family only.' : `${n} tests are run on the family only.`);
 /** D109 / amendment 6 (WFM-3 with D103's E9 words): the row of a family evaluated with nothing found. */
 export const noFindingRow = (title: string): string => `${title}: no finding on the data supplied.`;
-/** D109 / amendment 6: a family's finding printed under "What is working". */
-export const underWorkingRow = (title: string, working: string): string => `${title}: a finding fired; it is under "${working}".`;
-/** D109 / amendments 5, 6: hidden findings (suppressed, gate failed, wording withheld). */
-export const hiddenRow = (title: string, n: number): string => (n === 1 ? `${title}: a finding fired; its text is not in this deck.` : `${title}: ${n} findings fired; their texts are not in this deck.`);
+/** D109 / amendment 6: a family's finding printed under "What is working". W-115d1b (the Moderator's decisions D150 (M2) and
+ * D148 (1) under the owner's delegation of 10 Dec 2026; he can overturn them; ticket item B3): "1 finding", never "fired". */
+export const underWorkingRow = (title: string, working: string): string => `${title}: 1 finding; it is under "${working}".`;
+/** D109 / amendments 5, 6: hidden findings (suppressed, gate failed, wording withheld); W-115d1b (D150 (M2), B3). */
+export const hiddenRow = (title: string, n: number): string => (n === 1 ? `${title}: 1 finding; its text is not in this deck.` : `${title}: ${n} findings; their texts are not in this deck.`);
+/** W-115d1b (D150 (M2), B3): a family's finding whose card the slide leaves out, with the deck's reason. */
+export const leftOutRow = (title: string, reason: string): string => `${title}: 1 finding; its text is left out (${reason}).`;
 
 /** A rule's outcome note as its own sentence (E4): the first letter upper-case, a full stop at the end. */
 export function noteSentence(note: string): string {
@@ -159,20 +179,28 @@ export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppresse
   const didNot = rows.filter(didNotFire).length;
   const tested = c.notFired.filter((r) => notTestedIds.has(r.ruleId)).length;
   const n = c.suppressed.length;
-  // every test evaluated and found nothing, nothing hidden: null, the picker's own sentence (R_OBS_NONE) stays, true as worded
+  // every test evaluated and found nothing, nothing hidden: null; the deck then prints NO_FINDING_DECK (screen-deck.ts), the
+  // picker keeps its own sentence (R_OBS_NONE)
   if (n === 0 && couldNot === 0 && tested === 0) return null;
-  const lead = n === 0 ? 'No observation of this scope fired' : n === 1 ? '1 finding fired; its text is not printed' : `${n} findings fired; their texts are not printed`;
+  // W-115d1b (the Moderator's decisions D148 (1), (2) and D123 (4) under the owner's delegation of 10 Dec 2026; he can overturn
+  // them; ticket item B4): "finding", "found nothing"; the tests counted are the ones without a finding, so "other" when one is
+  const lead = n === 0 ? 'No finding for this scope' : n === 1 ? '1 finding; its text is not in this deck' : `${n} findings; their texts are not in this deck`;
   const parts = [
     ...(couldNot > 0 ? [`${couldNot} could not be assessed on the data supplied`] : []),
-    ...(didNot > 0 ? [`${didNot} did not fire`] : []),
+    ...(didNot > 0 ? [`${didNot} found nothing`] : []),
     // D119 (2): one voice, "run"
     ...(tested > 0 ? [`${tested} ${tested === 1 ? 'is' : 'are'} run on the family only`] : []),
   ];
   if (parts.length === 0) return lead;
   const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]!}`;
   const total = couldNot + didNot + tested;
-  return `${lead}; of the ${total} ${total === 1 ? 'test' : 'tests'}, ${list}`;
+  return `${lead}; of the ${total}${n > 0 ? ' other' : ''} ${total === 1 ? 'test' : 'tests'}, ${list}`;
 }
+/** W-115d1b (ticket check 27 amendment 1; D148 (6), D151 (3)): the Review Snapshot's line when the scope shows no finding and
+ * noneFiredDeckReason is null (every test evaluated, nothing found, nothing hidden), in place of the picker's words. */
+export const NO_FINDING_DECK = 'No finding on the data supplied.';
+/** W-115d1b (amendment 1): the Review Snapshot's line in every other deck without an Observations slide, alone. */
+export const NO_C13_DECK = 'This deck has no Observations slide.';
 
 /**
  * E6, the deck's data-quality line of a fired finding (D103; ticket check 19 amendment 8): the status read from the
@@ -255,11 +283,15 @@ export function deckCardNoteForm(o: Pick<Observation, 'ruleId'> & { evidence?: O
 
 /** E12 (D106, ticket check 19 amendment 7): the deck's words for a card left out (no rule id). */
 export const LINT_NOT_READY = 'its text not ready to print';
+/** W-115d1b (the Moderator's decision D145 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket item B9):
+ * a card with every part withheld, the deck's own word for parts held back. */
+export const EVERY_PART_WITHHELD = 'every part withheld';
 export function deckLeftOutReason(reason: string): string {
   // W-115b (D123 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): a card with
   // no part left to print (every part withheld, the composer's WORDING_AWAITING_OWNER) loses the working mark; the words are
   // D119's for a text not ready to print (listed to the owner as new words on this line, D122 (2))
-  return reason === 'its text does not pass the deck text lint' || reason === WORDING_AWAITING_OWNER ? LINT_NOT_READY : reason;
+  // W-115d1b (D145 (1)): the composer's WORDING_AWAITING_OWNER (every part withheld) reads EVERY_PART_WITHHELD
+  return reason === WORDING_AWAITING_OWNER ? EVERY_PART_WITHHELD : reason === 'its text does not pass the deck text lint' ? LINT_NOT_READY : reason;
 }
 /** C-13's count of cards left out, deck form: the counts by reason, no rule id (D106). */
 export function deckLeftOutSentence(left: readonly { ruleId: string; reason: string }[], where: string): string | null {
@@ -267,7 +299,8 @@ export function deckLeftOutSentence(left: readonly { ruleId: string; reason: str
   const byReason = new Map<string, number>();
   for (const l of left) { const r = deckLeftOutReason(l.reason); byReason.set(r, (byReason.get(r) ?? 0) + 1); }
   const parts = [...byReason].map(([r, n]) => `${n} with ${r}`);
-  return `${left.length} ${left.length === 1 ? 'observation is' : 'observations are'} left out of ${where}: ${parts.join('; ')}.`;
+  // W-115d1b (D151 (3); ticket check 27 amendment 6): "finding", one voice on the slide
+  return `${left.length} ${left.length === 1 ? 'finding is' : 'findings are'} left out of ${where}: ${parts.join('; ')}.`;
 }
 /** R1 (D106): the set-aside sentences, deck form: no rule id, no mark. */
 export function deckSetAsideSentences(list: readonly { kind: 'stale' | 'lint' }[]): string[] {
@@ -317,22 +350,28 @@ const andList = (parts: readonly string[]): string => (parts.length === 1 ? part
  *    (D103); with more than one kind of count, "...; of the tests behind it, <n> could not be assessed and <m> did not fire."
  *    (D140 (2): no total, which could undercount when a feeding test fired outside the quadrant).
  */
+// W-115d1b (the Moderator's decisions D148 (2), (3), (4) and D150 (M6) under the owner's delegation of 10 Dec 2026; he can
+// overturn them; ticket check 27 amendment 3; ticket item B7): "looks at this quadrant", "found nothing"; "the test behind it" /
+// "all N tests behind it" only when the count is every test that feeds the quadrant (a feeding rule can fire into another
+// quadrant), else "<n> of the tests behind it"; with nothing counted, a finding of this quadrant counted (`fired`) gives "every
+// other test of this review that looks at it has a finding", none gives "no finding for this quadrant on the data supplied".
 export function swotDeckStatus(title: string, feeding: readonly string[], counts: SwotCounts, fired: boolean): string {
-  if (feeding.length === 0) return `${title}: no test of this review feeds this quadrant.`;
+  if (feeding.length === 0) return `${title}: no test of this review looks at this quadrant.`;
   const { couldNot, didNot, familyOnly } = counts;
   const total = couldNot + didNot + familyOnly;
-  if (total === 0) return `${title}: every other test of this review that feeds it fired.`;
+  if (total === 0) return fired ? `${title}: every other test of this review that looks at it has a finding.` : `${title}: no finding for this quadrant on the data supplied.`;
   const verb = (n: number, many: string, one: string): string => (n === 1 ? one : many);
   const parts = [
     ...(couldNot > 0 ? [`${couldNot} could not be assessed`] : []),
-    ...(didNot > 0 ? [`${didNot} did not fire`] : []),
+    ...(didNot > 0 ? [`${didNot} found nothing`] : []),
     ...(familyOnly > 0 ? [`${familyOnly} ${verb(familyOnly, 'are', 'is')} run on the family only`] : []),
   ];
   if (fired) return `${title}, the other tests behind it: ${andList(parts)}.`;
   if (parts.length === 1) {
     const n = couldNot || didNot || familyOnly;
-    const rest = couldNot > 0 ? 'could not be assessed' : didNot > 0 ? 'did not fire' : `${verb(n, 'are', 'is')} run on the family only`;
-    return `${title}: no finding on the data supplied; ${n} of the tests behind it ${rest}.`;
+    const rest = couldNot > 0 ? 'could not be assessed' : didNot > 0 ? 'found nothing' : `${verb(n, 'are', 'is')} run on the family only`;
+    const who = n !== feeding.length ? `${n} of the tests behind it` : n === 1 ? 'the test behind it' : `all ${n} tests behind it`;
+    return `${title}: no finding on the data supplied; ${who} ${rest}.`;
   }
   return `${title}: no finding on the data supplied; of the tests behind it, ${andList(parts)}.`;
 }
@@ -341,9 +380,11 @@ export function swotDeckStatus(title: string, feeding: readonly string[], counts
  * all, 'not-in-deck' when none of them is printed in this deck, or null (mixed or not known): then no where-sentence. */
 export type SwotWhere = { slide: string } | 'not-in-deck' | null;
 /** The box of an empty quadrant, deck form (the ticket's E9 box; R10's mark dropped; D109; D119; D140 (1)): no rule id, no
- * pointer to a screen section, no composer reason; the where-sentence only when it is true for every finding counted. */
+ * pointer to a screen section, no composer reason; the where-sentence only when it is true for every finding counted.
+ * W-115d1b (the Moderator's decisions D148 (1), (5) under the owner's delegation of 10 Dec 2026; he can overturn them; ticket
+ * item B5): "finding"; the program's "SWOT wording is not written yet" is not printed. */
 export function swotNoWordingSentence(n: number, where: SwotWhere): string {
-  const lead = n === 1 ? '1 fired observation belongs here; its SWOT wording is not written yet.' : `${n} fired observations belong here; their SWOT wording is not written yet.`;
+  const lead = n === 1 ? '1 finding belongs here.' : `${n} findings belong here.`;
   const w = whereSentence(n, where);
   return w === null ? lead : `${lead} ${w}`;
 }
@@ -375,11 +416,13 @@ export function negativeMfSentence(rows: readonly { label: string; figure: strin
 }
 /** A fired observation whose SWOT pointer failed the deck's text check (D140 (4)). */
 export function swotNotReadySentence(n: number): string {
-  return n === 1 ? '1 fired observation belongs here; its line for this quadrant is not ready to print.' : `${n} fired observations belong here; their lines for this quadrant are not ready to print.`;
+  // W-115d1b (D148 (1), ticket item B6): "finding"
+  return n === 1 ? '1 finding belongs here; its line for this quadrant is not ready to print.' : `${n} findings belong here; their lines for this quadrant are not ready to print.`;
 }
 /** A fired observation of the quadrant that the composer did not show (D109: "its text is not in this deck."). */
 export function swotHiddenSentence(n: number): string {
-  return n === 1 ? '1 fired observation of this quadrant is not shown; its text is not in this deck.' : `${n} fired observations of this quadrant are not shown; their texts are not in this deck.`;
+  // W-115d1b (D148 (1), ticket item B6): "finding"
+  return n === 1 ? '1 finding belongs here; its text is not in this deck.' : `${n} findings belong here; their texts are not in this deck.`;
 }
 /** The slide's count of lines left out by the text check (D140 (4)). */
 export function swotLeftOutSentence(n: number): string {

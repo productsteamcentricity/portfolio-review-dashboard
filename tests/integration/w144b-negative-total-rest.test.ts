@@ -230,10 +230,12 @@ test('EXPECTED GAP (its own piece, D149 (2)): a float zero total (10 + 20 - 30 l
 // W-115d1a re-pin (the Moderator's decisions D148, D151 and D155 under the owner's delegation of 10 Dec 2026): the deck bytes change
 // with the client-deck wording (Z2: the negative fund named on the Review Snapshot, the overlap lines; ZULU: the overlap lines and the
 // slide form of the upload dates sentence); the workbook bytes change only through its Audit Log line, which records the deck's bytes
-// and SHA-256 (the deck is exported first); every section 4 view-model hash (vm) is unchanged.
+// and SHA-256 (the deck is exported first); every section 4 view-model hash (vm) is unchanged. W-115d1b re-pin (the Moderator's
+// decisions D148, D150, D151 and D155): the deck's one-voice words (status rows, dash notes, upload line); the workbook through
+// its Audit Log line only; vm unchanged.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'd2faae426fcc6b9a5163bbbb601e0c19b4c6c46972f162b44613a5222e6c2843', book: '1fe7502b1f207e96ee873258b62a07d2b977cdbed17a378704854cb75c856d4a', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
-  ZULU: { deck: 'addb5ed788300172cf1bed91ce84417db91da253e565792301e550c3670f119e', book: '61c62456e3c02fcfe8e76378bb63f21b2079920b57251be21d07d0f7ea27649c', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: '5ac39e67945ab42973812d75cdc152c513718970bafafd65d81db8e90c805bc4', book: '9d4c07b3acac1fbe918a73b206b5d6c599bd07bf72142cb9043b23ea33f58134', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
+  ZULU: { deck: '2700db733f5ec2e034f4e815bb88de27433f39597515f653cfcba12dd8f3b44c', book: '312e5912682ce4efb77550f52652d6e5f5de9da943620ecc2070292bb687ee0e', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

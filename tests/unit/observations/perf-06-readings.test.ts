@@ -265,7 +265,8 @@ describe('W-93: the guard, the lint, and the other places the change shows (amen
     const vm = observationsVM(c, {}, [PERF_06]);
     // W-115a2 (D102, D103: counts, no rule id on the deck; nothing fired feeds Threats): was "Threats, the rules that feed it
     // and did not fire: did not fire: PERF-06."
-    assert.equal(emptyStatus('T', { composition: c, vm, rules: [PERF_06] }), 'Threats: no finding on the data supplied; 1 of the tests behind it did not fire.');
+    // One voice on the deck: 'found nothing' for 'did not fire'; the one rule passed here is every test behind the quadrant, so 'the test behind it'.
+    assert.equal(emptyStatus('T', { composition: c, vm, rules: [PERF_06] }), 'Threats: no finding on the data supplied; the test behind it found nothing.');
   });
 });
 

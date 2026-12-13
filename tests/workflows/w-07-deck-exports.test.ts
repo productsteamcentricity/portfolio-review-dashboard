@@ -1253,7 +1253,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
         assert.equal(tile(s!, 'F3'), dt(grand.cells.gain), `${key} F3`);
       } else {
         assert.equal(tile(s!, 'F1'), String.fromCharCode(0x2014));
-        assert.ok(on.includes("an adviser's totals are not shown on this slide yet"), on);
+        assert.ok(on.includes("an adviser's totals are not shown on this slide"), on);
       }
       // B5, W-71: DIV-03 is fed (the overlap engine's fund weights) and evaluated on family-a; no pair reaches 35%, so the overlap
       // row says no rule of the family fired, naming DIV-03 as evaluated, and never "not evaluated" beside the strip's overlap pair.
@@ -1264,7 +1264,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3): the row head without "(evaluated: ...)", the count tail
       assert.ok(ol.startsWith('Overlap: no finding on the data supplied.'), `${key}: ${ol}`);
       assert.doesNotMatch(ol, /not evaluated|not produced by any engine|DIV-0\d/, `${key}: ${ol}`);
-      assert.ok(ol.endsWith('Some tests are not built yet.'), ol);
+      assert.ok(ol.endsWith('Some tests of this kind are not yet part of this review.'), ol);
     }
   });
 
@@ -1297,7 +1297,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     // W-115d1a re-pin (D148 (6), D151; ticket item A7): the note no longer points to a screen section
     const OUT = '(the full text is not in this deck)';
     // W-115b re-pin (the Moderator's addition of 13 Dec): no pointer to a screen section on the picked deck
-    const NONE = 'This deck has no Observations slide: it is not among the slides of this deck.';
+    const NONE = 'This deck has no Observations slide.'; // W-115d1b re-pin (ticket check 27 amendment 1)
     let out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
     let t = textOf(await c07Of());
