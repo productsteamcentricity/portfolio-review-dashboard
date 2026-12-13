@@ -462,7 +462,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     lines,
     method: CONTRIBUTION_METHOD_TEXT[c.method],
     coverageText,
-    contributionBase: c.base,
+    ...(c.base !== 'positive' ? { contributionBase: c.base } : {}),
     unassigned,
     reconciled: rec.reconciled,
     notes,
