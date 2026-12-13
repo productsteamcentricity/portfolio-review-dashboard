@@ -247,8 +247,9 @@ describe('W-143 fix 3 (D141): no demat or "formerly" cleaning; a name stating bo
     const one = (held: string, irrName: string) => matcherJoin([{ id: 'h', instrumentName: held, clientId: 'C', amcLabel: 'Zephyr Mutual Fund' }] as Any, [{ clientId: 'C', instrumentName: irrName }] as Any)('C' as Any, irrName);
     assert.deepEqual(one('Zephyr Flexi Cap Fund (Demat Regular) Direct Growth', 'Zephyr Flexi Cap Fund Direct Growth'), []);
     assert.deepEqual(one('Zephyr Flexi Cap Fund - Direct Plan - Growth', 'Zephyr Flexi Cap Fund Regular to Direct Plan Growth'), []);
-    // even the same name written twice: the contradictory name joins nothing (step 1 included)
-    assert.deepEqual(one('Zephyr Liquid Fund Dir Reg Growth', 'ZEPHYR LIQUID FUND DIR REG GROWTH'), []);
+    // the same name written twice JOINS since W-143c (the Moderator's decision D143: an exactly equal name always joins;
+    // until then it joined nothing)
+    assert.deepEqual(one('Zephyr Liquid Fund Dir Reg Growth', 'ZEPHYR LIQUID FUND DIR REG GROWTH'), ['h']);
   });
   test('the plan rule: n5 (a right join it ADDS through step 4) and n1 (a possibly right join it loses)', () => {
     // n5: the plan-less holding is refused, so the respelt Direct holding is the only one picking the Direct name and joins
