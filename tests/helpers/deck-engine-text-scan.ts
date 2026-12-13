@@ -1,6 +1,6 @@
 // The permanent scan for engine text on the client deck (W-115a1; the Moderator's decision D102 under the owner's delegation
 // of 10 Dec 2026, he can overturn it: a slide of the client deck and its speaker notes print no engine key, no status in
-// capitals, no rule id, no decision id, no composer reason and no working mark). It reads a saved .pptx as zip/XML: every
+// capitals, no rule id, no decision id, no composer reason and no working mark; W-115b asserts the marks, see ASSERTED_W115B). It reads a saved .pptx as zip/XML: every
 // ppt/slides, ppt/notesSlides and ppt/charts part; the `<a:t>` runs of each `<a:p>` joined into one paragraph and the chart
 // values (`<c:v>`) one by one, XML unescaped (ticket check 11 amendment 6; ticket check 19 amendment 10).
 //
@@ -8,9 +8,9 @@
 // a dotted key in a namespace of those paths; the threshold keys and any snake_case or camelCase word; a rule id; the composer
 // and framework words ("not evaluated", ", silent", "trigger not met", "gate failed", "fill", "optional input", "not
 // applicable:", "this build", "(evaluated: ", "suppressed by", "lint"). A rule-id, camelCase or "fill" match inside one of the
-// review's holding names is not a hit (a scheme named "NIFTY-50 ..." is a name). REPORTED only (counted, asserted by W-115b
-// and after W-141): the working marks, /\bdefaults?\b/ and the decision-id pattern of D108; the C-05 disclaimer placeholder is
-// exempt from those by equality. W-115a2 closed the SWOT gap: the slides and notes pages of C-14 are asserted as every other
+// review's holding names is not a hit (a scheme named "NIFTY-50 ..." is a name). ASSERTED since W-115b (ASSERTED_W115B): the
+// working marks and the decision-id pattern of D108; REPORTED only: /\bdefaults?\b/; the C-05 disclaimer placeholder is exempt
+// from both by equality. W-115a2 closed the SWOT gap: the slides and notes pages of C-14 are asserted as every other
 // slide (their hits are in `hits`, and copied to `c14` for the report's counts), and two forms join the asserted set: "not
 // tested on this scope" (ticket check 19 amendment 10, "once a2 has merged") and "section 3" (D109: no sentence on a client
 // slide points to a screen section; the deck has none). Other section numbers ("the funds ticked in section 4", E11, W-115c/d)
@@ -53,11 +53,25 @@ export const ASSERTED: readonly ScanForm[] = [
   { id: 'not tested on this scope', re: /not tested on this scope/g },
   { id: 'section 3', re: /\bsection 3\b/g },
 ];
-/** Reported only (ticket check 11 amendment 6's mark list; "default"; D108's decision ids). */
-export const REPORTED: readonly ScanForm[] = [
+/**
+ * W-115b: ASSERTED since the working marks left the client deck (the owner's ruling 24 of 10 Dec 2026, "Remove them now"; the
+ * Moderator's decisions D102, D108, D111 under the owner's delegation of 10 Dec 2026, he can overturn each): ticket check 11
+ * amendment 6's mark list, D108's decision-id pattern, and the drafter T-25's new forms: "owner" (a holding name holding the word
+ * is a name), "parity row", "the live page", and "a default" / "the default" / "defaults awaiting" (the labels "In default" and
+ * "Of which in default" stay legal: the bare /\bdefaults?\b/ stays reported). The C-05 disclaimer placeholder is the one
+ * exemption, by equality (D27g: the owner's point). Kept in their own list (ticket check 21 amendment 7).
+ */
+export const ASSERTED_W115B: readonly ScanForm[] = [
   { id: 'mark', re: /awaiting the owner|not yet confirmed by the owner|pending the owner|with the owner|until the owner|question for the owner|owner question|engine's owner|Moderator|\(default\)|EXPECTED GAP|(?:^|[^A-Za-z0-9])(?:Q|KI)-\d+|\(Q\d+\)/g },
-  { id: 'default', re: /\bdefaults?\b/g },
   { id: 'decision-id', re: /\([A-Z]{0,2}-?\d{1,3}\)/g },
+  { id: 'owner', re: /\bowner\b/g, inName: true },
+  { id: 'parity row', re: /parity row/g },
+  { id: 'the live page', re: /the live page/g },
+  { id: 'a default', re: /\b(?:a|the) default\b|\bdefaults awaiting\b/g },
+];
+/** Reported only: "default" (the C-16 labels "In default" are legal) and other section numbers (W-115d's). */
+export const REPORTED: readonly ScanForm[] = [
+  { id: 'default', re: /\bdefaults?\b/g },
   { id: 'section-n', re: /\bsection [0-9]\b/g },
 ];
 
@@ -127,6 +141,14 @@ export function scanTexts(texts: readonly ScanText[], names: readonly string[] =
       }
     }
     if (x.text === C05_PLACEHOLDER) continue;
+    for (const f of ASSERTED_W115B) {
+      for (const m of x.text.matchAll(new RegExp(f.re.source, 'g'))) {
+        if (f.inName && inName(x.text, m.index!, m[0].length)) continue;
+        const hit = { form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text };
+        hits.push(hit);
+        if (x.c14) c14.push(hit);
+      }
+    }
     for (const f of REPORTED) for (const m of x.text.matchAll(new RegExp(f.re.source, 'g'))) reported.push({ form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text });
   }
   return { texts: [...texts], hits, c14, reported };

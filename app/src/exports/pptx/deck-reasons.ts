@@ -19,6 +19,9 @@ import { STATUS_PHRASE } from '../../views/format.ts';
 import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
 import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
 import { formatDay, ymdToDay } from '../../engine/dates.ts';
+import { CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, PROXY_DEFAULT } from '../../observations/rules/div-08.ts';
+import { diagnosisWithheldLine, fundWeightsLine, passiveOf } from '../../observations/rules/div-03.ts';
+import { WORDING_AWAITING_OWNER } from '../../observations/compose.ts';
 
 /** D103: no fund compared (perf-06.ts's own clause "compared with their benchmarks on at least one reading"). */
 export const R_NO_COMPARE = 'no fund could be compared with its benchmark on any reading';
@@ -181,7 +184,7 @@ export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppresse
  * dataQuality.notes (observations-vm.ts card(): [...o.dataQuality.notes, ...card notes]): split by the observation's count,
  * never by text, and without reading an observation's fills in an export (the W-64 L2 guard).
  */
-export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality'>, statusNotes: readonly string[]): string {
+export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality'> & { evidence?: Observation['evidence'] }, statusNotes: readonly string[]): string {
   const out: string[] = [];
   const st = o.dataQuality.status;
   if (st === STATUS.STALE) {
@@ -202,15 +205,61 @@ export function deckDataQuality(o: Pick<Observation, 'ruleId' | 'dataQuality'>, 
   const cardNotes = statusNotes.length >= o.dataQuality.notes.length ? statusNotes.slice(o.dataQuality.notes.length) : [];
   for (const line of cardNotes) {
     if (line === '') continue;
-    out.push(noteSentence(line.startsWith(head) ? line.slice(head.length) : line));
+    const form = deckCardNoteForm(o, line);
+    if (form === null) continue;
+    out.push(noteSentence(form.startsWith(head) ? form.slice(head.length) : form));
   }
   return out.join(' ');
+}
+
+/**
+ * W-115b: the deck forms of the rules' card notes that carry a working mark (the Moderator's decisions D102, D27 a REVISED,
+ * D27 b, D122 (3) and D126 (1) under the owner's delegation of 10 Dec 2026; he can overturn each): ONE list of [exported engine
+ * constant, deck form or null = not printed], compared by EQUALITY with a whole card-note line, never by matching words (D112).
+ * The screen and the workbook keep the engine's line; nothing here is read by them.
+ */
+export const DECK_NOTE_FORMS: ReadonlyArray<readonly [string, string | null]> = Object.freeze([
+  [CATEGORY_INDEX_DEFAULT, 'The category index is the index of the category\'s documented benchmark.'],
+  // D27a REVISED (the proxy is picked among the month's fund records)
+  [PROXY_DEFAULT, 'The proxy fund is the index fund or ETF of that index with the largest AUM in the month\'s fund data.'],
+  // D27b: not printed on a deck
+  [EVIDENCE_WORDING_DEFAULT, null],
+]);
+
+/** The pair's two funds as DIV-03's evidence lists them (labels, weights, passive flags), or null when the list is not whole. */
+function div03FundsOf(evidence: Observation['evidence']): [{ label: string; weightPct: number; passive: boolean | null }, { label: string; weightPct: number; passive: boolean | null }] | null {
+  const pair = evidence.map((e) => /^overlap\.pairs\[(\d+),(\d+)\]\.pct$/.exec(e.metric)).find((m) => m !== null);
+  if (!pair) return null;
+  const fund = (i: string) => {
+    const at = (k: string) => evidence.find((e) => e.metric === `overlap.funds[${i}].${k}`)?.value;
+    const label = at('label'), weightPct = at('weightPct');
+    return typeof label === 'string' && typeof weightPct === 'number' ? { label, weightPct, passive: passiveOf(at('passive')) } : null;
+  };
+  const a = fund(pair[1]!), b = fund(pair[2]!);
+  return a && b ? [a, b] : null;
+}
+
+/** One card-note line in its deck form: the line itself when no deck form is listed; null when it is not printed. DIV-03's two
+ * lines with names and figures are rebuilt from the observation's evidence through the rule's own builders and compared by
+ * equality (ticket check 21 amendment 2): the weights line without its mark; the withheld diagnosis never (D126 (1)). */
+export function deckCardNoteForm(o: Pick<Observation, 'ruleId'> & { evidence?: Observation['evidence'] }, line: string): string | null {
+  const listed = DECK_NOTE_FORMS.find(([engine]) => engine === line);
+  if (listed) return listed[1];
+  if (o.ruleId === 'DIV-03' && o.evidence) {
+    const f = div03FundsOf(o.evidence);
+    if (f && line === fundWeightsLine(f[0], f[1], 'card')) return fundWeightsLine(f[0], f[1], 'deck');
+    if (f && line === diagnosisWithheldLine(f[0], f[1])) return null;
+  }
+  return line;
 }
 
 /** E12 (D106, ticket check 19 amendment 7): the deck's words for a card left out (no rule id). */
 export const LINT_NOT_READY = 'its text not ready to print';
 export function deckLeftOutReason(reason: string): string {
-  return reason === 'its text does not pass the deck text lint' ? LINT_NOT_READY : reason;
+  // W-115b (D123 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): a card with
+  // no part left to print (every part withheld, the composer's WORDING_AWAITING_OWNER) loses the working mark; the words are
+  // D119's for a text not ready to print (listed to the owner as new words on this line, D122 (2))
+  return reason === 'its text does not pass the deck text lint' || reason === WORDING_AWAITING_OWNER ? LINT_NOT_READY : reason;
 }
 /** C-13's count of cards left out, deck form: the counts by reason, no rule id (D106). */
 export function deckLeftOutSentence(left: readonly { ruleId: string; reason: string }[], where: string): string | null {

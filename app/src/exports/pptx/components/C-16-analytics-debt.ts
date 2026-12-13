@@ -14,7 +14,7 @@
 // the column widths; the title.
 
 import type { DebtVM, LtTable } from '../../../views/lookthrough-vm.ts';
-import { LT_DEBT_YTM_MEANING } from '../../../views/lookthrough.ts';
+import { LT_DECK } from '../../../views/lookthrough.ts';
 import { unitHeader, unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import type { Logo } from '../chrome.ts';
@@ -106,7 +106,8 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     ],
     lead: [
       sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
-      `Yield: ${vm.ytm.basis}`, `Duration: ${vm.modifiedDuration.basis}`, LT_DEBT_YTM_MEANING, BAR_SCALE_0_100,
+      `Yield: ${vm.ytm.basis}`, // W-115b: the yield's meaning in its deck form, without the working mark (TC-11 R15; D122 (10))
+      `Duration: ${vm.modifiedDuration.basis}`, LT_DECK.ytmMeaning, BAR_SCALE_0_100,
     ],
     general: [],
     notes: vm.notes, rowNotes, rowDetails,

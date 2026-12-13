@@ -32,7 +32,36 @@ export type LookthroughViewOptions = {
   /** W-32: the MF Monitor's own date (the embedded block's, or the uploaded file's), for the yield and the duration; absent
    * or missing: the screen says the date is not recorded, and never lends them another date. */
   mfAsOn?: Value<DayNumber>;
+  /** W-115b: set only for the client deck (exports/pptx/screen-deck.ts screenLookthroughOptions): each note that carries a working
+   * mark, an owner reference or a parity row prints its deck form (the constants of LT_DECK beside the screen's). ABSENT = the
+   * screen and the workbook, unchanged. */
+  deck?: true;
 };
+
+/**
+ * W-115b: the client deck's forms of the look-through notes (the Moderator's decisions D102, D103 E11, D111, D27 e, D27 f SETTLED
+ * and D122 (10) under the owner's delegation of 10 Dec 2026; he can overturn each; the owner's ruling 24 of 10 Dec 2026 took the
+ * working marks off the deck). The method each states is unchanged; only the mark, the ruling's date and the parity row go.
+ * `null` = not printed on a deck.
+ */
+export const LT_DECK = {
+  /** D111 and the ticket's WFM-2: "as the live page does" goes too (the client has never seen the live page). */
+  positions: 'Stock positions count each company line of each holding: a scheme two clients hold counts twice, and so does a company in two schemes. Different companies counts each company once.',
+  /** D27e: not printed on a deck. */
+  q46: null,
+  /** D27f SETTLED: the slide labels the row "Other ... under 2%" and prints its note; not printed, no new sentence. */
+  q47: null,
+  /** D103 E11: the catch-all sector line without the ruling's date. */
+  notRankedRuled: 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked.',
+  notRankedRuledMore: {
+    'not-given': 'The line for shares whose sector the source does not give is never ranked.',
+    'not-positive': 'Lines of 0 or below are never ranked.',
+  },
+  hybridCash: 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them.',
+  /** The ticket's AFTER 6 with D113's words (C-15 only; "in the table" is true there: its company table). */
+  companiesLead: 'Left out of the share of the 10 largest companies, though',
+  ytmMeaning: 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.',
+} as const;
 
 /** Notes in plain words; never an en or em dash (D-029). */
 export const LT_NOTES = {
@@ -83,6 +112,8 @@ type Ctx = {
   /** W-29b (review F1): the note id of each engine reason for a missing figure, and the holdings of negative value named. */
   why: Map<string, string>;
   negative: string | null;
+  /** W-115b: the client deck's forms (LookthroughViewOptions.deck). */
+  deck: boolean;
 };
 
 /** W-29b (review F1): the engine's reason for a dash, as a note beside the status note; the negative-value reason names the
@@ -220,7 +251,7 @@ function floorNote(ctx: Ctx, ids: readonly HoldingId[]): string[] {
 
 function context(o: LookthroughViewOptions, scope?: ScopeLookthrough): Ctx {
   const ctx: Ctx = {
-    unit: o.unit, notes: new Map(), why: new Map(), negative: null,
+    unit: o.unit, notes: new Map(), why: new Map(), negative: null, deck: o.deck === true,
     label: (id, sourceKey) => plainText(o.holdingLabel?.(id) ?? sourceKey ?? 'Holding without a name'),
   };
   /* W-29b (review F1): the holdings of negative value, as the engine lists them behind "Not looked through" */
@@ -386,7 +417,20 @@ const DEFAULT_WORDS: Record<NotRankedWhy, string> = {
  * ranking of companies, so the sentence names the figure that leaves them out, the top 10 companies of the observations. The
  * standing of each kind is said: the owner's ruling, except the company line that names no company, a default.
  */
-function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector' | 'company'): string | null {
+/** W-115b (D126 (4)): the lines left out of the ranking, each "<label> <share> (<kind>)", without where the table places them. */
+function notRankedParts(s: LookthroughSeries, top: EquityTopShare, what: 'sector' | 'company'): string[] {
+  const byKey = new Map(s.lines.map((l) => [l.key, l] as const));
+  const left = top.notRanked.filter((x) => byKey.has(x.key));
+  const words = NOT_RANKED_WORDS[what];
+  const parts: string[] = [];
+  for (const why of ['catch-all', 'not-given', 'not-positive'] as NotRankedWhy[]) {
+    const ls = left.filter((x) => x.why === why).map((x) => byKey.get(x.key)!);
+    if (ls.length > 0) parts.push(`${ls.map((l) => `${plainText(l.label)} ${displayPct(l.pct).text}`).join('; ')} (${ls.length === 1 ? words[why].one : words[why].many})`);
+  }
+  return parts;
+}
+
+function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector' | 'company', deck = false): string | null {
   const byKey = new Map(s.lines.map((l) => [l.key, l] as const));
   const left = top.notRanked.filter((x) => byKey.has(x.key));
   if (left.length === 0) return null;
@@ -403,17 +447,23 @@ function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector'
     parts.push(`${named.join('; ')} (${ls.length === 1 ? words[why].one : words[why].many})`);
   }
   const where = anyFolded ? `in the total and in the table, as a row of its own or inside the row ${plainText(foldedRow!.label)}` : 'in the table and in the total';
+  // W-115b: on the client deck the company lead has no screen pointer (AFTER 6, D113's words) and the standing sentences have no
+  // ruling's date and no working mark (D103 E11; the ticket's R14: only the ruled sentences stay)
   const lead = what === 'sector'
     ? `Not counted among the largest sectors (the top sectors together above), though ${where}`
-    : `Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though ${where}`;
+    : deck ? `${LT_DECK.companiesLead} ${where}`
+      : `Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though ${where}`;
   const kinds = [...new Set(left.map((x) => x.why))];
   const ruled = kinds.filter((k) => words[k].ruled);
   const defaults = kinds.filter((k) => !words[k].ruled).map((k) => DEFAULT_WORDS[k]);
+  const ruledText = (k: NotRankedWhy): string => (deck
+    ? (k === 'catch-all' ? LT_DECK.notRankedRuled : LT_DECK.notRankedRuledMore[k as 'not-given' | 'not-positive'])
+    : (k === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[k as 'not-given' | 'not-positive']));
   const standing = [
-    ...ruled.map((k) => (k === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[k as 'not-given' | 'not-positive'])),
-    defaults.length > 0 ? `Leaving ${defaults.join(' and ')} out of the ranking is a default, not yet confirmed by the owner.` : '',
+    ...ruled.map(ruledText),
+    defaults.length > 0 && !deck ? `Leaving ${defaults.join(' and ')} out of the ranking is a default, not yet confirmed by the owner.` : '',
   ].filter((x) => x !== '').join(' ');
-  return `${lead}: ${parts.join('; ')}. ${standing}`;
+  return `${lead}: ${parts.join('; ')}.${standing === '' ? '' : ` ${standing}`}`;
 }
 
 /** W-107b (decision D4, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; ticket check 9
@@ -470,8 +520,9 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     /* W-42 (review V-35, V-36 F1, F2): the engine's count, keys and lines left out (equity.ts topOf), never the rule again */
     topThreeLabel: topThreeLabel(e.sectorTop3.n, e.sectorTop3.notRanked.length,
       e.sectorTop3.keys.map((k) => plainText(e.sectors.lines.find((l) => l.key === k)?.label ?? k))),
-    sectorsNotRanked: notRankedText(e.sectors, e.sectorTop3, 'sector'),
-    companiesNotRanked: notRankedText(e.companies, e.top10, 'company'),
+    sectorsNotRanked: notRankedText(e.sectors, e.sectorTop3, 'sector', ctx.deck),
+    companiesNotRanked: notRankedText(e.companies, e.top10, 'company', ctx.deck),
+    ...(ctx.deck ? { sectorsNotRankedParts: notRankedParts(e.sectors, e.sectorTop3, 'sector') } : {}),
     topTen: topTenOf(scope, o),
     companies: table(ctx, 'lt.equity.companies', e.companies, e.exposure, 'company', [basis], true, cov),
     /* W-29: by row key, as EquityVM.companyMarketCap says (the engine keys it by company), so a screen looks it up directly */
@@ -479,7 +530,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
       .map((l) => [`lt.equity.companies.${l.key}`, e.companyMarketCap[l.key]!])),
     positions: {
       label: LT_POSITIONS_LABEL,
-      total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count', [note(ctx, 'lt-positions', LT_NOTES.positions)]),
+      total: fig(ctx, 'lt.equity.positions.total', e.positions.total, 'count', [note(ctx, 'lt-positions', ctx.deck ? LT_DECK.positions : LT_NOTES.positions)]),
       unique: fig(ctx, 'lt.equity.positions.unique', e.positions.unique, 'count'),
       byName: fig(ctx, 'lt.equity.positions.byName', e.positions.byName, 'count'),
     },
@@ -493,20 +544,21 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   const d = scope.debt;
   const base = block(ctx, 'debt', d);
   const bk = d.buckets;
-  const q46 = bk.map.approved === null ? [note(ctx, 'lt-default-q46', LT_NOTES.q46)] : [];
-  const q47 = [note(ctx, 'lt-default-q47', LT_NOTES.q47)];
+  // W-115b: on the client deck neither note is printed (D27e; D27f SETTLED)
+  const q46 = bk.map.approved === null && !ctx.deck ? [note(ctx, 'lt-default-q46', LT_NOTES.q46)] : [];
+  const q47 = ctx.deck ? [] : [note(ctx, 'lt-default-q47', LT_NOTES.q47)];
   /* W-29 (review F1): the debt exposure is the vendor's sleeve; the allocation's line differs by the floor and the flag */
   const al = scope.allocation;
   /* W-33 (review V-26 F5): the old note lt-debt-vs-allocation is not printed here any more: the reconcile table and its
      sentence (vsAllocation) say the same, with the negative cash netting */
-  const flags: RowFlag[] = q46.length > 0 ? ['default'] : [];
+  const flags: RowFlag[] = bk.map.approved === null ? ['default'] : [];
   const asLine = (l: RatingBucketLine): LookthroughLine => ({ key: l.id, label: l.label, kind: 'component', cr: l.cr, pct: l.pct });
   const lines: LookthroughLine[] = [...bk.buckets.map(asLine), ...bk.beside.map(asLine)];
   if (bk.unmapped) lines.push({ key: 'unmapped', label: 'Rating label not in the map', kind: 'component', cr: bk.unmapped.cr, pct: bk.unmapped.pct });
   if (bk.notRated) lines.push({ key: 'not-rated', label: 'No rating line in the source', kind: 'not-itemised', cr: bk.notRated.cr, pct: bk.notRated.pct });
   const rows = d.exposure.kind === 'value' ? lines.map((l) => row(ctx, `lt.debt.buckets.${l.key}`, l.label, l.kind, l.cr, l.pct, flags, q46)) : [];
   /* W-32: the owner's rulings of 3 Dec 2026 on a hybrid scheme's debt and cash, said where a hybrid record adds to the debt */
-  const hybridCash = base.contributors.some((c) => c.provider === 'hybrid-vendor') ? [note(ctx, 'lt-debt-hybrid-cash', LT_DEBT_RECONCILE.hybridCash)] : [];
+  const hybridCash = base.contributors.some((c) => c.provider === 'hybrid-vendor') ? [note(ctx, 'lt-debt-hybrid-cash', ctx.deck ? LT_DECK.hybridCash : LT_DEBT_RECONCILE.hybridCash)] : [];
   /* W-32: each weighted figure states its coverage and the basis of its weights; a partial figure carries the p mark (fig) */
   const avg = (id: string, a: DebtLookthrough['ytm'], kind: Kind): LtDebtAverage => {
     /* W-33 (review V-26 F1): a fund with the figure that the debt look-through leaves out makes the figure partial too: the

@@ -64,7 +64,7 @@ describe('C-13 observations narrative', () => {
     assert.ok(s.shapes.some((o) => o.text === DRIVER_HEADING.return));
   });
 
-  test('a card with no text is left out and counted on the slide; the "both" heading carries its note', async () => {
+  test('a card with no text is left out and counted on the slide; the note of the "both" heading is not printed (W-115b)', async () => {
     const c = composition([{ ruleId: 'CON-01' }, { ruleId: 'CON-02', text: null }, { ruleId: 'REB-01', driver: 'both' }]);
     const vm = vmOf(c);
     const { inv, result } = await deckOf((pptx) => renderC13(pptx, vm, opts));
@@ -72,7 +72,9 @@ describe('C-13 observations narrative', () => {
     const on = onSlide(inv.slides[0]!);
     // W-115a1 re-pin (D106: no rule id in the count)
     assert.ok(on.includes('1 observation is left out of this slide: 1 with no text.'), on);
-    assert.ok(on.includes(vm.groups.find((g) => g.driver === 'both')!.note!), on);
+    // W-115b re-pin (D27c): the "both" heading's note carries a working mark and is not printed on a deck (the screen keeps it)
+    assert.ok(vm.groups.find((g) => g.driver === 'both')!.note !== null);
+    assert.ok(!on.includes(vm.groups.find((g) => g.driver === 'both')!.note!), on);
   });
 
   test('hostile text: control characters dropped, markup and a leading = printed as text, XML parses', async () => {
