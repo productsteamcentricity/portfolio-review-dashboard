@@ -102,16 +102,28 @@ describe('C-17 overlap matrix', () => {
     }
   });
 
-  test('W-62b follow-up 4: 300 funds are laid out in under 5 s of CPU (the renderer, before the file is written); every pair printed once', () => {
-    const vm = wide(vmOf(), 300);
-    const pptx = new lib.PptxGenJS();
+  test('W-62b follow-up 4: laying out 300 funds costs no more than its cells against 150 funds (the renderer, before the file is written); every pair printed once', (t) => {
     // CPU time of this process, not wall time: the full suite runs test files side by side.
-    const t0 = process.cpuUsage();
-    const r = renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' });
-    const used = process.cpuUsage(t0);
-    const ms = (used.user + used.system) / 1000;
-    assert.ok(ms < 5000, `${Math.round(ms)} ms`);
-    assert.equal(r.figures.length, 300 * 299);
+    // KI-448: the limit is a RATIO, not a fixed number of seconds. A fixed 5 s failed on a busy machine with the
+    // renderer unchanged, because other jobs slow every size alike. 300 funds have 4.01 times the pair cells of 150;
+    // a layout whose cost grows faster than its cells (the search per cell this test was written against: 8 times and
+    // more) fails the ratio. The wide absolute bound only catches a renderer that is slow at every size.
+    const cpuOf = (n: number): { ms: number; figures: number } => {
+      const vm = wide(vmOf(), n);
+      const pptx = new lib.PptxGenJS();
+      const t0 = process.cpuUsage();
+      const r = renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' });
+      const used = process.cpuUsage(t0);
+      return { ms: (used.user + used.system) / 1000, figures: r.figures.length };
+    };
+    cpuOf(60); // warm-up: the first call pays for compilation
+    const half = Math.min(cpuOf(150).ms, cpuOf(150).ms);
+    const first = cpuOf(300);
+    const full = Math.min(first.ms, cpuOf(300).ms);
+    t.diagnostic(`150 funds ${Math.round(half)} ms, 300 funds ${Math.round(full)} ms, ratio ${(full / half).toFixed(2)}`);
+    assert.ok(full < 6.5 * half, `300 funds ${Math.round(full)} ms against 150 funds ${Math.round(half)} ms: ratio ${(full / half).toFixed(2)}, cells 4.01`);
+    assert.ok(full < 20000, `${Math.round(full)} ms`);
+    assert.equal(first.figures, 300 * 299);
   });
 
   test('W-85: the list of the hybrid funds follows the measure sentence on the slide; 30 ticked hybrid funds: by count, the names in the notes', async () => {
