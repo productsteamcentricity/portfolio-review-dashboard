@@ -10,12 +10,17 @@
 //   - the legacy order and ties: contributors are the top five by contribution, then allocation, then market value;
 //     laggards the bottom five of the other lines by the reverse order; drags every negative line, most negative first.
 // One correction (E-29, "the all-negative guard"): when no line contributes positively, no line is called a
-// contributor; the laggards are then the bottom five of all lines. Pure: no globals.
+// contributor; the laggards are then the bottom five of all lines.
+// W-144b (the Moderator's decisions D147 (2) and D149 under the owner's delegation of 10 Dec 2026): at a scope total of
+// exactly 0 or below zero a share of it means nothing, so every line's allocation and contribution are NOT APPLICABLE
+// (pctOf's reasons), no line is a contributor, laggard or drag, and `base` says which; the XIRRs and the coverage stay.
+// Pure: no globals.
 
 import type { Contributions, ContributionRow, ReturnsCoverage } from '../../model/returns.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Value } from '../../model/value.ts';
-import { present } from '../value.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing, present } from '../value.ts';
 
 export const TOP_N = 5;
 
@@ -48,28 +53,35 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     l.wx += h.xirrPct.v * h.cmvCr.v;
     lines.set(h.lineKey, l);
   }
+  const base: Contributions['base'] = total > 0 ? 'positive' : total === 0 ? 'zero' : 'negative';
   const arr = [...lines.values()].map((l) => {
     const fund = l.wx / l.cmv;
     const alloc = total ? (l.cmv / total) * 100 : 0;
     return { ...l, fund, alloc, contrib: (alloc * fund) / 100 };
   });
   const desc = arr.slice().sort((a, b) => (b.contrib - a.contrib) || (b.alloc - a.alloc) || (b.cmv - a.cmv));
-  const allNegative = !arr.some((x) => x.contrib > 0);
-  const contributors = allNegative ? [] : desc.slice(0, TOP_N).map((x) => x.key);
+  const ranked = base === 'positive';
+  const allNegative = ranked && !arr.some((x) => x.contrib > 0);
+  const contributors = !ranked || allNegative ? [] : desc.slice(0, TOP_N).map((x) => x.key);
   const cset = new Set(contributors);
-  const laggards = arr.filter((x) => !cset.has(x.key))
+  const laggards = !ranked ? [] : arr.filter((x) => !cset.has(x.key))
     .sort((a, b) => (a.contrib - b.contrib) || (a.alloc - b.alloc) || (a.cmv - b.cmv))
     .slice(0, TOP_N).map((x) => x.key);
-  const drags = arr.filter((x) => x.contrib < 0).sort((a, b) => a.contrib - b.contrib).map((x) => x.key);
+  const drags = !ranked ? [] : arr.filter((x) => x.contrib < 0).sort((a, b) => a.contrib - b.contrib).map((x) => x.key);
+  const noShare = base === 'zero' ? 'the total market value is 0' : 'the total market value is below zero';
 
   const rows: ContributionRow[] = desc.map((l) => ({
     key: l.key,
     label: l.label,
     holdingIds: l.holdingIds,
     cmv: present(l.cmv, 'cr', prov('sum of the holdings\' market value')),
-    allocationPct: present(l.alloc, 'pct', prov('market value over the scope\'s total market value')),
+    allocationPct: ranked
+      ? present(l.alloc, 'pct', prov('market value over the scope\'s total market value'))
+      : missing(STATUS.NOT_APPLICABLE, noShare, prov('market value over the scope\'s total market value')),
     xirr: present(l.fund, 'pct', prov('market-value weighted XIRR of the holdings')),
-    contributionPp: present(l.contrib, 'pp', prov('allocation x XIRR (an approximation, not an attribution)')),
+    contributionPp: ranked
+      ? present(l.contrib, 'pp', prov('allocation x XIRR (an approximation, not an attribution)'))
+      : missing(STATUS.NOT_APPLICABLE, noShare, prov('allocation x XIRR (an approximation, not an attribution)')),
   }));
   const coverage: ReturnsCoverage = {
     share: total > 0 ? Math.min(1, coveredCmv / total) : 0,
@@ -77,5 +89,5 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     included: includedHoldings,
     excluded: inputs.length - includedHoldings,
   };
-  return { method: 'allocation-x-xirr', rows, contributors, laggards, drags, allNegative, coverage };
+  return { method: 'allocation-x-xirr', rows, contributors, laggards, drags, allNegative, base, coverage };
 }

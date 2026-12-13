@@ -1,0 +1,248 @@
+// covers: E-12 E-29 U-48 AC-19
+// W-144b: no share of a total at or below zero on the Contributors outputs (screen section 4, slide C-24, the Fund IRR
+// sheet) and the scope sentence on the scoped Portfolio Overview sheet. The Moderator's decisions D139, D144, D147 and
+// D149 under the owner's delegation of 10 Dec 2026 (he can overturn them), with ticket check 26's binding amendments.
+// Synthetic, invented names only. Hand figures: one year 30 Sep 2025 -> 30 Sep 2026 (365 days), -1,00,000 -> +1,12,000
+// is an XIRR of 12.00%; -> +95,000 is -5.00%. N7: lines of 10 L, 10 L and -50 L: total -30 L, so 10 / -30 = -33.33% was
+// printed before; now no allocation, contribution or role is given. Z2: 30 L (12%), 20 L (-5%), -10 L: total 40 L:
+// 75.00% x 12.00% = 9.00 pp, 50.00% x -5.00% = -2.50 pp, unchanged.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createStore } from '../../app/src/ui/store.ts';
+import { computeContributions, type ContributionInput } from '../../app/src/engine/returns/contributions.ts';
+import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from '../../app/src/views/notes.ts';
+import { CLIENT_NEGATIVE_TOTAL_NOTE } from '../../app/src/views/holdings.ts';
+import { ymdToDay } from '../../app/src/engine/dates.ts';
+import { STATUS } from '../../app/src/model/status.ts';
+import type { HoldingId } from '../../app/src/model/ids.ts';
+import { baseWith } from '../helpers/full-review.ts';
+import { bookRow } from '../helpers/lookthrough.ts';
+import { memoryPrefs } from '../helpers/sample-review.ts';
+import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
+import { loadSheetJS } from '../helpers/sheetjs.ts';
+import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
+import { slideInventory } from '../helpers/slide-inventory.ts';
+import * as TF from '../helpers/two-families.ts';
+import * as IR from '../fixtures/make-irr-files.ts';
+
+const C = 'Dev Nair';
+const C2 = 'Esha Pal';
+const N = 'Vela Adviser North';
+const S = 'Lyra Adviser South';
+const AMC = 'Invented Lyra Mutual Fund';
+const CTRL = 'Invented Lyra Balanced Advantage Fund - Direct Plan - Growth';
+const FX = 'Invented Lyra Flexi Cap Fund - Direct Plan - Growth';
+const CR = 'Invented Lyra Credit Fund - Direct Plan - Growth';
+const debt = { cat: 'Credit Risk Fund', asset: 'Debt' };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const row = (name: string, mv: number, o: Record<string, unknown> = {}): any => bookRow({ name, asset: 'Equity', mv, invested: 1e6, client: C, dist: N, amc: AMC, cat: 'Flexi Cap Fund', xirr: 11.11, bmxirr: 9, ...o });
+function irrOf(list: Array<[string, string, 'A' | 'B']>): Uint8Array {
+  const f: unknown[][] = [];
+  const b: unknown[][] = [];
+  for (const [cl, n, w] of list) {
+    f.push(IR.fundRow(cl, n, 'F1', 'Equity', IR.dateCell(2025, 9, 30), 'Purchase', null, 10, -100000, N),
+      IR.fundRow(cl, n, 'F1', 'Equity', IR.dateCell(2026, 9, 30), null, 'Closing', null, w === 'A' ? 112000 : 95000, N));
+    b.push([cl, n, 'Equity', 'Mutual Funds', IR.dateCell(2025, 9, 30), 'Invented Index TRI', -100000],
+      [cl, n, 'Equity', 'Mutual Funds', IR.dateCell(2026, 9, 30), 'Invented Index TRI', w === 'A' ? 110000 : 108000]);
+  }
+  return IR.toWorkbook(loadSheetJS(), [{ name: 'SI Xirr', rows: [IR.FUND_HEADER, ...f] }, { name: 'SI Bmxirr', rows: [IR.BENCH_HEADER, ...b] }]);
+}
+
+type Out = { vm: any; deck: string[]; book: Map<string, string>; deckBytes?: Uint8Array; bookBytes?: Uint8Array; errors: string[] };
+const clean = (x: unknown): string => String(x).replace(/\s+/g, ' ').trim();
+const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
+
+/** One family through the real store: base file, IRR file, the month's monitors; outputs at the family scope and every scope. */
+async function run(base: Uint8Array, irr: Uint8Array): Promise<Map<string, Out>> {
+  const { w, saved } = TF.familyWiring();
+  const scr = TF.screenerPort();
+  const logos = TF.pageLogos();
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
+  store.dispatch({ type: 'logo', logo: logos[0]! });
+  store.dispatch({ type: 'file-picked', fileName: 'w144b.xlsx', bytes: base });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
+  assert.equal(store.get().upload.stage, 'review');
+  store.dispatch({ type: 'irr-picked', fileName: 'w144b-irr.xlsx', bytes: irr });
+  store.dispatch({ type: 'irr-accept' });
+  assert.equal(store.get().irr.stage, 'review');
+  for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
+  const out = new Map<string, Out>();
+  const JSZip = loadPptxGenJS().JSZip as never;
+  const keys = ['family', ...(store.get().lookthrough.result?.scopes ?? []).map((x) => x.basis.key as string).filter((k) => k !== 'family')];
+  for (const k of keys) {
+    if (k !== 'family') store.dispatch({ type: 'scope-picked', key: k } as never);
+    acknowledgeAllCatalogue(store);
+    saved.length = 0;
+    const errors: string[] = [];
+    try { await store.exportFrameDeck({ kind: 'full' }); } catch (e) { errors.push(String((e as Error).message)); }
+    try { await store.exportWorkbook(); } catch (e) { errors.push(String((e as Error).message)); }
+    const d = saved.find((s) => s.kind === 'pptx');
+    const b = saved.find((s) => s.kind === 'xlsx');
+    const deck: string[] = [];
+    if (d) {
+      for (const s of (await slideInventory(d.bytes, JSZip)).slides) {
+        const title = clean(s.shapes.find((x: { name: string }) => x.name === 'chrome title')?.text ?? '');
+        for (const sh of s.shapes) if (clean(sh.text) !== '') deck.push(`${title} | ${clean(sh.text)}`);
+        for (const t of s.tables) for (const r of t.rows) deck.push(`${title} | table: ${r.cells.map((c: { text: string }) => clean(c.text)).join(' | ')}`);
+      }
+    }
+    const book = new Map<string, string>();
+    if (b) for (const c of TF.bookText(b.bytes).cells) book.set(c.at, clean(c.v));
+    out.set(k, { vm: store.get().irr.vm, deck, book, deckBytes: d?.bytes, bookBytes: b?.bytes, errors });
+  }
+  return out;
+}
+const count = (xs: Iterable<string>, needle: string): number => [...xs].reduce((a, x) => a + x.split(needle).length - 1, 0);
+const scopeVM = (o: Out, kind: string): any => o.vm.scopes.find((s: any) => s.kind === kind || s.key === kind);
+const keyOf = (m: Map<string, Out>, prefix: string, i = 0): string => [...m.keys()].filter((k) => k.startsWith(prefix))[i]!;
+
+const ROLE_WORDS = ['Laggard', 'Contributor;', 'roles', ' pp'];
+
+test('engine: a total below zero or of exactly 0 gives no share, contribution or role; XIRR and coverage stay (N7, Z0, one line)', () => {
+  const h = (id: string, cmv: number, xirr: number | null): ContributionInput => ({
+    holdingId: id as HoldingId, lineKey: id, label: id, cmvCr: { kind: 'value', v: cmv, unit: 'cr' } as never,
+    xirrPct: xirr === null ? { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'no XIRR' } as never : { kind: 'value', v: xirr, unit: 'pct' } as never,
+  });
+  const n7 = computeContributions([h('a', 0.1, 12), h('b', 0.1, 12), h('c', -0.5, 11.11)]);
+  assert.equal(n7.base, 'negative');
+  assert.deepEqual([n7.contributors, n7.laggards, n7.drags, n7.allNegative], [[], [], [], false]);
+  assert.deepEqual([n7.coverage.included, n7.coverage.excluded], [2, 1]);
+  for (const r of n7.rows) {
+    assert.equal(r.xirr.kind === 'value' && Math.round(r.xirr.v * 1e9) / 1e9, 12);
+    for (const v of [r.allocationPct, r.contributionPp]) {
+      assert.equal(v.kind, 'missing');
+      assert.equal(v.kind === 'missing' && v.status, STATUS.NOT_APPLICABLE);
+      assert.equal(v.kind === 'missing' && v.reason, 'the total market value is below zero');
+    }
+  }
+  const z0 = computeContributions([h('a', 0.15, 12), h('b', 0.15, 12), h('c', -0.3, 11.11)]);
+  assert.equal(z0.base, 'zero');
+  assert.deepEqual([z0.contributors, z0.laggards, z0.drags], [[], [], []]);
+  assert.equal(z0.rows[0]!.allocationPct.kind === 'missing' && z0.rows[0]!.allocationPct.reason, 'the total market value is 0');
+  // a one-line scope below zero with a negative XIRR: no Contributor and no drag
+  const one = computeContributions([h('a', 0.1, -5), h('c', -0.3, 11.11)]);
+  assert.deepEqual([one.base, one.contributors, one.drags, one.laggards], ['negative', [], [], []]);
+  // every line without an XIRR at a total below zero: no throw, no line
+  const none = computeContributions([h('a', 0.1, null), h('c', -0.5, null)]);
+  assert.deepEqual([none.base, none.rows.length, none.coverage.included], ['negative', 0, 0]);
+  // a positive total with a negative line (Z2) is unchanged: 75.00% / 9.00 pp and 50.00% / -2.50 pp
+  const z2 = computeContributions([h('a', 0.3, 12), h('b', 0.2, -5), h('c', -0.1, 11.11)]);
+  assert.equal(z2.base, 'positive');
+  const by = new Map(z2.rows.map((r) => [r.key, r]));
+  const v = (x: { kind: string; v?: number }): number => Math.round((x.v as number) * 1e6) / 1e6;
+  assert.deepEqual([v(by.get('a')!.allocationPct as never), v(by.get('a')!.contributionPp as never), v(by.get('b')!.allocationPct as never), v(by.get('b')!.contributionPp as never)], [75, 9, 50, -2.5]);
+  assert.deepEqual([z2.contributors, z2.drags], [['a', 'b'], ['b']]); // as today: the top five of two lines
+});
+
+test('EXPECTED GAP (its own piece, D149 (2)): a total that is zero only through rounding of its parts still prints an absurd share', () => {
+  const h = (id: string, cmv: number): ContributionInput => ({ holdingId: id as HoldingId, lineKey: id, label: id, cmvCr: { kind: 'value', v: cmv, unit: 'cr' } as never, xirrPct: { kind: 'value', v: 12, unit: 'pct' } as never });
+  const z1 = computeContributions([h('a', 0.1), h('b', 0.2), h('c', -0.3)]);
+  // EXPECTED GAP: today the float sum 5.55e-17 Cr counts as a positive total; when the gap is fixed this becomes 'zero'.
+  assert.equal(z1.base, 'positive');
+  const a = z1.rows[0]!.allocationPct;
+  assert.ok(a.kind === 'value' && a.v > 1e15);
+});
+
+test('N7 (family = one client below zero): screen, C-24 and the Fund IRR sheet give the sentence and no share, role or point', async () => {
+  const m = await run(baseWith([row(CTRL, 1e6, { folio: 'Z2' }), row(FX, 1e6, { folio: 'Z5' }), row(CR, -5e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
+  const fam = m.get('family')!;
+  const s = scopeVM(fam, 'family');
+  assert.equal(s.lists.length, 1);
+  assert.equal(s.lists[0].id, 'contributors');
+  assert.equal(s.lists[0].emptyText, NEGATIVE_TOTAL_NOTE);
+  assert.equal(s.coverageText, NEGATIVE_TOTAL_NOTE);
+  assert.equal(s.lines.length, 0);
+  assert.equal(s.notes.filter((n: any) => /total market value/.test(n.text)).length, 0, 'no dash note for the rows');
+  assert.equal(s.headline.fund.display.text, '12.00%', 'the scope XIRR is unchanged');
+  const cl = scopeVM(fam, 'client');
+  assert.equal(cl.coverageText, CLIENT_NEGATIVE_TOTAL_NOTE, 'a client scope takes the client sentence');
+  const c24 = fam.deck.filter((x) => x.startsWith('CONTRIBUTORS AND LAGGARDS'));
+  assert.equal(count(c24, NEGATIVE_TOTAL_NOTE), 2, 'C-24: the empty list and the footnote');
+  for (const w of [...ROLE_WORDS, '-33.33%', 'Laggards:', 'Drags:']) assert.equal(count(c24, w), 0, w);
+  const fundIrr = [...fam.book].filter(([at]) => at.startsWith('Fund IRR!')).map(([, v]) => v);
+  // once per scope block of the sheet: the family and the adviser (the whole family) and the client
+  assert.equal(count(fundIrr, NEGATIVE_TOTAL_NOTE), 2);
+  assert.equal(count(fundIrr, CLIENT_NEGATIVE_TOTAL_NOTE), 1);
+  for (const w of ['Laggard', 'Contributor', '-33.33', '-4']) assert.equal(fundIrr.filter((v) => v === w || v.startsWith(`${w};`)).length, 0, w);
+});
+
+test('N6 (family -10 L): the losing client gets the client sentence; the client of +10 L keeps 100.00% and 12.00 pp', async () => {
+  const m = await run(baseWith([row(CTRL, 1e6, { folio: 'Z2' }), row(CR, -3e6, { folio: 'Z4', ...debt }), row(FX, 1e6, { folio: 'Z5', client: C2 })]), irrOf([[C, CTRL, 'B'], [C2, FX, 'A']]));
+  const vm = m.get('family')!.vm;
+  const scopes = vm.scopes.filter((x: any) => x.kind === 'client');
+  const neg = scopes.find((x: any) => x.coverageText === CLIENT_NEGATIVE_TOTAL_NOTE);
+  const pos = scopes.find((x: any) => x !== neg);
+  assert.ok(neg && pos);
+  assert.equal(neg.lines.length, 0);
+  assert.equal(pos.lines.length, 1);
+  assert.deepEqual([pos.lines[0].allocation.display.text, pos.lines[0].contribution.display.text, pos.lines[0].roleText], ['100.00%', '12.00 pp', 'Contributor']);
+  assert.equal(scopeVM(m.get('family')!, 'family').coverageText, NEGATIVE_TOTAL_NOTE);
+  for (const [, o] of m) for (const w of ['-100.00%', '-50.00%', '+5.00 pp', '-12.00 pp']) assert.equal(count(o.deck, w), 0, w);
+});
+
+test('Z0 (total exactly 0, D147 (2)): the zero sentence in one list and in place of the coverage sentence', async () => {
+  const m = await run(baseWith([row(CTRL, 1.5e6, { folio: 'Z2' }), row(FX, 1.5e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
+  const s = scopeVM(m.get('family')!, 'family');
+  assert.deepEqual([s.lists.length, s.lists[0].emptyText, s.coverageText, s.lines.length], [1, ZERO_TOTAL_NOTE, ZERO_TOTAL_NOTE, 0]);
+  assert.equal(count(m.get('family')!.deck.filter((x) => x.startsWith('CONTRIBUTORS')), '0.00%'), 0);
+});
+
+test('Portfolio Overview sheet: an adviser below zero takes NOT APPLICABLE and the sentence; a client below zero its sentence (A1, B1)', async () => {
+  const m = await run(baseWith([row(CTRL, 1e7, { folio: 'Z2' }), row(CR, -3e6, { folio: 'Z4', client: C2, dist: S, ...debt })]), irrOf([[C, CTRL, 'A']]));
+  const advisers = [...m.keys()].filter((k) => k.startsWith('advisor:')).map((k) => m.get(k)!.book);
+  const negA = advisers.find((b) => b.get('Portfolio Overview!R4C3') === '-30')!;
+  const posA = advisers.find((b) => b !== negA)!;
+  assert.equal(negA.get('Portfolio Overview!R4C5'), '% CMV: NOT APPLICABLE');
+  assert.equal(negA.get('Portfolio Overview!R5C5'), NEGATIVE_TOTAL_NOTE);
+  assert.equal(posA.get('Portfolio Overview!R5C5'), undefined);
+  const clients = [...m.keys()].filter((k) => k.startsWith('client:')).map((k) => m.get(k)!.book);
+  const negC = clients.find((b) => b.get('Portfolio Overview!R5C5') === '-30')!;
+  assert.deepEqual([negC.get('Portfolio Overview!R5C9'), negC.get('Portfolio Overview!R6C9')], ['% CMV: NOT APPLICABLE', CLIENT_NEGATIVE_TOTAL_NOTE]);
+  assert.equal(count([...clients.find((b) => b !== negC)!.values()], CLIENT_NEGATIVE_TOTAL_NOTE), 0);
+  // the family scope's own sheets are not this piece's: the sentence count there is unchanged (0: the family is positive)
+  assert.equal(count([...m.get('family')!.book].filter(([at]) => at.startsWith('Portfolio Overview!')).map(([, v]) => v), NEGATIVE_TOTAL_NOTE), 0);
+});
+
+test('Portfolio Overview sheet: adviser = family below zero (A1b), a positive adviser with a negative line (A2), zero (A3), -0.004 L (A4)', async () => {
+  const a1b = await run(baseWith([row(FX, 0, { folio: 'Z1', invested: 1e5 }), row(CR, -3e6, { folio: 'Z4', client: C2, ...debt }), row(CTRL, 0, { folio: 'Z2', invested: 1e5 })]), irrOf([[C, CTRL, 'A']]));
+  const b1 = a1b.get(keyOf(a1b, 'advisor:'))!.book;
+  assert.deepEqual([b1.get('Portfolio Overview!R4C5'), b1.get('Portfolio Overview!R5C5')], ['% CMV: NOT APPLICABLE', NEGATIVE_TOTAL_NOTE]);
+  const a2 = await run(baseWith([row(CTRL, 1e7, { folio: 'Z2' }), row(CR, -3e6, { folio: 'Z4', client: C2, ...debt })]), irrOf([[C, CTRL, 'A']]));
+  const b2 = a2.get(keyOf(a2, 'advisor:'))!.book;
+  assert.deepEqual([b2.get('Portfolio Overview!R4C5'), b2.get('Portfolio Overview!R5C5')], ['% CMV: INSUFFICIENT EVIDENCE', undefined]);
+  const a3 = await run(baseWith([row(CTRL, 5e6, { folio: 'Z2' }), row(FX, 3e6, { folio: 'Z5', client: C2, dist: S }), row(CR, -3e6, { folio: 'Z4', client: C2, dist: S, ...debt })]), irrOf([[C, CTRL, 'A'], [C2, FX, 'A']]));
+  for (const k of [...a3.keys()].filter((x) => x.startsWith('advisor:'))) assert.equal(a3.get(k)!.book.get('Portfolio Overview!R5C5'), undefined);
+  const a4 = await run(baseWith([row(CTRL, 5e6, { folio: 'Z2' }), row(FX, 1e6, { folio: 'Z5', client: C2, dist: S }), row(CR, -1000400, { folio: 'Z4', client: C2, dist: S, ...debt })]), irrOf([[C, CTRL, 'A'], [C2, FX, 'A']]));
+  const tiny = [...a4.keys()].filter((x) => x.startsWith('advisor:')).map((k) => a4.get(k)!.book).find((b) => (b.get('Portfolio Overview!R4C3') ?? '').startsWith('-0.00'))!;
+  assert.deepEqual([tiny.get('Portfolio Overview!R4C5'), tiny.get('Portfolio Overview!R5C5')], ['% CMV: NOT APPLICABLE', NEGATIVE_TOTAL_NOTE]);
+});
+
+test('EXPECTED GAP (its own piece, D149 (2)): a float zero total (10 + 20 - 30 lakh) still refuses both exports', async () => {
+  const m = await run(baseWith([row(CTRL, 1e6, { folio: 'Z2' }), row(FX, 2e6, { folio: 'Z5' }), row(CR, -3e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'A']]));
+  const fam = m.get('family')!;
+  assert.equal(fam.errors.length, 2);
+  for (const e of fam.errors) assert.match(e, /class percentages add up to/);
+});
+
+// Protection books (amendment 6): positive totals that LOAD AN IRR FILE, every output byte-identical to the base 5a04a48.
+const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
+  Z2: { deck: '0ae2c74751794dc291381a5044faedeb40257f473159f7941ca99c503e741d52', book: '2eafdd4b32b6f207b7dcaf4083d8908bb98738fb18988ab299cfeedf5d283e57', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
+  ZULU: { deck: '4603eaf7e158de620a347d0e33bf6caacce97349a7bba0d873fa08bec201ee3f', book: 'fa0b099ca39c54685b96d1d01924447406c4d70fd006116a69220da4ec582aed', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+};
+test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
+  const books: Record<string, Map<string, Out>> = {
+    Z2: await run(baseWith([row(CTRL, 3e6, { folio: 'Z2' }), row(FX, 2e6, { folio: 'Z5' }), row(CR, -1e6, { folio: 'Z4', ...debt })]), irrOf([[C, CTRL, 'A'], [C, FX, 'B']])),
+    ZULU: await run(TF.baseBytes(TF.ZULU), TF.irrBytes(TF.ZULU)),
+  };
+  const got: Record<string, { deck: string; book: string; vm: string }> = {};
+  for (const [id, m] of Object.entries(books)) {
+    const f = m.get('family')!;
+    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes)).digest('hex') };
+  }
+  if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
+  assert.deepEqual(got, PINNED);
+  const z2 = scopeVM(books.Z2!.get('family')!, 'family');
+  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; drag']]);
+});

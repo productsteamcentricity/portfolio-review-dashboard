@@ -24,6 +24,8 @@ import type {
 import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
 import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
+import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
+import { CLIENT_NEGATIVE_TOTAL_NOTE } from './holdings.ts';
 
 /** The method label of the contributions (R-AN-10; E-29). */
 export const CONTRIBUTION_METHOD_TEXT: Readonly<Record<ScopeReturns['contributions']['method'], string>> = {
@@ -274,6 +276,13 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
   }));
 
   const c = r.contributions;
+  // W-144b (the Moderator's decision D149, correcting D147 (3), under the owner's delegation of 10 Dec 2026): at a scope
+  // total of 0 or below no line has a share, so ONE list says why in the scope's sentence (the decided words, reused),
+  // the same sentence stands in for the coverage sentence, and no dash note is added for the rows' missing figures.
+  const noShareText = c.base === 'positive' ? null
+    : c.base === 'zero' ? ZERO_TOTAL_NOTE
+      : s.scope.kind === 'client' ? CLIENT_NEGATIVE_TOTAL_NOTE : NEGATIVE_TOTAL_NOTE;
+  const shareNote = (x: Value<number>): string[] => (noShareText === null ? reasonNote(book, x) : []);
   const rowByKey = new Map<string, ReturnsContributionRow>();
   // W-56c N1: the holdings without flows keep the base file's XIRR (D11); the line's source follows its holdings.
   const noFlow = new Set<string>(r.reconciliation.holdingsWithoutFlows as readonly string[]);
@@ -284,15 +293,15 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
       xirrSource,
       key: row.key,
       label: cellLabel(row.label),
-      allocation: pctFigure(book, `returns.${key}.contrib.${i}.allocation`, row.allocationPct),
+      allocation: { key: `returns.${key}.contrib.${i}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: shareNote(row.allocationPct) },
       xirr: pctFigure(book, `returns.${key}.contrib.${i}.xirr`, row.xirr),
-      contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, reasonNote(book, row.contributionPp)),
+      contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, shareNote(row.contributionPp)),
     });
   });
   const listOf = (id: ReturnsList['id'], keys: readonly string[], emptyText: string): ReturnsList => ({
     id, title: LIST_TITLE[id], rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
   });
-  const lists = [
+  const lists = noShareText !== null ? [listOf('contributors', [], noShareText)] : [
     listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No line has an XIRR.'),
     listOf('laggards', c.laggards, 'No other line.'),
     listOf('drags', c.drags, 'No line has a negative contribution.'),
@@ -303,7 +312,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     const roles = lists.filter((l) => l.rows.some((x) => x.key === row.key)).map((l) => l.id);
     if (roles.length > 0) lines.push({ ...rowByKey.get(row.key)!, roles, roleText: roleText(roles) });
   }
-  const coverageText = `Contributions cover ${plural(c.coverage.included, 'holding', 'holdings')}; ${c.coverage.excluded === 0
+  const coverageText = noShareText !== null ? noShareText : `Contributions cover ${plural(c.coverage.included, 'holding', 'holdings')}; ${c.coverage.excluded === 0
     ? 'none is left out'
     : `${plural(c.coverage.excluded, 'holding is', 'holdings are')} left out (no XIRR, or no positive market value)`}.`;
 
