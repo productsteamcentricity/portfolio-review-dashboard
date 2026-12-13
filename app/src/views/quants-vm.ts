@@ -1,4 +1,4 @@
-// Portfolio Quants, reduced (C-20a; parity row E-132; ticket mod-12 C-20a with the binding amendments of ticket check 24
+// Portfolio Quants, reduced (C-20a; parity row E-132; ticket C-20a with the binding amendments of ticket check 24
 // and check 25 W-149 amendment 5). The Moderator's decisions D131 (Set 47), D134 (Set 50) and D135 (Set 51), each under
 // the owner's delegation of 10 Dec 2026 (he can overturn them), say what it shows: the number of funds, the weighted 3Y
 // and 5Y returns, and one row per category with funds, share of the mutual fund book and 1Y / 3Y / 5Y returns; no score,
