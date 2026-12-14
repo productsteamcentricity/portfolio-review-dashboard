@@ -93,17 +93,20 @@ describe('W-64 K1: the not-compared list is grouped by reason, five names each, 
   const sweep = sweepBook();
   const extra = bookRow({ name: 'Bandhan Large Cap Fund-Reg(G)', asset: 'Equity', client: sweep[0]!.client, dist: sweep[0]!.dist, amc: 'X', cat: 'Large Cap Funds', folio: 'ZZ', mv: 1e7 });
   const scopes = run(bookBytes(xlsx, [...sweep, extra]));
-  test('the sweep book plus one judged fund: the family DIV-08 note names 5 of the 82 and says "and 77 more"', () => {
+  // The sweep book samples the committed look-through blocks by rule (tests/helpers/lookthrough.ts sweepBook), so its counts
+  // are facts of the month's data: October 2026 gave 83 / 31 / 43 active equity funds (family / client B / adviser),
+  // November 2026 (129 sampled equity schemes of a larger EQUITY_ANALYTICS, against 128, mostly other names) gives 84 / 32 / 40.
+  test('the sweep book plus one judged fund: the family DIV-08 note names 5 of the 83 and says "and 78 more"', () => {
     const fam = scopes.find((s) => s.kind === 'family')!;
     const note = divNote(fam, 'DIV-08')!;
-    assert.match(note, /tested on 1 of 83 active equity funds; not compared: 82 funds: category not known: its holdings give no category, or different ones \((?:[^,]+, ){4}[^,]+ and 77 more\); outside this rule: /);
+    assert.match(note, /tested on 1 of 84 active equity funds; not compared: 83 funds: category not known: its holdings give no category, or different ones \((?:[^,]+, ){4}[^,]+ and 78 more\); outside this rule: /);
     assert.ok(note.length < 1000, `${note.length} characters (9,616 before)`);
   });
-  test('the sweep book: client B "30 funds ... and 25 more" (4,204 characters before), the adviser "42 funds ... and 37 more" (5,426 before)', () => {
+  test('the sweep book: client B "31 funds ... and 26 more" (4,204 characters before), the adviser "39 funds ... and 34 more" (5,426 before)', () => {
     const b = divNote(scopes.find((s) => s.label === 'Sample Client B')!, 'DIV-08')!;
-    assert.match(b, /tested on 1 of 31 active equity funds; not compared: 30 funds: category not known: [^;]+ and 25 more\)/);
+    assert.match(b, /tested on 1 of 32 active equity funds; not compared: 31 funds: category not known: [^;]+ and 26 more\)/);
     const adv = divNote(scopes.find((s) => s.kind === 'advisor' && divNote(s, 'DIV-08') !== undefined)!, 'DIV-08')!;
-    assert.match(adv, /tested on 1 of 43 active equity funds; not compared: 42 funds: category not known: [^;]+ and 37 more\)/);
+    assert.match(adv, /tested on 1 of 40 active equity funds; not compared: 39 funds: category not known: [^;]+ and 34 more\)/);
     assert.ok(b.length < 1000 && adv.length < 1000, `${b.length} / ${adv.length}`);
   });
   test('the sweep book: every card note and not-fired entry is under 1,000 characters on every scope', () => {
