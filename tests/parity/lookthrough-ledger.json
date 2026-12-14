@@ -376,7 +376,10 @@
         "AAA/A1+",
         "AA+",
         "UNRATED",
-        "Cash & Equivalents"
+        "Cash & Equivalents",
+        "Chemicals",
+        "Repo Instruments",
+        "Punjab National Bank"
       ],
       "fixtures": [
         "sweep"
