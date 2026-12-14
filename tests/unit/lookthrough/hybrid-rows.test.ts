@@ -4,6 +4,9 @@
 // the owner's ruling of 3 Dec 2026 on them (app/src/engine/lookthrough/hybrid.ts). Known answers worked by hand from the
 // vendor rows, independent of the engine: equity stays as held, a negative cash line comes off the debt and cash sleeve,
 // short futures legs and sold options give net equity ("Net them like futures"). The file keeps codes, not names.
+// The known answers and October counts read the October 2026 files frozen in tests/fixtures/refdata-2026-10/ (see its
+// README), so they never move with the monthly refresh; the shape, the sign of every row and "codes, not names" also run
+// on the committed month's file, with that month's counts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,15 +16,21 @@ import { OTHER_KINDS, hedgedPctOfRows, hybridSleeves, readNegativeRows } from '.
 import { refdataBlock } from '../../helpers/legacy-engine.ts';
 import { REPO } from '../../helpers/sheetjs.ts';
 
+type Hy = Record<string, { eq?: { weight: number }; db?: { weight: number } }>;
+// The committed month (data/refdata/).
 const FILE = path.join(REPO, 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json');
 const TEXT = fs.readFileSync(FILE, 'utf8');
 const ROWS = JSON.parse(TEXT) as Record<string, Record<string, unknown>>;
-const HY = refdataBlock('HYBRID_ANALYTICS') as Record<string, { eq?: { weight: number }; db?: { weight: number } }>;
+const HY = refdataBlock('HYBRID_ANALYTICS') as Hy;
+// October 2026, frozen (tests/fixtures/refdata-2026-10/): the records the owner's ruling was checked on.
+const OCT = path.join(REPO, 'tests/fixtures/refdata-2026-10');
+const ROWS_OCT = JSON.parse(fs.readFileSync(path.join(OCT, 'HYBRID_NEGATIVE_ROWS.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+const HY_OCT = JSON.parse(fs.readFileSync(path.join(OCT, 'HYBRID_ANALYTICS.json'), 'utf8')) as Hy;
 const close = (a: number, b: number, tol = 1e-4, msg?: string) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} vs ${b}`);
 
 const split = (key: string) => {
-  const h = HY[key]!;
-  return hybridSleeves(h.eq?.weight ?? null, h.db?.weight ?? null, readNegativeRows(ROWS[key]));
+  const h = HY_OCT[key]!;
+  return hybridSleeves(h.eq?.weight ?? null, h.db?.weight ?? null, readNegativeRows(ROWS_OCT[key]));
 };
 const KEY = {
   quant: 'Quant Aggressive Hybrid Fund(G)',
@@ -44,27 +53,33 @@ describe('HYBRID_NEGATIVE_ROWS.json: shape', () => {
     assert.equal(lines.length, keys.length + 3);
     assert.deepEqual(keys, Object.keys(HY).sort());
   });
-  test('every row is below 0; the kinds and their counts in October 2026: cash 46, short futures 1,253, other 179', () => {
+  const signs = (rows: Record<string, Record<string, unknown>>, asOn: string) => {
     const n = { cash: 0, futures: 0, other: 0 };
     const at = { cash: 0, futures: 1, other: 1 };
-    for (const e of Object.values(ROWS)) {
-      assert.equal(e.asOn, '2026-10-31');
+    for (const e of Object.values(rows)) {
+      assert.equal(e.asOn, asOn);
       for (const kind of ['cash', 'futures', 'other'] as const) {
         for (const r of (e[kind] ?? []) as unknown[][]) { assert.ok((r[at[kind]] as number) < 0); n[kind]++; }
       }
       const rd = readNegativeRows(e)!;
       assert.equal(rd.cash.length + rd.futures.length + rd.other.length, ((e.cash ?? []) as []).length + ((e.futures ?? []) as []).length + ((e.other ?? []) as []).length, 'every row reads');
     }
-    assert.deepEqual(n, { cash: 46, futures: 1253, other: 179 });
+    return n;
+  };
+  test('every row is below 0; the kinds and their counts in October 2026: cash 46, short futures 1,253, other 179', () => {
+    assert.deepEqual(signs(ROWS_OCT, '2026-10-31'), { cash: 46, futures: 1253, other: 179 });
   });
-  test('codes, not names: every text is an ISIN, a kind, a source code, a date or a label the debt mixes already use', () => {
+  test('the committed month (30 Nov 2026): every row is below 0 and reads; cash 64, short futures 1,333, other 191', () => {
+    assert.deepEqual(signs(ROWS, '2026-11-30'), { cash: 64, futures: 1333, other: 191 });
+  });
+  const codes = (rows: Record<string, Record<string, unknown>>, hy: Hy) => {
     const labels = { sector: new Set<string>(), rating: new Set<string>(), issuer: new Set<string>() };
-    for (const h of Object.values(HY) as Array<{ db?: Record<string, unknown> }>) {
+    for (const h of Object.values(hy) as Array<{ db?: Record<string, unknown> }>) {
       for (const m of ['sector', 'rating', 'issuer'] as const) for (const l of Object.keys((h.db?.[m] ?? {}) as object)) labels[m].add(l);
     }
     const isin = (x: unknown) => x === null || (typeof x === 'string' && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(x));
     const kinds = new Map<string, number>();
-    for (const e of Object.values(ROWS)) {
+    for (const e of Object.values(rows)) {
       assert.deepEqual(Object.keys(e).filter((x) => !['asOn', 'file', 'cash', 'futures', 'other'].includes(x)), []);
       assert.ok(e.file === 'hybrid' || e.file === 'other-funds', String(e.file));
       for (const r of (e.cash ?? []) as unknown[][]) {
@@ -77,25 +92,33 @@ describe('HYBRID_NEGATIVE_ROWS.json: shape', () => {
         assert.ok((OTHER_KINDS as readonly unknown[]).includes(r[0]), String(r[0])); kinds.set(r[0] as string, (kinds.get(r[0] as string) ?? 0) + 1);
       }
     }
-    assert.deepEqual(Object.fromEntries([...kinds].sort()), { 'interest-rate-swap': 5, 'option-other': 110, 'option-written-call': 62, 'other-derivative': 2 });
+    return Object.fromEntries([...kinds].sort());
+  };
+  test('codes, not names: every text is an ISIN, a kind, a source code, a date or a label the debt mixes already use', () => {
+    assert.deepEqual(codes(ROWS, HY), { 'interest-rate-swap': 7, 'option-other': 91, 'option-written-call': 93 });
+    assert.deepEqual(codes(ROWS_OCT, HY_OCT), { 'interest-rate-swap': 5, 'option-other': 110, 'option-written-call': 62, 'other-derivative': 2 });
   });
 });
 
+const at100 = (hy: Hy, rows: Record<string, Record<string, unknown>>) => {
+  let both = 0, before = 0, ruledOr100 = 0;
+  const marked: string[] = [];
+  for (const [k, h] of Object.entries(hy)) {
+    const s = hybridSleeves(h.eq?.weight ?? null, h.db?.weight ?? null, readNegativeRows(rows[k]));
+    if (s.sleeveSum && s.sleeveSum.rule !== 'vendor-rows') marked.push(k);
+    if (!h.eq || !h.db) continue;
+    both++;
+    if (Math.abs(h.eq.weight + h.db.weight - 100) <= 0.02) before++;
+    const sum = s.sleeveSum;
+    const total = (s.equityPct ?? 0) + (s.debt?.weightPct ?? 0) + (s.shortFuturesPct ?? 0) + (s.shortOptionsPct ?? 0) + (sum?.otherDerivativesPct ?? 0);
+    if (Math.abs(total - 100) <= 0.02) ruledOr100++;
+  }
+  return [both, before, ruledOr100, marked];
+};
+
 describe("the owner's ruling of 3 Dec 2026 on the October 2026 records", () => {
   test('all 239 records with both weights add up to 100 within 0.02 (162 before the rows); none is marked as not ruled', () => {
-    let both = 0, before = 0, ruledOr100 = 0;
-    const marked: string[] = [];
-    for (const [k, h] of Object.entries(HY)) {
-      const s = split(k);
-      if (s.sleeveSum && s.sleeveSum.rule !== 'vendor-rows') marked.push(k);
-      if (!h.eq || !h.db) continue;
-      both++;
-      if (Math.abs(h.eq.weight + h.db.weight - 100) <= 0.02) before++;
-      const sum = s.sleeveSum;
-      const total = (s.equityPct ?? 0) + (s.debt?.weightPct ?? 0) + (s.shortFuturesPct ?? 0) + (s.shortOptionsPct ?? 0) + (sum?.otherDerivativesPct ?? 0);
-      if (Math.abs(total - 100) <= 0.02) ruledOr100++;
-    }
-    assert.deepEqual([both, before, ruledOr100, marked], [239, 162, 239, []]);
+    assert.deepEqual(at100(HY_OCT, ROWS_OCT), [239, 162, 239, []]);
   });
   test('Quant Aggressive Hybrid: equity 71.7586 as held, debt and cash 32.1394 - 3.8980 = 28.2414', () => {
     const s = split(KEY.quant);
@@ -116,7 +139,7 @@ describe("the owner's ruling of 3 Dec 2026 on the October 2026 records", () => {
     close(s.equityPct! + s.shortFuturesPct!, -0.1983);
     close(s.debt!.weightPct, 100.1983);
     close(hedgedPctOfRows(s.equityPct!, s.shortFuturesPct!), (88.7353 / 88.537) * 100);
-    assert.equal(readNegativeRows(ROWS[KEY.samcoArb])!.futures.length, 21);
+    assert.equal(readNegativeRows(ROWS_OCT[KEY.samcoArb])!.futures.length, 21);
   });
   test('Samco Dynamic Asset Allocation (cash and 26 legs): equity 44.8355, debt 80.6285 - 9.4911 = 71.1374, net 44.8355 - 15.9728 = 28.8627', () => {
     const s = split(KEY.samcoDaa);
@@ -132,7 +155,7 @@ describe("the owner's ruling of 3 Dec 2026 on the October 2026 records", () => {
   });
   test('Altiva Hybrid Long-Short (94 sold options, "Options (Others)", no futures): gross 43.8432, options -1.723469, net 42.119731, hedged 3.9310%', () => {
     const s = split(KEY.altiva);
-    assert.equal(readNegativeRows(ROWS[KEY.altiva])!.other.length, 94);
+    assert.equal(readNegativeRows(ROWS_OCT[KEY.altiva])!.other.length, 94);
     close(s.equityPct!, 43.8432);
     close(s.debt!.weightPct, 57.8803);
     assert.equal(s.shortFuturesPct, 0);
@@ -147,11 +170,17 @@ describe("the owner's ruling of 3 Dec 2026 on the October 2026 records", () => {
     close(f.debt!.weightPct, 32.3005);
     close(f.shortOptionsPct!, -0.046984, 1e-6);
     close(f.equityPct! + f.shortFuturesPct! + f.shortOptionsPct!, 67.699516, 1e-6);
-    assert.ok(readNegativeRows(ROWS[KEY.franklin])!.other.every((r) => r.kind === 'option-written-call'));
+    assert.ok(readNegativeRows(ROWS_OCT[KEY.franklin])!.other.every((r) => r.kind === 'option-written-call'));
     const h = split(KEY.hdfcAh);
     close(h.debt!.weightPct, 26.421546, 1e-6);
     close(h.equityPct! + h.shortFuturesPct! + h.shortOptionsPct!, 73.578476, 1e-6);
     assert.equal(h.sleeveSum!.otherDerivativesPct, 0);
+  });
+});
+
+describe('the same ruling on the committed month', () => {
+  test('the committed month (30 Nov 2026): all 239 records with both weights add up to 100 within 0.02 (137 before the rows); none is marked as not ruled', () => {
+    assert.deepEqual(at100(HY, ROWS), [239, 137, 239, []]);
   });
 });
 
