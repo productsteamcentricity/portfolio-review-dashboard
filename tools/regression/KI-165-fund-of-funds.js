@@ -65,7 +65,11 @@ ok(tc('X Nifty 50 ETF', 'Solution Oriented,ETFs,FOFs', null, 'Equity') === 'Equi
     blk + ' "Debt Oriented": 60 FoFs: ' + n(ETFFOF) + ' equity ETF FoFs, ' + n(GEN) + ' general rule, ' + n(DEBT) + ' debt (29 / 24 / 7 expected; all were debt before the fix)');
   const hy = Object.keys(REF[blk]).filter(k => REF[blk][k].sheet === 'Hybrid' && /\bfofs?\b|fund of funds?/i.test(k));
   const hn = c => hy.filter(k => tc(k, 'Hybrid', null, 'Hybrid') === c).length;
-  ok(hy.length === 50 && hn(GEN) === 47 && hn(null) === 3, blk + ' "Hybrid": 50 FoFs: ' + hn(GEN) + ' general rule, ' + hn(null) + ' conservative left unclassified (47 / 3 expected; all 50 were unclassified)');
+  /* The 30 Nov 2026 data lists 51 (50 on 31 Oct 2026: 47 / 3): new, two multi-asset Omni FoFs that follow the general rule
+     (Motilal Oswal Multi Asset-Omni FoF, Navi Multi Asset Omni FoF); gone, the conservative Motilal Oswal Asset Allocation
+     Passive FoF-Conservative; the Zerodha Multi Asset Passive FoF is now named "Zerodha CASE ...". The two conservative
+     FoFs left are Aditya Birla SL Conservative Hybrid Active FOF and Bandhan Conservative Hybrid Passive FOF. */
+  ok(hy.length === 51 && hn(GEN) === 49 && hn(null) === 2, blk + ' "Hybrid": ' + hy.length + ' FoFs: ' + hn(GEN) + ' general rule, ' + hn(null) + ' conservative left unclassified (51: 49 / 2 expected; all were unclassified before the fix)');
 });
 ok(['Equity ETF FoF (90/90)|12|0.2|0.125', 'Fund of Funds (general rule)|24|null|0.125'].every(s => { const [i, m, st, lt] = s.split('|');
   const r = REF.TAX_RULES.find(x => x.inst === i); return r && String(r.months) === m && String(r.st.rate) === st && String(r.lt.rate) === lt; }),

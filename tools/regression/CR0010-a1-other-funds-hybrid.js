@@ -15,14 +15,21 @@
        20.9730; largest stocks ICICI Bank Ltd. 6.8465, HDFC Bank Ltd. 4.0406
        (30 Sep 2026: equity 78.2007).
    Checks:
-     1. No HYBRID_ANALYTICS entry carries a vintage tag; the block has 244 keys.
+     1. The month's true state of the vintage tags; the block has 244 keys. On
+        the 30 Nov 2026 data the vendor's November Other Funds Analytics file
+        has not arrived, so the build carried the 40 records it covers at the
+        previous month's vintage: exactly these 40 keys carry a vintage tag,
+        each "31 Oct 2026", the month before DATA_DATES.analytics, none older.
+        Step 7f of the refresh replaces them when the file arrives; the count
+        then goes back to none and this check is re-pinned to 0 on purpose.
      2. The two known answers above, from the embedded block.
      3. Every embedded hybrid entry with both sides sums to 100 +/- 0.5 for the
         40 refreshed keys (listed below).
      4. hybridFromAoa: rows above the header (a title line at row 0, a blank
         row, a date row) change nothing: the same synthetic sheet with and
         without them gives identical blocks; row 0 is never read as data.
-     5. buildHybrid and hybridFromAoa are the same route (buildHybrid delegates).
+     5. buildHybrid and hybridFromAoa are the same route (buildHybrid checks
+        the file's month, then returns hybridFromAoa of the file's own rows).
      node tools/regression/CR0010-a1-other-funds-hybrid.js
    ========================================================================== */
 'use strict';
@@ -49,9 +56,16 @@ const REFRESHED = [
   "UTI Children's Equity Fund(G)", 'UTI Retirement Fund', 'Aditya Birla SL Retirement Fund-50 Plus-Debt Plan-Reg(G)', 'ICICI Pru Retirement Fund-Pure Debt Plan(G)'
 ];
 
-/* 1 */
+/* 1: the carried records of the month (step 7f brings the count back to none) */
 const vint = Object.keys(HY).filter(k => HY[k].vintage);
-ok(vint.length === 0, '1. no HYBRID_ANALYTICS entry carries a vintage tag (found ' + vint.length + ')');
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthBefore = (d) => { const m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(d || ''); if (!m) return null;
+  const end = new Date(Date.UTC(+m[3], MON.indexOf(m[2]), 0)); return end.getUTCDate() + ' ' + MON[end.getUTCMonth()] + ' ' + end.getUTCFullYear(); };
+const prev = monthBefore((REF.DATA_DATES || {}).analytics);
+ok(prev === '31 Oct 2026', '1. the month before DATA_DATES.analytics is 31 Oct 2026 (got ' + prev + ')');
+ok(vint.length === 40, '1. exactly 40 HYBRID_ANALYTICS entries carry a vintage tag, the records carried until step 7f replaces them; 0 once it has (found ' + vint.length + ')');
+ok(vint.every(k => HY[k].vintage === prev), '1. every vintage tag reads the month before DATA_DATES.analytics, none older (' + [...new Set(vint.map(k => HY[k].vintage))].join(' | ') + ')');
+ok(vint.every(k => REFRESHED.includes(k)), '1. the carried entries are the 40 children\'s and retirement funds listed below');
 ok(Object.keys(HY).length === 244, '1. HYBRID_ANALYTICS has 244 keys (found ' + Object.keys(HY).length + ')');
 ok(REFRESHED.length === 40 && REFRESHED.every(k => HY[k]), '1. all 40 refreshed keys are present');
 
@@ -90,7 +104,8 @@ ok(!firstAsData['Zeta Fund-Reg(G)'], '4. row 0 is never read as data');
 
 /* 5 */
 const src = require('fs').readFileSync(require('path').join(__dirname, '../../buildtools/build_refresh.js'), 'utf8');
-ok(/function buildHybrid\(X, E, file, stockAcc\)\{ return hybridFromAoa\(E, aoaOf\(X,file\), stockAcc\); \}/.test(src), '5. buildHybrid delegates to hybridFromAoa');
+ok(/function buildHybrid\(X, E, file, stockAcc, date\)\{ const aoa=aoaOf\(X,file\); assertMonth\(aoa,file,date\); return hybridFromAoa\(E, aoa, stockAcc\); \}/.test(src),
+  '5. buildHybrid checks the file\'s month and returns hybridFromAoa of the file\'s own rows');
 
 if (fail) { console.log('\n' + fail + ' check(s) FAILED'); process.exit(1); }
 console.log('\nall checks passed');
