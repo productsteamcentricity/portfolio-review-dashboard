@@ -4,7 +4,7 @@
 // never another plan's figure; the owner's item 27 of 7 Dec 2026, "Each holding's own plan"; D128 (3) and D136 (2),
 // the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them). Section 5's weighted
 // table (E-147) is the reference and does not change. Invented names; a reference-data scheme name only through
-// TF.MF_NAME and its Direct twin. Fixture monitors: Alpha Flexi Regular 4.40 / 6.60 / 7.70, Direct 4.00 / 6.00 / 7.00;
+// TF.MF_NAME and its Direct twin, and W8's pair chosen by property (tests/helpers/direct-laggard.ts). Fixture monitors: Alpha Flexi Regular 4.40 / 6.60 / 7.70, Direct 4.00 / 6.00 / 7.00;
 // Alpha Liquid Regular 1Y 6.90 against CRISIL Liquid Debt Index 7.00 (the Direct monitor has no Alpha Liquid row unless
 // a test adds one at 6.80).
 // Note (ticket check TC-24 amendment 4 as rewritten by TC-25): with a Direct table whose date differs from the benchmarks'
@@ -28,6 +28,7 @@ import { slideInventory } from '../helpers/slide-inventory.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 import { portfolioQuants } from '../../app/src/engine/returns/quants.ts';
 import { directTwin } from '../../app/src/engine/match/rekey.ts';
+import { behindLine, directLaggard } from '../helpers/direct-laggard.ts';
 import { inMfBook } from '../../app/src/engine/aggregate/amc.ts';
 import { compositionFor } from '../../app/src/views/observations-vm.ts';
 import { displayPct } from '../../app/src/views/format.ts';
@@ -46,6 +47,8 @@ const inv = (n: string, cat: string, asset = 'Equity', mv = 6e6, o: Opt = {}) =>
 const DIRB = JSON.parse(readFileSync(new URL('../../data/refdata/MF_PERF_DIRECT.json', import.meta.url), 'utf8'));
 const MF = TF.MF_NAME, MF2 = TF.MF2_NAME;
 const MFD = directTwin(MF, Object.keys(DIRB.data ?? DIRB))!;
+// W8's pair, chosen by property from the committed data (tests/helpers/direct-laggard.ts): TF.MF_NAME in October 2026.
+const LAG = directLaggard();
 
 type Mon = 'all' | 'none' | { reg: string; dir: string };
 function monitorsOf(m: Mon): Array<{ kind: string; fileName: string; bytes: Uint8Array }> {
@@ -112,7 +115,7 @@ const FAM = {
   W5: [liq(ALD, 6e6), liq(ALR, 4e6, { client: C2 })],
   W5b: [liq(ALD, 6e6)],
   W7: [af(AF, 1e7), af(AFD, 3e7, { client: C2 }), row(BFD, 'Equity', 1e7, { amc: 'Vela West Mutual Fund', folio: 'M5', cat: 'Flexi Cap Fund' })],
-  W8: [lc(MF, 1e7), lc(MFD, 3e7, { client: C2 })],
+  W8: [lc(LAG.regular, 1e7), lc(LAG.direct, 3e7, { client: C2 })],
   PAIR: [liq(ALD, 6e6), liq(ALR, 4e6, { client: C2 })],
 };
 
@@ -182,10 +185,11 @@ describe('W-108c: a Direct-plan holding is read at its Direct figures (store lev
     const [fam, , two] = L.scopes;
     const f = L.perf06(fam![0]);
     assert.deepEqual(f.map((x) => x.share), [0.75, 0.25]);
-    assert.ok(f[0]!.text.includes(`${MFD} 1Y: -8.04% against NIFTY 100 - TRI -6.57%, 1.47 pp behind`));
-    assert.ok(f[1]!.text.includes(`${MF} 1Y: -6.91% against NIFTY 100 - TRI -6.57%, 0.34 pp behind`));
+    // October 2026 (TF.MF_NAME): "-8.04% against NIFTY 100 - TRI -6.57%, 1.47 pp behind" and "-6.91% ..., 0.34 pp behind"
+    assert.ok(f[0]!.text.includes(behindLine(LAG.direct, '1Y', LAG.d['1Y']!, LAG.bench, LAG.b['1Y']!)), f[0]!.text);
+    assert.ok(f[1]!.text.includes(behindLine(LAG.regular, '1Y', LAG.r['1Y']!, LAG.bench, LAG.b['1Y']!)), f[1]!.text);
     const t2 = L.perf06(two![0]);
-    assert.ok(t2.length === 1 && t2[0]!.text.includes(MFD) && !t2[0]!.text.includes(`${MF} `));
+    assert.ok(t2.length === 1 && t2[0]!.text.includes(LAG.direct) && !t2[0]!.text.includes(`${LAG.regular} `));
   });
 
   test('the October pair (Regular and BENCH 2 Nov, Direct 31 Oct, both 31 Oct by returnDataDay): the Direct fund is compared, 6.80% against 7.00%, 0.20 pp behind', async () => {
