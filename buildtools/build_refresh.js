@@ -79,7 +79,7 @@ function findFiles(src){
   const pick = (list, re, base) => { const hits=list.filter(f=>re.test(f)); if(hits.length>1) throw new Error('ambiguous '+re+' : '+hits.join(' | ')); return hits.length? path.join(base,hits[0]) : null; };
   return {
     monReg: pick(root, /^Daily MF Monitor(?!.*Direct).*\.xlsx$/i, src),
-    monDir: pick(root, /^Daily MF Monitor.*Direct.*\.xlsx$/i, src),
+    monDir: pick(root, /^(Daily )?MF Monitor.*Direct.*\.xlsx$/i, src),
     sif:    pick(root, /^SIF Monitor/i, src),
     er:     pick(root, /^Expense Ratio/i, src),
     exit:   pick(root, /^Exit Load/i, src),
@@ -87,7 +87,7 @@ function findFiles(src){
     fmgr:   pick(root, /^Fund Manager/i, src),
     /* Nov 2026: the vendor sent the equity analytics as numbered parts (equity1_, equity2_, ...) and short names
        (hybrid_, debt_). One whole file or the numbered parts, never both; the parts are read in name order. */
-    eqAn:   (function(){ const one=pick(an, /^Equity Analytics/i, anDir); const parts=an.filter(f=>/^equity\d+[_ ]/i.test(f)).sort().map(f=>path.join(anDir,f));
+    eqAn:   (function(){ const one=pick(an, /^Equity Analytics/i, anDir); const partNo=f=>parseInt(f.replace(/^equity/i,''),10); const parts=an.filter(f=>/^equity\d+[_ ]/i.test(f)).sort((a,b)=>partNo(a)-partNo(b)).map(f=>path.join(anDir,f));
               if(one && parts.length) throw new Error('ambiguous equity analytics: a whole file and numbered parts : '+path.basename(one)+' | '+parts.map(p=>path.basename(p)).join(' | '));
               return one || (parts.length ? parts : null); })(),
     hyAn:   pick(an, /^(Hybrid Analytics|hybrid[_ ])/i, anDir),
@@ -483,7 +483,7 @@ function agree(label, mine, emb, tol){
 
 function main(){
   const src=argv('src'), date=argv('date'), out=argv('out'), slidesDir=argv('slides'), verify=argv('verify',false)===true;
-  if(!src||!date) throw new Error('usage: --src <folder> --date "31 Aug 2026" [--slides <dir>] [--out file.json] [--verify]');
+  if(!src||typeof date!=='string') throw new Error('usage: --src <folder> --date "31 Aug 2026" [--slides <dir>] [--out file.json] [--verify]');
   const H=load(); const X=H.XLSX, E=H.E, REF=H.REF;
   const F=findFiles(src); console.log('sources:'); const baseOf=v=>Array.isArray(v)?v.map(p=>path.basename(p)).join(' + '):path.basename(v); Object.keys(F).forEach(k=>console.log('  '+k.padEnd(12)+(F[k]?baseOf(F[k]):'— (not supplied)')));
   /* --rows-out: the hybrid negative rows (buildNegativeRows), for the new application only. --rows-only writes that
