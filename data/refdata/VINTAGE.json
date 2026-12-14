@@ -36,16 +36,16 @@
       "class": "P",
       "file": "DEBT_ANALYTICS.json",
       "records": 490,
-      "sha256": "c45c56d1ed0efa2e9ec2f7de51780994faf26509ad4fe1ad80597ce8e912faac",
+      "sha256": "f41f142d156d7fd14d0bbb315c319efbab59334d2cfc64349e9460102ba3404e",
       "source": "DS-V7 Debt Analytics, Accord"
     },
     "EQUITY_ANALYTICS": {
-      "asOn": "2026-10-31",
+      "asOn": "2026-11-30",
       "asOnFrom": "DATA_DATES.analytics",
       "class": "P",
       "file": "EQUITY_ANALYTICS.json",
-      "records": 1161,
-      "sha256": "dec1d7db1739656418eec3b8bd879a8dcdb516b18e9b73611b9af4eb55d95790",
+      "records": 1175,
+      "sha256": "5af64028ff6c3ea36028bbabec950cea3b2343afa8261d0dbb43eff41371a618",
       "source": "DS-V5 Equity Analytics, Accord"
     },
     "FUND_MGR": {
@@ -88,7 +88,7 @@
       "class": "P",
       "file": "HYBRID_ANALYTICS.json",
       "records": 244,
-      "sha256": "cfba620d0c6a38d46e800b27902df769bde0d118548f1b0c5c42e163ea3cbd50",
+      "sha256": "3ae2e37e864a00dd58cb36008480ac732a61e67141287844404a0899fe3ae3f4",
       "source": "DS-V6 Hybrid Analytics, Accord"
     },
     "MF_BENCHMARKS": {
@@ -183,8 +183,8 @@
       "asOnStatus": "NOT AVAILABLE IN SUPPLIED DATA",
       "class": "P",
       "file": "STOCK_INFO.json",
-      "records": 8695,
-      "sha256": "7331caad480a4c06faa5eeec76f9d8ae9ffc9ec9187961cd56fc98326f4c083b",
+      "records": 8702,
+      "sha256": "bf7ae3c7d738564c56125071c35c483846a1b8e392bca62b6069519bd858c3ab",
       "source": "DS-V8 Listed Direct Equity master and DS-V5 votes, Accord"
     },
     "STOCK_RET": {
@@ -212,7 +212,7 @@
   "dataMonthRule": "the month of DATA_DATES.performance, the MF Monitor date the legacy page shows as its performance data date",
   "extractedFrom": "index.html script blocks window.REFDATA and window.MF_ER_TABLE, by scripts/data-extract.ts",
   "legacyDataDates": {
-    "analytics": "31 Oct 2026",
+    "analytics": "30 Nov 2026",
     "direct": "31 Oct 2026",
     "fmgr": "31 Aug 2026",
     "performance": "31 Oct 2026",
