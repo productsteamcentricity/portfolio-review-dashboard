@@ -2,7 +2,8 @@
 // The page store over the memory pack store (services/screener-store.ts) and the port's currentPack (data/
 // performance-sources.ts currentPackOf), with the page's performance line (performanceWithPack). The sample review's funds
 // are not in the reference data, so the performance line here weighs one synthetic fund (Fixture B, 1 Cr) that the
-// embedded MF_PERF does not list; the synthetic pack gives its code 3Y 12.50 dated 31 Oct 2026, the embedded table's date.
+// embedded MF_PERF does not list; the synthetic pack gives its code 3Y 12.50 dated 30 Nov 2026, the embedded table's date
+// (VINTAGE.json MF_PERF; 31 Oct 2026 before the November 2026 refresh).
 // Known answers: no pack, no 3Y figure; the pack accepted, 12.50 from the pack; a replacing pack with 3Y 14.00, 14.00;
 // removed, the performance view-model is deep-equal to the one before the first pack. A new base file and Remove clear
 // section 5 as today; the pack (not family data) feeds the next review. Packs carry returns and dates only (D-026).
@@ -32,10 +33,10 @@ const fundB = { id: 'hb', instrumentName: 'Fixture B Flexi Cap Fund', product: '
   instrument: { productClass: 'MF', nameKey: 'fixture b', vendorKey: B, resolution: { method: 'name-match', confidence: 'exact' } } } as unknown as Holding;
 
 function pack(r3: number, cycle: string): AcceptedPack {
-  const bytes = new TextEncoder().encode(JSON.stringify({ records: [{ scheme_code: 700002, returns: { return_1y_pct: 10, return_3y_pct: r3, return_5y_pct: null, returns_as_on_date: '2026-10-31' }, status: { return_5y_pct: 'INSUFFICIENT_HISTORY' } }] }));
+  const bytes = new TextEncoder().encode(JSON.stringify({ records: [{ scheme_code: 700002, returns: { return_1y_pct: 10, return_3y_pct: r3, return_5y_pct: null, returns_as_on_date: '2026-11-30' }, status: { return_5y_pct: 'INSUFFICIENT_HISTORY' } }] }));
   return {
     summary: { sha256: sha256Hex(new TextEncoder().encode(`w67-${cycle}`)), fileName: `synthetic_${cycle}.zip`, kind: 'monthly', contractVersion: 'pr-datapack-v1', cycle,
-      exporterVersion: null, counts: { 'funds.json': 1 }, provisional: false, holdingsMonthEnds: [], backfillCycles: [], asOn: { returns: '2026-10-31' }, warnings: [] },
+      exporterVersion: null, counts: { 'funds.json': 1 }, provisional: false, holdingsMonthEnds: [], backfillCycles: [], asOn: { returns: '2026-11-30' }, warnings: [] },
     files: [{ name: 'funds.json', bytes, sha256: sha256Hex(bytes), records: 1 }],
     validationReport: null,
   };
