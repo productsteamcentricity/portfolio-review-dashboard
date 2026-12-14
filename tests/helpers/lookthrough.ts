@@ -114,6 +114,10 @@ export function edgeBooks(): Array<{ id: string; description: string; book: Book
   /* a listed share whose sector is that label with single spaces */
   const share = first(keys(INFO).filter((k) => INFO[k]![1] === single && Object.hasOwn(RET, k)), `share of the sector ${single}`);
   const debtMf = first(keys(DB).filter((k) => Object.hasOwn(MF, k) && /Corporate Bond Fund-Reg\(G\)/.test(k)), 'corporate bond fund');
+  /* KI-344 (LT-01): the IDCW option of an ETF that has a record of its own beside the Growth record of the same name, which
+     the legacy takes instead; held in its own book so that the entry does not depend on the sweep's sample of the month */
+  const etfIdcw = first(['Mirae Asset Nifty 1D Rate Liquid ETF(IDCW)'].filter((k) => Object.hasOwn(DB, k) && Object.hasOwn(MF, k)
+    && Object.hasOwn(DB, k.replace('(IDCW)', '(G)'))), 'ETF IDCW option with a Growth record beside it');
   let folio = 0;
   const row = (name: string, asset: string, cr: number, product = 'Mutual Funds'): BookRow => bookRow({ name, asset, product, mv: cr * 1e7, folio: `EDGE-${++folio}` });
   const share1 = (): BookRow => row('HDFC Bank Ltd.', 'Equity', 1, 'Direct Equity');
@@ -125,5 +129,6 @@ export function edgeBooks(): Array<{ id: string; description: string; book: Book
     { id: 'edge-negative-value', description: 'a holding of negative value', book: [share1(), row(fund, 'Equity', -0.6)] },
     { id: 'edge-overseas', description: 'an overseas share whose name reads like an Indian listed company', book: [row('Cummins Inc', 'Equity', 1, 'Direct Equity'), row(fund, 'Equity', 1)] },
     { id: 'edge-gold-unknown', description: 'a gold bond the matcher does not know, asset class Debt', book: [row('Sovereign Gold Bond 2.50% 2031', 'Debt', 1), row(debtMf, 'Debt', 1)] },
+    { id: 'edge-etf-idcw', description: 'KI-344: the IDCW option of an ETF with a record of its own beside its Growth record', book: [row(etfIdcw, 'Debt', 1), row(debtMf, 'Debt', 1)] },
   ];
 }
