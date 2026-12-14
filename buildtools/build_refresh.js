@@ -333,7 +333,10 @@ function buildNegativeRows(X, E, hyFile, extraFile, hybrid, date){
   keys.forEach(k=>{ const db=hybrid[k].db; if(db) Object.keys(known).forEach(m=>Object.keys(db[m]||{}).forEach(l=>known[m].add(l))); });
   const main=negativeRowsFromAoa(E, aoaOf(X,hyFile), s=>keys.has(s), asOn, path.basename(hyFile), 'hybrid', known);
   let extra={};
-  if(extraFile){ const lack=new Set([...keys].filter(k=>!main[k])); extra=negativeRowsFromAoa(E, aoaOf(X,extraFile), s=>lack.has(s), asOn, path.basename(extraFile), 'other-funds', known); }
+  if(extraFile){ const lack=new Set([...keys].filter(k=>!main[k])); extra=negativeRowsFromAoa(E, aoaOf(X,extraFile), s=>lack.has(s), asOn, path.basename(extraFile), 'other-funds', known);
+    /* A record carried forward (tagged with its vintage) has last month's look-through, so its rows come from last
+       month's extra file and carry that date, never the build's (Nov 2026: 40 records carried at 31 Oct 2026). */
+    Object.keys(extra).forEach(k=>{ const v=hybrid[k]&&hybrid[k].vintage; if(v) extra[k].asOn=isoOfDate(v); }); }
   const rows=Object.assign({}, main, extra);
   const sum=(L,i)=>(L||[]).reduce((a,x)=>a+x[i],0);
   const st={schemes:Object.keys(rows).length, fromHybridFile:Object.keys(main).length, fromExtraFile:Object.keys(extra).length, noRows:keys.size-Object.keys(rows).length,
