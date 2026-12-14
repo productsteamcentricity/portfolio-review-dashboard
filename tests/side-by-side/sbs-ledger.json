@@ -683,11 +683,11 @@
       "field": "r SI",
       "key": "regular | hybrid mf | fund | zerodha arbitrage fund(g)-direct plan",
       "fixtures": ["matching-probe"],
-      "legacy": 6.7987,
-      "new": 1.37899509479662,
+      "legacy": 6.5678,
+      "new": 1.8290091504538308,
       "class": "correction",
       "reference": "E-31; KI-302; the owner's answer of 28 Nov 2026 (\"Absolute, and say so (Recommended)\")",
-      "description": "A mutual fund under one year old (inception 18 Aug 2026): the live page shows the data's annualised since-inception figure (6.7987%) with no flag; the new build shows the absolute return, marked, worked over the days from the fund's inception to the day the Regular data is priced to (Mon 2 Nov 2026, 76 days; the table's label stays 31 Oct 2026): (1 + 0.067987)^(76/365) - 1 = 1.3790%. Regular list (the scheme has only a Direct plan, read from the Regular data)."
+      "description": "A mutual fund under one year old (inception 18 Aug 2026): the live page shows the data's annualised since-inception figure (6.5678%) with no flag; the new build shows the absolute return, marked, worked over the days from the fund's inception to the day the Regular data is priced to (Mon 30 Nov 2026, 104 days): (1 + 0.065678)^(104/365) - 1 = 1.8290%. Regular list (the scheme has only a Direct plan, read from the Regular data)."
     },
     {
       "id": "SB-60",
@@ -696,11 +696,11 @@
       "field": "r SI",
       "key": "direct | hybrid mf | fund | zerodha arbitrage fund(g)-direct plan",
       "fixtures": ["matching-probe"],
-      "legacy": 6.1353,
-      "new": 1.1980095161021165,
+      "legacy": 6.5678,
+      "new": 1.8290091504538308,
       "class": "correction",
       "reference": "E-32; KI-302; the owner's answer of 28 Nov 2026 (\"Absolute, and say so (Recommended)\")",
-      "description": "The same fund in the Direct list, read from the Direct data, whose annualised figure is 6.1353%. The Direct data is priced to Fri 30 Oct 2026, one trading day before the Regular data (the refresh log of October 2026), so the count is 73 days: (1 + 0.061353)^(73/365) - 1 = 1.1980%, marked. The two figures of this one plan differ because the two blocks are of two price days; each list shows its own block's, as every other tenor does."
+      "description": "The same fund in the Direct list, read from the Direct data, whose annualised figure is also 6.5678%. In November 2026 the Direct data is priced to the same day as the Regular data (Mon 30 Nov 2026), so the count is 104 days too: (1 + 0.065678)^(104/365) - 1 = 1.8290%, marked, the same figure as SB-59. The entry stays because the Direct list is compared on its own row, read from its own block, which may be priced to another day than the Regular data (in October 2026 the Direct data was one trading day behind); each list shows its own block's figure, as every other tenor does."
     },
     {
       "id": "SB-61",

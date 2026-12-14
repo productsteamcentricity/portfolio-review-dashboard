@@ -204,21 +204,23 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     // S3: a scheme the Regular block carries only as a Direct plan: both builds show its Regular-block record in the
     // Regular list and its Direct-block record in the Direct list, alike but for the since-inception return: the fund
     // is under one year old (inception 18 Aug 2026), so the new build shows it as an absolute return (KI-302, the owner's
-    // answer of 28 Nov 2026; SB-59, SB-60), counted to the day each block is priced to (Regular Mon 2 Nov 2026, 76 days;
-    // Direct Fri 30 Oct 2026, 73 days), where the live page shows the data's annualised figure
+    // answer of 28 Nov 2026; SB-59, SB-60), counted to the day each block is priced to (in November 2026 both blocks are
+    // priced to Mon 30 Nov 2026, 104 days), where the live page shows the data's annualised figure. The November data names
+    // the record "Zerodha CASE Arbitrage Fund(G)-Direct Plan"; the holding keeps the name it was written with
     const z = 'zerodha arbitrage fund(g)-direct plan';
+    const REC = 'Zerodha CASE Arbitrage Fund(G)-Direct Plan';
     assert.deepEqual(result.diffs.filter((x) => x.key.endsWith(`| fund | ${z}`)).map((x) => [x.key.split(' | ')[0], x.field, x.ledger]), [['regular', 'r SI', 'SB-59'], ['direct', 'r SI', 'SB-60']], 'S3: only SI differs');
-    assert.equal(row('regular', 'hybrid mf', z).ref, 'Zerodha Arbitrage Fund(G)-Direct Plan');
-    assert.equal((MF['Zerodha Arbitrage Fund(G)-Direct Plan'] as { inception?: string }).inception, '2026-08-18');
+    assert.equal(row('regular', 'hybrid mf', z).ref, REC);
+    assert.equal((MF[REC] as { inception?: string }).inception, '2026-08-18');
     for (const [t, v] of Object.entries(row('regular', 'hybrid mf', z).returns)) {
-      if (t !== 'SI') assert.equal(v, fig(MF, 'Zerodha Arbitrage Fund(G)-Direct Plan', t), `S3 regular ${t}`);
+      if (t !== 'SI') assert.equal(v, fig(MF, REC, t), `S3 regular ${t}`);
     }
-    // by hand: 1.067987^(76/365) - 1 = e^(0.065775 x 0.208219) - 1 = 1.3790% (Regular data, 6.7987% annualised);
-    // 1.061353^(73/365) - 1 = e^(0.059544 x 0.2) - 1 = 1.1980% (Direct data, 6.1353%)
+    // by hand: 1.065678^(104/365) - 1 = e^(0.063611 x 0.284932) - 1 = 1.8290%, in both lists (the Regular and the Direct
+    // data both give 6.5678% annualised)
     const near = (a: number | null | undefined, b: number): boolean => typeof a === 'number' && Math.abs(a - b) < 5e-5;
-    assert.ok(near(row('regular', 'hybrid mf', z).returns.SI, 1.379), `S3 regular SI ${row('regular', 'hybrid mf', z).returns.SI}`);
-    assert.ok(near(next.performance!.find((x) => x.key === `direct | hybrid mf | fund | ${z}`)!.returns.SI, 1.198), 'S3 direct SI');
-    assert.equal(legacy.performance!.find((x) => x.key === `regular | hybrid mf | fund | ${z}`)!.returns.SI, 6.7987, 'the live page: the annualised figure');
+    assert.ok(near(row('regular', 'hybrid mf', z).returns.SI, 1.829), `S3 regular SI ${row('regular', 'hybrid mf', z).returns.SI}`);
+    assert.ok(near(next.performance!.find((x) => x.key === `direct | hybrid mf | fund | ${z}`)!.returns.SI, 1.829), 'S3 direct SI');
+    assert.equal(legacy.performance!.find((x) => x.key === `regular | hybrid mf | fund | ${z}`)!.returns.SI, 6.5678, 'the live page: the annualised figure');
   });
 
   test('the performance probe: AIF and SIF buckets, Dividend Yield, Contra and Value funds (kit phase 2 (c))', () => {
