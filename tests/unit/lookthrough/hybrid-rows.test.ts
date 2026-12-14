@@ -53,11 +53,11 @@ describe('HYBRID_NEGATIVE_ROWS.json: shape', () => {
     assert.equal(lines.length, keys.length + 3);
     assert.deepEqual(keys, Object.keys(HY).sort());
   });
-  const signs = (rows: Record<string, Record<string, unknown>>, asOn: string) => {
+  const signs = (rows: Record<string, Record<string, unknown>>, asOn: string | ((e: Record<string, unknown>) => string)) => {
     const n = { cash: 0, futures: 0, other: 0 };
     const at = { cash: 0, futures: 1, other: 1 };
     for (const e of Object.values(rows)) {
-      assert.equal(e.asOn, asOn);
+      assert.equal(e.asOn, typeof asOn === 'string' ? asOn : asOn(e));
       for (const kind of ['cash', 'futures', 'other'] as const) {
         for (const r of (e[kind] ?? []) as unknown[][]) { assert.ok((r[at[kind]] as number) < 0); n[kind]++; }
       }
@@ -69,8 +69,16 @@ describe('HYBRID_NEGATIVE_ROWS.json: shape', () => {
   test('every row is below 0; the kinds and their counts in October 2026: cash 46, short futures 1,253, other 179', () => {
     assert.deepEqual(signs(ROWS_OCT, '2026-10-31'), { cash: 46, futures: 1253, other: 179 });
   });
-  test('the committed month (30 Nov 2026): every row is below 0 and reads; cash 64, short futures 1,333, other 191', () => {
-    assert.deepEqual(signs(ROWS, '2026-11-30'), { cash: 64, futures: 1333, other: 191 });
+  test('the committed month (30 Nov 2026): every row is below 0 and reads; cash 74, short futures 1,333, other 191', () => {
+    // the month's hybrid file gives its schemes the month's date; the 40 records carried at the October vintage keep their
+    // October rows (--rows-extra, file "other-funds"), dated 31 Oct 2026 and equal to the committed October entries
+    assert.deepEqual(signs(ROWS, (e) => (e.file === 'other-funds' ? '2026-10-31' : '2026-11-30')), { cash: 74, futures: 1333, other: 191 });
+    const byFile: Record<string, number> = {};
+    for (const [k, e] of Object.entries(ROWS)) {
+      byFile[String(e.file)] = (byFile[String(e.file)] ?? 0) + 1;
+      if (e.file === 'other-funds') assert.deepEqual(e, ROWS_OCT[k], k);
+    }
+    assert.deepEqual([Object.keys(ROWS).length, byFile], [244, { hybrid: 204, 'other-funds': 40 }]);
   });
   const codes = (rows: Record<string, Record<string, unknown>>, hy: Hy) => {
     const labels = { sector: new Set<string>(), rating: new Set<string>(), issuer: new Set<string>() };
