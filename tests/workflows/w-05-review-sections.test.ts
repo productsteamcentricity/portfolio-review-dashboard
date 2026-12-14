@@ -28,8 +28,10 @@
 // family holds 1.5815 Cr of it. Relations that need no engine number: the family's equity look-through exposure is the sum of
 // its clients' (every holding belongs to one client); a pair of funds overlaps by the same figure in every scope that has both.
 // Figures the engine gives for this fixture are pinned where a screen prints them (4.29, 2.24, 2.05 Cr of equity exposure on
-// the 30 Nov 2026 data; 4.28, 2.23, 2.05 on October's: the funds' equity weights moved, e.g. Aditya Birla SL Large Cap
-// 98.37 to 99.19, 360 ONE Multi Asset Allocation's equity sleeve 25.63 to 29.00). The overlap figures are the sum over
+// the 30 Nov 2026 data; 4.28, 2.23, 2.05 on October's). By hand: an equity scheme and a share count whole, a hybrid scheme by
+// its equity weight, a holding with no look-through record not at all; Client A = 1.2553 + 0.6509 + 0.1799 (the share) +
+// 0.5427 x 29.0029% (360 ONE Multi Asset Allocation's equity sleeve, 25.63% in October) = 2.2435; Client B = 1.0014 +
+// 0.7230 + 0.3262 = 2.0506; the family 4.2941. The overlap figures are the sum over
 // common companies of the smaller weight (engine/overlap.ts), worked from EQUITY_ANALYTICS and HYBRID_ANALYTICS by a
 // separate script that gives October's pins exactly; on 30 Nov 2026: Flexicap-Multi Asset 28.67, Flexicap-Large Cap
 // 26.65, Midcap-Small Cap 20.09 (20.0873 before rounding), Large Cap-Multi Asset 13.55, Large Cap-Midcap 10.39 (October:
