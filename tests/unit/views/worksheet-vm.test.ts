@@ -408,7 +408,8 @@ describe('W-138 fix (D116, V-142a F1): a row\'s refused texts are cleared when i
 // out by hand (1 Crore = 1,000,000,000 paise), never from the code under test. The rules are the Moderator's decisions under
 // the owner's delegation of 10 Dec 2026 (he can overturn them): D120 (a) to (c), D116, D115, SET 33 (D100 K3, L1, L2), TC-18
 // C1 to C8, SET 32 (D96). The fund list is built by W-131's own worksheetFundList over a SYNTHETIC performance table (the
-// ticket's names) and, for the count and the timing, over the real embedded blocks (4,706 entries).
+// ticket's names) and, for the count and the timing, over the real embedded blocks (4,721 entries on the 30 Nov 2026
+// data; 4,706 on October's).
 //
 // E5: Exit h4 (B, 2.00): Delta 60 % = 2,000,000,000 x 6000 / 10000 = 1,200,000,000 (1.20); Bravo 40 % = 800,000,000 (0.80),
 //     "Existing" (held by A in h3); strip 10.00 | 2.00 | 20.00% | 2.00 | 0.00, "Reconciled"; B gets a NEW Bravo holding of
@@ -674,9 +675,9 @@ describe('W-139: the fund picker (item 3, L1 L2 L3, C2 to C5, D116)', () => {
     assert.deepEqual(pickerVM(null, 'Oscar', ctx), { status: '0 funds match.', results: [], more: null, typed: { text: 'Oscar', choice: { kind: 'typed', name: 'Oscar' } } });
   });
 
-  test('the real fund list: 4,706 entries; a Direct and a Regular twin are two entries; the filter takes under 5 ms a call after the first', () => {
+  test('the real fund list: 4,721 entries; a Direct and a Regular twin are two entries; the filter takes under 5 ms a call after the first', () => {
     const real = nodeWiring().fundList!([], { blocks: {}, dates: {} }, {});
-    assert.equal(real.length, 4706);
+    assert.equal(real.length, 4721);
     const axis = filterFundList(real, 'axis midcap fund').map((i) => `${real[i]!.choice.name}|${real[i]!.choice.list}`);
     assert.ok(axis.includes('Axis Midcap Fund(G)-Direct Plan|MF_PERF_DIRECT') && axis.includes('Axis Midcap Fund-Reg(G)|MF_PERF'), axis.join('; '));
     filterFundList(real, 'a'); // the first call makes the lower-case copy
