@@ -41,7 +41,23 @@ import { buildPicker } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { deckPlanOf, R_C08_SCOPE, R_C09_SCOPE, R_C10_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 
 const CR = 10000000;
-const DEBT_NAME = Object.keys(committedLookthroughSources().DEBT_ANALYTICS as Record<string, unknown>).sort().find((k) => /Corporate Bond Fund-Reg\(G\)/.test(k))!;
+/** The figures the family's holdings print (figureOf of HOLDINGS below; checked there). */
+const FAMILY_FIGURES = ['1.31', '2.47', '8.43', '3.59', '4.73', '0.57', '5.87', '7.29', '6.11'];
+// The debt fund (b2): the first Corporate Bond Fund-Reg(G) of DEBT_ANALYTICS whose debt lines, as a slide prints them (each
+// issuer, sector and rating share and each mix's "under 2%" fold, to two decimals), are none of the family's figures, so the
+// scan never meets a reference-data share that reads like another scope's amount. Chosen by that property, not by name: in
+// the 30 Nov 2026 data the first one by name (HSBC Corporate Bond Fund, the October choice) prints Ultratech Cement Ltd. and
+// Kotak Mahindra Prime Ltd. at 1.31%, which is a1's amount.
+const DEBT_NAME = ((): string => {
+  const debt = committedLookthroughSources().DEBT_ANALYTICS as Record<string, Partial<Record<'issuer' | 'sector' | 'rating', Record<string, number>>>>;
+  const prints = (r: (typeof debt)[string]): string[] => (['issuer', 'sector', 'rating'] as const).flatMap((m) => {
+    const w = Object.values(r[m] ?? {});
+    return [...w, w.filter((x) => x < 2).reduce((t, x) => t + x, 0)].map((x) => x.toFixed(2));
+  });
+  const k = Object.keys(debt).sort().find((n) => /Corporate Bond Fund-Reg\(G\)/.test(n) && !prints(debt[n]!).some((x) => FAMILY_FIGURES.includes(x)));
+  if (!k) throw new Error('no Corporate Bond Fund in DEBT_ANALYTICS prints none of the family figures');
+  return k;
+})();
 
 type H = { id: string; name: string; client: string; adviser: string; cr: number; invested?: number; excluded?: boolean; fund?: 'equity' | 'debt' };
 const ALPHA = 'Zeno Alpha', BETA = 'Zeno Beta', GAMMA = 'Zeno Gamma', EAST = 'Desk East', WEST = 'Desk West';
@@ -189,6 +205,7 @@ describe('W-118c: the scan itself (hand-worked, before it is used)', () => {
   test('the figures of the family are distinct, and no two print alike', () => {
     const figs = HOLDINGS.map((h) => figureOf(h).toFixed(2));
     assert.equal(new Set(figs).size, HOLDINGS.length);
+    assert.deepEqual(figs, FAMILY_FIGURES, 'the list the debt fund is chosen against');
     // scope totals by hand (Cr): Alpha 1.31+2.47 = 3.78; Beta 3.59+4.73-0.57 = 7.75; Gamma 5.87+7.29 = 13.16; East 1.31+2.47+3.59 = 7.37;
     // West 4.73-0.57+6.11+5.87 = 16.14; family 3.78+7.75+13.16+6.11 = 30.80 (the excluded holding counts nowhere)
     const total = (ids: string[]): number => Math.round(HOLDINGS.filter((h) => ids.includes(h.id) && !h.excluded).reduce((a, h) => a + h.cr, 0) * 100) / 100;
