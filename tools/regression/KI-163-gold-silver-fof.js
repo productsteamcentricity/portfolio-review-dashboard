@@ -17,6 +17,12 @@
    Rs 56 (Rs 56,000), gain Rs 6,000, valued 15 Oct 2026; lots on the 15th, 12, 13, 16,
    24 and 25 months old. Long term: tax before Rs 750 (12.5%); short term: the gain is
    at slab, so the tax figure is Rs 0 and Rs 6,000 is an unquantified pool.
+   Counts of the embedded data, 30 Nov 2026 (counted outside the code under test from
+   MF_PERF and MF_PERF_DIRECT by the rule below): 43 gold or silver FoFs per plan, 37 of
+   them named "ETF FoF", and 46 listed ETFs in the Regular list. October 2026 gave 41 /
+   35 / 45: new this month the Invesco India and Quant Silver ETF FoFs (both plans) and
+   the Invesco India Silver ETF; the Zerodha Gold and Silver ETF FoFs and ETFs are now
+   named "Zerodha CASE ...".
    Synthetic data only.
    ========================================================================== */
 'use strict';
@@ -39,11 +45,11 @@ ok(tc('HDFC Gold ETF', 'ETF / FoF') === CETF, 'a genuine ETF under a mixed "ETF 
   const names = Object.keys(REF[blk]).filter(k => /^(gold|silver)$/i.test(REF[blk][k].sheet));
   const fof = names.filter(k => /\bfofs?\b|fund of funds?/i.test(k)), etfFof = fof.filter(k => /etf/i.test(k));
   const etf = names.filter(k => fof.indexOf(k) < 0 && /etf|bees/i.test(k));
-  ok(etfFof.length === 35 && fof.every(k => tc(k, REF[blk][k].sheet) === CMF),
-    blk + ': every gold or silver FoF is ' + CMF + ' (' + fof.length + ', of which ' + etfFof.length + ' named "ETF FoF" moved from 12 to 24 months; 35 expected)');
+  ok(etfFof.length === 37 && fof.every(k => tc(k, REF[blk][k].sheet) === CMF),
+    blk + ': every gold or silver FoF is ' + CMF + ' (' + fof.length + ', of which ' + etfFof.length + ' named "ETF FoF" moved from 12 to 24 months; 37 expected)');
   /* an ETF has no Direct plan, so MF_PERF_DIRECT lists none */
-  ok((blk === 'MF_PERF' ? etf.length === 45 : etf.length === 0) && etf.every(k => tc(k, REF[blk][k].sheet) === CETF),
-    blk + ': every listed gold or silver ETF stays ' + CETF + ' (' + etf.length + '; 45 in the Regular list, none in the Direct)');
+  ok((blk === 'MF_PERF' ? etf.length === 46 : etf.length === 0) && etf.every(k => tc(k, REF[blk][k].sheet) === CETF),
+    blk + ': every listed gold or silver ETF stays ' + CETF + ' (' + etf.length + '; 46 in the Regular list, none in the Direct)');
 });
 
 console.log('--- known answers, valued 15 Oct 2026 ---');
