@@ -16,7 +16,8 @@
         "Mirae Asset Nifty 1D Rate Liquid ETF(IDCW)"
       ],
       "fixtures": [
-        "sweep"
+        "sweep",
+        "edge-etf-idcw"
       ]
     },
     {
