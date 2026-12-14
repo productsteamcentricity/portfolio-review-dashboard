@@ -446,27 +446,30 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   "N7 client:cl_c8532b731408": { deck: "21aac46a8d15b85eee0718213a0686ff27ee861341faa0aadee6d44e1ca6816a", book: "9f17842957345861bae1c572af06c44415f08369c393ae12803c07b17aea581c", vm: "c3d1396a106968e265123e8803e7ab669c96c26529d889ffe362488b27150750" },
   "N7 advisor:ds_e7fb841f7877": { deck: "e97883782871abfe4d3d9911ac156fb20a6b043095ca4b9e85fd81e2b5806a2a", book: "cd488507abc15870cd1b8c82b9c8c56590ba4d8c416a54d8af49e2aa1b270058", vm: "c3d1396a106968e265123e8803e7ab669c96c26529d889ffe362488b27150750" },
 };
+// PINNED_W115A re-pinned by the November 2026 data refresh (the data blocks as on 30 Nov 2026; no code change): the
+// decks print the month's dates and figures ("Equity analytics as on 30 Nov 2026", market-cap, sector, company and
+// overlap shares, the PERF-06 lines); with the October data at the same code the old values are reproduced.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "3da17a95ec59476b4ba6059ec21a348b2e1374dfcd3ce2c834cb07b78b41b75c",
   "F02-only-pms": "b69ba6d70cca85b43754c2042a73f70e45ddbb3aa28c388215ff5d13697550c3",
   "F03-only-shares": "ae7c798192a927b6610d1f88901b352faab5f765c893de9076927245ba651645",
-  "F04-one-holding": "9a3d42c16658bdc518affbd17dcb16d3aa6d49512a19c1790c342d3f893de597",
-  "F05-two-matched-overlap": "0054ebe14655d8657a5f4e09beb9105da437c50fd6aa07c0b4c0538925f8635c",
+  "F04-one-holding": "4b26acc127084f49dd60e5f3217bf37efe8e49d81ffd72b44c8af28ee741a282",
+  "F05-two-matched-overlap": "6e7e4c47ab5a1d471463c55127efa9a414f3f9e3cb80d02bad082a8c2fc1f23c",
   "F06-no-benchmark": "7edff61061e89afa2525449a16d61ffe9cbe2f5d1bde0668c3357fe9f18059b9",
-  "F07-stale-monitors": "e9c693cca48c43c7e2746493312917dde663fd088da95d314452d7c468943154",
-  "F08-refused-monitor": "27ad3de34b5eed57937c72d64efbd7a742e5e6c5cb5c1436d6961f066eb55ae9",
-  "F09-no-monitors": "a8b970b7eca59afbc42374918fd6cb1ed2d32f1b211c389d1045ccb94cac3d42",
-  "F10-aif-mf-house-cap": "5a61fa3812ee9faf102abf1cd571c1c8f9c929c07cf8a73a5f0a0ceb855dbd75",
+  "F07-stale-monitors": "dfdd729cdc7a0c50a54115179cce398f8ef7e46eec8bbcdc3cbda969aa54d04d",
+  "F08-refused-monitor": "4e56dfacf99a8af666e166721003c94e2d93a921d33a5a2e7a2817e3d6f7558f",
+  "F09-no-monitors": "a809269d2fd2bfe9b9528c29fe838b50926a36e9d24b8194ed384b4e1d5616dd",
+  "F10-aif-mf-house-cap": "252b759138e139527138540e20e4901f21873a7af29223e1c44d6b2b5cc2873d",
   "F11-synthetic-book-pack-scope": "6f8b39a46bd063ee74a686c00d46efc92c3878b433742a5916a6a80ebc5bdb6b",
-  "F12-two-families-zulu": "4263dd24a9da1f0da3d2ec89347cb9f0da0364e3e0686b6adb8bc12cd8be4298",
+  "F12-two-families-zulu": "69f6c1650aa68d56ddba5c187c50a8c723f31f262eaa12629c594474d0c25309",
   "F13-debt-only-invented": "135e192c1268f402ac47636e0904f5238186b72daba968b48a3b4309371f14e1",
-  "F14-gold-and-cash": "9a05752cc85a16e50578eeea7788f56c13bdf0538cf0db93489fb91664f3b042",
+  "F14-gold-and-cash": "c0064a4df217cbde61d46eea3f253a2199eea83b2f377a973bb1b5fc5e0764a2",
   "F15-perf06-shares-missing": "c407ed14d8d08cde42d1111678fd570a1044865b654532d6e56f3e4ae550b882",
   "F16-shares-partial-lookthrough": "08343a9de524dd771a5ad940250455adea5aabd8b9f699da68e18c049835d31c",
   "F17-shares-three-sectors": "8e954484b6654301434e7f40f131781836f35e1118a5a692fd4299e33191329b",
   "F18-low-coverage-many-houses": "2597b6c0e559f409691bbfee39b4cc7b0386110de2aba949a11a194493073ed2",
-  "family-a-all-classes": "6bae932331f2bd959414ea2081ff17f9b933d4c2aa115216926aabdf306e0033",
-  "family-a-fifty": "b42e1ff4bfa1fd3b5e13fa6970c12eaca851f7d30d58b283a033b62468e20e41",
+  "family-a-all-classes": "d17f87f43481468aa7fae55f79c7f80bf06b964d31594a1547bbedffcb1f57bd",
+  "family-a-fifty": "0b02c95e979acb1949ce742aa1e72e41394ee7cfe026ad29358612b067fb04c1",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
