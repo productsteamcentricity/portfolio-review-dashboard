@@ -181,8 +181,8 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     // the AIF and the mutual fund: same source, date and Crore as before; their Share is of the family's exposure, which now
     // holds Alpha's 1 Cr as well: by hand before 3/5 = 60.00% and 2/5 = 40.00%, after 3/6 = 50.00% and 2/6 = 33.33%
     const rowsOf = (v: typeof fam) => v.contributors.filter((c) => c.label !== PMS_NAME).map((c) => [c.label, c.provider, c.asOnText, c.cr.display.text, c.pct.display.text]);
-    assert.deepEqual(rowsOf(beforeFam), [[MF_NAME, 'equity-vendor', '31 Oct 2026', '3.00', '60.00%'], [AIF_NAME, 'equity-vendor', '31 Oct 2026', '2.00', '40.00%']]);
-    assert.deepEqual(rowsOf(fam), [[MF_NAME, 'equity-vendor', '31 Oct 2026', '3.00', '50.00%'], [AIF_NAME, 'equity-vendor', '31 Oct 2026', '2.00', '33.33%']]);
+    assert.deepEqual(rowsOf(beforeFam), [[MF_NAME, 'equity-vendor', '30 Nov 2026', '3.00', '60.00%'], [AIF_NAME, 'equity-vendor', '30 Nov 2026', '2.00', '40.00%']]);
+    assert.deepEqual(rowsOf(fam), [[MF_NAME, 'equity-vendor', '30 Nov 2026', '3.00', '50.00%'], [AIF_NAME, 'equity-vendor', '30 Nov 2026', '2.00', '33.33%']]);
     assert.notEqual(plain(fam.marketCap.rows), plain(beforeFam.marketCap.rows), 'the family mix now holds Alpha');
     // Client B holds no Alpha: its section 4 is exactly as before
     assert.equal(plain({ e: eq(s, client(s, 'Sample Client B')), d: dt(s, client(s, 'Sample Client B')) }), beforeB);

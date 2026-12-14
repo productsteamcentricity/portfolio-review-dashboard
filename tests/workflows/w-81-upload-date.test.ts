@@ -173,7 +173,7 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     assert.equal(a.datesNote, LT_DATES_TEXT_TYPED);
     assert.equal(a.asOn, `No holding here is read from the equity analytics; the uploaded client statement as on ${SHOWN}, the date the analyst typed; ${OTHERS}`);
     const fam = eq(s, family(s));
-    assert.equal(fam.asOn, `Equity analytics as on 31 Oct 2026; the uploaded client statement as on ${SHOWN}, the date the analyst typed; ${OTHERS}`);
+    assert.equal(fam.asOn, `Equity analytics as on 30 Nov 2026; the uploaded client statement as on ${SHOWN}, the date the analyst typed; ${OTHERS}`);
     const r = screen(s, family(s));
     assert.equal(r.byId.get('lt-equity-asof'), fam.asOn);
     assert.equal(r.byId.get('lt-equity-dates'), LT_DATES_TEXT_TYPED);
@@ -199,10 +199,10 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     const fund = family(store.get()).overlap.funds.find((f) => f.provider === 'soa-upload');
     assert.ok(fund, 'Alpha is a fund of the family\'s overlap');
     const n = fund.index + 1;
-    assert.equal(ov(store.get()), `Company lists as on 31 Oct 2026; the company list of 1 fund is read from an uploaded statement, with the review's as-on date: ${n}. ${PMS_NAME} (${AS_ON_MARK}).`, 'W-95: none typed, the as-on date');
+    assert.equal(ov(store.get()), `Company lists as on 30 Nov 2026; the company list of 1 fund is read from an uploaded statement, with the review's as-on date: ${n}. ${PMS_NAME} (${AS_ON_MARK}).`, 'W-95: none typed, the as-on date');
     typeDate(store, '2026-11-15');
     const s = store.get();
-    assert.equal(ov(s), `Company lists as on 31 Oct 2026; the company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}).`);
+    assert.equal(ov(s), `Company lists as on 30 Nov 2026; the company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}).`);
     // the same sentence, the fund named as slide C-17 names it ("1. Alpha (uploaded statement, 15 Nov 2026)")
     // states one slot does not make today, built from the dated result: several uploaded funds; one dated and one undated;
     // only uploaded funds
@@ -216,14 +216,14 @@ describe('W-81 b: section 4 prints the date and every dates sentence stays true'
     const both = o.funds.map((f) => (f.index === other.index ? asUpload(f, true) : f));
     const rest = o.funds.filter((f) => f.provider !== 'soa-upload' && f.index !== other.index);
     const listed = [fund, other].sort((a, b) => a.index - b.index).map((f) => `${f.index + 1}. ${f.index === fund.index ? PMS_NAME : label(other)} (${MARK})`).join('; ');
-    assert.equal(vmOf(both), `${rest.length > 0 ? 'Company lists as on 31 Oct 2026; the' : 'The'} company lists of 2 funds are read from an uploaded statement, with the date the analyst typed: ${listed}.`);
+    assert.equal(vmOf(both), `${rest.length > 0 ? 'Company lists as on 30 Nov 2026; the' : 'The'} company lists of 2 funds are read from an uploaded statement, with the date the analyst typed: ${listed}.`);
     const mixed = o.funds.map((f) => (f.index === other.index ? asUpload(f, false) : f));
-    assert.equal(vmOf(mixed), `${rest.length > 0 ? 'Company lists as on 31 Oct 2026; the' : 'The'} company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}); the company list of 1 fund records no date: ${other.index + 1}. ${label(other)}.`);
+    assert.equal(vmOf(mixed), `${rest.length > 0 ? 'Company lists as on 30 Nov 2026; the' : 'The'} company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}); the company list of 1 fund records no date: ${other.index + 1}. ${label(other)}.`);
     const alone = o.funds.filter((f) => f.provider === 'soa-upload');
     assert.equal(vmOf(alone), `The company list of 1 fund is read from an uploaded statement, with the date the analyst typed: ${n}. ${PMS_NAME} (${MARK}).`);
     // no upload
     const { store: plain } = reviewed();
-    assert.equal(ov(plain.get()), 'Company lists as on 31 Oct 2026.');
+    assert.equal(ov(plain.get()), 'Company lists as on 30 Nov 2026.');
   });
   test('one helper picks the sentence: none dated, all dated, some dated (a state one slot does not make today)', () => {
     assert.equal(uploadDatesText([]), undefined);

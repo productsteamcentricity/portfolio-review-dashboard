@@ -314,14 +314,26 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         assert.ok(!parts.some((p) => p.startsWith('docProps/')), 'no document properties part');
         const text = parts.map((p) => partText(zip, p)).join('\n');
         const inNames = new Set(inScope.map((h) => h.instrumentName));
+        // a label the scope's own look-through prints is in-scope data, even where another client holds a fund or share of
+        // that name: the company labels of its equity and, the same way, the issuer labels of its debt (exact labels of the
+        // scope's own series; on the November 2026 data a multi-asset fund in scope lists an ETF that another client holds
+        // among its debt issuers)
         const companyLabels = new Set(scope.equity.companies.lines.map((l) => l.label));
+        const issuerLabels = new Set(scope.debt.issuers.lines.map((l) => l.label));
+        const lookthroughLabel = (name: string): boolean => companyLabels.has(name) || issuerLabels.has(name);
+        const outsideNamed = (t: string): string[] => outScope.map((h) => h.instrumentName)
+          .filter((n) => !inNames.has(n) && !lookthroughLabel(n) && t.includes(xmlText(n)));
         let skipped = 0;
         for (const h of outScope) {
-          if (inNames.has(h.instrumentName) || companyLabels.has(h.instrumentName)) skipped++;
+          if (inNames.has(h.instrumentName) || lookthroughLabel(h.instrumentName)) skipped++;
           for (const f of h.folios) assert.ok(!text.includes(`>${f}<`) && !text.includes(f), `${key}: folio of a holding outside the scope`);
-          if (!inNames.has(h.instrumentName) && !companyLabels.has(h.instrumentName)) assert.ok(!text.includes(xmlText(h.instrumentName)), `${key}: holding outside the scope: ${h.instrumentName}`);
         }
+        assert.deepEqual(outsideNamed(text), [], `${key}: holdings outside the scope`);
         assert.ok(skipped < outScope.length, `${key}: the names of the holdings outside the scope are scanned`);
+        // control: the scan still fails when an out-of-scope holding's name appears where no in-scope look-through prints it
+        const probe = outScope.find((h) => !inNames.has(h.instrumentName) && !lookthroughLabel(h.instrumentName))!;
+        assert.ok(probe !== undefined && !text.includes(xmlText(probe.instrumentName)));
+        assert.deepEqual(outsideNamed(`${text}<c><v>${xmlText(probe.instrumentName)}</v></c>`), [probe.instrumentName], `${key}: the scan catches a name outside the scope`);
         const inClients = new Set(inScope.map((h) => h.clientLabel));
         for (const c of review.clients) if (!inClients.has(c.label)) assert.ok(!text.includes(c.label), `${key}: a client outside the scope is named`);
         const inDist = new Set(inScope.map((h) => h.distributorLabel));

@@ -263,10 +263,14 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // slide form of the upload dates sentence); the workbook bytes change only through its Audit Log line, which records the deck's bytes
 // and SHA-256 (the deck is exported first); every section 4 view-model hash (vm) is unchanged. W-115d1b re-pin (the Moderator's
 // decisions D148, D150, D151 and D155): the deck's one-voice words (status rows, dash notes, upload line); the workbook through
-// its Audit Log line only; vm unchanged.
+// its Audit Log line only; vm unchanged. ZULU re-pinned by the November 2026 data refresh (the data blocks as on 30 Nov
+// 2026; no code change): the decks print the month's dates and figures ("Equity analytics as on 30 Nov 2026", market-
+// cap, sector, company and overlap shares, the PERF-06 lines); with the October data at the same code the old values
+// are reproduced.
+// Its workbook moves with the figures and its Audit Log line; Z2 (invented names only) and every vm are unchanged.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: '5ac39e67945ab42973812d75cdc152c513718970bafafd65d81db8e90c805bc4', book: '9d4c07b3acac1fbe918a73b206b5d6c599bd07bf72142cb9043b23ea33f58134', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
-  ZULU: { deck: '2700db733f5ec2e034f4e815bb88de27433f39597515f653cfcba12dd8f3b44c', book: '312e5912682ce4efb77550f52652d6e5f5de9da943620ecc2070292bb687ee0e', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  ZULU: { deck: '92a8ef467101792718faf406fc4bc55b91daa15023909fcc2062aee5c8ed0773', book: 'aa870d2d76de984854cdf0f2e6193753eb02cd975a8587cccdd3a9054aa078f0', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

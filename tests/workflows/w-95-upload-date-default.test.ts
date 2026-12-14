@@ -203,7 +203,7 @@ describe('W-95 the store: the day in use, its source and its mark', () => {
     assert.equal(dateLine(s), `Date: 31 Aug 2026, the latest Valuation Date in the base file (none typed; the file states none). Section 4 marks a holding that uses one "${mark}" where its date is shown.`);
     assert.equal(slot(s).dateBox!.help.includes(SOA_DATE_BOX_EMPTY.valuation), true);
     const fund = family(s).overlap.funds.find((f) => f.provider === 'soa-upload')!;
-    assert.equal(overlapAsOn(s), `Company lists as on 31 Oct 2026; the company list of 1 fund is read from an uploaded statement, with the latest Valuation Date in the base file: ${fund.index + 1}. ${PMS_NAME} (${mark}).`);
+    assert.equal(overlapAsOn(s), `Company lists as on 30 Nov 2026; the company list of 1 fund is read from an uploaded statement, with the latest Valuation Date in the base file: ${fund.index + 1}. ${PMS_NAME} (${mark}).`);
   });
   test('one unreadable and one readable Valuation Date: the readable one', () => {
     const { store } = reviewed(book(['abc', '15-07-2026', null]));

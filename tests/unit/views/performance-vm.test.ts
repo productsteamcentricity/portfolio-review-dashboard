@@ -28,8 +28,8 @@ describe('buildPerformanceVM', () => {
     const vm = buildPerformanceVM(res, 'regular');
     assert.equal(vm.directAvailable, true);
     assert.deepEqual(vm.buckets.map((b) => b.title), [
-      'Equity MF, Regular plans, as on 31 Oct 2026', 'Hybrid MF, Regular plans, as on 31 Oct 2026', 'Debt MF, Regular plans, as on 31 Oct 2026',
-      'PMS, as-on date not given in the data', 'AIF, as-on date not given in the data', 'SIF, as on 31 Oct 2026',
+      'Equity MF, Regular plans, as on 30 Nov 2026', 'Hybrid MF, Regular plans, as on 30 Nov 2026', 'Debt MF, Regular plans, as on 30 Nov 2026',
+      'PMS, as-on date not given in the data', 'AIF, as-on date not given in the data', 'SIF, as on 30 Nov 2026',
       'Direct Equity, as-on date not given in the data',
     ]);
     const eq = vm.buckets[0]!;
@@ -38,7 +38,7 @@ describe('buildPerformanceVM', () => {
     // Thematic and Sectoral Funds group holds only the unmatched Sample Unknown Opportunities Fund, so it is no longer
     // drawn (before: its group row and its benchmark row, with no fund row); its fund is named in the notes.
     assert.ok(eq.rows.some((r) => r.kind === 'bench' && r.name === 'NIFTY 100 - TRI'));
-    assert.ok(eq.notes.some((n) => n === 'Benchmarks as on 31 Oct 2026.'));
+    assert.ok(eq.notes.some((n) => n === 'Benchmarks as on 30 Nov 2026.'));
   });
 
   test('an unmatched fund is hidden on screen but named (N10); a category with no benchmark is said', () => {
@@ -53,7 +53,7 @@ describe('buildPerformanceVM', () => {
   test('Direct: the MF captions say Direct plans; the other buckets are as in Regular (OD-10, KI-054)', () => {
     const vm = buildPerformanceVM(res, 'direct');
     assert.equal(vm.plan, 'direct');
-    assert.equal(vm.buckets[0]!.title, 'Equity MF, Direct plans, as on 31 Oct 2026');
+    assert.equal(vm.buckets[0]!.title, 'Equity MF, Direct plans, as on 30 Nov 2026');
     assert.equal(vm.buckets[3]!.title, 'PMS, as-on date not given in the data');
     const regular = buildPerformanceVM(res, 'regular').buckets[0]!.rows.find((r) => r.kind === 'fund')!;
     const direct = vm.buckets[0]!.rows.find((r) => r.kind === 'fund')!;

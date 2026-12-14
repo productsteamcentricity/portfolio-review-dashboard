@@ -123,10 +123,12 @@ describe('item 2: the pack is the LAST fund-return source', () => {
 
   test('every fund return with a figure today keeps the same figure, source and date with a pack of the same date present', () => {
     // every Regular name with a code, held at 1 Cr each; the pack gives each code 3Y 99 and 5Y 99 dated the embedded table's day
+    // (VINTAGE.json blocks.MF_PERF.asOn: 2026-11-30 since the November 2026 refresh)
+    const EMBEDDED_DAY = '2026-11-30';
     const codes = packCodesByName(FILE_BLOCK_TEXT).codesByName;
     const names = Object.keys(codes);
     const hs = names.map((n, i) => holding(`h${i}`, n, 1));
-    const pack = returnsPack(names.map((n) => ({ code: Number(codes[n]), r3: 99, r5: 99 })));
+    const pack = returnsPack(names.map((n) => ({ code: Number(codes[n]), r3: 99, r5: 99, date: EMBEDDED_DAY })), EMBEDDED_DAY);
     const run = (p: AcceptedPack | null) => performanceWithPack(hs, { blocks: {}, dates: {} }, p, FILE_BLOCK_TEXT);
     const without = run(null);
     const withPack = run(pack);
