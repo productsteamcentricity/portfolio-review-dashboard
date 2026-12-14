@@ -1259,8 +1259,9 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       // row says no rule of the family fired, naming DIV-03 as evaluated, and never "not evaluated" beside the strip's overlap pair.
       const rows = s!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
       const ol = rows.find((r) => r.startsWith('Overlap'))!;
-      // the review's fault case: the strip's "Highest overlap pair" 27.36% (below 35) beside a row that now reads "evaluated"
-      if (key === 'family') assert.equal(tile(s!, 'F10'), '27.36%');
+      // the review's fault case: the strip's "Highest overlap pair" (below 35) beside a row that now reads "evaluated": 28.67%,
+      // 360 ONE Flexicap and 360 ONE Multi Asset Allocation on the 30 Nov 2026 data (27.36%, Flexicap and Large Cap, in October)
+      if (key === 'family') assert.equal(tile(s!, 'F10'), '28.67%');
       // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3): the row head without "(evaluated: ...)", the count tail
       assert.ok(ol.startsWith('Overlap: no finding on the data supplied.'), `${key}: ${ol}`);
       assert.doesNotMatch(ol, /not evaluated|not produced by any engine|DIV-0\d/, `${key}: ${ol}`);

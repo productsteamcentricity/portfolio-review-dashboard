@@ -27,7 +27,13 @@
 // code): "Current Market Value (Cr.)" of the Large Cap fund is 1.2553 for Sample Client A and 0.3262 for Sample Client B, so the
 // family holds 1.5815 Cr of it. Relations that need no engine number: the family's equity look-through exposure is the sum of
 // its clients' (every holding belongs to one client); a pair of funds overlaps by the same figure in every scope that has both.
-// Figures the engine gives for this fixture are pinned where a screen prints them (4.28, 2.23, 2.05 Cr of equity exposure).
+// Figures the engine gives for this fixture are pinned where a screen prints them (4.29, 2.24, 2.05 Cr of equity exposure on
+// the 30 Nov 2026 data; 4.28, 2.23, 2.05 on October's: the funds' equity weights moved, e.g. Aditya Birla SL Large Cap
+// 98.37 to 99.19, 360 ONE Multi Asset Allocation's equity sleeve 25.63 to 29.00). The overlap figures are the sum over
+// common companies of the smaller weight (engine/overlap.ts), worked from EQUITY_ANALYTICS and HYBRID_ANALYTICS by a
+// separate script that gives October's pins exactly; on 30 Nov 2026: Flexicap-Multi Asset 28.67, Flexicap-Large Cap
+// 26.65, Midcap-Small Cap 20.09 (20.0873 before rounding), Large Cap-Multi Asset 13.55, Large Cap-Midcap 10.39 (October:
+// 25.37, 27.36, 20.50, 12.53, 10.88).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -237,7 +243,7 @@ describe('W-5 client scope (U-25, U-24): the one picker of section 4', () => {
     assert.equal(S4.overlapViewOf(scopeOf(sa, a), sa.overlap, sa.review!, sa.review!.displayUnit).counts.funds, 3, 'Client A holds three funds the look-through covers');
     assert.equal(S4.overlapViewOf(scopeOf(sa, b), sa.overlap, sa.review!, sa.review!.displayUnit).counts.funds, 3);
     assert.equal(S4.overlapViewOf(scopeOf(sa, 'family'), sa.overlap, sa.review!, sa.review!.displayUnit).counts.funds, 5);
-    assert.deepEqual([eqExposure(sa, a).text, eqExposure(sa, b).text, eqExposure(sa, 'family').text], ['2.23', '2.05', '4.28']);
+    assert.deepEqual([eqExposure(sa, a).text, eqExposure(sa, b).text, eqExposure(sa, 'family').text], ['2.24', '2.05', '4.29']);
     assert.ok(near(eqExposure(sa, a).v + eqExposure(sa, b).v, eqExposure(sa, 'family').v, 1e-9), 'the family\'s equity exposure is its clients\' added up');
   });
 
@@ -331,7 +337,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     assert.deepEqual([v.counts.funds, v.counts.selected, v.counts.pairsAmongSelected, v.counts.pairsShown, v.meta.thresholdPct], [5, 5, FAMILY_PAIRS, FAMILY_PAIRS, 0]);
     const figs = v.pairs.map((p) => (p.figure.value as { v: number }).v);
     assert.deepEqual(figs, [...figs].sort((x, y) => y - x), 'largest first');
-    assert.equal(pairBy(v, LARGE, FLEXI)!.figure.display.text, '27.36%');
+    assert.equal(pairBy(v, LARGE, FLEXI)!.figure.display.text, '26.65%');
   });
 
   test('(a) a fund unticked leaves the matrix, its row and column, and every pair it is in (index by label, not by position)', () => {
@@ -344,7 +350,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     assert.equal(v.funds.find((f) => f.index === flexi)!.selected, false);
     assert.ok(v.pairs.every((p) => p.a !== flexi && p.b !== flexi));
     assert.equal(pairBy(v, LARGE, FLEXI), undefined);
-    assert.equal(pairBy(v, MIDCAP, SMALLCAP)!.figure.display.text, '20.50%', 'a pair between funds still picked is unchanged');
+    assert.equal(pairBy(v, MIDCAP, SMALLCAP)!.figure.display.text, '20.09%', 'a pair between funds still picked is unchanged');
     // "none" is an empty selection, not "every fund"
     store.dispatch({ type: 'overlap-funds', selected: [] });
     assert.deepEqual([vm().counts.selected, vm().pairs.length], [0, 0]);
@@ -356,16 +362,16 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     const { store, vm } = fresh();
     store.dispatch({ type: 'overlap-threshold', pct: 10 });
     assert.deepEqual([vm().counts.pairsShown, vm().counts.pairsAmongSelected, vm().meta.thresholdText], [5, FAMILY_PAIRS, '10.00%']);
-    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['27.36%', '25.37%', '20.50%', '12.53%', '10.88%']);
-    store.dispatch({ type: 'overlap-threshold', pct: 20.5 });
-    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['27.36%', '25.37%', '20.50%'], 'a pair exactly at the threshold stays');
-    store.dispatch({ type: 'overlap-threshold', pct: 20.51 });
+    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['28.67%', '26.65%', '20.09%', '13.55%', '10.39%']);
+    store.dispatch({ type: 'overlap-threshold', pct: 20.09 });
+    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['28.67%', '26.65%', '20.09%'], 'a pair exactly at the threshold stays');
+    store.dispatch({ type: 'overlap-threshold', pct: 20.1 });
     assert.equal(vm().counts.pairsShown, 2);
     store.dispatch({ type: 'overlap-threshold', pct: 100 });
     assert.equal(vm().counts.pairsShown, 0);
     store.dispatch({ type: 'overlap-threshold', pct: 10 });
     store.dispatch({ type: 'overlap-fund', index: idxOf(vm(), FLEXI), on: false });
-    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['20.50%', '12.53%', '10.88%'], 'threshold and selection together: 27.36 and 25.37 involve Flexicap and drop out');
+    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['20.09%', '13.55%', '10.39%'], 'threshold and selection together: 28.67 and 26.65 involve Flexicap and drop out');
   });
 
   test('(a) a threshold that is not a number, below 0 or above 100 is refused: the state is the same object', () => {
@@ -399,7 +405,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     const s = store.get();
     const client = S4.overlapViewOf(scopeOf(s, clientKey(s, CLIENT_A)), NO_OVERLAP, s.review!, 'crore');
     assert.deepEqual(client.pairs.map((p) => [p.labelA, p.labelB, p.figure.display.text].join('|')).sort(), family);
-    assert.equal(pairBy(client, LARGE, FLEXI)!.figure.display.text, '27.36%');
+    assert.equal(pairBy(client, LARGE, FLEXI)!.figure.display.text, '26.65%');
     // a chip of another value picks other funds
     const mid = vm().chips.find((c) => c.dimension === 'category' && c.label.includes('Mid Cap'))!;
     store.dispatch({ type: 'overlap-chips', chips: [chip.id, mid.id], selected: chipUnion(vm().chips, [chip.id, mid.id]) });
