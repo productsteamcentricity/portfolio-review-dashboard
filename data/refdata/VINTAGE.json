@@ -21,12 +21,12 @@
       "source": "DS-O7 category to benchmark map, Centricity owner table"
     },
     "BENCH_RET": {
-      "asOn": "2026-10-31",
+      "asOn": "2026-11-30",
       "asOnFrom": "DATA_DATES.performance",
       "class": "P",
       "file": "BENCH_RET.json",
       "records": 108,
-      "sha256": "8419182775b51f70399d8df3ec30ccb18a3060bf1ad30ca5bbb27c5b12c99440",
+      "sha256": "5e5c8ec0ffa51fdc02044fe6e102c39f3e99a528c8655dc5dd0a95ea566fc0e0",
       "source": "DS-V1 Daily MF Monitor (Regular), Accord"
     },
     "DEBT_ANALYTICS": {
@@ -122,21 +122,21 @@
       "source": "DS-V4 Expense Ratio, Accord"
     },
     "MF_PERF": {
-      "asOn": "2026-10-31",
+      "asOn": "2026-11-30",
       "asOnFrom": "DATA_DATES.performance",
       "class": "P",
       "file": "MF_PERF.json",
-      "records": 2144,
-      "sha256": "8e31c46a30010df58edde79f30c7e44beaca0450438782a9c0ca3a5c714b8d17",
+      "records": 2163,
+      "sha256": "f0d0551a71c9a0c93fcc45dc8969b1d3a8b1d4bad245624275a0a85f02d18743",
       "source": "DS-V1 Daily MF Monitor (Regular), Accord"
     },
     "MF_PERF_DIRECT": {
-      "asOn": "2026-10-31",
+      "asOn": "2026-11-30",
       "asOnFrom": "DATA_DATES.direct",
       "class": "P",
       "file": "MF_PERF_DIRECT.json",
-      "records": 1775,
-      "sha256": "dea06db3b26d502915781f9a6be4cd68a905ca78e712d6269a4e0eeebec2250e",
+      "records": 1785,
+      "sha256": "fc2114013960fa7b3b4d621a242b8c7e5a2c33c7c04bdb75056a6023efa65518",
       "source": "DS-V2 Daily MF Monitor (Direct), Accord"
     },
     "MF_RISK": {
@@ -169,12 +169,12 @@
       "source": "D-7 owner labels, Centricity owner table"
     },
     "SIF_PERF": {
-      "asOn": "2026-10-31",
+      "asOn": "2026-11-30",
       "asOnFrom": "DATA_DATES.sif",
       "class": "P",
       "file": "SIF_PERF.json",
       "records": 30,
-      "sha256": "8079a71d12f94bf676222cff6b9b2c221db68abb33e6a6324fb5af6680560f0a",
+      "sha256": "7bfced73313570f5fbcd34277349c685cad695a35166971af93b088274eddad9",
       "source": "DS-V3 SIF Monitor, Accord"
     },
     "STOCK_INFO": {
@@ -208,17 +208,17 @@
       "source": "DS-O1 Tax rules, Centricity owner table"
     }
   },
-  "dataMonth": "2026-10",
+  "dataMonth": "2026-11",
   "dataMonthRule": "the month of DATA_DATES.performance, the MF Monitor date the legacy page shows as its performance data date",
   "extractedFrom": "index.html script blocks window.REFDATA and window.MF_ER_TABLE, by scripts/data-extract.ts",
   "legacyDataDates": {
     "analytics": "30 Nov 2026",
-    "direct": "31 Oct 2026",
+    "direct": "30 Nov 2026",
     "fmgr": "31 Aug 2026",
-    "performance": "31 Oct 2026",
+    "performance": "30 Nov 2026",
     "ranks": "15 Aug 2026",
     "risk": "31 Oct 2026",
-    "sif": "31 Oct 2026"
+    "sif": "30 Nov 2026"
   },
   "notExtracted": {
     "DATA_DATES": "kept in VINTAGE.json as legacyDataDates (parity row E-107)",
