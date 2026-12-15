@@ -88,7 +88,7 @@
       "class": "P",
       "file": "HYBRID_ANALYTICS.json",
       "records": 244,
-      "sha256": "3ae2e37e864a00dd58cb36008480ac732a61e67141287844404a0899fe3ae3f4",
+      "sha256": "da99d2a7c48b7d28b294b1e9cb03d84b55494563d084dd79dc7d7fb22a964b22",
       "source": "DS-V6 Hybrid Analytics, Accord"
     },
     "MF_BENCHMARKS": {
@@ -140,12 +140,12 @@
       "source": "DS-V2 Daily MF Monitor (Direct), Accord"
     },
     "MF_RISK": {
-      "asOn": "2026-10-31",
+      "asOn": "2026-11-30",
       "asOnFrom": "DATA_DATES.risk",
       "class": "C source; this derived block is published in index.html (06: derived only)",
       "file": "MF_RISK.json",
       "records": 1088,
-      "sha256": "e67070ca98e8e1e98796ab2d51a40325c20af59efa0c4ee7de3db208b3d7446b",
+      "sha256": "8073e0c07e344410060a7d35f924007e9b25f4fb813034dbe7dfada73a8ac52d",
       "source": "DS-H2 Fund Risk Ratios, in-house"
     },
     "PMS_PERF": {
@@ -217,7 +217,7 @@
     "fmgr": "31 Aug 2026",
     "performance": "30 Nov 2026",
     "ranks": "15 Aug 2026",
-    "risk": "31 Oct 2026",
+    "risk": "30 Nov 2026",
     "sif": "30 Nov 2026"
   },
   "notExtracted": {
