@@ -268,14 +268,17 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // cap, sector, company and overlap shares, the PERF-06 lines); with the October data at the same code the old values
 // are reproduced.
 // Its workbook moves with the figures and its Audit Log line; Z2 (invented names only) and every vm are unchanged.
+// ZULU re-pinned by W-156 (the Moderator's decision D163 (4)(a)): its Review Snapshot's counted fallback reads "Concentration:
+// 1 test could not be assessed on the data supplied."; the workbook moves only through its Audit Log line (the deck's bytes
+// and SHA-256); vm unchanged; every other part byte-identical (unzipped and diffed against the base 7c4e30c).
 // W-154 re-pin of Z2 (the Moderator's decision D178 under the owner's delegation of 10 Dec 2026; he can overturn it): its
 // Credit holding (-10 L, no flows) is left out of the contributions, so the D11 note loses "so its contribution uses the
 // base file's XIRR (D11)" on the family, client and adviser scopes (vm: that text and `noContribution: true` only), on
 // the Contributors slide and in the Fund IRR sheet (book, with its Audit Log line). ZULU (every holding without flows
-// contributes) is unchanged.
+// contributes) is unchanged by W-154.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: 'dfec0cc25daac52ce58d2872c1673f88e4d3fb72cb8e3d90f509a579c0416a6e', book: '6c435ec000723341104e4fd828ceae530ffaf0638878fc0b34adae65480aece3', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
-  ZULU: { deck: '92a8ef467101792718faf406fc4bc55b91daa15023909fcc2062aee5c8ed0773', book: 'aa870d2d76de984854cdf0f2e6193753eb02cd975a8587cccdd3a9054aa078f0', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  ZULU: { deck: 'bf837a6d09e9df9d6e437938a5809c3690953a5532e72cd2a55f0e07864c0872', book: '450ebeef258fdce365095c18943ada0c5588d08e5c25fdab1b007950737c6cbc', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

@@ -92,7 +92,7 @@ export type FundHoldingInput = {
  * the fund is absent from its plan's primary table and from every same-date table, and only a table of another date
  * has its return, which the same-date rule may not use (ARC-03 L3: it is not "without a return").
  */
-export type ExclusionReason = 'no-value' | 'unmatched' | 'no-plan' | 'plan-mismatch' | 'other-date' | 'no-return';
+export type ExclusionReason = 'no-value' | 'unmatched' | 'no-plan' | 'plan-mismatch' | 'other-date' | 'no-return' | 'no-direct-plan';
 
 /** One item of a weighted figure: the return used and where it came from, or why it was left out. */
 export type WeightedItem = {
@@ -264,7 +264,12 @@ export function weightedFundReturn(
     entryOfInput.push(null);
     if (h.schemeName === null) return { ...at, pick: { excluded: 'unmatched' } };
     if (h.plan === null) return { ...at, pick: { excluded: 'no-plan' } };
-    if (h.accountPlan != null && h.accountPlan !== h.plan) return { ...at, pick: { excluded: 'plan-mismatch' } };
+    // W-156 (the Moderator's decisions D163 (4)(c) and D179 (4) under the owner's delegation of 10 Dec 2026; he can overturn
+    // them; ticket check 29 amendment 6): a Direct-plan account read at Regular while a Direct table is among the sources has
+    // no Direct plan of its scheme in the Direct data ('no-direct-plan'); every other mismatch keeps 'plan-mismatch'
+    if (h.accountPlan != null && h.accountPlan !== h.plan) {
+      return { ...at, pick: { excluded: h.accountPlan === 'direct' && h.plan === 'regular' && (chains.get('direct')?.length ?? 0) > 0 ? 'no-direct-plan' : 'plan-mismatch' } };
+    }
     const chain = chains.get(h.plan)!;
     if (chain[0]) consulted.add(chain[0]);
     let listed = false;
@@ -410,9 +415,14 @@ export function excludedBy(items: readonly WeightedItem[]): ExcludedBy {
   return out;
 }
 
-const REASON_ORDER: ReadonlyArray<Exclude<ExclusionReason, 'no-value'>> = ['no-return', 'other-date', 'unmatched', 'no-plan', 'plan-mismatch'];
+const REASON_ORDER: ReadonlyArray<Exclude<ExclusionReason, 'no-value' | 'no-direct-plan'>> = ['no-return', 'other-date', 'unmatched', 'no-plan', 'plan-mismatch'];
 
-function reasonText(reason: Exclude<ExclusionReason, 'no-value'>, basis: ReturnsCoverage['basis'], t: string, n: number): string {
+/** W-156 (D163 (4)(c)): the sentence of the funds excluded as 'no-direct-plan', after the coverage part (decided words). */
+export function noDirectPlanSentence(n: number): string {
+  return n === 1 ? '1 fund is excluded: its scheme has no Direct plan in the Direct data' : `${n} funds are excluded: their schemes have no Direct plan in the Direct data`;
+}
+
+function reasonText(reason: Exclude<ExclusionReason, 'no-value' | 'no-direct-plan'>, basis: ReturnsCoverage['basis'], t: string, n: number): string {
   switch (reason) {
     case 'no-return': return `without a ${t} return`;
     case 'unmatched': return basis === 'equity-value' ? 'without an ISIN' : 'not matched to a fund';
@@ -442,6 +452,8 @@ export function coverageFootnote(figure: WeightedReturn, used: readonly UsedTabl
       return `${n} ${n === 1 ? o : m} ${reasonText(r, c.basis, t, n)} excluded`;
     });
     parts.push([`${t} covers ${sharePct(c.share)} of ${BASE_NAME[c.basis]}`, ...clauses].join('; '));
+    const noDirect = excluded['no-direct-plan'] ?? 0;
+    if (noDirect > 0) parts.push(noDirectPlanSentence(noDirect));
   }
   if (outsideBase > 0) parts.push(`${outsideBase} ${outsideBase === 1 ? 'holding' : 'holdings'} without a positive market value not counted`);
   // entries of one source and plan in a row: the first is that source's date, the rest its other end days with counts

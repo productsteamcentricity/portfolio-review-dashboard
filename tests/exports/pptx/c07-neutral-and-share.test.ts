@@ -273,8 +273,9 @@ describe('W-107a: the fund-quality neutral fact line (D5 REVISED (R2, R3))', () 
     const x = await rowsOf(compose([PERF_06, PERF_07], perfM([ALPHA, BETA, GAMMA])));
     const row = x.row('Fund quality')!;
     // W-115a1 re-pin (D109; ticket check 19 amendments 1, 6): PERF-07's missing input is not on the allow-list (the fallback);
-    // PERF-06 counted, its line follows as its own sentence
-    assert.equal(row, `Fund quality: could not be assessed on the data supplied. 1 other test found nothing. ${fqLine('100.00%')} ${FQ_TAIL}`);
+    // PERF-06 counted, its line follows as its own sentence. Re-pin (W-156, D163 (4)(a)): the counted fallback carries its
+    // count ("1 test"), so "1 other test" refers to it
+    assert.equal(row, `Fund quality: 1 test could not be assessed on the data supplied. 1 other test found nothing. ${fqLine('100.00%')} ${FQ_TAIL}`);
   });
   test('client and adviser scopes: PERF-06 has no scope limit, each scope its own line', async () => {
     for (const k of ['client:c1', 'advisor:d1']) {

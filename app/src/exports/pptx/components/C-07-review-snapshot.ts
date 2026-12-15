@@ -61,7 +61,7 @@ import { selectOverlap } from '../../../engine/overlap.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { C13_TITLE, deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
 import {
-  couldNotBeAssessed, couldNotBeAssessedCounted, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
+  couldNotBeAssessed, couldNotBeAssessedCounted, type DirectDateGap, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
   leftOutRow, noFindingRow, noTestOfKindRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, SOME_NOT_BUILT, TOP10_PLAIN_REASONS, underWorkingRow,
   whereSentence, type SwotWhere,
 } from '../deck-reasons.ts';
@@ -389,6 +389,9 @@ export type C07Input = {
   /** W-115a1: whether the scope's equity is looked through (the F5/F6 test, screen-deck.ts); absent = not known, so a
    * concentration row never says "no equity looked through" on a guess (the fallback prints). */
   equityLookedThrough?: boolean;
+  /** W-156 (D163 (4)(b), D179 (1), D181 (2)): the date gap that explains every fund of the scope not compared (screen-deck.ts);
+   * absent = no cause is printed. */
+  directDateGap?: DirectDateGap;
 };
 /**
  * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` units (c07GeneratedUnits for a generated
@@ -424,7 +427,7 @@ export type C07Result = {
  * coverage or stale data counts here, never as "did not fire"); the other tests are counts; the rules' outcome notes print as
  * their own sentences (W-107a's neutral lines); SOME_NOT_BUILT ends a family with a rule not built. The
  * composition's results are read (structured), never the view-model's line; the screen keeps its technical lines. */
-function familyStatus(fam: SnapshotFamily, composition: Composition, vm: ObservationsVM, rules: readonly { id: string }[], equityLookedThrough: boolean | undefined): string {
+function familyStatus(fam: SnapshotFamily, composition: Composition, vm: ObservationsVM, rules: readonly { id: string }[], equityLookedThrough: boolean | undefined, directDateGap?: DirectDateGap): string {
   const ids = SNAPSHOT_FAMILIES[fam];
   const built = ids.filter((id) => rules.some((r) => r.id === id));
   const notBuilt = ids.filter((id) => !built.includes(id));
@@ -439,7 +442,7 @@ function familyStatus(fam: SnapshotFamily, composition: Composition, vm: Observa
   const out: string[] = [];
   if (couldNot.length > 0 || notTested > 0) {
     // W-115d1b (D150 (M1), ticket item B2): the count opens the lead when another test of the row is counted
-    const ctx = equityLookedThrough === undefined ? {} : { equityLookedThrough };
+    const ctx = { ...(equityLookedThrough === undefined ? {} : { equityLookedThrough }), ...(directDateGap ? { directDateGap } : {}) };
     if (couldNot.length > 0) out.push(notTested > 0 || didNot.length > 0 ? couldNotBeAssessedCounted(title, couldNot, ctx) : couldNotBeAssessed(title, couldNot, ctx));
     if (notTested > 0) out.push(couldNot.length > 0 ? runOnFamilyOnly(notTested) : `${title}: ${runOnFamilyOnly(notTested)}`);
     if (didNot.length > 0) out.push(otherDidNotFire(didNot.length));
@@ -517,7 +520,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       // W-115a1 (D37 as revised by D109; ticket check 19 amendments 5, 6): no rule id and no composer reason on the deck
       return { kind: 'status', family: fam, text: hiddenRow(title, hidden.length) };
     }
-    return { kind: 'status', family: fam, text: familyStatus(fam, input.composition, vm, input.rules, input.equityLookedThrough) };
+    return { kind: 'status', family: fam, text: familyStatus(fam, input.composition, vm, input.rules, input.equityLookedThrough, input.directDateGap) };
   };
   const familyRows: Row[] = [];
   let kept: Row[] = [];

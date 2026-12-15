@@ -14,6 +14,7 @@
 
 import type { Composition, NotFired } from '../../observations/compose.ts';
 import type { Observation } from '../../model/observation.ts';
+import type { DayNumber } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
 import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
@@ -81,7 +82,17 @@ export const TOP10_PLAIN_REASONS: readonly string[] = DECK_REASON_ROWS
 
 /** What the deck knows about the scope beyond the composition: whether its equity is looked through (C-07's F5/F6 test);
  * absent = not known (the fallback is printed). */
-export type DeckReasonContext = { equityLookedThrough?: boolean };
+export type DeckReasonContext = { equityLookedThrough?: boolean; directDateGap?: DirectDateGap };
+/** W-156 (the Moderator's decisions D163 (4)(b), D179 (1) and D181 (2) under the owner's delegation of 10 Dec 2026; he can
+ * overturn them): set by the caller (screen-deck.ts) ONLY when every fund of the scope not compared is a Direct-plan fund
+ * whose benchmark was refused for the date gap (quants.ts BENCH_DATES_DIFFER, compared exactly) and has a figure of a
+ * compared tenor, and both dates are values that differ: the Direct table's as-on, the benchmarks' as-on, and the number of
+ * funds not compared (the plural). */
+export type DirectDateGap = { directAsOn: DayNumber; benchAsOn: DayNumber; funds: number };
+/** The cause after R_NO_COMPARE (D163 (4)(b); D179 (1) for the plural). */
+export function dateGapCause(g: DirectDateGap): string {
+  return `, because the ${g.funds > 1 ? 'Direct plans\'' : 'Direct plan\'s'} figures (as on ${formatDay(g.directAsOn)}) are of another date than the benchmarks (as on ${formatDay(g.benchAsOn)})`;
+}
 
 const ruleOf = (id: string) => RULES.find((r) => r.id === id);
 
@@ -102,8 +113,10 @@ export function plainReasons(r: NotFired, ctx: DeckReasonContext): string[] | nu
   if (r.kind === 'not-evaluated') {
     const out: string[] = [];
     for (const m of r.missing) {
-      const p = deckReasonOf(m.path, m.status, m.reason)
+      const q = deckReasonOf(m.path, m.status, m.reason)
         ?? (m.path.startsWith('lookthrough.equity.') && ctx.equityLookedThrough === false ? R_NO_EQUITY : null);
+      // W-156 (D163 (4)(b)): the date gap's cause, from the caller's data only (never the reason's words)
+      const p = q === R_NO_COMPARE && ctx.directDateGap ? `${q}${dateGapCause(ctx.directDateGap)}` : q;
       if (p !== null && !out.includes(p)) out.push(p);
     }
     return out.length > 0 ? out : null;
@@ -133,12 +146,15 @@ export function couldNotBeAssessed(title: string, rows: readonly NotFired[], ctx
  * no plain reason for a rule, the fallback sentence above stays unchanged (no count: its words are D109's). */
 export function couldNotBeAssessedCounted(title: string, rows: readonly NotFired[], ctx: DeckReasonContext): string {
   const all: string[] = [];
+  const count = rows.length === 1 ? '1 test' : `${rows.length} tests`;
   for (const r of rows) {
     const p = plainReasons(r, ctx);
-    if (p === null) return `${title}: could not be assessed on the data supplied.`;
+    // W-156 (the Moderator's decision D163 (4)(a) under the owner's delegation of 10 Dec 2026; he can overturn it): the counted
+    // fallback carries the count, so the "1 other test ..." sentence after it refers to something
+    if (p === null) return `${title}: ${count} could not be assessed on the data supplied.`;
     for (const x of p) if (!all.includes(x)) all.push(x);
   }
-  return `${title}: ${rows.length === 1 ? '1 test' : `${rows.length} tests`} could not be assessed: ${all.join('; ')}.`;
+  return `${title}: ${count} could not be assessed: ${all.join('; ')}.`;
 }
 
 /** D109 / ticket check 19 amendment 6: the count sentences of a status row. */
