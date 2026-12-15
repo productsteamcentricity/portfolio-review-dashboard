@@ -173,8 +173,8 @@
       "asOnFrom": "DATA_DATES.sif",
       "class": "P",
       "file": "SIF_PERF.json",
-      "records": 30,
-      "sha256": "7bfced73313570f5fbcd34277349c685cad695a35166971af93b088274eddad9",
+      "records": 41,
+      "sha256": "841d827ad728811b04e69389fda17240f4ae6f88929e9785a9d6afe2d52072fd",
       "source": "DS-V3 SIF Monitor, Accord"
     },
     "STOCK_INFO": {
