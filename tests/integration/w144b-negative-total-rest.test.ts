@@ -284,9 +284,13 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // after an unhashed dump of base e0de82f and the head (slides, notes pages, workbook cells): the decks move by the decided
 // slide words only (sentences move between the footnote and the on-slide notes box; no page, row or name list moves), the
 // workbooks only through their Audit Log lines on the deck (its bytes and SHA-256).
+// W-163 fix round (the Moderator's decision D193, which corrects D189 U2 and U3; he can overturn it): re-pinned after an
+// unhashed dump of base a773f5e and the head (slides, notes pages, charts, workbook cells): every deck and workbook equals the
+// base's once the D193 words are put back ("the highest pair of the <n> funds compared", ", at or above", "Clients of the
+// portfolio file") and the Audit Log lines on the deck (its bytes and SHA-256) are set aside; nothing else moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: '6d15505b004684e2009d3e5065c87d9dd6ad5556765ff5f3eeebb82e4038769e', book: 'b22127f40746c680d0878690c3cbd5981d5ddbf2314917f65801a86935dd7ea9', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
-  ZULU: { deck: '6149d67f0bb2a2b8c93d457cf2540c9734ec6d9cadd600929fdf72e95e856636', book: 'fa7bb51c0849a4576f2c02d488f15e870c930c30097fe0910fbd9ebf57175751', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  ZULU: { deck: 'a2ec75586d0c79d57b2eaa7f5fdc2575237060a296b8c59b6db652c0ce5c2ff4', book: '33b335abbdd0d4c345504dcd48aaeff3db18143ef1b8b7ea0cd28bf1f6cb8523', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
