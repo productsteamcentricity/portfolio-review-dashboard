@@ -70,15 +70,20 @@ describe('HYBRID_NEGATIVE_ROWS.json: shape', () => {
     assert.deepEqual(signs(ROWS_OCT, '2026-10-31'), { cash: 46, futures: 1253, other: 179 });
   });
   test('the committed month (30 Nov 2026): every row is below 0 and reads; cash 74, short futures 1,333, other 191', () => {
-    // the month's hybrid file gives its schemes the month's date; the 40 records carried at the October vintage keep their
-    // October rows (--rows-extra, file "other-funds"), dated 31 Oct 2026 and equal to the committed October entries
-    assert.deepEqual(signs(ROWS, (e) => (e.file === 'other-funds' ? '2026-10-31' : '2026-11-30')), { cash: 74, futures: 1333, other: 191 });
+    // every scheme carries the month's date: 204 from the month's hybrid file and 40 from the month's Other Funds file
+    // (--rows-extra, file "other-funds"), which replaced the records carried at the October vintage (runbook step 7f).
+    // The 40 are the schemes October's Other Funds file gave; 13 of them have different negative rows this month.
+    assert.deepEqual(signs(ROWS, '2026-11-30'), { cash: 74, futures: 1333, other: 191 });
     const byFile: Record<string, number> = {};
+    const others: string[] = [];
     for (const [k, e] of Object.entries(ROWS)) {
       byFile[String(e.file)] = (byFile[String(e.file)] ?? 0) + 1;
-      if (e.file === 'other-funds') assert.deepEqual(e, ROWS_OCT[k], k);
+      if (e.file === 'other-funds') others.push(k);
     }
     assert.deepEqual([Object.keys(ROWS).length, byFile], [244, { hybrid: 204, 'other-funds': 40 }]);
+    assert.deepEqual(others.sort(), Object.keys(ROWS_OCT).filter((k) => ROWS_OCT[k].file === 'other-funds').sort());
+    const rowsOnly = (e: Record<string, unknown>) => JSON.stringify([e.cash ?? [], e.futures ?? [], e.other ?? []]);
+    assert.equal(others.filter((k) => rowsOnly(ROWS[k]) !== rowsOnly(ROWS_OCT[k])).length, 13);
   });
   const codes = (rows: Record<string, Record<string, unknown>>, hy: Hy) => {
     const labels = { sector: new Set<string>(), rating: new Set<string>(), issuer: new Set<string>() };
@@ -187,8 +192,8 @@ describe("the owner's ruling of 3 Dec 2026 on the October 2026 records", () => {
 });
 
 describe('the same ruling on the committed month', () => {
-  test('the committed month (30 Nov 2026): all 239 records with both weights add up to 100 within 0.02 (137 before the rows); none is marked as not ruled', () => {
-    assert.deepEqual(at100(HY, ROWS), [239, 137, 239, []]);
+  test('the committed month (30 Nov 2026): all 239 records with both weights add up to 100 within 0.02 (138 before the rows); none is marked as not ruled', () => {
+    assert.deepEqual(at100(HY, ROWS), [239, 138, 239, []]);
   });
 });
 

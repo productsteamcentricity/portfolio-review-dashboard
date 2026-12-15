@@ -5,26 +5,35 @@
    with the vendor's "Other Funds Analytics" Oct-26 data through the same hybrid
    route as the monthly build (hybridFromAoa).
 
-   Known answers (independent of the parser: plain sums of the Oct-26 rows of
+   The step ran again for November 2026 (15 Dec 2026): the 40 records carried
+   at the 31 Oct 2026 vintage were replaced by the Nov-26 data of the vendor's
+   November Other Funds file.
+
+   Known answers (independent of the parser: plain sums of the Nov-26 rows of
    the vendor file, positive holdings, "Out" rows skipped, computed outside the
-   repository on 22 Nov 2026; the vendor file is not in the repository):
-     - ICICI Pru Children's Fund(G): equity 84.4285, the rest 15.5715; largest
-       stocks Reliance Industries Ltd. 8.6823, SBI Life Insurance Company Ltd.
-       5.9181 (30 Sep 2026: equity 79.9461).
-     - Aditya Birla SL Retirement Fund-40-Reg(G): equity 79.0270, the rest
-       20.9730; largest stocks ICICI Bank Ltd. 6.8465, HDFC Bank Ltd. 4.0406
-       (30 Sep 2026: equity 78.2007).
+   repository on 15 Dec 2026; the vendor file is not in the repository):
+     - ICICI Pru Children's Fund(G): equity 81.9620, the rest 18.3524; one
+       negative row of -0.3144, so the two add up to 100.3144; largest stocks
+       SBI Life Insurance Company Ltd. 8.2053, Bajaj Holdings & Investment Ltd.
+       4.5380 (31 Oct 2026: equity 84.4285, the rest 15.5715, Reliance
+       Industries Ltd. 8.6823, SBI Life 5.9181; 30 Sep 2026: equity 79.9461).
+     - Aditya Birla SL Retirement Fund-40-Reg(G): equity 80.1004, the rest
+       19.8996; largest stocks ICICI Bank Ltd. 7.0180, HDFC Bank Ltd. 4.6904
+       (31 Oct 2026: equity 79.0270, the rest 20.9730, ICICI Bank 6.8465, HDFC
+       Bank 4.0406; 30 Sep 2026: equity 78.2007).
    Checks:
      1. The month's true state of the vintage tags; the block has 244 keys. On
-        the 30 Nov 2026 data the vendor's November Other Funds Analytics file
-        has not arrived, so the build carried the 40 records it covers at the
-        previous month's vintage: exactly these 40 keys carry a vintage tag,
-        each "31 Oct 2026", the month before DATA_DATES.analytics, none older.
-        Step 7f of the refresh replaces them when the file arrives; the count
-        then goes back to none and this check is re-pinned to 0 on purpose.
+        the 30 Nov 2026 data step 7f has run, so no entry carries a vintage
+        tag. In a month whose Other Funds file has not arrived yet, the build
+        carries the 40 records at the previous month's vintage and this check
+        is re-pinned to 40 on purpose (as it was on 14 Dec 2026), then back.
      2. The two known answers above, from the embedded block.
-     3. Every embedded hybrid entry with both sides sums to 100 +/- 0.5 for the
-        40 refreshed keys (listed below).
+     3. Each of the 40 refreshed keys (listed below) sums to 100 +/- 0.5 once
+        its negative vendor rows are added back. The hybrid route leaves a
+        negative row out, so a fund with a negative cash line adds up to more
+        than 100 by exactly that row; the rows are read from the committed
+        data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json, which a different
+        function builds from the same vendor file.
      4. hybridFromAoa: rows above the header (a title line at row 0, a blank
         row, a date row) change nothing: the same synthetic sheet with and
         without them gives identical blocks; row 0 is never read as data.
@@ -63,7 +72,7 @@ const monthBefore = (d) => { const m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exe
   const end = new Date(Date.UTC(+m[3], MON.indexOf(m[2]), 0)); return end.getUTCDate() + ' ' + MON[end.getUTCMonth()] + ' ' + end.getUTCFullYear(); };
 const prev = monthBefore((REF.DATA_DATES || {}).analytics);
 ok(prev === '31 Oct 2026', '1. the month before DATA_DATES.analytics is 31 Oct 2026 (got ' + prev + ')');
-ok(vint.length === 40, '1. exactly 40 HYBRID_ANALYTICS entries carry a vintage tag, the records carried until step 7f replaces them; 0 once it has (found ' + vint.length + ')');
+ok(vint.length === 0, '1. no HYBRID_ANALYTICS entry carries a vintage tag: step 7f has replaced the carried records; 40 in a month still waiting for its Other Funds file (found ' + vint.length + ')');
 ok(vint.every(k => HY[k].vintage === prev), '1. every vintage tag reads the month before DATA_DATES.analytics, none older (' + [...new Set(vint.map(k => HY[k].vintage))].join(' | ') + ')');
 ok(vint.every(k => REFRESHED.includes(k)), '1. the carried entries are the 40 children\'s and retirement funds listed below');
 ok(Object.keys(HY).length === 244, '1. HYBRID_ANALYTICS has 244 keys (found ' + Object.keys(HY).length + ')');
@@ -72,16 +81,23 @@ ok(REFRESHED.length === 40 && REFRESHED.every(k => HY[k]), '1. all 40 refreshed 
 /* 2 */
 const c = HY["ICICI Pru Children's Fund(G)"] || {}, r = HY['Aditya Birla SL Retirement Fund-40-Reg(G)'] || {};
 const top = (h, i) => (h.eq && h.eq.stocks[i]) || [];
-ok(c.eq && c.eq.weight === 84.4285 && c.db && c.db.weight === 15.5715, "2. ICICI Pru Children's Fund: equity 84.4285 / rest 15.5715 (got " + (c.eq && c.eq.weight) + ' / ' + (c.db && c.db.weight) + ')');
-ok(top(c, 0)[0] === 'Reliance Industries Ltd.' && top(c, 0)[1] === 8.6823 && top(c, 1)[0] === 'SBI Life Insurance Company Ltd.' && top(c, 1)[1] === 5.9181,
-  "2. ICICI Pru Children's Fund: largest stocks Reliance 8.6823, SBI Life 5.9181");
-ok(r.eq && r.eq.weight === 79.027 && r.db && r.db.weight === 20.973, '2. ABSL Retirement Fund-40: equity 79.0270 / rest 20.9730 (got ' + (r.eq && r.eq.weight) + ' / ' + (r.db && r.db.weight) + ')');
-ok(top(r, 0)[0] === 'ICICI Bank Ltd.' && top(r, 0)[1] === 6.8465 && top(r, 1)[0] === 'HDFC Bank Ltd.' && top(r, 1)[1] === 4.0406,
-  '2. ABSL Retirement Fund-40: largest stocks ICICI Bank 6.8465, HDFC Bank 4.0406');
+ok(c.eq && c.eq.weight === 81.962 && c.db && c.db.weight === 18.3524, "2. ICICI Pru Children's Fund: equity 81.9620 / rest 18.3524 (got " + (c.eq && c.eq.weight) + ' / ' + (c.db && c.db.weight) + ')');
+ok(top(c, 0)[0] === 'SBI Life Insurance Company Ltd.' && top(c, 0)[1] === 8.2053 && top(c, 1)[0] === 'Bajaj Holdings & Investment Ltd.' && top(c, 1)[1] === 4.538,
+  "2. ICICI Pru Children's Fund: largest stocks SBI Life 8.2053, Bajaj Holdings 4.5380");
+ok(r.eq && r.eq.weight === 80.1004 && r.db && r.db.weight === 19.8996, '2. ABSL Retirement Fund-40: equity 80.1004 / rest 19.8996 (got ' + (r.eq && r.eq.weight) + ' / ' + (r.db && r.db.weight) + ')');
+ok(top(r, 0)[0] === 'ICICI Bank Ltd.' && top(r, 0)[1] === 7.018 && top(r, 1)[0] === 'HDFC Bank Ltd.' && top(r, 1)[1] === 4.6904,
+  '2. ABSL Retirement Fund-40: largest stocks ICICI Bank 7.0180, HDFC Bank 4.6904');
 
 /* 3 */
-const off = REFRESHED.filter(k => { const h = HY[k] || {}; return Math.abs(((h.eq && h.eq.weight) || 0) + ((h.db && h.db.weight) || 0) - 100) > 0.5; });
-ok(off.length === 0, '3. the 40 refreshed funds each sum to 100 +/- 0.5 (off: ' + off.join(' | ') + ')');
+const NEG_ROWS = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json'), 'utf8'));
+const negOf = k => { const e = NEG_ROWS[k] || {}; return (e.cash || []).reduce((s, x) => s + x[0], 0) + (e.futures || []).reduce((s, x) => s + x[1], 0) + (e.other || []).reduce((s, x) => s + x[1], 0); };
+const sumOf = k => { const h = HY[k] || {}; return ((h.eq && h.eq.weight) || 0) + ((h.db && h.db.weight) || 0); };
+const off = REFRESHED.filter(k => Math.abs(sumOf(k) + negOf(k) - 100) > 0.5);
+ok(REFRESHED.every(k => NEG_ROWS[k] && NEG_ROWS[k].file === 'other-funds'), '3. every refreshed fund has its entry in the negative-rows file, read from the Other Funds file');
+ok(off.length === 0, '3. the 40 refreshed funds each sum to 100 +/- 0.5 with their negative rows added back (off: ' + off.join(' | ') + ')');
+const above = REFRESHED.filter(k => sumOf(k) - 100 > 0.5);
+ok(above.length === 1 && above[0] === 'ICICI Pru Retirement Fund-Pure Equity Plan(G)' && Math.abs(sumOf(above[0]) - 100.6026) < 1e-9 && Math.abs(negOf(above[0]) + 0.6026) < 1e-4,
+  '3. one of them adds up to more than 100.5 before the rows: ICICI Pru Retirement Fund-Pure Equity Plan(G), 100.6026 with one negative row of -0.6026 (found: ' + above.join(' | ') + ')');
 
 /* 4: synthetic sheet, fictional names (24 columns: scheme, company, in/out, holding, ..., sector 8, asset 9, asset type 10,
       rating 11, agency 12, basket 13, isin 14, issuer 15, coupon 16, maturity 17, mcap 18) */
