@@ -214,7 +214,7 @@ describe('sinceInception: the conversion and its edges', () => {
     assert.equal(SI_YEAR_DAYS, 365);
     assert.equal(SI_MIN_DAYS, 30);
     assert.deepEqual([...SI_ANNUALISED_SOURCES].sort(), ['MF_PERF', 'MF_PERF_DIRECT']);
-    assert.deepEqual([...SI_BASIS_NOT_STATED_SOURCES], ['SIF_PERF']);
+    assert.deepEqual([...SI_BASIS_NOT_STATED_SOURCES], ['SIF_PERF', 'SIF_PERF_DIRECT']);
   });
 
   test('by hand: 216.4712% over 38 days is 12.7430%; 6.7987% over 76 days is 1.3790%; 6.1353% over 73 days is 1.1980%', () => {

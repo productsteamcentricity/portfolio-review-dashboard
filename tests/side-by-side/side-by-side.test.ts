@@ -229,12 +229,13 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
       const j = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', `${n}.json`), 'utf8')) as Record<string, unknown>;
       return ((j as { data?: unknown }).data ?? j) as Record<string, { r?: Record<string, number | null> }>;
     };
-    const AIF = block('AIF_PERF'), SIF = block('SIF_PERF'), BENCH = block('BENCH_RET'), MFD = block('MF_PERF_DIRECT');
+    const AIF = block('AIF_PERF'), SIF = block('SIF_PERF'), SIFD = block('SIF_PERF_DIRECT'), BENCH = block('BENCH_RET'), MFD = block('MF_PERF_DIRECT');
     const rowOf = (s: SbsSide, key: string) => s.performance!.find((x) => x.key === key);
     // every AIF and SIF fund row on both sides shows its own record's figures (each tenor of the bucket's columns)
     for (const s of [legacy, next]) {
       for (const r of s.performance!.filter((x) => x.kind === 'fund' && (x.bucket === 'AIF' || x.bucket === 'SIF'))) {
-        const b = r.bucket === 'AIF' ? AIF : SIF;
+        // CR-0016: the Direct list shows a SIF's own Direct plan on both sides
+        const b = r.bucket === 'AIF' ? AIF : r.key.startsWith('direct | ') ? SIFD : SIF;
         assert.ok(r.ref !== null && r.ref in b, `${s.engine} ${r.key}: record`);
         for (const [t, v] of Object.entries(r.returns)) {
           // KI-322 (SB-61): the new build shows no since-inception figure of a SIF, at any age, because the SIF data
@@ -244,7 +245,7 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
         }
       }
       // the probe holds a SIF under one year old and one over (inception 20 Oct 2025): both are dashes in the new build
-      const sifAges = next.performance!.filter((x) => x.bucket === 'SIF' && x.kind === 'fund').map((x) => String((SIF[x.ref!] as { inception?: string }).inception ?? '') > '2025-11-02');
+      const sifAges = next.performance!.filter((x) => x.bucket === 'SIF' && x.kind === 'fund').map((x) => String(((SIF[x.ref!] ?? SIFD[x.ref!]) as { inception?: string }).inception ?? '') > '2025-11-02');
       assert.ok(sifAges.includes(true) && sifAges.includes(false), 'a SIF under one year old and one over are in the probe');
       // the SIF bucket has no benchmark rows by design, on both sides
       assert.ok(!s.performance!.some((x) => x.bucket === 'SIF' && x.kind === 'bench'), `${s.engine}: a SIF benchmark`);

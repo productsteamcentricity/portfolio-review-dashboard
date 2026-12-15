@@ -28,11 +28,15 @@ const none = run({ SIF_PERF_DIRECT: {} }, [A, B]);
 ok(none.hasDirect === false && sif(none.directList) === sif(none.regularList), '6. without the block the Direct list is as before');
 const noTwin = run({}, [B]);
 ok(noTwin.hasDirect === false && sif(noTwin.directList) === sif(noTwin.regularList), '7. a book whose SIFs have no Direct plan in the data is as before');
-/* the embedded data: every Regular scheme against its Direct plan, the pair by exact name */
-const keys = Object.keys(REF.SIF_PERF), D = REF.SIF_PERF_DIRECT;
-const twin = k => D[k.replace(/-Reg\(G\)$/, '(G)-Direct Plan')];
-ok(keys.filter(k => !twin(k)).length === 0 && Object.keys(D).length === keys.length, '8. every embedded SIF (' + keys.length + ') has its Direct plan by exact name');
-ok(keys.every(k => twin(k).inception === REF.SIF_PERF[k].inception), '9. the two plans of a SIF have the same inception date');
-const low = keys.filter(k => ['1M', '3M', 'SI'].some(t => { const a = REF.SIF_PERF[k].r[t], b = twin(k).r[t]; return a != null && b != null && b < a; }));
-ok(low.length === 0, '10. no Direct return is below its Regular return' + (low.length ? ': ' + low.join(' | ') : ''));
+ok(p.directAsOn === '29 Nov 2026', '8. a book of SIFs only: the view carries the Direct SIF file\'s date');
+/* with a mutual fund's Direct plan in the book, a SIF without one is blank there too */
+const mfk = 'Alphazed Large Cap Fund-Reg(G)', mfr = v => ({ type: 'equity', sheet: 'Large Cap Fund', inception: '2015-01-01', aum: 10, r: { '1Y': v }, mcap: {} });
+const mix = E.computeReview([hold(B), Object.assign(hold('Alphazed Large Cap Fund'), { product: 'Mutual Funds', category: 'Large Cap Fund' })],
+  Object.assign({}, REF, { SIF_PERF: SIF, SIF_PERF_DIRECT: DIR, MF_PERF: { [mfk]: mfr(5) }, MF_PERF_DIRECT: { 'Alphazed Large Cap Fund(G)-Direct Plan': mfr(6) } }), { familyName: 'Test', asOnDate: '30 Nov 2026' }).performance;
+ok(mix.hasDirect === true && Object.keys(funds(sif(mix.directList))[0].r).length === 0 && funds(sif(mix.regularList))[0].r['1M'] === 2.5, '9. beside a mutual fund with a Direct plan, a SIF without one is blank in the Direct list');
+/* the page's upload and reset handlers and its proposed-funds table have no engine entry: their lines are pinned */
+const html = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8');
+ok(html.split('activeRef.SIF_PERF=ps.SIF_PERF;\n            activeRef.SIF_PERF_DIRECT={};').length === 2, '10. an uploaded SIF Monitor clears the built-in Direct plans');
+ok(html.split('activeRef.SIF_PERF_DIRECT=dc(REF.SIF_PERF_DIRECT||{});').length === 2, '11. resetting the upload brings them back');
+ok(html.split("rec=(sdk!==hit.key && SIFD[sdk])||{};").length === 2, '12. the proposed-funds table takes the Direct record or none');
 process.exit(fail ? 1 : 0);

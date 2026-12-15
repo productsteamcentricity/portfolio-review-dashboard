@@ -138,6 +138,14 @@ if (H) {
   const bad = DATE_KEYS.filter(k => !/^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) 20\d\d$/.test(dd[k] || ''));
   check(bad.length === 0 && Object.keys(dd).length === DATE_KEYS.length, 'DATA_DATES holds ' + DATE_KEYS.length + ' dates' + (bad.length ? ' — bad: ' + bad.join(', ') : ''));
   console.log('  INFO  DATA_DATES ' + JSON.stringify(dd));
+  /* CR-0016: the two SIF files are of one month, and each Regular scheme has its Direct plan */
+  const monthOf = t => String(t || '').split(' ').slice(1).join(' ');
+  check(monthOf(dd.sif) === monthOf(dd.sifDirect), 'SIF_PERF and SIF_PERF_DIRECT are of one month (' + dd.sif + ', ' + dd.sifDirect + ')');
+  const sifTwin = k => (R.SIF_PERF_DIRECT || {})[k.replace(/-Reg\(G\)$/, '(G)-Direct Plan')];
+  const noTwin = Object.keys(R.SIF_PERF || {}).filter(k => !sifTwin(k));
+  if (noTwin.length) warn(noTwin.length + ' SIF(s) without a Direct plan in SIF_PERF_DIRECT: ' + noTwin.slice(0, 5).join(' | '));
+  const lower = Object.keys(R.SIF_PERF || {}).filter(k => sifTwin(k) && ['1M', '3M', 'SI'].some(t => { const a = R.SIF_PERF[k].r[t], b = sifTwin(k).r[t]; return a != null && b != null && b < a; }));
+  if (lower.length) warn(lower.length + ' SIF(s) with a Direct return below the Regular one: ' + lower.slice(0, 5).join(' | '));
 
   /* look-through mixes: each must sum to 100 */
   const offs = [];

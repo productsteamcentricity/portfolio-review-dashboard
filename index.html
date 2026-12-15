@@ -2824,9 +2824,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           found=true;
           return {type:"fund",name:r.name,key:dk,inception:src.inception,aum:src.aum,r:src.r||{},mcap:src.mcap||{},debt:src.debt||{}};
         });
-        if (!found) return bk;
-        performance.hasDirect=true;
         var sdd=(REF.DATA_DATES||{}).sifDirect;
+        if (!performance.hasDirect){
+          if (!found) return bk;   /* no Direct view for this book */
+          performance.hasDirect=true; if (sdd) performance.directAsOn=sdd;   /* a book of SIFs only: the SIF file's date */
+        }
         return {key:sdd?("SIF (as on "+sdd+")"):"SIF", cols:bk.cols, mcap:bk.mcap, debt:bk.debt, rows:drows, direct:true};
       });
     }
@@ -8430,7 +8432,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       if(hit.src==='SIF' && planDir && sifDir){
         var sdk=String(hit.key).replace(/-Reg\(G\)$/,'(G)-Direct Plan');
         rec=(sdk!==hit.key && SIFD[sdk])||{};
-        if(rec.r) hit={src:'SIF', key:sdk, rec:rec, exact:hit.exact};
+        hit={src:'SIF', key:rec.r?sdk:(hit.key+' (no Direct plan in the data)'), rec:rec, exact:hit.exact};
       }
       var hm=rbHeldMatch(it.name);
       var B=byBucket[bkk]||(byBucket[bkk]={cats:{}, order:[]});

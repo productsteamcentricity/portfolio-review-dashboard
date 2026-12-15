@@ -64,6 +64,10 @@ describe('CR-0016: SIF Direct plans in the Direct list', () => {
     const r = computePerformance([...H, h('Alpha Large Cap Fund', 'Mutual Funds', 'Alpha Large Cap Fund-Reg(G)')], { ...SRC, MF_DIRECT: { 'Alpha Large Cap Fund(G)-Direct Plan': rec(4, 10) }, SIF_DIRECT: null });
     assert.equal(sif(r.direct), sif(r.regular));
   });
+  test('beside a mutual fund with a Direct plan, a SIF without one is a blank row in the Direct list', () => {
+    const r = computePerformance([H[1]!, h('Alpha Large Cap Fund', 'Mutual Funds', 'Alpha Large Cap Fund-Reg(G)')], { ...SRC, MF_DIRECT: { 'Alpha Large Cap Fund(G)-Direct Plan': rec(4, 10) } });
+    assert.deepEqual(sif(r.direct).groups[0]!.funds.map((f) => [m1(f), f.plan]), [[null, 'no-direct-twin']]);
+  });
   test('the sources: the built-in block is read; an uploaded SIF Monitor sets it aside', () => {
     const s = performanceSourcesFrom({ blocks: {}, dates: {} }, FILE_BLOCK_TEXT);
     assert.deepEqual(Object.keys(s.SIF_DIRECT!).length, Object.keys(s.SIF!).length);

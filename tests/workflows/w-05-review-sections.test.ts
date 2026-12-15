@@ -185,7 +185,11 @@ describe('W-5 the Regular/Direct switch (U-41, OD-10): no store action; the sect
     assert.notDeepEqual(rEq.rows, dEq.rows, 'the Equity MF rows are the plan\'s own returns');
     assert.ok(rEq.rows.some((x) => x.kind === 'fund' && x.name.startsWith(LARGE)), 'the Regular table lists the Large Cap fund the file holds');
     assert.ok(dEq.rows.some((x) => x.kind === 'fund' && x.name.startsWith(LARGE)), 'the Direct table lists its twin');
-    for (const key of ['PMS', 'AIF', 'SIF', 'Direct Equity']) {
+    /* CR-0016: a SIF has two plans too */
+    const rSif = r.buckets.find((b) => b.key === 'SIF')!, dSif = d.buckets.find((b) => b.key === 'SIF')!;
+    assert.doesNotMatch(rSif.title, /plans/); assert.match(dSif.title, /^SIF, Direct plans, /);
+    assert.notDeepEqual(rSif.rows, dSif.rows, 'the SIF rows are the plan\'s own returns');
+    for (const key of ['PMS', 'AIF', 'Direct Equity']) {
       assert.deepEqual(r.buckets.find((b) => b.key === key), d.buckets.find((b) => b.key === key), `${key} has no plan: the same under either`);
     }
   });

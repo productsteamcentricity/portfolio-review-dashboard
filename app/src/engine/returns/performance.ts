@@ -629,7 +629,7 @@ export function computePerformance(holdings: readonly Holding[], s: PerformanceS
   /* CR-0016: or with the SIFs' Direct plans and at least one matched SIF that has one */
   const mfDirect = s.MF_DIRECT !== null && anyMatchedMf;
   const sifDirect = s.SIF_DIRECT ? routed.some((x) => x.bucket === 'SIF' && x.key !== null && directTwin(x.key, twinIndexOf(s.SIF_DIRECT!)) !== null) : false;
-  const direct = mfDirect || sifDirect ? present.map((k) => ((s.MF_DIRECT && k.endsWith(' MF')) || (sifDirect && k === 'SIF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
+  const direct = mfDirect || sifDirect ? present.map((k) => ((s.MF_DIRECT && k.endsWith(' MF')) || (s.SIF_DIRECT && k === 'SIF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
   const weighted = opts.fundSources ? weightedRows(holdings.filter(isIncluded), opts.fundSources) : null;
   const planReads: Record<string, MfPlanRead> = {};
   for (const x of routed) if (x.bucket.endsWith(' MF')) planReads[x.h.id] = mfPlanRead(x.h, directIndex);

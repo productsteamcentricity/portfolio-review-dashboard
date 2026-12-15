@@ -12,7 +12,8 @@ exports that follow the view.
 
 **Rules**
 
-- A SIF takes its Direct plan by the exact scheme name ("X-Reg(G)" and "X(G)-Direct Plan"). No approximate match.
+- A SIF takes the Direct plan of the same scheme ("X-Reg(G)" and "X(G)-Direct Plan"): the live page by the exact name,
+  `/next/` by the scheme-name rule it uses for mutual funds. No approximate match.
 - A SIF with no Direct plan in the data is an empty row, never its Regular figures.
 - The Regular view does not change.
 - An uploaded SIF Monitor sets the built-in Direct plans aside, because they may be of another date; the

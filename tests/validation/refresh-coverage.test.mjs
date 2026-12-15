@@ -27,10 +27,11 @@ const fundBlock = (prefix) => Object.fromEntries(['A', 'B', 'C', 'D', 'E'].map((
 function refdata({ tag, emptyHybrid } = {}) {
   const r = Object.fromEntries(REFDATA_KEYS.map((k) => [k, {}]));
   r.FUND_RANKS = { 'Synthetic Fund A': { code: '100001' } };
-  r.DATA_DATES = { analytics: '31 Oct 2026', performance: '31 Oct 2026', direct: '31 Oct 2026', sif: '31 Oct 2026' };
+  r.DATA_DATES = { analytics: '31 Oct 2026', performance: '31 Oct 2026', direct: '31 Oct 2026', sif: '31 Oct 2026', sifDirect: '31 Oct 2026' };
   r.MF_PERF = fundBlock('Regular');
   r.MF_PERF_DIRECT = fundBlock('Direct');
   r.SIF_PERF = fundBlock('Sif');
+  r.SIF_PERF_DIRECT = fundBlock('SifDirect');
   r.STOCK_RET = { STK1: { r1: 1 } };
   r.HYBRID_ANALYTICS = { 'Hybrid Fund A': { eq: {}, db: {} }, 'Hybrid Fund B': { eq: {}, db: {} } };
   if (tag) r.HYBRID_ANALYTICS['Hybrid Fund B'].vintage = tag;
@@ -77,8 +78,8 @@ describe('refresh-coverage: matched input passes', () => {
     assert.equal(res.fails, 0, res.lines.join('\n'));
     assert.deepEqual([...new Set(res.lines.filter((l) => l.startsWith('  PASS')).map((l) => l.trim().split(/\s+/)[1]))], ['a', 'b', 'c', 'd', 'e']);
     const e = res.lines.filter((l) => l.startsWith('  PASS  e'));
-    assert.equal(e.length, 9);
-    for (const l of e) assert.match(l, /^ {2}PASS {2}e {2}(MF_PERF|MF_PERF_DIRECT|SIF_PERF) "[^"]+ Fund [ACE]" equal$/);
+    assert.equal(e.length, 12);
+    for (const l of e) assert.match(l, /^ {2}PASS {2}e {2}(MF_PERF|MF_PERF_DIRECT|SIF_PERF|SIF_PERF_DIRECT) "[^"]+ Fund [ACE]" equal$/);
     assert.ok(res.lines.some((l) => /^live page index\.html .* MD5 [0-9a-f]{32} {2}SHA-256 [0-9a-f]{64}$/.test(l)));
     assert.ok(res.lines.some((l) => /^built page built\.html .* SHA-256 [0-9a-f]{64}$/.test(l)));
     assert.match(res.lines.at(-1), /^refresh-coverage: PASS$/);
@@ -156,7 +157,7 @@ describe('refresh-coverage: each check fails on its own broken input', () => {
     assert.deepEqual(failsOf(res), ['d', 'e']);
     const e = res.lines.filter((l) => /^ {2}(PASS|FAIL) {2}e/.test(l));
     assert.deepEqual(e.filter((l) => l.startsWith('  FAIL')), ['  FAIL  e  MF_PERF_DIRECT "Direct Fund C" not equal']);
-    assert.equal(e.length, 9);
+    assert.equal(e.length, 12);
   });
   test('e: a fund that is not sampled is left to d', () => {
     const { root, built } = tree('e2');
