@@ -24,14 +24,18 @@ import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
-const W115A_DECKS = '417e454bd0ba2071caae6de80bd57c5789738c30c1df62eb6cd720e94bcc0460';
+// W-163 (the Moderator's decisions D189 and D191 under the owner's delegation of 10 Dec 2026; he can overturn them): re-pinned
+// after an unhashed dump of base e0de82f and the head (slides, notes pages, workbook cells): the decks move by the decided
+// slide words only (sentences move between the footnote and the on-slide notes box; no page, row or name list moves), the
+// workbooks only through their Audit Log lines on the deck (its bytes and SHA-256).
+const W115A_DECKS = 'ae760f52947bf4205bb3facd436e1dd8763c393cd37a33c5634a28016442fe84';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
 // byte-identical (unzipped and diffed, base 7c4e30c against the head); the same values in Asia/Kolkata and UTC.
 const TWO_FAMILIES = [
-  'pptx bf837a6d09e9df9d6e437938a5809c3690953a5532e72cd2a55f0e07864c0872 xlsx 3b46e4f8ee2a6a52439f150f4e542c848601374042da64ea384e83698255dbb2',
-  'pptx 6848ca84458b20ff0fae60b58c6611f3bf2a0b3006a208d2c6c4cef261715d34 xlsx f801511d1ad62729500535327b1f5ddb2f6196c6024ac0dc5935230b77bbf3bc',
+  'pptx 6149d67f0bb2a2b8c93d457cf2540c9734ec6d9cadd600929fdf72e95e856636 xlsx cdba8d654dbab2a5cd6fab678d61b730ac0e6a9cbcff03c343a5daaf0aa58288',
+  'pptx e4c4c589fdf0c27243b1bb312dc8039eafbcbf29ebbbf26d1f45d2368463b8d8 xlsx 8f7577ba390af524c01cebc81061099349ab32e6dd94b460fc9bd29396c744cb',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

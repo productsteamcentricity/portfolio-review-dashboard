@@ -280,9 +280,13 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // (Invested Coverage) of that line is blank with "Invested Coverage: NOT APPLICABLE" in its status, the K formulas leave
 // _manifest, and Read Me and Controls gains the existing note "A dash marks a figure that is missing: not applicable.".
 // Diffed unhashed against the base 1a18cbb at every scope: nothing else differs; decks and vm unchanged.
+// W-163 (the Moderator's decisions D189 and D191 under the owner's delegation of 10 Dec 2026; he can overturn them): re-pinned
+// after an unhashed dump of base e0de82f and the head (slides, notes pages, workbook cells): the decks move by the decided
+// slide words only (sentences move between the footnote and the on-slide notes box; no page, row or name list moves), the
+// workbooks only through their Audit Log lines on the deck (its bytes and SHA-256).
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'dfec0cc25daac52ce58d2872c1673f88e4d3fb72cb8e3d90f509a579c0416a6e', book: 'ba76fdfc3d5e2ebdedd0a6ce4949e6761de92290c6cc16e4f494b3a22af0bd81', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
-  ZULU: { deck: 'bf837a6d09e9df9d6e437938a5809c3690953a5532e72cd2a55f0e07864c0872', book: '450ebeef258fdce365095c18943ada0c5588d08e5c25fdab1b007950737c6cbc', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: '6d15505b004684e2009d3e5065c87d9dd6ad5556765ff5f3eeebb82e4038769e', book: 'b22127f40746c680d0878690c3cbd5981d5ddbf2314917f65801a86935dd7ea9', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
+  ZULU: { deck: '6149d67f0bb2a2b8c93d457cf2540c9734ec6d9cadd600929fdf72e95e856636', book: 'fa7bb51c0849a4576f2c02d488f15e870c930c30097fe0910fbd9ebf57175751', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
