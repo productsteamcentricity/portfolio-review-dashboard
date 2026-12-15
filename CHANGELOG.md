@@ -4,7 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Data (November 2026 refresh: performance, SIF, look-through, risk ratios and expense ratios as on 30 Nov 2026; in review, not published)
+### Data (expense ratios on base terms for both plans, November 2026; in review, not published)
+- **`MF_ER_TABLE` rebuilt from the vendor's fuller November issue** (owner's instruction of 15 Dec 2026: the base expense ratio for the
+  regular and the direct plan): 2,196 schemes, 14,749 keys. `index.html` MD5 `2CA01D28F8DFAE56862202269E3AADA2` →
+  `ED9F09362BFF45CD33F81FD05F82EE0F` (16,568,865 → 16,574,463 bytes); no other block changes. Log:
+  [docs/refresh-log/2026-11.md](docs/refresh-log/2026-11.md), section 10.
+- **`buildER`** reads the two further columns and stops on a ratio column it does not recognise; **`build_er.js --prev`** starts from an
+  earlier table; new test `tools/regression/ER-reader-layouts.js`.
+
+### Data (November 2026 refresh: performance, SIF, look-through, risk ratios and expense ratios as on 30 Nov 2026; live on 15 Dec 2026, PR #257)
 - **Fund performance (Regular and Direct), SIF performance, benchmark returns, the equity, hybrid and debt look-through, the stock master,
   the risk ratios and the expense ratios move to November 2026.** `index.html` MD5 `4EC2AD593398926D30EF18EF73F03AFC` →
   `2CA01D28F8DFAE56862202269E3AADA2` (16,545,749 → 16,568,865 bytes); `data/refdata` regenerated; `/next/` built from the same data,
