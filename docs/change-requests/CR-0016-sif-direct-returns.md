@@ -7,8 +7,7 @@
 
 ## Scope
 
-The Direct view of the Performance tab covered mutual funds only: the SIF table stayed on Regular plans. It now shows
-each SIF's own Direct plan, on the live page and on `/next/`, in the proposed-funds table of the live page, and in the
+The Direct view of the Performance tab, built for mutual funds, now covers SIFs too. It shows each SIF's own Direct plan, on the live page and on `/next/`, in the proposed-funds table of the live page, and in the
 exports that follow the view.
 
 **Rules**
@@ -16,8 +15,8 @@ exports that follow the view.
 - A SIF takes its Direct plan by the exact scheme name ("X-Reg(G)" and "X(G)-Direct Plan"). No approximate match.
 - A SIF with no Direct plan in the data is an empty row, never its Regular figures.
 - The Regular view does not change.
-- An uploaded SIF Monitor sets the built-in Direct plans aside, because they may be of another date; the SIF table then
-  shows the uploaded file in both views, as before. Resetting the upload brings them back.
+- An uploaded SIF Monitor sets the built-in Direct plans aside, because they may be of another date; the
+  uploaded file is then the only SIF source. Resetting the upload brings them back.
 - `/next/` still shows no since-inception return for a SIF, in either plan (KI-322).
 
 **Not in scope:** the Direct plan of a SIF in the fee and tax views; a separate upload slot for the Direct SIF file; the
