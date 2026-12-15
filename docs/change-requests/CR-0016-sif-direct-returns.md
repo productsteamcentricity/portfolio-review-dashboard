@@ -27,6 +27,7 @@ plan a SIF holding is itself held in.
 
 - **Data:** new block `SIF_PERF_DIRECT` (41 schemes) and date `sifDirect`, from `SIF 30 Nov Direct.xlsx`.
 - **Pipeline:** `build_sif.js --plan direct`, with a stop when the file's names are of the other plan.
-- **Live page:** `computeReview` (Direct list), the proposed-funds table, the SIF upload and its reset.
+- **Live page:** `tools/patches/2026-12-15-sif-direct-returns.js`: `computeReview` (Direct list), the proposed-funds table, the SIF
+  upload and its reset. The patch and the data splice rebuild the candidate page byte for byte from the live one.
 - **`/next/`:** the block, the performance engine, the table title and the Excel sheet.
 - **Tests:** `tools/regression/CR-0016-sif-direct.js`, `tests/unit/returns/performance-sif-direct.test.ts`.
