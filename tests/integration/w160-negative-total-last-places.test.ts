@@ -265,4 +265,87 @@ test('D187 F3: a refused row on a fund below zero has an empty percent at every 
   }
   // a positive fund keeps its percent: 10 of 20 = 50.00 (N4's equity fund)
   assert.equal(wsCase('N4', EQ, 'Top-Up', { basis: 'amount', paise: 100_000_000 }).rows[0].amount.pct, '50.00');
+  // D188 (2): a refused Exit row keeps "100.00" (an Exit is all of the holding by definition, not a percent worked out on
+  // a value below zero); D187's empty field covers worked-out percents only. No change in W-160.
+  const exitNeg = wsCase('N4', CRD, 'Exit', null);
+  assert.deepEqual([exitNeg.rows[0].amount.kind, exitNeg.rows[0].amount.pct], ['exit', '100.00']);
+  assert.match(exitNeg.rows[0].refusal ?? '', /below zero/);
+});
+
+// D188 (1): invested coverage is NOT APPLICABLE wherever the share falls outside 0 to 100, also on a line with a market
+// value above zero. Decided at the paisa: 0 and 100 themselves stay. Hand figures (L = lakh):
+// A2: Equity +100 L (invested), Debt -20 L (invested blank): Grand Total 100 / 80 = 125.00% -> dash; Equity 100.00%.
+// A6: +100 L (invested), -10 L (invested), -20 L (blank): 90 / 70 = 128.57% -> dash.
+// E0: +20 L (blank), +10 L and -10 L (invested): 0 / 20 = 0.00% stays. E100: +30 L (invested), +10 L and -10 L (blank):
+// 30 / 30 = 100.00% stays. IN: +30 L (invested), +1,000 rupees (blank): 30 / 30.01 = 99.97% stays. OUT: +30 L
+// (invested), -1,000 rupees (blank): 30 / 29.99 = 100.03% -> dash. FULL: +100 L and -20 L, both invested: 80 / 80 =
+// 100.00% (all of it, never noise above 100).
+const D188 = {
+  A2: { book: [row(EQ, 'Equity', 1e7, { folio: 'F1', cat: 'Large Cap Fund' }), row(CRD, 'Debt', -2e6, { folio: 'F2', cat: 'Credit Risk Fund' })], cells: NO_INV },
+  A6: { book: [row(EQ, 'Equity', 1e7, { folio: 'F1', cat: 'Large Cap Fund' }), row(CRD, 'Debt', -1e6, { folio: 'F2', cat: 'Credit Risk Fund', client: 'Kavi Rao' }), row(GILT, 'Debt', -2e6, { folio: 'F3', cat: 'Gilt Fund', client: 'Kavi Rao' })], cells: { 2: { 'Invested Value (₹)': null } } },
+  E0: { book: [row(EQ, 'Equity', 2e6, { folio: 'F1', cat: 'Large Cap Fund' }), row(CRD, 'Debt', 1e6, { folio: 'F2', cat: 'Credit Risk Fund' }), row(GILT, 'Debt', -1e6, { folio: 'F3', cat: 'Gilt Fund' })], cells: { 0: { 'Invested Value (₹)': null } } },
+  E100: { book: [row(EQ, 'Equity', 3e6, { folio: 'F1', cat: 'Large Cap Fund' }), row(CRD, 'Debt', 1e6, { folio: 'F2', cat: 'Credit Risk Fund' }), row(GILT, 'Debt', -1e6, { folio: 'F3', cat: 'Gilt Fund' })], cells: { 1: { 'Invested Value (₹)': null }, 2: { 'Invested Value (₹)': null } } },
+  IN: { book: [row(EQ, 'Equity', 3e6, { folio: 'F1', cat: 'Large Cap Fund' }), row(GILT, 'Debt', 1000, { folio: 'F2', cat: 'Gilt Fund' })], cells: NO_INV },
+  OUT: { book: [row(EQ, 'Equity', 3e6, { folio: 'F1', cat: 'Large Cap Fund' }), row(GILT, 'Debt', -1000, { folio: 'F2', cat: 'Gilt Fund' })], cells: NO_INV },
+  FULL: { book: [row(EQ, 'Equity', 1e7, { folio: 'F1', cat: 'Large Cap Fund' }), row(CRD, 'Debt', -2e6, { folio: 'F2', cat: 'Credit Risk Fund' })], cells: {} },
+} as const;
+const ABOVE = 'the holdings with an invested value are worth more than the whole line, so their share is above 100';
+
+test('D188 (1): coverage of a positive line outside 0 to 100 is not applicable (A2 125.00, A6 128.57, OUT 100.03); 0, 100 and 99.97 stay', async () => {
+  for (const id of ['A2', 'A6', 'OUT'] as const) {
+    const s = storeOf(D188[id].book, D188[id].cells);
+    const t = s.get().review.totals.investedCoveragePct;
+    assert.equal(t.kind, 'missing', id);
+    assert.equal(t.kind === 'missing' && t.status, STATUS.NOT_APPLICABLE, id);
+    assert.equal(t.kind === 'missing' && t.reason, ABOVE, id);
+    const c = covOf(s);
+    assert.equal(c.get('Grand Total'), MISSING_MARKER, id);
+    assert.equal(c.get('Equity'), '100.00%', `${id}: the Equity line is all invested`);
+    assert.equal(noteOf(s, 'status-not-applicable'), DASH_NA, id);
+    const k = overviewK((await outputs(s)).book);
+    const [cell, status] = k.get('Grand Total') ?? [];
+    assert.ok(cell === undefined || cell === '', `${id}: column K blank (${cell})`);
+    assert.match(status ?? '', /Invested Coverage: NOT APPLICABLE/, id);
+  }
+  assert.equal(noteOf(storeOf(D188.A2.book, D188.A2.cells), 'partial-invested'), COUNT_1_OF_2, 'A2: the note counts holdings, as before');
+  const v = (id: keyof typeof D188): number | string => {
+    const t = storeOf(D188[id].book, D188[id].cells).get().review.totals.investedCoveragePct;
+    return t.kind === 'value' ? Math.round(t.v * 100) / 100 : t.reason;
+  };
+  assert.equal(v('E0'), 0, 'exactly 0 stays');
+  assert.equal(v('E100'), 100, 'exactly 100 stays');
+  assert.equal(v('IN'), 99.97, 'just inside stays');
+  const full = storeOf(D188.FULL.book, D188.FULL.cells);
+  const ft = full.get().review.totals.investedCoveragePct;
+  assert.equal(ft.kind === 'value' && ft.v, 100, 'a fully covered line with a negative fund: exactly 100');
+  assert.equal(covOf(full).get('Grand Total'), '100.00%');
+  assert.equal(covOf(storeOf(D188.E100.book, D188.E100.cells)).get('Grand Total'), '100.00%');
+  assert.equal(covOf(storeOf(D188.E0.book, D188.E0.cells)).get('Grand Total'), '0.00%');
+});
+
+// V-170a follow-up 1: U3 (+50 L, a +10 L fund of an asset class the page does not recognise, three clients of +10 L with a
+// -1 L part, names of 112 characters): the names fit with the as-on date and the client count; only the UNPROTECTED
+// "Unknown" note goes to the slide notes, so the names stay whole (no count form).
+test('C-09 U3: only an unprotected note overflows: the names stay whole, the count form is not used', async () => {
+  const nm = (i: number): string => (`Longname Invented Household ${i} `).padEnd(112, 'Zeta Alpha ').slice(0, 112);
+  const book = [row(EQ, 'Equity', 5e6, { folio: 'Z1', cat: 'Large Cap Fund' }), row('Orion Invented Other Fund-Reg(G)', 'Invented Other', 1e6, { folio: 'Z9', cat: 'Invented Other' }),
+    ...[1, 2, 3].flatMap((i) => [row(EQ, 'Equity', 1e6, { client: nm(i), folio: `P${i}`, cat: 'Large Cap Fund' }), row(CRD, 'Debt', -1e5, { client: nm(i), folio: `Q${i}`, cat: 'Credit Risk Fund' })])];
+  const { slides } = await outputs(storeOf(book));
+  const first = slides.find((x) => x.title.startsWith('CLIENT ALLOCATION'))!;
+  for (const i of [1, 2, 3]) assert.ok(first.footnote.includes(`${nm(i).trim()},`) || first.footnote.includes(`${nm(i).trim()}.`), first.footnote);
+  assert.ok(!first.footnote.includes('their names are in the notes'), first.footnote);
+  assert.match(first.notes, /^Unknown: holdings whose Asset Name is not recognised/, 'the unprotected note is what moved');
+});
+
+// V-170b's D40n8 on C-10: +10 L and eight distributors of -3 L with 40-character names, total -14 L.
+test('C-10 D40n8: the count form stands, the dash reason stays on the slide, the names go to the notes (D186 (3))', async () => {
+  const nm = (i: number): string => (`Invented Distribution House ${i} `).padEnd(40, 'Quorra Basil ').slice(0, 40);
+  const book = [row(EQ, 'Equity', 1e6, { folio: 'F0', cat: 'Large Cap Fund' }),
+    ...Array.from({ length: 8 }, (_, i) => row(CRD, 'Debt', -3e5, { folio: `G${i}`, cat: 'Credit Risk Fund', dist: nm(i + 1) }))];
+  const { slides } = await outputs(storeOf(book));
+  const first = slides.find((x) => x.title.startsWith('DISTRIBUTOR ALLOCATION'))!;
+  assert.ok(first.footnote.includes('8 distributors with a market value of 0 or less, or with a negative part, are left out of the chart; their names are in the notes under this slide.'), first.footnote);
+  assert.ok(first.footnote.includes(NEG_SENTENCE), first.footnote);
+  assert.ok(!first.footnote.includes(nm(1).trim()), first.footnote);
+  assert.ok(first.notes.includes(nm(8).trim()), first.notes);
 });
