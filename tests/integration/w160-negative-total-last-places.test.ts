@@ -237,3 +237,32 @@ test('C-09 sweep S40/S70/S100 x 4..14 names: a slide that prints a dash for the 
     }
   }
 });
+
+const DASH_NA = 'A dash marks a figure that is missing: not applicable.';
+test('D187 F1: the new coverage dash brings the existing sentence (screen note, one Read Me row); a positive book with full coverage has none', async () => {
+  for (const id of ['X4', 'N5'] as const) {
+    const s = storeOf(BOOKS[id].book, 'cells' in BOOKS[id] ? (BOOKS[id] as { cells: Record<number, Record<string, unknown>> }).cells : {});
+    assert.equal(noteOf(s, 'status-not-applicable'), DASH_NA, id);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const debt = s.get().vm.allocation.rows.find((x: any) => x.label === 'Debt');
+    assert.deepEqual([debt.investedCoverage.display.text, debt.investedCoverage.notes], [MISSING_MARKER, ['status-not-applicable']], id);
+    const { book } = await outputs(s);
+    assert.equal([...book].filter(([at, v]) => at.startsWith('Read Me and Controls!') && v === DASH_NA).length, 1, id);
+  }
+  const p1 = storeOf(BOOKS.P1.book);
+  assert.equal(noteOf(p1, 'status-not-applicable'), undefined);
+  for (const [, t] of covOf(p1)) assert.equal(t, '100.00%');
+  const { book } = await outputs(p1);
+  assert.ok(![...book.values()].includes(DASH_NA), 'P1: no such sentence in the workbook');
+});
+
+test('D187 F3: a refused row on a fund below zero has an empty percent at every portfolio total (N3 total 0, N4 below zero, N5 positive)', () => {
+  // the -20 L fund of N3 (10 of -20 = -50.00 before), the -50 L fund of N4 (-20.00 before), the -30 L fund of N5 (-33.33 before)
+  for (const id of ['N3', 'N4', 'N5'] as const) {
+    const vm = wsCase(id, CRD, 'Top-Up', { basis: 'amount', paise: 100_000_000 });
+    assert.equal(vm.rows[0].amount.pct, '', id);
+    assert.match(vm.rows[0].refusal ?? '', /below zero/, id);
+  }
+  // a positive fund keeps its percent: 10 of 20 = 50.00 (N4's equity fund)
+  assert.equal(wsCase('N4', EQ, 'Top-Up', { basis: 'amount', paise: 100_000_000 }).rows[0].amount.pct, '50.00');
+});
