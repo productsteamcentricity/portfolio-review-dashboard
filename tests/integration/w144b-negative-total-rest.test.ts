@@ -276,8 +276,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // base file's XIRR (D11)" on the family, client and adviser scopes (vm: that text and `noContribution: true` only), on
 // the Contributors slide and in the Fund IRR sheet (book, with its Audit Log line). ZULU (every holding without flows
 // contributes) is unchanged by W-154.
+// W-160 (D186 (2), D187): the workbook of every scope with a line whose own market value is below zero moves: column K
+// (Invested Coverage) of that line is blank with "Invested Coverage: NOT APPLICABLE" in its status, the K formulas leave
+// _manifest, and Read Me and Controls gains the existing note "A dash marks a figure that is missing: not applicable.".
+// Diffed unhashed against the base 1a18cbb at every scope: nothing else differs; decks and vm unchanged.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'dfec0cc25daac52ce58d2872c1673f88e4d3fb72cb8e3d90f509a579c0416a6e', book: '6c435ec000723341104e4fd828ceae530ffaf0638878fc0b34adae65480aece3', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
+  Z2: { deck: 'dfec0cc25daac52ce58d2872c1673f88e4d3fb72cb8e3d90f509a579c0416a6e', book: 'ba76fdfc3d5e2ebdedd0a6ce4949e6761de92290c6cc16e4f494b3a22af0bd81', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
   ZULU: { deck: 'bf837a6d09e9df9d6e437938a5809c3690953a5532e72cd2a55f0e07864c0872', book: '450ebeef258fdce365095c18943ada0c5588d08e5c25fdab1b007950737c6cbc', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
