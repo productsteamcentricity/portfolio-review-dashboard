@@ -431,7 +431,7 @@ describe('W-163 fix round, F2 (D193): every engine reason with "scope" that can 
 
   test('the deck\'s reason paths read the deck form: deckPlainReason (the overlap\'s own reason, the KI-342 reason) and a missing figure\'s note on C-24', () => {
     assert.equal(deckPlainReason('the scope has no included holding'), 'the portfolio has no included holding');
-    assert.equal(deckPlainReason('a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner'), 'a hybrid record of the portfolio counts its two sleeves above its value (KI-342): with the owner');
+    assert.equal(deckPlainReason('a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner'), 'the equity and debt of a hybrid fund in the portfolio add up to more than its value');
     const note = { id: 'missing-1', text: `${SCREEN_MISSING_LEAD}not available in the supplied data (the flows of this scope do not reconcile to its holdings).` };
     assert.equal(deckNoteText(note), `${SCREEN_MISSING_LEAD}not available in the supplied data (the flows of this portfolio do not reconcile to its holdings).`);
   });

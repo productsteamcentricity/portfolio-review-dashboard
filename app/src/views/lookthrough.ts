@@ -148,7 +148,7 @@ export const LT_DECK_REASONS: Readonly<Record<string, string>> = {
   'no holding of the scope that belongs to the equity look-through has data': 'no holding of the portfolio that belongs to the equity look-through has data',
   // W-163 fix round (the Moderator's decision D193 under the same delegation): every other engine reason with "scope" that can
   // reach a slide (V-171b F2); the walk of the engine's words (tests/exports/pptx/w-163-plain-words.test.ts) fails on a new one
-  'a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner': 'a hybrid record of the portfolio counts its two sleeves above its value (KI-342): with the owner',
+  'a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner': 'the equity and debt of a hybrid fund in the portfolio add up to more than its value',
   'the mutual-fund book of the scope has no positive market value': 'the mutual-fund book of the portfolio has no positive market value',
   'the mutual-fund book of the scope names no fund house': 'the mutual-fund book of the portfolio names no fund house',
   'the scope holds no mutual fund': 'the portfolio holds no mutual fund',
