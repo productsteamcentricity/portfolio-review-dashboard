@@ -284,6 +284,8 @@ function notCoveredNote(notes: NoteBook): string {
 export function overlapCountSentence(vm: OverlapVM, deck = false): string {
   const n = vm.counts.pairsAmongSelected;
   const k = vm.counts.selected;
+  // D191 (2): at a threshold of 0 a client slide says only how many pairs the funds form ("The 2 funds form 1 pair.")
+  if (deck && vm.meta.thresholdPct === 0) return `The ${countText(k)} ${k === 1 ? 'fund forms' : 'funds form'} ${countText(n)} ${n === 1 ? 'pair' : 'pairs'}`;
   const among = deck ? (k === 1 ? 'the 1 fund' : `these ${countText(k)} funds`) : `the ${countText(k)} ${k === 1 ? 'selected fund' : 'selected funds'}`;
   return `${countText(vm.counts.pairsShown)} of ${countText(n)} ${n === 1 ? 'pair' : 'pairs'} among ${among} ${vm.counts.pairsShown === 1 ? 'is' : 'are'} at or above ${vm.meta.thresholdText}`;
 }

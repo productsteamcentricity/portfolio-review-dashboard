@@ -154,12 +154,12 @@ export const XIRR_CAPTION = {
 /**
  * W-163 (the Moderator's decision D189 (2) U5 under the owner's delegation of 10 Dec 2026; he can overturn it): the caption as
  * the C-21 slide prints it: "benchmark XIRR (BMXIRR)" where it first names the column, "portfolio file" for the base file,
- * "transactions file" for the IRR file. The column header stays "BMXIRR %"; the screen and the workbook keep XIRR_CAPTION.
+ * "transactions file" for the IRR file (D191 (1): "the transactions file" for "the IRR file's transactions"). The column header stays "BMXIRR %"; the screen and the workbook keep XIRR_CAPTION.
  */
 export const XIRR_CAPTION_DECK = {
   base: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are the portfolio file's figures, weighted by market value.",
-  irr: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file's transactions for this client.",
-  mixed: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the subtotals marked ${SECTION} are from the transactions file's transactions for this client, the other subtotals the portfolio file's figures, weighted by market value.`,
+  irr: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file for this client.",
+  mixed: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the subtotals marked ${SECTION} are from the transactions file for this client, the other subtotals the portfolio file's figures, weighted by market value.`,
 } as const;
 
 function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {

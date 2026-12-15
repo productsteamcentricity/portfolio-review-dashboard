@@ -120,14 +120,14 @@ export type C24Options = {
  */
 export const C24_BASE_MARKER = 'b';
 // W-163 (the Moderator's decision D189 (2) U6 under the owner's delegation of 10 Dec 2026; he can overturn it): "transactions
-// file" for the IRR file, "portfolio file" for the base file
-export const C24_SOURCE_IRR = "XIRR: computed from the transactions file's transactions.";
+// file" for the IRR file, "portfolio file" for the base file; D191 (1): "computed from the transactions file"
+export const C24_SOURCE_IRR = "XIRR: computed from the transactions file.";
 export const C24_SOURCE_BASE = 'XIRR: as given in the portfolio file.';
 // W-141, D111 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; D102): no
 // decision id on a client slide, so "(D11)" is no longer at the end of this sentence.
-export const C24_SOURCE_MIXED = `XIRR: computed from the transactions file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the portfolio file's XIRR for its holdings without flows.`;
+export const C24_SOURCE_MIXED = `XIRR: computed from the transactions file, except a figure marked ${C24_BASE_MARKER}, which uses the portfolio file's XIRR for its holdings without flows.`;
 /** W-152 (the ticket's b variant; D147, D149): the same sentence where the scope has a holding whose join the guard refused. */
-export const C24_SOURCE_MIXED_REFUSED = `XIRR: computed from the transactions file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the portfolio file's XIRR for its holdings without flows or not matched to flows under a similar name.`;
+export const C24_SOURCE_MIXED_REFUSED = `XIRR: computed from the transactions file, except a figure marked ${C24_BASE_MARKER}, which uses the portfolio file's XIRR for its holdings without flows or not matched to flows under a similar name.`;
 const D11_NOTE = HOLDINGS_WITHOUT_FLOWS_NOTE;
 
 /** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */

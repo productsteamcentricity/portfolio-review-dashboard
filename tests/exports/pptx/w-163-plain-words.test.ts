@@ -81,9 +81,14 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   test('U2: "of the selected funds at or above 0.00%" goes at a threshold of 0; otherwise "of these funds"', () => {
     assert.equal(c07PairOf(0, '0.00%'), '');
     assert.equal(c07PairOf(20, '20.00%'), ', of these funds at or above 20.00%');
-    const vm = { counts: { pairsAmongSelected: 3, pairsShown: 1, selected: 3 }, meta: { thresholdText: '45.00%' } } as never;
+    const vm = { counts: { pairsAmongSelected: 3, pairsShown: 1, selected: 3 }, meta: { thresholdPct: 45, thresholdText: '45.00%' } } as never;
     assert.equal(overlapCountSentence(vm), '1 of 3 pairs among the 3 selected funds is at or above 45.00%');
     assert.equal(overlapCountSentence(vm, true), '1 of 3 pairs among these 3 funds is at or above 45.00%');
+    // D191 (2): at a threshold of 0 the slide says how many pairs the funds form; the screen keeps its sentence
+    const zero = (k: number, n: number) => ({ counts: { pairsAmongSelected: n, pairsShown: n, selected: k }, meta: { thresholdPct: 0, thresholdText: '0.00%' } }) as never;
+    assert.equal(overlapCountSentence(zero(2, 1), true), 'The 2 funds form 1 pair');
+    assert.equal(overlapCountSentence(zero(3, 3), true), 'The 3 funds form 3 pairs');
+    assert.equal(overlapCountSentence(zero(3, 3)), '3 of 3 pairs among the 3 selected funds are at or above 0.00%');
     assert.equal(C17_MATRIX_LABEL, 'Overlap of these funds');
   });
 
@@ -140,6 +145,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const deck = buildHoldingsVM(run.review, { irr: irrHookFrom(returns, { deck: true }), deck: true }).clients[0]!;
     assert.equal(screen.caption, XIRR_CAPTION.irr);
     assert.equal(deck.caption, XIRR_CAPTION_DECK.irr);
+    assert.equal(XIRR_CAPTION_DECK.irr, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file for this client.");
     assert.equal(deck.notes[0], 'Equity and Equity / Mutual Funds: XIRR and benchmark XIRR from the transactions file are blank. XIRR covers 1 of 2 holdings on this line: 1 holding has no flow in the transactions file.');
     assert.equal(screen.notes[0], 'Equity and Equity / Mutual Funds: XIRR and BMXIRR from the IRR file are blank. XIRR covers 1 of 2 holdings on this line: 1 holding has no flow in the IRR file.');
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
@@ -154,7 +160,8 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
 
   test('U6, U8: the Fund IRR slide\'s source sentences and the two named notes in their deck form', () => {
     for (const s of [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED, C24_SOURCE_MIXED_REFUSED]) assert.deepEqual(formsOf(s), [], s);
-    assert.equal(C24_SOURCE_MIXED, "XIRR: computed from the transactions file's transactions, except a figure marked b, which uses the portfolio file's XIRR for its holdings without flows.");
+    assert.equal(C24_SOURCE_IRR, 'XIRR: computed from the transactions file.');
+    assert.equal(C24_SOURCE_MIXED, "XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file's XIRR for its holdings without flows.");
     assert.equal(holdingsWithoutFlowsText(['A', 'B'], 2, { deck: true }), "2 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: A, B.");
     assert.equal(holdingsWithoutFlowsText(['A', 'B']), "2 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): A, B.");
     assert.equal(refusedJoinsText(['A'], 1, { deck: true, contribution: 'some' }), "1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR: A.");
