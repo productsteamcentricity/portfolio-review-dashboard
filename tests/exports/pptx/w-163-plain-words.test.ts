@@ -147,6 +147,9 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     for (const [engine, deck] of Object.entries(LT_DECK_REASONS)) {
       assert.match(engine, /\bscope\b/);
       assert.deepEqual(formsOf(deck), [], deck);
+      // D194: one entry is reworded, not only "portfolio" for "scope": its engine text carries an issue id and a working phrase (D102)
+      if (engine.includes('(KI-342)')) { assert.equal(deck, 'the equity and debt of a hybrid fund in the portfolio add up to more than its value'); continue; }
+      assert.doesNotMatch(deck, /KI-\d|with the owner/, deck);
       assert.equal(deck, engine.replace(/\bscope\b/g, 'portfolio'));
     }
   });
