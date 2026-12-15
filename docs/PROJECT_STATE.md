@@ -4,8 +4,8 @@
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
-  PR #258 (main `d72117c`). The updated SIF file (regular plans) follows in a pull request of its own. Log: docs/refresh-log/2026-11.md,
-  sections 8 to 11.
+  PR #258 (main `d72117c`). The updated SIF file (regular plans) is live with PR #259
+  (main `7c4e30c`). The SIF Direct plans (CR-0016) are in review. Log: docs/refresh-log/2026-11.md, sections 8 to 12.
 
 - **Records (13 Dec 2026, registers-24, docs only):** PRs #233 to #236 below, the owner's rulings 33 and 34, the Moderator's decisions D122 to D132 under the delegation of 10 Dec 2026, and the change to the live page's join of IRR-file transactions to holdings being prepared (CR-0015, TA-28; prepared, NOT published). Main `f095281`; `/next/` 12,658,880 bytes, SHA-256
   `24e5038463530033a03f298307faa8c2776ab06efbc920a85cb09883589c8a30` (it was 12,648,643 bytes at registers-23); the live page is unchanged (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`). On the preview now, plus: the Review Snapshot and the Observations slide print no engine key, no status in capitals, no rule id and no composer reason (PR #233); plain sentences on the Performance, Overlap and Contributors slides, with the reconcile note and the zero-flows line off the deck (PR #236); proof tests that client and adviser scopes add up to the family (PR #235; tests only). Merge times are those of the merge commits (IST).
