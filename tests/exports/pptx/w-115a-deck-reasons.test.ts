@@ -19,7 +19,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import {
   couldNotBeAssessed, DECK_REASON_ROWS, deckDataQuality, deckLeftOutSentence, deckReasonOf, deckSetAsideSentences, deckWithheldSentence,
   didNotFire, noneFiredDeckReason, plainReasons, R_BOOK_TOTAL, R_FEWER_EQUITY_FUNDS, R_LOW_COVERAGE, R_NO_COMPANY_LIST, R_NO_COMPARE, R_NO_EQUITY,
-  R_NO_MF, TOP10_PLAIN_REASONS,
+  R_NO_MF, TOP10_PLAIN_REASONS, DECK_NO_MF, DECK_NO_COMPANY_LIST, DECK_FEWER_EQUITY_FUNDS,
 } from '../../../app/src/exports/pptx/deck-reasons.ts';
 import { figure } from '../../helpers/observation-example-rule.ts';
 import { deckOf, MARKER } from './sheet-deck.ts';
@@ -41,13 +41,13 @@ const rowsOf = async (c: Composition, extra: object = {}) => {
 describe('W-115a1: the allow-list (D112: one list, compared exactly)', () => {
   test('each row gives its decided clause; a pair with producers of another meaning compares the exact reason', () => {
     assert.equal(deckReasonOf('perf.byFund.vsBenchmark', NA, 'perf.byFund.vsBenchmark: no fund has a tenor where both ...'), R_NO_COMPARE);
-    for (const p of ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.fundShare', 'amc.rows']) assert.equal(deckReasonOf(p, NAP, 'anything'), R_NO_MF, p);
-    assert.equal(deckReasonOf('amc.top2Pct', NAP, 'the mutual-fund book of the scope has no positive market value'), R_NO_MF);
+    for (const p of ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.fundShare', 'amc.rows']) assert.equal(deckReasonOf(p, NAP, 'anything'), DECK_NO_MF, p);
+    assert.equal(deckReasonOf('amc.top2Pct', NAP, 'the mutual-fund book of the scope has no positive market value'), DECK_NO_MF);
     assert.equal(deckReasonOf('amc.top2Pct', NAP, 'the mutual-fund book of the scope names no fund house'), null, 'amc.ts:141 means something else');
     assert.equal(deckReasonOf('quants.fundShare', STATUS.INVALID_SOURCE, 'x'), R_BOOK_TOTAL);
-    assert.equal(deckReasonOf('overlap.pairs', NA, R_NO_COMPANY_LIST), R_NO_COMPANY_LIST);
+    assert.equal(deckReasonOf('overlap.pairs', NA, R_NO_COMPANY_LIST), DECK_NO_COMPANY_LIST);
     assert.equal(deckReasonOf('overlap.funds', NA, 'OverlapResult.funds, a fund\'s weight: missing'), null);
-    assert.equal(deckReasonOf('overlap.pairs', NAP, R_FEWER_EQUITY_FUNDS), R_FEWER_EQUITY_FUNDS);
+    assert.equal(deckReasonOf('overlap.pairs', NAP, R_FEWER_EQUITY_FUNDS), DECK_FEWER_EQUITY_FUNDS);
     assert.equal(deckReasonOf('overlap.pairs', NAP, 'the scope has no included holding'), null);
     assert.equal(deckReasonOf('perf.byFund.vsBenchmark', STATUS.NOT_COMPARABLE, 'x'), null);
     assert.equal(deckReasonOf('lookthrough.equity.companies', NA, 'x'), null, 'no equity path for the rules: the scope\'s exposure decides');
@@ -63,15 +63,15 @@ describe('W-115a1: plain reasons of a rule and the family lead (ticket check 19 
   test('several missing inputs, each distinct clause once; equity only from the scope\'s exposure', () => {
     const con02 = ne('CON-02', [['amc.rows', NAP, 'a'], ['amc.top2Pct', NAP, 'the mutual-fund book of the scope has no positive market value']]);
     const con04 = ne('CON-04', [['lookthrough.equity.top10Pct', NA, 'b'], ['lookthrough.equity.companies', NA, 'c']]);
-    assert.deepEqual(plainReasons(con02, {}), [R_NO_MF]);
+    assert.deepEqual(plainReasons(con02, {}), [DECK_NO_MF]);
     assert.equal(plainReasons(con04, {}), null);
     assert.deepEqual(plainReasons(con04, { equityLookedThrough: false }), [R_NO_EQUITY]);
     assert.equal(plainReasons(con04, { equityLookedThrough: true }), null);
-    assert.equal(couldNotBeAssessed('Concentration', [con02, con04], { equityLookedThrough: false }), `Concentration: could not be assessed: ${R_NO_MF}; ${R_NO_EQUITY}.`);
+    assert.equal(couldNotBeAssessed('Concentration', [con02, con04], { equityLookedThrough: false }), `Concentration: could not be assessed: ${DECK_NO_MF}; ${R_NO_EQUITY}.`);
     // one rule without a plain reason: the whole-family fallback (D119 (6)), never a partial list
     assert.equal(couldNotBeAssessed('Concentration', [con02, con04], {}), 'Concentration: could not be assessed on the data supplied.');
     const p6 = ne('PERF-06', [['perf.byFund.vsBenchmark', NAP, 'x']]), p7 = ne('PERF-07', [['perf.byFund', NAP, 'y'], ['quants.fundShare', NAP, 'z']]);
-    assert.equal(couldNotBeAssessed('Fund quality', [p6, p7], {}), `Fund quality: could not be assessed: ${R_NO_MF}.`);
+    assert.equal(couldNotBeAssessed('Fund quality', [p6, p7], {}), `Fund quality: could not be assessed: ${DECK_NO_MF}.`);
   });
   test('silent for coverage or stale data is not "did not fire"; coverage of the equity look-through has its clause', () => {
     const cov = silent('CON-04', STATUS.PARTIAL, 'coverage of top10Pct is 0.3, below coverage_silent 0.5');
@@ -89,8 +89,8 @@ describe('W-115a1: plain reasons of a rule and the family lead (ticket check 19 
 describe('W-115a1: E8, the deck form of the empty Observations reason (ticket check 19 amendment 4; D109; D119 (1), (2))', () => {
   const nf = [ne('CON-02', [['amc.rows', NAP, 'a']]), silent('CON-04', STATUS.PARTIAL, 'coverage of top10Pct is 0.3, below coverage_silent 0.5'), silent('PERF-07', 'OK', 'trigger not met'), ne('CON-01', [['amc.rows', NAP, 'a']])];
   test('nothing hidden; counts with zero parts dropped; coverage-silent counted as could not be assessed; "run" on the family only', () => {
-    assert.equal(noneFiredDeckReason({ notFired: nf, suppressed: [] }, new Set(['CON-01'])), 'No finding for this scope; of the 4 tests, 2 could not be assessed on the data supplied, 1 found nothing and 1 is run on the family only');
-    assert.equal(noneFiredDeckReason({ notFired: nf.slice(0, 2), suppressed: [] }, new Set()), 'No finding for this scope; of the 2 tests, 2 could not be assessed on the data supplied');
+    assert.equal(noneFiredDeckReason({ notFired: nf, suppressed: [] }, new Set(['CON-01'])), 'No finding for this portfolio; of the 4 tests, 2 could not be assessed on the data supplied, 1 found nothing and 1 is run on the family only');
+    assert.equal(noneFiredDeckReason({ notFired: nf.slice(0, 2), suppressed: [] }, new Set()), 'No finding for this portfolio; of the 2 tests, 2 could not be assessed on the data supplied');
     assert.equal(noneFiredDeckReason({ notFired: [silent('PERF-07', 'OK', 'trigger not met')], suppressed: [] }, new Set()), null, 'the picker\'s own sentence stays');
   });
   test('hidden findings lead, singular and plural', () => {
@@ -164,7 +164,7 @@ describe('W-115a1: E7, E12 and the code-only forms through renderC07 and renderC
     });
     const { rows, s } = await rowsOf(c);
     assert.ok(rows.includes('Concentration: 2 findings; their texts are not in this deck.'), rows.join(' | '));
-    assert.ok(rows.includes(`Overlap: could not be assessed: ${R_NO_COMPANY_LIST}. Some tests of this kind are not yet part of this review.`), rows.join(' | '));
+    assert.ok(rows.includes(`Overlap: could not be assessed: ${DECK_NO_COMPANY_LIST}. Some tests of this kind are not yet part of this review.`), rows.join(' | '));
     assert.deepEqual(scanTexts(s.shapes.map((x) => ({ part: 'slide', slide: 1, c14: false, text: x.text }))).hits, []);
   });
 });

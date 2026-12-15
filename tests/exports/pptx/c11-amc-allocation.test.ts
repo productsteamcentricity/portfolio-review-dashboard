@@ -10,7 +10,7 @@ import type { BookRow } from '../../fixtures/make-books.ts';
 import { bookRow } from '../../helpers/lookthrough.ts';
 import { reviewOf } from '../../helpers/lookthrough-world.ts';
 import { AMC_CAP_PCT, amcHouseNames, computeAmc } from '../../../app/src/engine/aggregate/amc.ts';
-import { AMC_NOT_GIVEN_LABEL, buildAmcVM } from '../../../app/src/views/amc.ts';
+import { AMC_NOT_GIVEN_LABEL, buildAmcVM, deckCapSentence } from '../../../app/src/views/amc.ts';
 import type { AmcVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { c11Included, renderC11 } from '../../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
@@ -63,7 +63,7 @@ describe('C-11 AMC allocation', () => {
     assert.ok(!t.rows[0]!.cells.some((c) => c.text === 'Cap'));
     assert.equal(s.shapes.filter((o) => o.name === 'C-11 cap line').length, 0);
     assert.ok(s.shapes.filter((o) => / bar \d+$/.test(o.name)).every((o) => o.fill === colour('gold')));
-    assert.ok(s.shapes.some((o) => o.name === 'chrome footnote' && o.text.includes(vm.capSentence)));
+    assert.ok(s.shapes.some((o) => o.name === 'chrome footnote' && o.text.includes(deckCapSentence(vm.capSentence))));
   });
 
   test('W-62b follow-up 1: a negative mutual-fund row and holdings outside the book are said on the slide with the view-model figures; none, no note', async () => {

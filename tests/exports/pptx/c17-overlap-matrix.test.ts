@@ -64,7 +64,7 @@ describe('C-17 overlap matrix', () => {
     const legend = sl.tables.find((t) => t.name === 'C-17 legend')!;
     assert.equal(legend.rows[0]!.cells[0]!.text, C17_LEGEND_LEAD);
     // W-115d1a re-pin (D150 (M3), D151; ticket check 27 amendment 4): no pointer to the screen; the labels state the cut-offs
-    assert.equal(C17_LEGEND_LEAD, 'Fills of this slide:');
+    assert.equal(C17_LEGEND_LEAD, 'Colours on this slide:');
     // W-62b follow-up 3: the legend names the diagonal's fill; no ".." anywhere on the slide.
     assert.equal(legend.rows[0]!.cells.at(-1)!.text, 'The same fund');
     assert.equal(legend.rows[0]!.cells.at(-1)!.fill, C17_DIAGONAL.slice(1));

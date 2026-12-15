@@ -159,7 +159,7 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     const book = [fund('Sierra Nameless Fund-Reg(G)', 1)];
     const vm = vmOf(book, scopeOf(book));
     assert.equal(vm.topTen.figure.value.kind, 'missing');
-    assert.deepEqual(topNotes(factsOf(vm)), [`${C07_TOP10_NOT_AVAILABLE}: no holding of the scope lists a company: each has no company list, or one whose only lines name no company (cash, the source's own "Others") or give no weight.`]);
+    assert.deepEqual(topNotes(factsOf(vm)), [`${C07_TOP10_NOT_AVAILABLE}: no holding of the portfolio lists a company: each has no company list, or one whose only lines name no company (cash, the source's own "Others") or give no weight.`]);
   });
 
   test('company lines all unranked: the reason carries a working mark, so the slide stops at "is not available." (D105 item 4); the screen keeps it', async () => {
@@ -196,14 +196,14 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.deepEqual(topNotes(factsOf(future)), [`${C07_TOP10_NOT_AVAILABLE}.`]);
     // the allow-listed reason itself, compared by exact equality: printed after the sentence
     const listed = { ...future, topTen: { ...future.topTen, figure: { ...future.topTen.figure, value: { ...(future.topTen.figure.value as object), reason: NO_COMPANY_LISTED } } } } as never as EquityVM;
-    assert.deepEqual(topNotes(factsOf(listed)), [`${C07_TOP10_NOT_AVAILABLE}: ${NO_COMPANY_LISTED}.`]);
+    assert.deepEqual(topNotes(factsOf(listed)), [`${C07_TOP10_NOT_AVAILABLE}: ${NO_COMPANY_LISTED.replace('of the scope', 'of the portfolio')}.`]);
   });
 
   test('the dash sentence explains only a dash the slide shows (D105 item 3, both ways)', async () => {
     // no dash for the top 10: the missing figure adds no "A dash marks a figure that is missing" sentence
     const book = [fund('Sierra Nameless Fund-Reg(G)', 1)];
     const a = await slideOf(factsOf(vmOf(book, scopeOf(book))));
-    assert.ok(a.all.includes(`${C07_TOP10_NOT_AVAILABLE}: no holding of the scope lists a company`), a.all);
+    assert.ok(a.all.includes(`${C07_TOP10_NOT_AVAILABLE}: no holding of the portfolio lists a company`), a.all);
     assert.ok(!a.all.includes('A dash marks a figure that is missing'), a.all);
     assert.ok(!a.all.includes('Why a dash'), a.all);
     // a dash the slide shows (the F6 tile, no sector split): the sentence prints, for that dash
@@ -223,7 +223,7 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.deepEqual(topNotes(factsOf(null)), []);
     const x = await slideOf(factsOf(null));
     assert.ok(!/largest companies|The \d+ largest/.test(x.all), x.all);
-    assert.ok(x.all.includes('this scope has no equity looked through: Market-cap exposure, Sector exposure.'), x.all);
+    assert.ok(x.all.includes('this portfolio has no equity looked through: Market-cap exposure, Sector exposure.'), x.all);
   });
 
   test('a holding of negative value in the scope', () => {
