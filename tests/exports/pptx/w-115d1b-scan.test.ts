@@ -60,3 +60,10 @@ test('amendment 5: each loop keeps the pattern\'s own flags (an /i form fires in
   // the id forms stay after the placeholder exemption (amendment 5): the C-05 placeholder's "(Q-07)" is not a hit
   assert.ok(ASSERTED_W115B.some((f) => f.id === 'decision-id') && !ASSERTED.some((f) => f.id === 'decision-id'));
 });
+
+test('W-156 (D163 (5); V-169a note): the sections form reports the whole "sections N and M", in any case', () => {
+  const hit = (s: string) => scanTexts(textsOf(s)).hits.filter((x) => x.form === 'sections n').map((x) => x.match);
+  assert.deepEqual(hit('see sections 3 and 4 of the review'), ['sections 3 and 4', 'sections 3 and 4']);
+  assert.deepEqual(hit('SECTIONS 2 AND 5'), ['SECTIONS 2 AND 5', 'SECTIONS 2 AND 5']);
+  assert.deepEqual(hit('in sections 2'), ['sections 2', 'sections 2']);
+});

@@ -282,8 +282,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     notes.push(`Since-inception return not shown for ${plural(list.length, 'fund', 'funds')} (${names(list)}): ${SI_NOT_SHOWN_TEXT[why as keyof typeof SI_NOT_SHOWN_TEXT]}.`);
   }
   /* D84 (a): the benchmarks' date describes benchmark rows, so it prints only when one is printed */
-  const benchNote = !!(b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench'));
-  if (benchNote && b.benchAsOn) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
+  if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
   if (singlePlan > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
     notes.push(directList
@@ -291,17 +290,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       : `${DAGGER} ${plural(singlePlan, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`);
   }
   /* W-150 (D137 (6)): one note for the marked rows, dated by the Direct block (D142's date rule, returnDataDay) */
-  if (directHolding > 0) {
-    /* W-156 (the Moderator's decisions D163 (4)(b), D179 (2), (3) and D181 (1) under the owner's delegation of 10 Dec 2026; he
-       can overturn them): the note gains the benchmarks' date only where this footnote does not print it already (the same
-       condition as the "Benchmarks ..." note above, never the text) and both dates are values that differ. One builder for
-       the screen and the slide; directHoldingNoteText (the workbook's plan cell) is unchanged. */
-    const d = b.directHoldingAsOn ?? null;
-    const bench = b.benchAsOn ?? null;
-    const base = directHoldingNoteText(d);
-    const clause = !benchNote && d && d.kind === 'value' && bench && bench.kind === 'value' && d.v !== bench.v ? `; the benchmarks are ${dateText(bench)}` : '';
-    notes.push(`${DIRECT_HOLDING_MARKER} ${clause === '' ? base : `${base.slice(0, -1)}${clause}.`}`);
-  }
+  if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNoteText(b.directHoldingAsOn ?? null)}`);
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);
   /* D80: the funds left out come before the benchmark reasons, so a short footnote keeps why rows are absent */
   /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn

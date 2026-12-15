@@ -13,8 +13,7 @@ import { coverageFootnote, type FundHoldingInput, type FundReturnSource, weighte
 import { BENCH_DATES_DIFFER, portfolioQuants } from '../../app/src/engine/returns/quants.ts';
 import { parseProductClassRules } from '../../app/src/engine/match/product-class.ts';
 import { buildPerformanceVM, DIRECT_HOLDING_MARKER } from '../../app/src/views/performance.ts';
-import { performanceSheet } from '../../app/src/exports/xlsx/sheets/performance.ts';
-import { couldNotBeAssessed, couldNotBeAssessedCounted, dateGapCause, R_NO_COMPARE } from '../../app/src/exports/pptx/deck-reasons.ts';
+import { couldNotBeAssessed, couldNotBeAssessedCounted, dateGapCause, R_NO_COMPARE, R_NO_EQUITY } from '../../app/src/exports/pptx/deck-reasons.ts';
 import { directDateGapOf } from '../../app/src/exports/pptx/screen-deck.ts';
 import { STATUS } from '../../app/src/model/status.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
@@ -119,12 +118,47 @@ describe('(b) D163 (4)(b), D179 (1), D181 (2): the date gap\'s cause, from data 
     const q = portfolioQuants(H, perfOf(H, src(OCT15)), { scope: 'family' as never, risk: null, perfCoversMore: true });
     assert.deepEqual(q.funds.map((f) => [f.plan, f.benchmark.name, f.benchmark.name === null ? f.benchmark.why : '']), [['direct', null, BENCH_DATES_DIFFER]]);
   });
+  // V-169a F1 and F3: two Direct funds of one bucket, Direct 15 Oct, benchmarks 31 Oct (the gap, plural), then the second fund's
+  // Direct row moved: to a group of its own with no benchmark row (F1), or to a second Direct bucket of another date (F3)
+  const H2 = [h(AFD, 3, 'c1', AF), h(BFD, 2, 'c2', BF)];
+  const twoDirect =(move: (row: PerformanceResult['regular'][number]['groups'][number]['funds'][number], b: PerformanceResult['regular'][number]) => PerformanceResult['regular']): PerformanceResult => {
+    const p = perfOf(H2, src(OCT15));
+    const eq = p.direct!.find((b) => b.key === 'Equity MF')!;
+    const row = eq.groups.flatMap((g) => g.funds).find((f) => f.key === BFD)!;
+    const rest = { ...eq, groups: eq.groups.map((g) => ({ ...g, funds: g.funds.filter((f) => f !== row) })) };
+    return { ...p, direct: [...p.direct!.filter((b) => b !== eq), ...move(row, rest)] };
+  };
+  const gap2 = (p: PerformanceResult) => directDateGapOf(scopeOf(H2), H2, p);
+  test('F1: a Direct fund whose group has no benchmark row ("benchmark not identified") beside a fund refused for the gap: no cause', () => {
+    assert.deepEqual(gap2(twoDirect((row, rest) => [rest])), null, 'control: with no Direct row the second fund has no record');
+    const p = twoDirect((row, rest) => [{ ...rest, groups: [...rest.groups, { ...rest.groups[0]!, label: 'Unbenchmarked', funds: [row], benchmarks: [] }] }]);
+    const q = portfolioQuants(H2, p, { scope: 'family' as never, risk: null, perfCoversMore: true });
+    assert.deepEqual(q.funds.map((f) => [f.plan, f.benchmark.name === null && f.benchmark.why === BENCH_DATES_DIFFER]), [['direct', true], ['direct', false]]);
+    assert.ok(p.direct!.every((b) => b.benchAsOn?.kind === 'value'), 'the bucket keeps its benchmarks\' date');
+    assert.equal(gap2(p), null);
+  });
+  test('F3: two Direct buckets of different dates (one Direct date is not known for the scope): no cause', () => {
+    const OCT10 = OCT15 - 5;
+    const p = twoDirect((row, rest) => [rest, { ...rest, asOn: day(OCT10), groups: [{ ...rest.groups[0]!, funds: [row] }] }]);
+    const q = portfolioQuants(H2, p, { scope: 'family' as never, risk: null, perfCoversMore: true });
+    assert.deepEqual(q.funds.map((f) => [f.plan, f.benchmark.name === null ? f.benchmark.why : '']), [['direct', BENCH_DATES_DIFFER], ['direct', BENCH_DATES_DIFFER]]);
+    assert.equal(gap2(p), null);
+    // control: the same split at ONE date gives the plural gap
+    assert.deepEqual(gap2(twoDirect((row, rest) => [rest, { ...rest, groups: [{ ...rest.groups[0]!, funds: [row] }] }])), { directAsOn: OCT15, benchAsOn: OCT31, funds: 2 });
+  });
+  test('F2: the cause goes only after R_NO_COMPARE: another plain reason with the date gap in the context prints as at the base', () => {
+    const eq = { kind: 'not-evaluated', ruleId: 'CON-02', ruleVersion: 1, missing: [{ path: 'lookthrough.equity.top10Pct', status: STATUS.NOT_AVAILABLE, reason: 'x' }], reason: 'x' } as never;
+    const ctx = { equityLookedThrough: false, directDateGap: one };
+    assert.equal(couldNotBeAssessed('Concentration', [eq], ctx), `Concentration: could not be assessed: ${R_NO_EQUITY}.`);
+    assert.equal(couldNotBeAssessedCounted('Concentration', [eq], ctx), `Concentration: 1 test could not be assessed: ${R_NO_EQUITY}.`);
+    assert.equal(couldNotBeAssessedCounted('Fund quality', [eq, noCompare], ctx), `Fund quality: 2 tests could not be assessed: ${R_NO_EQUITY}; ${R_NO_COMPARE}${CAUSE1}.`);
+  });
 });
 
-describe('(b) the "d" note: D179 (2), (3), D181 (1); ticket check 29 amendments 4, 5', () => {
+describe('(b) the "d" note is unchanged (D183, which overturns D179 (2) and D181 (1): no benchmarks\' date is added)', () => {
   const NOTE = `${DIRECT_HOLDING_MARKER} Held in the Direct plan: the figures are the Direct plan's, from the Direct plans' data, as on 15 Oct 2026.`;
   const notesOf = (p: PerformanceResult, deck: boolean) => buildPerformanceVM(p, 'regular', deck ? { deck: true } : {}).buckets.find((b) => b.key === 'Equity MF')!.notes;
-  test('the footnote prints "Benchmarks as on ...": the d note is byte-identical (H6b, H6d)', () => {
+  test('the footnote prints "Benchmarks as on ...": the d note as at the base (H6b, H6d)', () => {
     const p = perfOf([h(AFD, 3, 'c1', AF)], src(OCT15));
     for (const deck of [false, true]) {
       const notes = notesOf(p, deck);
@@ -132,46 +166,20 @@ describe('(b) the "d" note: D179 (2), (3), D181 (1); ticket check 29 amendments 
       assert.ok(notes.includes(NOTE), deck ? 'deck' : 'screen');
     }
   });
-  // The case where the clause prints: the d row's group shows no benchmark row, the bucket's benchmark row stands in a group
-  // with no fund row (not drawn, D84 (a)), so the footnote does not carry the benchmarks' date. Built from an engine result by
-  // moving the benchmark rows to their own group: not reached from a base file in my books (reported in GATEA.md).
-  const moved = (directAsOn: number): PerformanceResult => {
-    const p = perfOf([h(AFD, 3, 'c1', AF)], src(directAsOn));
-    return {
+  test('no benchmark row beside the d row (the benchmark rows in a group with no fund row): the d note as at the base, no date added', () => {
+    const p = perfOf([h(AFD, 3, 'c1', AF)], src(OCT15));
+    const moved: PerformanceResult = {
       ...p,
       regular: p.regular.map((b) => (b.key !== 'Equity MF' ? b : {
         ...b,
         groups: [...b.groups.map((g) => ({ ...g, benchmarks: [] })), ...b.groups.map((g) => ({ ...g, label: `${g.label} (other)`, funds: [] }))],
       })),
     };
-  };
-  test('no "Benchmarks" note in the footnote: the clause, the same on the screen and the slide', () => {
     for (const deck of [false, true]) {
-      const notes = notesOf(moved(OCT15), deck);
+      const notes = notesOf(moved, deck);
       assert.ok(!notes.some((x) => x.startsWith('Benchmarks')), 'no benchmarks note');
-      assert.ok(notes.includes(`${DIRECT_HOLDING_MARKER} Held in the Direct plan: the figures are the Direct plan's, from the Direct plans' data, as on 15 Oct 2026; the benchmarks are as on 31 Oct 2026.`), deck ? 'deck' : 'screen');
+      assert.ok(notes.includes(NOTE), deck ? 'deck' : 'screen');
     }
-    // the dates agree: no clause
-    assert.ok(notesOf(moved(OCT31), false).includes(`${DIRECT_HOLDING_MARKER} Held in the Direct plan: the figures are the Direct plan's, from the Direct plans' data, as on 31 Oct 2026.`));
-  });
-  test('the Direct date unreadable (dateText\'s S5 branch) or the benchmarks\' date missing: no clause', () => {
-    const p = moved(OCT15);
-    const bad = { kind: 'missing', status: STATUS.INVALID_SOURCE, reason: 'the date text "Oct-ish" could not be read' } as never;
-    const withDirect = { ...p, regular: p.regular.map((b) => (b.key === 'Equity MF' ? { ...b, directHoldingAsOn: bad } : b)) };
-    assert.ok(notesOf(withDirect, false).every((x) => !x.includes('the benchmarks are')));
-    const noBench = { ...p, regular: p.regular.map((b) => (b.key === 'Equity MF' ? { ...b, benchAsOn: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' } as never } : b)) };
-    assert.ok(notesOf(noBench, false).every((x) => !x.includes('the benchmarks are')));
-  });
-  test('the workbook\'s plan cell and note are unchanged where the clause prints (D179 (3); amendment 5)', () => {
-    const cellsOf = (p: PerformanceResult) => {
-      const sh = performanceSheet(p, {});
-      return JSON.stringify(sh.rows.filter((r) => JSON.stringify(r).includes(AFD)));
-    };
-    const p = moved(OCT15);
-    const sheet = cellsOf(p);
-    assert.ok(sheet.includes('Held in the Direct plan: the figures are the Direct plan\'s, from the Direct plans\' data, as on 15 Oct 2026.'));
-    assert.ok(!sheet.includes('the benchmarks are'));
-    assert.equal(sheet, cellsOf(perfOf([h(AFD, 3, 'c1', AF)], src(OCT15))).replace(/Flexi Cap Fund \(other\)/g, 'Flexi Cap Fund'));
   });
 });
 
@@ -259,7 +267,7 @@ async function deckLines(id: string, dir: string, book: unknown[]): Promise<Reco
     const inv = await slideInventory(deck.bytes, loadPptxGenJS().JSZip as never);
     const texts = inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind !== 'table').map((x) => (x as { text: string }).text.replace(/\s+/g, ' ')));
     const fq = texts.find((t) => t.startsWith('Fund quality: ')) ?? null;
-    const d = texts.flatMap((t) => t.match(/d Held in the Direct plan: .*? as on \d{1,2} \w{3} \d{4}(?:; the benchmarks are as on \d{1,2} \w{3} \d{4})?\./g) ?? []);
+    const d = texts.flatMap((t) => t.match(/d Held in the Direct plan: .*? as on \d{1,2} \w{3} \d{4}\./g) ?? []);
     out[scope.split(':')[0] + (scope === 'family' ? '' : `:${Object.keys(out).length}`)] = { fq, d, further: texts.some((t) => /further finding/.test(t)) };
   }
   return out;
