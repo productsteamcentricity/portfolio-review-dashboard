@@ -587,7 +587,8 @@ node scripts/serve.mjs 8100                                     # / and /next/ o
 |---|---|---|
 | MF_PERF, BENCH_RET | Daily MF Monitor (Regular) | `build_refresh.js` |
 | MF_PERF_DIRECT | Daily MF Monitor (Direct) | `build_refresh.js` |
-| SIF_PERF | SIF Monitor | `build_refresh.js` |
+| SIF_PERF | SIF Monitor | `build_refresh.js`, or `build_sif.js` alone |
+| SIF_PERF_DIRECT | SIF Monitor, Direct plans | `build_sif.js --plan direct --src <file> --date "<DD Mon YYYY>" --out <blocks.json>`, after SIF_PERF is spliced, in the same month (CR-0016) |
 | MF_ER_TABLE (accumulating overlay) | Expense Ratio | `build_refresh.js` (`build_er.js` replays it alone) |
 | EQUITY / HYBRID / DEBT_ANALYTICS | `Analytics\` Equity, Hybrid and Debt Analytics | `build_refresh.js` |
 | STOCK_INFO | Analytics files (vote), Listed Direct Equity master, then back-fill | `build_refresh.js` |

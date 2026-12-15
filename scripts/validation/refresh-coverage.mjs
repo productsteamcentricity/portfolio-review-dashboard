@@ -38,7 +38,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 export const ROWS_FILE = 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json';
 export const PRICE_DAYS_FILE = 'app/src/config/price-days.json';
-export const PARITY_BLOCKS = Object.freeze(['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF']);
+export const PARITY_BLOCKS = Object.freeze(['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_DIRECT']);
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 

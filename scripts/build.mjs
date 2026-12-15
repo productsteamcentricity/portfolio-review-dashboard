@@ -57,6 +57,7 @@ export const REFDATA_BLOCKS = Object.freeze([
   ['MF_PERF', 'data/refdata/MF_PERF.json'],
   ['MF_PERF_DIRECT', 'data/refdata/MF_PERF_DIRECT.json'],
   ['SIF_PERF', 'data/refdata/SIF_PERF.json'],
+  ['SIF_PERF_DIRECT', 'data/refdata/SIF_PERF_DIRECT.json'],
   ['BENCH_RET', 'data/refdata/BENCH_RET.json'],
   ['STOCK_RET', 'data/refdata/STOCK_RET.json'],
   ['VINTAGE', 'data/refdata/VINTAGE.json'],

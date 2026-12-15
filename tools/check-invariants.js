@@ -54,8 +54,9 @@ const PARSER_KEYS = ['parseEquitySide', 'parseDebtSide', 'parseMonitor', 'parseS
 const REF_KEYS = ['FUND_RANKS', 'FUND_RANKS_META', 'FUND_MGR', 'FUND_MGR_META', 'TAX_RULES', 'DATA_DATES',
   'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'MF_PERF', 'MF_PERF_DIRECT', 'PMS_PERF', 'AIF_PERF',
   'BENCHMARKS', 'BENCH_RET', 'STOCK_INFO', 'STOCK_RET', 'MF_RISK', 'MF_BENCHMARKS', 'MF_CAT_BM', 'SIF_PERF',
-  'PRODUCT_CLASS_RULES'];   /* LP-16, contract I-40 */
-const DATE_KEYS = ['analytics', 'performance', 'direct', 'ranks', 'fmgr', 'sif', 'risk'];
+  'PRODUCT_CLASS_RULES',   /* LP-16, contract I-40 */
+  'SIF_PERF_DIRECT'];   /* CR-0016 */
+const DATE_KEYS = ['analytics', 'performance', 'direct', 'ranks', 'fmgr', 'sif', 'risk', 'sifDirect'];
 
 let fails = 0, warns = 0;
 const pass = m => console.log('  PASS  ' + m);
@@ -135,7 +136,7 @@ if (H) {
   check(er > 10000, 'MF_ER_TABLE present (' + er + ' keys)');
   const dd = R.DATA_DATES || {};
   const bad = DATE_KEYS.filter(k => !/^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) 20\d\d$/.test(dd[k] || ''));
-  check(bad.length === 0 && Object.keys(dd).length === 7, 'DATA_DATES holds 7 dates' + (bad.length ? ' — bad: ' + bad.join(', ') : ''));
+  check(bad.length === 0 && Object.keys(dd).length === DATE_KEYS.length, 'DATA_DATES holds ' + DATE_KEYS.length + ' dates' + (bad.length ? ' — bad: ' + bad.join(', ') : ''));
   console.log('  INFO  DATA_DATES ' + JSON.stringify(dd));
 
   /* look-through mixes: each must sum to 100 */

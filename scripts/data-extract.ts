@@ -30,6 +30,7 @@ export const REFDATA_KEYS = [
   'FUND_RANKS', 'FUND_RANKS_META', 'FUND_MGR', 'FUND_MGR_META', 'TAX_RULES', 'DATA_DATES', 'EQUITY_ANALYTICS',
   'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'MF_PERF', 'MF_PERF_DIRECT', 'PMS_PERF', 'AIF_PERF', 'BENCHMARKS',
   'BENCH_RET', 'STOCK_INFO', 'STOCK_RET', 'MF_RISK', 'MF_BENCHMARKS', 'MF_CAT_BM', 'SIF_PERF', 'PRODUCT_CLASS_RULES',
+  'SIF_PERF_DIRECT',
 ] as const;
 
 /** REFDATA keys that are not written as their own file, and why. */
@@ -50,6 +51,7 @@ const AS_ON_KEY: Readonly<Record<string, string>> = {
   BENCH_RET: 'performance',
   MF_PERF_DIRECT: 'direct',
   SIF_PERF: 'sif',
+  SIF_PERF_DIRECT: 'sifDirect',
   FUND_MGR: 'fmgr',
   MF_RISK: 'risk',
   FUND_RANKS_CODES: 'ranks',
@@ -61,6 +63,7 @@ const SOURCE: Readonly<Record<string, { source: string; class: string }>> = {
   BENCH_RET: { source: 'DS-V1 Daily MF Monitor (Regular), Accord', class: 'P' },
   MF_PERF_DIRECT: { source: 'DS-V2 Daily MF Monitor (Direct), Accord', class: 'P' },
   SIF_PERF: { source: 'DS-V3 SIF Monitor, Accord', class: 'P' },
+  SIF_PERF_DIRECT: { source: 'DS-V3 SIF Monitor (Direct), Accord', class: 'P' },
   MF_ER_TABLE: { source: 'DS-V4 Expense Ratio, Accord', class: 'P' },
   EQUITY_ANALYTICS: { source: 'DS-V5 Equity Analytics, Accord', class: 'P' },
   HYBRID_ANALYTICS: { source: 'DS-V6 Hybrid Analytics, Accord', class: 'P' },

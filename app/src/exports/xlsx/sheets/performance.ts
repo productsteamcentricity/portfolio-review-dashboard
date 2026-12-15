@@ -71,7 +71,7 @@ function statusOf(r: Partial<Record<Tenor, Value<number>>>, cols: readonly Tenor
 
 function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, planList: 'Regular' | 'Direct'): void {
   const mf = b.key.endsWith(' MF');
-  const plan = strCell(mf ? planList : 'Not applicable');
+  const plan = strCell(mf || b.directPlans ? planList : 'Not applicable');
   const bucket = strCell(b.key);
   const asOn = dateCell(b.asOn);
   const tenors = strCell(b.cols.join(', '));
@@ -99,7 +99,7 @@ function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, pl
       if (heldDirect) row.plan = strCell(DIRECT_HOLDING_PLAN);
       const dh = mf && planList === 'Regular' && f.plan === 'direct-holding';
       if (dh && b.directHoldingAsOn) row.asOn = dateCell(b.directHoldingAsOn);
-      const planNote = mf && planList === 'Direct' ? PLAN_TEXT[f.plan] : dh ? directHoldingNoteText(b.directHoldingAsOn ?? null).slice(0, -1) : '';
+      const planNote = (mf || b.directPlans) && planList === 'Direct' ? PLAN_TEXT[f.plan] : dh ? directHoldingNoteText(b.directHoldingAsOn ?? null).slice(0, -1) : '';
       /* KI-302: an absolute since-inception return says so, with what it was worked from */
       const siNote = f.si?.basis === 'absolute'
         ? `SI is an absolute return over ${f.si.days} days, from the fund's inception to the day its data is priced to: the fund is under one year old; the data's annualised figure is ${f.si.vendorAnnualised}%`
@@ -177,7 +177,7 @@ export function performanceSheet(res: PerformanceWithPack, opts: { clientLabels?
     rowStyles.push(style);
   };
   for (const b of res.regular) bucketRows(push, b, 'Regular');
-  if (res.direct) for (const b of res.direct) if (b.key.endsWith(' MF')) bucketRows(push, b, 'Direct');
+  if (res.direct) for (const b of res.direct) if (b.key.endsWith(' MF') || b.directPlans) bucketRows(push, b, 'Direct');
   for (const x of res.leftOut) {
     push({
       row: strCell('Note'), name: strCell(x.name),

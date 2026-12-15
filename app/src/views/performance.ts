@@ -229,7 +229,7 @@ const hasReturn = (f: FundRow): boolean => Object.values(f.r).some((v) => v !== 
 
 function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, deck: boolean): PerformanceBucketVM {
   const mf = b.key.endsWith(' MF');
-  const planText = mf ? (directList ? ', Direct plans' : ', Regular plans') : '';
+  const planText = mf ? (directList ? ', Direct plans' : ', Regular plans') : b.directPlans ? ', Direct plans' : '';
   const title = `${b.key}${planText}, ${dateText(b.asOn)}`;
   const rows: PerformanceRowVM[] = [];
   const unmatched: string[] = [];

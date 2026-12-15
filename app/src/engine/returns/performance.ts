@@ -72,9 +72,11 @@ export type PerformanceSources = {
   PMS: Book<PerfRecord>;
   AIF: Book<PerfRecord>;
   SIF: Book<PerfRecord>;
+  /** CR-0016: the SIFs' Direct plans; absent or null: the Direct list keeps the Regular SIF bucket. */
+  SIF_DIRECT?: Book<PerfRecord>;
   STOCK: Book<PerfRecord>;
   BENCH: Book<BenchRecord>;
-  asOn: Partial<Record<'MF' | 'MF_DIRECT' | 'PMS' | 'AIF' | 'SIF' | 'STOCK' | 'BENCH', Value<DayNumber>>>;
+  asOn: Partial<Record<'MF' | 'MF_DIRECT' | 'PMS' | 'AIF' | 'SIF' | 'SIF_DIRECT' | 'STOCK' | 'BENCH', Value<DayNumber>>>;
   /** KI-302: the day each block's figures are priced to (an embedded block: the day recorded for its month,
    * data/price-days.ts; an uploaded monitor: 'uploaded', its price day not known). Used to count a young fund's days;
    * never displayed. */
@@ -146,6 +148,8 @@ export type PerfBucket = {
   /** N8 (financial review of 27 Nov 2026): in the Direct list, the date of the Regular block whose figures its
    * single-plan ETF rows show (the bucket's own date is the Direct block's); absent elsewhere. */
   singlePlanAsOn?: Value<DayNumber>;
+  /** CR-0016: true on the SIF bucket of the Direct list when its rows are the SIFs' Direct plans. */
+  directPlans?: true;
   /** W-150: in the Regular list, the date of the Direct block whose figures its 'direct-holding' rows show; absent
    * elsewhere. */
   directHoldingAsOn?: Value<DayNumber>;
@@ -242,7 +246,7 @@ export const SI_ANNUALISED_SOURCES: ReadonlySet<string> = new Set(['MF_PERF', 'M
 /** The sources whose since-inception figure is not shown at any age, because the data does not state whether it is
  * annualised (the Moderator's interim default of 28 Nov 2026, not the owner's ruling; KI-322): the SIF monitor, whose
  * figures look like absolute NAV returns at every age. */
-export const SI_BASIS_NOT_STATED_SOURCES: ReadonlySet<string> = new Set(['SIF_PERF']);
+export const SI_BASIS_NOT_STATED_SOURCES: ReadonlySet<string> = new Set(['SIF_PERF', 'SIF_PERF_DIRECT']);
 /** The tenors whose presence shows a fund is at least one year old. */
 const LONG_TENORS: readonly Tenor[] = ['1Y', '2Y', '3Y', '5Y', '10Y'];
 /** The year the annualised figure is stated on. */
@@ -344,7 +348,7 @@ function bookOf(s: PerformanceSources, b: BucketKey): Book<PerfRecord> {
   return s.MF;
 }
 function asOnOfBucket(s: PerformanceSources, b: BucketKey, direct: boolean): Value<DayNumber> {
-  const k = b === 'PMS' ? 'PMS' : b === 'AIF' ? 'AIF' : b === 'SIF' ? 'SIF' : b === 'Direct Equity' ? 'STOCK' : direct ? 'MF_DIRECT' : 'MF';
+  const k = b === 'PMS' ? 'PMS' : b === 'AIF' ? 'AIF' : b === 'SIF' ? (direct ? 'SIF_DIRECT' : 'SIF') : b === 'Direct Equity' ? 'STOCK' : direct ? 'MF_DIRECT' : 'MF';
   return s.asOn[k] ?? missing(STATUS.NOT_AVAILABLE, `the ${k} block records no as-on date`);
 }
 
@@ -463,6 +467,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const directKeys = direct && s.MF_DIRECT ? twinIndexOf(s.MF_DIRECT) : new Map<string, readonly string[]>();
   const source = bucket === 'PMS' ? 'PMS_PERF' : bucket === 'AIF' ? 'AIF_PERF' : bucket === 'SIF' ? 'SIF_PERF' : bucket === 'Direct Equity' ? 'STOCK_RET' : 'MF_PERF';
   const mfBucket = bucket.endsWith(' MF');
+  const sifDirect = direct && bucket === 'SIF' && s.SIF_DIRECT ? s.SIF_DIRECT : null;
+  const sifKeys = sifDirect ? twinIndexOf(sifDirect) : null;
   const hasBenchmarks = bucket !== 'SIF' && bucket !== 'Direct Equity';
   const groups: PerfGroup[] = groupsOf(bucket, [...byCat.keys()]).map((g) => {
     /* W-150: the rows of one scheme (its Regular row and the rows of its Direct-plan holdings) stand together, at the
@@ -499,6 +505,15 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           else if (/(^| )etfs?( |$)/.test(categoryKey(x.key)) && !/ (fund of funds?|fofs?) /.test(categoryKey(x.key))) row = fundRow(name, x.key, x.record, cols, 'single-plan', source, [x.h.id], priceDayOfBucket(s, bucket));
           else {
             row = fundRow(name, null, null, cols, 'no-direct-twin', 'MF_PERF_DIRECT', [x.h.id]);
+            for (const t of cols) row.r[t] = missing(STATUS.NOT_AVAILABLE, 'no Direct plan of this scheme in the Direct data');
+            noTwin.push(name);
+          }
+        } else if (sifDirect && sifKeys && x.key) {
+          /* CR-0016: a SIF's own Direct plan, or a blank row; never its Regular figures in the Direct list */
+          const twin = directTwin(x.key, sifKeys);
+          if (twin !== null) row = fundRow(name, twin, sifDirect[twin]!, cols, 'direct', 'SIF_PERF_DIRECT', [x.h.id]);
+          else {
+            row = fundRow(name, null, null, cols, 'no-direct-twin', 'SIF_PERF_DIRECT', [x.h.id]);
             for (const t of cols) row.r[t] = missing(STATUS.NOT_AVAILABLE, 'no Direct plan of this scheme in the Direct data');
             noTwin.push(name);
           }
@@ -545,7 +560,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
     return { label: g.label, funds, benchmarks, missingBenchmarks, noBenchmarkNamed, noBenchmarkReason };
   });
   const benchAsOn = groups.some((g) => g.benchmarks.length > 0) ? (s.asOn.BENCH ?? missing(STATUS.NOT_AVAILABLE, 'BENCH_RET records no as-on date')) : null;
-  const out: PerfBucket = { key: bucket, cols, mcap: def.mcap, debt: def.debt, hasBenchmarks, asOn: asOnOfBucket(s, bucket, direct && mfBucket), benchAsOn, groups };
+  const out: PerfBucket = { key: bucket, cols, mcap: def.mcap, debt: def.debt, hasBenchmarks, asOn: asOnOfBucket(s, bucket, direct && (mfBucket || sifDirect !== null)), benchAsOn, groups };
+  if (sifDirect) out.directPlans = true;
   if (direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'single-plan'))) out.singlePlanAsOn = asOnOfBucket(s, bucket, false);
   if (!direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'direct-holding'))) out.directHoldingAsOn = asOnOfBucket(s, bucket, true);
   return out;
@@ -610,7 +626,10 @@ export function computePerformance(holdings: readonly Holding[], s: PerformanceS
   /* the Direct list exists only with a Direct block and at least one matched mutual fund (the live page's hasDirect);
      W-150 amendment 1: read from the routing, as a Regular-list row of a Direct holding may carry no figure */
   const anyMatchedMf = routed.some((x) => x.bucket.endsWith(' MF') && x.key !== null);
-  const direct = s.MF_DIRECT && anyMatchedMf ? present.map((k) => (k.endsWith(' MF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
+  /* CR-0016: or with the SIFs' Direct plans and at least one matched SIF that has one */
+  const mfDirect = s.MF_DIRECT !== null && anyMatchedMf;
+  const sifDirect = s.SIF_DIRECT ? routed.some((x) => x.bucket === 'SIF' && x.key !== null && directTwin(x.key, twinIndexOf(s.SIF_DIRECT!)) !== null) : false;
+  const direct = mfDirect || sifDirect ? present.map((k) => ((s.MF_DIRECT && k.endsWith(' MF')) || (sifDirect && k === 'SIF') ? buildBucket(k, of(k), s, true, noDirectTwin) : regular.find((b) => b.key === k)!)) : null;
   const weighted = opts.fundSources ? weightedRows(holdings.filter(isIncluded), opts.fundSources) : null;
   const planReads: Record<string, MfPlanRead> = {};
   for (const x of routed) if (x.bucket.endsWith(' MF')) planReads[x.h.id] = mfPlanRead(x.h, directIndex);
