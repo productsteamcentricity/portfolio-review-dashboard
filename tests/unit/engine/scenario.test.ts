@@ -421,7 +421,8 @@ describe('fix after V-133a and V-133b (D82)', () => {
     assert.equal(v(pctOf(-5, 100_000)), -0.01); // -0.005 % -> -0.01
     assert.equal(v(pctOf(4, 100_000)), 0); // 0.004 % -> 0.00
     assert.equal(v(pctOf(-4, 100_000)), 0); // -0.004 % -> 0.00 (a -0 compares equal)
-    assert.equal(v(pctOf(1, -2)), -50);
+    // W-160 (D186 (1)): a base below zero gives no percent, as a base of 0 (it was -50 before)
+    assert.equal(pctOf(1, -2).kind, 'missing');
   });
   test('(3) a listed fund another member holds takes the existing holding\'s classification, never the list\'s', () => {
     const C3 = [...CLIENTS, { id: C }];

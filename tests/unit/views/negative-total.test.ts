@@ -170,7 +170,8 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
     const po = sheetRows(o, 'Portfolio Overview');
     const pc = col(po, '% CMV');
     for (const r of po.slice(1)) if (r[pc] !== undefined) assert.fail(`Portfolio Overview writes a share: ${r[pc]}`);
-    assert.ok(po.slice(1).filter((r) => r.some((x) => x === '% CMV: NOT APPLICABLE')).length >= 3);
+    // W-160 (D186 (2)): each line's own market value is below zero, so its invested coverage is not applicable too
+    assert.ok(po.slice(1).filter((r) => r.some((x) => x === '% CMV: NOT APPLICABLE; Invested Coverage: NOT APPLICABLE')).length >= 3);
     const ca = sheetRows(o, 'Client Allocation');
     const share = ca.find((r) => r[0] === 'Share of family (%)')!;
     assert.deepEqual(share.slice(3, 6).filter((x) => x !== undefined), []);
