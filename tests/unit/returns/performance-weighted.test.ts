@@ -152,7 +152,9 @@ describe('B1 of the follow-up\'s financial review: a Direct-plan holding is read
 
   test('K1 Direct at its Direct 3Y 15% (never the Regular 14%); K2 Direct with no twin excluded and counted; K3 Regular has no 3Y', () => {
     const items = r.byTenor['3y'].items;
-    assert.deepEqual(items.map((x) => [x.returnPct, x.excluded]), [[15, null], [null, 'plan-mismatch'], [null, 'no-return']]);
+    // re-pin (W-156, D163 (4)(c), D179 (4); ticket check 29 amendment 1): K2 is a Direct account with no twin while a Direct
+    // table is in the sources: 'no-direct-plan' (was 'plan-mismatch')
+    assert.deepEqual(items.map((x) => [x.returnPct, x.excluded]), [[15, null], [null, 'no-direct-plan'], [null, 'no-return']]);
     const f = r.byTenor['3y'].figure!;
     assert.ok(Math.abs(pct(f.value) - 15) < 1e-9);
     assert.ok(f.value.kind === 'value' && Math.abs(f.value.coverage! - 0.5) < 1e-12);
@@ -161,7 +163,9 @@ describe('B1 of the follow-up\'s financial review: a Direct-plan holding is read
   test('5Y: (5 x 11 + 2 x 4) / 7 = 9.00% at 70%; the footnote counts the Direct holding with no twin and names the Direct table', () => {
     assert.ok(Math.abs(pct(r.byTenor['5y'].figure!.value) - 63 / 7) < 1e-9);
     const w = buildPerformanceVM(computePerformance(D, SRC2, { fundSources: FUNDS2 }), 'regular').weighted!;
-    assert.equal(w.notes[1], 'Family, 5Y: weighted average return of current holdings. 5Y covers 70.0% of MF value; 1 fund whose plan differs from the account excluded. Source: MF Monitor (embedded monthly data), Regular plans, as on 31 Oct 2026; MF Monitor (embedded monthly data), Direct plans, as on 31 Oct 2026.');
+    // re-pin (W-156, D163 (4)(c)): the decided sentence after the coverage part (was "; 1 fund whose plan differs from the
+    // account excluded")
+    assert.equal(w.notes[1], 'Family, 5Y: weighted average return of current holdings. 5Y covers 70.0% of MF value. 1 fund is excluded: its scheme has no Direct plan in the Direct data. Source: MF Monitor (embedded monthly data), Regular plans, as on 31 Oct 2026; MF Monitor (embedded monthly data), Direct plans, as on 31 Oct 2026.');
   });
 
   test('L2 (Gate B of d93da80): the sheet\'s As On is blank when the 3Y and 5Y figures are of different dates, and the Note says so', () => {

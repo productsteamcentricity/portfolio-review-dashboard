@@ -20,6 +20,9 @@ const MUST: readonly string[] = [
   'no test of this review feeds this quadrant', 'every other test that feeds it fired', 'Feeds this quadrant', 'their SWOT wording is not written yet',
   'fails the text check', '(four a quadrant, by materiality)', '(six rows at most, each family kept)', 'Each family kept.', 'ranked By Materiality',
   'Some tests are not built yet.', 'NOT BUILT', 'no rule of this family is built yet.',
+  // W-156 (D163 (5)): the four forms the scan missed
+  '1 other test does not fire.', 'the tests do not fire', 'This test is not yet built.', 'was never built', 'every finding with a text to print',
+  'see sections 3 and 4', 'SECTIONS 3 AND 4', 'in sections 2',
 ];
 const textsOf = (s: string): ScanText[] => [
   { part: 'ppt/slides/slide4.xml', slide: 4, c14: false, text: s },

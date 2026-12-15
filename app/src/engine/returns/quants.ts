@@ -105,6 +105,9 @@ function sumValues(values: readonly Value<number>[], what: string): Value<number
   return present(s, 'cr', { sources: [], method: `${what}: the sum of the holdings' market values` });
 }
 
+/** A fund's benchmark refused because both dates are known and differ (W-156: the deck compares it exactly, D112). */
+export const BENCH_DATES_DIFFER = 'dates differ: the fund\'s returns and the benchmark\'s are of different as-on dates';
+
 /** The benchmark of one fund in its group (see the header). */
 function fundBenchmark(group: PerfGroup, category: string | null, bucket: PerfBucket): QuantsFundBenchmark {
   const rows = group.benchmarks;
@@ -120,7 +123,7 @@ function fundBenchmark(group: PerfGroup, category: string | null, bucket: PerfBu
   const f = bucket.asOn;
   const b = bucket.benchAsOn;
   if (f.kind === 'missing' || b === null || b.kind === 'missing') return { name: null, why: 'dates differ: the as-on date of the fund\'s returns or of the benchmark\'s is not known' };
-  if (f.v !== b.v) return { name: null, why: 'dates differ: the fund\'s returns and the benchmark\'s are of different as-on dates' };
+  if (f.v !== b.v) return { name: null, why: BENCH_DATES_DIFFER };
   const r: Partial<Record<'1Y' | '3Y' | '5Y', Value<number>>> = {};
   for (const t of TENORS) r[t] = row.r[t] ?? missing(STATUS.NOT_AVAILABLE, `no ${t} figure for ${row.name}`);
   return { name: row.name, r };
