@@ -4,7 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Data (expense ratios on base terms for both plans, November 2026; in review, not published)
+### Data (SIF performance from the updated regular file, 30 Nov 2026; in review, not published)
+- **`SIF_PERF` 30 → 41 schemes**; the returns of the 30 are unchanged, their AUM is updated. `index.html` MD5
+  `ED9F09362BFF45CD33F81FD05F82EE0F` → `60D7130F7075F16A8F4EA72473633C7C` (16,574,463 → 16,578,116 bytes); no other block changes.
+  Log: [docs/refresh-log/2026-11.md](docs/refresh-log/2026-11.md), section 11.
+- **`buildSIF`** reads the vendor's new template; new `buildtools/build_sif.js` and test `tools/regression/SIF-reader-template.js`.
+
+### Data (expense ratios on base terms for both plans, November 2026; live on 15 Dec 2026, PR #258)
 - **`MF_ER_TABLE` rebuilt from the vendor's fuller November issue** (owner's instruction of 15 Dec 2026: the base expense ratio for the
   regular and the direct plan): 2,196 schemes, 14,749 keys. `index.html` MD5 `2CA01D28F8DFAE56862202269E3AADA2` →
   `ED9F09362BFF45CD33F81FD05F82EE0F` (16,568,865 → 16,574,463 bytes); no other block changes. Log:

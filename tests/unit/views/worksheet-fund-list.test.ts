@@ -276,8 +276,8 @@ describe('the embedded data (data/refdata, the committed blocks)', () => {
   // in the order MF_PERF, MF_PERF_DIRECT, SIF, PMS, AIF, then the analytics keys not met before, benchmark rows left out.
   // October 2026 gave 4,706 entries (2,116 / 1,739 / 30 / 721 / 12 / 51 / 32 / 5), 51 benchmark rows of 28 keys,
   // type 'other' 392, look-through only 88, "Debt Oriented" 238, not classified 1,481.
-  test('B1: 4,721 entries; 49 benchmark rows (27 distinct keys) never offered', () => {
-    assert.equal(list.length, 4721);
+  test('B1: 4,732 entries; 49 benchmark rows (27 distinct keys) never offered', () => {
+    assert.equal(list.length, 4732);
     const bm = new Set<string>();
     let rows = 0;
     for (const n of ['MF_PERF', 'MF_PERF_DIRECT'] as const) {
@@ -286,9 +286,9 @@ describe('the embedded data (data/refdata, the committed blocks)', () => {
     assert.deepEqual([rows, bm.size], [49, 27]);
     assert.equal(count((e) => bm.has(e.choice.key)), 0);
   });
-  test('by source: 2,136 / 1,750 / 30 / 721 / 12 / 39 / 32 / 1', () => {
+  test('by source: 2,136 / 1,750 / 41 / 721 / 12 / 39 / 32 / 1', () => {
     const by = (l: string): number => count((e) => e.choice.list === l);
-    assert.deepEqual(['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'PMS_PERF', 'AIF_PERF', 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].map(by), [2136, 1750, 30, 721, 12, 39, 32, 1]);
+    assert.deepEqual(['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'PMS_PERF', 'AIF_PERF', 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].map(by), [2136, 1750, 41, 721, 12, 39, 32, 1]);
   });
   test('never a guess: an asset class only where the record\'s type reads one; every other entry gives its reason', () => {
     assert.equal(count((e) => e.notClassified === null && e.choice.assetClass === null), 0);
@@ -308,19 +308,19 @@ describe('the embedded data (data/refdata, the committed blocks)', () => {
       'the AIF table gives a category, not an asset class': 12,
       'the PMS table gives a category, not an asset class': 526,
       'the PMS table gives no asset class': 195,
-      'the SIF table gives a category, not an asset class': 30,
+      'the SIF table gives a category, not an asset class': 41,
       "the fund list gives the type 'other'": 395,
       'the monitor sheet it is listed on holds funds of more than one asset class': 237,
     });
     // D92 (1): no entry of the mixed sheet "Debt Oriented" has an asset class; every classified entry's sheet is single-class
     assert.equal(count((e) => e.choice.category === 'Debt Oriented' && e.choice.assetClass !== null), 0);
     assert.equal(count((e) => e.choice.category === 'Debt Oriented'), 237);
-    assert.equal(count((e) => e.choice.assetClass !== null), 4721 - 1467);
+    assert.equal(count((e) => e.choice.assetClass !== null), 4732 - 1478);
     assert.equal(count((e) => ['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].includes(e.choice.list) && (e.choice.productClass === 'MF' || e.choice.product !== null)), 0);
   });
-  test('with the embedded AMFI codes given, the list is the same 4,721 entries', () => {
+  test('with the embedded AMFI codes given, the list is the same 4,732 entries', () => {
     const codes = packCodesByName(FILE_BLOCK_TEXT).codesByName;
     const l = worksheetFundList(perf, lt, [], codes);
-    assert.equal(l.length, 4721);
+    assert.equal(l.length, 4732);
   });
 });
