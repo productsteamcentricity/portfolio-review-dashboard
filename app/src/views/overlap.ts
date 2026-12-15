@@ -278,10 +278,16 @@ function notCoveredNote(notes: NoteBook): string {
   return notes.add('not-covered', 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.');
 }
 
-/** "2 of 3 pairs among the 3 selected funds are at or above 45.00%" (W-37, review V-28 F5: with its verb). */
-export function overlapCountSentence(vm: OverlapVM): string {
+/** "2 of 3 pairs among the 3 selected funds are at or above 45.00%" (W-37, review V-28 F5: with its verb). W-163 (the
+ * Moderator's decision D189 (2) U2 under the owner's delegation of 10 Dec 2026; he can overturn it): a client slide (`deck`)
+ * says "these funds" ("among these 3 funds"); the screen and the workbook keep "selected". */
+export function overlapCountSentence(vm: OverlapVM, deck = false): string {
   const n = vm.counts.pairsAmongSelected;
-  return `${countText(vm.counts.pairsShown)} of ${countText(n)} ${n === 1 ? 'pair' : 'pairs'} among the ${countText(vm.counts.selected)} ${vm.counts.selected === 1 ? 'selected fund' : 'selected funds'} ${vm.counts.pairsShown === 1 ? 'is' : 'are'} at or above ${vm.meta.thresholdText}`;
+  const k = vm.counts.selected;
+  // D191 (2): at a threshold of 0 a client slide says only how many pairs the funds form ("The 2 funds form 1 pair.")
+  if (deck && vm.meta.thresholdPct === 0) return `The ${countText(k)} ${k === 1 ? 'fund forms' : 'funds form'} ${countText(n)} ${n === 1 ? 'pair' : 'pairs'}`;
+  const among = deck ? (k === 1 ? 'the 1 fund' : `these ${countText(k)} funds`) : `the ${countText(k)} ${k === 1 ? 'selected fund' : 'selected funds'}`;
+  return `${countText(vm.counts.pairsShown)} of ${countText(n)} ${n === 1 ? 'pair' : 'pairs'} among ${among} ${vm.counts.pairsShown === 1 ? 'is' : 'are'} at or above ${vm.meta.thresholdText}`;
 }
 
 /** A pair cell that prints this is told apart by its words (`commonShown`). */

@@ -334,7 +334,7 @@ test('C-09 U3: only an unprotected note overflows: the names stay whole, the cou
   const first = slides.find((x) => x.title.startsWith('CLIENT ALLOCATION'))!;
   for (const i of [1, 2, 3]) assert.ok(first.footnote.includes(`${nm(i).trim()},`) || first.footnote.includes(`${nm(i).trim()}.`), first.footnote);
   assert.ok(!first.footnote.includes('their names are in the notes'), first.footnote);
-  assert.match(first.notes, /^Unknown: holdings whose Asset Name is not recognised/, 'the unprotected note is what moved');
+  assert.match(first.notes, /^Unknown: holdings whose asset class is not recognised/, 'the unprotected note is what moved');
 });
 
 // V-170b's D40n8 on C-10: +10 L and eight distributors of -3 L with 40-character names, total -14 L.

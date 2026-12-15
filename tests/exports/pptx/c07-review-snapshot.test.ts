@@ -82,7 +82,7 @@ describe('C-07 Review snapshot (Review Only)', () => {
     assert.equal(s.shapes.find((o) => o.name === 'C-07 F4 value')!.text, C07_IN_NOTES);
     assert.ok(on.includes(`Asset allocation (share of value): ${assets}.`), on);
     assert.ok(on.includes(`A dash marks a fact ${C07_NOT_SHOWN}: Performance against benchmark, Risk-adjusted metrics, Fund quality.`), on);
-    assert.ok(on.includes('A dash marks a fact left blank, this scope has no equity looked through: Market-cap exposure, Sector exposure.'), on);
+    assert.ok(on.includes('A dash marks a fact left blank, this portfolio has no equity looked through: Market-cap exposure, Sector exposure.'), on);
     assert.ok(!/not computed/.test(on));
     const abs = overview.kpis.find((k) => k.id === 'absReturn')!;
     assert.ok(on.includes(`${abs.label}: ${abs.figure.display.text}`), on);

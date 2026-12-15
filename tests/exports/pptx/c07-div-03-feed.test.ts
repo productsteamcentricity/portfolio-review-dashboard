@@ -96,7 +96,7 @@ describe('W-71 item 5: C-07 and section 3 after the feed', () => {
       // W-115a1 re-pin (D103 E6): OK prints no "Data quality" words; the rule's card notes stay (W-115b owns their mark)
       + 'Compared: the 2 funds with a company list. No holding of a fund expected to hold equity is without one. '
       // W-115b re-pin (D102; ticket check 21 amendment 2): the weights line in its deck form, without the working mark
-      + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the scope's market value.`);
+      + `Fund weights: ${PAPA} 15.00%, ${QUEBEC} 10.00% of the portfolio's market value.`);
     assert.ok(!ol.includes('Consolidating'), ol);
     assert.ok(!x.notes.includes('A part of DIV-03 is withheld'), x.notes);
     assert.ok(!x.all.includes(WORDING_AWAITING_OWNER), x.all);
@@ -128,7 +128,7 @@ describe('W-71b FIX 3: a scope with one fund with equity', () => {
     const { inv } = await deckOf((pptx) => renderC07(pptx, { vm, composition, facts, rules: RULES }, opts));
     const rows = inv.slides[0]!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
     // W-115a1 re-pin (D103 E3: the engine's own reason, on the allow-list; no id; the screen line below is unchanged)
-    assert.equal(rows.find((r) => r.startsWith('Overlap')), 'Overlap: could not be assessed: the scope holds fewer than two funds with equity. Some tests of this kind are not yet part of this review.');
+    assert.equal(rows.find((r) => r.startsWith('Overlap')), 'Overlap: could not be assessed: the portfolio holds fewer than two funds with equity. Some tests of this kind are not yet part of this review.');
     assert.equal(vm.notFired.find((n) => n.ruleId === 'DIV-03')!.line, 'DIV-03, not applicable: the scope holds fewer than two funds with equity');
   });
 });

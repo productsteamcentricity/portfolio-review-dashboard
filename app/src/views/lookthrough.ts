@@ -22,6 +22,8 @@ import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
 import { uploadDateFromOf, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts'; // W-95: the source of a statement's date
 import { debtToAllocation, exclusionKind, seriesTotal } from '../engine/lookthrough/figures.ts';
+import { neverRankedLead, NO_COMPANY_LISTED } from '../engine/lookthrough/equity.ts';
+import { FUND_WEIGHT_REASON } from '../engine/overlap.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
 
@@ -95,14 +97,16 @@ export const LT_CONTRIBUTORS_SHARE_OF = { equity: 'Share of the gross equity loo
  * the engine left out of the ranking (sectorTop3.notRanked), so a scope whose only lines are catch-alls does not read as one
  * with no sector line. W-42 (review V-36 F1, F2): the label names the sectors added (`names`, the engine's keys' labels), so it
  * is never read as the first rows of the table; with fewer than three it says so, and says "ranked" when lines were left out. */
-export function topThreeLabel(ranked: number, notRanked = 0, names: readonly string[] = []): string {
+export function topThreeLabel(ranked: number, notRanked = 0, names: readonly string[] = [], deck = false): string {
   /* W-33 (review V-25 follow-up 3): worded from the count, also with none */
   /* W-37 (review V-28 F5): no colon of its own, so the screen's ": <figure>" after it is the only one */
-  if (ranked <= 0) return notRanked > 0 ? 'Top sectors (no sector line is ranked)' : 'Top sectors (the scope has no sector line)';
+  /* W-163 (D189 U8): on a client slide (`deck`) "portfolio" for "scope" */
+  const sc = deck ? 'portfolio' : 'scope';
+  if (ranked <= 0) return notRanked > 0 ? 'Top sectors (no sector line is ranked)' : `Top sectors (the ${sc} has no sector line)`;
   const list = names.length === 0 ? '' : names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
   const named = (count: string): string => (list === '' ? count : `${list}; ${count}`);
-  if (ranked === 1) return `The one sector (${named(notRanked > 0 ? 'only one sector line of the scope is ranked' : 'the scope has one')})`;
-  if (ranked === 2) return `The two sectors together (${named(notRanked > 0 ? 'only two sector lines of the scope are ranked' : 'the scope has two')})`;
+  if (ranked === 1) return `The one sector (${named(notRanked > 0 ? `only one sector line of the ${sc} is ranked` : `the ${sc} has one`)})`;
+  if (ranked === 2) return `The two sectors together (${named(notRanked > 0 ? `only two sector lines of the ${sc} are ranked` : `the ${sc} has two`)})`;
   return list === '' ? 'Top three sectors together' : `Top three sectors together (${list})`;
 }
 
@@ -119,13 +123,78 @@ type Ctx = {
 /** W-29b (review F1): the engine's reason for a dash, as a note beside the status note; the negative-value reason names the
  * holdings of negative value (which row, why). */
 const NEGATIVE_REASON = 'a holding of the scope has a negative market value';
+/**
+ * W-163 (the Moderator's decision D189 (2) U8 under the owner's delegation of 10 Dec 2026; he can overturn it): the engine's
+ * reasons for a dash that say "scope", as a client slide prints them ("portfolio"), compared exactly (D112). Any other reason
+ * prints as the engine words it; the screen and the workbook keep every reason.
+ */
+export const LT_DECK_REASONS: Readonly<Record<string, string>> = {
+  'no pure debt mutual fund of the scope has a yield to maturity': 'no pure debt mutual fund of the portfolio has a yield to maturity',
+  'no pure debt mutual fund of the scope has a modified duration': 'no pure debt mutual fund of the portfolio has a modified duration',
+  'no pure debt mutual fund of the scope has the figure': 'no pure debt mutual fund of the portfolio has the figure',
+  'the scope holds no pure debt mutual fund': 'the portfolio holds no pure debt mutual fund',
+  'no debt scheme of the scope has an issuer coverage': 'no debt scheme of the portfolio has an issuer coverage',
+  'the scope has no debt look-through': 'the portfolio has no debt look-through',
+  'no holding of the scope has a sector split': 'no holding of the portfolio has a sector split',
+  'the scope has no market value': 'the portfolio has no market value',
+  'a holding of the scope has a negative market value, so the market value is not a base for a share': 'a holding of the portfolio has a negative market value, so the market value is not a base for a share',
+  'the scope has no debt exposure with look-through data': 'the portfolio has no debt exposure with look-through data',
+  'the scope has no credit exposure': 'the portfolio has no credit exposure',
+  'the scope has no included holding': 'the portfolio has no included holding',
+  'no holding of the scope belongs to the equity look-through': 'no holding of the portfolio belongs to the equity look-through',
+  'no holding of the scope belongs to the debt look-through': 'no holding of the portfolio belongs to the debt look-through',
+  'no holding of the scope has equity look-through data': 'no holding of the portfolio has equity look-through data',
+  'no holding of the scope has debt look-through data': 'no holding of the portfolio has debt look-through data',
+  'no holding of the scope that belongs to the equity look-through has data': 'no holding of the portfolio that belongs to the equity look-through has data',
+  // W-163 fix round (the Moderator's decision D193 under the same delegation): every other engine reason with "scope" that can
+  // reach a slide (V-171b F2); the walk of the engine's words (tests/exports/pptx/w-163-plain-words.test.ts) fails on a new one
+  'a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner': 'the equity and debt of a hybrid fund in the portfolio add up to more than its value',
+  'the mutual-fund book of the scope has no positive market value': 'the mutual-fund book of the portfolio has no positive market value',
+  'the mutual-fund book of the scope names no fund house': 'the mutual-fund book of the portfolio names no fund house',
+  'the scope holds no mutual fund': 'the portfolio holds no mutual fund',
+  'the scope holds no mutual fund of zero or positive value; its rows of negative value are listed as excluded': 'the portfolio holds no mutual fund of zero or positive value; its rows of negative value are listed as excluded',
+  'fewer than two funds of the scope have a company list': 'fewer than two funds of the portfolio have a company list',
+  'the scope holds fewer than two funds with equity': 'the portfolio holds fewer than two funds with equity',
+  "the scope's total market value was not given to the overlap engine": "the portfolio's total market value was not given to the overlap engine",
+  "the scope's total market value is not a finite number": "the portfolio's total market value is not a finite number",
+  "the scope's total market value is 0": "the portfolio's total market value is 0",
+  "the scope's total market value is negative": "the portfolio's total market value is negative",
+  "its market value is above the scope's total market value (a holding of the scope has a negative market value)": "its market value is above the portfolio's total market value (a holding of the portfolio has a negative market value)",
+  'the flows of this scope do not reconcile to its holdings': 'the flows of this portfolio do not reconcile to its holdings',
+  [NO_COMPANY_LISTED]: NO_COMPANY_LISTED.replace('of the scope', 'of the portfolio'),
+};
+/** W-163 fix round (D193): the engine's reasons built on a fixed lead (a name list or a reason follows it): [engine lead, deck
+ * lead], the engine's own exported leads. What follows the lead is put through deckScopeReason again (a nested reason). */
+export const LT_DECK_LEADS: ReadonlyArray<readonly [string, string]> = [
+  ...['sector lines', 'company lines'].map((l) => [neverRankedLead(l), neverRankedLead(l).replace("the scope's", "the portfolio's")] as const),
+  ["the scope's total market value is not available: ", "the portfolio's total market value is not available: "],
+  // engine/lookthrough/index-proxy.ts: "the scope's equity look-through lists no company, so there is nothing to compare with <index>"
+  ["the scope's equity look-through ", "the portfolio's equity look-through "],
+];
+/**
+ * W-163 fix round (the Moderator's decision D193 under the owner's delegation of 10 Dec 2026; he can overturn it): an engine
+ * reason as a client slide prints it, "portfolio" for "scope": the exact list (LT_DECK_REASONS), the fixed leads
+ * (LT_DECK_LEADS) and the missing fund weight's two fixed parts (engine/overlap.ts FUND_WEIGHT_REASON, the fund's name kept as
+ * it is). Never a search for the word: a holding's own name is never changed. Any other reason as the engine words it. The
+ * screen and the workbook keep every reason.
+ */
+export function deckScopeReason(reason: string): string {
+  const exact = LT_DECK_REASONS[reason];
+  if (exact !== undefined) return exact;
+  for (const [engine, deck] of LT_DECK_LEADS) if (reason.startsWith(engine)) return `${deck}${deckScopeReason(reason.slice(engine.length))}`;
+  const { head, mid } = FUND_WEIGHT_REASON;
+  const at = reason.startsWith(head) ? reason.indexOf(mid, head.length) : -1;
+  if (at > head.length) return `${reason.slice(0, at)}${mid.replace('the scope', 'the portfolio')}${deckScopeReason(reason.slice(at + mid.length))}`;
+  return reason;
+}
 function whyNote(ctx: Ctx, reason: string): string {
   let id = ctx.why.get(reason);
   if (id === undefined) {
     id = `lt-why-${ctx.why.size + 1}`;
     ctx.why.set(reason, id);
     const which = reason.startsWith(NEGATIVE_REASON) && ctx.negative ? `. Of negative value: ${ctx.negative}` : '';
-    note(ctx, id, `Why a dash: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${which}.`);
+    const r = ctx.deck ? deckScopeReason(reason) : reason;
+    note(ctx, id, `Why a dash: ${r.charAt(0).toUpperCase()}${r.slice(1)}${which}.`);
   }
   return id;
 }
@@ -391,11 +460,12 @@ export function lookthroughTable(s: LookthroughSeries, exposure: Value<number>, 
 export const LT_MIX_SHARE_OF = 'shares of the gross equity looked through';
 
 /** The sentence beside the mix tables, worded from the engine's coverage (`by`): whole, or the part, by value or by number. */
-function mixText(c: LtCoverage, cov: number | null): string {
+function mixText(c: LtCoverage, cov: number | null, deck = false): string {
   if (c.share.value.kind === 'missing') return `No share: ${c.text.charAt(0).toLowerCase()}${c.text.slice(1)}.`;
   const how = c.by === 'holdings' ? `${c.text} by number of holdings (a holding has a negative value)` : `${c.text} by market value`;
   if (cov !== null && cov >= 1) return `Shares of the gross equity looked through; every holding that belongs to the equity look-through is in it: coverage ${how}.`;
-  return `Shares of the gross equity that could be looked through, not of the scope's whole equity: coverage ${how}. p marks these shares.`;
+  /* W-163 (D189 U8): on a client slide "portfolio" for "scope" */
+  return `Shares of the gross equity that could be looked through, not of the ${deck ? 'portfolio' : 'scope'}'s whole equity: coverage ${how}. p marks these shares.`;
 }
 
 /** W-42 (item 2): what each kind of line left out of the ranking is, and its standing: the owner's ruling of 4 Dec 2026 ("Never
@@ -527,7 +597,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     asOn: asOnHeading(base.contributors),
     ...uploadNotesOf(base.contributors), // W-63b F1; W-81: the sentence follows the marks (a typed date or none)
     basisNote: basis,
-    mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov) },
+    mix: { shareOf: LT_MIX_SHARE_OF, text: mixText(base.coverage, cov, ctx.deck) },
     marketCap: table(ctx, 'lt.equity.marketCap', e.marketCap, e.exposure, 'class', [basis], true, cov),
     sectors: table(ctx, 'lt.equity.sectors', e.sectors, e.exposure, 'sector', [basis], true, cov),
     /* W-39 (review V-34b FU2): the engine's observation figure itself (equity.ts topOf: catch-all lines and lines of 0 or below
@@ -535,7 +605,7 @@ export function equityVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Eq
     topThreeSectors: fig(ctx, 'lt.equity.sectors.top3', e.sectorTop3.pct, 'pct'),
     /* W-42 (review V-35, V-36 F1, F2): the engine's count, keys and lines left out (equity.ts topOf), never the rule again */
     topThreeLabel: topThreeLabel(e.sectorTop3.n, e.sectorTop3.notRanked.length,
-      e.sectorTop3.keys.map((k) => plainText(e.sectors.lines.find((l) => l.key === k)?.label ?? k))),
+      e.sectorTop3.keys.map((k) => plainText(e.sectors.lines.find((l) => l.key === k)?.label ?? k)), ctx.deck),
     sectorsNotRanked: notRankedText(e.sectors, e.sectorTop3, 'sector', ctx.deck),
     companiesNotRanked: notRankedText(e.companies, e.top10, 'company', ctx.deck),
     ...(ctx.deck ? { sectorsNotRankedParts: notRankedParts(e.sectors, e.sectorTop3, 'sector') } : {}),
@@ -595,7 +665,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
       /* W-37 (review V-28 F5): "of it" named, so that it cannot be read as the yield */
       ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial (p).`
       : '';
-    return { figure, text, base: baseFig, basis: `${LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
+    return { figure, text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
   };
   return {
     unit: o.unit,
@@ -627,6 +697,8 @@ export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio y
 
 /** W-32: the basis of the weights of the yield and the duration (engine/lookthrough/debt.ts debtAverages). */
 export const LT_DEBT_AVERAGE_BASIS = 'Weighted by market value over the scope\'s pure debt mutual funds only (hybrid and arbitrage schemes, bonds and other holdings are not in it):';
+/** W-163 (D189 U8): the same basis as a client slide prints it. */
+export const LT_DEBT_AVERAGE_BASIS_DECK = 'Weighted by market value over the portfolio\'s pure debt mutual funds only (hybrid and arbitrage schemes, bonds and other holdings are not in it):';
 /** W-32: the debt block records no date of its own; the yield and the duration carry the MF Monitor's. */
 export const LT_DEBT_NO_DATE = 'The debt and hybrid analytics record no date of their own, and no other date stands in for theirs';
 function debtAsOn(mf: Value<DayNumber> | undefined): string {

@@ -67,13 +67,13 @@ export const CLIENT_NEGATIVE_TOTAL_NOTE = "The client's total market value is be
  * Not covered: a client whose every instrument with flows is left out has no node at all, so the adapter answers null
  * for every line and the whole table is the base file's, under the caption that says so (an owner question).
  */
-export function irrHookFrom(returns: ReviewReturns | null | undefined): IrrAggregateHook | undefined {
+export function irrHookFrom(returns: ReviewReturns | null | undefined, opts: { deck?: boolean } = {}): IrrAggregateHook | undefined {
   if (!returns) return undefined;
   const family = returns.scopes.find((x) => x.scope.kind === 'family');
   return (clientId, scope) => {
     if (clientId === null) return null;
     const ids = [...scope.holdingIds];
-    const r = irrAggregateFor(returns, clientId, { ...scope, holdingIds: ids });
+    const r = irrAggregateFor(returns, clientId, { ...scope, holdingIds: ids }, opts);
     if (r !== null || scope.asset === undefined || !family) return r;
     const client = family.result.tree.find((n) => n.level === 'client' && n.clientId === clientId);
     if (!client) return null;
@@ -84,13 +84,16 @@ export function irrHookFrom(returns: ReviewReturns | null | undefined): IrrAggre
     const leftOut = ids.filter((id) => !inTree.has(id) && !noFlow.has(id)).length;
     if (elsewhere + leftOut === 0) return null;
     const verb = (n: number): string => (n === 1 ? 'has' : 'have');
-    const other = 'flows in the IRR file under another asset or product label';
+    // W-163 (D189 U5): a client slide (`deck`) says "the transactions file" and "the portfolio file"
+    const irrFile = opts.deck === true ? 'the transactions file' : 'the IRR file';
+    const baseFile = opts.deck === true ? 'the portfolio file' : 'the base file';
+    const other = `flows in ${irrFile} under another asset or product label`;
     const out = 'that are left out of the IRR tree for an invalid benchmark';
     const of = `of ${ids.length} on this line`;
     const what = leftOut === 0 ? `${plural(elsewhere, 'holding', 'holdings')} ${of} ${verb(elsewhere)} ${other}`
-      : elsewhere === 0 ? `${plural(leftOut, 'holding', 'holdings')} ${of} ${verb(leftOut)} flows in the IRR file ${out}`
+      : elsewhere === 0 ? `${plural(leftOut, 'holding', 'holdings')} ${of} ${verb(leftOut)} flows in ${irrFile} ${out}`
         : `${plural(elsewhere, 'holding', 'holdings')} ${of} ${verb(elsewhere)} ${other} and ${leftOut} ${verb(leftOut)} flows ${out}`;
-    const m = missing(STATUS.NOT_COMPARABLE, `${what}, so the line's XIRR cannot be read from the IRR file, and the base file's figure is not shown in its place.`);
+    const m = missing(STATUS.NOT_COMPARABLE, `${what}, so the line's XIRR cannot be read from ${irrFile}, and ${baseFile}'s figure is not shown in its place.`);
     return { fund: m, bench: m, basis: 'irr-tree' };
   };
 }
@@ -148,14 +151,27 @@ export const XIRR_CAPTION = {
   irr: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are from the IRR file's transactions for this client.",
   mixed: `XIRR and BMXIRR: each holding's row is the base file's figure; the subtotals marked ${SECTION} are from the IRR file's transactions for this client, the other subtotals the base file's figures, weighted by market value.`,
 } as const;
+/**
+ * W-163 (the Moderator's decision D189 (2) U5 under the owner's delegation of 10 Dec 2026; he can overturn it): the caption as
+ * the C-21 slide prints it: "benchmark XIRR (BMXIRR)" where it first names the column, "portfolio file" for the base file,
+ * "transactions file" for the IRR file (D191 (1): "the transactions file" for "the IRR file's transactions"). The column header stays "BMXIRR %"; the screen and the workbook keep XIRR_CAPTION.
+ */
+export const XIRR_CAPTION_DECK = {
+  base: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are the portfolio file's figures, weighted by market value.",
+  irr: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file for this client.",
+  mixed: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the subtotals marked ${SECTION} are from the transactions file for this client, the other subtotals the portfolio file's figures, weighted by market value.`,
+} as const;
 
-function clientVM(s: ClientHoldingsSheet, review: Review, index: number): HoldingsClientVM {
+function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {
+  // W-163 (D189 U5): the words a client slide prints (`deck`); the screen and the workbook keep theirs
+  const cap = deck ? XIRR_CAPTION_DECK : XIRR_CAPTION;
+  const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
   const analyst = s.clientId ? review.labels.clients[s.clientId] : undefined;
   const title = plainText(analyst ?? s.clientLabel ?? NOT_GIVEN.client.label);
   const subtotals = s.rows.filter((r) => r.level !== 'item');
   const fromIrr = subtotals.filter((r) => r.xirrSource === 'irr').length;
   const mixed = fromIrr > 0 && fromIrr < subtotals.length;
-  const caption = mixed ? XIRR_CAPTION.mixed : fromIrr > 0 ? XIRR_CAPTION.irr : XIRR_CAPTION.base;
+  const caption = mixed ? cap.mixed : fromIrr > 0 ? cap.irr : cap.base;
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
@@ -187,8 +203,8 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number): Holdin
   }
   if (s.partial) {
     notes.push(s.partial.byCount
-      ? `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value: ${s.partial.withoutXirr} without XIRR (${f(s.partial.xirrCoveragePct)}% of their holdings covered), ${s.partial.withoutBmXirr} without BMXIRR (${f(s.partial.bmXirrCoveragePct)}%); counted in holdings, as a market value is negative.`
-      : `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value: ${s.partial.withoutXirr} without XIRR (${f(s.partial.xirrCoveragePct)}% of their CMV covered), ${s.partial.withoutBmXirr} without BMXIRR (${f(s.partial.bmXirrCoveragePct)}%).`);
+      ? `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value: ${s.partial.withoutXirr} without XIRR (${f(s.partial.xirrCoveragePct)}% of their holdings covered), ${s.partial.withoutBmXirr} without ${bm} (${f(s.partial.bmXirrCoveragePct)}%); counted in holdings, as a market value is negative.`
+      : `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value: ${s.partial.withoutXirr} without XIRR (${f(s.partial.xirrCoveragePct)}% of their CMV covered), ${s.partial.withoutBmXirr} without ${bm} (${f(s.partial.bmXirrCoveragePct)}%).`);
   }
   /* N2: a subtotal the IRR file cannot give is blank with its reason, per row; never the CMV-weighted figure instead.
      S3 (the follow-up's financial review): a CMV-weighted subtotal that is NOT COMPARABLE (market values of both signs,
@@ -217,11 +233,11 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number): Holdin
   }
   for (const b of blanks) {
     const path = b.paths.join(' and ');
-    const from = b.irr ? ' from the IRR file' : '';
-    if (b.fx !== null && b.fx === b.bx) notes.push(`${path}: XIRR and BMXIRR${from} are blank. ${b.fx}`);
+    const from = b.irr ? (deck ? ' from the transactions file' : ' from the IRR file') : '';
+    if (b.fx !== null && b.fx === b.bx) notes.push(`${path}: XIRR and ${bm}${from} are blank. ${b.fx}`);
     else {
       if (b.fx !== null) notes.push(`${path}: XIRR${from} is blank. ${b.fx}`);
-      if (b.bx !== null) notes.push(`${path}: BMXIRR${from} is blank. ${b.bx}`);
+      if (b.bx !== null) notes.push(`${path}: ${bm}${from} is blank. ${b.bx}`);
     }
   }
   const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed));
@@ -242,11 +258,11 @@ function sentence(reason: string): string {
   return /[.!?]$/.test(c) ? c : c + '.';
 }
 
-export function buildHoldingsVM(review: Review, opts: { irr?: IrrAggregateHook } = {}): HoldingsVM {
-  const sheets = computeHoldingsSheets(review.holdings, opts);
+export function buildHoldingsVM(review: Review, opts: { irr?: IrrAggregateHook; deck?: boolean } = {}): HoldingsVM {
+  const sheets = computeHoldingsSheets(review.holdings, opts.irr ? { irr: opts.irr } : {});
   return {
     columns: holdingsColumns(review.displayUnit),
-    clients: sheets.map((s, i) => clientVM(s, review, i)),
+    clients: sheets.map((s, i) => clientVM(s, review, i, opts.deck === true)),
     empty: sheets.length === 0 ? 'No included holding: the holdings appear once a base file with market values is accepted.' : null,
   };
 }

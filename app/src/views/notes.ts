@@ -154,12 +154,20 @@ export function liquidityLinesLeftOut(review: Review): string[] {
   return liquidityLeftOut(review.holdings, review.totals);
 }
 
-function unknownText(labels: readonly string[]): string {
+/** The Unknown note. W-163 (the Moderator's decision D189 (2) U7 under the owner's delegation of 10 Dec 2026; he can overturn
+ * it): a client slide (`deck`) names the slide's own column, "asset class", for the base file's column "Asset Name". */
+function unknownText(labels: readonly string[], deck = false): string {
   const blank = labels.includes('');
   const named = labels.filter((l) => l !== '').map((l) => plainText(l));
-  if (blank && named.length > 0) return `Unknown: holdings whose Asset Name is blank or not recognised (${named.join(', ')}).`;
-  if (blank) return 'Unknown: holdings whose Asset Name is blank.';
-  return `Unknown: holdings whose Asset Name is not recognised (${named.join(', ')}).`;
+  const col = deck ? 'asset class' : 'Asset Name';
+  if (blank && named.length > 0) return `Unknown: holdings whose ${col} is blank or not recognised (${named.join(', ')}).`;
+  if (blank) return `Unknown: holdings whose ${col} is blank.`;
+  return `Unknown: holdings whose ${col} is not recognised (${named.join(', ')}).`;
+}
+
+/** W-163: the overview's notes as a client slide prints them: the Unknown note in its deck form (by id); every other unchanged. */
+export function deckOverviewNotes(notes: readonly Note[], review: Review): Note[] {
+  return notes.map((n) => (n.id === 'unknown' ? { id: n.id, text: unknownText(review.assets.unknownLabels, true) } : n));
 }
 
 /** The text of each fixed note that applies to this review, by id. */

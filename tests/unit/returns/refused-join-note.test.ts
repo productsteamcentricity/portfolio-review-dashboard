@@ -118,7 +118,8 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
     assert.ok(JSON.stringify(sheet.rows).includes(REFUSED_ONE.replace(/"/g, '\\"')), texts.join('\n'));
     // the deck's forms: no "(D11)", no "(OD-4)"
     const deck = fam.notes.map((n: Any) => deckNoteText(n));
-    assert.ok(deck.includes(REFUSED_ONE.replace(' (D11)', '')));
+    // W-163 (D189 U5, U6, U8): "portfolio", "transactions file", "portfolio file"
+    assert.ok(deck.includes(REFUSED_ONE.replace(' (D11)', '').replace('of this scope', 'of this portfolio').replace('the IRR file holds', 'the transactions file holds').replace("the base file's XIRR", "the portfolio file's XIRR")), deck.join(' | '));
     assert.ok(deck.includes(NOT_MATCHED_ONE.replace(' (OD-4)', '')));
   });
 
@@ -137,7 +138,7 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
     assert.ok(foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
     // These names are long: beside the protected sentences even one item does not fit the footnote's two lines, so the
     // note keeps its count and names no holding (the count-only rule of W-141b, D114, as for the D11 note); the row stays b.
-    assert.ok(foot.includes("1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR. "), foot);
+    assert.ok(foot.includes("1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so its contribution uses the portfolio file's XIRR. "), foot);
     assert.ok(String(s.notes).replace(/\s+/g, ' ').includes(NOT_MATCHED_ONE.replace(' (OD-4)', '')), String(s.notes));
     const tb = s.tables.find((x: Any) => x.name === C24_NAMES.table('contributors'));
     assert.ok(tb.rows.some((rw: Any) => rw.cells.map((c: Any) => c.text).join(' | ') === `${H} | 66.67% | 11.11%${C24_BASE_MARKER} | 7.41 pp`));
@@ -229,7 +230,7 @@ describe('W-152: six refused holdings on one Contributors slide: protected, shor
     for (const s of inv.slides as Any[]) {
       const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
       assert.ok(foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
-      assert.match(foot, /6 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR(\.|: )/);
+      assert.match(foot, /6 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so their contributions use the portfolio file's XIRR(\.|: )/);
       assert.doesNotMatch(foot, /\(D11\)/);
     }
   });
@@ -304,8 +305,8 @@ describe('W-152 fix round (D158 (1)): both notes count-only on one Contributors 
     const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
     assert.ok(foot.includes('Family.') && foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
     const notes = String(s.notes).replace(/\s+/g, ' ');
-    assert.ok(notes.includes("3 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR."), notes);
-    assert.ok(notes.includes("3 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR."), notes);
+    assert.ok(notes.includes("3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR."), notes);
+    assert.ok(notes.includes("3 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so their contributions use the portfolio file's XIRR."), notes);
     const rows = s.tables.flatMap((t: Any) => t.rows.slice(1)).map((rw: Any) => rw.cells[0].text);
     for (const h of holdings) assert.ok(rows.includes(h.instrumentName), h.instrumentName);
   });
