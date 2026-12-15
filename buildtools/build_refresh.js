@@ -384,12 +384,20 @@ function regKeyToDir(rk){ const m=/^(.+)-Reg\(G\)$/.exec(rk||''); return m ? m[1
 function buildER(X, file, prev){
   /* The header row is found by name, not assumed at row 0: the Sep 2026 issue prepends a
      ">>CTB Output" banner and a group-header row (header on row 3) and reorders the columns. */
-  const aoaAll=aoaOf(X,file); let h0=aoaAll.findIndex((r,i)=>i<20 && r && clean(r[0]).toLowerCase()==='scheme name'); if(h0<0) h0=0;
+  /* Nov 2026: the file is a vendor query output with the scheme code first: "Scheme Code | Scheme Name | EXR_Expense
+     Ratio Month End Date | EXR_Base Expense Ratio (%) | EXR_Dir Plan Expense Ratio(%) | SLD_Remarks". The owner's
+     ruling of 15 Dec 2026: the base column is the regular plan's expense ratio and the direct-plan column is the
+     direct plan's. It carries no regular all-in Ratio and no direct base, so those two are absent (-1, read as
+     null) and the precedence below (base first, else the ratio) gives exactly that reading. The header row is the
+     first of the top 20 with a "Scheme Name" cell in column 0 (the earlier layouts) or, failing that, in any column. */
+  const aoaAll=aoaOf(X,file); let h0=aoaAll.findIndex((r,i)=>i<20 && r && clean(r[0]).toLowerCase()==='scheme name');
+  if(h0<0) h0=aoaAll.findIndex((r,i)=>i<20 && r && r.some(c=>clean(c).toLowerCase()==='scheme name')); if(h0<0) h0=0;
   const aoa=aoaAll.slice(h0); const hdr=(aoa[0]||[]).map(c=>clean(c).toLowerCase());
-  const ci=l=>hdr.indexOf(l); const cN=ci('scheme name'), cB=ci('base expratio'), cDB=ci('direct plan base expratio'), cDR=ci('direct plan ratio'), cR=ci('ratio');
-  if([cN,cB,cDB,cDR,cR].some(c=>c<0)) throw new Error('expense ratio: columns not found: '+JSON.stringify(hdr));
+  const ci=l=>hdr.indexOf(l); const QRY=ci('exr_base expense ratio (%)')>=0;
+  const cN=ci('scheme name'), cB=QRY?ci('exr_base expense ratio (%)'):ci('base expratio'), cDB=QRY?-1:ci('direct plan base expratio'), cDR=QRY?ci('exr_dir plan expense ratio(%)'):ci('direct plan ratio'), cR=QRY?-1:ci('ratio');
+  if((QRY?[cN,cB,cDR]:[cN,cB,cDB,cDR,cR]).some(c=>c<0)) throw new Error('expense ratio: columns not found: '+JSON.stringify(hdr));
   const pct=v=>{ const x=num(v); return x==null?null:Math.round(x*100)/10000; };
-  const T=JSON.parse(JSON.stringify(prev||{})); const st={rows:0, updated:0, added:0, sibUpdated:0, sibAdded:0, rNull:0, keptPrior:0, skippedEmpty:0, rotated:0, dirOverReg:0};
+  const T=JSON.parse(JSON.stringify(prev||{})); const st={layout:QRY?'query (base, direct plan)':'ratio, direct ratio, base, direct base', rows:0, updated:0, added:0, sibUpdated:0, sibAdded:0, rNull:0, keptPrior:0, skippedEmpty:0, rotated:0, dirOverReg:0};
   /* expense ratios change slowly: a null in this month's issue keeps last month's value
      rather than blanking it, and a row with neither ratio never creates a key */
   aoa.slice(1).forEach(r=>{ if(!r) return; const nm=clean(r[cN]); if(!nm) return; st.rows++; let _clearD=false;

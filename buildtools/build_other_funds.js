@@ -65,10 +65,11 @@ const stop = msg => { console.error('HARD STOP: ' + msg); process.exit(1); };
    1st of the month; SheetJS returns it a few seconds before local midnight) */
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthOf = d => { if (!(d instanceof Date)) return ''; const t = new Date(d.getTime() + 12 * 3600 * 1000); return MON[t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };
-/* the sum of each scheme's negative Holding(%) rows in the new month's column (3): what the hybrid route leaves out */
+/* the sum of each scheme's negative Holding(%) rows in the new month's column (3): what the hybrid route leaves out.
+   A row marked "Out" is skipped, as both parsers skip it. */
 function negativeSums(aoa, h){
   const m = {};
-  for (let j = h + 1; j < aoa.length; j++){ const r = aoa[j]; if (!r) continue; const k = clean(r[0]); if (!k) continue; const v = num(r[3]); if (v != null && v < 0) m[k] = (m[k] || 0) + v; }
+  for (let j = h + 1; j < aoa.length; j++){ const r = aoa[j]; if (!r) continue; const k = clean(r[0]); if (!k) continue; if (clean(r[2]).toLowerCase() === 'out') continue; const v = num(r[3]); if (v != null && v < 0) m[k] = (m[k] || 0) + v; }
   return m;
 }
 /* the two months the sheet must carry, from the vintage ("31 Oct 2026" -> previous "Oct 2026", new "Nov 2026");
