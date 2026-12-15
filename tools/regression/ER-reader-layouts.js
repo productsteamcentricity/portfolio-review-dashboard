@@ -21,7 +21,9 @@
         carried (B: direct ratio 1.20 against regular base 0.88).
      6. A null keeps the previous value; a row with neither figure adds no key.
      7. The direct sibling key takes the direct figure as its own .r.
-     8. A sheet without the needed columns throws.
+     8. A sheet without the needed columns throws, and so does a query sheet
+        with a ratio column the reader does not recognise (a misspelt optional
+        header must not turn into a silent fallback to the all-in ratio).
    node tools/regression/ER-reader-layouts.js
    ========================================================================== */
 'use strict';
@@ -76,6 +78,8 @@ let threw = false; try { buildER(X, sheet('bad.xlsx', [['x'], ['Scheme Code', 'S
 ok(threw, '8. a query sheet without the direct-plan column throws "columns not found"');
 let threw2 = false; try { buildER(X, sheet('bad2.xlsx', [['Scheme Name', 'Ratio', 'Base Expratio']]), {}); } catch (e) { threw2 = /columns not found/.test(e.message); }
 ok(threw2, '8. an earlier-layout sheet without the direct columns throws "columns not found"');
+let threw3 = ''; try { buildER(X, sheet('bad3.xlsx', [['x'], hdrC.map(h => h === 'EXR_Dir Plan Base Expense Ratio (%)' ? 'EXR_Dir Plan Base Expense Ratio %' : h), [1, 'Alpha Flexi Cap Fund-Reg(G)', 46356, 2.19, 1.78, 0.67, 0.49, 'Nil']]), {}); } catch (e) { threw3 = e.message; }
+ok(/not recognised/.test(threw3) && /dir plan base/.test(threw3), '8. a query sheet with a misspelt direct-base header throws and names the column');
 ok(same(PREV, { 'Epsilon Index Fund-Reg(G)': { r: 0.005, d: 0.0021 }, 'Epsilon Index Fund(G)-Direct Plan': { r: 0.0021, d: null }, 'Zeta Old Fund-Reg(G)': { r: 0.01, d: 0.004 } }), '6. the previous table passed in is not changed');
 fs.rmSync(dir, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

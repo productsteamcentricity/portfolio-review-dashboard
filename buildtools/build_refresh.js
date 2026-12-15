@@ -399,6 +399,10 @@ function buildER(X, file, prev){
   const ci=l=>hdr.indexOf(l); const QRY=ci('exr_base expense ratio (%)')>=0;
   const cN=ci('scheme name'), cB=QRY?ci('exr_base expense ratio (%)'):ci('base expratio'), cDB=QRY?ci('exr_dir plan base expense ratio (%)'):ci('direct plan base expratio'), cDR=QRY?ci('exr_dir plan expense ratio(%)'):ci('direct plan ratio'), cR=QRY?ci('exr_expense ratio(%)'):ci('ratio');
   if((QRY?[cN,cB,cDR]:[cN,cB,cDB,cDR,cR]).some(c=>c<0)) throw new Error('expense ratio: columns not found: '+JSON.stringify(hdr));
+  /* two columns of the query layout are optional, so a misspelt header would read as an absent column and the direct
+     plan would fall back to its all-in ratio without a word: every ratio column of the sheet must be one that is read */
+  if(QRY){ const bound=[cB,cDB,cDR,cR]; const stray=hdr.filter((x,i)=>/ratio/.test(x) && !/date/.test(x) && bound.indexOf(i)<0);
+    if(stray.length) throw new Error('expense ratio: ratio column(s) not recognised: '+JSON.stringify(stray)); }
   const pct=v=>{ const x=num(v); return x==null?null:Math.round(x*100)/10000; };
   const T=JSON.parse(JSON.stringify(prev||{})); const st={layout:QRY?('query ('+(cR>=0?'ratio, ':'')+'base, direct plan'+(cDB>=0?', direct plan base':'')+')'):'ratio, direct ratio, base, direct base', rows:0, baseFallback:0, dirBaseFallback:0, updated:0, added:0, sibUpdated:0, sibAdded:0, rNull:0, keptPrior:0, skippedEmpty:0, rotated:0, dirOverReg:0};
   /* expense ratios change slowly: a null in this month's issue keeps last month's value

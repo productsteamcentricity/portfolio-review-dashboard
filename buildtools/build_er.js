@@ -60,8 +60,11 @@ function main(){
      untouched legacy — still the all-in Ratio. Count it, name a few, guess none. */
   const names = new Set();
   files.forEach(f => { const wb = X.read(fs.readFileSync(f), {type:'buffer', cellDates:true});
-    X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true}).slice(1)
-      .forEach(r => { if (r && String(r[0]||'').trim()) names.add(String(r[0]).trim()); }); });
+    /* the scheme name is in column 0 in the earlier layouts and in column 1 (after the scheme code) in the query layout */
+    const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true});
+    const at = r => (r || []).findIndex(c => String(c == null ? '' : c).trim().toLowerCase() === 'scheme name');
+    const h = rows.findIndex((r, i) => i < 20 && at(r) >= 0), cN = h < 0 ? 0 : at(rows[h]);
+    rows.slice(h < 0 ? 1 : h + 1).forEach(r => { if (r && String(r[cN] == null ? '' : r[cN]).trim()) names.add(String(r[cN]).trim()); }); });
   const covered = Object.keys(T).filter(k => names.has(k) || touched.has(k));
   const stale = Object.keys(T).filter(k => covered.indexOf(k) < 0);
   console.log('\nkeys on BASE terms: ' + covered.length.toLocaleString() + ' / ' + Object.keys(T).length.toLocaleString());
