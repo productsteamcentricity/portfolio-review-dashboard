@@ -120,10 +120,12 @@ export function amountOf(q: Quantity, basePaise: Paise): Paise {
 
 /**
  * The percent `paise` is of `basePaise`, for display only: two decimals, rounded half away from zero (so -25.00, never
- * -24.99). Missing when the base is 0.
+ * -24.99). Missing when the base is 0 or below 0.
  */
 export function pctOf(paise: Paise, basePaise: Paise): Value<number> {
   if (basePaise === 0) return missing(STATUS.NOT_APPLICABLE, 'the base is zero, so there is no percent');
+  // W-160 (D186 (1)): a percent of a base below zero says nothing true: missing, as at zero (the worksheet's dash alone)
+  if (basePaise < 0) return missing(STATUS.NOT_APPLICABLE, 'the base is below zero, so there is no percent');
   const bp = Number(divHalfUp(BigInt(paise) * 10000n, BigInt(basePaise)));
   return present(bp / 100, 'pct', { sources: [], method: SCENARIO_METHOD });
 }

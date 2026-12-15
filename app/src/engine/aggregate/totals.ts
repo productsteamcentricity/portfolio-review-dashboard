@@ -85,9 +85,13 @@ export function groupFigures(members: readonly Holding[], what: string): GroupFi
   const cmvWithInv = moneyTotal(sumPresent(withInv.map((h) => h.cmv)).sum, cmvWithInvParts);
   const allInv = sumPresent(valued.map((h) => h.invested));
   const cmv = present(cmvSum.sum, 'cr', prov(METHOD.cmv));
+  // W-160 (D186 (2)): a share of a market value below zero is not applicable, as at 0 (the partial note then counts
+  // holdings); zero keeps its own reason.
   const investedCoveragePct: Value<number> = cmvSum.sum === 0
     ? missing(STATUS.NOT_APPLICABLE, 'the market value is 0', prov(METHOD.investedCoveragePct))
-    : present(cmvWithInv / cmvSum.sum * 100, 'pct', prov(METHOD.investedCoveragePct));
+    : cmvSum.sum < 0
+      ? missing(STATUS.NOT_APPLICABLE, 'the market value is below zero', prov(METHOD.investedCoveragePct))
+      : present(cmvWithInv / cmvSum.sum * 100, 'pct', prov(METHOD.investedCoveragePct));
   const counts = { withoutInvested: valued.length - withInv.length, invalidInvested: allInv.invalid };
   if (withInv.length === 0) {
     const status = sharedStatus(valued.map((h) => h.invested));
