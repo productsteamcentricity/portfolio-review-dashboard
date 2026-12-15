@@ -62,6 +62,18 @@ function sharedStatus(values: readonly Value<number>[]): MissingStatus {
 }
 
 /**
+ * W-160 (D188 (1)): whether the invested coverage of a line with a market value above zero falls outside 0 to 100 (a
+ * negative fund among the holdings with, or without, an invested value). Decided at the paisa (1e-9 Crore), so 0 and 100
+ * themselves stay, and float noise on a fully covered line (100.00000000000001) is not "outside". The partial note
+ * (views/notes.ts) refuses the same shares.
+ */
+function coverageOutside(withInvCr: number, lineCr: number): 'below' | 'above' | null {
+  const a = Math.round(withInvCr * 1e9);
+  const b = Math.round(lineCr * 1e9);
+  return a < 0 ? 'below' : a > b ? 'above' : null;
+}
+
+/**
  * The figures of a group of included holdings (the total, a class, a product, a liquidity category), summed in the
  * members' order. `what` names the group in the reasons of missing values ("the review", "Equity").
  */
@@ -87,11 +99,17 @@ export function groupFigures(members: readonly Holding[], what: string): GroupFi
   const cmv = present(cmvSum.sum, 'cr', prov(METHOD.cmv));
   // W-160 (D186 (2)): a share of a market value below zero is not applicable, as at 0 (the partial note then counts
   // holdings); zero keeps its own reason.
+  const outside = cmvSum.sum > 0 ? coverageOutside(cmvWithInv, cmvSum.sum) : null;
   const investedCoveragePct: Value<number> = cmvSum.sum === 0
     ? missing(STATUS.NOT_APPLICABLE, 'the market value is 0', prov(METHOD.investedCoveragePct))
     : cmvSum.sum < 0
       ? missing(STATUS.NOT_APPLICABLE, 'the market value is below zero', prov(METHOD.investedCoveragePct))
-      : present(cmvWithInv / cmvSum.sum * 100, 'pct', prov(METHOD.investedCoveragePct));
+      : outside
+        ? missing(STATUS.NOT_APPLICABLE, outside === 'below'
+          ? 'the holdings with an invested value have a market value below zero, so their share is below 0'
+          : 'the holdings with an invested value are worth more than the whole line, so their share is above 100',
+        prov(METHOD.investedCoveragePct))
+        : present(cmvWithInv / cmvSum.sum * 100, 'pct', prov(METHOD.investedCoveragePct));
   const counts = { withoutInvested: valued.length - withInv.length, invalidInvested: allInv.invalid };
   if (withInv.length === 0) {
     const status = sharedStatus(valued.map((h) => h.invested));
