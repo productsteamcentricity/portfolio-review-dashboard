@@ -117,8 +117,8 @@
       "asOnStatus": "NOT AVAILABLE IN SUPPLIED DATA",
       "class": "P",
       "file": "MF_ER_TABLE.json",
-      "records": 14672,
-      "sha256": "4c2acf69c031c7b6aa07f4db6515c84874fdc91956d4989b4cb0a82f06e7baa7",
+      "records": 14749,
+      "sha256": "f8180f5c5214d3ea822fdea63c007891e801e97781dcd6c3dd954dfa25b05cce",
       "source": "DS-V4 Expense Ratio, Accord"
     },
     "MF_PERF": {
