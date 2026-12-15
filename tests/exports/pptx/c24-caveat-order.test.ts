@@ -108,7 +108,8 @@ test('(1) the caveat stays on the face of every page with a contribution: advise
   const cases: Array<[ReturnsScopeVM, number, number[], number, number]> = [
     [adviser, 1, [12], 16, 14],
     [family(9, true, 'one'), 1, [12], 9, 7],
-    [family(30, true, 'none'), 1, [16], 30, 26],
+    // W-163 (D192): the longer words "portfolio file" leave room for one name fewer, so the note counts one more other holding: N30 26 -> 27.
+    [family(30, true, 'none'), 1, [16], 30, 27],
   ];
   for (const [s, pages, rows, N, K] of cases) {
     const r = await render(s);

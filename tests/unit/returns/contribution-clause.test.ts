@@ -282,12 +282,14 @@ describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count
   });
 });
 
-describe('W-154 (ticket check 29, amendment 6; D185): K3 keeps the base\'s face, the scope label on it', () => {
+describe('W-154 (ticket check 29, amendment 6; D185; W-163, D192): K3 keeps the base\'s page and k, the scope label moves to the notes', () => {
   // TC-29's book K3: three holdings without flows (two contribute, one left out at -2 L) beside a joined control. With
   // D178's longer "where given" clause the scope label went to the slide notes (then an EXPECTED GAP); D185's shorter
   // clause keeps the base's face: one page, k = 2, "Family." on the face as on the base 7c4e30c.
+  // W-163 (D192, accepted by the Moderator under the owner's delegation): the longer words "portfolio file" move the label
+  // "Family." from the face to the slide's notes (D114's mechanism); page, k = 2, the true count 3 and the note's names stay.
   const DB = 'Invented Orion Dynamic Bond Fund - Direct Plan - Growth';
-  test('K3 mixed D11 note shortened to k = 2 on one page; "Family." on the face, as on the base', async () => {
+  test('K3 mixed D11 note shortened to k = 2 on one page; "Family." on the notes page (W-163, D192)', async () => {
     const { scope } = vmOf([holding('hD', DB, 0.1, 11.11), holding('hG', GILT, 0.05, 11.11), holding('hR', CREDIT, -0.02, 11.11), holding('hC', CTRL, 0.1, 22.22)], B(CTRL));
     const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
     assert.equal(result.pages, 1);
@@ -295,8 +297,9 @@ describe('W-154 (ticket check 29, amendment 6; D185): K3 keeps the base\'s face,
     const face = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
     const notes = String(s.notes).replace(/\s+/g, ' ');
     assert.ok(face.includes(`3 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR: ${DB}, ${GILT} and 1 other holding.`), face);
-    assert.ok(face.startsWith('Portfolio as on 30 Sep 2026. Family. Contribution in percentage points'), face);
-    assert.ok(notes.startsWith('Contributions cover 3 holdings; 1 holding is left out'), notes);
+    assert.ok(face.startsWith('Portfolio as on 30 Sep 2026. Contribution in percentage points'), face);
+    assert.ok(!face.includes('Family.'), face);
+    assert.ok(notes.startsWith('Family. Contributions cover 3 holdings; 1 holding is left out'), notes);
   });
 });
 
