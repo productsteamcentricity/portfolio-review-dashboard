@@ -1,4 +1,4 @@
-// covers: W-163
+// covers: KI-487 (the W163 wording piece, D189 and D191)
 // W-163 (the Moderator's decision D189 (2) under the owner's delegation of 10 Dec 2026; he can overturn it): the plainer words of
 // the client slides (U1 to U9) and the permanent scan's forms for the words they retire. The screen and the workbook keep their
 // words: each deck form is tested beside the screen's, which stays as it was.
