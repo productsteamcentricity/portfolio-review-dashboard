@@ -15,7 +15,7 @@ import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import {
   deckNoteText, printedOnDeck, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
-  noContributionOf, REFUSED_JOINS_NOTE, refusedJoinsText, type HoldingsWithoutFlowsForm, type RefusedJoinsNote,
+  contributionFormOf, REFUSED_JOINS_NOTE, refusedJoinsText, type HoldingsWithoutFlowsForm, type RefusedJoinsNote,
   NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT,
 } from '../../../views/returns.ts';
 import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -301,10 +301,10 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const short: Array<{ at: number; id: string; names: readonly string[]; form: HoldingsWithoutFlowsForm; text: typeof holdingsWithoutFlowsText }> = [];
   const shortens = sourceOf(allRows).length > 0 && allRows.some(usesBase);
   if (shortens && d11Names !== null && d11Order !== null && d11Names.length > 0) {
-    short.push({ at: d11, id: D11_NOTE, names: d11Names, form: { order: d11Order, deck: true, ...(noContributionOf(scope.notes[d11] as Note) ? { noContribution: true } : {}) }, text: holdingsWithoutFlowsText });
+    short.push({ at: d11, id: D11_NOTE, names: d11Names, form: { order: d11Order, deck: true, ...contributionFormOf(scope.notes[d11] as Note) }, text: holdingsWithoutFlowsText });
   }
   if (shortens && rjNames !== null && rjOrder !== null && rjNames.length > 0) {
-    short.push({ at: rj, id: REFUSED_JOINS_NOTE, names: rjNames, form: { order: rjOrder, deck: true, ...(noContributionOf(scope.notes[rj] as Note) ? { noContribution: true } : {}) }, text: refusedJoinsText });
+    short.push({ at: rj, id: REFUSED_JOINS_NOTE, names: rjNames, form: { order: rjOrder, deck: true, ...contributionFormOf(scope.notes[rj] as Note) }, text: refusedJoinsText });
   }
   scope.notes = scope.notes.map((x) => ({ id: x.id, text: deckNoteText(x) }));
   if (short.length > 0) {

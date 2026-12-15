@@ -31,7 +31,12 @@ import { c14Renderer } from './components/C-14-swot.ts';
 import { C07_ID, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
+import { type DirectDateGap, negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
+import type { Holding } from '../../model/holding.ts';
+import type { DayNumber } from '../../model/value.ts';
+import type { PerformanceResult } from '../../engine/returns/performance.ts';
+import { BENCH_DATES_DIFFER, portfolioQuants } from '../../engine/returns/quants.ts';
+import { scopeHoldingsOf } from '../../views/observations-vm.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
 import { unitName } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
@@ -81,6 +86,36 @@ export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scop
   const leftOut = c13InDeck ? c13LeftOutKeys(vm, scopeLabel, asOnText, measure, upload, composition, c13ExtraNotes) : new Set<string>();
   const narrativeIds = new Set(vm.groups.flatMap((g) => g.items).filter((c) => !('leftOut' in deckTextOf(c)) && !leftOut.has(c.key)).map((c) => c.id));
   return { leftOut, narrativeIds };
+}
+
+/**
+ * W-156 (the Moderator's decisions D163 (4)(b), D179 (1) and D181 (2) under the owner's delegation of 10 Dec 2026; he can
+ * overturn them; ticket check 29 amendment 3): the date gap that explains every fund of the scope not compared, or null. The
+ * scope's funds are those the rule saw (the call observations-vm.ts returnsOfScope makes). Every fund of the scope must be a
+ * Direct-plan fund whose benchmark was refused with quants.ts's BENCH_DATES_DIFFER (compared exactly; the "not known" reason
+ * never qualifies) and that has a 1Y, 3Y or 5Y figure (the compared tenors, D181 (2)); its Direct table's as-on and its
+ * benchmarks' as-on (the Direct bucket that holds its row) are values, one of each across the funds, and differ. A compared
+ * fund leaves no fund unexplained only if there is none: any fund compared, or any other fund, gives null. Data only.
+ */
+export function directDateGapOf(scope: ScopeLookthrough | null, holdings: readonly Holding[], perf: PerformanceResult | null): DirectDateGap | null {
+  if (!scope || !perf) return null;
+  const q = portfolioQuants(scopeHoldingsOf(scope, holdings), perf, { scope: scope.basis.key, risk: null, perfCoversMore: true });
+  if (q.funds.length === 0) return null;
+  const direct = new Set<number>();
+  const bench = new Set<number>();
+  for (const f of q.funds) {
+    if (f.plan !== 'direct' || f.benchmark.name !== null || f.benchmark.why !== BENCH_DATES_DIFFER) return null;
+    if (!(['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value')) return null;
+    const b = (perf.direct ?? []).find((bk) => bk.groups.some((g) => g.funds.some((row) => row.plan === 'direct' && row.key === f.key && f.holdingIds.some((id) => row.holdingIds.includes(id)))));
+    if (!b || b.asOn.kind !== 'value' || !b.benchAsOn || b.benchAsOn.kind !== 'value') return null;
+    direct.add(b.asOn.v);
+    bench.add(b.benchAsOn.v);
+  }
+  if (direct.size !== 1 || bench.size !== 1) return null;
+  const [d] = [...direct];
+  const [bm] = [...bench];
+  if (d === bm) return null;
+  return { directAsOn: d as DayNumber, benchAsOn: bm as DayNumber, funds: q.funds.length };
 }
 
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
@@ -217,7 +252,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;
       // as c07Renderer does, keeping the result: the card keys printed under "What is working" and "What needs attention"
       if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
-      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
+      // W-156 (D163 (4)(b)): the date gap, from the scope's own funds (data only)
+      const directDateGap = directDateGapOf(x, inp.review.holdings, inp.performance);
+      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
       const printed = new Set([...r.working, ...r.attention]);
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };

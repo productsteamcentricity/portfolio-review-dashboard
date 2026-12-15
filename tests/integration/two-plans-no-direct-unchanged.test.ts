@@ -25,9 +25,13 @@ import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 const W115A_DECKS = '417e454bd0ba2071caae6de80bd57c5789738c30c1df62eb6cd720e94bcc0460';
+// Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
+// reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
+// the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
+// byte-identical (unzipped and diffed, base 7c4e30c against the head); the same values in Asia/Kolkata and UTC.
 const TWO_FAMILIES = [
-  'pptx 92a8ef467101792718faf406fc4bc55b91daa15023909fcc2062aee5c8ed0773 xlsx 0ba1750cf0c68c96ff3b15f140f6726e1526b1980c47de2298ce018e6a027e3d',
-  'pptx 6d16b9e320b6d4705110c6cc3dbbdee6dfc7f1cb1b9be66bb3c596068e2ee63f xlsx 346e7e7711c72ae71cf1dc44e02c8f51e8858c7ede93df71b06f1519272fee5a',
+  'pptx bf837a6d09e9df9d6e437938a5809c3690953a5532e72cd2a55f0e07864c0872 xlsx 3b46e4f8ee2a6a52439f150f4e542c848601374042da64ea384e83698255dbb2',
+  'pptx 6848ca84458b20ff0fae60b58c6611f3bf2a0b3006a208d2c6c4cef261715d34 xlsx f801511d1ad62729500535327b1f5ddb2f6196c6024ac0dc5935230b77bbf3bc',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

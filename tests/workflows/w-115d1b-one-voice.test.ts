@@ -46,11 +46,13 @@ describe('W-115d1b: the deck forms, word for word, singular and plural', () => {
     assert.equal(SOME_NOT_BUILT, 'Some tests of this kind are not yet part of this review.');
     assert.equal(noTestOfKindRow('Overlap'), 'Overlap: no test of this kind is part of this review yet.');
   });
-  test('B2 (D150 (M1)): the count opens the lead; the fallback sentence stays as it was (no count)', () => {
+  test('B2 (D150 (M1)): the count opens the lead; W-156 (D163 (4)(a)): the counted fallback carries the count too', () => {
     const r = (id: string) => ({ kind: 'not-evaluated', ruleId: id, ruleVersion: 1, missing: [{ path: 'perf.x', status: 'missing', reason: 'no benchmark' }], reason: 'x' }) as never;
-    // a missing input with no plain reason: the fallback, word for word as before
-    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06')], {}), couldNotBeAssessed('Fund quality', [r('PERF-06')], {}));
-    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06')], {}), 'Fund quality: could not be assessed on the data supplied.');
+    // re-pin (W-156, D163 (4)(a)): the counted fallback was "Fund quality: could not be assessed on the data supplied."; the
+    // uncounted fallback (D109's words) stays as it was
+    assert.equal(couldNotBeAssessed('Fund quality', [r('PERF-06')], {}), 'Fund quality: could not be assessed on the data supplied.');
+    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06')], {}), 'Fund quality: 1 test could not be assessed on the data supplied.');
+    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06'), r('PERF-07')], {}), 'Fund quality: 2 tests could not be assessed on the data supplied.');
   });
   test('B4 and amendment 1: the deck reason, "other" only when a finding is counted; the null branch and the bare line', () => {
     assert.equal(noneFiredDeckReason({ notFired: [nf('A'), nf('B', 'not-evaluated')], suppressed: [] } as never, new Set()), 'No finding for this scope; of the 2 tests, 1 could not be assessed on the data supplied and 1 found nothing');

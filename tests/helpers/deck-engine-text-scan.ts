@@ -94,6 +94,12 @@ export const ASSERTED_W115D: readonly ScanForm[] = [
   { id: 'text check', re: /\btext check\b/gi },
   { id: 'method', re: /\bfour a quadrant\b|\bsix rows at most\b|\beach family kept\b|\bby materiality\b/gi },
   { id: 'not built', re: /\bnot built\b|\bbuilt yet\b/gi },
+  // W-156 (the Moderator's decision D163 (5) under the owner's delegation of 10 Dec 2026; he can overturn it): the four forms
+  // the scan missed; none prints today. "Section 80C", "Sections 80C and 80D" never match (no word boundary inside "80C")
+  { id: 'does not fire', re: /\b(?:does|do|did) not fire\b/gi },
+  { id: 'not yet built', re: /\bnot yet built\b|\bnever built\b/gi },
+  { id: 'text to print', re: /\btext to print\b/gi },
+  { id: 'sections n', re: /\bsections \d+(?: and \d+)?\b/gi },
 ];
 /** W-115d1b (B11; ticket check 27 amendment 5): phrases no asserted form may raise (tests/exports/pptx/w-115d1b-scan.test.ts). */
 export const HONEST_PHRASES: readonly string[] = [
@@ -101,6 +107,8 @@ export const HONEST_PHRASES: readonly string[] = [
   'a default of the issuer', 'The default was cured.', 'The owner of the policy is the client.', 'Policy owner details.', 'Fund (1) holds it',
   'Note (12) below', '(A1)', '(AAA)', '(A1+)', 'Avanti Feeds Ltd.', 'Khanna Feed Ltd.', 'Taiyo Feed Mill Ltd.', 'Roopa Screen Ltd.',
   'HD Fire Protect Ltd.', 'Logix Built Solutions Ltd.', 'Kirloskar Oil Engines Ltd.', 'feeder fund', 'Section 80C', 'Section 2(42A)', 'D-Mart',
+  // W-156 (ticket check 29 amendment 8)
+  'Sections 80C and 80D', 'Fire and built-up property',
 ];
 /** Reported only: "default" (the C-16 labels "In default" are legal) and other section numbers (W-115d's). */
 export const REPORTED: readonly ScanForm[] = [
