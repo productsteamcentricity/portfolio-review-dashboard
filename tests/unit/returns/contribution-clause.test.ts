@@ -299,3 +299,14 @@ describe('W-154: EXPECTED GAP (ticket check 29, amendment 6; for the Moderator):
     assert.ok(notes.startsWith('Family. Contributions cover 3 holdings; 1 holding is left out'), notes);
   });
 });
+
+describe('W-154 (code review V-168a, follow-up 1): one line holding two holdings that both contribute', () => {
+  test('Gilt without flows held by two clients, +10 L each, in a positive family: the note is the base object (no new key), every holding of the line counted', () => {
+    const { note, scope } = vmOf([holding('hA', GILT, 0.1, 7.5), holding('hC', CTRL, 0.3, 22.22), holding('hB', GILT, 0.1, 7.5, { client: 'b' })], B(CTRL));
+    const line = scope().lines.find((l: Any) => l.label === GILT);
+    assert.ok(line !== undefined);
+    assert.deepEqual(note('holdings-without-flows'), { id: 'holdings-without-flows', text: D11_ALL([GILT, GILT]), names: [GILT, GILT], largestFirst: [GILT, GILT] });
+    assert.deepEqual(note('holdings-without-flows', 'client:a'), { id: 'holdings-without-flows', text: D11_ALL([GILT]), names: [GILT], largestFirst: [GILT] });
+    assert.deepEqual(note('holdings-without-flows', 'client:b'), { id: 'holdings-without-flows', text: D11_ALL([GILT]), names: [GILT], largestFirst: [GILT] });
+  });
+});
