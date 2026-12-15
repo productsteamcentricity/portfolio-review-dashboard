@@ -1,11 +1,45 @@
 # Project state
 
-**Last updated:** 15 Dec 2026 (the November 2026 data refresh).
+**Last updated:** 15 Dec 2026 (records round 25, registers-25; the November 2026 data refresh).
 
-- **November 2026 data refresh (15 Dec 2026):** live with PR #257 (main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
+- **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
-  PR #258 (main `d72117c`). The updated SIF file (regular plans) follows in a pull request of its own. Log: docs/refresh-log/2026-11.md,
+  PR #258 (merged 15 Dec 17:39, main `d72117c`). The updated SIF file (regular plans) is live with PR #259 (merged 15 Dec 19:19, main `7c4e30c`);
+  the live page is then 16,578,116 bytes, MD5 `60d7130f7075f16a8f4ea72473633c7c`, and `/next/` 12,763,007 bytes, SHA-256
+  `76c6ad59ab028b6078c6b5c1e6d686f7690af2d0c75fe75202b26d9988741d8f`. The Direct SIF file has no place on the page yet. Log: docs/refresh-log/2026-11.md,
   sections 8 to 11.
+
+- **Records (15 Dec 2026, registers-25, docs only):** PRs #237 to #256 below (13 Dec 2026), the Moderator's decisions D133 to D177 under the delegation of 10 Dec 2026 (D165 is recorded privately), and the owner's instructions of 14 and 15 Dec 2026 for the November refresh as they stand in the refresh log. Main at the time of the last of these pull requests `5ee20b1`; `/next/` after it 12,733,055 bytes, SHA-256
+  `b73c64baa93c89bfd6f9035b1c047dfc0c1060219beb5d42c792d56abab5fef9` (it was 12,658,880 bytes at registers-24); these pull requests changed no data and not `index.html`, so the live page was unchanged by them (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`, before the data refresh above). On the preview now, plus: the worksheet's second screen, where redeemed money goes and a fund picker for a New Addition (PR #238); one mutual fund book for the fund-house figures and the return coverage (PR #240); the SWOT slide without engine text (PR #241); one date for the return data everywhere (PR #242); a guard so that two different funds never share one set of transactions, with an exactly equal name always joining and a true note for a holding whose flows are under a similar name (PRs #243, #247, #252); no percent, contribution or role of a total at or below zero, and a total whose parts cancel exactly read as zero (PRs #244, #248, #256); a Direct-plan holding read at, and shown on its own row at, its own plan's figures, and two plans of one scheme never a pair (PRs #246, #249, #251); no working mark, owner or decision reference, no pointer to the review screen and one voice on the client slides (PRs #245, #250, #254); the Portfolio Quants block on the analyst's screen (PR #255; the slide is not built). Merge times are those of the merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #237 | 13 Dec 01:16 | `ae3da17` | records round 24, second part (documents only) | unchanged: 12,658,880 bytes |
+  | #238 | 13 Dec 02:07 | `ab22118` | worksheet: the screen, part 2 (where redeemed money goes, the New Addition row, the fund picker) | changed: 12,685,493 bytes |
+  | #239 | 13 Dec 02:32 | `c4b088b` | tests: the fund-list memoisation test no longer depends on a 1 ms limit (tests only) | unchanged: 12,685,493 bytes |
+  | #240 | 13 Dec 03:01 | `7fe7f68` | returns: one mutual fund book for the fund-house figures and the return coverage | changed: 12,686,130 bytes |
+  | #241 | 13 Dec 07:06 | `f91a132` | client deck: the SWOT slide no longer prints the engine's own text | changed: 12,688,185 bytes |
+  | #242 | 13 Dec 07:27 | `7d12985` | returns: one date for the return data on every screen, slide and sheet | changed: 12,687,518 bytes |
+  | #243 | 13 Dec 07:49 | `239351b` | returns: two different funds never share one set of transactions (the guarded join) | changed: 12,692,777 bytes |
+  | #244 | 13 Dec 08:09 | `91ebbc4` | allocation: no percent of a total below zero | changed: 12,693,889 bytes |
+  | #245 | 13 Dec 08:28 | `5a04a48` | client deck: no working mark, owner or decision reference on a slide or its notes | changed: 12,698,553 bytes |
+  | #246 | 13 Dec 08:47 | `9301dd6` | returns: a Direct-plan holding is read at its own plan's figures | changed: 12,701,413 bytes |
+  | #247 | 13 Dec 09:03 | `9f3e1b0` | returns: an exactly equal name always joins | changed: 12,701,330 bytes |
+  | #248 | 13 Dec 09:58 | `168ada7` | returns: no share, contribution or role of a total at or below zero | changed: 12,702,760 bytes |
+  | #249 | 13 Dec 10:38 | `cb04820` | performance: a Direct-plan holding on its own row at its own plan's figures | changed: 12,705,139 bytes |
+  | #250 | 13 Dec 13:06 | `18f6e59` | deck: no pointer to the review screen on a client slide | changed: 12,709,693 bytes |
+  | #251 | 13 Dec 13:39 | `fc000ac` | fund quality: two plans of one scheme are never a pair | changed: 12,710,500 bytes |
+  | #252 | 13 Dec 14:04 | `5701d7f` | returns: a true note for a holding whose flows are under a similar name | changed: 12,718,229 bytes |
+  | #253 | 13 Dec 14:24 | `d705f35` | tests: the overlap slide's timing test no longer depends on machine load (tests only) | unchanged: 12,718,229 bytes |
+  | #254 | 13 Dec 15:32 | `3e654a3` | deck: one voice on the client slides | changed: 12,719,844 bytes |
+  | #255 | 13 Dec 15:54 | `ebe7ec2` | screen: the Portfolio Quants block in section 5 | changed: 12,730,471 bytes |
+  | #256 | 13 Dec 16:41 | `5ee20b1` | totals: a total whose parts cancel exactly is zero | changed: 12,733,055 bytes |
+
+- **The owner's instructions of 14 and 15 Dec 2026** for the November refresh (eleven rows, in his own words, in the decision log section 2.4; the refresh log, section 0, holds them in the same words): the November analytics and risk-ratio files, the three monitors, the 40 funds carried at 31 Oct, the collated benchmark files, the expense-ratio files (twice), the Direct SIF file, the updated SIF files, and his three "publish" (PRs #257, #258 and #259).
+- **The Moderator's decisions under the delegation** (decision log section 2.6; the owner can overturn each): D133 to D177, each with its built status (D165 is recorded privately). The row of D175 records the owner's own instruction, not a decision of the Moderator; D174 was overturned by it.
+- **Release blockers:** KI-504 (the join of IRR flows to holdings: the guard is built for the new build, PR #243, with PRs #247 and #252), KI-505 (the book check, PR #240) and KI-506 (the Direct-plan reading, PRs #246, #249 and #251) are CLOSED; OPEN: engine text on client slides (KI-487: the Review Snapshot, the Observations slide, the system sentences, the SWOT slide, the working marks, the pointers to the screen and the one voice are built, PRs #233, #236, #241, #245, #250 and #254; three decided sentences and a scan extension are queued), the reading of the mutual fund book's product labels (KI-513), the same-fund spellings the guard refuses (KI-512) and the Portfolio Quants slide (KI-374: the screen block is built, the slide is not).
+- **Closed or noted:** KI-448 closed by PR #253; KI-504, KI-505 and KI-506 closed; KI-507 built in part; notes on KI-374, KI-458, KI-487, KI-495, KI-499, KI-500 and KI-512; new rows KI-513 to KI-516. The parity matrix rows U-35, U-70, E-56, E-71, E-114 and E-132 carry a note; no status moves.
+- **Next:** the contribution clause and the three decided sentences (queued), the Portfolio Quants slide (part two, after the screen's follow-ups), the same-fund spellings the guard refuses (KI-512), the worksheet's remaining "as live" pieces and its views after the plan, the proofs still to do; the release stays the owner's (question 86).
 
 - **Records (13 Dec 2026, registers-24, docs only):** PRs #233 to #236 below, the owner's rulings 33 and 34, the Moderator's decisions D122 to D132 under the delegation of 10 Dec 2026, and the change to the live page's join of IRR-file transactions to holdings being prepared (CR-0015, TA-28; prepared, NOT published). Main `f095281`; `/next/` 12,658,880 bytes, SHA-256
   `24e5038463530033a03f298307faa8c2776ab06efbc920a85cb09883589c8a30` (it was 12,648,643 bytes at registers-23); the live page is unchanged (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`). On the preview now, plus: the Review Snapshot and the Observations slide print no engine key, no status in capitals, no rule id and no composer reason (PR #233); plain sentences on the Performance, Overlap and Contributors slides, with the reconcile note and the zero-flows line off the deck (PR #236); proof tests that client and adviser scopes add up to the family (PR #235; tests only). Merge times are those of the merge commits (IST).
