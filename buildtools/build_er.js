@@ -17,8 +17,13 @@
 
    Usage:
      node buildtools/build_er.js --files "<July xlsx>" "<Aug xlsx>" \
-          --out buildtools/out/baseer_blocks.json
+          --out buildtools/out/baseer_blocks.json [--prev <table.json>]
    Files are applied left to right, so list them oldest first.
+
+   --prev <table.json>: start from this table (a data/refdata/MF_ER_TABLE.json of an earlier commit) instead of the
+   embedded one. For a re-issue: when a month's file was loaded and the vendor then sends a fuller issue of the same
+   month, the overlay is rebuilt from the table as it stood BEFORE the first load, so that no figure of the
+   superseded issue is carried forward (a null in the new issue keeps the previous value).
    ========================================================================== */
 'use strict';
 const fs = require('fs');
@@ -29,15 +34,17 @@ const { buildER } = require('./build_refresh.js');
 function main(){
   const fi = process.argv.indexOf('--files');
   const oi = process.argv.indexOf('--out');
+  const pi = process.argv.indexOf('--prev');
   if (fi < 0 || oi < 0) throw new Error('usage: --files "<oldest.xlsx>" ... "<newest.xlsx>" --out <blocks.json>');
   const files = process.argv.slice(fi + 1, oi);
   const out = process.argv[oi + 1];
   if (!files.length) throw new Error('no ER files given');
 
   const H = load(); const X = H.XLSX;
-  const prev = global.MF_ER_TABLE || {};
+  const prev = pi > 0 ? JSON.parse(fs.readFileSync(process.argv[pi + 1], 'utf8')) : (global.MF_ER_TABLE || {});
+  if (pi > 0) console.log('starting table: ' + path.basename(process.argv[pi + 1]) + ' (--prev), not the embedded one (' + Object.keys(global.MF_ER_TABLE || {}).length.toLocaleString() + ' keys)');
   const prevKeys = Object.keys(prev);
-  console.log('embedded MF_ER_TABLE: ' + prevKeys.length.toLocaleString() + ' keys');
+  console.log((pi > 0 ? 'starting' : 'embedded') + ' MF_ER_TABLE: ' + prevKeys.length.toLocaleString() + ' keys');
 
   let T = JSON.parse(JSON.stringify(prev));
   const touched = new Set();
@@ -53,8 +60,11 @@ function main(){
      untouched legacy — still the all-in Ratio. Count it, name a few, guess none. */
   const names = new Set();
   files.forEach(f => { const wb = X.read(fs.readFileSync(f), {type:'buffer', cellDates:true});
-    X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true}).slice(1)
-      .forEach(r => { if (r && String(r[0]||'').trim()) names.add(String(r[0]).trim()); }); });
+    /* the scheme name is in column 0 in the earlier layouts and in column 1 (after the scheme code) in the query layout */
+    const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:true});
+    const at = r => (r || []).findIndex(c => String(c == null ? '' : c).trim().toLowerCase() === 'scheme name');
+    const h = rows.findIndex((r, i) => i < 20 && at(r) >= 0), cN = h < 0 ? 0 : at(rows[h]);
+    rows.slice(h < 0 ? 1 : h + 1).forEach(r => { if (r && String(r[cN] == null ? '' : r[cN]).trim()) names.add(String(r[cN]).trim()); }); });
   const covered = Object.keys(T).filter(k => names.has(k) || touched.has(k));
   const stale = Object.keys(T).filter(k => covered.indexOf(k) < 0);
   console.log('\nkeys on BASE terms: ' + covered.length.toLocaleString() + ' / ' + Object.keys(T).length.toLocaleString());
