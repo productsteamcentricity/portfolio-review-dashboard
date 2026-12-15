@@ -61,7 +61,7 @@ export type HoldingsWithoutFlowsNote = Note & { names: readonly string[]; larges
  * W-154 (the Moderator's decision D178, under the owner's delegation of 10 Dec 2026; he can overturn it): the clause
  * prints only for a holding that has a contribution. `noContribution` is also set on a note none of whose holdings has
  * one; `contribution: 'some'` marks a note where only some have one (always two holdings or more, so always plural):
- * "so their contributions, where given, use the base file's XIRR". Both are set from Contributions (its base and its
+ * "so any contribution they have uses the base file's XIRR" (D185, which replaces D178's mixed words). Both are set from Contributions (its base and its
  * rows' holding ids), never from words.
  */
 export type HoldingsWithoutFlowsForm = { order?: readonly string[]; deck?: boolean; countOnly?: boolean; noContribution?: boolean; contribution?: 'some' };
@@ -90,7 +90,7 @@ function namedList(lead: string, names: readonly string[], shown: number, form: 
 /** The clause on the base file's XIRR of a D11 or refused-joins note; empty where no contribution prints (D152). */
 function contributionClause(n: number, form: HoldingsWithoutFlowsForm): string {
   if (form.noContribution === true) return '';
-  const verb = form.contribution === 'some' ? 'their contributions, where given, use' : n === 1 ? 'its contribution uses' : 'their contributions use';
+  const verb = form.contribution === 'some' ? 'any contribution they have uses' : n === 1 ? 'its contribution uses' : 'their contributions use';
   return `, so ${verb} the base file's XIRR${form.deck === true ? '' : ' (D11)'}`;
 }
 
@@ -433,7 +433,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
   // W-152: a refused holding leaves the D11 note for the refused-joins note; D152: no contribution clause where none prints.
   // W-154 (D178): per note, holding by holding: a holding has a contribution when it is in a contributions row and the
   // scope's total is above zero. All of the note's holdings: the clause as before (no new key); none: no clause
-  // (`noContribution`, D152's form); some: "their contributions, where given, use" (`contribution: 'some'`).
+  // (`noContribution`, D152's form); some: "any contribution they have uses" (D185; `contribution: 'some'`).
   const refusedNames = new Map<string, string[]>(rec.refusedJoins.map((x) => [x.holdingId as string, x.irrNames]));
   const contributing = new Set<string>(c.base === 'positive' ? c.rows.flatMap((row) => row.holdingIds.map((h) => h as string)) : []);
   const extraOf = (ids: readonly HoldingId[]): { noContribution?: true; contribution?: 'some' } => {

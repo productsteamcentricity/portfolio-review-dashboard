@@ -1,11 +1,11 @@
 // covers: E-29 D11
-// Worker piece W-154: the clause "so its contribution uses the base file's XIRR" only where the holding has a
+// Worker piece W-154 (the mixed words are D185's, which replace D178's): the clause "so its contribution uses the base file's XIRR" only where the holding has a
 // contribution. The Moderator's decisions D158 (2) and D178 (under the owner's delegation of 10 Dec 2026; he can overturn
 // them) and ticket check 29 (amendments for W-154). Per note (the D11 note and the refused-joins note), holding by
 // holding and scope by scope, from data: a holding has a contribution when it is in some contributions row's holdingIds
 // AND the scope's total market value is above zero. All of the note's holdings: the clause as before, the note object
 // unchanged (no new key). None: no clause (`noContribution`, D152's form). Some (always two holdings or more, so always
-// plural): ", so their contributions, where given, use the base file's XIRR (D11)"; the deck leaves out " (D11)".
+// plural): ", so any contribution they have uses the base file's XIRR (D11)"; the deck leaves out " (D11)".
 // Every figure, count, role, b mark and the coverage sentence are unchanged. Every name is invented.
 // Known answers (365-day year): flows A -1,00,000 on day 0, +1,12,000 on day 365 = 12.00%; flows B -1,00,000, +95,000 =
 // -5.00%. G5: Gilt +20 L (0.2 Cr, base XIRR 7.5%), Credit -10 L, CTRL +30 L (joined, -5%): total 0.4 Cr; Gilt 50% x 7.5%
@@ -84,20 +84,20 @@ const D11_NONE = (names: string[]) => `${names.length === 1 ? '1 holding of this
 const D11_ALL = (names: string[]) => names.length === 1
   ? `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${names[0]}.`
   : `${names.length} holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`;
-const D11_SOME = (names: string[]) => `${names.length} holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR (D11): ${names.join(', ')}.`;
+const D11_SOME = (names: string[]) => `${names.length} holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR (D11): ${names.join(', ')}.`;
 const REF = (h: string, r: string) => `${h} (similar name: ${r})`;
 const REF_NONE = (items: string[]) => `${items.length === 1 ? '1 holding of this scope is' : `${items.length} holdings of this scope are`} not matched to the flows the IRR file holds under a similar name: ${items.join(', ')}.`;
 const REF_ALL1 = (item: string) => `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): ${item}.`;
-const REF_SOME = (items: string[]) => `${items.length} holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions, where given, use the base file's XIRR (D11): ${items.join(', ')}.`;
+const REF_SOME = (items: string[]) => `${items.length} holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR (D11): ${items.join(', ')}.`;
 const LEFT_OUT_1 = (n: number) => `Contributions cover ${n === 1 ? '1 holding' : `${n} holdings`}; 1 holding is left out (no XIRR, or no positive market value).`;
 
 describe('W-154: the text builders (D178 words; k-largest and count-only forms)', () => {
   test('mixed form is plural in every form; deck form drops " (D11)"; count-only keeps the clause', () => {
     const names = ['Gilt', 'Credit', 'Liquid'];
-    assert.equal(holdingsWithoutFlowsText(names, 3, { contribution: 'some' }), "3 holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR (D11): Gilt, Credit, Liquid.");
-    assert.equal(holdingsWithoutFlowsText(names, 1, { contribution: 'some', deck: true, order: ['Liquid', 'Gilt', 'Credit'] }), "3 holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR: Liquid and 2 other holdings.");
-    assert.equal(holdingsWithoutFlowsText(names, 1, { contribution: 'some', deck: true, countOnly: true }), "3 holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR.");
-    assert.equal(refusedJoinsText(['X (similar name: Y)', 'Z (similar name: W)'], 2, { contribution: 'some', deck: true }), "2 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions, where given, use the base file's XIRR: X (similar name: Y), Z (similar name: W).");
+    assert.equal(holdingsWithoutFlowsText(names, 3, { contribution: 'some' }), "3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR (D11): Gilt, Credit, Liquid.");
+    assert.equal(holdingsWithoutFlowsText(names, 1, { contribution: 'some', deck: true, order: ['Liquid', 'Gilt', 'Credit'] }), "3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR: Liquid and 2 other holdings.");
+    assert.equal(holdingsWithoutFlowsText(names, 1, { contribution: 'some', deck: true, countOnly: true }), "3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR.");
+    assert.equal(refusedJoinsText(['X (similar name: Y)', 'Z (similar name: W)'], 2, { contribution: 'some', deck: true }), "2 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR: X (similar name: Y), Z (similar name: W).");
     // noContribution wins over a stray contribution mark (never both on a note as built)
     assert.equal(holdingsWithoutFlowsText(['Gilt'], 1, { noContribution: true, contribution: 'some' }), '1 holding of this scope has no flow in the transactions file: Gilt.');
   });
@@ -122,7 +122,7 @@ describe('W-154: D11 note, one positive family scope (G1, G2, G8, K1, -0.00001 C
       assert.equal(deckNoteText(n), D11_NONE([CREDIT]));
     });
   }
-  test('G5 mixed (Gilt +20 L contributes, Credit -10 L left out): "where given", plural; deck without " (D11)"; figures unchanged', () => {
+  test('G5 mixed (Gilt +20 L contributes, Credit -10 L left out): "any contribution they have", plural; deck without " (D11)"; figures unchanged', () => {
     const { scope, note } = vmOf([holding('hG', GILT, 0.2, 7.5), holding('hR', CREDIT, -0.1, 6), holding('hC', CTRL, 0.3, 22.22)], B(CTRL));
     const s = scope();
     assert.equal(s.coverageText, LEFT_OUT_1(2));
@@ -157,7 +157,7 @@ describe('W-154: refused-joins note (G3, G4, G6) and the two notes side by side 
     assert.equal(text(g4.note('refused-joins')), REF_NONE([REF(H, R)]));
     assert.equal(g4.note('refused-joins').noContribution, true);
   });
-  test('G6 mixed refused (Flexi Cap contributes, Value -5 L left out): "where given"; lines and d11Lines unchanged', () => {
+  test('G6 mixed refused (Flexi Cap contributes, Value -5 L left out): "any contribution they have"; lines and d11Lines unchanged', () => {
     const { note } = vmOf([holding('hH', H, 0.2, 11.11), holding('hV', V, -0.05, 9), holding('hC', CTRL, 0.3, 22.22)], [...A(R), ...A(VR), ...B(CTRL)]);
     const n = note('refused-joins');
     assert.equal(n.text, REF_SOME([REF(H, R), REF(V, VR)]));
@@ -235,7 +235,7 @@ describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count
     const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
     assert.equal(result.pages, 1);
     const all = `${face(inv.slides[0])} ${notesOf(inv.slides[0])}`;
-    assert.ok(all.includes("2 holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR: Invented Gilt, Invented Credit."), all);
+    assert.ok(all.includes("2 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR: Invented Gilt, Invented Credit."), all);
     assert.doesNotMatch(all, /\(D11\)/);
     assert.ok(inv.slides[0].tables.some((t: Any) => t.rows.some((rw: Any) => rw.cells[2]?.text === `7.50%${C24_BASE_MARKER}`)));
   });
@@ -245,14 +245,14 @@ describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count
     const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
     const { scope, note } = vmOf(holdings, fund);
     assert.equal(note('refused-joins').contribution, 'some');
-    assert.match(text(note('refused-joins'))!, /^9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions, where given, use the base file's XIRR \(D11\): /);
+    assert.match(text(note('refused-joins'))!, /^9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR \(D11\): /);
     const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
     assert.equal(result.pages, 1);
     const s = inv.slides[0];
     assert.ok(face(s).includes('Family.'), face(s));
     assert.ok(face(s).includes(C24_SOURCE_MIXED_REFUSED), face(s));
     const all = `${face(s)} ${notesOf(s)}`;
-    assert.match(all, /9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions, where given, use the base file's XIRR(\.| ?: )/);
+    assert.match(all, /9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR(\.| ?: )/);
     assert.doesNotMatch(all, /\(D11\)/);
   });
   test('(ii) D158 (1) 3+3 book with one holding of each list at -1 Cr: both notes mixed and count-only on the notes page; 1 page; scope label on the face', async () => {
@@ -270,33 +270,31 @@ describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count
     assert.equal(result.pages, 1);
     const s = inv.slides[0];
     assert.ok(face(s).includes('Family.') && face(s).includes(C24_SOURCE_MIXED_REFUSED), face(s));
-    assert.ok(notesOf(s).includes("3 holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR."), notesOf(s));
-    assert.ok(notesOf(s).includes("3 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions, where given, use the base file's XIRR."), notesOf(s));
+    assert.ok(notesOf(s).includes("3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR."), notesOf(s));
+    assert.ok(notesOf(s).includes("3 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR."), notesOf(s));
   });
   test('G1 none on the slide: no "contribution uses" of the left-out holding anywhere', async () => {
     const { scope } = vmOf([holding('hR', 'Invented Credit', -0.1, 6), holding('hG', 'Invented Gilt', 0.2, 7.5, { xirr: null }), holding('hC', 'Invented Ctrl', 0.3, 22.22)], B('Invented Ctrl'));
     const { inv } = await deckOf((p) => renderC24(p, scope(), opts));
-    for (const s of inv.slides as Any[]) assert.doesNotMatch(`${face(s)} ${notesOf(s)}`, /contributions? (uses?|, where given)/);
+    for (const s of inv.slides as Any[]) assert.doesNotMatch(`${face(s)} ${notesOf(s)}`, /contributions? uses?|contribution they have/);
   });
 });
 
-describe('W-154: EXPECTED GAP (ticket check 29, amendment 6; for the Moderator): the longer mixed clause can move the scope label off the face', () => {
-  // TC-29's book K3: three holdings without flows (two contribute, one left out at -2 L) beside a joined control. The
-  // pages stay as on the base (1), but the mixed clause is 13 characters longer and the scope label ("Family.") now goes
-  // to the slide notes where the base kept it on the face. C-24's k search (C-24-fund-irr.ts) measures only the protected
-  // sentences; changing it is outside this piece's files (pass-through only). Pinned as built; reported in GATEA.md.
+describe('W-154 (ticket check 29, amendment 6; D185): K3 keeps the base\'s face, the scope label on it', () => {
+  // TC-29's book K3: three holdings without flows (two contribute, one left out at -2 L) beside a joined control. With
+  // D178's longer "where given" clause the scope label went to the slide notes (then an EXPECTED GAP); D185's shorter
+  // clause keeps the base's face: one page, k = 2, "Family." on the face as on the base 7c4e30c.
   const DB = 'Invented Orion Dynamic Bond Fund - Direct Plan - Growth';
-  test('EXPECTED GAP: K3 mixed D11 note shortened to k = 2 on one page; "Family." on the notes page, not on the face', async () => {
+  test('K3 mixed D11 note shortened to k = 2 on one page; "Family." on the face, as on the base', async () => {
     const { scope } = vmOf([holding('hD', DB, 0.1, 11.11), holding('hG', GILT, 0.05, 11.11), holding('hR', CREDIT, -0.02, 11.11), holding('hC', CTRL, 0.1, 22.22)], B(CTRL));
     const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
     assert.equal(result.pages, 1);
     const s: Any = inv.slides[0];
     const face = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
     const notes = String(s.notes).replace(/\s+/g, ' ');
-    assert.ok(face.includes(`3 holdings of this scope have no flow in the transactions file, so their contributions, where given, use the base file's XIRR: ${DB}, ${GILT} and 1 other holding.`), face);
-    // The base (7c4e30c) printed "Portfolio as on 30 Sep 2026. Family. Contribution in ..." on the face, the same k = 2.
-    assert.ok(face.startsWith('Portfolio as on 30 Sep 2026. Contribution in percentage points'), face);
-    assert.ok(notes.startsWith('Family. Contributions cover 3 holdings; 1 holding is left out'), notes);
+    assert.ok(face.includes(`3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR: ${DB}, ${GILT} and 1 other holding.`), face);
+    assert.ok(face.startsWith('Portfolio as on 30 Sep 2026. Family. Contribution in percentage points'), face);
+    assert.ok(notes.startsWith('Contributions cover 3 holdings; 1 holding is left out'), notes);
   });
 });
 
