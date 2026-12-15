@@ -31,14 +31,17 @@ const tcx = (name, category, asset, product) => E.taxClassify({ asset: asset == 
 
 console.log('--- classification ---');
 const SIF = REF.SIF_PERF, names = Object.keys(SIF);
-const EXPECT = ['Arthaya Equity Long Short Fund-Reg(G)', 'Arudha Equity Long-Short Fund-Reg(G)', 'Diviniti Equity Long Short Fund-Reg(G)',
+/* Nov 2026 (updated regular file, 15 Dec 2026): 41 schemes; five more equity long-short ones, read from the list by name */
+const EXPECT = ['Altiva Equity Long-Short Fund-Reg(G)', 'Apex Equity Long-Short Fund-Reg(G)', 'Infinity Equity Long-Short Fund-Reg(G)',
+  'MSIF Equity Long-Short Fund-Reg(G)', 'Summit Equity Long-Short Fund-Reg(G)',
+  'Arthaya Equity Long Short Fund-Reg(G)', 'Arudha Equity Long-Short Fund-Reg(G)', 'Diviniti Equity Long Short Fund-Reg(G)',
   'DynaSIF Equity Long-Short Fund-Reg(G)', 'Qsif Equity Long-Short Fund-Reg(G)', 'Qsif Sector Rotation Long-Short Fund-Reg(G)',
   'Sapphire Equity Long-Short SIF-Reg(G)', 'Titanium Equity Long-Short Fund-Reg(G)', 'WSIF Equity Long-Short Fund-Reg(G)', 'iSIF Equity Long-Short Fund-Reg(G)'].sort();
 ['Equity', 'Hybrid', 'Debt', ''].forEach(a => {
   const eq = names.filter(k => tcx(k, SIF[k].category, a).cls === SEQ).sort();
   const rest = names.filter(k => eq.indexOf(k) < 0);
-  ok(names.length === 30 && JSON.stringify(eq) === JSON.stringify(EXPECT) && rest.every(k => tcx(k, SIF[k].category, a).cls === null),
-    'asset "' + a + '": exactly the 10 equity long-short and sector rotation strategies are ' + SEQ + '; the other 20 unclassified (' + eq.length + ')');
+  ok(names.length === 41 && JSON.stringify(eq) === JSON.stringify(EXPECT) && rest.every(k => tcx(k, SIF[k].category, a).cls === null),
+    'asset "' + a + '": exactly the 15 equity long-short and sector rotation strategies are ' + SEQ + '; the other 26 unclassified (' + eq.length + ')');
 });
 const ex = tcx('Altiva Equity Ex-Top 100 Long-Short Fund-Reg(G)', 'Ex-Top 100 Long-Short Fund');
 ok(ex.cls === null && /ex-top 100/.test(ex.why), 'ex-top 100: unclassified, "' + ex.why + '"');
