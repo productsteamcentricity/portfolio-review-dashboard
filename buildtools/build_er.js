@@ -17,8 +17,13 @@
 
    Usage:
      node buildtools/build_er.js --files "<July xlsx>" "<Aug xlsx>" \
-          --out buildtools/out/baseer_blocks.json
+          --out buildtools/out/baseer_blocks.json [--prev <table.json>]
    Files are applied left to right, so list them oldest first.
+
+   --prev <table.json>: start from this table (a data/refdata/MF_ER_TABLE.json of an earlier commit) instead of the
+   embedded one. For a re-issue: when a month's file was loaded and the vendor then sends a fuller issue of the same
+   month, the overlay is rebuilt from the table as it stood BEFORE the first load, so that no figure of the
+   superseded issue is carried forward (a null in the new issue keeps the previous value).
    ========================================================================== */
 'use strict';
 const fs = require('fs');
@@ -29,15 +34,17 @@ const { buildER } = require('./build_refresh.js');
 function main(){
   const fi = process.argv.indexOf('--files');
   const oi = process.argv.indexOf('--out');
+  const pi = process.argv.indexOf('--prev');
   if (fi < 0 || oi < 0) throw new Error('usage: --files "<oldest.xlsx>" ... "<newest.xlsx>" --out <blocks.json>');
   const files = process.argv.slice(fi + 1, oi);
   const out = process.argv[oi + 1];
   if (!files.length) throw new Error('no ER files given');
 
   const H = load(); const X = H.XLSX;
-  const prev = global.MF_ER_TABLE || {};
+  const prev = pi > 0 ? JSON.parse(fs.readFileSync(process.argv[pi + 1], 'utf8')) : (global.MF_ER_TABLE || {});
+  if (pi > 0) console.log('starting table: ' + path.basename(process.argv[pi + 1]) + ' (--prev), not the embedded one (' + Object.keys(global.MF_ER_TABLE || {}).length.toLocaleString() + ' keys)');
   const prevKeys = Object.keys(prev);
-  console.log('embedded MF_ER_TABLE: ' + prevKeys.length.toLocaleString() + ' keys');
+  console.log((pi > 0 ? 'starting' : 'embedded') + ' MF_ER_TABLE: ' + prevKeys.length.toLocaleString() + ' keys');
 
   let T = JSON.parse(JSON.stringify(prev));
   const touched = new Set();
