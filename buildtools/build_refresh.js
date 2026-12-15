@@ -80,7 +80,7 @@ function findFiles(src){
   return {
     monReg: pick(root, /^Daily MF Monitor(?!.*Direct).*\.xlsx$/i, src),
     monDir: pick(root, /^(Daily )?MF Monitor.*Direct.*\.xlsx$/i, src),
-    sif:    pick(root, /^SIF Monitor/i, src),
+    sif:    pick(root, /^(SIF Monitor|All SIF Reg)/i, src),
     er:     pick(root, /^Expense Ratio/i, src),
     exit:   pick(root, /^Exit Load/i, src),
     stockRet: pick(root, /^Listed Direct Equity/i, src),
@@ -156,9 +156,10 @@ function buildSIF(X, E, file){
   const wb = X.read(fs.readFileSync(file), {type:'buffer', cellDates:true});
   const get = n => X.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true});
   const p = E.parsers.parseSIF(wb.SheetNames, get);
-  const out = {}; const dropped = [];
+  const out = {}; const dropped = [], notLaunched = [];
   /* the runtime parser has no junk filter yet; apply the same rule the patch adds */
   const rows = get(wb.SheetNames[0]); const h=findHeader(rows); const hdr=rows[h]||[]; const hasCat = colInRow(hdr,['category'])>=0;
+  const cAsset = colInRow(hdr,['asset type']); const assetOf = {}; if (cAsset>=0) rows.slice(h+1).forEach(r=>{ const nm=clean((r||[])[0]), a=clean((r||[])[cAsset]); if(nm&&a) assetOf[nm]=a; });
   let skipGroup=false; const groupSkipped=new Set();
   for (let i=h+1;i<rows.length;i++){ const nm=clean((rows[i]||[])[0]); if(!nm) continue; if(/^category\s*:/i.test(nm)){ skipGroup=/bench/i.test(nm); continue; } if(skipGroup) groupSkipped.add(nm); }
   Object.keys(p.SIF_PERF).forEach(k => { const r=p.SIF_PERF[k];
@@ -166,8 +167,14 @@ function buildSIF(X, E, file){
     /* the runtime maps `amc` from a "Month End" column; from Sep 2026 that column carries the
        month-end DATE, not a fund house. Nothing reads SIF .amc, but a date is not an AMC. */
     if (r.amc && /\bGMT[+-]\d{4}\b/.test(r.amc) && !isNaN(Date.parse(r.amc))) r.amc='';
+    /* Dec 2026 template: a scheme not launched yet is listed with no AUM, no inception and no return. It is nobody's
+       holding, and as a key it would only enter the name-match pool. */
+    if (r.aum==null && !r.inception && Object.keys(r.r||{}).every(q=>r.r[q]==null)) { notLaunched.push(k); return; }
+    /* the same template gives the category as a bare "Long-Short Fund" and the asset class in a column of its own;
+       the two are joined, as the earlier issues wrote them ("Equity Long-Short Fund", "Hybrid Long-Short Fund") */
+    if (/^long[- ]short fund$/i.test(r.category||'') && assetOf[k]) r.category=assetOf[k]+' '+r.category;
     out[k]=r; });
-  return { SIF_PERF: out, date: p.date, stats: { parsed: Object.keys(p.SIF_PERF).length, kept: Object.keys(out).length, dropped } };
+  return { SIF_PERF: out, date: p.date, stats: { parsed: Object.keys(p.SIF_PERF).length, kept: Object.keys(out).length, dropped, notLaunched } };
 }
 
 /* ---------- look-through carry-forward ----------
@@ -561,4 +568,4 @@ function main(){
   if(out){ fs.writeFileSync(out, JSON.stringify({blocks:B, report})); console.log('wrote '+out+' ('+fs.statSync(out).size.toLocaleString()+' bytes)'); }
 }
 if(require.main===module) main();
-module.exports = { buildER, buildStockRet, regKeyToDir, aoaOf, clean, num, carryForwardLookThroughs, hybridFromAoa, normco, negativeRowsFromAoa, buildNegativeRows, negativeRowsFile, OTHER_KINDS };
+module.exports = { buildSIF, buildER, buildStockRet, regKeyToDir, aoaOf, clean, num, carryForwardLookThroughs, hybridFromAoa, normco, negativeRowsFromAoa, buildNegativeRows, negativeRowsFile, OTHER_KINDS };
