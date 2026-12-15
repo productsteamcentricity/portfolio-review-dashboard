@@ -4,12 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Data (November 2026 refresh: performance, SIF and look-through as on 30 Nov 2026; in review, not published)
-- **Fund performance (Regular and Direct), SIF performance, benchmark returns, the equity, hybrid and debt look-through and the stock master move to the
-  vendor's files as on 30 Nov 2026.** `index.html` MD5 `4EC2AD593398926D30EF18EF73F03AFC` → `BE23D891D65E4957EADD9F8F7FECEE6A` (16,545,749 → 16,568,359
-  bytes); `data/refdata` regenerated; `/next/` built from the same data, 12,760,497 bytes, SHA-256
-  `9f2ac87f21e461143511be6cf4acd0bb8023f6f666a582071810c9de6f4d08ed`. Risk ratios stay as on 31 Oct 2026 and 40 hybrid look-throughs (children's and
-  retirement funds) stay at the 31 Oct 2026 vintage until their files arrive. Log: [docs/refresh-log/2026-11.md](docs/refresh-log/2026-11.md).
+### Data (November 2026 refresh: performance, SIF, look-through, risk ratios and expense ratios as on 30 Nov 2026; in review, not published)
+- **Fund performance (Regular and Direct), SIF performance, benchmark returns, the equity, hybrid and debt look-through, the stock master,
+  the risk ratios and the expense ratios move to November 2026.** `index.html` MD5 `4EC2AD593398926D30EF18EF73F03AFC` →
+  `2CA01D28F8DFAE56862202269E3AADA2` (16,545,749 → 16,568,865 bytes); `data/refdata` regenerated; `/next/` built from the same data,
+  12,759,354 bytes, SHA-256 `fa6f39406cdbaa1a06c83299d751059e9b7a80b6812d0a98472a52861bf4902b`. Log:
+  [docs/refresh-log/2026-11.md](docs/refresh-log/2026-11.md).
+- **Risk ratios as on 30 Nov 2026** from the in-house workbook (1,088 funds; the control run as on 31 Oct 2026 reproduces October's
+  metrics with 0 differing rows), built from a collated benchmark master that is kept outside the repository.
+- **The 40 children's and retirement funds carried at the 31 Oct 2026 vintage are refreshed** from the vendor's November Other Funds
+  file; one matured target-maturity debt fund stays at that vintage.
+- **Expense ratios from the November file** (owner's ruling of 15 Dec 2026: its base column is the regular plan's ratio, its
+  direct-plan column the direct plan's); 136 direct figures above their regular figure are cleared by the reader's existing test.
+- **`buildtools/build_other_funds.js`** takes its months from `--vintage` and adds a fund's negative rows back in its 100% check;
+  **`buildER`** reads the vendor's query layout.
 - **`buildtools/build_refresh.js` reads the November issue as the vendor sent it:** equity analytics in numbered parts, the short file names, three rows
   above the header, the month cell checked against `--date`, the Direct monitor named without "Daily"; a carried record's rows keep their vintage date.
 - **Tests pinned to October's data are re-pinned (tests and `tools/regression` only):** month facts re-derived, subjects chosen by property, the hybrid
