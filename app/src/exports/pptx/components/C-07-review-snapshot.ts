@@ -254,14 +254,24 @@ export const C07_WORDS = {
   noOverlap: 'the overlap of this portfolio is not available',
 } as const;
 
-/** W-163 (D189 U3): the F10 dash reason when no pair of the ticked funds reaches the threshold. */
-export function c07NoPairText(thresholdText: string): string {
-  return `no pair of these funds is at or above ${thresholdText}`;
+/** W-163 (D189 U3, corrected by D193, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it):
+ * the F10 dash reason when no pair of the ticked funds reaches the threshold. It names how many funds were compared (`compared`,
+ * the number of funds ticked, read from the overlap view-model's matrix, never from words): the analyst may have ticked only
+ * some of the funds, and "these funds" has no antecedent on C-07. */
+export function c07NoPairText(compared: number, thresholdText: string): string {
+  return `no pair of the ${compared} funds compared is at or above ${thresholdText}`;
 }
 
-/** W-163 (D189 U2): the end of the F10 note's first sentence: nothing at a threshold of 0, otherwise ", of these funds at or above x". */
+/** W-163 (D189 U2, corrected by D193): the end of the F10 note's first sentence: nothing at a threshold of 0, otherwise
+ * ", at or above x" (the subset is named at the head of the sentence, c07PairSentence). */
 export function c07PairOf(thresholdPct: number, thresholdText: string): string {
-  return thresholdPct === 0 ? '' : `, of these funds at or above ${thresholdText}`;
+  return thresholdPct === 0 ? '' : `, at or above ${thresholdText}`;
+}
+
+/** W-163 (D193): the F10 note's first sentence, "Overlap: the highest pair of the <n> funds compared is <A> and <B>, <x>%."
+ * with the threshold clause after the figure when the threshold is above 0. <n> is the number of funds ticked. */
+export function c07PairSentence(compared: number, labelA: string, labelB: string, figureText: string, thresholdPct: number, thresholdText: string): string {
+  return `Overlap: the highest pair of the ${compared} funds compared is ${labelA} and ${labelB}, ${figureText}${c07PairOf(thresholdPct, thresholdText)}.`;
 }
 
 /** W-66b B1: the facts strip (architecture §11) from the view-models the deck receives for this scope (see the header). */
@@ -350,10 +360,11 @@ export function c07Facts(src: C07Sources): C07Facts {
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;
   const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
-    : dashOf('F10', 'Overlap', ol ? c07NoPairText(ol.meta.thresholdText) : src.overlapWhy ?? C07_WORDS.noOverlap);
+    : dashOf('F10', 'Overlap', ol ? c07NoPairText(ol.matrix.fundIndexes.length, ol.meta.thresholdText) : src.overlapWhy ?? C07_WORDS.noOverlap);
   // W-107a: the share of the ticked pairs at or above the high-overlap threshold ends the F10 note (a protected note)
   const share = ol && pair && src.overlapHigh ? c07OverlapShareSentence(src.overlapHigh) : null;
-  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}${c07PairOf(ol.meta.thresholdPct, ol.meta.thresholdText)}.${share ? ` ${share}` : ''}`, sentence(ol.asOn));
+  // W-163 (D193): the sentence names how many funds were compared (the funds ticked: the matrix's rows), at every threshold
+  if (ol && pair) notes.push(`${c07PairSentence(ol.matrix.fundIndexes.length, pair.labelA, pair.labelB, displayText(pair.figure.display), ol.meta.thresholdPct, ol.meta.thresholdText)}${share ? ` ${share}` : ''}`, sentence(ol.asOn));
   // W-74: the holdings behind F5 and F6 (the equity look-through) and the two funds of F10 read from an uploaded statement,
   // with section 4's mark, and its dates sentence (protected notes)
   const upEq = eq ? vmUploadItems(eq.contributors) : [];

@@ -18,6 +18,7 @@ import type { DayNumber } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
 import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
+import { deckScopeReason } from '../../views/lookthrough.ts';
 import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
 import { formatDay, ymdToDay } from '../../engine/dates.ts';
 import { CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, PROXY_DEFAULT } from '../../observations/rules/div-08.ts';
@@ -47,9 +48,10 @@ export const DECK_NO_MF = 'this portfolio holds no mutual fund of positive value
 export const DECK_NO_COMPANY_LIST = 'fewer than two funds of the portfolio have a company list';
 export const DECK_FEWER_EQUITY_FUNDS = 'the portfolio holds fewer than two funds with equity';
 export const DECK_NO_COMPANY_LISTED = 'no holding of the portfolio lists a company: each has no company list, or one whose only lines name no company (cash, the source\'s own "Others") or give no weight';
-/** W-163: an engine reason in the deck's words, by exact comparison (D112); any other reason as it is. */
+/** W-163: an engine reason in the deck's words, by exact comparison (D112); W-163 fix round (D193): every other engine reason
+ * with "scope" through the look-through's deck list (views/lookthrough.ts deckScopeReason); any other reason as it is. */
 export function deckPlainReason(reason: string): string {
-  return reason === R_NO_COMPANY_LIST ? DECK_NO_COMPANY_LIST : reason === R_FEWER_EQUITY_FUNDS ? DECK_FEWER_EQUITY_FUNDS : reason;
+  return reason === R_NO_COMPANY_LIST ? DECK_NO_COMPANY_LIST : reason === R_FEWER_EQUITY_FUNDS ? DECK_FEWER_EQUITY_FUNDS : deckScopeReason(reason);
 }
 
 /**

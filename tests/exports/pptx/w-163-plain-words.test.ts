@@ -5,7 +5,18 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSERTED_W163, HONEST_PHRASES, scanTexts, type ScanText } from '../../helpers/deck-engine-text-scan.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { C07_WORDS, c07Facts, c07NoPairText, c07PairOf } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { selectOverlap, FUND_WEIGHT_REASON } from '../../../app/src/engine/overlap.ts';
+import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
+import { BASE_CLIENTS_LEAD, BASE_CLIENTS_LEAD_DECK, BASE_CLIENTS_NOTE, baseClientsWithoutRowsText, deckNoteText, SCREEN_MISSING_LEAD } from '../../../app/src/views/returns.ts';
+import { deckScopeReason, LT_DECK_LEADS } from '../../../app/src/views/lookthrough.ts';
+import { neverRankedLead } from '../../../app/src/engine/lookthrough/equity.ts';
+import { buildLookthroughContext } from '../../../app/src/engine/lookthrough/provider.ts';
+import { buildMatchContext } from '../../../app/src/engine/match/resolve-holdings.ts';
+import { refdataBlock } from '../../helpers/legacy-engine.ts';
 import { C17_LEGEND_LEAD, C17_MATRIX_LABEL } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED, C24_SOURCE_MIXED_REFUSED } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import {
@@ -81,12 +92,13 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.equal(R_NO_EQUITY, C07_WORDS.noEquity);
     assert.equal(C07_WORDS.noHouse, 'this portfolio has no fund house share');
     assert.equal(C07_WORDS.noOverlap, 'the overlap of this portfolio is not available');
-    assert.equal(c07NoPairText('99.00%'), 'no pair of these funds is at or above 99.00%');
+    // D193 (corrects D189 U3): the sentence names how many funds were compared
+    assert.equal(c07NoPairText(3, '99.00%'), 'no pair of the 3 funds compared is at or above 99.00%');
   });
 
-  test('U2: "of the selected funds at or above 0.00%" goes at a threshold of 0; otherwise "of these funds"', () => {
+  test('U2 (D193): "of the selected funds at or above 0.00%" goes at a threshold of 0; otherwise ", at or above x" after the figure', () => {
     assert.equal(c07PairOf(0, '0.00%'), '');
-    assert.equal(c07PairOf(20, '20.00%'), ', of these funds at or above 20.00%');
+    assert.equal(c07PairOf(20, '20.00%'), ', at or above 20.00%');
     const vm = { counts: { pairsAmongSelected: 3, pairsShown: 1, selected: 3 }, meta: { thresholdPct: 45, thresholdText: '45.00%' } } as never;
     assert.equal(overlapCountSentence(vm), '1 of 3 pairs among the 3 selected funds is at or above 45.00%');
     assert.equal(overlapCountSentence(vm, true), '1 of 3 pairs among these 3 funds is at or above 45.00%');
@@ -135,7 +147,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     for (const [engine, deck] of Object.entries(LT_DECK_REASONS)) {
       assert.match(engine, /\bscope\b/);
       assert.deepEqual(formsOf(deck), [], deck);
-      assert.equal(deck, engine.replace(/\bscope\b/, 'portfolio'));
+      assert.equal(deck, engine.replace(/\bscope\b/g, 'portfolio'));
     }
   });
 
@@ -210,5 +222,217 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
 
   test('U9: "Colours on this slide:"', () => {
     assert.equal(C17_LEGEND_LEAD, 'Colours on this slide:');
+  });
+});
+
+// ---- W-163 fix round (V-171b B1, F1, F2; the Moderator's decision D193, which corrects D189 U2 and U3) ----------------------
+/** Four invented equity funds of the look-through world (tests/helpers/lookthrough-world.ts), each pair worked by hand from the
+ * company weights there (the smaller weight of each company both hold, summed):
+ *   Papa and Quebec: HDFC Bank min(20 + 10, 10) = 10, Infosys min(20, 25) = 20, Nil Weight min(0, 1) = 0: 30.00
+ *   Papa and Romeo: HDFC Bank min(30, 7.126) = 7.126: 7.13;  Quebec and Romeo: HDFC Bank min(10, 7.126): 7.13
+ *   Papa and Index One: Infosys min(20, 50.25) = 20.00;  Quebec and Index One: Infosys min(25, 50.25) = 25.00
+ *   Romeo and Index One: no company in common: 0.00
+ * The family's highest pair is Papa and Quebec, 30.00. */
+const PAPA = 'Papa Flexi Cap Fund-Reg(G)', QUEBEC = 'Quebec Large Cap Fund-Reg(G)', ROMEO = 'Romeo Value Fund-Reg(G)', INDEX1 = 'Index One Fund-Reg(G)';
+function familyOf(names: readonly string[]) {
+  let folio = 0;
+  const rows = names.map((n) => bookRow({ name: n, asset: 'Equity', mv: 10 * 1e7, folio: `B1-${++folio}` }));
+  const review = ltReviewOf(rows as never);
+  const fam = lookthroughForReview(review, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((x) => x.basis.scope.kind === 'family')!;
+  return { review, fam };
+}
+/** C-07's F10 fact and note for the funds ticked (by name) at a threshold, built as screen-deck.ts builds them. */
+function f10Of(names: readonly string[], ticked: readonly string[], thresholdPct: number) {
+  const { review, fam } = familyOf(names);
+  const sel = fam.overlap.funds.filter((f) => ticked.includes(f.label)).map((f) => f.index);
+  assert.equal(sel.length, ticked.length, 'every ticked fund is in the overlap');
+  const overlap = buildOverlapVM({ result: fam.overlap, selection: selectOverlap(fam.overlap, { selected: sel, thresholdPct }), holdings: review.holdings, unit: 'crore' });
+  const facts = c07Facts({ overview: standardVM(), scope: 'family', overlap });
+  return { sel, overlap, f10: facts.facts.find((x) => x.id === 'F10')!, note: facts.notes.find((n) => n.startsWith('Overlap:')) ?? null };
+}
+
+describe('W-163 fix round, B1 (D193): the C-07 overlap sentence names how many funds were compared', () => {
+  test('V18\'s case: four funds, two ticked whose pair is not the family\'s highest, threshold 0: the subset is named', () => {
+    const r = f10Of([PAPA, QUEBEC, ROMEO, INDEX1], [QUEBEC, ROMEO], 0);
+    // the count is the ticked funds' (2), never read from the words
+    assert.equal(r.overlap.matrix.fundIndexes.length, r.sel.length);
+    assert.equal(r.note, `Overlap: the highest pair of the 2 funds compared is ${QUEBEC} and ${ROMEO}, 7.13%.`);
+    // the family's 30.00 pair is not claimed: the sentence says the 2 funds compared, and no "the highest pair is"
+    assert.ok(!/the highest pair is/.test(r.note!));
+  });
+
+  test('all four ticked, threshold 0: the family\'s highest pair, "of the 4 funds compared"', () => {
+    const r = f10Of([PAPA, QUEBEC, ROMEO, INDEX1], [PAPA, QUEBEC, ROMEO, INDEX1], 0);
+    assert.equal(r.note, `Overlap: the highest pair of the 4 funds compared is ${PAPA} and ${QUEBEC}, 30.00%.`);
+  });
+
+  test('two funds of two, threshold 0', () => {
+    const r = f10Of([PAPA, QUEBEC], [PAPA, QUEBEC], 0);
+    assert.equal(r.note, `Overlap: the highest pair of the 2 funds compared is ${PAPA} and ${QUEBEC}, 30.00%.`);
+  });
+
+  test('a threshold above 0: the threshold clause stays after the figure', () => {
+    const r = f10Of([PAPA, QUEBEC, ROMEO, INDEX1], [PAPA, QUEBEC, ROMEO, INDEX1], 25);
+    assert.equal(r.note, `Overlap: the highest pair of the 4 funds compared is ${PAPA} and ${QUEBEC}, 30.00%, at or above 25.00%.`);
+    // three ticked (Papa, Romeo, Index One: pairs 7.13, 20.00, 0.00) at 20: the highest is Papa and Index One, 20.00
+    const t = f10Of([PAPA, QUEBEC, ROMEO, INDEX1], [PAPA, ROMEO, INDEX1], 20);
+    assert.equal(t.note, `Overlap: the highest pair of the 3 funds compared is ${PAPA} and ${INDEX1}, 20.00%, at or above 20.00%.`);
+  });
+
+  test('no pair at or above the threshold: the dash reason names the funds compared', () => {
+    const r = f10Of([PAPA, QUEBEC, ROMEO, INDEX1], [QUEBEC, ROMEO], 20);
+    assert.equal(r.note, null);
+    assert.equal(r.f10.why, 'no pair of the 2 funds compared is at or above 20.00%');
+    const t = f10Of([PAPA, QUEBEC, ROMEO, INDEX1], [PAPA, ROMEO, INDEX1], 31);
+    assert.equal(t.f10.why, 'no pair of the 3 funds compared is at or above 31.00%');
+  });
+});
+
+describe('W-163 fix round, F1 (D193): the names rule note on the C-24 notes page', () => {
+  test('"Clients of the portfolio file ..." on a slide; the screen and the workbook keep "base file"; the scan catches the old one', () => {
+    const screen = baseClientsWithoutRowsText([{ clientLabel: 'Ira Invented' }, { clientLabel: 'Om Invented' }] as never)!;
+    assert.equal(screen, 'Clients of the base file with no fund rows in the transactions file: Ira Invented, Om Invented; the two files are joined on the exact client name.');
+    assert.ok(screen.startsWith(BASE_CLIENTS_LEAD));
+    const deck = deckNoteText({ id: BASE_CLIENTS_NOTE, text: screen });
+    assert.equal(deck, 'Clients of the portfolio file with no fund rows in the transactions file: Ira Invented, Om Invented; the two files are joined on the exact client name.');
+    assert.ok(deck.startsWith(BASE_CLIENTS_LEAD_DECK));
+    assert.deepEqual(formsOf(deck), []);
+    assert.deepEqual(formsOf(screen), ['base file', 'base file'], 'the scan form "base file" catches the old sentence on a slide and on its notes page');
+    // by the note's id only: the same words under another id are left as they are
+    assert.equal(deckNoteText({ id: 'other', text: screen }), screen);
+  });
+});
+
+/**
+ * Every string the engine writes (app/src/engine/**), read from the source: a literal or template (its `${...}` parts kept as
+ * written). A small reader of TypeScript: comments, quotes, templates (nested) and regular-expression literals.
+ */
+function engineLiterals(): { file: string; text: string }[] {
+  const root = fileURLToPath(new URL('../../../app/src/engine/', import.meta.url));
+  const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith('.ts') ? [join(d, e.name)] : []));
+  const out: { file: string; text: string }[] = [];
+  for (const path of files(root)) {
+    const src = readFileSync(path, 'utf8');
+    const file = relative(root, path).replace(/\\/g, '/');
+    let i = 0;
+    const quoted = (q: string): string => { i++; let t = ''; while (i < src.length && src[i] !== q) { if (src[i] === '\\') { t += src[i + 1]; i += 2; continue; } t += src[i++]; } i++; return t; };
+    const template = (): string => {
+      let t = '';
+      while (i < src.length) {
+        const c = src[i]!;
+        if (c === '\\') { t += src[i + 1]; i += 2; continue; }
+        if (c === '`') { i++; return t; }
+        if (c === '$' && src[i + 1] === '{') {
+          i += 2; const from = i; let depth = 1;
+          while (i < src.length && depth > 0) {
+            const d = src[i]!;
+            if (d === '{') { depth++; i++; } else if (d === '}') { depth--; if (depth > 0) i++; } else if (d === '`') { i++; out.push({ file, text: template() }); } else if (d === '\'' || d === '"') out.push({ file, text: quoted(d) }); else i++;
+          }
+          t += `\${${src.slice(from, i)}}`; i++; continue;
+        }
+        t += c; i++;
+      }
+      return t;
+    };
+    while (i < src.length) {
+      const c = src[i]!;
+      if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+      if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 2; continue; }
+      if (c === '`') { i++; out.push({ file, text: template() }); continue; }
+      if (c === '\'' || c === '"') { out.push({ file, text: quoted(c) }); continue; }
+      if (c === '/') {
+        let k = i - 1; while (k >= 0 && /\s/.test(src[k]!)) k--;
+        if (k < 0 || '(,=:[!&|?{};'.includes(src[k]!) || src.slice(k - 5, k + 1) === 'return') {
+          i++;
+          while (i < src.length && src[i] !== '/') { if (src[i] === '\\') i++; else if (src[i] === '[') { while (src[i] !== ']') { if (src[i] === '\\') i++; i++; } } i++; }
+          i++; continue;
+        }
+      }
+      i++;
+    }
+  }
+  return out;
+}
+
+/** The engine's words with "scope" that never reach a slide, each with why (file and text, exactly). A new string with "scope"
+ * that is not here must have its deck form (deckScopeReason), or this test fails. */
+const NOT_ON_A_SLIDE: Readonly<Record<string, string>> = {
+  "aggregate/amc.ts: market value over the market value of the scope's mutual-fund book, not of its total value": 'provenance method',
+  "aggregate/amc.ts: sum of the market values of the scope's holdings outside the mutual-fund book": 'provenance method',
+  'aggregate/amc.ts: one fund house the scope has': 'provenance method',
+  "aggregate/amc.ts: market value of the scope's mutual-fund book (the funds with no house given in the book and in no house), not of its total value": 'provenance method',
+  'lookthrough/block.ts: a holding of the scope has no look-through record': 'a thrown program fault, never printed',
+  'lookthrough/equity.ts: ${lines.length} ${label} the scope has (fewer than ${n})': 'provenance method',
+  'lookthrough/equity.ts: engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, ': 'provenance method',
+  'lookthrough/equity.ts: look-through equity over the market value of the scope': 'provenance method',
+  "lookthrough/figures.ts: engine: ${what}, over the scope's included holdings; an equity scheme counted whole, its cash included": 'provenance method',
+  "lookthrough/figures.ts: the market value of the scope's included holdings": 'provenance method',
+  'lookthrough/review-lookthrough.ts: engine: sum of the market values of the included holdings no scope of this kind covers': 'provenance method',
+  "overlap.ts: default awaiting the owner: a fund's weight is its market value as a percent of the scope's total market value": 'provenance method',
+  "overlap.ts: engine: the market value of the holdings of this fund as a percent of the scope's total market value, rounded to ${FUND_WEIGHT_DECIMALS} decimals (${FUND_WEIGHT_BASE_DEFAULT})": 'provenance method',
+  'overlap.ts:  in the scope is not available: ': 'the middle of FUND_WEIGHT_REASON: folded with its head (tested below)',
+  "returns/contributions.ts: market value over the scope's total market value": 'provenance method',
+  'returns/quants.ts: holding ${id} is not in the scope': 'a quants input: reaches a slide only through the D112 allow-list (deck-reasons.ts deckReasonOf)',
+  'returns/quants.ts: the value of the mutual-fund holdings of the scope': 'a quants input: reaches a slide only through the D112 allow-list',
+  'returns/quants.ts: share of all mutual-fund holdings of the scope': 'provenance method',
+  'returns/quants.ts: the scope has no equity holding with a positive value': 'a quants input: reaches a slide only through the D112 allow-list',
+  'scope.ts: a ${scope.kind} scope needs at least one id': 'a thrown program fault, never printed',
+  'scope.ts: a ${scope.kind} scope repeats an id': 'a thrown program fault, never printed',
+  'scope.ts: scope market value over family market value': 'provenance method',
+  "scope.ts: sum of the scope's included holdings' market value": 'provenance method',
+  'scope.ts: sum of the included holdings outside the scope': 'provenance method',
+};
+/** Sample values of the `${...}` parts the engine fills in, by their expression; any other part takes an invented name. */
+const FILLS: Readonly<Record<string, readonly string[]>> = {
+  sleeve: ['equity', 'debt'], what: ['yield to maturity', 'modified duration'], label: ['sector lines', 'company lines'],
+};
+
+describe('W-163 fix round, F2 (D193): every engine reason with "scope" that can reach a slide has its deck form', () => {
+  test('the walk of the engine\'s words: each string with "scope" is folded by deckScopeReason, or named as never on a slide', () => {
+    const lits = engineLiterals().filter((l) => /\bscope\b/i.test(l.text.replace(/\$\{[^}]*\}/g, '')) && !l.text.endsWith('.ts') && !/^[\w-]+$/.test(l.text) && !l.file.startsWith('validate/'));
+    assert.ok(lits.length > 40, `the reader found ${lits.length} strings`);
+    const left: string[] = [];
+    for (const l of lits) {
+      if (NOT_ON_A_SLIDE[`${l.file}: ${l.text}`] !== undefined) continue;
+      const parts = [...l.text.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]!);
+      const fills = parts.length === 0 ? [l.text] : (FILLS[parts[0]!] ?? ['Orion Invented Fund']).map((v) => l.text.replace(/\$\{[^}]*\}/g, (all) => (all === `\${${parts[0]}}` ? v : 'Orion Invented Fund')));
+      for (const t of fills) {
+        // a whole reason, or the lead of one (an engine reason that goes on after it)
+        const ok = [t, `${t} Orion Invented Fund`].some((x) => !/\bscope\b/i.test(deckScopeReason(x)));
+        if (!ok) left.push(`${l.file}: ${t}`);
+      }
+    }
+    assert.deepEqual(left, []);
+    // every name on the list is still in the engine (a list that no longer matches fails, so it cannot hide a new string)
+    const seen = new Set(lits.map((l) => `${l.file}: ${l.text}`));
+    assert.deepEqual(Object.keys(NOT_ON_A_SLIDE).filter((k) => !seen.has(k)), []);
+  });
+
+  test('the templated reasons: the fixed leads and the fund weight\'s parts, the fund\'s own name kept (even with "Scope" in it)', () => {
+    assert.equal(deckScopeReason(`${neverRankedLead('sector lines')}the source's catch-all sectors: Others`), "the portfolio's only sector lines are never ranked: the source's catch-all sectors: Others");
+    const weight = `${FUND_WEIGHT_REASON.head}Orion Scope Fund-Reg(G)${FUND_WEIGHT_REASON.mid}the scope's total market value is negative`;
+    assert.equal(deckScopeReason(weight), "the weight of Orion Scope Fund-Reg(G) in the portfolio is not available: the portfolio's total market value is negative");
+    assert.equal(deckScopeReason(`${FUND_WEIGHT_REASON.head}A${FUND_WEIGHT_REASON.mid}the scope's total market value is not available: the scope has no market value`), "the weight of A in the portfolio is not available: the portfolio's total market value is not available: the portfolio has no market value");
+    // a reason with no deck form is left as the engine words it; a name is never searched
+    assert.equal(deckScopeReason('Orion Scope Fund-Reg(G) has no record'), 'Orion Scope Fund-Reg(G) has no record');
+    for (const [engine, deck] of LT_DECK_LEADS) assert.equal(deck, engine.replace(/\bscope\b/g, 'portfolio'));
+  });
+
+  test('"Why a dash" on a slide reads the deck form of a reason built on a lead: a fund whose only sector line is the source\'s "Others"', () => {
+    // a world of one invented fund (the name of the look-through world, so that it resolves) whose sector split is all "Others"
+    const ctx = buildLookthroughContext({ EQUITY_ANALYTICS: { [PAPA]: { mcap: { 'Large Cap': 100 }, sector: { Others: 100 }, stocks: [['Infosys Ltd.', 50, 'Large Cap']] } }, HYBRID_ANALYTICS: {}, DEBT_ANALYTICS: {}, STOCK_INFO: {}, STOCK_RET: {}, MF_PERF: { [PAPA]: {} }, asOn: {} }, buildMatchContext({ MF_PERF: { [PAPA]: {} }, SIF_PERF: {}, AIF_PERF: {}, PMS_PERF: {}, STOCK_RET: {}, FUND_RANKS_CODES: {}, PRODUCT_CLASS_RULES: refdataBlock('PRODUCT_CLASS_RULES') as unknown, OWNER_FUND_ALIASES: null }));
+    const fam = lookthroughForReview(ltReviewOf([bookRow({ name: PAPA, asset: 'Equity', mv: 1e8, folio: 'S1' })] as never), ctx, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((x) => x.basis.scope.kind === 'family')!;
+    assert.equal(fam.equity.sectorTop3.pct.kind, 'missing');
+    const why = (deck: boolean) => equityVM(fam, { unit: 'crore', deck }).notes.map((n) => n.text).filter((t) => t.startsWith('Why a dash: ') && /only sector lines/.test(t));
+    assert.equal(why(true).length, 1, why(true).join(' | '));
+    assert.ok(why(true)[0]!.startsWith("Why a dash: The portfolio's only sector lines are never ranked: "), why(true)[0]);
+    assert.ok(why(false)[0]!.startsWith("Why a dash: The scope's only sector lines are never ranked: "), 'the screen keeps the engine\'s words');
+  });
+
+  test('the deck\'s reason paths read the deck form: deckPlainReason (the overlap\'s own reason, the KI-342 reason) and a missing figure\'s note on C-24', () => {
+    assert.equal(deckPlainReason('the scope has no included holding'), 'the portfolio has no included holding');
+    assert.equal(deckPlainReason('a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner'), 'a hybrid record of the portfolio counts its two sleeves above its value (KI-342): with the owner');
+    const note = { id: 'missing-1', text: `${SCREEN_MISSING_LEAD}not available in the supplied data (the flows of this scope do not reconcile to its holdings).` };
+    assert.equal(deckNoteText(note), `${SCREEN_MISSING_LEAD}not available in the supplied data (the flows of this portfolio do not reconcile to its holdings).`);
   });
 });

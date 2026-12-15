@@ -45,9 +45,11 @@ const CASES: Case[] = [
   // A1, A4, A5, amendment 5: F10's full deck (family scope)
   // (the pair's overlap is a figure of the month's data: 43.96% on 31 Oct 2026, 44.29% on 30 Nov 2026, the sum over common
   // companies of the smaller weight worked from EQUITY_ANALYTICS by a separate script)
-  { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Overlap: the highest pair is 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G), 44.29%.'], 'OVERLAP MATRIX': ['The 2 funds form 1 pair. Largest pair', 'Colours on this slide:', 'Overlap of these funds'] } },
+  // W-163 fix round (the Moderator's decision D193): the C-07 sentence names how many funds were compared
+  { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Overlap: the highest pair of the 2 funds compared is 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G), 44.29%.'], 'OVERLAP MATRIX': ['The 2 funds form 1 pair. Largest pair', 'Colours on this slide:', 'Overlap of these funds'] } },
   // A2: the threshold 99%
-  { fam: { id: 'K16-f05-threshold-99', book: F05(), thr: 99 }, on: { 'REVIEW SNAPSHOT': ['A dash marks a fact left blank, no pair of these funds is at or above 99.00%: Overlap.'] } },
+  // W-163 fix round (D193): the 2 funds of F05 with a company list, all ticked
+  { fam: { id: 'K16-f05-threshold-99', book: F05(), thr: 99 }, on: { 'REVIEW SNAPSHOT': ['A dash marks a fact left blank, no pair of the 2 funds compared is at or above 99.00%: Overlap.'] } },
   // A3: one fund ticked (and a picked deck)
   { fam: { id: 'K18-one-fund-picked-c07', book: F05(), sel: [0], picks: ['C-07'] }, on: { 'REVIEW SNAPSHOT': ['A dash marks a fact left blank, fewer than two funds are in the overlap: Overlap.'] } },
   // A6: an uploaded statement with a typed date (the two families), and an adviser scope of it

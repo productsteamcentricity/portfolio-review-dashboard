@@ -89,9 +89,12 @@ export const FUND_WEIGHT_BASE_DEFAULT = 'default awaiting the owner: a fund\'s w
 export const FUND_WEIGHT_DECIMALS = 2;
 const WEIGHT_SCALE = 10 ** FUND_WEIGHT_DECIMALS;
 
+/** W-163 (D193): the two fixed parts of a missing fund weight's reason, "the weight of <fund> in the scope is not available:
+ * <why>", exported so that the deck's form (views/lookthrough.ts deckScopeReason) compares the engine's own words. */
+export const FUND_WEIGHT_REASON = { head: 'the weight of ', mid: ' in the scope is not available: ' } as const;
 /** The fund's weight in its scope, or why there is none (never 0): see FUND_WEIGHT_BASE_DEFAULT. */
 function weightOf(e: Entry, label: string, total: Value<number> | undefined, prov: Provenance): Value<number> {
-  const no = (status: MissingValue['status'], why: string): MissingValue => missing(status, `the weight of ${label} in the scope is not available: ${why}`, prov);
+  const no = (status: MissingValue['status'], why: string): MissingValue => missing(status, `${FUND_WEIGHT_REASON.head}${label}${FUND_WEIGHT_REASON.mid}${why}`, prov);
   if (total === undefined) return no(STATUS.NOT_AVAILABLE, 'the scope\'s total market value was not given to the overlap engine');
   if (total.kind === 'missing') return no(total.status, `the scope's total market value is not available: ${total.reason}`);
   const t = total.v;

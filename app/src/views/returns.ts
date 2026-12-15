@@ -26,6 +26,7 @@ import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
 import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
 import { CLIENT_NEGATIVE_TOTAL_NOTE } from './holdings.ts';
+import { deckScopeReason } from './lookthrough.ts';
 
 /** The method label of the contributions (R-AN-10; E-29). */
 export const CONTRIBUTION_METHOD_TEXT: Readonly<Record<ScopeReturns['contributions']['method'], string>> = {
@@ -189,6 +190,13 @@ export function deckNoteText(note: Note): string {
   if (names !== null && note.id === REFUSED_JOINS_NOTE) return refusedJoinsText(names, names.length, { deck: true, ...contribution });
   if (names !== null) return holdingsWithoutFlowsText(names, names.length, { deck: true, ...contribution });
   if (note.id === HOLDINGS_WITHOUT_FLOWS_NOTE) return note.text.replace(' (D11)', '');
+  // W-163 (D193): the names rule note's lead in the slide's words, by the note's id (the clients' names are kept as they are)
+  if (note.id === BASE_CLIENTS_NOTE && note.text.startsWith(BASE_CLIENTS_LEAD)) return `${BASE_CLIENTS_LEAD_DECK}${note.text.slice(BASE_CLIENTS_LEAD.length)}`;
+  // W-163 fix round (D193): a missing figure's note (reasonNote) carries the engine's reason in brackets: its deck form
+  if (note.id.startsWith('missing-') && note.text.startsWith(SCREEN_MISSING_LEAD) && note.text.endsWith(').')) {
+    const open = note.text.indexOf(' (', SCREEN_MISSING_LEAD.length);
+    if (open > 0) return `${note.text.slice(0, open + 2)}${deckScopeReason(note.text.slice(open + 2, -2))}).`;
+  }
   const id = DECK_DROPPED_ID[note.id];
   return id === undefined ? note.text : note.text.replace(id, '');
 }
@@ -307,8 +315,15 @@ function roleText(roles: readonly ReturnsListId[]): string {
  */
 export function baseClientsWithoutRowsText(clients: ReviewReturns['baseClientsWithoutRows']): string | null {
   if (clients.length === 0) return null;
-  return `Clients of the base file with no fund rows in the transactions file: ${clients.map((c) => plainText(c.clientLabel)).join(', ')}; the two files are joined on the exact client name.`;
+  return `${BASE_CLIENTS_LEAD} ${clients.map((c) => plainText(c.clientLabel)).join(', ')}; the two files are joined on the exact client name.`;
 }
+/** The id of the names rule note in a scope's notes (baseClientsWithoutRowsText). */
+export const BASE_CLIENTS_NOTE = 'base-clients-without-rows';
+/** The names rule note's lead as the screen and the workbook print it. */
+export const BASE_CLIENTS_LEAD = 'Clients of the base file with no fund rows in the transactions file:';
+/** W-163 (D193, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the same lead as a
+ * client slide (the C-24 notes page) prints it, "the portfolio file" as the slide's face says. Chosen by the note's id. */
+export const BASE_CLIENTS_LEAD_DECK = 'Clients of the portfolio file with no fund rows in the transactions file:';
 
 function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdings'>, namesText: string | null): ReturnsScopeVM {
   const r = s.result;
@@ -412,7 +427,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     });
   }
   // PLAN-05: the other side of the exact-name join, family-wide, on every scope as the note above.
-  if (namesText !== null) notes.push({ id: 'base-clients-without-rows', text: namesText });
+  if (namesText !== null) notes.push({ id: BASE_CLIENTS_NOTE, text: namesText });
   if (rec.redeemed.length > 0) {
     const n = rec.redeemed.length;
     notes.push({

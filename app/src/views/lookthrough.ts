@@ -22,6 +22,8 @@ import { STATUS } from '../model/status.ts';
 import { formatDay } from '../engine/dates.ts';
 import { uploadDateFromOf, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts'; // W-95: the source of a statement's date
 import { debtToAllocation, exclusionKind, seriesTotal } from '../engine/lookthrough/figures.ts';
+import { neverRankedLead, NO_COMPANY_LISTED } from '../engine/lookthrough/equity.ts';
+import { FUND_WEIGHT_REASON } from '../engine/overlap.ts';
 import { displayCount, displayMoney, displayNumber, displayPct, displayRounded, plainText, plural, scaleMoney, STATUS_PHRASE, unitName } from './format.ts';
 import { statusNoteId } from './notes.ts';
 
@@ -144,14 +146,54 @@ export const LT_DECK_REASONS: Readonly<Record<string, string>> = {
   'no holding of the scope has equity look-through data': 'no holding of the portfolio has equity look-through data',
   'no holding of the scope has debt look-through data': 'no holding of the portfolio has debt look-through data',
   'no holding of the scope that belongs to the equity look-through has data': 'no holding of the portfolio that belongs to the equity look-through has data',
+  // W-163 fix round (the Moderator's decision D193 under the same delegation): every other engine reason with "scope" that can
+  // reach a slide (V-171b F2); the walk of the engine's words (tests/exports/pptx/w-163-plain-words.test.ts) fails on a new one
+  'a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner': 'a hybrid record of the portfolio counts its two sleeves above its value (KI-342): with the owner',
+  'the mutual-fund book of the scope has no positive market value': 'the mutual-fund book of the portfolio has no positive market value',
+  'the mutual-fund book of the scope names no fund house': 'the mutual-fund book of the portfolio names no fund house',
+  'the scope holds no mutual fund': 'the portfolio holds no mutual fund',
+  'the scope holds no mutual fund of zero or positive value; its rows of negative value are listed as excluded': 'the portfolio holds no mutual fund of zero or positive value; its rows of negative value are listed as excluded',
+  'fewer than two funds of the scope have a company list': 'fewer than two funds of the portfolio have a company list',
+  'the scope holds fewer than two funds with equity': 'the portfolio holds fewer than two funds with equity',
+  "the scope's total market value was not given to the overlap engine": "the portfolio's total market value was not given to the overlap engine",
+  "the scope's total market value is not a finite number": "the portfolio's total market value is not a finite number",
+  "the scope's total market value is 0": "the portfolio's total market value is 0",
+  "the scope's total market value is negative": "the portfolio's total market value is negative",
+  "its market value is above the scope's total market value (a holding of the scope has a negative market value)": "its market value is above the portfolio's total market value (a holding of the portfolio has a negative market value)",
+  'the flows of this scope do not reconcile to its holdings': 'the flows of this portfolio do not reconcile to its holdings',
+  [NO_COMPANY_LISTED]: NO_COMPANY_LISTED.replace('of the scope', 'of the portfolio'),
 };
+/** W-163 fix round (D193): the engine's reasons built on a fixed lead (a name list or a reason follows it): [engine lead, deck
+ * lead], the engine's own exported leads. What follows the lead is put through deckScopeReason again (a nested reason). */
+export const LT_DECK_LEADS: ReadonlyArray<readonly [string, string]> = [
+  ...['sector lines', 'company lines'].map((l) => [neverRankedLead(l), neverRankedLead(l).replace("the scope's", "the portfolio's")] as const),
+  ["the scope's total market value is not available: ", "the portfolio's total market value is not available: "],
+  // engine/lookthrough/index-proxy.ts: "the scope's equity look-through lists no company, so there is nothing to compare with <index>"
+  ["the scope's equity look-through ", "the portfolio's equity look-through "],
+];
+/**
+ * W-163 fix round (the Moderator's decision D193 under the owner's delegation of 10 Dec 2026; he can overturn it): an engine
+ * reason as a client slide prints it, "portfolio" for "scope": the exact list (LT_DECK_REASONS), the fixed leads
+ * (LT_DECK_LEADS) and the missing fund weight's two fixed parts (engine/overlap.ts FUND_WEIGHT_REASON, the fund's name kept as
+ * it is). Never a search for the word: a holding's own name is never changed. Any other reason as the engine words it. The
+ * screen and the workbook keep every reason.
+ */
+export function deckScopeReason(reason: string): string {
+  const exact = LT_DECK_REASONS[reason];
+  if (exact !== undefined) return exact;
+  for (const [engine, deck] of LT_DECK_LEADS) if (reason.startsWith(engine)) return `${deck}${deckScopeReason(reason.slice(engine.length))}`;
+  const { head, mid } = FUND_WEIGHT_REASON;
+  const at = reason.startsWith(head) ? reason.indexOf(mid, head.length) : -1;
+  if (at > head.length) return `${reason.slice(0, at)}${mid.replace('the scope', 'the portfolio')}${deckScopeReason(reason.slice(at + mid.length))}`;
+  return reason;
+}
 function whyNote(ctx: Ctx, reason: string): string {
   let id = ctx.why.get(reason);
   if (id === undefined) {
     id = `lt-why-${ctx.why.size + 1}`;
     ctx.why.set(reason, id);
     const which = reason.startsWith(NEGATIVE_REASON) && ctx.negative ? `. Of negative value: ${ctx.negative}` : '';
-    const r = ctx.deck ? LT_DECK_REASONS[reason] ?? reason : reason;
+    const r = ctx.deck ? deckScopeReason(reason) : reason;
     note(ctx, id, `Why a dash: ${r.charAt(0).toUpperCase()}${r.slice(1)}${which}.`);
   }
   return id;
