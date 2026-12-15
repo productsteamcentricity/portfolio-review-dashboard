@@ -145,7 +145,8 @@ const WANT: Readonly<Record<string, readonly string[]>> = {
   'F16-shares-partial-lookthrough': ['Strengths: no test of this review looks at this quadrant.', 'Opportunities: no finding on the data supplied; the test behind it could not be assessed.', '3 findings belong here. They are on the Observations slide.'],
   'K01-f17-picked-c07-c14': ['2 findings belong here. They are on the Review Snapshot slide.', 'This deck has no Observations slide.'],
   'K03-f17-only-c14': ['2 findings belong here. Their texts are not in this deck.'],
-  'K04-n05-picked-c07': ['1 further finding needing attention is not on this slide. Its text is not in this deck.', 'This deck has no Observations slide.'],
+  // 3 further on the 30 Nov 2026 data (1 on October's): see tests/workflows/w-115d1a-last-wording.test.ts K04
+  'K04-n05-picked-c07': ['3 further findings needing attention are not on this slide. Their texts are not in this deck.', 'This deck has no Observations slide.'],
   'K10-client-picked-c07-c14': ['Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.', 'This deck has no Observations slide.'],
   'K11-zulu-adviser-picked-c07': ['A dash marks a fact left blank, an adviser\'s totals are not shown on this slide:', 'This deck has no Observations slide.'],
   'K13-shares-lowlt-many-houses': ['Concentration: 2 tests could not be assessed: too little of the scope\'s equity is looked through. 2 other tests found nothing.', 'No finding for this scope; of the 10 tests, 7 could not be assessed on the data supplied and 3 found nothing.'],

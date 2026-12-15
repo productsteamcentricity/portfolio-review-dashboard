@@ -16,7 +16,9 @@
    slide; cells the analyst typed must survive the refresh; repeated keystrokes
    must give one refresh; a table built for another model is not carried over.
    Known answers are computed here from the CMVs and the HYBRID_ANALYTICS
-   sleeve weight, independently of the code under test.
+   sleeve weight, independently of the code under test, and shown by the page's
+   display rule written out here (each row rounded to 2 decimals, the drift to
+   100.00 given to the largest row), so they are compared tight (0.001).
    Synthetic data only. Exit 1 on any failure.
    ========================================================================== */
 'use strict';
@@ -62,18 +64,34 @@ async function main() {
   const EQMF = ['Aditya Birla SL Large Cap Fund-Reg(G)', FLEXI, 'Sample Unknown Opportunities Fund', 'Aditya Birla SL Midcap Fund(G)',
     'Aditya Birla SL Small Cap Fund(G)', 'Altiva Equity Ex-Top 100 Long-Short Fund-Reg(G)'];
   const DBMF = [DYN, '360 ONE Liquid Fund-Reg(G)'];
+  /* the book's other rows, one CVS row each: Equity > PMS, Equity > Direct Equity, Equity > AIF */
+  const PMS = ['2Point2 Capital - Long term Value'], DIRECT = ['ABB India Ltd.'], AIF = ['Alchemy Leaders of Tomorrow'];
   const sum = a => a.reduce((s, n) => s + cmv(n), 0);
-  const expect = gone => {   /* Equity MF / Debt MF % after exiting the named holdings in full */
-    const g = n => (gone.indexOf(n) >= 0 ? cmv(n) : 0);
+  const covered = [...new Set(EQMF.concat(DBMF, PMS, DIRECT, AIF, [MA]))];
+  ok(Math.abs(sum(covered) - model.totalCMV) < 1e-9 && model.holdings.every(h => covered.indexOf(h.name) >= 0),
+    'precondition: every holding of the sample book is in one of the rows below (' + covered.length + ' names)');
+  /* The page's display rule for an allocation column, written out here: each row's share of the total is rounded to 2
+     decimals, and the drift needed to bring the rows to 100.00 is given to the largest row (the residual rule of the CVS
+     tab). The known answers are the values the page shows, so they are compared tight (0.001). */
+  const display = rows => {
+    const r = {}; let total = 0, big = null;
+    for (const k of Object.keys(rows)) { r[k] = Math.round(rows[k] * 100) / 100; total += r[k]; if (big === null || r[k] > r[big]) big = k; }
+    r[big] = Math.round((r[big] + (100 - total)) * 100) / 100;
+    return r;
+  };
+  const expect = gone => {   /* the shown Equity MF / Debt MF % after exiting the named holdings in full */
+    const left = a => a.reduce((s, n) => s + (gone.indexOf(n) >= 0 ? 0 : cmv(n)), 0);
     const tot = model.totalCMV - gone.reduce((s, n) => s + cmv(n), 0);
-    return { eq: (sum(EQMF) - EQMF.reduce((s, n) => s + g(n), 0) + cmv(MA) * w) / tot * 100,
-             db: (sum(DBMF) - DBMF.reduce((s, n) => s + g(n), 0) + cmv(MA) * (1 - w)) / tot * 100 };
+    const raw = { eq: (left(EQMF) + cmv(MA) * w) / tot * 100, db: (left(DBMF) + cmv(MA) * (1 - w)) / tot * 100,
+      pms: left(PMS) / tot * 100, direct: left(DIRECT) / tot * 100, aif: left(AIF) / tot * 100 };
+    return Object.assign(display(raw), { raw });
   };
   const e0 = expect([]), e1 = expect([FLEXI]), e2 = expect([FLEXI, DYN]);
+  const TIGHT = 0.001;
 
   const cv = C.loadCvs({ E, REF, model });
   cv.api.renderCVS();                                   /* what renderAll does */
-  ok(near(cv.cell(1, 0, 'pa'), e0.eq, 0.011) && cv.snap().groups.every(g => g.rows.every(r => r.pa === r.ca)),
+  ok(near(cv.cell(1, 0, 'pa'), e0.eq, TIGHT) && cv.snap().groups.every(g => g.rows.every(r => r.pa === r.ca)),
     'no plan: Sample equals Current (Equity MF ' + f2(cv.cell(1, 0, 'pa')) + ')');
 
   /* the analyst types into the CVS table */
@@ -92,9 +110,9 @@ async function main() {
     ok(cv.timers.pending() === 1 && cv.dom.writes['s-cvs'] === w0, 'three keystrokes: one pending refresh, nothing re-rendered yet');
     cv.timers.run();
     ok(cv.dom.writes['s-cvs'] === w0 + 1, 'after the pause: exactly one refresh');
-    ok(near(cv.cell(1, 0, 'pa'), e1.eq, 0.011) && near(cv.cell(0, 0, 'pa'), e1.db, 0.006),
+    ok(near(cv.cell(1, 0, 'pa'), e1.eq, TIGHT) && near(cv.cell(0, 0, 'pa'), e1.db, TIGHT),
       'Sample follows the plan: Equity MF ' + e1.eq.toFixed(2) + ' / Debt MF ' + e1.db.toFixed(2) + ' (got ' + f2(cv.cell(1, 0, 'pa')) + ' / ' + f2(cv.cell(0, 0, 'pa')) + ')');
-    ok(near(cv.cell(1, 0, 'ca'), e0.eq, 0.011), 'Current column unchanged by the plan');
+    ok(near(cv.cell(1, 0, 'ca'), e0.eq, TIGHT), 'Current column unchanged by the plan');
     ok(kept(), 'typed cells survive the plan refresh (15.50 / 13.00 / 7.25)');
     ok(/data-g="1" data-r="0" data-field="propAlloc" value="/.test(cv.dom.tableHtml()) &&
       cv.dom.tableHtml().indexOf('data-g="1" data-r="0" data-field="propAlloc" value="' + cv.cell(1, 0, 'pa').toFixed(2) + '"') >= 0,
@@ -103,10 +121,10 @@ async function main() {
     /* an export while a refresh is pending: the flush lands it first */
     cv.setPlan({ cmv: { [FLEXI]: 0, [DYN]: 0 } });
     soon();
-    ok(near(cv.cell(1, 0, 'pa'), e1.eq, 0.011), 'precondition: refresh pending, snapshot still the previous plan');
+    ok(near(cv.cell(1, 0, 'pa'), e1.eq, TIGHT), 'precondition: refresh pending, snapshot still the previous plan');
     flush();
     ok(cv.timers.pending() === 0, 'flush cancels the pending timer (no second refresh later)');
-    ok(near(cv.cell(1, 0, 'pa'), e2.eq, 0.011) && near(cv.cell(0, 0, 'pa'), e2.db, 0.006),
+    ok(near(cv.cell(1, 0, 'pa'), e2.eq, TIGHT) && near(cv.cell(0, 0, 'pa'), e2.db, TIGHT),
       'flush: Equity MF ' + e2.eq.toFixed(2) + ' / Debt MF ' + e2.db.toFixed(2) + ' (got ' + f2(cv.cell(1, 0, 'pa')) + ' / ' + f2(cv.cell(0, 0, 'pa')) + ')');
     const s = await C.cvsSlideText(host, model);
     const r = s.indexOf('Mutual Funds', s.indexOf('Equity'));
@@ -120,7 +138,7 @@ async function main() {
     /* renderRebal path: synchronous; the plan emptied again */
     cv.setPlan(null);
     now();
-    ok(near(cv.cell(1, 0, 'pa'), e0.eq, 0.011) && cv.cell(1, 1, 'pa') === 15.5 && kept(),
+    ok(near(cv.cell(1, 0, 'pa'), e0.eq, TIGHT) && cv.cell(1, 1, 'pa') === 15.5 && kept(),
       'renderRebal refresh: Sample back to the current mix, typed cells kept (Equity MF ' + f2(cv.cell(1, 0, 'pa')) + ')');
 
     /* a table built for another model is not carried over (recompute or another family) */

@@ -133,13 +133,15 @@ export function familiesW115b(): Fam[] {
     { id: 'B03-f10-picked-no-observations', book: f10Book(), picks: ['C-07', 'C-08'] },
   ];
 }
-/** W-115b: sentences each family must print (deck forms), on any slide or notes page. */
+/** W-115b: sentences each family must print (deck forms), on any slide or notes page. The folded-lines figures of family-a
+ * are the month's data (30 Nov 2026: 1 rating, 0.35%, and 26 issuers, 17.57%; 31 Oct 2026: 2 ratings, 0.64%, and 25 issuers,
+ * 19.37%). */
 export const PRESENT_W115B: Readonly<Record<string, readonly string[]>> = {
   'F03-only-shares': ['Stock positions count each company line of each holding: a scheme two clients hold counts twice, and so does a company in two schemes. Different companies counts each company once.'],
   // the fund weights from the base: 1.00 / 6.00 Crore = 16.67%, 4.00 / 6.00 = 66.67%
   'F10-aif-mf-house-cap': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the scope\'s market value.', 'Not counted among the top three sectors: Others 2.16% (a catch-all line of the source).', 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked.'],
   'F12-two-families-zulu': ['Not counted among the top three sectors: Others 4.42% (a catch-all line of the source).', 'Fund weights: Aditya Birla SL Large Cap Fund-Reg(G) 27.37%, 3P INDIA EQUITY FUND 1 40.'],
-  'family-a-all-classes': ['Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.', 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them.', 'Other ratings under 2%: 2 ratings together, 0.64%.', 'Other issuers under 2%: 25 issuers together, 19.37%.'],
+  'family-a-all-classes': ['Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.', 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them.', 'Other ratings under 2%: 1 rating, 0.35%.', 'Other issuers under 2%: 26 issuers together, 17.57%.'],
   'B01-hybrid-zero-lines': ['Left out of the share of the 10 largest companies, though in the total and in the table, as a row of its own or inside the row Other companies: AGS Transact Technologies Ltd. 0.00%, inside the row Other companies', '(lines of 0 or below). Lines of 0 or below are never ranked.'],
   'B02-f10-edited-div03': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the scope\'s market value.'],
   'B03-f10-picked-no-observations': ['This deck has no Observations slide. '],

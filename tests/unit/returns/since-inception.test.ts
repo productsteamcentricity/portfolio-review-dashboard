@@ -173,12 +173,21 @@ describe('an uploaded monitor: the date its file states is not counted to (the f
   });
 
   test('so a young fund of an uploaded monitor is a dash, never a figure counted to the stated date; a fund a year old keeps its figure', () => {
+    // A fund is young when its inception is after the day one year before its block's month-end date (VINTAGE.json), so
+    // the subjects follow the committed month (30 Nov 2026 gives 2025-11-30). The October pin was a fixed '2025-11-02',
+    // which a fund launched in November 2025 outgrew in the November data (it now has a 1Y return).
+    const yearBefore = (block: string): string => {
+      const m = /^(\d{4})-(\d{2}-\d{2})$/.exec(VINTAGE.blocks[block]?.asOn ?? '');
+      assert.ok(m, `${block}: no as-on date in VINTAGE.json`);
+      return `${Number(m[1]) - 1}-${m[2]}`;
+    };
     let young = 0, old = 0;
     for (const [book, key, source] of [[direct, 'MF_DIRECT', 'MF_PERF_DIRECT'], [regular, 'MF', 'MF_PERF']] as const) {
+      const cut = yearBefore(source);
       for (const [name, r] of Object.entries(book)) {
         const x = sinceInception(r, src.priceDay?.[key], source);
         if (!x) continue;
-        if (String(r.inception ?? '') > '2025-11-02') {
+        if (String(r.inception ?? '') > cut) {
           young += 1;
           assert.deepEqual(x.si, { basis: 'not-shown', why: 'uploaded-monitor' }, name);
           assert.equal(x.value.kind, 'missing', name);

@@ -88,9 +88,10 @@ describe('the committed VINTAGE (E-107)', () => {
   test('PMS_PERF and AIF_PERF are undated, and no block\'s date is later than the end of the data month', () => {
     assert.equal(v.blocks.PMS_PERF!.asOn, null);
     assert.equal(v.blocks.AIF_PERF!.asOn, null);
-    // the data month is 2026-10 (read from the file); its last day is 31 Oct 2026 = day 20757 (worked above)
-    assert.equal(v.dataMonth, '2026-10');
-    const monthEnd = 20757;
+    // the data month is 2026-11 (read from the file); its last day is 30 Nov 2026 = day 20757 + 30 = 20787 (31 Oct
+    // worked above; November has 30 days)
+    assert.equal(v.dataMonth, '2026-11');
+    const monthEnd = 20787;
     for (const [name, b] of Object.entries(v.blocks)) {
       if (b.asOn === null) continue;
       const d = parseDayText(b.asOn);

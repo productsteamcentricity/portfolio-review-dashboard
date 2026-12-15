@@ -38,7 +38,7 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
   // W-43b (F3): the label is the view-model's bucket title, as the screen heads the table: it names the plan.
   assert.deepEqual(inv.slides.map(label), vm.buckets.map((b) => b.title));
   assert.deepEqual(inv.slides.map((s) => label(s).split(',')[0]), ['Equity MF', 'Hybrid MF', 'Debt MF', 'PMS', 'AIF', 'SIF', 'Direct Equity']);
-  assert.equal(label(inv.slides[0]!), 'Equity MF, Regular plans, as on 31 Oct 2026');
+  assert.equal(label(inv.slides[0]!), 'Equity MF, Regular plans, as on 30 Nov 2026');
   inv.slides.forEach((s, i) => {
     const b = vm.buckets[i]!;
     const t = s.tables[0]!;
@@ -69,7 +69,11 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
   const bench = eq.rows.find((r) => r.cells[0]!.text === 'NIFTY 100 - TRI')!;
   assert.equal(bench.cells[0]!.fill, 'FFF8E1');
   assert.ok(bench.cells[0]!.runs.every((r) => r.italic && r.colour === '5C3E17'));
-  const neg = bench.cells.slice(1).find((c) => c.text.startsWith('-'))!;
+  // The negative is taken from the first benchmark row of the equity table that has one (the view-model's bench rows), so
+  // it follows the month's data: NIFTY 100 - TRI had a negative 1Y in October 2026 and none on 30 Nov 2026.
+  const negName = vm.buckets[0]!.rows.find((r) => r.kind === 'bench' && Object.values(r.cells).some((c) => c!.text.startsWith('-')))?.name;
+  assert.ok(negName, 'a benchmark row of the equity table has a negative figure');
+  const neg = eq.rows.find((r) => r.cells[0]!.text === negName)!.cells.slice(1).find((c) => c.text.startsWith('-'))!;
   assert.equal(neg.runs[0]!.colour, '931621');
   // Cross-output: every figure is the view-model's string.
   for (const f of result.figures) {
@@ -87,9 +91,9 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
 test('Direct: the MF footnotes carry the Direct plans and their own date (KI-034)', async () => {
   const vm = buildPerformanceVM(RES, 'direct');
   const { inv } = await deckOf((p) => renderC22(p, vm, opts));
-  assert.ok(foot(inv.slides[0]!).startsWith('Equity MF, Direct plans, as on 31 Oct 2026.'));
+  assert.ok(foot(inv.slides[0]!).startsWith('Equity MF, Direct plans, as on 30 Nov 2026.'));
   // W-43b (F3): the page's label says which plan's returns it shows; the row names stay the view-model's.
-  assert.equal(label(inv.slides[0]!), 'Equity MF, Direct plans, as on 31 Oct 2026');
+  assert.equal(label(inv.slides[0]!), 'Equity MF, Direct plans, as on 30 Nov 2026');
   assert.deepEqual(inv.slides[0]!.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text), vm.buckets[0]!.rows.map((r) => r.name + (r.kind === 'fund' && r.marker ? r.marker : '')));
   assert.ok(foot(inv.slides[3]!).startsWith('PMS, as-on date not given in the data.'));
 });
@@ -124,7 +128,7 @@ test('a bucket longer than a page runs over pages; a group row never ends a page
   const eqSlides = inv.slides.filter((s) => label(s).startsWith('Equity MF'));
   assert.ok(eqSlides.length >= 2);
   assert.deepEqual(eqSlides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), eqSlides.map((_s, i) => `PERFORMANCE (${i + 1}/${eqSlides.length})`));
-  assert.equal(label(eqSlides[1]!), 'Equity MF, Regular plans, as on 31 Oct 2026 (continued)');
+  assert.equal(label(eqSlides[1]!), 'Equity MF, Regular plans, as on 30 Nov 2026 (continued)');
   // W-43b (F4): a continuation page's first row is its group row repeated; without it, every view-model row once.
   const all = eqSlides.flatMap((s, i) => s.tables[0]!.rows.slice(i === 0 ? 1 : 2).map((r) => r.cells[0]!.text));
   assert.deepEqual(all, vm.buckets[0]!.rows.map((r) => r.name));

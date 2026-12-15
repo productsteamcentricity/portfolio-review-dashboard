@@ -79,15 +79,19 @@ function findFiles(src){
   const pick = (list, re, base) => { const hits=list.filter(f=>re.test(f)); if(hits.length>1) throw new Error('ambiguous '+re+' : '+hits.join(' | ')); return hits.length? path.join(base,hits[0]) : null; };
   return {
     monReg: pick(root, /^Daily MF Monitor(?!.*Direct).*\.xlsx$/i, src),
-    monDir: pick(root, /^Daily MF Monitor.*Direct.*\.xlsx$/i, src),
+    monDir: pick(root, /^(Daily )?MF Monitor.*Direct.*\.xlsx$/i, src),
     sif:    pick(root, /^SIF Monitor/i, src),
     er:     pick(root, /^Expense Ratio/i, src),
     exit:   pick(root, /^Exit Load/i, src),
     stockRet: pick(root, /^Listed Direct Equity/i, src),
     fmgr:   pick(root, /^Fund Manager/i, src),
-    eqAn:   pick(an, /^Equity Analytics/i, anDir),
-    hyAn:   pick(an, /^Hybrid Analytics/i, anDir),
-    dbAn:   pick(an, /^Debt Analytics/i, anDir),
+    /* Nov 2026: the vendor sent the equity analytics as numbered parts (equity1_, equity2_, ...) and short names
+       (hybrid_, debt_). One whole file or the numbered parts, never both; the parts are read in name order. */
+    eqAn:   (function(){ const one=pick(an, /^Equity Analytics/i, anDir); const partNo=f=>parseInt(f.replace(/^equity/i,''),10); const parts=an.filter(f=>/^equity\d+[_ ]/i.test(f)).sort((a,b)=>partNo(a)-partNo(b)).map(f=>path.join(anDir,f));
+              if(one && parts.length) throw new Error('ambiguous equity analytics: a whole file and numbered parts : '+path.basename(one)+' | '+parts.map(p=>path.basename(p)).join(' | '));
+              return one || (parts.length ? parts : null); })(),
+    hyAn:   pick(an, /^(Hybrid Analytics|hybrid[_ ])/i, anDir),
+    dbAn:   pick(an, /^(Debt Analytics|debt[_ ])/i, anDir),
     stockMaster: pick(an, /^Listed Direct Equity/i, anDir),
   };
 }
@@ -215,15 +219,33 @@ function tidyEq(d){ d.mcap=collapseKeys(d.mcap); d.sector=collapseKeys(d.sector)
 function tidyDb(d, keepWeight){ d.sector=collapseKeys(d.sector); d.rating=collapseKeys(d.rating); const io={}; Object.keys(d.issuer).forEach(k=>{ io[ws1(k)]=d.issuer[k]; }); d.issuer=io; if(!keepWeight) delete d.weight; return d; }
 function aoaOf(X, file){ const wb=X.read(fs.readFileSync(file),{type:'buffer',cellDates:true}); return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true}); }
 
-function buildEquity(X, E, file, stockAcc){
-  const aoa=aoaOf(X,file); const eq=E.parsers.parseEquitySide(aoa,'Equity',stockAcc);
+/* The month cell some vendor issues carry above the header (row 3, column D: the 1st of the portfolio month).
+   Read independent of the process time zone: SheetJS returns the cell a few seconds before local midnight. */
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function monthCell(aoa){ const h=findHeader(aoa); for(let i=0;i<h;i++){ const r=aoa[i]||[]; for(let j=0;j<r.length;j++){ if(r[j] instanceof Date){ const t=new Date(r[j].getTime()+12*3600*1000); return MONTHS[t.getUTCMonth()]+' '+t.getUTCFullYear(); } } } return ''; }
+/* Every analytics file whose month cell is present must be of the build's month (--date 'DD Mon YYYY'). */
+function assertMonth(aoa, file, date){ const m=monthCell(aoa); if(m && typeof date==='string' && date.slice(-8)!==m) throw new Error('month inside '+path.basename(file)+' is '+m+', the build date is '+date); return m; }
+/* Numbered parts of one analytics issue, joined under one header row. Stops when a part has no header, another
+   header, or a scheme that an earlier part already holds (a scheme split across two parts would be read twice). */
+function joinParts(X, files, date){
+  let head=null; const rows=[], seen={};
+  files.forEach(file=>{ const aoa=aoaOf(X,file); const h=findHeader(aoa); if(h<0) throw new Error('header row "Scheme Name" not found in '+path.basename(file));
+    assertMonth(aoa,file,date); const hd=JSON.stringify((aoa[h]||[]).map(clean));
+    if(head===null) { head=hd; rows.push(aoa[h]); } else if(hd!==head) throw new Error('header of '+path.basename(file)+' differs from the first part');
+    const mine={}; for(let i=h+1;i<aoa.length;i++){ const r=aoa[i]; if(!r) continue; const k=clean(r[0]); if(k && clean(r[1])) mine[k]=1; rows.push(r); }
+    Object.keys(mine).forEach(k=>{ if(seen[k]) throw new Error('scheme in two parts: '+k+' ('+seen[k]+' and '+path.basename(file)+')'); seen[k]=path.basename(file); });
+    console.log('  part '+path.basename(file)+': '+(aoa.length-h-1)+' rows, '+Object.keys(mine).length+' schemes'); });
+  return rows;
+}
+function buildEquity(X, E, file, stockAcc, date){
+  const aoa=Array.isArray(file)?joinParts(X,file,date):aoaOf(X,file); if(!Array.isArray(file)) assertMonth(aoa,file,date); const eq=E.parsers.parseEquitySide(aoa,'Equity',stockAcc);
   Object.keys(eq).forEach(k=>tidyEq(eq[k])); return eq;
 }
-function buildDebt(X, E, file){
-  const aoa=aoaOf(X,file); const db=E.parsers.parseDebtSide(aoa);
+function buildDebt(X, E, file, date){
+  const aoa=aoaOf(X,file); assertMonth(aoa,file,date); const db=E.parsers.parseDebtSide(aoa);
   Object.keys(db).forEach(k=>tidyDb(db[k], false)); return db;
 }
-function buildHybrid(X, E, file, stockAcc){ return hybridFromAoa(E, aoaOf(X,file), stockAcc); }
+function buildHybrid(X, E, file, stockAcc, date){ const aoa=aoaOf(X,file); assertMonth(aoa,file,date); return hybridFromAoa(E, aoa, stockAcc); }
 /* The hybrid route on rows already read: also used by build_other_funds.js (CR-0010), whose
    vendor sheet has three rows above the header. Row 0 is never data (both parsers skip it). */
 function hybridFromAoa(E, aoa, stockAcc){
@@ -311,7 +333,10 @@ function buildNegativeRows(X, E, hyFile, extraFile, hybrid, date){
   keys.forEach(k=>{ const db=hybrid[k].db; if(db) Object.keys(known).forEach(m=>Object.keys(db[m]||{}).forEach(l=>known[m].add(l))); });
   const main=negativeRowsFromAoa(E, aoaOf(X,hyFile), s=>keys.has(s), asOn, path.basename(hyFile), 'hybrid', known);
   let extra={};
-  if(extraFile){ const lack=new Set([...keys].filter(k=>!main[k])); extra=negativeRowsFromAoa(E, aoaOf(X,extraFile), s=>lack.has(s), asOn, path.basename(extraFile), 'other-funds', known); }
+  if(extraFile){ const lack=new Set([...keys].filter(k=>!main[k])); extra=negativeRowsFromAoa(E, aoaOf(X,extraFile), s=>lack.has(s), asOn, path.basename(extraFile), 'other-funds', known);
+    /* A record carried forward (tagged with its vintage) has last month's look-through, so its rows come from last
+       month's extra file and carry that date, never the build's (Nov 2026: 40 records carried at 31 Oct 2026). */
+    Object.keys(extra).forEach(k=>{ const v=hybrid[k]&&hybrid[k].vintage; if(v) extra[k].asOn=isoOfDate(v); }); }
   const rows=Object.assign({}, main, extra);
   const sum=(L,i)=>(L||[]).reduce((a,x)=>a+x[i],0);
   const st={schemes:Object.keys(rows).length, fromHybridFile:Object.keys(main).length, fromExtraFile:Object.keys(extra).length, noRows:keys.size-Object.keys(rows).length,
@@ -359,12 +384,20 @@ function regKeyToDir(rk){ const m=/^(.+)-Reg\(G\)$/.exec(rk||''); return m ? m[1
 function buildER(X, file, prev){
   /* The header row is found by name, not assumed at row 0: the Sep 2026 issue prepends a
      ">>CTB Output" banner and a group-header row (header on row 3) and reorders the columns. */
-  const aoaAll=aoaOf(X,file); let h0=aoaAll.findIndex((r,i)=>i<20 && r && clean(r[0]).toLowerCase()==='scheme name'); if(h0<0) h0=0;
+  /* Nov 2026: the file is a vendor query output with the scheme code first: "Scheme Code | Scheme Name | EXR_Expense
+     Ratio Month End Date | EXR_Base Expense Ratio (%) | EXR_Dir Plan Expense Ratio(%) | SLD_Remarks". The owner's
+     ruling of 15 Dec 2026: the base column is the regular plan's expense ratio and the direct-plan column is the
+     direct plan's. It carries no regular all-in Ratio and no direct base, so those two are absent (-1, read as
+     null) and the precedence below (base first, else the ratio) gives exactly that reading. The header row is the
+     first of the top 20 with a "Scheme Name" cell in column 0 (the earlier layouts) or, failing that, in any column. */
+  const aoaAll=aoaOf(X,file); let h0=aoaAll.findIndex((r,i)=>i<20 && r && clean(r[0]).toLowerCase()==='scheme name');
+  if(h0<0) h0=aoaAll.findIndex((r,i)=>i<20 && r && r.some(c=>clean(c).toLowerCase()==='scheme name')); if(h0<0) h0=0;
   const aoa=aoaAll.slice(h0); const hdr=(aoa[0]||[]).map(c=>clean(c).toLowerCase());
-  const ci=l=>hdr.indexOf(l); const cN=ci('scheme name'), cB=ci('base expratio'), cDB=ci('direct plan base expratio'), cDR=ci('direct plan ratio'), cR=ci('ratio');
-  if([cN,cB,cDB,cDR,cR].some(c=>c<0)) throw new Error('expense ratio: columns not found: '+JSON.stringify(hdr));
+  const ci=l=>hdr.indexOf(l); const QRY=ci('exr_base expense ratio (%)')>=0;
+  const cN=ci('scheme name'), cB=QRY?ci('exr_base expense ratio (%)'):ci('base expratio'), cDB=QRY?-1:ci('direct plan base expratio'), cDR=QRY?ci('exr_dir plan expense ratio(%)'):ci('direct plan ratio'), cR=QRY?-1:ci('ratio');
+  if((QRY?[cN,cB,cDR]:[cN,cB,cDB,cDR,cR]).some(c=>c<0)) throw new Error('expense ratio: columns not found: '+JSON.stringify(hdr));
   const pct=v=>{ const x=num(v); return x==null?null:Math.round(x*100)/10000; };
-  const T=JSON.parse(JSON.stringify(prev||{})); const st={rows:0, updated:0, added:0, sibUpdated:0, sibAdded:0, rNull:0, keptPrior:0, skippedEmpty:0, rotated:0, dirOverReg:0};
+  const T=JSON.parse(JSON.stringify(prev||{})); const st={layout:QRY?'query (base, direct plan)':'ratio, direct ratio, base, direct base', rows:0, updated:0, added:0, sibUpdated:0, sibAdded:0, rNull:0, keptPrior:0, skippedEmpty:0, rotated:0, dirOverReg:0};
   /* expense ratios change slowly: a null in this month's issue keeps last month's value
      rather than blanking it, and a row with neither ratio never creates a key */
   aoa.slice(1).forEach(r=>{ if(!r) return; const nm=clean(r[cN]); if(!nm) return; st.rows++; let _clearD=false;
@@ -461,9 +494,9 @@ function agree(label, mine, emb, tol){
 
 function main(){
   const src=argv('src'), date=argv('date'), out=argv('out'), slidesDir=argv('slides'), verify=argv('verify',false)===true;
-  if(!src||!date) throw new Error('usage: --src <folder> --date "31 Aug 2026" [--slides <dir>] [--out file.json] [--verify]');
+  if(!src||typeof date!=='string') throw new Error('usage: --src <folder> --date "31 Aug 2026" [--slides <dir>] [--out file.json] [--verify]');
   const H=load(); const X=H.XLSX, E=H.E, REF=H.REF;
-  const F=findFiles(src); console.log('sources:'); Object.keys(F).forEach(k=>console.log('  '+k.padEnd(12)+(F[k]?path.basename(F[k]):'— (not supplied)')));
+  const F=findFiles(src); console.log('sources:'); const baseOf=v=>Array.isArray(v)?v.map(p=>path.basename(p)).join(' + '):path.basename(v); Object.keys(F).forEach(k=>console.log('  '+k.padEnd(12)+(F[k]?baseOf(F[k]):'— (not supplied)')));
   /* --rows-out: the hybrid negative rows (buildNegativeRows), for the new application only. --rows-only writes that
      file and nothing else, for the keys of the embedded hybrid block (re-generating a past month's file). */
   const rowsOut=argv('rows-out'), rowsExtra=argv('rows-extra'), rowsOnly=argv('rows-only',false)===true;
@@ -472,15 +505,15 @@ function main(){
     const nr=buildNegativeRows(X,E,F.hyAn,typeof rowsExtra==='string'?rowsExtra:null,hybrid,date); fs.mkdirSync(path.dirname(rowsOut),{recursive:true});
     fs.writeFileSync(rowsOut, negativeRowsFile(nr.rows)); console.log('HYBRID_NEGATIVE_ROWS', JSON.stringify(nr.stats)); console.log('wrote '+rowsOut+' ('+fs.statSync(rowsOut).size.toLocaleString()+' bytes)'); return nr.stats; };
   if(rowsOnly){ writeRows(REF.HYBRID_ANALYTICS); return; }
-  const t0=Date.now(); const report={date, sources:{}}; Object.keys(F).forEach(k=>report.sources[k]=F[k]?path.basename(F[k]):null);
+  const t0=Date.now(); const report={date, sources:{}}; Object.keys(F).forEach(k=>report.sources[k]=F[k]?baseOf(F[k]):null);
   const B={};
   if(F.monReg){ const m=buildMonitor(X,E,F.monReg); B.MF_PERF=m.MF_PERF; B.BENCH_RET=m.BENCH_RET; report.monReg=Object.assign({date:m.date},m.stats); console.log('MF_PERF', JSON.stringify(report.monReg)); }
   if(F.monDir){ const m=buildMonitor(X,E,F.monDir,B.MF_PERF||REF.MF_PERF); B.MF_PERF_DIRECT=m.MF_PERF; report.monDir=Object.assign({date:m.date},m.stats); console.log('MF_PERF_DIRECT', JSON.stringify(report.monDir)); }
   if(F.sif){ const s=buildSIF(X,E,F.sif); B.SIF_PERF=s.SIF_PERF; report.sif=s.stats; console.log('SIF_PERF', JSON.stringify(s.stats)); }
   const stockAcc={};
-  if(F.eqAn){ B.EQUITY_ANALYTICS=buildEquity(X,E,F.eqAn,stockAcc); const carried=Object.keys(REF.EQUITY_ANALYTICS).filter(k=>REF.EQUITY_ANALYTICS[k].pcls); carried.forEach(k=>{ if(!B.EQUITY_ANALYTICS[k]) B.EQUITY_ANALYTICS[k]=REF.EQUITY_ANALYTICS[k]; }); report.equity={schemes:Object.keys(B.EQUITY_ANALYTICS).length, pmsAifCarried:carried.length}; console.log('EQUITY_ANALYTICS', JSON.stringify(report.equity)); }
-  if(F.hyAn){ B.HYBRID_ANALYTICS=buildHybrid(X,E,F.hyAn,stockAcc); const n=Object.keys(B.HYBRID_ANALYTICS); report.hybrid={schemes:n.length, withEq:n.filter(k=>B.HYBRID_ANALYTICS[k].eq).length, withDb:n.filter(k=>B.HYBRID_ANALYTICS[k].db).length}; console.log('HYBRID_ANALYTICS', JSON.stringify(report.hybrid)); }
-  if(F.dbAn){ B.DEBT_ANALYTICS=buildDebt(X,E,F.dbAn); report.debt={schemes:Object.keys(B.DEBT_ANALYTICS).length}; console.log('DEBT_ANALYTICS', JSON.stringify(report.debt)); }
+  if(F.eqAn){ B.EQUITY_ANALYTICS=buildEquity(X,E,F.eqAn,stockAcc,date); const carried=Object.keys(REF.EQUITY_ANALYTICS).filter(k=>REF.EQUITY_ANALYTICS[k].pcls); carried.forEach(k=>{ if(!B.EQUITY_ANALYTICS[k]) B.EQUITY_ANALYTICS[k]=REF.EQUITY_ANALYTICS[k]; }); report.equity={schemes:Object.keys(B.EQUITY_ANALYTICS).length, pmsAifCarried:carried.length}; console.log('EQUITY_ANALYTICS', JSON.stringify(report.equity)); }
+  if(F.hyAn){ B.HYBRID_ANALYTICS=buildHybrid(X,E,F.hyAn,stockAcc,date); const n=Object.keys(B.HYBRID_ANALYTICS); report.hybrid={schemes:n.length, withEq:n.filter(k=>B.HYBRID_ANALYTICS[k].eq).length, withDb:n.filter(k=>B.HYBRID_ANALYTICS[k].db).length}; console.log('HYBRID_ANALYTICS', JSON.stringify(report.hybrid)); }
+  if(F.dbAn){ B.DEBT_ANALYTICS=buildDebt(X,E,F.dbAn,date); report.debt={schemes:Object.keys(B.DEBT_ANALYTICS).length}; console.log('DEBT_ANALYTICS', JSON.stringify(report.debt)); }
   /* Coverage gaps: see carryForwardLookThroughs. It runs whenever the three analytics files were
      built, with or without the monitors: an analytics-only build (Oct 2026: the analytics arrived
      before the 31 Oct monitors) used to skip it and drop 40 still-listed schemes. */

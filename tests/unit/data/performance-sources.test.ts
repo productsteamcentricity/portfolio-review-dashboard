@@ -33,7 +33,7 @@ describe('uploadedDay', () => {
 describe('performanceSourcesFrom', () => {
   test('without uploads, the embedded blocks and their VINTAGE dates', () => {
     const s = performanceSourcesFrom({ blocks: {}, dates: {} }, FILE_BLOCK_TEXT);
-    assert.equal(isoOf(s.asOn.MF!), '2026-10-31');
+    assert.equal(isoOf(s.asOn.MF!), '2026-11-30'); // VINTAGE.json blocks.MF_PERF.asOn (the November 2026 refresh)
     assert.ok(s.MF && Object.keys(s.MF).length > 1000);
     assert.equal(s.asOn.PMS!.kind, 'missing');
   });

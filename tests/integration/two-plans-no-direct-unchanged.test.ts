@@ -8,6 +8,11 @@
 // review screen on a slide) merged: its wording moves these decks; the new values were taken on that piece alone and on
 // the merge of the two, in both time zones, and are equal. Re-pinned by W-115d1b (one voice on the client slides, the
 // Moderator's decisions D148, D150, D151, D155): its wording moves these decks, and the workbooks through their Audit Log line.
+// Re-pinned by the November 2026 data refresh (the data blocks as on 30 Nov 2026; no code change): the decks print the
+// month's dates and figures ("Equity analytics as on 30 Nov 2026", market-cap, sector, company and overlap shares, the
+// PERF-06 lines); with the October data at the same code the old values are reproduced.
+// The workbooks move with the figures and through their Audit Log line. The decks of F01 to F03, F06, F11, F13 and F15
+// to F18 do not move.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -19,10 +24,10 @@ import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
-const W115A_DECKS = '54ae37b1ae632b3479c857ceef9bfb0813ae7fc38cfaf144e45b4a674f2cb1fb';
+const W115A_DECKS = '417e454bd0ba2071caae6de80bd57c5789738c30c1df62eb6cd720e94bcc0460';
 const TWO_FAMILIES = [
-  'pptx 2700db733f5ec2e034f4e815bb88de27433f39597515f653cfcba12dd8f3b44c xlsx 663c3fe2297da611e8cbf005b2368eebe4916c340ea92a886060db33a85a05c2',
-  'pptx 1e6b63e534e186ff499e9daefaa7eb366a08738096f888177bd8cdc486972a61 xlsx 1755bf40f752dc2ee3c812d1b8af6497df1bc4b20073fd44c080a35173b6039e',
+  'pptx 92a8ef467101792718faf406fc4bc55b91daa15023909fcc2062aee5c8ed0773 xlsx 0ba1750cf0c68c96ff3b15f140f6726e1526b1980c47de2298ce018e6a027e3d',
+  'pptx 6d16b9e320b6d4705110c6cc3dbbdee6dfc7f1cb1b9be66bb3c596068e2ee63f xlsx 346e7e7711c72ae71cf1dc44e02c8f51e8858c7ede93df71b06f1519272fee5a',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

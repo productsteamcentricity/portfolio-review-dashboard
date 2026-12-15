@@ -5,12 +5,12 @@
 // holding on its own row at the same figures, marked "d" (CLAUDE.md rule 3; D136 (3) and D137 (6), the Moderator's
 // decisions under the owner's delegation of 10 Dec 2026, he can overturn them). Permanent cross-output test (ticket test
 // 3; amendment 5 of the ticket check TC-25: not vacuous). Invented names; a reference-data scheme name only through
-// TF.MF_NAME and its Direct twin. Fixture monitors: Alpha Flexi Regular 4.40 / 6.60 / 7.70, Direct 4.00 / 6.00 / 7.00;
+// a large-cap pair chosen by property (tests/helpers/direct-laggard.ts; TF.MF_NAME and its Direct twin in October 2026).
+// Fixture monitors: Alpha Flexi Regular 4.40 / 6.60 / 7.70, Direct 4.00 / 6.00 / 7.00;
 // Alpha Liquid Regular 1Y 6.90 against CRISIL Liquid Debt Index 7.00; the October pair adds a Direct Liquid row at 6.80.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { baseWith } from '../helpers/full-review.ts';
 import { bookRow } from '../helpers/lookthrough.ts';
 import * as TF from '../helpers/two-families.ts';
@@ -21,7 +21,7 @@ import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { slideInventory } from '../helpers/slide-inventory.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
-import { directTwin } from '../../app/src/engine/match/rekey.ts';
+import { directLaggard } from '../helpers/direct-laggard.ts';
 import { DIRECT_HOLDING_MARKER } from '../../app/src/views/performance.ts';
 import { C22_NAME_HEADER } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { displayPct } from '../../app/src/views/format.ts';
@@ -34,9 +34,9 @@ const ALR = 'Alpha Liquid Fund-Reg(G)', ALD = 'Alpha Liquid Fund(G)-Direct Plan'
 const af = (n: string, mv: number, o: Opt = {}) => row(n, 'Equity', mv, { amc: 'Vela South Mutual Fund', folio: 'M' + mv, cat: 'Flexi Cap Fund', ...o });
 const liq = (n: string, mv: number, o: Opt = {}) => row(n, 'Debt', mv, { amc: 'Vela South Mutual Fund', folio: 'L' + mv, cat: 'Liquid Fund', ...o });
 const lc = (n: string, mv: number, o: Opt = {}) => row(n, 'Equity', mv, { amc: 'Vela North Mutual Fund', folio: 'E' + mv, cat: 'Large Cap Fund', ...o });
-const DIRB = JSON.parse(readFileSync(new URL('../../data/refdata/MF_PERF_DIRECT.json', import.meta.url), 'utf8'));
-const MF = TF.MF_NAME;
-const MFD = directTwin(MF, Object.keys(DIRB.data ?? DIRB))!;
+// W8's pair, chosen by property from the committed data so that a finding quotes the Direct plan
+// (tests/helpers/direct-laggard.ts): TF.MF_NAME and its Direct twin in October 2026.
+const LAG = directLaggard();
 
 type Mon = 'all' | 'none' | { reg: string; dir: string };
 function monitorsOf(m: Mon): Array<{ kind: string; fileName: string; bytes: Uint8Array }> {
@@ -112,8 +112,8 @@ describe('W-150: one deck, one figure per Direct-plan holding (Review Snapshot /
   });
 
   test('embedded data only (W8): the Direct twin\'s quoted figures equal its C-22 cells', async () => {
-    const D = await deckOf([lc(MF, 1e7), lc(MFD, 3e7, { client: C2 })], 'none');
-    const q = quotesOf(D, [MFD]);
+    const D = await deckOf([lc(LAG.regular, 1e7), lc(LAG.direct, 3e7, { client: C2 })], 'none');
+    const q = quotesOf(D, [LAG.direct]);
     assert.ok(q.length >= 1, 'a finding quotes the Direct holding');
     for (const x of q) assert.equal(x.c22, x.quoted, `${x.tenor}`);
     quoted += q.length;

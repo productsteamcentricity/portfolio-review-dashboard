@@ -25,8 +25,9 @@ const holding = (id: string, vendorKey: string): Holding => ({
   clientId: null, clientLabel: null, cmv: present(1, 'cr', P),
   instrument: { productClass: 'MF', nameKey: vendorKey.toLowerCase(), vendorKey, resolution: { method: 'name-match', confidence: 'exact' } },
 }) as unknown as Holding;
-function pack(recs: Array<{ code: number; r3: number | null; date?: string }>, manifest: string | null = '2026-10-31'): AcceptedPack {
-  const records = recs.map((x) => ({ scheme_code: x.code, returns: { return_1y_pct: 10, return_3y_pct: x.r3, return_5y_pct: null, returns_as_on_date: x.date ?? '2026-10-31' }, status: { return_5y_pct: 'INSUFFICIENT_HISTORY' } }));
+// Dated by default the embedded MF_PERF table's day (VINTAGE.json: 2026-11-30 since the November 2026 refresh).
+function pack(recs: Array<{ code: number; r3: number | null; date?: string }>, manifest: string | null = '2026-11-30'): AcceptedPack {
+  const records = recs.map((x) => ({ scheme_code: x.code, returns: { return_1y_pct: 10, return_3y_pct: x.r3, return_5y_pct: null, returns_as_on_date: x.date ?? '2026-11-30' }, status: { return_5y_pct: 'INSUFFICIENT_HISTORY' } }));
   return {
     summary: { sha256: 'sha-w67-vm', fileName: 'synthetic.zip', kind: 'monthly', contractVersion: 'pr-datapack-v1', cycle: '2026-11-15', exporterVersion: null,
       counts: {}, provisional: false, holdingsMonthEnds: [], backfillCycles: [], asOn: manifest === null ? {} : { returns: manifest }, warnings: [] },
@@ -36,16 +37,16 @@ function pack(recs: Array<{ code: number; r3: number | null; date?: string }>, m
 }
 const NONE: MonitorUploads = { blocks: {}, dates: {} };
 const notesOf = (hs: Holding[], p: AcceptedPack | null, up: MonitorUploads = NONE) => buildPerformanceVM(performanceWithPack(hs, up, p, ONLY)).weighted!;
-const HEAD = 'MF Screener data pack (cycle 15 Nov 2026): a source of Regular-plan fund returns after the MF Monitor, as on 31 Oct 2026 '
+const HEAD = 'MF Screener data pack (cycle 15 Nov 2026): a source of Regular-plan fund returns after the MF Monitor, as on 30 Nov 2026 '
   + "(the date the pack gives its funds' returns). It gives a fund its return only when its date is the date of the first source's table "
-  + '(the MF Monitor (embedded monthly data) table, as on 31 Oct 2026) and no earlier table of that date lists the fund; a table of another date is not used.';
+  + '(the MF Monitor (embedded monthly data) table, as on 30 Nov 2026) and no earlier table of that date lists the fund; a table of another date is not used.';
 
 describe('W-67 item 4: the pack on the screen', () => {
   test('known answer: Fixture B 3Y 12.50 from the pack, named on the figure and in the pack lines; the lists counted', () => {
     const w = notesOf([holding('h1', B)], pack([{ code: 700002, r3: 12.5 }]));
     assert.equal(w.rows[0]!.cells[0]!.text, '12.50%');
     assert.deepEqual(w.notes, [
-      'Family, 3Y: weighted average return of current holdings. Source: MF Screener data pack, Regular plans, as on 31 Oct 2026.',
+      'Family, 3Y: weighted average return of current holdings. Source: MF Screener data pack, Regular plans, as on 30 Nov 2026.',
       'Family, 5Y: weighted average return of current holdings. 5Y covers 0.0% of MF value; 1 fund without a 5Y return excluded.',
       "1 mutual-fund holding has no client in the base file: it is in the Family row's holdings and in no client row's.",
       HEAD,
@@ -60,16 +61,17 @@ describe('W-67 item 4: the pack on the screen', () => {
   test('a pack fund dated differently: no fill, its row stays not available, the engine\'s reason listed', () => {
     const w = notesOf([holding('h1', B), holding('h2', C)], pack([{ code: 700002, r3: 12.5 }, { code: 700003, r3: 20, date: '2026-09-30' }]));
     assert.equal(w.rows[0]!.cells[0]!.text, '12.50%');
-    const why = "the pack dates this fund's returns 2026-09-30, not 2026-10-31";
+    const why = "the pack dates this fund's returns 2026-09-30, not 2026-11-30";
     assert.ok(w.notes.includes(`The pack gives no return the table can use, at one tenor or more, for 2 of the 2 funds in it: ${B} (5Y: INSUFFICIENT_HISTORY) and ${C} (${why}).`), w.notes.join('\n'));
     assert.ok(w.notes[0]!.includes('1 fund without a 3Y return excluded'));
     assert.ok(w.notes.some((n) => n.includes("(the pack manifest's returns date, as the funds' own dates differ or are not given)")));
   });
 
   test('the monitor gives the return: no fund from the pack, and when the dates differ the line says so', () => {
-    const w = notesOf([holding('h1', B)], pack([{ code: 700002, r3: 12.5, date: '2026-11-30' }], null));
+    // the pack dated a month after the embedded table (30 Nov 2026 since the November 2026 refresh)
+    const w = notesOf([holding('h1', B)], pack([{ code: 700002, r3: 12.5, date: '2026-12-31' }], null));
     assert.equal(w.rows[0]!.cells[0]!.text.match(/\d/), null, 'not available: no source gives Fixture B a return');
-    assert.ok(w.notes.includes("No fund's 3Y or 5Y return in this table comes from the MF Screener data pack. Its date is not the date of the MF Monitor (embedded monthly data) table, as on 31 Oct 2026."), w.notes.join('\n'));
+    assert.ok(w.notes.includes("No fund's 3Y or 5Y return in this table comes from the MF Screener data pack. Its date is not the date of the MF Monitor (embedded monthly data) table, as on 30 Nov 2026."), w.notes.join('\n'));
   });
 
   test('a refused pack: one line with the engine\'s reason, the Direct line; no figure changes', () => {
@@ -107,18 +109,20 @@ describe('W-67 item 5: Direct plans', () => {
 
 // ---- W-67b: the financial review's B1 and F1, the code review's F3 and F5, number grouping
 // Two names of the reference data with their public AMFI codes (synthetic returns only): M is listed by the embedded
-// MF_PERF (31 Oct 2026) with a 3Y; L is listed there WITHOUT a 3Y.
+// MF_PERF (30 Nov 2026) with a 3Y; L is listed there WITHOUT a 3Y.
 const M = '360 ONE ELSS Tax Saver Nifty 50 Index Fund-Reg(G)';
 const L = '360 ONE Multi Asset Allocation Fund-Reg(G)';
 const REAL = (id: string): string | null => (id.includes('FUND_RANKS_CODES') ? JSON.stringify({ [M]: '151164', [L]: '153772', [B]: '700002' }) : FILE_BLOCK_TEXT(id));
-const nov: MonitorUploads = { blocks: { MF_PERF: { 'Fixture A Fund-Reg(G)': { aum: 1, inception: '2015-01-01', r: { '1Y': 5, '3Y': 9, '5Y': null } } } as never }, dates: { MF_PERF: '30-Nov-2026' } };
-const B1_HEAD = 'MF Screener data pack (cycle 15 Nov 2026): a source of Regular-plan fund returns after the MF Monitor, as on 30 Nov 2026 '
+// The upload and the pack are dated a month after the embedded table (30 Nov 2026 since the November 2026 refresh; they
+// were 30 Nov against the October table before it), so the embedded table is of another date.
+const dec: MonitorUploads = { blocks: { MF_PERF: { 'Fixture A Fund-Reg(G)': { aum: 1, inception: '2015-01-01', r: { '1Y': 5, '3Y': 9, '5Y': null } } } as never }, dates: { MF_PERF: '31-Dec-2026' } };
+const B1_HEAD = 'MF Screener data pack (cycle 15 Nov 2026): a source of Regular-plan fund returns after the MF Monitor, as on 31 Dec 2026 '
   + "(the date the pack gives its funds' returns). It gives a fund its return only when its date is the date of the first source's table "
-  + '(the uploaded MF Monitor table, as on 30 Nov 2026) and no earlier table of that date lists the fund; a table of another date is not used.';
+  + '(the uploaded MF Monitor table, as on 31 Dec 2026) and no earlier table of that date lists the fund; a table of another date is not used.';
 
 describe('W-67b B1: the rule sentence is the engine\'s rule (a table of another date is not used)', () => {
-  test('uploaded monitor 30 Nov without M, embedded 31 Oct lists M, pack 30 Nov: the pack fills M and the sentence says why', () => {
-    const res = performanceWithPack([holding('h1', M)], nov, pack([{ code: 151164, r3: 12.5, date: '2026-11-30' }], '2026-11-30'), REAL);
+  test('uploaded monitor 31 Dec without M, embedded 30 Nov lists M, pack 31 Dec: the pack fills M and the sentence says why', () => {
+    const res = performanceWithPack([holding('h1', M)], dec, pack([{ code: 151164, r3: 12.5, date: '2026-12-31' }], '2026-12-31'), REAL);
     const f = res.weighted![0]!.byTenor['3y'];
     assert.equal(f.items[0]!.source, 'screener-pack');
     assert.equal(f.items[0]!.returnPct, 12.5);
