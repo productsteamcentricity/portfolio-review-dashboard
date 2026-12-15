@@ -27,6 +27,12 @@ import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts'
 import { irrFixtures } from '../../fixtures/make-irr-files.ts';
 import { sampleReview } from '../../helpers/sample-review.ts';
 import { standardVM } from './sample-vm.ts';
+import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
+import { reviewOf as ltReviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
+import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
+import { debtVM, equityVM } from '../../../app/src/views/lookthrough.ts';
+import { standardSheets, toWorkbook } from '../../fixtures/make-irr-files.ts';
+import { loadSheetJS } from '../../helpers/sheetjs.ts';
 
 const textsOf = (s: string): ScanText[] => [
   { part: 'ppt/slides/slide4.xml', slide: 4, c14: false, text: s },
@@ -166,6 +172,40 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.equal(holdingsWithoutFlowsText(['A', 'B']), "2 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): A, B.");
     assert.equal(refusedJoinsText(['A'], 1, { deck: true, contribution: 'some' }), "1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR: A.");
     assert.equal(refusedJoinsText(['A']), "1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): A.");
+  });
+
+  test('U8 through the look-through view-models: a deck dash reason, the partial-coverage sentence and the debt basis', () => {
+    const CR = 1e7;
+    let folio = 0;
+    const row = (name: string, cr: number, over: Record<string, unknown> = {}) => bookRow({ name, asset: 'Equity', mv: cr * CR, folio: `W${++folio}`, ...over });
+    const lt = (rows: unknown[]) => lookthroughForReview(ltReviewOf(rows as never), WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((x) => x.basis.scope.kind === 'family')!;
+    // equity only: no pure debt mutual fund, so the yield is a dash with its engine reason
+    const eqOnly = lt([row('Papa Flexi Cap Fund-Reg(G)', 30), row('Quebec Large Cap Fund-Reg(G)', 20)]);
+    const deckNotes = debtVM(eqOnly, { unit: 'crore', deck: true }).notes.map((n) => n.text);
+    const screenNotes = debtVM(eqOnly, { unit: 'crore' }).notes.map((n) => n.text);
+    assert.ok(deckNotes.includes('Why a dash: The portfolio holds no pure debt mutual fund.'), deckNotes.join(' | '));
+    assert.ok(screenNotes.includes('Why a dash: The scope holds no pure debt mutual fund.'), screenNotes.join(' | '));
+    // a debt fund: the basis of the yield in each form
+    const withDebt = lt([row('Papa Flexi Cap Fund-Reg(G)', 30), row('Delta Corporate Bond Fund-Reg(G)', 150, { asset: 'Debt' })]);
+    assert.ok(debtVM(withDebt, { unit: 'crore', deck: true }).ytm.basis.startsWith(LT_DEBT_AVERAGE_BASIS_DECK));
+    assert.ok(debtVM(withDebt, { unit: 'crore' }).ytm.basis.startsWith(LT_DEBT_AVERAGE_BASIS));
+    // an equity holding with no company list: the shares are of the part looked through
+    const part = lt([row('Papa Flexi Cap Fund-Reg(G)', 30), row('Invented Unlisted Equity Fund-Reg(G)', 20)]);
+    const deckMix = equityVM(part, { unit: 'crore', deck: true }).mix.text;
+    assert.match(deckMix, /not of the portfolio's whole equity/);
+    assert.match(equityVM(part, { unit: 'crore' }).mix.text, /not of the scope's whole equity/);
+  });
+
+  test('U5: the holdings hook\'s own reason (a line whose flows sit under another label) in its deck words', () => {
+    const w = nodeWiring();
+    const review = reviewOf(w, fixtureById('syn-standard')).review;
+    const sheets = standardSheets();
+    for (const r of sheets[0]!.rows) if (r[0] === 'Sample Client B') r[4] = 'Equity';
+    const loaded = w.loadIrrFile!(toWorkbook(loadSheetJS() as never, sheets), 'irr.xlsx');
+    if (!('irr' in loaded)) throw new Error(loaded.kind);
+    const returns = returnsForReview(review, loaded.irr);
+    const deck = buildHoldingsVM(review, { irr: irrHookFrom(returns, { deck: true }), deck: true }).clients[1]!;
+    assert.ok(deck.notes.includes("Hybrid and Hybrid / Mutual Funds: XIRR and benchmark XIRR from the transactions file are blank. 1 holding of 1 on this line has flows in the transactions file under another asset or product label, so the line's XIRR cannot be read from the transactions file, and the portfolio file's figure is not shown in its place."), deck.notes.join(' | '));
   });
 
   test('U9: "Colours on this slide:"', () => {
