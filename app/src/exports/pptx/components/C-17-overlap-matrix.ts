@@ -63,11 +63,12 @@ export const C17_OVERLAP_DEF_DECK = `The overlap of two funds is the sum, over t
 const deckNote = (n: { id: string; text: string }): string => (n.id === C17_OVERLAP_DEF_ID ? C17_OVERLAP_DEF_DECK : n.text);
 /** W-85: the legend's lead (the cut-offs are the owner's ruling of 7 Dec 2026). W-115d1a (the Moderator's decisions D150 (M3)
  * and D151 under the owner's delegation of 10 Dec 2026; he can overturn them; ticket check 27 amendment 4): no pointer to the
- * screen; the four labels under it (C17_BANDS) state the cut-offs, and a test holds them equal to HEAT_BAND_FROM_PCT. */
-export const C17_LEGEND_LEAD = 'Fills of this slide:';
-/** W-115d1a (D151 (4), ticket check 27 amendment 5): the matrix's label on the deck, in the same word as the lead ("selected");
- * the screen keeps its own label. */
-export const C17_MATRIX_LABEL = 'Overlap of the selected funds';
+ * screen; the four labels under it (C17_BANDS) state the cut-offs, and a test holds them equal to HEAT_BAND_FROM_PCT. W-163 (the
+ * Moderator's decision D189 (2) U9, same delegation): "Colours on this slide:". */
+export const C17_LEGEND_LEAD = 'Colours on this slide:';
+/** W-115d1a (D151 (4), ticket check 27 amendment 5): the matrix's label on the deck; the screen keeps its own label. W-163
+ * (D189 (2) U2): "these funds", as the count sentence under it says. */
+export const C17_MATRIX_LABEL = 'Overlap of these funds';
 /** W-85, W-98: the line that stands for the names of the hybrid funds when they do not fit on the slide (the words "This applies
  * to" are a default awaiting the owner, W-85 question 5); the names go to the notes under the slide. The measure sentence is
  * in the protected lead. */
@@ -142,7 +143,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const lead = [
     sentence(xmlSafe(opts.scopeLabel)), sentence(vm.asOn),
     // W-115d1a (D148 (6), D151; ticket item A4): no pointer to the screen; the sentence already says "selected"
-    `${overlapCountSentence(vm)}.`,
+    `${overlapCountSentence(vm, true)}.`,
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
     ...vm.notes.filter((n) => n.id === C17_OVERLAP_DEF_ID).map(deckNote),
     C17_INDEX_LINE,

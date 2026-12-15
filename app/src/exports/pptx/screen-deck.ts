@@ -8,6 +8,8 @@
 // After the build the file is scanned: every slide must show the marker's own text (review follow-up: the scan looks for
 // the constant's text, not only the marker shape's name).
 
+import type { OverviewVM } from '../../views/overview-vm.ts';
+import { deckOverviewNotes } from '../../views/notes.ts';
 import type { Review } from '../../model/review.ts';
 import type { ReviewReturns } from '../../engine/returns/review-returns.ts';
 import type { PptxLib } from './deck.ts';
@@ -28,10 +30,10 @@ import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
-import { C07_ID, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
+import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { type DirectDateGap, negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
+import { deckPlainReason, type DirectDateGap, negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
 import type { Holding } from '../../model/holding.ts';
 import type { DayNumber } from '../../model/value.ts';
 import type { PerformanceResult } from '../../engine/returns/performance.ts';
@@ -124,6 +126,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   const ids = deckIds ?? resolveSelection(plan.manifest, { scope: 'full' }).ids;
   const c13InDeck = ids.includes('C-13');
   const asOnText = inp.overview.meta.asOnText;
+  // W-163 (D189 U7): the overview as the slides print it (its notes in their deck form); the screen keeps inp.overview
+  const overview: OverviewVM = { ...inp.overview, notes: deckOverviewNotes(inp.overview.notes, inp.review) };
   // W-62b C-B2: the scope's words (a client's or an adviser's name from the base file) made XML-safe once, for every slide.
   const scopeLabel = xmlSafe(plan.scope.label);
   // A33: the look-through of the deck's scope only: a figure of another scope never reaches these slides.
@@ -168,22 +172,22 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
   return {
     'C-08': (pptx, _slide, ctx) => {
-      const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-09': (pptx, _slide, ctx) => {
       // W-117a: the family's Client Allocation (the plan offers it at family scope only, D21), as section 2 shows it.
-      const r = renderC09(pptx, inp.overview, { withoutClient: inp.review.totals.counts.withoutClient, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      const r = renderC09(pptx, overview, { withoutClient: inp.review.totals.counts.withoutClient, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-10': (pptx, _slide, ctx) => {
       // W-117b: the family's Distributor Allocation (family scope only, D21), as section 2 shows it.
-      const r = renderC10(pptx, inp.overview, { withoutDistributor: inp.review.totals.counts.withoutDistributor, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      const r = renderC10(pptx, overview, { withoutDistributor: inp.review.totals.counts.withoutDistributor, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-21': (pptx, slide, ctx) => {
       // The client of the scope only, with section 5's IRR hook (its subtotals from the IRR file), as section 5 shows it.
-      const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns) });
+      const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true });
       const vm = { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
       return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-ends' })(pptx, slide, ctx);
@@ -217,14 +221,15 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const o = observations('C-07');
       const x = deckLookthroughOf(inp, plan.scope.key);
       const client = plan.scope.kind === 'client'
-        ? buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns) }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
+        ? buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
       const sel = x && x.overlap.unavailable === null ? deckOverlapSelection(x, inp.overlap) : [];
       // W-66c N3: the true reason of an F10 dash: the scope's overlap itself, or fewer than two funds ticked in section 4.
-      const overlapWhy = !x ? 'this page carries no look-through for this scope'
-        : x.overlap.unavailable !== null ? `the overlap of this scope is not available: ${xmlSafe(x.overlap.unavailable.reason)}`
-          : x.overlap.funds.length < 2 ? 'fewer than two funds of this scope have a company list'
+      // W-163 (D189 U3, U8): "portfolio" for "scope"; the engine's reason through the deck's exact list (deckPlainReason)
+      const overlapWhy = !x ? 'this page carries no look-through for this portfolio'
+        : x.overlap.unavailable !== null ? `${C07_WORDS.noOverlap}: ${xmlSafe(deckPlainReason(x.overlap.unavailable.reason))}`
+          : x.overlap.funds.length < 2 ? 'fewer than two funds of this portfolio have a company list'
             // W-115d1a (D148 (6), D151; ticket item A3): no pointer to the screen's section
-            : sel.length < 2 ? 'fewer than two funds are selected for the overlap' : null;
+            : sel.length < 2 ? 'fewer than two funds are in the overlap' : null;
       const overlap = x && sel.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
@@ -234,7 +239,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
       // W-115d1b (ticket check 27 amendment 4; the Moderator's decision D145 (2) under the owner's delegation of 10 Dec 2026, he
       // can overturn it): the number of sectors the engine ranks for the scope, for the "Not counted among ..." line
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap), sectorsRanked: x.equity.sectorTop3.n } : {}) });
+      const facts = c07Facts({ overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap), sectorsRanked: x.equity.sectorTop3.n } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       // W-115a1 (E8; the Moderator's decisions D103, D106, D109 under the owner's delegation of 10 Dec 2026, he can overturn them;

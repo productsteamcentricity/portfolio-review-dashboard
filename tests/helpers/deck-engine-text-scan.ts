@@ -101,6 +101,22 @@ export const ASSERTED_W115D: readonly ScanForm[] = [
   { id: 'text to print', re: /\btext to print\b/gi },
   { id: 'sections n', re: /\bsections \d+(?: and \d+)?\b/gi },
 ];
+/**
+ * W-163 (the Moderator's decision D189 (2) under the owner's delegation of 10 Dec 2026; he can overturn it): the words a client
+ * slide no longer prints, in their own list. "BMXIRR" stays legal in the C-21 column header ("BMXIRR %") and after "benchmark
+ * XIRR (" (the first sentence that uses it); "scope" inside a holding's name is a name. Each form's must-catch strings and the
+ * honest phrases it must not raise: tests/exports/pptx/w-163-plain-words.test.ts.
+ */
+export const ASSERTED_W163: readonly ScanForm[] = [
+  { id: 'holdings sheet', re: /\bholdings sheet\b/gi },
+  { id: 'base file', re: /\bbase files?\b/gi },
+  { id: 'IRR file', re: /\bIRR files?\b/gi },
+  { id: 'BMXIRR', re: /(?<!benchmark XIRR \()\bBMXIRR\b(?! %)/g },
+  { id: 'Asset Name', re: /\bAsset Name\b/g },
+  { id: 'selected funds', re: /\bselected funds?\b/gi },
+  { id: 'Fills of', re: /\bFills of\b/g },
+  { id: 'scope', re: /\bscope(?:s|'s)?\b/gi, inName: true },
+];
 /** W-115d1b (B11; ticket check 27 amendment 5): phrases no asserted form may raise (tests/exports/pptx/w-115d1b-scan.test.ts). */
 export const HONEST_PHRASES: readonly string[] = [
   'default risk', 'the default rate rose', 'in the default category', 'In default', 'Of which in default', 'the default on the bond',
@@ -109,6 +125,10 @@ export const HONEST_PHRASES: readonly string[] = [
   'HD Fire Protect Ltd.', 'Logix Built Solutions Ltd.', 'Kirloskar Oil Engines Ltd.', 'feeder fund', 'Section 80C', 'Section 2(42A)', 'D-Mart',
   // W-156 (ticket check 29 amendment 8)
   'Sections 80C and 80D', 'Fire and built-up property',
+  // W-163 (D189): the decided words and the legal BMXIRR forms
+  "the totals of the client's holdings.", 'the portfolio file', 'the transactions file', 'BMXIRR %', 'XIRR and benchmark XIRR (BMXIRR):',
+  'Asset Class', 'holdings whose asset class is blank.', 'these funds', 'Colours on this slide:', 'this portfolio', 'Microscope Ltd.',
+  'Telescopic Industries Ltd.', 'the database file', 'XIRR files', 'refills of',
 ];
 /** Reported only: "default" (the C-16 labels "In default" are legal) and other section numbers (W-115d's). */
 export const REPORTED: readonly ScanForm[] = [
@@ -185,7 +205,7 @@ export function scanTexts(texts: readonly ScanText[], names: readonly string[] =
       }
     }
     if (x.text === C05_PLACEHOLDER) continue;
-    for (const f of [...ASSERTED_W115B, ...ASSERTED_W115D]) {
+    for (const f of [...ASSERTED_W115B, ...ASSERTED_W115D, ...ASSERTED_W163]) {
       for (const m of x.text.matchAll(globalOf(f.re))) {
         if (f.inName && inName(x.text, m.index!, m[0].length)) continue;
         const hit = { form: f.id, part: x.part, slide: x.slide, match: m[0], text: x.text };

@@ -59,7 +59,7 @@ function missingBoth(status: MissingStatus, reason: string): IrrAggregate {
 }
 
 /** The fund and benchmark XIRR of the client, asset or product node, or a missing value with its reason; null when there is no such node. */
-export function irrAggregateFor(returns: ReviewReturns, clientId: ClientId, scope: IrrAggregateScope): IrrAggregate | null {
+export function irrAggregateFor(returns: ReviewReturns, clientId: ClientId, scope: IrrAggregateScope, opts: { deck?: boolean } = {}): IrrAggregate | null {
   const family = returns.scopes.find((s) => s.scope.kind === 'family');
   if (!family) return null;
   const tree = family.result.tree;
@@ -84,7 +84,7 @@ export function irrAggregateFor(returns: ReviewReturns, clientId: ClientId, scop
     return missingBoth(STATUS.NOT_AVAILABLE, 'No holdings are named for this line, so the transactions file\'s XIRR cannot be shown to cover it.');
   }
   const rec = family.result.reconciliation;
-  const gap = coverageGap(tree, node, scope.holdingIds, rec.holdingsWithoutFlows, rec.refusedJoins.map((x) => x.holdingId));
+  const gap = coverageGap(tree, node, scope.holdingIds, rec.holdingsWithoutFlows, rec.refusedJoins.map((x) => x.holdingId), opts.deck === true);
   if (gap) return missingBoth(gap.status, gap.reason);
   return { fund: node.fund.xirr, bench: node.bench.xirr, basis: 'irr-tree' };
 }
@@ -105,7 +105,10 @@ function childByLabel(tree: readonly IrrNode[], parent: IrrNode, level: 'asset' 
 
 /** Why the node may not stand for the line (B2), or null when it may: the same holdings and no redeemed instrument. */
 function coverageGap(tree: readonly IrrNode[], node: IrrNode, lineIds: readonly HoldingId[],
-  withoutFlows: readonly HoldingId[], refusedIds: readonly HoldingId[] = []): { status: MissingStatus; reason: string } | null {
+  withoutFlows: readonly HoldingId[], refusedIds: readonly HoldingId[] = [], deck = false): { status: MissingStatus; reason: string } | null {
+  // W-163 (the Moderator's decision D189 (2) U5 under the owner's delegation of 10 Dec 2026; he can overturn it): a client slide
+  // (`deck`) says "the transactions file"; the screen and the workbook keep "the IRR file"
+  const irrFile = deck ? 'the transactions file' : 'the IRR file';
   const line = new Set(lineIds);
   const inNode = new Set(node.holdingIds);
   const lacking = [...line].filter((id) => !inNode.has(id));
@@ -123,13 +126,13 @@ function coverageGap(tree: readonly IrrNode[], node: IrrNode, lineIds: readonly 
     const rf = lacking.filter((id) => noFlow.has(id) && refused.has(id)).length;
     const nf = lacking.filter((id) => noFlow.has(id)).length - rf;
     const elsewhere = lacking.length - nf - rf;
-    if (nf > 0) parts.push(`${plural(nf, 'holding has', 'holdings have')} no flow in the IRR file`);
-    if (rf > 0) parts.push(`${plural(rf, 'holding is', 'holdings are')} not matched to the flows the IRR file holds under a similar name`);
-    if (elsewhere > 0) parts.push(`${plural(elsewhere, 'holding has', 'holdings have')} flows that are not in this node (left out for an invalid benchmark, or under another label in the IRR file)`);
+    if (nf > 0) parts.push(`${plural(nf, 'holding has', 'holdings have')} no flow in ${irrFile}`);
+    if (rf > 0) parts.push(`${plural(rf, 'holding is', 'holdings are')} not matched to the flows ${irrFile} holds under a similar name`);
+    if (elsewhere > 0) parts.push(`${plural(elsewhere, 'holding has', 'holdings have')} flows that are not in this node (left out for an invalid benchmark, or under another label in ${irrFile})`);
   }
   if (outside.length > 0) parts.push(`the node also holds ${plural(outside.length, 'holding', 'holdings')} not on this line`);
-  if (redeemed > 0) parts.push(`the node also holds ${plural(redeemed, 'redeemed instrument', 'redeemed instruments')} (flows in the IRR file, no current holding)`);
-  if (notMatched > 0) parts.push(`the node also holds ${plural(notMatched, 'instrument', 'instruments')} not matched to a holding (flows in the IRR file)`);
+  if (redeemed > 0) parts.push(`the node also holds ${plural(redeemed, 'redeemed instrument', 'redeemed instruments')} (flows in ${irrFile}, no current holding)`);
+  if (notMatched > 0) parts.push(`the node also holds ${plural(notMatched, 'instrument', 'instruments')} not matched to a holding (flows in ${irrFile})`);
   const head = `XIRR covers ${line.size - lacking.length} of ${plural(line.size, 'holding', 'holdings')} on this line`;
   return { status: outside.length > 0 || redeemed > 0 || notMatched > 0 ? STATUS.NOT_COMPARABLE : STATUS.PARTIAL, reason: `${head}: ${parts.join('; ')}.` };
 }

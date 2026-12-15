@@ -52,6 +52,24 @@ export type AmcViewInput = {
   unit?: DisplayUnit;
 };
 
+/** The two cap sentences without a figure, as the screen and the workbook print them. */
+export const CAP_SENTENCE = {
+  familyOnly: 'The fund-house cap is tested on the family only: this scope shows shares with no cap test.',
+  noBook: 'The fund-house cap could not be tested: the mutual-fund book of this scope has no positive value.',
+} as const;
+/**
+ * W-163 (the Moderator's decision D189 (2) U8 under the owner's delegation of 10 Dec 2026; he can overturn it): the same two
+ * sentences as a client slide prints them, "portfolio" for "scope". The screen and the workbook keep CAP_SENTENCE.
+ */
+export const CAP_SENTENCE_DECK = {
+  familyOnly: 'The fund-house cap is tested on the family only: this portfolio shows shares with no cap test.',
+  noBook: 'The fund-house cap could not be tested: the mutual-fund book of this portfolio has no positive value.',
+} as const;
+/** W-163: a cap sentence in its deck form, chosen by equality with the screen's sentence (the others carry no "scope"). */
+export function deckCapSentence(capSentence: string): string {
+  return capSentence === CAP_SENTENCE.familyOnly ? CAP_SENTENCE_DECK.familyOnly : capSentence === CAP_SENTENCE.noBook ? CAP_SENTENCE_DECK.noBook : capSentence;
+}
+
 export function buildAmcVM(input: AmcViewInput): AmcVM {
   const { amc } = input;
   const unit = input.unit ?? 'crore';
@@ -91,8 +109,8 @@ export function buildAmcVM(input: AmcViewInput): AmcVM {
   const breachNames = amc.breaches === null ? null : amc.breaches.map((k) => nameOf.get(k) ?? k);
   const noBook = !(amc.book.kind === 'value' && amc.book.v > 0);
   const capSentence = breachNames === null || capText === null
-    ? 'The fund-house cap is tested on the family only: this scope shows shares with no cap test.'
-    : noBook ? 'The fund-house cap could not be tested: the mutual-fund book of this scope has no positive value.'
+    ? CAP_SENTENCE.familyOnly
+    : noBook ? CAP_SENTENCE.noBook
     : breachNames.length === 0 ? `No fund house is above the ${capText} cap.` : `Above the ${capText} cap: ${breachNames.join(', ')}.`;
 
   const excluded: AmcExcludedVM[] = amc.excluded.map((e) => ({

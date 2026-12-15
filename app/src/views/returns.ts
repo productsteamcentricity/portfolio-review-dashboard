@@ -91,7 +91,9 @@ function namedList(lead: string, names: readonly string[], shown: number, form: 
 function contributionClause(n: number, form: HoldingsWithoutFlowsForm): string {
   if (form.noContribution === true) return '';
   const verb = form.contribution === 'some' ? 'any contribution they have uses' : n === 1 ? 'its contribution uses' : 'their contributions use';
-  return `, so ${verb} the base file's XIRR${form.deck === true ? '' : ' (D11)'}`;
+  // W-163 (the Moderator's decision D189 (2) U5, U8 under the owner's delegation of 10 Dec 2026; he can overturn it): a client
+  // slide (`form.deck`) says "the portfolio file"
+  return `, so ${verb} ${form.deck === true ? 'the portfolio file\'s XIRR' : 'the base file\'s XIRR (D11)'}`;
 }
 
 /**
@@ -101,7 +103,10 @@ function contributionClause(n: number, form: HoldingsWithoutFlowsForm): string {
  */
 export function refusedJoinsText(items: readonly string[], shown: number = items.length, form: HoldingsWithoutFlowsForm = {}): string {
   const n = items.length;
-  const lead = `${plural(n, 'holding of this scope is', 'holdings of this scope are')} not matched to the flows the IRR file holds under a similar name${contributionClause(n, form)}`;
+  // W-163 (D189 U5, U8): a client slide says "this portfolio" and "the transactions file"
+  const lead = form.deck === true
+    ? `${plural(n, 'holding of this portfolio is', 'holdings of this portfolio are')} not matched to the flows the transactions file holds under a similar name${contributionClause(n, form)}`
+    : `${plural(n, 'holding of this scope is', 'holdings of this scope are')} not matched to the flows the IRR file holds under a similar name${contributionClause(n, form)}`;
   return namedList(lead, items, shown, form);
 }
 
@@ -119,7 +124,8 @@ export function holdingsWithoutFlowsText(names: readonly string[], shown: number
   // W-141b, D114 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; it revises
   // D89's "never fewer than one name"): `form.countOnly` (C-24 only, when even one name does not fit beside the protected
   // sentences) gives the same sentence with its list of names left out, the count N kept.
-  const lead = `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file${contributionClause(n, form)}`;
+  // W-163 (D189 U8): a client slide says "this portfolio"
+  const lead = `${plural(n, form.deck === true ? 'holding of this portfolio has' : 'holding of this scope has', form.deck === true ? 'holdings of this portfolio have' : 'holdings of this scope have')} no flow in the transactions file${contributionClause(n, form)}`;
   return namedList(lead, names, shown, form);
 }
 

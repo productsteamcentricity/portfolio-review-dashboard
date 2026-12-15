@@ -35,6 +35,7 @@ import type { Figure, OverviewVM } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
 import type { EquityVM } from '../../../views/lookthrough-vm.ts';
 import type { AmcVM, OverlapVM } from '../../../views/overlap-vm.ts';
+import { deckCapSentence } from '../../../views/amc.ts';
 import type { HoldingsClientVM } from '../../../views/holdings.ts';
 import type { ObservationCard, ObservationsVM } from '../../../views/observations-vm.ts';
 import type { Composition } from '../../../observations/compose.ts';
@@ -62,7 +63,7 @@ import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { C13_TITLE, deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
 import {
   couldNotBeAssessed, couldNotBeAssessedCounted, type DirectDateGap, deckDataQuality, deckLeftOutReason, deckLeftOutSentence, deckSetAsideSentences, deckWithheldSentence, didNotFire, hiddenRow,
-  leftOutRow, noFindingRow, noTestOfKindRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, SOME_NOT_BUILT, TOP10_PLAIN_REASONS, underWorkingRow,
+  leftOutRow, noFindingRow, noTestOfKindRow, noteSentence, otherDidNotFire, outcomeNoteOf, runOnFamilyOnly, R_NO_EQUITY, SOME_NOT_BUILT, top10PlainReason, TOP10_PLAIN_REASONS, underWorkingRow,
   whereSentence, type SwotWhere,
 } from '../deck-reasons.ts';
 
@@ -226,7 +227,8 @@ export function c07TopTenNotes(eq: EquityVM | null, printed: readonly string[], 
   const t = eq.topTen;
   if (t.figure.value.kind === 'missing') {
     const reason = t.figure.value.reason;
-    const s = C07_TOP10_PLAIN_REASONS.includes(reason) ? `${C07_TOP10_NOT_AVAILABLE}: ${reason}.` : `${C07_TOP10_NOT_AVAILABLE}.`;
+    const plain = C07_TOP10_PLAIN_REASONS.includes(reason) ? top10PlainReason(reason) : null;
+    const s = plain !== null ? `${C07_TOP10_NOT_AVAILABLE}: ${plain}.` : `${C07_TOP10_NOT_AVAILABLE}.`;
     return printed.includes(s) ? [] : [s];
   }
   if (t.count < 2) return [C07_TOP10_ONE];
@@ -237,6 +239,30 @@ export function c07TopTenNotes(eq: EquityVM | null, printed: readonly string[], 
 const dashOf = (id: string, label: string, why: string): C07Fact => ({ id, label, display: null, why });
 const fig = (id: string, label: string, f: Figure): C07Fact => ({ id, label, display: f.display, why: null });
 const labelOf = (overview: OverviewVM, id: string, fallback: string): string => overview.kpis.find((k) => k.id === id)?.label ?? fallback;
+
+/**
+ * W-163: the plainer words of this slide (the Moderator's decision D189 (2) under the owner's delegation of 10 Dec 2026; he can
+ * overturn it): U1 "the client's holdings" for the holdings sheet, U8 "portfolio" for "scope". The screen and the workbook keep
+ * their own words.
+ */
+export const C07_WORDS = {
+  totals: 'the totals of the client\'s holdings.',
+  noTotal: 'the client\'s holdings have no total',
+  noHoldings: 'the client\'s holdings are not available',
+  noEquity: R_NO_EQUITY,
+  noHouse: 'this portfolio has no fund house share',
+  noOverlap: 'the overlap of this portfolio is not available',
+} as const;
+
+/** W-163 (D189 U3): the F10 dash reason when no pair of the ticked funds reaches the threshold. */
+export function c07NoPairText(thresholdText: string): string {
+  return `no pair of these funds is at or above ${thresholdText}`;
+}
+
+/** W-163 (D189 U2): the end of the F10 note's first sentence: nothing at a threshold of 0, otherwise ", of these funds at or above x". */
+export function c07PairOf(thresholdPct: number, thresholdText: string): string {
+  return thresholdPct === 0 ? '' : `, of these funds at or above ${thresholdText}`;
+}
 
 /** W-66b B1: the facts strip (architecture §11) from the view-models the deck receives for this scope (see the header). */
 export function c07Facts(src: C07Sources): C07Facts {
@@ -260,9 +286,9 @@ export function c07Facts(src: C07Sources): C07Facts {
     const grand = src.client.rows.find((r) => r.level === 'grand');
     const cell = (id: 'cmv' | 'invested' | 'gain', i: number): C07Fact => (grand
       ? { id: `F${i + 1}`, label: labelOf(ov, id, id), display: grand.cells[id], why: null }
-      : dashOf(`F${i + 1}`, labelOf(ov, id, id), 'the client\'s holdings sheet has no total row'));
+      : dashOf(`F${i + 1}`, labelOf(ov, id, id), C07_WORDS.noTotal));
     f123 = [cell('cmv', 0), cell('invested', 1), cell('gain', 2)];
-    notes.push(`${xmlSafe(src.client.title)}: the totals of the client's holdings sheet.`);
+    notes.push(`${xmlSafe(src.client.title)}: ${C07_WORDS.totals}`);
     if (grand) {
       notes.push(`${labelOf(ov, 'absReturn', 'Absolute return')}: ${displayText(grand.cells.absReturn)}.`);
       displays.push(grand.cells.absReturn);
@@ -271,7 +297,7 @@ export function c07Facts(src: C07Sources): C07Facts {
     }
   } else {
     // W-115d1b (D155): without "yet"
-    const why = src.scope === 'advisor' ? 'an adviser\'s totals are not shown on this slide' : 'the client\'s holdings sheet is not available';
+    const why = src.scope === 'advisor' ? 'an adviser\'s totals are not shown on this slide' : C07_WORDS.noHoldings;
     f123 = [dashOf('F1', labelOf(ov, 'cmv', 'Current value'), why), dashOf('F2', labelOf(ov, 'invested', 'Invested value'), why), dashOf('F3', labelOf(ov, 'gain', 'Unrealised gain/loss'), why)];
   }
   f123.forEach(keep);
@@ -283,7 +309,7 @@ export function c07Facts(src: C07Sources): C07Facts {
   else { f4 = { id: 'F4', label: 'Asset allocation (share of value)', display: null, text: assets.map((r) => `${xmlSafe(r.label)} ${displayText(r.pct.display)}`).join(', '), why: null }; displays.push(...assets.map((r) => r.pct.display)); }
   // F5, F6: the scope's equity look-through, as section 4 prints it.
   const eq = src.equity && src.equity.exposure.value.kind === 'value' && src.equity.exposure.value.v > 0 ? xmlSafeCopy(src.equity) : null;
-  const noEq = 'this scope has no equity looked through';
+  const noEq = C07_WORDS.noEquity;
   const caps = eq ? eq.marketCap.rows : [];
   const f5: C07Fact = eq && caps.length > 0
     ? { id: 'F5', label: 'Market-cap exposure', display: null, text: caps.map((r) => `${r.label} ${displayText(r.pct.display)}`).join(', '), why: null }
@@ -307,9 +333,11 @@ export function c07Facts(src: C07Sources): C07Facts {
   // F9: the largest fund house's share of the scope's mutual-fund book (section 4's AMC view-model, C-11).
   const amc = src.amc ? xmlSafeCopy(src.amc) : null;
   const top = amc?.rows.find((r) => r.kind === 'house') ?? null;
-  const f9 = amc && top ? keep(fig('F9', 'Largest fund house share', top.pct)) : dashOf('F9', 'Concentration', 'this scope has no fund house share');
+  const f9 = amc && top ? keep(fig('F9', 'Largest fund house share', top.pct)) : dashOf('F9', 'Concentration', C07_WORDS.noHouse);
   if (amc && top) {
-    notes.push(`Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${sentence(amc.capSentence)}`);
+    // W-163 (D189 U4): no "largest fund house" sentence when its share is missing; the cap sentence stays
+    const cap = sentence(deckCapSentence(amc.capSentence));
+    notes.push(top.pct.value.kind === 'missing' ? cap : `Concentration: the largest fund house is ${top.name}, ${displayText(top.pct.display)} of the mutual fund book. ${cap}`);
     const ids = new Set(top.pct.notes);
     notes.push(...amc.notes.filter((n) => ids.has(n.id)).map((n) => n.text));
   }
@@ -322,10 +350,10 @@ export function c07Facts(src: C07Sources): C07Facts {
   const ol = src.overlap ? xmlSafeCopy(src.overlap) : null;
   const pair = ol?.pairs[0] ?? null;
   const f10 = ol && pair ? keep(fig('F10', 'Highest overlap pair', pair.figure))
-    : dashOf('F10', 'Overlap', ol ? `no pair of the selected funds is at or above its threshold (${ol.meta.thresholdText})` : src.overlapWhy ?? 'the overlap of this scope is not available');
+    : dashOf('F10', 'Overlap', ol ? c07NoPairText(ol.meta.thresholdText) : src.overlapWhy ?? C07_WORDS.noOverlap);
   // W-107a: the share of the ticked pairs at or above the high-overlap threshold ends the F10 note (a protected note)
   const share = ol && pair && src.overlapHigh ? c07OverlapShareSentence(src.overlapHigh) : null;
-  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}, of the selected funds at or above ${ol.meta.thresholdText}.${share ? ` ${share}` : ''}`, sentence(ol.asOn));
+  if (ol && pair) notes.push(`Overlap: the highest pair is ${pair.labelA} and ${pair.labelB}, ${displayText(pair.figure.display)}${c07PairOf(ol.meta.thresholdPct, ol.meta.thresholdText)}.${share ? ` ${share}` : ''}`, sentence(ol.asOn));
   // W-74: the holdings behind F5 and F6 (the equity look-through) and the two funds of F10 read from an uploaded statement,
   // with section 4's mark, and its dates sentence (protected notes)
   const upEq = eq ? vmUploadItems(eq.contributors) : [];
