@@ -87,7 +87,7 @@ test('card notes: one list by equality; DIV-03 rebuilt from its evidence; the wi
   ] as never;
   const card = fundWeightsLine(a, b, 'card');
   assert.equal(card, 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value (the base a default awaiting the owner).');
-  assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, card), 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value.');
+  assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, card), 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the portfolio\'s market value.');
   const diag = diagnosisWithheldLine(a, b)!;
   assert.ok(diag.startsWith('Diagnosis withheld (wording awaiting the owner): the app cannot tell whether Vela Alpha Fund is passive'));
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, diag), null);
@@ -98,7 +98,7 @@ test('card notes: one list by equality; DIV-03 rebuilt from its evidence; the wi
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: evP }, diagP), null);
   // the whole data-quality text of a DIV-03 card: the Compared line stays, the weights without the mark, no diagnosis
   const dq = deckDataQuality({ ruleId: 'DIV-03', dataQuality: { status: 'OK', notes: [] } as never, evidence: ev }, ['Compared: the 2 funds with a company list.', card, diag]);
-  assert.equal(dq, 'Compared: the 2 funds with a company list. Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value.');
+  assert.equal(dq, 'Compared: the 2 funds with a company list. Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the portfolio\'s market value.');
   // D123 (1): the composer's left-out reason loses its mark
   // W-115d1b re-pin (the Moderator's decision D145 (1); ticket item B9): "every part withheld"
   assert.equal(deckLeftOutReason(WORDING_AWAITING_OWNER), 'every part withheld');

@@ -93,7 +93,7 @@ const namesOf = (s: ReturnsScopeVM): readonly string[] => holdingsWithoutFlowsNa
 // W-141 re-pin (D104, D111: "and K other holdings", no "(D11)" on the slide; the Moderator's decisions under the owner's
 // delegation of 10 Dec 2026): the deck form of the note.
 const capped = (names: readonly string[], k: number): string =>
-  `${names.length} holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${names.slice(0, k).join(', ')} and ${names.length - k} ${names.length - k === 1 ? 'other holding' : 'other holdings'}.`;
+  `${names.length} holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${names.slice(0, k).join(', ')} and ${names.length - k} ${names.length - k === 1 ? 'other holding' : 'other holdings'}.`;
 const DECK = { deck: true } as const;
 
 test('(a) TC-17: 14 holdings, 55-character names, one covered: 12 one-row pages become 1 page of 12 rows; the note names 2 of 13, "and 11 other holdings" (W-141: k gives way to the caveat)', async () => {
@@ -108,7 +108,7 @@ test('(a) TC-17: 14 holdings, 55-character names, one covered: 12 one-row pages 
   // W-141 re-pin: k was 3 at base; the protected caveat takes the room of one name (k = 2). Value order = file order here
   // (cmv falls along the file).
   const note = capped(names, 2);
-  assert.equal(note, `13 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${nm(1, true)}, ${nm(2, true)} and 11 other holdings.`);
+  assert.equal(note, `13 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${nm(1, true)}, ${nm(2, true)} and 11 other holdings.`);
   assert.ok(after.foots[0]!.includes(note), after.foots[0]);
   assert.ok(after.foots[0]!.includes('Contribution in percentage points: allocation x XIRR (an approximation, not an attribution).'), 'the caveat on the face');
   assert.ok(!after.notes[0]!.includes(nm(4, true)), 'the full list is not in the slide notes either');
@@ -161,12 +161,15 @@ test('(d) N at most k: short names, N = 3: the full list in the base file\'s ord
   assert.equal(namesOf(s).length, 3);
   const before = await render(today(s));
   const after = await render(s);
-  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the IRR file\'s transactions, except a figure marked b, which uses the base file\'s XIRR for its holdings without flows. 3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04.');
+  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file\'s XIRR for its holdings without flows. 3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04.');
   // W-115c re-pin (D126 (3), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
   // reconcile note is not printed on a deck, so it left this footnote.
   // The ids gone, the whole footnote now fits its two lines (at base the D13 sentence went to the slide notes).
   // Without the names on the note (no shortening possible) the slide is the same: only "(D11)" left the text.
-  assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => x.xml));
+  // W-163 (D189 U5, U6, U8): the note carries its names, so the slide prints its deck form; the note without names (`today`) prints
+  // the screen's text without "(D11)". The pages are the same but for those words.
+  const words = (x: string): string => x.replace('of this scope', 'of this portfolio').replace('the base file&apos;s XIRR', 'the portfolio file&apos;s XIRR').replace("the base file's XIRR", "the portfolio file's XIRR");
+  assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => words(x.xml)));
 });
 
 test('(e) a scope over several pages: every C-24 page with a base-XIRR line carries the same capped note; the AC-20 package checks pass', async () => {
@@ -176,7 +179,7 @@ test('(e) a scope over several pages: every C-24 page with a base-XIRR line carr
   const tall: ReturnsScopeVM = { ...s, lists: s.lists.map((l) => ({ ...l, rows: l.rows.map((r) => ({ ...r, label: long(r.label) })) })) };
   const r = await render(tall);
   assert.ok(r.pages > 1, `several pages (${r.pages})`);
-  const withNote = r.foots.filter((f) => f.includes("the base file's XIRR: "));
+  const withNote = r.foots.filter((f) => f.includes("the portfolio file's XIRR: "));
   assert.ok(withNote.length > 1);
   const form = (f: string): string => f.slice(f.indexOf('13 holdings'), f.indexOf(' other holdings.', f.indexOf('13 holdings')) + 16);
   assert.equal(new Set(withNote.map(form)).size, 1, 'the same note on every page');
@@ -193,8 +196,10 @@ test('(f) N = 1: the singular note on the screen untouched; on the slide without
   assert.equal(n.text, `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${nm(1, true)}.`);
   const before = await render(today(s));
   const after = await render(s);
-  assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => x.xml));
-  assert.ok(after.foots[0]!.includes(`1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR: ${nm(1, true)}.`), after.foots[0]);
+  // W-163 (D189 U5, U6, U8): the same pages but for the deck words of the named note
+  const words = (x: string): string => x.replace('of this scope', 'of this portfolio').replace('the base file&apos;s XIRR', 'the portfolio file&apos;s XIRR').replace("the base file's XIRR", "the portfolio file's XIRR");
+  assert.deepEqual(after.slides.map((x) => x.xml), before.slides.map((x) => words(x.xml)));
+  assert.ok(after.foots[0]!.includes(`1 holding of this portfolio has no flow in the transactions file, so its contribution uses the portfolio file's XIRR: ${nm(1, true)}.`), after.foots[0]);
 });
 
 test('(g) the screen and the workbook keep naming all N: the note\'s text is today\'s template, the workbook byte-identical', () => {

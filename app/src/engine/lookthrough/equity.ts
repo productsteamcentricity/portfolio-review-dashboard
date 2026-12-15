@@ -25,6 +25,9 @@ export const REST_SECTORS = 'Not classified by the source';
 /** W-42 (review V-36 F5): the reason of a company figure when no holding of the scope lists a company: a holding whose list
  * holds only lines that name no company (cash, the source's own "Others", which the provider keeps off the list) has a list
  * but no company in it, so the reason says both, never only "no company list". No figure changes. */
+/** W-163 (D193): the fixed lead of the reason "the scope's only <label> are never ranked: ..." (`label` is "sector lines" or
+ * "company lines"), exported so that the deck's form (views/lookthrough.ts deckScopeReason) compares the engine's own lead. */
+export const neverRankedLead = (label: string): string => `the scope's only ${label} are never ranked: `;
 export const NO_COMPANY_LISTED = 'no holding of the scope lists a company: each has no company list, or one whose only lines name no company (cash, the source\'s own "Others") or give no weight';
 
 export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): EquityLookthrough {
@@ -121,7 +124,7 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
     : [catchAll ? `the source's catch-all sectors, never ranked by the owner's ruling of 4 Dec 2026 ("Never rank it"): ${catchAll}` : '',
       notGiven ? `the line for shares whose sector the source does not give, never ranked by the owner's ruling of 4 Dec 2026: ${notGiven}` : ''];
   kinds.push(notPositive ? `lines of 0 or below, never ranked by the owner's ruling of 4 Dec 2026: ${notPositive}` : '');
-  const why = left.length === 0 ? noLine : `the scope's only ${label} are never ranked: ${kinds.filter((x) => x !== '').join('; ')}`;
+  const why = left.length === 0 ? noLine : `${neverRankedLead(label)}${kinds.filter((x) => x !== '').join('; ')}`;
   if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, why, prov), notRanked };
   const sum = topShare(series, n, ranked);
   if (sum.kind === 'missing') return { n: 0, keys: [], pct: missing(sum.status, sum.reason, prov), notRanked };
