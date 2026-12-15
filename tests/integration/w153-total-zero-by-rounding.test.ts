@@ -24,6 +24,7 @@ import { slideInventory } from '../helpers/slide-inventory.ts';
 import * as TF from '../helpers/two-families.ts';
 import * as IR from '../fixtures/make-irr-files.ts';
 import { families, fullDeckOf } from '../helpers/w115a-families.ts';
+import { ASSERTED_W163, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 
 const C = 'Dev Nair';
 const C2 = 'Esha Pal';
@@ -333,9 +334,9 @@ const REAL: Record<string, () => Uint8Array> = {
 // _manifest, and Read Me and Controls gains the existing note "A dash marks a figure that is missing: not applicable.".
 // Diffed unhashed against the base 1a18cbb at every scope: nothing else differs; decks and vm unchanged.
 // W-163 (D189, D191): re-pinned after an unhashed dump of base e0de82f and the head: decided slide words only; the workbooks
-// only through their Audit Log lines on the deck. NOT re-pinned: the family decks of HR1, HR3, HL1, HL3, HC1 and HC3, where the
-// longer D11 note sends the scope label "Family." from the Contributors face to its notes page (D184's state); a Moderator's
-// decision, reported in W-163's Gate A.
+// only through their Audit Log lines on the deck. The family decks of HR1, HR3, HL1, HL3, HC1 and HC3 (the scope label "Family."
+// moves from the Contributors face to its notes page) were left at their base hash in that round and re-pinned under D192, below
+// (code review V-171a note 5).
 // W-163 fix round (the Moderator's decision D193, which corrects D189 U2 and U3; he can overturn it): re-pinned after an
 // unhashed dump of base a773f5e and the head (slides, notes pages, charts, workbook cells): every deck and workbook equals the
 // base's once the D193 words are put back ("the highest pair of the <n> funds compared", ", at or above", "Clients of the
@@ -429,6 +430,21 @@ test('real remainders (D162): S3, B16, B18, +-0.001 rupee and 12 sub-paise books
   if (process.env.W153_PRINT) console.log(`REAL ${JSON.stringify(got)}`);
   assert.deepEqual(got, PINNED_REAL);
   for (const [k, v] of Object.entries(got)) assert.equal(v.errors, 0, k);
+});
+
+// W-163 fix round (code review V-171a finding 1, financial review V-171b F1; the Moderator's decision D193): HR1 has a client of
+// the portfolio file (Esha Pal) with no fund rows in the transactions file, which none of the permanent scan families has.
+// Every deck of it, at every scope, is scanned for the words W-163 retires (slides and notes pages).
+test('W-163 fix round: HR1 (a client absent from the transactions file): no retired word on any slide or notes page, at every scope', async () => {
+  const m = await run(REAL.HR1!(), I2());
+  let named = 0;
+  for (const [k, o] of m) {
+    assert.ok(o.deckBytes, k);
+    const r = await scanDeck(o.deckBytes!);
+    assert.deepEqual(r.hits.filter((h) => ASSERTED_W163.some((f) => f.id === h.form)).map((h) => `${h.part}: ${h.match}`), [], k);
+    if (r.texts.some((t) => t.part.includes('notesSlide') && t.text.includes('Clients of the portfolio file with no fund rows in the transactions file: Esha Pal'))) named++;
+  }
+  assert.ok(m.size >= 5 && named === m.size, `${named} of ${m.size} decks carry the note in the slide's words`);
 });
 
 test('F2: the adviser sheet\'s Grand Total holds 0 for -33 + 22 + 11 lakh in either row order (the look-through total at the paisa)', async () => {

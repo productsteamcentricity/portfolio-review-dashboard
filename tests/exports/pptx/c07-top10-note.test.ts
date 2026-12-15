@@ -196,7 +196,8 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.deepEqual(topNotes(factsOf(future)), [`${C07_TOP10_NOT_AVAILABLE}.`]);
     // the allow-listed reason itself, compared by exact equality: printed after the sentence
     const listed = { ...future, topTen: { ...future.topTen, figure: { ...future.topTen.figure, value: { ...(future.topTen.figure.value as object), reason: NO_COMPANY_LISTED } } } } as never as EquityVM;
-    assert.deepEqual(topNotes(factsOf(listed)), [`${C07_TOP10_NOT_AVAILABLE}: ${NO_COMPANY_LISTED.replace('of the scope', 'of the portfolio')}.`]);
+    // W-163 fix round (code review V-171a note 4): the decided words written out, not derived from the engine's
+    assert.deepEqual(topNotes(factsOf(listed)), [`${C07_TOP10_NOT_AVAILABLE}: no holding of the portfolio lists a company: each has no company list, or one whose only lines name no company (cash, the source's own "Others") or give no weight.`]);
   });
 
   test('the dash sentence explains only a dash the slide shows (D105 item 3, both ways)', async () => {
