@@ -163,6 +163,42 @@
       "class": "correction",
       "reference": "Q-49; OD-2; W-1 (CHAT-012, Gate B of tax round 3 d7e1818); KI-341",
       "description": "Follows from TX-15: the new engine names why the lot is short whatever its holding period (Specified under s.50AA for sales up to 31 Mar 2025; today's holding periods from 1 Apr 2025); the live gives no reason. The Commodity ETF bought 1 Mar 2023 (before 1 Apr 2023) and the other holdings of the book agree."
+    },
+    {
+      "id": "TX-18",
+      "book": "tax-w165",
+      "holding": "Sample Labels Flexi Cap Fund - Regular Plan - Growth @12000",
+      "field": "class",
+      "class": "deliberate",
+      "reference": "KI-513; KI-099; the owner's ruling of 16 Dec 2026; D195 (W-165)",
+      "description": "A mutual fund written \"MF\" (category Flexi Cap Fund, Equity): the live product test (KI-099) does not read \"MF\" as a mutual fund, so the live gives no class (\"No row in the tax rules covers this product or category.\"); the new engine asks the one reader of a holding (engine/classify/mutual-fund.ts: MF is the shorthand of mutual fund) and classes it Equity Mutual Funds. A deliberate difference by the owner's ruling; the tax rules are unchanged."
+    },
+    {
+      "id": "TX-19",
+      "book": "tax-w165",
+      "holding": "Sample Labels Flexi Cap Fund - Regular Plan - Growth @12000",
+      "field": "status",
+      "class": "deliberate",
+      "reference": "KI-513; KI-099; the owner's ruling of 16 Dec 2026; D195 (W-165)",
+      "description": "Follows from TX-18: the live lists the holding as unmapped; the new engine splits its one lot (100 u bought 1 Feb 2024 at 100): long term as on 30 Sep 2026, CMV 12,000, gain 2,000."
+    },
+    {
+      "id": "TX-20",
+      "book": "tax-w165",
+      "holding": "Sample Labels Liquid Fund - Regular Plan - Growth @10600",
+      "field": "class",
+      "class": "deliberate",
+      "reference": "KI-513; KI-099; the owner's ruling of 16 Dec 2026; D195 (W-165)",
+      "description": "A fund written \"Liquid Fund\" with no category, tagged Equity: the live gives no class (KI-099's test); the new engine reads it as a mutual fund (a SEBI type) and, the file giving no category, reads its product as the category (D195 (5)): Debt Mutual Funds (Sec. 76), never an equity fund."
+    },
+    {
+      "id": "TX-21",
+      "book": "tax-w165",
+      "holding": "Sample Labels Liquid Fund - Regular Plan - Growth @10600",
+      "field": "status",
+      "class": "deliberate",
+      "reference": "KI-513; KI-099; the owner's ruling of 16 Dec 2026; D195 (W-165)",
+      "description": "Follows from TX-20: the live lists the holding as unmapped; the new engine splits its one lot (100 u bought 1 Feb 2024): Sec. 76, short term whatever its holding period: short CMV 10,600, gain 600."
     }
   ],
   "rollupEntries": [

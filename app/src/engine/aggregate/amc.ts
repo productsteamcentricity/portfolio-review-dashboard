@@ -2,8 +2,8 @@
 // decisions OD-1, OD-32, OD-33 and OD-34). Pure.
 //
 // The base of every share here is the scope's MUTUAL-FUND BOOK, never the scope's total value (OD-1; KI-004: the live page's
-// AI Analyst measured the same cap on the total, and the two do not mix). The book is the included holdings whose product is
-// a mutual fund, an index fund, an ETF or a fund of funds (isMfBookProduct, the test the live page shares with the tax); a
+// AI Analyst measured the same cap on the total, and the two do not mix). The book is the included holdings that are
+// mutual funds (engine/classify/mutual-fund.ts readMutualFund, the one reader the tax shares; W-165, D195); a
 // PMS, AIF, SIF or share of the same group is outside the book and outside the cap (OD-33), and `outsideBook` gives its value,
 // so book, outside and the excluded rows below are the scope's total. A holding with no house given counts in the book and in
 // no house (OD-34).
@@ -25,7 +25,7 @@ import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { AMC_DISPLAY, amcDisplay, amcFormer, amcKey } from '../match/amc.ts';
-import { isMfBookProduct } from '../tax/classify.ts';
+import { isMutualFundHolding } from '../classify/mutual-fund.ts';
 import { sourcesOf } from './totals.ts';
 import { exclusionReason } from '../lookthrough/provider.ts';
 
@@ -38,14 +38,14 @@ const ROUNDING = 1e-9;
 const cmvOf = (h: Holding): number => (h.cmv.kind === 'value' ? h.cmv.v : 0);
 
 /**
- * A holding of the scope's mutual-fund book: its product passes the book's product test (isMfBookProduct, KI-099) and its
+ * A holding of the scope's mutual-fund book: the holding is a mutual fund (readMutualFund; W-165, D195) and its
  * value is not negative (a negative row is left out, as above). ONE test for every reader of "the mutual fund book": this
  * page's shares, and the returns reader's funds (Portfolio Quants, E-132) and weighted returns (E-147) (W-108b; the
  * Moderator's decision D128 (1) under the owner's delegation of 10 Dec 2026, he can overturn it). A holding with no value
  * given is a holding of the book (the reader then treats its value as it does).
  */
 export function inMfBook(h: Holding): boolean {
-  return isMfBookProduct(h.product) && !(cmvOf(h) < 0);
+  return isMutualFundHolding(h) && !(cmvOf(h) < 0);
 }
 
 /**
@@ -58,7 +58,7 @@ export function amcHouseNames(holdings: readonly Holding[]): Map<string, string>
   const former = new Set<string>();
   for (const h of holdings) {
     const key = amcKey(h.amcLabel);
-    if (h.inclusion.status !== 'included' || key === '' || !isMfBookProduct(h.product)) continue;
+    if (h.inclusion.status !== 'included' || key === '' || !isMutualFundHolding(h)) continue;
     const g = labels.get(key) ?? new Map<string, number>();
     const label = amcDisplay(h.amcLabel);
     g.set(label, (g.get(label) ?? 0) + cmvOf(h));
@@ -77,9 +77,9 @@ export function amcHouseNames(holdings: readonly Holding[]): Map<string, string>
  */
 export function computeAmc(holdings: readonly Holding[], capPct: number | null, names: ReadonlyMap<string, string>): AmcConcentration {
   if (capPct !== null && !(capPct > 0 && capPct <= 100)) throw new RangeError('the fund-house cap is a percent number above 0, up to 100');
-  const negative = holdings.filter((h) => isMfBookProduct(h.product) && cmvOf(h) < 0);
+  const negative = holdings.filter((h) => isMutualFundHolding(h) && cmvOf(h) < 0);
   const inBook = holdings.filter(inMfBook);
-  const outside = holdings.filter((h) => !isMfBookProduct(h.product));
+  const outside = holdings.filter((h) => !isMutualFundHolding(h));
   const sum = (hs: readonly Holding[]): number => hs.reduce((s, h) => s + cmvOf(h), 0);
   const prov = (method: string, hs: readonly Holding[] = inBook): Provenance => ({ sources: sourcesOf(hs), method: `engine: ${method}` });
   const total = sum(inBook);

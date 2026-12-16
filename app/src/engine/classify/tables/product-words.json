@@ -93,5 +93,25 @@
       "t-bill",
       "sdl"
     ]
+  },
+  "mutualFund": {
+    "_note": "W-165 (the owner's ruling of 16 Dec 2026 and D195): what engine/classify/mutual-fund.ts reads besides the shared table, sipWords and fundWords above, to decide whether a holding is a mutual fund. A dotted shorthand (M.F.) is read without its dots; '&' is read as 'and'. No similarity or spelling guess: whole words only.",
+    "shorthands": ["mutual fund", "mutual funds", "mf", "mfs"],
+    "typesAlone": ["elss", "fmp", "fmps", "fixed maturity plan", "fixed maturity plans", "etf", "etfs", "fof", "fofs", "fund of funds", "index fund", "index funds", "exchange traded fund", "exchange traded funds"],
+    "fundNouns": ["fund", "funds", "scheme", "schemes"],
+    "types": [
+      "equity", "large cap", "largecap", "mid cap", "midcap", "small cap", "smallcap", "large and mid cap", "large and midcap", "multi cap", "multicap", "flexi cap", "flexicap", "focused", "value", "contra", "dividend yield", "sectoral", "thematic", "tax saver", "tax saving",
+      "debt", "liquid", "overnight", "money market", "ultra short duration", "ultra short term", "low duration", "short duration", "short term", "medium duration", "medium to long duration", "long duration", "dynamic bond", "corporate bond", "credit risk", "banking and psu", "gilt", "floater", "floating rate", "target maturity", "income",
+      "hybrid", "conservative hybrid", "balanced hybrid", "aggressive hybrid", "balanced advantage", "dynamic asset allocation", "multi asset", "multi asset allocation", "arbitrage", "equity savings", "balanced",
+      "solution oriented", "retirement", "children", "index", "gold", "silver", "international"
+    ],
+    "waysOfBuying": ["stp", "stps", "swp", "swps", "systematic transfer plan", "systematic transfer plans", "systematic withdrawal plan", "systematic withdrawal plans"],
+    "otherKinds": [
+      { "label": "a hedge fund", "words": ["hedge fund", "hedge funds"] },
+      { "label": "a venture capital fund", "words": ["venture capital", "venture fund", "venture funds"] },
+      { "label": "a provident fund", "words": ["provident fund", "provident funds", "ppf", "epf", "vpf"] },
+      { "label": "a pension product", "words": ["pension", "pensions", "nps", "national pension"] },
+      { "label": "an insurance product", "words": ["insurance", "insurer", "ulip", "ulips", "unit linked"] }
+    ]
   }
 }

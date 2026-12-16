@@ -1,4 +1,4 @@
-// covers: E-132 E-147 E-23 AC-03 PERF-06 PERF-07 KI-099
+// covers: E-132 E-147 E-23 AC-03 PERF-06 PERF-07 KI-099 KI-513
 // W-108b, the book check: the returns reader's mutual fund book (Portfolio Quants, E-132, and the weighted returns,
 // E-147) is the SAME holdings as the fund-house book (E-23), holding by holding: the KI-099 product test and no row of
 // negative value (inMfBook, engine/aggregate/amc.ts). The Moderator's decision D128 (1) under the owner's delegation of
@@ -12,9 +12,11 @@
 //       evaluated (was: the whole book missing, "INVALID SOURCE DATA", on the slide "the mutual-fund book's total is not known").
 //   B6: Alpha 6 Cr + "Mutual Fund SIF" 2 Cr + "Mutual Fund (GIFT City)" 2 Cr: both books 10 Cr (amendment 2); Alpha 60.00%.
 //   B7: Alpha 5 Cr ("Mutual Funds") + Alpha 1 Cr of a second client written "MF" (one fund row, two holdings) + "ETF Shares"
-//       2 Cr: the "MF" holding leaves the row, the row keeps its book holding (amendment 1); books 7 Cr; Alpha 5 / 7.
+//       2 Cr. W-165 (the owner's ruling of 16 Dec 2026, D195): "MF" is a mutual fund, so both holdings stay in the row;
+//       books 5 + 1 + 2 = 8 Cr; Alpha 6 / 8 = 75.00%, the ETF 2 / 8 = 25.00% (before W-165: books 7 Cr, Alpha 5 / 7).
 //   B8: Alpha 6 Cr + a mutual fund row of -0.10 Cr: the row is left out as the fund-house book leaves it out (D128 (1), M2 (b)).
-//   MF-only: one fund written "MF": no fund of the book; PERF-06 / PERF-07 could not be assessed (amendment 5, a known gap).
+//   MF-only: one fund written "MF", 6 Cr. W-165 (D195) closes amendment 5's known gap: it is the book's one fund, 6 / 6 =
+//       100.00%, compared with its benchmark, so fund quality prints the neutral line as in B1 (before: "could not be assessed").
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -151,12 +153,12 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     assert.ok(footnoteOf(fam.byTenor['3y']!)!.includes('3Y covers 60.0% of MF value; 2 holdings not matched to a fund excluded'), 'E-147 reads the same book: 6 of 10 Cr');
   });
 
-  test('B7 (a fund row of a "Mutual Funds" and an "MF" holding, plus "ETF Shares"): the row keeps its book holding; 5 / 7 = 71.43%', async () => {
+  test('B7 (a fund row of a "Mutual Funds" and an "MF" holding, plus "ETF Shares"): W-165, both holdings in the row; 6 / 8 = 75.00%', async () => {
     const L = await load(FAMS.B7);
     const q = L.quants(L.scopes[0]![1], 'family');
-    assert.equal(v(q.total.valueCr), 7);
-    assert.deepEqual(q.funds.map((f) => [f.holdingIds.length, Math.round(v(f.sharePct) * 1e4) / 1e4]), [[1, 71.4286], [1, 28.5714]]);
-    assert.equal(reasonOf(L.comp('family'), 'PERF-06'), `trigger not met; ${CLAUSE('71.43%')}`);
+    assert.equal(v(q.total.valueCr), 8);
+    assert.deepEqual(q.funds.map((f) => [f.holdingIds.length, Math.round(v(f.sharePct) * 1e4) / 1e4]), [[2, 75], [1, 25]]);
+    assert.equal(reasonOf(L.comp('family'), 'PERF-06'), `trigger not met; ${CLAUSE('75.00%')}`);
   });
 
   test('B8 (a mutual fund row of -0.10 Cr): left out as the fund-house book leaves it out (D128 (1)); shares present; PERF-07 evaluated', async () => {
@@ -166,15 +168,13 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     assert.equal(reasonOf(L.comp('family'), 'PERF-07'), 'trigger not met');
   });
 
-  test('amendment 5 (a known gap, KI-099\'s live test): a fund whose product says "MF" is no fund of either book; PERF-06 and PERF-07 cannot be assessed', async () => {
+  test('amendment 5, closed by W-165 (D195): a fund whose product says "MF" is the fund of both books; 6 / 6 = 100.00%; fund quality is assessed', async () => {
     const L = await load(FAMS.MFONLY);
     const q = L.quants(L.scopes[0]![1], 'family');
-    assert.equal(q.funds.length, 0);
+    assert.deepEqual(q.funds.map((f) => [f.name, v(f.sharePct)]), [[AF, 100]]);
     const c = L.comp('family');
-    assert.match(reasonOf(c, 'PERF-06')!, /^not evaluated: missing input funds \(perf\.byFund\.vsBenchmark: NOT APPLICABLE\)/);
-    assert.match(reasonOf(c, 'PERF-07')!, /^not evaluated: missing input funds \(perf\.byFund: NOT APPLICABLE\)/);
-    // W-163 (the Moderator's decisions D189 (2) U8 and D193 under the owner's delegation of 10 Dec 2026; he can overturn them): the
-    // slide row says "portfolio" (deck-reasons.ts DECK_NO_MF); the screen keeps "scope"
-    assert.ok((await L.fundQualityRow()).includes('this portfolio holds no mutual fund of positive value'));
+    assert.equal(reasonOf(c, 'PERF-07'), 'trigger not met');
+    assert.equal(reasonOf(c, 'PERF-06'), `trigger not met; ${CLAUSE('100.00%')}`);
+    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests of this kind are not yet part of this review.`);
   });
 });
