@@ -179,6 +179,22 @@ Record each drift and its fix in the log.
 
 ### Step 3: Market Update slides
 
+**The route since W-169 (16 Dec 2026): editable slides from the owner's pagers deck.** The deck is read as zip/XML
+only (no Office); the dashboard shows the six slides on its Market Update tab, where the analyst edits them, and builds
+them natively in the PowerPoint deck.
+1. Copy the month's pagers deck (byte copy) outside OneDrive, then
+   `node buildtools/build_market.js <copy.pptx> --label "<Mon YYYY>" --out buildtools/out/<YYYY-MM>/market_blocks.json`.
+   It stops, writing nothing, when a slide is not of the known six layouts (equity, institutional flows, debt, two
+   commodity lines, outlook) or a chart value is not a number. Text and numbers are copied, never corrected: flag
+   anything odd to the owner.
+2. `node buildtools/check_blocks.js <market_blocks.json>`, then
+   `node --max-old-space-size=8192 buildtools/splice_refresh.js <market_blocks.json> --data-only --label "<Mon YYYY>"`.
+   Splicing the slides empties the picture list (pictures win on the page). Then `node tools/check-invariants.js`.
+3. Open the Market Update tab and compare the six slides with the owner's deck.
+
+**Fallback: pictures.** When the deck's layout has changed (build_market stops) or only a PDF has arrived, use the
+picture route below. Pictures win on the page and in the deck; the tab then shows them and says they cannot be edited.
+
 > **Never open a vendor deck in PowerPoint** (CLAUDE.md rule 10): PowerPoint is open on the owner's PC and COM
 > attaches to it. If no slide source has arrived, or the scripts below are not reviewed, skip this step and say so in
 > the refresh log:
@@ -677,7 +693,8 @@ node scripts/serve.mjs 8100                                     # / and /next/ o
 | STOCK_INFO | Analytics files (vote), Listed Direct Equity master, then back-fill | `build_refresh.js` |
 | STOCK_RET | Listed Direct Equity returns issue | `build_refresh.js` or `build_stockret.js` |
 | FUND_MGR | Fund Manager history (when supplied) | `build_refresh.js` |
-| MARKET_UPDATE_IMAGES | Investment Reckoner PDF pages, rendered without Office (step 3) | `build_refresh.js --slides` |
+| MARKET_UPDATE_DATA | The owner's pagers deck, read as zip/XML (step 3, since W-169) | `build_market.js` |
+| MARKET_UPDATE_IMAGES | Investment Reckoner PDF pages, rendered without Office (step 3, fallback) | `build_refresh.js --slides` |
 | HYBRID_ANALYTICS keys carried forward | `Analytics\Other Funds Analytics.xlsx` (step 7f) | `build_other_funds.js` |
 | (new build) `data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json` | Hybrid Analytics (and Other Funds Analytics, `--rows-extra`) | `build_refresh.js --rows-out` (step 5) |
 | MF_RISK, `DATA_DATES.risk` | Risk-ratio workbook (in-house, step 4) | `build_risk.js` |

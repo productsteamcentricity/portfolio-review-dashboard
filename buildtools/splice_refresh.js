@@ -2,7 +2,7 @@
    splice_refresh.js — surgical splice of a built blocks file into index.html.
 
    Data:  REFDATA (key order preserved, SIF_PERF appended), MF_ER_TABLE,
-          MARKET_UPDATE_IMAGES, the two "Embedded default · <month> (N)" labels.
+          MARKET_UPDATE_DATA or MARKET_UPDATE_IMAGES, the two "Embedded default · <month> (N)" labels.
    Code:  SIF Monitor upload parity with the Daily MF Monitor —
             - the refpanel row reads "Embedded default · <sif date>" and its ×
               restores the embedded SIF block instead of emptying it;
@@ -83,22 +83,41 @@ if (B.MF_ER_TABLE) {
   console.log('  ok  MF_ER_TABLE (' + Object.keys(B.MF_ER_TABLE).length.toLocaleString() + ' entries)');
 }
 
-/* ---------- 3. Market Update slides ---------- */
-if (B.MARKET_UPDATE_IMAGES) {
+/* ---------- 3. Market Update slides ----------
+   Since W-169 a month comes either as editable slides (MARKET_UPDATE_DATA, buildtools/build_market.js) or, as the
+   fallback, as pictures (MARKET_UPDATE_IMAGES, build_refresh.js --slides). Pictures win on the page, so splicing
+   editable slides empties the picture list: an old month's pictures never hide the new month's slides. */
+function slideLabelTo(what) {
+  if (!slideLabel) return;
+  const rePanel = /<div class="refstatus" id="rs-mkt">Embedded default · [^<]*<\/div>/g, reReset = /resetRef\('mkt','rs-mkt','Embedded default · [^']*'\);/g;
+  if ((html.match(rePanel) || []).length !== 1 || (html.match(reReset) || []).length !== 1) throw new Error('slide label anchors not unique');
+  html = html.replace(rePanel, () => '<div class="refstatus" id="rs-mkt">Embedded default · ' + slideLabel + ' (' + what + ')</div>');
+  html = html.replace(reReset, () => "resetRef('mkt','rs-mkt','Embedded default · " + slideLabel + "');");
+  console.log('  ok  slides label (panel + reset) -> ' + slideLabel + ' (' + what + ')');
+}
+function setImages(arr) {
   const MS = 'var MARKET_UPDATE_IMAGES=[';
   const ms = html.indexOf(MS); if (ms < 0) throw new Error('MARKET_UPDATE_IMAGES not found');
   const me = html.indexOf('];', ms); if (me < 0) throw new Error('MARKET_UPDATE_IMAGES end not found');
-  const arr = JSON.stringify(B.MARKET_UPDATE_IMAGES);
-  html = html.slice(0, ms) + 'var MARKET_UPDATE_IMAGES=' + arr + html.slice(me + 1);
+  html = html.slice(0, ms) + 'var MARKET_UPDATE_IMAGES=' + JSON.stringify(arr) + html.slice(me + 1);
+}
+if (B.MARKET_UPDATE_IMAGES && B.MARKET_UPDATE_DATA) throw new Error('the blocks file carries both slide pictures and editable slides; build one of them');
+if (B.MARKET_UPDATE_DATA) {
+  const DS = 'var MARKET_UPDATE_DATA=', DE = ';\nvar MARKET_UPDATE_BUILTIN=';
+  const ds = html.indexOf(DS), de = html.indexOf(DE, ds);
+  if (ds < 0 || de < 0 || html.indexOf(DS, ds + 1) >= 0) throw new Error('MARKET_UPDATE_DATA not found once (apply tools/patches/2026-12-16-market-update-editable.js first)');
+  const d = B.MARKET_UPDATE_DATA;
+  if (!d || !Array.isArray(d.slides) || d.slides.length !== 6) throw new Error('MARKET_UPDATE_DATA must hold the six slides');
+  if (slideLabel) d.label = slideLabel;
+  html = html.slice(0, ds + DS.length) + JSON.stringify(d).replace(/</g, '\\u003c') + html.slice(de);
+  setImages([]);
+  console.log('  ok  MARKET_UPDATE_DATA (' + d.slides.length + ' editable slides' + (d.label ? ', ' + d.label : '') + '); MARKET_UPDATE_IMAGES emptied');
+  slideLabelTo('editable slides');
+}
+if (B.MARKET_UPDATE_IMAGES) {
+  setImages(B.MARKET_UPDATE_IMAGES);
   console.log('  ok  MARKET_UPDATE_IMAGES (' + B.MARKET_UPDATE_IMAGES.length + ' slides)');
-  if (slideLabel) {
-    const n = B.MARKET_UPDATE_IMAGES.length;
-    const rePanel = /<div class="refstatus" id="rs-mkt">Embedded default · [^<]*<\/div>/g, reReset = /resetRef\('mkt','rs-mkt','Embedded default · [^']*'\);/g;
-    if ((html.match(rePanel) || []).length !== 1 || (html.match(reReset) || []).length !== 1) throw new Error('slide label anchors not unique');
-    html = html.replace(rePanel, '<div class="refstatus" id="rs-mkt">Embedded default · ' + slideLabel + ' (' + n + ')</div>');
-    html = html.replace(reReset, "resetRef('mkt','rs-mkt','Embedded default · " + slideLabel + "');");
-    console.log('  ok  slides label (panel + reset) -> ' + slideLabel + ' (' + n + ')');
-  }
+  slideLabelTo(B.MARKET_UPDATE_IMAGES.length + ' pictures');
 }
 
 /* ---------- 3b. SIF / Direct refpanel labels follow DATA_DATES ----------
