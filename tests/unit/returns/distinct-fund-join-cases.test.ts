@@ -123,6 +123,8 @@ const REFUSED_BY_DESIGN = [
   'more20 | Zephyr Large Cap Fund - Direct Plan - Growth ~ Zephyr Bluechip Fund - Direct Plan - Growth [Zephyr Mutual Fund]',
   'more20 | Zephyr Midcap 150 Index Fund - Direct Plan - Growth ~ Zephyr Nifty Midcap 150 Index Fund Direct Growth [Zephyr Mutual Fund]',
   'folio | two folios: exact Direct + plan-less spelling, one IRR name',
+  // added by D198 (KI-519): a name stating no plan and a name stating Direct never join
+  'more20 | Zephyr Flexi Cap Fund - Direct Plan - Growth ~ Zephyr Flexi Cap Fund - Growth [Zephyr Mutual Fund]',
   ...['shape-alone', 'shape-sibling-own-flows', 'shape-sibling-no-flows'].flatMap((g) => ['scheme code bracket', 'scheme code prefix', 'house first word dropped'].map((s) => `${g} | ${s}`)),
   // added by D141 (the demat marker and the "formerly" / "erstwhile" bracket are compared as written)
   'more20 | Zephyr Flexi Cap Fund - Direct Plan - Growth ~ Zephyr Flexi Cap Fund Direct-Growth (Non-Demat) [Zephyr Mutual Fund]',
@@ -135,7 +137,7 @@ const REFUSED_BY_DESIGN = [
 
 describe('W-143 fix round (3): V-147b\'s 559 cases with the expected answer per case', () => {
   const cases = joinCases();
-  test('559 cases: 0 wrong joins; every case right except the pinned same-fund refusals (520 right, 39 refused)', (t) => {
+  test('559 cases: 0 wrong joins; every case right except the pinned same-fund refusals (519 right, 40 refused)', (t) => {
     const wrong: string[] = [], refused: string[] = [], tally: Record<string, [number, number, number]> = {};
     for (const c of cases) {
       const got = run(c);
@@ -233,7 +235,7 @@ describe('W-143 fix 3 (D141): no demat or "formerly" cleaning; a name stating bo
       for (const [h, want] of Object.entries(c.exp)) if (want !== '?') assert.equal(run(c)[h], want, `${set} | ${id} | ${h}`);
     }
   });
-  test('V-147a\'s 47 cases: 0 wrong joins (46 right, 1 refused: a plan-less holding beside a held Regular)', () => {
+  test('V-147a\'s 47 cases: 0 wrong joins (45 right, 2 refused: a plan-less holding and the Direct name, beside a held Regular or alone; D198)', () => {
     let right = 0, refused = 0;
     for (const r of V147A_ADV2) {
       const c = reCase(r, 'Zephyr Mutual Fund'); const got = run(c);
@@ -241,7 +243,16 @@ describe('W-143 fix 3 (D141): no demat or "formerly" cleaning; a name stating bo
       for (const [h, want] of Object.entries(c.exp)) { if (want === '?' || got[h] === want) continue; assert.equal(got[h], null, `${c.g} | ${c.id}: wrong join`); isRefused = true; }
       if (isRefused) refused++; else right++;
     }
-    assert.deepEqual([right, refused], [46, 1]);
+    assert.deepEqual([right, refused], [45, 2]);
+  });
+  test('D198 (KI-519): a name stating no plan never joins one stating Direct, either way round; with Regular, and by an equal name, it joins as before', () => {
+    const X = 'Zephyr Flexi Cap Fund', N = `${X} - Growth`, D = `${X} - Direct Plan - Growth`, R = `${X} - Regular Plan - Growth`;
+    const one = (held: string, irrName: string) => matcherJoin([{ id: 'h', instrumentName: held, clientId: 'C', amcLabel: 'Zephyr Mutual Fund' }] as Any, [{ clientId: 'C', instrumentName: irrName }] as Any)('C' as Any, irrName);
+    for (const direct of [D, `${X} Dir Gr`, `${X} (Direct) Growth`]) {
+      assert.deepEqual(one(N, direct), [], `held ${N}, flows ${direct}`);
+      assert.deepEqual(one(direct, N), [], `held ${direct}, flows ${N}`);
+    }
+    for (const [held, irrName] of [[N, R], [R, N], [N, N.toUpperCase()], [D, `${X} Direct Growth`]] as const) assert.deepEqual(one(held, irrName), ['h'], `held ${held}, flows ${irrName}`);
   });
   test('W1 and two more: a name stating both Direct and Regular never joins, whatever else it carries', () => {
     const one = (held: string, irrName: string) => matcherJoin([{ id: 'h', instrumentName: held, clientId: 'C', amcLabel: 'Zephyr Mutual Fund' }] as Any, [{ clientId: 'C', instrumentName: irrName }] as Any)('C' as Any, irrName);

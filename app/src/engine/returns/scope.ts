@@ -143,8 +143,8 @@ const legacyKey = (name: string): string => normalize(name).join(' ');
  *      are the holding's; the holding joins only when exactly one name (one normaliseLabel) remains and no other agreeing
  *      name has its legacy key or the same distinctive words (no tie is broken; the answer never depends on the order of
  *      the IRR names or of the holdings: D133 (1));
- *      A name stating no plan joins one stating a plan only when no name of the client with the same distinctive words
- *      states the other plan;
+ *      A name stating no plan never joins one stating Direct (KI-519, D198); it joins one stating Regular only when no
+ *      name of the client with the same distinctive words states Direct;
  *   4. an IRR name picked in 3 by holdings of two or more different normaliseLabels joins none of them.
  * The stated features and distinctive words are read on the guard's cleaned names (guardClean, D133 (2), D141); a name
  * stating both Direct and Regular joins only an equal name (step 1; W-143c, the Moderator's decision D143).
@@ -211,9 +211,11 @@ export function matcherJoin(holdings: readonly Holding[], fund: readonly Transac
     if (cands.some((c) => normaliseLabel(c) !== label && (legacyKey(c) === key || words(c, amc) === mine))) continue;
     // A name that states no plan is never read as either plan where the client has a name of the same scheme stating the
     // other plan (D133 (3)): "X - Growth" beside "X - Direct Plan - Growth" may be either plan, so it joins no Regular.
+    // It is never read as Direct, whatever else the files hold (KI-519, D198): a Direct plan says so in its name, so the
+    // one Direct name in the file may belong to another holding than the one whose plan is not written.
     const plan = me.plan ?? stated(hit).plan;
-    if ((me.plan === null) !== (stated(hit).plan === null)
-      && [...namesOf.get(clientId)!, ...(heldNamesOf.get(clientId) ?? [])].some((n) => { const q = stated(n).plan; return q !== null && q !== plan && words(n, amc) === mine; })) continue;
+    if ((me.plan === null) !== (stated(hit).plan === null) && (plan === 'direct'
+      || [...namesOf.get(clientId)!, ...(heldNamesOf.get(clientId) ?? [])].some((n) => { const q = stated(n).plan; return q !== null && q !== plan && words(n, amc) === mine; }))) continue;
     const k = instrumentKey(clientId, hit);
     const p = picks.get(k) ?? { labels: new Set<string>(), ids: [] };
     p.labels.add(normaliseLabel(h.instrumentName));

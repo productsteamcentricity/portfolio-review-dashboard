@@ -335,4 +335,4 @@ describe('W-152 fix round (code review F3): the refused-candidates step over 240
     assert.deepEqual([refused, hash], PINNED_SEEDED);
   });
 });
-const PINNED_SEEDED: [number, string] = [182, '481dc294bd1be608e29fc13795bfd60da41b85945dc59e5c9abef5c1d43c1631']; // taken at 17b642d, before the map
+const PINNED_SEEDED: [number, string] = [201, '199b76320943af35799bc2f1add221dcace78a26368a4d0ff44c7b9c9e7aa44b']; // 182 until D198 (KI-519): 19 more refusals, each a name with no plan beside a Direct one
