@@ -4,6 +4,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Docs and tools (monthly runbook follow-ups of November 2026; no product change)
+- **`docs/MONTHLY_REFRESH.md`**: the owner sends only the new benchmark days, which are added to the benchmark master and handed to the risk chain with `-SrcTsv`; how November handled the 40 carried look-throughs; the two expense-ratio layouts, the base ratio for both plans and `build_er.js --prev`; the SIF Regular and Direct pair; the test pins that move with new data.
+- **New `buildtools/collate_benchmarks.js`** (collates the vendor benchmark exports into one master series; stops without writing on any doubt) and its test `tools/regression/BM-collate-benchmarks.js`, on invented workbooks. `index.html` is unchanged.
+
 ### Added (CR-0016: SIF Direct-plan returns in the Direct view, on both dashboards; live on 16 Dec 2026, PR #261)
 - **`SIF_PERF_DIRECT`**, 41 schemes as on 30 Nov 2026, and the Direct view of the Performance tab for SIFs. `index.html` MD5
   `60D7130F7075F16A8F4EA72473633C7C` → `AEBF54D39DB4C43CF293559EEE676BB7` (16,578,116 → 16,591,426 bytes). Record:

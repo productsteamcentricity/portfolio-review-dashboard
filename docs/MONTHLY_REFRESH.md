@@ -48,8 +48,11 @@ The monthly items:
   - Equity, Hybrid and Debt Analytics;
   - Listed Direct Equity master;
   - Listed Direct Equity returns issue, which often comes a day or two later;
-  - the benchmark exports `NSE Data_…`, `BSE Data_…` and `world Data_…` into `Benchmarks`, from the 1st of the
-    previous month to the data month's last day (the risk step reads the NSE file's five TRI columns, step 4);
+  - the benchmark export (the vendor's "NAV Data" file for the indices) into `Benchmarks`: **only the new days**, not the
+    whole history (your instruction of 15 Dec 2026). Claude adds them to the master kept in
+    `02 Archive\Reference\Benchmark master`. Start the file a week or so before the master's last day: the days they
+    share are the only proof that the columns line up, and the tool stops with fewer than three. The risk step reads five
+    TRI columns from the master (step 4);
   - `Other Funds Analytics.xlsx` into `Analytics`, when sent (step 7f).
 - **From the Products team:** the next month's Investment Reckoner, the PDF into `Outlook export` (the Market Update
   pages are rendered from it, step 3; say which pages) and the PPTX into the month folder.
@@ -261,8 +264,30 @@ from AMFI NAV history and the five TRI series. It was first run this way for 31 
 **Inputs:**
 - the previous month's NAV workbook, `02 Archive\<PREVM>\NAV Data as on <date>.xlsx` (for November:
   `02 Archive\2026-10\NAV Data as on 31st October 2026.xlsx`, SHA-256 `3574f237…`);
-- `Benchmarks\NSE Data_….xlsx`, the vendor's "NAV Data" export, kept as received;
+- the benchmark master, `02 Archive\Reference\Benchmark master\benchmark-master.tsv`, with the month's new
+  `Benchmarks` file added to it (below); the vendor's file stays as received;
 - the AMFI NAV history fetched for the month (step 4b).
+
+**Add the month's benchmark days to the master first.** The master holds every day of benchmark index data the vendor
+has sent (one TSV, kept outside the repository; its folder has a README). Index values never go into git, the log or a
+message.
+
+```bash
+# copy benchmark-master.tsv to a local work folder first; the files are read only, never opened in Office
+node buildtools/collate_benchmarks.js --out <work folder> --master <work copy of the master> \
+     NSE-<M>="$IN/Benchmarks/<the new file>.xlsx" [--drop "<a column that is not an index>"]
+```
+
+- It reads the vendor's two layouts and the master's own, and prints counts, dates and column names only.
+- **Hard stops, nothing written:** an unknown layout or a second sheet; a column or a date twice in a file; a date that
+  is not a whole serial; two files that differ on a shared day; a new file that shares fewer than three days with the
+  columns it continues (`--no-overlap-ok` overrides; say so in the log); a calendar gap in the result. Read the reason;
+  never force it.
+- `--drop "<name>"` leaves out a column named exactly, such as the fund a vendor export was run on (November's file had
+  one). A name that matches nothing is a stop. `--dry` writes nothing.
+- Check the summary: no gap, the last day as expected, the overlap 0 different. Keep the new master, its manifest and
+  the run's log in the master's folder only after the chain below has passed.
+- Test: `tools/regression/BM-collate-benchmarks.js`. First used for November (refresh log 2026-11, §9.2).
 
 **The chain** (each step a hard stop; the month-parameterised scripts of item 6, installed on 26 Nov 2026 in both
 folders, replace the October ones, which stay in the folders unchanged; `<M>` is the data month, e.g. `2026-11`):
@@ -270,7 +295,7 @@ folders, replace the October ones, which stay in the folders unchanged; `<M>` is
 | # | Script (SHA-256 prefix; reviewed by ARC-02) | What it does | Must hold |
 |---|---|---|---|
 | 1 | `AmfiFetch.ps1` (`d20fcb57…`, LP-19) | Fetches the month's NAVs from portal.amfiindia.com (the only online step) and writes `amfi_<mon>.tsv` and `amfi_<mon>_ids.tsv` (step 4b) | Every chunk fetched. Fetch only after AMFI has published month-end (one request for the last days first). |
-| 2 | `ConvertVendorTri.ps1` (`d1433a17…`) | Reads the NSE export's five price/TRI column pairs (0-based, as recorded for October: NIFTY 100 7/8, NIFTY 50 15/16, NIFTY 500 19/20, Midcap 150 131/132, Smallcap 250 199/200) and keeps the trading days. Repeated-close days are dropped and printed. | The column map is checked against the header names, never assumed. |
+| 2 | `ConvertVendorTri.ps1 -SrcTsv <work copy of the master> -Prefix <mon>` (`d1433a17…`) | Reads the five TRI columns, found by name, from the master (`-SrcTsv` takes the master as it is; `-Src` takes one vendor workbook) and keeps the trading days. Repeated-close days are dropped and printed. | The column map is checked against the header names, never assumed. November: 132 calendar days read, 91 trading days kept. |
 | 3 | `ReconcileMonth.ps1 -Month <M> -Work C:\Temp\navwork` (`d064aba1…`) | Compares the converted TRI with the previous workbook's overlap (and with niftyindices files, if any) | 0 mismatches |
 | 4 | `BuildMonth.ps1 -Month <M> -Work …` (`69fddbe8…`) | Appends the month to the NAV workbook | A TRI value for every index on every weekday of the month; no interpolation of a gap, ever |
 | 5 | `VerifyMonth.ps1 -Month <M> -Work …` (`2b6856ad…`) | Checks the new workbook | Prior rows unchanged; 0 calendar gaps; every new NAV cell equals AMFI |
@@ -351,6 +376,33 @@ node --max-old-space-size=8192 buildtools/check_blocks.js "$OUT/blocks.json" | t
   - no direct ER above its regular plan;
   - every direct ER that rose by more than 20 bps checked against its vendor row.
 
+**The expense-ratio file** (`buildER`; the test is `tools/regression/ER-reader-layouts.js`). It accepts two column layouts,
+found by header name:
+- the `>>CTB Output` sheet (September): `Scheme Name | Ratio | Direct Plan Ratio | Base Expratio | Direct Plan Base Expratio`;
+- the query output (November): `Scheme Code | Scheme Name | EXR_Expense Ratio Month End Date | EXR_Expense Ratio(%) |
+  EXR_Base Expense Ratio (%) | EXR_Dir Plan Expense Ratio(%) | EXR_Dir Plan Base Expense Ratio (%) | SLD_Remarks`. The
+  first November issue lacked the regular ratio and the direct base columns; the reader takes whichever are present. A
+  ratio column it does not recognise is a stop, so a misspelt header cannot turn into a quiet fallback.
+
+**The base ratio, for both plans** (the owner's instruction of 15 Dec 2026): each plan's figure is its base ratio, and its
+all-in ratio only where there is no base. With the first November issue (no direct base) the regular base and the direct
+ratio were used. Two tests are unchanged: a base above its own ratio skips the row, and a direct figure above its regular
+figure is cleared (136 of 2,135 rows in the first issue; none in the fuller one). Count and report both.
+
+**A fuller issue of a month already loaded.** The table is an accumulating overlay, and a null in an issue keeps the
+previous value, so a figure of the superseded issue would be carried on. Rebuild from the table as it stood before the
+first load: `build_er.js --files "<the new file>" --prev <that table, an earlier data/refdata/MF_ER_TABLE.json> --out
+<blocks.json>`, then splice (refresh log 2026-11, §10).
+
+**The SIF files: Regular and Direct, one month.** The SIF Monitor comes as two files, one per plan, both as on the same
+month-end. The main build reads the Regular file into SIF_PERF. Build the Direct file after that splice:
+`build_sif.js --plan direct --src "<the Direct file>" --date "$ASON" --out "$OUT/sif-direct.json"`, then
+`splice_refresh.js "$OUT/sif-direct.json" --data-only` (SIF_PERF_DIRECT and `DATA_DATES.sifDirect`; CR-0016). `build_sif.js`
+stops if the file's newest month-end is not `--date`, if a scheme now on the page is missing, or if the names are of the
+other plan. `check-invariants` stops when the two SIF blocks are of different months. Vendor files of the December
+template list schemes before they launch; they are left out, and a scheme's own AUM month-end may be older than the
+file's.
+
 ### Step 6: splice on the branch
 
 ```bash
@@ -401,12 +453,21 @@ October carried 40 children's and retirement funds). After the main splice:
    - equity plus debt not 100 ± 0.5;
    - any other key changing;
    - the known-answer check (the previous month's columns must reproduce the embedded carried entries).
-4. **Month-specific parts of the tool:** the known-answer exception list `SEP_EQ_EXCEPTIONS` names October's one
-   exception (a stock the vendor renamed between issues), and the column layout is October's file. If either does not
-   fit the new file, **stop**: the change is a pipeline commit of its own, with its test, and Gate B before use. Never
-   edit the vendor file.
-5. **Record:** the keys replaced, the largest moves, and `data/refdata` regenerated (step 8). October's run is the
-   worked example (refresh log 2026-10, §10; test `tools/regression/CR0010-a1-other-funds-hybrid.js`).
+4. **Month-specific parts of the tool:** the two month columns are derived from `--vintage` (since November), and the
+   known-answer exception list is kept by vintage (October has one entry, a stock the vendor renamed between issues;
+   November has none). If a new file's layout or exceptions do not fit, **stop**: the change is a pipeline commit of its
+   own, with its test, and Gate B before use. Never edit the vendor file.
+5. **Negative rows.** The equity-plus-debt check adds back the vendor rows of a fund that are negative (a "Net Current
+   Asset" line), as the hybrid build leaves them out, and skips "Out" rows. In November one fund added to 100.6026 without
+   them and 100 with them.
+6. **How November handled the 40** (refresh log 2026-11, §9.5). `--vintage "31 Oct 2026" --expect 40`; the file's
+   previous-month columns reproduced the embedded entries (equity 40 of 40, debt 40 of 40, no exception); 40 keys replaced
+   in place, no tag left; HYBRID_ANALYTICS only; `check-invariants` held. The hybrid rows file was rebuilt with
+   `--rows-extra` (244 entries, all dated 2026-11-30). Two independent figures (plain sums of the vendor rows) are
+   pinned in `CR0010-a1-other-funds-hybrid.js`. The file's name varies (`Other Funds _Analytics as on 30th Nov.xlsx`): pass
+   the file you have.
+7. **Record:** the keys replaced, the largest moves, and `data/refdata` regenerated (step 8). October's run (refresh log
+   2026-10, §10) and November's are the worked examples.
 
 If the file did not arrive, the carried keys stay at the previous vintage; list them under "Blocks left stale".
 
@@ -456,6 +517,28 @@ since-inception return. Commit the entry on the refresh branch with the data.
 Record the counts. They are heavy runs: take the heavy-run lock first (`C:\dev\private\locks\HEAVY-RUN.lock`; the
 README there). Write it only when there is no lock or it is older than 90 minutes, read your own line back, and delete
 only your own line.
+
+**Test pins that move with new data.** A data month changes figures that some tests pin, so a refresh re-pins them in its
+own commits (tests only, never the engine). In November's commits (`git log`, `git show --stat`):
+- `tests/unit/data`: `vintage`, `performance-sources`, `pack-returns`; `tests/unit/returns/since-inception.test.ts`
+  (it picks the young funds by their age in the committed month);
+- `tests/unit/views`: `performance-vm`, `performance-pack-vm`, `worksheet-vm`, `worksheet-fund-list`;
+  `tests/unit/observations/div-08-09-follow-up`;
+- `tests/unit/lookthrough`: `hybrid-rows` (dates and counts of the rows file), `rulings` (the October records frozen
+  in `tests/fixtures/refdata-2026-10`); `tests/parity/lookthrough-ledger.json`; `tests/helpers/lookthrough.ts`;
+- `tests/exports`: `pptx/c22-performance`, `pptx/scoped-deck-scan`, `xlsx/performance-pack-lines`;
+- `tests/integration`: `pack-returns`, `direct-plan-figures`, `direct-holding-one-figure`,
+  `two-plans-no-direct-unchanged`, `w144b-negative-total-rest`, `w153-total-zero-by-rounding`;
+- `tests/side-by-side` (`side-by-side`, `sbs-ledger.json`); `tests/validation/refresh-coverage.test.mjs`;
+- `tests/workflows`: `w-03`, `w-05`, `w-07`, `w-81`, `w-95`, `w-115d1a`, `w-115d1b`, `w-118b`; helpers
+  `w115a-families`, `direct-laggard`;
+- `tools/regression`: `CR0010-a1-other-funds-hybrid`, `KI-068-cvs-refresh`, `KI-163-gold-silver-fof`,
+  `KI-165-fund-of-funds`, `KI-172-sif`.
+
+The SIF pins (`KI-172-sif`, `worksheet-vm`, `worksheet-fund-list`, and the `refresh-coverage` test's count of equal
+funds, 9 → 12 with SIF_PERF_DIRECT) move when the number of SIFs does (30 → 41 in November). Run the suites below before
+publishing and re-pin what they name; read each failure first, since a pin that moves for a reason other than the new data
+is a finding, not a re-pin.
 
 **FUND_RANKS_CODES against renames** (read only; LP-19). `FUND_RANKS_CODES` (from the Fund Ranks file, last 15 Aug
 2026) keys fund names to AMFI codes, and a scheme renamed since then has no row under its new name. With the month's
@@ -662,3 +745,6 @@ The October run (`refresh-log/2026-10.md`) is the first in this repository end t
 - the archive move (26 Nov).
 
 LP-19 (26 Nov 2026) brought steps 3, 4, 4b, 7f, 8 and 10 up to that run.
+
+The November run (`refresh-log/2026-11.md`, with its addenda of 15 Dec) added the benchmark master, the Other Funds look-throughs
+by vintage, the expense-ratio layouts, and the SIF Regular and Direct pair; W-159 brought steps 1, 4, 5, 7f and 8 up to it.
