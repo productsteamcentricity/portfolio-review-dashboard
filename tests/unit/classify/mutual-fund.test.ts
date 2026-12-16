@@ -35,6 +35,8 @@ const TABLE: ReadonlyArray<readonly [string, boolean, string]> = [
   // ways of buying and bare fund words: the holding decides (step 4)
   ['SIP', true, 'name-fund-word'], ['sip', true, 'name-fund-word'], ['Equity SIP', true, 'name-fund-word'], ['Systematic Investment Plan', true, 'name-fund-word'],
   ['STP', true, 'name-fund-word'], ['SWP', true, 'name-fund-word'], ['Fund', true, 'name-fund-word'], ['FUNDS', true, 'name-fund-word'], ['Scheme', true, 'name-fund-word'],
+  // W-167: a fund with no known type, and a type with no fund word, are decided by the holding too
+  ['Infrastructure Fund', true, 'name-fund-word'], ['Liquid', true, 'name-fund-word'], ['Debt', true, 'name-fund-word'],
   // other kinds (step 2), whatever else they say
   ['AIF Debt Fund', false, 'other-kind'], ['AIF', false, 'other-kind'], ['PMS', false, 'other-kind'], ['PMS Equity Fund', false, 'other-kind'], ['SIF', false, 'other-kind'],
   ['Hedge Fund', false, 'other-kind'], ['Venture Capital Fund', false, 'other-kind'], ['Provident Fund', false, 'other-kind'], ['PPF', false, 'other-kind'],
@@ -45,8 +47,8 @@ const TABLE: ReadonlyArray<readonly [string, boolean, string]> = [
   ['REITs and InvITs', false, 'other-kind'], ['Unlisted Shares', false, 'other-kind'], ['P2P Lending', false, 'other-kind'], ['Sovereign Gold Bond', false, 'other-kind'],
   ['Market Linked Debenture', false, 'other-kind'],
   // no mutual fund word (step 5) and blank (step 1)
-  ['Comfort', false, 'no-fund-word'], ['Government Securities', false, 'no-fund-word'], ['Infrastructure Fund', false, 'no-fund-word'],
-  ['Cash', false, 'no-fund-word'], ['Liquid', false, 'no-fund-word'], ['', false, 'blank'], ['   ', false, 'blank'],
+  ['Comfort', false, 'no-fund-word'], ['Government Securities', false, 'no-fund-word'],
+  ['Cash', false, 'no-fund-word'], ['', false, 'blank'], ['   ', false, 'blank'],
 ];
 
 describe('W-165: is this holding a mutual fund (the table, answers by hand)', () => {
@@ -132,5 +134,29 @@ describe('W-165: the tax class reads the product\'s own type where the category 
   });
   test('a product recognised today is read as today: "Mutual Funds" with no category does not read its product as one', () => {
     assert.equal(tax('Mutual Funds', 'Zeta Invented Cash Fund', null, 'Equity').inst, INST.equityMf);
+  });
+});
+
+describe('W-167: the labels the reader left open are decided by the same match rule', () => {
+  test('"Infrastructure Fund", "Liquid" and a bare "Fund": a fund by an exact or pinned match, whatever the name says', () => {
+    for (const p of ['Infrastructure Fund', 'Liquid', 'Fund']) {
+      assert.deepEqual([readMutualFund(h(p, 'Zeta Invented Growth Plan', ref('MF', 'exact'))).how, readMutualFund(h(p, 'Zeta Invented Growth Plan', ref('MF', 'pinned'))).isMf], ['matched', true], p);
+      assert.equal(readMutualFund(h(p, SHARE_NAME)).isMf, false, p);
+      assert.equal(readMutualFund(h(p, SHARE_NAME, ref('EQUITY', 'exact'))).isMf, false, p);
+    }
+  });
+  test('a matched fund whose name says pension or retirement counts; unmatched, such a name does not', () => {
+    for (const n of ['Zeta Invented Retirement Benefit Pension Fund', 'Zeta Invented Pension Scheme']) {
+      for (const p of ['SIP', 'Fund', 'Infrastructure Fund', 'Liquid']) {
+        assert.deepEqual([readMutualFund(h(p, n, ref('MF', 'exact'))).isMf, readMutualFund(h(p, n)).isMf], [true, false], `${p} / ${n}`);
+      }
+    }
+    assert.equal(readMutualFund(h('SIP', 'Zeta Invented Retirement Savings Fund')).isMf, true);
+  });
+  test('a label that names another kind never counts, matched or not', () => {
+    for (const p of ['PMS', 'AIF', 'Bonds', 'Pension Fund', 'Hedge Fund', 'Stock SIP', 'Infrastructure Fund - AIF', 'Liquid PMS', 'Specialised Investment Fund',
+      'Specialized Investment Fund', 'Alternative Investment Fund', 'Private Equity Fund', 'Portfolio Management Services']) {
+      assert.equal(readMutualFund(h(p, FUND_NAME, ref('MF', 'exact'))).isMf, false, p);
+    }
   });
 });

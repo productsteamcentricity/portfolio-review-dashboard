@@ -43,7 +43,7 @@ import { missing, present } from '../value.ts';
 import { dayToYmd, formatDay, parseDayText, ymdToDay } from '../dates.ts';
 import { isIncluded } from '../aggregate/totals.ts';
 import { inMfBook } from '../aggregate/amc.ts';
-import { isDirectEquityProduct } from '../match/resolve-holdings.ts';
+import { isShareHolding } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule, type ProductClassRule } from '../match/product-class.ts';
 import { directTwin, directTwinIndex, isDirectKey, type DirectTwinIndex } from '../match/rekey.ts';
 import config from '../../config/performance.json' with { type: 'json' };
@@ -363,7 +363,7 @@ function route(holdings: readonly Holding[], s: PerformanceSources, leftOut: Per
   for (const h of holdings.filter(isIncluded)) {
     const ref = h.instrument;
     const key = ref?.vendorKey ?? null;
-    if (isDirectEquityProduct(h.product) && !nonMfRule(h.product, s.rules, h.instrumentName)) {
+    if (isShareHolding(h, s.rules) && !nonMfRule(h.product, s.rules, h.instrumentName)) {
       out.push({ h, bucket: 'Direct Equity', key, record: key && s.STOCK ? s.STOCK[key] ?? null : null });
       continue;
     }

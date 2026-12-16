@@ -107,6 +107,9 @@
     ],
     "waysOfBuying": ["stp", "stps", "swp", "swps", "systematic transfer plan", "systematic transfer plans", "systematic withdrawal plan", "systematic withdrawal plans"],
     "otherKinds": [
+      { "label": "a SIF", "words": ["specialised investment fund", "specialised investment funds", "specialized investment fund", "specialized investment funds"] },
+      { "label": "an AIF", "words": ["alternative investment fund", "alternative investment funds", "private equity"] },
+      { "label": "a PMS", "words": ["portfolio management", "portfolio manager", "portfolio managers"] },
       { "label": "a hedge fund", "words": ["hedge fund", "hedge funds"] },
       { "label": "a venture capital fund", "words": ["venture capital", "venture fund", "venture funds"] },
       { "label": "a provident fund", "words": ["provident fund", "provident funds", "ppf", "epf", "vpf"] },

@@ -1,4 +1,4 @@
-// covers: E-23 E-41 E-132 E-147 PERF-06 PERF-07 KI-513
+// covers: E-23 E-41 E-132 E-147 PERF-06 PERF-07 KI-513 E-13 E-15
 // W-165 (the owner's ruling of 16 Dec 2026; D195): the same holdings written "Mutual Funds", or written "MF", "M.F.",
 // "Liquid Fund", give the same figures everywhere: the screen's state, the full deck and the workbook, the tax
 // classes included. Only the product text itself may differ. Through the REAL store (base file, MF Monitor, the rules,
@@ -6,8 +6,9 @@
 //   Family: Alpha 6 Cr (a fund the monitor compares), Beta Liquid 2 Cr (category "Liquid Fund"), Alpha 1 Cr of a second
 //   client, and a government security 1 Cr outside the book. Book 9 Cr in every variant: Alpha 7 / 9 = 77.78% (one fund
 //   row, two holdings), Beta 2 / 9 = 22.22%; before W-165 the "MF", "M.F.", "Liquid Fund" rows were outside the book.
-//   EXPECTED GAP (flagged to the Moderator, not built here): a fund written "SIP" is in the book, but the matcher routes a
-//   "SIP" product to the share data as the live page does, so it is matched to no fund and has no returns of its own.
+//   W-167 (was the EXPECTED GAP of W-165): a fund written "SIP" is matched to its fund (a product that is a share only
+//   through "SIP" is decided by the holding, engine/match/resolve-holdings.ts isShareHolding), so its returns, weights,
+//   look-through, overlap and tax are those of the same fund written "Mutual Funds".
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,6 +43,8 @@ const BASE = { alpha: 'Mutual Funds', liquid: 'Mutual Funds', alpha2: 'Mutual Fu
 const VARIANTS: Record<string, typeof BASE> = {
   'MF, Liquid Fund, M.F.': { alpha: 'MF', liquid: 'Liquid Fund', alpha2: 'M.F.' },
   'MFs, Liquid MF, Mutual Fund': { alpha: 'MFs', liquid: 'Liquid MF', alpha2: 'Mutual Fund' },
+  // W-167: a way of buying
+  'Mutual Funds, Mutual Funds, SIP': { alpha: 'Mutual Funds', liquid: 'Mutual Funds', alpha2: 'SIP' },
 };
 /** The sheets that record the input file and the export (its hash, size, cell addresses), not a figure. */
 const RECORD_SHEETS = /^(_manifest|Audit Log|Source Register|Read Me and Controls)!/;
@@ -118,12 +121,15 @@ describe('W-165: the same holdings under another mutual fund label give the same
   }
 });
 
-describe('W-165: EXPECTED GAP, a fund written "SIP"', () => {
-  test('it is in the book (9 Cr), but as its own fund with no returns: Alpha 6 / 9 = 66.67%, Beta 22.22%, the SIP folio 11.11%', async () => {
+describe('W-167: a fund written "SIP" is the fund it is, with its returns (was the EXPECTED GAP of W-165)', () => {
+  test('one fund row of 7 Cr: Alpha 7 / 9 = 77.78%, Beta 2 / 9 = 22.22%; the SIP folio matched to Alpha, with Alpha\'s returns', async () => {
+    const a = await run(BASE);
     const r = await run({ alpha: 'Mutual Funds', liquid: 'Mutual Funds', alpha2: 'SIP' });
     const v = (x: { kind: string; v?: number }) => (x.kind === 'value' ? x.v! : NaN);
     assert.ok(Math.abs(v(r.q.total.valueCr) - 9) < 1e-9);
-    assert.deepEqual(r.q.funds.map((f) => Math.round(v(f.sharePct) * 100) / 100), [66.67, 22.22, 11.11]);
-    assert.equal(r.q.funds[2]!.r['3Y'].kind, 'missing', 'EXPECTED GAP: the matcher routes "SIP" to the share data (the live page\'s routing)');
+    assert.deepEqual(r.q.funds.map((f) => Math.round(v(f.sharePct) * 100) / 100), [77.78, 22.22]);
+    assert.equal(r.q.funds[0]!.r['3Y'].kind, 'value');
+    assert.deepEqual(r.q.funds[0]!.r, a.q.funds[0]!.r, 'the same 3Y and 5Y returns');
+    assert.deepEqual(r.tax, a.tax, 'the same tax classes');
   });
 });

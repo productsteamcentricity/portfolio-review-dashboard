@@ -4,6 +4,8 @@
 //
 // Each holding goes to exactly one universe, as the live page routes it today (07_engine.js:1569-1617, LP-16):
 //   - a listed share (isDirectEquity, and no non-MF class): STOCK_RET by ISIN, else by the normalised company name;
+//     W-167 (D195): a product that is a share only through "SIP" is decided by the holding (isShareHolding): a fund when
+//     its name matches in MF_PERF or says a fund, else a share as on the live page (a deliberate difference, PL-11);
 //   - a non-MF class of PRODUCT_CLASS_RULES (GIFT City and Offshore funds, US-dollar bonds through LRS, Fixed deposits,
 //     REITs and InvITs, Unlisted shares): no fund data by design, so no match, its class kept;
 //   - PMS: matchPMS over PMS_PERF; AIF: AIF_PERF with the AMC; SIF: SIF_PERF without the AMC; else MF_PERF with the AMC.
@@ -21,6 +23,7 @@ import { nameKey } from './normalize.ts';
 import { parseOwnerAliases, type OwnerAliasTable } from './owner-aliases.ts';
 import { holdingClass, nonMfRule, parseProductClassRulesDetailed, type ProductClassRule, type SkippedRule } from './product-class.ts';
 import { parseAmfiIsinRecord } from './amfi-isin.ts';
+import { namesWayOfBuying, readMutualFund, withoutWaysOfBuying, type MutualFundHolding } from '../classify/mutual-fund.ts';
 
 type Block = Readonly<Record<string, unknown>>;
 
@@ -90,6 +93,26 @@ export function isDirectEquityProduct(product: unknown): boolean {
   return /direct equity|^equity$|^equities$|stock|shares?|listed equity|scrip|sip/.test(p);
 }
 
+/** W-167 (the owner's ruling of 16 Dec 2026, "SIP is a type of investment strategy"; D195): the product reads as a share
+ * only through a way of buying ("SIP", "Equity SIP", "MF SIP"): without it, it names no share ("Equity" alone being a fund
+ * type as well). "Stock SIP" names a share and stays one. */
+export function shareOnlyThroughSip(product: unknown): boolean {
+  const p = String(product ?? '');
+  if (!isDirectEquityProduct(p) || !namesWayOfBuying(p)) return false;
+  const rest = withoutWaysOfBuying(p);
+  return /^equit(y|ies)$/.test(rest) || !isDirectEquityProduct(rest);
+}
+
+/** W-167: is the holding a share held directly? The live page's product test (isDirectEquityProduct), except for a product
+ * that is a share only through "SIP": there the holding decides, by the one reader of mutual funds (readMutualFund: its
+ * exact or pinned match in the mutual fund data, else a fund word in its name). The ONE decision of the matcher, the
+ * returns, the look-through and the overlap, so none of them disagrees with the fund-house book or the tax. */
+export function isShareHolding(h: MutualFundHolding, rules?: readonly ProductClassRule[]): boolean {
+  if (!isDirectEquityProduct(h.product)) return false;
+  if (!shareOnlyThroughSip(h.product)) return true;
+  return !(rules ? readMutualFund(h, rules) : readMutualFund(h)).isMf;
+}
+
 export function buildMatchContext(b: MatchBlocks): MatchContext {
   const universes: MatchContext['universes'] = {};
   if (b.MF_PERF) universes.MF = makeUniverse('MF_PERF', b.MF_PERF, 'MF', 'instrument', 'MF');
@@ -130,8 +153,18 @@ export function resolveHoldings(holdings: readonly Holding[], ctx: MatchContext)
     const isin = h.isin;
     let route: MatchRoute;
     let classLabel: string | null = null;
-    let ref: InstrumentRef | null;
-    if (isDirectEquityProduct(h.product) && !nonMfRule(h.product, ctx.rules, name)) {
+    let ref: InstrumentRef | null = null;
+    let share = isDirectEquityProduct(h.product) && !nonMfRule(h.product, ctx.rules, name);
+    if (share && shareOnlyThroughSip(h.product)) {
+      /* W-167: a "SIP" holding is looked up in the mutual fund data (the existing join) and the reader decides with that match */
+      const u = ctx.universes.MF;
+      const trial = u ? resolveInstrument({ name, amc: h.amcLabel ?? '', ...(isin === undefined ? {} : { isin }) }, u, ctx.crosswalk, ctx.options) : null;
+      share = isShareHolding({ product: h.product, instrumentName: name, instrument: trial }, ctx.rules);
+      if (!share) ref = trial ?? unmatchedRef('MF', name);
+    }
+    if (ref !== null) {
+      route = 'MF';
+    } else if (share) {
       route = 'STOCK';
       const u = ctx.universes.STOCK;
       ref = u ? resolveInstrument(isin === undefined ? { name: companyKey(name) } : { name: companyKey(name), isin }, u, ctx.crosswalk) : unmatchedRef('EQUITY', name);

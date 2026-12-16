@@ -17,11 +17,13 @@
 //      (hedge, venture capital, provident, pension, insurance);
 //   3. the words of a mutual fund (`shorthands`: MF, MFs, M.F.), a type that is one by itself (ELSS, FMP, ETF, FoF,
 //      index fund) or a SEBI type with "fund" or "scheme" ("Liquid Fund", "Dynamic Bond Fund");
-//   4. a way of buying (SIP, STP, SWP), or a bare "Fund" or "Scheme": the holding decides, by its match in the mutual
-//      fund data (exact or pinned only: a proposed name match is a similarity guess, D195 (4)), else by a fund word in
-//      its name that names no other kind;
-//   5. anything else is not a mutual fund, with its reason ("Infrastructure Fund" names a fund but no type: the safer
-//      reading, flagged for the Moderator).
+//   4. a way of buying (SIP, STP, SWP), a bare "Fund" or "Scheme", a fund with no known type ("Infrastructure Fund") or a
+//      type with no fund word ("Liquid"; W-167): the holding decides, by its match in the mutual fund data (exact or
+//      pinned only: a proposed name match is a similarity guess, D195 (4); a matched fund counts whatever its name says,
+//      pension or retirement included), else by a fund word in its name that names no other kind;
+//   5. anything else is not a mutual fund, with its reason.
+// The matcher asks this reader too (engine/match/resolve-holdings.ts isShareHolding, W-167): a product that is a share
+// only through "SIP" goes to the mutual fund data when this reader, given the holding's match there, says a fund.
 
 import type { Holding } from '../../model/holding.ts';
 import { holdingClass, parseProductClassRules, type ProductClassRule } from '../match/product-class.ts';
@@ -76,13 +78,23 @@ function otherKind(text: string, rules: readonly ProductClassRule[], asName = fa
     if (readDirectEquity(text).directEquity) return 'a share held directly';
     /* "Stock SIP": the share test reads no share where a SIP word is present (N-4), so it is read again without the ways of
        buying; the bare word "Equity" that is left ("Equity SIP") is a fund type as well as a share, so the holding decides */
-    const rest = t.replace(new RegExp(`(^|[^a-z0-9])(${[...words.sipWords.words, ...MF.waysOfBuying].join('|')})(?![a-z0-9])`, 'g'), '$1 ').trim();
+    const rest = withoutWaysOfBuying(t);
     if (rest !== t.trim() && !/^equit(y|ies)$/.test(rest) && readDirectEquity(rest).directEquity) return 'a share held directly';
   }
   if (has(t, words.sovereignGold.words)) return 'a sovereign gold bond';
   for (const u of words.unlabelledTypes) if (has(t, u.words)) return u.label.toLowerCase();
   for (const k of MF.otherKinds) if (has(t, k.words)) return k.label;
   return null;
+}
+
+/** Whether a text names a way of buying (SIP, STP, SWP) as a whole word. */
+export function namesWayOfBuying(text: string): boolean {
+  return has(norm(text), [...words.sipWords.words, ...MF.waysOfBuying]);
+}
+
+/** A text without its ways of buying (SIP, STP, SWP), normalised and trimmed. */
+export function withoutWaysOfBuying(text: string): string {
+  return norm(text).replace(new RegExp(`(^|[^a-z0-9])(${[...words.sipWords.words, ...MF.waysOfBuying].join('|')})(?![a-z0-9])`, 'g'), '$1 ').trim();
 }
 
 const MF_FUND_WORDS = [...words.fundWords.mutualFund, ...words.fundWords.etf];
@@ -118,7 +130,10 @@ export function readMutualFund(h: MutualFundHolding, rules: readonly ProductClas
   if (has(t, words.sipWords.words) || has(t, MF.waysOfBuying)) return byHolding(h, `the product ${q} is a way of buying, not a product`, rules);
   const bare = t.replace(/[^a-z0-9]+/g, ' ').trim();
   if (MF.fundNouns.includes(bare)) return byHolding(h, `the product ${q} names no kind of fund`, rules);
-  if (has(t, MF.fundNouns)) return { isMf: false, how: 'no-fund-word', reason: `the product ${q} names a fund but no type of mutual fund`, productNamesType: false };
+  /* W-167: "Infrastructure Fund" (a fund, no known type) and "Liquid" (a type, no fund word) are decided by the holding
+     too, by the same match rule */
+  if (has(t, MF.fundNouns)) return byHolding(h, `the product ${q} names a fund but no type of mutual fund`, rules);
+  if (has(t, MF.types)) return byHolding(h, `the product ${q} names a type of mutual fund but no fund`, rules);
   return { isMf: false, how: 'no-fund-word', reason: `the product ${q} names no mutual fund`, productNamesType: false };
 }
 

@@ -35,7 +35,7 @@ import { missing, present } from '../value.ts';
 import { makeUniverse, resolveInstrument, type Universe, type UniverseName } from '../match/crosswalk.ts';
 import { nameKey } from '../match/normalize.ts';
 import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
-import { companyKey, isDirectEquityProduct, type MatchContext } from '../match/resolve-holdings.ts';
+import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
 import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
@@ -287,7 +287,7 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     return out;
   };
   const rule = nonMfRule(h.product, ctx.match.rules, h.instrumentName);
-  const stock = isDirectEquityProduct(h.product) && !rule;
+  const stock = isShareHolding(h, ctx.match.rules) && !rule;
   const arbitrage = isArbitrageCategory(h.categoryLabel);
   const route: LookthroughSleeve[] = stock ? ['equity']
     : arbitrage || h.assetClass === 'Hybrid' ? ['equity', 'debt']

@@ -28,7 +28,7 @@ import { STATUS } from '../model/status.ts';
 import { missing, present } from './value.ts';
 import { sourcesOf } from './aggregate/totals.ts';
 import { nameKey } from './match/normalize.ts';
-import { isDirectEquityProduct } from './match/resolve-holdings.ts';
+import { isShareHolding } from './match/resolve-holdings.ts';
 import { exclusionReason } from './lookthrough/provider.ts';
 import type { Item } from './lookthrough/block.ts';
 
@@ -61,7 +61,7 @@ function weightsOf(x: Item): Weights | null {
 export function overlapNotCovered(items: readonly Item[]): LookthroughExclusion[] {
   const out: LookthroughExclusion[] = [];
   for (const x of items) {
-    if (!(x.cmv > 0) || !x.lt.expected.includes('equity') || isDirectEquityProduct(x.h.product) || x.lt.provider === 'direct-equity' || weightsOf(x)) continue;
+    if (!(x.cmv > 0) || !x.lt.expected.includes('equity') || isShareHolding(x.h) || x.lt.provider === 'direct-equity' || weightsOf(x)) continue;
     const e = x.lt.exclusions.find((y) => y.sleeve === 'equity');
     if (e?.code === 'class-without-data' && CLASSES_NOT_FUNDS.has(e.detail ?? '')) continue;
     out.push({
