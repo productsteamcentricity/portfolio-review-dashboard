@@ -23,7 +23,7 @@ import { ymdToDay } from '../dates.ts';
 import type { TaxRuleTable } from './rules.ts';
 import { TAX_RULES_V1 } from './rules.ts';
 import rawI21 from '../../../../data/refdata/TAX_RULES.json' with { type: 'json' };
-import { MF_BOOK_PRODUCT, readMutualFund } from '../classify/mutual-fund.ts';
+import { isShareByWayOfBuying, MF_BOOK_PRODUCT, readMutualFund } from '../classify/mutual-fund.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // The I-21 table
@@ -318,17 +318,25 @@ function foreignListed(h: ClassifyHolding, p: string, c: string, ctx: ClassifyCo
 /** PD-54's exact name: letter case, punctuation, brackets and the word AIF ignored. */
 const aifNameKey = (s: string): string => s.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t && t !== 'aif').join(' ');
 
+/** W-165 (D195 (5)): a product text read as the category, in the words the tests below know: an income fund is a debt fund, a
+ * retirement or children's fund a solution-oriented one. */
+function productAsCategory(p: string): string {
+  if (/retire|child/.test(p)) return 'solution oriented - retirement';
+  return /\bincome\b/.test(p) && !/equity|hybrid/.test(p) ? `debt ${p}` : p;
+}
+
 /** The live taxClassify on a new-model holding. */
 export function classifyHolding(h: ClassifyHolding, ctx: ClassifyContext = {}): HoldingTaxClass {
   const a = String(h.assetClass ?? h.assetLabel ?? '').toLowerCase();
-  const p = String(h.product ?? '').toLowerCase();
+  // W-165: a SIP of a matched share is taxed as the share it buys
+  const p = isShareByWayOfBuying(h) ? 'direct equity' : String(h.product ?? '').toLowerCase();
   // W-165 (D195): whether the holding is a mutual fund is the one reader's answer (readMutualFund), the fund-house book's.
   // A mutual fund the live product test does not know ("Liquid Fund", "ELSS", "Arbitrage Fund") with no category in the
   // file reads its product text as the category (D195 (5)): a liquid fund is never classed as an equity fund. A category
   // that is given always wins; a product the live test knows is read as today.
   const mf = readMutualFund(h);
   const cGiven = String(h.categoryLabel ?? '').toLowerCase();
-  const c = cGiven.trim() === '' && mf.isMf && mf.productNamesType && !MF_BOOK_PRODUCT.test(p) ? p : cGiven;
+  const c = cGiven.trim() === '' && mf.isMf && mf.productNamesType && !MF_BOOK_PRODUCT.test(p) ? productAsCategory(p) : cGiven;
   const n = String(h.instrumentName ?? '').toLowerCase();
   const cn = `${c} ${n}`;
   const rd = ctx.refDay ?? null;

@@ -37,6 +37,23 @@ const TABLE: ReadonlyArray<readonly [string, boolean, string]> = [
   ['STP', true, 'name-fund-word'], ['SWP', true, 'name-fund-word'], ['Fund', false, 'way-of-buying'], ['FUNDS', false, 'way-of-buying'], ['Scheme', false, 'way-of-buying'],
   // W-167: a fund with no known type, and a type with no fund word, are decided by the holding too
   ['Infrastructure Fund', false, 'way-of-buying'], ['Liquid', false, 'way-of-buying'], ['Debt', false, 'way-of-buying'],
+  // a type word beside a word no list explains: the match decides, never the type word alone
+  ['Venture Debt Fund', false, 'way-of-buying'],
+  ['Real Estate Debt Fund', false, 'way-of-buying'],
+  ['Distressed Debt Fund', false, 'way-of-buying'],
+  ['Infrastructure Debt Fund', false, 'way-of-buying'],
+  ['Gold Monetisation Scheme', false, 'way-of-buying'],
+  ['Gold Deposit Scheme', false, 'way-of-buying'],
+  ['Equity Long-Short Fund', false, 'way-of-buying'],
+  // the same types with words a label commonly adds
+  ['Income Fund', true, 'type'],
+  ['Fixed Income Fund', true, 'type'],
+  ['Retirement Fund', true, 'type'],
+  ['Large & Mid Cap Fund', true, 'type'],
+  ['Open-Ended Equity Fund', true, 'type'],
+  ['Debt Funds - Direct Growth', true, 'type'],
+  ['Solution Oriented Fund', true, 'type'],
+  ["Children's Fund", true, 'type'],
   // other kinds (step 2), whatever else they say
   ['AIF Debt Fund', false, 'other-kind'], ['AIF', false, 'other-kind'], ['PMS', false, 'other-kind'], ['PMS Equity Fund', false, 'other-kind'], ['SIF', false, 'other-kind'],
   ['Hedge Fund', false, 'other-kind'], ['Venture Capital Fund', false, 'other-kind'], ['Provident Fund', false, 'other-kind'], ['PPF', false, 'other-kind'],
@@ -123,6 +140,16 @@ describe('W-165: the tax class reads the product\'s own type where the category 
     assert.equal(tax('Hybrid Fund', 'Zeta Invented Plus Fund', null, 'Hybrid').why, TAX_WHY.hybrid);
     assert.equal(tax('ELSS', 'Zeta Invented Saver', null, 'Equity').inst, INST.elss);
     for (const p of ['FMP', 'Gilt Fund', 'Debt Fund']) assert.equal(tax(p, 'Zeta Invented Series 9', null, null).inst, INST.debtMf, p);
+  });
+  test('"Income Fund" and "Fixed Income Fund": debt, never an equity fund; "Retirement Fund" and "Children\'s Fund": the solution-oriented reason', () => {
+    for (const p of ['Income Fund', 'Fixed Income Fund']) assert.equal(tax(p, 'Zeta Invented Plus', null, null).inst, INST.debtMf, p);
+    for (const p of ['Retirement Fund', "Children's Fund"]) assert.equal(tax(p, 'Zeta Invented Plus', null, null).why, TAX_WHY.solution, p);
+  });
+  test('a SIP of a share matched in the share data is taxed as that share; a proposed match or a fund is not', () => {
+    const sip = (product: string, instrument: InstrumentRef) => classifyHolding({ product, instrumentName: SHARE_NAME, categoryLabel: null, assetLabel: 'Equity', assetClass: 'Equity', instrument });
+    for (const p of ['SIP', 'Equity SIP', 'Stock SIP']) assert.equal(sip(p, ref('EQUITY', 'exact')).inst, INST.listedShares, p);
+    assert.equal(sip('SIP', ref('MF', 'exact')).inst, INST.equityMf);
+    assert.notEqual(sip('PMS', ref('EQUITY', 'exact')).inst, INST.listedShares);
   });
   test('a category that is given always wins', () => {
     assert.equal(tax('Liquid Fund', 'Zeta Invented Cash Fund', 'Flexi Cap Fund', 'Equity').inst, INST.equityMf);

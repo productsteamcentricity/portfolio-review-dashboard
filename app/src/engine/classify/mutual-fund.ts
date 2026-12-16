@@ -97,6 +97,14 @@ export function withoutWaysOfBuying(text: string): string {
   return norm(text).replace(new RegExp(`(^|[^a-z0-9])(${[...words.sipWords.words, ...MF.waysOfBuying].join('|')})(?![a-z0-9])`, 'g'), '$1 ').trim();
 }
 
+/** Whether a label holds a word no list explains ("venture" in "Venture Debt Fund", "monetisation" in "Gold Monetisation
+ * Scheme"): its type word alone then does not make it a mutual fund. Longest words first, so "dynamic bond" goes whole. */
+function hasUnknownWord(t: string): boolean {
+  const known = [...MF.types, ...MF.typesAlone, ...MF.fundNouns, ...MF.shorthands, ...MF.labelWords, ...words.sipWords.words, ...MF.waysOfBuying]
+    .sort((a, b) => b.length - a.length).map((w) => w.replace(/[\s-]+/g, '[\\s-]*')).join('|');
+  return /[a-z]/.test(t.replace(/'s\b/g, '').replace(new RegExp(`(?<![a-z0-9])(${known})(?![a-z0-9])`, 'g'), ' '));
+}
+
 const MF_FUND_WORDS = [...words.fundWords.mutualFund, ...words.fundWords.etf];
 const CONFIRMED = new Set(['exact', 'pinned']);
 
@@ -125,7 +133,7 @@ export function readMutualFund(h: MutualFundHolding, rules: readonly ProductClas
   const kind = otherKind(raw, rules);
   if (kind !== null) return { isMf: false, how: 'other-kind', reason: `the product ${q} names another kind of holding: ${kind}`, productNamesType: false };
   const t = norm(raw);
-  const typed = has(t, MF.typesAlone) || (has(t, MF.types) && has(t, MF.fundNouns));
+  const typed = has(t, MF.typesAlone) || (has(t, MF.types) && has(t, MF.fundNouns) && !hasUnknownWord(t));
   if (has(t, MF.shorthands)) return { isMf: true, how: 'shorthand', reason: `the product ${q} is a shorthand of mutual fund`, productNamesType: typed || has(t, MF.types) };
   if (typed) return { isMf: true, how: 'type', reason: `the product ${q} names a type of mutual fund`, productNamesType: true };
   if (has(t, words.sipWords.words) || has(t, MF.waysOfBuying)) return byHolding(h, `the product ${q} is a way of buying, not a product`, rules, true);
@@ -136,6 +144,12 @@ export function readMutualFund(h: MutualFundHolding, rules: readonly ProductClas
   if (has(t, MF.fundNouns)) return byHolding(h, `the product ${q} names a fund but no type of mutual fund`, rules, false);
   if (has(t, MF.types)) return byHolding(h, `the product ${q} names a type of mutual fund but no fund`, rules, false);
   return { isMf: false, how: 'no-fund-word', reason: `the product ${q} names no mutual fund`, productNamesType: false };
+}
+
+/** Whether a holding bought by a SIP, STP or SWP is matched, exact or pinned, in the share data: a share, whatever its label. */
+export function isShareByWayOfBuying(h: MutualFundHolding): boolean {
+  const ref = h.instrument ?? null;
+  return namesWayOfBuying(String(h.product ?? '')) && ref !== null && ref.productClass === 'EQUITY' && !!ref.vendorKey && CONFIRMED.has(ref.resolution.confidence);
 }
 
 /** readMutualFund(h).isMf. */
