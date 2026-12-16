@@ -82,7 +82,7 @@ export const R_OBS_NONE = 'No observation of this scope fired on the data suppli
 export const R_OBS_NO_TEXT = 'No fired observation of this scope has a text that can be printed';
 export const R_C14_NONE = 'No fired observation of this scope has a SWOT pointer, so the SWOT would show four empty quadrants';
 export const R_C07_RB = 'The Review with Rebalancing variant of the snapshot is not built';
-export const R_RELEASE = 'Decks are made by a preview build only until the approved disclaimer is supplied (Q-07)';
+export const R_RELEASE = 'Decks are made by a preview build only; a release deck is for the owner to decide';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
 /** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
 export const SCOPE_GAP_LEAD = 'Not in a deck for this scope:';

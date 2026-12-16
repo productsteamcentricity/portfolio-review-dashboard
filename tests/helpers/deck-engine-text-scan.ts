@@ -9,8 +9,8 @@
 // and framework words ("not evaluated", ", silent", "trigger not met", "gate failed", "fill", "optional input", "not
 // applicable:", "this build", "(evaluated: ", "suppressed by", "lint"). A rule-id, camelCase or "fill" match inside one of the
 // review's holding names is not a hit (a scheme named "NIFTY-50 ..." is a name). ASSERTED since W-115b (ASSERTED_W115B): the
-// working marks and the decision-id pattern of D108; REPORTED only: /\bdefaults?\b/; the C-05 disclaimer placeholder is exempt
-// from both by equality. W-115a2 closed the SWOT gap: the slides and notes pages of C-14 are asserted as every other
+// working marks and the decision-id pattern of D108; REPORTED only: /\bdefaults?\b/; no text is exempt since the approved
+// disclaimer is on slide C-05 (W-166). W-115a2 closed the SWOT gap: the slides and notes pages of C-14 are asserted as every other
 // slide (their hits are in `hits`, and copied to `c14` for the report's counts), and two forms join the asserted set: "not
 // tested on this scope" (ticket check 19 amendment 10, "once a2 has merged") and "section 3" (D109: no sentence on a client
 // slide points to a screen section; the deck has none). Other section numbers ("the funds ticked in section 4", E11, W-115c/d)
@@ -21,13 +21,12 @@
 // fires in any letter case); the program's words of one voice join the asserted set (ASSERTED_W115D: a section of the screen,
 // the screen, "fired" / "fires" / "did not fire", "pointer", "feeds this quadrant", "SWOT wording", "text check", the slide
 // methods, "not built"); the owner, parity-row, live-page and default-mark forms read any letter case without raising honest
-// credit or policy words; the id forms stay after the placeholder exemption. HONEST_PHRASES lists the words none may raise
+// credit or policy words; the id forms are asserted on every text. HONEST_PHRASES lists the words none may raise
 // (the reference data's company names among them: "Avanti Feeds", "Roopa Screen", "HD Fire Protect", "Logix Built").
 
 import { STATUS } from '../../app/src/model/status.ts';
 import { RULES } from '../../app/src/observations/rules/index.ts';
 import { OBSERVATION_THRESHOLDS } from '../../app/src/observations/thresholds.ts';
-import { DISCLAIMER_PLACEHOLDER as C05_PLACEHOLDER } from '../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { loadPptxGenJS } from './pptxgenjs.ts';
 
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -67,8 +66,8 @@ export const ASSERTED: readonly ScanForm[] = [
  * Moderator's decisions D102, D108, D111 under the owner's delegation of 10 Dec 2026, he can overturn each): ticket check 11
  * amendment 6's mark list, D108's decision-id pattern, and the drafter T-25's new forms: "owner" (a holding name holding the word
  * is a name), "parity row", "the live page", and "a default" / "the default" / "defaults awaiting" (the labels "In default" and
- * "Of which in default" stay legal: the bare /\bdefaults?\b/ stays reported). The C-05 disclaimer placeholder is the one
- * exemption, by equality (D27g: the owner's point). Kept in their own list (ticket check 21 amendment 7).
+ * "Of which in default" stay legal: the bare /\bdefaults?\b/ stays reported). No text is exempt (W-166: the C-05 placeholder
+ * exemption went with the approved disclaimer). Kept in their own list (ticket check 21 amendment 7).
  */
 export const ASSERTED_W115B: readonly ScanForm[] = [
   { id: 'mark', re: /awaiting the owner|not yet confirmed by the owner|pending the owner|with the owner|until the owner|question for the owner|owner question|engine's owner|Moderator|\(default\)|EXPECTED GAP|(?:^|[^A-Za-z0-9])(?:Q|KI)-\d+|\(Q\d+\)/g },
@@ -204,7 +203,6 @@ export function scanTexts(texts: readonly ScanText[], names: readonly string[] =
         if (x.c14) c14.push(hit);
       }
     }
-    if (x.text === C05_PLACEHOLDER) continue;
     for (const f of [...ASSERTED_W115B, ...ASSERTED_W115D, ...ASSERTED_W163]) {
       for (const m of x.text.matchAll(globalOf(f.re))) {
         if (f.inName && inName(x.text, m.index!, m[0].length)) continue;
