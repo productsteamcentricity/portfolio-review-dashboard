@@ -3,7 +3,7 @@
 - **Requested:** 15 Dec 2026 by the owner, with two files: "Updated SIF regular and Direct Files". The Regular file went
   live the same day (PR #259); this request gives the Direct file its place.
 - **Branch:** `feat/sif-direct-returns` from `main` `7c4e30c`.
-- **Status:** in review. Live only on the owner's "publish".
+- **Status:** published. Live on 16 Dec 2026 (PR #261, merge `4c0646a`) on the owner's "publish".
 
 ## Scope
 
