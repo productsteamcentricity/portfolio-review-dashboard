@@ -15,7 +15,7 @@ import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import {
   deckNoteText, printedOnDeck, HOLDINGS_WITHOUT_FLOWS_NOTE, holdingsWithoutFlowsLargestFirst, holdingsWithoutFlowsNames, holdingsWithoutFlowsText,
-  noContributionOf, REFUSED_JOINS_NOTE, refusedJoinsText, type HoldingsWithoutFlowsForm, type RefusedJoinsNote,
+  contributionFormOf, REFUSED_JOINS_NOTE, refusedJoinsText, type HoldingsWithoutFlowsForm, type RefusedJoinsNote,
   NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT,
 } from '../../../views/returns.ts';
 import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -119,13 +119,15 @@ export type C24Options = {
  * sentence. The wording and the marker letter: defaults awaiting the owner.
  */
 export const C24_BASE_MARKER = 'b';
-export const C24_SOURCE_IRR = "XIRR: computed from the IRR file's transactions.";
-export const C24_SOURCE_BASE = 'XIRR: as given in the base file.';
+// W-163 (the Moderator's decision D189 (2) U6 under the owner's delegation of 10 Dec 2026; he can overturn it): "transactions
+// file" for the IRR file, "portfolio file" for the base file; D191 (1): "computed from the transactions file"
+export const C24_SOURCE_IRR = "XIRR: computed from the transactions file.";
+export const C24_SOURCE_BASE = 'XIRR: as given in the portfolio file.';
 // W-141, D111 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; D102): no
 // decision id on a client slide, so "(D11)" is no longer at the end of this sentence.
-export const C24_SOURCE_MIXED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows.`;
+export const C24_SOURCE_MIXED = `XIRR: computed from the transactions file, except a figure marked ${C24_BASE_MARKER}, which uses the portfolio file's XIRR for its holdings without flows.`;
 /** W-152 (the ticket's b variant; D147, D149): the same sentence where the scope has a holding whose join the guard refused. */
-export const C24_SOURCE_MIXED_REFUSED = `XIRR: computed from the IRR file's transactions, except a figure marked ${C24_BASE_MARKER}, which uses the base file's XIRR for its holdings without flows or not matched to flows under a similar name.`;
+export const C24_SOURCE_MIXED_REFUSED = `XIRR: computed from the transactions file, except a figure marked ${C24_BASE_MARKER}, which uses the portfolio file's XIRR for its holdings without flows or not matched to flows under a similar name.`;
 const D11_NOTE = HOLDINGS_WITHOUT_FLOWS_NOTE;
 
 /** One list's piece on one slide: its panel, its top, its rows (none: the empty sentence) and whether it continues. */
@@ -301,10 +303,10 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const short: Array<{ at: number; id: string; names: readonly string[]; form: HoldingsWithoutFlowsForm; text: typeof holdingsWithoutFlowsText }> = [];
   const shortens = sourceOf(allRows).length > 0 && allRows.some(usesBase);
   if (shortens && d11Names !== null && d11Order !== null && d11Names.length > 0) {
-    short.push({ at: d11, id: D11_NOTE, names: d11Names, form: { order: d11Order, deck: true, ...(noContributionOf(scope.notes[d11] as Note) ? { noContribution: true } : {}) }, text: holdingsWithoutFlowsText });
+    short.push({ at: d11, id: D11_NOTE, names: d11Names, form: { order: d11Order, deck: true, ...contributionFormOf(scope.notes[d11] as Note) }, text: holdingsWithoutFlowsText });
   }
   if (shortens && rjNames !== null && rjOrder !== null && rjNames.length > 0) {
-    short.push({ at: rj, id: REFUSED_JOINS_NOTE, names: rjNames, form: { order: rjOrder, deck: true, ...(noContributionOf(scope.notes[rj] as Note) ? { noContribution: true } : {}) }, text: refusedJoinsText });
+    short.push({ at: rj, id: REFUSED_JOINS_NOTE, names: rjNames, form: { order: rjOrder, deck: true, ...contributionFormOf(scope.notes[rj] as Note) }, text: refusedJoinsText });
   }
   scope.notes = scope.notes.map((x) => ({ id: x.id, text: deckNoteText(x) }));
   if (short.length > 0) {

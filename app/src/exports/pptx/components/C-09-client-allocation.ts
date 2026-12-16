@@ -230,7 +230,7 @@ export function labelRotation(labels: readonly string[], measure: Measure): 0 | 
  * `segments`: the asset cells the page's chart draws as a segment (D49 (e)): their notes print on the chart's slide too
  * (a note that explains a segment, the "Unknown" class for example), not only where the table row lands.
  */
-function footnote(vm: OverviewVM, head: readonly string[], figures: readonly Figure[], segments: readonly Figure[], tail: readonly string[], measure: Measure): { text: string; overflow: string[] } {
+function footnote(vm: OverviewVM, head: readonly string[], figures: readonly Figure[], segments: readonly Figure[], tail: readonly string[], measure: Measure): { text: string; overflow: string[]; lostProtected: boolean } {
   const ids = new Set([...figures, ...segments].flatMap((f) => f.notes));
   const asOn = vm.meta.asOnText ? [`Portfolio as on ${vm.meta.asOnText}.`] : [];
   const noteTexts = vm.notes.filter((x) => ids.has(x.id)).map((x) => x.text);
@@ -243,7 +243,8 @@ function footnote(vm: OverviewVM, head: readonly string[], figures: readonly Fig
   // only when this page prints a dash, else the existing MORE_NOTES (C-08); never null (ticket check 14, amendment 4).
   const r = fitFootnote(sentences, measure, protectedNotes, dashReasons.length ? DASH_FALLBACK : MORE_NOTES);
   if (measure.lines(r.text, typeSize('footnote'), false, CHROME.footnote.w) > FOOTNOTE_LINES) throw new Error('the allocation slide\'s footnote does not fit its two lines');
-  return { text: r.text, overflow: r.overflow };
+  // W-160: whether a protected sentence (a dash reason, the rounding sentence, a marker's note) did not fit the slide
+  return { text: r.text, overflow: r.overflow, lostProtected: r.overflow.some((s) => protectedNotes.includes(s)) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -334,7 +335,7 @@ export function renderEntityAllocation(
     ];
     const moved: string[] = [];
     const moveNamed = (): void => { if (namedOut.length) moved.push(leftOutOfChartSentence(matrix.level, namedOut)); };
-    let foot: { text: string; overflow: string[] };
+    let foot: { text: string; overflow: string[]; lostProtected: boolean };
     let emptyText = ENTITY_CHART_NOT_DRAWN;
     if (pg.chart && drawn.length === 0) {
       // D53: every column of the block is left out: the box reads "Chart not drawn." and the sentence naming who was left
@@ -351,7 +352,8 @@ export function renderEntityAllocation(
       foot = footnote(vm, head, pageFigures, segments, [...(leftOutText ? [leftOutText] : []), ...roundingTail], measure);
       // D61: a chart IS drawn and the sentence naming the columns left out cannot stay in the footnote (code review V-126a
       // F2): the count takes its place there, protected, and the names go to the notes. A sentence that fits stays whole.
-      if (leftOutText && foot.overflow.includes(leftOutText)) {
+      // W-160 (D186 (3)): also when the names, kept, push another protected sentence (a dash reason) off the slide.
+      if (leftOutText && (foot.overflow.includes(leftOutText) || foot.lostProtected)) {
         foot = footnote(vm, head, pageFigures, segments, [...countForm, ...roundingTail], measure);
         moveNamed();
       }

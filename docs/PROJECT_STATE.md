@@ -1,13 +1,27 @@
 # Project state
 
-**Last updated:** 15 Dec 2026 (records round 25, registers-25; the November 2026 data refresh).
+**Last updated:** 15 Dec 2026 (records round 26, registers-26; PRs #260, #262, #263 and #264).
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
   PR #258 (merged 15 Dec 17:39, main `d72117c`). The updated SIF file (regular plans) is live with PR #259 (merged 15 Dec 19:19, main `7c4e30c`);
   the live page is then 16,578,116 bytes, MD5 `60d7130f7075f16a8f4ea72473633c7c`, and `/next/` 12,763,007 bytes, SHA-256
-  `76c6ad59ab028b6078c6b5c1e6d686f7690af2d0c75fe75202b26d9988741d8f`. The SIF Direct plans (CR-0016) are in review. Log:
-  docs/refresh-log/2026-11.md, sections 8 to 12.
+  `76c6ad59ab028b6078c6b5c1e6d686f7690af2d0c75fe75202b26d9988741d8f`. The Direct SIF file has its place in CR-0016 (PR #261, in review; it waits for the owner's "publish"). Log: docs/refresh-log/2026-11.md,
+  sections 8 to 12.
+
+- **Records (15 Dec 2026, registers-26, docs only):** PRs #260, #262, #263 and #264 below (15 Dec 2026), the Moderator's decisions D178 to D191 under the delegation of 10 Dec 2026 (D183 overturns parts of D179 and D181; D185 replaces D178 and part of D182), and the owner's row on the updated SIF files (the Direct file now has its place in CR-0016, in review as PR #261). Main at the time of the last of these pull requests `85ac478`; `/next/` after it 12,766,710 bytes, SHA-256 `0b5af8b63897711af6ffa6c000740cb667480ce2137d7e7348d4283c4e364519` (it was 12,763,007 bytes at registers-25). The live page is unchanged by all four: 16,578,116 bytes. Merge times are those of the merge commits (IST).
+
+  | PR | Merged (IST) | Merge | What | `/next/` |
+  |---|---|---|---|---|
+  | #260 | 15 Dec 20:32 | `56bce6c` | records round 25 (documents only) | unchanged: 12,763,007 bytes |
+  | #262 | 15 Dec 21:26 | `38d00aa` | returns: the contribution clause prints only where a contribution exists | changed: 12,763,461 bytes |
+  | #263 | 15 Dec 21:51 | `b9e9609` | deck and returns: three sentences that name their cause or their count | changed: 12,765,781 bytes |
+  | #264 | 15 Dec 23:15 | `85ac478` | totals: no percent of a market value at or below zero in the last places | changed: 12,766,710 bytes |
+
+- **Today's pieces not merged:** CR-0016 (PR #261, SIF Direct plans in the Direct view, on both dashboards) waits for the owner's "publish"; the plainer slide words (D189, D191) are in build.
+- **Release blockers:** KI-487 (engine text on client slides) is CLOSED on a reading of 73 invented books (189 decks, about 2,000 slides, none breaking D102), with three exemptions named in its row; the disclaimer text is still to come from the owner (Q-07) before any client deck. KI-507 is CLOSED by PR #264 (a pie slice above 100% beside a negative class stays open as a new row, KI-517). OPEN: the reading of the mutual fund book's product labels (KI-513), the Portfolio Quants slide (KI-374), and a new P2 row, KI-519: a holding whose name gives no plan takes the Direct plan's flows when no other plan of that scheme is in the files (decide before the release). KI-512 is lowered to P3 (D190).
+- **Closed or noted:** KI-487 and KI-507 closed; KI-500 (the C-09 and C-10 part built) and KI-516 (PRs #262 and #263) updated; KI-512 lowered; new rows KI-517 to KI-520.
+- **Next:** the plainer client-slide words (in build), the owner's "publish" for CR-0016, the Portfolio Quants slide, the proofs still to do; the release stays the owner's (question 86).
 
 - **Records (15 Dec 2026, registers-25, docs only):** PRs #237 to #256 below (13 Dec 2026), the Moderator's decisions D133 to D177 under the delegation of 10 Dec 2026 (D165 is recorded privately), and the owner's instructions of 14 and 15 Dec 2026 for the November refresh as they stand in the refresh log. Main at the time of the last of these pull requests `5ee20b1`; `/next/` after it 12,733,055 bytes, SHA-256
   `b73c64baa93c89bfd6f9035b1c047dfc0c1060219beb5d42c792d56abab5fef9` (it was 12,658,880 bytes at registers-24); these pull requests changed no data and not `index.html`, so the live page was unchanged by them (16,545,749 bytes, MD5 `4ec2ad593398926d30ef18ef73f03afc`, before the data refresh above). On the preview now, plus: the worksheet's second screen, where redeemed money goes and a fund picker for a New Addition (PR #238); one mutual fund book for the fund-house figures and the return coverage (PR #240); the SWOT slide without engine text (PR #241); one date for the return data everywhere (PR #242); a guard so that two different funds never share one set of transactions, with an exactly equal name always joining and a true note for a holding whose flows are under a similar name (PRs #243, #247, #252); no percent, contribution or role of a total at or below zero, and a total whose parts cancel exactly read as zero (PRs #244, #248, #256); a Direct-plan holding read at, and shown on its own row at, its own plan's figures, and two plans of one scheme never a pair (PRs #246, #249, #251); no working mark, owner or decision reference, no pointer to the review screen and one voice on the client slides (PRs #245, #250, #254); the Portfolio Quants block on the analyst's screen (PR #255; the slide is not built). Merge times are those of the merge commits (IST).

@@ -91,16 +91,17 @@ describe('W-107a F10: the share of the ticked pairs at or above 35.00%', () => {
     assert.equal(s(overlapOf(null, 36, 5), [0, 1]), null);
   });
   test('the F10 note ends with the sentence; without the counts the note is as before', () => {
-    const ol = (t: string) => ({ pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '41.20%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], meta: { thresholdText: t }, asOn: 'Company lists as on 30 Sep 2026' }) as never;
+    const ol = (t: string) => ({ pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '41.20%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], matrix: { fundIndexes: [0, 1, 2] }, meta: { thresholdPct: Number.parseFloat(t), thresholdText: t }, asOn: 'Company lists as on 30 Sep 2026' }) as never;
     const f = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
     // W-115d1a re-pin (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; ticket item A1):
     // "of the selected funds", no pointer to the screen's section
-    assert.ok(f.notes.includes('Overlap: the highest pair is Alpha Fund and Beta Fund, 41.20%, of the selected funds at or above 0.00%. 2 of the 3 pairs share 35.00% or more.'), f.notes.join(' | '));
+    // W-163 fix round (the Moderator's decision D193 under the same delegation): the sentence names the 3 funds compared (ticked)
+    assert.ok(f.notes.includes('Overlap: the highest pair of the 3 funds compared is Alpha Fund and Beta Fund, 41.20%. 2 of the 3 pairs share 35.00% or more.'), f.notes.join(' | '));
     // the analyst's threshold 100 leaves the count at 35 (the highest-pair sentence keeps the analyst's threshold)
     const g = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('100.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
     assert.ok(g.notes.some((n) => n.endsWith('at or above 100.00%. 2 of the 3 pairs share 35.00% or more.')), g.notes.join(' | '));
     const h = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%') });
-    assert.ok(h.notes.includes('Overlap: the highest pair is Alpha Fund and Beta Fund, 41.20%, of the selected funds at or above 0.00%.'));
+    assert.ok(h.notes.includes('Overlap: the highest pair of the 3 funds compared is Alpha Fund and Beta Fund, 41.20%.'));
     // no overlap view-model (F10 dash): no sentence, the dash reason stays
     const d = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: 'fewer than two funds are selected for the overlap', overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
     assert.ok(!d.notes.some((n) => /pairs? shares? 35\.00%/.test(n)));
@@ -273,8 +274,9 @@ describe('W-107a: the fund-quality neutral fact line (D5 REVISED (R2, R3))', () 
     const x = await rowsOf(compose([PERF_06, PERF_07], perfM([ALPHA, BETA, GAMMA])));
     const row = x.row('Fund quality')!;
     // W-115a1 re-pin (D109; ticket check 19 amendments 1, 6): PERF-07's missing input is not on the allow-list (the fallback);
-    // PERF-06 counted, its line follows as its own sentence
-    assert.equal(row, `Fund quality: could not be assessed on the data supplied. 1 other test found nothing. ${fqLine('100.00%')} ${FQ_TAIL}`);
+    // PERF-06 counted, its line follows as its own sentence. Re-pin (W-156, D163 (4)(a)): the counted fallback carries its
+    // count ("1 test"), so "1 other test" refers to it
+    assert.equal(row, `Fund quality: 1 test could not be assessed on the data supplied. 1 other test found nothing. ${fqLine('100.00%')} ${FQ_TAIL}`);
   });
   test('client and adviser scopes: PERF-06 has no scope limit, each scope its own line', async () => {
     for (const k of ['client:c1', 'advisor:d1']) {
@@ -303,7 +305,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
   test('worst case: three silent families with their lines, PERF-07 not evaluated, F9 and F10 notes with the share: it renders', async () => {
     const hs: Array<[string, number]> = [['House A Synthetic Mutual Fund With A Long Name', 19.996], ['House B Synthetic Mutual Fund', 18]];
     const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) }, 'family', amcOf(hs));
-    const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
+    const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], matrix: { fundIndexes: [0, 1] }, meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
     const facts = c07Facts({ overview: standardVM(), scope: 'family', amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null), [0, 1]) });
     const x = await rowsOf(c, facts);
     assert.equal(x.inv.slides.length, 1);
@@ -321,7 +323,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
   test('worst case with the longest top 10 note (W-107b): it still renders on one slide inside the content area', async () => {
     const hs: Array<[string, number]> = [['House A Synthetic Mutual Fund With A Long Name', 19.996], ['House B Synthetic Mutual Fund', 18]];
     const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) }, 'family', amcOf(hs));
-    const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
+    const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], matrix: { fundIndexes: [0, 1] }, meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
     const book = [bookRow({ name: 'Papa Flexi Cap Fund-Reg(G)', asset: 'Equity', mv: 9 * 1e6, folio: 'WB1', cat: 'Flexi Cap Fund' }), bookRow({ name: 'Tango Overseas Fund of Fund', asset: 'Equity', mv: 1e6, folio: 'WB2', cat: 'FoF' })];
     const review = reviewOf(book);
     const fam = lookthroughForReview(review, WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((s) => s.basis.scope.kind === 'family')!;

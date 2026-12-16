@@ -173,6 +173,8 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     const c = L.comp('family');
     assert.match(reasonOf(c, 'PERF-06')!, /^not evaluated: missing input funds \(perf\.byFund\.vsBenchmark: NOT APPLICABLE\)/);
     assert.match(reasonOf(c, 'PERF-07')!, /^not evaluated: missing input funds \(perf\.byFund: NOT APPLICABLE\)/);
-    assert.ok((await L.fundQualityRow()).includes('this scope holds no mutual fund of positive value'));
+    // W-163 (the Moderator's decisions D189 (2) U8 and D193 under the owner's delegation of 10 Dec 2026; he can overturn them): the
+    // slide row says "portfolio" (deck-reasons.ts DECK_NO_MF); the screen keeps "scope"
+    assert.ok((await L.fundQualityRow()).includes('this portfolio holds no mutual fund of positive value'));
   });
 });

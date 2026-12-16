@@ -14,9 +14,11 @@
 
 import type { Composition, NotFired } from '../../observations/compose.ts';
 import type { Observation } from '../../model/observation.ts';
+import type { DayNumber } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
 import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
+import { deckScopeReason } from '../../views/lookthrough.ts';
 import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
 import { formatDay, ymdToDay } from '../../engine/dates.ts';
 import { CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, PROXY_DEFAULT } from '../../observations/rules/div-08.ts';
@@ -33,10 +35,24 @@ export const R_BOOK_TOTAL = 'the mutual-fund book\'s total is not known';
 export const R_NO_COMPANY_LIST = 'fewer than two funds of the scope have a company list';
 /** D103 E3 (engine/overlap.ts:157, word for word). */
 export const R_FEWER_EQUITY_FUNDS = 'the scope holds fewer than two funds with equity';
-/** D103 (C-07's own F5/F6 dash reason). */
-export const R_NO_EQUITY = 'this scope has no equity looked through';
-/** Ticket check 19 amendment 3 (binding): a rule silent because too little equity is looked through (coverage_silent). */
-export const R_LOW_COVERAGE = 'too little of the scope\'s equity is looked through';
+/** D103 (C-07's own F5/F6 dash reason); W-163 (D189 U8): "portfolio" for "scope". */
+export const R_NO_EQUITY = 'this portfolio has no equity looked through';
+/** Ticket check 19 amendment 3 (binding): a rule silent because too little equity is looked through (coverage_silent); W-163 (D189 U8). */
+export const R_LOW_COVERAGE = 'too little of the portfolio\'s equity is looked through';
+/**
+ * W-163 (the Moderator's decision D189 (2) U8 under the owner's delegation of 10 Dec 2026; he can overturn it): the deck's words
+ * for the clauses above that say "scope" (R_NO_MF stays the screen's, views/quants-vm.ts; the two engine reasons stay the keys
+ * the rows compare exactly).
+ */
+export const DECK_NO_MF = 'this portfolio holds no mutual fund of positive value';
+export const DECK_NO_COMPANY_LIST = 'fewer than two funds of the portfolio have a company list';
+export const DECK_FEWER_EQUITY_FUNDS = 'the portfolio holds fewer than two funds with equity';
+export const DECK_NO_COMPANY_LISTED = 'no holding of the portfolio lists a company: each has no company list, or one whose only lines name no company (cash, the source\'s own "Others") or give no weight';
+/** W-163: an engine reason in the deck's words, by exact comparison (D112); W-163 fix round (D193): every other engine reason
+ * with "scope" through the look-through's deck list (views/lookthrough.ts deckScopeReason); any other reason as it is. */
+export function deckPlainReason(reason: string): string {
+  return reason === R_NO_COMPANY_LIST ? DECK_NO_COMPANY_LIST : reason === R_FEWER_EQUITY_FUNDS ? DECK_FEWER_EQUITY_FUNDS : deckScopeReason(reason);
+}
 
 /**
  * One row of the allow-list: a missing input's path and status (and, when that pair has producers of different meaning, the
@@ -61,12 +77,12 @@ export const R_LOW_COVERAGE = 'too little of the scope\'s equity is looked throu
 export type DeckReasonRow = { paths: readonly string[]; status: string; reason?: string; plain: string };
 export const DECK_REASON_ROWS: readonly DeckReasonRow[] = Object.freeze([
   { paths: ['perf.byFund.vsBenchmark'], status: STATUS.NOT_AVAILABLE, plain: R_NO_COMPARE },
-  { paths: ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.fundShare', 'amc.rows'], status: STATUS.NOT_APPLICABLE, plain: R_NO_MF },
-  { paths: ['amc.top2Pct'], status: STATUS.NOT_APPLICABLE, reason: 'the mutual-fund book of the scope has no positive market value', plain: R_NO_MF },
+  { paths: ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.fundShare', 'amc.rows'], status: STATUS.NOT_APPLICABLE, plain: DECK_NO_MF },
+  { paths: ['amc.top2Pct'], status: STATUS.NOT_APPLICABLE, reason: 'the mutual-fund book of the scope has no positive market value', plain: DECK_NO_MF },
   { paths: ['quants.fundShare'], status: STATUS.INVALID_SOURCE, plain: R_BOOK_TOTAL },
-  { paths: ['overlap.pairs', 'overlap.funds'], status: STATUS.NOT_AVAILABLE, reason: R_NO_COMPANY_LIST, plain: R_NO_COMPANY_LIST },
-  { paths: ['overlap.pairs', 'overlap.funds'], status: STATUS.NOT_APPLICABLE, reason: R_FEWER_EQUITY_FUNDS, plain: R_FEWER_EQUITY_FUNDS },
-  { paths: ['lookthrough.equity.top10Pct'], status: STATUS.NOT_AVAILABLE, reason: NO_COMPANY_LISTED, plain: NO_COMPANY_LISTED },
+  { paths: ['overlap.pairs', 'overlap.funds'], status: STATUS.NOT_AVAILABLE, reason: R_NO_COMPANY_LIST, plain: DECK_NO_COMPANY_LIST },
+  { paths: ['overlap.pairs', 'overlap.funds'], status: STATUS.NOT_APPLICABLE, reason: R_FEWER_EQUITY_FUNDS, plain: DECK_FEWER_EQUITY_FUNDS },
+  { paths: ['lookthrough.equity.top10Pct'], status: STATUS.NOT_AVAILABLE, reason: NO_COMPANY_LISTED, plain: DECK_NO_COMPANY_LISTED },
 ]);
 
 /** The plain clause of one missing input, or null (not on the allow-list). Exact comparison only (D112). */
@@ -75,13 +91,27 @@ export function deckReasonOf(path: string, status: string, reason: string): stri
   return row ? row.plain : null;
 }
 
-/** The engine reasons the top-10 note of the Review Snapshot may print as they are (D112): this list's row for its path. */
+/** The engine reasons the top-10 note of the Review Snapshot may print (D112), in their plain words (W-163): this list's row for its path. */
 export const TOP10_PLAIN_REASONS: readonly string[] = DECK_REASON_ROWS
-  .filter((r) => r.paths.includes('lookthrough.equity.top10Pct') && r.reason !== undefined && r.reason === r.plain).map((r) => r.reason!);
+  .filter((r) => r.paths.includes('lookthrough.equity.top10Pct') && r.reason !== undefined).map((r) => r.reason!);
+/** W-163: the plain words of a top-10 reason on that list, or null (exact comparison, D112). */
+export function top10PlainReason(reason: string): string | null {
+  return DECK_REASON_ROWS.find((r) => r.paths.includes('lookthrough.equity.top10Pct') && r.reason === reason)?.plain ?? null;
+}
 
 /** What the deck knows about the scope beyond the composition: whether its equity is looked through (C-07's F5/F6 test);
  * absent = not known (the fallback is printed). */
-export type DeckReasonContext = { equityLookedThrough?: boolean };
+export type DeckReasonContext = { equityLookedThrough?: boolean; directDateGap?: DirectDateGap };
+/** W-156 (the Moderator's decisions D163 (4)(b), D179 (1) and D181 (2) under the owner's delegation of 10 Dec 2026; he can
+ * overturn them): set by the caller (screen-deck.ts) ONLY when every fund of the scope not compared is a Direct-plan fund
+ * whose benchmark was refused for the date gap (quants.ts BENCH_DATES_DIFFER, compared exactly) and has a figure of a
+ * compared tenor, and both dates are values that differ: the Direct table's as-on, the benchmarks' as-on, and the number of
+ * funds not compared (the plural). */
+export type DirectDateGap = { directAsOn: DayNumber; benchAsOn: DayNumber; funds: number };
+/** The cause after R_NO_COMPARE (D163 (4)(b); D179 (1) for the plural). */
+export function dateGapCause(g: DirectDateGap): string {
+  return `, because the ${g.funds > 1 ? 'Direct plans\'' : 'Direct plan\'s'} figures (as on ${formatDay(g.directAsOn)}) are of another date than the benchmarks (as on ${formatDay(g.benchAsOn)})`;
+}
 
 const ruleOf = (id: string) => RULES.find((r) => r.id === id);
 
@@ -102,8 +132,10 @@ export function plainReasons(r: NotFired, ctx: DeckReasonContext): string[] | nu
   if (r.kind === 'not-evaluated') {
     const out: string[] = [];
     for (const m of r.missing) {
-      const p = deckReasonOf(m.path, m.status, m.reason)
+      const q = deckReasonOf(m.path, m.status, m.reason)
         ?? (m.path.startsWith('lookthrough.equity.') && ctx.equityLookedThrough === false ? R_NO_EQUITY : null);
+      // W-156 (D163 (4)(b)): the date gap's cause, from the caller's data only (never the reason's words)
+      const p = q === R_NO_COMPARE && ctx.directDateGap ? `${q}${dateGapCause(ctx.directDateGap)}` : q;
       if (p !== null && !out.includes(p)) out.push(p);
     }
     return out.length > 0 ? out : null;
@@ -133,12 +165,15 @@ export function couldNotBeAssessed(title: string, rows: readonly NotFired[], ctx
  * no plain reason for a rule, the fallback sentence above stays unchanged (no count: its words are D109's). */
 export function couldNotBeAssessedCounted(title: string, rows: readonly NotFired[], ctx: DeckReasonContext): string {
   const all: string[] = [];
+  const count = rows.length === 1 ? '1 test' : `${rows.length} tests`;
   for (const r of rows) {
     const p = plainReasons(r, ctx);
-    if (p === null) return `${title}: could not be assessed on the data supplied.`;
+    // W-156 (the Moderator's decision D163 (4)(a) under the owner's delegation of 10 Dec 2026; he can overturn it): the counted
+    // fallback carries the count, so the "1 other test ..." sentence after it refers to something
+    if (p === null) return `${title}: ${count} could not be assessed on the data supplied.`;
     for (const x of p) if (!all.includes(x)) all.push(x);
   }
-  return `${title}: ${rows.length === 1 ? '1 test' : `${rows.length} tests`} could not be assessed: ${all.join('; ')}.`;
+  return `${title}: ${count} could not be assessed: ${all.join('; ')}.`;
 }
 
 /** D109 / ticket check 19 amendment 6: the count sentences of a status row. */
@@ -184,7 +219,7 @@ export function noneFiredDeckReason(c: Pick<Composition, 'notFired' | 'suppresse
   if (n === 0 && couldNot === 0 && tested === 0) return null;
   // W-115d1b (the Moderator's decisions D148 (1), (2) and D123 (4) under the owner's delegation of 10 Dec 2026; he can overturn
   // them; ticket item B4): "finding", "found nothing"; the tests counted are the ones without a finding, so "other" when one is
-  const lead = n === 0 ? 'No finding for this scope' : n === 1 ? '1 finding; its text is not in this deck' : `${n} findings; their texts are not in this deck`;
+  const lead = n === 0 ? 'No finding for this portfolio' : n === 1 ? '1 finding; its text is not in this deck' : `${n} findings; their texts are not in this deck`;
   const parts = [
     ...(couldNot > 0 ? [`${couldNot} could not be assessed on the data supplied`] : []),
     ...(didNot > 0 ? [`${didNot} found nothing`] : []),

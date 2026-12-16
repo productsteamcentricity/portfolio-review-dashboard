@@ -46,14 +46,16 @@ describe('W-115d1b: the deck forms, word for word, singular and plural', () => {
     assert.equal(SOME_NOT_BUILT, 'Some tests of this kind are not yet part of this review.');
     assert.equal(noTestOfKindRow('Overlap'), 'Overlap: no test of this kind is part of this review yet.');
   });
-  test('B2 (D150 (M1)): the count opens the lead; the fallback sentence stays as it was (no count)', () => {
+  test('B2 (D150 (M1)): the count opens the lead; W-156 (D163 (4)(a)): the counted fallback carries the count too', () => {
     const r = (id: string) => ({ kind: 'not-evaluated', ruleId: id, ruleVersion: 1, missing: [{ path: 'perf.x', status: 'missing', reason: 'no benchmark' }], reason: 'x' }) as never;
-    // a missing input with no plain reason: the fallback, word for word as before
-    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06')], {}), couldNotBeAssessed('Fund quality', [r('PERF-06')], {}));
-    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06')], {}), 'Fund quality: could not be assessed on the data supplied.');
+    // re-pin (W-156, D163 (4)(a)): the counted fallback was "Fund quality: could not be assessed on the data supplied."; the
+    // uncounted fallback (D109's words) stays as it was
+    assert.equal(couldNotBeAssessed('Fund quality', [r('PERF-06')], {}), 'Fund quality: could not be assessed on the data supplied.');
+    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06')], {}), 'Fund quality: 1 test could not be assessed on the data supplied.');
+    assert.equal(couldNotBeAssessedCounted('Fund quality', [r('PERF-06'), r('PERF-07')], {}), 'Fund quality: 2 tests could not be assessed on the data supplied.');
   });
   test('B4 and amendment 1: the deck reason, "other" only when a finding is counted; the null branch and the bare line', () => {
-    assert.equal(noneFiredDeckReason({ notFired: [nf('A'), nf('B', 'not-evaluated')], suppressed: [] } as never, new Set()), 'No finding for this scope; of the 2 tests, 1 could not be assessed on the data supplied and 1 found nothing');
+    assert.equal(noneFiredDeckReason({ notFired: [nf('A'), nf('B', 'not-evaluated')], suppressed: [] } as never, new Set()), 'No finding for this portfolio; of the 2 tests, 1 could not be assessed on the data supplied and 1 found nothing');
     assert.equal(noneFiredDeckReason({ notFired: [nf('A')], suppressed: [{}, {}] } as never, new Set()), '2 findings; their texts are not in this deck; of the 1 other test, 1 found nothing');
     assert.equal(noneFiredDeckReason({ notFired: [nf('A')], suppressed: [] } as never, new Set()), null);
     assert.equal(NO_FINDING_DECK, 'No finding on the data supplied.');
@@ -140,8 +142,8 @@ describe('W-115d1b: hand decks', () => {
 const WANT: Readonly<Record<string, readonly string[]>> = {
   'F01-no-fund-matched': ['Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading. 1 other test found nothing. Some tests of this kind are not yet part of this review.', 'No positive finding is shown on the data supplied.', 'A dash marks a fact not shown on this slide:'],
   'F18-low-coverage-many-houses': ['Concentration: 1 finding; its text is not in this deck.', '1 finding; its text is not in this deck; of the 9 other tests, 7 could not be assessed on the data supplied and 2 found nothing.'],
-  'F02-only-pms': ['No finding for this scope; of the 10 tests, 10 could not be assessed on the data supplied.'],
-  'F11-synthetic-book-pack-scope': ['Concentration: 2 tests could not be assessed: this scope has no equity looked through. 2 tests are run on the family only.'],
+  'F02-only-pms': ['No finding for this portfolio; of the 10 tests, 10 could not be assessed on the data supplied.'],
+  'F11-synthetic-book-pack-scope': ['Concentration: 2 tests could not be assessed: this portfolio has no equity looked through. 2 tests are run on the family only.'],
   'F16-shares-partial-lookthrough': ['Strengths: no test of this review looks at this quadrant.', 'Opportunities: no finding on the data supplied; the test behind it could not be assessed.', '3 findings belong here. They are on the Observations slide.'],
   'K01-f17-picked-c07-c14': ['2 findings belong here. They are on the Review Snapshot slide.', 'This deck has no Observations slide.'],
   'K03-f17-only-c14': ['2 findings belong here. Their texts are not in this deck.'],
@@ -149,7 +151,7 @@ const WANT: Readonly<Record<string, readonly string[]>> = {
   'K04-n05-picked-c07': ['3 further findings needing attention are not on this slide. Their texts are not in this deck.', 'This deck has no Observations slide.'],
   'K10-client-picked-c07-c14': ['Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.', 'This deck has no Observations slide.'],
   'K11-zulu-adviser-picked-c07': ['A dash marks a fact left blank, an adviser\'s totals are not shown on this slide:', 'This deck has no Observations slide.'],
-  'K13-shares-lowlt-many-houses': ['Concentration: 2 tests could not be assessed: too little of the scope\'s equity is looked through. 2 other tests found nothing.', 'No finding for this scope; of the 10 tests, 7 could not be assessed on the data supplied and 3 found nothing.'],
+  'K13-shares-lowlt-many-houses': ['Concentration: 2 tests could not be assessed: too little of the portfolio\'s equity is looked through. 2 other tests found nothing.', 'No finding for this portfolio; of the 10 tests, 7 could not be assessed on the data supplied and 3 found nothing.'],
   'F12-two-families-zulu': ['Findings on this slide that use the look-through rest, for this holding, on an uploaded statement'],
 };
 const ABSENT: Readonly<Record<string, readonly string[]>> = {

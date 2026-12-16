@@ -26,6 +26,7 @@ import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
 import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
 import { CLIENT_NEGATIVE_TOTAL_NOTE } from './holdings.ts';
+import { deckScopeReason } from './lookthrough.ts';
 
 /** The method label of the contributions (R-AN-10; E-29). */
 export const CONTRIBUTION_METHOD_TEXT: Readonly<Record<ScopeReturns['contributions']['method'], string>> = {
@@ -51,15 +52,20 @@ export const HOLDINGS_WITHOUT_FLOWS_NOTE = 'holdings-without-flows';
  * he can overturn them) holds the same names ordered by the holding's current market value, largest first, a holding
  * with no value figure last, ties in the base file's order: the order a shortened note names them in (C-24 only).
  */
-export type HoldingsWithoutFlowsNote = Note & { names: readonly string[]; largestFirst: readonly string[]; noContribution?: true };
+export type HoldingsWithoutFlowsNote = Note & { names: readonly string[]; largestFirst: readonly string[]; noContribution?: true; contribution?: 'some' };
 
 /**
  * How holdingsWithoutFlowsText builds a note: `order` names a shortened note's holdings; `deck` drops the "(D11)" id.
  * `noContribution` (W-152; the Moderator's decision D152, under the owner's delegation of 10 Dec 2026; he can overturn it):
  * at a scope whose total market value is at or below zero no contribution prints, so the clause "so its contribution uses
  * the base file's XIRR (D11)" is left out; the rest of the note stays. Set from Contributions.base, never from words.
+ * W-154 (the Moderator's decision D178, under the owner's delegation of 10 Dec 2026; he can overturn it): the clause
+ * prints only for a holding that has a contribution. `noContribution` is also set on a note none of whose holdings has
+ * one; `contribution: 'some'` marks a note where only some have one (always two holdings or more, so always plural):
+ * "so any contribution they have uses the base file's XIRR" (D185, which replaces D178's mixed words). Both are set from Contributions (its base and its
+ * rows' holding ids), never from words.
  */
-export type HoldingsWithoutFlowsForm = { order?: readonly string[]; deck?: boolean; countOnly?: boolean; noContribution?: boolean };
+export type HoldingsWithoutFlowsForm = { order?: readonly string[]; deck?: boolean; countOnly?: boolean; noContribution?: boolean; contribution?: 'some' };
 
 /** W-152: the id of the note naming the holdings whose join to a similar IRR name was refused (they keep the base file's XIRR). */
 export const REFUSED_JOINS_NOTE = 'refused-joins';
@@ -85,7 +91,10 @@ function namedList(lead: string, names: readonly string[], shown: number, form: 
 /** The clause on the base file's XIRR of a D11 or refused-joins note; empty where no contribution prints (D152). */
 function contributionClause(n: number, form: HoldingsWithoutFlowsForm): string {
   if (form.noContribution === true) return '';
-  return `, so ${n === 1 ? 'its contribution uses' : 'their contributions use'} the base file's XIRR${form.deck === true ? '' : ' (D11)'}`;
+  const verb = form.contribution === 'some' ? 'any contribution they have uses' : n === 1 ? 'its contribution uses' : 'their contributions use';
+  // W-163 (the Moderator's decision D189 (2) U5, U8 under the owner's delegation of 10 Dec 2026; he can overturn it): a client
+  // slide (`form.deck`) says "the portfolio file"
+  return `, so ${verb} ${form.deck === true ? 'the portfolio file\'s XIRR' : 'the base file\'s XIRR (D11)'}`;
 }
 
 /**
@@ -95,7 +104,10 @@ function contributionClause(n: number, form: HoldingsWithoutFlowsForm): string {
  */
 export function refusedJoinsText(items: readonly string[], shown: number = items.length, form: HoldingsWithoutFlowsForm = {}): string {
   const n = items.length;
-  const lead = `${plural(n, 'holding of this scope is', 'holdings of this scope are')} not matched to the flows the IRR file holds under a similar name${contributionClause(n, form)}`;
+  // W-163 (D189 U5, U8): a client slide says "this portfolio" and "the transactions file"
+  const lead = form.deck === true
+    ? `${plural(n, 'holding of this portfolio is', 'holdings of this portfolio are')} not matched to the flows the transactions file holds under a similar name${contributionClause(n, form)}`
+    : `${plural(n, 'holding of this scope is', 'holdings of this scope are')} not matched to the flows the IRR file holds under a similar name${contributionClause(n, form)}`;
   return namedList(lead, items, shown, form);
 }
 
@@ -113,7 +125,8 @@ export function holdingsWithoutFlowsText(names: readonly string[], shown: number
   // W-141b, D114 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it; it revises
   // D89's "never fewer than one name"): `form.countOnly` (C-24 only, when even one name does not fit beside the protected
   // sentences) gives the same sentence with its list of names left out, the count N kept.
-  const lead = `${plural(n, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file${contributionClause(n, form)}`;
+  // W-163 (D189 U8): a client slide says "this portfolio"
+  const lead = `${plural(n, form.deck === true ? 'holding of this portfolio has' : 'holding of this scope has', form.deck === true ? 'holdings of this portfolio have' : 'holdings of this scope have')} no flow in the transactions file${contributionClause(n, form)}`;
   return namedList(lead, names, shown, form);
 }
 
@@ -161,13 +174,29 @@ export function noContributionOf(note: Note): boolean {
   return (note as Partial<HoldingsWithoutFlowsNote>).noContribution === true;
 }
 
+/**
+ * W-154: the contribution form of a D11 or refused-joins note, as the note carries it: `{ noContribution: true }` (D152;
+ * D178: none of its holdings has a contribution), `{ contribution: 'some' }` (D178: only some have one), or `{}`.
+ */
+export function contributionFormOf(note: Note): Pick<HoldingsWithoutFlowsForm, 'noContribution' | 'contribution'> {
+  if (noContributionOf(note)) return { noContribution: true };
+  return (note as Partial<HoldingsWithoutFlowsNote>).contribution === 'some' ? { contribution: 'some' } : {};
+}
+
 /** A note's text as a client slide prints it: without the decision or parity id (D102; D111); the D11 note in full, without "(D11)". */
 export function deckNoteText(note: Note): string {
   const names = holdingsWithoutFlowsNames(note);
-  const noContribution = noContributionOf(note) ? { noContribution: true } : {};
-  if (names !== null && note.id === REFUSED_JOINS_NOTE) return refusedJoinsText(names, names.length, { deck: true, ...noContribution });
-  if (names !== null) return holdingsWithoutFlowsText(names, names.length, { deck: true, ...noContribution });
+  const contribution = contributionFormOf(note);
+  if (names !== null && note.id === REFUSED_JOINS_NOTE) return refusedJoinsText(names, names.length, { deck: true, ...contribution });
+  if (names !== null) return holdingsWithoutFlowsText(names, names.length, { deck: true, ...contribution });
   if (note.id === HOLDINGS_WITHOUT_FLOWS_NOTE) return note.text.replace(' (D11)', '');
+  // W-163 (D193): the names rule note's lead in the slide's words, by the note's id (the clients' names are kept as they are)
+  if (note.id === BASE_CLIENTS_NOTE && note.text.startsWith(BASE_CLIENTS_LEAD)) return `${BASE_CLIENTS_LEAD_DECK}${note.text.slice(BASE_CLIENTS_LEAD.length)}`;
+  // W-163 fix round (D193): a missing figure's note (reasonNote) carries the engine's reason in brackets: its deck form
+  if (note.id.startsWith('missing-') && note.text.startsWith(SCREEN_MISSING_LEAD) && note.text.endsWith(').')) {
+    const open = note.text.indexOf(' (', SCREEN_MISSING_LEAD.length);
+    if (open > 0) return `${note.text.slice(0, open + 2)}${deckScopeReason(note.text.slice(open + 2, -2))}).`;
+  }
   const id = DECK_DROPPED_ID[note.id];
   return id === undefined ? note.text : note.text.replace(id, '');
 }
@@ -286,8 +315,15 @@ function roleText(roles: readonly ReturnsListId[]): string {
  */
 export function baseClientsWithoutRowsText(clients: ReviewReturns['baseClientsWithoutRows']): string | null {
   if (clients.length === 0) return null;
-  return `Clients of the base file with no fund rows in the transactions file: ${clients.map((c) => plainText(c.clientLabel)).join(', ')}; the two files are joined on the exact client name.`;
+  return `${BASE_CLIENTS_LEAD} ${clients.map((c) => plainText(c.clientLabel)).join(', ')}; the two files are joined on the exact client name.`;
 }
+/** The id of the names rule note in a scope's notes (baseClientsWithoutRowsText). */
+export const BASE_CLIENTS_NOTE = 'base-clients-without-rows';
+/** The names rule note's lead as the screen and the workbook print it. */
+export const BASE_CLIENTS_LEAD = 'Clients of the base file with no fund rows in the transactions file:';
+/** W-163 (D193, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the same lead as a
+ * client slide (the C-24 notes page) prints it, "the portfolio file" as the slide's face says. Chosen by the note's id. */
+export const BASE_CLIENTS_LEAD_DECK = 'Clients of the portfolio file with no fund rows in the transactions file:';
 
 function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdings'>, namesText: string | null): ReturnsScopeVM {
   const r = s.result;
@@ -391,7 +427,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     });
   }
   // PLAN-05: the other side of the exact-name join, family-wide, on every scope as the note above.
-  if (namesText !== null) notes.push({ id: 'base-clients-without-rows', text: namesText });
+  if (namesText !== null) notes.push({ id: BASE_CLIENTS_NOTE, text: namesText });
   if (rec.redeemed.length > 0) {
     const n = rec.redeemed.length;
     notes.push({
@@ -416,15 +452,22 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     });
   }
   // W-152: a refused holding leaves the D11 note for the refused-joins note; D152: no contribution clause where none prints.
+  // W-154 (D178): per note, holding by holding: a holding has a contribution when it is in a contributions row and the
+  // scope's total is above zero. All of the note's holdings: the clause as before (no new key); none: no clause
+  // (`noContribution`, D152's form); some: "any contribution they have uses" (D185; `contribution: 'some'`).
   const refusedNames = new Map<string, string[]>(rec.refusedJoins.map((x) => [x.holdingId as string, x.irrNames]));
-  const noContribution = c.base !== 'positive';
-  const extra: { noContribution?: true } = noContribution ? { noContribution: true } : {};
+  const contributing = new Set<string>(c.base === 'positive' ? c.rows.flatMap((row) => row.holdingIds.map((h) => h as string)) : []);
+  const extraOf = (ids: readonly HoldingId[]): { noContribution?: true; contribution?: 'some' } => {
+    const given = ids.filter((id) => contributing.has(id as string)).length;
+    return given === ids.length ? {} : given === 0 ? { noContribution: true } : { contribution: 'some' };
+  };
   const d11Ids = rec.holdingsWithoutFlows.filter((id) => !refusedNames.has(id as string));
   if (d11Ids.length > 0) {
     const names = d11Ids.map((id) => holdingName.get(id) ?? 'a holding');
     // W-141: the same names by current market value, largest first (a shortened note on C-24 names these first).
     const order = largestFirst(d11Ids.map((id, i) => ({ id, name: names[i] as string })), (x) => holdingCmv.get(x.id)).map((x) => x.name);
-    const note: HoldingsWithoutFlowsNote = { id: HOLDINGS_WITHOUT_FLOWS_NOTE, text: holdingsWithoutFlowsText(names, names.length, { noContribution }), names, largestFirst: order, ...extra };
+    const extra = extraOf(d11Ids);
+    const note: HoldingsWithoutFlowsNote = { id: HOLDINGS_WITHOUT_FLOWS_NOTE, text: holdingsWithoutFlowsText(names, names.length, extra), names, largestFirst: order, ...extra };
     notes.push(note);
   }
   const refusedIds = rec.holdingsWithoutFlows.filter((id) => refusedNames.has(id as string));
@@ -435,8 +478,9 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     });
     const order = largestFirst(refusedIds.map((id, i) => ({ id, name: items[i] as string })), (x) => holdingCmv.get(x.id)).map((x) => x.name);
     const lineOf = (ids: readonly HoldingId[]): string[] => c.rows.filter((row) => row.holdingIds.some((h) => ids.includes(h))).map((row) => row.key);
+    const extra = extraOf(refusedIds);
     const note: RefusedJoinsNote = {
-      id: REFUSED_JOINS_NOTE, text: refusedJoinsText(items, items.length, { noContribution }), names: items, largestFirst: order, ...extra,
+      id: REFUSED_JOINS_NOTE, text: refusedJoinsText(items, items.length, extra), names: items, largestFirst: order, ...extra,
       lines: lineOf(refusedIds), d11Lines: lineOf(d11Ids),
     };
     notes.push(note);

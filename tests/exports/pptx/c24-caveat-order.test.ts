@@ -108,7 +108,8 @@ test('(1) the caveat stays on the face of every page with a contribution: advise
   const cases: Array<[ReturnsScopeVM, number, number[], number, number]> = [
     [adviser, 1, [12], 16, 14],
     [family(9, true, 'one'), 1, [12], 9, 7],
-    [family(30, true, 'none'), 1, [16], 30, 26],
+    // W-163 (D192): the longer words "portfolio file" leave room for one name fewer, so the note counts one more other holding: N30 26 -> 27.
+    [family(30, true, 'none'), 1, [16], 30, 27],
   ];
   for (const [s, pages, rows, N, K] of cases) {
     const r = await render(s);
@@ -117,11 +118,11 @@ test('(1) the caveat stays on the face of every page with a contribution: advise
     r.foots.forEach((f, i) => { if (r.rows[i]! > 0) assert.ok(f.includes(CAVEAT), f); });
     for (const n of r.notes) assert.ok(!n.includes('(an approximation, not an attribution)'), 'not in the slide notes');
     assert.equal(othersOf(r.foots[0]!), K, r.foots[0]);
-    assert.ok(r.foots[0]!.includes(`${N} holdings of this scope have no flow`), 'the true count N');
+    assert.ok(r.foots[0]!.includes(`${N} holdings of this portfolio have no flow`), 'the true count N');
   }
   // Adviser 1, pasted (the two largest by value: Larch 2.2 Cr, Olive 2.0 Cr; base named the same two, "and 13 more").
   const r = await render(adviser);
-  assert.equal(r.foots[0], `Portfolio as on 30 Sep 2026. ${CAVEAT} XIRR: computed from the IRR file's transactions, except a figure marked b, which uses the base file's XIRR for its holdings without flows. 16 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${nm(4, true)}, ${nm(6, true)} and 14 other holdings. More notes in the slide notes.`);
+  assert.equal(r.foots[0], `Portfolio as on 30 Sep 2026. ${CAVEAT} XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file's XIRR for its holdings without flows. 16 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${nm(4, true)}, ${nm(6, true)} and 14 other holdings. More notes in the slide notes.`);
 });
 
 test('(2) the order: cmv 1, 9, 3, 9, 7, 2, 5, 4 Cr: the 9 first in the file, the other 9, then 7; a missing value last; the screen keeps the file\'s order', async () => {
@@ -134,7 +135,7 @@ test('(2) the order: cmv 1, 9, 3, 9, 7, 2, 5, 4 Cr: the 9 first in the file, the
   assert.deepEqual(names, cmv.map((_, i) => nm(i, true)), 'the base file\'s order on the note');
   assert.deepEqual(order, [1, 3, 4, 6, 7, 2, 5, 0].map((i) => nm(i, true)), 'value descending, the tie at 9 in file order');
   assert.equal(holdingsWithoutFlowsText(names, 3, { order, deck: true }),
-    `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${nm(1, true)}, ${nm(3, true)}, ${nm(4, true)} and 5 other holdings.`);
+    `8 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${nm(1, true)}, ${nm(3, true)}, ${nm(4, true)} and 5 other holdings.`);
   // The screen's (and the workbook's) note: every name, in the file's order, with its id: today's text.
   assert.equal(note.text, `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`);
   // The slide: whatever k fits, it names the first k of the value order.
@@ -152,7 +153,7 @@ test('(2) the order: cmv 1, 9, 3, 9, 7, 2, 5, 4 Cr: the 9 first in the file, the
 test('(3) the words: K = 1 "and 1 other holding", K = 2 "and 2 other holdings"; N at most k: the full list in the file\'s order without (D11)', async () => {
   const names = ['Sample A Fund', 'Sample B Fund', 'Sample C Fund'];
   const order = ['Sample C Fund', 'Sample A Fund', 'Sample B Fund'];
-  const lead = '3 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: ';
+  const lead = '3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file\'s XIRR: ';
   assert.equal(holdingsWithoutFlowsText(names, 2, { order, deck: true }), `${lead}Sample C Fund, Sample A Fund and 1 other holding.`);
   assert.equal(holdingsWithoutFlowsText(names, 1, { order, deck: true }), `${lead}Sample C Fund and 2 other holdings.`);
   assert.equal(holdingsWithoutFlowsText(names, 3, { order, deck: true }), `${lead}Sample A Fund, Sample B Fund, Sample C Fund.`);
@@ -190,8 +191,8 @@ test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for 
     hs.push(holding('hc', 'Sample Covered Fund', 0.5, 7));
     return scopesOf(hs, [tx('Sample Covered Fund', 0, -1000), tx('Sample Covered Fund', 365, 1050)]).find((x) => x.kind === 'family')!;
   };
-  const N8 = "8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR";
-  const N1 = "1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR";
+  const N8 = "8 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR";
+  const N1 = "1 holding of this portfolio has no flow in the transactions file, so its contribution uses the portfolio file's XIRR";
   // [shape, rows on the one page, the note's lead, the first length at which the count alone is printed] (measured:
   // mixed from 122, all-base from 218, N = 1 mixed from 150; main d4295f6 gave one-row pages from there).
   const cases: Array<['mixed' | 'allbase' | 'n1', number, string, number]> = [['mixed', 10, N8, 122], ['allbase', 9, N8, 218], ['n1', 2, N1, 150]];
@@ -210,7 +211,7 @@ test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for 
       } else assert.ok(f.includes(`${lead}: Sample Zelkova`), `${label}: ${f}`);
       // Every base-XIRR row stays identified: marked b in a mixed scope, the source sentence in an all-base one.
       const zrow = r.slides[0]!.tables.flatMap((t) => t.rows).find((x) => x.cells[0]!.text.startsWith('Sample Zelkova'))!;
-      if (kind === 'allbase') assert.ok(f.includes('XIRR: as given in the base file.'), label);
+      if (kind === 'allbase') assert.ok(f.includes('XIRR: as given in the portfolio file.'), label);
       else assert.ok(zrow.cells[2]!.text.endsWith('b'), `${label}: ${zrow.cells[2]!.text}`);
     }
   }
@@ -244,7 +245,7 @@ test('(6) no decision or parity id on the slide or its slide notes; the screen k
   assert.equal(deck.get('irr-only-clients'), '1 client has flows in the transactions file and no holding in the base file, and is left out of every figure: Sample Client B (2 flows).');
   assert.equal(deck.get('redeemed'), '1 instrument has flows and no current holding; it stays in the since-inception figures: Sample Redeemed Fund (Sample Client A).');
   assert.match(deck.get('unassigned')!, /^Flows without a distributor: 2 fund flows over 1 instrument, .*, reported on their own line and never spread across distributors\.$/);
-  assert.equal(deck.get(D11), `4 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${[0, 1, 2, 3].map((i) => nm(i, false)).join(', ')}.`);
+  assert.equal(deck.get(D11), `4 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${[0, 1, 2, 3].map((i) => nm(i, false)).join(', ')}.`);
   // W-115c re-pin (D126 (3), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
   // reconcile note is not printed on a deck; every other note is, in its deck form.
   for (const [id, t] of deck) if (!id.startsWith('missing-') && id !== 'reconcile-d13') assert.ok(text.includes(t), `${id} printed in its deck form`);

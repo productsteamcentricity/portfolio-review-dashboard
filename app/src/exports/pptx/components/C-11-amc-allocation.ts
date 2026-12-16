@@ -12,7 +12,7 @@
 // column widths; the title.
 
 import type { AmcRowVM, AmcVM } from '../../../views/overlap-vm.ts';
-import { amcBookSentence } from '../../../views/amc.ts';
+import { amcBookSentence, deckCapSentence } from '../../../views/amc.ts';
 import { unitHeader, unitName } from '../../../views/format.ts';
 import { displayText } from './C-21-holdings-sheet.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
@@ -73,7 +73,7 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
   return renderFlow(pptx, {
     id: C11_ID, title: C11_TITLE, tables: [table],
     lead: [
-      sentence(opts.scopeLabel), ...(opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : []), vm.capSentence,
+      sentence(opts.scopeLabel), ...(opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : []), deckCapSentence(vm.capSentence),
       ...(tested ? [`The vertical line marks the ${vm.cap.text as string} cap; a red bar is a house above it.`] : []),
       `${amcBookSentence(vm)}.`,
       ...bookEdges(vm),

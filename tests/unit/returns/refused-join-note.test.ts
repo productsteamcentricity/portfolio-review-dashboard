@@ -76,6 +76,8 @@ function vmOf(holdings: Any[], fund: Any[], distributors: string[] = []): { rr: 
 }
 
 const REFUSED_ONE = `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): ${H} (similar name: ${R}).`;
+// W-154 (D178): the same note for a refused holding that has no contribution (left out: value not above 0, or no XIRR).
+const REFUSED_ONE_NO_CONTRIBUTION = `1 holding of this scope is not matched to the flows the IRR file holds under a similar name: ${H} (similar name: ${R}).`;
 const NOT_MATCHED_ONE = `1 instrument has flows and is not matched to a holding; it stays in the since-inception figures (OD-4): ${R} (${CL}).`;
 
 describe('W-152: a refused join has its own true note (screen, sheet, slide); the join and every figure unchanged', () => {
@@ -116,7 +118,8 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
     assert.ok(JSON.stringify(sheet.rows).includes(REFUSED_ONE.replace(/"/g, '\\"')), texts.join('\n'));
     // the deck's forms: no "(D11)", no "(OD-4)"
     const deck = fam.notes.map((n: Any) => deckNoteText(n));
-    assert.ok(deck.includes(REFUSED_ONE.replace(' (D11)', '')));
+    // W-163 (D189 U5, U6, U8): "portfolio", "transactions file", "portfolio file"
+    assert.ok(deck.includes(REFUSED_ONE.replace(' (D11)', '').replace('of this scope', 'of this portfolio').replace('the IRR file holds', 'the transactions file holds').replace("the base file's XIRR", "the portfolio file's XIRR")), deck.join(' | '));
     assert.ok(deck.includes(NOT_MATCHED_ONE.replace(' (OD-4)', '')));
   });
 
@@ -135,7 +138,7 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
     assert.ok(foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
     // These names are long: beside the protected sentences even one item does not fit the footnote's two lines, so the
     // note keeps its count and names no holding (the count-only rule of W-141b, D114, as for the D11 note); the row stays b.
-    assert.ok(foot.includes("1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR. "), foot);
+    assert.ok(foot.includes("1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so its contribution uses the portfolio file's XIRR. "), foot);
     assert.ok(String(s.notes).replace(/\s+/g, ' ').includes(NOT_MATCHED_ONE.replace(' (OD-4)', '')), String(s.notes));
     const tb = s.tables.find((x: Any) => x.name === C24_NAMES.table('contributors'));
     assert.ok(tb.rows.some((rw: Any) => rw.cells.map((c: Any) => c.text).join(' | ') === `${H} | 66.67% | 11.11%${C24_BASE_MARKER} | 7.41 pp`));
@@ -227,24 +230,24 @@ describe('W-152: six refused holdings on one Contributors slide: protected, shor
     for (const s of inv.slides as Any[]) {
       const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
       assert.ok(foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
-      assert.match(foot, /6 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR(\.|: )/);
+      assert.match(foot, /6 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so their contributions use the portfolio file's XIRR(\.|: )/);
       assert.doesNotMatch(foot, /\(D11\)/);
     }
   });
 });
 
-describe('W-152: EXPECTED GAP (ticket check 26, amendment 6; D149 (3)): a holding LEFT OUT of the contributions', () => {
-  // Its own piece (it changes the D11 bytes): both notes still say "so its contribution uses the base file's XIRR" of a
-  // holding whose market value is below zero, while the coverage sentence says it is left out. Pinned as today.
-  test('EXPECTED GAP: the refused note for a refused holding of market value below zero in a positive scope', () => {
+describe('W-152, fixed by W-154 (D158 (2), D178): a holding LEFT OUT of the contributions gets no contribution clause', () => {
+  // Re-pinned by W-154 (these were EXPECTED GAP pins of W-152): the note said "so its contribution uses the base file's
+  // XIRR" of a holding the coverage sentence leaves out. D178: the clause prints only for a holding that has a contribution.
+  test('the refused note for a refused holding of market value below zero in a positive scope: no clause', () => {
     const { fam, note } = vmOf([holding('hH', H, -0.5, 11.11), holding('hC', CTRL, 3, 22.22)], [...A(R), ...B(CTRL)]);
     assert.equal(fam.coverageText, 'Contributions cover 1 holding; 1 holding is left out (no XIRR, or no positive market value).');
-    assert.equal(note('refused-joins'), `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): ${H} (similar name: ${R}).`);
+    assert.equal(note('refused-joins'), REFUSED_ONE_NO_CONTRIBUTION);
   });
-  test('EXPECTED GAP: the older D11 note for a holding without flows of market value below zero in a positive scope', () => {
+  test('the older D11 note for a holding without flows of market value below zero in a positive scope: no clause', () => {
     const { fam, note } = vmOf([holding('hR', CREDIT, -1, 6), holding('hC', CTRL, 3, 22.22)], B(CTRL));
     assert.equal(fam.coverageText, 'Contributions cover 1 holding; 1 holding is left out (no XIRR, or no positive market value).');
-    assert.equal(note('holdings-without-flows'), `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${CREDIT}.`);
+    assert.equal(note('holdings-without-flows'), `1 holding of this scope has no flow in the transactions file: ${CREDIT}.`);
   });
 });
 
@@ -275,11 +278,11 @@ describe('W-152 fix round (code review F2; D158 (2), (3)): the cases the reviews
     assert.equal(note('not-matched'), undefined); assert.equal(note('redeemed'), undefined);
     assert.match(note('invalid-benchmark')!, /^1 instrument is left out of both the fund and the benchmark figures because its benchmark flows are not valid \(OD-4\): Invented Lyra Flexi Cap Fund Direct-Growth \(Non-Demat\) /);
   });
-  test('EXPECTED GAP (D158 (2); its own piece, W-154): a refused holding with a BLANK base XIRR is left out of the contributions, yet the note says "so its contribution uses the base file\'s XIRR"', () => {
+  test('W-154 (D158 (2), D178; was an EXPECTED GAP pin): a refused holding with a BLANK base XIRR is left out of the contributions, so its note has no contribution clause', () => {
     const blank = { ...holding('hH', H, 2, 11.11), xirr: missing(STATUS.NOT_AVAILABLE, 'blank in the base file') };
     const { fam, note } = vmOf([blank, holding('hC', CTRL, 1, 22.22)], [...A(R), ...B(CTRL)]);
     assert.equal(fam.coverageText, 'Contributions cover 1 holding; 1 holding is left out (no XIRR, or no positive market value).');
-    assert.equal(note('refused-joins'), REFUSED_ONE);
+    assert.equal(note('refused-joins'), REFUSED_ONE_NO_CONTRIBUTION);
   });
 });
 
@@ -302,8 +305,8 @@ describe('W-152 fix round (D158 (1)): both notes count-only on one Contributors 
     const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
     assert.ok(foot.includes('Family.') && foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
     const notes = String(s.notes).replace(/\s+/g, ' ');
-    assert.ok(notes.includes("3 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR."), notes);
-    assert.ok(notes.includes("3 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR."), notes);
+    assert.ok(notes.includes("3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR."), notes);
+    assert.ok(notes.includes("3 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so their contributions use the portfolio file's XIRR."), notes);
     const rows = s.tables.flatMap((t: Any) => t.rows.slice(1)).map((rw: Any) => rw.cells[0].text);
     for (const h of holdings) assert.ok(rows.includes(h.instrumentName), h.instrumentName);
   });

@@ -312,7 +312,7 @@ for (const id of FAMILIES) {
         const total = pairs.length;
         assert.ok(total >= 1);
         const want = total === 1 ? `${high} of the 1 pair shares 35.00% or more.` : `${high} of the ${total} pairs share 35.00% or more.`;
-        assert.match(snap.onSlide, new RegExp(`at or above [0-9.]+%\\. ${want.replace(/[.]/g, '\\.')}`), snap.onSlide);
+        assert.match(snap.onSlide, new RegExp(`[0-9.]+%\\. ${want.replace(/[.]/g, '\\.')}`), snap.onSlide);
       }
     });
 
@@ -328,9 +328,9 @@ for (const id of FAMILIES) {
       if (id === 'family-single-fund') {
         // the single fund: the overlap is a status (no pair is possible), never a figure invented
         // W-115a1 re-pin (D103 E3: the engine's own reason, on the allow-list; no id)
-        assert.equal(ol, 'Overlap: could not be assessed: the scope holds fewer than two funds with equity. Some tests of this kind are not yet part of this review.');
+        assert.equal(ol, 'Overlap: could not be assessed: the portfolio holds fewer than two funds with equity. Some tests of this kind are not yet part of this review.');
         assert.equal(snap.tile('F10').value, MISSING_MARKER);
-        assert.equal(dashReason(snap, snap.tile('F10').label), 'the overlap of this scope is not available: the scope holds fewer than two funds with equity');
+        assert.equal(dashReason(snap, snap.tile('F10').label), 'the overlap of this portfolio is not available: the portfolio holds fewer than two funds with equity');
       } else {
         // W-107a (was the EXPECTED GAP of familyStatus, NEUTRAL_NOT_BUILT): DIV-03 evaluated and silent gives the overlap
         // family's neutral fact line, DIV-03's own silent line as section 3 prints it (the screen's view-model, cross-output)

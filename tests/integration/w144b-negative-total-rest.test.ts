@@ -268,9 +268,29 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // cap, sector, company and overlap shares, the PERF-06 lines); with the October data at the same code the old values
 // are reproduced.
 // Its workbook moves with the figures and its Audit Log line; Z2 (invented names only) and every vm are unchanged.
+// ZULU re-pinned by W-156 (the Moderator's decision D163 (4)(a)): its Review Snapshot's counted fallback reads "Concentration:
+// 1 test could not be assessed on the data supplied."; the workbook moves only through its Audit Log line (the deck's bytes
+// and SHA-256); vm unchanged; every other part byte-identical (unzipped and diffed against the base 7c4e30c).
+// W-154 re-pin of Z2 (the Moderator's decision D178 under the owner's delegation of 10 Dec 2026; he can overturn it): its
+// Credit holding (-10 L, no flows) is left out of the contributions, so the D11 note loses "so its contribution uses the
+// base file's XIRR (D11)" on the family, client and adviser scopes (vm: that text and `noContribution: true` only), on
+// the Contributors slide and in the Fund IRR sheet (book, with its Audit Log line). ZULU (every holding without flows
+// contributes) is unchanged by W-154.
+// W-160 (D186 (2), D187): the workbook of every scope with a line whose own market value is below zero moves: column K
+// (Invested Coverage) of that line is blank with "Invested Coverage: NOT APPLICABLE" in its status, the K formulas leave
+// _manifest, and Read Me and Controls gains the existing note "A dash marks a figure that is missing: not applicable.".
+// Diffed unhashed against the base 1a18cbb at every scope: nothing else differs; decks and vm unchanged.
+// W-163 (the Moderator's decisions D189 and D191 under the owner's delegation of 10 Dec 2026; he can overturn them): re-pinned
+// after an unhashed dump of base e0de82f and the head (slides, notes pages, workbook cells): the decks move by the decided
+// slide words only (sentences move between the footnote and the on-slide notes box; no page, row or name list moves), the
+// workbooks only through their Audit Log lines on the deck (its bytes and SHA-256).
+// W-163 fix round (the Moderator's decision D193, which corrects D189 U2 and U3; he can overturn it): re-pinned after an
+// unhashed dump of base a773f5e and the head (slides, notes pages, charts, workbook cells): every deck and workbook equals the
+// base's once the D193 words are put back ("the highest pair of the <n> funds compared", ", at or above", "Clients of the
+// portfolio file") and the Audit Log lines on the deck (its bytes and SHA-256) are set aside; nothing else moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '5ac39e67945ab42973812d75cdc152c513718970bafafd65d81db8e90c805bc4', book: '9d4c07b3acac1fbe918a73b206b5d6c599bd07bf72142cb9043b23ea33f58134', vm: 'f246fe830eca737299ac0a9e9a745452353c26dfc4ab42ef5e67638732c782b4' },
-  ZULU: { deck: '92a8ef467101792718faf406fc4bc55b91daa15023909fcc2062aee5c8ed0773', book: 'aa870d2d76de984854cdf0f2e6193753eb02cd975a8587cccdd3a9054aa078f0', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: '6d15505b004684e2009d3e5065c87d9dd6ad5556765ff5f3eeebb82e4038769e', book: 'b22127f40746c680d0878690c3cbd5981d5ddbf2314917f65801a86935dd7ea9', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
+  ZULU: { deck: 'a2ec75586d0c79d57b2eaa7f5fdc2575237060a296b8c59b6db652c0ce5c2ff4', book: '33b335abbdd0d4c345504dcd48aaeff3db18143ef1b8b7ea0cd28bf1f6cb8523', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

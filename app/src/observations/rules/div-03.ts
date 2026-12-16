@@ -91,7 +91,7 @@ type WeightIn = Pick<FundIn, 'label' | 'weightPct'>;
  * observation's evidence and compares the card line by equality).
  */
 export function fundWeightsLine(fa: WeightIn, fb: WeightIn, form: 'card' | 'deck'): string {
-  return `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)} of the scope's market value${form === 'card' ? ' (the base a default awaiting the owner)' : ''}.`;
+  return `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)}${form === 'card' ? ' of the scope\'s market value (the base a default awaiting the owner)' : ' of the portfolio\'s market value'}.`;
 }
 /** The card note of the withheld diagnosis, or null when nothing is withheld. Not printed on a deck in any case (W-115b; the
  * Moderator's decision D126 (1), same delegation). */

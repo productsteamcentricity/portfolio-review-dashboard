@@ -20,6 +20,9 @@ const MUST: readonly string[] = [
   'no test of this review feeds this quadrant', 'every other test that feeds it fired', 'Feeds this quadrant', 'their SWOT wording is not written yet',
   'fails the text check', '(four a quadrant, by materiality)', '(six rows at most, each family kept)', 'Each family kept.', 'ranked By Materiality',
   'Some tests are not built yet.', 'NOT BUILT', 'no rule of this family is built yet.',
+  // W-156 (D163 (5)): the four forms the scan missed
+  '1 other test does not fire.', 'the tests do not fire', 'This test is not yet built.', 'was never built', 'every finding with a text to print',
+  'see sections 3 and 4', 'SECTIONS 3 AND 4', 'in sections 2',
 ];
 const textsOf = (s: string): ScanText[] => [
   { part: 'ppt/slides/slide4.xml', slide: 4, c14: false, text: s },
@@ -56,4 +59,11 @@ test('amendment 5: each loop keeps the pattern\'s own flags (an /i form fires in
   assert.equal(scanTexts(textsOf('THE REVIEW SCREEN')).hits.length, 2);
   // the id forms stay after the placeholder exemption (amendment 5): the C-05 placeholder's "(Q-07)" is not a hit
   assert.ok(ASSERTED_W115B.some((f) => f.id === 'decision-id') && !ASSERTED.some((f) => f.id === 'decision-id'));
+});
+
+test('W-156 (D163 (5); V-169a note): the sections form reports the whole "sections N and M", in any case', () => {
+  const hit = (s: string) => scanTexts(textsOf(s)).hits.filter((x) => x.form === 'sections n').map((x) => x.match);
+  assert.deepEqual(hit('see sections 3 and 4 of the review'), ['sections 3 and 4', 'sections 3 and 4']);
+  assert.deepEqual(hit('SECTIONS 2 AND 5'), ['SECTIONS 2 AND 5', 'SECTIONS 2 AND 5']);
+  assert.deepEqual(hit('in sections 2'), ['sections 2', 'sections 2']);
 });

@@ -8,6 +8,8 @@
 // After the build the file is scanned: every slide must show the marker's own text (review follow-up: the scan looks for
 // the constant's text, not only the marker shape's name).
 
+import type { OverviewVM } from '../../views/overview-vm.ts';
+import { deckOverviewNotes } from '../../views/notes.ts';
 import type { Review } from '../../model/review.ts';
 import type { ReviewReturns } from '../../engine/returns/review-returns.ts';
 import type { PptxLib } from './deck.ts';
@@ -28,10 +30,15 @@ import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
-import { C07_ID, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
+import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
+import { deckPlainReason, type DirectDateGap, negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
+import type { Holding } from '../../model/holding.ts';
+import type { DayNumber } from '../../model/value.ts';
+import type { PerformanceResult } from '../../engine/returns/performance.ts';
+import { BENCH_DATES_DIFFER, portfolioQuants } from '../../engine/returns/quants.ts';
+import { scopeHoldingsOf } from '../../views/observations-vm.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
 import { unitName } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
@@ -83,12 +90,44 @@ export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scop
   return { leftOut, narrativeIds };
 }
 
+/**
+ * W-156 (the Moderator's decisions D163 (4)(b), D179 (1) and D181 (2) under the owner's delegation of 10 Dec 2026; he can
+ * overturn them; ticket check 29 amendment 3): the date gap that explains every fund of the scope not compared, or null. The
+ * scope's funds are those the rule saw (the call observations-vm.ts returnsOfScope makes). Every fund of the scope must be a
+ * Direct-plan fund whose benchmark was refused with quants.ts's BENCH_DATES_DIFFER (compared exactly; the "not known" reason
+ * never qualifies) and that has a 1Y, 3Y or 5Y figure (the compared tenors, D181 (2)); its Direct table's as-on and its
+ * benchmarks' as-on (the Direct bucket that holds its row) are values, one of each across the funds, and differ. A compared
+ * fund leaves no fund unexplained only if there is none: any fund compared, or any other fund, gives null. Data only.
+ */
+export function directDateGapOf(scope: ScopeLookthrough | null, holdings: readonly Holding[], perf: PerformanceResult | null): DirectDateGap | null {
+  if (!scope || !perf) return null;
+  const q = portfolioQuants(scopeHoldingsOf(scope, holdings), perf, { scope: scope.basis.key, risk: null, perfCoversMore: true });
+  if (q.funds.length === 0) return null;
+  const direct = new Set<number>();
+  const bench = new Set<number>();
+  for (const f of q.funds) {
+    if (f.plan !== 'direct' || f.benchmark.name !== null || f.benchmark.why !== BENCH_DATES_DIFFER) return null;
+    if (!(['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value')) return null;
+    const b = (perf.direct ?? []).find((bk) => bk.groups.some((g) => g.funds.some((row) => row.plan === 'direct' && row.key === f.key && f.holdingIds.some((id) => row.holdingIds.includes(id)))));
+    if (!b || b.asOn.kind !== 'value' || !b.benchAsOn || b.benchAsOn.kind !== 'value') return null;
+    direct.add(b.asOn.v);
+    bench.add(b.benchAsOn.v);
+  }
+  if (direct.size !== 1 || bench.size !== 1) return null;
+  const [d] = [...direct];
+  const [bm] = [...bench];
+  if (d === bm) return null;
+  return { directAsOn: d as DayNumber, benchAsOn: bm as DayNumber, funds: q.funds.length };
+}
+
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
 export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: readonly string[]): Record<string, ContentRenderer> {
   // W-66c N2: the slides of THIS deck (the picks, a section, or the full deck), so a pointer names only a slide it holds.
   const ids = deckIds ?? resolveSelection(plan.manifest, { scope: 'full' }).ids;
   const c13InDeck = ids.includes('C-13');
   const asOnText = inp.overview.meta.asOnText;
+  // W-163 (D189 U7): the overview as the slides print it (its notes in their deck form); the screen keeps inp.overview
+  const overview: OverviewVM = { ...inp.overview, notes: deckOverviewNotes(inp.overview.notes, inp.review) };
   // W-62b C-B2: the scope's words (a client's or an adviser's name from the base file) made XML-safe once, for every slide.
   const scopeLabel = xmlSafe(plan.scope.label);
   // A33: the look-through of the deck's scope only: a figure of another scope never reaches these slides.
@@ -133,22 +172,22 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
   return {
     'C-08': (pptx, _slide, ctx) => {
-      const r = renderC08(pptx, inp.overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-09': (pptx, _slide, ctx) => {
       // W-117a: the family's Client Allocation (the plan offers it at family scope only, D21), as section 2 shows it.
-      const r = renderC09(pptx, inp.overview, { withoutClient: inp.review.totals.counts.withoutClient, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      const r = renderC09(pptx, overview, { withoutClient: inp.review.totals.counts.withoutClient, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-10': (pptx, _slide, ctx) => {
       // W-117b: the family's Distributor Allocation (family scope only, D21), as section 2 shows it.
-      const r = renderC10(pptx, inp.overview, { withoutDistributor: inp.review.totals.counts.withoutDistributor, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      const r = renderC10(pptx, overview, { withoutDistributor: inp.review.totals.counts.withoutDistributor, logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };
     },
     'C-21': (pptx, slide, ctx) => {
       // The client of the scope only, with section 5's IRR hook (its subtotals from the IRR file), as section 5 shows it.
-      const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns) });
+      const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true });
       const vm = { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
       return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-ends' })(pptx, slide, ctx);
@@ -182,14 +221,15 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const o = observations('C-07');
       const x = deckLookthroughOf(inp, plan.scope.key);
       const client = plan.scope.kind === 'client'
-        ? buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns) }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
+        ? buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
       const sel = x && x.overlap.unavailable === null ? deckOverlapSelection(x, inp.overlap) : [];
       // W-66c N3: the true reason of an F10 dash: the scope's overlap itself, or fewer than two funds ticked in section 4.
-      const overlapWhy = !x ? 'this page carries no look-through for this scope'
-        : x.overlap.unavailable !== null ? `the overlap of this scope is not available: ${xmlSafe(x.overlap.unavailable.reason)}`
-          : x.overlap.funds.length < 2 ? 'fewer than two funds of this scope have a company list'
+      // W-163 (D189 U3, U8): "portfolio" for "scope"; the engine's reason through the deck's exact list (deckPlainReason)
+      const overlapWhy = !x ? 'this page carries no look-through for this portfolio'
+        : x.overlap.unavailable !== null ? `${C07_WORDS.noOverlap}: ${xmlSafe(deckPlainReason(x.overlap.unavailable.reason))}`
+          : x.overlap.funds.length < 2 ? 'fewer than two funds of this portfolio have a company list'
             // W-115d1a (D148 (6), D151; ticket item A3): no pointer to the screen's section
-            : sel.length < 2 ? 'fewer than two funds are selected for the overlap' : null;
+            : sel.length < 2 ? 'fewer than two funds are in the overlap' : null;
       const overlap = x && sel.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
@@ -199,7 +239,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
       // W-115d1b (ticket check 27 amendment 4; the Moderator's decision D145 (2) under the owner's delegation of 10 Dec 2026, he
       // can overturn it): the number of sectors the engine ranks for the scope, for the "Not counted among ..." line
-      const facts = c07Facts({ overview: inp.overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap), sectorsRanked: x.equity.sectorTop3.n } : {}) });
+      const facts = c07Facts({ overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap), sectorsRanked: x.equity.sectorTop3.n } : {}) });
       // W-66b F2: a deck with no Observations slide says so on C-07.
       const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
       // W-115a1 (E8; the Moderator's decisions D103, D106, D109 under the owner's delegation of 10 Dec 2026, he can overturn them;
@@ -217,7 +257,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;
       // as c07Renderer does, keeping the result: the card keys printed under "What is working" and "What needs attention"
       if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
-      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
+      // W-156 (D163 (4)(b)): the date gap, from the scope's own funds (data only)
+      const directDateGap = directDateGapOf(x, inp.review.holdings, inp.performance);
+      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
       const printed = new Set([...r.working, ...r.attention]);
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };

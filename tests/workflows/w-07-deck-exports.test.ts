@@ -40,7 +40,7 @@ import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allo
 import { CONTINUED, CONTINUED_WHOLE, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
-import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { renderC24, C24_BASE_MARKER, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildReturnsVM, deckNoteText } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
@@ -626,7 +626,7 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
   const slides = await inv((w as NodeWiring).last.pptx!.bytes);
   const foots = slides.map((s) => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '');
   assert.ok(foots.some((f) => [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED].some((x) => f.includes(x))), 'C-24 names its XIRR source');
-  assert.ok(foots.some((f) => f.includes('each holding\'s row is the base file\'s figure')), 'C-21 names its sources');
+  assert.ok(foots.some((f) => f.includes('each holding\'s row is the portfolio file\'s figure')), 'C-21 names its sources');
 });
 
 test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the slide; the D11 note stays on the slide', async () => {
@@ -700,7 +700,8 @@ test('F3: a marker note only beside its marker; a dash names itself as a dash; t
   assert.ok(out.kind === 'deck');
   const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
   assert.ok(slides.length > 0);
-  const vm = buildHoldingsVM(store.get().review!, { irr: irrHookFrom(store.get().irr.returns) });
+  // W-163 (D189 U5): the slide's own words (the deck form of the view-model)
+  const vm = buildHoldingsVM(store.get().review!, { irr: irrHookFrom(store.get().irr.returns, { deck: true }), deck: true });
   const client = vm.clients.find((c) => c.key === key.slice('client:'.length).split(',')[0])!;
   let dashReasons = 0;
   for (const s of slides) {
@@ -711,7 +712,7 @@ test('F3: a marker note only beside its marker; a dash names itself as a dash; t
     for (const m of [DAGGER, DOUBLE_DAGGER]) if (foot.includes(`${m} `)) assert.ok(names.some((n) => n.includes(m)), `slide ${s.index}: a ${m} note without its marker`);
     // The reasons of the dashes this page prints: in the footnote, never only in the speaker notes.
     const dashed = s.tables[0]!.rows.slice(1).filter((r) => r.cells.slice(1).some((c) => c.text === '—')).map((r) => r.cells[0]!.text.replace(/[†‡§]/g, ''));
-    for (const n of client.notes.filter((x) => /: (XIRR|BMXIRR)[^.]* blank/.test(x))) {
+    for (const n of client.notes.filter((x) => /: (XIRR|BMXIRR|benchmark XIRR)[^.]* blank/.test(x))) {
       const path = n.slice(0, n.indexOf(': '));
       if (dashed.some((d) => path.includes(d))) { dashReasons++; assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 40)}" stays on the slide`); }
     }
@@ -896,8 +897,8 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
   const s = pages[0]!;
   const notes = onSlideNotes(s);
   assert.ok(notes.includes('Portfolio as on 30 Sep 2026.'));
-  assert.ok(notes.includes(XIRR_CAPTION.irr));
-  assert.ok(!s.notes.includes(XIRR_CAPTION.irr));
+  assert.ok(notes.includes(XIRR_CAPTION_DECK.irr));
+  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.irr));
   assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Sample Bluechip')));
   assertContentArea(s);
 });
@@ -1067,7 +1068,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     const matrix = c17.flatMap((s) => s.tables.filter((t) => t.name === 'C-17 matrix'));
     assert.equal(matrix.reduce((a, t) => a + t.rows.length - 1, 0), 3, 'three funds ticked, three rows');
     const foot = c17.map((s) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ')).join(' ');
-    assert.match(foot, /among the 3 selected funds (is|are) at or above 5\.00%/);
+    assert.match(foot, /among these 3 funds (is|are) at or above 5\.00%/);
     store.dispatch({ type: 'overlap-funds', selected: [0] });
     const row = screen(store).sections.flatMap((x) => x.rows).find((r) => r.id === 'C-17:current')!;
     assert.equal(row.stateText, `Unavailable: ${R_C17_SELECTION}`);
@@ -1326,7 +1327,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     assert.ok(out.kind === 'deck');
     let on = notesOn((await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!, 'C-07');
     // W-115d1a re-pin (D148 (6), D151; ticket item A3): no pointer to the screen's section
-    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds are selected for the overlap: Overlap.'), on);
+    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds are in the overlap: Overlap.'), on);
     assert.ok(!on.includes('company list'), on);
     const st = store.get();
     const base = deckInputsOf(st)!;
@@ -1334,7 +1335,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const one = await buildScreenDeck({ ...base, lookthrough, overlap: { selected: null, thresholdPct: base.overlap.thresholdPct }, irrReturns: st.irr.returns }, { scope: 'section', sectionId: 'review-snapshot' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
     assert.ok(one.kind === 'deck');
     on = notesOn((await slidesOf(one.bytes, 'Review Snapshot'))[0]!, 'C-07');
-    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds of this scope have a company list: Overlap.'), on);
+    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds of this portfolio have a company list: Overlap.'), on);
   });
 
   test('the overview deck (buildOverviewDeck) is byte-identical to the base for syn-standard and family-a', async () => {
