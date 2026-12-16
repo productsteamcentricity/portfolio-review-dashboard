@@ -8,11 +8,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **`docs/MONTHLY_REFRESH.md`**: the owner sends only the new benchmark days, which are added to the benchmark master and handed to the risk chain with `-SrcTsv`; how November handled the 40 carried look-throughs; the two expense-ratio layouts, the base ratio for both plans and `build_er.js --prev`; the SIF Regular and Direct pair; the test pins that move with new data.
 - **New `buildtools/collate_benchmarks.js`** (collates the vendor benchmark exports into one master series; stops without writing on any doubt) and its test `tools/regression/BM-collate-benchmarks.js`, on invented workbooks. `index.html` is unchanged.
 
-### Added (CR-0016: SIF Direct-plan returns in the Direct view, on both dashboards; in review, not published)
+### Added (CR-0016: SIF Direct-plan returns in the Direct view, on both dashboards; live on 16 Dec 2026, PR #261)
 - **`SIF_PERF_DIRECT`**, 41 schemes as on 30 Nov 2026, and the Direct view of the Performance tab for SIFs. `index.html` MD5
   `60D7130F7075F16A8F4EA72473633C7C` → `AEBF54D39DB4C43CF293559EEE676BB7` (16,578,116 → 16,591,426 bytes). Record:
   [CR-0016](docs/change-requests/CR-0016-sif-direct-returns.md); log: [docs/refresh-log/2026-11.md](docs/refresh-log/2026-11.md), section 12.
 - **check-invariants** stops when the two SIF blocks are of different months.
+- **Live on 16 Dec 2026 by PR #261 (merge `4c0646a`):** both pages read back after the merge equal the tested files; `/next/` is 12,790,561 bytes,
+  SHA-256 `7fa7f2a331f913bb6db22ae416769af548e4f7426c7faab008e05dd23ecf723f`.
 
 ### Data (SIF performance from the updated regular file, 30 Nov 2026; live on 15 Dec 2026, PR #259)
 - **`SIF_PERF` 30 → 41 schemes**; the returns of the 30 are unchanged, their AUM is updated. `index.html` MD5
@@ -57,6 +59,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   words: "Update the monthly outlook pager attached in the current live review dashboard, do it quickly and replace the old ones
   without changing anything else."; on the slides' gold-price and US-dollar figures, shown as the research team wrote them: "Yes, as
   they are (Recommended)".
+
+### Changed (records, registers-27, 16 Dec 2026: docs only; no change to `index.html`, `app/` or data)
+- **Scope:** PRs #265, #266 and #261; the Moderator's decisions D192 to D194; CR-0016 live; KI-516 updated; `docs/PROJECT_STATE.md`.
+
+### Changed (16 Dec 2026: PR #266; plainer words on the client slides of the new build; the live page is unchanged by it)
+- **#266 Deck (changes `/next/`: 12,777,655 bytes, SHA-256 `c087ee458a93b3c55a579bdbb9459ee61ed2ef551317b406272ca4954a70d6ab`):** "portfolio file", "transactions file", "benchmark XIRR" and "portfolio" for the engine's words; the overlap sentences name how many funds were compared; no "largest fund house" sentence where its share is missing; the scan of the client slides catches the retired words. Slides only: the screen, the workbook and every figure keep their words and values (D189, D191 to D194).
 
 ### Changed (records, registers-26, 15 Dec 2026: docs only; no change to `index.html`, `app/` or data; `/next/` and the live page byte-identical to their base)
 - **Scope:** one entry for #262, #263 and #264 (15 Dec 2026), copied from the pull request texts; the Moderator's decisions D178 to D191 under the delegation (each one the owner can overturn; D183 overturns parts of D179 and D181, D185 replaces D178 and D182 (2)); the owner's row on the updated SIF files (the Direct file has its place in CR-0016, in review as PR #261); `docs/KNOWN_ISSUES.md`: KI-487 and KI-507 closed, notes on KI-500, KI-512 (lowered to P3) and KI-516, KI-517 to KI-520 added; `docs/PROJECT_STATE.md`.
