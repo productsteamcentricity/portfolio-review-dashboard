@@ -6,7 +6,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ### Changed (CR-0017: hybrids in the debt averages, Tata SIF names, editable Market Update slides; waits for the owner's "publish")
 - **Average YTM and modified duration** take hybrid mutual funds at their debt share; a hybrid tagged Debt, and retirement and
-  children's funds, read their own look-through record. **Tata SIFs** are found by the house name.
+  children's funds, read their own look-through record. **Tata SIFs** are found by the house name. The same rules on `/next/`.
 - **Market Update tab:** the six slides are edited on screen and built in the deck as text and charts; the pictures leave the page (KI-009).
 - `index.html` MD5 `AEBF54D39DB4C43CF293559EEE676BB7` → `CFD056801A2A256035CCF381C74F0A50` (16,591,426 → 14,735,014 bytes). Record:
   [CR-0017](docs/change-requests/CR-0017-debt-averages-sif-names-market-update.md).

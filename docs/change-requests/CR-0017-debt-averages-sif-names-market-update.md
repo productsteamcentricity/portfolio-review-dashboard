@@ -24,6 +24,10 @@
   and charts. The content comes from the owner's December deck. Uploaded pictures still win; the × brings back the
   built-in slides (KI-009). Edits last for the session, like the other market uploads.
 
+**New build:** the same rules for the averages, the look-through and the Tata SIFs, on `/next/`. The two dashboards give the same
+averages on every test family; on a book of every scheme they differ only by the vendor's negative rows, which the new build
+counts (KI-342). Its Market Update section is not built yet.
+
 **Side effect:** the IPS duration check reads the average modified duration, so its result can move with the hybrids.
 
 **Not in scope:** SIFs of other houses written with the house name; keeping edits after a reload.
@@ -31,5 +35,7 @@
 ## Changes
 
 - **Patches:** `tools/patches/2026-12-16-hybrid-ytm-and-tata-sif.js`, `tools/patches/2026-12-16-market-update-editable.js`.
+- **New build:** `app/src/engine/lookthrough`, `engine/match/resolve-holdings.ts`, the debt analytics' notes; test
+  `tests/unit/lookthrough/cr-0017-debt-averages.test.ts`.
 - **Monthly step:** `buildtools/build_market.js` reads the deck; `splice_refresh.js` places it (`docs/MONTHLY_REFRESH.md`, step 3).
 - **Tests:** `tools/regression/CR-0017-hybrid-ytm-tata-sif.js`, `tools/regression/CR-0017-market-update.js`.
