@@ -47,6 +47,8 @@ test('every extracted block deep-equals the object the legacy page runs on', () 
     assert.deepStrictEqual(readJson(`${k}.json`), REF[k], k);
   }
   assert.deepStrictEqual(readJson('MF_ER_TABLE.json'), ER, 'MF_ER_TABLE');
+  // W-171: the month's Market Update slides (CR-0017), the object the live page's Market Update tab and deck read
+  assert.deepStrictEqual(readJson('MARKET_UPDATE.json'), (globalThis as unknown as { MARKET_UPDATE_DATA: unknown }).MARKET_UPDATE_DATA, 'MARKET_UPDATE');
 });
 
 test('FUND_RANKS: scheme codes only, never a score, rank, category or status (D-026)', () => {

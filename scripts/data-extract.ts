@@ -81,7 +81,26 @@ const SOURCE: Readonly<Record<string, { source: string; class: string }>> = {
   PMS_PERF: { source: 'DS-P1 PMS Scheme Performance', class: 'C source; this derived block is published in index.html (06: derived only)' },
   AIF_PERF: { source: 'DS-P2 AIF Performance', class: 'C source; this derived block is published in index.html (06: derived only)' },
   FUND_RANKS_CODES: { source: 'DS-S1 Fund Ranks workbook, scheme codes only (D-026)', class: 'C source; AMFI scheme codes only (06: new app keeps scheme codes only)' },
+  MARKET_UPDATE: { source: 'DS-M6 Market Update (Monthly Outlook), Centricity research, read by buildtools/build_market.js', class: 'P' },
 };
+
+/**
+ * W-171: the month's Market Update slides as the live page carries them (MARKET_UPDATE_DATA, CR-0017), or null when the page
+ * has none (written then as no file). The block sits in the page's UI script between two fixed markers
+ * (buildtools/splice_refresh.js splices it the same way); it is JSON, so it is parsed, never run.
+ */
+export function marketUpdateBlock(html: string): unknown {
+  const start = 'var MARKET_UPDATE_DATA=';
+  const end = ';\nvar MARKET_UPDATE_BUILTIN=';
+  const s = html.indexOf(start);
+  if (s < 0) return null;
+  if (html.indexOf(start, s + 1) >= 0) throw new Error('expected MARKET_UPDATE_DATA once in index.html, found it more than once');
+  const e = html.indexOf(end, s);
+  if (e < 0) throw new Error('MARKET_UPDATE_DATA in index.html has no end marker');
+  const v: unknown = JSON.parse(html.slice(s + start.length, e));
+  if (v === null || typeof v !== 'object' || !Array.isArray((v as { slides?: unknown }).slides)) throw new Error('MARKET_UPDATE_DATA in index.html holds no slides');
+  return v;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -175,6 +194,8 @@ export function renderRefdata(html: string): Map<string, string> {
   blocks.set('MF_ER_TABLE', MF_ER_TABLE);
   const { codes, omitted } = fundRankCodes(REFDATA.FUND_RANKS as Record<string, unknown>);
   blocks.set('FUND_RANKS_CODES', codes);
+  const market = marketUpdateBlock(html);
+  if (market !== null) blocks.set('MARKET_UPDATE', market);
 
   const dataDates = REFDATA.DATA_DATES as Record<string, unknown>;
   const files = new Map<string, string>();
@@ -210,7 +231,7 @@ export function renderRefdata(html: string): Map<string, string> {
     schema: 'refdata-vintage-v1',
     dataMonth: perf === null ? null : dayToIso(perf).slice(0, 7),
     dataMonthRule: 'the month of DATA_DATES.performance, the MF Monitor date the legacy page shows as its performance data date',
-    extractedFrom: 'index.html script blocks window.REFDATA and window.MF_ER_TABLE, by scripts/data-extract.ts',
+    extractedFrom: 'index.html script blocks window.REFDATA and window.MF_ER_TABLE (and MARKET_UPDATE_DATA when the page has it), by scripts/data-extract.ts',
     legacyDataDates: dataDates,
     blocks: Object.fromEntries(entries),
     notExtracted: NOT_EXTRACTED,

@@ -664,3 +664,69 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-pick:hover, .ws-pick:focus { background: var(--c-sand); }
 .ws-pick-name { display: block; }
 .ws-pick-meta { display: block; font-size: 0.8rem; color: var(--c-textLabel); }
+
+/* W-171: section 8, the month's Market Update slides as they go into the deck (the live page's Market Update tab). */
+.mu-lead { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--c-textLabel); }
+.mu-msg { min-height: 1.1rem; margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--c-negative); }
+.mu-slide { border: 1px solid var(--c-grey85); margin: 0 0 1.25rem; background: var(--c-white); }
+.mu-slide.mu-out { opacity: 0.6; }
+.mu-slide.dark .mu-body { background: var(--c-ink); color: var(--c-white); }
+.mu-tool { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.25rem 0.75rem; font-size: 0.8rem; color: var(--c-textLabel); background: var(--c-cream); }
+.mu-tool-actions { display: flex; align-items: center; gap: 0.75rem; }
+.mu-check { display: inline-flex; align-items: center; gap: 0.25rem; }
+.mu-band { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 1rem; background: var(--c-ink); border-bottom: 4px solid var(--c-gold); }
+.mu-band img { height: 30px; width: auto; }
+.mu-body { padding: 0.75rem 1rem; font-family: var(--font); font-size: 0.9rem; }
+.mu-ed { display: block; width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 2px; padding: 0.05rem 0.2rem; resize: none; field-sizing: content; }
+.mu-ed:hover { border-color: var(--c-gold); }
+.mu-ed:focus { outline: 2px solid var(--c-gold); outline-offset: 0; }
+.mu-ed:placeholder-shown { min-height: 1.2em; }
+.mu-title { font-size: 1.5rem; font-weight: bold; text-transform: uppercase; color: var(--c-white); }
+.mu-grid2 { display: grid; grid-template-columns: 1fr 1.15fr; gap: 0.9rem; }
+.mu-grid2.mu-even { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.mu-grid2.mu-wide { grid-template-columns: 1.8fr 1fr; margin-top: 0.6rem; }
+.mu-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+.mu-box { border-radius: 14px; padding: 0.6rem 0.9rem; color: var(--c-ink); }
+.mu-tan { background: var(--c-tan); color: var(--c-ink); }
+.mu-gold { background: var(--c-gold); color: var(--c-ink); }
+.mu-hd { color: var(--c-white); font-weight: bold; }
+.mu-cell { padding: 0.4rem 0.6rem; text-align: center; margin: 0 0 0.4rem; }
+.mu-cell .mu-ed, .mu-line .mu-ed, .mu-note-box .mu-ed, .mu-center .mu-ed { text-align: center; }
+.mu-line { border: 1px solid var(--c-grey85); padding: 0.35rem; margin: 0.5rem 0; }
+.mu-ul { margin: 0; padding-left: 1.3rem; list-style: "\27A2  "; }
+.mu-ul li { margin: 0 0 0.25rem; }
+.mu-ul li .mu-ed { display: inline-block; width: calc(100% - 1.6rem); vertical-align: top; }
+.mu-x { border: none; background: none; color: var(--c-negative); cursor: pointer; font-size: 0.9rem; margin-left: 0.2rem; }
+.mu-add { border: 1px dashed var(--c-goldDeep); background: transparent; color: var(--c-ink); cursor: pointer; font: inherit; font-size: 0.75rem; margin-top: 0.25rem; padding: 0.05rem 0.5rem; border-radius: 3px; }
+.mu-head { display: block; font-size: 1.05rem; font-weight: bold; color: var(--c-gold); margin: 0.5rem 0 0.25rem; }
+.mu-head.mu-dk { color: var(--c-ink); }
+.mu-row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; }
+.mu-row > span { flex: 1 1 0; }
+.mu-small { display: block; font-size: 0.8rem; font-style: italic; }
+.mu-small .mu-ed { text-align: right; }
+.mu-sub { font-size: 1.25rem; font-weight: bold; margin: 0 0 0.4rem; }
+.mu-flows { display: grid; grid-template-columns: 110px 1fr; gap: 0.4rem; align-items: center; }
+.mu-axis { display: flex; flex-direction: column; gap: 3.5rem; font-size: 0.8rem; text-align: center; }
+.mu-right .mu-ed { text-align: right; }
+.mu-big { font-size: 1.05rem; margin-top: 0.4rem; }
+.mu-center { font-weight: bold; margin: 0.1rem 0; }
+.mu-note-box { padding: 0.75rem 0.9rem; margin: 0 0 0.6rem; }
+.mu-svg { display: block; width: 100%; height: auto; max-height: 24rem; font-family: var(--font); }
+.mu-t { fill: var(--c-textBody); }
+.mu-slide.dark .mu-t { fill: var(--c-white); }
+.mu-t.mu-in { fill: var(--c-white); }
+.mu-axis-line { stroke: var(--c-grey75); }
+.mu-svg.bar .s0 { fill: var(--c-gold); }
+.mu-svg.bar.multi .s0 { fill: var(--c-commodity); }
+.mu-svg.bar.multi .s1 { fill: var(--c-gold); }
+.mu-svg.line polyline.s0 { stroke: var(--c-gold); }
+.mu-svg.line polyline.s1 { stroke: var(--c-commodity); }
+.mu-svg.line circle.s0, .mu-svg.line rect.s0 { fill: var(--c-gold); }
+.mu-svg.line circle.s1, .mu-svg.line rect.s1 { fill: var(--c-commodity); }
+.mu-det { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
+.mu-det summary { cursor: pointer; color: var(--c-goldDeep); }
+.mu-slide.dark .mu-det summary { color: var(--c-tan); }
+.mu-tbl { border-collapse: collapse; margin-top: 0.25rem; }
+.mu-tbl td, .mu-tbl th { padding: 1px 3px; font-weight: normal; }
+.mu-tbl input { width: 6.5rem; font: inherit; font-size: 0.8rem; padding: 1px 4px; border: 1px solid var(--c-grey85); color: var(--c-ink); background: var(--c-white); }
+.mu-tbl input.mu-bad { border-color: var(--c-negative); background: var(--c-exit); }

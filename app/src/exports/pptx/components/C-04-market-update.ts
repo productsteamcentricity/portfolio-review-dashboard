@@ -1,0 +1,171 @@
+// C-04 market-update (deck-design-system.md §6 "Market update", first section after the title; W-171, the live page's
+// CR-0017 / W-169 in the new app): the month's Market Update slides built natively from views/market-update.ts, with the
+// analyst's edits from section 8 and without the slides left out there: text and shapes, and PowerPoint charts carrying their
+// own data (editable in PowerPoint). One slide per Market Update slide, each with the deck's chrome (title band, logo, preview
+// marker); the layout is the live page's (the owner's pagers deck), placed inside the content area of §1.
+//
+// Text is never cut: a text that does not fit its box is set smaller, down to 70% of its size and never under 8 pt (§2.2
+// dense); one that still does not fit refuses the deck with a sentence naming the slide and the box. Colours are the deck's
+// tokens (the owner's deck's brown #B79165 is drawn as gold, its grey #7F7F7F as commodity, its dark ground as ink).
+
+import { formatCode, type MarketChart, type MarketDeck, type MarketSlide } from '../../../views/market-update.ts';
+import type { PptxChartOptions, PptxPresentation, PptxSlide, PptxTextMargin, PptxTextOptions } from '../pptxgen-types.ts';
+import { CHART, SHAPE } from '../pptxgen-types.ts';
+import { addChrome, colour, FONT, type Logo } from '../chrome.ts';
+import type { Measure } from '../measure.ts';
+import { xmlSafe } from '../postprocess.ts';
+import { inchBox, type Box } from '../units.ts';
+import type { ContentRenderer } from '../frame-build.ts';
+
+export const C04_ID = 'C-04';
+
+/** The smallest size a text may be set at: 70% of its own size, never under 8 pt (deck-design-system.md §2.2 dense). */
+export const C04_FLOOR_PT = 8;
+const SHRINK_TO = 0.7;
+const LINE = 1.2;
+const TX_MARGIN: PptxTextMargin = [4, 4, 2, 2];
+const BL_MARGIN: PptxTextMargin = [6, 6, 3, 3];
+const BULLET_INDENT = 14;
+const PARA_AFTER = 2;
+
+/**
+ * The live page's layout is in inches on the owner's 13.33 x 7.5 in slide, its content from x 0.1 to 13.18 in and y 0.95 to
+ * 7.16 in. Placed linearly into the content area of §1 (x 13 to 947 pt, y 70 to 495 pt), so nothing reaches the footnote line.
+ */
+const SX = 934 / 941.8;
+const SY = 425 / 447.2;
+export function place(x: number, y: number, w: number, h: number): Box {
+  return { x: 13 + (x * 72 - 7.2) * SX, y: 70 + (y * 72 - 68.4) * SY, w: w * 72 * SX, h: h * 72 * SY };
+}
+
+/** The refusal of a text too long for its box. */
+export function tooLong(n: number, what: string, floor: number): string {
+  return `Market Update slide ${n}: the text of “${what}” is too long for its box, even at ${floor} pt. Shorten it in section 8 (Market updates) and download again.`;
+}
+
+/** The size a text is set at in its box: its own size, or smaller in half points down to the floor; throws when it never fits. */
+export function fitSize(paras: readonly string[], box: Box, size: number, o: { bold: boolean; bullets: boolean; measure: Measure; what: string; n: number }): number {
+  const m = o.bullets ? BL_MARGIN : TX_MARGIN;
+  const width = box.w - m[0] - m[1] - (o.bullets ? BULLET_INDENT : 0);
+  const room = box.h - m[2] - m[3];
+  const floor = Math.max(C04_FLOOR_PT, Math.floor(size * SHRINK_TO));
+  const need = (z: number): number => paras.reduce((t, p) => t + o.measure.lines(p, z, o.bold, width), 0) * z * LINE + (o.bullets ? paras.length * PARA_AFTER : 0);
+  let z = size;
+  while (z > floor && need(z) > room) z -= 0.5;
+  if (need(z) > room) throw new Error(tooLong(o.n, o.what, floor));
+  return z;
+}
+
+type Ctx = { slide: PptxSlide; n: number; measure: Measure; k: number };
+
+/** One text box, fitted; nothing when the text is empty. */
+function text(c: Ctx, t: string, box: Box, size: number, what: string, o: Omit<PptxTextOptions, 'x' | 'y' | 'w' | 'h'> & { bold?: boolean } = {}): void {
+  const s = xmlSafe(t);
+  if (s.trim() === '') return;
+  const z = fitSize([s], box, size, { bold: !!o.bold, bullets: false, measure: c.measure, what, n: c.n });
+  c.slide.addText(s, { fontFace: FONT, valign: 'middle', margin: TX_MARGIN, ...o, ...inchBox(box), fontSize: z, objectName: `C-04 text ${++c.k}` });
+}
+
+/** A bullet list, fitted as one box; nothing when every bullet is empty. */
+function bullets(c: Ctx, items: readonly string[], box: Box, size: number, what: string, color: string): void {
+  const list = items.map(xmlSafe).filter((t) => t.trim() !== '');
+  if (list.length === 0) return;
+  const z = fitSize(list, box, size, { bold: false, bullets: true, measure: c.measure, what, n: c.n });
+  c.slide.addText(list.map((t) => ({ text: t, options: { bullet: { code: '27A2', indent: BULLET_INDENT }, breakLine: true } })), {
+    fontFace: FONT, fontSize: z, color, valign: 'middle', margin: BL_MARGIN, paraSpaceAfter: PARA_AFTER, ...inchBox(box), objectName: `C-04 bullets ${++c.k}`,
+  });
+}
+
+function shape(c: Ctx, box: Box, fill: string): void {
+  c.slide.addShape(SHAPE.roundRect, { ...inchBox(box), rectRadius: 0.12, fill: { color: fill }, line: { type: 'none' }, objectName: `C-04 box ${++c.k}` });
+}
+
+/** A native chart with its data (series names, labels and values as the slide holds them) and its number format. */
+function chart(c: Ctx, ch: MarketChart, box: Box, name: string, o: Partial<PptxChartOptions>): void {
+  const code = formatCode(ch.fmt);
+  const data = ch.series.map((s, k) => ({ name: xmlSafe(s.name || name || ch.title || `Series ${k + 1}`), labels: ch.cats.map(xmlSafe), values: [...s.values] }));
+  const small = 9;
+  c.slide.addChart(ch.type === 'line' ? CHART.line : CHART.bar, data, {
+    ...inchBox(box), chartColors: [colour('gold')], showValue: true, showLegend: ch.series.length > 1, legendPos: 'b', legendFontFace: FONT, legendFontSize: 10,
+    dataLabelFormatCode: code, valAxisLabelFormatCode: code, dataLabelFontFace: FONT, dataLabelFontSize: small,
+    catAxisLabelFontFace: FONT, catAxisLabelFontSize: small, valAxisLabelFontFace: FONT, valAxisLabelFontSize: small, valGridLine: { style: 'none' },
+    titleFontFace: FONT, altText: xmlSafe(ch.title || name || 'Market Update chart'), objectName: `C-04 chart ${++c.k}`, ...o,
+  });
+}
+
+function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04Options): void {
+  const slide = pptx.addSlide();
+  const dark = d.layout === 'flows' || d.layout === 'line';
+  if (dark) slide.background = { color: colour('ink') };
+  addChrome(slide, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: '' });
+  const c: Ctx = { slide, n, measure: opts.measure, k: 0 };
+  const GOLD = colour('gold');
+  const TAN = colour('tan');
+  const GREY = colour('commodity');
+  const INK = colour('ink');
+  const WHITE = colour('white');
+  if (opts.measure.width(xmlSafe(d.title).toUpperCase(), 22, true) > 738) throw new Error(tooLong(n, 'title', 22));
+  if (d.layout === 'equity') {
+    chart(c, d.global, place(0.21, 1.05, 5.81, 3.68), '', { barDir: 'col', barGrouping: 'clustered', chartColors: [GREY, GOLD], valAxisHidden: true, catAxisLabelPos: 'low',
+      showTitle: !!d.global.title, title: xmlSafe(d.global.title), titleFontSize: 14, titleColor: INK });
+    text(c, d.sector, place(0.19, 4.83, 5.83, 0.38), 13, 'sector line', { align: 'center', color: INK, line: { color: colour('grey85'), width: 0.75 } });
+    ([[d.top, 0.21, 2.82], [d.bottom, 3.11, 2.91]] as const).forEach(([b, x, w]) => {
+      text(c, b.head, place(x, 5.29, w, 0.4), 14, 'sector heading', { bold: true, color: WHITE, align: 'center', fill: { color: GOLD } });
+      b.items.slice(0, 3).forEach((t, j) => text(c, t, place(x, 5.75 + j * 0.46, w, 0.4), 14, 'sector box', { color: INK, align: 'center', fill: { color: TAN } }));
+    });
+    chart(c, d.nifty, place(6.2, 1.05, 6.98, 2.6), d.nifty.title, { barDir: 'col', barGrouping: 'clustered', chartColors: [GOLD], valAxisHidden: true, catAxisLabelPos: 'low',
+      showTitle: !!d.nifty.title, title: xmlSafe(d.nifty.title), titleFontSize: 14, titleColor: INK, showLegend: false });
+    text(c, d.nifty.note ?? '', place(6.2, 3.66, 6.98, 0.26), 10, 'Nifty 50 note', { italic: true, color: colour('textLabel'), align: 'right' });
+    text(c, d.sip.title, place(6.2, 3.95, 4.4, 0.32), 14, 'SIP heading', { bold: true, color: GOLD, align: 'left' });
+    text(c, d.sip.note ?? '', place(10.7, 3.95, 2.48, 0.32), 10.5, 'SIP unit', { color: INK, align: 'right' });
+    chart(c, d.sip, place(6.2, 4.3, 6.98, 2.86), d.sip.title, { barDir: 'bar', barGrouping: 'clustered', chartColors: [GOLD], valAxisHidden: true, showLegend: false });
+  } else if (d.layout === 'flows') {
+    text(c, d.subtitle, place(0.18, 0.95, 7, 0.42), 20, 'subtitle', { bold: true, color: WHITE, align: 'left' });
+    chart(c, d.chart, place(1.35, 1.4, 11.8, 5.25), '', { barDir: 'col', barGrouping: 'stacked', chartColors: [GREY, GOLD], dataLabelColor: WHITE,
+      catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, legendColor: WHITE, legendPos: 't', catAxisLabelPos: 'high' });
+    text(c, d.up, place(0.1, 2.3, 1.2, 1.7), 11, 'inflow label', { color: WHITE, align: 'center' });
+    text(c, d.down, place(0.1, 4.4, 1.2, 1.7), 11, 'outflow label', { color: WHITE, align: 'center' });
+    text(c, d.note, place(7.6, 6.7, 5.55, 0.44), 16, 'note', { color: WHITE, align: 'right' });
+  } else if (d.layout === 'debt') {
+    ([[0.26, 4.22, TAN], [4.68, 4.22, GOLD], [9.11, 3.95, TAN]] as const).forEach(([x, w, fill], k) => {
+      shape(c, place(x, 1.1, w, 1.57), fill);
+      bullets(c, d.boxes[k] ?? [], place(x + 0.1, 1.15, w - 0.2, 1.47), 14, `box ${k + 1}`, INK);
+    });
+    text(c, d.heading, place(0.18, 2.76, 7.9, 0.42), 18, 'chart heading', { bold: true, color: INK, align: 'left' });
+    const all = d.chart.series.flatMap((s) => s.values);
+    chart(c, d.chart, place(0.16, 3.23, 8.19, 3.9), '', { chartColors: [GOLD, GREY], lineSize: 2, lineDataSymbol: 'none', showValue: false,
+      showCatAxisTitle: !!d.xTitle, catAxisTitle: xmlSafe(d.xTitle), catAxisTitleFontSize: 11, catAxisTitleFontFace: FONT,
+      ...(all.length ? { valAxisMinVal: Math.floor(Math.min(...all)) - 1, valAxisMaxVal: Math.ceil(Math.max(...all)) } : {}), showLegend: true });
+    ([[3.28, 1.28, GOLD], [4.78, 1.04, TAN], [6.04, 1.04, GOLD]] as const).forEach(([y, h, fill], k) => {
+      text(c, d.notes[k] ?? '', place(8.49, y, 4.62, h), 14, `note ${k + 1}`, { color: INK, align: 'center', fill: { color: fill } });
+    });
+  } else if (d.layout === 'line') {
+    chart(c, d.chart, place(0.9, 1.05, 12.2, 6.05), d.name, { chartColors: [GOLD], lineSize: 2.5, lineDataSymbol: 'circle', lineDataSymbolSize: 7,
+      dataLabelPosition: 't', dataLabelColor: WHITE, catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, showLegend: false,
+      showTitle: !!d.name, title: xmlSafe(d.name), titleColor: GOLD, titleFontSize: 24,
+      showValAxisTitle: !!d.yTitle, valAxisTitle: xmlSafe(d.yTitle), valAxisTitleColor: WHITE, valAxisTitleFontFace: FONT });
+  } else if (d.layout === 'outlook') {
+    ([[1.0, 1.4, 2.07, TAN], [3.52, 3.87, 1.01, GOLD], [4.97, 5.29, 1.83, TAN]] as const).forEach(([hy, by, bh, fill], k) => {
+      const sec = d.sections[k] ?? { head: '', items: [] };
+      text(c, sec.head, place(0.37, hy, 6, 0.36), 15, `heading ${k + 1}`, { bold: true, color: GOLD, align: 'left' });
+      shape(c, place(0.3, by, 12.74, bh), fill);
+      bullets(c, sec.items, place(0.42, by + 0.04, 12.5, bh - 0.08), 12, sec.head.trim() || `box ${k + 1}`, INK);
+    });
+  }
+}
+
+export type C04Options = { logo: Logo | null; previewMarker: string | null; measure: Measure };
+
+/** Draws the Market Update slides kept in the deck, one deck slide each; throws when a text does not fit (in words). */
+export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Options): { pages: number } {
+  if (deck.slides.length === 0) throw new Error('C-04: no Market Update slide is kept in the deck');
+  deck.slides.forEach((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, opts));
+  return { pages: deck.slides.length };
+}
+
+export function c04Renderer(deck: MarketDeck, measure: Measure): ContentRenderer {
+  return (pptx, slide, ctx) => {
+    if (slide.id !== C04_ID) throw new Error(`the C-04 renderer cannot draw ${slide.id}`);
+    return { pages: renderC04(pptx, deck, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure }).pages, charts: [] };
+  };
+}

@@ -91,6 +91,16 @@
       "sha256": "da99d2a7c48b7d28b294b1e9cb03d84b55494563d084dd79dc7d7fb22a964b22",
       "source": "DS-V6 Hybrid Analytics, Accord"
     },
+    "MARKET_UPDATE": {
+      "asOn": null,
+      "asOnReason": "the embedded data records no as-on date for this block",
+      "asOnStatus": "NOT AVAILABLE IN SUPPLIED DATA",
+      "class": "P",
+      "file": "MARKET_UPDATE.json",
+      "records": 2,
+      "sha256": "efdda2d67aaacd0835d5f6f5dcfff7332830572f61ff023d04e3f40b32cd1de7",
+      "source": "DS-M6 Market Update (Monthly Outlook), Centricity research, read by buildtools/build_market.js"
+    },
     "MF_BENCHMARKS": {
       "asOn": null,
       "asOnReason": "the embedded data records no as-on date for this block",
@@ -219,7 +229,7 @@
   },
   "dataMonth": "2026-11",
   "dataMonthRule": "the month of DATA_DATES.performance, the MF Monitor date the legacy page shows as its performance data date",
-  "extractedFrom": "index.html script blocks window.REFDATA and window.MF_ER_TABLE, by scripts/data-extract.ts",
+  "extractedFrom": "index.html script blocks window.REFDATA and window.MF_ER_TABLE (and MARKET_UPDATE_DATA when the page has it), by scripts/data-extract.ts",
   "legacyDataDates": {
     "analytics": "30 Nov 2026",
     "direct": "30 Nov 2026",

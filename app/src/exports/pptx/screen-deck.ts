@@ -30,6 +30,7 @@ import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
+import { c04Renderer } from './components/C-04-market-update.ts';
 import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
@@ -172,6 +173,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
   let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
   return {
+    'C-04': (pptx, slide, ctx) => {
+      // W-171: section 8's Market Update slides, kept in and edited there (the same at every scope)
+      if (!inp.market || 'why' in inp.market) throw new Error(`C-04: ${inp.market && 'why' in inp.market ? inp.market.why : 'no Market Update slides'}`);
+      return c04Renderer(inp.market, cambria)(pptx, slide, ctx);
+    },
     'C-08': (pptx, _slide, ctx) => {
       const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
       return { pages: r.pages, charts: r.charts };

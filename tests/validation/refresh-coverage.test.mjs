@@ -40,7 +40,9 @@ function refdata({ tag, emptyHybrid } = {}) {
 }
 
 const pageOf = (ref) => `<!doctype html><html><head></head><body>\n<script>window.REFDATA = ${JSON.stringify(ref)};</script>\n`
-  + `<script>window.MF_ER_TABLE = {"X":{"er":1}};</script>\n</body></html>\n`;
+  + `<script>window.MF_ER_TABLE = {"X":{"er":1}};</script>\n`
+  // W-171: the live page's Market Update block, which the built page carries as refdata-MARKET_UPDATE
+  + `<script>var MARKET_UPDATE_IMAGES=[];\nvar MARKET_UPDATE_DATA={"label":"Synthetic","slides":[]};\nvar MARKET_UPDATE_BUILTIN=MARKET_UPDATE_IMAGES.slice();</script>\n</body></html>\n`;
 
 const write = (root, rel, text) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
 

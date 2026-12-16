@@ -28,6 +28,7 @@ import {
 import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
+import { MARKET_NONE } from '../../app/src/views/market-update.ts';
 import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, screenRenderers } from '../../app/src/exports/pptx/screen-deck.ts';
 import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_DECK } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
@@ -726,9 +727,11 @@ test('F4: the built slides a scope leaves out are named above the buttons, apart
   const lt = [`${SCOPE_GAP_LEAD} Equity analytics (${R_C15_NONE}).`, `${SCOPE_GAP_LEAD} Debt analytics (${R_C16_NONE}).`, `${SCOPE_GAP_LEAD} Overlap matrix (${R_C17_NONE}).`];
   // A35: no fired rule has a SWOT pointer (family); the client has no fired observation (C-13 and C-14, one reason).
   // W-66b F3: the reason says how many rules were not evaluated or not tested (section 3's own lists for that client).
-  assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} SWOT (${R_C14_NONE}).`, ...lt, `${SCOPE_GAP_LEAD} Holdings (${R_C21_SCOPE}).`]);
+  // W-171: a Node page carries no Market Update block, so C-04 is named first with its reason (the built page carries the month's).
+  const mu = `${SCOPE_GAP_LEAD} Market update (${MARKET_NONE}).`;
+  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} SWOT (${R_C14_NONE}).`, ...lt, `${SCOPE_GAP_LEAD} Holdings (${R_C21_SCOPE}).`]);
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
-  assert.deepEqual(screen(store).scopeGaps, [`${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Client Allocation (${R_C09_SCOPE}).`, `${SCOPE_GAP_LEAD} Distributor Allocation (${R_C10_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations, SWOT (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
+  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Client Allocation (${R_C09_SCOPE}).`, `${SCOPE_GAP_LEAD} Distributor Allocation (${R_C10_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations, SWOT (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
   assert.ok(screen(store).scopeGaps.every((g) => !g.includes(REASON_NOT_BUILT)));
 });
 
