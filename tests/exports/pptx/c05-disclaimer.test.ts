@@ -23,7 +23,7 @@ import { deckOf, MARKER } from './sheet-deck.ts';
 import { pngDataUri } from './sample-vm.ts';
 
 const lib = loadPptxGenJS();
-const DASH = '–';
+const DASH = String.fromCharCode(0x2013);
 
 // The approved text, written out here a second time (the live deck's wording; D196's two differences).
 const P1 = 'This material is intended for informational purposes only and does not constitute investment advice or a research report as defined under the SEBI (Research Analyst) Regulations, 2014. The views expressed are not tailored to any specific investor(s). Past performance is not indicative of future results. Investment products and market outlooks are subject to risks, including potential loss of principal. Investors should independently evaluate all information and consult their financial advisor before making any investment decisions. Data and information used in this post are sourced on as is basis from publicly available information and third-party reports/sites. Centricity (including its affiliates, directors, and employees) assumes no liability for any loss arising from the use of this material. Centricity Group operates through its respective registered entities: '
@@ -52,8 +52,8 @@ describe('W-166: the text in its one home', () => {
   test('one space on each side of every bar; the en dash only where the live text has it', () => {
     const all = config.paragraphs.join('\n');
     assert.equal(all.match(/\|/g)!.length, all.match(/ \| /g)!.length);
-    assert.equal(all.match(/–/g)!.length, 5);
-    assert.doesNotMatch(all, /—/);
+    assert.equal(all.match(new RegExp(String.fromCharCode(0x2013), 'g'))!.length, 5);
+    assert.ok(!all.includes(String.fromCharCode(0x2014)));
   });
 });
 
