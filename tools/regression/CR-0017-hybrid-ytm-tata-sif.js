@@ -57,6 +57,8 @@ ok(/across 1 pure debt and 1 hybrid funds \(hybrids at their debt share\)/.test(
   ok(r[0].hyKey === n && !r[0].dbKey && !r[0].eqKey && r[0].perfKey === n && r[0].asset === tag, 'own record, tagged ' + tag + ': ' + n);
 }));
 
+{ const m = E.computeReview([Object.assign(hold('ICICI Pru Retirement Fund-Pure Debt Plan(G)', 10, 'Debt', ''), { amc: 'ICICI Prudential Mutual Fund' })], REF, { familyName: 'Test', asOnDate: '30 Nov 2026' });
+  ok(m.equityAnalytics.excluded.length === 0 && m.debtAnalytics.funds.length === 1, 'a plan that holds no equity is not listed as missing from the equity analysis'); }
 const route = (n, amc, tag) => { const r = [Object.assign(hold(n, 10, tag, ''), { amc })]; E.computeReview(r, REF, { familyName: 'Test', asOnDate: '30 Nov 2026' }); return r[0].hyKey; };
 ok(route('Aditya Birla Sun Life Retirement Fund - The 50s Plus Debt Plan - Regular - Growth', 'Aditya Birla Sun Life Mutual Fund', 'Debt') === 'Aditya Birla SL Retirement Fund-50 Plus-Debt Plan-Reg(G)', 'a base-file spelling finds the same plan');
 ok(route('ICICI Prudential Retirement Fund - Pure Equity Plan - Growth', 'ICICI Prudential Mutual Fund', 'Debt') === null, 'another plan of the same fund is never taken');

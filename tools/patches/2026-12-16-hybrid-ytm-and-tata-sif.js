@@ -91,6 +91,11 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
     to: '          var w2=hyDebtPct(hy)/100;\n',
   },
   {
+    label: 'excluded list: a plan that holds no equity is not missing from the equity analysis',
+    from: '      else if (a==="hybrid") sl=["eq","db"];\n',
+    to: '      else if (a==="hybrid") sl=(h.hyKey && HY[h.hyKey] && !HY[h.hyKey].eq) ? ["db"] : ["eq","db"];\n',
+  },
+  {
     label: 'averages: counter of hybrids',
     from: '      var yN=0,yD=0,mN=0,mD=0,n=0;\n',
     to: '      var yN=0,yD=0,mN=0,mD=0,n=0,nHyb=0;\n',

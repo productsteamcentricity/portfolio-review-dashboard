@@ -2635,7 +2635,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     rows.forEach(function(h){
       var a=h.anAsset, sl=[];
       if (h.directEquity) sl=["eq"];
-      else if (a==="hybrid") sl=["eq","db"];
+      else if (a==="hybrid") sl=(h.hyKey && HY[h.hyKey] && !HY[h.hyKey].eq) ? ["db"] : ["eq","db"];
       else if (a==="debt") sl=["db"];
       else sl=["eq"];
       var why=null;

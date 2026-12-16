@@ -140,6 +140,7 @@ internal and vendor files). Fix direction: escape on render, plus a Content-Secu
 (`connect-src 'none'; img-src data: blob:`) so the browser itself enforces "no network".
 
 ### KI-009 — Market Update "×" does not restore the embedded slides
+**Fixed by CR-0017** (16 Dec 2026): the × restores the built-in slides and the label says which are in use.
 **Reported (code review).** An upload overwrites the global image list (`12_boot.js:8`); the reset
 writes to an unused field (`11_app_ui.js:226-228`) and the label still says "Embedded default"
 (`:239`). Workaround: reload the page.
