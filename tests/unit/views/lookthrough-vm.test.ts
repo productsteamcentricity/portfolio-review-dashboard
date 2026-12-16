@@ -225,8 +225,8 @@ describe('the other books of the plan', () => {
 
   test('yield (7.2 x 2 + 6.0 x 1) / 3 = 6.80%; duration 3.00 on "1 of 2 funds"', () => {
     const d = debtVM(scopeOf([DELTA, row('Epsilon Gilt Fund-Reg(G)', 'Debt', 1, { cat: 'Gilt Fund' })]), O);
-    assert.deepEqual([d.ytm.figure.display.text, d.ytm.text], ['6.80%', '2 of 2 funds']);
-    assert.deepEqual([d.modifiedDuration.figure.display.text, d.modifiedDuration.text], ['3.00', '1 of 2 funds']);
+    assert.deepEqual([d.ytm.figure.display.text, d.ytm.text], ['6.80%', '2 of 2 pure debt funds']);
+    assert.deepEqual([d.modifiedDuration.figure.display.text, d.modifiedDuration.text], ['3.00', '1 of 2 pure debt funds']);
   });
 
   test('negative lines pass through with a flag: Omicron rest -2.50% with its note; a debt sector at -21.10% has no bar', () => {
