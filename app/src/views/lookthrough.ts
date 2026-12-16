@@ -129,10 +129,10 @@ const NEGATIVE_REASON = 'a holding of the scope has a negative market value';
  * prints as the engine words it; the screen and the workbook keep every reason.
  */
 export const LT_DECK_REASONS: Readonly<Record<string, string>> = {
-  'no pure debt mutual fund of the scope has a yield to maturity': 'no pure debt mutual fund of the portfolio has a yield to maturity',
-  'no pure debt mutual fund of the scope has a modified duration': 'no pure debt mutual fund of the portfolio has a modified duration',
-  'no pure debt mutual fund of the scope has the figure': 'no pure debt mutual fund of the portfolio has the figure',
-  'the scope holds no pure debt mutual fund': 'the portfolio holds no pure debt mutual fund',
+  'no pure debt or hybrid mutual fund of the scope has a yield to maturity': 'no pure debt or hybrid mutual fund of the portfolio has a yield to maturity',
+  'no pure debt or hybrid mutual fund of the scope has a modified duration': 'no pure debt or hybrid mutual fund of the portfolio has a modified duration',
+  'no pure debt or hybrid mutual fund of the scope has the figure': 'no pure debt or hybrid mutual fund of the portfolio has the figure',
+  'the scope holds no pure debt or hybrid mutual fund': 'the portfolio holds no pure debt or hybrid mutual fund',
   'no debt scheme of the scope has an issuer coverage': 'no debt scheme of the portfolio has an issuer coverage',
   'the scope has no debt look-through': 'the portfolio has no debt look-through',
   'no holding of the scope has a sector split': 'no holding of the portfolio has a sector split',
@@ -654,13 +654,18 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     const own = a.value.kind === 'value' ? a.value.coverage : undefined;
     const value: Value<number> = ltPart && a.value.kind === 'value' ? { ...a.value, coverage: own === undefined ? lt.v : Math.min(own, lt.v) } : a.value;
     const figure = fig(ctx, `lt.debt.${id}`, value, kind);
-    const text = `${a.included} of ${plural(a.included + a.excluded, 'fund', 'funds')}`;
-    const verb = a.included === 1 ? 'has' : 'have';
+    /* CR-0017: how many funds of each kind the figure covers */
+    const hybrids = a.hybridIncluded + a.hybridExcluded;
+    const text = `${a.included} of ${plural(a.included + a.excluded, 'pure debt fund', 'pure debt funds')}${hybrids > 0 ? ` and ${a.hybridIncluded} of ${plural(hybrids, 'hybrid fund', 'hybrid funds')}` : ''}`;
+    const n = a.included + a.hybridIncluded;
+    const verb = n === 1 ? 'has' : 'have';
+    const weights = hybrids > 0 ? 'the market value of those pure debt funds and the debt share of those hybrid funds' : 'the market value of those funds';
     const part = a.value.kind === 'value' && own !== undefined && own < 1
-      ? `; ${a.included === 1 ? 'it holds' : 'they hold'} ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of the market value of those funds, so the figure is partial (p)` : '';
+      ? `; ${n === 1 ? 'it holds' : 'they hold'} ${fig(ctx, `lt.debt.${id}.coverage`, { kind: 'value', v: own, unit: 'ratio', prov: a.value.prov }, 'ratio').display.text} of ${weights}, so the figure is partial (p)` : '';
     const baseFig = fig(ctx, `lt.debt.${id}.base`, a.base, 'money');
-    const rest = a.base.kind === 'value' ? ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)} of market value of those funds, not on the debt looked through.` : '';
-    const baseWords = a.base.kind === 'value' ? `that ${baseFig.display.text} ${unitName(ctx.unit)}` : 'the market value of those funds';
+    const rest = a.base.kind !== 'value' ? '' : hybrids > 0 ? ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)}: ${weights}.`
+      : ` It rests on ${baseFig.display.text} ${unitName(ctx.unit)} of market value of those funds, not on the debt looked through.`;
+    const baseWords = a.base.kind === 'value' ? `that ${baseFig.display.text} ${unitName(ctx.unit)}` : weights;
     const out = ltPart
       /* W-37 (review V-28 F5): "of it" named, so that it cannot be read as the yield */
       ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial (p).`
@@ -696,9 +701,9 @@ function inDefaultLabel(bk: ScopeLookthrough['debt']['buckets']): string {
 export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings (this wording is a default, not yet confirmed by the owner).';
 
 /** W-32: the basis of the weights of the yield and the duration (engine/lookthrough/debt.ts debtAverages). */
-export const LT_DEBT_AVERAGE_BASIS = 'Weighted by market value over the scope\'s pure debt mutual funds only (hybrid and arbitrage schemes, bonds and other holdings are not in it):';
+export const LT_DEBT_AVERAGE_BASIS = 'Weighted by debt exposure over the scope\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (bonds and other holdings are not in it):';
 /** W-163 (D189 U8): the same basis as a client slide prints it. */
-export const LT_DEBT_AVERAGE_BASIS_DECK = 'Weighted by market value over the portfolio\'s pure debt mutual funds only (hybrid and arbitrage schemes, bonds and other holdings are not in it):';
+export const LT_DEBT_AVERAGE_BASIS_DECK = 'Weighted by debt exposure over the portfolio\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (bonds and other holdings are not in it):';
 /** W-32: the debt block records no date of its own; the yield and the duration carry the MF Monitor's. */
 export const LT_DEBT_NO_DATE = 'The debt and hybrid analytics record no date of their own, and no other date stands in for theirs';
 function debtAsOn(mf: Value<DayNumber> | undefined): string {

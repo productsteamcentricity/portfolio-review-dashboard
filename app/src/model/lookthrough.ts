@@ -416,13 +416,16 @@ export type RatingBuckets = {
   map: { version: string; approved: string | null };
 };
 
-/** A value-weighted average over the scope's pure debt mutual funds (E-33). */
+/** A weighted average over the scope's pure debt mutual funds (at market value) and hybrid mutual funds (at their debt share) (E-33; CR-0017). */
 export type DebtAverage = {
   value: Value<number>;
   /** The pure debt mutual funds with the figure, and those without it. */
   included: number;
   excluded: number;
-  /** W-33 (review V-26 F1): the market value the weights rest on (the funds with the figure), Crore; missing without one. */
+  /** CR-0017: the hybrid mutual funds with the figure (weighted at their debt share), and those without it. */
+  hybridIncluded: number;
+  hybridExcluded: number;
+  /** W-33 (review V-26 F1): the debt exposure the weights rest on (the funds with the figure), Crore; missing without one. */
   base: Value<number>;
   /** W-33: the funds with the figure that the debt look-through leaves out (a fund can carry a yield without debt analytics),
    * their market value, and the share of `base` that is looked through (ratio, 1 when none is left out). */

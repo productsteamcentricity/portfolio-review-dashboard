@@ -19,7 +19,7 @@ import type { LoadedBaseFile } from '../../model/review.ts';
 import type { HoldingId, InstrumentRef, ProductClass } from '../../model/ids.ts';
 import { buildCrosswalk, makeUniverse, resolveInstrument, type Crosswalk, type Universe } from './crosswalk.ts';
 import { NEW_BUILD_MATCHING, referenceVocabulary, type MatchOptions } from './instrument.ts';
-import { nameKey } from './normalize.ts';
+import { nameKey, normalize } from './normalize.ts';
 import { parseOwnerAliases, type OwnerAliasTable } from './owner-aliases.ts';
 import { holdingClass, nonMfRule, parseProductClassRulesDetailed, type ProductClassRule, type SkippedRule } from './product-class.ts';
 import { parseAmfiIsinRecord } from './amfi-isin.ts';
@@ -141,6 +141,18 @@ export function buildMatchContext(b: MatchBlocks): MatchContext {
   return { universes, crosswalk: buildCrosswalk(sources), options, rules: parsed.rules, skippedRules: parsed.skipped, aliasesApproved: aliases ? aliases.approved : null };
 }
 
+/** CR-0017 (the live page's matchSIF): the vendor lists Tata Mutual Fund's SIFs under the brand only ("Titanium ..."). A SIF
+ * holding that names the house and matched nothing is tried once with the brand in place of the house (and without the word
+ * "SIF", which the vendor's names do not carry), and kept only when both names state the same strategy. */
+const SIF_STRATEGY: ReadonlySet<string> = new Set(['equity', 'hybrid', 'debt', 'active', 'asset', 'allocator', 'sector', 'rotation', 'ex', 'top', '100']);
+const sifStrategy = (s: string): string => normalize(s).filter((t) => SIF_STRATEGY.has(t)).sort().join(' ');
+function sifByBrand(q: { name: string; amc: string; isin?: string }, u: Universe, ctx: MatchContext): InstrumentRef | null {
+  if (!/\btata\b/i.test(q.name)) return null;
+  const brand = q.name.replace(/\b(titanium|sif)\b/gi, ' ').replace(/\btata\b/i, 'Titanium');
+  const r = resolveInstrument({ ...q, name: brand }, u, ctx.crosswalk, ctx.options);
+  return r.vendorKey !== undefined && sifStrategy(r.vendorKey) === sifStrategy(q.name) ? { ...r, nameKey: nameKey(q.name) } : null;
+}
+
 function unmatchedRef(productClass: ProductClass, name: string): InstrumentRef {
   return { productClass, nameKey: nameKey(name), resolution: { method: 'none', confidence: 'unmatched' } };
 }
@@ -179,6 +191,7 @@ export function resolveHoldings(holdings: readonly Holding[], ctx: MatchContext)
         const u = ctx.universes[c.productClass];
         const q = { name, amc: c.productClass === 'SIF' ? '' : (h.amcLabel ?? ''), ...(isin === undefined ? {} : { isin }) };
         ref = u ? resolveInstrument(q, u, ctx.crosswalk, ctx.options) : unmatchedRef(c.productClass, name);
+        if (u && c.productClass === 'SIF' && ref.vendorKey === undefined) ref = sifByBrand(q, u, ctx) ?? ref;
       }
     }
     entries.push({ holdingId: h.id, route, classLabel, ref });

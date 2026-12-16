@@ -385,6 +385,60 @@
       "fixtures": [
         "sweep"
       ]
+    },
+    {
+      "id": "LT-24",
+      "kind": [
+        "debt-ytm",
+        "debt-duration"
+      ],
+      "class": "intended",
+      "reference": "CR-0017 (the owner, 16 Dec 2026); E-33",
+      "description": "The average yield to maturity and modified duration take the hybrid mutual funds at their debt share (the exposure each has in the debt block), the pure debt funds at their market value; a figure the MF Monitor does not give is left out. The legacy compared here (main's index.html) weighs the pure debt funds only; the live page's CR-0017 patch (tools/patches/2026-12-16-hybrid-ytm-and-tata-sif.js) gives the same rule, and this entry goes when that patch is on main.",
+      "fixtures": [
+        "family-a",
+        "family-a-all-classes",
+        "family-a-ambiguous-xirr",
+        "family-a-ambiguous-xirr-answered",
+        "family-a-blank-entities",
+        "family-a-blank-invested",
+        "family-a-case-variants",
+        "family-a-dash-labels",
+        "family-a-holders",
+        "family-a-invalid-text",
+        "family-a-lakh",
+        "family-a-liquidity-labels",
+        "family-a-merged-dates",
+        "family-a-merged-folios",
+        "family-a-money-columns",
+        "family-a-negative-cmv",
+        "family-a-negative-gain",
+        "family-a-no-invested",
+        "family-a-pct-xirr",
+        "family-a-rupee",
+        "family-a-single-entity",
+        "family-a-skipped-rows",
+        "family-a-standard",
+        "family-a-text-dates",
+        "family-a-total-like",
+        "family-a-total-rows",
+        "family-a-zero-cmv",
+        "sweep"
+      ]
+    },
+    {
+      "id": "LT-25",
+      "kind": "exclusion-equity",
+      "class": "intended",
+      "reference": "CR-0017 (the owner, 16 Dec 2026); E-39",
+      "description": "A hybrid record with a debt part only (no equity part) is not listed as missing from the equity analysis: it holds no equity. The legacy compared here (main's index.html) lists it as having no data; the live page's CR-0017 patch does the same as the new build, and this entry goes when that patch is on main.",
+      "labels": [
+        "Nippon India Aggressive Hybrid Fund-Segregated Portfolio 2-(G)",
+        "Nippon India Conservative Hybrid Fund-Segregated Portfolio 2-(G)"
+      ],
+      "fixtures": [
+        "sweep"
+      ]
     }
   ]
 }

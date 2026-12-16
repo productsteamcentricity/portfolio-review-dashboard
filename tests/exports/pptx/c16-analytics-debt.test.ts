@@ -133,7 +133,7 @@ describe('C-16 debt analytics', () => {
     assert.equal(vm.issuers.foldedRows.length, 500);
     const { inv } = await draw(vm);
     const text = onSlide(inv);
-    for (const t of ['A dash marks a figure that is missing', 'Why a dash: No pure debt mutual fund of the scope has a yield to maturity',
+    for (const t of ['A dash marks a figure that is missing', 'Why a dash: No pure debt or hybrid mutual fund of the scope has a yield to maturity',
       'The three credit buckets and the lines beside them are a default, not yet confirmed by the owner.',
       'Folding lines under 2% of the debt exposure is a default, not yet confirmed by the owner.',
       'Other issuers under 2%: 500 issuers together, 30.00%.', 'The names of the 500 issuers in "Other issuers under 2%" are in the notes under this slide.',

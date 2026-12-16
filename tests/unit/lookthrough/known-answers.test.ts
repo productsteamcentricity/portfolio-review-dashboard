@@ -254,12 +254,14 @@ describe('look-through known answers', () => {
     assert.equal(r.equity.contributors[0]!.asOn.kind, 'missing');
   });
 
-  test('yield and duration over the pure debt funds that have them: (7.2 x 2 + 6.0 x 1) / 3 = 6.8; duration 3 on 2 of 3', () => {
+  test('yield and duration over the funds that have them: (7.2 x 2 + 6.0 x 1) / 3 = 6.8; duration 3 on 2 of 3.45 (Beta, a hybrid without either figure, at its debt share 0.45)', () => {
     const d = run([DELTA, bookRow({ name: 'Epsilon Gilt Fund-Reg(G)', asset: 'Debt', cat: 'Gilt Fund', mv: 1 * CR, folio: '7' }), BETA]).debt;
     close(v(d.ytm.value), 6.8);
     assert.deepEqual([d.ytm.included, d.ytm.excluded, d.modifiedDuration.included, d.modifiedDuration.excluded], [2, 0, 1, 1]);
+    assert.deepEqual([d.ytm.hybridIncluded, d.ytm.hybridExcluded, d.modifiedDuration.hybridIncluded, d.modifiedDuration.hybridExcluded], [0, 1, 0, 1]);
     close(v(d.modifiedDuration.value), 3);
-    close((d.modifiedDuration.value as { coverage?: number }).coverage!, 2 / 3);
+    close((d.ytm.value as { coverage?: number }).coverage!, 3 / 3.45);
+    close((d.modifiedDuration.value as { coverage?: number }).coverage!, 2 / 3.45);
   });
 
   test('a partly hedged sleeve: 40% of Gamma\'s 0.7 Crore of equity is 0.28 hedged; net 2.8 - 0.28 = 2.52 Crore, 42% of 6', () => {

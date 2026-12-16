@@ -10,7 +10,8 @@
 //   3. any other fund of funds, by its name or category: no look-through (M12);
 //   4. SIF and the classes of PRODUCT_CLASS_RULES: no data exists;
 //   5. an arbitrage category or the asset class Hybrid: HYBRID_ANALYTICS, else EQUITY_ANALYTICS; Debt: DEBT_ANALYTICS;
-//      any other class: EQUITY_ANALYTICS.
+//      any other class: EQUITY_ANALYTICS. Before it (CR-0017, ownHybridRecord): a retirement or children's fund, and a scheme
+//      the base file tags Debt that MF_PERF files as a hybrid, read their hybrid record.
 // A record is only ever offered to a holding of its own product class (CLAUDE.md rule 4), and an uploaded record (the
 // analyst's client statement, `uploaded: true`) is tried before the embedded ones.
 //
@@ -334,8 +335,9 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   const c = cls.productClass;
   if (c === 'SIF') return exclude('class-without-data', 'SIF');
 
-  let found: Found | null = null;
-  if (arbitrage || h.assetClass === 'Hybrid') found = recordIn('HYBRID_ANALYTICS', h, c, ctx) ?? recordIn('EQUITY_ANALYTICS', h, c, ctx);
+  let found: Found | null = c === 'MF' ? ownHybridRecord(h, ctx) : null;
+  if (found) out.expected = ['equity', 'debt'];
+  else if (arbitrage || h.assetClass === 'Hybrid') found = recordIn('HYBRID_ANALYTICS', h, c, ctx) ?? recordIn('EQUITY_ANALYTICS', h, c, ctx);
   else if (h.assetClass === 'Debt') found = recordIn('DEBT_ANALYTICS', h, c, ctx);
   else if (h.assetClass !== null) found = recordIn('EQUITY_ANALYTICS', h, c, ctx);
   else {
@@ -346,6 +348,32 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   }
   if (!found) return exclude(c !== 'MF' && h.assetClass === 'Debt' ? 'class-covers-equity-only' : 'scheme-not-in-analytics', c === 'MF' ? null : c);
   return readRecord(h, out, found, ctx);
+}
+
+/** CR-0017: a retirement or children's fund, and the words that tell one of its plans from another. */
+const SOLUTION = /retire|child|bhavishya/i;
+export function planWords(s: string): string {
+  const t = ` ${s.toLowerCase().replace(/savings plan/g, 'savingsplan').replace(/[^a-z0-9]+/g, ' ')} `
+    .replace(/ (\d0)s /g, ' $1 ').replace(/ cons /g, ' conservative ').replace(/ mod /g, ' moderate ').replace(/ prog /g, ' progressive ');
+  const words = t.split(' ').filter((w) => /^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\d0)$/.test(w));
+  return [...new Set(words)].sort().join(' ');
+}
+
+/**
+ * CR-0017, the look-through only (the asset allocation keeps the base file's tag): a mutual fund read from its hybrid record
+ * whatever its tag. A retirement or children's fund, when the plan words of its name and of the record's agree; and (D199) a
+ * scheme the base file tags Debt that MF_PERF files as a hybrid, so that the debt averages, ratings, issuers and exposure
+ * cover the same funds. Null: the usual route.
+ */
+function ownHybridRecord(h: Holding, ctx: LookthroughContext): Found | null {
+  const sol = SOLUTION.test(h.instrumentName);
+  const fund = h.instrument?.vendorKey;
+  const perf = ctx.sources.MF_PERF;
+  const hybridFund = fund !== undefined && perf !== null && Object.hasOwn(perf, fund) && (perf[fund] as { type?: unknown } | null)?.type === 'hybrid';
+  if (!sol && !(h.assetClass === 'Debt' && hybridFund)) return null;
+  const r = recordIn('HYBRID_ANALYTICS', h, 'MF', ctx);
+  if (!r) return null;
+  return !sol || (SOLUTION.test(r.key) && planWords(h.instrumentName) === planWords(r.key)) ? r : null;
 }
 
 /** Fills a holding's look-through from one record. Exported for the parity test, which gives it the live page's record. */
@@ -369,6 +397,8 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
     out.debt = hy.debt;
     out.sleeveSum = hy.sleeveSum;
     hedgedByRows = hy.hedgedFromRows;
+    /* CR-0017: a plan whose record has a debt part only (a retirement fund's debt plan) is not missing from the equity analysis */
+    if (!e.eq && e.db) out.expected = out.expected.filter((s) => s !== 'equity');
   }
   /* E-134's flag is the fallback for a record without short legs in its rows (the owner's ruling of 3 Dec 2026). */
   if (out.equity && !hedgedByRows && isHedgedScheme(h.categoryLabel, h.instrumentName, found.key)) {
