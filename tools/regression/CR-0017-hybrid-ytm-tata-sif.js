@@ -1,5 +1,6 @@
 /* ============================================================================
-   CR-0017: hybrid mutual funds in the average YTM, each at its debt share; a
+   CR-0017: hybrid mutual funds in the average YTM and modified duration, each at its
+   debt share; a
    Tata SIF found by its house name. Fictional book and made-up vendor records;
    the expected figures are worked by hand below.
      node tools/regression/CR-0017-hybrid-ytm-tata-sif.js
@@ -10,7 +11,7 @@ const { E, REF } = load(); let fail = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fail++; };
 const near = (a, b) => a != null && Math.abs(a - b) < 1e-9;
 
-/* ---- 1. average YTM ---- */
+/* ---- 1. average YTM and modified duration ---- */
 const perf = (type, debt) => ({ type, sheet: 'S', inception: '2015-01-01', aum: 10, r: {}, mcap: {}, debt });
 const db = w => Object.assign({ sector: { Corporate: 100 }, rating: { AAA: 100 }, issuer: { 'Issuer One': 100 } }, w == null ? {} : { weight: w });
 const eq = w => ({ weight: w, mcap: { 'Large Cap': 100 }, sector: { Banks: 100 }, stocks: [['Stock One', w, 'Large Cap']] });
@@ -28,22 +29,22 @@ const debt = rows => E.computeReview(rows, REFX, { familyName: 'Test', asOnDate:
 const bond = () => hold(BOND, 4, 'Debt', 'Corporate Bond'), baf = () => hold(BAF, 10, 'Hybrid', 'Balanced Advantage');
 
 let d = debt([bond()]);
-ok(near(d.avgYTM, 7) && near(d.avgModDur, 3) && d.ytmHybrids === 0, '1. a pure debt fund alone: 7.00% and 3.00 years, as before');
+ok(near(d.avgYTM, 7) && near(d.avgModDur, 3) && d.hybridCount === 0, '1. a pure debt fund alone: 7.00% and 3.00 years, as before');
 d = debt([bond(), baf()]);   /* 4 x 7 + (10 x 25%) x 8 = 48 over 6.5 */
 ok(near(d.avgYTM, 48 / 6.5) && near(d.exposureCr, 6.5), '2. a hybrid counts at its debt share: 48 / 6.5 = 7.38%, over the exposure of the debt block');
-ok(near(d.avgModDur, 3) && d.mfCount === 1, '3. the modified duration stays that of the pure debt fund');
+ok(near(d.avgModDur, 14.5 / 6.5) && d.mfCount === 1 && d.hybridCount === 1, '3. the duration the same way: (4 x 3 + 2.5 x 1) / 6.5 = 2.23 years');
 d = debt([baf()]);
-ok(near(d.avgYTM, 8) && d.avgModDur === null, '4. a book of one hybrid: its own YTM, no duration');
+ok(near(d.avgYTM, 8) && near(d.avgModDur, 1), '4. a book of one hybrid: its own YTM and duration');
 d = debt([bond(), hold(CON, 4, 'Debt', 'Conservative Hybrid')]);   /* debt share 100 - 25 = 75%: 28 + 3 x 9 = 55 over 7 */
-ok(near(d.avgYTM, 55 / 7), '5. a conservative hybrid the base file tags Debt counts once, at its debt share: 55 / 7 = 7.86%');
+ok(near(d.avgYTM, 55 / 7) && near(d.avgModDur, 15 / 7), '5. a conservative hybrid the base file tags Debt counts once, at its debt share: 55 / 7 = 7.86%, 15 / 7 = 2.14 years');
 d = debt([bond(), hold(ARB, 5, 'Hybrid', 'Arbitrage')]);   /* 28 + 2 x 6 = 40 over 6 */
-ok(near(d.avgYTM, 40 / 6), '6. an arbitrage fund, a hybrid in this block: 40 / 6 = 6.67%');
+ok(near(d.avgYTM, 40 / 6) && near(d.avgModDur, 12.2 / 6), '6. an arbitrage fund, a hybrid in this block: 40 / 6 = 6.67%, 12.2 / 6 = 2.03 years');
 d = debt([bond(), hold(NOY, 10, 'Hybrid', 'Aggressive Hybrid'), hold(FOF, 10, 'Hybrid', 'Multi Asset')]);
-ok(near(d.avgYTM, 7) && d.ytmHybrids === 0, '7. a hybrid with no YTM and a fund of funds change nothing');
+ok(near(d.avgYTM, 7) && near(d.avgModDur, 15 / 7) && d.hybridCount === 1, '7. a hybrid with no YTM enters the duration only (12 + 3 x 1 over 7); a fund of funds enters neither');
 d = debt([bond(), baf(), hold(BAF, 10, 'Hybrid', 'Balanced Advantage', 'AIF')]);
 ok(near(d.avgYTM, 48 / 6.5), '8. an AIF of the same name is no mutual fund hybrid');
 d = debt([bond(), baf()]);
-ok(/across 1 pure debt fund and 1 hybrid fund \(a hybrid counts at its debt share\)/.test(d.basis) && /pure debt mutual funds only \(1 fund\)/.test(d.basis), '9. the note says which funds each figure covers');
+ok(/^Avg Modified Duration & Avg YTM .* across 1 pure debt fund and 1 hybrid fund \(a hybrid counts at its debt share\)/.test(d.basis), '9. the note says which funds the two figures cover');
 
 /* ---- 2. Tata SIF names ---- */
 const sifRec = m1 => ({ type: 'sif', sheet: 'S', inception: '2026-06-08', aum: 1, category: '', manager: '', amc: '', r: { '1M': m1 }, mcap: {} });

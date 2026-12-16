@@ -1,10 +1,10 @@
 /* ============================================================================
-   2026-12-16 — CR-0017: hybrid funds in the average YTM; Tata's SIFs found by house name.
+   2026-12-16 — CR-0017: hybrid funds in the average YTM and duration; Tata's SIFs found by house name.
 
-   1. Average YTM (debt analytics) also takes the mutual fund hybrids, each at
-      its debt share: the same exposure with which it feeds the ratings and
-      issuers of that block. A fund with no known debt share or no YTM stays out.
-      The average modified duration still covers pure debt funds only.
+   1. The average YTM and the average modified duration (debt analytics) also
+      take the mutual fund hybrids, each at its debt share: the same exposure with
+      which it feeds the ratings and issuers of that block. A fund with no known
+      debt share stays out, and so does a figure the MF Monitor does not give.
    2. The vendor lists Tata Mutual Fund's SIFs under their brand only ("Titanium
       Hybrid Long-Short Fund"). A SIF holding that names the house ("Tata ...")
       and matched nothing is tried once more with the brand in place of the house,
@@ -60,19 +60,14 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
     to: '          var w2=hyDebtPct(hy)/100;\n',
   },
   {
-    label: 'average YTM: counters',
+    label: 'averages: counter of hybrids',
     from: '      var yN=0,yD=0,mN=0,mD=0,n=0;\n',
-    to: '      var yN=0,yD=0,mN=0,mD=0,n=0,yDebt=0,yHyb=0;\n',
+    to: '      var yN=0,yD=0,mN=0,mD=0,n=0,nHyb=0;\n',
   },
   {
-    label: 'average YTM: pure debt funds counted',
-    from: '        if(y!=null&&!isNaN(y)){ yN+=y*cv; yD+=cv; used=true; }\n',
-    to: '        if(y!=null&&!isNaN(y)){ yN+=y*cv; yD+=cv; used=true; yDebt++; }\n',
-  },
-  {
-    label: 'average YTM: hybrid funds at their debt share',
+    label: 'averages: hybrid funds at their debt share',
     from: '      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n };\n',
-    to: '      /* CR-0017: mutual fund hybrids, YTM only, each at its debt share (the exposure it has in this block). A hybrid the\n' +
+    to: '      /* CR-0017: mutual fund hybrids, each at its debt share (the exposure it has in this block). A hybrid the\n' +
         '         base file tags Debt is looked up in the hybrid data too. Funds of funds and commodity funds stay out. */\n' +
         '      rows.forEach(function(h){\n' +
         '        if (h.directEquity||h.commodity||h.pcls!=="MF"||h.perfSrc!=="MF"||!h.perfKey) return;\n' +
@@ -82,26 +77,23 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
         '        if (tagDebt && !reNotPureDebt.test(nm)) return;   /* counted above, in full */\n' +
         '        if (!hk && tagDebt && !h.dbKey) hk=matchInClass(h,"MF",hyBy.MF||[],cacheHY);\n' +
         '        if (!hk || !HY[hk] || !HY[hk].db) return;\n' +
-        '        var rec=MFP[h.perfKey], y=rec&&rec.debt?rec.debt.YTM:null, w=(h.cmvCr||0)*hyDebtPct(HY[hk])/100;\n' +
-        '        if (y==null||isNaN(y)||!(w>0)) return;\n' +
-        '        yN+=y*w; yD+=w; yHyb++;\n' +
+        '        var rec=MFP[h.perfKey], b=(rec&&rec.debt)||{}, y=b.YTM, md=b.ModDur, used=false, w=(h.cmvCr||0)*hyDebtPct(HY[hk])/100;\n' +
+        '        if (!(w>0)) return;\n' +
+        '        if (y!=null&&!isNaN(y)){ yN+=y*w; yD+=w; used=true; }\n' +
+        '        if (md!=null&&!isNaN(md)){ mN+=md*w; mD+=w; used=true; }\n' +
+        '        if (used) nHyb++;\n' +
         '      });\n' +
         '      function ct(k,w){ return k+" "+w+" fund"+(k===1?"":"s"); }\n' +
-        '      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, ytmHybrids:yHyb,\n' +
-        '        basis:"Avg YTM is weighted by debt exposure across "+ct(yDebt,"pure debt")+" and "+ct(yHyb,"hybrid")+" (a hybrid counts at its debt share); Avg Modified Duration is CMV-weighted across pure debt mutual funds only ("+ct(n,"").replace("  "," ")+"), per the MF Monitor." };\n',
+        '      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, hybridCount:nHyb,\n' +
+        '        basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+ct(n,"pure debt")+" and "+ct(nHyb,"hybrid")+" (a hybrid counts at its debt share), per the MF Monitor." };\n',
   },
   {
     label: 'debt analytics carries the basis',
     from: 'avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount\n',
-    to: 'avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, ytmHybrids: _dmf.ytmHybrids, basis: _dmf.basis\n',
-  },
-  {
-    label: 'observation sentence: the duration names its funds when hybrids are in the YTM',
-    from: '_dqCP.push("a modified duration of "+debtAnalytics.avgModDur.toFixed(2)+" years");',
-    to: '_dqCP.push("a modified duration of "+debtAnalytics.avgModDur.toFixed(2)+" years"+(debtAnalytics.ytmHybrids?" on its pure debt funds":""));',
+    to: 'avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, hybridCount: _dmf.hybridCount, basis: _dmf.basis\n',
   },
   { label: 'deck note', from: NOTE_OLD, to: '. "+_da0.basis' },
-  { label: 'screen note', from: NOTE_OLD_UI, to: '. \'+da.basis+\'</div>\'' },
+  { label: 'screen note', from: NOTE_OLD_UI, to: '. \'+da.basis.replace(/&/g,\'&amp;\')+\'</div>\'' },
   {
     label: 'workbook heading',
     from: '["Metric (pure debt mutual funds only)","Value"]',

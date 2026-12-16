@@ -2622,7 +2622,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       stocks: normArr(eq_stock,eq_exp).slice(0,20).map(function(o){return {k:o.k,pct:o.pct,mcap:eq_stock_mcap[o.k]||""};})
     };
     var _dmf=(function(){
-      var yN=0,yD=0,mN=0,mD=0,n=0,yDebt=0,yHyb=0;
+      var yN=0,yD=0,mN=0,mD=0,n=0,nHyb=0;
       // pure debt only: exclude hybrid/arbitrage/multi-asset/solution funds even if base-file Asset says 'Debt'
       var reNotPureDebt=/arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|dynamic asset|asset alloc|conservative|aggressive|solution|retirement|children|fund of fund|\bfof\b/i;
       rows.forEach(function(h){
@@ -2633,11 +2633,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         var rec=MFP[h.perfKey]; if(!rec||!rec.debt) return;
         var cv=h.cmvCr||0; if(cv<=0) return;
         var y=rec.debt.YTM, md=rec.debt.ModDur, used=false;
-        if(y!=null&&!isNaN(y)){ yN+=y*cv; yD+=cv; used=true; yDebt++; }
+        if(y!=null&&!isNaN(y)){ yN+=y*cv; yD+=cv; used=true; }
         if(md!=null&&!isNaN(md)){ mN+=md*cv; mD+=cv; used=true; }
         if(used) n++;
       });
-      /* CR-0017: mutual fund hybrids, YTM only, each at its debt share (the exposure it has in this block). A hybrid the
+      /* CR-0017: mutual fund hybrids, each at its debt share (the exposure it has in this block). A hybrid the
          base file tags Debt is looked up in the hybrid data too. Funds of funds and commodity funds stay out. */
       rows.forEach(function(h){
         if (h.directEquity||h.commodity||h.pcls!=="MF"||h.perfSrc!=="MF"||!h.perfKey) return;
@@ -2647,13 +2647,15 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if (tagDebt && !reNotPureDebt.test(nm)) return;   /* counted above, in full */
         if (!hk && tagDebt && !h.dbKey) hk=matchInClass(h,"MF",hyBy.MF||[],cacheHY);
         if (!hk || !HY[hk] || !HY[hk].db) return;
-        var rec=MFP[h.perfKey], y=rec&&rec.debt?rec.debt.YTM:null, w=(h.cmvCr||0)*hyDebtPct(HY[hk])/100;
-        if (y==null||isNaN(y)||!(w>0)) return;
-        yN+=y*w; yD+=w; yHyb++;
+        var rec=MFP[h.perfKey], b=(rec&&rec.debt)||{}, y=b.YTM, md=b.ModDur, used=false, w=(h.cmvCr||0)*hyDebtPct(HY[hk])/100;
+        if (!(w>0)) return;
+        if (y!=null&&!isNaN(y)){ yN+=y*w; yD+=w; used=true; }
+        if (md!=null&&!isNaN(md)){ mN+=md*w; mD+=w; used=true; }
+        if (used) nHyb++;
       });
       function ct(k,w){ return k+" "+w+" fund"+(k===1?"":"s"); }
-      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, ytmHybrids:yHyb,
-        basis:"Avg YTM is weighted by debt exposure across "+ct(yDebt,"pure debt")+" and "+ct(yHyb,"hybrid")+" (a hybrid counts at its debt share); Avg Modified Duration is CMV-weighted across pure debt mutual funds only ("+ct(n,"").replace("  "," ")+"), per the MF Monitor." };
+      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, hybridCount:nHyb,
+        basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+ct(n,"pure debt")+" and "+ct(nHyb,"hybrid")+" (a hybrid counts at its debt share), per the MF Monitor." };
     })();
     var debtAnalytics = {
       hasData: db_exp>0,
@@ -2667,7 +2669,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           return arr.sort(function(a,b){ var r=rgrank(a.k)-rgrank(b.k); return r||(b.pct-a.pct); });
         })(),
       issuers: normArr(db_issuer,db_exp).slice(0,20),
-      avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, ytmHybrids: _dmf.ytmHybrids, basis: _dmf.basis
+      avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, hybridCount: _dmf.hybridCount, basis: _dmf.basis
     };
 
     /* ---- OVERLAP MATRIX (MF + hybrid equity sleeves + PMS w/ stock data; ALL stored holdings, name-normalised, ACTUAL reported weights, Σ min) ---- */
@@ -2894,7 +2896,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var _hqCP=debtAnalytics.ratings.filter(function(r){return /sov|aaa|a1\+/i.test(r.k);}).reduce(function(s,r){return s+r.pct;},0);
       var _dqCP=[];
       if (debtAnalytics.avgYTM!=null) _dqCP.push("an average yield to maturity of "+pct2(debtAnalytics.avgYTM));
-      if (debtAnalytics.avgModDur!=null) _dqCP.push("a modified duration of "+debtAnalytics.avgModDur.toFixed(2)+" years"+(debtAnalytics.ytmHybrids?" on its pure debt funds":""));
+      if (debtAnalytics.avgModDur!=null) _dqCP.push("a modified duration of "+debtAnalytics.avgModDur.toFixed(2)+" years");
       if (_dqCP.length){
         CP.assetAllocation.push("The debt book carries "+_dqCP.join(" and ")+(_hqCP>=50?(", with "+pct2(_hqCP)+" in sovereign / AAA-equivalent paper, keeping credit and interest-rate risk well contained"):"")+".");
       }
@@ -7997,7 +7999,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var dmKpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Avg Modified Duration (yrs)</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Avg YTM</div></div></div>';
-      html+='<div class="card"><h3>Portfolio Analytics — Debt</h3><div class="sub">*Analytics as on '+model.meta.dataDates.analytics+'. Debt sleeve weighted by holding CMV; block sums to 100.00%. '+da.basis+'</div>'+
+      html+='<div class="card"><h3>Portfolio Analytics — Debt</h3><div class="sub">*Analytics as on '+model.meta.dataDates.analytics+'. Debt sleeve weighted by holding CMV; block sums to 100.00%. '+da.basis.replace(/&/g,'&amp;')+'</div>'+
         fundBox(da.funds,da.excluded,'Debt',AM.unit&&AM.unit.cap)+
         '<div class="flex"><div class="col">'+dmKpi+'<h4 style="margin:4px 0;">Credit Rating Distribution</h4><div class="chartbox tall"><canvas id="dbRating"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top 20 Issuers</h4><table class="cz"><tr><th>Issuer</th><th>% Debt</th></tr>'+iss+'</table></div></div></div>';
