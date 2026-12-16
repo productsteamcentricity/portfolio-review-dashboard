@@ -20,7 +20,7 @@ import { missing, present } from '../engine/value.ts';
 import { parseDayText } from '../engine/dates.ts';
 
 /** The embedded blocks, in page order (scripts/build.mjs REFDATA_BLOCKS has the same names in the same order). */
-export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'BENCH_RET', 'STOCK_RET', 'VINTAGE',
+export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_DIRECT', 'BENCH_RET', 'STOCK_RET', 'VINTAGE',
   /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES',
   /* the look-through's (M4b V3, W-29; data/lookthrough-sources.ts): */ 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO',
   'HYBRID_ROWS', 'RATING_MAP'] as const;
@@ -48,6 +48,7 @@ export type RefdataBlocks = {
   MF_PERF: Record<string, MonitorScheme>;
   MF_PERF_DIRECT: Record<string, MonitorScheme>;
   SIF_PERF: Record<string, SifScheme>;
+  SIF_PERF_DIRECT: Record<string, SifScheme>;
   BENCH_RET: Record<string, MonitorBenchmark>;
   STOCK_RET: Record<string, StockReturnRecord>;
   VINTAGE: Vintage;

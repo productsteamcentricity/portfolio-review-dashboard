@@ -7,7 +7,7 @@
   PR #258 (merged 15 Dec 17:39, main `d72117c`). The updated SIF file (regular plans) is live with PR #259 (merged 15 Dec 19:19, main `7c4e30c`);
   the live page is then 16,578,116 bytes, MD5 `60d7130f7075f16a8f4ea72473633c7c`, and `/next/` 12,763,007 bytes, SHA-256
   `76c6ad59ab028b6078c6b5c1e6d686f7690af2d0c75fe75202b26d9988741d8f`. The Direct SIF file has its place in CR-0016 (PR #261, in review; it waits for the owner's "publish"). Log: docs/refresh-log/2026-11.md,
-  sections 8 to 11.
+  sections 8 to 12.
 
 - **Records (15 Dec 2026, registers-26, docs only):** PRs #260, #262, #263 and #264 below (15 Dec 2026), the Moderator's decisions D178 to D191 under the delegation of 10 Dec 2026 (D183 overturns parts of D179 and D181; D185 replaces D178 and part of D182), and the owner's row on the updated SIF files (the Direct file now has its place in CR-0016, in review as PR #261). Main at the time of the last of these pull requests `85ac478`; `/next/` after it 12,766,710 bytes, SHA-256 `0b5af8b63897711af6ffa6c000740cb667480ce2137d7e7348d4283c4e364519` (it was 12,763,007 bytes at registers-25). The live page is unchanged by all four: 16,578,116 bytes. Merge times are those of the merge commits (IST).
 

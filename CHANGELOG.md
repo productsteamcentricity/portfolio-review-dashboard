@@ -4,6 +4,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (CR-0016: SIF Direct-plan returns in the Direct view, on both dashboards; in review, not published)
+- **`SIF_PERF_DIRECT`**, 41 schemes as on 30 Nov 2026, and the Direct view of the Performance tab for SIFs. `index.html` MD5
+  `60D7130F7075F16A8F4EA72473633C7C` → `AEBF54D39DB4C43CF293559EEE676BB7` (16,578,116 → 16,591,426 bytes). Record:
+  [CR-0016](docs/change-requests/CR-0016-sif-direct-returns.md); log: [docs/refresh-log/2026-11.md](docs/refresh-log/2026-11.md), section 12.
+- **check-invariants** stops when the two SIF blocks are of different months.
+
 ### Data (SIF performance from the updated regular file, 30 Nov 2026; live on 15 Dec 2026, PR #259)
 - **`SIF_PERF` 30 → 41 schemes**; the returns of the 30 are unchanged, their AUM is updated. `index.html` MD5
   `ED9F09362BFF45CD33F81FD05F82EE0F` → `60D7130F7075F16A8F4EA72473633C7C` (16,574,463 → 16,578,116 bytes); no other block changes.

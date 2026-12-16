@@ -177,6 +177,15 @@
       "sha256": "841d827ad728811b04e69389fda17240f4ae6f88929e9785a9d6afe2d52072fd",
       "source": "DS-V3 SIF Monitor, Accord"
     },
+    "SIF_PERF_DIRECT": {
+      "asOn": "2026-11-30",
+      "asOnFrom": "DATA_DATES.sifDirect",
+      "class": "P",
+      "file": "SIF_PERF_DIRECT.json",
+      "records": 41,
+      "sha256": "7f42122064f045168b793d214b3a89225304ae59097879d44d6f43bb29c63037",
+      "source": "DS-V3 SIF Monitor (Direct), Accord"
+    },
     "STOCK_INFO": {
       "asOn": null,
       "asOnReason": "the embedded data records no as-on date for this block",
@@ -218,7 +227,8 @@
     "performance": "30 Nov 2026",
     "ranks": "15 Aug 2026",
     "risk": "30 Nov 2026",
-    "sif": "30 Nov 2026"
+    "sif": "30 Nov 2026",
+    "sifDirect": "30 Nov 2026"
   },
   "notExtracted": {
     "DATA_DATES": "kept in VINTAGE.json as legacyDataDates (parity row E-107)",

@@ -35,7 +35,7 @@ before(() => {
   const ctx = committedMatchContext();
   const src = {
     MF: refdataBlock('MF_PERF'), MF_DIRECT: refdataBlock('MF_PERF_DIRECT'), PMS: refdataBlock('PMS_PERF'), AIF: refdataBlock('AIF_PERF'),
-    SIF: refdataBlock('SIF_PERF'), STOCK: refdataBlock('STOCK_RET'), BENCH: refdataBlock('BENCH_RET'), asOn: {},
+    SIF: refdataBlock('SIF_PERF'), SIF_DIRECT: refdataBlock('SIF_PERF_DIRECT'), STOCK: refdataBlock('STOCK_RET'), BENCH: refdataBlock('BENCH_RET'), asOn: {},
     rules: parseProductClassRules(refdataBlock('PRODUCT_CLASS_RULES')),
   } as unknown as PerformanceSources;
   for (const f of fixtures) {

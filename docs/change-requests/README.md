@@ -29,4 +29,5 @@ Monthly data refreshes are recorded separately in [`../refresh-log/`](../refresh
 | [CR-0012](CR-0012-lp16b-platform-product-names.md) | 26 Nov 2026 | LP-16b: the platform's Product Name values (Global Exposure, Bonds, P2P Lending, Unlisted-Direct, AIF-Listed); rupee bonds and NCDs | In review |
 | [CR-0013](CR-0013-irr-si-sheets.md) | 26 Nov 2026 | KI-301 (IRR-SI): the IRR cashflow file's since-inception sheets, never its YTD or QTD sheets | Live (PR #53, 27 Nov 2026) |
 | [CR-0014](CR-0014-market-update-slides-dec-2026.md) | 10 Dec 2026 | The six Market Update slides replaced by the Dec 2026 pagers, labelled "Dec 2026"; nothing else changed | Live (PR #178, 10 Dec 2026) |
+| [CR-0016](CR-0016-sif-direct-returns.md) | 15 Dec 2026 | SIF Direct-plan returns in the Direct view of the Performance tab, on both dashboards | In review |
 | CR-0015 | 13 Dec 2026 | The live page's join of IRR-file transactions to holdings (prepared for the owner's approval, not published) | In preparation (the change request file comes with its branch) |

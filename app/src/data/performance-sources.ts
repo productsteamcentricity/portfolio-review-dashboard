@@ -226,6 +226,8 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
     PMS: readBlock('PMS_PERF', text) as PerformanceSources['PMS'],
     AIF: readBlock('AIF_PERF', text) as PerformanceSources['AIF'],
     SIF: (up.SIF_PERF ?? readBlock('SIF_PERF', text)) as PerformanceSources['SIF'],
+    /* CR-0016: with an uploaded SIF Monitor the built-in Direct plans are not used (they may be of another date) */
+    SIF_DIRECT: up.SIF_PERF ? null : readBlock('SIF_PERF_DIRECT', text) as PerformanceSources['SIF'],
     STOCK: readBlock('STOCK_RET', text) as PerformanceSources['STOCK'],
     BENCH: (up.BENCH_RET ?? readBlock('BENCH_RET', text)) as PerformanceSources['BENCH'],
     asOn: {
@@ -234,6 +236,7 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
       PMS: asOnOf('PMS_PERF', text),
       AIF: asOnOf('AIF_PERF', text),
       SIF: up.SIF_PERF ? returnDataDay(uploads.dates.SIF_PERF, 'SIF Monitor') : asOnOf('SIF_PERF', text),
+      ...(up.SIF_PERF ? {} : { SIF_DIRECT: asOnOf('SIF_PERF_DIRECT', text) }),
       STOCK: asOnOf('STOCK_RET', text),
       BENCH: up.BENCH_RET ? returnDataDay(uploads.dates.BENCH_RET, 'MF Monitor') : asOnOf('BENCH_RET', text),
     },
