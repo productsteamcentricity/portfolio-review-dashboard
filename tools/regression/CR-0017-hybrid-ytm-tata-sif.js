@@ -37,6 +37,9 @@ d = debt([baf()]);
 ok(near(d.avgYTM, 8) && near(d.avgModDur, 1), '4. a book of one hybrid: its own YTM and duration');
 d = debt([bond(), hold(CON, 4, 'Debt', 'Conservative Hybrid')]);   /* debt share 100 - 25 = 75%: 28 + 3 x 9 = 55 over 7 */
 ok(near(d.avgYTM, 55 / 7) && near(d.avgModDur, 15 / 7), '5. a conservative hybrid the base file tags Debt counts once, at its debt share: 55 / 7 = 7.86%, 15 / 7 = 2.14 years');
+ok(near(d.exposureCr, 7) && d.funds.length === 2 && d.excluded.length === 0, '5b. and the ratings, issuers and exposure cover the same 7 Cr');
+{ const r = [hold(CON, 4, 'Debt', 'Savings')]; const m = E.computeReview(r, REFX, { familyName: 'Test', asOnDate: '30 Nov 2026' });
+  ok(near(m.debtAnalytics.avgYTM, 9) && near(m.debtAnalytics.exposureCr, 3) && r[0].asset === 'Debt', '5c. whatever its category says; the asset allocation keeps the base file\'s Debt'); }
 d = debt([bond(), hold(ARB, 5, 'Hybrid', 'Arbitrage')]);   /* 28 + 2 x 6 = 40 over 6 */
 ok(near(d.avgYTM, 40 / 6) && near(d.avgModDur, 12.2 / 6), '6. an arbitrage fund, a hybrid in this block: 40 / 6 = 6.67%, 12.2 / 6 = 2.03 years');
 d = debt([bond(), hold(NOY, 10, 'Hybrid', 'Aggressive Hybrid'), hold(FOF, 10, 'Hybrid', 'Multi Asset')]);
@@ -44,7 +47,7 @@ ok(near(d.avgYTM, 7) && near(d.avgModDur, 15 / 7) && d.hybridCount === 1, '7. a 
 d = debt([bond(), baf(), hold(BAF, 10, 'Hybrid', 'Balanced Advantage', 'AIF')]);
 ok(near(d.avgYTM, 48 / 6.5), '8. an AIF of the same name is no mutual fund hybrid');
 d = debt([bond(), baf()]);
-ok(/^Avg Modified Duration & Avg YTM .* across 1 pure debt fund and 1 hybrid fund \(a hybrid counts at its debt share\)/.test(d.basis), '9. the note says which funds the two figures cover');
+ok(/across 1 pure debt and 1 hybrid funds \(hybrids at their debt share\)/.test(d.basis) && /across 1 pure debt fund, where/.test(debt([bond()]).basis), '9. the note says which funds the two figures cover');
 
 /* ---- 2. Tata SIF names ---- */
 const sifRec = m1 => ({ type: 'sif', sheet: 'S', inception: '2026-06-08', aum: 1, category: '', manager: '', amc: '', r: { '1M': m1 }, mcap: {} });

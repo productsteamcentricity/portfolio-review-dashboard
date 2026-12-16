@@ -3,8 +3,10 @@
 
    1. The average YTM and the average modified duration (debt analytics) also
       take the mutual fund hybrids, each at its debt share: the same exposure with
-      which it feeds the ratings and issuers of that block. A fund with no known
-      debt share stays out, and so does a figure the MF Monitor does not give.
+      which it feeds the ratings and issuers of that block. A figure the MF Monitor
+      does not give stays out. So that the whole block covers the same funds, a
+      hybrid scheme the base file tags Debt is read as a hybrid in the look-through
+      (as arbitrage is); the asset allocation keeps the base file's tag.
    2. The vendor lists Tata Mutual Fund's SIFs under their brand only ("Titanium
       Hybrid Long-Short Fund"). A SIF holding that names the house ("Tata ...")
       and matched nothing is tried once more with the brand in place of the house,
@@ -40,6 +42,16 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
     to: 'else if (isSIF){ h.perfKey=matchSIF(h.name); if(h.perfKey)h.perfSrc="SIF"; }',
   },
   {
+    label: 'routing: a hybrid tagged Debt is read as a hybrid in the look-through',
+    from: '      if (h.commodity){\n        // commodity funds are EXCLUDED',
+    to: '      /* CR-0017: its performance record says hybrid and its hybrid data exists; the asset allocation keeps the base tag */\n' +
+        '      if (aLower==="debt" && _cls==="MF" && !h.commodity){\n' +
+        '        var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF);\n' +
+        '        if (_pk && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY)) h.anAsset=aLower="hybrid";\n' +
+        '      }\n' +
+        '      if (h.commodity){\n        // commodity funds are EXCLUDED',
+  },
+  {
     label: 'debt share of a hybrid, one place',
     from: '    function addPct(obj,k,v){ obj[k]=(obj[k]||0)+v; }\n    rows.forEach(function(h){\n      var Cv=h.cmvCr;\n',
     to: '    function addPct(obj,k,v){ obj[k]=(obj[k]||0)+v; }\n' +
@@ -67,30 +79,33 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
   {
     label: 'averages: hybrid funds at their debt share',
     from: '      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n };\n',
-    to: '      /* CR-0017: mutual fund hybrids, each at its debt share (the exposure it has in this block). A hybrid the\n' +
-        '         base file tags Debt is looked up in the hybrid data too. Funds of funds and commodity funds stay out. */\n' +
+    to: '      /* CR-0017: mutual fund hybrids, each at its debt share: the exposure it has in this block */\n' +
         '      rows.forEach(function(h){\n' +
-        '        if (h.directEquity||h.commodity||h.pcls!=="MF"||h.perfSrc!=="MF"||!h.perfKey) return;\n' +
-        '        var nm=(h.category||"")+" "+(h.name||"");\n' +
-        '        if (/\\bfofs?\\b|fund of funds?/i.test(nm)) return;\n' +
-        '        var tagDebt=String(h.asset||"").toLowerCase()==="debt", hk=h.hyKey;\n' +
-        '        if (tagDebt && !reNotPureDebt.test(nm)) return;   /* counted above, in full */\n' +
-        '        if (!hk && tagDebt && !h.dbKey) hk=matchInClass(h,"MF",hyBy.MF||[],cacheHY);\n' +
-        '        if (!hk || !HY[hk] || !HY[hk].db) return;\n' +
-        '        var rec=MFP[h.perfKey], b=(rec&&rec.debt)||{}, y=b.YTM, md=b.ModDur, used=false, w=(h.cmvCr||0)*hyDebtPct(HY[hk])/100;\n' +
+        '        if (!h.hyKey||!HY[h.hyKey].db||h.perfSrc!=="MF"||!h.perfKey) return;\n' +
+        '        if (/\\bfofs?\\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))) return;\n' +
+        '        var rec=MFP[h.perfKey], b=(rec&&rec.debt)||{}, y=b.YTM, md=b.ModDur, used=false, w=(h.cmvCr||0)*hyDebtPct(HY[h.hyKey])/100;\n' +
         '        if (!(w>0)) return;\n' +
         '        if (y!=null&&!isNaN(y)){ yN+=y*w; yD+=w; used=true; }\n' +
         '        if (md!=null&&!isNaN(md)){ mN+=md*w; mD+=w; used=true; }\n' +
         '        if (used) nHyb++;\n' +
         '      });\n' +
-        '      function ct(k,w){ return k+" "+w+" fund"+(k===1?"":"s"); }\n' +
         '      return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, hybridCount:nHyb,\n' +
-        '        basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+ct(n,"pure debt")+" and "+ct(nHyb,"hybrid")+" (a hybrid counts at its debt share), per the MF Monitor." };\n',
+        '        basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+n+" pure debt"+(nHyb?" and "+nHyb+" hybrid":"")+" fund"+(n+nHyb===1?"":"s")+(nHyb?" (hybrids at their debt share)":"")+", where the MF Monitor gives the figure." };\n',
   },
   {
     label: 'debt analytics carries the basis',
     from: 'avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount\n',
     to: 'avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, hybridCount: _dmf.hybridCount, basis: _dmf.basis\n',
+  },
+  {
+    label: 'averages: a fund read as a hybrid is not counted in full',
+    from: '        if (h.directEquity||h.commodity) return;\n        if (String(h.asset||"").toLowerCase()!=="debt") return;\n',
+    to: '        if (h.directEquity||h.commodity||h.hyKey) return;\n        if (String(h.asset||"").toLowerCase()!=="debt") return;\n',
+  },
+  {
+    label: 'post-rebalancing card: the same note',
+    from: 'Debt sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>',
+    to: 'Debt sleeve weighted by rebalanced CMV; block sums to 100.00%. \'+rbEsc2(da.basis)+\'</div>',
   },
   { label: 'deck note', from: NOTE_OLD, to: '. "+_da0.basis' },
   { label: 'screen note', from: NOTE_OLD_UI, to: '. \'+da.basis.replace(/&/g,\'&amp;\')+\'</div>\'' },

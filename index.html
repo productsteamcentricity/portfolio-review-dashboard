@@ -2090,6 +2090,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if (k){ h.eqSrc = "uploaded"; return k; }
         return matchInClass(h,_cls,_eqC,_eqCache);
       };
+      /* CR-0017: its performance record says hybrid and its hybrid data exists; the asset allocation keeps the base tag */
+      if (aLower==="debt" && _cls==="MF" && !h.commodity){
+        var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF);
+        if (_pk && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY)) h.anAsset=aLower="hybrid";
+      }
       if (h.commodity){
         // commodity funds are EXCLUDED from equity & debt look-through analytics (still shown in allocation/holdings/performance)
       } else if (_cls==="SIF"){
@@ -2626,7 +2631,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       // pure debt only: exclude hybrid/arbitrage/multi-asset/solution funds even if base-file Asset says 'Debt'
       var reNotPureDebt=/arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|dynamic asset|asset alloc|conservative|aggressive|solution|retirement|children|fund of fund|\bfof\b/i;
       rows.forEach(function(h){
-        if (h.directEquity||h.commodity) return;
+        if (h.directEquity||h.commodity||h.hyKey) return;
         if (String(h.asset||"").toLowerCase()!=="debt") return;
         if (reNotPureDebt.test((h.category||"")+" "+(h.name||""))) return;   // pure debt MFs only
         if (h.perfSrc!=="MF"||!h.perfKey) return;
@@ -2637,25 +2642,18 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(md!=null&&!isNaN(md)){ mN+=md*cv; mD+=cv; used=true; }
         if(used) n++;
       });
-      /* CR-0017: mutual fund hybrids, each at its debt share (the exposure it has in this block). A hybrid the
-         base file tags Debt is looked up in the hybrid data too. Funds of funds and commodity funds stay out. */
+      /* CR-0017: mutual fund hybrids, each at its debt share: the exposure it has in this block */
       rows.forEach(function(h){
-        if (h.directEquity||h.commodity||h.pcls!=="MF"||h.perfSrc!=="MF"||!h.perfKey) return;
-        var nm=(h.category||"")+" "+(h.name||"");
-        if (/\bfofs?\b|fund of funds?/i.test(nm)) return;
-        var tagDebt=String(h.asset||"").toLowerCase()==="debt", hk=h.hyKey;
-        if (tagDebt && !reNotPureDebt.test(nm)) return;   /* counted above, in full */
-        if (!hk && tagDebt && !h.dbKey) hk=matchInClass(h,"MF",hyBy.MF||[],cacheHY);
-        if (!hk || !HY[hk] || !HY[hk].db) return;
-        var rec=MFP[h.perfKey], b=(rec&&rec.debt)||{}, y=b.YTM, md=b.ModDur, used=false, w=(h.cmvCr||0)*hyDebtPct(HY[hk])/100;
+        if (!h.hyKey||!HY[h.hyKey].db||h.perfSrc!=="MF"||!h.perfKey) return;
+        if (/\bfofs?\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))) return;
+        var rec=MFP[h.perfKey], b=(rec&&rec.debt)||{}, y=b.YTM, md=b.ModDur, used=false, w=(h.cmvCr||0)*hyDebtPct(HY[h.hyKey])/100;
         if (!(w>0)) return;
         if (y!=null&&!isNaN(y)){ yN+=y*w; yD+=w; used=true; }
         if (md!=null&&!isNaN(md)){ mN+=md*w; mD+=w; used=true; }
         if (used) nHyb++;
       });
-      function ct(k,w){ return k+" "+w+" fund"+(k===1?"":"s"); }
       return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, hybridCount:nHyb,
-        basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+ct(n,"pure debt")+" and "+ct(nHyb,"hybrid")+" (a hybrid counts at its debt share), per the MF Monitor." };
+        basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+n+" pure debt"+(nHyb?" and "+nHyb+" hybrid":"")+" fund"+(n+nHyb===1?"":"s")+(nHyb?" (hybrids at their debt share)":"")+", where the MF Monitor gives the figure." };
     })();
     var debtAnalytics = {
       hasData: db_exp>0,
@@ -10839,7 +10837,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var dkpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Avg Modified Duration (yrs)</div></div>'+
         '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Avg YTM</div></div></div>';
-      html+='<div class="card"><h3>Post-Rebalancing Analytics — Debt</h3><div class="sub">*The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Debt sleeve weighted by rebalanced CMV; block sums to 100.00%.</div>'+
+      html+='<div class="card"><h3>Post-Rebalancing Analytics — Debt</h3><div class="sub">*The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Debt sleeve weighted by rebalanced CMV; block sums to 100.00%. '+rbEsc2(da.basis)+'</div>'+
         '<div class="flex"><div class="col">'+dkpi+'<h4 style="margin:4px 0;">Credit Rating Distribution</h4><div class="chartbox tall"><canvas id="rbDbRating"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top 20 Issuers</h4><table class="cz"><tr><th>Issuer</th><th>% Debt</th></tr>'+iss+'</table></div></div></div>';
     }
