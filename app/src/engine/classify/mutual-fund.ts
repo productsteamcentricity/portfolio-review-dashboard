@@ -20,7 +20,7 @@
 //   4. a way of buying (SIP, STP, SWP), a bare "Fund" or "Scheme", a fund with no known type ("Infrastructure Fund") or a
 //      type with no fund word ("Liquid"; W-167): the holding decides, by its match in the mutual fund data (exact or
 //      pinned only: a proposed name match is a similarity guess, D195 (4); a matched fund counts whatever its name says,
-//      pension or retirement included), else by a fund word in its name that names no other kind;
+//      pension or retirement included), else, for a way of buying only, by a fund word in its name that names no other kind;
 //   5. anything else is not a mutual fund, with its reason.
 // The matcher asks this reader too (engine/match/resolve-holdings.ts isShareHolding, W-167): a product that is a share
 // only through "SIP" goes to the mutual fund data when this reader, given the holding's match there, says a fund.
@@ -100,8 +100,9 @@ export function withoutWaysOfBuying(text: string): string {
 const MF_FUND_WORDS = [...words.fundWords.mutualFund, ...words.fundWords.etf];
 const CONFIRMED = new Set(['exact', 'pinned']);
 
-/** Step 4: the holding decides (its match, else its name). */
-function byHolding(h: MutualFundHolding, what: string, rules: readonly ProductClassRule[]): MutualFundReading {
+/** Step 4: the holding decides: its match, and for a way of buying else its name. `nameCounts` is false for a label that
+ * leaves the kind of fund open ("Real Estate Fund", "Debt"): an unmatched AIF has "Fund" in its name too. */
+function byHolding(h: MutualFundHolding, what: string, rules: readonly ProductClassRule[], nameCounts: boolean): MutualFundReading {
   const ref = h.instrument ?? null;
   if (ref && ref.vendorKey && CONFIRMED.has(ref.resolution.confidence)) {
     if (ref.productClass === 'MF') return { isMf: true, how: 'matched', reason: `${what}; the holding is matched in the mutual fund data`, productNamesType: false };
@@ -110,8 +111,8 @@ function byHolding(h: MutualFundHolding, what: string, rules: readonly ProductCl
   const name = String(h.instrumentName ?? '');
   const nameKind = otherKind(name, rules, true);
   if (nameKind !== null) return { isMf: false, how: 'way-of-buying', reason: `${what}; the instrument name names ${nameKind}`, productNamesType: false };
-  if (has(norm(name), MF_FUND_WORDS)) return { isMf: true, how: 'name-fund-word', reason: `${what}; the instrument name says a fund`, productNamesType: false };
-  return { isMf: false, how: 'way-of-buying', reason: `${what}; the holding is not matched in the mutual fund data and its name gives no fund word`, productNamesType: false };
+  if (nameCounts && has(norm(name), MF_FUND_WORDS)) return { isMf: true, how: 'name-fund-word', reason: `${what}; the instrument name says a fund`, productNamesType: false };
+  return { isMf: false, how: 'way-of-buying', reason: `${what}; the holding is not matched in the mutual fund data${nameCounts ? ' and its name gives no fund word' : ''}`, productNamesType: false };
 }
 
 /** Whether a holding is a mutual fund, with the reason (the order in the header). `rules`: the shared product table. */
@@ -127,13 +128,13 @@ export function readMutualFund(h: MutualFundHolding, rules: readonly ProductClas
   const typed = has(t, MF.typesAlone) || (has(t, MF.types) && has(t, MF.fundNouns));
   if (has(t, MF.shorthands)) return { isMf: true, how: 'shorthand', reason: `the product ${q} is a shorthand of mutual fund`, productNamesType: typed || has(t, MF.types) };
   if (typed) return { isMf: true, how: 'type', reason: `the product ${q} names a type of mutual fund`, productNamesType: true };
-  if (has(t, words.sipWords.words) || has(t, MF.waysOfBuying)) return byHolding(h, `the product ${q} is a way of buying, not a product`, rules);
+  if (has(t, words.sipWords.words) || has(t, MF.waysOfBuying)) return byHolding(h, `the product ${q} is a way of buying, not a product`, rules, true);
   const bare = t.replace(/[^a-z0-9]+/g, ' ').trim();
-  if (MF.fundNouns.includes(bare)) return byHolding(h, `the product ${q} names no kind of fund`, rules);
+  if (MF.fundNouns.includes(bare)) return byHolding(h, `the product ${q} names no kind of fund`, rules, false);
   /* W-167: "Infrastructure Fund" (a fund, no known type) and "Liquid" (a type, no fund word) are decided by the holding
      too, by the same match rule */
-  if (has(t, MF.fundNouns)) return byHolding(h, `the product ${q} names a fund but no type of mutual fund`, rules);
-  if (has(t, MF.types)) return byHolding(h, `the product ${q} names a type of mutual fund but no fund`, rules);
+  if (has(t, MF.fundNouns)) return byHolding(h, `the product ${q} names a fund but no type of mutual fund`, rules, false);
+  if (has(t, MF.types)) return byHolding(h, `the product ${q} names a type of mutual fund but no fund`, rules, false);
   return { isMf: false, how: 'no-fund-word', reason: `the product ${q} names no mutual fund`, productNamesType: false };
 }
 

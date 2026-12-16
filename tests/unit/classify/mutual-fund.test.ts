@@ -34,9 +34,9 @@ const TABLE: ReadonlyArray<readonly [string, boolean, string]> = [
   ['Balanced Advantage Scheme', true, 'type'],
   // ways of buying and bare fund words: the holding decides (step 4)
   ['SIP', true, 'name-fund-word'], ['sip', true, 'name-fund-word'], ['Equity SIP', true, 'name-fund-word'], ['Systematic Investment Plan', true, 'name-fund-word'],
-  ['STP', true, 'name-fund-word'], ['SWP', true, 'name-fund-word'], ['Fund', true, 'name-fund-word'], ['FUNDS', true, 'name-fund-word'], ['Scheme', true, 'name-fund-word'],
+  ['STP', true, 'name-fund-word'], ['SWP', true, 'name-fund-word'], ['Fund', false, 'way-of-buying'], ['FUNDS', false, 'way-of-buying'], ['Scheme', false, 'way-of-buying'],
   // W-167: a fund with no known type, and a type with no fund word, are decided by the holding too
-  ['Infrastructure Fund', true, 'name-fund-word'], ['Liquid', true, 'name-fund-word'], ['Debt', true, 'name-fund-word'],
+  ['Infrastructure Fund', false, 'way-of-buying'], ['Liquid', false, 'way-of-buying'], ['Debt', false, 'way-of-buying'],
   // other kinds (step 2), whatever else they say
   ['AIF Debt Fund', false, 'other-kind'], ['AIF', false, 'other-kind'], ['PMS', false, 'other-kind'], ['PMS Equity Fund', false, 'other-kind'], ['SIF', false, 'other-kind'],
   ['Hedge Fund', false, 'other-kind'], ['Venture Capital Fund', false, 'other-kind'], ['Provident Fund', false, 'other-kind'], ['PPF', false, 'other-kind'],
@@ -98,6 +98,9 @@ describe('W-165: a way of buying, decided by the holding (D195 (3))', () => {
   test('a fund word in a name that names another kind does not count', () => {
     assert.equal(readMutualFund(h('SIP', 'Zeta Invented PMS Fund')).isMf, false);
     assert.equal(readMutualFund(h('Fund', 'Zeta Invented AIF Fund II')).isMf, false);
+    // an open label needs the match: an unmatched real estate or infrastructure fund is usually an AIF, and "Fund" in its name says nothing
+    for (const p of ['Real Estate Fund', 'Infrastructure Fund', 'Debt', 'Fund']) assert.equal(readMutualFund(h(p, 'Zeta Invented Real Estate Fund')).isMf, false, p);
+    assert.equal(readMutualFund(h('SIP', 'Zeta Invented Value Fund')).isMf, true);
     assert.equal(readMutualFund(h('Scheme', 'Zeta Invented Pension Scheme')).isMf, false);
   });
   test('a type product needs no match and ignores the name', () => {
