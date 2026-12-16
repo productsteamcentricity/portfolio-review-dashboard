@@ -57,7 +57,7 @@ test('amendment 5: each loop keeps the pattern\'s own flags (an /i form fires in
   assert.equal(globalOf(/a/).flags, 'g');
   for (const f of [...ASSERTED, ...ASSERTED_W115B, ...ASSERTED_W115D]) assert.ok(globalOf(f.re).flags.includes('g'), f.id);
   assert.equal(scanTexts(textsOf('THE REVIEW SCREEN')).hits.length, 2);
-  // the id forms stay after the placeholder exemption (amendment 5): the C-05 placeholder's "(Q-07)" is not a hit
+  // the id forms are asserted on every text (amendment 5; W-166: no placeholder exemption any more)
   assert.ok(ASSERTED_W115B.some((f) => f.id === 'decision-id') && !ASSERTED.some((f) => f.id === 'decision-id'));
 });
 

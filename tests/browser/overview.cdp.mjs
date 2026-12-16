@@ -14,7 +14,7 @@
 // For each mode (M1.4 fix round decisions in brackets):
 //   1. the page loads under its CSP with no violation, console error or exception, and requests nothing but itself;
 //   2. section 1 before a file: the stage strip at Upload, "No file", Accept not available with its reason, the
-//      disclaimer's status, the MF Screener slot (M10), an empty source register; the Templates group offers both
+//      approved disclaimer, the MF Screener slot (M10), an empty source register; the Templates group offers both
 //      templates, and the base file template downloads by a real click with no file loaded (U-06);
 //   3. refusals as sentences [L15]: a 21 MB file and a damaged workbook; a file with no holding is refused, Accept
 //      does nothing [L14]; after every pick the focus is on the new file input, never the body [L13]; the review bar
@@ -403,8 +403,8 @@ async function runMode({ browser, mode, files, opt, expect }) {
     s0.stage === 'Upload' && s0.chip === 'No file' && s0.acceptUnavailable && s0.reason === 'Choose a base file first.' && s0.register.length === 0, s0);
   const disclaimer = await page.eval(TEXT('#group-inputs'));
   const screener = await page.eval(TEXT('#group-screener-pack'));
-  expect('"Disclaimer in use" shows its status, and the MF Screener slot says the pack is not loaded (M10, W-45)',
-    /not available in supplied data/.test(disclaimer ?? '') && /MF Screener data pack not loaded/.test(screener ?? ''), { disclaimer, screener });
+  expect('"Disclaimer in use" shows the approved disclaimer, and the MF Screener slot says the pack is not loaded (M10, W-45)',
+    /in use in every deck/.test(disclaimer ?? '') && /This material is intended for informational purposes only/.test(disclaimer ?? '') && /MF Screener data pack not loaded/.test(screener ?? ''), { disclaimer, screener });
   // The Templates group (U-06): both templates before any file; the base file template by a real click.
   const templates = await page.eval(`[...document.querySelectorAll('#group-templates button')].map((b) => b.textContent.trim())`);
   expect('the Templates group offers the base file and the transactions (IRR) file templates before any file',

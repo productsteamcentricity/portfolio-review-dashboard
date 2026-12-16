@@ -306,8 +306,27 @@ const W1: Book = {
   ],
 };
 
+/**
+ * W-165 (the owner's ruling of 16 Dec 2026; D195; KI-513): a mutual fund written "MF", and one written "Liquid Fund" with
+ * no category. The live product test (KI-099) knows neither as a mutual fund and leaves both without a class ("No row in
+ * the tax rules covers this product or category."); the new engine asks the one reader (engine/classify/mutual-fund.ts):
+ * the "MF" flexi cap fund is an equity mutual fund, and the liquid fund, its product read as its category, a debt mutual
+ * fund. Ledger TX-18 onward. Hand-worked: one lot each of 100 u bought 1 Feb 2024 at 100 (10,000); as on 30 Sep 2026 the
+ * flexi cap lot is long (over 12 months): CMV 12,000, gain 2,000; the liquid fund (Sec. 76, always short): short 10,600,
+ * gain 600.
+ */
+const W165_FLEXI = 'Sample Labels Flexi Cap Fund - Regular Plan - Growth';
+const W165_LIQUID = 'Sample Labels Liquid Fund - Regular Plan - Growth';
+const W165: Book = {
+  id: 'tax-w165', asOn: day(2026, 9, 30),
+  book: [hold(A, W165_FLEXI, 'Flexi Cap Fund', 'Equity', 'MF', 100, 10000, 12000), hold(A, W165_LIQUID, '', 'Equity', 'Liquid Fund', 100, 10000, 10600),
+    // the same kind of holding written "Mutual Funds", which both sides class alike (and which keep the guard below honest)
+    ...Array.from({ length: 16 }, (_, i) => hold(B, `Sample Labels Twin ${i + 1} Fund - Regular Plan - Growth`, 'Flexi Cap Fund', 'Equity', MF, 100, 10000, 11000 + i * 100))],
+  flows: [flow(A, W165_FLEXI, [2024, 2, 1], 'Purchase', 100, -10000), flow(A, W165_LIQUID, [2024, 2, 1], 'Purchase', 100, -10000)],
+};
+
 const BOOKS: Book[] = [CORE, OD16, OD15, annivBook('tax-anniv-on', day(2026, 9, 30)), annivBook('tax-anniv-after', day(2026, 10, 1)),
-  annivBook('tax-leap-on', day(2025, 2, 28)), annivBook('tax-leap-after', day(2025, 3, 1)), USUAL_BEFORE, LISTED_ETF, KI065, INVESTED_ZERO, GATE_B, R2C, W1];
+  annivBook('tax-leap-on', day(2025, 2, 28)), annivBook('tax-leap-after', day(2025, 3, 1)), USUAL_BEFORE, LISTED_ETF, KI065, INVESTED_ZERO, GATE_B, R2C, W1, W165];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Both sides in one shape
@@ -451,8 +470,9 @@ describe('holdings tax parity with the live computeTaxation and taxClassify (E-4
   test('every ledger entry is used, and each is a recorded correction', () => {
     assert.deepEqual(LEDGER.entries.filter((e) => !used.has(e.id)).map((e) => e.id), []);
     for (const e of LEDGER.entries) {
-      assert.equal(e.class, 'correction', e.id);
-      assert.match(e.reference, /\b(OD-12|OD-15|OD-16|OD-2|KI-065|KI-099|KI-037|AC-18)\b/, e.id);
+      // W-165: 'deliberate' is a difference the owner ruled (16 Dec 2026, D195), not a defect of the live page
+      assert.ok(e.class === 'correction' || (e.class === 'deliberate' && /\bKI-513\b/.test(e.reference)), e.id);
+      assert.match(e.reference, /\b(OD-12|OD-15|OD-16|OD-2|KI-065|KI-099|KI-037|AC-18|KI-513)\b/, e.id);
     }
   });
   test('the books agree on most of what they compare (a guard against an empty comparison)', () => {
@@ -502,7 +522,8 @@ const HARVEST: Book = {
   ],
 };
 
-const ROLLUP_BOOKS: Book[] = [...BOOKS, HARVEST];
+// W-165: the roll-ups of tax-w165 follow from its two classes (TX-18 to TX-21) and are not compared again here.
+const ROLLUP_BOOKS: Book[] = [...BOOKS.filter((b) => b !== W165), HARVEST];
 /**
  * A roll-up entry is field-level (R2 S-6): `scopes` and `fields` list exactly the scopes and fields that differ, and
  * every pair of them must be used; or, for a difference that is genuinely a whole area (TXR-11), one `scope` ('*' or a
@@ -681,7 +702,8 @@ describe('roll-ups and harvest parity with the live summarise, taxRollup and tax
   test('every rollupEntries entry is used, and each is a recorded correction', () => {
     assert.deepEqual(RLEDGER.filter((e) => !used.has(e.id)).map((e) => e.id), []);
     for (const e of RLEDGER) {
-      assert.equal(e.class, 'correction', e.id);
+      // W-165: 'deliberate' is a difference the owner ruled (16 Dec 2026, D195), not a defect of the live page
+      assert.ok(e.class === 'correction' || (e.class === 'deliberate' && /\bKI-513\b/.test(e.reference)), e.id);
       assert.match(e.reference, /\b(OD-12|OD-15|OD-16|OD-2|OD-7|KI-065|KI-099|KI-037|KI-069|KI-070|AC-18)\b/, e.id);
     }
   });

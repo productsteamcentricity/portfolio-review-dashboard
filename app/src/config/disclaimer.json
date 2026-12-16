@@ -1,8 +1,11 @@
 {
-  "_comment": "The disclaimer in use (M1.4, D-039 point 10). The monthly folder supplies the disclaimer from M11; until then none is in use and none can be typed in, so the status shows. Sentences never contain an en or em dash (D-029).",
+  "_comment": "The approved disclaimer, one home for the deck (slide C-05) and the screen. Paragraph text follows the approved wording; the en dash is a JSON escape. Sentences of the app never contain an en or em dash (D-029); this is approved wording.",
   "title": "Disclaimer in use",
-  "inUse": null,
-  "status": "NOT AVAILABLE IN SUPPLIED DATA",
-  "arrives": "M11",
-  "text": "The disclaimer comes from the month's approved files, which arrive in M11. Until then no disclaimer is in use in this preview, and none can be typed in here."
+  "inUse": true,
+  "paragraphs": [
+    "This material is intended for informational purposes only and does not constitute investment advice or a research report as defined under the SEBI (Research Analyst) Regulations, 2014. The views expressed are not tailored to any specific investor(s). Past performance is not indicative of future results. Investment products and market outlooks are subject to risks, including potential loss of principal. Investors should independently evaluate all information and consult their financial advisor before making any investment decisions. Data and information used in this post are sourced on as is basis from publicly available information and third-party reports/sites. Centricity (including its affiliates, directors, and employees) assumes no liability for any loss arising from the use of this material. Centricity Group operates through its respective registered entities: AMFI (ARN: 189274) \u2013 Centricity Financial Distribution Pvt. Ltd. | APMI (APRN: 00803) \u2013 Centricity Financial Distribution Pvt. Ltd. | PMS (Registration No.: INP000010007) \u2013 Centricity Portfolio Managers Private Ltd. | RIA (Registration No.: INA000018559) \u2013 Centricity Advisory Services Pvt. Ltd. | RA (Registration No.: INH000029102) \u2013 Centricity Securities Private Limited.",
+    "Centricity Advisory Services Private Limited | Registered Office: 203B, 2nd Floor, Tower B, Global Business Park, DLF QE, Gurgaon, Haryana, India, 122002",
+    "CIN: U67190HR2022PTC104568 | SEBI Registered Investment Adviser No. INA000018559"
+  ],
+  "text": "This disclaimer is in use in every deck the app makes. Read it below."
 }

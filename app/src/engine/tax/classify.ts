@@ -23,6 +23,7 @@ import { ymdToDay } from '../dates.ts';
 import type { TaxRuleTable } from './rules.ts';
 import { TAX_RULES_V1 } from './rules.ts';
 import rawI21 from '../../../../data/refdata/TAX_RULES.json' with { type: 'json' };
+import { isShareByWayOfBuying, MF_BOOK_PRODUCT, readMutualFund } from '../classify/mutual-fund.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // The I-21 table
@@ -254,8 +255,6 @@ export const USUAL_BUCKET_FROM: DayNumber = ymdToDay(2026, 4, 1)!;
 // ---------------------------------------------------------------------------------------------------------------
 // The tests (the live regular expressions, unchanged)
 
-/** KI-099 / TX-19: the mutual-fund book's product test. */
-const MF_BOOK_PRODUCT = /mutual\s*funds?\b|index\s*funds?\b|\betfs?\b|fund\s*of\s*funds?|\bfofs?\b/;
 /** TX-03: product labels that mean shares held directly. */
 const TAX_DE_PRODUCT = /direct equity|^equity$|^equities$|stock|\bshares?\b|listed equity|scrip/;
 const TAX_FOF_NAME = /\bfofs?\b|fund of funds?|\bfeeder\b/;
@@ -270,7 +269,8 @@ const CAT_SEP = `[\\s.:()\\[\\]{}\\/_#,\\-${DASHES}]*`;
 const AIF_CAT3 = new RegExp(`\\bcat(egory)?${CAT_SEP}(iii|three|3)\\b`);
 const AIF_CAT12 = new RegExp(`\\bcat(egory)?${CAT_SEP}(ii|two|i|one|2|1)\\b`);
 
-/** "Is a mutual-fund product" (KI-099), one definition for the tax tests. */
+/** The live page's "is a mutual-fund product" text test (KI-099), kept for its parity and regression tests. The tax
+ * itself, like the fund-house book, asks the holding (readMutualFund, engine/classify/mutual-fund.ts; W-165, D195). */
 export function isMfBookProduct(product: string | null | undefined): boolean {
   return MF_BOOK_PRODUCT.test(String(product ?? '').toLowerCase());
 }
@@ -279,7 +279,7 @@ export function isMfBookProduct(product: string | null | undefined): boolean {
 // The classification
 
 /** The holding fields the classification reads. */
-export type ClassifyHolding = Pick<Holding, 'instrumentName' | 'product' | 'categoryLabel' | 'assetLabel' | 'assetClass'> & { isin?: string };
+export type ClassifyHolding = Pick<Holding, 'instrumentName' | 'product' | 'categoryLabel' | 'assetLabel' | 'assetClass'> & { isin?: string; instrument?: Holding['instrument'] };
 
 export type ClassifyContext = {
   /**
@@ -318,16 +318,30 @@ function foreignListed(h: ClassifyHolding, p: string, c: string, ctx: ClassifyCo
 /** PD-54's exact name: letter case, punctuation, brackets and the word AIF ignored. */
 const aifNameKey = (s: string): string => s.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t && t !== 'aif').join(' ');
 
+/** W-165 (D195 (5)): a product text read as the category, in the words the tests below know: an income fund is a debt fund, a
+ * retirement or children's fund a solution-oriented one. */
+function productAsCategory(p: string): string {
+  if (/retire|child/.test(p)) return 'solution oriented - retirement';
+  return /\bincome\b/.test(p) && !/equity|hybrid/.test(p) ? `debt ${p}` : p;
+}
+
 /** The live taxClassify on a new-model holding. */
 export function classifyHolding(h: ClassifyHolding, ctx: ClassifyContext = {}): HoldingTaxClass {
   const a = String(h.assetClass ?? h.assetLabel ?? '').toLowerCase();
-  const p = String(h.product ?? '').toLowerCase();
-  const c = String(h.categoryLabel ?? '').toLowerCase();
+  // W-165: a SIP of a matched share is taxed as the share it buys
+  const p = isShareByWayOfBuying(h) ? 'direct equity' : String(h.product ?? '').toLowerCase();
+  // W-165 (D195): whether the holding is a mutual fund is the one reader's answer (readMutualFund), the fund-house book's.
+  // A mutual fund the live product test does not know ("Liquid Fund", "ELSS", "Arbitrage Fund") with no category in the
+  // file reads its product text as the category (D195 (5)): a liquid fund is never classed as an equity fund. A category
+  // that is given always wins; a product the live test knows is read as today.
+  const mf = readMutualFund(h);
+  const cGiven = String(h.categoryLabel ?? '').toLowerCase();
+  const c = cGiven.trim() === '' && mf.isMf && mf.productNamesType && !MF_BOOK_PRODUCT.test(p) ? productAsCategory(p) : cGiven;
   const n = String(h.instrumentName ?? '').toLowerCase();
   const cn = `${c} ${n}`;
   const rd = ctx.refDay ?? null;
   const UB = (inst: string): HoldingTaxClass => (rd === null || rd >= USUAL_BUCKET_FROM ? { inst, why: null, usual: true } : N(TAX_WHY.usualBefore));
-  const mfp = MF_BOOK_PRODUCT.test(p);
+  const mfp = mf.isMf;
   const fundish = mfp || !p.trim();
 
   // TX-13: a SIF, by its strategy name only.

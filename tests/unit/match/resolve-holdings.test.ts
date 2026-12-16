@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
-import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
+import { isShareHolding, resolveHoldings, shareOnlyThroughSip } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { buildMatchingSection, MATCHING_NO_DATA } from '../../../app/src/views/matching.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
@@ -92,5 +92,57 @@ describe('resolveHoldings on the committed reference data', () => {
 
   test('without the reference data the section says so', () => {
     assert.equal(buildMatchingSection(null, holdings).summary, MATCHING_NO_DATA);
+  });
+});
+
+// W-167 (the owner's ruling of 16 Dec 2026, "SIP is a type of investment strategy"; D195): a product that is a share only
+// through "SIP" is decided by the holding: its match in the mutual fund data, else a fund word in its name, else a share as
+// on the live page. "Stock SIP" names a share and stays one.
+describe('W-167: a holding written "SIP" is the fund or the share it is', () => {
+  const ctx = committedMatchContext();
+  const FUND = 'HDFC Flexi Cap Fund - Regular Plan - Growth';
+  const b = base([
+    HEAD,
+    ['Sample Client A', FUND, 'Mutual Funds', 'HDFC Mutual Fund', '', 1],
+    ['Sample Client B', FUND, 'SIP', 'HDFC Mutual Fund', '', 1],
+    ['Sample Client A', 'HDFC Bank Ltd.', 'SIP', '', '', 1],
+    ['Sample Client B', 'HDFC Bank Ltd.', 'Stock SIP', '', '', 1],
+    ['Sample Client A', 'Synthetic Unknown Opportunities Fund', 'SIP', 'Zeta Mutual Fund', '', 1],
+    ['Sample Client A', 'Synthetic Unknown Industries', 'SIP', '', '', 1],
+  ]);
+  const { holdings, report } = resolveHoldings(b.holdings, ctx);
+  const at = (i: number) => ({ h: holdings[i]!, e: report.entries[i]! });
+
+  test('which products are a share only through "SIP"', () => {
+    for (const p of ['SIP', 'sip', 'SIPs', 'Equity SIP', 'MF SIP', 'Equity-SIP']) assert.equal(shareOnlyThroughSip(p), true, p);
+    for (const p of ['Stock SIP', 'Shares SIP', 'Direct Equity', 'Equity', 'Equity Shares', 'Mutual Funds', 'Mutual Fund SIP', 'Systematic Investment Plan', 'Gossip Media', '']) assert.equal(shareOnlyThroughSip(p), false, p);
+  });
+
+  test('the same fund written "Mutual Funds" and "SIP": the same route and the same match', (t) => {
+    assert.equal(at(1).e.route, 'MF');
+    assert.deepEqual(at(1).h.instrument, at(0).h.instrument);
+    if (!at(0).h.instrument?.vendorKey) { t.diagnostic('REPORT ONLY: the fund left MF_PERF'); return; }
+    assert.equal(at(1).h.instrument?.vendorKey, 'HDFC Flexi Cap Fund(G)');
+    assert.equal(isShareHolding(at(1).h, ctx.rules), false);
+  });
+
+  test('a share written "SIP" or "Stock SIP" reads as today: the share data', () => {
+    for (const i of [2, 3]) {
+      assert.equal(at(i).e.route, 'STOCK');
+      assert.equal(at(i).h.instrument?.vendorKey, 'hdfc bank');
+      assert.equal(isShareHolding(at(i).h, ctx.rules), true);
+    }
+  });
+
+  test('unmatched: a fund word in the name makes a fund (no match, no returns); no fund word leaves the share route', () => {
+    assert.equal(at(4).e.route, 'MF');
+    assert.equal(at(4).h.instrument?.vendorKey, undefined);
+    assert.equal(isShareHolding(at(4).h, ctx.rules), false);
+    assert.equal(at(5).e.route, 'STOCK');
+    assert.equal(isShareHolding(at(5).h, ctx.rules), true);
+  });
+
+  test('the decision after matching agrees with the route for every holding', () => {
+    holdings.forEach((h, i) => assert.equal(isShareHolding(h, ctx.rules), report.entries[i]!.route === 'STOCK', h.instrumentName));
   });
 });

@@ -1,13 +1,13 @@
 // C-05 disclaimer (deck-design-system.md §4: "Approved disclaimer text, native, standard chrome"; E-73; Q-07, Q-40).
-// The WORDING is the owner's (Q-07, open): no repository document gives the text verbatim, so this component writes
-// none of its own. It takes the approved text as input and lays it out as native, editable text in the standard chrome
-// (header bar, title, logo on the bar, footer band). While no text is supplied, the slide carries a clearly marked
-// placeholder slot, and only a preview build may hold it: `disclaimerGuard` refuses a final (release) deck without the
+// The WORDING is the owner's (Q-07): this component writes none of its own. It takes the approved text as input (the
+// app supplies config/disclaimer.json) and lays it out as native, editable text, one paragraph for each line of the
+// text, in the standard chrome (header bar, title, logo on the bar, footer band). Should no text be supplied, the slide
+// carries a clearly marked placeholder slot, and only a preview build may hold it: `disclaimerGuard` refuses a final (release) deck without the
 // text (frame-build.ts calls it before anything is written). The text is never shrunk to fit: a text longer than the
 // body box is refused, since the disclaimer appears exactly once.
 
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
@@ -22,8 +22,11 @@ export type DisclaimerText = { text: string; source: string | null };
 export const DISCLAIMER_PLACEHOLDER = '[DISCLAIMER TEXT NOT SUPPLIED: awaiting the approved source (Q-07). Not for client use.]';
 
 /** The body box: the content area (x 13 to 947, y 70 to 495) less a top gap under the header. */
-export const C05_LAYOUT = { body: { x: 13, y: 80, w: 934, h: 410 } as Box, lineFactor: 1.2 } as const;
+export const C05_LAYOUT = { body: { x: 13, y: 80, w: 934, h: 410 } as Box, lineFactor: 1.2, paraGap: 6 } as const;
 export const C05_NAMES = { text: 'C-05 disclaimer text', placeholder: 'C-05 disclaimer placeholder' } as const;
+
+/** The size drawn, declared (AC-20, decision D9's rule): the disclaimer's text at the body token. */
+export const C05_SIZES = { dense: false, roles: { [C05_NAMES.text]: 'body' } } as const satisfies SizeDeclaration;
 
 /** The start of the placeholder notice: any text holding this (after normalising) is the placeholder, not wording. */
 export const DISCLAIMER_PLACEHOLDER_MARKER = '[DISCLAIMER TEXT NOT SUPPLIED';
@@ -58,7 +61,8 @@ export function disclaimerGuard(d: DisclaimerText | null, release: boolean, meas
   }
   const size = typeSize('body');
   const lines = measure.lines(xmlSafe(d.text.trim()), size, false, C05_LAYOUT.body.w);
-  const need = lines * size * C05_LAYOUT.lineFactor;
+  const paras = d.text.trim().split('\n').length;
+  const need = lines * size * C05_LAYOUT.lineFactor + (paras - 1) * C05_LAYOUT.paraGap;
   return need > C05_LAYOUT.body.h ? `The disclaimer text needs ${lines} lines and does not fit its one slide` : null;
 }
 
@@ -72,6 +76,7 @@ export function renderC05(pptx: PptxPresentation, opts: DisclaimerOptions): void
   const text = filled ? xmlSafe((opts.disclaimer as DisclaimerText).text.trim()) : DISCLAIMER_PLACEHOLDER;
   slide.addText(text, {
     ...inchBox(C05_LAYOUT.body), fontFace: FONT, fontSize: typeSize('body'), bold: !filled, color: colour(filled ? 'textBody' : 'crit'),
+    ...(filled ? { paraSpaceAfter: C05_LAYOUT.paraGap } : {}),
     align: 'left', valign: 'top', margin: NO_MARGIN, wrap: true, objectName: filled ? C05_NAMES.text : C05_NAMES.placeholder,
   });
 }

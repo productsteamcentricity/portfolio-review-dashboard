@@ -288,9 +288,11 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // unhashed dump of base a773f5e and the head (slides, notes pages, charts, workbook cells): every deck and workbook equals the
 // base's once the D193 words are put back ("the highest pair of the <n> funds compared", ", at or above", "Clients of the
 // portfolio file") and the Audit Log lines on the deck (its bytes and SHA-256) are set aside; nothing else moves.
+// W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
+// text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '6d15505b004684e2009d3e5065c87d9dd6ad5556765ff5f3eeebb82e4038769e', book: 'b22127f40746c680d0878690c3cbd5981d5ddbf2314917f65801a86935dd7ea9', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
-  ZULU: { deck: 'a2ec75586d0c79d57b2eaa7f5fdc2575237060a296b8c59b6db652c0ce5c2ff4', book: '33b335abbdd0d4c345504dcd48aaeff3db18143ef1b8b7ea0cd28bf1f6cb8523', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: '9a8b46403c34ee8fb6490ac9c6d235ad0852cc1cb70ff6d0c6b7dfbc1ed71460', book: '5f7aacef94b0ceb6ee2227843c9cea5268eae2a65d534a5d14f997c27f9ee732', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
+  ZULU: { deck: '4622890ecec30a084ecdbc9a49b26f9eb43ebc7af996dfe586f2d37e6ee2b369', book: '719de740120e36e1dbc45326528e3e00d155625dc3e3c389f0a7e2aa9c4f88e1', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
