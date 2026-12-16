@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { ASSERTED_W115B, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 import { ABSENT_W115B, families, familiesW115b, fullDeckOf, PRESENT_ALL, PRESENT_W115B } from '../helpers/w115a-families.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
-import { DISCLAIMER_PLACEHOLDER } from '../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { DECK_NOTE_FORMS, deckCardNoteForm, deckDataQuality, deckLeftOutReason, LINT_NOT_READY } from '../../app/src/exports/pptx/deck-reasons.ts';
 import { CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, PROXY_DEFAULT } from '../../app/src/observations/rules/div-08.ts';
 import { diagnosisWithheldLine, fundWeightsLine } from '../../app/src/observations/rules/div-03.ts';
@@ -45,12 +44,12 @@ const PLANTED: Readonly<Record<string, readonly string[]>> = {
   'decision-id-bare': ['As Set 56 has it.', 'Per D126 it holds.'],
 };
 
-test('the scan asserts each W-115b form on a slide and on a notes page; the placeholder, "In default" and a name are exempt', async () => {
+test('the scan asserts each W-115b form on a slide and on a notes page; "In default" and a name are exempt, and the disclaimer on slide C-05 of the full deck raises nothing (W-166)', async () => {
   const f = families()[0]!;
   const { bytes, names } = await fullDeckOf(f);
   assert.deepEqual((await scanDeck(bytes, names)).hits, []);
   assert.deepEqual(Object.keys(PLANTED).sort(), ASSERTED_W115B.map((a) => a.id).sort(), 'planted texts for every W-115b form');
-  const legal = ['Of which in default', 'In default', DISCLAIMER_PLACEHOLDER, 'Vela owner Trust Fund holds it.'];
+  const legal = ['Of which in default', 'In default', 'Vela owner Trust Fund holds it.'];
   const JSZip = loadPptxGenJS().JSZip as unknown as { loadAsync(b: Uint8Array): Promise<{ file(n: string): { async(t: 'string'): Promise<string> } | null; file(n: string, d: string): void; generateAsync(o: { type: 'uint8array' }): Promise<Uint8Array> }> };
   const zip = await JSZip.loadAsync(bytes);
   const paras = [...Object.values(PLANTED).flat(), ...legal].map((t) => `<a:p><a:r><a:t>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</a:t></a:r></a:p>`).join('');

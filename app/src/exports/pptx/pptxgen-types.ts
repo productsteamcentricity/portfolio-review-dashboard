@@ -44,6 +44,8 @@ export type PptxTextOptions = PptxRunOptions & {
   margin?: PptxTextMargin;
   fill?: PptxFill;
   line?: PptxLine;
+  /** Space after each paragraph, in points. */
+  paraSpaceAfter?: number;
   fit?: 'none' | 'shrink' | 'resize';
   wrap?: boolean;
   objectName?: string;

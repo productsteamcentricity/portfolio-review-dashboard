@@ -1,8 +1,8 @@
 // A31 (plan M9a, workflow W-7): the deck the screen's picker downloads. One build path for the page (ui/wiring.ts) and
 // the Node tests: the slide plan of views/deck-picker-vm.ts, the content renderers of every slide the plan can offer
 // (C-08, C-21, C-22, C-24; A33: C-11, C-15, C-16, C-17; A35: C-13, C-14, C-07), and frame-build.ts's buildSelectedDeck (never buildDeckFromIds: review follow-up 4), in
-// mode 'preview' with the one marker DECK_PREVIEW_MARKER. The approved disclaimer is not supplied (Q-07), so a release
-// (final) deck is never built here. Every view-model is made from the input's review at the time of the call, so a deck
+// mode 'preview' with the one marker DECK_PREVIEW_MARKER. Every deck carries the approved disclaimer (config/disclaimer.json),
+// and a release (final) deck is never built here: the release is the owner's. Every view-model is made from the input's review at the time of the call, so a deck
 // holds nothing of an earlier review (architecture §15 "Export isolation").
 //
 // After the build the file is scanned: every slide must show the marker's own text (review follow-up: the scan looks for
@@ -51,6 +51,7 @@ import { selectOverlap } from '../../engine/overlap.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
+import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
 import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload } from '../upload-marks.ts';
 
@@ -281,13 +282,16 @@ export async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void>
   if (slides === 0 || unmarked.length) throw new Error(`A preview deck is refused: ${unmarked.length} slide(s) do not show "${DECK_PREVIEW_MARKER}"`);
 }
 
+/** The approved disclaimer, the one text of the deck's slide C-05 and the screen: its paragraphs apart, a line break between. */
+export const APPROVED_DISCLAIMER = { text: disclaimerConfig.paragraphs.join('\n'), source: null } as const;
+
 /** The deck of a download, or "nothing selected" with its reason (no file). */
 export async function buildScreenDeck(
   inp: ScreenDeckInput, req: SelectionRequest,
   opts: { logo: Logo | null; now: () => string; /** Tests only: renderers standing in for the screen's (W-56b C1). */ renderers?: Readonly<Record<string, ContentRenderer>> },
   lib: PptxLib,
 ): Promise<ScreenDeck> {
-  if (inp.overview.meta.previewMarker === null) throw new Error('A release deck needs the approved disclaimer (Q-07), which is not supplied yet');
+  if (inp.overview.meta.previewMarker === null) throw new Error('A release deck is not built here: decks are made by a preview build only');
   const plan = deckPlanOf(inp);
   // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
   const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
@@ -306,7 +310,7 @@ export async function buildScreenDeck(
       scopeLabel: plan.scope.kind === 'family' ? null : plan.scope.label, scopeWord,
     },
     reviewMode: inp.mode, // W-109b (D7): the review mode as a file property of the deck, no slide text
-    mode: 'preview', disclaimer: null, previewMarker: DECK_PREVIEW_MARKER,
+    mode: 'preview', disclaimer: APPROVED_DISCLAIMER, previewMarker: DECK_PREVIEW_MARKER,
     content, now: opts.now,
   }, lib);
   if (out.kind === 'nothing-selected') return out;

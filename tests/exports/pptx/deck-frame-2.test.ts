@@ -234,10 +234,11 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
   assert.deepEqual(disclaimerSlides(pre.slides), [5]);
   assert.equal(pre.slides[4]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
   assert.equal(pre.slides[4]!.shapes.some((o) => o.name === 'chrome footnote'), false);
-  // Never shrunk: a text longer than the box is refused. 9 pt x 1.2 = 10.8 pt a line; 410 / 10.8 = 37.96, so 38 lines do not fit.
+  // Never shrunk: a text longer than the box is refused. 9 pt x 1.2 = 10.8 pt a line and (W-166) 6 pt after each paragraph but
+  // the last; n one-line paragraphs need 10.8 n + 6 (n - 1) = 16.8 n - 6 of 410 pt: 24 need 397.2, 25 need 414.
   const lines = (n: number): string => Array.from({ length: n }, () => 'x').join('\n');
-  assert.equal(disclaimerGuard({ text: lines(37), source: null }, true, cambria), null);
-  assert.match(disclaimerGuard({ text: lines(38), source: null }, true, cambria) ?? '', /38 lines and does not fit/);
+  assert.equal(disclaimerGuard({ text: lines(24), source: null }, true, cambria), null);
+  assert.match(disclaimerGuard({ text: lines(25), source: null }, true, cambria) ?? '', /25 lines and does not fit/);
 });
 
 test('(h) closing: native, white ground, the closing text 40 pt bold black, the ring and rule, logo lower right', async () => {
