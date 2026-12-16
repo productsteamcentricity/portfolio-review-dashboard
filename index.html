@@ -2040,6 +2040,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       k=matchInstrument(String(name).replace(/\btitanium\b/ig," ").replace(/\btata\b/i,"Titanium"),"",sifKeys,cacheSIF);
       return (k && sifStrategy(k)===sifStrategy(name)) ? k : null;
     }
+    /* CR-0017: the words that tell one plan of a retirement or children's fund from another */
+    var SOLUTION=/retire|child|bhavishya/i;
+    function planWords(s){
+      var t=" "+String(s).toLowerCase().replace(/savings plan/g,"savingsplan").replace(/[^a-z0-9]+/g," ")+" ", o={};
+      t.replace(/ (\d0)s /g," $1 ").replace(/ cons /g," conservative ").replace(/ mod /g," moderate ").replace(/ prog /g," progressive ").split(" ").forEach(function(w){
+        if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\d0)$/.test(w)) o[w]=1; });
+      return Object.keys(o).sort().join(" ");
+    }
     /* PMS names are free-form, so they use the brand-anchored matcher the
        performance side already uses for them; AIF and MF use the general one. */
     function matchInClass(h,cls,cand,cache){
@@ -2090,17 +2098,21 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if (k){ h.eqSrc = "uploaded"; return k; }
         return matchInClass(h,_cls,_eqC,_eqCache);
       };
-      /* CR-0017: its performance record says hybrid and its hybrid data exists; the asset allocation keeps the base tag */
-      if (aLower==="debt" && _cls==="MF" && !h.commodity){
-        var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF);
-        if (_pk && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY)) h.anAsset=aLower="hybrid";
+      /* CR-0017: look-through only, the asset allocation keeps the base tag. A retirement or children's fund takes
+         its own hybrid record whatever its tag, when the plan words of the two names agree; a hybrid tagged Debt is read
+         as a hybrid. Funds of funds stay as they are. */
+      var _own=null;
+      if (_cls==="MF" && !h.commodity && !/\bfofs?\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))){
+        var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF), _sol=SOLUTION.test(h.name||"");
+        if (_pk && HY[_pk] && _sol && SOLUTION.test(_pk) && planWords(h.name)===planWords(_pk)) _own=_pk;
+        if (_own || (aLower==="debt" && _pk && !_sol && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY))) h.anAsset=aLower="hybrid";
       }
       if (h.commodity){
         // commodity funds are EXCLUDED from equity & debt look-through analytics (still shown in allocation/holdings/performance)
       } else if (_cls==="SIF"){
         // no SIF look-through data exists in any reference block
       } else if (aLower==="hybrid"){
-        h.hyKey = matchInClass(h,_cls,_hyC,cacheHY);
+        h.hyKey = _own || matchInClass(h,_cls,_hyC,cacheHY);
         if (!h.hyKey) h.eqKey = _eqMatch(); // fallback to equity sleeve, same class
       } else if (aLower==="debt"){
         h.dbKey = matchInClass(h,_cls,_dbC,cacheDB);

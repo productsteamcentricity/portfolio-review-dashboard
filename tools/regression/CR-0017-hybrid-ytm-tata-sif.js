@@ -49,6 +49,19 @@ ok(near(d.avgYTM, 48 / 6.5), '8. an AIF of the same name is no mutual fund hybri
 d = debt([bond(), baf()]);
 ok(/across 1 pure debt and 1 hybrid funds \(hybrids at their debt share\)/.test(d.basis) && /across 1 pure debt fund, where/.test(debt([bond()]).basis), '9. the note says which funds the two figures cover');
 
+/* the four funds that took another fund's ratings and issuers, with the month's own data: each reads its own record, by any tag */
+[['Aditya Birla SL Bal Bhavishya Yojna-Reg(G)', 'Aditya Birla Sun Life Mutual Fund'], ['Aditya Birla SL Retirement Fund-50-Reg(G)', 'Aditya Birla Sun Life Mutual Fund'],
+  ['Aditya Birla SL Retirement Fund-50 Plus-Debt Plan-Reg(G)', 'Aditya Birla Sun Life Mutual Fund'], ['ICICI Pru Retirement Fund-Pure Debt Plan(G)', 'ICICI Prudential Mutual Fund'],
+].forEach(([n, amc]) => ['Debt', 'Equity', 'Hybrid'].forEach(tag => {
+  const r = [Object.assign(hold(n, 10, tag, 'Solution Oriented'), { amc })]; E.computeReview(r, REF, { familyName: 'Test', asOnDate: '30 Nov 2026' });
+  ok(r[0].hyKey === n && !r[0].dbKey && !r[0].eqKey && r[0].perfKey === n && r[0].asset === tag, 'own record, tagged ' + tag + ': ' + n);
+}));
+
+const route = (n, amc, tag) => { const r = [Object.assign(hold(n, 10, tag, ''), { amc })]; E.computeReview(r, REF, { familyName: 'Test', asOnDate: '30 Nov 2026' }); return r[0].hyKey; };
+ok(route('Aditya Birla Sun Life Retirement Fund - The 50s Plus Debt Plan - Regular - Growth', 'Aditya Birla Sun Life Mutual Fund', 'Debt') === 'Aditya Birla SL Retirement Fund-50 Plus-Debt Plan-Reg(G)', 'a base-file spelling finds the same plan');
+ok(route('ICICI Prudential Retirement Fund - Pure Equity Plan - Growth', 'ICICI Prudential Mutual Fund', 'Debt') === null, 'another plan of the same fund is never taken');
+ok(route('HDFC Retirement Savings Fund - Equity Plan - Growth', 'HDFC Mutual Fund', 'Debt') === null, 'nor another fund of the same house');
+
 /* ---- 2. Tata SIF names ---- */
 const sifRec = m1 => ({ type: 'sif', sheet: 'S', inception: '2026-06-08', aum: 1, category: '', manager: '', amc: '', r: { '1M': m1 }, mcap: {} });
 const T = { H: 'Titanium Hybrid Long-Short Fund-Reg(G)', Q: 'Titanium Equity Long-Short Fund-Reg(G)', A: 'Titanium Active Asset Allocator Long-Short Fund-Reg(G)' };

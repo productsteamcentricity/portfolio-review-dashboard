@@ -6,7 +6,9 @@
       which it feeds the ratings and issuers of that block. A figure the MF Monitor
       does not give stays out. So that the whole block covers the same funds, a
       hybrid scheme the base file tags Debt is read as a hybrid in the look-through
-      (as arbitrage is); the asset allocation keeps the base file's tag.
+      (as arbitrage is); the asset allocation keeps the base file's tag. A retirement
+      or children's fund reads its own hybrid record when the plan words
+      agree, whatever its tag: four of them could take another debt or equity fund's data.
    2. The vendor lists Tata Mutual Fund's SIFs under their brand only ("Titanium
       Hybrid Long-Short Fund"). A SIF holding that names the house ("Tata ...")
       and matched nothing is tried once more with the brand in place of the house,
@@ -34,6 +36,14 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
         '      k=matchInstrument(String(name).replace(/\\btitanium\\b/ig," ").replace(/\\btata\\b/i,"Titanium"),"",sifKeys,cacheSIF);\n' +
         '      return (k && sifStrategy(k)===sifStrategy(name)) ? k : null;\n' +
         '    }\n' +
+        '    /* CR-0017: the words that tell one plan of a retirement or children\'s fund from another */\n' +
+        '    var SOLUTION=/retire|child|bhavishya/i;\n' +
+        '    function planWords(s){\n' +
+        '      var t=" "+String(s).toLowerCase().replace(/savings plan/g,"savingsplan").replace(/[^a-z0-9]+/g," ")+" ", o={};\n' +
+        '      t.replace(/ (\\d0)s /g," $1 ").replace(/ cons /g," conservative ").replace(/ mod /g," moderate ").replace(/ prog /g," progressive ").split(" ").forEach(function(w){\n' +
+        '        if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\\d0)$/.test(w)) o[w]=1; });\n' +
+        '      return Object.keys(o).sort().join(" ");\n' +
+        '    }\n' +
         '    /* PMS names are free-form, so they use the brand-anchored matcher the\n',
   },
   {
@@ -42,14 +52,23 @@ applyPatch('CR-0017 hybrid YTM and Tata SIF names', [
     to: 'else if (isSIF){ h.perfKey=matchSIF(h.name); if(h.perfKey)h.perfSrc="SIF"; }',
   },
   {
-    label: 'routing: a hybrid tagged Debt is read as a hybrid in the look-through',
+    label: 'routing: hybrids tagged Debt, and retirement and children\'s funds, are read from the hybrid data',
     from: '      if (h.commodity){\n        // commodity funds are EXCLUDED',
-    to: '      /* CR-0017: its performance record says hybrid and its hybrid data exists; the asset allocation keeps the base tag */\n' +
-        '      if (aLower==="debt" && _cls==="MF" && !h.commodity){\n' +
-        '        var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF);\n' +
-        '        if (_pk && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY)) h.anAsset=aLower="hybrid";\n' +
+    to: '      /* CR-0017: look-through only, the asset allocation keeps the base tag. A retirement or children\'s fund takes\n' +
+        '         its own hybrid record whatever its tag, when the plan words of the two names agree; a hybrid tagged Debt is read\n' +
+        '         as a hybrid. Funds of funds stay as they are. */\n' +
+        '      var _own=null;\n' +
+        '      if (_cls==="MF" && !h.commodity && !/\\bfofs?\\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))){\n' +
+        '        var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF), _sol=SOLUTION.test(h.name||"");\n' +
+        '        if (_pk && HY[_pk] && _sol && SOLUTION.test(_pk) && planWords(h.name)===planWords(_pk)) _own=_pk;\n' +
+        '        if (_own || (aLower==="debt" && _pk && !_sol && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY))) h.anAsset=aLower="hybrid";\n' +
         '      }\n' +
         '      if (h.commodity){\n        // commodity funds are EXCLUDED',
+  },
+  {
+    label: 'routing: a solution fund\'s own record first',
+    from: '        h.hyKey = matchInClass(h,_cls,_hyC,cacheHY);\n',
+    to: '        h.hyKey = _own || matchInClass(h,_cls,_hyC,cacheHY);\n',
   },
   {
     label: 'debt share of a hybrid, one place',
