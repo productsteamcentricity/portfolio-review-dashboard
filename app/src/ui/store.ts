@@ -72,6 +72,10 @@ import type { UploadDate } from '../engine/lookthrough/client-uploads.ts'; // W-
 import type { ClientUploadKind, ClientUploadSlot, ClientUploadsMeta } from '../views/client-upload-report.ts';
 import { isClientUploadError } from '../ingest/client-workbook.ts';
 import { EMPTY_REFUSAL, tooLargeRefusal, UNREADABLE_REFUSAL } from '../views/client-upload-report.ts';
+// W-179: section 6's Current vs Sample block (its typed inputs; the view-model reads the plan's after-list)
+import { buildCvsVM, cvsReduce, NO_CVS, type CvsEdit, type CvsState, type CvsVM } from '../views/cvs-vm.ts';
+import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import type { Holding } from '../model/holding.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -164,6 +168,9 @@ export type AppState = {
   /** W-175 (OD-10): section 9's Portfolio Cost choices (the plan, the distributor, the analyst's ratios by instrument name).
    * Family data: a new base file and Remove clear them; never stored in the browser. */
   cost: CostChoice;
+  /** W-179: section 6's Current vs Sample inputs typed by the analyst. Family data: reset with the plan (a new base file, Remove,
+   * an unreadable file); kept across a recompute (KI-086). */
+  cvs: CvsState;
 };
 
 /**
@@ -353,6 +360,8 @@ export type Action =
   | { type: 'cost-plan'; plan: CostChoice['plan'] }
   | { type: 'cost-distributor'; name: string | null }
   | { type: 'cost-er'; name: string; bps: number | null }
+  // W-179: an entry of section 6's Current vs Sample block (a cell, a return, the CMV, the inflation, Reset to Actual, Re-seed)
+  | { type: 'cvs'; edit: CvsEdit }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -389,6 +398,9 @@ export type Store = {
   scenarioOutcome(): ScenarioOutcome | null;
   /** W-136: where the plan stands (scenarioStatusOf) against the fund list in use now. */
   scenarioStatus(): ScenarioStatus;
+  /** W-179: section 6's Current vs Sample view-model: the review, the plan's after-list against the fund list in use now, the
+   * engine's look-through of each holding (a holding the plan adds is looked through by the wiring) and the typed inputs. */
+  cvs(): CvsVM;
 };
 
 /** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
@@ -645,6 +657,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   market: WHOLE, // W-171: section 8's slides as the deck draws them
   tax: WHOLE, // W-176: section 7's view-model
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
+  cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
@@ -774,6 +787,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     market: NO_MARKET, // W-171: no edit, every slide in
     tax: NO_TAX, // W-176: the family scope, no assumption entered
     cost: NO_COST, // W-175 (OD-10): a new family starts on the Regular plan, every distributor, no ratio of the analyst's
+    cvs: NO_CVS, // W-179: nothing typed
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -1209,6 +1223,13 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         if (next !== state.scenario) set({ ...state, scenario: next });
         return;
       }
+      // W-179: section 6's Current vs Sample inputs (no audit entry: the live tab keeps none)
+      case 'cvs': {
+        if (!state.review) return;
+        const next = cvsReduce(state.cvs, a.edit);
+        if (next !== state.cvs) set({ ...state, cvs: next });
+        return;
+      }
       // M3a returns (NB-03)
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
         set(irrReduce(state, a, deps.wiring));
@@ -1255,7 +1276,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** A31: a deck of the picker. The plan and the picks are read from the state now: never a stale list. */
   const runDeck = async (download: DeckDownload): Promise<FrameDeckExport> => {
     const s = state;
-    const src = deckSourceOf(s, download, packSha());
+    const src = withCvs(deckSourceOf(s, download, packSha()));
     if (!s.review || !src) throw new Error('Export refused: no accepted review.');
     const gate = exportGateOf(s);
     if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
@@ -1267,7 +1288,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     // through the performance tables, the monitors, section 3's edits and mode, section 4's overlap choice, the picks of a
     // picked deck, the logo), and the family is the same.
     const check = deckSourceCheck(src);
-    const same = (): boolean => session === mySession && check(deckSourceOf(state, download, packSha()));
+    const same = (): boolean => session === mySession && check(withCvs(deckSourceOf(state, download, packSha())));
     set({ ...s, busy: 'pptx', deckBusy: download.kind === 'section' ? `section:${download.sectionId}` : download.kind });
     try {
       // W-56b C4: a deck whose source changed meanwhile is not saved (the wiring asks before saving) and writes no audit entry.
@@ -1302,10 +1323,42 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     return out;
   };
 
+  /** W-179: the Current vs Sample view-model of the state now. The look-through of a holding the plan adds (a proposed fund not
+   * held) comes from the wiring, memoised on the after-list; a holding the review has keeps the review's look-through. */
+  let cvsLtMemo: { after: readonly Holding[]; monitors: AppState['monitors']; uploads: AppState['clientUploads']; out: ReadonlyMap<string, HoldingLookthrough> } | null = null;
+  const cvsOf = (): CvsVM => {
+    const s = state;
+    if (!s.review) return buildCvsVM({ holdings: [], after: null, planRefused: false, ltOf: () => null, family: '', asOnText: null, state: s.cvs });
+    const outcome = s.scenario.plan.rows.length > 0 ? scenarioOutcomeOf(s, fundList()) : null;
+    const after = outcome?.kind === 'applied' ? outcome.after : null;
+    const own = new Map<string, HoldingLookthrough>((s.lookthrough.result?.holdings ?? []).map((x) => [x.holdingId, x]));
+    let added: ReadonlyMap<string, HoldingLookthrough> = new Map();
+    if (after && deps.wiring.holdingLookthroughs) {
+      if (cvsLtMemo && cvsLtMemo.after === after && cvsLtMemo.monitors === s.monitors && cvsLtMemo.uploads === s.clientUploads) added = cvsLtMemo.out;
+      else {
+        const missingLt = after.filter((h) => !own.has(h.id) && h.inclusion.status === 'included');
+        try {
+          added = new Map((missingLt.length ? deps.wiring.holdingLookthroughs(missingLt, overridesOf(s.monitors), clientUploadsOf(s.clientUploads, statementDateFallbackOf(s))) ?? [] : []).map((x) => [x.holdingId, x]));
+        } catch {
+          added = new Map(); // no look-through: a proposed hybrid stays Unallocated
+        }
+        cvsLtMemo = { after, monitors: s.monitors, uploads: s.clientUploads, out: added };
+      }
+    }
+    return buildCvsVM({
+      holdings: s.review.holdings, after, planRefused: outcome?.kind === 'refused', ltOf: (h) => own.get(h.id) ?? added.get(h.id) ?? null,
+      family: s.vm?.meta.familyLabel ?? '', asOnText: s.vm?.meta.asOnText ?? null, state: s.cvs,
+    });
+  };
+  /** W-179: a deck source with the Current vs Sample view-model, in the With Rebalancing mode only (C-26 is a slide of the
+   * Rebalancing section; a Review Only file carries nothing of a plan). */
+  const withCvs = (src: DeckSource | null): DeckSource | null => (src && src.input.mode === 'RB' ? { ...src, input: { ...src.input, cvs: cvsOf() } } : src);
+
   return {
     get: () => state,
     dispatch,
     fundList,
+    cvs: cvsOf,
     scenarioOutcome: () => scenarioOutcomeOf(state, fundList()),
     scenarioStatus: () => scenarioStatusOf(state, fundList()),
     exportFrameDeck: runDeck,

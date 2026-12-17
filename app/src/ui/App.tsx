@@ -22,6 +22,7 @@ import { S3Observations } from './sections/s3-observations.tsx'; // A28 (M5)
 import { S4Analytics } from './sections/s4-analytics.tsx'; // M3a returns (NB-03)
 import { S5Holdings } from './sections/s5-holdings.tsx';
 import { S6Rebalancing } from './sections/s6-rebalancing.tsx'; // W-138: the manual worksheet, part 1
+import { S6Cvs } from './sections/s6-cvs.tsx'; // W-179: Current vs Sample
 import { S8MarketUpdates } from './sections/s8-market-updates.tsx'; // W-171: the month's Market Update slides
 import { S7Taxation } from './sections/s7-taxation.tsx'; // W-176: section 7, Taxation
 import { S9Annexure } from './sections/s9-annexure.tsx'; // W-175: the Portfolio Cost
@@ -339,7 +340,7 @@ export function App({ build, store, logos, chart }: {
       : active.id === 'observations' ? <S3Observations store={store} state={state} /> // A28 (M5)
       : active.id === 'analytics' ? <S4Analytics store={store} state={state} /> // M3a returns (NB-03)
       : active.id === 'holdings' ? <S5Holdings store={store} state={state} /> // M3b (NB-02)
-      : active.id === 'rebalancing' ? <S6Rebalancing store={store} state={state} /> // W-138 (BR-3.6, U-35)
+      : active.id === 'rebalancing' ? <><S6Rebalancing store={store} state={state} /><S6Cvs store={store} state={state} /></> // W-138 (BR-3.6, U-35); W-179: Current vs Sample under the plan
       : active.id === 'taxation' ? <S7Taxation store={store} state={state} /> // W-176 (renderTaxation)
       : active.id === 'market-updates' ? <S8MarketUpdates store={store} state={state} /> // W-171 (BR-3.8, CR-0017)
       : active.id === 'annexure' ? <S9Annexure store={store} state={state} /> // W-175 (U-27)

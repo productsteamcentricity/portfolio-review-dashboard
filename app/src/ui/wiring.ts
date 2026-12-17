@@ -38,8 +38,8 @@ import type { MonitorScheme } from '../ingest/vendor/mf-monitor.ts';
 import { buildIrrTemplate, IRR_TEMPLATE_FILE_NAME } from '../exports/xlsx/irr-template.ts'; // PLAN-05: the blank IRR file template (NB-03)
 import { buildBaseTemplate, BASE_TEMPLATE_FILE_NAME } from '../exports/xlsx/base-template.ts'; // the blank base file template (NB-05)
 // M4b V3 (W-29): the look-through of every scope of a review, on the page's blocks (data/lookthrough-sources.ts).
-import type { ReviewLookthrough } from '../model/lookthrough.ts';
-import { buildLookthroughContext, type LookthroughContext } from '../engine/lookthrough/provider.ts';
+import type { HoldingLookthrough, ReviewLookthrough } from '../model/lookthrough.ts';
+import { buildLookthroughContext, lookthroughOf, type LookthroughContext } from '../engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../data/lookthrough-sources.ts';
@@ -115,6 +115,9 @@ export type Wiring = {
   /** A15: what withClientUploads does with the uploads on the page's sources (its sources left out); null when the page carries
    * no look-through data. */
   clientUploadsMerge?(uploads: ClientUploads): ClientUploadsMeta | null;
+  /** W-179: the engine's look-through of holdings outside the review (a fund the rebalancing plan adds), on the same context as
+   * `lookthrough`; null when the page carries no look-through data. Optional, so the test fakes stay valid. */
+  holdingLookthroughs?(holdings: readonly Holding[], overrides?: MonitorBlocks, uploads?: ClientUploads): HoldingLookthrough[] | null;
 };
 
 /** The match context from the page's refdata blocks, an uploaded monitor standing in for its block; built once for the
@@ -202,6 +205,11 @@ export function browserWiring(build: BuildStamp): Wiring {
       const ctx = pageLookthroughContext(overrides, uploads);
       /* W-29b (review F4): a missing or refused rating map throws with its reason (the store keeps it for the screen) */
       return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(), amcCapPct: AMC_CAP_PCT });
+    },
+    // W-179: a fund the plan adds, looked through as a holding of the review would be
+    holdingLookthroughs: (holdings, overrides, uploads) => {
+      const ctx = pageLookthroughContext(overrides, uploads);
+      return ctx === null ? null : holdings.map((h) => lookthroughOf(h, ctx));
     },
     // A15 (U-11, U-12)
     loadSoa: (bytes, fileName) => loadSoaLookthrough(bytes, fileName, XLSX as unknown as ClientSheetJS),

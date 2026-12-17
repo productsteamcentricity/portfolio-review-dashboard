@@ -33,7 +33,7 @@ import { REPO } from './sheetjs.ts';
 import { packCodesByName, performanceSourcesFrom, performanceWithPack } from '../../app/src/data/performance-sources.ts';
 import { worksheetFundList } from '../../app/src/views/worksheet-fund-list.ts';
 import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
-import { buildLookthroughContext, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
+import { buildLookthroughContext, lookthroughOf, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
@@ -134,6 +134,11 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     lookthrough: (review, overrides) => {
       const ctx = nodeLookthroughContext(overrides);
       return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
+    },
+    // W-179: a fund the plan adds, as ui/wiring.ts (no client uploads in the Node wiring's look-through)
+    holdingLookthroughs: (holdings, overrides) => {
+      const ctx = nodeLookthroughContext(overrides);
+      return ctx === null ? null : holdings.map((h) => lookthroughOf(h, ctx));
     },
   };
 }
