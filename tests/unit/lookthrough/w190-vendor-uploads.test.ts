@@ -1,4 +1,4 @@
-// covers: W-190 D221 E-09 E-10 U-11 U-12
+// covers: E-09 E-10 U-11 U-12 (ticket W190, decision D221)
 // W-190 (D221 items 4 and 5): the vendor's holdings sheet in the PMS/AIF statement slot and the vendor Debt Analytics sheet in
 // the bonds slot, on synthetic files. Parity with the live page's positional readers (index.html 09_parsers.js parsePMS
 // "holdings" mode, parseDebtSide) on the same workbook; hand-worked answers:

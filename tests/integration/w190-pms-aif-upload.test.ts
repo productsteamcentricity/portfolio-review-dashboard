@@ -1,4 +1,4 @@
-// covers: W-190 D221 CR-0018 U-08 KI-083
+// covers: E-08 U-08 CR-0018 KI-083 (ticket W190, decision D221)
 // W-190 (D221 items 1, 3 and 7): the PMS/AIF performance file in section 1's fund monitor files, through the store and the
 // Node wiring (as the page's). A PMS holding "Vela Quality Strategy", which no embedded PMS strategy matches, is matched to the
 // uploaded row and section 5 shows its returns (hand-worked: 0.0123 is 1.23 %, 0.1534 is 15.34 %) under a heading with no date

@@ -1,4 +1,4 @@
-// covers: W-190 D221 KI-033 CR-0018 U-08
+// covers: E-08 U-08 KI-033 CR-0018 (ticket W190, decision D221)
 // W-190: the PMS/AIF performance workbook (app/src/ingest/pa-performance.ts), read by headings. Parity with the live page's
 // positional parsePMS / parsePAsheet (index.html 09_parsers.js) on the same synthetic workbook in the live layout, to the
 // digit; hand-worked figures for percent-formatted and percent-typed files; refusals by name. Synthetic names only.
