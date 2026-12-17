@@ -646,6 +646,9 @@ export type RowVM = {
   unallocated: string | null;
   /** W-139: a New Addition's "Not classified: <reason>" (typed, K3, or the list's reason), else null. */
   note: string | null;
+  /** W-192: the row's money in paise as the Amount column shows it, for the screen's sort only; null where the column is blank
+   * (Retain, a New Addition without an amount). */
+  sortAmount: number | null;
 };
 export type StripItem = { id: string; label: string; text: string; negative: boolean };
 export type KeptRowVM = { key: string; n: number; clientText: string; name: string; category: string; product: string; asset: string; action: ScenarioAction; rationale: string };
@@ -762,6 +765,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
         category: c.category, product: c.product, asset: c.asset, action: row.action,
         amount: { kind: 'add', amount: row.add.basis === 'amount' ? fullText(row.add.paise, unit) : '' },
         ofText: null, rationale: row.rationale, refusal, dests: null, unallocated: null, note: c.note,
+        sortAmount: row.add.basis === 'amount' ? row.add.paise : null,
       };
     }
     const d = describeHoldings(row.holdingIds, byId);
@@ -802,6 +806,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
       category: d.category, product: d.product, asset: d.asset, action: row.action, amount,
       ofText: d.hs.length > 0 ? `of ${moneyText(base, unit)}` : null,
       rationale: row.rationale, refusal, dests, unallocated, note: null,
+      sortAmount: row.action === 'Retain' ? null : money,
     };
   });
 

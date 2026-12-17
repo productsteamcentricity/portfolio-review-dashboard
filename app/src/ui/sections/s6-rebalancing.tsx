@@ -34,6 +34,8 @@ import { mfMonitorAsOn } from './s4-analytics.tsx';
 // W-178: the AI Analyst's draft, above the plan table, folded until opened
 import type { ComponentChildren } from 'preact';
 import { S6AiAnalyst } from './s6-ai-analyst.tsx';
+// W-192: the plan table's sort and its filter by an action box: screen state only, never in the plan or the audit
+import { afterAction, nextSort, NO_PLAN_VIEW, planRowsShown, toggleFilter, type PlanView } from '../../views/plan-view.ts';
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
 const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('add-')));
@@ -42,7 +44,7 @@ const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
 const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
-export function Worksheet({ vm, ui, fns, after = null, ai = null }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren }) {
+export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN_VIEW }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren; view?: PlanView }) {
   if (vm.kind === 'none') {
     return (
       <div class="empty-state">
@@ -64,9 +66,9 @@ export function Worksheet({ vm, ui, fns, after = null, ai = null }: { vm: Worksh
       <p class="field-help" id="ws-adviser">{WS.adviser}</p>
       <p class="field-help" id="ws-w1">{WS.w1}</p>
       {ai}
-      <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} />
+      <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} filter={view.filter} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
-      <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} />
+      <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} view={view} />
       <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
       {after ? <RebalancingAfter vm={after} /> : null}
     </Group>
@@ -77,6 +79,10 @@ export function Worksheet({ vm, ui, fns, after = null, ai = null }: { vm: Worksh
 export function S6Rebalancing({ store, state }: { store: Store; state: AppState }) {
   const [ui, setUi] = useState<WsUi>(NO_UI);
   const focusNext = useRef<string | null>(null);
+  // W-192: the sort and the filter belong to one review: a new family (a new review serial) starts without them
+  const [planView, setPlanView] = useState<{ serial: number; v: PlanView }>({ serial: state.reviewSerial, v: NO_PLAN_VIEW });
+  const view = planView.serial === state.reviewSerial ? planView.v : NO_PLAN_VIEW;
+  const setView = (f: (v: PlanView) => PlanView) => setPlanView((p) => ({ serial: state.reviewSerial, v: f(p.serial === state.reviewSerial ? p.v : NO_PLAN_VIEW) }));
   // D120 (a): the store's reading of the plan against the fund list in use now (the list is built on first use)
   const vm = worksheetVM(state, { status: store.scenarioStatus(), list: store.fundList() });
   useEffect(() => {
@@ -165,6 +171,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const review = state.review;
       const draft = review ? draftRationale(review.holdings.filter((h) => entry.holdingIds.includes(h.id)), review, state.performance, mfAnalysis({ holdings: review.holdings, ...mfaSources(mfaAsOn(review)) })) : '';
       const row = { ...added, rationale: draft };
+      setView((v) => afterAction(v, a));
       focusNext.current = `ws-row-${state.scenario.nextRow}-action`;
       setUi(closeForm);
       store.dispatch({ type: 'plan-row-add', row });
@@ -173,6 +180,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const row = rowOf(rowId);
       if (!row) return;
       clearRow(rowId);
+      setView((v) => afterAction(v, to));
       change(rowId, changeAction(row, to));
     },
     onClient: (rowId, choice) => {
@@ -196,7 +204,10 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const rows = state.scenario.plan.rows;
       const at = rows.findIndex((r) => r.id === rowId);
       if (at < 0) return;
-      const next = rows[at + 1];
+      // W-192: the next row as the table shows it (sorted, filtered), else the plan's next row
+      const shown = vm.kind === 'review' ? planRowsShown(vm.rows, view) : [];
+      const atShown = shown.findIndex((r) => r.rowId === rowId);
+      const next = atShown >= 0 ? (shown[atShown + 1] ? rows.find((r) => r.id === shown[atShown + 1]!.rowId) : undefined) : rows[at + 1];
       const removed = rows[at]!;
       focusNext.current = next ? `ws-row-${(next.id as ScenarioRowId).replace(/^row:/, '')}-action` : `ws-add-${slugOf(removed.action)}`;
       store.dispatch({ type: 'plan-row-remove', id: rowId });
@@ -215,6 +226,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const p = ui.picker;
       if (!p) return;
       if (p.target === 'new') {
+        setView((v) => afterAction(v, 'New Addition'));
         focusNext.current = `ws-row-${state.scenario.nextRow}-amount`;
         setUi(closePicker);
         store.dispatch({ type: 'plan-row-add', row: newAdditionInput(choice, p.client) });
@@ -239,6 +251,12 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     },
     onDestAmount: (rowId, j, text) => commitDest(rowId, j, 'amount', text),
     onDestPct: (rowId, j, text) => commitDest(rowId, j, 'pct', text),
+    onSort: (key) => setView((v) => ({ ...v, sort: nextSort(v.sort, key) })),
+    onFilter: (action) => setView((v) => toggleFilter(v, action)),
+    onClearFilter: () => {
+      if (view.filter !== null) focusNext.current = `ws-box-${slugOf(view.filter)}-filter`;
+      setView((v) => ({ ...v, filter: null }));
+    },
     onDestRemove: (rowId, j) => {
       const row = rowOf(rowId);
       const r = rowVM(rowId);
@@ -251,5 +269,5 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const after = state.review && state.scenario.plan.rows.length > 0
     ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), thresholdPct: state.overlap.thresholdPct })
     : null;
-  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} />;
+  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
 }
