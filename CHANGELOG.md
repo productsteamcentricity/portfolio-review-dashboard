@@ -4,7 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Added (new build: the remaining tabs, carried over from the live page; `index.html` is unchanged; in review, PR #274)
+### Changed (new build: the same figures, slides and inputs as the live page; `index.html` is unchanged; in review, PR #275)
+- **A holding's XIRR** comes from the transactions file where one is loaded, on the slides, the sheets, the contributors and the rationale.
+- **Slides:** SWOT and "Portfolio at a glance"; every client's holdings in the family deck; the Direct Equity table; the insight lines;
+  inception, AUM and market-cap columns on the Performance slides; dividers, disclaimer and closing as on the live page.
+- **Workbook:** a Proposed Funds sheet With Rebalancing.
+- **Inputs:** the bond file serves bonds held directly, matched by the bond's whole name; a PMS/AIF performance workbook, a vendor holdings
+  sheet and a vendor debt sheet can be loaded; the Market Update slides can be replaced by pictures.
+- **Screen:** uploads side by side; the Downloads panel opens with the full deck and the review type; long notes folded; the overlap as a
+  picture; the rebalancing plan can be sorted and filtered; the as-on date is filled when a file is accepted.
+- **A release build** (`node scripts/build.mjs --channel release`), not used by any workflow yet.
+- **Tests:** both dashboards are compared on the same invented books (`tests/parity/both-*.ts`); every difference has its reason in
+  `both-dashboards-ledger.json`.
+
+### Added (new build: the remaining tabs, carried over from the live page; `index.html` is unchanged; released 17 Dec 2026, PR #274)
 - **IPS Profile Compliance** (section 2, C-12) and **MF Analysis** (section 5, C-18 and C-19).
 - **Rebalancing** (section 6): the holding sheet, the impact, look-through and overlap after the plan, and the With Rebalancing slides
   (C-23, C-27 to C-29 and the after-plan forms of C-15 to C-17); **Current vs Sample** (C-26); **AI Analyst** (C-40).
