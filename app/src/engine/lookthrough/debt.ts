@@ -25,44 +25,54 @@ const NOT_PURE_DEBT = /arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|
 
 type DebtFigures = { YTM?: unknown; ModDur?: unknown };
 
-/** The value-weighted yield to maturity and modified duration over the scope's pure debt mutual funds (E-33). */
+/**
+ * The weighted yield to maturity and modified duration (E-33; CR-0017). Pure debt mutual funds count at their market value;
+ * hybrid mutual funds (read from their hybrid record) at their debt share, the exposure they have in the debt block. A fund
+ * whose figure the MF Monitor does not give is left out of that figure.
+ */
 export function debtAverages(items: readonly Item[], mfPerf: Block | null, lookedThrough: ReadonlySet<HoldingId> = new Set()): { ytm: DebtAverage; modifiedDuration: DebtAverage } {
-  const pure = items.filter((x) => x.cmv > 0 && x.h.assetClass === 'Debt' && x.h.instrument?.productClass === 'MF'
+  const mf = (x: Item): boolean => x.cmv > 0 && x.h.instrument?.productClass === 'MF';
+  const hybrids = items.filter((x) => mf(x) && x.lt.provider === 'hybrid-vendor' && exposureOf(x, 'debt') > 0);
+  const pure = items.filter((x) => mf(x) && x.h.assetClass === 'Debt' && x.lt.provider !== 'hybrid-vendor'
     && !isCommodityHolding(x.h) && !NOT_PURE_DEBT.test(`${x.h.categoryLabel ?? ''} ${x.h.instrumentName}`));
-  const prov = (what: string) => ({ sources: ['MF_PERF'], method: `engine: ${what}, weighted by market value over the pure debt mutual funds that have it` });
+  const prov = (what: string) => ({ sources: ['MF_PERF'], method: `engine: ${what}, weighted by debt exposure (a pure debt mutual fund's market value, a hybrid mutual fund's debt share) over the funds that have it` });
   const average = (field: keyof DebtFigures, unit: 'pct' | 'years', what: string): DebtAverage => {
     let num = 0;
     let den = 0;
     let all = 0;
-    let n = 0;
     let out = 0;
+    const n = { pure: 0, hybrid: 0 };
     const outIds: HoldingId[] = [];
-    for (const x of pure) {
-      all += x.cmv;
-      const key = x.h.instrument?.vendorKey;
-      const rec = key !== undefined && mfPerf && Object.hasOwn(mfPerf, key) ? (mfPerf[key] as { debt?: DebtFigures | null }) : null;
-      const v = rec?.debt?.[field];
-      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-      num += v * x.cmv;
-      den += x.cmv;
-      n++;
-      /* W-33 (review V-26 F1): a fund with the figure that the debt look-through leaves out */
-      if (!lookedThrough.has(x.h.id)) {
-        out += x.cmv;
-        outIds.push(x.h.id);
+    for (const [kind, list] of [['pure', pure], ['hybrid', hybrids]] as const) {
+      for (const x of list) {
+        const w = kind === 'pure' ? x.cmv : exposureOf(x, 'debt');
+        all += w;
+        const key = x.h.instrument?.vendorKey;
+        const rec = key !== undefined && mfPerf && Object.hasOwn(mfPerf, key) ? (mfPerf[key] as { debt?: DebtFigures | null }) : null;
+        const v = rec?.debt?.[field];
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        num += v * w;
+        den += w;
+        n[kind]++;
+        /* W-33 (review V-26 F1): a fund with the figure that the debt look-through leaves out */
+        if (!lookedThrough.has(x.h.id)) {
+          out += w;
+          outIds.push(x.h.id);
+        }
       }
     }
+    const none0 = pure.length + hybrids.length === 0;
     const value = den > 0 ? present(num / den, unit, prov(what), den < all ? { coverage: den / all } : undefined)
-      : missing(pure.length > 0 ? STATUS.NOT_AVAILABLE : STATUS.NOT_APPLICABLE, pure.length > 0 ? `no pure debt mutual fund of the scope has a ${what}` : 'the scope holds no pure debt mutual fund', prov(what));
-    const none = missing(STATUS.NOT_APPLICABLE, 'no pure debt mutual fund of the scope has the figure', prov(what));
-    const baseProv = { sources: ['MF_PERF'], method: `engine: market value of the pure debt mutual funds that have a ${what}` };
+      : missing(none0 ? STATUS.NOT_APPLICABLE : STATUS.NOT_AVAILABLE, none0 ? 'the scope holds no pure debt or hybrid mutual fund' : `no pure debt or hybrid mutual fund of the scope has a ${what}`, prov(what));
+    const none = missing(STATUS.NOT_APPLICABLE, 'no pure debt or hybrid mutual fund of the scope has the figure', prov(what));
+    const baseProv = { sources: ['MF_PERF'], method: `engine: debt exposure of the pure debt and hybrid mutual funds that have a ${what}` };
     return {
-      value, included: n, excluded: pure.length - n,
+      value, included: n.pure, excluded: pure.length - n.pure, hybridIncluded: n.hybrid, hybridExcluded: hybrids.length - n.hybrid,
       base: den > 0 ? present(den, 'cr', baseProv) : none,
       outside: {
         holdingIds: outIds,
         cr: den > 0 ? present(out, 'cr', baseProv) : none,
-        lookedThrough: den > 0 ? present((den - out) / den, 'ratio', { ...baseProv, method: `engine: the part of that market value whose funds the debt look-through covers` }) : none,
+        lookedThrough: den > 0 ? present((den - out) / den, 'ratio', { ...baseProv, method: `engine: the part of that exposure whose funds the debt look-through covers` }) : none,
       },
     };
   };

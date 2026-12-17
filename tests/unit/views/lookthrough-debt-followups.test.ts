@@ -39,7 +39,7 @@ describe('W-33 part 1 a: the yield and the duration say the value they rest on, 
     const { vm, r } = screen([DELTA]);
     assert.equal(r.byId.get('lt-debt-ytm'), '7.20%');
     assert.equal(vm.ytm.figure.display.marker, null);
-    assert.equal(r.byId.get('lt-debt-ytm-basis'), `Yield: ${LT_DEBT_AVERAGE_BASIS} 1 of 1 fund has the figure. It rests on 2.00 Crore of market value of those funds, not on the debt looked through.`);
+    assert.equal(r.byId.get('lt-debt-ytm-basis'), `Yield: ${LT_DEBT_AVERAGE_BASIS} 1 of 1 pure debt fund has the figure. It rests on 2.00 Crore of market value of those funds, not on the debt looked through.`);
   });
 });
 
@@ -82,10 +82,10 @@ describe('W-33 part 1 c: wording of the debt screen', () => {
     const { scope, opts } = debtScope([DELTA]);
     assert.equal(equityVM(scope, opts).topThreeLabel, 'Top sectors (the scope has no sector line)');
   });
-  test('"1 of 1 fund has the figure"; "1 of 2 funds has"; "2 of 2 funds have"', () => {
-    assert.match(screen([DELTA]).r.byId.get('lt-debt-duration-basis')!, / 1 of 1 fund has the figure\./);
-    assert.match(screen([DELTA, EPSILON]).r.byId.get('lt-debt-duration-basis')!, / 1 of 2 funds has the figure;/);
-    assert.match(screen([DELTA, EPSILON]).r.byId.get('lt-debt-ytm-basis')!, / 2 of 2 funds have the figure\./);
+  test('"1 of 1 pure debt fund has the figure"; "1 of 2 pure debt funds has"; "2 of 2 pure debt funds have"', () => {
+    assert.match(screen([DELTA]).r.byId.get('lt-debt-duration-basis')!, / 1 of 1 pure debt fund has the figure\./);
+    assert.match(screen([DELTA, EPSILON]).r.byId.get('lt-debt-duration-basis')!, / 1 of 2 pure debt funds has the figure;/);
+    assert.match(screen([DELTA, EPSILON]).r.byId.get('lt-debt-ytm-basis')!, / 2 of 2 pure debt funds have the figure\./);
   });
   test('the old note beside the reconcile table is not printed twice', () => {
     const { vm, r } = screen(BOOK_K);

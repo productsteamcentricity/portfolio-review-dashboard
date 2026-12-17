@@ -194,12 +194,12 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     let folio = 0;
     const row = (name: string, cr: number, over: Record<string, unknown> = {}) => bookRow({ name, asset: 'Equity', mv: cr * CR, folio: `W${++folio}`, ...over });
     const lt = (rows: unknown[]) => lookthroughForReview(ltReviewOf(rows as never), WORLD, { ratingMap: committedRatingMap(), amcCapPct: 20 }).scopes.find((x) => x.basis.scope.kind === 'family')!;
-    // equity only: no pure debt mutual fund, so the yield is a dash with its engine reason
+    // equity only: no pure debt or hybrid mutual fund, so the yield is a dash with its engine reason
     const eqOnly = lt([row('Papa Flexi Cap Fund-Reg(G)', 30), row('Quebec Large Cap Fund-Reg(G)', 20)]);
     const deckNotes = debtVM(eqOnly, { unit: 'crore', deck: true }).notes.map((n) => n.text);
     const screenNotes = debtVM(eqOnly, { unit: 'crore' }).notes.map((n) => n.text);
-    assert.ok(deckNotes.includes('Why a dash: The portfolio holds no pure debt mutual fund.'), deckNotes.join(' | '));
-    assert.ok(screenNotes.includes('Why a dash: The scope holds no pure debt mutual fund.'), screenNotes.join(' | '));
+    assert.ok(deckNotes.includes('Why a dash: The portfolio holds no pure debt or hybrid mutual fund.'), deckNotes.join(' | '));
+    assert.ok(screenNotes.includes('Why a dash: The scope holds no pure debt or hybrid mutual fund.'), screenNotes.join(' | '));
     // a debt fund: the basis of the yield in each form
     const withDebt = lt([row('Papa Flexi Cap Fund-Reg(G)', 30), row('Delta Corporate Bond Fund-Reg(G)', 150, { asset: 'Debt' })]);
     assert.ok(debtVM(withDebt, { unit: 'crore', deck: true }).ytm.basis.startsWith(LT_DEBT_AVERAGE_BASIS_DECK));

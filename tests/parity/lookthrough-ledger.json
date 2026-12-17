@@ -385,6 +385,19 @@
       "fixtures": [
         "sweep"
       ]
+    },
+    {
+      "id": "LT-24",
+      "kind": [
+        "debt-ytm",
+        "debt-duration"
+      ],
+      "class": "intended",
+      "reference": "LT-23 (the owner's ruling of 3 Dec 2026; KI-342); CR-0017; E-33",
+      "description": "Both builds weigh a hybrid mutual fund at its debt share in the average yield to maturity and modified duration (CR-0017, 16 Dec 2026). The weight is the debt exposure, so it differs where LT-23 does: the new build counts a hybrid scheme's negative vendor rows, the legacy drops them. Only the sweep holds such schemes; the families agree.",
+      "fixtures": [
+        "sweep"
+      ]
     }
   ]
 }
