@@ -32,16 +32,25 @@ export type MarketData = { label: string | null; slides: MarketSlide[] };
 /** A place in a slide: keys and list positions, for example ['boxes', 1, 0] or ['nifty', 'series', 0, 'values', 12]. */
 export type MarketPath = ReadonlyArray<string | number>;
 
-/** The analyst's changes, kept by the store: an edited copy per slide (by position) and the slides left out of the deck. */
-export type MarketState = { edited: Readonly<Record<number, MarketSlide>>; excluded: readonly number[] };
+/** A picture read from a file: a PNG or JPEG data URI, its size in pixels, and the file's name (for this screen only). */
+export type MarketPictureFile = { dataUri: string; widthPx: number; heightPx: number; fileName: string };
+/** W-183: a picture in use: `id` is the store's serial (never used again), `excluded` left out of the deck. */
+export type MarketPicture = MarketPictureFile & { id: number; excluded: boolean };
+
+/** The analyst's changes, kept by the store: an edited copy per slide (by position) and the slides left out of the deck.
+ * W-183: `pictures`, the analyst's own pictures in place of the month's slides, in deck order; absent: the month's slides are in
+ * use. The edits and exclusions stay beside them, so the month's slides come back as the analyst left them. */
+export type MarketState = { edited: Readonly<Record<number, MarketSlide>>; excluded: readonly number[]; pictures?: readonly MarketPicture[] };
 export const NO_MARKET: MarketState = Object.freeze({ edited: Object.freeze({}), excluded: Object.freeze([]) as readonly number[] });
 
 /** What the deck draws: the slides kept in, with their edits, in the built-in order; `numbers`, their 1-based places among the
- * built-in slides (the numbers section 8 shows, which a refusal names). */
-export type MarketDeck = { label: string | null; slides: MarketSlide[]; numbers: number[] };
+ * built-in slides (the numbers section 8 shows, which a refusal names). W-183: with `pictures` the deck draws these pictures, one
+ * slide each, and no built-in slide (`slides` is then empty). */
+export type MarketDeck = { label: string | null; slides: MarketSlide[]; numbers: number[]; pictures?: readonly MarketPicture[] };
 
 export const MARKET_NONE = 'This page carries no Market Update slides for the month';
 export const MARKET_ALL_EXCLUDED = 'Every Market Update slide is left out of the deck in section 8';
+export const MARKET_PICTURES_EXCLUDED = 'Every picture that replaces the Market Update slides is left out of the deck in section 8';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reading the embedded block
@@ -150,11 +159,125 @@ export function marketSlidesOf(data: MarketData, state: MarketState): MarketSlid
   });
 }
 
-/** What the deck's C-04 draws, or why it draws nothing. */
+/** What the deck's C-04 draws, or why it draws nothing. Pictures win when there are any, as on the live page. */
 export function marketDeckOf(data: MarketData | null, state: MarketState): MarketDeck | { why: string } {
+  if (state.pictures && state.pictures.length > 0) {
+    const pictures = state.pictures.filter((p) => !p.excluded);
+    return pictures.length === 0 ? { why: MARKET_PICTURES_EXCLUDED } : { label: data?.label ?? null, slides: [], numbers: [], pictures };
+  }
   if (data === null || data.slides.length === 0) return { why: MARKET_NONE };
   const kept = marketSlidesOf(data, state).filter((v) => !v.excluded);
   return kept.length === 0 ? { why: MARKET_ALL_EXCLUDED } : { label: data.label, slides: kept.map((v) => v.slide), numbers: kept.map((v) => v.index + 1) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-183: the analyst's own pictures in place of the month's slides (the live page's "Upload images"). They live in the store's
+// memory only: never in the browser's storage; the Audit Log names their count and nothing else of them.
+
+export const PICTURE_LIMITS = { maxBytes: 10 * 1024 * 1024, maxPictures: 30 } as const;
+
+export type MarketPictureAction =
+  | { type: 'market-pictures'; pictures: readonly MarketPictureFile[] } // replaces the pictures in use; none: the month's slides are back
+  | { type: 'market-picture-exclude'; id: number; on: boolean }
+  | { type: 'market-picture-move'; id: number; by: -1 | 1 }
+  | { type: 'market-picture-remove'; id: number };
+
+const withPictures = (s: MarketState, pictures: readonly MarketPicture[]): MarketState => {
+  const { pictures: _old, ...rest } = s;
+  return pictures.length === 0 ? rest : { ...rest, pictures };
+};
+
+/** The state after an action on the pictures; the same object when nothing changes. The month's edits are never touched. */
+export function marketPicturesReduce(s: MarketState, a: MarketPictureAction, nextId: () => number): MarketState {
+  const now = s.pictures ?? [];
+  if (a.type === 'market-pictures') {
+    if (a.pictures.length > PICTURE_LIMITS.maxPictures || (a.pictures.length === 0 && now.length === 0)) return s;
+    return withPictures(s, a.pictures.map((p) => ({ dataUri: p.dataUri, widthPx: p.widthPx, heightPx: p.heightPx, fileName: p.fileName, id: nextId(), excluded: false })));
+  }
+  const at = now.findIndex((p) => p.id === a.id);
+  if (at < 0) return s;
+  const p = now[at] as MarketPicture;
+  if (a.type === 'market-picture-remove') return withPictures(s, now.filter((x) => x !== p));
+  if (a.type === 'market-picture-exclude') return p.excluded === a.on ? s : withPictures(s, now.map((x) => (x === p ? { ...p, excluded: a.on } : x)));
+  const other = now[at + a.by];
+  if (!other) return s;
+  return withPictures(s, now.map((x, i) => (i === at ? other : i === at + a.by ? p : x)));
+}
+
+const pictureCount = (n: number): string => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
+/** What the deck picker, the slide list of a download and the Audit Log say of the pictures in the deck. */
+export function replacedByText(n: number): string {
+  return `the month's slides replaced by ${pictureCount(n)}`;
+}
+
+/** The source line of section 8: the month of the built-in slides, or that they are replaced and by how many pictures. */
+export function marketSourceText(label: string | null, pictures: readonly MarketPicture[] | undefined): string | null {
+  if (!pictures || pictures.length === 0) return label;
+  const kept = pictures.filter((p) => !p.excluded).length;
+  return `${label ? `${label} slides` : "The month's slides"} replaced by ${pictureCount(pictures.length)}${kept === pictures.length ? '' : `, ${kept} in the deck`}`;
+}
+
+/** A picture fills the whole slide (as on the live page): true when its shape is so far from 16:9 that this shows. */
+export function pictureStretched(p: { widthPx: number; heightPx: number }): boolean {
+  return Math.abs((p.widthPx / p.heightPx) / (16 / 9) - 1) > 0.02;
+}
+
+/** The image type by the file's first bytes (never by its name or the type the browser gives it); null for anything else. */
+export function pictureMime(head: Uint8Array): 'image/png' | 'image/jpeg' | null {
+  if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((x, i) => head[i] === x)) return 'image/png';
+  return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff ? 'image/jpeg' : null;
+}
+
+/** The part of a browser File the reading needs. */
+export type PictureSource = { name: string; size: number; slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> } };
+/** The page's own means (the browser's; a test gives its own): the file as a data URI, and the picture decoded to its size. */
+export type PictureReader<F> = {
+  dataUri(file: F, mime: 'image/png' | 'image/jpeg'): Promise<string>;
+  decode(dataUri: string): Promise<{ widthPx: number; heightPx: number }>;
+};
+
+/**
+ * The pictures of a choice of files, in its order, and a sentence for every file not taken. The size, the first bytes and the
+ * number of pictures are checked before any file is read into memory; a file that does not decode is refused by its name. A
+ * refused file never takes a good one with it; more than 30 pictures are refused together (no guess which to keep).
+ */
+export async function readMarketPictures<F extends PictureSource>(files: readonly F[], reader: PictureReader<F>): Promise<{ pictures: MarketPictureFile[]; refused: string[] }> {
+  const refused: string[] = [];
+  const unreadable = (f: F): string => `“${f.name}” could not be read, so it was not taken. Choose it again.`;
+  const good: Array<{ file: F; mime: 'image/png' | 'image/jpeg' }> = [];
+  for (const file of files) {
+    if (file.size > PICTURE_LIMITS.maxBytes) {
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      refused.push(`“${file.name}” is ${mb === '10.0' ? 'just over 10 MB' : `${mb} MB`}, so it was not taken; the limit is 10 MB a picture.`);
+      continue;
+    }
+    let mime: ReturnType<typeof pictureMime>;
+    try {
+      mime = pictureMime(new Uint8Array(await file.slice(0, 8).arrayBuffer()));
+    } catch {
+      refused.push(unreadable(file));
+      continue;
+    }
+    if (mime === null) refused.push(`“${file.name}” is not a PNG or JPEG picture, so it was not taken.`);
+    else good.push({ file, mime });
+  }
+  if (good.length > PICTURE_LIMITS.maxPictures) {
+    return { pictures: [], refused: [...refused, `${good.length} pictures were chosen and the limit is ${PICTURE_LIMITS.maxPictures}, so none was taken. Choose ${PICTURE_LIMITS.maxPictures} or fewer.`] };
+  }
+  const pictures: MarketPictureFile[] = [];
+  for (const { file, mime } of good) { // one at a time: never two files being decoded in memory at once
+    let dataUri: string;
+    try {
+      dataUri = await reader.dataUri(file, mime);
+    } catch {
+      refused.push(unreadable(file));
+      continue;
+    }
+    const size = await reader.decode(dataUri).catch(() => null);
+    if (size && size.widthPx > 0 && size.heightPx > 0) pictures.push({ dataUri, widthPx: size.widthPx, heightPx: size.heightPx, fileName: file.name });
+    else refused.push(`“${file.name}” could not be opened as a picture, so it was not taken; the file may be damaged.`);
+  }
+  return { pictures, refused };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

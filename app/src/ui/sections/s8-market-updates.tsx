@@ -4,20 +4,55 @@
 // cell that is not a number is refused in words, a slide is reset or left out of the deck. The edits are the store's
 // (AppState.market): kept when the family changes, lost on reload, read by the deck's C-04. Everything typed is text: Preact
 // places it as text in the fields and the drawing, never as markup.
+//
+// W-183: "Replace with pictures", the live page's "Upload images": the analyst's own PNG or JPEG pictures in place of the month's
+// slides, in the order the file window gives them, each shown as the deck draws it, left out, moved or removed here. They are the
+// store's too (AppState.market.pictures): in memory only. "Back to this month's slides" brings the built-in slides back with the
+// analyst's edits (the live page drops them).
 
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
 import { Group } from '../components/group.tsx';
+import { focusFirst } from '../focus.ts';
 import { pageMarketUpdate } from '../../data/market-update-source.ts';
 import {
-  chartDrawing, marketSlidesOf, MARKET_NONE, parseChartNumber, withBulletAdded, withBulletRemoved, withValue,
-  type MarketChart, type MarketPath, type MarketSlide, type MarketSlideView,
+  chartDrawing, marketSlidesOf, marketSourceText, MARKET_NONE, parseChartNumber, PICTURE_LIMITS, pictureStretched, readMarketPictures,
+  withBulletAdded, withBulletRemoved, withValue,
+  type MarketChart, type MarketPath, type MarketPicture, type MarketSlide, type MarketSlideView, type PictureReader,
 } from '../../views/market-update.ts';
 
 export const MARKET_LEAD = 'Click any title, bullet, box or note to change it; open “Chart data” under a chart to change its labels and numbers, and the chart redraws.';
 export const MARKET_KEPT = 'Edits are kept when you load another family and are lost when the page is reloaded, like the uploaded files.';
 export const MARKET_DECK = 'The slides go into the deck from the Downloads panel: the full deck, or the Market update section alone.';
+
+// W-183: the words of the pictures
+export const PICTURES_HELP = `PNG or JPEG, several at once, up to ${PICTURE_LIMITS.maxPictures} pictures of ${PICTURE_LIMITS.maxBytes / (1024 * 1024)} MB each. They keep the order your computer gives them in, and a new choice replaces all the pictures in use.`;
+export const PICTURES_LEAD = 'These pictures are in place of the month\'s slides. Each one is a slide of the deck and fills it from edge to edge; the built-in slides are not in the deck.';
+export const PICTURES_KEPT = 'The pictures are kept when you load another family and are lost when the page is reloaded, like the uploaded files. Your edits of the month\'s slides are kept too, and come back with them.';
+export const PICTURE_STRETCHED = 'This picture is not in the 16:9 shape of a slide, so it is stretched to fill it.';
+
+/** The browser's own reading of a picture: the file as a data URI of the type its first bytes show, then decoded to its size. */
+const BROWSER_READER: PictureReader<File> = {
+  dataUri: (file, mime) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error ?? new Error('not read'));
+    r.readAsDataURL(new Blob([file], { type: mime }));
+  }),
+  decode: async (dataUri) => {
+    const img = new Image();
+    img.src = dataUri;
+    await img.decode();
+    return { widthPx: img.naturalWidth, heightPx: img.naturalHeight };
+  },
+};
+/** The number of the last choice of files or way back: a reading overtaken by a later one changes nothing. */
+let latest = 0;
+
+type Say = { text: string; refused: readonly string[] };
+const SILENT: Say = { text: '', refused: [] };
+const pictures = (n: number): string => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
 type Edit = {
   set(path: MarketPath, value: string | number): void;
@@ -28,20 +63,89 @@ type Edit = {
 
 export function S8MarketUpdates({ store, state }: { store: Store; state: AppState }) {
   const [message, setMessage] = useState('');
+  const [said, setSaid] = useState<Say>(SILENT);
+  // the control that keeps the keyboard's place after a picture moved or went (its button moves or goes with it)
+  const focusId = useRef<string[] | null>(null);
+  useEffect(() => {
+    if (focusId.current === null) return;
+    const ids = focusId.current;
+    focusId.current = null;
+    focusFirst(ids.map((id) => document.getElementById(id)));
+  });
   const page = pageMarketUpdate();
-  if (page === null || 'why' in page) {
+  const data = page !== null && 'data' in page ? page.data : null;
+  const inUse = state.market.pictures ?? [];
+
+  const choose = async (input: HTMLInputElement) => {
+    const files = [...(input.files ?? [])];
+    input.value = ''; // the same files can be chosen again
+    if (files.length === 0) return;
+    const mine = ++latest;
+    setSaid({ text: `Reading ${files.length} ${files.length === 1 ? 'file' : 'files'}.`, refused: [] });
+    const out = await readMarketPictures(files, BROWSER_READER);
+    if (mine !== latest) return;
+    const had = store.get().market.pictures?.length ?? 0;
+    if (out.pictures.length > 0) store.dispatch({ type: 'market-pictures', pictures: out.pictures });
+    setMessage('');
+    setSaid({
+      text: out.pictures.length > 0 ? `${pictures(out.pictures.length)} in use in place of the month's slides.`
+        : had > 0 ? `No picture was taken; the ${pictures(had)} in use stay as they were.` : 'No picture was taken; nothing changed.',
+      refused: out.refused,
+    });
+  };
+  /** Without pictures: the month's slides, or (a page that carries none) nothing. */
+  const none = data === null ? 'No picture is in use.' : 'The month\'s slides are back as you left them.';
+  const back = () => {
+    latest++;
+    focusId.current = ['market-pictures-file'];
+    store.dispatch({ type: 'market-pictures', pictures: [] });
+    setSaid({ text: none, refused: [] });
+  };
+  const act: PictureActions = {
+    exclude: (p, on) => store.dispatch({ type: 'market-picture-exclude', id: p.id, on }),
+    move: (p, by) => {
+      const to = inUse.indexOf(p) + by;
+      if (to < 0 || to >= inUse.length) return;
+      focusId.current = [`market-picture-${p.id}-${by < 0 ? 'up' : 'down'}`];
+      store.dispatch({ type: 'market-picture-move', id: p.id, by });
+      setSaid({ text: `“${p.fileName}” is now picture ${to + 1} of ${inUse.length}.`, refused: [] });
+    },
+    remove: (p) => {
+      const at = inUse.indexOf(p);
+      const next = inUse[at + 1] ?? inUse[at - 1];
+      focusId.current = [...(next ? [`market-picture-${next.id}-remove`] : []), 'market-pictures-file'];
+      store.dispatch({ type: 'market-picture-remove', id: p.id });
+      setSaid({ text: next ? `“${p.fileName}” is removed; ${pictures(inUse.length - 1)} in use.` : `“${p.fileName}” is removed. ${none}`, refused: [] });
+    },
+  };
+  const bar = <PictureBar inUse={inUse.length > 0} said={said} onFiles={(i) => { void choose(i); }} onBack={back} />;
+  const note = marketSourceText(data?.label ?? null, inUse) ?? undefined;
+
+  if (inUse.length > 0) {
     return (
-      <Group id="group-market-update" title="Market Update slides">
-        <p class="muted" id="market-absent">{`${page === null ? MARKET_NONE : page.why}.`}</p>
+      <Group id="group-market-update" title="Market Update slides" note={note}>
+        <p class="mu-lead">{PICTURES_LEAD}</p>
+        <p class="mu-lead" id="market-kept">{`${PICTURES_KEPT} ${MARKET_DECK}`}</p>
+        {bar}
+        {inUse.map((p, i) => <PictureCard key={p.id} p={p} n={i + 1} count={inUse.length} act={act} />)}
       </Group>
     );
   }
-  const views = marketSlidesOf(page.data, state.market);
+  if (data === null) {
+    return (
+      <Group id="group-market-update" title="Market Update slides">
+        <p class="muted" id="market-absent">{`${page !== null && 'why' in page ? page.why : MARKET_NONE}.`}</p>
+        {bar}
+      </Group>
+    );
+  }
+  const views = marketSlidesOf(data, state.market);
   const logo = state.logo?.dataUri ?? null;
   return (
-    <Group id="group-market-update" title="Market Update slides" note={page.data.label ?? undefined}>
-      <p class="mu-lead">{`The ${page.data.label ? `${page.data.label} ` : ''}Market Update slides, as they go into the deck. ${MARKET_LEAD}`}</p>
+    <Group id="group-market-update" title="Market Update slides" note={note}>
+      <p class="mu-lead">{`The ${data.label ? `${data.label} ` : ''}Market Update slides, as they go into the deck. ${MARKET_LEAD}`}</p>
       <p class="mu-lead" id="market-kept">{`${MARKET_KEPT} ${MARKET_DECK}`}</p>
+      {bar}
       <p class="mu-msg" id="market-message" role="status">{message}</p>
       {views.map((v) => {
         const edit: Edit = {
@@ -53,6 +157,56 @@ export function S8MarketUpdates({ store, state }: { store: Store; state: AppStat
         return <SlideCard key={v.index} v={v} count={views.length} logo={logo} edit={edit} store={store} say={setMessage} />;
       })}
     </Group>
+  );
+}
+
+/** The file choice, the way back while pictures are in use, and what was taken and what was not (announced). */
+export function PictureBar({ inUse, said, onFiles, onBack }: { inUse: boolean; said: Say; onFiles: (input: HTMLInputElement) => void; onBack: () => void }) {
+  return (
+    <div class="mu-source" role="group" aria-labelledby="market-pictures-label">
+      <div class="field">
+        <label id="market-pictures-label" for="market-pictures-file">Replace with pictures</label>
+        <input id="market-pictures-file" class="file-input" type="file" accept="image/png,image/jpeg" multiple
+          aria-describedby="market-pictures-help" onChange={(e) => onFiles(e.currentTarget)} />
+        <p class="field-help" id="market-pictures-help">{PICTURES_HELP}</p>
+      </div>
+      {inUse ? <div class="actions"><button type="button" class="btn" id="market-pictures-back" onClick={onBack}>Back to this month's slides</button></div> : null}
+      <div id="market-pictures-said" role="status">
+        {said.text ? <p class="field-help">{said.text}</p> : null}
+        {said.refused.length > 0 ? <ul class="gate-reasons">{said.refused.map((r, i) => <li key={i}>{r}</li>)}</ul> : null}
+      </div>
+    </div>
+  );
+}
+
+export type PictureActions = { exclude(p: MarketPicture, on: boolean): void; move(p: MarketPicture, by: -1 | 1): void; remove(p: MarketPicture): void };
+
+/** One picture as the deck draws it. A button that cannot move the picture further stays focusable and does nothing. */
+export function PictureCard({ p, n, count, act }: { p: MarketPicture; n: number; count: number; act: PictureActions }) {
+  const move = (by: -1 | 1, word: string) => {
+    const off = by < 0 ? n === 1 : n === count;
+    return (
+      <button type="button" class="btn btn-small" id={`market-picture-${p.id}-${word}`} aria-disabled={off ? 'true' : undefined}
+        aria-label={`Move ${word}, picture ${n}`} onClick={() => { if (!off) act.move(p, by); }}>{`Move ${word}`}</button>
+    );
+  };
+  return (
+    <section class={`mu-slide${p.excluded ? ' mu-out' : ''}`} id={`market-picture-${p.id}`} aria-label={`Market Update picture ${n}`}>
+      <div class="mu-tool">
+        <span>{`Picture ${n} of ${count}: ${p.fileName}`}{p.excluded ? ', left out of the deck' : ''}</span>
+        <span class="mu-tool-actions">
+          <label class="mu-check">
+            <input type="checkbox" checked={!p.excluded} aria-label={`Picture ${n} in the deck`} onChange={(e) => act.exclude(p, !e.currentTarget.checked)} />
+            {' In the deck'}
+          </label>
+          {move(-1, 'up')}
+          {move(1, 'down')}
+          <button type="button" class="btn btn-small" id={`market-picture-${p.id}-remove`} aria-label={`Remove picture ${n}`} onClick={() => act.remove(p)}>Remove</button>
+        </span>
+      </div>
+      <img class="mu-picture" src={p.dataUri} alt={`Market Update picture ${n}, ${p.fileName}`} />
+      {pictureStretched(p) ? <p class="mu-tool">{PICTURE_STRETCHED}</p> : null}
+    </section>
   );
 }
 

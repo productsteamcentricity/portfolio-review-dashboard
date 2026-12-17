@@ -70,7 +70,7 @@ import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
-import { marketDeckOf, NO_MARKET, type MarketSlide, type MarketState } from '../views/market-update.ts';
+import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
@@ -176,7 +176,8 @@ export type AppState = {
    * as-on change, a label edit, a monitor upload and every other input keep it, the same object. */
   scenario: ScenarioState;
   /** W-171: section 8's edits of the month's Market Update slides (an edited copy per slide) and the slides left out of the
-   * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored). */
+   * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored).
+   * W-183: and the analyst's pictures in place of the month's slides, kept and lost in the same way. */
   market: MarketState;
   /** W-176: section 7's harvest assumptions by client (family data: cleared with the review); the scope is scopeKey. */
   tax: TaxChoice;
@@ -384,6 +385,7 @@ export type Action =
   | { type: 'market-slide'; index: number; slide: MarketSlide }
   | { type: 'market-reset'; index: number }
   | { type: 'market-exclude'; index: number; on: boolean }
+  | MarketPictureAction // W-183: the pictures in place of the month's slides
   | { type: 'tax-choice'; choice: TaxChoice } // W-176
   // W-175: section 9's Portfolio Cost. A ratio in basis points (null: back to the file's or the default ratio).
   | { type: 'cost-plan'; plan: CostChoice['plan'] }
@@ -475,6 +477,7 @@ function costOfDeck(s: AppState): NonNullable<DeckInputs['cost']> {
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
 function marketOfDeck(s: AppState): ReturnType<typeof marketDeckOf> {
   const page = pageMarketUpdate();
+  if (s.market.pictures) return marketDeckOf(page && 'data' in page ? page.data : null, s.market); // W-183: pictures win, as on the live page
   return page !== null && 'why' in page ? { why: page.why } : marketDeckOf(page?.data ?? null, s.market);
 }
 
@@ -721,7 +724,9 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   // W-132: the plan WHOLE (null in Review Only, so a plan edit never stops a Review Only deck); W-177: its checks, not the
   // after-plan (made from the plan and the inputs above)
   scenario: SCENARIO_IDENTITY,
-  market: WHOLE, // W-171: section 8's slides as the deck draws them
+  // W-171: section 8's slides as the deck draws them; W-183: pictures by their serials in order (a serial names one picture for
+  // the life of the page, and 30 pictures as text are hundreds of megabytes)
+  market: (m) => (m && 'pictures' in m && m.pictures ? { pictures: m.pictures.map((p) => p.id) } : m),
   tax: WHOLE, // W-176: section 7's view-model
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
   cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
@@ -751,6 +756,11 @@ export function deckSourceOf(s: AppState, download: DeckDownload, packSha: strin
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
   const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...s.exportLog]) };
   return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };
+}
+/** W-183: the Audit Log's slide list: the slide ids, and beside C-04 that pictures replaced the month's slides (their count only). */
+function auditSlides(ids: readonly string[], market: MarketDeck | { why: string } | undefined): string {
+  const n = market && 'pictures' in market ? market.pictures?.length ?? 0 : 0;
+  return ids.map((id) => (id === 'C-04' && n > 0 ? `C-04 (${replacedByText(n)})` : id)).join(' ');
 }
 const DECK_SOURCE_IDENTITY: IdentityOf<Omit<DeckSource, 'input'>> = { req: WHOLE, logo: WHOLE, uploads: WHOLE };
 /** W-72: true while a deck source read later is the same as `clicked`, input by input; false without a review. */
@@ -921,6 +931,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   let kept: { bytes: Uint8Array; fileName: string } | null = null;
   /** Counts family switches, so an export that ends after a switch logs nothing into the next family. */
   let session = 0;
+  let pictureSerial = 0; // W-183: a number names one market picture for the life of the page
   const subscribers = new Set<() => void>();
 
   const set = (next: AppState): void => {
@@ -1354,6 +1365,11 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, market: { ...state.market, excluded } });
         return;
       }
+      case 'market-pictures': case 'market-picture-exclude': case 'market-picture-move': case 'market-picture-remove': { // W-183
+        const market = marketPicturesReduce(state.market, a, () => ++pictureSerial);
+        if (market !== state.market) set({ ...state, market });
+        return;
+      }
       case 'tax-choice': // W-176
         set({ ...state, tax: a.choice });
         return;
@@ -1463,7 +1479,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       if (out.kind === 'deck' && same()) {
         // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16), and (W-106, KI-421a) the mode
         // the deck was made in: the input's, read at the click.
-        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' '), mode: src.input.mode }, id: `export:${state.exportLog.length + 1}` };
+        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: auditSlides(out.slideIds, src.input.market), mode: src.input.mode }, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null, deckBusy: null });
       }
       return out;
