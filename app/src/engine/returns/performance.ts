@@ -448,6 +448,13 @@ function fundRow(name: string, key: string | null, record: PerfRecord | null, co
   return { name, key, holdingIds: ids, plan, inception, aum: record ? num(record.aum, 'cr', 'no AUM', source) : NO_FIGURE('the holding is not matched to reference data'), r, mcap, debt, ...(si ? { si: si.si } : {}) };
 }
 
+/** The category a row is grouped under: the base file's; a PMS or AIF the data files as debt stands under "Debt PMS" or
+ * "Debt AIF" whatever the base file calls it, as on the live page (CR-0018), so it is never set against an equity index. */
+function groupCategory(x: Routed, bucket: BucketKey): string {
+  const c = x.h.categoryLabel ?? 'Other';
+  return (bucket === 'PMS' || bucket === 'AIF') && /debt/i.test(x.record?.category ?? '') && !/debt/i.test(c) ? `Debt ${bucket}` : c;
+}
+
 type GroupSpec = { label: string; cats: string[]; members: Member[] };
 
 /** The groups of a bucket, in the table's order; categories the table does not place follow, in first-seen order. */
@@ -488,7 +495,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const cols = def.cols;
   const byCat = new Map<string, Routed[]>();
   for (const x of routed) {
-    const c = x.h.categoryLabel ?? 'Other';
+    const c = groupCategory(x, bucket);
     const g = byCat.get(c);
     if (g) g.push(x);
     else byCat.set(c, [x]);

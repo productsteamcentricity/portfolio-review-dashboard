@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { performanceSourcesFrom, uploadedDay } from '../../../app/src/data/performance-sources.ts';
 import { computePerformance } from '../../../app/src/engine/returns/performance.ts';
 import { buildPerformanceVM } from '../../../app/src/views/performance.ts';
+import { readBlock } from '../../../app/src/data/refdata.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { dayToIso } from '../../../app/src/engine/dates.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
@@ -33,9 +34,13 @@ describe('uploadedDay', () => {
 describe('performanceSourcesFrom', () => {
   test('without uploads, the embedded blocks and their VINTAGE dates', () => {
     const s = performanceSourcesFrom({ blocks: {}, dates: {} }, FILE_BLOCK_TEXT);
-    assert.equal(isoOf(s.asOn.MF!), '2026-11-30'); // VINTAGE.json blocks.MF_PERF.asOn (the November 2026 refresh)
+    const vintage = readBlock('VINTAGE', FILE_BLOCK_TEXT)!;
+    assert.equal(isoOf(s.asOn.MF!), vintage.blocks.MF_PERF!.asOn);
     assert.ok(s.MF && Object.keys(s.MF).length > 1000);
-    assert.equal(s.asOn.PMS!.kind, 'missing');
+    // CR-0018: the PMS and AIF tables' own date, not the monitor's, and their own benchmark rows at that date
+    assert.deepEqual([s.asOn.PMS!, s.asOn.AIF!, s.asOn.BENCH_PA!].map(isoOf), ['2026-11-30', '2026-11-30', '2026-11-30']);
+    assert.notEqual(isoOf(s.asOn.PMS!), isoOf(s.asOn.MF!));
+    assert.ok(s.BENCH_PA && s.BENCH_PA !== s.BENCH);
   });
 
   test('an uploaded Regular monitor replaces MF_PERF with its own date; the captions follow, readable or not', () => {

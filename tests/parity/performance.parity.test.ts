@@ -17,6 +17,8 @@ import { isLoaded, loadBaseFile } from '../../app/src/ingest/load-base.ts';
 import { computePerformance } from '../../app/src/engine/returns/performance.ts';
 import { resolveHoldings } from '../../app/src/engine/match/resolve-holdings.ts';
 import { parseProductClassRules } from '../../app/src/engine/match/product-class.ts';
+import { tableDateOf } from '../../app/src/data/refdata.ts';
+import { FILE_BLOCK_TEXT } from '../helpers/node-wiring.ts';
 import { committedMatchContext } from '../helpers/match-blocks.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
 import { REPO } from '../helpers/sheetjs.ts';
@@ -35,7 +37,9 @@ before(() => {
   const ctx = committedMatchContext();
   const src = {
     MF: refdataBlock('MF_PERF'), MF_DIRECT: refdataBlock('MF_PERF_DIRECT'), PMS: refdataBlock('PMS_PERF'), AIF: refdataBlock('AIF_PERF'),
-    SIF: refdataBlock('SIF_PERF'), SIF_DIRECT: refdataBlock('SIF_PERF_DIRECT'), STOCK: refdataBlock('STOCK_RET'), BENCH: refdataBlock('BENCH_RET'), asOn: {},
+    SIF: refdataBlock('SIF_PERF'), SIF_DIRECT: refdataBlock('SIF_PERF_DIRECT'), STOCK: refdataBlock('STOCK_RET'), BENCH: refdataBlock('BENCH_RET'),
+    /* CR-0018: the PMS and AIF tables' date and benchmark rows, as the page reads them */
+    BENCH_PA: refdataBlock('PA_BENCH'), asOn: { PMS: tableDateOf('PMS_PERF', FILE_BLOCK_TEXT), AIF: tableDateOf('AIF_PERF', FILE_BLOCK_TEXT) },
     rules: parseProductClassRules(refdataBlock('PRODUCT_CLASS_RULES')),
   } as unknown as PerformanceSources;
   for (const f of fixtures) {

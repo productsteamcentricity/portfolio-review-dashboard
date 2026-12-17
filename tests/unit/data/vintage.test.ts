@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { asOnOf, type BlockText } from '../../../app/src/data/refdata.ts';
+import { asOnOf, tableDateOf, type BlockText } from '../../../app/src/data/refdata.ts';
 import { parseDayText, ymdToDay } from '../../../app/src/engine/dates.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { REPO } from '../../helpers/pptxgenjs.ts';
@@ -79,19 +79,35 @@ describe('asOnOf on a synthetic VINTAGE (E-107)', () => {
     assert.ok(none.kind === 'missing');
     assert.equal(none.reason, 'no vintage record for STOCK_RET');
   });
+  test('CR-0018: the PMS and AIF tables take DATA_DATES.pms and .aif; without one, the block\'s missing value; an unreadable one is invalid', () => {
+    const page = (legacyDataDates: object): BlockText => {
+      const v = { ...JSON.parse(synthetic()('refdata-VINTAGE')!), legacyDataDates };
+      return (id) => (id === 'refdata-VINTAGE' ? JSON.stringify(v) : null);
+    };
+    const p = page({ pms: '30 Nov 2026', aif: 'soon' });
+    const pms = tableDateOf('PMS_PERF', p);
+    assert.ok(pms.kind === 'value' && pms.v === 20787, '31 Oct is 20757; 30 Nov is 30 days later');
+    const aif = tableDateOf('AIF_PERF', p);
+    assert.ok(aif.kind === 'missing' && aif.status === STATUS.INVALID_SOURCE);
+    const none = page({});
+    assert.deepEqual(tableDateOf('PMS_PERF', none), asOnOf('PMS_PERF', none));
+  });
 });
 
 describe('the committed VINTAGE (E-107)', () => {
   const v = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', 'VINTAGE.json'), 'utf8')) as {
-    dataMonth: string; blocks: Record<string, { asOn: string | null }>;
+    dataMonth: string; blocks: Record<string, { asOn: string | null }>; legacyDataDates: Record<string, string>;
   };
-  test('PMS_PERF and AIF_PERF are undated, and no block\'s date is later than the end of the data month', () => {
+  test('PMS_PERF and AIF_PERF have no single date (their tables have one), and no block\'s date is later than the end of the data month', () => {
     assert.equal(v.blocks.PMS_PERF!.asOn, null);
     assert.equal(v.blocks.AIF_PERF!.asOn, null);
-    // the data month is 2026-11 (read from the file); its last day is 30 Nov 2026 = day 20757 + 30 = 20787 (31 Oct
-    // worked above; November has 30 days)
-    assert.equal(v.dataMonth, '2026-11');
-    const monthEnd = 20787;
+    // CR-0018: entries of more than one date; the tables' dates are in legacyDataDates, the benchmark rows' is theirs
+    assert.equal(parseDayText(v.legacyDataDates.pms!), parseDayText(v.blocks.PA_BENCH!.asOn!));
+    assert.ok(parseDayText(v.legacyDataDates.aif!) !== null);
+    // the data month is 2026-12 (read from the file); its last day is 31 Dec 2026 = day 20757 + 30 + 31 = 20818 (31 Oct
+    // worked above; November has 30 days, December 31)
+    assert.equal(v.dataMonth, '2026-12');
+    const monthEnd = 20818;
     for (const [name, b] of Object.entries(v.blocks)) {
       if (b.asOn === null) continue;
       const d = parseDayText(b.asOn);
