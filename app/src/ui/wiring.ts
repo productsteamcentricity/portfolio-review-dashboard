@@ -52,6 +52,7 @@ import { intakeScreenerPack, type IntakeResult } from '../services/screener-inta
 // A15 (M2.3, U-11, U-12): the client look-through uploads, read and merged into the look-through sources (A14).
 import { loadSoaLookthrough, type LoadedSoa } from '../ingest/soa-lookthrough.ts';
 import { loadBonds, type LoadedBonds } from '../ingest/bonds.ts';
+import { loadPaPerformance } from '../ingest/pa-performance.ts'; // W-190
 import type { ClientSheetJS, ClientUploadError } from '../ingest/client-workbook.ts';
 import { uploadDateOf, withClientUploads, type BondsUpload, type SoaUpload, type UploadDate, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts';
 import { sameNameAsEmbedded, type ClientUploadsMeta } from '../views/client-upload-report.ts';
@@ -135,11 +136,11 @@ export type Wiring = {
  * embedded data, again for each set of uploads. Null when there is no fund data. */
 let pageContext: MatchContext | null | undefined;
 function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
-  const up = overrides && (overrides.MF_PERF || overrides.SIF_PERF);
+  const up = overrides && (overrides.MF_PERF || overrides.SIF_PERF || overrides.PMS_PERF || overrides.AIF_PERF); // W-190: and the PMS/AIF file
   if (!up && pageContext !== undefined) return pageContext;
   const mf = overrides?.MF_PERF ?? readBlock('MF_PERF');
   const ctx = mf === null ? null : buildMatchContext({
-    MF_PERF: mf, SIF_PERF: overrides?.SIF_PERF ?? readBlock('SIF_PERF'), AIF_PERF: readBlock('AIF_PERF'), PMS_PERF: readBlock('PMS_PERF'),
+    MF_PERF: mf, SIF_PERF: overrides?.SIF_PERF ?? readBlock('SIF_PERF'), AIF_PERF: overrides?.AIF_PERF ?? readBlock('AIF_PERF'), PMS_PERF: overrides?.PMS_PERF ?? readBlock('PMS_PERF'),
     STOCK_RET: readBlock('STOCK_RET'), FUND_RANKS_CODES: readBlock('FUND_RANKS_CODES'),
     PRODUCT_CLASS_RULES: readBlock('PRODUCT_CLASS_RULES'), OWNER_FUND_ALIASES: readBlock('OWNER_FUND_ALIASES'),
   });
@@ -150,10 +151,12 @@ function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
 /** The look-through context: the blocks parsed once, the context built once for the embedded data and once per set of
  * uploads (the uploaded MF Monitor and SIF Monitor blocks and, A15, the client uploads, by identity); null when the page has
  * no look-through data. */
-let ltContext: { mf: unknown; sif: unknown; soa: unknown; bonds: unknown; soaDate: number | null; soaDateFrom: UploadDateFrom | null; bondsDate: string; ctx: LookthroughContext | null } | null = null;
+let ltContext: { mf: unknown; sif: unknown; pms: unknown; aif: unknown; soa: unknown; bonds: unknown; soaDate: number | null; soaDateFrom: UploadDateFrom | null; bondsDate: string; ctx: LookthroughContext | null } | null = null;
 function pageLookthroughContext(overrides?: MonitorBlocks, uploads?: ClientUploads): LookthroughContext | null {
   const mf = overrides?.MF_PERF;
   const sif = overrides?.SIF_PERF;
+  const pms = overrides?.PMS_PERF; // W-190: the matcher's PMS and AIF tables are inputs of the context too
+  const aif = overrides?.AIF_PERF;
   const soa = uploads?.soa ?? null;
   const bonds = uploads?.bonds ?? null;
   // W-81: the typed date is an input of the context too; W-95: the EFFECTIVE day and its source
@@ -161,13 +164,13 @@ function pageLookthroughContext(overrides?: MonitorBlocks, uploads?: ClientUploa
   const soaDateFrom = soaDate === null ? null : (uploads?.soaDateFrom ?? 'typed');
   const bd = bonds !== null ? (uploads?.bondsDate ?? null) : null; // W-188
   const bondsDate = bd === null ? '' : `${bd.from}:${bd.day}`;
-  if (ltContext && ltContext.mf === mf && ltContext.sif === sif && ltContext.soa === soa && ltContext.bonds === bonds && ltContext.soaDate === soaDate && ltContext.soaDateFrom === soaDateFrom && ltContext.bondsDate === bondsDate) return ltContext.ctx;
+  if (ltContext && ltContext.mf === mf && ltContext.sif === sif && ltContext.pms === pms && ltContext.aif === aif && ltContext.soa === soa && ltContext.bonds === bonds && ltContext.soaDate === soaDate && ltContext.soaDateFrom === soaDateFrom && ltContext.bondsDate === bondsDate) return ltContext.ctx;
   const embedded = lookthroughSourcesFrom(overrides);
   // A15: the engine's merge (A14) puts the uploaded statement beside the embedded records; the page does no arithmetic
   const sources = embedded !== null && (soa !== null || bonds !== null) ? withClientUploads(embedded, soa, bonds, uploads ? uploadDateOf(uploads) : null, bd).sources : embedded;
   const match = pageMatchContext(overrides);
   const ctx = sources === null || match === null ? null : buildLookthroughContext(sources, match);
-  ltContext = { mf, sif, soa, bonds, soaDate, soaDateFrom, bondsDate, ctx };
+  ltContext = { mf, sif, pms, aif, soa, bonds, soaDate, soaDateFrom, bondsDate, ctx };
   return ctx;
 }
 
@@ -211,7 +214,9 @@ export function browserWiring(build: BuildStamp): Wiring {
     // M3a returns (NB-03). TODO(I-41): the loaded IRR file becomes ReviewRequest.irr, and its returns Review.returns (computeReview)
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now }),
     matchHoldings: (loaded, overrides) => matchLoaded(loaded, pageMatchContext(overrides)),
-    loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
+    loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'
+      ? loadPaPerformance(bytes, fileName, XLSX as unknown as ClientSheetJS) // W-190
+      : loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null),

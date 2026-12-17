@@ -8,6 +8,7 @@
 
 import type { MonitorBenchmark, MonitorScheme } from './vendor/mf-monitor.ts';
 import type { SifScheme } from './vendor/sif-monitor.ts';
+import type { PaRecord, PaSheetReport } from './pa-performance.ts';
 import type { Aoa } from './vendor/cells.ts';
 import { clean, findHeader, headerMap } from './vendor/cells.ts';
 import { parseMfMonitor } from './vendor/mf-monitor.ts';
@@ -15,7 +16,8 @@ import { parseSifMonitor } from './vendor/sif-monitor.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import { overSheetLimit, sheetCountBeforeParse, sheetLimitMessage } from './sheet-count.ts';
 
-export type MonitorUploadKind = 'mf-regular' | 'mf-direct' | 'sif';
+/** W-190: 'pms-aif' is the PMS/AIF performance workbook (ingest/pa-performance.ts loadPaPerformance; the wiring reads it). */
+export type MonitorUploadKind = 'mf-regular' | 'mf-direct' | 'sif' | 'pms-aif';
 
 /** The part of SheetJS the monitor readers use (rows of raw values, dates as Date objects). */
 export type MonitorSheetJS = {
@@ -30,6 +32,9 @@ export type MonitorBlocks = {
   MF_PERF_DIRECT?: Record<string, MonitorScheme>;
   BENCH_RET?: Record<string, MonitorBenchmark>;
   SIF_PERF?: Record<string, SifScheme>;
+  /** W-190: the PMS/AIF performance workbook's sheets (a sheet absent: the block stays embedded). */
+  PMS_PERF?: Record<string, PaRecord>;
+  AIF_PERF?: Record<string, PaRecord>;
 };
 
 export type LoadedMonitor = {
@@ -42,6 +47,8 @@ export type LoadedMonitor = {
   schemes: number;
   benchmarks: number;
   blocks: MonitorBlocks;
+  /** W-190: a PMS/AIF performance workbook's counts and how each sheet was read. */
+  pa?: { pms: number; aif: number; reports: PaSheetReport[] };
 };
 
 export type MonitorLoadError = { refused: true; reason: 'too-large' | 'unreadable' | 'too-many-sheets' | 'too-many-cells' | 'not-a-monitor' | 'wrong-slot'; message: string };
@@ -61,7 +68,7 @@ export function refArea(ref: unknown): number {
   return (Math.abs(c2 - c1) + 1) * (Math.abs(r2 - r1) + 1);
 }
 
-const KIND_TEXT: Readonly<Record<MonitorUploadKind | 'mf', string>> ={ 'mf-regular': 'an MF Monitor (Regular)', 'mf-direct': 'an MF Monitor (Direct)', sif: 'a SIF Monitor', mf: 'an MF Monitor' };
+const KIND_TEXT: Readonly<Record<MonitorUploadKind | 'mf', string>> ={ 'mf-regular': 'an MF Monitor (Regular)', 'mf-direct': 'an MF Monitor (Direct)', sif: 'a SIF Monitor', mf: 'an MF Monitor', 'pms-aif': 'a PMS/AIF performance file' };
 
 /**
  * What the file itself shows about its kind (KI-076, OD-11 "slot type checked"), or null when it shows nothing reliable.
@@ -153,6 +160,15 @@ export function loadMonitor(kind: MonitorUploadKind, bytes: Uint8Array, fileName
   const getAoa = (s: string): Aoa | undefined => rows.get(s);
   const marks = monitorMarks(names, getAoa);
   const shown = kindOfMarks(marks);
+  // W-190: the PMS/AIF performance workbook is read by its own reader (ingest/pa-performance.ts) in its own slot
+  if (kind === 'pms-aif') {
+    return shown !== null && shown !== 'mf'
+      ? { refused: true, reason: 'wrong-slot', message: `this looks like ${KIND_TEXT[shown]}, not ${KIND_TEXT[kind]}: pick it in the slot for ${KIND_TEXT[shown]}; ${marksSeen(marks, shown)}` }
+      : { refused: true, reason: 'not-a-monitor', message: 'the PMS/AIF performance file is read by its own reader' };
+  }
+  if (shown === null && names.some((n) => /^(pms|aif)$/i.test(n.trim()))) {
+    return { refused: true, reason: 'wrong-slot', message: `this looks like ${KIND_TEXT['pms-aif']} (it has a sheet named PMS or AIF), not ${KIND_TEXT[kind]}: pick it in the slot for PMS/AIF performance` };
+  }
   if (shown !== null && shown !== kind && !(shown === 'mf' && kind !== 'sif')) {
     return { refused: true, reason: 'wrong-slot', message: `this looks like ${KIND_TEXT[shown]}, not ${KIND_TEXT[kind]}: pick it in the slot for ${KIND_TEXT[shown]}; ${marksSeen(marks, shown)}` };
   }
