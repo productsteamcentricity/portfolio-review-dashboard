@@ -243,6 +243,9 @@ export function readBook(bytes: Uint8Array, o: ReadOptions, side: Side = newSide
     else if (s.name === 'Performance') {
       if (head[0] === 'Plan') rec(body.filter((r) => r[0] !== 'Direct' && /^(Fund|Benchmark)$/.test(r[5]!)), 'performance', (r) => { const held = r[5] === 'Fund'; const g = canon(r[4]!); const name = nameOf(r[6]!, o.names); return `${canon(r[1]!)} > ${perfKey(GROUPS[g] ?? g, name, held)}`; }, /status|^(plan|bucket|as on|tenors|group|row|name|matched to|note)$/);
       else { let b = ''; let t: Table = []; const flush = (): void => { if (t.length > 1) plain(t, /^proposed/.test(b) ? 'proposed funds' : 'performance', put, { names: o.names, prefix: b.replace('proposed ', ''), group: perfKey }); t = []; }; for (const r of raw) { if (/^━━/.test(r[0]!)) { flush(); b = `${/proposed/i.test(r[0]!) ? 'proposed ' : ''}${bucketOf(r[0]!)}`; } else if (b && r[0]) t.push(r); } flush(); }
+    } else if (s.name === 'Proposed Funds') {
+      // W-191: the new workbook's proposed funds' tables, one row per fund and benchmark, keyed as the live block of its Performance sheet
+      rec(body.filter((r) => /^(Fund|Benchmark)$/.test(r[2]!)), 'proposed funds', (r) => { const g = canon(r[1]!); const name = nameOf(r[3]!, o.names); return `${bucketOf(r[0]!)} > ${perfKey(GROUPS[g] ?? g, name, r[2] === 'Fund' && o.names.some((n) => canon(n) === name))}`; }, /status|^(table|group|row|name)$/);
     } else if (s.name === 'Fund IRR') {
       const path: string[] = []; const L = ['total portfolio', 'client', 'asset', 'product', 'instrument'];
       for (const r of body) {
