@@ -112,13 +112,13 @@
   },
   {
    "id": "BD-15",
-   "status": "open",
+   "status": "decided",
    "kind": "only-live",
    "file": "workbook",
    "subject": "proposed funds",
    "field": "^source$",
-   "reference": "W184-3",
-   "note": "differs, see W184-3"
+   "reference": "D225",
+   "note": "The heading of each table names the kind of fund; the sheet has no Source column."
   },
   {
    "id": "BD-16",
