@@ -127,11 +127,11 @@ describe('W-7: the full deck, in the manifest order', () => {
     const vm = screen(store);
     const full = vm.downloads.find((d) => d.id === 'full')!;
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
-    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-03:analytics-overlap', 'C-15:current', 'C-16:current', 'C-17:current', 'C-18', 'C-19', 'C-20:current', 'C-03:holdings-performance', 'C-22', 'C-03:annexure', 'C-25', 'C-05', 'C-06']); // W-180: C-12; W-175: the Annexure and C-25; C-20b: C-20 Portfolio quants (family-a's funds have returns); W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors)
+    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-03:analytics-overlap', 'C-15:current', 'C-16:current', 'C-17:current', 'C-24', 'C-18', 'C-19', 'C-20:current', 'C-03:holdings-performance', 'C-22', 'C-03:annexure', 'C-25', 'C-05', 'C-06']); // W-186 (D213 (5)): C-24 from the base file's XIRRs, as live; W-180: C-12; W-175: the Annexure and C-25; C-20b: C-20 Portfolio quants (family-a's funds have returns); W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors)
     // Nothing dropped: every slide not in the deck is listed with its reason.
     const rows = vm.sections.flatMap((s) => s.rows);
     assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length);
-    assert.ok(full.left.includes(`Contributors and laggards: ${R_C24_NONE}`));
+    assert.ok(!full.left.includes(`Contributors and laggards: ${R_C24_NONE}`)); // W-186: drawn without an IRR file
     assert.ok(full.left.includes(`Holdings: ${R_C21_SCOPE}`));
     assert.ok(!full.left.some((l) => l.startsWith('Title:')), 'W-120: the title slide C-02 is built and in the deck');    // Direct Equity is left out of C-22 and the picker says so.
     assert.ok(rows.find((r) => r.id === 'C-22')!.note!.includes(NOTE_C22_DE));
@@ -614,12 +614,18 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
     for (const c of vm.clients) {
       const items = c.sheet.rows.filter((r) => r.level === 'item');
       const subs = c.sheet.rows.filter((r) => r.level !== 'item');
-      assert.ok(items.every((r) => r.xirrSource === 'holding'), 'every holding row is the base file\'s figure');
+      // W-186 (D213): a holding's row is the IRR file's when the holding is joined to its transactions (holdingSource)
+      assert.ok(items.every((r) => r.xirrSource === 'holding'), 'every holding row is the holding\'s own figure');
+      const ids = new Set(store.get().review!.holdings.filter((h) => h.returnsAsLoaded !== undefined).map((h) => h.id as string));
+      assert.ok(ids.size > 0, 'the store gives joined holdings the IRR file\'s figures');
+      for (const r of items) assert.equal(r.holdingSource === 'irr-file', ids.has(r.holdingIds[0] as string), r.label);
       const fromIrr = subs.filter((r) => r.xirrSource === 'irr').length;
-      const want = fromIrr === 0 ? XIRR_CAPTION.base : fromIrr === subs.length ? XIRR_CAPTION.irr : XIRR_CAPTION.mixed;
+      const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
+      const all = itemIrr > 0 && itemIrr === items.length && fromIrr === subs.length;
+      const want = itemIrr > 0 ? (all ? XIRR_CAPTION.all : XIRR_CAPTION.rows)
+        : fromIrr === 0 ? XIRR_CAPTION.base : fromIrr === subs.length ? XIRR_CAPTION.irr : XIRR_CAPTION.mixed;
       assert.ok(subs.every((r) => r.xirrSource === 'irr' || r.xirrSource === 'cmv-weighted'));
       assert.equal(c.caption, want);
-      assert.match(c.caption, /each holding's row is the base file's figure/);
     }
   }
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
@@ -628,7 +634,7 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
   const slides = await inv((w as NodeWiring).last.pptx!.bytes);
   const foots = slides.map((s) => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '');
   assert.ok(foots.some((f) => [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED].some((x) => f.includes(x))), 'C-24 names its XIRR source');
-  assert.ok(foots.some((f) => f.includes('each holding\'s row is the portfolio file\'s figure')), 'C-21 names its sources');
+  assert.ok(foots.some((f) => Object.values(XIRR_CAPTION_DECK).some((x) => f.includes(x))), 'C-21 names its sources'); // W-186: the caption of D213
 });
 
 test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the slide; the D11 note stays on the slide', async () => {
@@ -654,7 +660,7 @@ test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the s
         const label = r.cells[0]!.text;
         const row = rows.find((x) => x.label === label)!;
         assert.ok(row, label);
-        const xirr = r.cells[2]!.text;
+        const xirr = r.cells[3]!.text; // W-186: XIRR is the fourth column (Market Value the second)
         const usesBase = row.xirrSource === 'base' || row.xirrSource === 'mixed';
         // each figure is tied by the sentence or the marker to its true source
         if (usesBase) {
@@ -689,7 +695,7 @@ test('W-56c N1: a page of IRR-file lines only, or of base-file lines only, says 
       const foot = onSlideNotes(s);
       assert.ok(foot.includes(kind === 'irr' ? C24_SOURCE_IRR : C24_SOURCE_BASE), kind);
       assert.ok(!foot.includes(C24_SOURCE_MIXED));
-      for (const t of s.tables) for (const r of t.rows.slice(1)) assert.ok(!r.cells[2]!.text.endsWith(C24_BASE_MARKER), 'no marker');
+      for (const t of s.tables) for (const r of t.rows.slice(1)) assert.ok(!r.cells[3]!.text.endsWith(C24_BASE_MARKER), 'no marker'); // W-186: the fourth column
     }
   }
 });
@@ -891,10 +897,11 @@ test('F6 (code): a picked deck after a recompute that keeps the picks: a pick no
   acknowledgeAllCatalogue(store);
   assert.deepEqual(store.get().deckPicks, ['C-08', 'C-24'], 'the picks are kept');
   const picked = screen(store).downloads.find((d) => d.id === 'picked')!;
-  assert.ok(picked.left.includes(`Contributors and laggards: ${R_C24_NONE}`));
+  // W-186 (D213 (5)): without the IRR file C-24 is still offered, drawn from the base file's XIRRs as live, so the pick stays
+  assert.ok(!picked.left.includes(`Contributors and laggards: ${R_C24_NONE}`));
   const out = await store.exportFrameDeck({ kind: 'picked' });
   assert.ok(out.kind === 'deck');
-  assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-05']);
+  assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-03:analytics-overlap', 'C-24', 'C-05']);
 });
 
 test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figures, the as-on date and the caption on it', async () => {
@@ -906,8 +913,9 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
   const s = pages[0]!;
   const notes = onSlideNotes(s);
   assert.ok(notes.includes('Portfolio as on 30 Sep 2026.'));
-  assert.ok(notes.includes(XIRR_CAPTION_DECK.irr));
-  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.irr));
+  // W-186 (D213): two of client A's holdings take the transactions file's figures, so the caption of the mixed table
+  assert.ok(notes.includes(XIRR_CAPTION_DECK.rows));
+  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.rows));
   assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Sample Bluechip')));
   assertContentArea(s);
 });

@@ -521,7 +521,7 @@ describe('AC-03 family A without IRR: the performance fact on the trailing basis
     const r = await RUNS['family-a']();
     const c24 = r.fullInv.slides.find((s) => s.shapes.some((x) => x.name === 'C-24 contributors table'))!;
     const row1 = c24.tables.find((t) => t.name === 'C-24 contributors table')!.rows.find((x) => x.cells[0]?.text === MF_NAME)!;
-    assert.equal(row1.cells[2]!.text, '9.12%', 'the fund XIRR from the IRR file');
+    assert.equal(row1.cells[3]!.text, '9.12%', 'the fund XIRR from the IRR file'); // W-186: the fourth column (Market Value the second)
     assert.equal(snapshotOf(r).tile('F7').value, MISSING_MARKER);
   });
 });

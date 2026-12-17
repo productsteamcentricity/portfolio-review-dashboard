@@ -109,7 +109,8 @@ test('(1) the caveat stays on the face of every page with a contribution: advise
     [adviser, 1, [12], 16, 14],
     [family(9, true, 'one'), 1, [12], 9, 7],
     // W-163 (D192): the longer words "portfolio file" leave room for one name fewer, so the note counts one more other holding: N30 26 -> 27.
-    [family(30, true, 'none'), 1, [16], 30, 27],
+    // W-186 (D213 (5), W184-4): the Market Value column's head takes two lines, so the sixteenth line goes to a second page.
+    [family(30, true, 'none'), 2, [15, 1], 30, 27],
   ];
   for (const [s, pages, rows, N, K] of cases) {
     const r = await render(s);
@@ -212,7 +213,7 @@ test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for 
       // Every base-XIRR row stays identified: marked b in a mixed scope, the source sentence in an all-base one.
       const zrow = r.slides[0]!.tables.flatMap((t) => t.rows).find((x) => x.cells[0]!.text.startsWith('Sample Zelkova'))!;
       if (kind === 'allbase') assert.ok(f.includes('XIRR: as given in the portfolio file.'), label);
-      else assert.ok(zrow.cells[2]!.text.endsWith('b'), `${label}: ${zrow.cells[2]!.text}`);
+      else assert.ok(zrow.cells[3]!.text.endsWith('b'), `${label}: ${zrow.cells[3]!.text}`); // W-186: XIRR is the fourth column
     }
   }
   // The count-only form is the full note's own words up to the colon (the screen's note, the workbook's cell unchanged).

@@ -67,8 +67,8 @@ export const C24_LAYOUT = {
    * awaiting the owner.
    */
   panels: [
-    { x: 13, colW: [173, 60, 70, 70, 80] },
-    { x: 486, colW: [181, 60, 70, 70, 80] },
+    { x: 13, colW: [203, 55, 60, 55, 80] },
+    { x: 486, colW: [211, 55, 60, 55, 80] },
   ],
   /** A band's section labels at its top; its tables 25.5 pt lower (the C-08 and C-21 spacing). */
   top: 76,
