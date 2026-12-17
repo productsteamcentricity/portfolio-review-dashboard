@@ -87,10 +87,11 @@ describe('V-185 must-fix points', () => {
     assert.equal(P.summary!.amcAfter, 26);
   });
 
-  test('M3: every cut is unplaced, however small: released = placed + unplaced to the paisa, over 300 generated books', () => {
+  test('M3: every cut is unplaced, however small: released = placed + unplaced to the paisa, and no receiving house over 20% (V-186 N1), over 300 generated books', () => {
     let seed = 7;
     const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     let cuts = 0;
+    const over: string[] = [];
     for (let b = 0; b < 300; b++) {
       const specs: Spec[] = Array.from({ length: 6 + Math.floor(rnd() * 8) }, (_, i) => ({
         name: `Fund ${i}`, house: `H${Math.floor(rnd() * 4)}`, cmv: Math.round((0.05 + rnd() * 12) * 1e5) / 1e5, q: rnd() < 0.45 ? BAD : GOOD, asset: rnd() < 0.25 ? 'Debt' : 'Equity',
@@ -105,9 +106,20 @@ describe('V-185 must-fix points', () => {
         if (r.unfunded > 0) cuts++;
       }
       const s = P.summary!;
+      // V-186 N1: recount each receiving house from the finished plan
+      const book = specs.reduce((a, x) => a + x.cmv, 0);
+      const at = new Map<string, number>();
+      for (const x of specs) at.set(x.house, (at.get(x.house) ?? 0) + x.cmv);
+      const got = new Set<string>();
+      for (const r of P.recs) {
+        if (r.action !== 'Retain') at.set(r.amc, (at.get(r.amc) ?? 0) - r.release);
+        for (const d of r.destinations) { const h = specs.find((x) => x.name === d.name)?.house ?? 'Peer'; got.add(h); at.set(h, (at.get(h) ?? 0) + d.amount); }
+      }
+      for (const h of got) if (at.get(h)! > 0.2 * book + 1e-6) over.push(`book ${b}, ${h}`);
       assert.equal(Math.round((s.deployed + s.unfunded) * 1e9), Math.round(s.released * 1e9), `book ${b}: the summary`);
     }
     assert.ok(cuts > 0, 'some books leave money unplaced');
+    assert.deepEqual(over, [], 'no house that receives money ends above 20% of the book');
   });
 
   test('M4: a fund under five years old at the risk date (section 5\'s gate): no risk ratio used or quoted; peers unchanged', () => {

@@ -1031,7 +1031,10 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       const family = next.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null;
       const refs = deps.wiring.aiAnalystRefs(overridesOf(next.monitors), returnsPack);
       const input = aiaInputOf(review, family, aiaTaxOf(taxLotsOf(next)), returnsPack !== null); // W-182: section 7's lots
-      return { ...next, aiAnalyst: aiaCompute(input, refs), aiaError: null, aiaApplied: null };
+      const draft = aiaCompute(input, refs);
+      // V-186 N2: computed again with the same result (a slab rate typed, the as-on date moved), it is the same draft
+      if (prev.aiAnalyst && next.aiaApplied && JSON.stringify(draft) === JSON.stringify(prev.aiAnalyst)) return { ...next, aiAnalyst: draft, aiaError: null };
+      return { ...next, aiAnalyst: draft, aiaError: null, aiaApplied: null };
     } catch (err) {
       return { ...next, aiAnalyst: null, aiaError: messageOf(err), aiaApplied: null };
     }

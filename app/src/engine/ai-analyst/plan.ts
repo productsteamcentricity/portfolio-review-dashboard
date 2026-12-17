@@ -662,31 +662,35 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   sources = sources.filter((s) => s.release > 0);
 
   // FINAL CAP ENFORCEMENT on the finished plan, source order then pick order (OD-1: on the mutual-fund book).
-  const amcLive = new Map(amcCmvOf);
-  for (const s of sources) { const k = s.h.amcKey; if (s.h.mfBook && amcLive.has(k)) amcLive.set(k, amcLive.get(k)! - s.release); }
+  // Repeated while an Exit falls back to Retain: its value returns to its house, so the money placed there is cut again (V-186 N1).
   const capCr = (AIA_AMC_CAP / 100) * book;
-  for (const s of sources) {
-    const kept: Pick_[] = [];
-    let cut = 0;
-    for (const d of s.destinations ?? []) {
-      const a = d.amcKey || '';
-      if (!a) { kept.push(d); continue; }
-      const now = amcLive.get(a) ?? 0;
-      const room = capCr - now;
-      if (room >= d.amount - 1e-9) { amcLive.set(a, now + d.amount); kept.push(d); continue; }
-      const allow = Math.max(0, room);
-      if (allow > eps) { cut += d.amount - allow; d.amount = allow; d.capped = true; amcLive.set(a, now + allow); kept.push(d); }
-      else cut += d.amount;
+  let amcLive = new Map(amcCmvOf);
+  for (let again = true; again;) {
+    again = false;
+    amcLive = new Map(amcCmvOf);
+    for (const s of sources) { const k = s.h.amcKey; if (s.h.mfBook && amcLive.has(k)) amcLive.set(k, amcLive.get(k)! - s.release); }
+    for (const s of sources) {
+      const kept: Pick_[] = [];
+      let cut = 0;
+      for (const d of s.destinations ?? []) {
+        const a = d.amcKey || '';
+        if (!a) { kept.push(d); continue; }
+        const now = amcLive.get(a) ?? 0;
+        const room = capCr - now;
+        if (room >= d.amount - 1e-9) { amcLive.set(a, now + d.amount); kept.push(d); continue; }
+        const allow = Math.max(0, room);
+        if (allow > eps) { cut += d.amount - allow; d.amount = allow; d.capped = true; amcLive.set(a, now + allow); kept.push(d); }
+        else cut += d.amount;
+      }
+      // M3 (V-185): every cut is stated as unplaced, however small; a destination left with nothing is dropped
+      if (cut > 0) { s.destinations = kept.filter((d) => d.amount > 0); s.unfunded = (s.unfunded || 0) + cut; s.amcCapped = true; }
     }
-    // M3 (V-185): every cut is stated as unplaced, however small; a destination left with nothing is dropped
-    if (cut > 0) { s.destinations = kept.filter((d) => d.amount > 0); s.unfunded = (s.unfunded || 0) + cut; s.amcCapped = true; }
-  }
-  // M2 (V-185, OD-14, KI-102): an Exit the cut left with no destination falls back to Retain too; its house gets it back
-  for (const s of sources) {
-    if (s.action === 'Exit' && !(s.destinations ?? []).length) {
-      const k = s.h.amcKey;
-      if (s.h.mfBook && amcLive.has(k)) amcLive.set(k, amcLive.get(k)! + s.release);
-      retain(s);
+    // M2 (V-185, OD-14, KI-102): an Exit the cut left with no destination falls back to Retain too; its house gets it back
+    for (const s of sources) {
+      if (s.action === 'Exit' && !(s.destinations ?? []).length) {
+        retain(s);
+        again = true;
+      }
     }
   }
   sources = sources.filter((s) => s.release > 0);

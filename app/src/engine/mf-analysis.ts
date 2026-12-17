@@ -357,8 +357,8 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   return paras;
 }
 
-/** One fund under its spellings: the key its rows are joined on. */
-const fundKey = (name: string): string => toks(name).slice().sort().join(' ') || normStr(name);
+/** One fund under its spellings: the key its rows are joined on. Short words count ("Nifty IT" is not "Nifty"; V-186 N3). */
+const fundKey = (name: string): string => canon(name).split(' ').filter((t) => t !== '' && !JUNK.has(t)).sort().join(' ') || normStr(name);
 /** The fund's row of the analysis with its category's averages, or null (not an equity mutual fund, or not analysed). */
 export function mfaFundOf(r: MfaResult, name: string): { fund: MfaFund; uni: Universe } | null {
   if (!r.present) return null;
