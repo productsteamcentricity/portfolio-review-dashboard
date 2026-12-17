@@ -53,11 +53,13 @@ const JUNK = new Set(['reg', 'regular', 'direct', 'growth', 'g', 'idcw', 'plan',
 export const toks = (n: string): string[] => canon(n).split(' ').filter((t) => t.length > 2 && !JUNK.has(t));
 
 /** The matcher. `rrCat`: the fund's own category; a match on part of the name only is refused when its record is of another
- * category (V-184 F5); the fund then shows dashes. */
+ * category (V-184 F5) and it is not the same fund under another option (its IDCW record, say: every word and number of the name
+ * but the plan and option words is the same; W184-7); the fund then shows dashes. */
 export function riskMatcher(table: MfRiskTable): (name: string, rrCat?: string | null) => RiskRecord | null {
   const keys = Object.keys(table);
   const canonOf = new Map(keys.map((k) => [k, canon(k)]));
   const toksOf = new Map(keys.map((k) => [k, toks(k)]));
+  const words = (n: string): string => [...new Set(canon(n).split(' ').filter((t) => t !== '' && !JUNK.has(t)))].sort().join(' ');
   const own = (k: string): RiskRecord | null => (Object.prototype.hasOwnProperty.call(table, k) ? (table[k] as RiskRecord) : null);
   return (name, rrCat = null) => {
     if (!name) return null;
@@ -67,6 +69,7 @@ export function riskMatcher(table: MfRiskTable): (name: string, rrCat?: string |
     for (const k of keys) if (canonOf.get(k) === cn) return table[k] as RiskRecord;
     const nt = toks(name);
     let best: RiskRecord | null = null;
+    let bestKey = '';
     let bestScore = -999;
     let bestLen = 999;
     for (const k of keys) {
@@ -75,11 +78,11 @@ export function riskMatcher(table: MfRiskTable): (name: string, rrCat?: string |
       for (const t of kt) if (nt.includes(t)) matched++;
       if (matched < 2) continue;
       const score = matched - (kt.length - matched);
-      if (score > bestScore || (score === bestScore && kt.length < bestLen)) { bestScore = score; bestLen = kt.length; best = table[k] as RiskRecord; }
+      if (score > bestScore || (score === bestScore && kt.length < bestLen)) { bestScore = score; bestLen = kt.length; best = table[k] as RiskRecord; bestKey = k; }
     }
     if (bestScore < 1 || best === null) return null;
     const cat = ((best as RiskRecord).cat ?? '').trim();
-    return rrCat && cat && cat !== rrCat ? null : best;
+    return rrCat && cat && cat !== rrCat && words(bestKey) !== words(name) ? null : best;
   };
 }
 
@@ -130,6 +133,7 @@ const CAT_ALIAS: Readonly<Record<string, string>> = {
 export function resolveRRCat(cat: string | null, uni: Readonly<Record<string, Universe>>): string | null {
   if (!cat) return null;
   const lo = cat.trim().toLowerCase();
+  const words = (n: string): string => [...new Set(canon(n).split(' ').filter((t) => t !== '' && !JUNK.has(t)))].sort().join(' ');
   const own = (k: string): string | undefined => (Object.prototype.hasOwnProperty.call(CAT_ALIAS, k) ? CAT_ALIAS[k] : undefined);
   if (own(lo)) return own(lo) as string;
   if (lo.slice(-1) === 's' && own(lo.slice(0, -1))) return own(lo.slice(0, -1)) as string;
