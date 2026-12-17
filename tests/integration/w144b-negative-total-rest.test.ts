@@ -293,9 +293,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // CR-0017 (the owner, 16 Dec 2026): re-pinned after comparing every file of base 275c91c and the head part by part and cell by
 // cell: only the words about the average yield and duration on the debt analytics change (hybrids counted at their debt share),
 // and the workbook's Audit Log line about the deck; no figure moves.
+// The owner's ruling of 17 Dec 2026 (arbitrage funds in the debt averages as on the live page): re-pinned after comparing every file
+// with the base cell by cell: only the note of the average yield and duration changes ("shares held against futures ... are not in
+// it"), and the workbook's Audit Log line about the deck; no figure moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '9a8b46403c34ee8fb6490ac9c6d235ad0852cc1cb70ff6d0c6b7dfbc1ed71460', book: '16937db0820ef9bb522e8016755152105e7b65ae66925743e0a2b3dd83577dc5', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
-  ZULU: { deck: '4622890ecec30a084ecdbc9a49b26f9eb43ebc7af996dfe586f2d37e6ee2b369', book: '4a832f1d1d57bff36ffbad2729451d8914ce88c75e23c79f5feb61e911e22f28', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: '9a8b46403c34ee8fb6490ac9c6d235ad0852cc1cb70ff6d0c6b7dfbc1ed71460', book: '6436652271b488b2c730a5bfe170207a885063757ef1854c7d361482124054fa', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
+  ZULU: { deck: '4622890ecec30a084ecdbc9a49b26f9eb43ebc7af996dfe586f2d37e6ee2b369', book: '89b94bad9877b9e5695318bbe1cb7267ad158c180a1e4b0f2c1c92841ea31020', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
