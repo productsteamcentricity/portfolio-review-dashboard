@@ -18,6 +18,8 @@ import type {
 } from './types.ts';
 import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
 import { formatAmount } from './text.ts';
+import { ageStatus, type AgeStatus, type InceptionTable, type RiskRecord } from '../mf-analysis.ts';
+import type { Holding } from '../../model/holding.ts';
 
 /** The Centricity house cap per fund house, percent of the mutual-fund book (OD-1; the AMC tab's AMC_CAP_PCT). */
 export const AIA_AMC_CAP = 20;
@@ -149,9 +151,19 @@ export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
   });
 }
 
+/** M4 (V-185): section 5's five-year gate (engine/mf-analysis.ts ageStatus, KI-053 / E-12) on a fund by its MF_PERF key, at
+ * the risk ratios' date: a fund younger than five years, or whose age cannot be told, has no risk ratio used or quoted.
+ * The live AI Analyst has no gate (a difference, named in the parity test); the peer medians are left as they are. */
+function riskAge(key: string | null, REF: AiaRefs): AgeStatus {
+  const rd = key ? (REF.MF_RISK[key] as RiskRecord | undefined) : undefined;
+  if (!key || !rd) return 'unresolved';
+  const fund = { instrument: { productClass: 'MF', vendorKey: key, resolution: { confidence: 'exact' } } } as unknown as Holding;
+  return ageStatus(fund, rd, REF.MF_PERF as unknown as InceptionTable, REF.vintages.risk ?? '');
+}
+
 function describe(key: string, REF: AiaRefs, peers: Peers): AiaDesc {
   const d: AiaDesc = { key };
-  const r = REF.FUND_RANKS[key], mp = REF.MF_PERF[key], mr = REF.MF_RISK[key];
+  const r = REF.FUND_RANKS[key], mp = REF.MF_PERF[key], mr = riskAge(key, REF) === 'ok' ? REF.MF_RISK[key] : undefined;
   if (r) {
     if (r.cat) d.cat = r.cat;
     if (r.rank != null && r.of != null) { d.rank = r.rank; d.of = r.of; }
@@ -247,6 +259,12 @@ function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
 function sigRisk(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const o = h.perfKey ? REF.MF_RISK[h.perfKey] : undefined;
   if (!o) return sig('risk', 'Risk-reward', 'na', {}, 'No risk ratios published for this scheme.');
+  const age = riskAge(h.perfKey, REF);
+  if (age !== 'ok') {
+    return sig('risk', 'Risk-reward', 'na', { age }, age === 'young'
+      ? `This scheme is less than five years old at the risk ratios' date${REF.vintages.risk ? ` (${REF.vintages.risk})` : ''}, so its risk ratios are not used.`
+      : 'The age of this scheme cannot be told from the data, so its risk ratios are not used: they need a fund of five years or more.');
+  }
   const cat = typeof o.cat === 'string' ? o.cat : '';
   const pk = peers.risk[cat] ?? null;
   const ev: Record<string, unknown> = { cat: o.cat }, bits: string[] = [], votes: number[] = [];
@@ -529,7 +547,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   for (const it of assessable) {
     const comp = it.composite!, wt = it.wt;
     const target = aiaTargetWeight(comp);
-    const canExit = it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50;
+    const canExit = it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50 && it.h.cmvCr > 0; // M6: nothing to sell at 0
     if (canExit) { it.action = 'Exit'; it.release = it.h.cmvCr; it.targetWt = 0; }
     else if (wt > AIA_WT_MAX || wt > target) {
       const keep = (Math.min(wt, target) / 100) * total;
@@ -629,11 +647,14 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   }
 
   // HARD RULE 2, OD-14: an Exit with no funded destination falls back to Retain, with a note.
+  const retain = (s: Item): void => {
+    s.degraded = 'Exit requires a funded destination; none could be found within the allocation, concentration and product-class constraints, so the holding is retained.';
+    s.action = 'Retain'; s.release = 0; s.targetWt = s.wt; s.destinations = []; s.unfunded = 0; s.amcCapped = false;
+  };
   for (const s of sources) {
     if (s.action === 'Exit' && (!s.destinations || !s.destinations.length)) {
-      s.degraded = 'Exit requires a funded destination; none could be found within the allocation, concentration and product-class constraints, so the holding is retained.';
       const was = s.release;
-      s.action = 'Retain'; s.release = 0; s.targetWt = s.wt; s.destinations = []; s.unfunded = 0;
+      retain(s);
       const dk = s.h.amcKey;
       if (s.h.mfBook && amcAfter.has(dk)) amcAfter.set(dk, amcAfter.get(dk)! + bookPct(was));
     }
@@ -657,10 +678,20 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
       if (allow > eps) { cut += d.amount - allow; d.amount = allow; d.capped = true; amcLive.set(a, now + allow); kept.push(d); }
       else cut += d.amount;
     }
-    if (cut > eps) { s.destinations = kept; s.unfunded = (s.unfunded || 0) + cut; s.amcCapped = true; }
+    // M3 (V-185): every cut is stated as unplaced, however small; a destination left with nothing is dropped
+    if (cut > 0) { s.destinations = kept.filter((d) => d.amount > 0); s.unfunded = (s.unfunded || 0) + cut; s.amcCapped = true; }
   }
+  // M2 (V-185, OD-14, KI-102): an Exit the cut left with no destination falls back to Retain too; its house gets it back
+  for (const s of sources) {
+    if (s.action === 'Exit' && !(s.destinations ?? []).length) {
+      const k = s.h.amcKey;
+      if (s.h.mfBook && amcLive.has(k)) amcLive.set(k, amcLive.get(k)! + s.release);
+      retain(s);
+    }
+  }
+  sources = sources.filter((s) => s.release > 0);
 
-  for (const it of assessable) it.rationale = rationale(it, unit, eps);
+  for (const it of assessable) it.rationale = rationale(it, unit, eps, total, book);
 
   // portfolio-level before and after
   let maxOvBefore: number | null = null, maxOvAfter: number | null = null;
@@ -732,7 +763,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
 }
 
 /** Every clause carries its own number; a clause whose evidence is absent is not written. Amounts in the review's unit. */
-function rationale(it: Item, unit: AiaInput['unit'], eps: number): RationaleClause[] {
+function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number, book: number): RationaleClause[] {
   const m = (v: number): string => aiaMoney(v, unit);
   const o: RationaleClause[] = [];
   const action = it.action!;
@@ -765,8 +796,11 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number): RationaleClau
   if (imp && imp.evidence) {
     const e = imp.evidence as { weightBefore?: number; weightAfter?: number; amcBefore?: number; amcAfter?: number; overlapBefore?: number; overlapWith?: string };
     const gains: string[] = [];
-    if (e.weightBefore != null && action !== 'Retain') gains.push(`weight ${e.weightBefore.toFixed(2)}% → ${Number(e.weightAfter).toFixed(2)}%`);
-    if (e.amcBefore != null && e.amcAfter != null && action !== 'Retain' && e.amcBefore > AIA_AMC_CAP) gains.push(`AMC concentration ${e.amcBefore.toFixed(2)}% → ${e.amcAfter.toFixed(2)}%`);
+    // after the plan's own amount (the head's figure), not the 10% cap or the whole holding as the live page writes it
+    const wtAfter = total > 0 ? r2(((it.h.cmvCr - it.release) / total) * 100) : 0;
+    const amcAfter = e.amcBefore != null ? r2(Math.max(0, e.amcBefore - (it.h.mfBook && book > 0 ? (it.release / book) * 100 : 0))) : null;
+    if (e.weightBefore != null && action !== 'Retain') gains.push(`weight ${e.weightBefore.toFixed(2)}% → ${(action === 'Partial Rebalance' && it.targetWt !== undefined ? r2(it.targetWt) : wtAfter).toFixed(2)}%`);
+    if (e.amcBefore != null && amcAfter !== null && action !== 'Retain' && e.amcBefore > AIA_AMC_CAP) gains.push(`AMC concentration ${e.amcBefore.toFixed(2)}% → ${amcAfter.toFixed(2)}%`);
     if (e.overlapBefore != null && action === 'Exit') gains.push(`overlap of ${e.overlapBefore.toFixed(2)}% with ${e.overlapWith} removed`);
     if (gains.length) o.push({ kind: 'improvement', text: `Expected effect: ${gains.join('; ')}.` });
   }

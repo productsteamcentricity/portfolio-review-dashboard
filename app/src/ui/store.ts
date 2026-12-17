@@ -1025,14 +1025,15 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     if (same) return next.aiAnalyst === prev.aiAnalyst && next.aiaError === prev.aiaError ? next : { ...next, aiAnalyst: prev.aiAnalyst ?? null, aiaError: prev.aiaError ?? null };
     aiaPack = returnsPack;
     const review = next.review;
-    if (!review || !deps.wiring.aiAnalystRefs) return { ...next, aiAnalyst: null, aiaError: null };
+    // M8 (V-185): a draft computed again is another draft: "Applied" no longer stands for it
+    if (!review || !deps.wiring.aiAnalystRefs) return { ...next, aiAnalyst: null, aiaError: null, aiaApplied: null };
     try {
       const family = next.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null;
       const refs = deps.wiring.aiAnalystRefs(overridesOf(next.monitors), returnsPack);
       const input = aiaInputOf(review, family, aiaTaxOf(taxLotsOf(next)), returnsPack !== null); // W-182: section 7's lots
-      return { ...next, aiAnalyst: aiaCompute(input, refs), aiaError: null };
+      return { ...next, aiAnalyst: aiaCompute(input, refs), aiaError: null, aiaApplied: null };
     } catch (err) {
-      return { ...next, aiAnalyst: null, aiaError: messageOf(err) };
+      return { ...next, aiAnalyst: null, aiaError: messageOf(err), aiaApplied: null };
     }
   };
 

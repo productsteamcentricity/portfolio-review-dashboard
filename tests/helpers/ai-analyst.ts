@@ -88,18 +88,18 @@ export function liveRanksPack(): AcceptedPack {
   };
 }
 
-/** A Screener port that only serves `pack` as the current one. */
-export function packPort(pack: AcceptedPack | null): ScreenerPort {
+/** A Screener port that only serves `pack` as the current one (a function: read at each refresh). */
+export function packPort(pack: AcceptedPack | null | (() => AcceptedPack | null)): ScreenerPort {
   return {
     intake: async () => ({ status: 'stored' }) as never,
     state: async () => ({ current: null, history: [] }) as never,
     removeCurrent: async () => {},
-    currentPack: async () => pack,
+    currentPack: async () => (typeof pack === 'function' ? pack() : pack),
   };
 }
 
 /** family-a accepted in the real store with the real wiring and the live ranks as the pack in use. */
-export async function familyAWithPack(w: NodeWiring = nodeWiring(), pack: AcceptedPack | null = liveRanksPack()): Promise<Store> {
+export async function familyAWithPack(w: NodeWiring = nodeWiring(), pack: AcceptedPack | null | (() => AcceptedPack | null) = liveRanksPack()): Promise<Store> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [], screener: packPort(pack) });
   await store.screenerRefresh();
   const f = fixtureById('family-a');

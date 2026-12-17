@@ -11,7 +11,7 @@ import type { Store } from '../../../app/src/ui/store.ts';
 import type { AiaResult } from '../../../app/src/engine/ai-analyst/types.ts';
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
 import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide's words (D-029)
-import { familyAWithPack } from '../../helpers/ai-analyst.ts';
+import { familyAWithPack, liveRanksPack } from '../../helpers/ai-analyst.ts';
 import { familyA } from '../../helpers/rebalancing-plan.ts';
 import { AIA, aiaScreenVM, aiaSheetRows } from '../../../app/src/views/ai-analyst-vm.ts';
 import { aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
@@ -199,5 +199,35 @@ describe('W-178: the AI Analyst sheet', () => {
       const got = table[i + 1] ?? [];
       row.forEach((c, j) => assert.deepEqual(got[j] === undefined ? null : got[j], c === '' || c === undefined ? null : c, `row ${i + 2} column ${j + 1}`));
     });
+  });
+});
+
+describe('V-185 fix round: the badge and the client-scope workbook', () => {
+  test('M8: applied without a pack, then the pack is loaded: the draft is another one, and the badge no longer says Applied', async () => {
+    const { appliedOf } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null };
+    let pack: ReturnType<typeof liveRanksPack> | null = null;
+    const store = await familyAWithPack(nodeWiring(), () => pack);
+    const before = store.get().aiAnalyst!;
+    store.applyAiDraft();
+    assert.deepEqual(appliedOf(store.get(), null), { text: AIA.applied, warn: false });
+    pack = liveRanksPack();
+    await store.screenerRefresh();
+    assert.notEqual(store.get().aiAnalyst, before, 'the draft is computed again with the pack');
+    assert.equal(appliedOf(store.get(), null), null);
+    assert.equal(store.get().aiaApplied, null);
+  });
+
+  test('M9: a workbook of one client\'s scope carries no AI Analyst sheet (the draft is the family\'s)', async () => {
+    const w = nodeWiring();
+    const store = await familyAWithPack(w);
+    store.applyAiDraft();
+    store.dispatch({ type: 'plan-cash', on: true });
+    store.dispatch({ type: 'review-mode', mode: 'RB' });
+    store.dispatch({ type: 'scope-picked', key: `client:${store.get().review!.clients[0]!.id}` });
+    await store.exportWorkbook();
+    assert.ok(!readXlsx(w.last.xlsx!.bytes).sheets.some((s) => s.name === AI_ANALYST_SHEET));
+    store.dispatch({ type: 'scope-picked', key: 'family' });
+    await store.exportWorkbook();
+    assert.ok(readXlsx(w.last.xlsx!.bytes).sheets.some((s) => s.name === AI_ANALYST_SHEET), 'the family\'s workbook has it');
   });
 });

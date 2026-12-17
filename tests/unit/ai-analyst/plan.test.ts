@@ -32,10 +32,10 @@ function book(unit: AiaInput['unit'] = 'crore', withD = true): { input: AiaInput
     FUND_RANKS: { [A]: { cat: 'Flexi Cap', rank: 9, of: 10, score: 20, status: 'Ranked' }, [B]: { cat: 'Flexi Cap', rank: 1, of: 10, score: 95, status: 'Ranked' },
       [C]: { cat: 'Flexi Cap', rank: 2, of: 10, score: 92, status: 'Ranked' }, ...(withD ? { [D]: { cat: 'Flexi Cap', rank: 1, of: 10, score: 90, status: 'Ranked' } } : {}) },
     FUND_RANKS_META: { cycle: '2026-11-15', listed: 4, ranked: 4 },
-    MF_PERF: { [A]: { sheet, r: { '3Y': 5, '5Y': 5 } }, [B]: { sheet, r: { '3Y': 20, '5Y': 20 } }, [C]: { sheet, r: { '3Y': 20, '5Y': 20 } }, [D]: { sheet, r: { '3Y': 15, '5Y': 15 } } },
+    MF_PERF: { [A]: { sheet, inception: '2015-04-01', r: { '3Y': 5, '5Y': 5 } }, [B]: { sheet, inception: '2015-04-01', r: { '3Y': 20, '5Y': 20 } }, [C]: { sheet, inception: '2015-04-01', r: { '3Y': 20, '5Y': 20 } }, [D]: { sheet, inception: '2015-04-01', r: { '3Y': 15, '5Y': 15 } } },
     MF_RISK: { [A]: { cat: 'Flexi Cap', sharpe: 0.1, sortino: 0.1, alpha: -2 }, [B]: { cat: 'Flexi Cap', sharpe: 1.5, sortino: 1.5, alpha: 3 }, [C]: { cat: 'Flexi Cap', sharpe: 1.5, sortino: 1.5, alpha: 3 } },
     FUND_MGR: {}, FUND_MGR_META: { asOf: '2026-08-31' },
-    vintages: { ranks: '15 Nov 2026', fmgr: '31 Aug 2026', performance: '15 Dec 2026', analytics: '30 Nov 2026' },
+    vintages: { ranks: '15 Nov 2026', fmgr: '31 Aug 2026', performance: '15 Dec 2026', analytics: '30 Nov 2026', risk: '30 Nov 2026' },
   };
   const input: AiaInput = {
     holdings, totalCMV: 10, mfBook: 4.4, overlap: null, tax: null, unit, packLoaded: true,
@@ -65,7 +65,8 @@ describe('W-178: the draft on a book worked by hand', () => {
     // the largest house: Alpha 68.18% of the book before; after, Delta's 0.88 / 4.4 = 20.00% (Alpha 0, Beta and Gamma 15.91)
     assert.deepEqual([sm.amcBefore, sm.amcBeforeWho, sm.amcAfter], [68.18, 'Alpha', 20]);
     // the impact evidence moves on the book too: 68.18% less 3.0 / 4.4 = 0.00% (the live page: 68.18 - 30 = 38.18)
-    assert.equal(a.rationale.at(-1)!.text, 'Expected effect: weight 30.00% → 10.00%; AMC concentration 68.18% → 0.00%.');
+    // the weight after the plan's own amount: an Exit leaves 0.00% (the live page writes the 10% cap)
+    assert.equal(a.rationale.at(-1)!.text, 'Expected effect: weight 30.00% → 0.00%; AMC concentration 68.18% → 0.00%.');
     assert.equal(a.rationale[0]!.text, 'Redeem 100% (100.0% of the holding).');
     assert.ok(a.rationale.some((x) => x.text.startsWith(`₹0.88 Cr opens a position in ${D}. That fund ranks 1 of 10 in Flexi Cap on a Centricity score of 90.00/100`)));
     assert.ok(a.rationale.some((x) => x.text.startsWith('₹2.12 Cr of this release could not be placed')));
