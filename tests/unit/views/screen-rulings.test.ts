@@ -69,7 +69,7 @@ const MIX_B = {
 };
 const MANY = Array.from({ length: 14 }, (_, i) => ({ label: i === 12 ? 'Miscellaneous' : i === 13 ? 'Others' : `S${i}`, pct: Math.round((7 - i * 0.2) * 10) / 10 }));
 
-describe('W-42 item 1: the floor covers every arbitrage scheme and comes off its own debt and cash (house rule)', () => {
+describe('W-42 item 1: the floor covers every arbitrage scheme and comes off its own debt and cash', () => {
   test('by category and name (Rho), and by name alone: net -0.005 floored to 0.00, debt 1.005 less 0.005 = 1.00; a scheme that is not arbitrage is not floored', () => {
     for (const cat of ['Arbitrage Fund', 'Equity Savings']) {
       const { scope } = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', cat)]);
@@ -88,8 +88,8 @@ describe('W-42 item 1: the floor covers every arbitrage scheme and comes off its
     assert.equal(floor.text, LT_NOTES.floor);
     assert.equal(floor.text, LT_NOTES.floor); assert.doesNotMatch(floor.text, /default|confirmed/);
     /* Psi is hedged by the flag (no legs listed): that part is still a default, marked */
-    assert.match(notes.find((x) => x.id === 'lt-debt-flag')!.text, /is a house default\.$/);
-    assert.match(notes.find((x) => x.id === 'lt-default-q50')!.text, /a house default\.$/);
+    assert.match(notes.find((x) => x.id === 'lt-debt-flag')!.text, /net equity 0\.$/);
+    assert.match(notes.find((x) => x.id === 'lt-default-q50')!.text, /of an arbitrage scheme\.$/);
     /* the debt line rests on a default only through the flag */
     const rho = debtScope([hybrid('Rho Arbitrage Fund-Reg(G)', 'Arbitrage Fund'), DELTA]);
     assert.ok(!allocationVM(rho.scope, rho.opts).rows.find((r) => r.key === 'lt.allocation.debt')!.flags.includes('default'), 'W-52: which schemes count as arbitrage is ruled: the debt line carries no mark for the floor alone');
@@ -125,8 +125,8 @@ describe('W-42 items 2, 3, 4: the top three names its sectors; the catch-all lin
     const e = equityOf(BOOK_B(), sectorsBy(MIX_B));
     assert.deepEqual(e.sectorTop3.notRanked, [{ key: 'Miscellaneous', why: 'catch-all' }, { key: 'Sector not given by the source', why: 'not-given' }, { key: 'Metals', why: 'not-positive' }]);
     const m = e.sectorTop3.pct.kind === 'value' ? e.sectorTop3.pct.prov.method : '';
-    assert.match(m, /the source's catch-all sector lines \("Others", "Miscellaneous"\) in the base and never ranked \(house rule\)/);
-    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked \(house rule\)/);
+    assert.match(m, /the source's catch-all sector lines \("Others", "Miscellaneous"\) in the base and never ranked/);
+    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked/);
     assert.match(m, /not ranked as a sector: Miscellaneous \(20\.00%\); not ranked, sector not given: Sector not given by the source \(8\.00%\); not ranked, short or zero: Metals \(-2\.00%\)$/);
   });
   test('one ranked sector beside a line left out says "only one"; with none left out, "the scope has one"', () => {
@@ -144,7 +144,7 @@ describe('W-42 items 5, 6: the company sentence names its figure; company lists 
     const { vm } = screen(scope);
     assert.match(vm.companiesNotRanked!, /^Left out of the top 10 companies figure the observations use \(this screen lists the company lines in its table and shows no top 10 companies figure\), though in the table and in the total: Others 30\.00% \(a line that names no company\)\./);
     assert.doesNotMatch(vm.companiesNotRanked!, /largest companies/);
-    assert.match(vm.companiesNotRanked!, /is a house default\.$/);
+    assert.match(vm.companiesNotRanked!, /leaves out lines that name no company\.$/);
   });
   test('Sierra alone (its list holds only TREPS and the source\'s "Others"): no company is listed, and the reason says why, on screen', () => {
     const scope = familyOf([ltRow('Sierra Nameless Fund-Reg(G)', 1)]);
@@ -228,7 +228,7 @@ describe('W-42b (reviews V-42, V-41): B1, F2, F1 and markup', () => {
     assert.doesNotMatch(src, /hedged by their category/);
     const { scope, opts } = debtScope([hybrid('Psi Arbitrage Fund-Reg(G)', 'Equity Savings', 2), DELTA]);
     const al = allocationVM(scope, opts);
-    assert.equal(al.notes.find((x) => x.id === 'lt-flag-as-debt')!.text, 'Debt and cash includes 1.40 Crore of equity of 1 arbitrage scheme hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash (house rule).');
+    assert.equal(al.notes.find((x) => x.id === 'lt-flag-as-debt')!.text, 'Debt and cash includes 1.40 Crore of equity of 1 arbitrage scheme hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash.');
     const dv = debtVM(scope, opts);
     assert.ok(dv.vsAllocation.lines.some((l) => l.label === 'Added: equity of arbitrage schemes hedged by the arbitrage flag (by category or by name), no futures legs listed'));
     assert.match(LT_DEBT_RECONCILE.differ, /hedged by the arbitrage flag \(by category or by name\) added\./);
@@ -260,20 +260,20 @@ describe('W-42b (reviews V-42, V-41): B1, F2, F1 and markup', () => {
 describe('W-52 (ruling 8, "Yes, never rank those either"): not-given and zero-or-negative lines are ruled; a company line that names no company stays a default', () => {
   test('sectors: the not-given line and a line of 0 or below carry the ruling, no default mark', () => {
     const { vm } = screen(scopeWith(BOOK_B(), sectorsBy({ Romeo: [{ label: 'Bank', pct: 100 }], Sierra: [{ label: 'Pharma', pct: 60 }, { label: 'Metals', pct: -5 }, { label: 'Sector not given by the source', pct: 20 }] })));
-    assert.match(vm.sectorsNotRanked!, /Sector not given by the source \d+\.\d\d% \(shares whose sector the source does not give\); Metals -\d+\.\d\d% \(a line of 0 or below\)\. The line for shares whose sector the source does not give is never ranked \(house rule\)\. Lines of 0 or below are never ranked \(house rule\)\.$/);
+    assert.match(vm.sectorsNotRanked!, /Sector not given by the source \d+\.\d\d% \(shares whose sector the source does not give\); Metals -\d+\.\d\d% \(a line of 0 or below\)\. The line for shares whose sector the source does not give is never ranked\. Lines of 0 or below are never ranked\.$/);
     assert.doesNotMatch(vm.sectorsNotRanked!, /default|confirmed|Leaving/);
   });
   test('companies: a line of 0 or below is ruled; the line that names no company keeps its default mark, apart', () => {
     const co = (companies: Array<{ key: string; label: string; pct: number; marketCap: null }>) => screen(scopeWith(BOOK_B(), (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies } } }))).vm.companiesNotRanked!;
     const both = co([{ key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }, { key: 'name:neg', label: 'Neg Ltd.', pct: -3, marketCap: null }]);
-    assert.match(both, /Lines of 0 or below are never ranked \(house rule\)\. Leaving lines that name no company out of the ranking is a house default\.$/);
-    assert.equal((both.match(/default/g) ?? []).length, 1, both);
+    assert.match(both, /Lines of 0 or below are never ranked\. The ranking leaves out lines that name no company\.$/);
+    assert.equal((both.match(/default/g) ?? []).length, 0, both);
     assert.doesNotMatch(both, /Leaving lines of 0 or below/);
     const onlyNeg = co([{ key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }, { key: 'name:neg', label: 'Neg Ltd.', pct: -3, marketCap: null }]);
-    assert.match(onlyNeg, /Lines of 0 or below are never ranked \(house rule\)\.$/);
+    assert.match(onlyNeg, /Lines of 0 or below are never ranked\.$/);
     assert.doesNotMatch(onlyNeg, /default|confirmed/);
     const onlyName = co([{ key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }]);
-    assert.match(onlyName, /Leaving lines that name no company out of the ranking is a house default\.$/);
+    assert.match(onlyName, /The ranking leaves out lines that name no company\.$/);
   });
 });
 
@@ -285,29 +285,29 @@ describe('W-52b (review V-48 B1): the engine\'s reason for a dash agrees with th
     const why = vm.notes.map((x) => x.text).filter((t) => t.startsWith('Why a dash'));
     assert.ok(why.length > 0);
     for (const t of why) {
-      assert.match(t, /the line for shares whose sector the source does not give, never ranked by house rule: Sector not given by the source/);
-      assert.match(t, /lines of 0 or below, never ranked by house rule: Metals/);
+      assert.match(t, /the line for shares whose sector the source does not give, never ranked: Sector not given by the source/);
+      assert.match(t, /lines of 0 or below, never ranked: Metals/);
       assert.doesNotMatch(t, /default|awaiting/);
     }
-    assert.match(vm.sectorsNotRanked!, /house rule/);
+    assert.match(vm.sectorsNotRanked!, /never ranked/);
     for (const t of [vm.sectorsNotRanked!, ...why]) assert.doesNotMatch(t, /default/);
     assert.equal(r.byId.get('lt-equity-sectors-not-ranked'), vm.sectorsNotRanked);
   });
   test('the engine\'s rule and method strings state the ruling for the sector and the zero lines; the unruled no-name company line keeps its default mark', () => {
     const e = equityOf(BOOK_B(), sectorsBy(MIX_B));
     const m = e.sectorTop3.pct.kind === 'value' ? e.sectorTop3.pct.prov.method : '';
-    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked \(house rule\)/);
+    assert.match(m, /the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked/);
     assert.doesNotMatch(m, /sector the source does not give[^;]*default/);
     const co = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, companies: [
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null }, { key: 'name:neg', label: 'Neg Ltd.', pct: -3, marketCap: null }] } } }));
     const cm = co.top10.pct.kind === 'value' ? co.top10.pct.prov.method : '';
-    assert.match(cm, /a line that names no company in the base and never ranked; lines of 0 or below in the base and never ranked \(house rule\)/);
+    assert.match(cm, /a line that names no company in the base and never ranked; lines of 0 or below in the base and never ranked/);
   });
   test('companies: the reason names the unruled no-name kind as a default and the zero line as ruled', () => {
     const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, sectors: [], companies: [
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
     const reason = e.top10.pct.kind === 'missing' ? e.top10.pct.reason : '';
-    assert.match(reason, /lines that name no company, not ranked by a house default: Others \(30\.00%\)/);
-    assert.match(reason, /lines of 0 or below, never ranked by house rule: Short Ltd\. \(-5\.00%\)$/);
+    assert.match(reason, /lines that name no company, not ranked: Others \(30\.00%\)/);
+    assert.match(reason, /lines of 0 or below, never ranked: Short Ltd\. \(-5\.00%\)$/);
   });
 });

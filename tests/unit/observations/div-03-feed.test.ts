@@ -270,7 +270,7 @@ describe('W-71b FIX 1: the passive word test and funds of funds', () => {
   test('a. whole words, case ignored, in the name or the category: Index, ETF, ETFs, Exchange Traded; letters inside a word are not', () => {
     for (const s of ['Sample Nifty 50 Exchange Traded Fund', 'Other ETFs', 'Sample Nifty 50 ETF', 'Index Funds', 'sample exchange-traded fund', 'SAMPLE INDEX FUND']) assert.equal(isPassiveName(s), true, s);
     for (const s of ['Indexa Growth Fund', 'Retfold Fund', 'Sample Flexi Cap Fund', 'Exchange Fund', 'Traded Value Fund', null]) assert.equal(isPassiveName(s), false, String(s));
-    assert.match(PASSIVE_NOTE, /house default/);
+    assert.match(PASSIVE_NOTE, /^a fund is passive when/);
     assert.match(PASSIVE_NOTE, /Exchange Traded/);
   });
 

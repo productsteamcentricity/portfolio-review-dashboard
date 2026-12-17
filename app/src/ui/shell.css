@@ -336,6 +336,13 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
   border-radius: 4px;
   background: var(--c-white);
 }
+/* Section 1 in columns: the two client files side by side, the monitor and look-through boxes likewise. */
+#uploads:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; align-items: start; }
+#uploads > * { grid-column: 1 / -1; }
+#uploads > #group-base-file { grid-column: 1; }
+#uploads > #group-irr-file { grid-column: 2; }
+.monitor-slots > p, #group-client-uploads > .group-body > p { grid-column: 1 / -1; margin: 0; }
+.monitor-slots, #group-client-uploads > .group-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0.75rem; align-items: start; }
 .upload-slot.is-loaded { border-style: solid; border-color: var(--c-tan); }
 .upload-slot.is-error { border-style: solid; border-color: var(--c-negative); }
 .upload-slot p { margin: 0.35rem 0; }
@@ -514,6 +521,7 @@ table.data tr.row-product > th { padding-left: 1.6rem; }
   .charts { grid-template-columns: minmax(0, 1fr); }
   .chart-box { height: 22rem; }
   .group-cols { grid-template-columns: minmax(0, 1fr); }
+  #uploads > #group-base-file, #uploads > #group-irr-file { grid-column: 1 / -1; }
 }
 /* Section 5 holdings (M3b): holdings indented under their product; the column chips. */
 table.data tr.row-item > th { padding-left: 3rem; }
@@ -609,7 +617,10 @@ table.data.overlap-matrix tbody td { position: relative; }
 .catalogue-holdings { flex: 1 1 100%; margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
 
 /* A31 (M9a, W-7): the deck picker, in the Downloads panel since W-90 (section 2 held it before) */
-.deck-sections { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.6rem; }
+.deck-sections { list-style: none; margin: 0.5rem 0; padding: 0; columns: 17rem 4; column-gap: 1.5rem; }
+.deck-section { break-inside: avoid; margin: 0 0 0.6rem; }
+.download-mode { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 1.25rem; }
+.download-mode legend { float: left; margin-right: 1rem; font-weight: bold; }
 .deck-section-title { font-weight: bold; }
 .deck-slides { list-style: none; margin: 0.25rem 0 0; padding-left: 1.4rem; font-size: 0.9rem; }
 .deck-slide { display: flex; flex-wrap: wrap; gap: 0.2rem 0.75rem; align-items: baseline; margin: 0.1rem 0; }
@@ -618,6 +629,7 @@ table.data.overlap-matrix tbody td { position: relative; }
 .deck-downloads { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
 .deck-download-name { font-weight: bold; font-size: 0.9rem; }
 .deck-downloads p { margin: 0.1rem 0; }
+#deck-choose, #deck-by-section, #deck-details { margin: 0.35rem 0; }
 .deck-left summary { cursor: pointer; font-size: 0.85rem; color: var(--c-textLabel); }
 
 /* A17 (M2.2, W-61): the "Other, not classified" notice of section 2 */
@@ -846,3 +858,7 @@ table.data.mfa caption { text-align: left; }
 .glance-part { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border: 1px solid var(--c-grey85); border-left: 4px solid var(--c-gold); background: var(--c-white); overflow-wrap: anywhere; }
 .glance-title { margin: 0 0 0.3rem; font-size: 0.85rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--c-brown); }
 .glance-text { margin: 0 0 0.35rem; line-height: 1.5; }
+
+/* Taxation by holding: the name keeps a readable width and the headings wrap. */
+table.data.tax-holdings thead th { white-space: normal; }
+table.data.tax-holdings th:first-child { min-width: 15rem; }

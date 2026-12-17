@@ -102,7 +102,7 @@ export function CataloguePanel({ panel, onAcknowledge, onTick }: { panel: Catalo
               {[...panel.staleRecords, ...panel.orphanRecords].map((r, k) => <li key={k}>{r.text}</li>)}
             </ul>
           )}
-          <p class="muted catalogue-wording">{panel.wordingNote}</p>
+
         </>
       ) : null}
     </div>

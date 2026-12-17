@@ -327,9 +327,9 @@ export const NOTE_TEXT = {
   'no-common-period': (): string => 'The index series used have no period in common, so nothing is measured.',
   'blend-not-measured': (): string => 'The index series used share fewer than two days, so no fall in the blend could be measured.',
   'gilt-index-fund-default': (): string =>
-    'Debt held in gilt index funds that are not target maturity is measured against the CRISIL Composite Bond Index; no house rule covers this yet.',
+    'Debt held in gilt index funds that are not target maturity is measured against the CRISIL Composite Bond Index.',
   'blend-only-default': (): string =>
-    'Only gold and silver are held among the classes measured, so the blend is the fall of those series themselves; no house rule says whether to show a blend then.',
+    'Only gold and silver are held among the classes measured, so the blend is the fall of those series themselves.',
   'nothing-to-blend': (): string => 'No asset class held has an index series for the period, so there is no blend.',
 } as const;
 

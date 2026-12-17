@@ -1231,14 +1231,14 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     // switches; the order within the day is the file's row order, a default awaiting the owner.
     const named = chains.map((c) => `on ${formatDay(c.day)}, ${c.sourceNames.map((n) => `"${n}"`).join(' and ')} switched into "${c.intoName}", which was itself switched out in part the same day`);
     add('derived-switch-chain', 'Warning',
-      `${plural(chains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (house rule): ${named.join('; ')}. The IRR file gives no time of day, so the order of the day's rows cannot be established from the data: the file's row order is used, and the scheme switched into sells its units first in, first out in that order.`,
+      `${plural(chains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger: ${named.join('; ')}. The IRR file gives no time of day, so the order of the day's rows cannot be established from the data: the file's row order is used, and the scheme switched into sells its units first in, first out in that order.`,
       chains.length);
   }
   if (orderChains.length) {
     // Round 7b fix (F-1): the chains whose figure depends on the order of the day's rows, each named with the order used.
     const named = orderChains.map((c) => `on ${formatDay(c.day)}, ${c.sourceNames.map((n) => `"${n}"`).join(' and ')} switched into "${c.intoName}", which was itself switched out in part the same day; the switch outs of "${c.intoName}" are taken before its switch ins`);
     add('derived-switch-chain-order', 'Warning',
-      `${plural(orderChains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (house rule), and the figure depends on the order of that day's rows: the scheme switched into switches out more units that day than it held before the day (or those units are not known). The IRR file gives no time of day, so the order cannot be established from the data; whatever the file's row order, the more cautious order is used: ${named.join('; ')}. Its units beyond those held before the day are not computed, so the year is PARTIAL COVERAGE.`,
+      `${plural(orderChains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger, and the figure depends on the order of that day's rows: the scheme switched into switches out more units that day than it held before the day (or those units are not known). The IRR file gives no time of day, so the order cannot be established from the data; whatever the file's row order, the more cautious order is used: ${named.join('; ')}. Its units beyond those held before the day are not computed, so the year is PARTIAL COVERAGE.`,
       orderChains.length);
   }
   if (counts.mergersComputed - (counts.mergersByRule ?? 0) > 0) {
@@ -1273,7 +1273,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
       return `on ${formatDay(q.day)}, ${d.sources.map((s) => `"${s.schemeName}"`).join(' and ')} into "${d.into.schemeName}": the analyst answered "${q.answer}"; the rule had decided ${d.decision === 'merger' ? 'a merger' : 'a switch'} (case ${d.ruleCase})`;
     });
     add('switch-answer-overrode-rule', 'Warning',
-      `${plural(n, 'answer to a merger question overrides', 'answers to merger questions override')} the merger-or-switch rule and ${n === 1 ? 'is' : 'are'} applied (house rule: the analyst's answer wins); an answer "merger" is computed only where the cost and dates can be carried over, otherwise its lots say why: ${named.join('; ')}.`,
+      `${plural(n, 'answer to a merger question overrides', 'answers to merger questions override')} the merger-or-switch rule and ${n === 1 ? 'is' : 'are'} applied (the analyst's answer wins); an answer "merger" is computed only where the cost and dates can be carried over, otherwise its lots say why: ${named.join('; ')}.`,
       n);
   }
   if (counts.switchesAnswered) {

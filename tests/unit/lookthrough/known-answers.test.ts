@@ -573,7 +573,7 @@ describe('look-through: what is missing is said, never 0', () => {
   });
 });
 
-describe("a sovereign gold bond is a commodity, excluded by design (house rule), never data not found", () => {
+describe("a sovereign gold bond is a commodity, excluded by design, never data not found", () => {
   const REASON = 'Sovereign gold bond: a commodity, excluded by design';
   test('by its name, under the sleeve of its route; by its product; as a listed bond; a gold mining fund is no gold bond', () => {
     const r = run([

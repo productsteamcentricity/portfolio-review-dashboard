@@ -179,7 +179,7 @@ export function checkUnmatched(input: CatalogueInput): CheckOutcome {
 }
 
 /** Always carried by a run of the IRR check that compared scopes: no reconcile rule exists (D13). */
-export const RECONCILE_RULE_NOTE = 'no reconcile rule defined; only distributor splits checked';
+export const RECONCILE_RULE_NOTE = 'only distributor splits are checked';
 
 export function checkIrrReconciled(input: CatalogueInput): CheckOutcome {
   const id = 'validate.irr-not-reconciled';

@@ -149,26 +149,7 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
         <IrrSlot state={state} store={store} />
       </Group>
 
-      <Group id="group-monitors" title="Fund monitor files" note="Optional: the month's data is embedded">
-        <MonitorSlots state={state} store={store} />
-      </Group>
-
-      {/* A15 (M2.3, U-11, U-12): the client look-through uploads, two separate inputs; this family's data */}
-      <Group id="group-client-uploads" title="Client look-through uploads" note="Optional: cleared with this family's review">
-        <ClientUploadSlot kind="soa" state={state} store={store} />
-        <ClientUploadSlot kind="bonds" state={state} store={store} />
-      </Group>
-
-      {/* M10 (W-45): the MF Screener data pack (D-026) */}
-      <Group id="group-screener-pack" title="MF Screener data pack" note="Upload, Validate, Preview, Review">
-        <ScreenerSlot state={state} store={store} text={SCREENER_SLOT_TEXT} />
-      </Group>
-
-      {/* The blank file templates (NB-05) */}
-      <Group id="group-templates" title="Templates" note="Blank layouts with a Read Me">
-        <TemplatesGroup store={store} />
-      </Group>
-
+      {/* What the analyst does next stands right below the two files; the optional files follow */}
       {report ? (
         <Group id="group-import-report" title="Import report" note={report.fileName} focusable>
           <ImportReport report={report} answers={state.answers}
@@ -189,6 +170,26 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
             <Disclaimer />
           </div>
         </div>
+      </Group>
+
+      <Group id="group-monitors" title="Fund monitor files" note="Optional: the month's data is embedded">
+        <MonitorSlots state={state} store={store} />
+      </Group>
+
+      {/* A15 (M2.3, U-11, U-12): the client look-through uploads, two separate inputs; this family's data */}
+      <Group id="group-client-uploads" title="Client look-through uploads" note="Optional: cleared with this family's review">
+        <ClientUploadSlot kind="soa" state={state} store={store} />
+        <ClientUploadSlot kind="bonds" state={state} store={store} />
+      </Group>
+
+      {/* M10 (W-45): the MF Screener data pack (D-026) */}
+      <Group id="group-screener-pack" title="MF Screener data pack" note="Upload, Validate, Preview, Review">
+        <ScreenerSlot state={state} store={store} text={SCREENER_SLOT_TEXT} />
+      </Group>
+
+      {/* The blank file templates (NB-05) */}
+      <Group id="group-templates" title="Templates" note="Blank layouts with a Read Me">
+        <TemplatesGroup store={store} />
       </Group>
 
       <Group id="group-validation" title="Validation" focusable

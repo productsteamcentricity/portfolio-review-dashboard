@@ -1092,7 +1092,7 @@ describe('M7b B2 (KI-340): compound merger days, many into one per receiving sch
     near(v(fyTotal(r, 2023)), 8500, 'FY 2023-24');
     const w = r.issues.find((i) => i.ruleId === 'tax.derived-switch-chain')!;
     assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
-    assert.equal(w.message, '1 same-day chain of switches is computed as ordinary switches, not as a merger (house rule): on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" and "Sample Value Fund - Regular Plan - Growth" switched into "Sample Small Cap Fund - Regular Plan - Growth", which was itself switched out in part the same day. The IRR file gives no time of day, so the order of the day\'s rows cannot be established from the data: the file\'s row order is used, and the scheme switched into sells its units first in, first out in that order.');
+    assert.equal(w.message, '1 same-day chain of switches is computed as ordinary switches, not as a merger: on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" and "Sample Value Fund - Regular Plan - Growth" switched into "Sample Small Cap Fund - Regular Plan - Growth", which was itself switched out in part the same day. The IRR file gives no time of day, so the order of the day\'s rows cannot be established from the data: the file\'s row order is used, and the scheme switched into sells its units first in, first out in that order.');
     assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates'));
   });
 

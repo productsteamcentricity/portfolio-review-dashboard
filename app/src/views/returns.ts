@@ -40,7 +40,7 @@ export const CONTRIBUTION_METHOD_TEXT: Readonly<Record<ScopeReturns['contributio
 export const XIRR_BASIS_TEXT = 'XIRR computed by the app (actual/365); an Excel XIRR check column comes later.';
 
 /** MOD-04 condition 2: shown whenever an IRR file is loaded. */
-export const IRR_ISSUES_NOTICE = 'Issues in the transactions (IRR) file do not block the workbook download yet.';
+export const IRR_ISSUES_NOTICE = 'The notes on this file do not stop any download.';
 
 /** The D13 note: no reconcile rule is defined, so every scope counts as reconciled. */
 export const RECONCILE_D13_TEXT = 'No reconcile rule is set yet, so the flows are taken as reconciled.';

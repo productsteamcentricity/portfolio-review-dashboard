@@ -247,7 +247,7 @@ describe('the names rule note (PLAN-05)', () => {
 
 describe('the IRR slot (U-13)', () => {
   test('MOD-04: whenever an IRR file is loaded, its notes say that its issues do not block the workbook download yet', () => {
-    assert.equal(IRR_ISSUES_NOTICE, 'Issues in the transactions (IRR) file do not block the workbook download yet.');
+    assert.equal(IRR_ISSUES_NOTICE, 'The notes on this file do not stop any download.');
     for (const [id, bytes] of [...files, ['rich', richBytes()] as const]) {
       const notes = buildIrrImportVM(load(bytes, `${id}.xlsx`));
       assert.equal(notes.notice, IRR_ISSUES_NOTICE, id);

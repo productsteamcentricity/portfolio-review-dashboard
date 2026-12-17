@@ -41,7 +41,7 @@ describe('item 2: nothing says "footnoted"', () => {
     const p = buildCataloguePanel(o, severityGateOf(o), null, ctx);
     assert.ok(!/footnote/i.test(allText(p)), allText(p));
     assert.equal(p.filesNote, CATALOGUE_FILES_NOTE);
-    assert.equal(CATALOGUE_FILES_NOTE, 'These results show on this screen and gate the downloads; they are not yet printed in the deck or the workbook.');
+    assert.equal(CATALOGUE_FILES_NOTE, 'These results show on this screen only and decide whether the downloads are open.');
     assert.equal(p.groups.find((g) => g.severity === 'Warning')!.effect, 'Does not block the downloads');
     assert.equal(p.stateText, 'Nothing here blocks the deck or workbook.');
   });

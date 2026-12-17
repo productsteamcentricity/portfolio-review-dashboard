@@ -53,7 +53,7 @@ describe('CON-01 AMC cap breach (strictly above 20.00%, family only)', () => {
     assert.deepEqual(fired(r).map((o) => o.subject), ['house-a']);
   });
 
-  test('the text word for word, RO: no action sentence (house rule)', () => {
+  test('the text word for word, RO: no action sentence', () => {
     assert.deepEqual(texts(CON_01, { 'amc.rows': houses(['House A', 24.567]) }), [
       'House A runs 24.57% of the mutual fund book, past the 20% per-house cap. A manager exit, process change or strategy '
       + 'drift at that house would move the whole portfolio.',

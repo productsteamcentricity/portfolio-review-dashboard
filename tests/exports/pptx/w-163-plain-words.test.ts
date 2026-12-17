@@ -138,7 +138,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.match(noneFiredDeckReason({ notFired: [{ ruleId: 'A', outcome: 'not-evaluated', missing: [], message: '' }], suppressed: [] } as never, new Set()) ?? '', /^No finding for this portfolio;/);
     const f = { label: 'Alpha Fund', weightPct: 12.5 } as never;
     assert.equal(fundWeightsLine(f, f, 'deck'), "Fund weights: Alpha Fund 12.50%, Alpha Fund 12.50% of the portfolio's market value.");
-    assert.equal(fundWeightsLine(f, f, 'card'), "Fund weights: Alpha Fund 12.50%, Alpha Fund 12.50% of the scope's market value (the base a house default).");
+    assert.equal(fundWeightsLine(f, f, 'card'), "Fund weights: Alpha Fund 12.50%, Alpha Fund 12.50% of the scope's market value.");
     assert.equal(topThreeLabel(1, 0, ['Bank'], true), 'The one sector (Bank; the portfolio has one)');
     assert.equal(topThreeLabel(1, 0, ['Bank']), 'The one sector (Bank; the scope has one)');
     assert.equal(topThreeLabel(2, 1, [], true), 'The two sectors together (only two sector lines of the portfolio are ranked)');
@@ -371,7 +371,7 @@ const NOT_ON_A_SLIDE: Readonly<Record<string, string>> = {
   "lookthrough/figures.ts: engine: ${what}, over the scope's included holdings; an equity scheme counted whole, its cash included": 'provenance method',
   "lookthrough/figures.ts: the market value of the scope's included holdings": 'provenance method',
   'lookthrough/review-lookthrough.ts: engine: sum of the market values of the included holdings no scope of this kind covers': 'provenance method',
-  "overlap.ts: house default: a fund's weight is its market value as a percent of the scope's total market value": 'provenance method',
+  "overlap.ts: a fund's weight is its market value as a percent of the scope's total market value": 'provenance method',
   "overlap.ts: engine: the market value of the holdings of this fund as a percent of the scope's total market value, rounded to ${FUND_WEIGHT_DECIMALS} decimals (${FUND_WEIGHT_BASE_DEFAULT})": 'provenance method',
   'overlap.ts:  in the scope is not available: ': 'the middle of FUND_WEIGHT_REASON: folded with its head (tested below)',
   "returns/contributions.ts: market value over the scope's total market value": 'provenance method',

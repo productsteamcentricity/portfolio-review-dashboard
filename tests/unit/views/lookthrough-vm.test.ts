@@ -410,11 +410,11 @@ describe('W-29 Step 1: wording follow-ups', () => {
   const s = scopeOf(FAMILY);
   /* W-42: the owner's ruling of 4 Dec 2026 ("Yes, all arbitrage funds") replaces W-29's default mark; the debt line still rests
      on a default here because of Psi, hedged by the flag (Q-50) */
-  test('a (F1, W-42): taking the floor off debt and cash, for every arbitrage scheme, is stated as done (house rule)', () => {
+  test('a (F1, W-42): taking the floor off debt and cash, for every arbitrage scheme, is stated as done', () => {
     assert.equal(LT_NOTES.floor, 'Net equity of every arbitrage scheme, identified by its category or by its name, is taken as 0 when it is negative, and the amount this adds is taken off that scheme\'s own debt and cash.');
     const a = s.allocation;
     for (const x of [a.arbitrageFloor.cr, a.debt.cr]) {
-      assert.match(x.kind === 'value' ? x.prov.method : '', /\(house rule\)/);
+      assert.doesNotMatch(x.kind === 'value' ? x.prov.method : '', /house rule/);
       assert.doesNotMatch(x.kind === 'value' ? x.prov.method : '', /a house default/);
     }
     const v = allocationVM(s, O);
@@ -710,7 +710,7 @@ describe('W-32 Part 1: the first screen\'s follow-ups', async () => {
     const f = debtVM(scopeOf(FAMILY), O);
     assert.deepEqual(f.vsAllocation.lines.map((l) => [l.key.split('.').pop(), l.cr.display.text]), [['exposure', '8.06'], ['floor', '0.01'], ['flag', '1.40'], ['line', '9.45']]);
     assert.ok(f.vsAllocation.lines[2]!.cr.notes.includes('lt-debt-flag'));
-    assert.match(f.notes.find((n) => n.id === 'lt-debt-flag')!.text, /counts inside debt and cash \(house rule\); taking it as hedged whole, net equity 0, is a house default\.$/);
+    assert.match(f.notes.find((n) => n.id === 'lt-debt-flag')!.text, /counts inside debt and cash: it is taken as hedged whole, net equity 0\.$/);
     const delta = debtVM(scopeOf([DELTA]), O);
     assert.deepEqual(delta.vsAllocation.lines.map((l) => l.cr.display.text), ['2.00', '2.00']);
     assert.deepEqual([delta.vsAllocation.same, delta.vsAllocation.text], [true, LT_DEBT_RECONCILE.same]);

@@ -317,7 +317,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
   notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${sch(k)}: ${scaleText[r.scale[k]!]}.`) });
   if (r.readAsFractions.length) {
-    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (house rule; "about" is within half a point)', lines: r.readAsFractions.map(sch) });
+    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% ("about" is within half a point)', lines: r.readAsFractions.map(sch) });
   }
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);

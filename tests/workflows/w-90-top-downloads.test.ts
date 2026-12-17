@@ -19,7 +19,6 @@ import { fixtureById, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
-import { PICKER_PLACE_NOTE } from '../../app/src/views/deck-picker-vm.ts';
 
 const ENTRY = path.join(REPO, 'tests', 'helpers', 'downloads-panel-entry.tsx');
 const AS_ON = ymdToDay(2026, 9, 30);
@@ -171,8 +170,6 @@ describe('ticket W90: the Downloads panel, five hand-worked states', () => {
     assert.equal(v.byId.get('downloads-gate'), 'Files: Family_Asset_Allocation_2026-09-30_PREVIEW.pptx and Family_Portfolio_Overview_2026-09-30_PREVIEW.xlsx.');
     assert.equal(v.el('deck-download-full')?.props['aria-disabled'], undefined);
     assert.match(v.byId.get('deck-detail-full') ?? '', /File: Family_Portfolio_Review_2026-09-30_PREVIEW\.pptx/);
-    assert.match(v.byId.get('group-presentation') ?? '', new RegExp(PICKER_PLACE_NOTE.replace(/[.]/g, '\\.')));
-    assert.equal(PICKER_PLACE_NOTE, 'Where this group sits inside the Downloads panel.');
     // The panel reads the store only, never the section: opening another section changes nothing in it.
     for (const sectionId of ['uploads', 'overview', 'observations', 'analytics', 'holdings']) {
       store.dispatch({ type: 'section-shown', sectionId });

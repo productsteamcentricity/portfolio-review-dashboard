@@ -398,5 +398,5 @@ function directEquityShare(inScope: readonly Holding[], perf: PerformanceResult)
   if (deValue.kind === 'missing') return deValue;
   if (eqValue.kind === 'missing') return eqValue;
   if (eqValue.v <= 0) return missing(STATUS.NOT_APPLICABLE, 'the scope has no equity holding with a positive value');
-  return present((deValue.v / eqValue.v) * 100, 'pct', { sources: [], method: 'direct-equity value over the value of the equity holdings (asset class Equity and direct equity; base a house default)' });
+  return present((deValue.v / eqValue.v) * 100, 'pct', { sources: [], method: 'direct-equity value over the value of the equity holdings (asset class Equity and direct equity)' });
 }

@@ -562,7 +562,7 @@ function categoryPath(rows: readonly CategoryIndexRowOut[], kind: 'fund' | 'slee
     const status = candidates.every(ruleDoesNotApply) ? STATUS.NOT_APPLICABLE : STATUS.NOT_AVAILABLE;
     return { kind: 'missing', status, reason };
   }
-  return present([...rows], 'pct', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} categoryIndexRows (engine/lookthrough/index-proxy.ts); the category index is the documented benchmark's, a house default` });
+  return present([...rows], 'pct', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} categoryIndexRows (engine/lookthrough/index-proxy.ts); the category index is the documented benchmark's` });
 }
 
 function activeShareRowOut(r: ActiveShareRow): IndexActiveShareRowOut {
@@ -608,7 +608,7 @@ export function indexMetricsOf(r: IndexResults | undefined, scopeKey: string, no
       : present({
         index: i, fund: c.fundKey, aumCr: c.aumCr, candidates: c.candidates, ruleVersion: c.ruleVersion,
         asOn: isoOf(e.proxy.asOn) ?? null, footnote: e.proxy.footnote,
-      }, 'label', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} IndexProxy (engine/lookthrough/index-proxy.ts); a house default`, ...(isoOf(e.proxy.asOn) ? { asOf: isoOf(e.proxy.asOn)! } : {}) });
+      }, 'label', { sources: ['EQUITY_ANALYTICS', 'MF_PERF'], method: `${METHOD} IndexProxy (engine/lookthrough/index-proxy.ts)`, ...(isoOf(e.proxy.asOn) ? { asOf: isoOf(e.proxy.asOn)! } : {}) });
     out[indexPath('overlap', i)] = e.overlap.overlap;
     const u = e.overlap.unkeyed;
     // W-60 item 1: the engine's split, as it is; null on either side (the sides were never known) keeps the overlap's own gap

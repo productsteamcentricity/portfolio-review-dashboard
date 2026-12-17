@@ -68,7 +68,7 @@ import { sleep, findBrowser, launch, openPage } from './lib/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIST = path.join(ROOT, 'app', 'dist', 'index.html');
-const NOTICE = 'Issues in the transactions (IRR) file do not block the workbook download yet.'; // views/returns.ts IRR_ISSUES_NOTICE
+const NOTICE = 'The notes on this file do not stop any download.'; // views/returns.ts IRR_ISSUES_NOTICE
 
 // ---------------------------------------------------------------------------------------------------------------
 // Page probes (evaluated in the page; the CDP evaluation itself is not subject to the page's CSP)
@@ -703,7 +703,7 @@ async function runMode({ browser, mode, files, expect }) {
   const div08Want = files.familyAObservations.scopes[0].cards.filter((c) => c.ruleId === 'DIV-08');
   const div08Page = await page.eval(`(() => [...document.querySelectorAll('#app li.obs-card[data-key^="DIV-08@"]')].map((el) => ({
     key: el.getAttribute('data-key'), text: el.textContent.replace(/\\s+/g, ' ').trim(), prefill: el.querySelector('textarea')?.value ?? null })))()`);
-  const DEFAULT_LINES = ["The category index is the index of the category's documented benchmark: a house default.", 'The proxy fund (the largest index fund or ETF of that index by AUM) is a house default.'];
+  const DEFAULT_LINES = ["The category index is the index of the category's documented benchmark.", 'The proxy fund is the largest index fund or ETF of that index by AUM.'];
   const badA = [];
   for (const w of div08Want) {
     const got = div08Page.find((x) => x.key === w.key);

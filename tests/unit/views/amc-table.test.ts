@@ -94,7 +94,7 @@ describe('W-37: the fund houses of section 2, the plan\'s known answers through 
     assert.equal(r.byId.get('amc-cap'), 'Above the 20.00% cap: HDFC.');
     assert.equal(r.byId.get('amc-ruling'), T.AMC_RULING);
     assert.equal(r.byId.get('amc-exact'), T.amcExactRule('20.00%'));
-    assert.match(T.amcExactRule('20.00%'), /a house default\.$/);
+    assert.match(T.amcExactRule('20.00%'), /is within the cap\.$/);
     assert.ok(r.text.includes('Against the 20.00% cap'));
     assert.equal(r.byId.get('amc-book'), '7 mutual-fund holdings in the book: 10.00 Crore.');
     assert.equal(r.byId.get('amc-outside'), 'Outside the mutual-fund book, in no share and outside the cap: 2 holdings, 5.00 Crore.');
@@ -172,7 +172,7 @@ describe('W-39 items 1 and 2 (review V-33 F1, F2): the outside note and the exac
     assert.doesNotMatch(text, /\(20\.004% is above it\)\. /);
     assert.match(text, /unless it is exactly 20\.00%/);
     assert.match(text, /a share of exactly 20\.00% prints 20\.00% and is within the cap/);
-    assert.match(text, /a house default\.$/);
+    assert.match(text, /is within the cap\.$/);
   });
 });
 

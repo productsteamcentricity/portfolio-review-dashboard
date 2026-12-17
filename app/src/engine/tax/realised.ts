@@ -182,9 +182,9 @@ export function neLt1Legs(rule: TaxRule, indexed: number, actual: number, sale: 
 
 /** Round 7c: the reason on an NE-LT-1 lot whose lower figure is not defined (no amount). */
 export const UNDECIDED_REASON: Readonly<Record<NonNullable<LegDetail['undecided']>, string>> = {
-  'loss-on-one-leg': "NE-LT-1: one of the two figures (indexed, unindexed) is a loss and the other is not; which is the lower is not defined by the house rule; both figures are shown",
-  'loss-on-both-legs': "NE-LT-1: both figures (indexed, unindexed) are losses; which is the lower is not defined by the house rule; both figures are shown",
-  'equal-taxes': "NE-LT-1: the two figures (indexed, unindexed) give the same tax; which one is picked is not defined by the house rule; both figures are shown",
+  'loss-on-one-leg': "NE-LT-1: one of the two figures (indexed, unindexed) is a loss and the other is not; which is the lower is not defined; both figures are shown",
+  'loss-on-both-legs': "NE-LT-1: both figures (indexed, unindexed) are losses; which is the lower is not defined; both figures are shown",
+  'equal-taxes': "NE-LT-1: the two figures (indexed, unindexed) give the same tax; which one is picked is not defined; both figures are shown",
 };
 
 function costFor(rule: TaxRule, c: CostCtx): CostResult {
@@ -512,7 +512,7 @@ function realiseOne(x: LotCtx): TaxLot {
       // C4-1: the contract's anniversaryLongTerm holds the dash and its reason as a missing Value (fin review S-6).
       const reason: NotComputed = a.reason === 'cost-missing' ? 'cost-input-missing'
         : a.reason === 'old-law-lower-undefined' ? 'rule-to-be-confirmed' : a.reason;
-      const why = a.reason === 'old-law-lower-undefined' ? 'NE-LT-1: which figure is the lower is not defined by the house rule'
+      const why = a.reason === 'old-law-lower-undefined' ? 'NE-LT-1: which figure is the lower is not defined'
         : reason === 'rule-to-be-confirmed' ? `rule to be confirmed (${a.ruleId})` : reason;
       const taxableGain = missing(NA, `the long-term figure is not computed: ${why}`, altProv);
       g.anniversaryLongTermDetail = { ruleId: a.ruleId, rate: a.rate, costForTax: null, taxableGain };
@@ -597,8 +597,8 @@ const MESSAGES: Readonly<Record<string, (n: number) => string>> = {
   'grandfathered-value-ignored': (n) => `${plural(n, 'lot shows', 'lots show')} a 31 Jan 2018 value under a rule that is not grandfathered; the value is ignored.`,
   'grandfathering-value-not-supplied': (n) => `${plural(n, 'lot', 'lots')} bought before 1 Feb 2018 and sold long term ${n === 1 ? 'carries' : 'carry'} no 31 Jan 2018 value; actual cost used, the gain may be overstated.`,
   'pre-base-year-cost': (n) => `${plural(n, 'lot was', 'lots were')} first held before the index series' base year; the statement's cost is used.`,
-  'old-law-choice': (n) => `${plural(n, 'NE-LT-1 lot takes', 'NE-LT-1 lots take')} the lower of the indexed and the unindexed figure, per lot (house rule); the lots are added after, and set off after that. The year's-total figure is shown beside it.`,
-  'old-law-lower-undefined': (n) => `${plural(n, 'NE-LT-1 lot has', 'NE-LT-1 lots have')} no lower figure the house rule defines (a loss on the indexed or the unindexed figure, or the two giving the same tax); both figures are shown and the tax is not computed until a rule for the case is set.`,
+  'old-law-choice': (n) => `${plural(n, 'NE-LT-1 lot takes', 'NE-LT-1 lots take')} the lower of the indexed and the unindexed figure, per lot; the lots are added after, and set off after that. The year's-total figure is shown beside it.`,
+  'old-law-lower-undefined': (n) => `${plural(n, 'NE-LT-1 lot has', 'NE-LT-1 lots have')} no defined lower figure (a loss on the indexed or the unindexed figure, or the two giving the same tax); both figures are shown and the tax is not computed until a rule for the case is set.`,
 };
 
 const EVENT_IDS = new Set(['non-taxable-transfers', 'merger-taxable', 'cross-house-merger']);

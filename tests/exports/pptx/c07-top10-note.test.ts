@@ -172,7 +172,7 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     assert.ok(x.all.includes(`${C07_TOP10_NOT_AVAILABLE}.`), x.all);
     assert.ok(!/awaiting the owner|not ranked by a default/i.test(x.all), 'the mark\'s words appear nowhere on the slide');
     // the screen's own text keeps the reason unchanged (the company table's sentence and the figure's note)
-    assert.ok(vm.topTen.notes.some((n) => n.text.includes('not ranked by a house default')), JSON.stringify(vm.topTen.notes));
+    assert.ok(vm.topTen.notes.some((n) => n.text.includes('lines that name no company, not ranked')), JSON.stringify(vm.topTen.notes));
   });
 
   test('only lines of 0 or below: the engine\'s reason (a ruling, company names) is NOT on the allow-list: bare sentence (D112)', async () => {
@@ -180,7 +180,7 @@ describe('W-107b D4: the top 10 company share on the Review Snapshot (case table
     const lines = [{ key: 'name:zero ltd.', label: 'Zeromade Ltd.', pct: 0, marketCap: null }, { key: 'name:short ltd.', label: 'Short Ltd.', pct: -5, marketCap: null }];
     const vm = vmOf(book, scopeOf(book, lines));
     const reason = (vm.topTen.figure.value as { reason: string }).reason;
-    assert.match(reason, /never ranked by house rule: Zeromade Ltd\. \(0\.00%\), Short Ltd\. \(-5\.00%\)/, 'the screen keeps the reason');
+    assert.match(reason, /never ranked: Zeromade Ltd\. \(0\.00%\), Short Ltd\. \(-5\.00%\)/, 'the screen keeps the reason');
     const f = factsOf(vm);
     assert.deepEqual(topNotes(f), [`${C07_TOP10_NOT_AVAILABLE}.`]);
     const x = await slideOf(f);

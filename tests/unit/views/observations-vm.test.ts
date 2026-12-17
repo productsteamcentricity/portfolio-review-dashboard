@@ -158,9 +158,9 @@ describe('mode selector and headings', () => {
     assert.equal(r.length, 3);
     for (const x of r) assert.match(x.reason, /no rebalancing plan/);
   });
-  test('the third group\'s heading is the rule bank\'s row 3, marked as a house default', () => {
+  test('the third group\'s heading is the rule bank\'s row 3, with its plain note', () => {
     assert.equal(DRIVER_HEADING.both, 'Both, as rebalancing considerations');
-    assert.match(BOTH_HEADING_NOTE, /house default/);
+    assert.match(BOTH_HEADING_NOTE, /both risk and return/);
   });
   test('the SWOT is not on screen in this change: no quadrant and no "None identified" line (review V-44/V-45 B1)', () => {
     const vm = observationsVM(familyRun().composition, {});

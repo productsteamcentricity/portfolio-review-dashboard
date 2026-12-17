@@ -103,14 +103,14 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
   const label = `${what} lines`;
   const rule = what === 'company'
     ? 'a line that names no company in the base and never ranked; '
-      + 'lines of 0 or below in the base and never ranked (house rule)'
-    : 'the source\'s catch-all sector lines ("Others", "Miscellaneous") in the base and never ranked (house rule); '
-      + 'the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked (house rule)';
+      + 'lines of 0 or below in the base and never ranked'
+    : 'the source\'s catch-all sector lines ("Others", "Miscellaneous") in the base and never ranked; '
+      + 'the line for shares whose sector the source does not give, and lines of 0 or below, in the base and never ranked';
   const prov: Provenance = {
     ...b.prov,
     method: `engine: the ${lines.length < n && lines.length > 0 ? `${lines.length} ${label} the scope has (fewer than ${n})` : `${n} largest ${label}`} together, `
-      + `over the gross equity exposure, not net of hedges; an equity scheme counted whole, its cash included `
-      + `(a house default); the line for what the source does not ${what === 'company' ? 'list by company' : 'classify by sector'} in the base and out of the figure; `
+      + `over the gross equity exposure, not net of hedges; an equity scheme counted whole, its cash included`
+      + `; the line for what the source does not ${what === 'company' ? 'list by company' : 'classify by sector'} in the base and out of the figure; `
       + rule
       + (catchAll ? `; not ranked as ${what === 'company' ? 'a company' : 'a sector'}: ${catchAll}` : '')
       + (notGiven ? `; not ranked, sector not given: ${notGiven}` : '')
@@ -120,10 +120,10 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
   /* W-39 (review V-34b FU3): a scope whose component lines are all unranked has lines; its reason says so (no figure changes).
      W-42: each kind is said with its standing (the owner's ruling, except the company line that names no company: a default). */
   const kinds = what === 'company'
-    ? [catchAll ? `lines that name no company, not ranked by a house default: ${catchAll}` : '']
-    : [catchAll ? `the source's catch-all sectors, never ranked by house rule: ${catchAll}` : '',
-      notGiven ? `the line for shares whose sector the source does not give, never ranked by house rule: ${notGiven}` : ''];
-  kinds.push(notPositive ? `lines of 0 or below, never ranked by house rule: ${notPositive}` : '');
+    ? [catchAll ? `lines that name no company, not ranked: ${catchAll}` : '']
+    : [catchAll ? `the source's catch-all sectors, never ranked: ${catchAll}` : '',
+      notGiven ? `the line for shares whose sector the source does not give, never ranked: ${notGiven}` : ''];
+  kinds.push(notPositive ? `lines of 0 or below, never ranked: ${notPositive}` : '');
   const why = left.length === 0 ? noLine : `${neverRankedLead(label)}${kinds.filter((x) => x !== '').join('; ')}`;
   if (lines.length === 0) return { n: 0, keys: [], pct: missing(STATUS.NOT_AVAILABLE, why, prov), notRanked };
   const sum = topShare(series, n, ranked);
@@ -168,7 +168,7 @@ export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeV
   return {
     gross: amount(b.total, 'look-through equity over the market value of the scope'),
     hedged: { ...amount(b.total - net, 'equity matched by short futures and sold options: the legs the vendor lists for a hybrid scheme, else the whole equity of an arbitrage scheme; for an arbitrage scheme at most its gross equity (net floored at 0)'), holdingIds: hedgedItems.map((x) => x.h.id) },
-    net: amount(net, `look-through equity less the equity matched by short futures and sold options; an arbitrage scheme's net below 0 taken as 0 (house rule)`),
+    net: amount(net, `look-through equity less the equity matched by short futures and sold options; an arbitrage scheme's net below 0 taken as 0`),
     netUnfloored: amount(unfloored, 'look-through equity less the equity matched by short futures and sold options, before the floor of arbitrage schemes'),
   };
 }

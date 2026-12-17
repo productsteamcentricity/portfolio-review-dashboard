@@ -21,7 +21,7 @@ import { NO_COMPANY_LISTED } from '../../engine/lookthrough/equity.ts';
 import { deckScopeReason } from '../../views/lookthrough.ts';
 import { RULES, TRIGGER_NOT_MET } from '../../observations/rules/index.ts';
 import { formatDay, ymdToDay } from '../../engine/dates.ts';
-import { CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, PROXY_DEFAULT } from '../../observations/rules/div-08.ts';
+import { CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT } from '../../observations/rules/div-08.ts';
 import { diagnosisWithheldLine, fundWeightsLine, passiveOf } from '../../observations/rules/div-03.ts';
 import { WORDING_AWAITING_OWNER } from '../../observations/compose.ts';
 
@@ -285,8 +285,6 @@ export const DECK_NOTE_FORMS: ReadonlyArray<readonly [string, string | null]> = 
   [CATEGORY_INDEX_DEFAULT, 'The category index is the index of the category\'s documented benchmark.'],
   // D27a REVISED (the proxy is picked among the month's fund records)
   [PROXY_DEFAULT, 'The proxy fund is the index fund or ETF of that index with the largest AUM in the month\'s fund data.'],
-  // D27b: not printed on a deck
-  [EVIDENCE_WORDING_DEFAULT, null],
 ]);
 
 /** The pair's two funds as DIV-03's evidence lists them (labels, weights, passive flags), or null when the list is not whole. */

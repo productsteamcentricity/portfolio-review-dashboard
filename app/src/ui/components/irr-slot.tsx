@@ -81,7 +81,7 @@ export function IrrSlot({ state, store }: { state: AppState; store: Store }) {
       </div>
       {notes ? (
         <div id="irr-import-notes">
-          <p class="lead"><strong>{notes.notice}</strong></p>
+          <p class="muted">{notes.notice}</p>
           <p>{notes.flowsText} Issues: {notes.issuesSummary}.</p>
           {notes.skipped.length > 0 ? (
             <>

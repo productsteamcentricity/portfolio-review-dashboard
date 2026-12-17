@@ -69,10 +69,10 @@ export const LT_DECK = {
 export const LT_NOTES = {
   rounding: 'Lines may not add up to the total because of rounding.',
   negativeRest: 'A negative last line means the source\'s weights add up to more than the exposure; the rest is netted over the holdings.',
-  q46: 'The three credit buckets and the lines beside them are a house default.',
-  q47: 'Folding lines under 2% of the debt exposure is a house default.',
-  q50: 'Hedged equity is the short futures and sold options the vendor lists, else the whole equity of an arbitrage scheme; the arbitrage rule is a house default.',
-  whole: 'An equity scheme counts whole, its cash included: a house default.',
+  q46: 'Ratings are shown in three credit buckets, with the lines beside them.',
+  q47: 'Lines under 2% of the debt exposure are folded into one.',
+  q50: 'Hedged equity is the short futures and sold options the vendor lists, else the whole equity of an arbitrage scheme.',
+  whole: 'An equity scheme counts whole, its cash included.',
   grossBeside: 'Gross equity, short futures and sold options are shown beside the allocation and are not added to debt.',
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
@@ -487,12 +487,12 @@ const NOT_RANKED_WORDS: Record<'sector' | 'company', Record<NotRankedWhy, { one:
   },
 };
 /** W-42: the standing of each kind, said once after the lines. */
-export const LT_NOT_RANKED_RULED = 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked (house rule).';
+export const LT_NOT_RANKED_RULED = 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked.';
 /** W-52: the owner's ruling of 4 Dec 2026 ("Yes, never rank those either"): the line for shares whose sector is not given and
  * lines of 0 or below stay in the table and the total and are never ranked; said by the ruling, no default mark. */
 export const LT_NOT_RANKED_RULED_MORE: Record<'not-given' | 'not-positive', string> = {
-  'not-given': 'The line for shares whose sector the source does not give is never ranked (house rule).',
-  'not-positive': 'Lines of 0 or below are never ranked (house rule).',
+  'not-given': 'The line for shares whose sector the source does not give is never ranked.',
+  'not-positive': 'Lines of 0 or below are never ranked.',
 };
 const DEFAULT_WORDS: Record<NotRankedWhy, string> = {
   'catch-all': 'lines that name no company', 'not-given': 'the line for shares whose sector the source does not give', 'not-positive': 'lines of 0 or below',
@@ -550,7 +550,7 @@ function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector'
     : (k === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[k as 'not-given' | 'not-positive']));
   const standing = [
     ...ruled.map(ruledText),
-    defaults.length > 0 && !deck ? `Leaving ${defaults.join(' and ')} out of the ranking is a house default.` : '',
+    defaults.length > 0 && !deck ? `The ranking leaves out ${defaults.join(' and ')}.` : '',
   ].filter((x) => x !== '').join(' ');
   return `${lead}: ${parts.join('; ')}.${standing === '' ? '' : ` ${standing}`}`;
 }
@@ -719,8 +719,8 @@ function debtAsOn(mf: Value<DayNumber> | undefined): string {
 export const LT_DEBT_RECONCILE = {
   same: 'The debt look-through and the allocation\'s Debt and cash line are the same figure here.',
   differ: 'Both figures are shown. The debt look-through is the debt and cash the source lists for each scheme (net of negative cash where the vendor\'s rows give it); the allocation\'s Debt and cash line is that, less the floor of arbitrage schemes and with the equity of arbitrage schemes hedged by the arbitrage flag (by category or by name) added. The lines between them are the engine\'s figures and add up from one to the other.',
-  hybridCash: 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them (house rule).',
-  flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash (house rule); taking it as hedged whole, net equity 0, is a house default.',
+  hybridCash: 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them.',
+  flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash: it is taken as hedged whole, net equity 0.',
 } as const;
 
 function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAllocation): DebtVM['vsAllocation'] {
@@ -778,7 +778,7 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
   if (a.netBelowZero.length > 0) netFlags.push('net-below-zero');
   /* the owner's ruling of 3 Dec 2026: the equity the arbitrage flag hedges is shown "As debt and cash", inside the debt line */
   const debtNotes = a.flagHedged.holdingIds.length > 0
-    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash (house rule).`)]
+    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash.`)]
     : [];
   const r = (id: string, label: string, x: EquityAmount, flags: RowFlag[] = [], extra: string[] = []): LtRow =>
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
