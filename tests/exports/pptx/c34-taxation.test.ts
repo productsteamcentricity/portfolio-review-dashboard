@@ -1,8 +1,9 @@
-// covers: W-176 C-34 C-35 C-36 C-37 C-38
+// covers: E-70 C-34 C-35 C-36 C-37 C-38
 // W-176: the Taxation slides, one test each: every table cell equal to the tab's view-model (views/tax-vm.ts), native
 // tables (no picture), inside the content area; long names and many rows run onto further slides; without an IRR file no
 // Taxation slide is offered, each with the tab's own sentence as the reason.
 
+import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide's words (D-029)
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
@@ -50,7 +51,7 @@ describe('the Taxation slides of the full deck, cell for cell (W-176)', async ()
   });
   test('C-34: the class rows and the three tiles are the view-model\'s', () => {
     const t = tablesOf(slides, 'C-34');
-    assert.deepEqual(t.flatMap(body), vm.classes.map((c) => [c.cls, c.ltAfter, c.ltRate, c.stRate, 'figure' in c.lt ? ft(c.lt.figure) : c.lt.text, 'figure' in c.st ? ft(c.st.figure) : c.st.text, ft(c.gl), ft(c.cmv)]));
+    assert.deepEqual(t.flatMap(body), proseCopy(vm.classes).map((c) => [c.cls, c.ltAfter, c.ltRate, c.stRate, 'figure' in c.lt ? ft(c.lt.figure) : c.lt.text, 'figure' in c.st ? ft(c.st.figure) : c.st.text, ft(c.gl), ft(c.cmv)]));
     const s = slides.find((x) => x.tables.some((y) => y.name.startsWith('C-34 ')))!;
     assert.equal(s.shapes.find((o) => o.name === 'C-34 ltcg value')!.text, ft(vm.kpis.lt));
     assert.equal(s.shapes.find((o) => o.name === 'C-34 total value')!.text, ft(vm.kpis.gl));
@@ -73,13 +74,13 @@ describe('the Taxation slides of the full deck, cell for cell (W-176)', async ()
     }
     const T = vm.classTotal;
     want.push([`GRAND TOTAL: ${T.nPos} holdings`, '', '', '', '', '', ft(T.ltCmv), ft(T.lt), '', ft(T.stCmv), ft(T.st), String(T.lots)]);
-    assert.deepEqual(rows, want);
+    assert.deepEqual(rows, proseCopy(want));
   });
   test('C-37: the tiles and the pools added up by class and head, as the live deck', () => {
     const h = vm.harvest as Exclude<On['harvest'], null | { why: string }>;
     const rows = tablesOf(slides, 'C-37').flatMap(body);
     const cell = (x: { figure: Figure } | { text: string }): string => ('figure' in x ? ft(x.figure) : x.text);
-    assert.deepEqual(rows.slice(0, h.deckPools.length), h.deckPools.map((p) => [p.cls, p.term, p.rate, ft(p.gross), cell(p.used), ft(p.left), cell(p.tax)]));
+    assert.deepEqual(rows.slice(0, h.deckPools.length), proseCopy(h.deckPools).map((p) => [p.cls, p.term, p.rate, ft(p.gross), cell(p.used), ft(p.left), cell(p.tax)]));
     const s = slides.find((x) => x.tables.some((y) => y.name.startsWith('C-37 ')))!;
     assert.equal(s.shapes.find((o) => o.name === 'C-37 before value')!.text, ft(h.kpis.before));
     assert.equal(s.shapes.find((o) => o.name === 'C-37 saving value')!.text, ft(h.kpis.saving));
@@ -87,7 +88,7 @@ describe('the Taxation slides of the full deck, cell for cell (W-176)', async ()
   test('C-38: the holdings at a loss, largest first, and their total', () => {
     const h = vm.harvest as Exclude<On['harvest'], null | { why: string }>;
     const rows = tablesOf(slides, 'C-38').flatMap(body);
-    assert.deepEqual(rows.slice(0, -1), h.candidates.map((c) => [c.name, c.client, c.cls, ft(c.cmv), c.lt ? ft(c.lt) : '—', c.st ? ft(c.st) : '—', ft(c.total)]));
+    assert.deepEqual(rows.slice(0, -1), proseCopy(h.candidates).map((c) => [c.name, c.client, c.cls, ft(c.cmv), c.lt ? ft(c.lt) : '—', c.st ? ft(c.st) : '—', ft(c.total)]));
     assert.equal(rows.at(-1)![0], `GRAND TOTAL: ${h.candidates.length} holdings`);
   });
 });

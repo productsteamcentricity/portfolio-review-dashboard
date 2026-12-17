@@ -11,6 +11,7 @@ import { h } from 'preact';
 import { deckInputsOf, rbChecksOf, type Store } from '../../../app/src/ui/store.ts';
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
 import { familyA, planned, entry } from '../../helpers/rebalancing-plan.ts';
+import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide's words (D-029)
 import { holdSheetVM, draftRationale, pairRows, RB } from '../../../app/src/views/rebalancing-after.ts';
 import { afterPlanScreenVM, rbDeckVMs } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { deckPlanOf, R_RB_INVALID, R_RB_SCOPE, RB_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
@@ -141,13 +142,13 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const flat = (rows: string[][]): string[][] => rows.map((r) => r.map((c) => c.replace(/\n/g, '')));
     const c27 = titled(slides, C27_TITLE).flatMap((s) => tableText(s).slice(1));
     assert.deepEqual(tableText(titled(slides, C27_TITLE)[0]!)[0], [...C27_HEADS]);
-    assert.deepEqual(c27, flat(c27Rows(after.worksheet).map((r) => r.cells.map((c) => c.text))));
+    assert.deepEqual(c27, flat(proseCopy(c27Rows(after.worksheet)).map((r) => r.cells.map((c) => c.text))));
     const v = rbDeckVMs(deckInputsOf(store.get())!, after);
     const sheet = titled(slides, C28_TITLE);
-    assert.deepEqual(tableText(sheet[0]!)[0], [...RB.sheetHeads]);
+    assert.deepEqual(tableText(sheet[0]!)[0], proseCopy([...RB.sheetHeads]));
     // continued pages repeat the open asset and product rows above their first row: compare the rows each page adds
     const printed = sheet.flatMap((s) => tableText(s).slice(1));
-    const want = c28Rows(v.sheet).map((r) => r.cells.map((c) => c.text));
+    const want = proseCopy(c28Rows(v.sheet)).map((r) => r.cells.map((c) => c.text));
     for (const row of want) assert.ok(printed.some((x) => JSON.stringify(x) === JSON.stringify(row)), row[1]);
     assert.equal(printed.at(-1)![1], 'Grand Total');
   });
@@ -155,13 +156,13 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
   test('C-29 and the post variants: the impact tables as the view-model, the post titles', async () => {
     const { store, slides } = await rbDeck();
     const v = rbDeckVMs(deckInputsOf(store.get())!, store.get().afterPlan!);
-    const impact = titled(slides, `${RB.impactTitle} — Equity`);
+    const impact = titled(slides, `${RB.impactTitle}: Equity`);
     assert.ok(impact.length >= 1);
     const cells = impact.flatMap((s) => s.tables.flatMap((t) => t.rows.slice(1).map((r) => r.cells.slice(0, 4).map((c) => c.text))));
     for (const t of v.impact.equity!) for (const r of t.rows.slice(0, 14)) assert.ok(cells.some((c) => JSON.stringify(c) === JSON.stringify([r.label, r.cur, r.post, r.change])), `${t.title}: ${r.label}`);
-    assert.ok(titled(slides, `${RB.postTitle} — Equity`).length >= 1);
+    assert.ok(titled(slides, `${RB.postTitle}: Equity`).length >= 1);
     assert.ok(titled(slides, RB.overlapTitle).length >= 1);
-    assert.ok(titled(slides, 'Performance — Proposed Funds').length >= 1);
+    assert.ok(titled(slides, 'Performance: Proposed Funds').length >= 1);
   });
 
   test('long names, many rows and an empty plan: every row printed once, over as many pages as it needs', () => {

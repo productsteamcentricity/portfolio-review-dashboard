@@ -1,4 +1,4 @@
-// covers: W-176
+// covers: E-41 E-42 E-43
 // W-176: section 7's screen. Hand-worked figures for what the live tab does not show (the loss that can be harvested, a
 // holding's lots), the no-IRR sentence with its link to section 1, and the controls: the scope chips, the harvest
 // assumptions typed in place (the live input rule), a holding opening its lots and a class its holdings, in one click each.

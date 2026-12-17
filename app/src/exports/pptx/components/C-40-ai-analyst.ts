@@ -17,6 +17,7 @@ import { addChrome, colour, FONT, typeSize, type ColourToken } from '../chrome.t
 import { kpiTile, sectionLabel } from '../blocks.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
+import { slideProse } from '../prose.ts';
 import { addOverflow, fitFootnote, headerCell, tableBorders, C21_LAYOUT } from './C-21-holdings-sheet.ts';
 import { renderWide, type WideCell, type WideRow } from './C-27-rebalancing.ts';
 import { AIA, aiaActing, aiaBoxes, aiaKpis } from '../../../views/ai-analyst-vm.ts';
@@ -79,7 +80,8 @@ const ROW_H = 21;
 
 function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, ctx: { logo: Parameters<ContentRenderer>[2]['logo']; previewMarker: string | null }, measure: Measure, notes: string[]): void {
   const s = c40Summary(P, unit);
-  const f = fitFootnote([c40Draft(P), `Amounts in ${unitName(unit)}.`], measure, [c40Draft(P)]);
+  const draft = slideProse(c40Draft(P));
+  const f = fitFootnote([draft, `Amounts in ${unitName(unit)}.`], measure, [draft]);
   const slide = pptx.addSlide();
   addChrome(slide, { title: `${C40_TITLE} — Rebalancing Plan`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: f.text });
   addOverflow(slide, f.overflow, notes);
@@ -131,7 +133,7 @@ export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
     for (const r of acting) { rel += r.release; src += r.cmv; for (const d of r.destinations) { inv += d.amount; fin.set(d.name, (fin.get(d.name) ?? d.heldCmv ?? 0) + d.amount); } }
     const dest = [...fin.values()].reduce((a, b) => a + b, 0);
     rows.push({ key: 'grand', total: true, cells: [
-      { text: `GRAND TOTAL — ${acting.length} fund${acting.length === 1 ? '' : 's'} rebalanced`, align: 'left' }, { text: '' }, { text: n(rel) }, { text: n(src) }, { text: '' },
+      { text: `GRAND TOTAL: ${acting.length} fund${acting.length === 1 ? '' : 's'} rebalanced`, align: 'left' }, { text: '' }, { text: n(rel) }, { text: n(src) }, { text: '' },
       { text: `${fin.size} distinct destination${fin.size === 1 ? '' : 's'}`, align: 'left' }, { text: '' }, { text: n(inv) }, { text: n(dest) }] });
   }
   return rows;

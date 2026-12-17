@@ -12,7 +12,7 @@ import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { kpiTile, KPI } from '../blocks.ts';
 import { renderFlow, sentence, type FlowCell, type FlowResult, type FlowRow, type FlowTable } from './C-15-analytics-equity.ts';
-import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { proseCopy } from '../prose.ts';
 import type { TaxCell, TaxHarvestVM, TaxRollRow, TaxVM } from '../../../views/tax-vm.ts';
 import type { Figure } from '../../../views/overview-vm.ts';
 
@@ -152,7 +152,7 @@ export function taxRenderers(source: TaxVM, measure: Measure, scopeLabel?: strin
   const one = (id: string, draw: (pptx: PptxPresentation, vm: TaxOn, ctx: Ctx) => FlowResult): ContentRenderer => (pptx, slide, ctx) => {
     if (slide.id !== id) throw new Error(`the ${id} renderer cannot draw ${slide.id}`);
     if (source.kind !== 'tax') throw new Error(`${id}: ${source.text}`);
-    const r = draw(pptx, xmlSafeCopy(source), { ...ctx, ...(scopeLabel ? { scopeLabel } : {}) });
+    const r = draw(pptx, proseCopy(source), { ...ctx, ...(scopeLabel ? { scopeLabel } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
   const harvest = (vm: TaxOn, id: string): TaxHarvestVM => {

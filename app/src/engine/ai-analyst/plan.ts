@@ -196,7 +196,7 @@ const sig = (id: SignalId, label: string, verdict: Verdict, evidence: Record<str
   ({ id, label, verdict, weight: AIA_WEIGHTS[id], evidence: evidence || {}, text: text || '' });
 
 /** The D-026 reason a holding has no Fund Score when no pack is loaded. */
-export const NO_PACK_SCORE = 'No MF Screener data pack is loaded, so no Centricity score or rank is read for this scheme (D-026).';
+export const NO_PACK_SCORE = 'No MF Screener data pack is loaded, so no Centricity score or rank is read for this scheme.';
 
 // RULE 1: Fund Score / rank in category. Unscored is never a negative signal.
 function sigScore(h: Position, REF: AiaRefs, packLoaded: boolean): Signal {
@@ -631,7 +631,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   // HARD RULE 2, OD-14: an Exit with no funded destination falls back to Retain, with a note.
   for (const s of sources) {
     if (s.action === 'Exit' && (!s.destinations || !s.destinations.length)) {
-      s.degraded = 'Exit requires a funded destination; none could be found within the allocation, concentration and product-class constraints, so the holding is retained (OD-14).';
+      s.degraded = 'Exit requires a funded destination; none could be found within the allocation, concentration and product-class constraints, so the holding is retained.';
       const was = s.release;
       s.action = 'Retain'; s.release = 0; s.targetWt = s.wt; s.destinations = []; s.unfunded = 0;
       const dk = s.h.amcKey;
@@ -720,7 +720,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   if (REF.FUND_RANKS_META) {
     out.caveats.push(`${REF.FUND_RANKS_META.ranked} of ${REF.FUND_RANKS_META.listed} schemes carry a Centricity score this cycle; a fund without one is assessed on the remaining signals and is not penalised.`);
   } else {
-    out.caveats.push('MF Screener data pack not loaded: no holding is assessed on the Fund Score, and no new fund can be proposed, because both need the pack’s scores and ranks (D-026). Top-ups of funds already held are still proposed.');
+    out.caveats.push('MF Screener data pack not loaded: no holding is assessed on the Fund Score, and no new fund can be proposed, because both need the pack’s scores and ranks. Top-ups of funds already held are still proposed.');
   }
   if (maxAmcBefore !== null && maxAmcAfter !== null && maxAmcAfter > maxAmcBefore + 0.005) {
     out.caveats.push(`This plan RAISES the largest AMC concentration, from ${r2(maxAmcBefore).toFixed(2)}% (${beforeWho}) to ${r2(maxAmcAfter).toFixed(2)}% (${afterWho}). That is inside the ${AIA_AMC_CAP}% house cap and is not a breach, but concentration is one of the rebalancing triggers in its own right: the plan is trading concentration for the other improvements shown, and the trade-off is the adviser's to accept.`);

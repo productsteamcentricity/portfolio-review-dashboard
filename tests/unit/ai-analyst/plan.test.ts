@@ -78,7 +78,7 @@ describe('W-178: the draft on a book worked by hand', () => {
     const R = aiaCompute(input, refs);
     const a = R.recs.find((r) => r.name === A)!;
     assert.deepEqual([a.action, a.release, a.destinations.length, a.unfunded], ['Retain', 0, 0, 0]);
-    assert.match(a.degraded!, /so the holding is retained \(OD-14\)\.$/);
+    assert.match(a.degraded!, /so the holding is retained\.$/);
     assert.ok(a.rationale.some((x) => x.kind === 'constraint' && x.text === a.degraded));
     assert.deepEqual([R.summary!.released, R.summary!.sources, R.summary!.exits], [0, 0, 0]);
   });

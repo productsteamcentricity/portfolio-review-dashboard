@@ -17,6 +17,7 @@ import { paginateTable } from '../paginate.ts';
 import { inchBox } from '../units.ts';
 import { typeSize } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
+import { proseCopy } from '../prose.ts';
 import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders } from './C-21-holdings-sheet.ts';
 import { renderFlow, type FlowTable } from './C-15-analytics-equity.ts';
 import type { HoldSheetVM, ImpactVM } from '../../../views/rebalancing-after.ts';
@@ -55,7 +56,9 @@ function cellOf(c: WideCell, total: boolean): PptxTableCell {
   return { text: xmlSafe(c.text), options: { bold: total || c.bold === true, color, fill: { color: fill }, align: c.align ?? 'center', valign: 'middle', border: tableBorders() } };
 }
 
-export function renderWide(pptx: PptxPresentation, spec: WideSpec): WideResult {
+export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult {
+  // measured and printed in the slide's words (prose.ts)
+  const spec: WideSpec = { ...input, label: proseCopy(input.label), heads: proseCopy(input.heads), rows: proseCopy(input.rows), lead: proseCopy(input.lead), general: proseCopy(input.general) };
   const widths = [...spec.colW];
   const lefts = widths.map(() => T.margin[3] as number);
   const headerH = measuredRowHeight(spec.heads, widths, lefts, true, spec.measure);
@@ -137,7 +140,7 @@ export function c27Rows(vm: ProposalVM): WideRow[] {
 
 export function c27Lead(vm: ProposalVM, asOnText: string | null): string[] {
   return [
-    `Amounts in ${unitName(vm.unit)}.`, ...(asOnText ? [`Reflects the current base file as on ${asOnText}.`] : []), WS.adviser,
+    `Amounts in ${unitName(vm.unit)}.`, ...(asOnText ? [`Holdings as on ${asOnText}.`] : []), WS.adviser,
     `${WS.w3}; ${WS.w8}`, ...(vm.line ? [vm.line] : []),
   ];
 }

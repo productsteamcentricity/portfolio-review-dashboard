@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import type { Store } from '../../../app/src/ui/store.ts';
 import type { AiaResult } from '../../../app/src/engine/ai-analyst/types.ts';
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
+import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide's words (D-029)
 import { familyAWithPack } from '../../helpers/ai-analyst.ts';
 import { familyA } from '../../helpers/rebalancing-plan.ts';
 import { AIA, aiaScreenVM, aiaSheetRows } from '../../../app/src/views/ai-analyst-vm.ts';
@@ -126,7 +127,7 @@ describe('W-178: C-40, the With Rebalancing deck only', () => {
     assert.ok(at > ids.indexOf('C-23') && at < ids.indexOf('C-05'));
     const P = store.get().aiAnalyst!;
     const s = c40Summary(P, 'crore');
-    const sum = titled(slides, `${C40_TITLE} — Rebalancing Plan`);
+    const sum = titled(slides, `${C40_TITLE}: Rebalancing Plan`);
     assert.equal(sum.length, 1);
     const texts = sum[0]!.shapes.map((x) => x.text);
     for (const k of s.kpis) assert.ok(texts.includes(k.value) && texts.includes(k.label), k.label);
@@ -140,12 +141,12 @@ describe('W-178: C-40, the With Rebalancing deck only', () => {
   test('the table and the rationale cell for cell equal to their view-models', async () => {
     const { slides, store } = await rb();
     const P = store.get().aiAnalyst!;
-    const pairs = titled(slides, `${C40_TITLE} — Rebalancing`).filter((x) => !x.shapes.some((o) => o.name === 'chrome title' && o.text.includes('PLAN')));
+    const pairs = titled(slides, `${C40_TITLE}: Rebalancing`).filter((x) => !x.shapes.some((o) => o.name === 'chrome title' && o.text.includes('PLAN')));
     assert.deepEqual(tableText(pairs[0]!)[0], [...C40_PAIR_HEADS]);
-    assert.deepEqual(pairs.flatMap((x) => tableText(x).slice(1)), flat(c40PairRows(P, 'crore').map((r) => r.cells.map((c) => c.text))));
-    const rat = titled(slides, `${C40_TITLE} — Analyst Rationale`);
+    assert.deepEqual(pairs.flatMap((x) => tableText(x).slice(1)), flat(proseCopy(c40PairRows(P, 'crore')).map((r) => r.cells.map((c) => c.text))));
+    const rat = titled(slides, `${C40_TITLE}: Analyst Rationale`);
     assert.deepEqual(tableText(rat[0]!)[0], [...C40_RATIONALE_HEADS]);
-    assert.deepEqual(rat.flatMap((x) => tableText(x).slice(1)), flat(c40RationaleRows(P, 'crore').map((r) => r.cells.map((c) => c.text))));
+    assert.deepEqual(rat.flatMap((x) => tableText(x).slice(1)), flat(proseCopy(c40RationaleRows(P, 'crore')).map((r) => r.cells.map((c) => c.text))));
   });
 
   test('long names, many rows, nothing acted on: every row once, over as many pages as it needs; no draft, no C-40', async () => {
