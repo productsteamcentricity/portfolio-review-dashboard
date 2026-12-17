@@ -58,7 +58,7 @@ export function LogoPicker({ logos, current, onPick }: {
           aria-describedby={error ? 'logo-error' : undefined}
           onChange={(e) => { void onFile(e.currentTarget as HTMLInputElement); }} />
         {error ? <p class="field-error" id="logo-error" role="alert">{error}</p> : null}
-        {logos.length === 0 ? <p class="field-help">No built-in logo is included in this preview build.</p> : null}
+        {logos.length === 0 ? <p class="field-help">No built-in logo is included in this build.</p> : null}
       </div>
     </div>
   );
