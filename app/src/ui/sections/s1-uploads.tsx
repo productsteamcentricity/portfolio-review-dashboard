@@ -21,6 +21,7 @@ import { CataloguePanel, ValidationPanel } from '../components/validation-panel.
 import { SourceRegister } from '../components/source-register.tsx';
 import { LabelsEditor } from '../components/labels-editor.tsx';
 import { AsOnInput } from '../components/as-on-input.tsx';
+import { acceptWithDate } from '../as-on.ts';
 import { LogoPicker } from '../components/logo-picker.tsx';
 import { Disclaimer } from '../components/disclaimer.tsx';
 import { registerSources, sizeText, slotView } from '../upload-slot.ts';
@@ -86,7 +87,7 @@ function UploadSlot({ state, store }: { state: AppState; store: Store }) {
       <div class="actions">
         {/* aria-disabled, not disabled: the button keeps the focus once the file is accepted (L13). */}
         <button type="button" id="accept-file" class="btn btn-primary" aria-disabled={slot.canAccept ? undefined : 'true'}
-          aria-describedby="accept-reason" onClick={() => { if (slot.canAccept) store.dispatch({ type: 'accept' }); }}>
+          aria-describedby="accept-reason" onClick={() => { if (slot.canAccept) acceptWithDate(store); }}>
           Accept the file
         </button>
         <button type="button" id="remove-file" class="btn" disabled={u.fileName === null}
@@ -193,7 +194,7 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
       <Group id="group-validation" title="Validation" focusable
         note={panel.total === 0 ? (loaded ? 'No result' : 'No file yet') : `${panel.blockingOpen} blocking, ${panel.highOpen} high open`}>
         {panel.total === 0
-          ? <p class="muted">{loaded ? 'No result: the file passed every check of this milestone.' : 'Results appear once a base file is read.'}</p>
+          ? <p class="muted">{loaded ? 'No result: the file passed every check.' : 'Results appear once a base file is read.'}</p>
           : <div id="review-results"><ValidationPanel panel={panel} onAcknowledge={(resultId) => { acknowledged(); store.dispatch({ type: 'acknowledge', resultId }); }} /></div>}
         {catalogue ? <CataloguePanel panel={catalogue}
           onAcknowledge={(resultId) => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-acknowledge', resultId }); }}

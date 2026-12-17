@@ -162,11 +162,11 @@ function SlotCard({ slot }: { slot: Slot }) {
 // count moves focus to the heading, also when the section stays the same. The effect runs after the browser has
 // painted, so after the browser's own fragment navigation, which leaves focus on the document because the target
 // <section> is not focusable.
-function ArrivingTable({ section, built }: { section: Section; built: boolean }) {
+function ArrivingTable({ section }: { section: Section }) {
   if (section.arriving.length === 0) return null;
   return (
     <table class="arriving">
-      <caption>{built ? 'What arrives next, by milestone' : 'What arrives, by milestone'}</caption>
+      <caption>What arrives, by milestone</caption>
       <thead>
         <tr>
           <th scope="col">Milestone</th>
@@ -231,15 +231,12 @@ function SectionPanel({ section, focusRequest, content, store, pre, resetToken }
           {(section.slots ?? []).filter((slot) => !LIVE_SLOTS.has(slot.id)).map((slot) => (
             <SlotCard key={slot.id} slot={slot} />
           ))}
-          <div class="empty-state arriving-next">
-            <ArrivingTable section={section} built />
-          </div>
         </>
       ) : (
         <>
           <div class="empty-state">
             <p class="empty-lead">Nothing to show yet: this section is still being built.</p>
-            <ArrivingTable section={section} built={false} />
+            <ArrivingTable section={section} />
           </div>
           {(section.slots ?? []).map((slot) => (
             <SlotCard key={slot.id} slot={slot} />

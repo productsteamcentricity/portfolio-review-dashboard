@@ -119,8 +119,8 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     schemaVersion: MODEL_SCHEMA_VERSION,
     fingerprint: reviewFingerprint(req),
     asOn: asOnDay !== null
-      ? present(asOnDay, 'date', { sources: [], method: 'set by the analyst; never a fallback date (KI-087)' })
-      : missing(STATUS.NOT_AVAILABLE, 'the as-on date is not set; the review never takes a date from elsewhere (KI-087)'),
+      ? present(asOnDay, 'date', { sources: [], method: 'the as-on date set in section 1; never a fallback date' })
+      : missing(STATUS.NOT_AVAILABLE, 'the as-on date is not set; set it in section 1'),
     labels: { family: req.labels.family, clients: { ...req.labels.clients } },
     displayUnit,
     build: deps.build,

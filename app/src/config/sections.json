@@ -5,7 +5,7 @@
       "n": 1,
       "id": "uploads",
       "title": "Uploads and inputs",
-      "summary": "The client's files, the analyst's inputs and the month's reference data that a review starts from. Every upload will pass the Upload, Validate, Preview and Review stages before it feeds the review.",
+      "summary": "The client's files, the analyst's inputs and the month's reference data that a review starts from. Every file is read, checked and shown before it is accepted.",
       "arriving": [
         { "milestone": "M2", "what": "Fund monitor uploads, read by column name, with their data dates" },
         { "milestone": "M3", "what": "The analyst's price file for direct equity" },
