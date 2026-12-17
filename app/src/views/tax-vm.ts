@@ -7,6 +7,9 @@
 // rupees, shown in the review's display unit. The figure is called indicative, as on the live page.
 
 import type { Review } from '../model/review.ts';
+import type { Holding } from '../model/holding.ts';
+import type { ClassifyContext } from '../engine/tax/classify.ts';
+import { domBlockText, readBlock, type BlockText } from '../data/refdata.ts';
 import type { IrrFileImport } from '../model/transactions.ts';
 import type { ClientId } from '../model/ids.ts';
 import type { DayNumber, Provenance, Value } from '../model/value.ts';
@@ -22,17 +25,40 @@ import type { TaxPositionRecord } from '../engine/tax/lots.ts';
 import type { I21Leg, I21Row } from '../engine/tax/classify.ts';
 import type { FamilyHarvest, HarvestCandidate, HarvestLocal, HarvestPool } from '../engine/tax/harvest.ts';
 import type { Figure } from './overview-vm.ts';
-import { displayMoney } from './format.ts';
+import { displayMoney, unitHeader } from './format.ts';
 
-/** The analyst's choices on the tab: the scope ('family' or a client key) and the harvest assumptions by client key. */
+/** The analyst's harvest assumptions by client key (the scope is the review's own, state.scopeKey). */
 export type TaxChoice = {
-  scope: string;
-  /** Slab rate (percent) by client key; absent: not set (PD-07, no default). */
+  /** Slab rate (percent) by client key; absent: the default, TAX_DEFAULT_SLAB (D204). */
   slab: Readonly<Record<string, number>>;
-  /** The Sec 198 exemption already used this tax year (rupees) by client key; absent: not known (Q-52). */
+  /** The Sec 198 exemption already used this tax year (rupees) by client key; absent: the default, 0 (D204). */
   used: Readonly<Record<string, number>>;
 };
-export const NO_TAX: TaxChoice = Object.freeze({ scope: 'family', slab: Object.freeze({}), used: Object.freeze({}) });
+export const NO_TAX: TaxChoice = Object.freeze({ slab: Object.freeze({}), used: Object.freeze({}) });
+/** D204 (17 Dec 2026, the Moderator under the owner's delegation; he can overturn it): the harvest starts as on the live
+ * page, slab rate 30% and exemption already used Rs 0, each marked "(default)" until the analyst types. The store gives
+ * them to the engine; the engine's own rule (no default, PD-07) is unchanged. */
+export const TAX_DEFAULT_SLAB = 30;
+export const TAX_DEFAULT_USED = 0;
+export const TAX_ADVISER = 'Taxation is drawn for the family or for one client, not for an adviser';
+export const TAX_NO_CLIENT = 'No Taxation figure for this client';
+
+/** The live taxClassify's reference facts: the AIF_PERF category of the matched AIF and the STOCK_RET ISIN of a matched
+ * share, by the holding's matched vendor key (the matcher's, as section 5 reads them). */
+export function taxClassifyContext(text: BlockText = domBlockText): (h: Holding) => Omit<ClassifyContext, 'refDay'> {
+  const aif = readBlock('AIF_PERF', text) as Readonly<Record<string, { category?: unknown }>> | null;
+  const stock = readBlock('STOCK_RET', text) as Readonly<Record<string, { isin?: unknown }>> | null;
+  return (h) => {
+    const k = h.instrument?.vendorKey;
+    if (k === undefined) return {};
+    const a = h.instrument?.productClass === 'AIF' ? aif?.[k] : undefined;
+    const st = h.instrument?.productClass === 'EQUITY' ? stock?.[k] : undefined;
+    return {
+      ...(a && typeof a.category === 'string' ? { aifEntry: { key: k, category: a.category } } : {}),
+      ...(st && typeof st.isin === 'string' && st.isin ? { stockIsin: st.isin } : {}),
+    };
+  };
+}
 
 /** The key of a client of the tax roll-up ("unnamed" for the holdings without a client label, one person, PD-44). */
 export const clientKeyOf = (id: ClientId | null): string => (id === null ? 'unnamed' : `client:${id}`);
@@ -42,10 +68,11 @@ const CR = 1e7;
 
 /** The as-on day the tax runs to and where it came from (the live taxRefDate): the base file's latest valuation date, else
  * the review's as-on date. */
-export function taxAsOnOf(review: Review, valuationDay: DayNumber | null): { day: DayNumber; source: 'base' | 'portfolio'; portfolio: DayNumber | null } | null {
+export function taxAsOnOf(review: Review, valuationDay: DayNumber | null, irrDay: DayNumber | null = null): { day: DayNumber; source: 'base' | 'portfolio' | 'irr'; portfolio: DayNumber | null; irr: DayNumber | null } | null {
   const p = review.asOn.kind === 'value' ? review.asOn.v : null;
-  if (valuationDay !== null) return { day: valuationDay, source: 'base', portfolio: p };
-  return p !== null ? { day: p, source: 'portfolio', portfolio: p } : null;
+  if (valuationDay !== null) return { day: valuationDay, source: 'base', portfolio: p, irr: irrDay };
+  if (p !== null) return { day: p, source: 'portfolio', portfolio: p, irr: irrDay };
+  return irrDay !== null ? { day: irrDay, source: 'irr', portfolio: null, irr: irrDay } : null;
 }
 
 /** The engine's inputs from the analyst's choices, for the as-on tax year: client-id entries only (no statement here). */
@@ -54,23 +81,23 @@ export function taxInputsOf(choice: TaxChoice, review: Review, asOn: DayNumber):
   const inputs = emptyTaxInputs();
   for (const c of review.clients) {
     const k = clientKeyOf(c.id);
-    const slab = choice.slab[k];
-    if (slab !== undefined && Number.isFinite(slab)) {
+    const slab = choice.slab[k] ?? TAX_DEFAULT_SLAB;
+    if (Number.isFinite(slab)) {
       inputs.personYear.push({ clientId: c.id, fy, slabPct: slab, surchargePct: null, regime: null, assesseeMark: null, personKey: c.id, personSource: null });
     }
-    const used = choice.used[k];
-    if (used !== undefined && Number.isFinite(used) && used >= 0) inputs.exemptionUsed.push({ clientId: c.id, fy, amount: used === 0 ? 'unused-confirmed' : used });
+    const used = choice.used[k] ?? TAX_DEFAULT_USED;
+    if (Number.isFinite(used) && used >= 0) inputs.exemptionUsed.push({ clientId: c.id, fy, amount: used === 0 ? 'unused-confirmed' : used });
   }
   return inputs;
 }
 
 let memo: { key: readonly unknown[]; out: ReviewTax } | null = null;
 /** reviewTax for the review, the IRR file and the inputs; the last result is kept (the screen and the deck share it). */
-export function taxOfReview(review: Review, irr: IrrFileImport, asOn: DayNumber, choice: TaxChoice): ReviewTax {
+export function taxOfReview(review: Review, irr: IrrFileImport, asOn: DayNumber, choice: TaxChoice, text: BlockText = domBlockText): ReviewTax {
   const inputs = taxInputsOf(choice, review, asOn);
-  const key = [review, irr, asOn, JSON.stringify(inputs)];
+  const key = [review, irr, asOn, JSON.stringify(inputs), text];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
-  const out = reviewTax({ holdings: review.holdings, asOnDay: asOn, irr, statement: null, inputs }, { now: () => new Date(0).toISOString() });
+  const out = reviewTax({ holdings: review.holdings, asOnDay: asOn, irr, statement: null, inputs, classifyContext: taxClassifyContext(text) }, { now: () => new Date(0).toISOString() });
   memo = { key, out };
   return out;
 }
@@ -94,7 +121,9 @@ export type TaxClassRow = {
 export type TaxIssueRow = { key: string; name: string; client: string; product: string; category: string; baseUnits: string; fifoUnits: string; cmv: Figure; gl: Figure; why: string };
 export type TaxPoolRow = { key: string; client: string | null; cls: string; term: string; rate: string; gross: Figure; used: TaxCell; left: Figure; tax: TaxCell };
 export type TaxCandidateRow = { key: string; name: string; client: string; cls: string; cmv: Figure; lt: Figure | null; st: Figure | null; total: Figure };
-export type TaxAssumption = { key: string; client: string; slab: number | null; slabNote: string; used: number | null; usedNote: string; left: Figure };
+export type TaxAssumption = { key: string; client: string; slab: number | null; slabDefault: boolean; slabNote: string; used: number | null; usedDefault: boolean; usedNote: string; left: Figure };
+/** An engine reason as printed: without its internal codes ("(Q-52)"), which are never shown. */
+export const noCodes = (x: string): string => x.replace(/\s*\((?:[A-Z]{1,3}-\d+[a-z]?(?:,\s*)?)+\)/g, '');
 export type TaxHarvestVM = {
   multi: boolean;
   kpis: { before: Figure; after: Figure; saving: Figure };
@@ -112,7 +141,7 @@ export type TaxHarvestVM = {
   warnings: string[];
   sentences: string[];
   candidates: TaxCandidateRow[];
-  candidateTotal: { n: number; cmv: Figure; lt: Figure; st: Figure; total: Figure } | null;
+  candidateTotal: { n: number; cmv: Figure; lt: Figure | null; st: Figure | null; total: Figure } | null;
   footnotes: string[];
 };
 export type TaxVM =
@@ -203,24 +232,27 @@ const ratePct = (r: number): string => `${(r * 100).toFixed((r * 100) % 1 ? 2 : 
 type Scoped = { summary: HoldingsTaxSummary; positions: TaxPositionRecord[]; unreconciled: TaxPositionRecord[]; unmapped: TaxPositionRecord[]; harvest: HarvestLocal | FamilyHarvest | null; clientId: ClientId | null | undefined };
 
 /** The tab's view-model. `valuationDay`: the base file's latest Valuation Date (the live taxRefDate's first choice). */
-export function buildTaxVM(review: Review | null, irr: IrrFileImport | null, valuationDay: DayNumber | null, choice: TaxChoice): TaxVM {
+/** `scopeKey`: the review's scope (state.scopeKey, I-45: 'family', 'client:<id>', 'advisor:<id>'); `text`: the page's blocks. */
+export function buildTaxVM(review: Review | null, irr: IrrFileImport | null, valuationDay: DayNumber | null, choice: TaxChoice, scopeKey = 'family', text: BlockText = domBlockText): TaxVM {
   if (!review) return { kind: 'none', text: TAX_NO_REVIEW };
   if (!irr) return { kind: 'none', text: TAX_NO_IRR };
-  const asOn = taxAsOnOf(review, valuationDay);
+  if (scopeKey.startsWith('advisor:')) return { kind: 'none', text: TAX_ADVISER };
+  const asOn = taxAsOnOf(review, valuationDay, irr.asOn.kind === 'value' ? irr.asOn.v : null);
   if (!asOn) return { kind: 'none', text: TAX_NO_DATE };
-  const tax = taxOfReview(review, irr, asOn.day, choice);
-  return taxVMOf(review, tax, asOn, choice);
+  const tax = taxOfReview(review, irr, asOn.day, choice, text);
+  return taxVMOf(review, tax, asOn, choice, scopeKey);
 }
 
-export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<ReturnType<typeof taxAsOnOf>>, choice: TaxChoice): TaxVM {
+export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<ReturnType<typeof taxAsOnOf>>, choice: TaxChoice, scopeKey = 'family'): TaxVM {
   const unit = review.displayUnit;
   const roll = tax.holdings.rollup;
   const lots = tax.holdings.lots;
   const H = tax.harvest.kind === 'value' ? tax.harvest.v : null;
   const labelOf = (id: ClientId | null): string => (id === null ? '(unnamed)' : review.labels.clients[id] ?? roll.clients.find((c) => c.clientId === id)?.clientLabel ?? 'Client');
   const scopes = [{ key: 'family', label: 'Family Level' }, ...(roll.clients.length > 1 ? roll.clients.map((c) => ({ key: clientKeyOf(c.clientId), label: labelOf(c.clientId) })) : [])];
-  const scope = scopes.some((s) => s.key === choice.scope) ? choice.scope : 'family';
-  const ci = roll.clients.findIndex((c) => clientKeyOf(c.clientId) === scope);
+  const ci = roll.clients.findIndex((c) => clientKeyOf(c.clientId) === scopeKey);
+  if (scopeKey !== 'family' && ci < 0) return { kind: 'none', text: TAX_NO_CLIENT };
+  const scope = scopeKey;
   const client = scope === 'family' ? null : roll.clients[ci]!;
   const S: Scoped = client
     ? { summary: client, positions: client.positions, unreconciled: client.unreconciled, unmapped: client.unmapped, harvest: H ? H.clients[ci] ?? null : null, clientId: client.clientId }
@@ -263,7 +295,9 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
       })),
     };
   };
-  const holdings = S.positions.map(holdingRow);
+  // the live lists holdings in the base file's order (a split holding's two parts together, as the engine gives them)
+  const fileOrder = new Map(review.holdings.map((h, i) => [h.id as string, i]));
+  const holdings = [...S.positions].sort((a, b) => (fileOrder.get(a.holdingId) ?? 0) - (fileOrder.get(b.holdingId) ?? 0)).map(holdingRow);
 
   // ---- by tax class (each row expands to its holdings)
   const classes: TaxClassRow[] = S.summary.byClass.map((c: ClassPool, i) => {
@@ -298,7 +332,9 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
     const f = facts.get(r.holdingId); const h = hold.get(r.holdingId);
     return {
       key: `${p}${i}`, name: nameOf(r), client: clientOf(r), product: h?.productLabel ?? f?.product ?? '', category: h?.categoryLabel ?? '',
-      baseUnits: unitsText(r.baseUnits), fifoUnits: unitsText(r.fifoUnits), cmv: m(`${p}${i}.cmv`, r.cmv), gl: m(`${p}${i}.gl`, r.gain, 'no invested value'), why: r.reason ?? '',
+      baseUnits: unitsText(r.baseUnits), fifoUnits: unitsText(r.fifoUnits), cmv: m(`${p}${i}.cmv`, r.cmv), gl: m(`${p}${i}.gl`, r.gain, 'no invested value'),
+      // the screen cannot take the merger answer yet: the reason does not ask for it (V-180 follow-up)
+      why: (r.reason ?? '').replace('; no split is shown until the analyst confirms whether it was a merger or an ordinary switch.', '; no split is shown, as whether it was a merger or an ordinary switch is not known.'),
     };
   };
   let unreconciled: { lead: string; rows: TaxIssueRow[] } | null = null;
@@ -350,6 +386,10 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
   if (ubH.length) notes.push(`${ubH.length} holding${ubH.length === 1 ? ' is an aggressive hybrid, arbitrage or equity savings fund' : 's are aggressive hybrid, arbitrage or equity savings funds'} (${ubN.slice(0, 5).join('; ')}${ubN.length > 5 ? ` and ${ubN.length - 5} more` : ''}), classed as equity-oriented: usual bucket per the tax reckoner; confirm with the fund house. Such a fund is equity-oriented only while 65% or more of it is in listed Indian equity on average over the tax year, hedged arbitrage positions included, so the AMC’s year-end tax classification is the check.`);
   const dn: string[] = [];
   if (asOn.source === 'base' && asOn.portfolio !== null && asOn.portfolio !== asOn.day) dn.push(`The portfolio date of this review is ${formatDay(asOn.portfolio)}; holding periods use the base file’s own valuation date, ${asOnText}, the date of its market values and gains.`);
+  if (asOn.source === 'irr') dn.push('No valuation date was found: the base file has no Valuation Date column and the portfolio date could not be read, so holding periods run to the IRR sheet’s latest date.');
+  if (asOn.source !== 'irr' && asOn.irr !== null && asOn.irr < asOn.day) {
+    dn.push(`The IRR sheet runs only to ${formatDay(asOn.irr)}, so a purchase or sale after that date is not in the lots.${asOn.source === 'portfolio' ? ` If the base file is valued on ${formatDay(asOn.irr)}, set the portfolio date (As on) to that date.` : ''}`);
+  }
   if (lots.counts.later) {
     const ln = lots.counts.laterInstruments;
     dn.push(`${lots.counts.later} IRR transaction${lots.counts.later === 1 ? '' : 's'} dated after ${asOnText} ${lots.counts.later === 1 ? 'is' : 'are'} left out of the lots (${ln.slice(0, 3).join('; ')}${ln.length > 3 ? ` and ${ln.length - 3} more` : ''}), so each holding is measured as it stood on that date.`);
@@ -381,7 +421,7 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
   if (src.length) notes.push(src.map((c) => `${c.cls}: ${c.rule!.source}`).join(' '));
 
   const txn = lots.counts.trades;
-  const method = `Holding periods measured to ${asOnText} (${asOn.source === 'base' ? 'the base file’s valuation date' : 'the portfolio date of this review'}) from each lot’s own purchase date, using FIFO over ${txn} transactions in the IRR sheet. `
+  const method = `Holding periods measured to ${asOnText} (${asOn.source === 'base' ? 'the base file’s valuation date' : asOn.source === 'irr' ? 'the IRR sheet’s latest date' : 'the portfolio date of this review'}) from each lot’s own purchase date, using FIFO over ${txn} transactions in the IRR sheet. `
     + 'A lot is long term when held for more than its class’s period, that is from the day after the anniversary of its purchase date (a lot bought on 29 Feb reaches its anniversary on 28 Feb). '
     + 'Each buy in the IRR sheet opens a lot of |amount| ÷ price units on its own date; each sell consumes the oldest open lots first (FIFO), and the lots left over are the current holding: “Open lots” counts them. '
     + 'A lot’s gain is its value at the base file’s NAV minus its own purchase cost, with costs scaled to the base file’s invested value, so for each holding split into long and short term, its LTCG and STCG Gain/Loss (and that of any ELSS units still in lock-in, which is not classified) add back to its total Gain/Loss exactly. '
@@ -402,6 +442,8 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
     + (S.positions.some((r) => r.usual) ? ' Aggressive hybrid, arbitrage, equity savings: usual bucket per the tax reckoner; confirm with the fund house.' : '')
     + src.map((c) => ` ${c.cls}: no tax reckoner row; ${rateText(c.rule!.st)} kept, the law being unchanged.`).join('');
   const dt: string[] = [];
+  if (asOn.source === 'irr') dt.push('the IRR sheet’s latest date, as no valuation date was given');
+  else if (asOn.irr !== null && asOn.irr < asOn.day) dt.push(`IRR sheet to ${formatDay(asOn.irr)}`);
   if (lots.counts.later) dt.push(`${lots.counts.later} later IRR transaction${lots.counts.later === 1 ? '' : 's'} left out`);
   const classFoot = `*Holding periods measured to ${asOnText}${dt.length ? ` (${dt.join('; ')})` : ''} from each lot’s own purchase date, FIFO over ${txn} transactions. LTCG + STCG (and ELSS in lock-in) add back to each split holding’s Gain/Loss. Rates stated as words depend on the assessee or the fund’s own filing.`
     + (preSpec ? ' Units bought before 1 Apr 2023 have their own class (general rule).' : '')
@@ -416,22 +458,22 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
 
   return {
     kind: 'tax', asOnText, scope, scopeLabel: client ? labelOf(client.clientId) : 'Family', scopes,
-    unitHead: unit === 'lakh' ? 'L' : 'Cr',
+    unitHead: unitHeader(unit),
     kpis: {
       lt: g('k.lt', t.lt.gain), ltCmv: m('k.ltCmv', t.lt.cmv), st: g('k.st', t.st.gain), stCmv: m('k.stCmv', t.st.cmv), gl: g('k.gl', t.gain),
       unclass: g('k.unc', t.unclassified.gain), lockedGain: t.locked.cmv > 1e-12 ? g('k.lock', t.locked.gain) : null,
       fundLevel: fundColumn ? { gain: g('k.fl', t.fundLevel.gain), cmv: m('k.flc', t.fundLevel.cmv) } : null, glMissing: t.gainMissing, harvestable,
     },
     kpiLabels: {
-      lt: `LTCG Gain/Loss · on ${m('k.ltCmv', t.lt.cmv).display.text} held long-term`,
-      st: `STCG Gain/Loss · on ${m('k.stCmv', t.st.cmv).display.text} held short-term`,
-      gl: `Total Gain/Loss · ${glLabel}`,
+      lt: `LTCG Gain/Loss ${unitHeader(unit)} · on ${m('k.ltCmv', t.lt.cmv).display.text} held long-term`,
+      st: `STCG Gain/Loss ${unitHeader(unit)} · on ${m('k.stCmv', t.st.cmv).display.text} held short-term`,
+      gl: `Total Gain/Loss ${unitHeader(unit)} · ${glLabel}`,
     },
     method, notes, classes, classTotal,
     products: S.summary.byProduct.map(rollRow('p')), assets: S.summary.byAsset.map(rollRow('a')), fundColumn, grand,
     glMissingNote: t.gainMissing ? `Gain/Loss columns leave out ${t.gainMissing} holding${t.gainMissing > 1 ? 's' : ''} without an invested value; ${t.gainMissing > 1 ? 'their' : 'its'} CMV and holding count are included.` : null,
     unreconciled, unmapped, holdings,
-    harvest: tax.harvest.kind !== 'value' ? { why: tax.harvest.reason } : harvestVM(S.harvest, S, unit, review, labelOf, gf.length > 0, choice, asOnText),
+    harvest: tax.harvest.kind !== 'value' ? { why: noCodes(tax.harvest.reason) } : harvestVM(S.harvest, S, unit, review, labelOf, gf.length > 0, choice, asOnText),
     deck: { classFoot, detailFoot, viaNoPrice, unreconciledN: S.unreconciled.length, unmappedN: S.unmapped.length, lockedCmv: t.locked.cmv > 1e-12 ? m('d.lock', t.locked.cmv) : null, gfN: gf.length, preSpec, nsFoot },
   };
 }
@@ -460,13 +502,14 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
     const used = x.exemption.used.kind === 'value' ? x.exemption.used.v : null;
     return {
       key: k, client: labelOf(x.clientId),
-      slab: choice.slab[k] ?? null, slabNote: x.slab.source === 'analyst' ? (x.slab.limited ? `entered, limited to ${x.slab.pct}%` : '') : 'not set',
-      used: choice.used[k] ?? null, usedNote: x.exemption.reason ?? '',
-      left: m(`as.${k}.left`, lim !== null && used !== null ? Math.max(0, lim - used) : null, x.exemption.reason ?? 'not known'),
+      slab: x.slab.pct, slabDefault: choice.slab[k] === undefined && x.slab.pct !== null, slabNote: x.slab.limited ? `limited to ${x.slab.pct}%` : x.slab.pct === null ? 'not set' : '',
+      used, usedDefault: choice.used[k] === undefined && used !== null, usedNote: noCodes(x.exemption.reason ?? ''),
+      left: m(`as.${k}.left`, lim !== null && used !== null ? Math.max(0, lim - used) : null, noCodes(x.exemption.reason ?? 'not known')),
     };
   });
-  const assumptionNote = 'Assumptions for this harvest, set by the analyst for each client; they change only the harvest. The slab rate, 0 to 30% before surcharge and cess, only orders the set-off: slab-rate gains get no tax figure. The Sec 198 exemption is ₹1.25 lakh per person per tax year, shared across listed shares, equity-oriented funds and REIT and InvIT units; enter the part already used this tax year, by gains realised earlier in the year or held elsewhere. Until entered, a client has no slab rate and no exemption applied: the figures that depend on them are shown as a dash with the reason.';
-  const exemptionLine = F.s198Gains !== null && F.s198Gains > 1e-9 && F.exBefore !== null
+  const assumptionNote = 'Assumptions for this harvest, set by the analyst for each client; they change only the harvest. The slab rate, 0 to 30% before surcharge and cess, only orders the set-off: slab-rate gains get no tax figure. The Sec 198 exemption is ₹1.25 lakh per person per tax year, shared across listed shares, equity-oriented funds and REIT and InvIT units; enter the part already used this tax year, by gains realised earlier in the year or held elsewhere. Until changed, a client is taken at the default slab rate with the whole exemption unused.';
+  // V-180 (2): an exemption not known (not applied for a client) never reads as "covers 0.00": the sentence is left out
+  const exemptionLine = F.s198Gains !== null && F.s198Gains > 1e-9 && F.exBefore !== null && hl.every((x) => x.exemptionApplied === 'applied')
     ? `The exemption covers ${m('h.exB', F.exBefore).display.text} of long-term gains before set-off and ${m('h.exA', F.exAfter, dash).display.text} after${multi ? ', each client within their own' : ''}.` : null;
   const pools: TaxPoolRow[] = [];
   hl.forEach((x, xi) => {
@@ -529,10 +572,12 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
     warnings.push(`Crypto gains and losses are kept out of set-off, as the reckoner is silent on them (confirm with the tax adviser): no loss is set against a crypto gain${(F.noSetOffGain ?? 0) > 1e-9 ? ` (${m('h.nsg', F.noSetOffGain).display.text}, taxed in full before and after)` : ''}, and a crypto loss${(F.noSetOffLoss ?? 0) > 1e-9 ? ` (${m('h.nsl', F.noSetOffLoss).display.text})` : ''} reduces no other gain, is not carried forward and is not listed as a holding to sell.`);
   }
   // the new build's labels where the live assumed a default (PD-07, Q-52): which clients and why
+  const clientWarn: string[] = [];
   for (const x of hl) {
-    if (x.afterSetOffDash) warnings.push(`${multi ? `${labelOf(x.clientId)}: ` : ''}the figures after set-off are a dash: ${x.afterSetOffDash}. Enter the slab rate above.`);
-    if (x.exemptionApplied !== 'applied' && (x.figures.s198Gains ?? 0) > 1e-9) warnings.push(`${multi ? `${labelOf(x.clientId)}: ` : ''}exemption not applied: ${x.exemption.reason ?? 'the amount already used this tax year is not known'}. Enter the exemption already used above (0 if none).`);
+    if (x.afterSetOffDash) clientWarn.push(`${multi ? `${labelOf(x.clientId)}: ` : ''}the figures after set-off are a dash: ${noCodes(x.afterSetOffDash)}.`);
+    if (x.exemptionApplied !== 'applied' && (x.figures.s198Gains ?? 0) > 1e-9) clientWarn.push(`${multi ? `${labelOf(x.clientId)}: ` : ''}exemption not applied: ${noCodes(x.exemption.reason ?? 'the amount already used this tax year is not known')}.`);
   }
+  warnings.push(...clientWarn);
   const sentences: string[] = [];
   const t = S.summary.totals.notSplit;
   const lo: string[] = [];
@@ -552,18 +597,28 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
     lt: c.ltLoss > 0 ? m(`x${i}.lt`, c.ltLoss) : null, st: c.stLoss > 0 ? m(`x${i}.st`, c.stLoss) : null, total: m(`x${i}.total`, c.ltLoss + c.stLoss),
   }));
   const ct = cands.reduce((a, c) => ({ cmv: a.cmv + c.cmv, lt: a.lt + c.ltLoss, st: a.st + c.stLoss }), { cmv: 0, lt: 0, st: 0 });
-  const asOf = (x: HarvestLocal): string => `slab rate ${x.slab.pct === null ? 'not set' : `${x.slab.pct}%`}, Sec 198 exemption already used this tax year ${x.exemption.used.kind === 'value' ? rs(x.exemption.used.v) : 'not known'}`;
+  const asOf = (x: HarvestLocal): string => {
+    const k = clientKeyOf(x.clientId);
+    return `slab rate ${x.slab.pct === null ? 'not set' : `${x.slab.pct}%`}${choice.slab[k] === undefined && x.slab.pct !== null ? ' (default)' : ''}, Sec 198 exemption already used this tax year ${x.exemption.used.kind === 'value' ? rs(x.exemption.used.v) : 'not known'}${choice.used[k] === undefined && x.exemption.used.kind === 'value' ? ' (default)' : ''}`;
+  };
   const same = hl.every((x) => asOf(x) === asOf(hl[0]!));
   const deckNotes = [
-    `Assumptions set by the analyst${multi && same ? ' for each client' : ''}: ${same ? asOf(hl[0]!) : hl.map((x) => `${labelOf(x.clientId)}, ${asOf(x)}`).join('; ')}. The slab rate only orders the set-off; slab-rate gains get no tax figure.`,
+    `Assumptions for this harvest${multi && same ? ' for each client' : ''}: ${same ? asOf(hl[0]!) : hl.map((x) => `${labelOf(x.clientId)}, ${asOf(x)}`).join('; ')}. The slab rate only orders the set-off; slab-rate gains get no tax figure.`,
     `Losses available: ${m('h.ltL', F.ltLosses).display.text} long term, ${m('h.stL', F.stLosses).display.text} short term.${multi ? ' Set-off is worked out for each client on their own and added up; one client\u2019s loss is never set against another client\u2019s gain.' : ''} A short-term loss may be set against both heads; a long-term loss only against long-term gains. Losses go first to the gains taxed at the highest rate; Sec 198 gains inside the exemption are reached last.`,
-    ...(exemptionLine ? [exemptionLine] : []), ...warnings, ...sentences,
+    ...(exemptionLine ? [exemptionLine] : []),
+    // the live deck's own sentences (08_exporters.js), which never point to the screen ("above", "enter")
+    ...(un.length ? [`${m('d.un', (F.ltUnused ?? 0) + (F.stUnused ?? 0)).display.text} cannot be set off this year${multi ? ` (${un.map((x) => `${labelOf(x.clientId)} ${m('d.unc', (x.figures.ltUnused ?? 0) + (x.figures.stUnused ?? 0)).display.text}`).join('; ')})` : ''}. It can be carried forward for up to eight tax years${multi ? ' in that person\u2019s own return' : ''}, provided the return is filed by the due date; a short-term loss can then be set off against any capital gain, a long-term loss only against long-term gains.`] : []),
+    ...(F.unquantifiedPools ? [`${F.unquantifiedPools} pool(s) totalling ${m('d.uq', F.unquantifiedGain).display.text} are at the slab rate, so the tax shown is a floor${F.slabSheltered !== null && F.slabSheltered > 1e-9 ? `; losses set against them (${m('d.ss', F.slabSheltered).display.text}) save tax at the slab rate, not counted in the saving` : ''}.`] : []),
+    ...((F.noSetOffGain ?? 0) > 1e-9 || (F.noSetOffLoss ?? 0) > 1e-9 ? [`Crypto gains and losses are kept out of set-off, as the tax reckoner is silent on them (confirm with the tax adviser): no loss is set against a crypto gain${(F.noSetOffGain ?? 0) > 1e-9 ? ` (${m('d.nsg', F.noSetOffGain).display.text}, taxed in full)` : ''}, and a crypto loss${(F.noSetOffLoss ?? 0) > 1e-9 ? ` (${m('d.nsl', F.noSetOffLoss).display.text})` : ''} reduces no other gain and is not carried forward.`] : []),
+    ...clientWarn,
+    ...(lo.length ? [`Left out, as not split into long and short term: ${lo.join(', ')}.`] : []),
+    ...(unnamed ? [`${unnamed}${unnamed === 1 ? ' holding with no client name is treated as one person.' : ' holdings with no client name are treated as one person.'}`] : []),
   ];
   return {
     multi, deckPools, deckNotes,
     kpis: { before: vFig('h.before', h.taxBefore, unit), after: vFig('h.after', h.taxAfter, unit), saving: vFig('h.saving', h.saving, unit) },
     lead, assumptions, assumptionNote, exemptionLine, pools, exemptionRow, foot, warnings, sentences, candidates,
-    candidateTotal: cands.length ? { n: cands.length, cmv: m('xt.cmv', ct.cmv), lt: m('xt.lt', ct.lt), st: m('xt.st', ct.st), total: m('xt.total', ct.lt + ct.st) } : null,
+    candidateTotal: cands.length ? { n: cands.length, cmv: m('xt.cmv', ct.cmv), lt: ct.lt > 0 ? m('xt.lt', ct.lt) : null, st: ct.st > 0 ? m('xt.st', ct.st) : null, total: m('xt.total', ct.lt + ct.st) } : null,
     footnotes: [
       '* Long-term gains under Sec 198 (listed equity shares, equity-oriented funds, REIT and InvIT units, where Securities Transaction Tax is paid) are taxed at 12.5% only above ₹1.25 lakh a year: one limit per person, applied after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.',
       '** Tax implication excludes cess & surcharge',

@@ -54,7 +54,7 @@ function kpis(tiles: Array<{ figure: Figure; label: string; name: string }>) {
 }
 
 export function renderC34(pptx: PptxPresentation, vm: TaxOn, measure: Measure, ctx: Ctx): FlowResult {
-  const u = `CMV (${vm.unitHead}.)`;
+  const u = `CMV ${vm.unitHead}`;
   const rows: FlowRow[] = vm.classes.map((r) => ({ key: r.key, cells: [t(r.cls), t(r.ltAfter), t(r.ltRate), t(r.stRate), c(r.lt), c(r.st), f(r.gl), f(r.cmv)] }));
   const table: FlowTable = { id: 'classes', label: 'By tax class', heads: ['Tax class', 'Long term after', 'LTCG rate', 'STCG rate', 'LTCG G/L', 'STCG G/L', 'Total G/L', u], colW: [220, 130, 80, 80, 105, 105, 105, 105], rows };
   const k = vm.kpis;
@@ -62,9 +62,9 @@ export function renderC34(pptx: PptxPresentation, vm: TaxOn, measure: Measure, c
     id: 'C-34', title: title(vm, 'C-34'), tables: [table], lead: scoped(ctx, [vm.deck.classFoot]), general: [], notes: [],
     columns: FULL, top: BELOW_KPI, logo: ctx.logo, measure, previewMarker: ctx.previewMarker,
     decorate: kpis([
-      { figure: k.lt, label: `LTCG Gain/Loss (on ${k.ltCmv.display.text} long term)`, name: 'C-34 ltcg' },
-      { figure: k.st, label: `STCG Gain/Loss (on ${k.stCmv.display.text} short term)`, name: 'C-34 stcg' },
-      { figure: k.gl, label: `Total Gain/Loss (unclassified ${k.unclass.display.text}${k.fundLevel ? `; fund level ${k.fundLevel.gain.display.text}` : ''}${k.glMissing ? `; ${k.glMissing} without invested value` : ''})`, name: 'C-34 total' },
+      { figure: k.lt, label: `LTCG Gain/Loss ${vm.unitHead} (on ${k.ltCmv.display.text} long term)`, name: 'C-34 ltcg' },
+      { figure: k.st, label: `STCG Gain/Loss ${vm.unitHead} (on ${k.stCmv.display.text} short term)`, name: 'C-34 stcg' },
+      { figure: k.gl, label: `Total Gain/Loss ${vm.unitHead} (unclassified ${k.unclass.display.text}${k.fundLevel ? `; fund level ${k.fundLevel.gain.display.text}` : ''}${k.glMissing ? `; ${k.glMissing} without invested value` : ''})`, name: 'C-34 total' },
     ]),
   });
 }
@@ -127,9 +127,9 @@ export function renderC37(pptx: PptxPresentation, vm: TaxOn, H: TaxHarvestVM, me
     lead: scoped(ctx, [...H.deckNotes, `${H.footnotes[0] as string} ${H.footnotes.slice(1).join(' ')}`]),
     general: [], notes: [], columns: FULL, top: BELOW_KPI, logo: ctx.logo, measure, previewMarker: ctx.previewMarker,
     decorate: kpis([
-      { figure: H.kpis.before, label: 'Estimated tax before harvesting', name: 'C-37 before' },
-      { figure: H.kpis.after, label: 'After setting off available losses', name: 'C-37 after' },
-      { figure: H.kpis.saving, label: 'Estimated tax saved', name: 'C-37 saving' },
+      { figure: H.kpis.before, label: `Estimated tax before harvesting ${vm.unitHead}`, name: 'C-37 before' },
+      { figure: H.kpis.after, label: `After setting off available losses ${vm.unitHead}`, name: 'C-37 after' },
+      { figure: H.kpis.saving, label: `Estimated tax saved ${vm.unitHead}`, name: 'C-37 saving' },
     ]),
   });
 }
@@ -138,7 +138,7 @@ export function renderC38(pptx: PptxPresentation, vm: TaxOn, H: TaxHarvestVM, me
   const dash = (x: Figure | null): FlowCell => (x ? f(x) : t('—'));
   const rows: FlowRow[] = H.candidates.map((x) => ({ key: x.key, cells: [t(x.name), t(x.client), t(x.cls), f(x.cmv), dash(x.lt), dash(x.st), f(x.total)] }));
   const T = H.candidateTotal!;
-  rows.push({ key: 'grand', total: true, cells: [t(`GRAND TOTAL${vm.scope === 'family' ? '' : `, ${vm.scopeLabel}`}: ${T.n} holding${T.n === 1 ? '' : 's'}`), t(''), t(''), f(T.cmv), f(T.lt), f(T.st), f(T.total)] });
+  rows.push({ key: 'grand', total: true, cells: [t(`GRAND TOTAL${vm.scope === 'family' ? '' : `, ${vm.scopeLabel}`}: ${T.n} holding${T.n === 1 ? '' : 's'}`), t(''), t(''), f(T.cmv), dash(T.lt), dash(T.st), f(T.total)] });
   const table: FlowTable = { id: 'losses', label: 'Holdings sitting at a loss, largest loss first', heads: ['Holding', 'Client', 'Tax class', 'CMV', 'Long-term loss', 'Short-term loss', 'Total loss'], colW: [300, 140, 190, 76, 76, 76, 76], rows };
   return renderFlow(pptx, {
     id: 'C-38', title: title(vm, 'C-38'), tables: [table],

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { deckPlanOf, TAX_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
-import { buildTaxVM, clientKeyOf, TAX_NO_IRR, type TaxChoice, type TaxVM } from '../../../app/src/views/tax-vm.ts';
+import { buildTaxVM, clientKeyOf, NO_TAX, TAX_ADVISER, TAX_NO_IRR, type TaxChoice, type TaxVM } from '../../../app/src/views/tax-vm.ts';
 import { renderC34, renderC36, renderC38 } from '../../../app/src/exports/pptx/components/C-34-taxation.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { displayText } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
@@ -24,7 +24,7 @@ const NOW = (): string => '2026-12-17T00:00:00.000Z';
 type On = Extract<TaxVM, { kind: 'tax' }>;
 const store = tabStore();
 const keys = store.get().review!.clients.map((c) => clientKeyOf(c.id));
-const entered: TaxChoice = { scope: 'family', slab: Object.fromEntries(keys.map((k) => [k, 30])), used: Object.fromEntries(keys.map((k) => [k, 0])) };
+const entered: TaxChoice = { slab: Object.fromEntries(keys.map((k) => [k, 30])), used: Object.fromEntries(keys.map((k) => [k, 0])) };
 store.dispatch({ type: 'tax-choice', choice: entered });
 const vm = buildTaxVM(store.get().review, store.get().irr.loaded!.irr, null, entered) as On;
 const ft = (f: Figure): string => displayText(f.display);
@@ -130,5 +130,28 @@ describe('long names, many rows and no input (W-176)', () => {
       assert.equal(sl.dataPresent, false, id);
       assert.equal(sl.reason, TAX_NO_IRR.replace(/\.$/, ''));
     }
+  });
+});
+
+describe('the Taxation slides with nothing typed, the IRR date and one scope (W-176 fix round: D204, V-180 (3), (4))', async () => {
+  const st = tabStore();
+  assert.equal(st.get().tax, NO_TAX);
+  const out = await buildScreenDeck({ ...deckInputsOf(st.get())!, irrReturns: null }, { scope: 'section', sectionId: 'taxation' }, { logo: null, now: NOW }, lib);
+  assert.equal(out.kind, 'deck');
+  const inv = await slideInventory((out as { bytes: Uint8Array }).bytes, lib.JSZip);
+  const text = inv.slides.map((x) => `${x.shapes.map((o) => o.text).join(' ')} ${x.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))).join(' ')} ${x.notes}`).join(' ');
+  test('D204: the defaults are said as defaults; no slide says above or enter, and no internal code', () => {
+    assert.match(text, /slab rate 30% \(default\)/);
+    assert.match(text, /already used this tax year ₹0 \(default\)/);
+    assert.doesNotMatch(text, /\babove\b(?! ₹)|\benter\b|\((?:Q|PD|KI|OD)-\d+\)|covers 0\.00/i);
+    assert.deepEqual((out as { slideIds: string[] }).slideIds.filter((x) => x.startsWith('C-3')), ['C-34', 'C-35', 'C-36', 'C-37', 'C-38']);
+  });
+  test('V-180 (3): C-34 carries the tag of the IRR file\'s last date, as the live deck', () => {
+    assert.match(text, /IRR sheet to 1 Jun 2026/);
+  });
+  test('V-180 (4): an adviser scope has no Taxation slide, with the sentence the tab shows', () => {
+    // the sample book names no adviser, so the scope is set on the state as the picker would set it
+    const plan = deckPlanOf(deckInputsOf({ ...tabStore().get(), scopeKey: 'advisor:x' })!);
+    for (const id of TAX_SLIDES) assert.equal(plan.manifest.slides.find((x) => x.id === id)!.reason, TAX_ADVISER, id);
   });
 });

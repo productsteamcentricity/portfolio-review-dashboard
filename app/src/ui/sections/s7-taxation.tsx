@@ -5,7 +5,7 @@
 
 import { useState } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
-import { buildTaxVM, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
+import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
 import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
 import { FigureCell, FigureText } from '../components/figure-text.tsx';
@@ -26,31 +26,33 @@ export function withAssumption(choice: TaxChoice, field: 'slab' | 'used', key: s
 
 export function S7Taxation({ store, state }: { store: Store; state: AppState }) {
   const irr = state.irr.stage === 'review' && state.irr.error === null ? state.irr.loaded?.irr ?? null : null;
-  const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax);
+  // V-180 (4): ONE scope, the review's own (state.scopeKey): the tab, the deck and the other sections agree
+  const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax, state.scopeKey);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  return <TaxView vm={vm} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })}
+  return <TaxView vm={vm} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })} onScope={(key) => store.dispatch({ type: 'scope-picked', key })}
     open={open} toggle={(k) => setOpen({ ...open, [k]: !open[k] })} />;
 }
 
 const Cell = ({ c }: { c: TaxCell }) => ('figure' in c ? <FigureCell figure={c.figure} /> : <td class="num">{c.text}</td>);
-const Tile = ({ label, figure, id }: { label: string; figure: Figure; id: string }) => (
+const Tile = ({ label, figure, id, unit }: { label: string; figure: Figure; id: string; unit: string }) => (
   <li class="ledger-cell" key={id}>
-    <span class="ledger-label">{label}</span>
+    <span class="ledger-label">{label} {unit}</span>
     <span class={figure.display.negative ? 'ledger-value neg' : 'ledger-value'}><FigureText figure={figure} /></span>
   </li>
 );
 
 /** Hook-free (the open rows are the caller's), so a test renders it with any view-model and presses its controls. */
-export function TaxView({ vm, choice, onChoice, open, toggle }: { vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void }) {
+export function TaxView({ vm, choice, onChoice, onScope, open, toggle }: { vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void }) {
   if (vm.kind === 'none') {
     return (
       <Group id="group-tax" title="Taxation">
         <p class="muted">{vm.text.startsWith('Load the IRR') ? <>Load the IRR transaction file in <a href="#uploads">section 1 (Uploads and inputs)</a> to split each holding into long- and short-term capital gains.</> : vm.text}</p>
+        {vm.text === TAX_ADVISER || vm.text === TAX_NO_CLIENT ? <button type="button" class="chip-toggle" onClick={() => onScope('family')}>Show the family</button> : null}
       </Group>
     );
   }
   const H = vm.harvest && !('why' in vm.harvest) ? vm.harvest : null;
-  const u = `(${vm.unitHead}.)`;
+  const u = vm.unitHead;
   return (
     <>
       <Group id="group-tax" title="Taxation: Long Term vs Short Term" note={`As on ${vm.asOnText}`}>
@@ -58,18 +60,18 @@ export function TaxView({ vm, choice, onChoice, open, toggle }: { vm: TaxVM; cho
           <div class="chips" role="group" aria-label="Scope shown">
             {vm.scopes.map((s) => (
               <button type="button" key={s.key} class={`chip-toggle${vm.scope === s.key ? ' on' : ''}`} aria-pressed={vm.scope === s.key ? 'true' : 'false'}
-                onClick={() => onChoice({ ...choice, scope: s.key })}>{s.label}</button>
+                onClick={() => onScope(s.key)}>{s.label}</button>
             ))}
           </div>
         ) : null}
         <ul class="ledger" aria-label="Taxation headline figures">
-          <Tile id="lt" label={vm.kpiLabels.lt} figure={vm.kpis.lt} />
-          <Tile id="st" label={vm.kpiLabels.st} figure={vm.kpis.st} />
-          <Tile id="gl" label={vm.kpiLabels.gl} figure={vm.kpis.gl} />
-          {H ? <Tile id="before" label="Estimated tax before harvesting" figure={H.kpis.before} /> : null}
-          {H ? <Tile id="after" label="After setting off available losses" figure={H.kpis.after} /> : null}
-          {H ? <Tile id="saving" label="Estimated tax saved" figure={H.kpis.saving} /> : null}
-          {vm.kpis.harvestable ? <Tile id="harvestable" label="Loss that can be harvested" figure={vm.kpis.harvestable} /> : null}
+          <Tile unit="" id="lt" label={vm.kpiLabels.lt} figure={vm.kpis.lt} />
+          <Tile unit="" id="st" label={vm.kpiLabels.st} figure={vm.kpis.st} />
+          <Tile unit="" id="gl" label={vm.kpiLabels.gl} figure={vm.kpis.gl} />
+          {H ? <Tile unit={u} id="before" label="Estimated tax before harvesting" figure={H.kpis.before} /> : null}
+          {H ? <Tile unit={u} id="after" label="After setting off available losses" figure={H.kpis.after} /> : null}
+          {H ? <Tile unit={u} id="saving" label="Estimated tax saved" figure={H.kpis.saving} /> : null}
+          {vm.kpis.harvestable ? <Tile unit={u} id="harvestable" label="Loss that can be harvested" figure={vm.kpis.harvestable} /> : null}
         </ul>
         <details class="notes"><summary>How the split is worked</summary><p>{vm.method}</p></details>
         {vm.notes.length ? <ul class="plain-list notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul> : null}
@@ -199,8 +201,8 @@ function Harvest({ H, choice, onChoice, u }: { H: TaxHarvestVM; choice: TaxChoic
           <thead><tr><th scope="col">Client</th><th scope="col" class="num">Slab rate for the set-off order</th><th scope="col" class="num">Sec 198 exemption already used this tax year</th><th scope="col" class="num">Exemption left</th></tr></thead>
           <tbody>{H.assumptions.map((a) => (
             <tr key={a.key}><th scope="row">{a.client}</th>
-              <td class="num"><input type="text" inputMode="decimal" autocomplete="off" size={5} aria-label={`Slab rate of ${a.client}`} value={a.slab === null ? '' : String(a.slab)} onChange={set('slab', a.key)} /> %{a.slabNote ? <span class="muted"> ({a.slabNote})</span> : null}</td>
-              <td class="num">&#8377; <input type="text" inputMode="decimal" autocomplete="off" size={10} aria-label={`Exemption already used by ${a.client}`} value={a.used === null ? '' : String(a.used)} onChange={set('used', a.key)} />{a.used === null ? <span class="muted"> (not known)</span> : null}</td>
+              <td class="num"><input type="text" inputMode="decimal" autocomplete="off" size={5} aria-label={`Slab rate of ${a.client}`} value={a.slab === null ? '' : String(a.slab)} onChange={set('slab', a.key)} /> %{a.slabDefault ? <span class="muted"> (default)</span> : null}{a.slabNote ? <span class="muted"> ({a.slabNote})</span> : null}</td>
+              <td class="num">&#8377; <input type="text" inputMode="decimal" autocomplete="off" size={10} aria-label={`Exemption already used by ${a.client}`} value={a.used === null ? '' : String(a.used)} onChange={set('used', a.key)} />{a.usedDefault ? <span class="muted"> (default)</span> : null}{a.used === null ? <span class="muted"> ({a.usedNote || 'not known'})</span> : null}</td>
               <FigureCell figure={a.left} /></tr>
           ))}</tbody>
         </table>
