@@ -47,7 +47,7 @@ export type SwotVM = {
 };
 
 export const SWOT_FAMILY_ONLY = 'The SWOT below is drawn for the family only.';
-export const SWOT_BASIS = 'The four boxes rest on the base file\'s allocation, liquidity and XIRR, the look-through of the funds and shares, their overlap, the fund-house shares, the performance tables and, when one is loaded, the IRR file';
+export const SWOT_BASIS = 'The four boxes rest on the portfolio\'s allocation, liquidity and returns, the look-through of the funds and shares, their overlap, the fund-house shares, the performance tables and, where supplied, the transaction history';
 
 const num = (v: Value<number>): number | null => (v.kind === 'value' && Number.isFinite(v.v) ? v.v : null);
 const components = (s: LookthroughSeries): SwotWeight[] =>
