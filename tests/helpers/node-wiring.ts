@@ -26,6 +26,7 @@ import { loadSheetJS } from './sheetjs.ts';
 import { committedMatchContext } from './match-blocks.ts';
 import { matchLoaded } from '../../app/src/engine/match/resolve-holdings.ts';
 import { loadMonitor, type MonitorSheetJS } from '../../app/src/ingest/load-monitor.ts';
+import { loadPaPerformance } from '../../app/src/ingest/pa-performance.ts'; // W-190
 import { refdataBlock } from './legacy-engine.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,7 +64,7 @@ import {
  * uploads, anew with them (as the browser wiring does). */
 let ltCtx: LookthroughContext | null | undefined;
 function nodeLookthroughContext(overrides?: MonitorBlocks): LookthroughContext | null {
-  const up = Boolean(overrides && (overrides.MF_PERF || overrides.SIF_PERF));
+  const up = Boolean(overrides && (overrides.MF_PERF || overrides.SIF_PERF || overrides.PMS_PERF || overrides.AIF_PERF));
   if (!up && ltCtx !== undefined) return ltCtx;
   const sources = lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT);
   const ctx = sources === null ? null : buildLookthroughContext(sources, committedMatchContext(overrides));
@@ -131,7 +132,9 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     matchHoldings: (loaded, overrides) => matchLoaded(loaded, committedMatchContext(overrides)),
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT), holdings, packCodesByName(FILE_BLOCK_TEXT).codesByName), // as ui/wiring.ts (W-136)
-    loadMonitor: (kind, bytes, fileName, regular) => loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
+    loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'
+      ? loadPaPerformance(bytes, fileName, xlsx as unknown as MonitorSheetJS) // W-190, as ui/wiring.ts
+      : loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
     lookthrough: (review, overrides) => {
       const ctx = nodeLookthroughContext(overrides);
       return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });

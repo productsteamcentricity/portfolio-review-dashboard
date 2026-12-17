@@ -55,6 +55,9 @@ export function packCodesByName(text: BlockText = domBlockText): PackCodeMap {
 /** The uploaded monitors' blocks and the data date each file states, as written. */
 export type MonitorUploads = { blocks: MonitorBlocks; dates: Partial<Record<keyof MonitorBlocks, string>> };
 
+/** W-190: what the uploaded PMS/AIF performance file is called in a date's reason. */
+const PA_FILE = 'PMS/AIF performance file';
+
 /** The text of an "As on ..." date without its lead words. */
 const dateOnly = (text: string): string => text.replace(/^\s*(as\s+on|as\s+of|as\s+at)\s*:?\s*/i, '').trim();
 
@@ -223,8 +226,9 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
   return {
     MF: (up.MF_PERF ?? readBlock('MF_PERF', text)) as PerformanceSources['MF'],
     MF_DIRECT: (up.MF_PERF_DIRECT ?? readBlock('MF_PERF_DIRECT', text)) as PerformanceSources['MF_DIRECT'],
-    PMS: readBlock('PMS_PERF', text) as PerformanceSources['PMS'],
-    AIF: readBlock('AIF_PERF', text) as PerformanceSources['AIF'],
+    /* W-190 (D221): an uploaded PMS/AIF performance file stands in for the PMS and/or AIF table (a sheet absent: embedded) */
+    PMS: (up.PMS_PERF ?? readBlock('PMS_PERF', text)) as PerformanceSources['PMS'],
+    AIF: (up.AIF_PERF ?? readBlock('AIF_PERF', text)) as PerformanceSources['AIF'],
     SIF: (up.SIF_PERF ?? readBlock('SIF_PERF', text)) as PerformanceSources['SIF'],
     /* CR-0016: with an uploaded SIF Monitor the built-in Direct plans are not used (they may be of another date) */
     SIF_DIRECT: up.SIF_PERF ? null : readBlock('SIF_PERF_DIRECT', text) as PerformanceSources['SIF'],
@@ -235,8 +239,9 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
     asOn: {
       MF: up.MF_PERF ? returnDataDay(uploads.dates.MF_PERF, 'MF Monitor') : asOnOf('MF_PERF', text),
       MF_DIRECT: up.MF_PERF_DIRECT ? returnDataDay(uploads.dates.MF_PERF_DIRECT, 'Direct monitor') : asOnOf('MF_PERF_DIRECT', text),
-      PMS: tableDateOf('PMS_PERF', text),
-      AIF: tableDateOf('AIF_PERF', text),
+      /* W-190: the file states no date (CR-0018): never the embedded date on uploaded rows */
+      PMS: up.PMS_PERF ? returnDataDay(uploads.dates.PMS_PERF, PA_FILE) : tableDateOf('PMS_PERF', text),
+      AIF: up.AIF_PERF ? returnDataDay(uploads.dates.AIF_PERF, PA_FILE) : tableDateOf('AIF_PERF', text),
       SIF: up.SIF_PERF ? returnDataDay(uploads.dates.SIF_PERF, 'SIF Monitor') : asOnOf('SIF_PERF', text),
       ...(up.SIF_PERF ? {} : { SIF_DIRECT: asOnOf('SIF_PERF_DIRECT', text) }),
       STOCK: asOnOf('STOCK_RET', text),

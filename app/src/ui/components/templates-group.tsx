@@ -11,7 +11,8 @@ export function TemplatesGroup({ store }: { store: Store }) {
     <div class="upload-slot">
       <p class="field-help">
         For a file put together by hand. The platform's holding report and cashflow report can be uploaded as they come;
-        each template is that layout, blank, with a Read Me of the columns and the rules.
+        each template is that layout, blank, with a Read Me of the columns and the rules. The PMS/AIF statement and bonds
+        templates are the headings only.
       </p>
       <div class="actions">
         <button type="button" id="download-base-template" class="btn" onClick={() => store.downloadBaseTemplate()}>
@@ -19,6 +20,12 @@ export function TemplatesGroup({ store }: { store: Store }) {
         </button>
         <button type="button" id="download-irr-template-2" class="btn" onClick={() => store.downloadIrrTemplate()}>
           Download a blank transactions (IRR) file template
+        </button>
+        <button type="button" id="download-soa-template" class="btn" onClick={() => store.downloadClientTemplate('soa')}>
+          Download a blank PMS/AIF statement template
+        </button>
+        <button type="button" id="download-bonds-template" class="btn" onClick={() => store.downloadClientTemplate('bonds')}>
+          Download a blank bonds template
         </button>
       </div>
     </div>

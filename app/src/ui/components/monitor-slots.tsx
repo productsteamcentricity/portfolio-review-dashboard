@@ -3,15 +3,21 @@
 
 import type { AppState, Store } from '../store.ts';
 import type { MonitorUploadKind } from '../../ingest/load-monitor.ts';
-import { asOnOf } from '../../data/refdata.ts';
+import { asOnOf, tableDateOf } from '../../data/refdata.ts';
 import { formatDay } from '../../engine/dates.ts';
 import { MONITOR_KINDS, monitorSlotView } from '../monitor-slot.ts';
 import { Chip } from './group.tsx';
 
 const ACCEPT = '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
-const BLOCK: Readonly<Record<MonitorUploadKind, 'MF_PERF' | 'MF_PERF_DIRECT' | 'SIF_PERF'>> = { 'mf-regular': 'MF_PERF', 'mf-direct': 'MF_PERF_DIRECT', sif: 'SIF_PERF' };
+const BLOCK: Readonly<Record<Exclude<MonitorUploadKind, 'pms-aif'>, 'MF_PERF' | 'MF_PERF_DIRECT' | 'SIF_PERF'>> = { 'mf-regular': 'MF_PERF', 'mf-direct': 'MF_PERF_DIRECT', sif: 'SIF_PERF' };
 
 function embeddedAsOn(kind: MonitorUploadKind): string | null {
+  if (kind === 'pms-aif') {
+    // W-190: the PMS and the AIF tables carry their own dates (CR-0018)
+    const p = tableDateOf('PMS_PERF'), a = tableDateOf('AIF_PERF');
+    const pt = p.kind === 'value' ? formatDay(p.v) : null, at = a.kind === 'value' ? formatDay(a.v) : null;
+    return pt === null || at === null ? (pt ?? at) : pt === at ? pt : `${pt} for PMS, ${at} for AIF`;
+  }
   const v = asOnOf(BLOCK[kind]);
   return v.kind === 'value' ? formatDay(v.v) : null;
 }
@@ -33,7 +39,8 @@ export function MonitorSlots({ state, store }: { state: AppState; store: Store }
     <div class="monitor-slots">
       <p class="field-help">
         Optional. The month's fund data is embedded in this page; a monitor file picked here stands in for it in this
-        browser only, for matching and for the fund figures. Pick the Regular issue before the Direct one.
+        browser only, for matching and for the fund figures. Pick the Regular issue before the Direct one. The PMS/AIF
+        performance file is a workbook with a sheet named PMS and/or a sheet named AIF, one row per strategy.
       </p>
       {MONITOR_KINDS.map((kind) => {
         const vm = monitorSlotView(kind, state.monitors[kind], embeddedAsOn(kind));

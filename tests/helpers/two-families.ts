@@ -31,7 +31,7 @@ import { loadBonds } from '../../app/src/ingest/bonds.ts';
 import { uploadDateOf, withClientUploads } from '../../app/src/engine/lookthrough/client-uploads.ts';
 import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
-import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
+import { vendorHoldingsClassOf, lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { sameNameAsEmbedded } from '../../app/src/views/client-upload-report.ts';
 import { builtInLogos } from '../../app/src/views/logo.ts';
@@ -175,7 +175,7 @@ export function familyWiring(): { w: NodeWiring; saved: Saved[] } {
   const saved: Saved[] = [];
   const w: NodeWiring = {
     ...base,
-    loadSoa: (b, f) => loadSoaLookthrough(b, f, xlsx),
+    loadSoa: (b, f) => loadSoaLookthrough(b, f, xlsx, vendorHoldingsClassOf(FILE_BLOCK_TEXT)), // W-190, as ui/wiring.ts
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;

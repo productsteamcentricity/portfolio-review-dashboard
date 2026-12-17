@@ -10,6 +10,29 @@ import type { MonitorBlocks } from '../ingest/load-monitor.ts';
 import type { RatingMap } from '../engine/lookthrough/ratings.ts';
 import { parseRatingMap } from '../engine/lookthrough/ratings.ts';
 import { asOnOf, blockId, domBlockText, readBlock, type BlockText } from './refdata.ts';
+import { nameKey } from '../engine/match/normalize.ts';
+import type { SoaClassOf } from '../ingest/soa-lookthrough.ts';
+
+/**
+ * W-190 (D221 item 4): the class of a scheme of the vendor's holdings sheet, which has no Product Category: PMS when its name,
+ * once normalised (nameKey), is a strategy of the embedded PMS table or an embedded PMS look-through, AIF likewise; a name of
+ * both classes, or of neither, has none (the scheme is then not used and is listed). The embedded tables only, so the order in
+ * which the PMS/AIF performance file and the statement are picked changes nothing.
+ */
+export function vendorHoldingsClassOf(text: BlockText = domBlockText): SoaClassOf {
+  const by = new Map<string, Set<'PMS' | 'AIF'>>();
+  const add = (k: string, c: 'PMS' | 'AIF'): void => { const n = nameKey(k); if (n === '') return; const s = by.get(n) ?? new Set(); s.add(c); by.set(n, s); };
+  for (const k of Object.keys(readBlock('PMS_PERF', text) ?? {})) add(k, 'PMS');
+  for (const k of Object.keys(readBlock('AIF_PERF', text) ?? {})) add(k, 'AIF');
+  for (const [k, v] of Object.entries(readBlock('EQUITY_ANALYTICS', text) ?? {})) {
+    const p = (v as { pcls?: unknown } | null)?.pcls;
+    if (p === 'PMS' || p === 'AIF') add(k, p);
+  }
+  return (scheme) => {
+    const s = by.get(nameKey(scheme));
+    return s !== undefined && s.size === 1 ? [...s][0]! : null;
+  };
+}
 
 const DATED: readonly LookthroughBlockName[] = ['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO'];
 

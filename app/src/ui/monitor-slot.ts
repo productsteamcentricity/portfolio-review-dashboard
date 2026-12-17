@@ -9,12 +9,13 @@ import type { ChipTone } from './components/group.tsx';
 import { formatDay, parseDayText } from '../engine/dates.ts';
 import { plainText, plural } from '../views/format.ts';
 
-export const MONITOR_KINDS: readonly MonitorUploadKind[] = ['mf-regular', 'mf-direct', 'sif'];
+export const MONITOR_KINDS: readonly MonitorUploadKind[] = ['mf-regular', 'mf-direct', 'sif', 'pms-aif'];
 
 export const MONITOR_TITLE: Readonly<Record<MonitorUploadKind, string>> = {
   'mf-regular': 'MF Monitor, Regular plans',
   'mf-direct': 'MF Monitor, Direct plans',
   sif: 'SIF Monitor',
+  'pms-aif': 'PMS/AIF performance',
 };
 
 /**
@@ -50,6 +51,7 @@ export function monitorSlotView(kind: MonitorUploadKind, slot: MonitorSlot | und
     return { kind, title, chip: 'Refused', tone: 'crit', status: `${title}: ${plainText(slot.fileName)} refused: ${msg}${end} ${embedded[0]!.toUpperCase()}${embedded.slice(1)}.`, canRemove: true };
   }
   const m = slot.loaded!;
+  if (kind === 'pms-aif') return paSlotView(title, m);
   const bench = m.benchmarks > 0 ? `, ${plural(m.benchmarks, 'benchmark', 'benchmarks')}` : '';
   const day = m.date ? parseDayText(m.date) : null;
   const date = m.date === '' ? ', no data date' : day === null ? `, data date "${plainText(m.date)}" (not read as a date)` : `, data date ${formatDay(day)}`;
@@ -57,4 +59,19 @@ export function monitorSlotView(kind: MonitorUploadKind, slot: MonitorSlot | und
   const base = `${title}: ${plainText(m.fileName)}, ${plural(m.schemes, 'scheme', 'schemes')}${bench}${date}.`;
   if (warn) return { kind, title, chip: warn.chip, tone: 'warn', status: `${base} ${warn.text}`, canRemove: true };
   return { kind, title, chip: 'In use', tone: 'ok', status: `${base} It stands in for the embedded data in this browser.`, canRemove: true };
+}
+
+/** W-190 (D221 items 1 and 3): the PMS/AIF performance workbook. It states no data date (CR-0018), so no date is compared and
+ * the tables say the as-on date is not given; a sheet absent leaves its table the embedded one. */
+function paSlotView(title: string, m: NonNullable<MonitorSlot['loaded']>): MonitorSlotVM {
+  const pa = m.pa ?? { pms: 0, aif: 0, reports: [] };
+  const part = (n: number, has: boolean, what: string): string => (has ? plural(n, `${what} strategy`, `${what} strategies`) : `no ${what} sheet, so the embedded ${what} table stays in use`);
+  const fractions = pa.reports.filter((r) => r.returns === 'fraction' || r.returns === 'mixed').map((r) => r.sheet);
+  const fr = fractions.length ? ` The returns of the ${fractions.join(' and ')} ${fractions.length > 1 ? 'sheets were' : 'sheet was'} read as fractions and shown as percent.` : '';
+  const absent = pa.reports.filter((r) => r.absent.length > 0).map((r) => `${r.sheet}: no ${r.absent.join(', ')} column, left empty`);
+  const ab = absent.length ? ` ${absent.join('; ')}.` : '';
+  const twice = pa.reports.flatMap((r) => r.duplicates.map((d) => `${plainText(d)} (${r.sheet})`));
+  const tw = twice.length ? ` Named twice, the first row kept: ${twice.join(', ')}.` : '';
+  const status = `${title}: ${plainText(m.fileName)}, ${part(pa.pms, m.blocks.PMS_PERF !== undefined, 'PMS')}, ${part(pa.aif, m.blocks.AIF_PERF !== undefined, 'AIF')}. The file states no data date, so the tables say the as-on date is not given in the data.${fr}${ab}${tw} It stands in for the embedded data in this browser.`;
+  return { kind: 'pms-aif', title, chip: 'In use', tone: 'ok', status, canRemove: true };
 }

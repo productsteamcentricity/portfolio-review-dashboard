@@ -72,7 +72,7 @@ import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckI
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
-import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
+import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { returnDataDay } from '../data/performance-sources.ts';
@@ -412,6 +412,8 @@ export type Store = {
   downloadIrrTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
   downloadBaseTemplate(): void;
+  /** W-190: the blank PMS/AIF statement or bonds template. */
+  downloadClientTemplate(kind: 'soa' | 'bonds'): void;
   /** M10 (W-45): reads a picked MF Screener data pack and offers it to this browser's store. A pick while another pack is
    * being read is refused by name; the slot stays usable. Nothing when the store was built without a Screener port. */
   screenerPick(fileName: string, bytes: Uint8Array): Promise<void>;
@@ -464,12 +466,12 @@ export function taxLotsOf(s: AppState): ReturnType<typeof taxOfReview>['holdings
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   if (!s.review || !irr) return null;
   const asOn = taxAsOnOf(s.review, s.upload.loaded?.base.latestValuationDate?.day ?? null, irr.asOn.kind === 'value' ? irr.asOn.v : null);
-  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax).holdings.lots : null;
+  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax, undefined, aifUploadedOf(s.monitors)).holdings.lots : null;
 }
 
 export function taxOfDeck(s: AppState): TaxVM {
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey);
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey, undefined, aifUploadedOf(s.monitors));
 }
 
 /** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
@@ -665,6 +667,11 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
       return next;
     }
   }
+}
+
+/** W-190: the AIF sheet of the uploaded PMS/AIF performance file, standing in for AIF_PERF in section 7; null without one. */
+export function aifUploadedOf(monitors: AppState['monitors']): AifTable | null {
+  return monitors['pms-aif']?.loaded?.blocks.AIF_PERF ?? null;
 }
 
 /** A31: the MF Monitor's own date, as section 4 reads it (s4-analytics.tsx mfMonitorAsOn, which a Node test cannot import): the
@@ -1569,6 +1576,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
+    downloadClientTemplate: (kind) => deps.wiring.downloadClientTemplate?.(kind), // W-190
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),
   };
 }

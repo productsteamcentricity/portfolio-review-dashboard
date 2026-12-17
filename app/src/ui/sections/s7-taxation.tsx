@@ -4,7 +4,7 @@
 // (edited in place) and the notes. Every figure is the view-model's (views/tax-vm.ts); nothing is computed here.
 
 import { useState } from 'preact/hooks';
-import type { AppState, Store } from '../store.ts';
+import { aifUploadedOf, type AppState, type Store } from '../store.ts';
 import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
 import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
@@ -28,7 +28,7 @@ export function withAssumption(choice: TaxChoice, field: 'slab' | 'used', key: s
 export function S7Taxation({ store, state }: { store: Store; state: AppState }) {
   const irr = state.irr.stage === 'review' && state.irr.error === null ? state.irr.loaded?.irr ?? null : null;
   // V-180 (4): ONE scope, the review's own (state.scopeKey): the tab, the deck and the other sections agree
-  const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax, state.scopeKey);
+  const vm = buildTaxVM(state.review, irr, state.upload.loaded?.base.latestValuationDate?.day ?? null, state.tax, state.scopeKey, undefined, aifUploadedOf(state.monitors)); // W-190
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return <TaxView vm={vm} choice={state.tax} onChoice={(choice) => store.dispatch({ type: 'tax-choice', choice })} onScope={(key) => store.dispatch({ type: 'scope-picked', key })}
     open={open} toggle={(k) => setOpen({ ...open, [k]: !open[k] })} />;

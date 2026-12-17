@@ -415,10 +415,12 @@ export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, c
   const out: HoldingLookthrough = { ...base, exclusions: [] };
   const e = ((found.bonds ? ctx.sources.BONDS_UPLOAD : ctx.sources[found.block]) as Block)[found.key] as Weights;
   out.sourceKey = found.key;
-  out.provider = !found.uploaded ? PROVIDER_OF[found.block] : found.block === 'DEBT_ANALYTICS' ? 'bonds-upload' : 'soa-upload';
-  out.resolvedPct = RESOLVED(found.uploaded ? 'uploaded statement' : found.block);
+  // W-190 (D221 item 5): a fund's debt record replaced by the vendor Debt Analytics file of the bonds slot is an upload
+  const file = !found.uploaded && e.uploadedFile === true;
+  out.provider = !found.uploaded && !file ? PROVIDER_OF[found.block] : found.block === 'DEBT_ANALYTICS' ? 'bonds-upload' : 'soa-upload';
+  out.resolvedPct = RESOLVED(found.uploaded || file ? 'uploaded statement' : found.block);
   const uploadedOn = num(e.asOnDay);
-  out.asOn = found.uploaded
+  out.asOn = file ? noDate('the uploaded Debt Analytics file states no date') : found.uploaded
     ? uploadedOn === null ? noDate('the uploaded statement records no date') : { kind: 'value', v: uploadedOn, unit: 'date', prov: { sources: [], method: UPLOADED_RECORD_METHOD[e.asOnFrom === 'valuation' || e.asOnFrom === 'as-on' ? e.asOnFrom : 'typed'] } } // W-95: the source of the date
     : ctx.sources.asOn[found.block] ?? noDate('the embedded data records no as-on date for this block');
   let hedgedByRows = false;
