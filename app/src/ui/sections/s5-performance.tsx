@@ -8,6 +8,7 @@ import type { AppState, Store } from '../store.ts';
 import type { PerformanceBucketVM, PerformancePlan } from '../../views/performance.ts';
 import { buildPerformanceVM } from '../../views/performance.ts';
 import { Group } from '../components/group.tsx';
+import { PerformanceCells } from '../components/performance-cells.tsx';
 import { S5Quants } from './s5-quants.tsx';
 
 const PLAN_LABEL: Readonly<Record<PerformancePlan, string>> = { regular: 'Regular plans', direct: 'Direct plans' };
@@ -73,17 +74,14 @@ export function PerformanceBucket({ b }: { b: PerformanceBucketVM }) {
         <div class="table-scroll" tabIndex={0} role="region" aria-label={b.title}>
           <table class="data performance">
             <caption>{b.title}</caption>
-            <thead><tr><th scope="col">Scheme</th>{b.cols.map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
+            <thead><tr><th scope="col">Scheme</th>{[...b.leadHeads, ...b.cols, ...b.tailHeads].map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
             <tbody>
               {b.rows.map((r, i) => (r.kind === 'group'
-                ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.cols.length + 1}>{r.name}</th></tr>
+                ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.leadHeads.length + b.cols.length + b.tailHeads.length + 1}>{r.name}</th></tr>
                 : (
                   <tr key={`r${i}`} class={r.kind === 'bench' ? 'row-bench' : 'row-item'}>
                     <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker"> {r.marker}</span> : null}</th>
-                    {b.cols.map((c) => {
-                      const d = r.cells[c]!;
-                      return <td key={c} class={d.negative ? 'num neg' : 'num'}>{d.text}{d.marker ? <sup>{d.marker}</sup> : null}</td>;
-                    })}
+                    <PerformanceCells b={b} r={r} />
                   </tr>
                 )))}
             </tbody>

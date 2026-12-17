@@ -9,6 +9,7 @@ import { Group } from './group.tsx';
 import { FigureText } from './figure-text.tsx';
 import { LtTableView, tableProps } from './lookthrough-parts.tsx';
 import { unitName } from '../../views/format.ts';
+import { PerformanceCells } from './performance-cells.tsx';
 
 const fillOf = (r: SheetRowVM): string => (r.action && r.action !== 'Retain' ? ` rb-fill-${RB_ROW_TOKEN[r.action]}` : '');
 
@@ -168,14 +169,14 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
           <div key={b.key} class="table-scroll" tabIndex={0} role="region" aria-labelledby={`rb-pp-${b.key.replace(/\W+/g, '-')}-caption`}>
             <table class="data" id={`rb-pp-${b.key.replace(/\W+/g, '-')}`}>
               <caption id={`rb-pp-${b.key.replace(/\W+/g, '-')}-caption`}>{b.title}</caption>
-              <thead><tr><th scope="col">Scheme</th>{b.cols.map((c) => <th key={c} scope="col" class="num">{c}</th>)}<th scope="col" class="num">Proposed Amount</th></tr></thead>
+              <thead><tr><th scope="col">Scheme</th>{[...b.leadHeads, ...b.cols, ...b.tailHeads].map((c) => <th key={c} scope="col" class="num">{c}</th>)}<th scope="col" class="num">Proposed Amount</th></tr></thead>
               <tbody>
                 {b.rows.map((r, i) => (r.kind === 'group'
-                  ? <tr key={i} class="lvl-sub"><th scope="rowgroup" colSpan={b.cols.length + 2}>{r.name}</th></tr>
+                  ? <tr key={i} class="lvl-sub"><th scope="rowgroup" colSpan={b.leadHeads.length + b.cols.length + b.tailHeads.length + 2}>{r.name}</th></tr>
                   : (
                     <tr key={i} class={r.kind === 'bench' ? 'lvl-bench' : undefined}>
                       <th scope="row">{r.name}{r.kind === 'fund' && proposed.amounts.get(r.name)?.existing ? <span class="chip chip-idle rb-existing"> Existing</span> : null}</th>
-                      {b.cols.map((c) => <td key={c} class={`num${r.cells[c]?.negative ? ' neg' : ''}`}>{r.cells[c]?.text ?? ''}</td>)}
+                      <PerformanceCells b={b} r={r} />
                       <td class="num">{r.kind === 'fund' ? proposed.amounts.get(r.name)?.text ?? '' : ''}</td>
                     </tr>
                   )))}

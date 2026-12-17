@@ -47,7 +47,13 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
     const b = vm.buckets[i]!;
     const t = s.tables[0]!;
     assert.equal(s.shapes.find((o) => o.name === 'chrome title')!.text, 'PERFORMANCE');
-    assert.deepEqual(t.rows[0]!.cells.map((c) => c.text), ['Instrument Name', ...b.cols]);
+    assert.deepEqual(t.rows[0]!.cells.map((c) => c.text), ['Instrument Name', ...b.leadHeads, ...b.cols, ...b.tailHeads]);
+    // D212: the scheme's facts as the live slide prints them; a benchmark row has none, and no column is empty for every fund
+    b.rows.forEach((r, k) => {
+      const texts = t.rows[k + 1]!.cells.map((c) => c.text);
+      const lead = texts.slice(1, 1 + b.leadHeads.length); const tail = texts.slice(1 + b.leadHeads.length + b.cols.length);
+      assert.deepEqual([lead, tail], r.kind === 'fund' ? [r.lead.map((x) => x.text), r.tail.map((x) => x.text)] : [b.leadHeads.map(() => ''), b.tailHeads.map(() => '')]);
+    });
     assert.deepEqual(t.rows.slice(1).map((r) => r.cells[0]!.text), b.rows.map((r) => r.name + (r.kind === 'fund' && r.marker ? r.marker : '')));
     // §2.3, brief 7.3: every column centred except Instrument Name.
     for (const row of t.rows.slice(1)) {
@@ -60,6 +66,9 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
     assertContentArea(s);
     assertLint(s);
   });
+  assert.deepEqual(vm.buckets[0]!.leadHeads, ['Inception', 'AUM (Cr.)']);
+  assert.deepEqual(vm.buckets[0]!.tailHeads, ['Large Cap', 'Mid Cap', 'Small Cap', 'Others']);
+  assert.deepEqual(vm.buckets[2]!.tailHeads, ['YTM', 'Avg Mat (yrs)', 'Mod Dur (yrs)']);
   // Q-45: the equity groups in the brief's order; no 2Y on Debt MF only.
   const eq = inv.slides[0]!.tables[0]!;
   const groups = eq.rows.filter((r) => r.cells[0]!.fill === 'DBC8B2').map((r) => r.cells[0]!.text);

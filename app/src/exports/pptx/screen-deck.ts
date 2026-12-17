@@ -53,7 +53,7 @@ import type { PerformanceResult } from '../../engine/returns/performance.ts';
 import { BENCH_DATES_DIFFER, portfolioQuants } from '../../engine/returns/quants.ts';
 import { scopeHoldingsOf } from '../../views/observations-vm.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
-import { unitName } from '../../views/format.ts';
+import { unitName, type CellDisplay } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
@@ -78,16 +78,18 @@ import type { PerformanceVM } from '../../views/performance.ts';
 
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
-/** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as notes
- * of the section (the last page's footnote, else the slide notes). Default awaiting the owner: no Proposed Amount column. */
+/** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
+ * slide's last column (D212); the funds with no table as a note of the section (the last page's footnote, else the slide notes). */
 export function c23VM(p: ProposedPerfVM): PerformanceVM {
   const vm = p.vm!;
-  const amounts = [...p.amounts].map(([name, a]) => `${name}${a.existing ? ' (existing)' : ''} ${a.text}`);
+  const amountOf = (name: string): CellDisplay => ({ text: p.amounts.get(name)?.text ?? '', marker: null, footnoteStatus: null, negative: false });
+  const existing = [...p.amounts].filter(([, a]) => a.existing).map(([name]) => name);
   const noData = p.noData.map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
   return {
     ...vm,
+    buckets: vm.buckets.map((b) => ({ ...b, tailHeads: [...b.tailHeads, 'Proposed'], rows: b.rows.map((r) => (r.kind === 'fund' ? { ...r, tail: [...r.tail, amountOf(r.name)] } : r)) })),
     notes: [
-      ...vm.notes, ...(amounts.length ? [`Proposed amounts: ${amounts.join('; ')}.`] : []),
+      ...vm.notes, ...(existing.length ? [`Already held in this portfolio: ${existing.join('; ')}.`] : []),
       ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): ${noData.join('; ')}.`] : []),
     ],
   };

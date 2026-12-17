@@ -816,3 +816,5 @@ table.data.mfa caption { text-align: left; }
 .aia-r-recommendation { font-weight: bold; }
 .aia-r-improvement { color: var(--c-brown); font-style: italic; }
 .aia-r-constraint { color: var(--c-negative); }
+/* D212: a date or an amount of the performance tables stays on one line */
+.data td.nowrap { white-space: nowrap; }
