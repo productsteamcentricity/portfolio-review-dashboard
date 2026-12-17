@@ -164,6 +164,21 @@ describe('CR-0017 part B: the committed reference data', () => {
     assert.deepEqual(hs.map((h) => h.assetClass), ['Debt', 'Hybrid', 'Debt', 'Debt'], 'the base file\'s tags stay');
   });
 
+  test('an arbitrage fund counts at 100 less its shares, as on the live page (the owner, 17 Dec 2026)', () => {
+    /* Axis Arbitrage: equity 66.5124, debt and cash 100.1033, short futures -66.6157; weight 10 x (100 - 66.5124)% = 3.34876, beside HDFC Corp Bond 4 Crore
+       yield (4 x 8.23 + 3.34876 x 7.42) / 7.34876 = 57.7677992 / 7.34876 = 7.860891%
+       duration (4 x 3.37 + 3.34876 x 0.21) / 7.34876 = 14.1832396 / 7.34876 = 1.930018 years
+       the debt block itself still counts what stands against the short futures (the ruling of 3 Dec 2026) */
+    const d = scope(real([
+      { name: 'HDFC Corp Bond Fund(G)', asset: 'Debt', mv: 4 * CR, amc: 'HDFC Mutual Fund', folio: 'R1' },
+      { name: 'Axis Arbitrage Fund-Reg(G)', asset: 'Hybrid', mv: 10 * CR, amc: 'Axis Mutual Fund', folio: 'R2' },
+    ]), ctxB, MF_B).debt;
+    assert.ok(Math.abs(v(d.ytm.value) - 7.860891) < 5e-7, String(v(d.ytm.value)));
+    assert.ok(Math.abs(v(d.modifiedDuration.value) - 1.930018) < 5e-7, String(v(d.modifiedDuration.value)));
+    close(v(d.ytm.base), 7.34876);
+    close(v(d.exposure), 14.01033);
+  });
+
   for (const [name, amc] of [['Aditya Birla SL Bal Bhavishya Yojna-Reg(G)', ABSL], ['Aditya Birla SL Retirement Fund-50-Reg(G)', ABSL],
     ['Aditya Birla SL Retirement Fund-50 Plus-Debt Plan-Reg(G)', ABSL], ['ICICI Pru Retirement Fund-Pure Debt Plan(G)', ICICI]] as const) {
     for (const tag of ['Debt', 'Equity', 'Hybrid']) {

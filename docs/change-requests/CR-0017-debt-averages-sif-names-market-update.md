@@ -5,7 +5,7 @@
   from the attached updated SIF monitor"; then "include hybrids in the modified duration too" and "fix those four
   retirement funds too".
 - **Branch:** `fix/live-sif-hybrid-market` from `main` `e5904ba`.
-- **Status:** built and reviewed; waits for the owner's "publish".
+- **Status:** published on 17 Dec 2026 on the owner's word (PR #271, merge `4c4b6b8`); both pages read back equal the tested files.
 
 ## Rules
 
@@ -25,8 +25,9 @@
   built-in slides (KI-009). Edits last for the session, like the other market uploads.
 
 **New build:** the same rules for the averages, the look-through and the Tata SIFs, on `/next/`. The two dashboards give the same
-averages on every test family; on a book of every scheme they differ only by the vendor's negative rows, which the new build
-counts (KI-342). Its Market Update section is not built yet.
+averages on every test family. Since 17 Dec 2026 a hybrid's debt share in the averages is the same on both (the owner: "same as
+live page for arbitrage funds"); the rest of the new build's look-through keeps the vendor's negative rows (KI-342). Its section 8
+edits the same six slides, and its deck builds them (C-04).
 
 **Side effect:** the IPS duration check reads the average modified duration, so its result can move with the hybrids.
 

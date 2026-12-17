@@ -393,8 +393,8 @@
         "debt-duration"
       ],
       "class": "intended",
-      "reference": "LT-23 (the owner's ruling of 3 Dec 2026; KI-342); CR-0017; E-33",
-      "description": "Both builds weigh a hybrid mutual fund at its debt share in the average yield to maturity and modified duration (CR-0017, 16 Dec 2026). The weight is the debt exposure, so it differs where LT-23 does: the new build counts a hybrid scheme's negative vendor rows, the legacy drops them. Only the sweep holds such schemes; the families agree.",
+      "reference": "CR-0017; E-33",
+      "description": "Both builds weigh a hybrid mutual fund at the same debt share in the average yield to maturity and modified duration (CR-0017; the owner, 17 Dec 2026: same as live page for arbitrage funds). What is left is the figure itself: for three retirement plans with no MF Monitor record of their own (ICICI Pru Retirement Pure Equity, SBI Retirement Benefit Aggressive, Tata Retirement Progressive) the legacy reads another plan of the same fund, the new build none. Only the sweep holds them; the families agree.",
       "fixtures": [
         "sweep"
       ]

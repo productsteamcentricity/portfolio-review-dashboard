@@ -15,7 +15,7 @@ import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
 import { addAmount, buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel, type Amount } from './others-rule.ts';
 import { GROUP_ORDER, groupAmounts, ratingBuckets, type RatingMap } from './ratings.ts';
 import { isCommodityHolding, type Block } from './provider.ts';
-import { SUM_TOLERANCE } from './hybrid.ts';
+import { debtSleeveWeight, SUM_TOLERANCE } from './hybrid.ts';
 
 export const REST_ISSUERS = 'Issuers the source does not list';
 export const REST_DEBT = 'Not classified by the source';
@@ -26,13 +26,24 @@ const NOT_PURE_DEBT = /arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|
 type DebtFigures = { YTM?: unknown; ModDur?: unknown };
 
 /**
+ * The debt share a hybrid mutual fund has in the averages, in Cr: the live page's, from the two weights its record states (the
+ * owner's ruling of 17 Dec 2026, "same as live page for arbitrage funds"). It differs from the debt block's exposure where the
+ * scheme's negative rows rule its look-through: an arbitrage fund's sleeve is near 100 there (what stands against its short
+ * futures), while its yield describes the paper it holds.
+ */
+function averagedDebtCr(x: Item): number {
+  const s = x.lt.sleeveSum;
+  return s === null ? exposureOf(x, 'debt') : ((debtSleeveWeight(s.statedEquityPct, s.statedDebtPct)?.weightPct ?? 0) / 100) * x.cmv;
+}
+
+/**
  * The weighted yield to maturity and modified duration (E-33; CR-0017). Pure debt mutual funds count at their market value;
- * hybrid mutual funds (read from their hybrid record) at their debt share, the exposure they have in the debt block. A fund
- * whose figure the MF Monitor does not give is left out of that figure.
+ * hybrid mutual funds (read from their hybrid record) at their debt share (averagedDebtCr). A fund whose figure the MF Monitor
+ * does not give is left out of that figure.
  */
 export function debtAverages(items: readonly Item[], mfPerf: Block | null, lookedThrough: ReadonlySet<HoldingId> = new Set()): { ytm: DebtAverage; modifiedDuration: DebtAverage } {
   const mf = (x: Item): boolean => x.cmv > 0 && x.h.instrument?.productClass === 'MF';
-  const hybrids = items.filter((x) => mf(x) && x.lt.provider === 'hybrid-vendor' && exposureOf(x, 'debt') > 0);
+  const hybrids = items.filter((x) => mf(x) && x.lt.provider === 'hybrid-vendor' && averagedDebtCr(x) > 0);
   const pure = items.filter((x) => mf(x) && x.h.assetClass === 'Debt' && x.lt.provider !== 'hybrid-vendor'
     && !isCommodityHolding(x.h) && !NOT_PURE_DEBT.test(`${x.h.categoryLabel ?? ''} ${x.h.instrumentName}`));
   const prov = (what: string) => ({ sources: ['MF_PERF'], method: `engine: ${what}, weighted by debt exposure (a pure debt mutual fund's market value, a hybrid mutual fund's debt share) over the funds that have it` });
@@ -45,7 +56,7 @@ export function debtAverages(items: readonly Item[], mfPerf: Block | null, looke
     const outIds: HoldingId[] = [];
     for (const [kind, list] of [['pure', pure], ['hybrid', hybrids]] as const) {
       for (const x of list) {
-        const w = kind === 'pure' ? x.cmv : exposureOf(x, 'debt');
+        const w = kind === 'pure' ? x.cmv : averagedDebtCr(x);
         all += w;
         const key = x.h.instrument?.vendorKey;
         const rec = key !== undefined && mfPerf && Object.hasOwn(mfPerf, key) ? (mfPerf[key] as { debt?: DebtFigures | null }) : null;
