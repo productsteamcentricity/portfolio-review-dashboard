@@ -18,7 +18,7 @@ export const NO_EQUITY_MF = 'No Equity Mutual Fund rows found.';
 export const NO_EQUITY_MF_CRITERIA = 'Criteria: Asset = Equity · Product = Mutual Fund/MF · Non-equity categories excluded.';
 export const NO_RISK = 'The risk ratios (MF_RISK) are not in this page, so every ratio and rolling return is a dash.';
 export const COLS = ['Fund Name', 'CMV', 'Wt %', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Corr.', 'Info Ratio', 'Down Cap.', '3Y Rolling', 'Rationale'] as const;
-export const SLIDE_COLS = ['Fund / Average / Benchmark', 'CMV', 'Wt%', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Down Cap.', '3Y Roll.'] as const;
+export const SLIDE_COLS = ['Fund / Average / Benchmark', 'CMV', 'Wt% in category', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Down Cap.', '3Y Roll.'] as const;
 export const LEGEND = 'Green: above universe avg. Red: below universe avg (applies to metric cells only).';
 /** C-19: fund rows per slide (the live deck's PER). */
 export const FUNDS_PER_SLIDE = 10;
@@ -80,7 +80,7 @@ function fundCell(f: MfaFund, uni: Universe, m: RiskMetric, hi: boolean | null, 
   if (!isN(v)) return { text: DASH, tone: null };
   const text = pct ? pv(v) : fv(v);
   const u = uni[m];
-  if (hi === null || !isN(u)) return { text, tone: null };
+  if (hi === null || !isN(u) || Number(v) === Number(u)) return { text, tone: null };
   return { text, tone: better(v, u, hi) ? 'g' : 'r' };
 }
 function uniCell(uni: Universe, m: RiskMetric, pct: boolean): Cell {
@@ -100,7 +100,7 @@ function catSub(c: MfaCategory, unit: ReturnType<typeof unitOf>): string {
 /** The live age-gate line (§4A), a colon in place of the em dash (D-029). */
 export function ageLine(young: number, unresolved: number): string | null {
   const out: string[] = [];
-  if (young) out.push(`${young} fund${young === 1 ? '' : 's'} held for under 5 years: risk ratios and rolling returns not shown`);
+  if (young) out.push(`${young} fund${young === 1 ? '' : 's'} launched less than 5 years ago: risk ratios and rolling returns not shown`);
   if (unresolved) out.push(`${unresolved} fund${unresolved === 1 ? '' : 's'} whose age could not be resolved: shown blank rather than assumed eligible`);
   return out.length ? `${out.join(' · ')}.` : null;
 }

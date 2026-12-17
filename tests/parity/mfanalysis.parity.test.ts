@@ -66,7 +66,7 @@ function readLive(html: string): { kpis: string[]; age: string | null; tables: L
   return { kpis, age: ageM ? strip(ageM[1] as string) : null, tables };
 }
 
-const COLOUR: Record<string, string> = { strong: '#1b5e20', positive: '#2E7D32', mixed: '#e65100', weak: '#7f0f0f' };
+const COLOUR: Record<string, string> = { strong: '#1b5e20', positive: '#2E7D32', mixed: '#e65100', weak: '#7f0f0f', none: '#000' };
 /** The new rationale written as the live page writes its window body. */
 function asLiveHtml(ps: readonly Paragraph[]): string {
   return ps.map((p) => `<p><u><b>${p.heading.replace(/&/g, '&amp;')}</b></u><br>${p.runs.map((r) => (r.tone ? `<b style="color:${COLOUR[r.tone]};">${r.text}</b>` : r.bold ? `<b>${r.text}</b>` : r.text)).join('')}</p>`).join('');
@@ -87,7 +87,7 @@ function compareRun(run: string, model: any, host: ReturnType<typeof loadLegacyH
   if (live.tables.length === 0) { push('tab', 'presence', '*', false, true); return; }
   const nk = vm.kpis.map((k) => `${k.label}=${k.text}`);
   live.kpis.forEach((t, i) => { if (t !== nk[i]) push('kpi', 'text', String(i), t, nk[i]); });
-  const nAge = vm.notes.find((x) => / held for under 5 years| whose age could not be resolved/.test(x)) ?? null;
+  const nAge = vm.notes.find((x) => / launched less than 5 years ago| whose age could not be resolved/.test(x)) ?? null;
   if (live.age !== nAge) push('age', 'line', '*', live.age, nAge);
   const nTables = vm.categories;
   if (live.tables.map((t) => t.head).join('|') !== nTables.map((t) => t.title).join('|')) push('category', 'order', '*', live.tables.map((t) => t.head), nTables.map((t) => t.title));

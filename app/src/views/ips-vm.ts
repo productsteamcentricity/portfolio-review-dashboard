@@ -95,7 +95,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     };
   });
   const dashes = rows.filter((r) => r.why !== null).map((r) => `${r.particulars}: not computed (${r.why}).`);
-  const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value (OD-13). The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
+  const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
   return {
     profile: p, profiles: IPS_PROFILES, plan,
     header: `PARTICULARS FOR IPS NORM: ${name.toUpperCase()} (MIN TO MAX ALLOCATION RANGE)`,
@@ -107,7 +107,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     ],
     slide: {
       title: `IPS profile compliance: ${name}`,
-      subtitle: `Profile: ${name}   |   Range = Min to Max band for the selected profile. Portfolio Actual from uploaded base file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
+      subtitle: `Profile: ${name}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
       notes: [basis, ...dashes],
     },
   };

@@ -51,12 +51,14 @@ function canon(n: string): string {
 const JUNK = new Set(['reg', 'regular', 'direct', 'growth', 'g', 'idcw', 'plan', 'the', 'of', 'dir']);
 export const toks = (n: string): string[] => canon(n).split(' ').filter((t) => t.length > 2 && !JUNK.has(t));
 
-export function riskMatcher(table: MfRiskTable): (name: string) => RiskRecord | null {
+/** The matcher. `rrCat`: the fund's own category; a match on part of the name only is refused when its record is of another
+ * category (V-184 F5); the fund then shows dashes. */
+export function riskMatcher(table: MfRiskTable): (name: string, rrCat?: string | null) => RiskRecord | null {
   const keys = Object.keys(table);
   const canonOf = new Map(keys.map((k) => [k, canon(k)]));
   const toksOf = new Map(keys.map((k) => [k, toks(k)]));
   const own = (k: string): RiskRecord | null => (Object.prototype.hasOwnProperty.call(table, k) ? (table[k] as RiskRecord) : null);
-  return (name) => {
+  return (name, rrCat = null) => {
     if (!name) return null;
     const exact = own(name);
     if (exact) return exact;
@@ -74,7 +76,9 @@ export function riskMatcher(table: MfRiskTable): (name: string) => RiskRecord | 
       const score = matched - (kt.length - matched);
       if (score > bestScore || (score === bestScore && kt.length < bestLen)) { bestScore = score; bestLen = kt.length; best = table[k] as RiskRecord; }
     }
-    return bestScore >= 1 ? best : null;
+    if (bestScore < 1 || best === null) return null;
+    const cat = ((best as RiskRecord).cat ?? '').trim();
+    return rrCat && cat && cat !== rrCat ? null : best;
   };
 }
 
@@ -207,7 +211,7 @@ const mask = (rd: RiskRecord): RiskRecord => {
 // ---- the result ----
 export type Run = { text: string; bold?: boolean; tone?: VerdictTone };
 export type Paragraph = { heading: string; runs: Run[] };
-export type VerdictTone = 'strong' | 'positive' | 'mixed' | 'weak';
+export type VerdictTone = 'strong' | 'positive' | 'mixed' | 'weak' | 'none';
 export type Verdict = { label: string; tone: VerdictTone; above: number; below: number };
 
 export type MfaFund = {
@@ -265,7 +269,9 @@ export function verdictOf(rd: RiskRecord, uni: Universe): Verdict {
     [rd.sharpe, uni.sharpe, true], [rd.sortino, uni.sortino, true], [rd.alpha, uni.alpha, true], [rd.sd, uni.sd, false],
     [rd.dc, uni.dc, false], [rd.beta, uni.beta, false], [rd.r3y, uni.r3y, true],
   ];
-  for (const [v, u, hi] of card) if (isN(v) && isN(u)) { if (better(v, u, hi)) above++; else below++; }
+  for (const [v, u, hi] of card) if (isN(v) && isN(u) && Number(v) !== Number(u)) { if (better(v, u, hi)) above++; else below++; }
+  // V-184 (rule 2b): nothing compared is no judgement; a figure equal to the average counts on neither side
+  if (above + below === 0) return { label: 'not assessed', tone: 'none', above, below };
   const v = VERDICTS.find((x) => above >= x.min) as (typeof VERDICTS)[number];
   return { label: v.label, tone: v.tone, above, below };
 }
@@ -337,6 +343,10 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   }
 
   const d5 = minusYears(riskDate, 5);
+  if (verdict.tone === 'none') {
+    paras.push({ heading: 'Overall Assessment', runs: [b(name), t(' is '), { text: verdict.label, bold: true, tone: verdict.tone }, t(`: none of its figures can be compared with the ${rrCat} category average. The risk ratios need a fund of five years or more with a record in the data.`)] });
+    return paras;
+  }
   paras.push({ heading: 'Overall Assessment', runs: [
     t('Based on available data, '), b(name), t(' presents a '), { text: verdict.label, bold: true, tone: verdict.tone },
     t(` within the ${rrCat} category (${verdict.above} metrics above universe avg, ${verdict.below} below). This analysis is based on ${riskDate} risk ratios and 3-year rolling returns computed from NAV data${d5 ? ` (${d5} – ${riskDate})` : ''}.`),
@@ -356,8 +366,8 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
   let unresolved = 0;
   const cmvOf = (h: Holding): number | null => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : null);
   const enriched: Row[] = inp.holdings.filter((h) => h.inclusion.status === 'included' && isEquityMf(h)).map((h) => {
-    let rd: RiskRecord = match(h.instrumentName) ?? {};
     const cat = (h.categoryLabel ?? '').trim();
+    let rd: RiskRecord = match(h.instrumentName, cat ? resolveRRCat(cat, uniData) : null) ?? {};
     const dispCat = cat || (rd.cat ?? 'Other');
     const rrCat = resolveRRCat(dispCat, uniData) ?? (rd.cat ?? 'Other');
     const age = ageStatus(h, rd, inp.inception, inp.riskDate);

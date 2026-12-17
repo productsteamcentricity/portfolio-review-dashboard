@@ -6,11 +6,90 @@
       "run": ".*",
       "kind": "age",
       "field": "line",
-      "legacy": { "re": [" — "] },
-      "new": { "re": ["^[^—]*$"] },
+      "legacy": {
+        "re": [
+          " — "
+        ]
+      },
+      "new": {
+        "re": [
+          "^[^—]*$"
+        ]
+      },
       "class": "correction",
       "reference": "D-029",
-      "description": "The age-gate line keeps the live words; a colon stands where the live page wrote an em dash (the dash is the missing-value marker only, never in a sentence)."
+      "description": "The age-gate line keeps the live words; a colon stands where the live page wrote an em dash (the dash is the missing-value marker only, never in a sentence). It also says what the gate tests, the fund's launch less than five years ago, where the live page says \"held\" (V-184 F7)."
+    },
+    {
+      "id": "MFA-03",
+      "run": ".*",
+      "kind": "rationale",
+      "field": "html",
+      "legacy": {
+        "re": [
+          "weak relative profile requiring close monitoring</b>.*\\(0 metrics above universe avg, 0 below\\)"
+        ]
+      },
+      "new": {
+        "re": [
+          "is <b style=\"color:#000;\">not assessed</b>: none of its figures can be compared"
+        ]
+      },
+      "class": "correction",
+      "reference": "V-184 M2 (rule 2b)",
+      "description": "A fund with no figure to compare (launched less than five years ago, its age unknown, or no risk record) reads \"not assessed\" with the reason, instead of a verdict counted on no figures (rule 2b)."
+    },
+    {
+      "id": "MFA-04",
+      "run": "^mfa-cases$",
+      "kind": "cell",
+      "field": "text|tone",
+      "label": "ICICI Pru Bluechip Fund",
+      "legacy": "*",
+      "new": {
+        "re": [
+          "^—$",
+          "^null$"
+        ]
+      },
+      "class": "correction",
+      "reference": "V-184 F5",
+      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
+    },
+    {
+      "id": "MFA-05",
+      "run": "^mfa-cases$",
+      "kind": "rationale",
+      "field": "html",
+      "label": "ICICI Pru Bluechip Fund",
+      "legacy": "*",
+      "new": {
+        "re": [
+          "not assessed"
+        ]
+      },
+      "class": "correction",
+      "reference": "V-184 F5",
+      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
+    },
+    {
+      "id": "MFA-06",
+      "run": "^mfa-cases$",
+      "kind": "kpi",
+      "field": "text",
+      "legacy": {
+        "re": [
+          "^With (Risk Data|3Y Rolling)=5$"
+        ]
+      },
+      "new": {
+        "re": [
+          "^With (Risk Data|3Y Rolling)=4$"
+        ]
+      },
+      "class": "correction",
+      "reference": "V-184 F5",
+      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
     },
     {
       "id": "MFA-02",

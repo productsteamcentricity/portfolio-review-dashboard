@@ -59,7 +59,7 @@ describe('W-181: the MF Analysis screen', () => {
     const tree = MfaBlock({ vm, open: null, toggle: () => {} });
     const tiles = find(tree, (p) => typeof p['data-key'] === 'string' && (p['data-key'] as string).startsWith('mfa-kpi-')).map((v) => text(v));
     assert.deepEqual(tiles, ['Equity MF Funds3', 'Total CMV₹1.20 Cr', 'Categories1', 'With Risk Data2', 'With 3Y Rolling2']);
-    assert.ok(text(tree).includes('1 fund held for under 5 years: risk ratios and rolling returns not shown.'));
+    assert.ok(text(tree).includes('1 fund launched less than 5 years ago: risk ratios and rolling returns not shown.'));
     const heads = find(tree, (_p, v) => v.type === 'th' && (_p['scope'] as string) === 'col').map((v) => text(v));
     assert.deepEqual(heads, [...COLS]);
     const uni = find(tree, (p) => p['class'] === 'mfa-uni')[0]!;
@@ -67,9 +67,9 @@ describe('W-181: the MF Analysis screen', () => {
     assert.ok(titles.includes('3 of 4 funds contributed') && titles.includes('4 of 4 funds contributed'), JSON.stringify(titles));
     const kappa = find(tree, (p) => p['data-key'] === 'mfa-row-f1')[0]!;
     const cls = find(kappa, (_p, v) => v.type === 'td').map((v) => v.props['class']);
-    // CMV, Wt %, then beta..r3y: Kappa beats every average but IR (0.50, equal to the average: not better) and the 3Y
+    // CMV, Wt %, then beta..r3y: Kappa beats every average but IR (0.50, equal to the average: no colour) and the 3Y
     // rolling return (15.00% under 15.33%); correlation is never coloured
-    assert.deepEqual(cls.slice(0, 11), ['num', 'num', 'num mfa-g', 'num mfa-g', 'num mfa-g', 'num mfa-g', 'num mfa-g', 'num', 'num mfa-r', 'num mfa-g', 'num mfa-r']);
+    assert.deepEqual(cls.slice(0, 11), ['num', 'num', 'num mfa-g', 'num mfa-g', 'num mfa-g', 'num mfa-g', 'num mfa-g', 'num', 'num', 'num mfa-g', 'num mfa-r']);
     assert.equal(find(tree, (p) => p['class'] === 'mfa-rat-row').length, 0, 'no rationale open');
   });
 

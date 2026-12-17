@@ -78,7 +78,7 @@ export type IpsInput = {
 export const WHY = {
   noBook: 'the book has no market value',
   noEquity: 'the book holds no equity',
-  noUnlisted: 'the family holds no unlisted equity (OD-13)',
+  noUnlisted: 'the family holds no unlisted equity',
   noEquityLt: 'no equity look-through for the book',
   noDebtLt: 'no debt look-through for the book',
   noLt: 'no equity or debt look-through for the book',
@@ -233,7 +233,10 @@ export const inUnit = (v: number, unit: IpsUnit): number => (unit === 'yrs' ? v 
 export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | null {
   const r = parseIpsRange(band);
   if (!r) return null;
+  // "inside" is judged on the value as printed (2 decimals, basis points whole), so a limit met exactly is no breach (V-184 F1);
+  // beyond the band the distance is the exact one, as live
   const x = inUnit(v, unit);
-  if (x >= r.min && x <= r.max) return 0;
+  const shown = Number(x.toFixed(unit === 'bps' ? 0 : 2));
+  if (shown >= r.min && shown <= r.max) return 0;
   return x < r.min ? x - r.min : x - r.max;
 }

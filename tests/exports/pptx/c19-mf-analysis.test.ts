@@ -61,7 +61,7 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
       ['Nu Flexi Cap Fund-Reg(G)', '0.20', '16.67%', '—', '—', '—', '—', '—', '—', '—'],
     ]);
     assert.equal(cat.sub, 'RR Category: Flexi Cap · 4 funds in universe · Benchmarks: Nifty 500 - TRI');
-    assert.deepEqual(vm.age, '1 fund held for under 5 years: risk ratios and rolling returns not shown.');
+    assert.deepEqual(vm.age, '1 fund launched less than 5 years ago: risk ratios and rolling returns not shown.');
     const kappa = vm.categories[0]!.funds[0]!;
     assert.deepEqual([kappa.fund.verdict.label, kappa.fund.verdict.above, kappa.fund.verdict.below], ['strong overall profile', 6, 1]);
     assert.equal(vm.categories[0]!.funds[1]!.fund.verdict.label, 'weak relative profile requiring close monitoring');

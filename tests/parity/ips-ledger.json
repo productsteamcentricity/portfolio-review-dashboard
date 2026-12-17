@@ -20,7 +20,7 @@
       "legacy": "*",
       "new": {
         "re": [
-          "OD-13|^—$"
+          "holds no unlisted equity|^—$"
         ]
       },
       "class": "correction",
