@@ -513,22 +513,25 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // overlap shares, the PERF-06 lines); with the October data at the same code the old values are reproduced.
 // W-166 (re-pinned in W-167): each family's deck differs from base 44d2230's only on the C-05 disclaimer slide (placeholder to
 // the approved text); every new digest is one of the decks prove-pins.mjs proved part by part.
+// W-172 (the Portfolio quants slide, C-20): re-pinned after comparing every file with the base: each deck that moves equals the
+// base deck once its Portfolio quants slide is taken out, with the "Analytics and overlap" divider where the section had no slide
+// before; every other deck and every workbook is byte-identical.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "48d5d58aaeaa5c3a6d4540342539ff54fc38052c137c4a4ace72f0598fc70af7",
   "F02-only-pms": "e492eb8bbf9b12a79e9e13832cde8fd442232b1cc54474d49eb66f721d27aeda",
   "F03-only-shares": "6459fe0ecf803b56826c130129763c67d4ffcfcfd7b0d62a535cdd2be1c2ffdf",
   "F04-one-holding": "b184f112f33cd3278192c7fe362242f8d9060109651b695d21f21867da6d8336",
-  "F05-two-matched-overlap": "ac63586e6227a5515b30f20c9f98659fd85cb67553d064a241bd1e71fb3ee468",
-  "F06-no-benchmark": "ecd128cd9b24b4ea84a245dc27584935f6b077a0690c7d9a9e98b26e0ac60751",
-  "F07-stale-monitors": "6d4eaff8355989bc669d6e51dd84e2fedbbcfba3c62568ec89a177b5d1283cd6",
-  "F08-refused-monitor": "e3ad26f57034a09d59f1f289b19da053b4b469a8ccce21f68586e02219318088",
-  "F09-no-monitors": "2b14e54c06f23a42892519001951109e95595797983e9a710769c2e2fab67140",
-  "F10-aif-mf-house-cap": "5cff53c57d1cfdbb8364b6df436b296e21c346b4fe9c4a2be2b17a5b96142cfd",
+  "F05-two-matched-overlap": "ffa5acae55ab60a03f3216a6a5b654dc4e8146094a15f0d6e096d818d9a6c8b7",
+  "F06-no-benchmark": "be7947247e69b9fbd747e0ae8f3ffc4592d786513372a35c323d4571eca41b3e",
+  "F07-stale-monitors": "3a64bc7562eafd4900ed45089e634bf815d4dcbac0bcdd0c2652fbf80ad90c08",
+  "F08-refused-monitor": "c33f7f565e92cfc4c39c4d6406e121325f7ec090d1a403ef648cdc0eb0e63b23",
+  "F09-no-monitors": "35ad7eafec6a665fdf159d53acff70c0a8ff8f9a1eb0260dcb51aa6b863327b3",
+  "F10-aif-mf-house-cap": "0cf0928a3c5752171e8dc144e0d2a22b9d5ba50505f1d54ac2fa830e54c04db5",
   "F11-synthetic-book-pack-scope": "d9f8f9499aacf398cadc6954cac331449898a6ad8dc74c7e33800b9baf4449a6",
   "F12-two-families-zulu": "e96e52e95e793651b19a82f69d537a1d571855be318d2cac3217d882bcb13307",
   "F13-debt-only-invented": "218fe3d3f6ae3a7328c754403ca1f90a20823e78eb027d6cfd7a31afcf786f90",
-  "F14-gold-and-cash": "43a37c8d285b9008ff227f791ca79c13004bced4df13022f48b0368592159b87",
-  "F15-perf06-shares-missing": "601cf91b8fcb047aee2e0b2a5b90d0e18dc3a93780b2ea480d3945a72b699c27",
+  "F14-gold-and-cash": "629969206df321e43e51adc0205ff42190bfa87e29aaf92fa00fdec59c33ec87",
+  "F15-perf06-shares-missing": "c13ff61d7a6cc3f0eb08c62f13b7cac96cb3d94b72fb85bda9a7fb97f4acb542",
   "F16-shares-partial-lookthrough": "80e29e50bafa514a4b30e5df522c8967419b648d3f9524a866e264b6c288bbda",
   "F17-shares-three-sectors": "985a509cd34cfa79a6a18fd078f341aeb8c9817234ec056201ec2848b7697e3f",
   "F18-low-coverage-many-houses": "d24298903ec32dca763584786c966ae47771b33ecd19b6285759463c68dacd06",

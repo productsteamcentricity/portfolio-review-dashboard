@@ -37,7 +37,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0017 (the owner, 16 Dec 2026): re-pinned after comparing every file of base 275c91c and the head part by part and cell by
 // cell: only the words about the average yield and duration on the debt analytics change (hybrids counted at their debt share),
 // and the workbook's Audit Log line about the deck; no figure moves.
-const W115A_DECKS = '18b671ba89314066dff40b1f9d44da7483d9f4d3f822e3d4b0917bd736ac9b89';
+// W-172 (the Portfolio quants slide, C-20): re-pinned after comparing every file with the base: each deck that moves equals the
+// base deck once its Portfolio quants slide is taken out, with the "Analytics and overlap" divider where the section had no slide
+// before; every other deck and every workbook is byte-identical.
+const W115A_DECKS = '712042c694bba870b3a8d9d63dd21dc9a3df2b03885d99f2c4b076c8413a2977';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
