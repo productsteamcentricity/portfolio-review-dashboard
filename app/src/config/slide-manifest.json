@@ -57,6 +57,16 @@
             "scope"
           ],
           "status": "in progress"
+        },
+        {
+          "id": "C-12",
+          "name": "ips-compliance",
+          "include": "always",
+          "variants": [
+            "profile",
+            "plan"
+          ],
+          "status": "in progress"
         }
       ]
     },

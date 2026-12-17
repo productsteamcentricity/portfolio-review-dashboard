@@ -31,6 +31,8 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
       { id: 'C-10', name: 'distributor-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
       // A33 (M4c): C-11, C-15, C-16 and C-17 registered
       { id: 'C-11', name: 'amc-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
+      // W-180: C-12 IPS profile compliance registered (section 2's; always in a family deck, as C-25)
+      { id: 'C-12', name: 'ips-compliance', include: 'always', variants: ['profile', 'plan'], status: 'in progress' },
     ] }, { n: 5, id: 'observations', title: 'Observations', components: [
       { id: 'C-13', name: 'observations-narrative', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-14', name: 'swot', include: 'data', variants: [], status: 'in progress' },

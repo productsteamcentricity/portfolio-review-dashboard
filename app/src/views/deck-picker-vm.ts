@@ -57,6 +57,8 @@ export const PICKER_TITLE = 'Presentation';
 
 /** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
 export const R_C25_SCOPE = 'Drawn for the family only: the cost analysis of section 9 is the family\'s book';
+/** W-180: the IPS compliance of section 2 is measured on the family's book, so C-12 is drawn at the family scope only. */
+export const R_C12_SCOPE = 'Drawn for the family only: the IPS compliance of section 2 is measured on the family\'s book';
 export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';
 /**
  * W-117a, decisions D21 and D36 (the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
@@ -140,6 +142,8 @@ export type DeckInputs = {
   /** W-175: section 9's Portfolio Cost choices and the Expense Ratio file, for C-25. Left out: Regular, every distributor,
    * no ratio of the analyst's and no Expense Ratio file (every mutual fund then a dash, OD-9). */
   cost?: { choice: CostChoice; erTable: ErTable | null };
+  /** W-180: section 2's IPS profile for C-12 (an index of engine/ips.ts IPS_PROFILES). Left out: Balanced, as the live page. */
+  ipsProfile?: number;
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
@@ -273,6 +277,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const notes: Record<string, string> = {};
   if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
   if (scope.kind !== 'family') absent.set('C-25', R_C25_SCOPE); // W-175: 'always' at the family scope (the plan's rule)
+  if (scope.kind !== 'family') absent.set('C-12', R_C12_SCOPE); // W-180: 'always' at the family scope, as C-25
   if (scope.kind !== 'family') absent.set('C-09', R_C09_SCOPE);
   else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));
   if (scope.kind !== 'family') absent.set('C-10', R_C10_SCOPE);

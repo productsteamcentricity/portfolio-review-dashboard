@@ -35,7 +35,7 @@ const RO: Array<[string, string, boolean, string | null]> = [
   ['C-03:market-update', 'market-update', false, EMPTY], ['C-04', 'market-update', false, 'No market update pages in the folder'],
   ['C-07', 'review-snapshot', true, null],
   ['C-03:portfolio-overview', 'portfolio-overview', true, null], ['C-08', 'portfolio-overview', true, null],
-  ['C-09', 'portfolio-overview', false, NS], ['C-10', 'portfolio-overview', false, NS], ['C-11', 'portfolio-overview', false, NS], ['C-12', 'portfolio-overview', false, NS],
+  ['C-09', 'portfolio-overview', false, NS], ['C-10', 'portfolio-overview', false, NS], ['C-11', 'portfolio-overview', false, NS], ['C-12', 'portfolio-overview', true, null], // W-180: C-12 'always' (manifest)
   ['C-13', 'observations', false, NS], ['C-14', 'observations', false, NS],
   ['C-03:analytics-overlap', 'analytics-overlap', true, null], ['C-15:current', 'analytics-overlap', true, null],
   ['C-16:current', 'analytics-overlap', false, 'No debt look-through in this review'], ['C-17:current', 'analytics-overlap', false, NS],

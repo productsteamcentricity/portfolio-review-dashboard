@@ -16,6 +16,7 @@ import { AmcSection } from '../components/amc-table.tsx';
 import { NotClassifiedNotice } from '../components/not-classified.tsx'; // A17 (M2.2): the "Other, not classified" notice
 import { matrixNote } from '../matrix-text.ts';
 import { emptyLiquiditySentence } from '../overview-text.ts';
+import { IpsSection } from '../components/ips-table.tsx'; // W-180: IPS Profile compliance (U-17, C-12)
 
 export const OVERVIEW_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
 
@@ -53,6 +54,8 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
       </Group>
 
       <AmcSection store={store} state={state} />
+
+      <IpsSection store={store} state={state} />
 
       <Group id="group-clients" title="Client allocation" note={matrixNote(vm.matrices.client, counts.withoutClient)}>
         <EntityMatrix matrix={vm.matrices.client} unitHeader={vm.meta.unitHeader} />

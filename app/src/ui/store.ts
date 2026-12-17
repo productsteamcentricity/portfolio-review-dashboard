@@ -88,6 +88,7 @@ import { returnsForReview } from '../engine/returns/review-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
+import { IPS_DEFAULT_PROFILE, IPS_PROFILES } from '../engine/ips.ts'; // W-180: section 2's IPS profile
 
 export type AppState = {
   /**
@@ -160,6 +161,10 @@ export type AppState = {
   /** W-175 (OD-10): section 9's Portfolio Cost choices (the plan, the distributor, the analyst's ratios by instrument name).
    * Family data: a new base file and Remove clear them; never stored in the browser. */
   cost: CostChoice;
+  /** W-180: section 2's IPS profile (an index of engine/ips.ts IPS_PROFILES). Family data: a new base file and Remove reset
+   * it to Balanced; never stored in the browser. The plan of its Portfolio Cost row is `cost.plan`, the one Regular/Direct
+   * switch of Cost, IPS and Performance (OD-10). */
+  ipsProfile: number;
 };
 
 /**
@@ -348,6 +353,7 @@ export type Action =
   | { type: 'cost-plan'; plan: CostChoice['plan'] }
   | { type: 'cost-distributor'; name: string | null }
   | { type: 'cost-er'; name: string; bps: number | null }
+  | { type: 'ips-profile'; profile: number } // W-180: section 2's IPS profile
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -394,7 +400,7 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), ipsProfile: s.ipsProfile };
 }
 
 /** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
@@ -629,6 +635,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   scenario: WHOLE,
   market: WHOLE, // W-171: section 8's slides as the deck draws them
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
+  ipsProfile: WHOLE, // W-180: section 2's IPS profile
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
@@ -757,6 +764,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     scenario: NO_SCENARIO, // W-132 (D72, KI-001): a new family, an unreadable file and Remove start with an empty plan
     market: NO_MARKET, // W-171: no edit, every slide in
     cost: NO_COST, // W-175 (OD-10): a new family starts on the Regular plan, every distributor, no ratio of the analyst's
+    ipsProfile: IPS_DEFAULT_PROFILE, // W-180: a new family starts on the live page's Balanced profile
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -1174,6 +1182,10 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, cost: { ...state.cost, overrides: ok ? { ...rest, [a.name]: (a.bps as number) / 10000 } : rest } });
         return;
       }
+      // W-180: section 2's IPS profile (the plan is the shared 'cost-plan', OD-10)
+      case 'ips-profile':
+        if (Number.isInteger(a.profile) && a.profile >= 0 && a.profile < IPS_PROFILES.length && a.profile !== state.ipsProfile) set({ ...state, ipsProfile: a.profile });
+        return;
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;

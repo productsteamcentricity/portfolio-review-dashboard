@@ -75,3 +75,18 @@ export function legacyCost(host: LegacyHost, model: any, opt: { direct: boolean;
   }
   return { ...(g.__COST_DATA as Omit<LegacyCost, 'html'>), html: el.innerHTML };
 }
+
+export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string): string; getDeviation(v: number | null, band: string, unit: string): string };
+
+/**
+ * W-180: the live getIPSData on a model, with the Portfolio Cost tab's full-book weighted cost (window.__PORT_COST_FULL, as
+ * renderCost leaves it for the plan chosen). The slice is the page's whole getIPSData, run as it is.
+ */
+export function legacyIps(host: LegacyHost, model: any, portCostFull: number | null): LegacyIps {
+  const code = slice('/* ======== renderIPS ======== */', '  function renderIPS(){');
+  const win: Record<string, unknown> = { __PORT_COST_FULL: portCostFull, __COST_DATA: null };
+  // eslint-disable-next-line no-new-func
+  const run = new Function('window', 'E', 'activeRef', `${code}\nreturn window.getIPSData;`);
+  const get = run(win, host.E, host.REF) as (m: any) => LegacyIps;
+  return get(model);
+}

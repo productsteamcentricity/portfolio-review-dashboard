@@ -3,8 +3,8 @@
 // weighted average return of current holdings (E-147), with one coverage footnote per figure; then Portfolio quants
 // (C-20a, s5-quants.tsx).
 
-import { useMemo, useState } from 'preact/hooks';
-import type { AppState } from '../store.ts';
+import { useMemo } from 'preact/hooks';
+import type { AppState, Store } from '../store.ts';
 import type { PerformanceBucketVM, PerformancePlan } from '../../views/performance.ts';
 import { buildPerformanceVM } from '../../views/performance.ts';
 import { Group } from '../components/group.tsx';
@@ -12,8 +12,10 @@ import { S5Quants } from './s5-quants.tsx';
 
 const PLAN_LABEL: Readonly<Record<PerformancePlan, string>> = { regular: 'Regular plans', direct: 'Direct plans' };
 
-export function S5Performance({ state }: { state: AppState }) {
-  const [plan, setPlan] = useState<PerformancePlan>('regular');
+export function S5Performance({ store, state }: { store: Store; state: AppState }) {
+  // W-180 (OD-10): the one Regular/Direct switch of Cost, IPS and Performance, the family's (store.ts `cost.plan`)
+  const plan: PerformancePlan = state.cost.plan;
+  const setPlan = (p: PerformancePlan): void => store.dispatch({ type: 'cost-plan', plan: p });
   const labels = state.review?.labels.clients;
   const vm = useMemo(() => buildPerformanceVM(state.performance, plan, { clientLabels: labels }), [state.performance, plan, labels]);
   if (state.review === null) return null;
