@@ -1,12 +1,13 @@
 // A31 (plan M9a, workflow W-7): the deck the screen's picker downloads. One build path for the page (ui/wiring.ts) and
 // the Node tests: the slide plan of views/deck-picker-vm.ts, the content renderers of every slide the plan can offer
 // (C-08, C-21, C-22, C-24; A33: C-11, C-15, C-16, C-17; A35: C-13, C-14, C-07), and frame-build.ts's buildSelectedDeck (never buildDeckFromIds: review follow-up 4), in
-// mode 'preview' with the one marker DECK_PREVIEW_MARKER. Every deck carries the approved disclaimer (config/disclaimer.json),
-// and a release (final) deck is never built here: the release is the owner's. Every view-model is made from the input's review at the time of the call, so a deck
+// mode 'preview' with the one marker DECK_PREVIEW_MARKER on a preview build, and in mode 'final' with no marker on a release
+// build (W-189). Every deck carries the approved disclaimer (config/disclaimer.json). Every view-model is made from the input's review at the time of the call, so a deck
 // holds nothing of an earlier review (architecture §15 "Export isolation").
 //
-// After the build the file is scanned: every slide must show the marker's own text (review follow-up: the scan looks for
-// the constant's text, not only the marker shape's name).
+// After the build the file is scanned: on a preview build every slide must show the marker's own text (review follow-up:
+// the scan looks for the constant's text, not only the marker shape's name); on a release build no part of the file (a
+// slide, its notes, or any other part) may hold it (scanNoMarker, W-189).
 
 import { contributorsVMOf } from '../../views/returns.ts';
 import type { OverviewVM } from '../../views/overview-vm.ts';
@@ -394,6 +395,17 @@ export async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void>
   if (slides === 0 || unmarked.length) throw new Error(`A preview deck is refused: ${unmarked.length} slide(s) do not show "${DECK_PREVIEW_MARKER}"`);
 }
 
+/** W-189: throws if any part of the file (a slide, its notes, a layout, a property) holds the marker's text. */
+export async function scanNoMarker(bytes: Uint8Array, lib: PptxLib): Promise<void> {
+  const zip = await lib.JSZip.loadAsync(bytes);
+  const marked: string[] = [];
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || !/\.(?:xml|rels)$/.test(name)) continue;
+    if ((await entry.async('string')).includes(DECK_PREVIEW_MARKER)) marked.push(name);
+  }
+  if (marked.length) throw new Error(`A release deck is refused: ${marked.length} part(s) still hold "${DECK_PREVIEW_MARKER}" (${marked.join(', ')})`);
+}
+
 /** The approved disclaimer, the one text of the deck's slide C-05 and the screen: its paragraphs apart, a line break between. */
 export const APPROVED_DISCLAIMER = { text: disclaimerConfig.paragraphs.join('\n'), source: null } as const;
 
@@ -403,7 +415,8 @@ export async function buildScreenDeck(
   opts: { logo: Logo | null; now: () => string; /** Tests only: renderers standing in for the screen's (W-56b C1). */ renderers?: Readonly<Record<string, ContentRenderer>> },
   lib: PptxLib,
 ): Promise<ScreenDeck> {
-  if (inp.overview.meta.previewMarker === null) throw new Error('A release deck is not built here: decks are made by a preview build only');
+  // W-189: the one mode of the deck follows the build: a preview build's carries the marker, a release build's none.
+  const release = inp.overview.meta.previewMarker === null;
   const plan = deckPlanOf(inp);
   // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
   const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
@@ -422,11 +435,13 @@ export async function buildScreenDeck(
       scopeLabel: plan.scope.kind === 'family' ? null : plan.scope.label, scopeWord,
     },
     reviewMode: inp.mode, // W-109b (D7): the review mode as a file property of the deck, no slide text
-    mode: 'preview', disclaimer: APPROVED_DISCLAIMER, previewMarker: DECK_PREVIEW_MARKER,
+    ...(release ? { mode: 'final' as const, previewMarker: null } : { mode: 'preview' as const, previewMarker: DECK_PREVIEW_MARKER }),
+    disclaimer: APPROVED_DISCLAIMER,
     content, now: opts.now,
   }, lib);
   if (out.kind === 'nothing-selected') return out;
-  await scanMarker(out.deck.bytes, lib);
+  if (release) await scanNoMarker(out.deck.bytes, lib);
+  else await scanMarker(out.deck.bytes, lib);
   const what = req.scope === 'full' ? { kind: 'full' as const }
     : req.scope === 'section' ? { kind: 'section' as const, title: plan.manifest.sections.find((s) => s.id === req.sectionId)?.title ?? req.sectionId }
       : { kind: 'picked' as const };
