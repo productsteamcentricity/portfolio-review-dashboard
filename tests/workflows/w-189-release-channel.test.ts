@@ -238,7 +238,7 @@ describe('W-189: the release page says nothing of a preview', () => {
       const strip = (t: string): string => t
         .replace(mod.footerLead('preview'), 'FOOTER').replace(mod.footerLead('release'), 'FOOTER')
         .replaceAll(`Every slide carries "${DECK_PREVIEW_MARKER}".`, '').replaceAll(DECK_PREVIEW_MARKER, '')
-        .replace(/\((?:preview|release) channel\)/g, '(CHANNEL channel)').replace(/_PREVIEW(?=\.(?:pptx|xlsx))/g, '')
+        .replace(/\((?:preview|release) channel\)/g, '(CHANNEL channel)').replace(/_PREVIEW(?=\.(?:pptx|xlsx|png))/g, '')
         .replace(/\s+/g, ' ').trim();
       assert.equal(strip(tr), strip(tp), `${s.id}: the same page once the marker is taken out`);
     }
