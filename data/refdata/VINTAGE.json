@@ -2,12 +2,12 @@
   "blocks": {
     "AIF_PERF": {
       "asOn": null,
-      "asOnReason": "the embedded data records no as-on date for this block",
+      "asOnReason": "the entries are of more than one date: DATA_DATES.aif, or the entry's own asOn",
       "asOnStatus": "NOT AVAILABLE IN SUPPLIED DATA",
       "class": "C source; this derived block is published in index.html (06: derived only)",
       "file": "AIF_PERF.json",
-      "records": 12,
-      "sha256": "cce62b978e38e8e9afd2c1fe7ff02df7501ab21454e7c3a0559cb5eb44d6a86a",
+      "records": 18,
+      "sha256": "ddcabb6964702983161219e049e3a4d3e04fd99863f286942a41afd975283a20",
       "source": "DS-P2 AIF Performance"
     },
     "BENCHMARKS": {
@@ -21,12 +21,12 @@
       "source": "DS-O7 category to benchmark map, Centricity owner table"
     },
     "BENCH_RET": {
-      "asOn": "2026-11-30",
+      "asOn": "2026-12-15",
       "asOnFrom": "DATA_DATES.performance",
       "class": "P",
       "file": "BENCH_RET.json",
       "records": 108,
-      "sha256": "5e5c8ec0ffa51fdc02044fe6e102c39f3e99a528c8655dc5dd0a95ea566fc0e0",
+      "sha256": "137cedffa3e76af899da14de6550c1684ba8a8ac56aa3e5dd46b7438682534b5",
       "source": "DS-V1 Daily MF Monitor (Regular), Accord"
     },
     "DEBT_ANALYTICS": {
@@ -132,21 +132,21 @@
       "source": "DS-V4 Expense Ratio, Accord"
     },
     "MF_PERF": {
-      "asOn": "2026-11-30",
+      "asOn": "2026-12-15",
       "asOnFrom": "DATA_DATES.performance",
       "class": "P",
       "file": "MF_PERF.json",
-      "records": 2163,
-      "sha256": "f0d0551a71c9a0c93fcc45dc8969b1d3a8b1d4bad245624275a0a85f02d18743",
+      "records": 2174,
+      "sha256": "d7f93bff7ae196a9a03add36fec4f434ffb4c41aa3ec5cd93307324fa4963a59",
       "source": "DS-V1 Daily MF Monitor (Regular), Accord"
     },
     "MF_PERF_DIRECT": {
-      "asOn": "2026-11-30",
+      "asOn": "2026-12-15",
       "asOnFrom": "DATA_DATES.direct",
       "class": "P",
       "file": "MF_PERF_DIRECT.json",
-      "records": 1785,
-      "sha256": "fc2114013960fa7b3b4d621a242b8c7e5a2c33c7c04bdb75056a6023efa65518",
+      "records": 1794,
+      "sha256": "aee8fd3455505e8504ca89609eb24de0a7c716d17f8f74429f4aac7096327950",
       "source": "DS-V2 Daily MF Monitor (Direct), Accord"
     },
     "MF_RISK": {
@@ -158,14 +158,23 @@
       "sha256": "8073e0c07e344410060a7d35f924007e9b25f4fb813034dbe7dfada73a8ac52d",
       "source": "DS-H2 Fund Risk Ratios, in-house"
     },
+    "PA_BENCH": {
+      "asOn": "2026-11-30",
+      "asOnFrom": "DATA_DATES.pms",
+      "class": "P",
+      "file": "PA_BENCH.json",
+      "records": 108,
+      "sha256": "af8be5c22061155172a1588ace8df97a0077c78cdf91d02b0d37e43b9b2ae364",
+      "source": "DS-V1 benchmark rows at the date of the PMS and AIF tables; BSE 500 from the PMS and AIF Performance workbook"
+    },
     "PMS_PERF": {
       "asOn": null,
-      "asOnReason": "the embedded data records no as-on date for this block",
+      "asOnReason": "the entries are of more than one date: DATA_DATES.pms, or the entry's own asOn",
       "asOnStatus": "NOT AVAILABLE IN SUPPLIED DATA",
       "class": "C source; this derived block is published in index.html (06: derived only)",
       "file": "PMS_PERF.json",
-      "records": 721,
-      "sha256": "28e1f9de3714dfa8c81fdcbea46a5d11344723f502020f2d22e29f9d373f248a",
+      "records": 727,
+      "sha256": "4ecd4c3e81b4a7a866942cc31cbe1640b8fd3dd26278cf164a00651ad7336556",
       "source": "DS-P1 PMS Scheme Performance"
     },
     "PRODUCT_CLASS_RULES": {
@@ -179,21 +188,21 @@
       "source": "D-7 owner labels, Centricity owner table"
     },
     "SIF_PERF": {
-      "asOn": "2026-11-30",
+      "asOn": "2026-12-15",
       "asOnFrom": "DATA_DATES.sif",
       "class": "P",
       "file": "SIF_PERF.json",
       "records": 41,
-      "sha256": "841d827ad728811b04e69389fda17240f4ae6f88929e9785a9d6afe2d52072fd",
+      "sha256": "61de38273c177a1fab9d73610bf703e64adce4fdf09b6003c6aa22711949f476",
       "source": "DS-V3 SIF Monitor, Accord"
     },
     "SIF_PERF_DIRECT": {
-      "asOn": "2026-11-30",
+      "asOn": "2026-12-15",
       "asOnFrom": "DATA_DATES.sifDirect",
       "class": "P",
       "file": "SIF_PERF_DIRECT.json",
       "records": 41,
-      "sha256": "7f42122064f045168b793d214b3a89225304ae59097879d44d6f43bb29c63037",
+      "sha256": "e3c29a2474b5d8ddae6e3a8e51db1b490ba83ffc5350b2a211bf0bc53a95e944",
       "source": "DS-V3 SIF Monitor (Direct), Accord"
     },
     "STOCK_INFO": {
@@ -227,18 +236,20 @@
       "source": "DS-O1 Tax rules, Centricity owner table"
     }
   },
-  "dataMonth": "2026-11",
+  "dataMonth": "2026-12",
   "dataMonthRule": "the month of DATA_DATES.performance, the MF Monitor date the legacy page shows as its performance data date",
   "extractedFrom": "index.html script blocks window.REFDATA and window.MF_ER_TABLE (and MARKET_UPDATE_DATA when the page has it), by scripts/data-extract.ts",
   "legacyDataDates": {
+    "aif": "30 Nov 2026",
     "analytics": "30 Nov 2026",
-    "direct": "30 Nov 2026",
+    "direct": "15 Dec 2026",
     "fmgr": "31 Aug 2026",
-    "performance": "30 Nov 2026",
+    "performance": "15 Dec 2026",
+    "pms": "30 Nov 2026",
     "ranks": "15 Aug 2026",
     "risk": "30 Nov 2026",
-    "sif": "30 Nov 2026",
-    "sifDirect": "30 Nov 2026"
+    "sif": "15 Dec 2026",
+    "sifDirect": "15 Dec 2026"
   },
   "notExtracted": {
     "DATA_DATES": "kept in VINTAGE.json as legacyDataDates (parity row E-107)",

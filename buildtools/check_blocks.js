@@ -50,6 +50,7 @@ if (B.MARKET_UPDATE_DATA) { const d = B.MARKET_UPDATE_DATA; if (!d.slides || d.s
 if (B.MARKET_UPDATE_IMAGES) ok('MARKET_UPDATE_IMAGES ' + B.MARKET_UPDATE_IMAGES.length + ' slides, ' + B.MARKET_UPDATE_IMAGES.reduce((t, s) => t + s.length, 0).toLocaleString() + ' bytes');
 console.log('== dates');
 console.log('  was ' + JSON.stringify(REF.DATA_DATES)); console.log('  now ' + JSON.stringify(B.DATA_DATES));
-['analytics', 'performance', 'direct'].forEach(k => { if (B.DATA_DATES[k] === REF.DATA_DATES[k]) fail('DATA_DATES.' + k + ' did not advance'); });
+/* an issue inside a month brings the monitors only: the analytics date must move only with its blocks */
+(B.EQUITY_ANALYTICS ? ['analytics', 'performance', 'direct'] : ['performance', 'direct']).forEach(k => { if (B.DATA_DATES[k] === REF.DATA_DATES[k]) fail('DATA_DATES.' + k + ' did not advance'); });
 console.log(fails ? ('\n' + fails + ' FAILURE(S)') : '\nall checks passed');
 process.exit(fails ? 1 : 0);

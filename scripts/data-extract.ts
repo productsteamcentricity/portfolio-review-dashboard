@@ -30,7 +30,7 @@ export const REFDATA_KEYS = [
   'FUND_RANKS', 'FUND_RANKS_META', 'FUND_MGR', 'FUND_MGR_META', 'TAX_RULES', 'DATA_DATES', 'EQUITY_ANALYTICS',
   'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'MF_PERF', 'MF_PERF_DIRECT', 'PMS_PERF', 'AIF_PERF', 'BENCHMARKS',
   'BENCH_RET', 'STOCK_INFO', 'STOCK_RET', 'MF_RISK', 'MF_BENCHMARKS', 'MF_CAT_BM', 'SIF_PERF', 'PRODUCT_CLASS_RULES',
-  'SIF_PERF_DIRECT',
+  'SIF_PERF_DIRECT', 'PA_BENCH',
 ] as const;
 
 /** REFDATA keys that are not written as their own file, and why. */
@@ -52,9 +52,16 @@ const AS_ON_KEY: Readonly<Record<string, string>> = {
   MF_PERF_DIRECT: 'direct',
   SIF_PERF: 'sif',
   SIF_PERF_DIRECT: 'sifDirect',
+  PA_BENCH: 'pms',
   FUND_MGR: 'fmgr',
   MF_RISK: 'risk',
   FUND_RANKS_CODES: 'ranks',
+};
+
+/** Blocks whose entries are of more than one date: no single as-on date is given for them. */
+const MIXED_DATES: Readonly<Record<string, string>> = {
+  PMS_PERF: 'the entries are of more than one date: DATA_DATES.pms, or the entry\'s own asOn',
+  AIF_PERF: 'the entries are of more than one date: DATA_DATES.aif, or the entry\'s own asOn',
 };
 
 /** The data source of each block (docs/new-build/06-data-source-inventory.md) and its publication class. */
@@ -64,6 +71,7 @@ const SOURCE: Readonly<Record<string, { source: string; class: string }>> = {
   MF_PERF_DIRECT: { source: 'DS-V2 Daily MF Monitor (Direct), Accord', class: 'P' },
   SIF_PERF: { source: 'DS-V3 SIF Monitor, Accord', class: 'P' },
   SIF_PERF_DIRECT: { source: 'DS-V3 SIF Monitor (Direct), Accord', class: 'P' },
+  PA_BENCH: { source: 'DS-V1 benchmark rows at the date of the PMS and AIF tables; BSE 500 from the PMS and AIF Performance workbook', class: 'P' },
   MF_ER_TABLE: { source: 'DS-V4 Expense Ratio, Accord', class: 'P' },
   EQUITY_ANALYTICS: { source: 'DS-V5 Equity Analytics, Accord', class: 'P' },
   HYBRID_ANALYTICS: { source: 'DS-V6 Hybrid Analytics, Accord', class: 'P' },
@@ -219,7 +227,7 @@ export function renderRefdata(html: string): Map<string, string> {
     else {
       Object.assign(entry, {
         asOn: null, asOnStatus: 'NOT AVAILABLE IN SUPPLIED DATA',
-        asOnReason: dateKey === undefined ? 'the embedded data records no as-on date for this block'
+        asOnReason: dateKey === undefined ? (MIXED_DATES[name] ?? 'the embedded data records no as-on date for this block')
           : `DATA_DATES.${dateKey} is missing or not a date`,
       });
     }

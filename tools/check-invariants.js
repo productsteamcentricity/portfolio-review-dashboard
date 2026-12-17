@@ -45,7 +45,7 @@ const MARKERS = [                                   /* the same markers tools/en
 const APP_BLOCKS = ['engine', 'exporters', 'parsers', 'app_ui', 'boot'];
 const NETWORK = [/\bfetch\s*\(/, /XMLHttpRequest/, /\bWebSocket\b/, /\bEventSource\b/, /sendBeacon/, /\bimport\s*\(/,
   /https?:\/\//, /navigator\.serviceWorker/, /\bnew\s+Worker\s*\(/];
-const ENGINE_KEYS = ['palette', 'FONT', 'amcDisplay', 'amcKey', 'normalize', 'matchInstrument', 'matchPMS', 'resolveBench',
+const ENGINE_KEYS = ['palette', 'FONT', 'amcDisplay', 'amcKey', 'normalize', 'matchInstrument', 'matchPMS', 'perfDated', 'perfNote', 'resolveBench',
   'benchmarkFor', 'bucketDefs', 'parseBaseRows', 'assetLabel', 'computeReview', 'computeTaxation', 'taxClassOf', 'taxClassify',
   'taxApplyAssumptions', 'taxAssumeFor', 'taxDefaults', 'xirr', 'aiaCompute', 'aiaWeights', 'aiaAmcCap', 'aiaOvBands', 'fmt',
   'buildPPTX', 'buildXLSX', 'parsers'];
@@ -55,8 +55,9 @@ const REF_KEYS = ['FUND_RANKS', 'FUND_RANKS_META', 'FUND_MGR', 'FUND_MGR_META', 
   'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'MF_PERF', 'MF_PERF_DIRECT', 'PMS_PERF', 'AIF_PERF',
   'BENCHMARKS', 'BENCH_RET', 'STOCK_INFO', 'STOCK_RET', 'MF_RISK', 'MF_BENCHMARKS', 'MF_CAT_BM', 'SIF_PERF',
   'PRODUCT_CLASS_RULES',   /* LP-16, contract I-40 */
-  'SIF_PERF_DIRECT'];   /* CR-0016 */
-const DATE_KEYS = ['analytics', 'performance', 'direct', 'ranks', 'fmgr', 'sif', 'risk', 'sifDirect'];
+  'SIF_PERF_DIRECT',   /* CR-0016 */
+  'PA_BENCH'];   /* CR-0018 */
+const DATE_KEYS = ['analytics', 'performance', 'direct', 'ranks', 'fmgr', 'sif', 'risk', 'sifDirect', 'pms', 'aif'];
 
 let fails = 0, warns = 0;
 const pass = m => console.log('  PASS  ' + m);

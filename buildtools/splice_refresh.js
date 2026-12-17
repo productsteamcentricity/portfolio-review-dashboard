@@ -65,6 +65,7 @@ const NEW = {};
 order.forEach(k => { NEW[k] = (k in B) ? B[k] : REF[k]; });
 if (B.SIF_PERF && !('SIF_PERF' in NEW)) NEW.SIF_PERF = B.SIF_PERF;
 if (B.SIF_PERF_DIRECT && !('SIF_PERF_DIRECT' in NEW)) NEW.SIF_PERF_DIRECT = B.SIF_PERF_DIRECT;   /* CR-0016 */
+if (B.PA_BENCH && !('PA_BENCH' in NEW)) NEW.PA_BENCH = B.PA_BENCH;   /* CR-0018 */
 ['DATA_DATES', 'FUND_MGR_META'].forEach(k => { if (B[k]) NEW[k] = B[k]; });
 const changed = Object.keys(NEW).filter(k => JSON.stringify(NEW[k]) !== JSON.stringify(REF[k]));
 console.log('REFDATA blocks replaced: ' + changed.join(', '));
