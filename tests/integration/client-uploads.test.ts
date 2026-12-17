@@ -8,7 +8,9 @@
 //   - Beta AIF Percent and Gamma AIF Fraction are read but no holding uses them: listed "not used by any holding";
 //   - Remove gives back the embedded result exactly (the review's look-through deep-equal to the one before the upload);
 //   - a workbook with a sheet named "PMS" and no statement headings is refused, naming the performance input;
-//   - the bonds file is read and checked, and no figure changes (the engine has no route for a directly held bond).
+//   - the bonds file is read and checked; with no bond of its names in the book no figure changes; W-188 (D215): a held
+//     "HDFC Bank NCD 2030" (NCD, 1 Cr) takes the file's 60 / 40 split, whichever file is picked first, and Remove gives
+//     back the look-through without it.
 // No date is computed anywhere. W-95 (the owner's rulings of 8 and 10 Dec 2026): with no date typed, the statement takes the
 // base file's latest Valuation Date, else the review's as-on date; this book has no Valuation Date column, so it takes the
 // as-on date, 30 Sep 2026, marked "(review as-on date)".
@@ -41,7 +43,7 @@ import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { BONDS_RULE_TEXT, clientUploadSlotView, sameNameAsEmbedded, SAME_NAME_TEXT } from '../../app/src/views/client-upload-report.ts';
 import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
-import { equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_AS_ON } from '../../app/src/views/lookthrough.ts';
+import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_AS_ON, LT_UPLOAD_MARK, LT_UPLOAD_SUFFIX_AS_ON } from '../../app/src/views/lookthrough.ts';
 import { SOA_DATE_TEXT, soaDateAsOnText } from '../../app/src/views/client-upload-report.ts';
 import { UPLOAD_DATE_AS_ON_METHOD } from '../../app/src/engine/lookthrough/client-uploads.ts';
 
@@ -64,12 +66,12 @@ function uploadWiring(): NodeWiring {
     loadBonds: (b, f) => loadBonds(b, f, xlsx),
     clientUploadsMerge: (u) => {
       const embedded = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT)!;
-      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u));
+      const { sources: _s, ...meta } = withClientUploads(embedded, u.soa, u.bonds, uploadDateOf(u), u.bondsDate ?? null);
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) };
     },
     lookthrough: (review, overrides, uploads) => {
       if (!uploads) return w.lookthrough!(review, overrides);
-      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads)).sources;
+      const sources = withClientUploads(lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT)!, uploads.soa, uploads.bonds, uploadDateOf(uploads), uploads.bondsDate ?? null).sources;
       const ctx = buildLookthroughContext(sources, committedMatchContext(overrides));
       return lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
@@ -568,5 +570,49 @@ describe('W-73: the slot never says "In use" for a scheme nothing draws weight f
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'neg.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ['PMS', 'Neg PMS', 'Hedge Ltd.', '', -10, 'Bank', 'INE000000000', 'Large Cap']] }) });
     const r = soaSlot(store.get()).refusal!;
     assert.deepEqual(r.details, ['Neg PMS: no row with a usable holding: 1 row has a negative Holding(%)', 'A row is not usable when its Holding(%) is blank, not a number, zero or negative.']);
+  });
+});
+
+describe('W-188 (D215): a bond held directly takes the bonds file, through the store', () => {
+  const BOND_BOOK = (): Uint8Array => bookBytes(loadSheetJS(), [bookRow({ name: 'Alpha', asset: 'Equity', product: 'PMS', mv: CR, folio: 'P1' }),
+    bookRow({ name: 'HDFC Bank NCD 2030', asset: 'Debt', product: 'NCD', mv: CR, folio: 'N1' })]);
+  const fresh = () => {
+    const store = createStore({ wiring: uploadWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'book.xlsx', bytes: BOND_BOOK() });
+    store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
+    store.dispatch({ type: 'accept' });
+    assert.ok(store.get().review);
+    return store;
+  };
+  const bondLt = (s: AppState) => {
+    const h = s.review!.holdings.find((x) => x.instrumentName === 'HDFC Bank NCD 2030')!;
+    return s.lookthrough.result!.holdings.find((x) => x.holdingId === h.id)!;
+  };
+  const pick = (store: ReturnType<typeof fresh>, kind: 'soa' | 'bonds') =>
+    store.dispatch({ type: 'client-upload-picked', kind, fileName: `${kind}.xlsx`, bytes: kind === 'soa' ? STATEMENT() : BONDS() });
+
+  test('the bond reads the file (60 / 40), dated with the review\'s as-on date; the slot names its holding; order and Remove', () => {
+    const a = fresh();
+    const none = JSON.stringify(a.get().lookthrough.result);
+    assert.equal(bondLt(a.get()).provider, 'none');
+    pick(a, 'soa');
+    const soaOnly = JSON.stringify(a.get().lookthrough.result);
+    pick(a, 'bonds');
+    const lt = bondLt(a.get());
+    assert.deepEqual([lt.provider, lt.debt!.weightPct, Object.fromEntries(lt.debt!.ratings.map((r) => [r.label, r.pct]))], ['bonds-upload', 100, { 'CRISIL AAA': 60, 'ICRA AA+': 40 }]);
+    const b = fresh();
+    pick(b, 'bonds');
+    pick(b, 'soa');
+    assert.equal(JSON.stringify(b.get().lookthrough.result), JSON.stringify(a.get().lookthrough.result), 'the order of loading does not matter');
+    const s = a.get();
+    const vm = clientUploadSlotView('bonds', s.clientUploads.bonds, { baseAccepted: true, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: null, holdings: s.review!.holdings });
+    assert.equal(vm.chip, 'In use, see the notes');
+    assert.equal(vm.notes.find((n) => n.id === 'use')!.lines[1], 'HDFC Bank NCD 2030: used by HDFC Bank NCD 2030.');
+    const debt = debtVM(s.lookthrough.result!.scopes.find((x) => x.basis.key === 'family')!, { unit: s.review!.displayUnit });
+    assert.deepEqual(debt.contributors.map((c) => c.uploadMark), [`${LT_UPLOAD_MARK}, 30 Sep 2026${LT_UPLOAD_SUFFIX_AS_ON}`]);
+    a.dispatch({ type: 'client-upload-remove', kind: 'bonds' });
+    assert.equal(JSON.stringify(a.get().lookthrough.result), soaOnly, 'Remove gives back the look-through without the file');
+    a.dispatch({ type: 'client-upload-remove', kind: 'soa' });
+    assert.equal(JSON.stringify(a.get().lookthrough.result), none);
   });
 });
