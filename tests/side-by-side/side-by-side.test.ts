@@ -204,8 +204,8 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     // S3: a scheme the Regular block carries only as a Direct plan: both builds show its Regular-block record in the
     // Regular list and its Direct-block record in the Direct list, alike but for the since-inception return: the fund
     // is under one year old (inception 18 Aug 2026), so the new build shows it as an absolute return (KI-302, the owner's
-    // answer of 28 Nov 2026; SB-59, SB-60), counted to the day each block is priced to (in November 2026 both blocks are
-    // priced to Mon 30 Nov 2026, 104 days), where the live page shows the data's annualised figure. The November data names
+    // answer of 28 Nov 2026; SB-59, SB-60), counted to the day each block is priced to (in December 2026 both blocks are
+    // priced to Tue 15 Dec 2026, 119 days), where the live page shows the data's annualised figure. The data names
     // the record "Zerodha CASE Arbitrage Fund(G)-Direct Plan"; the holding keeps the name it was written with
     const z = 'zerodha arbitrage fund(g)-direct plan';
     const REC = 'Zerodha CASE Arbitrage Fund(G)-Direct Plan';
@@ -215,12 +215,12 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     for (const [t, v] of Object.entries(row('regular', 'hybrid mf', z).returns)) {
       if (t !== 'SI') assert.equal(v, fig(MF, REC, t), `S3 regular ${t}`);
     }
-    // by hand: 1.065678^(104/365) - 1 = e^(0.063611 x 0.284932) - 1 = 1.8290%, in both lists (the Regular and the Direct
-    // data both give 6.5678% annualised)
+    // by hand: 1.057708^(119/365) - 1 = e^(0.056104 x 0.326027) - 1 = 1.8460%, in both lists (the Regular and the Direct
+    // data both give 5.7708% annualised)
     const near = (a: number | null | undefined, b: number): boolean => typeof a === 'number' && Math.abs(a - b) < 5e-5;
-    assert.ok(near(row('regular', 'hybrid mf', z).returns.SI, 1.829), `S3 regular SI ${row('regular', 'hybrid mf', z).returns.SI}`);
-    assert.ok(near(next.performance!.find((x) => x.key === `direct | hybrid mf | fund | ${z}`)!.returns.SI, 1.829), 'S3 direct SI');
-    assert.equal(legacy.performance!.find((x) => x.key === `regular | hybrid mf | fund | ${z}`)!.returns.SI, 6.5678, 'the live page: the annualised figure');
+    assert.ok(near(row('regular', 'hybrid mf', z).returns.SI, 1.846), `S3 regular SI ${row('regular', 'hybrid mf', z).returns.SI}`);
+    assert.ok(near(next.performance!.find((x) => x.key === `direct | hybrid mf | fund | ${z}`)!.returns.SI, 1.846), 'S3 direct SI');
+    assert.equal(legacy.performance!.find((x) => x.key === `regular | hybrid mf | fund | ${z}`)!.returns.SI, 5.7708, 'the live page: the annualised figure');
   });
 
   test('the performance probe: AIF and SIF buckets, Dividend Yield, Contra and Value funds (kit phase 2 (c))', () => {
@@ -229,7 +229,7 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
       const j = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', `${n}.json`), 'utf8')) as Record<string, unknown>;
       return ((j as { data?: unknown }).data ?? j) as Record<string, { r?: Record<string, number | null> }>;
     };
-    const AIF = block('AIF_PERF'), SIF = block('SIF_PERF'), SIFD = block('SIF_PERF_DIRECT'), BENCH = block('BENCH_RET'), MFD = block('MF_PERF_DIRECT');
+    const AIF = block('AIF_PERF'), SIF = block('SIF_PERF'), SIFD = block('SIF_PERF_DIRECT'), BENCH = block('PA_BENCH'), MFD = block('MF_PERF_DIRECT');
     const rowOf = (s: SbsSide, key: string) => s.performance!.find((x) => x.key === key);
     // every AIF and SIF fund row on both sides shows its own record's figures (each tenor of the bucket's columns)
     for (const s of [legacy, next]) {
@@ -250,7 +250,8 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
       // the SIF bucket has no benchmark rows by design, on both sides
       assert.ok(!s.performance!.some((x) => x.bucket === 'SIF' && x.kind === 'bench'), `${s.engine}: a SIF benchmark`);
     }
-    // KI-024 both ways: the equity AIF (Mid Cap) takes Nifty Midcap 150 on both sides, with BENCH_RET's figures; a group not
+    // KI-024 both ways: the equity AIF (Mid Cap) takes Nifty Midcap 150 on both sides, with PA_BENCH's figures (CR-0018:
+    // the AIF table's own date, not the monitor's); a group not
     // all Equity takes none in the new build (SB-49, SB-58)
     for (const list of ['regular', 'direct']) {
       for (const s of [legacy, next]) {

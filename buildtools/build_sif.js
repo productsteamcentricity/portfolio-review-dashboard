@@ -16,7 +16,11 @@
        loaded as Regular or the other way round.
 
      node buildtools/build_sif.js --src "<file.xlsx>" --date "30 Nov 2026"
-          --out <blocks.json> [--plan direct] [--allow-gone]
+          --out <blocks.json> [--plan direct] [--allow-gone] [--as-on "15 Dec 2026"]
+
+   --as-on is for an issue of a day inside a month: its corpus column still holds
+   the month-end (--date), its returns are as on that day. The day must fall in the
+   month after --date, and be in the file's name.
    ========================================================================== */
 'use strict';
 const fs = require('fs'); const path = require('path');
@@ -28,11 +32,17 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 /* a date cell arrives a few seconds before local midnight: half a day on, read in UTC, gives its calendar day */
 const dayText = d => { const t = new Date(d.getTime() + 12 * 3600 * 1000); return t.getUTCDate() + ' ' + MON[t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };
 
+const ASON = arg('as-on');
 const SRC = arg('src'), DATE = arg('date'), OUT = arg('out'), PLAN = arg('plan') || 'regular';
 if (PLAN !== 'regular' && PLAN !== 'direct') throw new Error('--plan is regular or direct');
 const BLOCK = PLAN === 'direct' ? 'SIF_PERF_DIRECT' : 'SIF_PERF', DATE_KEY = PLAN === 'direct' ? 'sifDirect' : 'sif';
 if (!SRC || !OUT || !/^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(DATE || '')) throw new Error('usage: --src <xlsx> --date "30 Nov 2026" --out <blocks.json> [--allow-gone]');
 const H = load(); const X = H.XLSX, E = H.E, REF = H.REF;
+if (ASON) {
+  const p = t => { const m = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(t || ''); return m && MON.indexOf(m[2]) >= 0 ? { d: +m[1], m: +m[3] * 12 + MON.indexOf(m[2]) } : null; };
+  const a = p(ASON), b = p(DATE); if (!a || a.m !== b.m + 1) stop('--as-on ' + ASON + ' is not a day of the month after ' + DATE);
+  const [ad, am, ay] = ASON.split(' '); if (!new RegExp('(^|\\D)' + ad + '(st|nd|rd|th)?[\\s_-]+' + am + '[a-z]*[\\s_-]+(20)?' + ay.slice(2) + '(\\D|$)', 'i').test(path.basename(SRC))) stop('the file name does not say ' + ASON);
+}
 const rows = aoaOf(X, SRC); const h = rows.findIndex((r, i) => i < 20 && r && clean(r[0]) === 'Scheme Name'); if (h < 0) stop('header row "Scheme Name" not found');
 const cM = rows[h].findIndex(c => clean(c) === 'Month End'); if (cM < 0) stop('no "Month End" column: the file cannot be dated');
 const ends = rows.slice(h + 1).map(r => (r || [])[cM]).filter(v => v instanceof Date).sort((a, b) => b - a);
@@ -52,5 +62,5 @@ if (PLAN === 'direct') {
   console.log('Regular schemes with a Direct plan by exact name: ' + (reg.length - none.length) + ' of ' + reg.length + (none.length ? '; without: ' + none.join(' | ') : '') + (extra.length ? '; Direct without a Regular: ' + extra.join(' | ') : ''));
 }
 added.forEach(k => console.log('  + ' + k)); s.stats.notLaunched.forEach(k => console.log('  not launched: ' + k));
-fs.writeFileSync(OUT, JSON.stringify({ blocks: { [BLOCK]: now, DATA_DATES: Object.assign({}, REF.DATA_DATES, { [DATE_KEY]: DATE }) }, report: { source: path.basename(SRC), added, gone, stats: s.stats } }));
+fs.writeFileSync(OUT, JSON.stringify({ blocks: { [BLOCK]: now, DATA_DATES: Object.assign({}, REF.DATA_DATES, { [DATE_KEY]: ASON || DATE }) }, report: { source: path.basename(SRC), added, gone, stats: s.stats } }));
 console.log('wrote ' + OUT);

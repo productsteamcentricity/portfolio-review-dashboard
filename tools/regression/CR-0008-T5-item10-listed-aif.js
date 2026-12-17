@@ -54,6 +54,9 @@ console.log('--- 1. taxClassify: a Listed AIF is Category III, marked ---');
 const cls = h => E.taxClassify(Object.assign({ product: 'AIF', asset: 'Equity', category: '', name: 'Synthetic Opportunities Fund' }, h), REF);
 const matched = (key, h) => cls(Object.assign({ name: key, perfSrc: 'AIF', perfKey: key }, h));
 const stated3 = x => x.cls === CAT3 && !x.catRuled && !x.catAssumed;
+/* an entry that says long-short (Inquant Debt Plus, Dec 2026) is Category III in the long-short row */
+const rowOf = k => /long[\s-]?short/i.test(REF.AIF_PERF[k].category) ? CAT3LS : CAT3;
+const statedAs = (k, x) => x.cls === rowOf(k) && !x.catRuled && !x.catAssumed;
 const stated12 = x => x.cls === EQ12 && !x.catRuled && !x.catAssumed;
 ok(listedKeys.length > 0 && cat3Keys.length > 0, 'AIF_PERF holds "Listed AIF" funds and a Category III fund (' + listedKeys.length + ' and ' + cat3Keys.length + ' of ' + keys.length + ' when this was written: 11, 1 and 12)');
 ok(cls({ category: 'Listed AIF' }).cls === CAT3 && cls({ category: 'Listed AIF' }).catRuled === true && !cls({ category: 'Listed AIF' }).catAssumed,
@@ -185,7 +188,7 @@ listedKeys.forEach((k, i) => {
 ok(listedKeys.length >= 1, 'the data holds at least one Listed AIF entry for the checks above (it held 11 when stage S10 was written)');
 /* stage S11 (ARC-01's pre-check of S10): step 2 uses the same name equality, so a genuine Category III entry written "Name AIF" or "Name (AIF)" is read as stated, not as an assumed Category I or II */
 cat3Keys.forEach((k, i) => {
-  ok([k, k + ' AIF', k + ' (AIF)'].every(nm => stated3(dbl(nm, k))) && [k + ' Series 2', k + ' Zeta', k + ' AIF Zeta'].every(nm => asm(dbl(nm, k))),
+  ok([k, k + ' AIF', k + ' (AIF)'].every(nm => statedAs(k, dbl(nm, k))) && [k + ' Series 2', k + ' Zeta', k + ' AIF Zeta'].every(nm => asm(dbl(nm, k))),
     'Category III entry ' + (i + 1) + ' of ' + cat3Keys.length + ': its name, "Name AIF" and "Name (AIF)" are Category III, as stated by the data, no mark; "Name Series 2", "Name Zeta" and "Name AIF Zeta" are Category I or II, assumed');
 });
 ok(stated12(mx('Synthetic Alpha Strategy Fund AIF', 'Synthetic Alpha Strategy Fund')) && stated12(mx('Synthetic Alpha Strategy Fund (AIF)', 'Synthetic Alpha Strategy Fund')) && asm(mx('Synthetic Alpha Strategy Fund AIF Zeta', 'Synthetic Alpha Strategy Fund')) &&
@@ -204,7 +207,7 @@ ok(matched(LK, { category: 'Listed AIF' }).catRuled === true, 'own category "Lis
 ok(cls({ perfSrc: 'MF', perfKey: LK }).cls === EQ12 && cls({ perfSrc: 'MF', perfKey: LK }).catAssumed === true && cls({ perfSrc: 'AIF', perfKey: 'No Such Fund' }).catAssumed === true && cls({ perfKey: LK }).catAssumed === true,
   'an entry counts only when the holding matched an AIF entry: another source, an unknown key, or none is nothing stated');
 const all = keys.map(k => [k, matched(k), cls({ category: REF.AIF_PERF[k].category, name: k })]);
-ok(all.filter(x => x[1].catRuled && x[1].cls === CAT3).length === listedKeys.length && all.filter(x => x[1].cls === CAT3 && !x[1].catRuled && !x[1].catAssumed).length === cat3Keys.length &&
+ok(all.filter(x => x[1].catRuled && x[1].cls === CAT3).length === listedKeys.length && all.filter(x => cat3Keys.indexOf(x[0]) >= 0 && statedAs(x[0], x[1])).length === cat3Keys.length &&
    all.filter(x => x[2].catRuled && x[2].cls === CAT3).length === listedKeys.length && all.every(x => !x[1].catAssumed && !x[2].catAssumed),
   'AIF_PERF, matched or by its category: every Listed AIF fund is Category III, ruled; every Category III fund is Category III, stated; none is assumed');
 

@@ -1,0 +1,244 @@
+{
+  "readme": "Read by build_pms_aif.js. names: the workbook's strategy name (marks ^ and ** removed) to the page's entry; a name listed under new is added. onePagers: instruments of the Monthly Investment Reckoner that are not in the workbook, read from their own page (percent figures). retired: an entry of the page that a new one replaces (the same strategy under another name).",
+  "sheets": {
+    "Equity PMS": {
+      "block": "PMS_PERF",
+      "categories": {
+        "Large Cap Fund": "Large Cap",
+        "Multi Cap Fund": "Multi Cap",
+        "Mid & Small Cap": "Mid & Small Cap"
+      }
+    },
+    "Equity AIF": {
+      "block": "AIF_PERF",
+      "categories": {
+        "AIF (CAT III) - Listed Equity": "AIF (CAT III) - Listed Equity"
+      }
+    },
+    "Debt PMS": {
+      "block": "PMS_PERF",
+      "categories": {
+        "Neo Yield Enhancer": "Debt PMS",
+        "Phillip Conservative Credit Portfolio": "Debt PMS",
+        "Sundaram F.I.R.S.T. PMS": "Debt PMS"
+      }
+    }
+  },
+  "names": {
+    "Equity PMS": {
+      "ICICI Prudential Large cap": "ICICI Prudential - Large Cap Portfolio",
+      "Renaissance Opportunities Portfolio": "Renaissance - Opportunities Portfolio",
+      "Buoyant Capital- Opportunities Strategy": "Buoyant - Opportunities",
+      "UNIFI Blended PMS": "Unifi Blended - Rangoli",
+      "Stallion Asset Core Fund": "Stallion Asset - Core Fund",
+      "Abakkus All Cap PMS": "Abakkus - All Cap Approach",
+      "Karma Capital Wealth Builder": "Karma - Wealth Builder",
+      "Motilal Oswal Founders Portfolio": "Motilal Oswal-Founders",
+      "Sundaram SISOP": "Sundaram Alternate - SISOP",
+      "Girik Multi Cap Growth Equity Strategy": "Girik Capital - Multi Cap Growth Equity Strategy",
+      "Negen Capital- Sp. Situation & Dynamic All": "Negen Special Situations & Dynamic Allocation Strategy",
+      "Aditya Birla ISOP": "Aditya Birla Sun Life (ABSL) - India Special Opportunities (ISOP)",
+      "ICICI Prudential Value Strategy": "ICICI Prudential - Value Portfolio",
+      "Emkay Golden Decade PMS": "Emkay Investments - Indias Golden Decade of Growth",
+      "ICICI Pru PIPE Strategy": "ICICI Prudential - Pipe Portfolio",
+      "Abakkus Emerging Opportunities Fund": "Abakkus - Emerging Opportunities",
+      "Carnelian Shift Strategy": "Carnelian Capital - Shift Strategy",
+      "SageOne Core Portfolio PMS": "SageOne - Core Portfolio",
+      "Alf Accurate Budding Beasts PMS": "AlfAccurate Advisors - AAA Budding Beasts",
+      "Burman Capital Management PMS": "Burman Capital Management PMS",
+      "TCG Transformative Growth Portfolio": "TCG Transformative Growth Portfolio"
+    },
+    "Equity AIF": {
+      "Carnelian Bharat Amritkaal Fund": "Carnelian Bharat Amritkaal Fund",
+      "Buoyant Capital – Opportunities Strategy": "Buoyant Capital – Opportunities Strategy",
+      "Singularity Equity Fund I": "Singularity Equity Fund I",
+      "SageOne Flagship Growth OE Fund": "SageOne Flagship Growth OE Fund",
+      "Alchemy Leaders of Tomorrow": "Alchemy Leaders of Tomorrow",
+      "Alchemy Long Term Ventures Fund 3": "Alchemy Long Term Ventures Fund",
+      "Vedartha India Opportunities Fund I": "Vedartha India Opportunities Fund I",
+      "Emkay Emerging Stars Fund": "Emkay Emerging Stars Fund"
+    },
+    "Debt PMS": {
+      "Neo Yield Enhancer": "Neo Yield Enhancer"
+    }
+  },
+  "new": {
+    "Equity PMS": {
+      "Equinova Edge PMS": "Equinova Edge PMS"
+    },
+    "Equity AIF": {
+      "Motilal Oswal Founders Fund Series VII": "Motilal Oswal Founders Fund Series VII",
+      "Aionios Alpha Fund I": "Aionios Alpha Fund I"
+    },
+    "Debt PMS": {
+      "Phillip Conservative Credit Portfolio / Growth": "Phillip Conservative Credit Portfolio - Growth",
+      "Phillip Conservative Credit Portfolio / Regular Income": "Phillip Conservative Credit Portfolio - Regular Income",
+      "Sundaram F.I.R.S.T. PMS / Aggressive": "Sundaram FIRST Debt PMS - Aggressive",
+      "Sundaram F.I.R.S.T. PMS / Moderate": "Sundaram FIRST Debt PMS - Moderate",
+      "Sundaram F.I.R.S.T. PMS / Conservative": "Sundaram FIRST Debt PMS - Conservative"
+    }
+  },
+  "notes": {
+    "Singularity Equity Fund I": "Mid includes small cap",
+    "Phillip Conservative Credit Portfolio - Growth": "AUM of both options",
+    "Phillip Conservative Credit Portfolio - Regular Income": "AUM of both options",
+    "Motilal Oswal Founders Fund Series VII": "figures of Series VII; AUM of all series",
+    "Alchemy Long Term Ventures Fund": "figures of Series 3",
+    "Emkay Emerging Stars Fund": "figures of Series VII",
+    "Buoyant Capital – Opportunities Strategy": "AUM of all strategies",
+    "Carnelian Bharat Amritkaal Fund": "AUM of both series"
+  },
+  "sharedAum": {
+    "Phillip Conservative Credit Portfolio - Regular Income": "Phillip Conservative Credit Portfolio - Growth"
+  },
+  "onePagers": [
+    {
+      "block": "AIF_PERF",
+      "name": "Motilal Oswal Founders Fund",
+      "page": 45,
+      "what": "Founders Series I, the past-fund row",
+      "asOn": "30 Nov 2026",
+      "aum": 10985,
+      "inception": "2023-02-01",
+      "r": {
+        "1M": 8.67,
+        "3M": 0.63,
+        "6M": 12.58,
+        "1Y": 13.23,
+        "3Y": 16.95,
+        "5Y": null,
+        "SI": 23.84
+      },
+      "keepMcap": false,
+      "note": "figures of Series I; AUM of all series"
+    },
+    {
+      "block": "AIF_PERF",
+      "name": "Motilal Oswal Founders Fund Series I",
+      "page": 45,
+      "what": "Founders Series I, the past-fund row",
+      "asOn": "30 Nov 2026",
+      "aum": 10985,
+      "inception": "2023-02-01",
+      "r": {
+        "1M": 8.67,
+        "3M": 0.63,
+        "6M": 12.58,
+        "1Y": 13.23,
+        "3Y": 16.95,
+        "5Y": null,
+        "SI": 23.84
+      },
+      "note": "figures of Series I; AUM of all series",
+      "new": true,
+      "category": "Listed AIF"
+    },
+    {
+      "block": "AIF_PERF",
+      "name": "Northern Arc Money Market Alpha Fund - Class A2",
+      "new": true,
+      "page": 82,
+      "asOn": "30 Nov 2026",
+      "aum": 778,
+      "inception": "",
+      "category": "AIF (CAT III) - Debt",
+      "r": {
+        "1M": 9.14,
+        "3M": 9.51,
+        "6M": 9.43,
+        "1Y": 9.59,
+        "3Y": 9.62,
+        "5Y": 9.57,
+        "SI": 9.51
+      },
+      "note": "figures of Class A2, every period annualised; AUM of the fund"
+    },
+    {
+      "block": "AIF_PERF",
+      "name": "Northern Arc Money Market Alpha Fund - Class A3",
+      "new": true,
+      "page": 82,
+      "asOn": "30 Nov 2026",
+      "aum": 778,
+      "inception": "",
+      "category": "AIF (CAT III) - Debt",
+      "r": {
+        "1M": 8.78,
+        "3M": 9.15,
+        "6M": 9.06,
+        "1Y": 9.2,
+        "3Y": null,
+        "5Y": null,
+        "SI": 9.27
+      },
+      "note": "figures of Class A3, every period annualised; AUM of the fund"
+    },
+    {
+      "block": "AIF_PERF",
+      "name": "Inquant Debt Plus Fund",
+      "new": true,
+      "page": 101,
+      "asOn": "30 Nov 2026",
+      "aum": 160,
+      "inception": "Jan 2024",
+      "category": "AIF (CAT III) - Debt Long-Short",
+      "r": {
+        "1M": 1.52,
+        "3M": 3.37,
+        "6M": 7.2,
+        "1Y": 11.87,
+        "3Y": null,
+        "5Y": null,
+        "SI": 13.38
+      }
+    },
+    {
+      "block": "PMS_PERF",
+      "name": "Phillip Income Builder Portfolio",
+      "page": 78,
+      "what": "table Performance (IBP), Growth Option",
+      "asOn": "30 Nov 2026",
+      "category": "Debt PMS",
+      "inception": "",
+      "r": {
+        "1M": 1.1,
+        "3M": 3.2,
+        "6M": 6.3,
+        "1Y": 11.4,
+        "2Y": 11.5,
+        "3Y": null,
+        "5Y": null,
+        "SI": 13.8
+      },
+      "note": "figures of the Growth option"
+    },
+    {
+      "block": "PMS_PERF",
+      "name": "Phillip Income Builder Portfolio - Regular Income",
+      "new": true,
+      "page": 78,
+      "what": "table Performance (IBP), Regular Income",
+      "asOn": "30 Nov 2026",
+      "aum": null,
+      "category": "Debt PMS",
+      "inception": "",
+      "r": {
+        "1M": 1.1,
+        "3M": 3.3,
+        "6M": 6.4,
+        "1Y": 11.2,
+        "2Y": 12.0,
+        "3Y": null,
+        "5Y": null,
+        "SI": 14.0
+      }
+    }
+  ],
+  "retired": {
+    "PMS_PERF": {
+      "FIRST--Aggressive strategy": "Sundaram FIRST Debt PMS - Aggressive",
+      "FIRST--Moderate strategy": "Sundaram FIRST Debt PMS - Moderate",
+      "FIRST--Conservative strategy": "Sundaram FIRST Debt PMS - Conservative"
+    }
+  }
+}

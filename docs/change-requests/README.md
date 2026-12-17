@@ -31,4 +31,5 @@ Monthly data refreshes are recorded separately in [`../refresh-log/`](../refresh
 | [CR-0014](CR-0014-market-update-slides-dec-2026.md) | 10 Dec 2026 | The six Market Update slides replaced by the Dec 2026 pagers, labelled "Dec 2026"; nothing else changed | Live (PR #178, 10 Dec 2026) |
 | [CR-0016](CR-0016-sif-direct-returns.md) | 15 Dec 2026 | SIF Direct-plan returns in the Direct view of the Performance tab, on both dashboards | Published 16 Dec 2026 (PR #261) |
 | [CR-0017](CR-0017-debt-averages-sif-names-market-update.md) | 16 Dec 2026 | Hybrids in the debt averages, Tata SIF names, editable Market Update slides | Published 17 Dec 2026 (PR #271) |
+| [CR-0018](CR-0018-pms-aif-dates.md) | 17 Dec 2026 | The PMS and AIF tables state their own dates; performance refresh of 15 Dec 2026 | In review |
 | CR-0015 | 13 Dec 2026 | The live page's join of IRR-file transactions to holdings (prepared for the owner's approval, not published) | In preparation (the change request file comes with its branch) |

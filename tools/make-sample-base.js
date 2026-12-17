@@ -62,7 +62,7 @@ function pickSchemes(REF) {
     debt: bySheet('debt', 'DEBT_ANALYTICS').slice(0, 2),
     hybrid: bySheet('hybrid', 'HYBRID_ANALYTICS')[0],
     pms: Object.keys(REF.PMS_PERF).sort().find(k => REF.PMS_PERF[k].r && REF.PMS_PERF[k].r['1Y'] != null),
-    aif: Object.keys(REF.AIF_PERF).sort()[0],
+    aif: Object.keys(REF.AIF_PERF).filter(k => REF.AIF_PERF[k].category === 'Listed AIF').sort()[0],   /* a Listed AIF, so a new Category III fund does not change the book */
     sif: Object.keys(REF.SIF_PERF).sort()[0],
     stock: Object.keys(REF.STOCK_RET).sort().find(k => REF.STOCK_INFO[k] && REF.STOCK_INFO[k][0] === 'Large Cap' &&
       REF.STOCK_RET[k].r && REF.STOCK_RET[k].r['1Y'] != null && /[a-z]/.test(REF.STOCK_RET[k].n || ''))

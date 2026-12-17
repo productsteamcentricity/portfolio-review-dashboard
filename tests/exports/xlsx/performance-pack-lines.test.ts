@@ -15,6 +15,7 @@ import type { AcceptedPack } from '../../../app/src/ingest/screener-pack/types.t
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { DayNumber } from '../../../app/src/model/value.ts';
 import { readXlsx, sheetByName, sheetTable } from '../../helpers/xlsx-read.ts';
+import { embeddedDay } from '../../helpers/embedded-dates.ts';
 import { FILE_BLOCK_TEXT, fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
 
 const A = 'Fixture B Flexi Cap Fund-Reg(G)';
@@ -26,13 +27,13 @@ const holding = (id: string, vendorKey: string): Holding => ({
   clientId: null, clientLabel: null, cmv: present(1, 'cr', P),
   instrument: { productClass: 'MF', nameKey: vendorKey.toLowerCase(), vendorKey, resolution: { method: 'name-match', confidence: 'exact' } },
 }) as unknown as Holding;
-// Dated by default the embedded MF_PERF table's day (VINTAGE.json: 2026-11-30 since the November 2026 refresh), so the
-// pack fills the funds that table does not list.
+// Dated by default the embedded MF_PERF table's day (VINTAGE.json), so the pack fills the funds that table does not list.
+const DAY = embeddedDay('MF_PERF');
 function pack(recs: Array<{ code: number; r3: number | null; date?: string }>): AcceptedPack {
-  const records = recs.map((x) => ({ scheme_code: x.code, returns: { return_1y_pct: 10, return_3y_pct: x.r3, return_5y_pct: null, returns_as_on_date: x.date ?? '2026-11-30' }, status: {} }));
+  const records = recs.map((x) => ({ scheme_code: x.code, returns: { return_1y_pct: 10, return_3y_pct: x.r3, return_5y_pct: null, returns_as_on_date: x.date ?? DAY }, status: {} }));
   return {
     summary: { sha256: 'sha-w79', fileName: 'synthetic.zip', kind: 'monthly', contractVersion: 'pr-datapack-v1', cycle: '2026-11-15', exporterVersion: null,
-      counts: {}, provisional: false, holdingsMonthEnds: [], backfillCycles: [], asOn: { returns: '2026-11-30' }, warnings: [] },
+      counts: {}, provisional: false, holdingsMonthEnds: [], backfillCycles: [], asOn: { returns: DAY }, warnings: [] },
     files: [{ name: 'funds.json', sha256: 'x', records: null, bytes: new TextEncoder().encode(JSON.stringify({ records })) }],
     validationReport: null,
   };

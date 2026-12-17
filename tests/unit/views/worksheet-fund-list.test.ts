@@ -272,23 +272,25 @@ describe('the embedded data (data/refdata, the committed blocks)', () => {
   const lt = lookthroughSourcesFrom({}, FILE_BLOCK_TEXT);
   const list = worksheetFundList(perf, lt, []);
   const count = (f: (e: FundListEntry) => boolean): number => list.filter(f).length;
-  // Counts of the committed month (30 Nov 2026), each counted from the data files by a separate script: one entry per key
+  // Counts of the committed data (MF and SIF 15 Dec, PMS and AIF 30 Nov 2026), each counted from the data files by a separate script: one entry per key
   // in the order MF_PERF, MF_PERF_DIRECT, SIF, PMS, AIF, then the analytics keys not met before, benchmark rows left out.
   // October 2026 gave 4,706 entries (2,116 / 1,739 / 30 / 721 / 12 / 51 / 32 / 5), 51 benchmark rows of 28 keys,
-  // type 'other' 392, look-through only 88, "Debt Oriented" 238, not classified 1,481.
-  test('B1: 4,732 entries; 49 benchmark rows (27 distinct keys) never offered', () => {
-    assert.equal(list.length, 4732);
+  // type 'other' 392, look-through only 88, "Debt Oriented" 238, not classified 1,481. 30 Nov 2026 gave 4,732 entries
+  // (2,136 / 1,750 / 41 / 721 / 12 / 39 / 32 / 1), 49 benchmark rows of 27 keys; since then 15 new Regular and 12 new Direct
+  // names, 4 and 3 gone (one of the 3 a benchmark row), 4 PMS and 6 AIF entries more, and one look-through name now listed.
+  test('B1: 4,763 entries; 48 benchmark rows (27 distinct keys) never offered', () => {
+    assert.equal(list.length, 4763);
     const bm = new Set<string>();
     let rows = 0;
     for (const n of ['MF_PERF', 'MF_PERF_DIRECT'] as const) {
       for (const [k, v] of Object.entries(readBlock(n, FILE_BLOCK_TEXT) ?? {})) if ((v as { bm?: unknown }).bm === true) { rows++; bm.add(k); }
     }
-    assert.deepEqual([rows, bm.size], [49, 27]);
+    assert.deepEqual([rows, bm.size], [48, 27]);
     assert.equal(count((e) => bm.has(e.choice.key)), 0);
   });
-  test('by source: 2,136 / 1,750 / 41 / 721 / 12 / 39 / 32 / 1', () => {
+  test('by source: 2,147 / 1,761 / 41 / 725 / 18 / 39 / 31 / 1', () => {
     const by = (l: string): number => count((e) => e.choice.list === l);
-    assert.deepEqual(['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'PMS_PERF', 'AIF_PERF', 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].map(by), [2136, 1750, 41, 721, 12, 39, 32, 1]);
+    assert.deepEqual(['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'PMS_PERF', 'AIF_PERF', 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].map(by), [2147, 1761, 41, 725, 18, 39, 31, 1]);
   });
   test('never a guess: an asset class only where the record\'s type reads one; every other entry gives its reason', () => {
     assert.equal(count((e) => e.notClassified === null && e.choice.assetClass === null), 0);
@@ -304,23 +306,23 @@ describe('the embedded data (data/refdata, the committed blocks)', () => {
     const reasons = new Map<string, number>();
     for (const e of list) if (e.notClassified !== null) reasons.set(e.notClassified, (reasons.get(e.notClassified) ?? 0) + 1);
     assert.deepEqual(Object.fromEntries([...reasons].sort()), {
-      'listed only in a look-through table, which gives no asset class or product': 72,
-      'the AIF table gives a category, not an asset class': 12,
-      'the PMS table gives a category, not an asset class': 526,
+      'listed only in a look-through table, which gives no asset class or product': 71,
+      'the AIF table gives a category, not an asset class': 18,
+      'the PMS table gives a category, not an asset class': 530,
       'the PMS table gives no asset class': 195,
       'the SIF table gives a category, not an asset class': 41,
-      "the fund list gives the type 'other'": 395,
-      'the monitor sheet it is listed on holds funds of more than one asset class': 237,
+      "the fund list gives the type 'other'": 397,
+      'the monitor sheet it is listed on holds funds of more than one asset class': 241,
     });
     // D92 (1): no entry of the mixed sheet "Debt Oriented" has an asset class; every classified entry's sheet is single-class
     assert.equal(count((e) => e.choice.category === 'Debt Oriented' && e.choice.assetClass !== null), 0);
-    assert.equal(count((e) => e.choice.category === 'Debt Oriented'), 237);
-    assert.equal(count((e) => e.choice.assetClass !== null), 4732 - 1478);
+    assert.equal(count((e) => e.choice.category === 'Debt Oriented'), 241);
+    assert.equal(count((e) => e.choice.assetClass !== null), 4763 - 1493);
     assert.equal(count((e) => ['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'].includes(e.choice.list) && (e.choice.productClass === 'MF' || e.choice.product !== null)), 0);
   });
-  test('with the embedded AMFI codes given, the list is the same 4,732 entries', () => {
+  test('with the embedded AMFI codes given, the list is the same 4,763 entries', () => {
     const codes = packCodesByName(FILE_BLOCK_TEXT).codesByName;
     const l = worksheetFundList(perf, lt, [], codes);
-    assert.equal(l.length, 4732);
+    assert.equal(l.length, 4763);
   });
 });

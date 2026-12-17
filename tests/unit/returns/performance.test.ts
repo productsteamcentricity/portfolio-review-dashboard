@@ -249,3 +249,58 @@ describe('N2 of the Gate B of 80e875e: a PMS, AIF or SIF key whose record is not
     assert.deepEqual(keysOf('SIF'), [['Delta Long Short SIF', 'Delta Long Short SIF'], ['Stray Long Short SIF', null]]);
   });
 });
+
+describe('CR-0018: the PMS and AIF tables carry their own date, row notes and benchmark rows', () => {
+  /* day 20787 is 30 Nov 2026 and day 20802 is 15 Dec 2026 (31 Oct 2026 is 20757, tests/unit/data/vintage.test.ts) */
+  const at = (v: number) => Object.fromEntries(Object.keys(R).map((t) => [t, v]));
+  const bench = (v: number) => ({ [benchKey('Nifty 500 - TRI')]: { name: 'NIFTY 500 - TRI', r: at(v) } });
+  const src: PerformanceSources = {
+    ...SRC, BENCH: bench(1), BENCH_PA: bench(2),
+    PMS: { 'Beta Equity PMS': rec(R), 'Beta Older PMS': rec(R, { asOn: '31 Jul 2026' }), 'Beta Same Day PMS': rec(R, { asOn: '30 Nov 2026' }), 'Beta Credit PMS': rec(R, { category: 'Debt PMS' }) },
+    AIF: { 'Gamma Fee AIF': rec(R, { note: 'returns before fees' }), 'Gamma Both AIF': rec(R, { asOn: '30 Jun 2026', note: 'figures of Series 3' }) },
+    asOn: { MF: day(20802), BENCH: day(20802), PMS: day(20787), AIF: day(20787), BENCH_PA: day(20787) },
+  };
+  const hs = [
+    h('Alpha Flexi Cap Fund', 'Mutual Funds', 'Equity', 'Flexi Cap Fund', 'Alpha Flexi Cap Fund-Reg(G)'),
+    ...['Beta Equity PMS', 'Beta Older PMS', 'Beta Same Day PMS', 'Beta Credit PMS'].map((k) => h(k, 'PMS', 'Equity', 'Equity PMS', k)),
+    ...['Gamma Fee AIF', 'Gamma Both AIF'].map((k) => h(k, 'AIF', 'Equity', 'Category III', k)),
+  ];
+  const out = computePerformance(hs, src);
+  const vm = buildPerformanceVM(out, 'regular', { deck: true });
+  const namesOf = (k: string) => vm.buckets.find((b) => b.key === k)!.rows.filter((r) => r.kind === 'fund').map((r) => r.name);
+
+  test('each table is captioned with its own date; only a row of another date, or with a condition, says so, in the live page\'s words', () => {
+    assert.deepEqual(vm.buckets.map((b) => b.title), ['Equity MF, Regular plans, as on 15 Dec 2026', 'PMS, as on 30 Nov 2026', 'AIF, as on 30 Nov 2026']);
+    assert.deepEqual(namesOf('PMS'), ['Beta Equity PMS', 'Beta Older PMS (as on 31 Jul 2026)', 'Beta Same Day PMS', 'Beta Credit PMS']);
+    assert.deepEqual(namesOf('AIF'), ['Gamma Fee AIF (returns before fees)', 'Gamma Both AIF (as on 30 Jun 2026; figures of Series 3)']);
+  });
+
+  test('the benchmark rows of the two tables are PA_BENCH\'s, at its date; a mutual fund\'s are the monitor\'s', () => {
+    const of = (k: string) => { const b = out.regular.find((x) => x.key === k)!; return [b.groups.flatMap((g) => g.benchmarks).map((x) => (x.r['1Y']!.kind === 'value' ? x.r['1Y']!.v : null)), b.benchAsOn]; };
+    assert.deepEqual(of('Equity MF'), [[1], day(20802)]);
+    assert.deepEqual(of('PMS'), [[2], day(20787)]);
+    assert.deepEqual(of('AIF'), [[2], day(20787)]);
+    for (const k of ['PMS', 'AIF']) assert.ok(vm.buckets.find((b) => b.key === k)!.notes.includes('Benchmarks as on 30 Nov 2026.'), k);
+  });
+
+  test('a table with no date of its own takes BENCH_RET as before, and its dated row still says so', () => {
+    const b = computePerformance(hs, { ...src, asOn: { MF: day(20802), BENCH: day(20802) } }).regular.find((x) => x.key === 'PMS')!;
+    assert.deepEqual(b.benchAsOn, day(20802));
+    assert.ok(b.groups.flatMap((g) => g.funds).some((f) => f.name === 'Beta Older PMS (as on 31 Jul 2026)'));
+  });
+
+  test('a PMS the data files as debt stands under Debt PMS with no equity index, whatever the base file calls it', () => {
+    const g = out.regular.find((x) => x.key === 'PMS')!.groups;
+    assert.deepEqual(g.map((x) => [x.label, x.funds.length, x.benchmarks.length]), [['Equity PMS', 3, 1], ['Debt PMS', 1, 0]]);
+  });
+
+  test('the workbook: the row\'s As On is its own date, its Matched To the record\'s key without the note', () => {
+    const sheet = performanceSheet(out);
+    const keys = sheet.columns.map((c) => c.key);
+    const cell = (name: string, k: string) => (sheet.rows.find((r) => (r[keys.indexOf('name')] as { v?: unknown } | null)?.v === name)![keys.indexOf(k)] as { v?: unknown } | null)?.v;
+    /* Excel's day 25569 is 1 Jan 1970: 30 Nov 2026 is 25569 + 20787 = 46356; 31 Jul 2026 is 122 days earlier, 46234 */
+    assert.equal(cell('Beta Equity PMS', 'asOn'), 46356);
+    assert.equal(cell('Beta Older PMS (as on 31 Jul 2026)', 'asOn'), 46234);
+    assert.equal(cell('Beta Older PMS (as on 31 Jul 2026)', 'key'), 'Beta Older PMS');
+  });
+});

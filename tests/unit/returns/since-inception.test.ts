@@ -182,12 +182,18 @@ describe('an uploaded monitor: the date its file states is not counted to (the f
       return `${Number(m[1]) - 1}-${m[2]}`;
     };
     let young = 0, old = 0;
+    const undated: string[] = [];
     for (const [book, key, source] of [[direct, 'MF_DIRECT', 'MF_PERF_DIRECT'], [regular, 'MF', 'MF_PERF']] as const) {
       const cut = yearBefore(source);
       for (const [name, r] of Object.entries(book)) {
         const x = sinceInception(r, src.priceDay?.[key], source);
         if (!x) continue;
-        if (String(r.inception ?? '') > cut) {
+        // a new fund whose inception the monitor leaves blank: its own reason, the same dash
+        if (!r.inception && x.si.basis !== 'annualised') {
+          undated.push(name);
+          assert.deepEqual(x.si, { basis: 'not-shown', why: 'no-inception' }, name);
+          assert.equal(x.value.kind, 'missing', name);
+        } else if (String(r.inception ?? '') > cut) {
           young += 1;
           assert.deepEqual(x.si, { basis: 'not-shown', why: 'uploaded-monitor' }, name);
           assert.equal(x.value.kind, 'missing', name);
@@ -198,6 +204,8 @@ describe('an uploaded monitor: the date its file states is not counted to (the f
       }
     }
     assert.ok(young > 300 && old > 3000, `${young} young, ${old} a year old`);
+    // the December 2026 monitors: Bajaj Finserv Business Cycle Fund, both plans
+    assert.ok(undated.length <= 2, undated.join('; '));
     const it = sinceInception(direct['Mirae Asset BSE Information Technology Index Fund(G)-Direct Plan']!, src.priceDay?.MF_DIRECT, 'MF_PERF_DIRECT')!;
     // the reason tells the analyst what to do and names no date
     assert.equal(reason(it), 'the fund has no return of one year or more, and an uploaded monitor does not state the day its figures are priced to, so the fund\'s days cannot be counted; without the uploaded monitor the page shows this return from its own monthly data, where the fund is at least 30 days old');

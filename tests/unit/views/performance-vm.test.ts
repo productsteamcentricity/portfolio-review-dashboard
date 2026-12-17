@@ -8,12 +8,14 @@ import assert from 'node:assert/strict';
 import { buildPerformanceVM } from '../../../app/src/views/performance.ts';
 import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
+import { embeddedDayText, tableDayText } from '../../helpers/embedded-dates.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
 
 const W = nodeWiring();
 const { review } = reviewOf(W, fixtureById('family-a'));
 const { holdings } = resolveHoldings(review.holdings, committedMatchContext());
 const res = W.performance!(holdings, { blocks: {}, dates: {} });
+const MF_DAY = embeddedDayText('MF_PERF');
 const DASHES = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
 describe('buildPerformanceVM', () => {
@@ -28,8 +30,8 @@ describe('buildPerformanceVM', () => {
     const vm = buildPerformanceVM(res, 'regular');
     assert.equal(vm.directAvailable, true);
     assert.deepEqual(vm.buckets.map((b) => b.title), [
-      'Equity MF, Regular plans, as on 30 Nov 2026', 'Hybrid MF, Regular plans, as on 30 Nov 2026', 'Debt MF, Regular plans, as on 30 Nov 2026',
-      'PMS, as-on date not given in the data', 'AIF, as-on date not given in the data', 'SIF, as on 30 Nov 2026',
+      `Equity MF, Regular plans, as on ${MF_DAY}`, `Hybrid MF, Regular plans, as on ${MF_DAY}`, `Debt MF, Regular plans, as on ${MF_DAY}`,
+      `PMS, as on ${tableDayText('pms')}`, `AIF, as on ${tableDayText('aif')}`, `SIF, as on ${embeddedDayText('SIF_PERF')}`,
       'Direct Equity, as-on date not given in the data',
     ]);
     const eq = vm.buckets[0]!;
@@ -38,7 +40,7 @@ describe('buildPerformanceVM', () => {
     // Thematic and Sectoral Funds group holds only the unmatched Sample Unknown Opportunities Fund, so it is no longer
     // drawn (before: its group row and its benchmark row, with no fund row); its fund is named in the notes.
     assert.ok(eq.rows.some((r) => r.kind === 'bench' && r.name === 'NIFTY 100 - TRI'));
-    assert.ok(eq.notes.some((n) => n === 'Benchmarks as on 30 Nov 2026.'));
+    assert.ok(eq.notes.some((n) => n === `Benchmarks as on ${embeddedDayText('BENCH_RET')}.`));
   });
 
   test('an unmatched fund is hidden on screen but named (N10); a category with no benchmark is said', () => {
@@ -53,8 +55,10 @@ describe('buildPerformanceVM', () => {
   test('Direct: the MF captions say Direct plans; the other buckets are as in Regular (OD-10, KI-054)', () => {
     const vm = buildPerformanceVM(res, 'direct');
     assert.equal(vm.plan, 'direct');
-    assert.equal(vm.buckets[0]!.title, 'Equity MF, Direct plans, as on 30 Nov 2026');
-    assert.equal(vm.buckets[3]!.title, 'PMS, as-on date not given in the data');
+    assert.equal(vm.buckets[0]!.title, `Equity MF, Direct plans, as on ${embeddedDayText('MF_PERF_DIRECT')}`);
+    assert.equal(vm.buckets[3]!.title, `PMS, as on ${tableDayText('pms')}`);
+    // CR-0018: the PMS and AIF tables and their benchmark rows are of their own date, not the monitor's
+    for (const i of [3, 4]) assert.ok(vm.buckets[i]!.notes.includes(`Benchmarks as on ${embeddedDayText('PA_BENCH')}.`), JSON.stringify(vm.buckets[i]!.notes));
     const regular = buildPerformanceVM(res, 'regular').buckets[0]!.rows.find((r) => r.kind === 'fund')!;
     const direct = vm.buckets[0]!.rows.find((r) => r.kind === 'fund')!;
     assert.equal(regular.name, direct.name);

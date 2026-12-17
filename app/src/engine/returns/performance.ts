@@ -16,6 +16,9 @@
 //   - KI-073: a named benchmark whose series is absent, or has no figure for the bucket's tenors, is left out and
 //     recorded, never an all-dash row.
 //   - KI-083: every bucket carries the as-on date of its own block.
+//   - CR-0018: the PMS and AIF tables carry their own date; a row of another date, or with a condition on its figures,
+//     says so after its name in the live page's words (rowNote); their benchmark rows are the same benchmarks at the
+//     tables' date (PA_BENCH), never the mutual-fund monitor's of another date.
 //   - KI-054: the Direct list takes a Direct record only for the same scheme (match/rekey.ts directTwin); an ETF keeps
 //     its own figures as a single-plan fund; a fund with no Direct twin keeps a blank row, noted and counted.
 //   - KI-302 (the owner's answer of 28 Nov 2026 to "How should a fund under one year old show its since-inception
@@ -61,6 +64,10 @@ export type PerfRecord = {
   type?: string;
   category?: string;
   sheet?: string;
+  /** CR-0018 (PMS_PERF, AIF_PERF): the entry's own date when it is not the table's, as written ("31 Jul 2026"). */
+  asOn?: string;
+  /** CR-0018 (PMS_PERF, AIF_PERF): a condition on the entry's figures ("returns before fees"). */
+  note?: string;
 };
 export type BenchRecord = { name?: string; r?: Partial<Record<string, number | null>> };
 type Book<T> = Readonly<Record<string, T>> | null;
@@ -76,7 +83,9 @@ export type PerformanceSources = {
   SIF_DIRECT?: Book<PerfRecord>;
   STOCK: Book<PerfRecord>;
   BENCH: Book<BenchRecord>;
-  asOn: Partial<Record<'MF' | 'MF_DIRECT' | 'PMS' | 'AIF' | 'SIF' | 'SIF_DIRECT' | 'STOCK' | 'BENCH', Value<DayNumber>>>;
+  /** CR-0018: the benchmark rows of the PMS and AIF tables, at those tables' date; absent or null: BENCH. */
+  BENCH_PA?: Book<BenchRecord>;
+  asOn: Partial<Record<'MF' | 'MF_DIRECT' | 'PMS' | 'AIF' | 'SIF' | 'SIF_DIRECT' | 'STOCK' | 'BENCH' | 'BENCH_PA', Value<DayNumber>>>;
   /** KI-302: the day each block's figures are priced to (an embedded block: the day recorded for its month,
    * data/price-days.ts; an uploaded monitor: 'uploaded', its price day not known). Used to count a young fund's days;
    * never displayed. */
@@ -119,6 +128,8 @@ export type FundRow = {
   si?: SinceInception;
   mcap: Partial<Record<'Large' | 'Mid' | 'Small' | 'Others', Value<number>>>;
   debt: Partial<Record<'YTM' | 'AvgMat' | 'ModDur', Value<number>>>;
+  /** CR-0018: the date of a PMS or AIF row whose record is of another date than its table; absent elsewhere. */
+  ownAsOn?: Value<DayNumber>;
 };
 export type BenchRow = { name: string; r: Partial<Record<Tenor, Value<number>>> };
 export type PerfGroup = {
@@ -392,13 +403,31 @@ function route(holdings: readonly Holding[], s: PerformanceSources, leftOut: Per
   return out;
 }
 
-function benchRow(name: string, cols: readonly Tenor[], s: PerformanceSources): BenchRow | null {
-  const rec = s.BENCH ? s.BENCH[benchKey(name)] : undefined;
+/** CR-0018: the benchmark block of a bucket: PA_BENCH for a PMS or AIF table that has its own date, else BENCH_RET. */
+function benchOf(bucket: BucketKey, s: PerformanceSources): { book: Book<BenchRecord>; asOn: Value<DayNumber> | undefined; source: string } {
+  const own = (bucket === 'PMS' || bucket === 'AIF') && s.BENCH_PA && s.asOn[bucket]?.kind === 'value';
+  return own ? { book: s.BENCH_PA!, asOn: s.asOn.BENCH_PA, source: 'PA_BENCH' } : { book: s.BENCH, asOn: s.asOn.BENCH, source: 'BENCH_RET' };
+}
+
+/** CR-0018: what a PMS or AIF row says after its name, in the live page's words (perfNote): its record's date when it is
+ * not the table's, and the condition on its figures; '' when there is neither. */
+function rowNote(bucket: BucketKey, record: PerfRecord | null, tableDate: Value<DayNumber>): { text: string; ownAsOn?: Value<DayNumber> } {
+  if ((bucket !== 'PMS' && bucket !== 'AIF') || !record) return { text: '' };
+  const other = record.asOn && !(tableDate.kind === 'value' && formatDay(tableDate.v) === record.asOn) ? record.asOn : null;
+  const parts = [other === null ? '' : `as on ${other}`, record.note ?? ''].filter((x) => x !== '');
+  const text = parts.length > 0 ? ` (${parts.join('; ')})` : '';
+  if (other === null) return { text };
+  const d = parseDayText(other);
+  return { text, ownAsOn: d === null ? missing(STATUS.INVALID_SOURCE, `the entry's date "${other}" is not a date`) : present(d, 'date', { sources: [`${bucket}_PERF`], method: "the entry's own date", asOf: other }) };
+}
+
+function benchRow(name: string, cols: readonly Tenor[], bench: ReturnType<typeof benchOf>): BenchRow | null {
+  const rec = bench.book ? bench.book[benchKey(name)] : undefined;
   if (!rec) return null;
   const r: BenchRow['r'] = {};
   let any = false;
   for (const c of cols) {
-    const v = num(rec.r?.[c], 'pct', `no ${c} figure for ${rec.name ?? name}`, 'BENCH_RET');
+    const v = num(rec.r?.[c], 'pct', `no ${c} figure for ${rec.name ?? name}`, bench.source);
     if (v.kind === 'value') any = true;
     r[c] = v;
   }
@@ -417,6 +446,13 @@ function fundRow(name: string, key: string | null, record: PerfRecord | null, co
   if (record?.debt) for (const k of ['YTM', 'AvgMat', 'ModDur'] as const) debt[k] = num(record.debt[k], k === 'YTM' ? 'pct' : 'years', `no ${k}`, source);
   const inception = record && typeof record.inception === 'string' && record.inception.trim() !== '' ? record.inception : null;
   return { name, key, holdingIds: ids, plan, inception, aum: record ? num(record.aum, 'cr', 'no AUM', source) : NO_FIGURE('the holding is not matched to reference data'), r, mcap, debt, ...(si ? { si: si.si } : {}) };
+}
+
+/** The category a row is grouped under: the base file's; a PMS or AIF the data files as debt stands under "Debt PMS" or
+ * "Debt AIF" whatever the base file calls it, as on the live page (CR-0018), so it is never set against an equity index. */
+function groupCategory(x: Routed, bucket: BucketKey): string {
+  const c = x.h.categoryLabel ?? 'Other';
+  return (bucket === 'PMS' || bucket === 'AIF') && /debt/i.test(x.record?.category ?? '') && !/debt/i.test(c) ? `Debt ${bucket}` : c;
 }
 
 type GroupSpec = { label: string; cats: string[]; members: Member[] };
@@ -459,7 +495,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const cols = def.cols;
   const byCat = new Map<string, Routed[]>();
   for (const x of routed) {
-    const c = x.h.categoryLabel ?? 'Other';
+    const c = groupCategory(x, bucket);
     const g = byCat.get(c);
     if (g) g.push(x);
     else byCat.set(c, [x]);
@@ -470,6 +506,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const sifDirect = direct && bucket === 'SIF' && s.SIF_DIRECT ? s.SIF_DIRECT : null;
   const sifKeys = sifDirect ? twinIndexOf(sifDirect) : null;
   const hasBenchmarks = bucket !== 'SIF' && bucket !== 'Direct Equity';
+  const bench = benchOf(bucket, s);
+  const asOn = asOnOfBucket(s, bucket, direct && (mfBucket || sifDirect !== null));
   const groups: PerfGroup[] = groupsOf(bucket, [...byCat.keys()]).map((g) => {
     /* W-150: the rows of one scheme (its Regular row and the rows of its Direct-plan holdings) stand together, at the
        scheme's first-seen place, each plan's row in first-seen order; a book with no Direct-plan holding keeps one row
@@ -521,7 +559,9 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           /* S3 (financial review of 27 Nov 2026): a scheme the Regular block carries only as a Direct plan (12 Zerodha
              schemes and one JioBlackRock today) is its own single plan, never labelled Regular */
           const plan: Plan = !mfBucket || !x.key ? 'not-applicable' : isDirectKey(x.key) ? 'single-plan' : 'regular';
-          row = fundRow(name, x.key, x.record, cols, plan, source, [x.h.id], priceDayOfBucket(s, bucket));
+          const own = rowNote(bucket, x.record, asOn);
+          row = fundRow(`${name}${own.text}`, x.key, x.record, cols, plan, source, [x.h.id], priceDayOfBucket(s, bucket));
+          if (own.ownAsOn) row.ownAsOn = own.ownAsOn;
         }
         seen.set(dedup, row);
         const cluster = clusters.get(anchor);
@@ -547,7 +587,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
       }
     }
     for (const n of names) {
-      const b = benchRow(n, cols, s);
+      const b = benchRow(n, cols, bench);
       if (b) benchmarks.push(b);
       else missingBenchmarks.push(n);
     }
@@ -559,8 +599,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
         : g.members.length === 0 && bucket !== 'Commodity MF' ? 'not-recognised' : 'not-named';
     return { label: g.label, funds, benchmarks, missingBenchmarks, noBenchmarkNamed, noBenchmarkReason };
   });
-  const benchAsOn = groups.some((g) => g.benchmarks.length > 0) ? (s.asOn.BENCH ?? missing(STATUS.NOT_AVAILABLE, 'BENCH_RET records no as-on date')) : null;
-  const out: PerfBucket = { key: bucket, cols, mcap: def.mcap, debt: def.debt, hasBenchmarks, asOn: asOnOfBucket(s, bucket, direct && (mfBucket || sifDirect !== null)), benchAsOn, groups };
+  const benchAsOn = groups.some((g) => g.benchmarks.length > 0) ? (bench.asOn ?? missing(STATUS.NOT_AVAILABLE, `${bench.source} records no as-on date`)) : null;
+  const out: PerfBucket = { key: bucket, cols, mcap: def.mcap, debt: def.debt, hasBenchmarks, asOn, benchAsOn, groups };
   if (sifDirect) out.directPlans = true;
   if (direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'single-plan'))) out.singlePlanAsOn = asOnOfBucket(s, bucket, false);
   if (!direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'direct-holding'))) out.directHoldingAsOn = asOnOfBucket(s, bucket, true);

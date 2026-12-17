@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (performance refresh of 15 Dec 2026 and CR-0018, on both dashboards; in review, PR #273)
+- **Mutual funds and SIFs**, Regular and Direct, as on 15 Dec 2026. **PMS and AIF** as on 30 Nov 2026, from the Products Team's workbook and
+  the Investment Reckoner's one-pagers; 13 new entries. A PMS or AIF in neither source keeps its returns and says their date.
+- **The PMS and AIF tables state their own date** and take their benchmark rows at that date (new block `PA_BENCH`); a row of another date
+  or with a condition on its figures says so; a debt PMS or AIF is grouped as debt.
+- New `buildtools/build_pms_aif.js` with `pms-aif-map.json`; `build_sif.js` reads an issue of a day inside a month (`--as-on`).
+- `index.html` MD5 `CFD056801A2A256035CCF381C74F0A50` → `224D405EADD27A31904E124E0DBF5352` (14,735,014 → 14,777,088 bytes). Record:
+  [refresh log](docs/refresh-log/2026-12.md), [CR-0018](docs/change-requests/CR-0018-pms-aif-dates.md).
+
 ### Added (new build: Market updates section, Portfolio quants slide; `index.html` is unchanged)
 - **Section 8, Market updates:** the month's six slides, edited on screen and built in the deck as text and charts (C-04), each with its
   month; a slide can be left out. The content comes from the page's own data block (`data/refdata/MARKET_UPDATE.json`).

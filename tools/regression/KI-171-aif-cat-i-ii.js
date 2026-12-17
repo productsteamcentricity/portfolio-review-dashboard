@@ -16,9 +16,8 @@
    15 Mar 2024 and 15 Mar 2026, valued Rs 1.20 Cr: no long- or short-term split (was Rs 10
    lakh long term at 12.5%, Rs 1,25,000 of tax, and Rs 10 lakh short term); its Rs 20 lakh
    gain is not classified; tax before 0. A Category I/II AIF at a loss is not a harvest
-   candidate. The synthetic sample book's Listed AIF (the alphabetically first fund of the vendor's AIF
-   universe: tools/make-sample-base.js takes Object.keys(REF.AIF_PERF).sort()[0], not the first in data
-   order) moved Rs 0.1516 Cr from long term to not classified and left client B's harvest (tax batch T3);
+   candidate. The synthetic sample book's Listed AIF (the alphabetically first "Listed AIF" of the vendor's AIF
+   universe: tools/make-sample-base.js) moved Rs 0.1516 Cr from long term to not classified and left client B's harvest (tax batch T3);
    tax batch T5 (item 10, CR-0008 question 17) treats a Listed AIF as Category III, fund
    level (KI-166), so that Rs 0.1516 Cr is fund level and no longer counted as not classified.
    Synthetic data only.

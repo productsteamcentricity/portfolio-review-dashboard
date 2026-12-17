@@ -26,11 +26,12 @@ const ABSENT: ReadonlyArray<[string, RegExp]> = [
   ['U0 zero flows', /Flows without a distributor: 0 fund flows/],
 ];
 
-/** The new sentences each family prints (pasted from the decks of the families). */
+/** The new sentences each family prints (pasted from the decks of the families). CR-0018: a PMS table has benchmark rows of its
+ * own (PA_BENCH), whatever monitor is uploaded, so F02 and F12 no longer print "Benchmark returns not in the data"; that sentence
+ * on a slide is pinned by tests/exports/pptx/c22-performance.test.ts and tests/acceptance/ac-11-unmatched-group.test.ts. */
 const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F02-only-pms': [
     '2 holdings are not matched to the return data, so their returns are not shown: Alpha and Orion Invented Value PMS.',
-    'Benchmark returns not in the data, so not shown: Nifty 500 Multicap 50:25:25 - TRI (Multi Cap).',
   ],
   'F05-two-matched-overlap': [
     'A pair from 99.50% up prints 100.00%: the two are taken as the same portfolio.',
@@ -39,7 +40,6 @@ const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F12-two-families-zulu': [
     'No benchmark is shown for the category Other.',
     '1 holding is not matched to the return data, so its returns are not shown: ZQ1-PMS.',
-    'Benchmark returns not in the data, so not shown: Nifty 500 - TRI (Other).',
     'A pair from 99.50% up prints 100.00%: the two are taken as the same portfolio.',
   ],
   'F14-gold-and-cash': [

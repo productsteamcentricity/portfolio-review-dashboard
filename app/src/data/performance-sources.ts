@@ -15,7 +15,7 @@ import { STATUS } from '../model/status.ts';
 import { missing, present } from '../engine/value.ts';
 import { dayToYmd, parseDayText } from '../engine/dates.ts';
 import { parseProductClassRules } from '../engine/match/product-class.ts';
-import { asOnOf, readBlock, type BlockText, domBlockText } from './refdata.ts';
+import { asOnOf, readBlock, tableDateOf, type BlockText, domBlockText } from './refdata.ts';
 import { priceDayOf } from './price-days.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import type { AcceptedPack } from '../ingest/screener-pack/types.ts';
@@ -230,15 +230,18 @@ export function performanceSourcesFrom(uploads: MonitorUploads = { blocks: {}, d
     SIF_DIRECT: up.SIF_PERF ? null : readBlock('SIF_PERF_DIRECT', text) as PerformanceSources['SIF'],
     STOCK: readBlock('STOCK_RET', text) as PerformanceSources['STOCK'],
     BENCH: (up.BENCH_RET ?? readBlock('BENCH_RET', text)) as PerformanceSources['BENCH'],
+    /* CR-0018: the PMS and AIF tables' own benchmark rows, at their date; an uploaded MF Monitor does not change them */
+    BENCH_PA: readBlock('PA_BENCH', text) as PerformanceSources['BENCH'],
     asOn: {
       MF: up.MF_PERF ? returnDataDay(uploads.dates.MF_PERF, 'MF Monitor') : asOnOf('MF_PERF', text),
       MF_DIRECT: up.MF_PERF_DIRECT ? returnDataDay(uploads.dates.MF_PERF_DIRECT, 'Direct monitor') : asOnOf('MF_PERF_DIRECT', text),
-      PMS: asOnOf('PMS_PERF', text),
-      AIF: asOnOf('AIF_PERF', text),
+      PMS: tableDateOf('PMS_PERF', text),
+      AIF: tableDateOf('AIF_PERF', text),
       SIF: up.SIF_PERF ? returnDataDay(uploads.dates.SIF_PERF, 'SIF Monitor') : asOnOf('SIF_PERF', text),
       ...(up.SIF_PERF ? {} : { SIF_DIRECT: asOnOf('SIF_PERF_DIRECT', text) }),
       STOCK: asOnOf('STOCK_RET', text),
       BENCH: up.BENCH_RET ? returnDataDay(uploads.dates.BENCH_RET, 'MF Monitor') : asOnOf('BENCH_RET', text),
+      BENCH_PA: asOnOf('PA_BENCH', text),
     },
     /* KI-302: the day each block's figures are priced to. An embedded block: the day recorded for its month
        (data/price-days.ts); none recorded is missing, never the label. An uploaded monitor: not known. The date its
