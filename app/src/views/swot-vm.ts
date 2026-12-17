@@ -1,0 +1,147 @@
+// The SWOT of section 3, the slide C-14 and the Observations sheet (W-185): observations/swot.ts run on the new build's own
+// figures of ONE scope. This module only copies figures into the SWOT's input; every share is the engine's:
+//   - the allocation by asset class and the liquidity lines: engine/aggregate/allocation.ts over the scope's holdings (the
+//     overview's own functions);
+//   - market caps, sectors and companies (shares of the equity sleeve): the scope's equity look-through (component lines);
+//   - the overlap pairs and their funds: the scope's OverlapResult; the fund houses above the cap: its AmcConcentration;
+//   - the performance tables: the store's PerformanceResult (the Regular list), each group's funds of the scope against the
+//     group's first benchmark (the live page compares a group's funds with the benchmark row that follows them);
+//   - the negative contributions: the IRR file's Contributions of the scope (engine/returns/scope.ts); without an IRR file
+//     that rule is silent (D211; the live page then reads the base file's XIRR).
+//   - each holding's XIRR and benchmark XIRR: the base file's.
+// The Moderator's decision D211 (d) (under the owner's delegation of 10 Dec 2026; he can overturn it): the SWOT is of the
+// scope picked in section 3 when the look-through has it, else of the family, with the section's existing sentence for it.
+
+import type { Holding } from '../model/holding.ts';
+import type { ReviewLookthrough, ScopeLookthrough, LookthroughSeries } from '../model/lookthrough.ts';
+import type { Review } from '../model/review.ts';
+import type { Value } from '../model/value.ts';
+import type { PerformanceResult } from '../engine/returns/performance.ts';
+import type { ReviewReturns } from '../engine/returns/review-returns.ts';
+import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
+import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
+import { isDirectEquityProduct } from '../engine/match/resolve-holdings.ts';
+import { isCommodityHolding } from '../engine/classify/commodity.ts';
+import { formatDay } from '../engine/dates.ts';
+import { swotOf, swotShown, type SwotBook, type SwotHolding, type SwotMode, type SwotPerfBucket, type SwotResult, type SwotShown, type SwotWeight } from '../observations/swot.ts';
+import { LOOKTHROUGH_FAILED_LEAD, NO_LOOKTHROUGH_LEAD } from './observations-vm.ts';
+
+export type SwotInputs = {
+  review: Pick<Review, 'holdings' | 'asOn'>;
+  lookthrough: { result: ReviewLookthrough | null; error: string | null };
+  scopeKey: string;
+  performance: PerformanceResult | null;
+  irrReturns: ReviewReturns | null;
+  mode: SwotMode;
+};
+
+export type SwotVM = {
+  /** The I-45 key of the scope the boxes are of. */
+  scopeKey: string;
+  /** D211 (d): the sentence when the boxes are the family's in place of the scope picked; null otherwise. */
+  familyOnly: string | null;
+  result: SwotResult;
+  shown: SwotShown;
+  /** What the boxes rest on, and the as-on date. */
+  footnote: string;
+};
+
+export const SWOT_FAMILY_ONLY = 'The SWOT below is drawn for the family only.';
+export const SWOT_BASIS = 'The four boxes rest on the base file\'s allocation, liquidity and XIRR, the look-through of the funds and shares, their overlap, the fund-house shares, the performance tables and, when one is loaded, the IRR file';
+
+const num = (v: Value<number>): number | null => (v.kind === 'value' && Number.isFinite(v.v) ? v.v : null);
+const components = (s: LookthroughSeries): SwotWeight[] =>
+  s.lines.filter((l) => l.kind === 'component').flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
+const largestFirst = (xs: SwotWeight[]): SwotWeight[] => xs.slice().sort((a, b) => b.pct - a.pct);
+
+export function swotHoldingOf(h: Holding): SwotHolding {
+  const ref = h.instrument;
+  const matched = !!ref && ref.vendorKey !== undefined;
+  const cls = ref?.productClass;
+  return {
+    name: h.instrumentName,
+    asset: h.assetClass ?? (h.assetLabel || 'Other'),
+    product: h.product,
+    category: h.categoryLabel ?? '',
+    cmv: num(h.cmv) ?? 0,
+    xirr: num(h.xirr),
+    bmXirr: num(h.bmXirr),
+    src: matched && (cls === 'MF' || cls === 'ETF') ? 'MF' : matched && cls === 'PMS' ? 'PMS' : matched && cls === 'AIF' ? 'AIF' : null,
+    share: isDirectEquityProduct(h.product),
+    indianIsin: cls === 'EQUITY' && /^IN[E9]/i.test(String(ref?.isin ?? '').trim()),
+    commodity: isCommodityHolding({ assetLabel: h.assetLabel, name: h.instrumentName, category: h.categoryLabel, product: h.product }),
+  };
+}
+
+function perfOf(perf: PerformanceResult | null, ids: ReadonlySet<string>): SwotPerfBucket[] | null {
+  if (!perf) return null;
+  const tenors = ['1Y', '3Y', '5Y'] as const;
+  const rOf = (r: Partial<Record<string, Value<number>>>) => {
+    const o: Partial<Record<'1Y' | '3Y' | '5Y', number>> = {};
+    for (const t of tenors) { const v = r[t]; const n = v ? num(v) : null; if (n !== null) o[t] = n; }
+    return o;
+  };
+  return perf.regular.map((bk) => ({
+    cols: bk.cols,
+    groups: bk.groups.map((g) => ({
+      // CR-0018: a PMS or AIF row of another date than its table is not compared (the live otherDate)
+      funds: g.funds.filter((f) => f.ownAsOn === undefined && f.holdingIds.some((id) => ids.has(id))).map((f) => ({ name: f.name, r: rOf(f.r) })),
+      bench: g.benchmarks[0] ? { name: g.benchmarks[0].name, r: rOf(g.benchmarks[0].r) } : null,
+    })),
+  }));
+}
+
+function dragsOf(irr: ReviewReturns | null, key: string): SwotBook['drags'] {
+  const s = irr?.scopes.find((x) => x.key === key);
+  if (!s) return null;
+  const c = s.result.contributions;
+  return c.drags.flatMap((k) => {
+    const row = c.rows.find((r) => r.key === k);
+    const x = row ? num(row.xirr) : null, p = row ? num(row.contributionPp) : null;
+    return row && x !== null && p !== null ? [{ name: row.label, xirr: x, contribution: p }] : [];
+  });
+}
+
+/** The SWOT input of one scope: the scope's own figures, or null for a scope the caller must say is the family's. */
+export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthrough | null): SwotBook | null {
+  const ids = scope ? new Set<string>(scope.basis.holdingIds) : null;
+  const holdings = inp.review.holdings.filter((h) => isIncluded(h) && (ids === null || ids.has(h.id)));
+  const totals = computeTotals(holdings);
+  const total = num(totals.cmv);
+  if (total === null) return null;
+  const alloc = computeAssetAllocation(holdings, totals);
+  const assets = alloc.assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.asset as string, pct: p }]; });
+  const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
+  const eq = scope && scope.equity.contributors.length > 0 ? scope.equity : null;
+  const ov = scope && scope.overlap.unavailable === null ? scope.overlap : null;
+  const label = (i: number): string => ov?.funds.find((f) => f.index === i)?.label ?? '';
+  return {
+    holdings: holdings.map(swotHoldingOf),
+    totalCmv: total,
+    assets,
+    liquidity: liq.length ? liq : null,
+    equity: eq ? { mcap: components(eq.marketCap), sectors: largestFirst(components(eq.sectors)), stocks: largestFirst(components(eq.companies)) } : null,
+    overlapPairs: ov ? ov.pairs.flatMap((p) => { const v = num(p.pct); return v === null ? [] : [{ a: label(p.a), b: label(p.b), pct: v, i: p.a, j: p.b }]; })
+      .sort((x, y) => x.i - y.i || x.j - y.j).map(({ a, b, pct }) => ({ a, b, pct })) : null,
+    amcBreaches: scope ? scope.amc.houses.flatMap((h) => { const p = num(h.pct); return h.breach === true && p !== null ? [{ k: h.name, pct: p }] : []; }) : [],
+    perf: perfOf(inp.performance, new Set(holdings.map((h) => h.id))),
+    drags: dragsOf(inp.irrReturns, scope ? scope.basis.key : 'family'),
+  };
+}
+
+/** The SWOT of the scope picked, in the mode; null when the scope has no total market value to share out. */
+export function swotVM(inp: SwotInputs): SwotVM | null {
+  const lt = inp.lookthrough;
+  const own = lt.result?.scopes.find((s) => s.basis.key === inp.scopeKey) ?? null;
+  const family = own ?? lt.result?.scopes.find((s) => s.basis.key === 'family') ?? null;
+  const scope = own ?? family;
+  const book = swotBookOf(inp, scope);
+  if (!book) return null;
+  const scopeKey = scope ? scope.basis.key : 'family';
+  let familyOnly: string | null = null;
+  if (scopeKey !== inp.scopeKey) familyOnly = SWOT_FAMILY_ONLY;
+  if (!lt.result) familyOnly = `${inp.scopeKey === 'family' ? '' : `${SWOT_FAMILY_ONLY} `}${lt.error !== null ? `${LOOKTHROUGH_FAILED_LEAD} ${lt.error}` : NO_LOOKTHROUGH_LEAD}`;
+  const result = swotOf(book);
+  const asOn = inp.review.asOn.kind === 'value' ? `, as on ${formatDay(inp.review.asOn.v)}` : '';
+  return { scopeKey, familyOnly, result, shown: swotShown(result, inp.mode), footnote: `${SWOT_BASIS}${asOn}.` };
+}
