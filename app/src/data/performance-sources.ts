@@ -87,7 +87,7 @@ export function returnDataDay(text: string | undefined, what: string): Value<Day
   const label = d.v - before <= LABEL_WINDOW_DAYS ? before : null;
   return label === null
     ? d
-    : present(label, 'date', { sources: [`uploaded ${what}`], method: 'month-end label of the date the file states (PD-57)', asOf: (text ?? '').trim() });
+    : present(label, 'date', { sources: [`uploaded ${what}`], method: 'month-end label of the date the file states', asOf: (text ?? '').trim() });
 }
 
 /**

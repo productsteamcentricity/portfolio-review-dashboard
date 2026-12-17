@@ -59,7 +59,7 @@ export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
  * W-90: the owner put the deck picker and the download buttons in the top bar (item 13, 7 Dec 2026); its place inside the
  * Downloads panel is still a default.
  */
-export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits inside the Downloads panel.';
+export const PICKER_PLACE_NOTE = 'Where this group sits inside the Downloads panel.';
 export const PICKER_TITLE = 'Presentation';
 
 /** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
@@ -85,8 +85,8 @@ export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a 
 export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
 export const R_C24_NONE = 'No IRR data: accept a transactions (IRR) file in section 1';
 export const R_C24_SCOPE = 'The IRR data has no line for this scope';
-export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built (default awaiting the owner).';
-export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
+export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built.';
+export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens.';
 /** A33 (M4c): the reasons of the four analytics slides. Defaults awaiting the owner (their wording and the rules above). */
 export const R_LT_NONE = 'This page carries no look-through data, or it could not be computed (section 4 says why)';
 export const R_LT_SCOPE = 'The look-through has no line for this scope';
@@ -100,7 +100,7 @@ export const R_OBS_NONE = 'No observation of this scope fired on the data suppli
 export const R_OBS_NO_TEXT = 'No fired observation of this scope has a text that can be printed';
 export const R_C14_NONE = 'No fired observation of this scope has a SWOT pointer, so the SWOT would show four empty quadrants';
 export const R_C07_RB = 'The Review with Rebalancing variant of the snapshot is not built';
-export const R_RELEASE = 'Decks are made by a preview build only; a release deck is for the owner to decide';
+export const R_RELEASE = 'Decks are made by the preview page only';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
 /** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
 export const SCOPE_GAP_LEAD = 'Not in a deck for this scope:';
@@ -526,7 +526,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
   return {
     title: PICKER_TITLE,
     placeNote: PICKER_PLACE_NOTE,
-    scopeText: `Deck scope: ${plan.scope.label} (the scope picked at the top of section 4; default awaiting the owner).`,
+    scopeText: `Deck scope: ${plan.scope.label} (the scope picked at the top of section 4).`,
     markerText: release ? '' : `Every slide carries "${DECK_PREVIEW_MARKER}".`,
     sections,
     selectedText: selectable === 0 ? NOTHING_TO_PICK : `${plural(n, 'slide', 'slides')} selected of ${selectable} that can be picked.`,

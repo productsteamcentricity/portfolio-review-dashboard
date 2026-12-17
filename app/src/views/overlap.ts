@@ -248,7 +248,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
   const all = selection.pairs.length;
   const pairsListText = all === 0 ? null : all <= PAIRS_LIST_MAX
     ? `Showing ${all === 1 ? 'the 1 pair' : `all ${countText(all)} pairs`} at or above ${thresholdText}, largest first.`
-    : `Showing ${countText(pairs.length)} of ${countText(all)} pairs at or above ${thresholdText}, the largest first: the list stops at ${countText(PAIRS_LIST_MAX)} rows (a default awaiting the owner); a higher threshold or fewer funds ticked lists fewer pairs.`;
+    : `Showing ${countText(pairs.length)} of ${countText(all)} pairs at or above ${thresholdText}, the largest first: the list stops at ${countText(PAIRS_LIST_MAX)} rows; a higher threshold or fewer funds ticked lists fewer pairs.`;
 
   /* W-85: the hybrid funds among the funds ticked, only when a matrix is drawn (two or more ticked); the screen and slide C-17
      both read this one field */

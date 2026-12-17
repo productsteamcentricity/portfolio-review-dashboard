@@ -76,11 +76,11 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     const included = isIncluded(h);
     let gain: Value<number>;
     if (h.cmv.kind === 'value' && h.invested.kind === 'value') {
-      gain = present(h.cmv.v - h.invested.v, 'cr', { sources: [h.sourceId], method: 'engine: CMV minus invested (OD-18)' });
+      gain = present(h.cmv.v - h.invested.v, 'cr', { sources: [h.sourceId], method: 'engine: CMV minus invested' });
     } else {
       const lack = h.cmv.kind === 'missing' ? h.cmv : h.invested.kind === 'missing' ? h.invested : null;
-      gain = missing(lack ? lack.status : STATUS.NOT_AVAILABLE, `gain is CMV minus invested (OD-18): ${lack ? lack.reason : ''}`,
-        { sources: [h.sourceId], method: 'engine: CMV minus invested (OD-18)' });
+      gain = missing(lack ? lack.status : STATUS.NOT_AVAILABLE, `gain is CMV minus invested: ${lack ? lack.reason : ''}`,
+        { sources: [h.sourceId], method: 'engine: CMV minus invested' });
     }
     holdingMetrics[h.id] = {
       assetKey: assetKeyOf(h),
@@ -88,7 +88,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
       gain,
       cmvPct: included
         ? pctOf(h.cmv, totals.cmv)
-        : missing(STATUS.NOT_APPLICABLE, 'the holding is excluded from every total (OD-8)'),
+        : missing(STATUS.NOT_APPLICABLE, 'the holding is excluded from every total'),
     };
   }
   const byClient = computeEntityMatrix('client', holdings, req.labels.clients, totals);

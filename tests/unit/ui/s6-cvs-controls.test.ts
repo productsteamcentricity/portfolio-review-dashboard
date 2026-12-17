@@ -116,7 +116,7 @@ describe('W-179 section 6, Current vs Sample: the controls', async () => {
     store.dispatch({ type: 'plan-row-add', row: addRowInput(ws.entries.find((e) => e.name.startsWith('HDFC Large Cap'))!, 'combined', 'Exit', null)! });
     store.dispatch({ type: 'plan-cash', on: true });
     p = page(store);
-    assert.equal(p.value('cvs-1-0-propAlloc'), '0.00', 'the exit reaches the Sample column (KI-068)');
+    assert.equal(p.value('cvs-1-0-propAlloc'), '0.00', 'the exit reaches the Sample column');
     assert.equal(p.value('cvs-0-0-propAlloc'), '40.00', 'the typed Sample cell is held');
     store.dispatch({ type: 'family-label', label: 'Vela Family' });
     store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 29)! });

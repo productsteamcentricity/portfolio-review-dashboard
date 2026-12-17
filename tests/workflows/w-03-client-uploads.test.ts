@@ -240,7 +240,7 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     assert.ok(s.clientUploads.bonds?.loaded);
     const vm = slot(s, 'bonds');
     assert.equal(vm.chip, 'Read, not used');
-    assert.match(note(vm, 'use')![0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
+    assert.match(note(vm, 'use')![0]!, /^Read and checked; not yet used in the look-through \(house default\)/);
     assert.equal(plain(section4(s)), baseline, 'no figure anywhere');
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: STATEMENT() });
     const withStatement = plain(section4(store.get()));

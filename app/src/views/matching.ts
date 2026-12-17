@@ -67,7 +67,7 @@ export function buildMatchingSection(report: MatchReport | null, holdings: reado
     }
     if (r.method === 'isin') isin++;
     else if (r.method === 'amfi') amfi++;
-    else if (r.method === 'alias-pin') { alias++; matchedTo.push({ holding, matchedTo: plainText(key), how: 'approved alias (the owner\'s list: a renamed scheme, or another spelling of it)' }); }
+    else if (r.method === 'alias-pin') { alias++; matchedTo.push({ holding, matchedTo: plainText(key), how: 'approved alias (a renamed scheme, or another spelling of it)' }); }
     else if (r.method === 'name-match' && r.confidence !== 'exact') { name++; matchedTo.push({ holding, matchedTo: plainText(key), how: 'name match' }); }
     else exact++;
   }

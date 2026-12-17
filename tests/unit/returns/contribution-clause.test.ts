@@ -5,7 +5,7 @@
 // holding and scope by scope, from data: a holding has a contribution when it is in some contributions row's holdingIds
 // AND the scope's total market value is above zero. All of the note's holdings: the clause as before, the note object
 // unchanged (no new key). None: no clause (`noContribution`, D152's form). Some (always two holdings or more, so always
-// plural): ", so any contribution they have uses the base file's XIRR (D11)"; the deck leaves out " (D11)".
+// plural): ", so any contribution they have uses the base file's XIRR"; the deck leaves out " (D11)".
 // Every figure, count, role, b mark and the coverage sentence are unchanged. Every name is invented.
 // Known answers (365-day year): flows A -1,00,000 on day 0, +1,12,000 on day 365 = 12.00%; flows B -1,00,000, +95,000 =
 // -5.00%. G5: Gilt +20 L (0.2 Cr, base XIRR 7.5%), Credit -10 L, CTRL +30 L (joined, -5%): total 0.4 Cr; Gilt 50% x 7.5%
@@ -82,21 +82,21 @@ const text = (n: Any): string | undefined => n?.text;
 
 const D11_NONE = (names: string[]) => `${names.length === 1 ? '1 holding of this scope has' : `${names.length} holdings of this scope have`} no flow in the transactions file: ${names.join(', ')}.`;
 const D11_ALL = (names: string[]) => names.length === 1
-  ? `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${names[0]}.`
-  : `${names.length} holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`;
-const D11_SOME = (names: string[]) => `${names.length} holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR (D11): ${names.join(', ')}.`;
+  ? `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR: ${names[0]}.`
+  : `${names.length} holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${names.join(', ')}.`;
+const D11_SOME = (names: string[]) => `${names.length} holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR: ${names.join(', ')}.`;
 const REF = (h: string, r: string) => `${h} (similar name: ${r})`;
 /** W-163 (D189 U5, U6, U8): a note as a client slide prints it: without " (D11)", "portfolio" for "scope", "portfolio file", "transactions file". */
 const DECK = (t: string): string => t.replace(' (D11)', '').replace('of this scope', 'of this portfolio').replace("the base file's XIRR", "the portfolio file's XIRR").replace('the IRR file holds', 'the transactions file holds');
 const REF_NONE = (items: string[]) => `${items.length === 1 ? '1 holding of this scope is' : `${items.length} holdings of this scope are`} not matched to the flows the IRR file holds under a similar name: ${items.join(', ')}.`;
-const REF_ALL1 = (item: string) => `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): ${item}.`;
-const REF_SOME = (items: string[]) => `${items.length} holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR (D11): ${items.join(', ')}.`;
+const REF_ALL1 = (item: string) => `1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR: ${item}.`;
+const REF_SOME = (items: string[]) => `${items.length} holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR: ${items.join(', ')}.`;
 const LEFT_OUT_1 = (n: number) => `Contributions cover ${n === 1 ? '1 holding' : `${n} holdings`}; 1 holding is left out (no XIRR, or no positive market value).`;
 
 describe('W-154: the text builders (D178 words; k-largest and count-only forms)', () => {
   test('mixed form is plural in every form; deck form drops " (D11)"; count-only keeps the clause', () => {
     const names = ['Gilt', 'Credit', 'Liquid'];
-    assert.equal(holdingsWithoutFlowsText(names, 3, { contribution: 'some' }), "3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR (D11): Gilt, Credit, Liquid.");
+    assert.equal(holdingsWithoutFlowsText(names, 3, { contribution: 'some' }), "3 holdings of this scope have no flow in the transactions file, so any contribution they have uses the base file's XIRR: Gilt, Credit, Liquid.");
     assert.equal(holdingsWithoutFlowsText(names, 1, { contribution: 'some', deck: true, order: ['Liquid', 'Gilt', 'Credit'] }), "3 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR: Liquid and 2 other holdings.");
     assert.equal(holdingsWithoutFlowsText(names, 1, { contribution: 'some', deck: true, countOnly: true }), "3 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR.");
     assert.equal(refusedJoinsText(['X (similar name: Y)', 'Z (similar name: W)'], 2, { contribution: 'some', deck: true }), "2 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR: X (similar name: Y), Z (similar name: W).");
@@ -247,7 +247,7 @@ describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count
     const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
     const { scope, note } = vmOf(holdings, fund);
     assert.equal(note('refused-joins').contribution, 'some');
-    assert.match(text(note('refused-joins'))!, /^9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR \(D11\): /);
+    assert.match(text(note('refused-joins'))!, /^9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR: /);
     const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
     assert.equal(result.pages, 1);
     const s = inv.slides[0];

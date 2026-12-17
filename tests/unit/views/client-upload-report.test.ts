@@ -71,7 +71,7 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
     assert.deepEqual(lines(vm, 'fractions'), ['Gamma AIF Fraction']);
     assert.equal(lines(vm, 'over-hundred'), null, 'B1: no "kept as typed, not rescaled" list');
     assert.deepEqual(lines(vm, 'not-100'), [
-      'Over AIF: the rows add to 130.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row typed 70.00 reads 53.85), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).',
+      'Over AIF: the rows add to 130.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row typed 70.00 reads 53.85), its sector mix is shares of its rows other than cash, and its company lines are as typed.',
     ]);
     assert.deepEqual(lines(vm, 'unreadable')!.map((l) => l.split(':')[0]), ['Odd AIF', 'Kilo MF']);
     assert.match(lines(vm, 'unreadable')![0]!, /cannot tell whether the weights are fractions or percent/);
@@ -90,7 +90,7 @@ describe('the PMS/AIF statement slot: every list of the reader', () => {
     assert.deepEqual(lines(vm, 'date'), [SOA_DATE_TEXT]);
     // W-95 (ticket check amendment 4): "date not stated" only with no typed date, no Valuation Date and no as-on date (ruled)
     assert.match(SOA_DATE_TEXT, /date not stated in the client statement.*none is typed in the box of this slot, the base file gives no Valuation Date and the review has no as-on date/);
-    assert.ok(!SOA_DATE_TEXT.includes('default awaiting the owner') && !SOA_DATE_TEXT.includes('no other date stands in'));
+    assert.ok(!SOA_DATE_TEXT.includes('house default') && !SOA_DATE_TEXT.includes('no other date stands in'));
   });
   test('no en or em dash in any string (D-029); the slot says which input it is not', () => {
     assert.ok(![0x2013, 0x2014].some((c) => all(vm).includes(String.fromCharCode(c))), 'no en or em dash');
@@ -115,8 +115,8 @@ describe('B1, B2: every scheme whose rows do not add to 100 says so, with a work
   test('90 and 150 each get their line (60.00 typed reads 66.67; 105.00 reads 70.00); a scheme adding to 100 gets none', () => {
     assert.equal(loaded.records['Ninety PMS']!.mcap['Large Cap'], 66.6667, 'the share the reader gives, as section 4 shows it');
     assert.deepEqual(lines(vm, 'not-100'), [
-      'Ninety PMS: the rows add to 90.00%. On section 4 its market-cap mix is shares of that total (a row typed 60.00 reads 66.67), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).',
-      'Wide PMS: the rows add to 150.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row typed 105.00 reads 70.00), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).',
+      'Ninety PMS: the rows add to 90.00%. On section 4 its market-cap mix is shares of that total (a row typed 60.00 reads 66.67), its sector mix is shares of its rows other than cash, and its company lines are as typed.',
+      'Wide PMS: the rows add to 150.00%, more than 100%. On section 4 its market-cap mix is shares of that total (a row typed 105.00 reads 70.00), its sector mix is shares of its rows other than cash, and its company lines are as typed.',
     ]);
     assert.ok(!all(vm).includes('not rescaled'));
   });
@@ -132,7 +132,7 @@ describe('W-63c G1: the worked figure says what was typed and how it was read, f
   const cells = new Set([...holdingCells(rows, 'F90 AIF'), ...holdingCells(rows, 'F150 AIF')]);
   const loaded = soaLoaded(rows, cells);
   const vm = clientUploadSlotView('soa', slot(loaded), ctxOf(loaded));
-  const tail = ', its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).';
+  const tail = ', its sector mix is shares of its rows other than cash, and its company lines are as typed.';
   test('percent-formatted cells adding to 0.9 and to 1.5; plain values read as fractions', () => {
     assert.deepEqual(loaded.report.readAsFractions, ['Plain Frac AIF']);
     assert.deepEqual(lines(vm, 'not-100'), [
@@ -228,7 +228,7 @@ describe('W-63b C3: safe text, and a merge that failed', () => {
 });
 
 describe('the direct-bonds slot', () => {
-  test('read and checked; not yet used in the look-through (default awaiting the owner); the counts and the blank-allocation default', () => {
+  test('read and checked; not yet used in the look-through; the counts and the blank-allocation default', () => {
     const r = readBonds([...bondsFile(), ['Echo NCD', null, 'AA', 'Echo Ltd'], ['echo ncd', 50, 'AA', 'Echo Ltd'], ['', 10, 'AA', 'X']]);
     assert.ok(r.ok);
     const b: LoadedBonds = { fileName: 'b.xlsx', bytes: 10, sha256: '0'.repeat(64), sheet: 'Bonds', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
@@ -237,7 +237,7 @@ describe('the direct-bonds slot', () => {
     assert.deepEqual(lines(vm, 'counts'), [
       '5 instruments read, 6 rows used, from the sheet "Bonds" (the simple bonds layout).',
       '1 row skipped: no Instrument Name.',
-      '1 instrument with a single row and a blank % Allocation read as 100 (default awaiting the owner).',
+      '1 instrument with a single row and a blank % Allocation read as 100.',
     ]);
     assert.deepEqual(lines(vm, 'near-names'), ['"Echo NCD", "echo ncd"']);
     assert.deepEqual(lines(vm, 'use'), [BONDS_NOT_USED_TEXT]);

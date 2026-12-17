@@ -40,7 +40,7 @@ export const C14_QUADRANTS: readonly SwotQuadrant[] = ['S', 'W', 'O', 'T'];
 /** Default awaiting the owner: the quadrant titles. */
 export const C14_QUADRANT_TITLE: Readonly<Record<SwotQuadrant, string>> = { S: 'Strengths', W: 'Weaknesses', O: 'Opportunities', T: 'Threats' };
 /** A working mark (D27 (d)): no longer printed on the deck (W-115a2, ticket row R11; D102); kept for the analyst's record. */
-export const C14_STATUS_NOTE = 'The status of an empty quadrant and the quadrant titles are defaults awaiting the owner.';
+export const C14_STATUS_NOTE = 'The status of an empty quadrant and the quadrant titles are house defaults.';
 const BULLET = String.fromCharCode(0x2022);
 
 export type C14Input = {

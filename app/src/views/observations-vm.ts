@@ -62,7 +62,7 @@ export const MODE_LABEL: Readonly<Record<ObservationMode, string>> = Object.free
 export const DRIVER_HEADING: Readonly<Record<Exclude<ObservationDriver, 'none'>, string>> = Object.freeze({
   risk: 'What drives portfolio risk?', return: 'What drives portfolio return?', both: 'Both, as rebalancing considerations',
 });
-export const BOTH_HEADING_NOTE = 'This heading is the rule bank\'s third row (section 1.1), a default awaiting the owner.';
+export const BOTH_HEADING_NOTE = 'This heading is the rule bank\'s third row (section 1.1), a house default.';
 export const EVIDENCE_CHANGED = 'evidence changed, please re-check';
 export const OBSERVATIONS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
 export const NO_LOOKTHROUGH_LEAD = 'The observation rules are not evaluated: this page carries no look-through data.';

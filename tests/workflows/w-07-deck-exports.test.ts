@@ -212,7 +212,7 @@ describe('W-7: picked decks and section downloads (Q-40)', () => {
       assert.ok(out.kind === 'deck');
       const roles = out.slideIds.map((id) => plan.manifest.slides.find((s) => s.id === id)!.role);
       assert.ok(roles.includes('content'), d.id);
-      assert.deepEqual(roles.filter((r) => r !== 'content'), ['disclaimer'], `${d.id}: no divider, cover or closing (Q-40)`);
+      assert.deepEqual(roles.filter((r) => r !== 'content'), ['disclaimer'], `${d.id}: no divider, cover or closing`);
       assert.equal(out.result.fileName, d.fileName);
     }
   });

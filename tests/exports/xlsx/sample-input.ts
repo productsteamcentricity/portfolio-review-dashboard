@@ -471,7 +471,7 @@ export function sampleInput(name: SampleName, opts: { channel?: 'preview' | 'rel
     bmXirr: val(h.bmxirr, 'pct'),
     holdingDays: val(h.days, 'count'),
     included: h.cmv !== null,
-    exclusion: h.cmv === null ? 'No market value (OD-8)' : null,
+    exclusion: h.cmv === null ? 'No market value' : null,
     investedPresent: h.invested !== null,
     mergeGaps: '',
   }));

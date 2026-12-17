@@ -72,7 +72,7 @@ const oneLine = (s: string): string => plainText(s.replace(/\p{Cc}/gu, ' '));
 
 /** Why the diagnosis ("Two active fees") is not true for the pair, or null when both funds are known to be active (W-71 4b). */
 function diagnosisWithheldWhy(fa: Pick<FundIn, 'label' | 'passive'>, fb: Pick<FundIn, 'label' | 'passive'>): string | null {
-  const passive = [fa, fb].filter((f) => f.passive === true).map((f) => `${oneLine(f.label)} is passive (an index fund or ETF by the app's word test, a default awaiting the owner)`);
+  const passive = [fa, fb].filter((f) => f.passive === true).map((f) => `${oneLine(f.label)} is passive (an index fund or ETF by the app's word test)`);
   const unknown = [fa, fb].filter((f) => f.passive !== true && f.passive !== false).map((f) => `the app cannot tell whether ${oneLine(f.label)} is passive (no index comparison of this scope gives its flag, or it is a fund of funds)`);
   const why = [...passive, ...unknown];
   return why.length === 0 ? null : why.join('; ');
@@ -91,13 +91,13 @@ type WeightIn = Pick<FundIn, 'label' | 'weightPct'>;
  * observation's evidence and compares the card line by equality).
  */
 export function fundWeightsLine(fa: WeightIn, fb: WeightIn, form: 'card' | 'deck'): string {
-  return `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)}${form === 'card' ? ' of the scope\'s market value (the base a default awaiting the owner)' : ' of the portfolio\'s market value'}.`;
+  return `Fund weights: ${oneLine(fa.label)} ${fmtPct(fa.weightPct)}, ${oneLine(fb.label)} ${fmtPct(fb.weightPct)}${form === 'card' ? ' of the scope\'s market value (the base a house default)' : ' of the portfolio\'s market value'}.`;
 }
 /** The card note of the withheld diagnosis, or null when nothing is withheld. Not printed on a deck in any case (W-115b; the
  * Moderator's decision D126 (1), same delegation). */
 export function diagnosisWithheldLine(fa: Pick<FundIn, 'label' | 'passive'>, fb: Pick<FundIn, 'label' | 'passive'>): string | null {
   const why = diagnosisWithheldWhy(fa, fb);
-  return why === null ? null : `Diagnosis withheld (wording awaiting the owner): ${why}.`;
+  return why === null ? null : `Diagnosis withheld (wording not settled): ${why}.`;
 }
 
 /** W-60b H1 / W-71 4c: what a SILENT DIV-03 tested, for section 3's line (rules/index.ts OUTCOME_NOTES). */

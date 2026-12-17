@@ -8,7 +8,7 @@ import { lintText } from '../exports/pptx/text-lint.ts';
 
 /** The rule a finding breaks. D-029: the first four. */
 export type ObservationLintRule =
-  | 'D-029 dash' | 'D-029 hyphen as dash' | 'D-029 unicode minus' | 'D-029 word minus'
+  | 'dash' | 'hyphen used as a dash' | 'minus sign' | 'the word minus'
   | 'slide number' | 'unfilled placeholder' | 'not a value' | 'hindsight' | 'repeated sentence' | 'pointer length';
 
 export type ObservationLintFinding = { rule: ObservationLintRule; text: string; message: string };
@@ -28,16 +28,17 @@ export const REPEAT_MIN_WORDS = 8;
 export function lintObservationText(text: string): ObservationLintFinding[] {
   const out: ObservationLintFinding[] = [];
   const add = (rule: ObservationLintRule, message: string): void => { out.push({ rule, text, message }); };
-  for (const m of lintText([{ text, context: 'text' }])) add(/slide number/.test(m) ? 'slide number' : 'D-029 dash', m);
-  if (HYPHEN_AS_DASH.test(text)) add('D-029 hyphen as dash', 'a hyphen-minus stands as a dash; it belongs only inside numbers and compound words');
-  if (UNICODE_MINUS.test(text)) add('D-029 unicode minus', 'a negative number takes a hyphen-minus, not the Unicode minus sign');
-  if (WORD_MINUS.test(text)) add('D-029 word minus', 'a negative number takes a hyphen-minus, not the word "minus"');
+  for (const m of lintText([{ text, context: 'text' }])) add(/slide number/.test(m) ? 'slide number' : 'dash', m);
+  // An index's own name is spelled "NIFTY 500 - TRI": its hyphen is no dash of ours, so it never sets an analyst's edit aside.
+  if (HYPHEN_AS_DASH.test(text.replace(/ - TRI\b/g, ' TRI'))) add('hyphen used as a dash', 'a hyphen-minus stands as a dash; it belongs only inside numbers and compound words');
+  if (UNICODE_MINUS.test(text)) add('minus sign', 'a negative number takes a hyphen-minus, not the Unicode minus sign');
+  if (WORD_MINUS.test(text)) add('the word minus', 'a negative number takes a hyphen-minus, not the word "minus"');
   const ph = PLACEHOLDER.exec(text);
   if (ph) add('unfilled placeholder', `the placeholder ${ph[0]} is not filled`);
   const nv = NOT_A_VALUE.exec(text);
   if (nv) add('not a value', `the text carries "${nv[0]}"`);
   const h = HINDSIGHT.exec(text);
-  if (h) add('hindsight', `hindsight phrase "${h[0]}" (Q-67)`);
+  if (h) add('hindsight', `hindsight phrase "${h[0]}"`);
   return out;
 }
 

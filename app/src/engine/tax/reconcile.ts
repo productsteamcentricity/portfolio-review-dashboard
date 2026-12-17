@@ -348,7 +348,7 @@ export function reconcileRealised(derived: DerivedRealised, statement: Statement
       const fyLabel = fyLabelOf(fy);
       const sl = p.stmt.filter((g) => g.financialYear === fy);
       const dl = derivedLots.filter((l) => l.financialYear === fy);
-      const dProv: Provenance = { sources: [...new Set(dl.map((l) => l.at.sourceId))], method: 'realised gains derived from transactions, summed per scheme (architecture section 6.7)' };
+      const dProv: Provenance = { sources: [...new Set(dl.map((l) => l.at.sourceId))], method: 'realised gains derived from transactions, summed per scheme' };
       const s = sl.length ? statementFigure(sl, sProv) : null;
       const d = dl.length ? derivedFigure(dl, mergerShare, dProv) : null;
       const row: ReconcileRow = {
@@ -455,7 +455,7 @@ export type RealisedFYClient = RealisedForYear & {
 
 /** The PARTIAL text of a statement figure that leaves out `n` IRR schemes with derived gains in the year (item 8). */
 export function partialStatementReason(n: number): string {
-  return `${plural(n, 'scheme', 'schemes')} with gains derived from the IRR file in this year ${n === 1 ? 'is' : 'are'} not in the capital-gains statement, left out (the statement covers part of the client-year; owner question)`;
+  return `${plural(n, 'scheme', 'schemes')} with gains derived from the IRR file in this year ${n === 1 ? 'is' : 'are'} not in the capital-gains statement, left out (the statement covers part of the client-year)`;
 }
 
 export type OutsideReviewClient = { clientId: ClientId; clientLabel: string; lots: number };
@@ -478,7 +478,7 @@ export type RealisedFY = RealisedForYear & {
   outsideReview: { count: number; clients: OutsideReviewClient[]; reason: string };
 };
 
-export const OUTSIDE_REVIEW_REASON = 'clients of the IRR file with no holding in the base file are left out of the family\'s realised figure (OD-4); owner question Q-4';
+export const OUTSIDE_REVIEW_REASON = 'clients of the IRR file with no holding in the base file are left out of the family\'s realised figure; no figure of this review counts them';
 
 function figureOf(parts: ReadonlyArray<{ st: number; lt: number; unk: number }>, lots: number, unknownLots: number, prov: Provenance, ie: boolean): RealisedFigure {
   if (ie) {
@@ -602,7 +602,7 @@ export function realisedForYear(fy: number, derived: DerivedRealised | null, sta
   }
   const sources = [...new Set(clients.map((c) => c.source))];
   const outsideList = [...outside.values()].sort((a, b) => (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0));
-  const outNote = outsideList.length ? `; ${plural(outsideList.length, 'client', 'clients')} of the IRR file with no holding in the base file left out (OD-4)` : '';
+  const outNote = outsideList.length ? `; ${plural(outsideList.length, 'client', 'clients')} of the IRR file with no holding in the base file left out` : '';
   const prov: Provenance = { sources: [...new Set(clients.flatMap((c) => (c.total.kind === 'value' ? c.total.prov.sources : c.total.prov?.sources ?? [])))], method: `family view: the clients' realised gains added up (${FAMILY_SUM_LABEL})${outNote}` };
   // contracts-4 (C4-5, delta 2 B-4): with no client entry in the year the source is null and the figures are missing
   // (no client of the review has a realised figure), never a sum of nothing (Rs 0; Q-49).

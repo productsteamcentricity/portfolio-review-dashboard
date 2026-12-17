@@ -50,7 +50,7 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   const scoped = ctx.scope !== null;
   const lt = (line: string): string => (scoped ? pickedScopeLine(line) : line);
   if (vm.meta.previewMarker !== null) {
-    add(vm.meta.previewMarker, 'This workbook comes from a preview build of the new application (D-024). Do not send it to a client.');
+    add(vm.meta.previewMarker, 'This workbook comes from a preview build of the new application. Do not send it to a client.');
   }
   add('Purpose', scoped ? READ_ME_PURPOSE_PICKED : READ_ME_PURPOSE);
   add('Review id', vm.meta.reviewFingerprint);

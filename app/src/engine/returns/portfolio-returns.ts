@@ -329,7 +329,7 @@ export function weightedFundReturn(
     primary,
     asOn,
     sourceIds,
-    method: `${WEIGHTED_RETURN_LABEL} (${TENOR_KEY[tenor]}, D-023 point 3)`,
+    method: `${WEIGHTED_RETURN_LABEL} (${TENOR_KEY[tenor]})`,
   });
   const parts = partsOf(res.items, (i) => {
     const e = entryOfInput[i];

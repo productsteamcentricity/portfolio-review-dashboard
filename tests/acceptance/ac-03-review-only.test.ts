@@ -265,11 +265,11 @@ for (const id of FAMILIES) {
       if (id === 'family-single-fund') {
         assert.deepEqual([t('F1'), t('F2'), t('F3'), t('F4'), t('F9')], ['50.00', '40.00', '10.00', 'Equity 100.00%', '100.00%']);
         assert.match(snap.tile('F1').label, /\(L\)$/);
-        assert.ok(snap.onSlide.includes('Absolute Return: 25.00%.'), 'F3 with its % of invested (OD-18)');
+        assert.ok(snap.onSlide.includes('Absolute Return: 25.00%.'), 'F3 with its % of invested');
       } else {
         assert.deepEqual([t('F1'), t('F2'), t('F3'), t('F4'), t('F9')], ['7.70', '6.55', '1.15', 'Equity 76.62%, Debt 15.58%, Hybrid 7.79%', '52.86%']);
         assert.match(snap.tile('F1').label, /\(Cr\.\)$/);
-        assert.ok(snap.onSlide.includes('Absolute Return: 17.56%.'), 'F3 with its % of invested (OD-18)');
+        assert.ok(snap.onSlide.includes('Absolute Return: 17.56%.'), 'F3 with its % of invested');
         assert.ok(snap.onSlide.includes('Above the 20.00% cap: ACQ North Mutual Fund, ACQ South Mutual Fund.'));
       }
     });

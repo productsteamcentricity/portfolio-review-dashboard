@@ -183,7 +183,7 @@ describe('reconciliation notes (OD-4, E-142, D13)', () => {
     assert.match(text('holdings-without-flows'), /^3 holdings of this scope have no flow/);
     const share = family.unassigned!.share;
     assert.equal(share.value.kind, 'value');
-    assert.equal(text('unassigned'), `Flows without a distributor: 1 fund flow over 1 instrument, ${share.display.text} of the family's money paid in, reported on their own line and never spread across distributors (E-142).`);
+    assert.equal(text('unassigned'), `Flows without a distributor: 1 fund flow over 1 instrument, ${share.display.text} of the family's money paid in, reported on their own line and never spread across distributors.`);
     const redeemedRow = family.tree.find((t) => t.redeemed)!;
     assert.equal(redeemedRow.label, 'Legacy Liquid Plan');
     assert.equal(redeemedRow.redeemedText, 'Redeemed');
@@ -331,8 +331,8 @@ describe('benchmark coverage, dates and contribution lines (R2, R3, R4)', () => 
     const after = datesWords({ lastFlowDay: last, asOnDay: ymdToDay(2024, 1, 1)!, flowsAfterAsOn: 4 });
     assert.equal(after.datesText, "Last fund flow of the review's clients in the transactions file: 31 Mar 2025. As-on date of the review: 1 Jan 2024.");
     assert.equal(after.datesNotes.length, 2);
-    assert.equal(after.datesNotes[1], "4 fund flows of the review's clients are dated after the as-on date (1 Jan 2024). They are kept as dated; whether to leave such flows out is an open question for the owner.");
-    assert.equal(datesWords({ lastFlowDay: last, asOnDay: last, flowsAfterAsOn: 1 }).datesNotes[0], "1 fund flow of the review's clients is dated after the as-on date (31 Mar 2025). It is kept as dated; whether to leave such flows out is an open question for the owner.");
+    assert.equal(after.datesNotes[1], "4 fund flows of the review's clients are dated after the as-on date (1 Jan 2024). They are kept as dated.");
+    assert.equal(datesWords({ lastFlowDay: last, asOnDay: last, flowsAfterAsOn: 1 }).datesNotes[0], "1 fund flow of the review's clients is dated after the as-on date (31 Mar 2025). It is kept as dated.");
     for (const t of [...after.datesNotes, ...matched.datesNotes]) assert.ok(!/every figure/.test(t), `no claim about every figure: ${t}`);
     assert.deepEqual(datesWords({ lastFlowDay: last, asOnDay: null, flowsAfterAsOn: null }).datesNotes, ['The as-on date is not set, so the last fund flow is not compared with it.']);
     for (const t of [matched.datesText, ...matched.datesNotes, ...after.datesNotes]) assert.ok(!DASHES.test(t), t);

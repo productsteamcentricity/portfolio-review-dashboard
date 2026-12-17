@@ -143,7 +143,7 @@ describe('the analyst\'s edits (U-61)', () => {
     const e = edit({ text: 'A wording — with a dash, which could have been avoided.' });
     const card = observationsVM(comp, { [e.key]: e }).groups[0]!.items[0]!;
     assert.equal(card.edit?.text, e.text);
-    assert.deepEqual(card.edit?.lint.map((l) => l.split(':')[0]), ['D-029 dash', 'hindsight']);
+    assert.deepEqual(card.edit?.lint.map((l) => l.split(':')[0]), ['dash', 'hindsight']);
   });
 
   test('the edit key holds rule, version, scope and subject, not the fingerprint (so a changed fingerprint can be seen)', () => {
@@ -158,9 +158,9 @@ describe('mode selector and headings', () => {
     assert.equal(r.length, 3);
     for (const x of r) assert.match(x.reason, /no rebalancing plan/);
   });
-  test('the third group\'s heading is the rule bank\'s row 3, marked as a default awaiting the owner', () => {
+  test('the third group\'s heading is the rule bank\'s row 3, marked as a house default', () => {
     assert.equal(DRIVER_HEADING.both, 'Both, as rebalancing considerations');
-    assert.match(BOTH_HEADING_NOTE, /default awaiting the owner/);
+    assert.match(BOTH_HEADING_NOTE, /house default/);
   });
   test('the SWOT is not on screen in this change: no quadrant and no "None identified" line (review V-44/V-45 B1)', () => {
     const vm = observationsVM(familyRun().composition, {});

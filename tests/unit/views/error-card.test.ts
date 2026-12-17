@@ -89,7 +89,7 @@ describe('the error card (views/error-card.ts)', () => {
     assert.equal(card.message, 'boom');
     assert.match(card.sentence, /downloads are blocked while it stands/);
     assert.equal(card.rest, 'The rest of the page still works: the other sections and the review are not affected.');
-    assert.equal(ERROR_CARD_WORDING, 'default awaiting the owner');
+    assert.equal(ERROR_CARD_WORDING, 'house default');
     assert.equal(sectionErrorReason(sectionErrorOf(ANALYTICS, 'x')), 'Section 4, Analytics, could not be shown (an error on the page), so the files are not produced until it shows again.');
   });
 

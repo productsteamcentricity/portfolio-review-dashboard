@@ -48,7 +48,7 @@ describe('W-33 part 1 b: what the yield is, marked as a default', () => {
     const { r } = screen(BOOK_K);
     assert.equal(r.byId.get('lt-debt-ytm-meaning'), LT_DEBT_YTM_MEANING);
     assert.match(LT_DEBT_YTM_MEANING, /portfolio yield as the MF Monitor gives it, not a return/);
-    assert.match(LT_DEBT_YTM_MEANING, /a default, not yet confirmed by the owner/);
+    assert.doesNotMatch(LT_DEBT_YTM_MEANING, /default|owner/);
   });
 });
 

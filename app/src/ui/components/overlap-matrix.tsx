@@ -21,7 +21,7 @@ import { OverlapControls, type OverlapDispatch } from './overlap-controls.tsx';
 
 /** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. W-85: the heat bands left this
  * sentence (the owner ruled them on 7 Dec 2026, KI-401). */
-export const OVERLAP_DEFAULTS = `The line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are defaults, not yet confirmed by the owner.`;
+export const OVERLAP_DEFAULTS = `The line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are house defaults.`;
 /** What a client or adviser scope does to the overlap: views/overlap.ts (W-118b2 fix 1: moved there, word for word, so the
  * workbook's Overlap sheet prints the same constant); re-exported for this screen's tests. */
 export { OVERLAP_SCOPE_NOTE } from '../../views/overlap.ts';

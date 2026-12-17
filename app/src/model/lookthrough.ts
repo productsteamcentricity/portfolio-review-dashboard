@@ -304,7 +304,7 @@ export type EquityAmount = { cr: Value<number>; pctOfCmv: Value<number> };
  * (Q-50: the Moderator's default, pending the owner); gross = hedged + net. Equity of holdings without look-through data is in none of the three: the values then carry a
  * `coverage` below 1, and are missing when no holding that belongs to the sleeve is covered. A scope with no holding that
  * belongs to the sleeve has a real 0. An equity scheme counts whole, its cash included, as on the live page
- * (the Moderator's default, pending the owner): a rendering says so. The shares of the market value are missing when a holding of the scope has a negative value.
+ * (a house default): a rendering says so. The shares of the market value are missing when a holding of the scope has a negative value.
  */
 export type EffectiveEquity = {
   gross: EquityAmount;

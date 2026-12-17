@@ -123,7 +123,7 @@ describe('PD-07: no slab default, in one named parameter', () => {
     const h = run(specs, ctxOf({ exemptionUsed: { [A]: 'unused-confirmed' } }, { slabDefaultPct: 30 })).clients[0]!;
     assert.deepEqual(h.slab, { pct: 30, source: 'default', limited: false });
     near(h.figures.taxAfter, 8000, 'taxAfter at the default');
-    assert.ok(h.labels.includes('slab rate: the default (PD-07)'));
+    assert.ok(h.labels.includes('slab rate: the default'));
   });
   test('an entry above 30% is limited to 30% (the live slabMaxPct)', () => {
     const h = run(specs, ctxOf({ slab: { [A]: 42 }, exemptionUsed: { [A]: 'unused-confirmed' } })).clients[0]!;

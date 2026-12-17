@@ -137,7 +137,7 @@ test('KI-039: a result with the issuerCoverage field removed (an older engine) k
   assert.equal(rowsOf(sh, 'Issuer list coverage, by scheme').length, 0);
 });
 
-test('F1: a Note row at the top names the scope (Family) and that the family only is a default awaiting the owner', () => {
+test('F1: a Note row at the top names the scope (Family) and that the family only is a house default', () => {
   assert.equal(cell(sheet, sheet.rows[0]!, H.block), 'Scope');
   assert.equal(cell(sheet, sheet.rows[0]!, H.kind), 'Note');
   assert.ok(String(cell(sheet, sheet.rows[0]!, H.note)).includes(SCOPE_NOTE));

@@ -193,7 +193,7 @@ test('(e) a scope over several pages: every C-24 page with a base-XIRR line carr
 test('(f) N = 1: the singular note on the screen untouched; on the slide without (D11) only (W-141 re-pin, D111)', async () => {
   const s = family(2, true, 'one');
   const n = s.notes.find((x) => x.id === D11)!;
-  assert.equal(n.text, `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR (D11): ${nm(1, true)}.`);
+  assert.equal(n.text, `1 holding of this scope has no flow in the transactions file, so its contribution uses the base file's XIRR: ${nm(1, true)}.`);
   const before = await render(today(s));
   const after = await render(s);
   // W-163 (D189 U5, U6, U8): the same pages but for the deck words of the named note
@@ -207,13 +207,13 @@ test('(g) the screen and the workbook keep naming all N: the note\'s text is tod
   const n = s.notes.find((x) => x.id === D11)!;
   const names = namesOf(s);
   // base 0a6a5b0's template, written out by hand
-  assert.equal(n.text, `${plural(13, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`);
+  assert.equal(n.text, `${plural(13, 'holding of this scope has', 'holdings of this scope have')} no flow in the transactions file, so their contributions use the base file's XIRR: ${names.join(', ')}.`);
   assert.equal(holdingsWithoutFlowsText(names), n.text);
   assert.equal(holdingsWithoutFlowsText(names, 13), n.text);
   assert.equal(holdingsWithoutFlowsText(names, 99), n.text);
   assert.equal(holdingsWithoutFlowsText(names, 0, DECK), capped(names, 1), 'never fewer than one name');
   // A fund name holding a comma is never split: the names travel with the note.
-  assert.equal(holdingsWithoutFlowsText(['Sample Fund, Series A', 'Sample Fund B'], 1), '2 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR (D11): Sample Fund, Series A and 1 other holding.');
+  assert.equal(holdingsWithoutFlowsText(['Sample Fund, Series A', 'Sample Fund B'], 1), '2 holdings of this scope have no flow in the transactions file, so their contributions use the base file\'s XIRR: Sample Fund, Series A and 1 other holding.');
   // The workbook from the real fixtures, with the names on the note and without them (base 0a6a5b0's note): the same bytes.
   const w = nodeWiring();
   const { review, vm } = reviewOf(w, fixtureById('syn-standard'));

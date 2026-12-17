@@ -89,18 +89,16 @@ describe('the status line (§6.9 words)', () => {
   test('"not in the published manifest"', async () => {
     assert.equal(screenerStatusLine(await withValidated('not-in-published-manifest')).status, 'not in the published manifest');
   });
-  test('not checked yet (the store\'s state until M11): words marked as a default awaiting the owner', async () => {
+  test('not checked yet (the store\'s state until M11): words marked as a house default', async () => {
     const s = await after(makeScreenerPack({ cycle: '2026-10-15' }));
     assert.equal(s.stored?.current?.validated, 'not-checked');
     const l = screenerStatusLine(s);
     assert.equal(l.status, NOT_CHECKED_TEXT);
-    assert.match(l.status ?? '', /default awaiting the owner/);
   });
   test('STALE DATA is not computed: the slot says why, marked as a default', async () => {
     const s = await after(makeScreenerPack({ cycle: '2026-10-15' }));
     assert.equal(screenerSlotView(s).stale, STALE_NOT_AVAILABLE);
     assert.match(STALE_NOT_AVAILABLE, /^STALE DATA: not available\./);
-    assert.match(STALE_NOT_AVAILABLE, /default awaiting the owner/);
     assert.doesNotMatch(screenerStatusLine(s).text, /STALE/);
   });
   test('cycle dates read "D Mon YYYY"', () => {

@@ -90,7 +90,7 @@ describe('section 1: monitor uploads', () => {
       assert.match(vm.status, /not later than the embedded data's as-on date, 31 Oct 2026/);
       assert.match(vm.status, /still in use/);
     });
-    test('the same date counts as not newer (default awaiting the owner) and says so', () => {
+    test('the same date counts as not newer and says so', () => {
       const vm = monitorSlotView('mf-direct', pick('mf-direct', directMonitor('31-Oct-2026')), '31 Oct 2026');
       assert.equal(vm.tone, 'warn');
       assert.match(vm.status, /the same date counts as not newer \(default, not yet confirmed\)/);

@@ -487,7 +487,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     store.dispatch({ type: 'overlap-threshold', pct: 10 });
     store.dispatch({ type: 'overlap-fund', index: 0, on: false });
     assert.equal(store.get().overlap.selected, null, 'no fund to untick');
-    assert.ok(Object.is(store.get().overlap, NO_OVERLAP), 'nor is a threshold: with no review the choice is cleared (KI-001)');
+    assert.ok(Object.is(store.get().overlap, NO_OVERLAP), 'nor is a threshold: with no review the choice is cleared');
     load(store, 'family-a.xlsx', FAMILY.bytes);
     assert.ok(Object.is(store.get().overlap, NO_OVERLAP));
   });

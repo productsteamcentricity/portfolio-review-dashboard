@@ -45,7 +45,7 @@ test('one row per holding, excluded ones with their reason; a missing number bla
   const flex = t[2]!;
   assert.equal(flex[0], 'Sample Flexi Cap Fund - Regular Plan - Growth');
   assert.deepEqual([flex[23], flex[24]], [null, 'NOT AVAILABLE IN SUPPLIED DATA'], 'CMV blank, status beside it');
-  assert.deepEqual([flex[37], flex[38]], ['No', 'No market value (OD-8)']);
+  assert.deepEqual([flex[37], flex[38]], ['No', 'No market value']);
   assert.equal(flex[21], 0.4, 'the excluded holding keeps its invested value for the listing');
   assert.deepEqual(t.slice(1).map((r) => r[37]), ['Yes', 'No', 'Yes', 'No', 'Yes', 'Yes']);
   const blank = holdingsTable('blank-invested');
@@ -69,7 +69,7 @@ test('dates, units and percent numbers as numbers', () => {
   assert.equal(r[17], 44942, '16 Jan 2023 as an Excel serial');
   assert.equal(r[19], 12345.678);
   assert.equal(r[31], 14.25, 'XIRR as a percent number');
-  assert.ok(closeTo(r[29] as number, (0.625 / 3.353) * 100), 'allocation from CMV over the included total (KI-093)');
+  assert.ok(closeTo(r[29] as number, (0.625 / 3.353) * 100), 'allocation from CMV over the included total');
   const pms = holdingsTable('standard')[6]!;
   assert.deepEqual([pms[19], pms[20]], [null, 'NOT AVAILABLE IN SUPPLIED DATA'], 'a PMS has no units');
 });
@@ -109,7 +109,7 @@ describe('workbookInputFrom on the real reader', () => {
     assert.equal(input.entityKeys.client.length, 2);
     assert.deepEqual(input.entityKeys.client.map((e) => e.key), ['C01', 'C02']);
     assert.equal(input.holdings[0]!.jointHolders, null);
-    assert.equal(input.holdings[0]!.jointStatus, 'NOT AVAILABLE IN SUPPLIED DATA', 'no holder columns (Q-79)');
+    assert.equal(input.holdings[0]!.jointStatus, 'NOT AVAILABLE IN SUPPLIED DATA', 'no holder columns');
     const lakhVm = sampleInput('lakh').vm;
     const lakh = workbookInputFrom(reviewOf('syn-lakh'), lakhVm);
     const lakhCmv = lakh.holdings.map((h) => (h.cmv.kind === 'value' ? h.cmv.v : Number.NaN));
@@ -130,7 +130,7 @@ describe('workbookInputFrom on the real reader', () => {
     const input = workbookInputFrom(reviewOf('syn-na-cmv'), sampleInput('na-cmv').vm);
     const flex = input.holdings[1]!;
     assert.equal(flex.included, false);
-    assert.equal(flex.exclusion, 'No market value (OD-8)');
+    assert.equal(flex.exclusion, 'No market value');
     assert.equal(flex.gain.kind, 'missing');
     assert.equal(flex.cmvPct.kind, 'missing');
     assert.equal(input.holdings.filter((h) => !h.included).length, 2);
@@ -141,13 +141,13 @@ describe('workbookInputFrom on the real reader', () => {
     const review = reviewOf('syn-invalid-text');
     const input = workbookInputFrom(review, sampleInput('standard').vm);
     assert.deepEqual(input.holdings.slice(0, 2).map((h) => [h.included, h.exclusion]), [
-      [false, 'Market value not a number (invalid source data, OD-8)'],
-      [false, 'Market value not a number (invalid source data, OD-8)'],
+      [false, 'Market value not a number (invalid source data)'],
+      [false, 'Market value not a number (invalid source data)'],
     ]);
     const report = buildImportReport(review.sources[0]!, review.base);
     assert.deepEqual(report.excluded.map((e) => e.reason), ['market value not a number (invalid source data)', 'market value not a number (invalid source data)']);
     // A blank or "NA" market value keeps its own reason (syn-na-cmv above).
     assert.deepEqual(workbookInputFrom(reviewOf('syn-na-cmv'), sampleInput('na-cmv').vm).holdings.filter((h) => !h.included).map((h) => h.exclusion),
-      ['No market value (OD-8)', 'No market value (OD-8)']);
+      ['No market value', 'No market value']);
   });
 });

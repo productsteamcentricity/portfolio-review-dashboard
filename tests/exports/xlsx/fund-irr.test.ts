@@ -70,7 +70,7 @@ describe('with returns', () => {
   test('MOD-04: the first row says the XIRR is computed by the app, with the Excel check column to come (Q-60)', () => {
     assert.equal(table[1]![col('Part')], 'Note');
     assert.equal(table[1]![col('Label')], XIRR_BASIS_TEXT);
-    assert.match(String(table[1]![col('Label')]), /^XIRR computed by the app \(actual\/365\); an Excel XIRR check column comes later \(Q-60\)\.$/);
+    assert.match(String(table[1]![col('Label')]), /^XIRR computed by the app \(actual\/365\); an Excel XIRR check column comes later\.$/);
   });
 
   test('each headline figure is the engine value (blank with its status when missing) and is recorded in _manifest', () => {

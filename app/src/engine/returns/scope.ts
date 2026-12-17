@@ -391,8 +391,8 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       instruments: new Set(uf.map(kOf)).size,
       sharePct: total > 0 ? present((paidIn(uf) / total) * 100, 'pct', { sources: [irr.sourceId], method: 'share of the family\'s money paid in (unassigned money paid in over the family\'s, D15)' })
         : missing(STATUS.NOT_AVAILABLE, 'no money paid in'),
-      fund: uf.length ? ug(uw.length ? xirr(flowsOf(uw), 'unassigned fund XIRR (E-142)', [irr.sourceId]) : xirrGap('no-flows'), uw) : xirrGap('no-flows'),
-      bench: ub.length || splitUnassigned.length ? ug(ub.length ? xirr(flowsOf(ub), 'unassigned benchmark XIRR (E-142)', [irr.sourceId]) : xirrGap('no-benchmark'), ub) : xirrGap('no-benchmark'),
+      fund: uf.length ? ug(uw.length ? xirr(flowsOf(uw), 'unassigned fund XIRR', [irr.sourceId]) : xirrGap('no-flows'), uw) : xirrGap('no-flows'),
+      bench: ub.length || splitUnassigned.length ? ug(ub.length ? xirr(flowsOf(ub), 'unassigned benchmark XIRR', [irr.sourceId]) : xirrGap('no-benchmark'), ub) : xirrGap('no-benchmark'),
     };
   }
 

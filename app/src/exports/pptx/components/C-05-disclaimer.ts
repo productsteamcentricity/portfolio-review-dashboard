@@ -19,7 +19,7 @@ export const C05_TITLE = 'Disclaimer';
 export type DisclaimerText = { text: string; source: string | null };
 
 /** The placeholder slot's marker: not disclaimer wording, a notice that the wording is missing. */
-export const DISCLAIMER_PLACEHOLDER = '[DISCLAIMER TEXT NOT SUPPLIED: awaiting the approved source (Q-07). Not for client use.]';
+export const DISCLAIMER_PLACEHOLDER = '[DISCLAIMER TEXT NOT SUPPLIED: awaiting the approved source. Not for client use.]';
 
 /** D207, as the live slide: a thin grey frame in the content area with the text centred in it, 14 pt. */
 export const C05_LAYOUT = { frame: { x: 28, y: 77, w: 910, h: 410 } as Box, body: { x: 36, y: 84, w: 894, h: 396 } as Box, lineFactor: 1.2, paraGap: 6 } as const;
@@ -57,7 +57,7 @@ export function disclaimerGuard(d: DisclaimerText | null, release: boolean, meas
   if (!disclaimerFilled(d)) {
     if (!release) return null;
     const why = d !== null && typeof d === 'object' ? disclaimerTextRefusal((d as DisclaimerText).text) : null;
-    return `A final deck is refused: the disclaimer text is not supplied${why ? ` (${why})` : ''} (Q-07), and the placeholder may stand only in a preview build`;
+    return `A final deck is refused: the disclaimer text is not supplied${why ? ` (${why})` : ''}, and the placeholder may stand only in a preview build`;
   }
   const size = typeSize('disclaimer');
   const lines = measure.lines(xmlSafe(d.text.trim()), size, false, C05_LAYOUT.body.w);

@@ -103,7 +103,7 @@ export function withoutClientNote(r: WeightedReturnRow): string | null {
 
 export const PACK_NAME = 'MF Screener data pack';
 /** The Direct-plan line (W-67 item 5): the engine builds no Direct table from the pack. */
-export const PACK_DIRECT_LINE = `Direct plans: the ${PACK_NAME} gives no Direct-plan returns here; only Regular-plan names are joined to it (default awaiting the owner).`;
+export const PACK_DIRECT_LINE = `Direct plans: the ${PACK_NAME} gives no Direct-plan returns here; only Regular-plan names are joined to it.`;
 const HEAD_NAME: Readonly<Record<ReturnsSource, string>> = {
   'uploaded-mf-monitor': 'uploaded MF Monitor',
   'embedded-mf-monitor': 'MF Monitor (embedded monthly data)',
@@ -153,7 +153,7 @@ export function packNotes(p: PackReturnsNote): string[] {
     for (const t of WEIGHTED_TENORS) {
       const xs = p.setAside[t];
       // W-67b F1: the engine's rule (an explicit "no return" is never overridden); default awaiting the owner
-      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return in the ${PACK_NAME} not used for ${counted(xs.length, 'fund', 'funds')}, as an earlier table of the same date lists ${xs.length === 1 ? 'it' : 'each of them'} without a ${TENOR_KEY[t]} return (default awaiting the owner): ${fiveThenMore(xs)}.`);
+      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return in the ${PACK_NAME} not used for ${counted(xs.length, 'fund', 'funds')}, as an earlier table of the same date lists ${xs.length === 1 ? 'it' : 'each of them'} without a ${TENOR_KEY[t]} return: ${fiveThenMore(xs)}.`);
     }
   }
   if (p.refused === null || p.unmapped.length > 0) {

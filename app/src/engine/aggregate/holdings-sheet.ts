@@ -69,8 +69,8 @@ export type IrrAggregateHook = (clientId: ClientId | null, scope: { asset?: stri
   { fund: Value<number>; bench: Value<number> } | null;
 
 const METHOD = {
-  xirr: 'engine: CMV-weighted average XIRR over the holdings that have one (KI-006)',
-  bmXirr: 'engine: CMV-weighted average BMXIRR over the holdings that have one (KI-006)',
+  xirr: 'engine: CMV-weighted average XIRR over the holdings that have one',
+  bmXirr: 'engine: CMV-weighted average BMXIRR over the holdings that have one',
   coverage: 'engine: CMV of the holdings with a value, as a percent of the CMV',
   coverageByCount: 'engine: holdings with a value, as a percent of the holdings with a market value (by count: a market value is negative)',
 };

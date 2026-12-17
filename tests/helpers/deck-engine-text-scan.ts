@@ -70,7 +70,7 @@ export const ASSERTED: readonly ScanForm[] = [
  * exemption went with the approved disclaimer). Kept in their own list (ticket check 21 amendment 7).
  */
 export const ASSERTED_W115B: readonly ScanForm[] = [
-  { id: 'mark', re: /awaiting the owner|not yet confirmed by the owner|pending the owner|with the owner|until the owner|question for the owner|owner question|engine's owner|Moderator|\(default\)|EXPECTED GAP|(?:^|[^A-Za-z0-9])(?:Q|KI)-\d+|\(Q\d+\)/g },
+  { id: 'mark', re: /awaiting the owner|not yet confirmed by the owner|pending the owner|with the owner|until the owner|question for the owner|owner question|engine's owner|house defaults?|house rules?|Moderator|\(default\)|EXPECTED GAP|(?:^|[^A-Za-z0-9])(?:Q|KI)-\d+|\(Q\d+\)/g },
   // W-115d1b (B11): the decision ids in brackets and bare, capitals only (never "(A1)", "(AAA)", "Fund (1)", "D-Mart")
   { id: 'decision-id', re: /\((?:D|E|Q|KI|OD|PD|CR|TC|SET)-?\d{1,4}[a-z]?\)/g },
   { id: 'decision-id-bare', re: /\b(?:D|PD|OD|KI|CR)-?\d{2,4}[a-z]?\b|\bSet \d{1,3}\b|\bDecision\s+[A-Z]{1,2}-?\d+/g },

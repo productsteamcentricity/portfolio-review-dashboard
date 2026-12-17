@@ -32,7 +32,7 @@ const BOOKS: Record<string, Uint8Array> = {
   zeroClass: baseWith([row('Invented Lyra Flexi Cap Fund - Direct Plan - Growth', 3e6, { folio: 'G1' }), row('Invented Lyra Credit Fund - Direct Plan - Growth', 1e6, { folio: 'G2', ...debt }), row('Invented Lyra Gilt Fund - Direct Plan - Growth', -1e6, { folio: 'G3', ...debt })]),
 };
 const PRODUCT = 'Products do not add up: the market value of "Mutual Funds" is not the sum of its holdings. No deck or workbook can be exported until the totals reconcile.';
-const GAIN = 'The gain is not CMV minus invested over the holdings with an invested value (OD-18). No deck or workbook can be exported until the totals reconcile.';
+const GAIN = 'The gain is not CMV minus invested over the holdings with an invested value. No deck or workbook can be exported until the totals reconcile.';
 const got: Record<string, string[]> = {};
 for (const [id, bytes] of Object.entries(BOOKS)) {
   test(`${id}: untouched passes; a product off by one paisa or one rupee, or a gain off by one paisa, is refused`, () => {

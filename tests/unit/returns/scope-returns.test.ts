@@ -180,7 +180,7 @@ describe('financial review of 058a94c: a holding\'s own flows are family-wide (f
     const holdings = [...HOLDINGS, holding('hA4', cA, d1, 'Sample Midcap Fund', 1, 33)];
     const r = computeScopeReturns({ kind: 'family' }, IRR, holdings);
     assert.deepEqual(r.reconciliation.invalidBenchmark.map((x) => x.instrumentName), ['Sample Midcap Fund']);
-    assert.ok(!r.tree.some((n) => n.label === 'Sample Midcap Fund'), 'still out of the aggregates (OD-4)');
+    assert.ok(!r.tree.some((n) => n.label === 'Sample Midcap Fund'), 'still out of the aggregates');
     assert.ok(!r.reconciliation.holdingsWithoutFlows.includes('hA4' as HoldingId));
     const mid = r.contributions.rows.find((x) => x.label === 'Sample Midcap Fund')!;
     near(mid.xirr.kind === 'value' ? mid.xirr.v : null, 30);

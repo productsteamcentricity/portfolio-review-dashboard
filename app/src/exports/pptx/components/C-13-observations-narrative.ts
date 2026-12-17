@@ -53,7 +53,7 @@ import { deckDataQuality, deckLeftOutSentence, deckSetAsideSentences, deckWithhe
 export const SET_ASIDE_STALE = 'An analyst edit was set aside: evidence changed';
 /** Default awaiting the owner: an edit whose lint is not clean is set aside like a stale one. */
 export const SET_ASIDE_LINT = 'An analyst edit was set aside: it does not pass the text lint';
-export const SET_ASIDE_TAIL = 'the generated text is printed (default awaiting the owner)';
+export const SET_ASIDE_TAIL = 'the generated text is printed';
 
 export type SetAside = 'stale' | 'lint';
 export type DeckText = { text: string; edited: boolean; setAside: SetAside | null } | { leftOut: string };

@@ -92,7 +92,7 @@ export function fundIrrSheet(ctx: BuildContext, vm: ReturnsVM): SheetSpec {
       push({
         scope, part: strCell('Unassigned'), label: strCell('Flows without a distributor'), fund: uf, fundStatus: ufs, bench: ub, benchStatus: ubs,
         flows: numCell(u.flows, INT), paidIn: sh, paidInStatus: shs,
-        note: strCell('Share of the family\'s money paid in that has no distributor (E-142, D15).'),
+        note: strCell('Share of the family\'s money paid in that has no distributor.'),
       });
     }
 

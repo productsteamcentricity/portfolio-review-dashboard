@@ -85,12 +85,12 @@ describe('the figures: Σ min of the two weights', () => {
     assert.throws(() => minSum(new Map([['A', Infinity]]), new Map([['A', Infinity]])), RangeError);
   });
 
-  test('a proxy listing a little over 100 (KI-350) is scaled down to add to 100 and the method says so (the owner\'s ruling of 7 Dec 2026)', () => {
+  test('a proxy listing a little over 100 (KI-350) is scaled down to add to 100 and the method says so (house rule)', () => {
     const r = indexOverlap(equityOf([['A', 60], ['B', 40.04]]), proxyWith({ A: 60, B: 40.04 }));
     assert.equal(val(r.overlap), 100);
     assert.equal(val(r.activeShare), 0);
     const method = (r.overlap as PresentValue<number>).prov.method;
-    assert.match(method, /the proxy list adds to 100\.0400% \(a listing over 100, KI-350\), so its weights are scaled down to add to 100 \(the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner\)/);
+    assert.match(method, /the proxy list adds to 100\.0400% \(a listing over 100\), so its weights are scaled down to add to 100 \(house rule; the 1-point width is a house default\)/);
     assert.doesNotMatch(method, /capped|in common/);
   });
 
@@ -206,7 +206,7 @@ describe('the proxy rule', () => {
   test('proxyOf names the fund, the date and the default; a missing date stays missing', () => {
     const sources = { EQUITY_ANALYTICS: { 'Beta Nifty 50 ETF': { mcap: { 'Large Cap': 100 }, stocks: [['Alpha Ltd.', 60], ['Beta Ltd.', 40]] } }, MF_PERF: { 'Beta Nifty 50 ETF': { aum: 5 } }, STOCK_RET: null };
     const p = proxyOf('Nifty 50', { ...sources, asOn: day });
-    assert.match(p.footnote, /Nifty 50: proxied by Beta Nifty 50 ETF .*as on 2026-10-31 \(default awaiting the owner/);
+    assert.match(p.footnote, /Nifty 50: proxied by Beta Nifty 50 ETF .*as on 2026-10-31 /);
     assert.equal(p.holdings!.weights.size, 2);
     const undated = proxyOf('Nifty 50', sources);
     assert.equal(undated.asOn.kind, 'missing');
@@ -347,7 +347,7 @@ describe('W-58b: coverage says what was compared; no throw on vendor data; the n
 //      to 99.99999999999999 (active share 1.4e-14, printed 0.00). No printed figure reads 100.01, 99.99 or -0.00.
 describe('W-83: a proxy list adding to over 100, up to 101, is scaled down to add to 100', () => {
   const LIST = { A: 50.02, B: 30.01, C: 20.01 };
-  const NOTE = /; the proxy list adds to 100\.0400% \(a listing over 100, KI-350\), so its weights are scaled down to add to 100 \(the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner\)$/;
+  const NOTE = /; the proxy list adds to 100\.0400% \(a listing over 100\), so its weights are scaled down to add to 100 \(house rule; the 1-point width is a house default\)$/;
   const methodOf = (r: { overlap: Value<number> }): string => (r.overlap as PresentValue<number>).prov.method;
 
   test('the scaled weights, not rounded, add to 100; the list as read is kept', () => {
@@ -392,7 +392,7 @@ describe('W-83: a proxy list adding to over 100, up to 101, is scaled down to ad
     assert.match((bad.overlap as { reason: string }).reason, /add up to more than 100% \(101\.01% of its equity\), so the record cannot be used/);
   });
 
-  test('known answer 4: a list adding to exactly 100, or to 96, is used as read, with no note (default awaiting the owner)', () => {
+  test('known answer 4: a list adding to exactly 100, or to 96, is used as read, with no note', () => {
     const r100 = compareToProxy(new Map([['A', 40], ['B', 30]]), 1, proxyWith({ A: 50, B: 30, C: 20 }), 'the fund');
     near(val(r100.overlap), 70, 'overlap');
     assert.doesNotMatch(methodOf(r100), /scaled|capped|KI-350/);

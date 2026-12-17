@@ -51,7 +51,7 @@ describe('W-71 item 1: OverlapFund.weightPct (engine)', () => {
     assert.equal(r2((f[0]!.weightPct as { v: number }).v + (f[1]!.weightPct as { v: number }).v), 25);
     assert.equal(f[0]!.weightPct.kind === 'value' && f[0]!.weightPct.unit, 'pct');
     assert.match(f[0]!.weightPct.prov?.method ?? '', /scope's total market value/);
-    assert.match(FUND_WEIGHT_BASE_DEFAULT, /default awaiting the owner/);
+    assert.match(FUND_WEIGHT_BASE_DEFAULT, /house default/);
   });
 
   test('reconciliation: a fund\'s weight is the sum of the holdings sheet\'s Allocation % rows of that scheme (two decimals); the funds never sum above 100', () => {

@@ -129,7 +129,7 @@ const GAP_TEXT: Readonly<Record<DerivedGap, string>> = {
 /**
  * Round 7b fix (B-1): the reason on the lots of a candidate in the export's merger pattern without the analyst's answer.
  */
-export const MERGER_OR_SWITCH_TEXT = 'these rows match the pattern the IRR export uses for a merger (one day, one row per folio, price and amount filled: the owner\'s answer to Q-T5), but an ordinary switch of a whole holding into one other scheme is written the same way, so they cannot be told from an ordinary switch; the dashboard has not chosen, and no gain is computed until the analyst answers "merger" (cost and purchase dates carry over) or "switch" (the switch out is a sale)';
+export const MERGER_OR_SWITCH_TEXT = 'these rows match the pattern the IRR export uses for a merger (one day, one row per folio, price and amount filled), but an ordinary switch of a whole holding into one other scheme is written the same way, so they cannot be told from an ordinary switch; the dashboard has not chosen, and no gain is computed until the analyst answers "merger" (cost and purchase dates carry over) or "switch" (the switch out is a sale)';
 
 /** Round 7b fix (F-1): the reason on the units of a same-day chain's scheme not computed because of the day's row order. */
 export const CHAIN_ORDER_TEXT = "the scheme switched into switches out more units on the day of a same-day chain of switches than it held before that day, so the figure depends on the order of that day's rows, which the IRR file does not give: the more cautious order is used (the day's switch outs before its switch ins), and the units beyond those held before the day are not computed";
@@ -602,7 +602,7 @@ export function applySwitchAnswers(used: readonly Transaction[], merger: MergerC
     else {
       for (const r of [...c.outs, ...c.ins]) {
         open.add(r);
-        if (decided?.reason) openWhy.set(r, `${MERGER_OR_SWITCH_TEXT}; the owner's merger-or-switch rule cannot decide it: ${decided.reason}`);
+        if (decided?.reason) openWhy.set(r, `${MERGER_OR_SWITCH_TEXT}; the merger-or-switch rule cannot decide it: ${decided.reason}`);
       }
       openPairs += c.sources.size;
     }
@@ -843,13 +843,13 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
     // Round 8b: an answer "merger" that overrode the rule's switch, not carried, says so the same way.
     const o = sw.overrideMergers.get(key);
     if (o !== undefined) {
-      const text = `the analyst answered "merger", overriding the owner's merger-or-switch rule (which decides a switch, case ${o.ruleCase}); ${tail}`;
+      const text = `the analyst answered "merger", overriding the merger-or-switch rule (which decides a switch, case ${o.ruleCase}); ${tail}`;
       for (const r of o.rows) ruleWhy.set(r, text);
       return;
     }
     const m = sw.ruleMergers.get(key);
     if (m === undefined) return;
-    const text = `the owner's merger-or-switch rule decides a merger (case ${m.ruleCase}); ${tail}`;
+    const text = `the merger-or-switch rule decides a merger (case ${m.ruleCase}); ${tail}`;
     for (const r of m.rows) ruleWhy.set(r, text);
   };
   for (const [k, because] of notCarried) ruleNotCarried(k, because);
@@ -986,7 +986,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
       }
       if (px === null) counts.salesWithoutPrice++;
       const fy = financialYearOf(t.day);
-      const prov: Provenance = { sources: [t.at.sourceId], method: 'realised gain derived from the IRR file by FIFO on the units ledger (architecture section 6.7)' };
+      const prov: Provenance = { sources: [t.at.sourceId], method: 'realised gain derived from the IRR file by FIFO on the units ledger' };
       const ra = ruleAt(t.day);
       const base = (o: {
         units: number | null; sale: number | null; buy: LedgerLot | null; cost: number | null; gap: DerivedGap | null; why?: string;
@@ -1005,7 +1005,7 @@ export function deriveRealisedGains(fund: readonly Transaction[], opts: DeriveOp
           else if (rr.kind === 'none') term = missing(STATUS.NOT_AVAILABLE, `term not known: ${rr.detail}`, prov);
           else {
             termRule = rr.rule.id;
-            const how = rr.deemedShort ? 'deemed short term' : `long strictly after ${rr.holdingMonths} months (OD-2)`;
+            const how = rr.deemedShort ? 'deemed short term' : `long strictly after ${rr.holdingMonths} months`;
             term = present(rr.term, 'label', { ...prov, method: `term by the dated tax-rule table v1 row ${rr.rule.id} at the sale date (${how}); I-21 class "${ra.rule.inst}"` });
           }
         }
@@ -1231,14 +1231,14 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     // switches; the order within the day is the file's row order, a default awaiting the owner.
     const named = chains.map((c) => `on ${formatDay(c.day)}, ${c.sourceNames.map((n) => `"${n}"`).join(' and ')} switched into "${c.intoName}", which was itself switched out in part the same day`);
     add('derived-switch-chain', 'Warning',
-      `${plural(chains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (the owner's ruling on B1d): ${named.join('; ')}. The IRR file gives no time of day, so the order of the day's rows cannot be established from the data: the file's row order is used (a default awaiting the owner), and the scheme switched into sells its units first in, first out in that order.`,
+      `${plural(chains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (house rule): ${named.join('; ')}. The IRR file gives no time of day, so the order of the day's rows cannot be established from the data: the file's row order is used, and the scheme switched into sells its units first in, first out in that order.`,
       chains.length);
   }
   if (orderChains.length) {
     // Round 7b fix (F-1): the chains whose figure depends on the order of the day's rows, each named with the order used.
     const named = orderChains.map((c) => `on ${formatDay(c.day)}, ${c.sourceNames.map((n) => `"${n}"`).join(' and ')} switched into "${c.intoName}", which was itself switched out in part the same day; the switch outs of "${c.intoName}" are taken before its switch ins`);
     add('derived-switch-chain-order', 'Warning',
-      `${plural(orderChains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (the owner's ruling on B1d), and the figure depends on the order of that day's rows: the scheme switched into switches out more units that day than it held before the day (or those units are not known). The IRR file gives no time of day, so the order cannot be established from the data; whatever the file's row order, the more cautious order is used (a default awaiting the owner): ${named.join('; ')}. Its units beyond those held before the day are not computed, so the year is PARTIAL COVERAGE.`,
+      `${plural(orderChains.length, 'same-day chain of switches is', 'same-day chains of switches are')} computed as ordinary switches, not as a merger (house rule), and the figure depends on the order of that day's rows: the scheme switched into switches out more units that day than it held before the day (or those units are not known). The IRR file gives no time of day, so the order cannot be established from the data; whatever the file's row order, the more cautious order is used: ${named.join('; ')}. Its units beyond those held before the day are not computed, so the year is PARTIAL COVERAGE.`,
       orderChains.length);
   }
   if (counts.mergersComputed - (counts.mergersByRule ?? 0) > 0) {
@@ -1254,13 +1254,13 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     // same category), in counts only.
     const n = counts.mergersByRule;
     add('derived-mergers-by-rule', 'Warning',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as a merger by the owner's merger-or-switch rule (a name change of one scheme, or one fund house and exactly the same category, neither scheme flagged as of a kind where one fund house runs several funds). A merger is not a sale (s.47(xviii)): no gain on the switch out, and the cost and purchase dates carry over to the scheme switched into.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as a merger by the merger-or-switch rule (a name change of one scheme, or one fund house and exactly the same category, neither scheme flagged as of a kind where one fund house runs several funds). A merger is not a sale (s.47(xviii)): no gain on the switch out, and the cost and purchase dates carry over to the scheme switched into.`,
       n);
   }
   if (counts.switchesByRule) {
     const n = counts.switchesByRule;
     add('derived-switches-by-rule', 'Information',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the owner's merger-or-switch rule (another plan or option within one fund house, of the same scheme or another, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses not marked a takeover by the analyst (no mark, or the answer "switch")): the switch out is a sale.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} computed as ordinary switches by the merger-or-switch rule (another plan or option within one fund house, of the same scheme or another, another category of one fund house or a scheme flagged as of a kind where one fund house runs several funds, or two fund houses not marked a takeover by the analyst (no mark, or the answer "switch")): the switch out is a sale.`,
       n);
   }
   if (overrode.length) {
@@ -1273,7 +1273,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
       return `on ${formatDay(q.day)}, ${d.sources.map((s) => `"${s.schemeName}"`).join(' and ')} into "${d.into.schemeName}": the analyst answered "${q.answer}"; the rule had decided ${d.decision === 'merger' ? 'a merger' : 'a switch'} (case ${d.ruleCase})`;
     });
     add('switch-answer-overrode-rule', 'Warning',
-      `${plural(n, 'answer to a merger question overrides', 'answers to merger questions override')} the owner's merger-or-switch rule and ${n === 1 ? 'is' : 'are'} applied (the owner's ruling: the analyst's answer wins); an answer "merger" is computed only where the cost and dates can be carried over, otherwise its lots say why: ${named.join('; ')}.`,
+      `${plural(n, 'answer to a merger question overrides', 'answers to merger questions override')} the merger-or-switch rule and ${n === 1 ? 'is' : 'are'} applied (house rule: the analyst's answer wins); an answer "merger" is computed only where the cost and dates can be carried over, otherwise its lots say why: ${named.join('; ')}.`,
       n);
   }
   if (counts.switchesAnswered) {
@@ -1286,7 +1286,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     // Round 7b fix (B-1): the candidates in the export's merger pattern without an answer, in counts only.
     const n = counts.mergerOrSwitchOpen;
     add('derived-merger-or-switch', 'Warning',
-      `${plural(n, 'switch pair matches', 'switch pairs match')} the pattern the IRR export uses for a merger (one day, one row per folio, price and amount filled: the owner's answer to Q-T5), but an ordinary switch of a whole holding into one other scheme is written the same way, so ${n === 1 ? 'it cannot' : 'they cannot'} be told from an ordinary switch and the dashboard has not chosen. No gain is computed on the units ${n === 1 ? 'it' : 'they'} moved until the analyst answers "merger" or "switch"; the years concerned are not complete.`,
+      `${plural(n, 'switch pair matches', 'switch pairs match')} the pattern the IRR export uses for a merger (one day, one row per folio, price and amount filled), but an ordinary switch of a whole holding into one other scheme is written the same way, so ${n === 1 ? 'it cannot' : 'they cannot'} be told from an ordinary switch and the dashboard has not chosen. No gain is computed on the units ${n === 1 ? 'it' : 'they'} moved until the analyst answers "merger" or "switch"; the years concerned are not complete.`,
       n);
   }
   if (counts.switchAnswersUnmatched) {
@@ -1300,7 +1300,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     add('switch-answer-not-applied', 'Warning',
       `${plural(n, 'answer to a merger question is', 'answers to merger questions are')} recorded but not applied (two different answers for one switch pair, an answer value other than "merger" or "switch", a switch pair outside the export's merger pattern, or a merger whose cost and dates cannot be carried over from the file); ${notAppliedRuleDecides > 0
         // Round 8b: an unusable answer overrides nothing; where the owner's rule decided the pair, the rule's decision applies.
-        ? `where the owner's merger-or-switch rule decides the switch pair (${notAppliedRuleDecides} of them), the rule's decision applies; otherwise the switch pair stays not computed.`
+        ? `where the merger-or-switch rule decides the switch pair (${notAppliedRuleDecides} of them), the rule's decision applies; otherwise the switch pair stays not computed.`
         : `${n === 1 ? 'its' : 'their'} switch pair stays not computed.`}`,
       n);
   }
@@ -1308,7 +1308,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     // Round 8a fix (F-3): the rule decided a merger, but the carry conditions built (round 7b) do not allow it.
     const n = counts.mergersByRuleNotCarried;
     add('derived-mergers-by-rule-not-carried', 'Warning',
-      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} decided a merger by the owner's merger-or-switch rule but not computed: the cost and purchase dates are carried over only where the conditions built hold (one scheme into one, the day, the scheme switched into not held before, the source's units of known cost and date, one tax class), and here they do not; each lot says why. No gain is computed on the units moved; the years concerned are not complete.`,
+      `${plural(n, 'switch pair that looks', 'switch pairs that look')} like a scheme merger ${n === 1 ? 'is' : 'are'} decided a merger by the merger-or-switch rule but not computed: the cost and purchase dates are carried over only where the conditions built hold (one scheme into one, the day, the scheme switched into not held before, the source's units of known cost and date, one tax class), and here they do not; each lot says why. No gain is computed on the units moved; the years concerned are not complete.`,
       n);
   }
   const otherCandidates = counts.mergerCandidates - counts.mergersComputed - counts.switchesAnswered - (counts.switchesByRule ?? 0) - counts.mergerOrSwitchOpen
@@ -1331,7 +1331,7 @@ function deriveIssues(lots: readonly DerivedLot[], counts: DerivedCounts, source
     const named = counts.unrecognised.map((u) => `"${u.label}" (${plural(u.rows, 'row', 'rows')})`);
     const parts = [counts.untyped ? plural(counts.untyped, 'row without a type', 'rows without a type') : null,
       named.length ? `rows of unrecognised types ${named.join(', ')}` : null].filter((x): x is string => x !== null);
-    add('derived-unused-rows', 'Information', `Rows of the IRR file not used for the realised gains derived from transactions (OD-16): ${parts.join('; ')}.`,
+    add('derived-unused-rows', 'Information', `Rows of the IRR file not used for the realised gains derived from transactions: ${parts.join('; ')}.`,
       counts.untyped + counts.unrecognised.reduce((s, u) => s + u.rows, 0));
   }
   if (counts.instrumentsTermUnknown) {

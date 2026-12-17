@@ -76,11 +76,11 @@ export type UploadDate = { day: DayNumber; from: UploadDateFrom };
 /** The date when there is none: none typed, no Valuation Date in the base file and no as-on date of the review (W-95). */
 export const UPLOAD_DATE_MISSING_TEXT = 'date not stated in the client statement';
 /** W-81: the method of the typed date (the owner's ruling of 7 Dec 2026, "Analyst types the date"). */
-export const UPLOAD_DATE_TYPED_METHOD = 'the date the analyst typed for the uploaded statement (the owner\'s ruling of 7 Dec 2026, "Analyst types the date")';
+export const UPLOAD_DATE_TYPED_METHOD = 'the date the analyst typed for the uploaded statement (house rule)';
 /** W-95: the method of the base file's latest Valuation Date, taken when the analyst typed none. */
-export const UPLOAD_DATE_VALUATION_METHOD = 'the latest Valuation Date in the base file, as the analyst typed no date for the uploaded statement (the owner\'s rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)")';
+export const UPLOAD_DATE_VALUATION_METHOD = 'the latest Valuation Date in the base file, as the analyst typed no date for the uploaded statement (house rule)';
 /** W-95: the method of the review's as-on date, taken when the analyst typed none and the base file gives no Valuation Date. */
-export const UPLOAD_DATE_AS_ON_METHOD = 'the review\'s as-on date, as the analyst typed no date for the uploaded statement and the base file gives no Valuation Date (the owner\'s ruling of 10 Dec 2026)';
+export const UPLOAD_DATE_AS_ON_METHOD = 'the review\'s as-on date, as the analyst typed no date for the uploaded statement and the base file gives no Valuation Date (house rule)';
 const METHOD_OF: Readonly<Record<UploadDateFrom, string>> = { typed: UPLOAD_DATE_TYPED_METHOD, valuation: UPLOAD_DATE_VALUATION_METHOD, 'as-on': UPLOAD_DATE_AS_ON_METHOD };
 /** W-95: the provider's method of a holding's date read from an uploaded record, by the record's `asOnFrom` (a typed date keeps
  * the provider's words of W-81). */

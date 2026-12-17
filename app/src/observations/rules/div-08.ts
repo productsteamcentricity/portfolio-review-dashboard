@@ -86,9 +86,9 @@ export const pctText = (v: number): string => fmtPct(printed(v));
  * enter the composed text; views/observations-vm.ts shows them among the card's notes. */
 export const CARD_NOTES_FILL = 'card_notes';
 /** Card-only default markers (W-60b M2), defaults awaiting the owner. */
-export const CATEGORY_INDEX_DEFAULT = 'The category index is the index of the category\'s documented benchmark: a default awaiting the owner.';
-export const PROXY_DEFAULT = 'The proxy fund (the largest index fund or ETF of that index by AUM, Q-30) is a default awaiting the owner.';
-export const EVIDENCE_WORDING_DEFAULT = 'The wording of the evidence, including the cash and unmatched part, is a default awaiting the owner.';
+export const CATEGORY_INDEX_DEFAULT = 'The category index is the index of the category\'s documented benchmark: a house default.';
+export const PROXY_DEFAULT = 'The proxy fund (the largest index fund or ETF of that index by AUM) is a house default.';
+export const EVIDENCE_WORDING_DEFAULT = 'The wording of the evidence, including the cash and unmatched part, is a house default.';
 export const ALPHA_NOT_TESTED = 'the large-cap clause (negative three-year alpha) was not tested: no three-year alpha per fund is in this review\'s data';
 
 /** The proxy as the evidence names it: "index proxied by <fund>, holdings of <date>". */

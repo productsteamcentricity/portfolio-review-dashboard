@@ -251,12 +251,12 @@ export type BuildContext = {
 const MODE_TEXT: Readonly<Record<string, string>> = { single: 'Single', joint: 'Joint', 'anyone-or-survivor': 'Anyone or Survivor' };
 /**
  * The Exclusion Reason of a holding: the import report's reason (views/import-report.ts), from its market value's
- * status, with the decision: "No market value (OD-8)", "Market value not a number (invalid source data, OD-8)".
+ * status, with the decision: "No market value", "Market value not a number (invalid source data)".
  */
 function exclusionText(h: Holding): string {
   const r = exclusionReason(h);
   const phrase = `${r.phrase.charAt(0).toUpperCase()}${r.phrase.slice(1)}`;
-  return `${phrase} (${r.status === null ? '' : `${r.status}, `}OD-8)`;
+  return r.status === null ? phrase : `${phrase} (${r.status})`;
 }
 
 function missingValue(reason: string): Value<number> {
@@ -382,9 +382,9 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (scope && !scopedOverview) family(SHEETS.overview);
   else sheets.push(SHEETS.overview);
   if (vm.matrices.client.shown) { if (scope) family(SHEETS.clients); else sheets.push(SHEETS.clients); }
-  else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings (OD-21)' });
+  else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings' });
   if (vm.matrices.distributor.shown) { if (scope) family(SHEETS.distributors); else sheets.push(SHEETS.distributors); }
-  else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings (OD-21)' });
+  else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings' });
   if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   if (input.lookthrough) sheets.push(SHEETS.fundHouses); // W-114 (D8): right after Overlap, so §14 sheets 7, 8, 9 keep their order

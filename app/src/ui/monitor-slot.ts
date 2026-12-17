@@ -35,7 +35,7 @@ function dateWarning(fileDate: string, embeddedAsOn: string | null): { chip: str
   if (day === null) return { chip: 'Date unreadable', text: `The file's data date "${plainText(fileDate)}" is not a date this page can read, so it cannot be compared with the embedded data (as on ${embText}). It is still in use.` };
   const same = day === emb;
   if (day > emb || (same && !SAME_DATE_IS_NOT_NEWER)) return null;
-  const tail = same ? ' (the same date counts as not newer (default, not yet confirmed))' : '';
+  const tail = same ? ' (the same date counts as not newer)' : '';
   return { chip: 'Not newer', text: `The file's data date, ${formatDay(day)}, is not later than the embedded data's as-on date, ${embText}${tail}. The file is still in use.` };
 }
 

@@ -172,11 +172,11 @@ const gt = (): GainTotal => ({ known: 0, holdings: 0, unknown: 0 });
 export function gainValue(g: GainTotal, prov: Provenance, what = 'gain'): Value<number> {
   if (g.unknown === 0) return present(g.known, 'inr', prov);
   if (g.unknown >= g.holdings) {
-    return missing(STATUS.NOT_AVAILABLE, `the ${what} of ${plural(g.unknown, 'holding')} is unknown (no invested value, KI-007)`, prov);
+    return missing(STATUS.NOT_AVAILABLE, `the ${what} of ${plural(g.unknown, 'holding')} is unknown (no invested value)`, prov);
   }
   return present(g.known, 'inr', {
     ...prov,
-    method: `${prov.method}; ${STATUS.PARTIAL}: ${plural(g.unknown, 'holding')} of ${g.holdings} with an unknown ${what} (no invested value, KI-007) left out`,
+    method: `${prov.method}; ${STATUS.PARTIAL}: ${plural(g.unknown, 'holding')} of ${g.holdings} with an unknown ${what} (no invested value) left out`,
   }, { coverage: (g.holdings - g.unknown) / g.holdings });
 }
 
@@ -385,7 +385,7 @@ export function rollupHoldings(lots: Pick<TaxLotsResult, 'positions' | 'unreconc
   const facts = new Map(holdings.map((h) => [h.id, h]));
   const all = [...lots.positions, ...lots.unreconciled, ...lots.unmapped];
   const sources = [...new Set(all.map((r) => facts.get(r.holdingId)?.sourceId).filter((x): x is NonNullable<typeof x> => !!x))];
-  const prov: Provenance = { sources, method: 'holdings tax roll-up: the FIFO lots of each holding to the as-on date, added up (E-43)' };
+  const prov: Provenance = { sources, method: 'holdings tax roll-up: the FIFO lots of each holding to the as-on date, added up' };
   const family = summariseRecords(lots.positions, lots.unreconciled, lots.unmapped, facts, opts);
   const order: Array<ClientId | null> = [];
   for (const r of all) if (!order.includes(r.clientId)) order.push(r.clientId);

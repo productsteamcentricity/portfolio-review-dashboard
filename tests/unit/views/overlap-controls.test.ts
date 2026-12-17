@@ -120,7 +120,7 @@ describe('W-33: the overlap screen, known answers through the engine (book K)', 
     const { r } = bookK();
     assert.equal(r.byId.get('overlap-defaults'), M.OVERLAP_DEFAULTS);
     /* W-85: the heat bands left the defaults sentence (the owner ruled 15 / 35 / 50 on 7 Dec 2026) */
-    assert.equal(M.OVERLAP_DEFAULTS, 'The line below which a fund is marked with its share in named companies (99.50% of the fund) and the longest list of pairs (200 rows) are defaults, not yet confirmed by the owner.');
+    assert.equal(M.OVERLAP_DEFAULTS, 'The line below which a fund is marked with its share in named companies (99.50% of the fund) and the longest list of pairs (200 rows) are house defaults.');
     assert.equal(r.byId.get('overlap-legend'), 'The same fund No company in common Under 15% 15% to under 35% 35% to under 50% 50% or more');
     assert.equal(r.byId.get('overlap-scope-note'), M.OVERLAP_SCOPE_NOTE);
     assert.ok(!/[–—]/.test(r.text));

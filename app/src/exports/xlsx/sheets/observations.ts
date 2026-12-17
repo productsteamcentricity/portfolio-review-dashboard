@@ -102,7 +102,7 @@ export const QUALIFIER_LEFT_OUT = 'a qualifier, which the slide does not print';
 /** Default awaiting the owner: the sentence naming the cells of a row cut at Excel's limit of one cell. */
 export function cutNote(columns: readonly string[]): string {
   const n = formatIndian(MAX_CELL_TEXT, 0);
-  return `${columns.join(' and ')} ${columns.length === 1 ? 'is' : 'are'} cut to the first ${n} characters, the most one Excel cell holds; section 3 shows the whole text (default awaiting the owner).`;
+  return `${columns.join(' and ')} ${columns.length === 1 ? 'is' : 'are'} cut to the first ${n} characters, the most one Excel cell holds; section 3 shows the whole text.`;
 }
 
 const WRAP: StyleSpec = { wrap: true };

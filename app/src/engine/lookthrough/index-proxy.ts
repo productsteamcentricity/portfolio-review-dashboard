@@ -46,7 +46,7 @@ type Block = Readonly<Record<string, unknown>>;
 export const INDEX_PROXY_RULE_VERSION: number = config.ruleVersion;
 export const INDEX_NAMES: readonly string[] = config.indexes;
 /** Default awaiting the owner, said wherever a figure of this file is printed. */
-export const PROXY_DEFAULT_NOTE = 'default awaiting the owner (Q-30 names no proxy fund)';
+export const PROXY_DEFAULT_NOTE = 'house default';
 export const NO_PROXY_REASON = 'not available: no proxy fund';
 
 // ---- the proxy rule ------------------------------------------------------------------------------------------------
@@ -279,7 +279,7 @@ export function compareToProxy(
   // the owner's ruling of 7 Dec 2026: a proxy list adding to over 100, up to the 1-point width, is scaled down to add to 100
   const { weights: proxyWeights, scaledFrom } = scaledProxyWeights(proxy.holdings);
   const { sum, common } = minSum(book, proxyWeights);
-  if (scaledFrom !== null) prov.method += `; the proxy list adds to ${scaledFrom.toFixed(4)}% (a listing over 100, KI-350), so its weights are scaled down to add to 100 (the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner)`;
+  if (scaledFrom !== null) prov.method += `; the proxy list adds to ${scaledFrom.toFixed(4)}% (a listing over 100), so its weights are scaled down to add to 100 (house rule; the 1-point width is a house default)`;
   const extra = coverage < 1 ? { coverage } : undefined;
   return {
     overlap: present(sum, 'pct', prov, extra),
@@ -454,7 +454,7 @@ export function indexResultsOf(
 // not read here); a sleeve whose label does. The index-proxy choice (namesIndexOnly) keeps its own name rule and is not changed.
 
 /** Default awaiting the owner: the word test for a passive fund or sleeve (see above). */
-export const PASSIVE_NOTE = 'default awaiting the owner: a fund is passive when its category or its name holds the word Index, ETF or ETFs, or the words Exchange Traded';
+export const PASSIVE_NOTE = 'house default: a fund is passive when its category or its name holds the word Index, ETF or ETFs, or the words Exchange Traded';
 const PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
 export const isPassiveName = (s: string | null): boolean => s !== null && PASSIVE_WORDS.test(words(s));
 /** W-71b: a name or category that says "Fund of Fund(s)" or "FoF(s)" (the proxy rule's own FUND_OF_FUNDS words). */

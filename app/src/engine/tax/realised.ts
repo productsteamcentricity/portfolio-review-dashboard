@@ -182,9 +182,9 @@ export function neLt1Legs(rule: TaxRule, indexed: number, actual: number, sale: 
 
 /** Round 7c: the reason on an NE-LT-1 lot whose lower figure is not defined (no amount). */
 export const UNDECIDED_REASON: Readonly<Record<NonNullable<LegDetail['undecided']>, string>> = {
-  'loss-on-one-leg': "NE-LT-1: one of the two figures (indexed, unindexed) is a loss and the other is not; which is the lower is not defined by the owner's ruling (owner question); both figures are shown",
-  'loss-on-both-legs': "NE-LT-1: both figures (indexed, unindexed) are losses; which is the lower is not defined by the owner's ruling (owner question); both figures are shown",
-  'equal-taxes': "NE-LT-1: the two figures (indexed, unindexed) give the same tax; which one is picked is not defined by the owner's ruling (owner question); both figures are shown",
+  'loss-on-one-leg': "NE-LT-1: one of the two figures (indexed, unindexed) is a loss and the other is not; which is the lower is not defined by the house rule; both figures are shown",
+  'loss-on-both-legs': "NE-LT-1: both figures (indexed, unindexed) are losses; which is the lower is not defined by the house rule; both figures are shown",
+  'equal-taxes': "NE-LT-1: the two figures (indexed, unindexed) give the same tax; which one is picked is not defined by the house rule; both figures are shown",
 };
 
 function costFor(rule: TaxRule, c: CostCtx): CostResult {
@@ -482,7 +482,7 @@ function realiseOne(x: LotCtx): TaxLot {
   });
   g.term = present(rr.term, 'label', prov(rr.deemedShort
     ? `deemed short term whatever the holding (rule ${rule.id})`
-    : `term to the sale date, long only strictly after the anniversary (OD-2, rule ${rule.id})`));
+    : `term to the sale date, long only strictly after the anniversary (rule ${rule.id})`));
   g.deemedShort = rr.deemedShort;
   g.anniversary = rr.anniversary;
   if (rr.listedFlag === 'missing-same-either-way') labels.push(table.keyValidity.listedFlagMissingLabel);
@@ -512,7 +512,7 @@ function realiseOne(x: LotCtx): TaxLot {
       // C4-1: the contract's anniversaryLongTerm holds the dash and its reason as a missing Value (fin review S-6).
       const reason: NotComputed = a.reason === 'cost-missing' ? 'cost-input-missing'
         : a.reason === 'old-law-lower-undefined' ? 'rule-to-be-confirmed' : a.reason;
-      const why = a.reason === 'old-law-lower-undefined' ? 'NE-LT-1: which figure is the lower is not defined by the owner\'s ruling (owner question)'
+      const why = a.reason === 'old-law-lower-undefined' ? 'NE-LT-1: which figure is the lower is not defined by the house rule'
         : reason === 'rule-to-be-confirmed' ? `rule to be confirmed (${a.ruleId})` : reason;
       const taxableGain = missing(NA, `the long-term figure is not computed: ${why}`, altProv);
       g.anniversaryLongTermDetail = { ruleId: a.ruleId, rate: a.rate, costForTax: null, taxableGain };
@@ -579,7 +579,7 @@ const MESSAGES: Readonly<Record<string, (n: number) => string>> = {
   'cost-input-missing': (n) => `${plural(n, 'lot', 'lots')} under a grandfathered rule ${n === 1 ? 'needs' : 'need'} the cost input for units first held before 1 Apr 2001 or received by gift or inheritance; the tax is not computed.`,
   'category-unmapped': (n) => `${plural(n, 'lot has', 'lots have')} a Category Name that the category map does not hold.`,
   'category-default-to-confirm': (n) => `${plural(n, 'lot is', 'lots are')} equity-oriented by a Sectoral or Thematic category; a fund investing mainly in foreign shares is not equity-oriented: confirm the class.`,
-  'usual-bucket-default': (n) => `${plural(n, 'lot is', 'lots are')} classed by the usual bucket per the owner's reckoner; confirm with the fund house.`,
+  'usual-bucket-default': (n) => `${plural(n, 'lot is', 'lots are')} classed by the usual bucket of the tax reckoner; confirm with the fund house.`,
   'tax-class-from-statement': (n) => `${plural(n, 'lot takes', 'lots take')} the tax class from the statement's own classification.`,
   'tax-class-not-set': (n) => `${plural(n, 'lot has', 'lots have')} no tax class; the tax is not computed until the class is set.`,
   'specified-test-missing': (n) => `${plural(n, 'lot', 'lots')} bought from 1 Apr 2023 without a class ${n === 1 ? 'needs' : 'need'} the fund's percentages for the Specified test of the year.`,
@@ -597,8 +597,8 @@ const MESSAGES: Readonly<Record<string, (n: number) => string>> = {
   'grandfathered-value-ignored': (n) => `${plural(n, 'lot shows', 'lots show')} a 31 Jan 2018 value under a rule that is not grandfathered; the value is ignored.`,
   'grandfathering-value-not-supplied': (n) => `${plural(n, 'lot', 'lots')} bought before 1 Feb 2018 and sold long term ${n === 1 ? 'carries' : 'carry'} no 31 Jan 2018 value; actual cost used, the gain may be overstated.`,
   'pre-base-year-cost': (n) => `${plural(n, 'lot was', 'lots were')} first held before the index series' base year; the statement's cost is used.`,
-  'old-law-choice': (n) => `${plural(n, 'NE-LT-1 lot takes', 'NE-LT-1 lots take')} the lower of the indexed and the unindexed figure, per lot (the owner's ruling of 3 Dec 2026); the lots are added after, and set off after that. The year's-total figure is shown beside it.`,
-  'old-law-lower-undefined': (n) => `${plural(n, 'NE-LT-1 lot has', 'NE-LT-1 lots have')} no lower figure the owner's ruling defines (a loss on the indexed or the unindexed figure, or the two giving the same tax); both figures are shown and the tax is not computed until the owner rules on the case.`,
+  'old-law-choice': (n) => `${plural(n, 'NE-LT-1 lot takes', 'NE-LT-1 lots take')} the lower of the indexed and the unindexed figure, per lot (house rule); the lots are added after, and set off after that. The year's-total figure is shown beside it.`,
+  'old-law-lower-undefined': (n) => `${plural(n, 'NE-LT-1 lot has', 'NE-LT-1 lots have')} no lower figure the house rule defines (a loss on the indexed or the unindexed figure, or the two giving the same tax); both figures are shown and the tax is not computed until a rule for the case is set.`,
 };
 
 const EVENT_IDS = new Set(['non-taxable-transfers', 'merger-taxable', 'cross-house-merger']);

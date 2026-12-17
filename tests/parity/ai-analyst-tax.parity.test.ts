@@ -77,7 +77,7 @@ describe('W-182: the Tax signal against the live aiaCompute, with an IRR file', 
         assert.deepEqual((t.evidence as Any)[k], (u.evidence as Any)[k], `${r.name}: evidence ${k}`);
       }
       assert.deepEqual([r.composite, r.assessed, r.conviction, r.action], [l.composite, l.assessed, l.conviction, l.action], r.name);
-      assert.ok(Math.abs(r.release - l.release) <= 0.005 + 1e-9, `${r.name}: release ${r.release} against ${l.release} (OD-19)`);
+      assert.ok(Math.abs(r.release - l.release) <= 0.005 + 1e-9, `${r.name}: release ${r.release} against ${l.release}`);
       r.rationale.forEach((x, k) => assert.equal(masked(x.text), masked(l.rationale[k]!.text), `${r.name}: rationale ${x.kind}`));
     });
     // the not-assessed branches (no class, not reconciled, not split) are worked by hand in tests/unit/ai-analyst/plan.test.ts

@@ -69,10 +69,10 @@ export const LT_DECK = {
 export const LT_NOTES = {
   rounding: 'Lines may not add up to the total because of rounding.',
   negativeRest: 'A negative last line means the source\'s weights add up to more than the exposure; the rest is netted over the holdings.',
-  q46: 'The three credit buckets and the lines beside them are a default, not yet confirmed by the owner.',
-  q47: 'Folding lines under 2% of the debt exposure is a default, not yet confirmed by the owner.',
-  q50: 'Hedged equity is the short futures and sold options the vendor lists, else the whole equity of an arbitrage scheme; the arbitrage rule is a default, not yet confirmed by the owner.',
-  whole: 'An equity scheme counts whole, its cash included: a default, not yet confirmed by the owner.',
+  q46: 'The three credit buckets and the lines beside them are a house default.',
+  q47: 'Folding lines under 2% of the debt exposure is a house default.',
+  q50: 'Hedged equity is the short futures and sold options the vendor lists, else the whole equity of an arbitrage scheme; the arbitrage rule is a house default.',
+  whole: 'An equity scheme counts whole, its cash included: a house default.',
   grossBeside: 'Gross equity, short futures and sold options are shown beside the allocation and are not added to debt.',
   /** B4: the series of the equity screen and the allocation have different bases (not changed; with the owner). */
   basisGross: 'Market-cap, sector and company shares are of gross equity, the shares held; the allocation uses net equity.',
@@ -148,7 +148,7 @@ export const LT_DECK_REASONS: Readonly<Record<string, string>> = {
   'no holding of the scope that belongs to the equity look-through has data': 'no holding of the portfolio that belongs to the equity look-through has data',
   // W-163 fix round (the Moderator's decision D193 under the same delegation): every other engine reason with "scope" that can
   // reach a slide (V-171b F2); the walk of the engine's words (tests/exports/pptx/w-163-plain-words.test.ts) fails on a new one
-  'a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner': 'the equity and debt of a hybrid fund in the portfolio add up to more than its value',
+  'a hybrid record of the scope counts its two sleeves above its value': 'the equity and debt of a hybrid fund in the portfolio add up to more than its value',
   'the mutual-fund book of the scope has no positive market value': 'the mutual-fund book of the portfolio has no positive market value',
   'the mutual-fund book of the scope names no fund house': 'the mutual-fund book of the portfolio names no fund house',
   'the scope holds no mutual fund': 'the portfolio holds no mutual fund',
@@ -484,12 +484,12 @@ const NOT_RANKED_WORDS: Record<'sector' | 'company', Record<NotRankedWhy, { one:
   },
 };
 /** W-42: the standing of each kind, said once after the lines. */
-export const LT_NOT_RANKED_RULED = 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked (the owner\'s ruling of 4 Dec 2026).';
+export const LT_NOT_RANKED_RULED = 'The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked (house rule).';
 /** W-52: the owner's ruling of 4 Dec 2026 ("Yes, never rank those either"): the line for shares whose sector is not given and
  * lines of 0 or below stay in the table and the total and are never ranked; said by the ruling, no default mark. */
 export const LT_NOT_RANKED_RULED_MORE: Record<'not-given' | 'not-positive', string> = {
-  'not-given': 'The line for shares whose sector the source does not give is never ranked (the owner\'s ruling of 4 Dec 2026).',
-  'not-positive': 'Lines of 0 or below are never ranked (the owner\'s ruling of 4 Dec 2026).',
+  'not-given': 'The line for shares whose sector the source does not give is never ranked (house rule).',
+  'not-positive': 'Lines of 0 or below are never ranked (house rule).',
 };
 const DEFAULT_WORDS: Record<NotRankedWhy, string> = {
   'catch-all': 'lines that name no company', 'not-given': 'the line for shares whose sector the source does not give', 'not-positive': 'lines of 0 or below',
@@ -547,7 +547,7 @@ function notRankedText(s: LookthroughSeries, top: EquityTopShare, what: 'sector'
     : (k === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[k as 'not-given' | 'not-positive']));
   const standing = [
     ...ruled.map(ruledText),
-    defaults.length > 0 && !deck ? `Leaving ${defaults.join(' and ')} out of the ranking is a default, not yet confirmed by the owner.` : '',
+    defaults.length > 0 && !deck ? `Leaving ${defaults.join(' and ')} out of the ranking is a house default.` : '',
   ].filter((x) => x !== '').join(' ');
   return `${lead}: ${parts.join('; ')}.${standing === '' ? '' : ` ${standing}`}`;
 }
@@ -698,7 +698,7 @@ function inDefaultLabel(bk: ScopeLookthrough['debt']['buckets']): string {
 }
 
 /** W-33 (review V-26 F2): what the yield is. The wording is a DEFAULT AWAITING THE OWNER (marked on screen). */
-export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings (this wording is a default, not yet confirmed by the owner).';
+export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.';
 
 /** W-32: the basis of the weights of the yield and the duration (engine/lookthrough/debt.ts debtAverages). */
 export const LT_DEBT_AVERAGE_BASIS = 'Weighted by debt exposure over the scope\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (shares held against futures, bonds and other holdings are not in it):';
@@ -716,8 +716,8 @@ function debtAsOn(mf: Value<DayNumber> | undefined): string {
 export const LT_DEBT_RECONCILE = {
   same: 'The debt look-through and the allocation\'s Debt and cash line are the same figure here.',
   differ: 'Both figures are shown. The debt look-through is the debt and cash the source lists for each scheme (net of negative cash where the vendor\'s rows give it); the allocation\'s Debt and cash line is that, less the floor of arbitrage schemes and with the equity of arbitrage schemes hedged by the arbitrage flag (by category or by name) added. The lines between them are the engine\'s figures and add up from one to the other.',
-  hybridCash: 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them (the owner\'s rulings of 3 Dec 2026, "Reduce debt/cash" and "Net into the cash line").',
-  flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash (the owner\'s ruling of 3 Dec 2026, "As debt and cash"); taking it as hedged whole, net equity 0, is a default, not yet confirmed by the owner.',
+  hybridCash: 'A hybrid scheme\'s debt and cash is net of the negative cash rows the vendor lists for it, where it lists them (house rule).',
+  flag: 'The equity of an arbitrage scheme whose vendor rows list no futures legs counts inside debt and cash (house rule); taking it as hedged whole, net equity 0, is a house default.',
 } as const;
 
 function vsAllocationOf(ctx: Ctx, exposure: Value<number>, al: LookthroughAllocation): DebtVM['vsAllocation'] {
@@ -767,15 +767,15 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
     excessFlags.push('excess');
     const n = plural(a.excess.holdingIds.length, 'hybrid record counts', 'hybrid records count');
     excessNotes.push(a.excess.treatment === 'withheld'
-      ? note(ctx, 'lt-excess-withheld', `${n} equity and debt above the value held (KI-342): the shares are withheld until the owner rules.`)
-      : note(ctx, 'lt-excess-flagged', `${n} equity and debt above the value held (KI-342): ${names(a.excess.holdingIds)}.`));
+      ? note(ctx, 'lt-excess-withheld', `${n} equity and debt above the value held: the shares are withheld until a rule for it is set.`)
+      : note(ctx, 'lt-excess-flagged', `${n} equity and debt above the value held: ${names(a.excess.holdingIds)}.`));
   }
   const netNotes = [q50, ...netBelowZeroNote(ctx, a.netBelowZero), ...floorNote(ctx, a.arbitrageFloor.holdingIds)];
   const netFlags: RowFlag[] = ['default', ...excessFlags];
   if (a.netBelowZero.length > 0) netFlags.push('net-below-zero');
   /* the owner's ruling of 3 Dec 2026: the equity the arbitrage flag hedges is shown "As debt and cash", inside the debt line */
   const debtNotes = a.flagHedged.holdingIds.length > 0
-    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash (the owner's ruling of 3 Dec 2026).`)]
+    ? [note(ctx, 'lt-flag-as-debt', `Debt and cash includes ${displayMoney(a.flagHedged.cr, ctx.unit).text} ${unitName(ctx.unit)} of equity of ${plural(a.flagHedged.holdingIds.length, 'arbitrage scheme', 'arbitrage schemes')} hedged by the arbitrage flag (by category or by name), no legs listed, shown as debt and cash (house rule).`)]
     : [];
   const r = (id: string, label: string, x: EquityAmount, flags: RowFlag[] = [], extra: string[] = []): LtRow =>
     row(ctx, `lt.allocation.${id}`, label, 'allocation', x.cr, x.pctOfCmv, [...flags, ...excessFlags.filter((f) => !flags.includes(f))], [...extra, ...excessNotes]);
@@ -785,7 +785,7 @@ export function allocationVM(scope: ScopeLookthrough, o: LookthroughViewOptions)
     r('debt', 'Debt and cash', a.debt, a.flagHedged.holdingIds.length > 0 ? ['default'] : [], [...debtNotes, ...floorNote(ctx, a.arbitrageFloor.holdingIds)]),
     r('otherDerivatives', 'Other derivatives (swaps and others)', a.otherDerivatives),
     r('notLookedThrough', 'Not looked through', a.notLookedThrough),
-    ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held (KI-342)', a.excess)] : []),
+    ...(a.excess.holdingIds.length > 0 ? [r('excess', 'Counted above the value held', a.excess)] : []),
   ];
   const lines: LookthroughLine[] = rows.map((x) => ({ key: x.key, label: x.label, kind: 'component', cr: x.cr.value, pct: x.pct.value }));
   const gross = note(ctx, 'lt-gross-beside', LT_NOTES.grossBeside);

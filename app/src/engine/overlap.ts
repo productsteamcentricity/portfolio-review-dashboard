@@ -84,7 +84,7 @@ const distinct = <T>(xs: ReadonlyArray<T | null>): T[] => [...new Set(xs.filter(
  * market value as a percent of the scope's total market value (ScopeBasis.cmv, the denominator of every weight of the scope and the
  * total of the holdings sheet's Allocation % column). The other simple option: a percent of the equity funds looked through.
  */
-export const FUND_WEIGHT_BASE_DEFAULT = 'default awaiting the owner: a fund\'s weight is its market value as a percent of the scope\'s total market value';
+export const FUND_WEIGHT_BASE_DEFAULT = 'house default: a fund\'s weight is its market value as a percent of the scope\'s total market value';
 /** Decimals of a fund's weight: judged and printed at this precision (the display rule's two decimals). */
 export const FUND_WEIGHT_DECIMALS = 2;
 const WEIGHT_SCALE = 10 ** FUND_WEIGHT_DECIMALS;

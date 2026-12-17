@@ -34,7 +34,7 @@ for (const f of fams) {
 }
 
 const PLANTED: Readonly<Record<string, readonly string[]>> = {
-  mark: ['The base is a default awaiting the owner here.', 'Wording not yet confirmed by the owner.', 'See KI-342 for it.', 'Asked as (Q46) today.', 'The Moderator decided it.'],
+  mark: ['The base is a house default here.', 'Wording not yet confirmed by the owner.', 'See KI-342 for it.', 'Asked as (Q46) today.', 'The Moderator decided it.'],
   'decision-id': ['Names in order (D11).', 'See the caveat (E-142).', 'As decided (OD-4).'],
   owner: ['The owner ruled it so.'],
   'parity row': ['Kept as is (parity row E-35).'],
@@ -85,15 +85,15 @@ test('card notes: one list by equality; DIV-03 rebuilt from its evidence; the wi
     { metric: 'overlap.funds[1].passive', value: 'active', unit: 'label' },
   ] as never;
   const card = fundWeightsLine(a, b, 'card');
-  assert.equal(card, 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value (the base a default awaiting the owner).');
+  assert.equal(card, 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value (the base a house default).');
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, card), 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the portfolio\'s market value.');
   const diag = diagnosisWithheldLine(a, b)!;
-  assert.ok(diag.startsWith('Diagnosis withheld (wording awaiting the owner): the app cannot tell whether Vela Alpha Fund is passive'));
+  assert.ok(diag.startsWith('Diagnosis withheld (wording not settled): the app cannot tell whether Vela Alpha Fund is passive'));
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, diag), null);
   // R5 (a fund known passive): the same rebuild, no line printed
   const evP = (ev as Array<{ metric: string; value: unknown }>).map((e) => (e.metric === 'overlap.funds[0].passive' ? { ...e, value: 'passive' } : e)) as never;
   const diagP = diagnosisWithheldLine({ ...a, passive: true }, b)!;
-  assert.ok(diagP.includes('by the app\'s word test, a default awaiting the owner'));
+  assert.ok(diagP.includes('by the app\'s word test'));
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: evP }, diagP), null);
   // the whole data-quality text of a DIV-03 card: the Compared line stays, the weights without the mark, no diagnosis
   const dq = deckDataQuality({ ruleId: 'DIV-03', dataQuality: { status: 'OK', notes: [] } as never, evidence: ev }, ['Compared: the 2 funds with a company list.', card, diag]);

@@ -122,9 +122,9 @@ function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, pl
       push({ ...base, group, row: strCell('Note'), name: strCell(`Benchmark returns not in the data, so not shown: ${m}.`), status: strCell(STATUS.NOT_AVAILABLE) });
     }
     const why = g.noBenchmarkReason === 'not-all-equity'
-      ? 'No benchmark is shown: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding (KI-024).'
+      ? 'No benchmark is shown: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding.'
       : g.noBenchmarkReason === 'not-recognised' ? 'The category was not recognised, so no benchmark is shown for it.'
-        : g.noBenchmarkReason === 'not-named' ? 'No benchmark is named yet for this category (OD-7).' : null;
+        : g.noBenchmarkReason === 'not-named' ? 'No benchmark is named yet for this category.' : null;
     if (why) push({ ...base, group, row: strCell('Note'), name: strCell(why) });
   }
 }

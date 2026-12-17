@@ -638,7 +638,7 @@ describe('round 2c, F2 (Gate B of 5c9ae0a): the TR-21 flag only inside the s.94(
     { name: 'W6', buy: [2025, 4, 1], sale: [2026, 3, 1], flag: false, why: 'sold a day after the window' },
     // A purchase after b cannot give a computed loss here: FIFO reaches the earlier bonus lot first, a 'bonus-row' gap
     // (B2), which breaks the ledger. The bound purchase <= b is pinned by W3 and on the window itself (next test).
-    { name: 'G', buy: [2025, 4, 1], sale: [2025, 9, 1], px: 110, flag: false, why: 'a gain inside the window (D-1)' },
+    { name: 'G', buy: [2025, 4, 1], sale: [2025, 9, 1], px: 110, flag: false, why: 'a gain inside the window' },
     { name: 'Z', buy: [2025, 4, 1], sale: [2025, 9, 1], px: 100, flag: false, why: 'a realised gain of 0 is not a loss (M14)' },
     { name: 'N', buy: [2025, 4, 1], sale: [2025, 9, 1], bonus: null, flag: false, why: 'no bonus row (M12)' },
     // CHAT-012's F2 case: a bonus after the sale (buy 1 Jan 2025, loss sale 1 Mar 2025, bonus 1 Jun 2025).
@@ -1092,7 +1092,7 @@ describe('M7b B2 (KI-340): compound merger days, many into one per receiving sch
     near(v(fyTotal(r, 2023)), 8500, 'FY 2023-24');
     const w = r.issues.find((i) => i.ruleId === 'tax.derived-switch-chain')!;
     assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
-    assert.equal(w.message, '1 same-day chain of switches is computed as ordinary switches, not as a merger (the owner\'s ruling on B1d): on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" and "Sample Value Fund - Regular Plan - Growth" switched into "Sample Small Cap Fund - Regular Plan - Growth", which was itself switched out in part the same day. The IRR file gives no time of day, so the order of the day\'s rows cannot be established from the data: the file\'s row order is used (a default awaiting the owner), and the scheme switched into sells its units first in, first out in that order.');
+    assert.equal(w.message, '1 same-day chain of switches is computed as ordinary switches, not as a merger (house rule): on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" and "Sample Value Fund - Regular Plan - Growth" switched into "Sample Small Cap Fund - Regular Plan - Growth", which was itself switched out in part the same day. The IRR file gives no time of day, so the order of the day\'s rows cannot be established from the data: the file\'s row order is used, and the scheme switched into sells its units first in, first out in that order.');
     assert.ok(!r.issues.some((i) => i.ruleId === 'tax.derived-merger-candidates'));
   });
 
@@ -1560,7 +1560,7 @@ describe('round 7b fix: a candidate in the merger pattern is computed only by th
 // a switch (d); two fund houses: a merger only with the analyst's takeover mark (answer "merger"), else a switch (e);
 // anything the facts cannot classify is not computed, with the reason naming what is missing (f). The reviewer's family:
 // a merger 2,000 complete, a switch 7,000 complete, not computed 2,000 PARTIAL.
-describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in the merger pattern from the scheme facts', () => {
+describe('round 8a: the merger-or-switch rule decides a candidate in the merger pattern from the scheme facts', () => {
   const OLD = 'Sample Contra Fund - Regular Plan - Growth';
   const NEW = 'Sample Small Cap Fund - Regular Plan - Growth';
   const LARGE = 'Sample Large Cap Fund - Regular Plan - Growth';
@@ -1751,7 +1751,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
       assert.ok(r.issues.some((i) => i.ruleId === 'tax.derived-merger-or-switch'));
     }
   });
-  test('f, default awaiting the owner: the analyst\'s answer on a candidate the rule cannot decide is applied as round 7b', () => {
+  test('f, house default: the analyst\'s answer on a candidate the rule cannot decide is applied as round 7b', () => {
     const m = withRule(F('Sample', 'Contra', 'S-1'), null, 'merger');
     complete(m, 2000);
     assert.deepEqual([ruleOf(m).decision, ruleOf(m).ruleCase, ruleOf(m).analystMarkUsed], ['merger', 'f', true]);
@@ -1776,7 +1776,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
     assert.match(w.message, /10 Nov 2023/);
     assert.match(w.message, /Sample Contra Fund - Regular Plan - Growth/);
-    assert.doesNotMatch(w.message, /default awaiting the owner/);
+    assert.doesNotMatch(w.message, /house default/);
     assert.doesNotMatch(w.message, /15,?000|F1|Sample Client/);
     // c answered "switch": the answer applies, 7,000.
     const c = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2'), 'switch');
@@ -1883,7 +1883,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     const w = m.issues.find((i) => i.ruleId === 'tax.switch-answer-overrode-rule')!;
     assert.equal(w.severity, 'Warning'); assert.equal(w.count, 1);
     assert.match(w.message, /on 10 Nov 2023, "Sample Contra Fund - Regular Plan - Growth" into "Sample Small Cap Fund - Regular Plan - Growth": the analyst answered "merger"; the rule had decided a switch \(case d\)/);
-    assert.doesNotMatch(w.message, /15,?000|F1|Sample Client|default awaiting the owner/);
+    assert.doesNotMatch(w.message, /15,?000|F1|Sample Client|house default/);
     const s = withRule(F('Sample', 'Contra', 'S-1'), F('Sample', 'Contra', 'S-2'), 'switch');
     complete(s, 7000);
     assert.deepEqual([ruleOf(s).decision, ruleOf(s).ruleCase, ruleOf(s).answerOverrode], ['merger', 'c', true]);
@@ -1923,7 +1923,7 @@ describe('round 8a: the owner\'s merger-or-switch rule decides a candidate in th
     assert.equal(r.counts.mergersComputed, 0);
     partial(r, 2000);
     assert.match((lotsOf(r, OLD)[0]!.realised as { reason: string }).reason,
-      /the analyst answered "merger", overriding the owner's merger-or-switch rule \(which decides a switch, case d\); not carried because the scheme switched into held units before that day/);
+      /the analyst answered "merger", overriding the merger-or-switch rule \(which decides a switch, case d\); not carried because the scheme switched into held units before that day/);
   });
 
   // Many into one: Contra 100 u at 100 (10,000) and Value 50 u at 100 (5,000), both switched out on 10 Nov 2023 at 150

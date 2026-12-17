@@ -71,8 +71,8 @@ const RETURN_TENOR = { r1y: '1Y', r3y: '3Y', r5y: '5Y' } as const;
 const TENORS = ['1Y', '3Y', '5Y'] as const;
 
 export const NOT_COMPUTED = {
-  score: 'the Centricity score is read only from the MF Screener data pack loaded in the browser, never kept in the repository (D-026); not computed here',
-  rank: 'the category rank is read only from the MF Screener data pack loaded in the browser, never kept in the repository (D-026); not computed here',
+  score: 'the Centricity score is read only from the MF Screener data pack loaded in the browser, never kept in the repository; not computed here',
+  rank: 'the category rank is read only from the MF Screener data pack loaded in the browser, never kept in the repository; not computed here',
   roll3y: 'the 3Y rolling return comes from the MF Screener data pack\'s rolling summary; not computed here',
   overlap: 'the equity overlap with Nifty 500 is the overlap engine\'s figure (A27); not computed here',
 } as const;
@@ -82,7 +82,7 @@ export function categoryLabelKey(label: string): string {
   return label.toLowerCase().replace(/\s+/g, '');
 }
 
-const METHOD = 'Portfolio Quants (E-132): value-weighted over the funds with the figure';
+const METHOD = 'Portfolio Quants: value-weighted over the funds with the figure';
 /** The performance engine's own words for a Direct-plan holding with no Direct record (performance.ts buildBucket). */
 const NO_DIRECT_RECORD = 'no Direct plan of this scheme in the Direct data';
 
@@ -398,5 +398,5 @@ function directEquityShare(inScope: readonly Holding[], perf: PerformanceResult)
   if (deValue.kind === 'missing') return deValue;
   if (eqValue.kind === 'missing') return eqValue;
   if (eqValue.v <= 0) return missing(STATUS.NOT_APPLICABLE, 'the scope has no equity holding with a positive value');
-  return present((deValue.v / eqValue.v) * 100, 'pct', { sources: [], method: 'direct-equity value over the value of the equity holdings (asset class Equity and direct equity; base a default awaiting the owner)' });
+  return present((deValue.v / eqValue.v) * 100, 'pct', { sources: [], method: 'direct-equity value over the value of the equity holdings (asset class Equity and direct equity; base a house default)' });
 }

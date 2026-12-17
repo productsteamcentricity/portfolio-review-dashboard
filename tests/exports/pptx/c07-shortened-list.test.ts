@@ -171,7 +171,7 @@ describe('W-104b: the Review Snapshot shortens a long lagging-funds list (the ow
     assert.ok(APPROVED_ADVICE_EXCEPTIONS.some((x) => x.ruleId === 'PERF-06' && x.template === PERF_06_SWITCH_TEXT));
   });
 
-  test('not shortened: the watch sentence (D11), an analyst\'s edited text (TC-7 amendment 1), a card whose sentence is not the template', async () => {
+  test('not shortened: the watch sentence, an analyst\'s edited text (TC-7 amendment 1), a card whose sentence is not the template', async () => {
     const names = Array.from({ length: 80 }, (_x, i) => nameOf(i, 56));
     // the watch sentence (one reading, "continued monitoring"): the title row as before
     const w = book(names, '3Y');

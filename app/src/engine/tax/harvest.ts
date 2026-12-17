@@ -291,17 +291,17 @@ export function exemptionUsedFor(clientId: ClientId | null, fy: number, ctx: Har
     if (Number.isFinite(e.amount) && e.amount >= 0) return { used: e.amount, source: 'analyst', reason: null };
   }
   const year = ctx.statement?.years.find((y) => y.fy === fy);
-  if (!ctx.statement) return { used: null, source: null, reason: 'no capital-gains statement and no analyst entry for the exemption already used this year (Q-52)' };
-  if (!year) return { used: null, source: null, reason: 'the capital-gains statement has no lots in this financial year and there is no analyst entry (Q-52)' };
+  if (!ctx.statement) return { used: null, source: null, reason: 'no capital-gains statement and no analyst entry for the exemption already used this year' };
+  if (!year) return { used: null, source: null, reason: 'the capital-gains statement has no lots in this financial year and there is no analyst entry' };
   const hits = year.persons.filter((p) => p.inReview && p.clientId === clientId);
-  if (hits.length === 0) return { used: null, source: null, reason: 'the capital-gains statement has no person for this client alone in this financial year and there is no analyst entry (Q-52)' };
-  if (hits.length > 1) return { used: null, source: null, reason: 'the capital-gains statement gives more than one person for this client in this financial year (Q-52)' };
+  if (hits.length === 0) return { used: null, source: null, reason: 'the capital-gains statement has no person for this client alone in this financial year and there is no analyst entry' };
+  if (hits.length > 1) return { used: null, source: null, reason: 'the capital-gains statement gives more than one person for this client in this financial year' };
   const v = hits[0]!.exemption.applied;
   if (v.kind !== 'value') return { used: null, source: null, reason: `the statement's exemption used is not available: ${v.reason}` };
   // Round 6 (F-1 of the round 5 review): a PARTIAL figure (a lot of the person-year not computed) is a lower bound, not
   // the amount used, so it is not known (Q-52): never read as complete.
   if (v.coverage !== undefined) {
-    return { used: null, source: null, reason: "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)" };
+    return { used: null, source: null, reason: "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known" };
   }
   return { used: v.v, source: 'statement', reason: null };
 }
@@ -442,7 +442,7 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   // Round 3 L2 (CHAT-012): the labels name each unreconciled kind by count.
   const kinds = countUnreconciledKinds(client.unreconciled);
   const unrecText = unreconciledText(kinds);
-  const p: Provenance = prov ?? { sources: [], method: 'tax-loss harvest per client (E-43)' };
+  const p: Provenance = prov ?? { sources: [], method: 'tax-loss harvest per client' };
   const leftOut = [gainUnknown > 0 ? `${gainUnknown} holding${gainUnknown === 1 ? '' : 's'} with an unknown gain` : null,
     unreconciled > 0 ? `${unreconciled} holding${unreconciled === 1 ? '' : 's'} not split (${unrecText})` : null].filter((x): x is string => x !== null);
   // Round 4 S-1 (Q-49; the financial review of 7c6c4e9): a slab-rate pool has no tax figure (PD-07: no slab arithmetic
@@ -455,7 +455,7 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   const coverages = [leftOut.length ? coverageOf(client, gainUnknown, unreconciled) : null, slabShare].filter((x): x is number => x !== null);
   // Round 4 S-3 (Q-49; the delta review of 0b95ff3; as M1 and D-1): when every gain is in slab-rate pools, the tax figures
   // cover none of them, so they are NOT AVAILABLE with the pools named, never Rs 0 at coverage 0.
-  const allSlab = slabShare === 0 ? `${slabText}: ${slabNames(slabP)}; every gain is at the slab rate, which has no tax figure (PD-07)` : null;
+  const allSlab = slabShare === 0 ? `${slabText}: ${slabNames(slabP)}; every gain is at the slab rate, which has no tax figure` : null;
   // M7b delta review D-1: a client with no holding split and some unreconciled with the IRR file has no harvest worked:
   // its figures are NOT AVAILABLE with the reason (as the unrealised figure), never Rs 0 at coverage 0.
   const split = splitHoldingsOf(client);
@@ -490,14 +490,14 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   if (!applied) labels.push(EXEMPTION_NOT_APPLIED);
   else if (known.source === 'statement') labels.push('exemption already used read from the capital-gains statement; gains outside the statement are not included');
   if (slab.source === 'not set' && slabP.length > 0) labels.push(`${SLAB_NOT_SET}: slab-rate gains have no tax figure`);
-  if (slab.source === 'default') labels.push('slab rate: the default (PD-07)');
+  if (slab.source === 'default') labels.push('slab rate: the default');
   if (slab.limited) labels.push(`the slab entry is limited to ${SLAB_MAX_PCT_HARVEST}%`);
   if (dash !== null) labels.push(`${SLAB_NOT_SET}: the figures after set-off depend on the slab rate`);
   if (ratesMissing !== null) {
     labels.push(noneKnown !== null ? `${ratesMissing}: the tax before, the tax after and the saving are not available`
       : `${ratesMissing}: the tax before, the tax after and the saving are not available; the gains and losses shown are those of the holdings still split, whose holding periods did not change that day`);
   }
-  if (c.nsoGain + c.nsoLoss > EPS) labels.push('crypto kept out of set-off (PD-03)');
+  if (c.nsoGain + c.nsoLoss > EPS) labels.push('crypto kept out of set-off');
   // Round 5 S-1b: with no split holding of known gain the figures are NOT AVAILABLE, and the labels say so.
   const leftMark = noneKnown !== null ? STATUS.NOT_AVAILABLE : STATUS.PARTIAL;
   if (gainUnknown > 0) labels.push(`${gainUnknown} holding${gainUnknown === 1 ? '' : 's'} with an unknown gain left out (${leftMark})`);
@@ -523,7 +523,7 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
     exemption: {
       limit: limit !== null ? present(limit, 'inr', { ...p, method: `the annual exemption of the year (table v1, design section 10.2)` })
         : missing(STATUS.NOT_AVAILABLE, reason ?? 'the year has no annual exemption amount in the rule table', p),
-      used: used !== null ? present(used, 'inr', { ...p, method: `the exemption already used this year (${known.source ?? 'none'}, Q-52)` })
+      used: used !== null ? present(used, 'inr', { ...p, method: `the exemption already used this year (${known.source ?? 'none'})` })
         : usedMissing(limit, ex, known.reason, p),
       source: known.source, reason: applied ? null : reason, available: exAvail,
     },
@@ -561,7 +561,7 @@ function coverageOf(client: ClientTaxSummary, unknown: number, unreconciled = 0)
  * to be confirmed or the year is outside the rule table.
  */
 function usedMissing(limit: number | null, ex: ReturnType<typeof exemptionFor>, knownReason: string | null, p: Provenance): Value<number> {
-  if (limit !== null) return missing(STATUS.NOT_AVAILABLE, knownReason ?? 'the exemption already used this year is not known (Q-52)', p);
+  if (limit !== null) return missing(STATUS.NOT_AVAILABLE, knownReason ?? 'the exemption already used this year is not known', p);
   if (ex.status === 'ok' && ex.year.kind === 'full') {
     return missing(STATUS.NOT_APPLICABLE, `no exemption is used in this year: the whole long-term gain is exempt under ${ex.year.section}, with no threshold`, p);
   }
@@ -627,7 +627,7 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
     const adds = slabTrio.has(k) ? known.filter((h) => h.allSlab === null) : known;
     figures[k] = none || adds.some((h) => h.figures[k] === null) ? null : adds.reduce((s, h) => s + (h.figures[k] ?? 0), 0);
   }
-  const p: Provenance = prov ?? { sources: [], method: 'tax-loss harvest per client (E-43)' };
+  const p: Provenance = prov ?? { sources: [], method: 'tax-loss harvest per client' };
   const fp: Provenance = { ...p, method: `${p.method}; family: ${FAMILY_LABEL}` };
   const dashed = worked.filter((h) => h.afterSetOffDash !== null).length;
   const gainUnknown = list.reduce((s, h) => s + h.gainUnknown, 0);
@@ -669,7 +669,7 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
       ? missing(STATUS.NOT_AVAILABLE, `${ratesMissing}: the family ${what} is not available`, fp)
     // Round 4 S-3: every gain of the worked clients at the slab rate: not available, never Rs 0 at coverage 0.
     : familySlabShare === 0
-      ? missing(STATUS.NOT_AVAILABLE, `${familySlab}: every gain of the worked clients is at the slab rate, which has no tax figure (PD-07): the family ${what} is not available`, fp)
+      ? missing(STATUS.NOT_AVAILABLE, `${familySlab}: every gain of the worked clients is at the slab rate, which has no tax figure: the family ${what} is not available`, fp)
     : familyNoneKnown !== null
       ? missing(STATUS.NOT_AVAILABLE, `${familyNoneKnown}: the family ${what} is not available`, fp)
     : x === null
@@ -693,7 +693,7 @@ export function sumHarvests(list: readonly HarvestLocal[], prov?: Provenance): F
 
 /** Every client's harvest and the family sum (the live taxApplyAssumptions), on the holdings roll-ups. */
 export function buildHarvests(rollup: Pick<HoldingsTaxRollup, 'clients' | 'prov'>, ctx: HarvestContext): { clients: HarvestLocal[]; family: FamilyHarvest } {
-  const prov: Provenance = { ...rollup.prov, method: 'tax-loss harvest per client (E-43)' };
+  const prov: Provenance = { ...rollup.prov, method: 'tax-loss harvest per client' };
   const clients = rollup.clients.map((c) => buildHarvest(c, ctx, prov));
   return { clients, family: sumHarvests(clients, prov) };
 }

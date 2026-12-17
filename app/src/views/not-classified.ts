@@ -17,11 +17,11 @@ export const NC_TITLE = 'Other, not classified';
 export const NC_SCOPE = 'Scope: the whole family, as in the allocation above (this section has no scope picker).';
 /** True today (tested): aggregate/allocation.ts groups by the holding's own product text. */
 export const NC_KEEPS = 'Their figures stay in the allocation under the base file\'s own product label.';
-export const NC_DEFAULT_NOTE = 'Default awaiting the owner: this notice only reports. Whether a holding that is not classified should leave its product line and show as its own line "Other, not classified" is an owner question; it would change the allocation figures above.';
+export const NC_DEFAULT_NOTE = 'This notice only reports. Whether a holding that is not classified should leave its product line and show as its own line "Other, not classified" is not decided; it would change the allocation figures above.';
 export const NC_ROUNDING_NOTE = 'The headline is worked from the unrounded total and each row is rounded on its own, so the rows may not add up to the headline.';
 /** W-61b: above this many rows the rest are folded (default awaiting the owner). */
 export const NC_ROW_CAP = 200;
-export const NC_FOLD_NOTE = `Default awaiting the owner: the first ${NC_ROW_CAP} holdings by market value are listed; the rest are folded under a line that gives their count and share.`;
+export const NC_FOLD_NOTE = `The first ${NC_ROW_CAP} holdings by market value are listed; the rest are folded under a line that gives their count and share.`;
 export const NC_NO_VALUE_NOTE = 'These holdings have no market value: they are listed apart and are in no share.';
 
 export type NotClassifiedRowVM = { key: string; name: string; valueText: string; shareText: string; reason: string; negative: boolean };

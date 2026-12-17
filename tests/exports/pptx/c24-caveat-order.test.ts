@@ -137,7 +137,7 @@ test('(2) the order: cmv 1, 9, 3, 9, 7, 2, 5, 4 Cr: the 9 first in the file, the
   assert.equal(holdingsWithoutFlowsText(names, 3, { order, deck: true }),
     `8 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${nm(1, true)}, ${nm(3, true)}, ${nm(4, true)} and 5 other holdings.`);
   // The screen's (and the workbook's) note: every name, in the file's order, with its id: today's text.
-  assert.equal(note.text, `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`);
+  assert.equal(note.text, `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${names.join(', ')}.`);
   // The slide: whatever k fits, it names the first k of the value order.
   const r = await render(s);
   const K = othersOf(r.foots[0]!)!;
@@ -221,7 +221,7 @@ test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for 
   assert.equal(holdingsWithoutFlowsText(['Sample A Fund'], 1, { deck: true, countOnly: true }), `${N1}.`);
 });
 
-test('(6) no decision or parity id on the slide or its slide notes; the screen keeps them; each sentence still whole', async () => {
+test('(6) no decision or parity id on the slide or its slide notes; nor on the screen; each sentence still whole', async () => {
   // All lines negative (E-29), a redeemed instrument (OD-4), a client only in the transactions file (OD-4), flows without
   // a distributor (E-142), no reconcile rule (D13), base-XIRR holdings (D11).
   const hs = [0, 1, 2, 3].map((i) => holding(`h${i}`, nm(i, false), 1 + i, -3 - i, 'cl_A', 'd_1'));
@@ -233,8 +233,8 @@ test('(6) no decision or parity id on the slide or its slide notes; the screen k
   ];
   const s = scopesOf(hs, fund, ONE_CLIENT, true).find((x) => x.kind === 'family')!;
   const ids = new Set(s.notes.flatMap((n) => n.text.match(IDS) ?? []));
-  for (const id of ['(D11)', '(D13)', '(OD-4)', '(E-142)']) assert.ok(ids.has(id), `the screen keeps ${id}`);
-  assert.equal(s.lists.find((l) => l.id === 'contributors')!.emptyText, 'No line contributes positively, so no line is called a contributor (E-29).');
+  assert.deepEqual([...ids], [], 'no id on the screen either');
+  assert.equal(s.lists.find((l) => l.id === 'contributors')!.emptyText, 'No line contributes positively, so no line is called a contributor.');
   const r = await render(s);
   const text = [...r.foots, ...r.notes, ...r.slides.flatMap((x) => x.shapes.map((o) => o.text ?? ''))].join(' ');
   assert.deepEqual(text.match(IDS), null, 'no id on the slide');

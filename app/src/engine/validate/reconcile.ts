@@ -149,7 +149,7 @@ export function reconcile(r: Input): ValidationResult[] {
     }
     const gain = inv === null ? null
       : moneyTotal((cmvOf(withInv) ?? 0) - inv, [...presentValues(withInv.map((h) => h.cmv)), ...presentValues(withInv.map((h) => h.invested)).map((x) => -x)]);
-    if (!agree(v(r.totals.gain), gain)) return fail('The gain is not CMV minus invested over the holdings with an invested value (OD-18).', incIds);
+    if (!agree(v(r.totals.gain), gain)) return fail('The gain is not CMV minus invested over the holdings with an invested value.', incIds);
     if (r.totals.counts.withoutInvested !== inc.length - withInv.length) {
       return fail('The count of holdings without an invested value is wrong.', incIds);
     }
@@ -251,7 +251,7 @@ export function reconcile(r: Input): ValidationResult[] {
   });
   if (differs.length) {
     add('reconcile.file-gain-differs', 'Information', { kind: 'holdings', holdingIds: differs.map((h) => h.id) },
-      `${differs.length} ${differs.length === 1 ? 'holding has a gain in the file that differs' : 'holdings have a gain in the file that differs'} from market value minus invested value by more than ${FILE_GAIN_TOLERANCE_CR} Cr; the review shows market value minus invested value (OD-18).`,
+      `${differs.length} ${differs.length === 1 ? 'holding has a gain in the file that differs' : 'holdings have a gain in the file that differs'} from market value minus invested value by more than ${FILE_GAIN_TOLERANCE_CR} Cr; the review shows market value minus invested value.`,
       { count: differs.length, decision: 'OD-18', resolved: true });
   }
   return out;

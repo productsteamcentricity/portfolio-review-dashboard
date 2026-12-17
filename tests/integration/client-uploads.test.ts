@@ -156,7 +156,7 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.equal(JSON.stringify(s.lookthrough.result), embedded);
     const vm = clientUploadSlotView('bonds', s.clientUploads.bonds, { baseAccepted: true, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: null, holdings: s.review!.holdings });
     assert.equal(vm.chip, 'Read, not used');
-    assert.match(vm.notes.find((n) => n.id === 'use')!.lines[0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
+    assert.match(vm.notes.find((n) => n.id === 'use')!.lines[0]!, /^Read and checked; not yet used in the look-through \(house default\)/);
   });
 });
 
@@ -553,7 +553,7 @@ describe('W-73: the slot never says "In use" for a scheme nothing draws weight f
     assert.deepEqual(note(vm, 'negative'), ['L'.repeat(120) + '... (154 characters): 1 row with a negative Holding(%) was left out.']);
     assert.ok(!JSON.stringify(vm.notes).includes('L'.repeat(121)), 'cut in every note');
   });
-  test('negative rows on the slot: singular and plural; the small-value note (default awaiting the owner) for 50, 0.3, 0.2, not for 50, 49.5, 0.5', () => {
+  test('negative rows on the slot: singular and plural; the small-value note for 50, 0.3, 0.2, not for 50, 49.5, 0.5', () => {
     const { store } = reviewed();
     const neg = (scheme: string, holds: number[]) => holds.map((h, i) => ['AIF', scheme, `N${i} Ltd.`, '', h, 'IT', 'INE000000000', 'Large Cap']);
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 's.xlsx', bytes: xlsxOf({ S: [SOA_HEADER, ...alphaRows('Alpha'),

@@ -99,7 +99,7 @@ describe('C-13 observations narrative', () => {
     // W-115a1 re-pin (D103 E6; ticket check 19 amendments 7, 8; D109): the deck form read from the composition's observation: no
     // status in capitals, no framework note (the coverage ratio, the ISO date), nothing for OK; the rule's card notes (DIV-08's
     // basis lines, CARD_NOTES_FILL) still print, the "DIV-08 on this scope: " head dropped
-    const basis = ['Basis: the index fund proxy of the scope (default awaiting the owner).', 'The proxy is chosen by assets under management.'];
+    const basis = ['Basis: the index fund proxy of the scope.', 'The proxy is chosen by assets under management.'];
     const c = composition([
       { ruleId: 'PERF-06', driver: 'return', status: 'STALE DATA', notes: ['input funds is stale, as on 2026-06-30'] },
       { ruleId: 'DIV-08', driver: 'return', status: 'PARTIAL COVERAGE', notes: ['coverage of top10Pct is 0.65, below coverage_qualify 0.8'], cardNotes: [...basis, 'DIV-08 on this scope: the proxy holds 40.00%.'] },

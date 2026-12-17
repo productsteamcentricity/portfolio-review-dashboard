@@ -60,7 +60,7 @@ describe('the catalogue after an accepted review', () => {
     assert.ok(panel.notRun.some((n) => n.ruleId === IRR && n.reason === 'no IRR file read'));
     assert.equal(panel.checks.find((c) => c.ruleId === 'validate.young-holding-xirr')!.statusText, 'Passed');
     assert.match(panel.stateText, /^Waiting for the analyst: .* \d checks? did not run \(listed below; a check that did not run has not passed\)\.$/);
-    assert.equal(panel.wordingNote, 'The wording of these checks is a default awaiting the owner.');
+    assert.equal(panel.wordingNote, 'The wording of these checks is a house default.');
   });
 
   test('Acknowledge: a record with the result fingerprint and one audit entry (rule, id, count; no message, no name)', () => {

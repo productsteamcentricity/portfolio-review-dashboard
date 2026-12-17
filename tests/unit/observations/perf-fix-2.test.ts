@@ -92,7 +92,7 @@ describe('1. PERF-06 at watch is shown with its evidence', () => {
   });
 });
 
-describe('2. behind, and the difference, at the printed precision (default awaiting the owner)', () => {
+describe('2. behind, and the difference, at the printed precision', () => {
   test('11.996 against 12.004 prints 12.00 against 12.00: not behind, never "0.00 pp behind"', () => {
     assert.deepEqual(behindTenors(row('A', { r3y: 11.996, bm3y: 12.004 })), []);
     assert.equal(run06([row('A', { r3y: 11.996, bm3y: 12.004 })]).shown.length, 0);
@@ -130,7 +130,7 @@ const SYNTH = defineRule({
   evaluate: (k) => [{ severity: 'attention', affectedShare: 0.4, subject: 's', evidence: [k.evidence('x')], fills: { name: 'Sample Fund' } }],
 });
 
-describe('3. "wording awaiting the owner" is on the card only', () => {
+describe('3. "wording not settled" is on the card only', () => {
   const c = composeRun(evaluateRules([SYNTH], exampleInput({ 'example.pairPct': figure(42.5) })), [SYNTH]);
   const LIST = path.join(REPO, 'app', 'src', 'ui', 'components', 'observation-list.tsx');
   const fns = { onSave: () => undefined, onRevert: () => undefined, onRemove: () => undefined };
@@ -144,25 +144,25 @@ describe('3. "wording awaiting the owner" is on the card only', () => {
   };
 
   test('the full text (compose.ts composeText, the exportable text) does not hold it; the card does', () => {
-    assert.doesNotMatch(c.shown[0]!.text!.full, /wording awaiting the owner/);
+    assert.doesNotMatch(c.shown[0]!.text!.full, /wording not settled/);
     assert.deepEqual(c.shown[0]!.withheldParts, ['implication']);
     assert.ok(observationsVM(c, {}, [SYNTH]).groups[0]!.items[0]!.parts.some((p) => p.label === 'Implication' && p.text === WORDING_AWAITING_OWNER));
   });
 
   test('the editor\'s prefill does not hold it; after an edit and "back to the generated text" the card shows it again', async () => {
     const a = await prefill({});
-    assert.doesNotMatch(a.prefill, /wording awaiting the owner/);
+    assert.doesNotMatch(a.prefill, /wording not settled/);
     assert.equal(a.prefill, c.shown[0]!.text!.full);
     assert.ok(a.dds.includes(WORDING_AWAITING_OWNER));
     const card = a.vm.groups[0]!.items[0]!;
     const edit: ObservationEdit = { key: card.key, scopeKey: 'family', ruleId: card.ruleId, fingerprint: card.fingerprint, textGenerated: card.text!, text: 'An analyst wording.', editedAt: '2026-12-04' };
-    assert.doesNotMatch(edit.textGenerated, /wording awaiting the owner/, 'the stored edit never holds it');
+    assert.doesNotMatch(edit.textGenerated, /wording not settled/, 'the stored edit never holds it');
     const b = await prefill({ [card.key]: edit });
     assert.equal(b.prefill, 'An analyst wording.');
     assert.ok(b.dds.includes(WORDING_AWAITING_OWNER), 'the generated parts stay on the card');
     const back = await prefill({});
     assert.ok(back.dds.includes(WORDING_AWAITING_OWNER));
-    assert.doesNotMatch(back.prefill, /wording awaiting the owner/);
+    assert.doesNotMatch(back.prefill, /wording not settled/);
   });
 });
 

@@ -108,7 +108,7 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     // methods shown, not compared: the alias, ISIN first and the exact name
     assert.equal(by(next, /icici pru bluechip/i).method, 'alias-pin (pinned)');
     assert.equal(by(next, /infosys/i).method, 'isin (exact)');
-    assert.equal(by(legacy, /infosys/i).matched, null, 'the live page never reads the ISIN column (KI-184)');
+    assert.equal(by(legacy, /infosys/i).matched, null, 'the live page never reads the ISIN column');
     // SB-15 and SB-16 retired (the owner's alias lines 18 and 20, approved 28 Nov 2026): the two official AMFI names the
     // stricter regime left unmatched now match the same fund on both sides, the new build by the owner's alias
     for (const [re, fund] of [[/uti focused/i, 'UTI Focused Fund-Reg(G)'], [/kotak infrastructure/i, 'Kotak Infra & Eco Reform Fund(G)']] as const) {

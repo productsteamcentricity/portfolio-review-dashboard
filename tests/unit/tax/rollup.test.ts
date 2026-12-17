@@ -1229,7 +1229,7 @@ describe('round 6 issue 1: a lot not computed makes the exemption applied and th
     const r = run([eq, fof], [A_(2025)]);
     const ctx = { asOn: 0 as never, statement: { years: r.roll.years } };
     const u = exemptionUsedFor(CLIENT_IDS[CLIENT_A]!, 2025, ctx);
-    assert.deepEqual(u, { used: null, source: null, reason: "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)" });
+    assert.deepEqual(u, { used: null, source: null, reason: "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known" });
     const k = exemptionUsedFor(CLIENT_IDS[CLIENT_A]!, 2025, { asOn: 0 as never, statement: { years: run([eq], [A_(2025)]).roll.years } });
     assert.deepEqual(k, { used: 30000, source: 'statement', reason: null }, 'complete: read as before');
   });

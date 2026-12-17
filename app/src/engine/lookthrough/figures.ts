@@ -176,17 +176,17 @@ export function scopeAllocation(items: readonly Item[], scopeCmv: Value<number>,
     return {
       cr: present(cr, 'cr', p),
       pctOfCmv: negative ? missing(STATUS.INSUFFICIENT_EVIDENCE, 'a holding of the scope has a negative market value, so the market value is not a base for a share', p)
-        : withheld ? missing(STATUS.INSUFFICIENT_EVIDENCE, 'a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner', p)
+        : withheld ? missing(STATUS.INSUFFICIENT_EVIDENCE, 'a hybrid record of the scope counts its two sleeves above its value', p)
         : scopeCmv.kind === 'value' && scopeCmv.v > 0 ? present((cr / scopeCmv.v) * 100, 'pct', p)
         : missing(STATUS.NOT_APPLICABLE, 'the scope has no market value', p),
     };
   };
   return {
-    netEquity: amount(t.net, `gross equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0 taken as 0 (the owner's ruling of 3 Dec 2026)`),
+    netEquity: amount(t.net, `gross equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0 taken as 0 (house rule)`),
     netEquityUnfloored: amount(t.unfloored, 'gross equity less the short futures, the sold options and the equity the arbitrage flag hedges, before the floor of arbitrage schemes'),
-    arbitrageFloor: { ...amount(t.floor, `what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash (the owner's ruling of 4 Dec 2026)`), holdingIds: flooredIds },
-    flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash (the owner's ruling of 3 Dec 2026)`), holdingIds: flagIds },
-    debt: amount(t.debt, `the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes (the owner's ruling of 4 Dec 2026)`),
+    arbitrageFloor: { ...amount(t.floor, `what the floor at 0 adds to the net equity of arbitrage schemes whose legs are larger than their shares, taken off their debt and cash (house rule)`), holdingIds: flooredIds },
+    flagHedged: { ...amount(t.flag, `the equity of schemes hedged by the arbitrage flag, no legs listed: counted in debt and cash (house rule)`), holdingIds: flagIds },
+    debt: amount(t.debt, `the debt and cash sleeve (net of negative cash where the vendor rows rule), the equity the arbitrage flag hedges, less the floor of arbitrage schemes (house rule)`),
     otherDerivatives: amount(t.other, 'interest-rate swaps and other negative derivative rows, not an equity hedge'),
     notLookedThrough: amount(t.rest, 'market value in no sleeve: excluded holdings and parts not explained'),
     notLookedThroughBy: {

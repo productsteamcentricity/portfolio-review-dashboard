@@ -53,7 +53,7 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
 
 /** Default awaiting the owner (the Moderator's addition 3): true today, the engine does not route a directly held bond to the
  * debt look-through (engine/lookthrough/client-uploads.ts BONDS_NOT_ROUTED_TEXT). */
-export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through (default awaiting the owner): the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
+export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through: the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
 /** The uploaded statement's date when there is none: the statements state none, the analyst typed none, the base file gives no
  * Valuation Date and the review has no as-on date (W-95: only then does "date not stated" stay; the owner's rulings of 8 and
  * 10 Dec 2026). W-81: the box of this slot is where the analyst types it (the owner's ruling of 7 Dec 2026). */
@@ -73,7 +73,7 @@ export const soaDateAsOnText = (day: number): string =>
  * empty box takes now (SOA_DATE_BOX_EMPTY, by the date the review would give it). */
 export const SOA_DATE_BOX_LABEL = 'Date of the client statement';
 const SOA_DATE_BOX_HELP_HEAD = 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks.';
-const SOA_DATE_BOX_HELP_TAIL = 'A new file in this slot, a refused one or Remove clears it (default awaiting the owner).';
+const SOA_DATE_BOX_HELP_TAIL = 'A new file in this slot, a refused one or Remove clears it.';
 /** W-95: what an empty box takes, by the date the review gives it (the owner's rulings of 8 and 10 Dec 2026). Wording a default. */
 export const SOA_DATE_BOX_EMPTY = {
   valuation: 'Empty uses the latest Valuation Date in the base file.',
@@ -91,7 +91,7 @@ export const SOA_DATE_NOT_A_DATE = 'Not a date: no date is kept, so the box coun
 /** W-81b: the earliest day the box takes, 1 Jan 1900: an earlier day has no date serial of 1 or more in the workbook
  * (engine/dates.ts dayToExcelSerial). THE LOWER LIMIT IS A DEFAULT AWAITING THE OWNER. */
 export const SOA_DATE_MIN_DAY = ymdToDay(1900, 1, 1)!;
-export const SOA_DATE_TOO_EARLY = 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and the box counts as empty.';
+export const SOA_DATE_TOO_EARLY = 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook, so no date is kept and the box counts as empty.';
 /** W-81: the text of the date box as a day: empty is none (no hint). W-81b: a text parseDayText cannot read (an impossible date,
  * a year outside 1000 to 9999, "abc") is no date with SOA_DATE_NOT_A_DATE; a day before SOA_DATE_MIN_DAY is no date with
  * SOA_DATE_TOO_EARLY; the box then counts as empty (W-95: an empty box takes the base file's latest Valuation Date, else the
@@ -109,7 +109,7 @@ export function readSoaDate(text: string): { day: number | null; refused: string
 export function soaDateFromText(text: string): number | null {
   return readSoaDate(text).day;
 }
-export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
+export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record.';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
 export const KEPT_NOTHING = 'Nothing of the file is kept.';
 export const REPLACED_TEXT = 'The file accepted before in this slot is no longer used either.';
@@ -306,7 +306,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
   notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${sch(k)}: ${scaleText[r.scale[k]!]}.`) });
   if (r.readAsFractions.length) {
-    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(sch) });
+    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (house rule; "about" is within half a point)', lines: r.readAsFractions.map(sch) });
   }
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
@@ -315,7 +315,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const neg = Object.entries(r.negativeRows ?? {}).filter(([, n]) => n > 0);
   if (neg.length) notes.push({ id: 'negative', heading: 'Negative rows left out', lines: neg.map(([k, n]) => `${sch(k)}: ${n === 1 ? '1 row with a negative Holding(%) was left out' : `${n} rows with a negative Holding(%) were left out`}.`) });
   // W-73b: the reader's rule (ingest/soa-lookthrough.ts near100, one default awaiting the owner); wording a default awaiting the owner
-  if ((r.smallBesideLarge ?? []).length) notes.push({ id: 'small', heading: 'Values under 1 that may be fractions (default awaiting the owner)', lines: r.smallBesideLarge.map((x) => smallBesideLargeLine(sch(x.scheme), x.total)) });
+  if ((r.smallBesideLarge ?? []).length) notes.push({ id: 'small', heading: 'Values under 1 that may be fractions', lines: r.smallBesideLarge.map((x) => smallBesideLargeLine(sch(x.scheme), x.total)) });
   if (r.unreadable.length) {
     notes.push({ id: 'unreadable', heading: 'Schemes refused (nothing of them is used)', lines: r.unreadable.map((u) => `${sch(u.scheme)}: ${sentence(u.reason)}`) });
   }
@@ -364,7 +364,7 @@ function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over:
   }
   const top = rec.stocks[0];
   const worked = top ? ` (${rowRead(top[1], scale, plainFractions)}reads ${formatIndian((top[1] / w) * 100, 2)})` : '';
-  return `${sch(scheme)}: the rows add to ${formatIndian(w, 2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
+  return `${sch(scheme)}: the rows add to ${formatIndian(w, 2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed.`;
 }
 
 /** W-63c G1: what was typed in a row and how the reader read it, from the reader's flags for its scheme: percent as typed; plain
@@ -416,7 +416,7 @@ function bondsNotes(b: LoadedBonds): ClientNoteList[] {
     ? `${plural(r.recordsRead, 'instrument', 'instruments')} read, ${plural(r.rowsRead ?? 0, 'row', 'rows')} used, from the sheet ${q(b.sheet)} (the simple bonds layout).`
     : `${plural(r.recordsRead, 'scheme', 'schemes')} read from the sheet ${q(b.sheet)} (the vendor Debt Analytics layout; that reader does not count rows).`;
   const lines = [read, ...skippedLines<BondSkipReason>(r.rowsSkipped, BOND_SKIP_TEXT)];
-  if (r.blankAllocationRead100 > 0) lines.push(`${plural(r.blankAllocationRead100, 'instrument', 'instruments')} with a single row and a blank % Allocation read as 100 (default awaiting the owner).`);
+  if (r.blankAllocationRead100 > 0) lines.push(`${plural(r.blankAllocationRead100, 'instrument', 'instruments')} with a single row and a blank % Allocation read as 100.`);
   const notes: ClientNoteList[] = [{ id: 'counts', heading: 'Read', lines }];
   if (r.nearNames.length) notes.push({ id: 'near-names', heading: 'Spellings that may be one instrument (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
   notes.push({ id: 'use', heading: 'Used in the look-through', lines: [BONDS_NOT_USED_TEXT] });

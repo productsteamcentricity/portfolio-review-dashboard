@@ -147,7 +147,7 @@ describe('W-1: open the page, upload the base file, set the date and logo, read 
     const v = (id: string): number => { const x = fig[id]!; assert.equal(x.kind, 'value', id); return (x as { v: number }).v; };
     assert.ok(close(v('cmv'), cmvSum), `CMV ${v('cmv')} against the file's ${cmvSum}`);
     assert.ok(close(v('invested'), invSum), `invested ${v('invested')} against the file's ${invSum}`);
-    assert.ok(close(v('gain'), cmvSum - invSum), 'gain is CMV minus invested (OD-18)');
+    assert.ok(close(v('gain'), cmvSum - invSum), 'gain is CMV minus invested');
     assert.equal(v('holdings'), 13);
     assert.equal(v('clients'), distinct(rows, 'Client Name').length);
 
@@ -197,7 +197,7 @@ describe('W-1: open the page, upload the base file, set the date and logo, read 
     const vrows = fileRows(variant.bytes);
     store.dispatch({ type: 'file-picked', fileName: 'family-a-na-cmv.xlsx', bytes: variant.bytes });
     let s = store.get();
-    assert.deepEqual([s.review, s.asOn], [null, null], 'a new family: nothing of the last one but the logo (KI-001)');
+    assert.deepEqual([s.review, s.asOn], [null, null], 'a new family: nothing of the last one but the logo');
     assert.equal(s.logo, logo);
     const loaded = s.upload.loaded!;
     const report = buildImportReport(loaded.source, loaded.base);

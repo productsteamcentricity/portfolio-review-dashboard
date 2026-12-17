@@ -115,7 +115,7 @@ export const SOA_TOTAL_CAP_PCT = 1000;
 const CAP_TEXT = SOA_TOTAL_CAP_PCT.toLocaleString('en-IN');
 /** W-73: the refusals for a total the page cannot use. They print no figure of the rows (never an exponent, NaN or Infinity). */
 export const SOA_NOT_FINITE_CELL_TEXT = 'a value in its Holding(%) column is not a finite number, so no weight is read from this scheme';
-export const SOA_OVER_CAP_TEXT = `its Holding(%) column adds to more than ${CAP_TEXT}% (the most the page reads for one scheme, a default awaiting the owner), so no weight is read from this scheme`;
+export const SOA_OVER_CAP_TEXT = `its Holding(%) column adds to more than ${CAP_TEXT}% (the most the page reads for one scheme), so no weight is read from this scheme`;
 /** W-73b: the "values under 1 typed as fractions?" rule (smallBesideLarge). ONE DEFAULT AWAITING THE OWNER, all its parts: a
  * value counts when it is plain (not percent-formatted), not cash (isCash) and under 1; the scheme's plain values were read
  * as percent as typed; its typed total is not within PERCENT_TOLERANCE (half a point) of 100; and with those values times 100

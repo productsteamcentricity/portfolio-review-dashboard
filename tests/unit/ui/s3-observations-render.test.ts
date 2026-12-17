@@ -87,7 +87,7 @@ describe('section 3 on screen (Node render)', () => {
     const shown = r.byId.get(card.key)!;
     assert.ok(shown.includes('A wording — with a dash.'));
     assert.ok(shown.includes('evidence changed, please re-check'));
-    assert.ok(shown.includes('D-029 dash:'));
+    assert.ok(shown.includes('dash:'));
     for (const p of card.parts) assert.ok(shown.includes(`${p.label}${p.text}`));
   });
 });

@@ -297,7 +297,7 @@ export function sinceInception(record: PerfRecord, priceDay: PriceDay | undefine
   if (typeof vendor !== 'number' || !Number.isFinite(vendor)) return null;
   const given = (): { value: Value<number>; si: SinceInception } => ({ value: present(vendor, 'pct', { sources: [source], method: 'vendor figure' }), si: { basis: 'annualised' } });
   const dash = (why: Extract<SinceInception, { basis: 'not-shown' }>['why'], reason: string): { value: Value<number>; si: SinceInception } =>
-    ({ value: missing(STATUS.INSUFFICIENT_EVIDENCE, reason, { sources: [source], method: 'since-inception return (KI-302)' }), si: { basis: 'not-shown', why } });
+    ({ value: missing(STATUS.INSUFFICIENT_EVIDENCE, reason, { sources: [source], method: 'since-inception return' }), si: { basis: 'not-shown', why } });
   if (SI_BASIS_NOT_STATED_SOURCES.has(source)) {
     return dash('basis-not-stated', `${source} does not state whether its since-inception return is annualised, so it is not shown`);
   }
@@ -329,7 +329,7 @@ export function sinceInception(record: PerfRecord, priceDay: PriceDay | undefine
   if (!(base > 0)) return dash('cannot-convert', `the data's annualised since-inception figure (${vendor}%) is a loss of 100% or more, so no absolute return can be worked from it`);
   const absolute = (Math.pow(base, days / SI_YEAR_DAYS) - 1) * 100;
   return {
-    value: present(absolute, 'pct', { sources: [source], method: `absolute return over ${days} days from inception to the block's price day, from the vendor's annualised figure (KI-302)` }),
+    value: present(absolute, 'pct', { sources: [source], method: `absolute return over ${days} days from inception to the block's price day, from the vendor's annualised figure` }),
     si: { basis: 'absolute', days, vendorAnnualised: vendor },
   };
 }

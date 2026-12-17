@@ -10,20 +10,21 @@ const rules = (t: string) => lintObservationText(t).map((f) => f.rule);
 
 describe('D-029', () => {
   test('an en or em dash in a sentence', () => {
-    assert.deepEqual(rules('Two funds overlap – heavily.'), ['D-029 dash']);
-    assert.deepEqual(rules('Two funds overlap — heavily.'), ['D-029 dash']);
+    assert.deepEqual(rules('Two funds overlap – heavily.'), ['dash']);
+    assert.deepEqual(rules('Two funds overlap — heavily.'), ['dash']);
   });
   test('the missing-value marker inside a sentence (allowed only alone in a cell or tile)', () => {
-    assert.deepEqual(rules('The return is — for this fund.'), ['D-029 dash']);
-    assert.deepEqual(rules('—'), ['D-029 dash']);
+    assert.deepEqual(rules('The return is — for this fund.'), ['dash']);
+    assert.deepEqual(rules('—'), ['dash']);
   });
   test('a hyphen standing as a dash', () => {
-    assert.deepEqual(rules('Two funds overlap - heavily.'), ['D-029 hyphen as dash']);
-    assert.deepEqual(rules('Two funds overlap--heavily.'), ['D-029 hyphen as dash']);
+    assert.deepEqual(rules('Two funds overlap - heavily.'), ['hyphen used as a dash']);
+    assert.deepEqual(rules('Two funds overlap--heavily.'), ['hyphen used as a dash']);
+    assert.deepEqual(rules('The fund trails the NIFTY 500 - TRI.'), [], 'an index\'s own name');
   });
   test('a negative number with the Unicode minus sign, or the word minus', () => {
-    assert.deepEqual(rules('The fund returned −3.2% against its benchmark.'), ['D-029 unicode minus']);
-    assert.deepEqual(rules('The fund returned minus 3.2% against its benchmark.'), ['D-029 word minus']);
+    assert.deepEqual(rules('The fund returned −3.2% against its benchmark.'), ['minus sign']);
+    assert.deepEqual(rules('The fund returned minus 3.2% against its benchmark.'), ['the word minus']);
   });
   test('clean text passes: a hyphen-minus in a number and in a compound word', () => {
     assert.deepEqual(rules('The large-cap fund returned -3.2% over 3 years, a 1.5-point gap.'), []);

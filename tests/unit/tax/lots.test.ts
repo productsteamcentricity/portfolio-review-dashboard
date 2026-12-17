@@ -521,7 +521,7 @@ describe('non-equity dates, indexation and the cost basis (§10.1, §10.3, TR-3)
     near(v(g[0]!.legs!.actual10.gain), -1000, 'the contract keeps the unindexed figure');
     assert.equal(v(g[0]!.taxableGain), null);
     assert.equal(g[0]!.notComputed, 'rule-to-be-confirmed');
-    assert.match((g[0]!.taxableGain as { reason: string }).reason, /both figures \(indexed, unindexed\) are losses; which is the lower is not defined by the owner's ruling \(owner question\)/);
+    assert.match((g[0]!.taxableGain as { reason: string }).reason, /both figures \(indexed, unindexed\) are losses; which is the lower is not defined by the house rule/);
     assert.ok(g[0]!.flags.includes('old-law-lower-undefined') && !g[0]!.flags.includes('old-law-choice'));
     const w = issue(res, 'old-law-lower-undefined')!;
     assert.deepEqual([w.severity, w.count], ['Warning', 1]);

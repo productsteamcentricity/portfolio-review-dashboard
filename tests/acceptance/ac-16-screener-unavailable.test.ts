@@ -330,8 +330,8 @@ describe('AC-16 (e), E-139: an accepted pack: score, rank and the 3Y rolling ret
       }
     }
     // the reasons say the figure is read only from the pack loaded in the browser and never kept in the repository (D-026)
-    assert.match(NOT_COMPUTED.score, /read only from the MF Screener data pack loaded in the browser, never kept in the repository \(D-026\)/);
-    assert.match(NOT_COMPUTED.rank, /read only from the MF Screener data pack loaded in the browser, never kept in the repository \(D-026\)/);
+    assert.match(NOT_COMPUTED.score, /read only from the MF Screener data pack loaded in the browser, never kept in the repository/);
+    assert.match(NOT_COMPUTED.rank, /read only from the MF Screener data pack loaded in the browser, never kept in the repository/);
     assert.match(NOT_COMPUTED.roll3y, /rolling summary/);
     // no score or rank VALUE of the pack in the quants result either (its reasons name the words, so the words are not scanned)
     assert.deepEqual(scoreRankHits(walk(q).map((e): Seen => (e.num !== undefined ? { where: e.path, num: e.num } : { where: e.path, text: e.text })).filter((e) => !e.where.endsWith('<key>')), false), []);

@@ -172,7 +172,7 @@ describe('ticket W90: the Downloads panel, five hand-worked states', () => {
     assert.equal(v.el('deck-download-full')?.props['aria-disabled'], undefined);
     assert.match(v.byId.get('deck-detail-full') ?? '', /File: Family_Portfolio_Review_2026-09-30_PREVIEW\.pptx/);
     assert.match(v.byId.get('group-presentation') ?? '', new RegExp(PICKER_PLACE_NOTE.replace(/[.]/g, '\\.')));
-    assert.equal(PICKER_PLACE_NOTE, 'Default awaiting the owner: where this group sits inside the Downloads panel.');
+    assert.equal(PICKER_PLACE_NOTE, 'Where this group sits inside the Downloads panel.');
     // The panel reads the store only, never the section: opening another section changes nothing in it.
     for (const sectionId of ['uploads', 'overview', 'observations', 'analytics', 'holdings']) {
       store.dispatch({ type: 'section-shown', sectionId });

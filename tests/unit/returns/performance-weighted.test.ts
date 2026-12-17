@@ -134,7 +134,7 @@ describe('fundReturnSourcesFrom', () => {
     const up = fundReturnSourcesFrom({ blocks: { MF_PERF: { 'X Fund-Reg(G)': { r: { '3Y': 9 } } } as never }, dates: { MF_PERF: 'As on 02-Nov-2026' } }, FILE_BLOCK_TEXT);
     assert.deepEqual(up.map((s) => s.source), ['uploaded-mf-monitor', 'embedded-mf-monitor']);
     assert.equal(up[0]!.plans.direct, undefined, 'a Regular monitor alone has no Direct table');
-    assert.ok(up[0]!.plans.regular!.asOn.kind === 'value' && up[0]!.plans.regular!.asOn.v === OCT31, 'the month-end label (PD-57), not the price day');
+    assert.ok(up[0]!.plans.regular!.asOn.kind === 'value' && up[0]!.plans.regular!.asOn.v === OCT31, 'the month-end label, not the price day');
   });
 });
 

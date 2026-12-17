@@ -645,19 +645,19 @@ const REASON = {
           : noPxSell ? 'Units do not reconcile to the base file: the transaction history gives more units, and a sale, switch out or transfer out in it carries no price, so the units it sold could not be counted.'
             : 'Units do not reconcile to the base file: the transaction history gives more units, so it is missing an event, such as a sale, a transfer out or a consolidation of units.'),
   // Gate B of aa67a45 (Q-49; owner question on how the IRR export writes these rows).
-  transferRow: 'The transaction history of this holding holds a transfer in, stock in or demerger in. Its lots would be dated and costed by the transfer, not by the original purchase, and what cost and date carry over is not known, so no split is shown (OD-16).',
+  transferRow: 'The transaction history of this holding holds a transfer in, stock in or demerger in. Its lots would be dated and costed by the transfer, not by the original purchase, and what cost and date carry over is not known, so no split is shown.',
   bonusRow: 'The transaction history of this holding holds a bonus row. Bonus units have nil cost by law, and how the IRR file writes a bonus row is not confirmed, so no split is shown rather than one costed at the row\'s amount.',
   // Gate B of 5c9ae0a, F3: the units are this holding's share on a shared instrument (OD-15); when the share cannot be
   // worked out (the apportionment failed), the scheme's whole figure, said so (round 2c financial review N1).
   oversold: (units: number, shared: 'own' | 'share' | 'scheme'): string => `The transaction history sells more units than its earlier purchases hold (${unitsText(units)} units beyond${shared === 'share'
-    ? ', this holding\'s share by units of the scheme\'s history (OD-15)' : shared === 'scheme' ? ', for the scheme\'s whole history: this holding\'s share is not known (OD-15)' : ''}), so a purchase, bonus or split is missing from the IRR file; the lots shown are those left after the sale.`,
+    ? ', this holding\'s share by units of the scheme\'s history' : shared === 'scheme' ? ', for the scheme\'s whole history: this holding\'s share is not known' : ''}), so a purchase, bonus or split is missing from the IRR file; the lots shown are those left after the sale.`,
   transferOut: 'The transaction history holds a transfer out; the IRR file does not say which units it moved, so the oldest are assumed (FIFO, the usual convention).',
   // Gate B of 5c9ae0a, F4: the split stands within the 1% band, but the sale of 0 is named.
   zeroSell: 'A sale, switch out or transfer out in the transaction history carries an amount of 0, so the units it sold could not be counted; the units still reconcile to the base file within 1%, so the split is shown on them.',
   // Round 2c (MOD-05's merger condition; Q-49).
   // Financial review N3: what the file does not say is whether the pair was a merger.
   mergerCandidate: 'The transaction history of this holding holds a switch in that looks like a scheme merger: on the same day the whole of another scheme was switched out for the same amount. A merger is not a sale (s.47(xviii)), so the cost and date of the merged units would carry over, and the IRR file does not say whether it was a merger; no split is shown until the analyst confirms whether it was a merger or an ordinary switch.',
-  apportion: 'The IRR history of this scheme covers more than one holding and gives no folio that tells them apart, and not every one of those holdings has the units (or invested value) to apportion its lots by, so no split is shown (OD-15).',
+  apportion: 'The IRR history of this scheme covers more than one holding and gives no folio that tells them apart, and not every one of those holdings has the units (or invested value) to apportion its lots by, so no split is shown.',
   noRow: (inst: string): string => `No row in the tax rules covers the class "${inst}".`,
   // Round 3 B-1 (Q-49).
   periodsNotInTable: 'The holding periods before 23 Jul 2024 are not in the table: the review\'s as-on date is earlier, and this class\'s holding period then may differ from today\'s (36 months for most non-equity units), so no split is shown rather than one by today\'s period.',
@@ -1000,8 +1000,8 @@ export type TaxPositionFacts = Pick<Holding, 'product' | 'assetClass' | 'assetLa
  * given), null when no holding is given.
  */
 export function toTaxPosition(r: TaxPositionRecord, opts: { facts?: TaxPositionFacts | null; prov?: Provenance } = {}): TaxPosition {
-  const prov: Provenance = opts.prov ?? { sources: [], method: 'FIFO tax lots of the holding to the as-on date (E-41)' };
-  const unknown = 'the invested value is blank or invalid, so the gain is not known (KI-007)';
+  const prov: Provenance = opts.prov ?? { sources: [], method: 'FIFO tax lots of the holding to the as-on date' };
+  const unknown = 'the invested value is blank or invalid, so the gain is not known';
   const why = r.gain === null ? unknown
     : r.status === 'fund-level' ? 'the holding is valued at fund level (a Category III AIF): its gain is not split'
       : `the holding is not split into long and short term (${r.status})`;

@@ -28,8 +28,8 @@ test('the Client and Distributor sheets are left out when the view-model hides t
   assert.deepEqual(single.sheets.map((s) => s.name), ALL.filter((n) => !n.endsWith('Allocation')));
   const readMe = sheetTable(sheetByName(single, 'Read Me and Controls'));
   const leftOut = readMe.filter((r) => r[0] === 'Sheet left out').map((r) => r[1]);
-  assert.deepEqual(leftOut, ['Client Allocation: fewer than two clients hold included holdings (OD-21).',
-    'Distributor Allocation: fewer than two distributors hold included holdings (OD-21).']);
+  assert.deepEqual(leftOut, ['Client Allocation: fewer than two clients hold included holdings.',
+    'Distributor Allocation: fewer than two distributors hold included holdings.']);
 });
 
 describe('every table: frozen header, a filter, no merged cells, the header style, Cambria 9', () => {

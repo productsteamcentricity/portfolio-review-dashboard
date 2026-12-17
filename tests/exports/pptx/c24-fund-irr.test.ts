@@ -181,7 +181,7 @@ test('F5: the notes that explain a figure never go to the slide notes; when they
   assert.equal(seen, 6);
 });
 
-test('F8: the C-21 title and the C-24 scope placement are marked in the code as defaults awaiting the owner', () => {
+test('F8: the C-21 title and the C-24 scope placement are marked in the code as house defaults', () => {
   const src = (f: string): string => readFileSync(new URL(`../../../app/src/exports/pptx/components/${f}`, import.meta.url), 'utf8');
   /** The comment lines just above the first line that contains `code`. */
   const commentAbove = (text: string, code: string): string => {

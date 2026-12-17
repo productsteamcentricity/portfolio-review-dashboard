@@ -43,7 +43,7 @@ export function ReturnsView({ scope, vm }: { vm: ReturnsVM; scope: ReturnsScopeV
       </Group>
 
       {scope.unassigned ? (
-        <Group id="group-returns-unassigned" title="Flows without a distributor" note="Never spread across distributors (E-142)">
+        <Group id="group-returns-unassigned" title="Flows without a distributor" note="Never spread across distributors">
           <ul class="ledger" aria-label="Unassigned line">
             <li class="ledger-cell"><span class="ledger-label">Share of money paid in</span><span class="ledger-value"><FigureText figure={scope.unassigned.share} /></span></li>
             <li class="ledger-cell"><span class="ledger-label">Fund XIRR</span><span class="ledger-value"><FigureText figure={scope.unassigned.fund} /></span></li>

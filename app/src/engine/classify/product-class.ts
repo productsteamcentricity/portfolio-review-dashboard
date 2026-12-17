@@ -219,7 +219,7 @@ export function classifyProduct(input: ClassifyInput, rules: readonly ProductCla
     const derived: AssetClass | null = how === 'sovereign-gold' || (commodityText && productClass === 'MF') ? 'Commodity'
       : how === 'direct-equity' ? 'Equity' : ((byLabel as AssetClass | undefined) ?? null);
     if (derived && how !== 'conflict') { assetClass = derived; assetHow = 'derived'; assetSource = 'default'; }
-    else assetReason = how === 'conflict' ? 'the readings of the product text, ISIN and name disagree' : ruleLabel === 'P2P lending' ? 'P2P lending takes its asset class (Debt) from the base file (MOD-04, 26 Nov 2026)' : 'the base file gives none and no default names one';
+    else assetReason = how === 'conflict' ? 'the readings of the product text, ISIN and name disagree' : ruleLabel === 'P2P lending' ? 'P2P lending takes its asset class (Debt) from the base file' : 'the base file gives none and no default names one';
   }
   // The commodity flag follows the asset class, with ONE documented exception (PL-10): it is also true for a sovereign gold
   // bond (owner ruling, excluded from look-through by design) and for a fund the live name/category rule flags, whatever

@@ -313,7 +313,7 @@ describe('R2 S-5 (OD-4): an IRR client with no holding in the base file is left 
     assert.equal(fy.outsideReview.count, 1);
     assert.deepEqual(fy.outsideReview.clients.map((c) => [c.clientLabel, c.lots]), [['Sample Client B', 1]]);
     assert.equal(fy.outsideReview.reason, OUTSIDE_REVIEW_REASON);
-    assert.match(fy.total.kind === 'value' ? fy.total.prov.method : '', /1 client of the IRR file with no holding in the base file left out \(OD-4\)/);
+    assert.match(fy.total.kind === 'value' ? fy.total.prov.method : '', /1 client of the IRR file with no holding in the base file left out/);
   });
 
   test('with the statement: one rule on both sides, so the figure is the statement\'s alone', () => {

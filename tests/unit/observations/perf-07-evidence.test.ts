@@ -270,7 +270,7 @@ describe('W-116 (c) a long card: sentence first on the Review Snapshot, cut only
   }
 });
 
-describe('W-116 (d) the edit fingerprint covers the evidence lines; an edit holding " - " is set aside', () => {
+describe('W-116 (d) the edit fingerprint covers the evidence lines; an edit naming an index prints, one with a dash of its own is set aside', () => {
   test('a benchmark 3Y that changes only the line items changes the fingerprint: an edit made before is stale', () => {
     const before = compose(HAND);
     // 12.01: Alpha 4.01 behind, Beta 2.99 ahead; Gamma (0.06 behind) and Delta (0.04 ahead) stay inside the band
@@ -285,12 +285,16 @@ describe('W-116 (d) the edit fingerprint covers the evidence lines; an edit hold
     assert.equal(cardsOf(after, { [k1!.key]: edit })[0]!.edit!.stale, true);
   });
 
-  test('an edit equal to the prefill (it holds "Nifty 500 - TRI") is set aside on C-13 by the text lint; the generated text prints', async () => {
+  test('an edit that names "Nifty 500 - TRI" prints as typed; one with a hyphen as a dash is set aside and the generated text prints', async () => {
     const c = compose(HAND);
     const [card] = cardsOf(c);
-    const edit: ObservationEdit = { key: card!.key, scopeKey: 'family', ruleId: 'PERF-07', fingerprint: card!.fingerprint, textGenerated: card!.text!, text: card!.text!, editedAt: '2026-12-10T10:00:00Z' };
+    const edit: ObservationEdit = { key: card!.key, scopeKey: 'family', ruleId: 'PERF-07', fingerprint: card!.fingerprint, textGenerated: card!.text!, text: `${card!.text!} It stays - for now.`, editedAt: '2026-12-10T10:00:00Z' };
+    const typed: ObservationEdit = { ...edit, text: `${card!.text!} It stays for now.` };
+    const [kept] = cardsOf(c, { [card!.key]: typed });
+    assert.deepEqual(kept!.edit!.lint, []);
+    assert.deepEqual(deckTextOf(kept!), { text: typed.text, edited: true, setAside: null });
     const [edited] = cardsOf(c, { [card!.key]: edit });
-    assert.deepEqual(edited!.edit!.lint.map((l) => l.split(':')[0]), ['D-029 hyphen as dash']);
+    assert.deepEqual(edited!.edit!.lint.map((l) => l.split(':')[0]), ['hyphen used as a dash']);
     assert.deepEqual(deckTextOf(edited!), { text: card!.text!, edited: false, setAside: 'lint' });
     const s13 = await c13Of(c, { [card!.key]: edit });
     // W-115a1 re-pin (D106 R1; D119 (4)): the set-aside sentence names no rule and says the text is not ready to print

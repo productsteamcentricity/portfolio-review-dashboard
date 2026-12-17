@@ -676,11 +676,11 @@ async function runMode({ browser, mode, files, expect }) {
   const skipped = pageFam.map((c) => ({ key: c.key, printed: (c.text.match(LAG_END) ?? []).length, matched: [...c.text.matchAll(LINE)].length }))
     .filter((x) => x.printed !== x.matched);
   const unreconciled = lines.filter((l) => l.fund === '' || l.bench === '' || l.d === '0.00' || Number(l.d) < 0.1 || (Number(l.b) - Number(l.a)).toFixed(2) !== l.d);
-  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; an attention card with the owner's switch-review sentence; "wording awaiting the owner" on no PERF-06 card and never in the editor's prefill`,
+  expect(`section 3 on the sweep book, the family, on the page: ${pageFam.length} PERF-06 cards, ${lines.length} evidence lines, each naming the fund and the benchmark with both figures and a difference equal to theirs; an attention card with the owner's switch-review sentence; "wording not settled" on no PERF-06 card and never in the editor's prefill`,
     pageFam.length > 0 && lines.length > 0 && unreconciled.length === 0 && skipped.length === 0
       && pageFam.some((c) => c.text.includes('Severity: attention.') && /so (it warrants|they warrant) a switch review rather than continued monitoring\./.test(c.text))
-      && pageFam.every((c) => !c.text.includes('wording awaiting the owner'))
-      && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording awaiting the owner')),
+      && pageFam.every((c) => !c.text.includes('wording not settled'))
+      && pageFam.every((c) => c.prefill === null || !c.prefill.includes('wording not settled')),
     { cards: pageFam.map((c) => c.key), unreconciled: unreconciled.slice(0, 3), skipped: skipped.slice(0, 3), sample: lines.slice(0, 2) });
 
   // 5h. W-60b C1: family-a, whose family fires DIV-08 on the embedded proxies: the FIRED card on the page carries the view-model's
@@ -703,7 +703,7 @@ async function runMode({ browser, mode, files, expect }) {
   const div08Want = files.familyAObservations.scopes[0].cards.filter((c) => c.ruleId === 'DIV-08');
   const div08Page = await page.eval(`(() => [...document.querySelectorAll('#app li.obs-card[data-key^="DIV-08@"]')].map((el) => ({
     key: el.getAttribute('data-key'), text: el.textContent.replace(/\\s+/g, ' ').trim(), prefill: el.querySelector('textarea')?.value ?? null })))()`);
-  const DEFAULT_LINES = ["The category index is the index of the category's documented benchmark: a default awaiting the owner.", 'The proxy fund (the largest index fund or ETF of that index by AUM, Q-30) is a default awaiting the owner.'];
+  const DEFAULT_LINES = ["The category index is the index of the category's documented benchmark: a house default.", 'The proxy fund (the largest index fund or ETF of that index by AUM) is a house default.'];
   const badA = [];
   for (const w of div08Want) {
     const got = div08Page.find((x) => x.key === w.key);

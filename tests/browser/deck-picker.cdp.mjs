@@ -87,7 +87,7 @@ try {
   await go('overview');
   await openPanel();
   const group = await page.waitFor(`Boolean(document.getElementById('deck-picker')) && ${TEXT('#group-presentation')}`, 10000);
-  check(/Default awaiting the owner: where this group sits inside the Downloads panel\./.test(group || ''), '1. the Presentation group says where it sits is a default awaiting the owner', (group || '').slice(0, 200));
+  check(/Where this group sits inside the Downloads panel\./.test(group || ''), '1. the Presentation group says where it sits is a house default', (group || '').slice(0, 200));
   check(/Deck scope: Family/.test(await page.eval(TEXT('#deck-scope'))), '1. the deck scope is the family', await page.eval(TEXT('#deck-scope')));
   check(/Asset allocation/.test(group || '') && /Unavailable: Not built yet in this version/.test(group || '') && /Always in a deck/.test(group || ''), '1. the sections with their slides and states');
   const gate1 = await page.eval(TEXT('#deck-gate'));
