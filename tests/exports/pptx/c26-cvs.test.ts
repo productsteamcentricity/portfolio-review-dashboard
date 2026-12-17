@@ -111,8 +111,9 @@ describe('C-26 prints the view-model, cell for cell', () => {
     assertContentArea(s);
     assertLint(s);
     const alloc = tableText(s, C26_NAMES.table);
-    assert.equal(alloc.length, 1 + 4 + 16 + 1 + 1 + 1, 'every row: groups, rows, Unallocated, Grand Total, remaining');
-    assert.deepEqual(alloc.at(-1), [CVS.remaining, vm.remaining!.curr, '', vm.remaining!.prop, '', '']);
+    assert.equal(alloc.length, 1 + 4 + 16 + 1 + 1, 'every row: groups, rows, Unallocated, Grand Total; the remaining row stays on the screen, as live');
+    assert.equal(alloc.at(-1)![0], CVS.grand);
+    assert.ok(!alloc.flat().some((t) => t.includes('⚠')));
     const t = s.tables.find((x) => x.name === C26_NAMES.table)!;
     assert.ok(t.y + t.h <= C26_LAYOUT.bottom + 0.01, `the table ends at ${t.y + t.h}`);
     const note = shape(s, C26_NAMES.note)!;

@@ -155,12 +155,12 @@ const isFoF = (h: Pick<Holding, 'instrumentName' | 'categoryLabel'>): boolean =>
 
 /**
  * A hybrid's own equity share (0 to 1), or null when unknown (KI-067): _cvsEqShare on the engine's look-through of the
- * holding. A Fund-of-Funds is never split; a hybrid record's equity weight (gross, OD-30 (a)); a hybrid record with no
+ * holding (an uploaded statement's included). A Fund-of-Funds is never split; a hybrid record's equity weight (gross, OD-30 (a)); a hybrid record with no
  * equity sleeve is all debt; a hybrid the engine matched to the equity analytics counts its market-cap mix, at most 1.
  */
 export function cvsEquityShare(h: Pick<Holding, 'instrumentName' | 'categoryLabel'>, lt: HoldingLookthrough | null): number | null {
   if (isFoF(h) || !lt) return null;
-  if (lt.provider === 'hybrid-vendor') {
+  if (lt.provider === 'hybrid-vendor' || lt.provider === 'soa-upload') {
     if (lt.equity) { const w = lt.equity.weightPct; return Number.isFinite(w) && w >= 0 && w <= 100 ? w / 100 : null; }
     return lt.debt ? 0 : null;
   }

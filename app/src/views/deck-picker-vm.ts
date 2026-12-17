@@ -66,9 +66,9 @@ export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide
  * A hidden matrix (fewer than two columns) gives the screen's own sentence (hiddenMatrixSentence) without its full stop.
  */
 export const R_C09_SCOPE = 'Drawn for the family only: the Client Allocation compares the clients of the whole family';
-/** W-117b, D21 and D36 (the same decisions): C-10 at a client or adviser scope; a hidden matrix as C-09. */
 /** W-179: the live tab shows the whole family only (all clients, all holdings). */
 export const R_C26_SCOPE = 'Drawn for the family only: the Current vs Sample block shows all clients and all holdings';
+/** W-117b, D21 and D36 (the same decisions): C-10 at a client or adviser scope; a hidden matrix as C-09. */
 export const R_C10_SCOPE = 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family';
 export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
 export const R_C22_NONE = 'No holding has a performance table';

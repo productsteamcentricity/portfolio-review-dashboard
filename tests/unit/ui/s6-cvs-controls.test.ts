@@ -18,7 +18,7 @@ import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { baseWith } from '../../helpers/full-review.ts';
 import { bookRow } from '../../helpers/lookthrough.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
-import { CVS, type CvsVM, type CvsEdit } from '../../../app/src/views/cvs-vm.ts';
+import { CVS, cvsEquityShare, type CvsVM, type CvsEdit } from '../../../app/src/views/cvs-vm.ts';
 import { addRowInput, worksheetVM } from '../../../app/src/views/worksheet-vm.ts';
 
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'sections', 's6-cvs.tsx');
@@ -133,6 +133,14 @@ describe('W-179 section 6, Current vs Sample: the controls', async () => {
     store.dispatch({ type: 'as-on', day: AS_ON });
     store.dispatch({ type: 'accept' });
     assert.equal(vmOf(store).groups[1]!.rows[0]!.cells[1]!.value, 14, 'a new base file starts from the house defaults');
+  });
+
+  test('a hybrid read from an uploaded statement is split by its own sleeve, never Unallocated (V-182 F3)', () => {
+    const h = { instrumentName: 'Vela Balanced PMS', categoryLabel: 'Hybrid' };
+    const lt = (equity: unknown, debt: unknown) => ({ provider: 'soa-upload', equity, debt }) as unknown as Parameters<typeof cvsEquityShare>[1];
+    assert.equal(cvsEquityShare(h, lt({ weightPct: 62 }, { weightPct: 38 })), 0.62);
+    assert.equal(cvsEquityShare(h, lt(null, { weightPct: 100 })), 0);
+    assert.equal(cvsEquityShare(h, lt(null, null)), null);
   });
 
   test('without a review: the live tab\'s one line', () => {

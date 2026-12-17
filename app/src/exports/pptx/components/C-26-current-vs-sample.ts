@@ -60,8 +60,7 @@ export function c26AllocationRows(vm: Present): string[][] {
   }
   const u = vm.unalloc;
   if (u) rows.push([CVS.unallocated, u.caText, u.cr === null ? '—' : `${u.crText}%`, u.paText, u.pr === null ? '—' : `${u.prText}%`, u.deltaText]);
-  rows.push([CVS.grand, vm.grand.currAlloc, vm.grand.currRet, vm.grand.propAlloc, vm.grand.propRet, '']);
-  if (vm.remaining) rows.push([CVS.remaining, vm.remaining.curr, '', vm.remaining.prop, '', '']);
+  rows.push([CVS.grand, vm.grand.currAlloc.replace(' ⚠', ''), vm.grand.currRet, vm.grand.propAlloc.replace(' ⚠', ''), vm.grand.propRet, '']);
   return rows.map((r) => r.map(c26Text));
 }
 
@@ -94,11 +93,10 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
 
   const alloc = c26AllocationRows(vm);
   let k = 0;
-  const kinds: Array<'head' | 'group' | 'row' | 'un' | 'grand' | 'rem'> = ['head'];
+  const kinds: Array<'head' | 'group' | 'row' | 'un' | 'grand'> = ['head'];
   for (const g of vm.groups) { kinds.push('group'); for (const _r of g.rows) kinds.push('row'); }
   if (vm.unalloc) kinds.push('un');
   kinds.push('grand');
-  if (vm.remaining) kinds.push('rem');
   const allocCells: PptxTableCell[][] = alloc.map((row, i) => {
     const kind = kinds[i]!;
     if (kind === 'head') return row.map(headerCell);
@@ -108,7 +106,6 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
       if (kind === 'group') return body(t, { bold: true, fill: colour('tan'), align });
       if (kind === 'grand') return body(t, { bold: true, fill: colour('ink'), color: colour('white'), align });
       if (kind === 'un') return body(t, { bold: c === 0, fill: colour('honey'), align, ...(c === 5 ? { color: negOrPos(t) } : {}) });
-      if (kind === 'rem') return body(t, { italic: c === 0, fill: colour('honey'), align, color: c === 0 ? colour('textLabel') : colour('ink') });
       const cell = body(t, { fill: k % 2 === 1 ? colour('white') : colour('cream'), align, ...(c === 5 ? { color: negOrPos(t) } : {}) });
       // a row under its group: indented by its left margin, as the screen's product rows
       return c === 0 ? { ...cell, options: { ...cell.options, margin: [2, 4, 2, 14] } } : cell;
