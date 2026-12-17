@@ -22,7 +22,7 @@ import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { parseXml, slideInventory, type Slide } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import {
-  DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, NOTE_C22_DE, SCOPE_GAP_LEAD, R_C08_SCOPE, R_C09_SCOPE, R_C10_SCOPE, R_C21_SCOPE, noteC21Family, R_C22_DE_ONLY, R_C22_SCOPE, R_C25_SCOPE, R_C12_SCOPE, R_MFA_SCOPE, R_C24_NONE,
+  DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, deckPerformanceVM, NOTE_C22_PLAN, SCOPE_GAP_LEAD, R_C08_SCOPE, R_C09_SCOPE, R_C10_SCOPE, R_C21_SCOPE, noteC21Family, R_C22_SCOPE, R_C25_SCOPE, R_C12_SCOPE, R_MFA_SCOPE, R_C24_NONE,
   R_C11_NONE, R_C15_NONE, R_C16_NONE, R_C17_NONE, R_C17_SELECTION, R_LT_NONE, R_C07_RB, R_RB_NONE, R_C14_NONE, R_OBS_NONE, deckObservationsOf,
 } from '../../app/src/views/deck-picker-vm.ts';
 import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
@@ -135,8 +135,8 @@ describe('W-7: the full deck, in the manifest order', () => {
     // W-187 (D214): Holdings is in the family deck, listed once with the number of clients
     assert.ok(!full.left.some((l) => l.startsWith('Holdings:')));
     assert.equal(rows.find((r) => r.id === 'C-21')!.note, noteC21Family(2));
-    assert.ok(!full.left.some((l) => l.startsWith('Title:')), 'W-120: the title slide C-02 is built and in the deck');    // Direct Equity is left out of C-22 and the picker says so.
-    assert.ok(rows.find((r) => r.id === 'C-22')!.note!.includes(NOTE_C22_DE));
+    assert.ok(!full.left.some((l) => l.startsWith('Title:')), 'W-120: the title slide C-02 is built and in the deck');    // W-187 (D214): Direct Equity is in C-22, so the picker no longer says it is left out.
+    assert.equal(rows.find((r) => r.id === 'C-22')!.note, NOTE_C22_PLAN);
   });
 
   test('one client: C-21 for that client, C-24 for its IRR line; C-08 and C-22 unavailable with their reasons', async () => {
@@ -358,15 +358,16 @@ describe('W-7: renderers and the marker', () => {
     }
   });
 
-  test('a Direct Equity only review: C-22 unavailable with the CAGR reason', () => {
+  test('W-187: a Direct Equity only review: C-22 offered, its one table the screen\'s Direct Equity bucket', () => {
     const { store } = storeOf('family-a');
     const s = store.get();
     const perf = s.performance!;
     const only = { ...perf, regular: perf.regular.filter((b) => b.key === 'Direct Equity') };
     const plan = deckPlanOf({ ...deckInputsOf(s)!, performance: only });
     const e = plan.picker.groups.flatMap((g) => g.entries).find((x) => x.id === 'C-22')!;
-    assert.equal(e.state, 'unavailable');
-    assert.equal(e.reason, R_C22_DE_ONLY);
+    assert.equal(e.state, 'selectable');
+    assert.deepEqual(deckPerformanceVM(only).vm.buckets.map((b) => b.key), ['Direct Equity']);
+    assert.equal(plan.notes['C-22'], NOTE_C22_PLAN);
   });
 
   test('follow-up 3 / F8: C-08 draws ctx.previewMarker; a final build without approved text is still refused', async () => {

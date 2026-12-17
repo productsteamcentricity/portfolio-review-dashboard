@@ -10,7 +10,7 @@
 //     after the other in section 5's order (largest market value first, as the live deck), listed once in the picker with
 //     the number of clients; for an adviser unavailable with the reason;
 //   - C-22 performance: when the review has performance tables, the family scope only (the tables are the family's);
-//     Direct Equity is never in a deck (its 1Y, 3Y and 5Y CAGR variant is not built); the Regular plans' tables;
+//     W-187 (D214): with the Direct Equity table as section 5 shows it; the Regular plans' tables;
 //   - C-24 contributors and laggards: when IRR data is loaded and has the scope;
 //   - A33 (M4c): C-15 equity analytics, C-16 debt analytics and C-17 overlap matrix for the scope picked in section 4 when
 //     THAT scope's look-through has what the slide needs (else unavailable with the reason); C-17 for the funds ticked and the
@@ -90,11 +90,9 @@ export function noteC21Family(n: number): string {
 /** W-187: the family scope with no included holding (section 5 shows no sheet). */
 export const R_C21_NONE = 'No included holding, so there is no holdings sheet';
 export const R_C22_NONE = 'No holding has a performance table';
-export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a deck: its 1Y, 3Y and 5Y CAGR variant is not built';
 export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
 export const R_C24_NONE = 'No IRR data: accept a transactions (IRR) file in section 1';
 export const R_C24_SCOPE = 'The IRR data has no line for this scope';
-export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built (default awaiting the owner).';
 export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
 /** A33 (M4c): the reasons of the four analytics slides. Defaults awaiting the owner (their wording and the rules above). */
 export const R_LT_NONE = 'This page carries no look-through data, or it could not be computed (section 4 says why)';
@@ -278,11 +276,11 @@ export function deckMfaVM(inp: Pick<DeckInputs, 'review' | 'mfa'>): MfaVM {
   return mfaVMFor(inp.review, inp.mfa ?? { risk: null, benchmarks: null, inception: null, riskDate: mfaAsOn(inp.review) });
 }
 
-/** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
-export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
-  const all = buildPerformanceVM(performance, 'regular', { deck: true });
-  const buckets = all.buckets.filter((b) => b.key !== 'Direct Equity');
-  return { vm: { ...all, buckets }, directEquityLeftOut: buckets.length !== all.buckets.length };
+/** The performance view-model a deck draws: the Regular plans' tables (rule B). W-187 (D214): with the Direct Equity table
+ * as section 5 shows it (the live deck prints it); the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the store, so the
+ * table's figures are the screen's (STOCK_RET). */
+export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM } {
+  return { vm: buildPerformanceVM(performance, 'regular', { deck: true }) };
 }
 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
@@ -375,8 +373,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   } else if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
   const perf = deckPerformanceVM(inp.performance);
   if (scope.kind !== 'family') absent.set('C-22', R_C22_SCOPE);
-  else if (perf.vm.buckets.length === 0) absent.set('C-22', perf.directEquityLeftOut ? R_C22_DE_ONLY : R_C22_NONE);
-  else notes['C-22'] = perf.directEquityLeftOut ? `${NOTE_C22_PLAN} ${NOTE_C22_DE}` : NOTE_C22_PLAN;
+  else if (perf.vm.buckets.length === 0) absent.set('C-22', R_C22_NONE);
+  else notes['C-22'] = NOTE_C22_PLAN;
   if (!inp.returns) absent.set('C-24', R_C24_NONE);
   else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
   // W-171: the month's Market Update slides, the same at every scope (they are not the client's data)

@@ -8,8 +8,8 @@
 // and the date of that plan's own data (KI-034), then the bucket's notes in the view-model's order (the returns note,
 // missing benchmark series, KI-073) and the status of every dash the page prints. Every figure is the view-model's text;
 // nothing here computes a value, and a benchmark series not in the data is the view-model's note, never an all-dash row.
-// The Direct Equity bucket is drawn as the view-model gives it; the 1Y, 3Y and 5Y CAGR variant with its price dates
-// (D-023 point 4) is not in the view-model yet, so it is not drawn here. Not wired to a screen: A31 wires the deck.
+// The Direct Equity bucket is drawn as the view-model gives it (W-187, D214: in the family deck, as the live deck prints it);
+// its figures are the screen's: the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the view-model. A31 wires the deck.
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
