@@ -52,9 +52,9 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
 };
 
 /** W-188 (D215): the rule of the bonds file, said once under its instruments. */
-export const BONDS_RULE_TEXT = 'An instrument is used by a bond, NCD or debenture held directly whose name is the same once letter case, punctuation and words such as plan or growth are set aside; its rating and issuer shares go to section 4\'s debt look-through, with the whole value in debt. Yield and duration are not in the file, so their averages do not change.';
+export const BONDS_RULE_TEXT = 'An instrument is used by a bond, NCD or debenture held directly whose name is the same once letter case, punctuation and words such as plan or growth are set aside, and whose numbers (coupon, year) are the same; its rating and issuer shares go to section 4\'s debt look-through, with the whole value in debt. Yield and duration are not in the file, so their averages do not change. The file feeds bonds held directly only, never a fund.';
 /** W-188: an instrument no holding uses. */
-export const BOND_NOT_HELD_TEXT = 'not used: no bond held directly in this review has this name.';
+export const BOND_NOT_HELD_TEXT = 'not used: no bond held directly, with a market value above 0, has this name in this review.';
 /** W-188: two instruments of one normalised name (engine/lookthrough/client-uploads.ts BONDS_TWICE_TEXT). */
 export const BOND_TWICE_LINE = 'not used: another instrument of the file has the same name once normalised, so neither is used.';
 /** W-188: an instrument whose rows do not add to 100 (the reader's rule, as the live page's: each row a share of the total). */
@@ -459,7 +459,7 @@ function bondUseLines(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap
   const lines = Object.keys(b.records).map((k) => {
     const who = users.get(k) ?? [];
     const w = b.records[k]!.weight ?? Number.NaN;
-    const total = b.report.layout === 'simple' && Number.isFinite(w) && w > 0 && w < 1e21 && Math.abs(w - 100) > 1e-9 ? ` ${bondTotalLine(w)}` : '';
+    const total = b.report.layout === 'simple' && Number.isFinite(w) && w > 0 && w < 1e21 && Math.abs(w - 100) > 1e-9 && Math.abs(w - 1) > 1e-9 ? ` ${bondTotalLine(w)}` : '';
     if (twice.has(k)) return `${sch(k)}: ${BOND_TWICE_LINE}`;
     if (who.length === 0) return `${sch(k)}: ${BOND_NOT_HELD_TEXT}`;
     return `${sch(k)}: used by ${who.join(', ')}.${total}`;

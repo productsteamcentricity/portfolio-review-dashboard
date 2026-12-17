@@ -158,7 +158,7 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.equal(JSON.stringify(s.lookthrough.result), embedded);
     const vm = clientUploadSlotView('bonds', s.clientUploads.bonds, { baseAccepted: true, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: null, holdings: s.review!.holdings });
     assert.equal(vm.chip, 'Read, not used by any holding');
-    assert.deepEqual(vm.notes.find((n) => n.id === 'use')!.lines, ['7.18% GOI 2033', 'HDFC Bank NCD 2030', 'Delta Finance NCD'].map((k) => `${k}: no bond held directly in this review has this name.`.replace(': no', ': not used: no')).concat([BONDS_RULE_TEXT]));
+    assert.deepEqual(vm.notes.find((n) => n.id === 'use')!.lines, ['7.18% GOI 2033', 'HDFC Bank NCD 2030', 'Delta Finance NCD'].map((k) => `${k}: no bond held directly, with a market value above 0, has this name in this review.`.replace(': no', ': not used: no')).concat([BONDS_RULE_TEXT]));
   });
 });
 

@@ -115,6 +115,7 @@ describe('SWOT rules at their thresholds', () => {
   test('W5 and O6: three holdings each under 1.50%', () => {
     const b = book([H({ cmv: 95.51 }), H({ cmv: 1.49 }), H({ cmv: 1.5 }), H({ cmv: 1.49 })]);
     assert.ok(!has(b, 'W5'), '1.50 is not below 1.50: two only');
+    assert.ok(!has(book([H({ cmv: 95.5 }), H({ cmv: 1.5 }), H({ cmv: 1.5 }), H({ cmv: 1.5 })]), 'W5'), 'three at exactly 1.50%');
     const b3 = book([H({ cmv: 95.53 }), H({ cmv: 1.49 }), H({ cmv: 1.49 }), H({ cmv: 1.49 })]);
     assert.equal(text(b3, 'W5'), '3 holdings each sit below 1.50% of the portfolio, adding complexity without materially changing exposure (over-diversification).');
     assert.ok(has(b3, 'O6'));
@@ -152,6 +153,7 @@ describe('SWOT rules at their thresholds', () => {
     assert.equal(text(b, 'T4'), 'In the performance tables, 1 fund is behind its category benchmark on trailing 1-year returns (e.g. F1 (5.00% vs Index 6.00%)); continued relative weakness here is a further drag on the portfolio.');
     assert.ok(!has(b, 'T5'), 'equal to the benchmark is not behind');
     assert.ok(!has(b, 'T6'), 'the table has no 5Y column');
+    assert.equal(swotOf(b).threats.find((s) => s.id === 'T7')!.ro, 'On a Fund IRR basis, 1 holding is making a negative weighted contribution to portfolio IRR (e.g. Loss Fund (-4.00% IRR, -0.40% contribution)); these positions are dragging overall returns.', 'Review Only: the fact, no proposal');
     assert.equal(text(b, 'T7'), 'On a Fund IRR basis, 1 holding is making a negative weighted contribution to portfolio IRR (e.g. Loss Fund (-4.00% IRR, -0.40% contribution)); these positions are dragging overall returns and warrant review.');
     assert.deepEqual(ids(book([H({ cmv: 100 })])).threats, []);
   });

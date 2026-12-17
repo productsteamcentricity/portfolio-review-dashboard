@@ -246,15 +246,16 @@ describe('the direct-bonds slot', () => {
   });
 
   test('W-188: a used instrument names its holding, says a row total other than 100; one name twice: neither is used', () => {
-    const r = readBonds([BONDS_HEADER, ['Golf NCD 2031', 60, 'AAA', 'Golf Ltd'], ['Golf NCD 2031', 30, 'AA', 'Golf Ltd'], ['Hotel NCD', 100, 'AAA', 'Hotel Ltd'], ['HOTEL  NCD', 100, 'AA', 'Hotel Ltd']]);
+    const r = readBonds([BONDS_HEADER, ['Golf NCD 2031', 60, 'AAA', 'Golf Ltd'], ['Golf NCD 2031', 30, 'AA', 'Golf Ltd'], ['India NCD', 0.6, 'AAA', 'India Ltd'], ['India NCD', 0.4, 'AA', 'India Ltd'], ['Hotel NCD', 100, 'AAA', 'Hotel Ltd'], ['HOTEL  NCD', 100, 'AA', 'Hotel Ltd']]);
     assert.ok(r.ok);
     const b: LoadedBonds = { fileName: 'b.xlsx', bytes: 10, sha256: '0'.repeat(64), sheet: 'Bonds', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
     const { sources: _s, ...merge } = withClientUploads(SOURCES, null, { records: b.records, report: b.report });
-    const lt = { scopes: [], unassigned: {} as never, holdings: [{ holdingId: 'h1', provider: 'bonds-upload', sourceKey: 'Golf NCD 2031', equity: null, debt: { weightPct: 100 } }] as unknown as HoldingLookthrough[] } as unknown as ReviewLookthrough;
-    const vm = clientUploadSlotView('bonds', slot(b), { baseAccepted: true, merge, lookthrough: lt, lookthroughError: null, holdings: [{ id: 'h1' as never, instrumentName: 'Golf NCD 2031' }] });
+    const lt = { scopes: [], unassigned: {} as never, holdings: [{ holdingId: 'h1', provider: 'bonds-upload', sourceKey: 'Golf NCD 2031', equity: null, debt: { weightPct: 100 } }, { holdingId: 'h2', provider: 'bonds-upload', sourceKey: 'India NCD', equity: null, debt: { weightPct: 100 } }] as unknown as HoldingLookthrough[] } as unknown as ReviewLookthrough;
+    const vm = clientUploadSlotView('bonds', slot(b), { baseAccepted: true, merge, lookthrough: lt, lookthroughError: null, holdings: [{ id: 'h1' as never, instrumentName: 'Golf NCD 2031' }, { id: 'h2' as never, instrumentName: 'India NCD' }] });
     assert.equal(vm.chip, 'In use, see the notes');
     assert.deepEqual(lines(vm, 'use'), [
       'Golf NCD 2031: used by Golf NCD 2031. Its rows add to 90.00%, so each row is read as a share of that total.',
+      'India NCD: used by India NCD.', // typed as fractions: no word of a total of 1%
       `Hotel NCD: ${BOND_TWICE_LINE}`, `HOTEL NCD: ${BOND_TWICE_LINE}`, BONDS_RULE_TEXT,
     ]);
   });

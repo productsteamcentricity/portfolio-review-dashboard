@@ -163,7 +163,10 @@ describe('not reconciled, and no IRR file', () => {
       assert.equal(x.gap, 'not-reconciled');
       assert.ok(x.xirr.kind === 'missing' && x.xirr.status === STATUS.INSUFFICIENT_EVIDENCE);
     }
-    assert.ok(!r.contributions.rows.some((x) => x.label === 'Sample Bluechip Fund'), 'a joined holding gets no figure');
+    // D220 (review V-187 finding 6): the scope's own totals are blank; a holding keeps its one figure, as on every other screen
+    const free = computeScopeReturns({ kind: 'family' }, IRR, HOLDINGS);
+    assert.ok(r.contributions.rows.some((x) => x.label === 'Sample Bluechip Fund'));
+    assert.deepEqual(r.contributions.rows, free.contributions.rows);
   });
   test('no IRR file: no-irr-file gaps; contributions on the base-file XIRR', () => {
     const r = computeScopeReturns({ kind: 'family' }, null, HOLDINGS);

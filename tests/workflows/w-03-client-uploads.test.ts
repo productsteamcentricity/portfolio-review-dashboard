@@ -240,7 +240,7 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     assert.ok(s.clientUploads.bonds?.loaded);
     const vm = slot(s, 'bonds');
     assert.equal(vm.chip, 'Read, not used by any holding'); // W-188: no bond of this book is named in the file
-    assert.match(note(vm, 'use')![0]!, /^7\.18% GOI 2033: not used: no bond held directly in this review has this name\.$/);
+    assert.match(note(vm, 'use')![0]!, /^7\.18% GOI 2033: not used: no bond held directly, with a market value above 0, has this name in this review\.$/);
     assert.equal(plain(section4(s)), baseline, 'no figure anywhere');
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: STATEMENT() });
     const withStatement = plain(section4(store.get()));

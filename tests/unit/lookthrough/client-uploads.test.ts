@@ -264,6 +264,18 @@ describe('W-188 (D215): the bonds file feeds the debt look-through of a bond hel
     assert.deepEqual([sgb.provider, sgb.exclusions.map((e) => e.code)], ['none', ['commodity']]);
   });
 
+  test('another coupon, year or product is another instrument (review V-187, findings 1 and 5)', () => {
+    const m = withClientUploads(sources(), null, bondsUp([BONDS_HEADER, ['8% Zeta Finance NCD 2028', 100, 'BBB', 'Zeta Finance Ltd'], ['8.8% Yota Finance NCD 2028', 100, 'AA', 'Yota Ltd'], ['8% Yota Finance NCD 2028', 100, 'A', 'Yota Ltd'],
+      ['Zeta Finance Deposit 2029', 100, 'AAA', 'Zeta Finance Ltd']]));
+    const of = (name: string, product = 'NCD') => { const lt = ltOf(m.sources, bond(name, 1, product)); return [lt.provider, lt.debt ? Object.keys(rowsOf(lt.debt.ratings))[0] : null]; };
+    assert.deepEqual(of('8.8% Zeta Finance NCD 2028'), ['none', null], 'the 8.8% bond is not the 8% bond');
+    assert.deepEqual(of('8.00% Zeta Finance NCD 2028'), ['bonds-upload', 'BBB'], '8.00 is 8');
+    assert.deepEqual(of('8.80% YOTA FINANCE NCD 2028'), ['bonds-upload', 'AA'], 'two coupons of one issuer and year, each its own');
+    assert.deepEqual(of('8% Yota Finance NCD 2028'), ['bonds-upload', 'A']);
+    assert.deepEqual(m.notAdded, []);
+    assert.equal(of('Zeta Finance Deposit 2029', 'Fixed Deposit')[0], 'none', 'only a bond class reads the file');
+  });
+
   test('the date: the bonds file takes the date given for it (never the typed statement date), with its source', () => {
     const day = 20725;
     const m = withClientUploads(sources(), soa([SOA_HEADER, ...alphaRows('Alpha')]), bondsUp(), { day: 20700, from: 'typed' }, { day, from: 'valuation' });

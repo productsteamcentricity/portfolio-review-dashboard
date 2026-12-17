@@ -32,7 +32,7 @@ export type SwotHolding = {
   category: string;
   /** Market value, Crore. */
   cmv: number;
-  /** The base file's XIRR and benchmark XIRR, percent numbers; null when missing. */
+  /** The holding's one XIRR and benchmark XIRR (D213), percent numbers; null when missing. */
   xirr: number | null;
   bmXirr: number | null;
   /** The reference table the holding is matched in (the live perfSrc): 'MF', 'PMS' or 'AIF', else null. */
@@ -80,7 +80,7 @@ export function pct2(x: number): string {
 const fact = (id: string, text: string): SwotSentence => ({ id, ro: text, rb: text });
 const proposal = (id: string, text: string): SwotSentence => ({ id, ro: null, rb: text });
 /** A live sentence that joins a fact and a proposal: the fact alone in Review Only, the whole in With Rebalancing. */
-const split = (id: string, factPart: string, joiner: '; ' | '. ', proposalPart: string): SwotSentence =>
+const split = (id: string, factPart: string, joiner: '; ' | '. ' | ' and ', proposalPart: string): SwotSentence =>
   ({ id, ro: `${factPart}.`, rb: `${factPart}${joiner}${proposalPart}` });
 
 const INTL_A3 = /(\binternat|\bglobal|\bus\b|\bu\.s\.|\bnasdaq|\bs&p|\boverseas|\bworld|\bchina|\btaiwan|\bjapan)/i;
@@ -318,7 +318,7 @@ export function swotOf(b: SwotBook): SwotResult {
   if (b.drags && b.drags.length) {
     const many = b.drags.length > 1;
     const top = b.drags.slice(0, 3).map((x) => `${x.name} (${pct2(x.xirr)} IRR, ${pct2(x.contribution)} contribution)`);
-    out.threats.push(fact('T7', `On a Fund IRR basis, ${b.drags.length} holding${many ? 's are' : ' is'} making a negative weighted contribution to portfolio IRR (e.g. ${top.join(', ')}); these positions are dragging overall returns and warrant review.`));
+    out.threats.push(split('T7', `On a Fund IRR basis, ${b.drags.length} holding${many ? 's are' : ' is'} making a negative weighted contribution to portfolio IRR (e.g. ${top.join(', ')}); these positions are dragging overall returns`, ' and ', 'warrant review.'));
   }
   return out;
 }

@@ -39,6 +39,7 @@ import type { BondRecord, BondsReport } from '../../ingest/bonds.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing } from '../value.ts';
 import { nameKey } from '../match/normalize.ts';
+import { bondKey } from './bond-name.ts';
 import type { Block, LookthroughSources } from './provider.ts';
 
 /** What the statement reader returned (LoadedSoa or a successful SoaRead carry both). */
@@ -139,12 +140,13 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
   // W-188: the bonds file's instruments, in their own block; one normalised name twice: neither
   const instruments = Object.keys(bonds?.records ?? {});
   const bondCount = new Map<string, number>();
-  for (const s of instruments) bondCount.set(normal(s), (bondCount.get(normal(s)) ?? 0) + 1);
+  const bond = (s: string): string => bondKey(s) || s.trim().toLowerCase();
+  for (const s of instruments) bondCount.set(bond(s), (bondCount.get(bond(s)) ?? 0) + 1);
   const bondsDay = bondsOn !== null ? dayOrNull(bondsOn.day) : null;
   const bondsBlock: Record<string, unknown> = Object.create(null);
   const bondsAdded: string[] = [];
   for (const name of instruments) {
-    if ((bondCount.get(normal(name)) ?? 0) > 1) { notAdded.push({ scheme: name, from: 'bonds', reason: BONDS_TWICE_TEXT }); continue; }
+    if ((bondCount.get(bond(name)) ?? 0) > 1) { notAdded.push({ scheme: name, from: 'bonds', reason: BONDS_TWICE_TEXT }); continue; }
     bondsBlock[name] = { ...bonds!.records[name]!, uploaded: true, ...(bondsDay !== null ? { asOnDay: bondsDay, ...(bondsOn!.from !== 'typed' ? { asOnFrom: bondsOn!.from } : {}) } : {}) };
     bondsAdded.push(name);
   }

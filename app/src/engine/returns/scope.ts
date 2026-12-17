@@ -398,11 +398,11 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   }
 
   // 6. Contributions (D11; KI-100): the transaction XIRR of the holding's own instrument flows (family-wide, above),
-  // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR.
+  // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR. A scope that
+  // does not reconcile blanks its own totals, not its holdings' figures, which are the same on every screen (D220).
   const contributions = computeContributions(inScope.map((h) => {
     const own = flowsOfHolding.get(h.id);
     if (!own) return contributionInput(h, asLoadedReturns(h).xirr);
-    if (!reconciliation.reconciled) return contributionInput(h, missing(STATUS.INSUFFICIENT_EVIDENCE, 'not reconciled'));
     return contributionInput(h, holdingFundXirr(own, irr.sourceId)); // W-186: the holding's own figure, one rule (holding-returns.ts)
   }), [irr.sourceId]);
 

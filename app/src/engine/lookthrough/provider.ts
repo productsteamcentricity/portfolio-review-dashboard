@@ -37,6 +37,7 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { makeUniverse, resolveInstrument, type Universe, type UniverseName } from '../match/crosswalk.ts';
 import { nameKey } from '../match/normalize.ts';
+import { bondKey } from './bond-name.ts';
 import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
@@ -164,11 +165,11 @@ export function buildLookthroughContext(sources: LookthroughSources, match: Matc
   };
 }
 
-/** W-188: the bonds file's keys by normalised name (nameKey; a name that normalises to nothing is left out). */
+/** W-188: the bonds file's keys by their one name (bondKey; a name that normalises to nothing is left out). */
 function bondsByName(block: Block | null): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const k of Object.keys(block ?? {})) {
-    const n = nameKey(k);
+    const n = bondKey(k);
     if (n === '') continue;
     const list = out.get(n);
     if (list) list.push(k); else out.set(n, [k]);
@@ -176,10 +177,10 @@ function bondsByName(block: Block | null): Map<string, string[]> {
   return out;
 }
 
-/** W-188 (D215): the bonds file's record of a directly held bond: the one instrument whose normalised name is the holding's;
+/** W-188 (D215): the bonds file's record of a directly held bond: the one instrument whose name (bondKey) is the holding's;
  * none, or two of one name (withClientUploads keeps neither, so this is a guard), gives null. */
 export function bondRecordOf(h: Holding, ctx: Pick<LookthroughContext, 'bonds'>): string | null {
-  const n = nameKey(h.instrumentName);
+  const n = bondKey(h.instrumentName);
   const list = n === '' ? undefined : ctx.bonds.get(n);
   return list !== undefined && list.length === 1 ? list[0]! : null;
 }
