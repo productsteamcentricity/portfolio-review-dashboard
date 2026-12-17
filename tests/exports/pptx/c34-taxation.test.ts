@@ -1,0 +1,128 @@
+// covers: W-176 C-34 C-35 C-36 C-37 C-38
+// W-176: the Taxation slides, one test each: every table cell equal to the tab's view-model (views/tax-vm.ts), native
+// tables (no picture), inside the content area; long names and many rows run onto further slides; without an IRR file no
+// Taxation slide is offered, each with the tab's own sentence as the reason.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deckInputsOf } from '../../../app/src/ui/store.ts';
+import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
+import { deckPlanOf, TAX_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
+import { buildTaxVM, clientKeyOf, TAX_NO_IRR, type TaxChoice, type TaxVM } from '../../../app/src/views/tax-vm.ts';
+import { renderC34, renderC36, renderC38 } from '../../../app/src/exports/pptx/components/C-34-taxation.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { displayText } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
+import { slideInventory, type Slide, type Table } from '../../helpers/slide-inventory.ts';
+import { assertContentArea, deckOf } from './sheet-deck.ts';
+import { flow, hold, tabStore, TAB_BOOK, type TabBook } from '../../helpers/tax-tab-book.ts';
+import type { Figure } from '../../../app/src/views/overview-vm.ts';
+
+const lib = loadPptxGenJS();
+const NOW = (): string => '2026-12-17T00:00:00.000Z';
+type On = Extract<TaxVM, { kind: 'tax' }>;
+const store = tabStore();
+const keys = store.get().review!.clients.map((c) => clientKeyOf(c.id));
+const entered: TaxChoice = { scope: 'family', slab: Object.fromEntries(keys.map((k) => [k, 30])), used: Object.fromEntries(keys.map((k) => [k, 0])) };
+store.dispatch({ type: 'tax-choice', choice: entered });
+const vm = buildTaxVM(store.get().review, store.get().irr.loaded!.irr, null, entered) as On;
+const ft = (f: Figure): string => displayText(f.display);
+const body = (t: Table): string[][] => t.rows.slice(1).map((r) => r.cells.map((c) => c.text));
+const tablesOf = (slides: Slide[], id: string): Table[] => slides.flatMap((s) => s.tables.filter((t) => t.name.startsWith(`${id} `)));
+
+describe('the Taxation slides of the full deck, cell for cell (W-176)', async () => {
+  const out = await buildScreenDeck({ ...deckInputsOf(store.get())!, irrReturns: null }, { scope: 'section', sectionId: 'taxation' }, { logo: null, now: NOW }, lib);
+  assert.equal(out.kind, 'deck');
+  const inv = await slideInventory((out as { bytes: Uint8Array }).bytes, lib.JSZip);
+  const slides = inv.slides;
+  test('the five slides, in the live deck\'s order, each a native table inside the content area', () => {
+    assert.deepEqual((out as { slideIds: string[] }).slideIds.filter((x) => x.startsWith('C-3')), ['C-34', 'C-35', 'C-36', 'C-37', 'C-38']);
+    for (const s of slides) {
+      assert.ok(!/<p:pic\b/.test(s.xml) || s.shapes.every((o) => !o.name.startsWith('C-3')), `slide ${s.index}: no picture of a table`);
+      if (s.tables.some((t) => /^C-3[4-8] /.test(t.name))) assertContentArea(s);
+    }
+  });
+  test('C-34: the class rows and the three tiles are the view-model\'s', () => {
+    const t = tablesOf(slides, 'C-34');
+    assert.deepEqual(t.flatMap(body), vm.classes.map((c) => [c.cls, c.ltAfter, c.ltRate, c.stRate, 'figure' in c.lt ? ft(c.lt.figure) : c.lt.text, 'figure' in c.st ? ft(c.st.figure) : c.st.text, ft(c.gl), ft(c.cmv)]));
+    const s = slides.find((x) => x.tables.some((y) => y.name.startsWith('C-34 ')))!;
+    assert.equal(s.shapes.find((o) => o.name === 'C-34 ltcg value')!.text, ft(vm.kpis.lt));
+    assert.equal(s.shapes.find((o) => o.name === 'C-34 total value')!.text, ft(vm.kpis.gl));
+  });
+  test('C-35: product, asset class and the grand total', () => {
+    const t = tablesOf(slides, 'C-35');
+    const row = (r: On['grand'], label = r.label) => [label, String(r.n), ft(r.cmv), ft(r.lt), ft(r.st), ft(r.unclass), ...(vm.fundColumn ? [ft(r.fund)] : []), ft(r.gl)];
+    assert.deepEqual(t.flatMap(body), [...vm.products.map((r) => row(r)), ...vm.assets.map((r) => row(r)), row(vm.grand, 'All products, all asset classes')]);
+  });
+  test('C-36: a banner per class, its holdings, the grand total last', () => {
+    const rows = tablesOf(slides, 'C-36').flatMap(body);
+    const want: string[][] = [];
+    for (const c of vm.classes) {
+      if (!c.holdings.length) continue;
+      want.push([`${c.cls}: ${c.n} holding${c.n === 1 ? '' : 's'}`, '', '', '', '', '', 'text' in c.lt ? c.lt.text : ft(c.ltCmv), 'figure' in c.lt ? ft(c.lt.figure) : c.lt.text, '', 'text' in c.st ? c.st.text : ft(c.stCmv), 'figure' in c.st ? ft(c.st.figure) : c.st.text, String(c.lots)]);
+      for (const h of c.holdings) {
+        const s = h.split;
+        want.push([h.name, h.client, h.units, h.first, h.latest, ...('why' in s ? Array(6).fill(s.short) : [s.ltUnits, ft(s.ltCmv), ft(s.ltGain), s.stUnits, ft(s.stCmv), ft(s.stGain)]), String(h.lots)]);
+      }
+    }
+    const T = vm.classTotal;
+    want.push([`GRAND TOTAL: ${T.nPos} holdings`, '', '', '', '', '', ft(T.ltCmv), ft(T.lt), '', ft(T.stCmv), ft(T.st), String(T.lots)]);
+    assert.deepEqual(rows, want);
+  });
+  test('C-37: the tiles and the pools added up by class and head, as the live deck', () => {
+    const h = vm.harvest as Exclude<On['harvest'], null | { why: string }>;
+    const rows = tablesOf(slides, 'C-37').flatMap(body);
+    const cell = (x: { figure: Figure } | { text: string }): string => ('figure' in x ? ft(x.figure) : x.text);
+    assert.deepEqual(rows.slice(0, h.deckPools.length), h.deckPools.map((p) => [p.cls, p.term, p.rate, ft(p.gross), cell(p.used), ft(p.left), cell(p.tax)]));
+    const s = slides.find((x) => x.tables.some((y) => y.name.startsWith('C-37 ')))!;
+    assert.equal(s.shapes.find((o) => o.name === 'C-37 before value')!.text, ft(h.kpis.before));
+    assert.equal(s.shapes.find((o) => o.name === 'C-37 saving value')!.text, ft(h.kpis.saving));
+  });
+  test('C-38: the holdings at a loss, largest first, and their total', () => {
+    const h = vm.harvest as Exclude<On['harvest'], null | { why: string }>;
+    const rows = tablesOf(slides, 'C-38').flatMap(body);
+    assert.deepEqual(rows.slice(0, -1), h.candidates.map((c) => [c.name, c.client, c.cls, ft(c.cmv), c.lt ? ft(c.lt) : '—', c.st ? ft(c.st) : '—', ft(c.total)]));
+    assert.equal(rows.at(-1)![0], `GRAND TOTAL: ${h.candidates.length} holdings`);
+  });
+});
+
+describe('long names, many rows and no input (W-176)', () => {
+  test('sixty holdings with long names run C-36 and C-38 onto further slides, every row printed once, inside the area', async () => {
+    const big: TabBook = { book: [...TAB_BOOK.book], flows: [...TAB_BOOK.flows] };
+    for (let i = 0; i < 60; i++) {
+      const name = `Sample Extraordinarily Long Named Diversified Opportunities Fund Series ${i + 1} - Regular Plan - Growth Option`;
+      big.book.push(hold('Sample Client B', name, 'Flexi Cap Fund', 'Equity', 'Mutual Funds', 100, 10000, 9000 + i));
+      big.flows.push(flow('Sample Client B', name, [2025, 1, 10], 'Purchase', 100, -10000));
+    }
+    const st = tabStore(big);
+    const v = buildTaxVM(st.get().review, st.get().irr.loaded!.irr, null, entered) as On;
+    const h = v.harvest as Exclude<On['harvest'], null | { why: string }>;
+    const { inv, result } = await deckOf((p) => ({ d: renderC36(p, v, cambria, { logo: null, previewMarker: 'Preview build, not for client use' }), l: renderC38(p, v, h, cambria, { logo: null, previewMarker: 'Preview build, not for client use' }) }));
+    assert.ok(result.d.pages > 1 && result.l.pages > 1, `${result.d.pages} and ${result.l.pages} pages`);
+    for (const s of inv.slides) assertContentArea(s);
+    const names = inv.slides.flatMap((s) => s.tables.flatMap((t) => body(t).map((r) => r[0]!)));
+    for (const x of v.holdings) {
+      const want = v.holdings.filter((y) => y.name === x.name).length + h.candidates.filter((c) => c.name === x.name).length;
+      assert.equal(names.filter((n) => n === x.name).length, want, `${x.name.slice(0, 40)}: once on C-36, and once on C-38 when at a loss`);
+    }
+    assert.ok(h.candidates.length >= 62, `${h.candidates.length} holdings at a loss`);
+  });
+  test('one class only: C-34 draws one slide with its single row', async () => {
+    const one: TabBook = { book: [TAB_BOOK.book[0]!], flows: [TAB_BOOK.flows[0]!] };
+    const st = tabStore(one);
+    const v = buildTaxVM(st.get().review, st.get().irr.loaded!.irr, null, entered) as On;
+    const { inv, result } = await deckOf((p) => renderC34(p, v, cambria, { logo: null, previewMarker: 'Preview build, not for client use' }));
+    assert.equal(result.pages, 1);
+    assert.equal(body(inv.slides[0]!.tables[0]!).length, 1);
+  });
+  test('no IRR file: every Taxation slide is absent with the tab\'s own sentence', () => {
+    const st = tabStore();
+    st.dispatch({ type: 'irr-remove' });
+    const plan = deckPlanOf(deckInputsOf(st.get())!);
+    for (const id of TAX_SLIDES) {
+      const sl = plan.manifest.slides.find((x) => x.id === id)!;
+      assert.equal(sl.dataPresent, false, id);
+      assert.equal(sl.reason, TAX_NO_IRR.replace(/\.$/, ''));
+    }
+  });
+});

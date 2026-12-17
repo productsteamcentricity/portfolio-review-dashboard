@@ -24,6 +24,7 @@
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
+import type { TaxVM } from './tax-vm.ts'; // W-176
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -134,6 +135,8 @@ export type DeckInputs = {
    * with the analyst's edits, or why there are none. Left out: the page carries none (C-04 is then absent with MARKET_NONE).
    */
   market?: MarketDeck | { why: string };
+  /** W-176: section 7's view-model at the tab's scope (store.ts taxOfDeck). Left out: no Taxation slide. */
+  tax?: TaxVM;
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
@@ -285,7 +288,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const quants = deckQuantsVM(inp, scope);
   if (!quants.present) absent.set('C-20:current', quants.reason);
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
-  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  for (const [id, reason] of taxAbsent(inp.tax)) absent.set(id, reason); // W-176
+  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', ...TAX_SLIDES]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }
@@ -434,3 +438,26 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
     gate: inp.gate,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-176: the Taxation slides (C-34 to C-38), at section 7's own scope, as the live deck draws them (08_exporters.js)
+
+export const TAX_SLIDES: readonly string[] = ['C-34', 'C-35', 'C-36', 'C-37', 'C-38'];
+const R_TAX_NONE = 'No Taxation figures: section 7 has none for this review';
+
+/** Why each Taxation slide is absent (none when the tab has its figures): the tab's own sentence without an IRR file. */
+export function taxAbsent(tax: TaxVM | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!tax || tax.kind !== 'tax') {
+    const why = tax && tax.kind === 'none' ? tax.text.replace(/\.$/, '') : R_TAX_NONE;
+    for (const id of TAX_SLIDES) out.set(id, why);
+    return out;
+  }
+  if (tax.products.length === 0 && tax.assets.length === 0) out.set('C-35', 'The scope has no product or asset class to total');
+  if (tax.holdings.length === 0) out.set('C-36', 'No holding of the scope is held in lots');
+  const h = tax.harvest;
+  if (!h || 'why' in h) out.set('C-37', h ? `No harvest: ${h.why}` : 'No gain or loss to harvest in the scope');
+  if (!h || 'why' in h || h.candidates.length === 0) out.set('C-38', 'No holding of the scope is at a loss');
+  return out;
+}
+

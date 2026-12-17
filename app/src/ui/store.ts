@@ -59,6 +59,8 @@ import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs }
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, NO_MARKET, type MarketSlide, type MarketState } from '../views/market-update.ts';
+// W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
+import { buildTaxVM, NO_TAX, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { returnDataDay } from '../data/performance-sources.ts';
@@ -155,6 +157,8 @@ export type AppState = {
   /** W-171: section 8's edits of the month's Market Update slides (an edited copy per slide) and the slides left out of the
    * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored). */
   market: MarketState;
+  /** W-176: section 7's scope and the harvest assumptions by client (family data: cleared with the review). */
+  tax: TaxChoice;
 };
 
 /**
@@ -337,6 +341,7 @@ export type Action =
   | { type: 'market-slide'; index: number; slide: MarketSlide }
   | { type: 'market-reset'; index: number }
   | { type: 'market-exclude'; index: number; on: boolean }
+  | { type: 'tax-choice'; choice: TaxChoice } // W-176
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -383,7 +388,13 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), tax: taxOfDeck(s) };
+}
+
+/** W-176: section 7's view-model for the slides C-34 to C-38, at the tab's scope; the IRR file only once accepted. */
+export function taxOfDeck(s: AppState): TaxVM {
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax);
 }
 
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
@@ -612,6 +623,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   // W-132: the plan WHOLE (null in Review Only, so a plan edit never stops a Review Only deck)
   scenario: WHOLE,
   market: WHOLE, // W-171: section 8's slides as the deck draws them
+  tax: WHOLE, // W-176: section 7's view-model
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
@@ -739,6 +751,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     clientUploads: NO_CLIENT_UPLOADS, // A15: a new family starts without client uploads (KI-001)
     scenario: NO_SCENARIO, // W-132 (D72, KI-001): a new family, an unreadable file and Remove start with an empty plan
     market: NO_MARKET, // W-171: no edit, every slide in
+    tax: NO_TAX, // W-176: the family scope, no assumption entered
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -1143,6 +1156,9 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, market: { ...state.market, excluded } });
         return;
       }
+      case 'tax-choice': // W-176
+        set({ ...state, tax: a.choice });
+        return;
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;

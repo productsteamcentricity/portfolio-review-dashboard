@@ -109,6 +109,10 @@ export type FlowSpec = {
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
+  /** W-176: one full-width column (C-34 to C-38) in place of the two, a lower top (room for KPI tiles) and what a page adds. */
+  columns?: ReadonlyArray<{ x: number; w: number }>;
+  top?: number;
+  decorate?: (slide: PptxSlide, page: number) => void;
 };
 
 function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
@@ -171,7 +175,7 @@ export function placeLevel(protectedS: readonly string[], own: readonly Detail[]
 /** Draws the tables of `spec` down the two columns over as many slides as they need; returns the pages and where each figure is. */
 export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
   const { measure } = spec;
-  const L = FLOW_LAYOUT;
+  const L = { ...FLOW_LAYOUT, columns: spec.columns ?? FLOW_LAYOUT.columns, top: spec.top ?? FLOW_LAYOUT.top }; // W-176
   const margin = C21_LAYOUT.table.margin[3] as number;
   const heightOf = (texts: string[], colW: number[], bold: boolean): number => measuredRowHeight(texts, colW, colW.map(() => margin), bold, measure);
   const sized = spec.tables.filter((t) => t.rows.length > 0).map((t) => {
@@ -224,6 +228,7 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
     const foot = footOf(pieces.flatMap((x) => x.rows));
     const slide: PptxSlide = pptx.addSlide();
     addChrome(slide, { title: spec.title, page, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: foot.text });
+    spec.decorate?.(slide, page); // W-176
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
     boxes.push(foot.box);
