@@ -418,7 +418,7 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
   const mine = fundHoldings.reduce((s, h) => s + (paiseOf(h) ?? 0), 0);
   if (total > 0) {
     const pct = (mine / total) * 100;
-    cl.push(`holds ${excelFixed(pct, 2)}% of the total portfolio${pct > COMFORT_PCT ? `, above the ${COMFORT_PCT}% single-instrument comfort level` : ''}`);
+    cl.push(`holds ${fixed2(pct)}% of the total portfolio${pct > COMFORT_PCT ? `, above the ${COMFORT_PCT}% single-instrument comfort level` : ''}`);
   }
   const ids = new Set(fundHoldings.map((h) => h.id as string));
   outer: for (const b of perf?.regular ?? []) {
@@ -427,11 +427,11 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
       if (!row) continue;
       const use = tenorsOf(b.cols, row.r);
       if (use.length) {
-        let txt = joinWords(use.map((c) => `${c} ${excelFixed((row.r[c] as { v: number }).v, 2)}%`));
+        let txt = joinWords(use.map((c) => `${c} ${fixed2((row.r[c] as { v: number }).v)}%`));
         const bench = g.benchmarks[0];
         if (bench) {
           const bc = use.filter((c) => bench.r[c]?.kind === 'value');
-          if (bc.length) txt += ` against ${plainText(bench.name)} at ${joinWords(bc.map((c) => `${excelFixed((bench.r[c] as { v: number }).v, 2)}%`))}${bc.length > 1 ? ' respectively' : ''}`;
+          if (bc.length) txt += ` against ${plainText(bench.name)} at ${joinWords(bc.map((c) => `${fixed2((bench.r[c] as { v: number }).v)}%`))}${bc.length > 1 ? ' respectively' : ''}`;
         }
         cl.push(txt);
       }
@@ -442,8 +442,8 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
   const u = xs[0];
   if (u && u.xirr.kind === 'value') {
     const name = (h: Holding): string => { const c = review.clients.find((x) => x.id === h.clientId); return plainText(c?.displayLabel ?? c?.label ?? h.clientLabel ?? ''); };
-    let t = `${xs.length > 1 && name(u) ? `${name(u)}'s ` : ''}client-level XIRR of ${excelFixed(u.xirr.v * 100, 2)}%`;
-    if (u.bmXirr.kind === 'value') t += ` against benchmark XIRR of ${excelFixed(u.bmXirr.v * 100, 2)}%`;
+    let t = `${xs.length > 1 && name(u) ? `${name(u)}'s ` : ''}client-level XIRR of ${fixed2(u.xirr.v)}%`;
+    if (u.bmXirr.kind === 'value') t += ` against benchmark XIRR of ${fixed2(u.bmXirr.v)}%`;
     if (xs.length > 1) {
       let wid: Holding | null = null;
       let wg = -1;
@@ -453,7 +453,7 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
           if (gap > wg) { wg = gap; wid = x; }
         }
       }
-      if (wid && wid !== u && wid.xirr.kind === 'value' && wid.bmXirr.kind === 'value') t += ` (widest gap across the family at ${name(wid)}, ${excelFixed(wid.xirr.v * 100, 2)}% vs ${excelFixed(wid.bmXirr.v * 100, 2)}%)`;
+      if (wid && wid !== u && wid.xirr.kind === 'value' && wid.bmXirr.kind === 'value') t += ` (widest gap across the family at ${name(wid)}, ${fixed2(wid.xirr.v)}% vs ${fixed2(wid.bmXirr.v)}%)`;
     }
     cl.push(t);
   }
