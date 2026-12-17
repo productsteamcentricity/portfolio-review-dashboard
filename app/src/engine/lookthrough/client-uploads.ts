@@ -24,11 +24,13 @@
 //     gives such a holding its own missing date; no embedded block's date is ever lent to it. A date later than the review's
 //     as-on date is used and printed with no comment: the owner's ruling of 7 Dec 2026, "Accept silently";
 //   - the reader's list of schemes read as fractions (report.readAsFractions) is carried through untouched, for the screen.
-// The direct-bonds upload is NOT added: a directly held bond never reaches DEBT_ANALYTICS in the provider's route (route 4,
-// provider.ts lookthroughOf: `if (cls.kind === 'other') return exclude('class-without-data', cls.label)`; bonds and NCDs
-// are classes of PRODUCT_CLASS_RULES), and its records carry no class, so beside the embedded debt records they would be
-// offered first to every mutual-fund debt holding of the same name. Each is named with BONDS_NOT_ROUTED_TEXT. It needs a
-// route change, which is not this piece's.
+// The direct-bonds upload (W-188, D215: the live page merged the file into DEBT_ANALYTICS, 11_app_ui.js): each instrument the
+// reader returned goes into its own block, BONDS_UPLOAD, marked `uploaded: true`, never into DEBT_ANALYTICS: there it would be
+// offered to the mutual-fund debt holdings of the same name. The provider (provider.ts bondRecordOf) offers it only to a
+// directly held bond, NCD or debenture (the bond classes of PRODUCT_CLASS_RULES) whose name, once normalised (nameKey, the
+// statement's rule above), is the instrument's: no loose match. Two instruments of one normalised name: neither is used, both
+// named (BONDS_TWICE_TEXT). The file states no date: a record carries the base file's latest Valuation Date, else the review's
+// as-on date (`bondsOn`, W-95's fall-back; the date typed for the statement is the statement's only), else none.
 
 import type { DayNumber, Value } from '../../model/value.ts';
 import type { HoldingLookthrough } from '../../model/lookthrough.ts';
@@ -60,6 +62,8 @@ export type ClientUploadsMerge = {
   added: AddedUpload[];
   /** In the statement's order, then the bonds file's. */
   notAdded: NotAddedUpload[];
+  /** W-188: the bonds file's instruments put in BONDS_UPLOAD, by their names (also their keys), in the file's order. */
+  bondsAdded: string[];
   /** The statement reader's report.readAsFractions, untouched. */
   readAsFractions: string[];
   /** The as-on date of the uploaded records: W-81, the day the analyst typed for the statement; W-95, else the base file's
@@ -98,7 +102,8 @@ export function uploadDateOf(u: { soaDate?: number | null; soaDateFrom?: UploadD
 }
 export const UPLOADED_TWICE_TEXT = 'uploaded twice: another scheme of the upload has the same name once normalised, so neither is used (names are joined only through the product-bank pins)';
 export const NO_CLASS_TEXT = 'no readable class (PMS or AIF), so it is not used';
-export const BONDS_NOT_ROUTED_TEXT = 'not used: a directly held bond does not reach the debt look-through in the route of the look-through (bonds and NCDs have no look-through data); this needs a change of that route';
+/** W-188: two instruments of the bonds file whose names are one name once normalised: neither is used. */
+export const BONDS_TWICE_TEXT = 'named twice: another instrument of the file has the same name once normalised, so neither is used';
 /** Punctuation only: normalize() and pmsTok() turn it into spaces, so the key matches as the scheme's own name. */
 export const UPLOAD_KEY_MARK = ' (*)';
 
@@ -110,8 +115,9 @@ const dayOrNull = (d: unknown): DayNumber | null => (typeof d === 'number' && Nu
 
 /** The look-through sources with the client uploads beside the embedded records; the input is not changed. W-81: `asOnDay`,
  * the day the analyst typed for the statement, or null (omitted: exactly as before). W-95: or the day with its source
- * (UploadDate: the base file's latest Valuation Date or the review's as-on date when none was typed). */
-export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null, asOnDay: DayNumber | UploadDate | null = null): ClientUploadsMerge {
+ * (UploadDate: the base file's latest Valuation Date or the review's as-on date when none was typed). W-188: `bondsOn`, the date of
+ * the bonds file's records (never a typed one); null: none. */
+export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | null, bonds: BondsUpload | null, asOnDay: DayNumber | UploadDate | null = null, bondsOn: UploadDate | null = null): ClientUploadsMerge {
   const from: UploadDateFrom = asOnDay !== null && typeof asOnDay === 'object' ? asOnDay.from : 'typed';
   const day = dayOrNull(asOnDay !== null && typeof asOnDay === 'object' ? asOnDay.day : asOnDay);
   const added: AddedUpload[] = [];
@@ -130,10 +136,21 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     merged[key] = { ...rec, uploaded: true, pcls: rec.pcls, ...(day !== null ? { asOnDay: day, ...(from !== 'typed' ? { asOnFrom: from } : {}) } : {}) };
     added.push({ scheme, block: 'EQUITY_ANALYTICS', key, pcls: rec.pcls });
   }
-  for (const scheme of Object.keys(bonds?.records ?? {})) notAdded.push({ scheme, from: 'bonds', reason: BONDS_NOT_ROUTED_TEXT });
+  // W-188: the bonds file's instruments, in their own block; one normalised name twice: neither
+  const instruments = Object.keys(bonds?.records ?? {});
+  const bondCount = new Map<string, number>();
+  for (const s of instruments) bondCount.set(normal(s), (bondCount.get(normal(s)) ?? 0) + 1);
+  const bondsDay = bondsOn !== null ? dayOrNull(bondsOn.day) : null;
+  const bondsBlock: Record<string, unknown> = Object.create(null);
+  const bondsAdded: string[] = [];
+  for (const name of instruments) {
+    if ((bondCount.get(normal(name)) ?? 0) > 1) { notAdded.push({ scheme: name, from: 'bonds', reason: BONDS_TWICE_TEXT }); continue; }
+    bondsBlock[name] = { ...bonds!.records[name]!, uploaded: true, ...(bondsDay !== null ? { asOnDay: bondsDay, ...(bondsOn!.from !== 'typed' ? { asOnFrom: bondsOn!.from } : {}) } : {}) };
+    bondsAdded.push(name);
+  }
   return {
-    sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS },
-    added, notAdded,
+    sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS, ...(bondsAdded.length > 0 ? { BONDS_UPLOAD: bondsBlock } : {}) },
+    added, notAdded, bondsAdded,
     readAsFractions: [...(soa?.report.readAsFractions ?? [])],
     asOn: day !== null ? { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: METHOD_OF[from] } } : missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
   };

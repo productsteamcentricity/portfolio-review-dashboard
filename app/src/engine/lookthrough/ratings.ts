@@ -69,8 +69,14 @@ export function parseRatingMap(raw: unknown): RatingMap {
   return { version: o.version, approved: o.approved, byKey, labels };
 }
 
+/** The agency's name in front of a grade and the outlook after it, as an uploaded bonds file may write them ("CRISIL AAA/Stable"). */
+export const AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
+export const OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
+
+/** The place of a label; a label the map does not carry is read once more without the agency's name and the outlook (D218: the
+ * live page files "CRISIL AAA" by its first letter, KI-023). No vendor record carries either, so only an uploaded file is touched. */
 export function ratingOf(map: RatingMap, label: string): RatingMapping | null {
-  return map.byKey.get(ratingKey(label)) ?? null;
+  return map.byKey.get(ratingKey(label)) ?? map.byKey.get(ratingKey(String(label ?? '').trim().replace(AGENCY, '').replace(OUTLOOK, ''))) ?? null;
 }
 
 /** The seven groups' exposure, with a group of its own for labels the map does not carry. */

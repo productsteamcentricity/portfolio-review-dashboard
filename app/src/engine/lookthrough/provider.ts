@@ -8,7 +8,9 @@
 //      gold bond by its product or name (the owner's ruling of 3 Dec 2026: "excluded by design"): outside the equity and debt
 //      look-through;
 //   3. any other fund of funds, by its name or category: no look-through (M12);
-//   4. SIF and the classes of PRODUCT_CLASS_RULES: no data exists;
+//   4. SIF and the classes of PRODUCT_CLASS_RULES: no data exists; except (W-188, D215) a bond, NCD or debenture held
+//      directly (a bond class of the rules) whose name, once normalised, is an instrument of the analyst's bonds file
+//      (BONDS_UPLOAD, client-uploads.ts): its debt look-through is that record, the whole value in debt;
 //   5. an arbitrage category or the asset class Hybrid: HYBRID_ANALYTICS, else EQUITY_ANALYTICS; Debt: DEBT_ANALYTICS;
 //      any other class: EQUITY_ANALYTICS. Before it (CR-0017, ownHybridRecord): a retirement or children's fund, and a scheme
 //      the base file tags Debt that MF_PERF files as a hybrid, read their hybrid record.
@@ -54,6 +56,8 @@ export type LookthroughSources = Record<LookthroughBlockName, Block | null> & {
   /** The vendor's negative rows of the hybrid schemes, by HYBRID_ANALYTICS key (data/refdata/vendor-rows/
    * HYBRID_NEGATIVE_ROWS.json; hybrid.ts). Absent or null: no scheme's rows were read, and every record is split as stored. */
   HYBRID_ROWS?: Block | null;
+  /** W-188: the instruments of the analyst's bonds file (client-uploads.ts withClientUploads), by name; absent or null: none. */
+  BONDS_UPLOAD?: Block | null;
   asOn: Partial<Record<LookthroughBlockName, Value<DayNumber>>>;
 };
 
@@ -112,6 +116,8 @@ export type LookthroughContext = {
   match: MatchContext;
   stocks: StockIndex;
   pools: Readonly<Record<AnalyticsBlock, Pools>>;
+  /** W-188: the bonds file's instrument keys by normalised name; empty without the file. */
+  bonds: ReadonlyMap<string, readonly string[]>;
 };
 
 const isUploaded = (e: unknown): boolean => (e as { uploaded?: unknown } | null)?.uploaded === true;
@@ -154,11 +160,32 @@ export function buildLookthroughContext(sources: LookthroughSources, match: Matc
       HYBRID_ANALYTICS: poolsOf('HYBRID_ANALYTICS', sources.HYBRID_ANALYTICS, match),
       DEBT_ANALYTICS: poolsOf('DEBT_ANALYTICS', sources.DEBT_ANALYTICS, match),
     },
+    bonds: bondsByName(sources.BONDS_UPLOAD ?? null),
   };
 }
 
-/** One record of the analytics blocks. */
-export type Found = { block: AnalyticsBlock; key: string; uploaded: boolean };
+/** W-188: the bonds file's keys by normalised name (nameKey; a name that normalises to nothing is left out). */
+function bondsByName(block: Block | null): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const k of Object.keys(block ?? {})) {
+    const n = nameKey(k);
+    if (n === '') continue;
+    const list = out.get(n);
+    if (list) list.push(k); else out.set(n, [k]);
+  }
+  return out;
+}
+
+/** W-188 (D215): the bonds file's record of a directly held bond: the one instrument whose normalised name is the holding's;
+ * none, or two of one name (withClientUploads keeps neither, so this is a guard), gives null. */
+export function bondRecordOf(h: Holding, ctx: Pick<LookthroughContext, 'bonds'>): string | null {
+  const n = nameKey(h.instrumentName);
+  const list = n === '' ? undefined : ctx.bonds.get(n);
+  return list !== undefined && list.length === 1 ? list[0]! : null;
+}
+
+/** One record of the analytics blocks; `bonds` (W-188): read from BONDS_UPLOAD, a debt record of the bonds file. */
+export type Found = { block: AnalyticsBlock; key: string; uploaded: boolean; bonds?: true };
 
 /**
  * The record of a resolved fund: its own (rekeyBlock), else its scheme's other option (lookThroughKey), else its other
@@ -331,7 +358,13 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   }
 
   const cls = holdingClass(h.product, ctx.match.rules, h.instrumentName);
-  if (cls.kind === 'other') return exclude('class-without-data', cls.label);
+  if (cls.kind === 'other') {
+    /* W-188 (D215): a bond held directly, named in the bonds file: its debt look-through, the whole value in debt */
+    const bond = cls.productClass === 'BOND' ? bondRecordOf(h, ctx) : null;
+    if (bond === null) return exclude('class-without-data', cls.label);
+    out.expected = ['debt'];
+    return readRecord(h, out, { block: 'DEBT_ANALYTICS', key: bond, uploaded: true, bonds: true }, ctx);
+  }
   const c = cls.productClass;
   if (c === 'SIF') return exclude('class-without-data', 'SIF');
 
@@ -379,7 +412,7 @@ function ownHybridRecord(h: Holding, ctx: LookthroughContext): Found | null {
 /** Fills a holding's look-through from one record. Exported for the parity test, which gives it the live page's record. */
 export function readRecord(h: Holding, base: HoldingLookthrough, found: Found, ctx: LookthroughContext): HoldingLookthrough {
   const out: HoldingLookthrough = { ...base, exclusions: [] };
-  const e = (ctx.sources[found.block] as Block)[found.key] as Weights;
+  const e = ((found.bonds ? ctx.sources.BONDS_UPLOAD : ctx.sources[found.block]) as Block)[found.key] as Weights;
   out.sourceKey = found.key;
   out.provider = !found.uploaded ? PROVIDER_OF[found.block] : found.block === 'DEBT_ANALYTICS' ? 'bonds-upload' : 'soa-upload';
   out.resolvedPct = RESOLVED(found.uploaded ? 'uploaded statement' : found.block);

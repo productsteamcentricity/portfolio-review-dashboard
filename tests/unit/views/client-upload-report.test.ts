@@ -3,7 +3,7 @@
 // rows (tests/fixtures/make-client-uploads.ts): every list the readers return is shown (scale, read as fractions, over 100%,
 // not read, spellings, rows skipped by reason with the hedge note), an uploaded-twice pair is said plainly, a name equal to an
 // embedded scheme says which one the holding used, the engine's record key (" (*)") is never printed, a refusal shows the
-// reader's sentence and details and keeps nothing; the bonds slot says "read and checked; not yet used". The slot's markup
+// reader's sentence and details and keeps nothing; the bonds slot says, instrument by instrument, which holding uses it or why none does (W-188). The slot's markup
 // (ui/components/client-upload-slot.tsx) prints every string as text: a scheme named like markup stays text.
 
 import path from 'node:path';
@@ -18,10 +18,10 @@ import { readBonds } from '../../../app/src/ingest/bonds.ts';
 import { withClientUploads } from '../../../app/src/engine/lookthrough/client-uploads.ts';
 import type { LookthroughSources } from '../../../app/src/engine/lookthrough/provider.ts';
 import {
-  BONDS_NOT_USED_TEXT, CLIENT_SLOT_HELP, SAME_NAME_TEXT, SOA_DATE_TEXT, TWICE_EXPLAINED, clientUploadSlotView, isTooLarge, tooLargeRefusal,
+  BOND_NOT_HELD_TEXT, BOND_TWICE_LINE, BONDS_RULE_TEXT, CLIENT_SLOT_HELP, SAME_NAME_TEXT, SOA_DATE_TEXT, TWICE_EXPLAINED, clientUploadSlotView, isTooLarge, tooLargeRefusal,
   type ClientSlotContext, type ClientSlotVM,
 } from '../../../app/src/views/client-upload-report.ts';
-import { SOA_HEADER, alphaRows, bondsFile, holdingCells, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
+import { BONDS_HEADER, SOA_HEADER, alphaRows, bondsFile, holdingCells, soaRow, twoRows } from '../../fixtures/make-client-uploads.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -228,19 +228,35 @@ describe('W-63b C3: safe text, and a merge that failed', () => {
 });
 
 describe('the direct-bonds slot', () => {
-  test('read and checked; not yet used in the look-through; the counts and the blank-allocation default', () => {
+  test('W-188: the counts, the blank-allocation default, and instrument by instrument what is used and why not', () => {
     const r = readBonds([...bondsFile(), ['Echo NCD', null, 'AA', 'Echo Ltd'], ['echo ncd', 50, 'AA', 'Echo Ltd'], ['', 10, 'AA', 'X']]);
     assert.ok(r.ok);
     const b: LoadedBonds = { fileName: 'b.xlsx', bytes: 10, sha256: '0'.repeat(64), sheet: 'Bonds', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
     const vm = clientUploadSlotView('bonds', slot(b), ctxOf(soaLoaded([SOA_HEADER, ...alphaRows('Alpha')])));
-    assert.equal(vm.chip, 'Read, not used');
+    assert.equal(vm.chip, 'Read, not used by any holding');
     assert.deepEqual(lines(vm, 'counts'), [
       '5 instruments read, 6 rows used, from the sheet "Bonds" (the simple bonds layout).',
       '1 row skipped: no Instrument Name.',
       '1 instrument with a single row and a blank % Allocation read as 100.',
     ]);
     assert.deepEqual(lines(vm, 'near-names'), ['"Echo NCD", "echo ncd"']);
-    assert.deepEqual(lines(vm, 'use'), [BONDS_NOT_USED_TEXT]);
+    // the merge of this context has no bonds file: every instrument is "not held" (the twice rule is the engine's, below)
+    assert.deepEqual(lines(vm, 'use'), [...Object.keys(b.records).map((k) => `${k}: ${BOND_NOT_HELD_TEXT}`), BONDS_RULE_TEXT]);
+    assert.doesNotMatch(all(vm), /not yet used|engine|KI-/);
+  });
+
+  test('W-188: a used instrument names its holding, says a row total other than 100; one name twice: neither is used', () => {
+    const r = readBonds([BONDS_HEADER, ['Golf NCD 2031', 60, 'AAA', 'Golf Ltd'], ['Golf NCD 2031', 30, 'AA', 'Golf Ltd'], ['Hotel NCD', 100, 'AAA', 'Hotel Ltd'], ['HOTEL  NCD', 100, 'AA', 'Hotel Ltd']]);
+    assert.ok(r.ok);
+    const b: LoadedBonds = { fileName: 'b.xlsx', bytes: 10, sha256: '0'.repeat(64), sheet: 'Bonds', records: r.ok ? r.records : {}, report: r.ok ? r.report : (null as never) };
+    const { sources: _s, ...merge } = withClientUploads(SOURCES, null, { records: b.records, report: b.report });
+    const lt = { scopes: [], unassigned: {} as never, holdings: [{ holdingId: 'h1', provider: 'bonds-upload', sourceKey: 'Golf NCD 2031', equity: null, debt: { weightPct: 100 } }] as unknown as HoldingLookthrough[] } as unknown as ReviewLookthrough;
+    const vm = clientUploadSlotView('bonds', slot(b), { baseAccepted: true, merge, lookthrough: lt, lookthroughError: null, holdings: [{ id: 'h1' as never, instrumentName: 'Golf NCD 2031' }] });
+    assert.equal(vm.chip, 'In use, see the notes');
+    assert.deepEqual(lines(vm, 'use'), [
+      'Golf NCD 2031: used by Golf NCD 2031. Its rows add to 90.00%, so each row is read as a share of that total.',
+      `Hotel NCD: ${BOND_TWICE_LINE}`, `HOTEL NCD: ${BOND_TWICE_LINE}`, BONDS_RULE_TEXT,
+    ]);
   });
 });
 

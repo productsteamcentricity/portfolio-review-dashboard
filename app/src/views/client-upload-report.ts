@@ -51,9 +51,14 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
   bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer, or a vendor Debt Analytics sheet). It is NOT the PMS/AIF performance file, which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
 };
 
-/** Default awaiting the owner (the Moderator's addition 3): true today, the engine does not route a directly held bond to the
- * debt look-through (engine/lookthrough/client-uploads.ts BONDS_NOT_ROUTED_TEXT). */
-export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through: the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
+/** W-188 (D215): the rule of the bonds file, said once under its instruments. */
+export const BONDS_RULE_TEXT = 'An instrument is used by a bond, NCD or debenture held directly whose name is the same once letter case, punctuation and words such as plan or growth are set aside; its rating and issuer shares go to section 4\'s debt look-through, with the whole value in debt. Yield and duration are not in the file, so their averages do not change.';
+/** W-188: an instrument no holding uses. */
+export const BOND_NOT_HELD_TEXT = 'not used: no bond held directly in this review has this name.';
+/** W-188: two instruments of one normalised name (engine/lookthrough/client-uploads.ts BONDS_TWICE_TEXT). */
+export const BOND_TWICE_LINE = 'not used: another instrument of the file has the same name once normalised, so neither is used.';
+/** W-188: an instrument whose rows do not add to 100 (the reader's rule, as the live page's: each row a share of the total). */
+export const bondTotalLine = (total: number): string => `Its rows add to ${formatIndian(total, 2)}%, so each row is read as a share of that total.`;
 /** The uploaded statement's date when there is none: the statements state none, the analyst typed none, the base file gives no
  * Valuation Date and the review has no as-on date (W-95: only then does "date not stated" stay; the owner's rulings of 8 and
  * 10 Dec 2026). W-81: the box of this slot is where the analyst types it (the owner's ruling of 7 Dec 2026). */
@@ -281,7 +286,13 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
     const status = `${chip}. ${file}`; // C1 (Gate B): the outcome is announced with the status
     return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
   }
-  return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status: `Read, not used. ${file}`, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
+  // W-188 (D215): "In use" when a holding draws its debt look-through from an instrument of the file
+  const bonds = slot.loaded as LoadedBonds;
+  const users = bondUsers(ctx);
+  const used = Object.keys(bonds.records).some((k) => (users.get(k) ?? []).length > 0);
+  const notAll = Object.keys(bonds.records).some((k) => (users.get(k) ?? []).length === 0);
+  const chip = !used ? 'Read, not used by any holding' : notAll ? 'In use, see the notes' : 'In use';
+  return { ...base, chip, tone: used && !notAll ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status: `${chip}. ${file}`, notes: bondsNotes(bonds, ctx, users), canRemove: true, disabledReason: null };
 }
 
 /** `scope` (W-73b): where the counts were taken, when not every row of the file ("in the schemes not refused"); `unscoped`
@@ -410,7 +421,22 @@ function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNot
   return { id: 'use', heading, lines };
 }
 
-function bondsNotes(b: LoadedBonds): ClientNoteList[] {
+/** W-188: the holdings that draw their debt look-through from each instrument of the bonds file (provider "bonds-upload", by
+ * its key, the instrument's name), by name as the review shows them. */
+function bondUsers(ctx: ClientSlotContext): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (!ctx.lookthrough) return out;
+  const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
+  for (const h of ctx.lookthrough.holdings) {
+    if (h.provider !== 'bonds-upload' || h.sourceKey === null || !drawsWeight(h)) continue;
+    const list = out.get(h.sourceKey) ?? [];
+    list.push(names.get(h.holdingId) ?? 'a holding');
+    out.set(h.sourceKey, list);
+  }
+  return out;
+}
+
+function bondsNotes(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap<string, readonly string[]>): ClientNoteList[] {
   const r = b.report;
   const read = r.layout === 'simple'
     ? `${plural(r.recordsRead, 'instrument', 'instruments')} read, ${plural(r.rowsRead ?? 0, 'row', 'rows')} used, from the sheet ${q(b.sheet)} (the simple bonds layout).`
@@ -419,6 +445,24 @@ function bondsNotes(b: LoadedBonds): ClientNoteList[] {
   if (r.blankAllocationRead100 > 0) lines.push(`${plural(r.blankAllocationRead100, 'instrument', 'instruments')} with a single row and a blank % Allocation read as 100.`);
   const notes: ClientNoteList[] = [{ id: 'counts', heading: 'Read', lines }];
   if (r.nearNames.length) notes.push({ id: 'near-names', heading: 'Spellings that may be one instrument (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
-  notes.push({ id: 'use', heading: 'Used in the look-through', lines: [BONDS_NOT_USED_TEXT] });
+  notes.push({ id: 'use', heading: 'Used in the look-through', lines: bondUseLines(b, ctx, users) });
   return notes;
+}
+
+/** W-188 (D215): instrument by instrument, in the file's order: used by which holding, or not used and why; then the rule. */
+function bondUseLines(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap<string, readonly string[]>): string[] {
+  const m = ctx.merge;
+  if (!m && ctx.mergeError) return [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`];
+  if (!m) return ['The page carries no look-through data, so the file is not used.'];
+  if (!ctx.lookthrough) return [ctx.lookthroughError ? `The look-through could not be computed (${safe(ctx.lookthroughError)}), so no holding uses the file.` : 'The look-through is not computed, so no holding uses the file.'];
+  const twice = new Set(m.notAdded.filter((n) => n.from === 'bonds').map((n) => n.scheme));
+  const lines = Object.keys(b.records).map((k) => {
+    const who = users.get(k) ?? [];
+    const w = b.records[k]!.weight ?? Number.NaN;
+    const total = b.report.layout === 'simple' && Number.isFinite(w) && w > 0 && w < 1e21 && Math.abs(w - 100) > 1e-9 ? ` ${bondTotalLine(w)}` : '';
+    if (twice.has(k)) return `${sch(k)}: ${BOND_TWICE_LINE}`;
+    if (who.length === 0) return `${sch(k)}: ${BOND_NOT_HELD_TEXT}`;
+    return `${sch(k)}: used by ${who.join(', ')}.${total}`;
+  });
+  return [...lines, BONDS_RULE_TEXT];
 }
