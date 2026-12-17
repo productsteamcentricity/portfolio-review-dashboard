@@ -143,6 +143,9 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const c27 = titled(slides, C27_TITLE).flatMap((s) => tableText(s).slice(1));
     assert.deepEqual(tableText(titled(slides, C27_TITLE)[0]!)[0], [...C27_HEADS]);
     assert.deepEqual(c27, flat(proseCopy(c27Rows(after.worksheet)).map((r) => r.cells.map((c) => c.text))));
+    // D209: amounts in two decimals as on the live slide (the screen's box keeps the stored digits)
+    for (const r of c27) for (const t of r.slice(0, 7)) assert.ok(!/\d\.\d{3,}/.test(t), t);
+    assert.equal(C27_COLW.reduce((a, b) => a + b, 0), 934);
     const v = rbDeckVMs(deckInputsOf(store.get())!, after);
     const sheet = titled(slides, C28_TITLE);
     assert.deepEqual(tableText(sheet[0]!)[0], proseCopy([...RB.sheetHeads]));

@@ -34,13 +34,16 @@ export const C40_ACTION: Readonly<Record<string, { fill: ColourToken; color: Col
   'New Addition': { fill: 'grey85', color: 'ink' }, 'Top-Up': { fill: 'grey75', color: 'ink' },
 };
 
+/** The draft sentence as a client slide prints it (the screen's AIA.draft names the browser and the embedded data). */
+export const C40_DRAFT = 'This is a draft for the adviser to review, not an instruction. Every figure is computed from the portfolio file and the fund data of this review.';
+
 /** The deck's draft line (the live footnote's first sentence) and the data dates. */
 export function c40Draft(P: AiaResult): string {
   const v = P.vintages;
-  return `*A draft for the adviser, not an instruction. Every figure is computed in the browser from the loaded portfolio and the embedded reference data. `
+  return `*A draft for the adviser, not an instruction. Every figure is computed from the portfolio file and the fund data of this review. `
     + `A full redemption requires at least two independent faults of the fund, one of them from rules 1–4, and a funded destination. `
     + `AMC concentration is assessed at the ${P.amcCap}% Centricity house cap, on the mutual-fund book. `
-    + `Ranks ${P.packLoaded ? v.ranks || DASH : 'not loaded (MF Screener data pack)'} · manager history ${v.fmgr || DASH} · performance ${v.performance || DASH} · analytics ${v.analytics || DASH}.`;
+    + `Ranks ${P.packLoaded ? v.ranks || DASH : 'not used, so no fund score is shown'} · manager history ${v.fmgr || DASH} · performance ${v.performance || DASH} · analytics ${v.analytics || DASH}.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -103,7 +106,7 @@ function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, 
 
 export const C40_PAIR_HEADS = ['Fund to be rebalanced', 'Score', 'Rebal. amount', 'Total CMV', 'Actionable', 'Rebalancing opportunity', 'Score', 'Amount invested', 'Total CMV'] as const;
 export const C40_PAIR_COLW = [216, 52, 77, 73, 92, 216, 52, 80, 76] as const;
-const scoreCell = (score: number | null | undefined, rank: string, pack: boolean): string => (score == null ? (pack ? 'not ranked' : 'no pack loaded') : `${score.toFixed(1)}${rank ? `\n${rank}` : ''}`);
+const scoreCell = (score: number | null | undefined, rank: string, pack: boolean): string => (score == null ? (pack ? 'not ranked' : DASH) : `${score.toFixed(1)}${rank ? `\n${rank}` : ''}`);
 
 export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   const n = (v: number): string => formatAmountPlain(v, unit);
@@ -139,13 +142,19 @@ export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   return rows;
 }
 
-export function c40PairLead(P: AiaResult, unit: DisplayUnit): string[] {
-  const { retainedFully } = aiaActing(P);
+export function c40PairLead(unit: DisplayUnit): string[] {
   return [
     `*“Total CMV” is the whole position — Regular and Direct plans together where both are held; for a destination it is the value after the trade. Amounts in ${unitName(unit)}.`,
+    C40_DRAFT,
+  ];
+}
+
+/** What gives way to the slide notes when the footnote's two lines are full. */
+export function c40PairGeneral(P: AiaResult): string[] {
+  const { retainedFully } = aiaActing(P);
+  return [
     'Where a fund is rebalanced into more than one destination its own cells are shown once, on the first line. The grand total sums the source columns and the amount invested; the destination CMV is totalled over DISTINCT destination funds, because a fund fed by more than one source appears on more than one line.',
     ...(retainedFully.length ? [`${retainedFully.length} holding${retainedFully.length === 1 ? '' : 's'} retained in full are not listed.`] : []),
-    AIA.draft,
   ];
 }
 
@@ -180,9 +189,9 @@ export function c40Renderer(P: AiaResult, unit: DisplayUnit, measure: Measure): 
     const base = { logo: ctx.logo, measure, previewMarker: ctx.previewMarker };
     const pairs = c40PairRows(P, unit);
     if (pairs.length) {
-      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: 'Funds to be rebalanced, and the rebalancing opportunity (draft)', heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: c40PairLead(P, unit), general: [] }).pages;
+      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: 'Funds to be rebalanced, and the rebalancing opportunity (draft)', heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: c40PairLead(unit), general: c40PairGeneral(P) }).pages;
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Analyst Rationale`, label: 'Why each holding is acted on (draft)', heads: C40_RATIONALE_HEADS, colW: C40_RATIONALE_COLW, rows: c40RationaleRows(P, unit),
-        lead: ['*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', AIA.draft], general: [] }).pages;
+        lead: ['*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT], general: [] }).pages;
     }
     if (P.notAssessed.length) {
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Not Assessed`, label: 'Holdings with too little reference data', heads: C40_NA_HEADS, colW: C40_NA_COLW, rows: c40NaRows(P, unit),

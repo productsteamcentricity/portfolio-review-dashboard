@@ -65,7 +65,7 @@ describe('DIV-08 on typed rows', () => {
     assert.equal(x.text!.parts.diagnosis, 'Romeo Value Fund holds about 65.00% of its portfolio in line with the Nifty 500: active fees for index-like holdings.');
     assert.equal(DIV_08_BANK_TEXT.replace(', and its three-year alpha is {alpha}', '').replace('{fund}', 'Romeo Value Fund').replace('{index_like_pct}', '65.00%').replace('{index}', 'Nifty 500'), x.text!.parts.diagnosis);
     // W-60b M1: the uncompared part said once, as what it is (cash or unmatched holdings), and what the active share is a share of
-    assert.equal(x.text!.parts.evidence, 'Romeo Value Fund: active share 35.00% of its portfolio against the Nifty 500, its category index (index proxied by Test Nifty 500 Index Fund-Reg(G), holdings of 2026-10-31); 12.87% of the fund is cash or holdings that cannot be matched to a listed company, and counts as different from the index.');
+    assert.equal(x.text!.parts.evidence, 'Romeo Value Fund: active share 35.00% of its portfolio against the Nifty 500, its category index (index proxied by Test Nifty 500 Index Fund-Reg(G), holdings of 31 Oct 2026); 12.87% of the fund is cash or holdings that cannot be matched to a listed company, and counts as different from the index.');
     assert.doesNotMatch(x.text!.full, /default awaiting|across the/, 'W-60b M2: the default markers are not in the text; M1: no second coverage clause');
     assert.deepEqual(x.observation.fills![CARD_NOTES_FILL]!.split(String.fromCharCode(10)).slice(0, 2), [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT]);
     assert.deepEqual(lintObservationText(x.text!.full), []);
@@ -163,7 +163,7 @@ describe('DIV-08 through the engine, per scope', () => {
     const cards = div08(c);
     assert.equal(cards.length, 1);
     assert.equal(cards[0]!.text!.parts.diagnosis, 'Romeo Value Fund-Reg(G) holds about 65.00% of its portfolio in line with the Nifty 500: active fees for index-like holdings.');
-    assert.match(cards[0]!.text!.parts.evidence, /active share 35\.00% of its portfolio against the Nifty 500, its category index \(index proxied by Test Nifty 500 Index Fund-Reg\(G\), holdings of 2026-10-31\); 12\.87% of the fund is cash or holdings that cannot be matched to a listed company, and counts as different from the index\.$/);
+    assert.match(cards[0]!.text!.parts.evidence, /active share 35\.00% of its portfolio against the Nifty 500, its category index \(index proxied by Test Nifty 500 Index Fund-Reg\(G\), holdings of 31 Oct 2026\); 12\.87% of the fund is cash or holdings that cannot be matched to a listed company, and counts as different from the index\.$/);
     const rows = (input.metrics[FUNDS_BY_CATEGORY_INDEX] as { v: CategoryRow[] }).v;
     const papa = rows.find((r) => r.label.startsWith('Papa'))!;
     assert.ok(Math.abs(papa.activeShare! - 72.874) < 1e-9);

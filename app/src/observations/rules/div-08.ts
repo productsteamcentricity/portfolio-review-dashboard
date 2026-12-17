@@ -89,11 +89,13 @@ export const CARD_NOTES_FILL = 'card_notes';
 export const CATEGORY_INDEX_DEFAULT = 'The category index is the index of the category\'s documented benchmark: a default awaiting the owner.';
 export const PROXY_DEFAULT = 'The proxy fund (the largest index fund or ETF of that index by AUM, Q-30) is a default awaiting the owner.';
 export const EVIDENCE_WORDING_DEFAULT = 'The wording of the evidence, including the cash and unmatched part, is a default awaiting the owner.';
-export const ALPHA_NOT_TESTED = 'the large-cap clause (negative three-year alpha) was not tested: no engine gives a three-year alpha per fund to the observations';
+export const ALPHA_NOT_TESTED = 'the large-cap clause (negative three-year alpha) was not tested: no three-year alpha per fund is in this review\'s data';
 
 /** The proxy as the evidence names it: "index proxied by <fund>, holdings of <date>". */
 export function proxyNote(r: Pick<CategoryRow, 'proxyFund' | 'proxyAsOn'>): string {
-  return `index proxied by ${r.proxyFund ?? 'no fund'}, holdings of ${r.proxyAsOn ?? 'no recorded date'}`;
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.proxyAsOn ?? '');
+  const day = d ? `${Number(d[3])} ${'JanFebMarAprMayJunJulAugSepOctNovDec'.slice((Number(d[2]) - 1) * 3, Number(d[2]) * 3)} ${d[1]}` : r.proxyAsOn;
+  return `index proxied by ${r.proxyFund ?? 'no fund'}, holdings of ${day ?? 'no recorded date'}`;
 }
 
 /** W-60b M1: the part of the fund (sleeve) with no company key is cash or holdings not matched to a listed company: it adds nothing

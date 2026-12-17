@@ -88,16 +88,16 @@ describe('C-09 the hand example, cell by cell', () => {
     assert.ok(!printedAddsUp([100 / 3, 100 / 3, 100 / 3]), '33.3 x 3 is 99.9');
   });
 
-  test('title, heading, chart, table (continued on a second slide), every cell the screen\'s own text', async () => {
+  test('title, heading, chart, the table beside it (D209), every cell the screen\'s own text', async () => {
     const { bytes, result, inv } = await deck(vm, review.totals.counts.withoutClient);
-    // Measured: the header, six body rows, the Grand Total and the share row (9 x 16.8 pt) do not fit the 121.2 pt under
-    // the chart, so the table runs on: Equity and its product under the chart, the rest on slide 2 (an asset row never
-    // ends a page; the header, the Grand Total and the share row on both).
-    assert.equal(result.pages, 2);
-    assert.deepEqual(result.layout.map((l) => [l.chart, l.table]), [[true, true], [false, true]]);
+    // D209: at most five columns, so the table stands beside the chart (x 487 to 947) and the slide is one page.
+    assert.equal(result.pages, 1);
+    assert.deepEqual(result.layout.map((l) => [l.chart, l.table]), [[true, true]]);
+    const box = inv.slides[0]!.shapes.find((x) => x.name === N.table)!;
+    assert.ok(Math.abs(box.x - 487) < 0.1 && Math.abs(box.y - 101.5) < 0.1 && box.x + box.w <= 947.1, `${box.x} ${box.y} ${box.w}`);
     assert.deepEqual(faultLines(packageFaults(readPackage(bytes))), []);
     const s = inv.slides[0]!;
-    assert.deepEqual(inv.slides.map((x) => x.shapes.find((y) => y.name === 'chrome title')!.text), ['CLIENT ALLOCATION (1/2)', 'CLIENT ALLOCATION (2/2)']);
+    assert.deepEqual(inv.slides.map((x) => x.shapes.find((y) => y.name === 'chrome title')!.text), ['CLIENT ALLOCATION']);
     assert.equal(s.shapes.find((x) => x.name === N.heading)!.text, C09_HEADING);
     assert.equal(C09_HEADING, 'Asset mix of each client (% of that client\'s market value)');
     assert.equal(s.shapes.find((x) => x.name === N.tableLabel)!.text, `Client Allocation ${vm.meta.unitHeader}`);

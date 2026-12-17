@@ -119,7 +119,7 @@ export function entityNames(id: string) {
  * widths: page 1 of a block holds the heading (y 76), the chart (y 99.5 to 344.5) and the table's label (y 350.5); the
  * table starts at y 373.8 with 121.2 pt to the footnote line, of which the header, the Grand Total and the "% of total
  * CMV" row take 50.4 pt at one line each. Continuation pages hold the table's label at y 76 and the table from y 101.5
- * (C-08's places).
+ * (C-08's places). These are the places of a block of more than five columns; a smaller block is drawn beside the chart (D209).
  */
 export const ENTITY_LAYOUT = {
   /** Columns of entities per block (C-17's pattern): each block has its own chart on its first page. */
@@ -135,6 +135,11 @@ export const ENTITY_LAYOUT = {
     productIndent: 14,
     border: 0.5,
   },
+  /**
+   * D209 (the Moderator's decision under the owner's delegation, 17 Dec 2026; he can overturn it): a block of at most `cols`
+   * columns has its table beside the chart, from the continuation pages' places, so an ordinary family's slide is one page.
+   */
+  beside: { cols: 5, x: 487, w: 460, labelW: 130, totalW: 62, maxColW: 80 },
   /** A category label wider than this share of its slot is drawn at -45 degrees, so it is never cut or overlapped. */
   labelSlotShare: 0.9,
   /**
@@ -277,29 +282,33 @@ export function renderEntityAllocation(
   ];
   const share: BodyRow = { kind: 'share', label: MATRIX_WORDS.share, cells: matrix.columns.map((c) => c.share), total: null };
 
-  type Page = { block: number; cols: number[]; chart: boolean; rows: BodyRow[]; headerH: number; heights: Map<BodyRow, number>; widths: number[] };
+  type Page = { block: number; cols: number[]; chart: boolean; rows: BodyRow[]; headerH: number; heights: Map<BodyRow, number>; widths: number[]; beside: boolean };
   const pages: Page[] = [];
   const blocks: number[][] = [];
   for (let i = 0; i < matrix.columns.length; i += L.cols) blocks.push(matrix.columns.slice(i, i + L.cols).map((_c, k) => i + k));
   blocks.forEach((cols, b) => {
-    const widths = [t.labelW, ...cols.map(() => t.colW), t.totalW];
+    const B = L.beside;
+    const beside = cols.length <= B.cols;
+    const widths = beside
+      ? [B.labelW, ...cols.map(() => Math.min(B.maxColW, (B.w - B.labelW - B.totalW) / cols.length)), B.totalW]
+      : [t.labelW, ...cols.map(() => t.colW), t.totalW];
     const headerH = rowHeight([MATRIX_WORDS.assetClass, ...cols.map((c) => (matrix.columns[c] as EntityMatrixVM['columns'][number]).label), MATRIX_WORDS.total], widths, true, t.margin[3], measure);
     const textsOf = (r: BodyRow): string[] => [r.label, ...cols.map((c) => figureText(r.cells[c] as Figure)), r.total ? figureText(r.total) : ''];
     const heights = new Map<BodyRow, number>([...body, share].map((r) => [r, rowHeight(textsOf(r), widths, rowStyle(r.kind).bold, leftOf(r.kind), measure)]));
     const shareH = heights.get(share) as number;
     const next = { top: t.continuedY, bottom: t.bottom - shareH };
-    const first = { top: t.firstY, bottom: t.bottom - shareH };
+    const first = beside ? next : { top: t.firstY, bottom: t.bottom - shareH };
     // The table starts under the chart only when that room holds the header, the Grand Total and the first group's
     // first two rows (an asset row never ends a page), and is at least MIN_TABLE_ROOM (C-15); else on the next page.
     const total = body.find((r) => r.kind === 'total');
     const lead = body.filter((r) => r.kind !== 'total').slice(0, 2).reduce((s, r) => s + (heights.get(r) as number), 0);
-    const underChart = t.bottom - t.firstY >= MIN_TABLE_ROOM
+    const underChart = beside || t.bottom - t.firstY >= MIN_TABLE_ROOM
       && first.bottom - first.top - headerH - (total ? (heights.get(total) as number) : 0) >= lead;
     const split = paginateTable(body, body.map((r) => heights.get(r) as number), underChart ? first : next, next, headerH, {
       isTotal: (r) => r.kind === 'total', isGroupHeader: (r) => r.kind === 'asset',
     });
-    if (!underChart) pages.push({ block: b, cols, chart: true, rows: [], headerH, heights, widths });
-    split.forEach((p, i) => pages.push({ block: b, cols, chart: underChart && i === 0, rows: [...p.rows, share], headerH, heights, widths }));
+    if (!underChart) pages.push({ block: b, cols, chart: true, rows: [], headerH, heights, widths, beside });
+    split.forEach((p, i) => pages.push({ block: b, cols, chart: underChart && i === 0, rows: [...p.rows, share], headerH, heights, widths, beside }));
   });
 
   const figures: FigureLocation[] = [];
@@ -387,15 +396,17 @@ export function renderEntityAllocation(
       }
     }
     if (pg.rows.length === 0) return;
-    const labelY = pg.chart ? L.tableLabel.firstY : L.tableLabel.continuedY;
-    sectionLabel(slide, L.tableLabel.x, labelY, L.tableLabel.textW, { text: caption, name: names.tableLabel });
-    const tableY = pg.chart ? t.firstY : t.continuedY;
+    const under = pg.chart && !pg.beside;
+    const x = pg.chart && pg.beside ? L.beside.x : t.x;
+    const labelY = under ? L.tableLabel.firstY : L.tableLabel.continuedY;
+    sectionLabel(slide, x, labelY, pg.chart && pg.beside ? L.beside.w - 14 : L.tableLabel.textW, { text: caption, name: names.tableLabel });
+    const tableY = under ? t.firstY : t.continuedY;
     const header: PptxTableCell[] = [MATRIX_WORDS.assetClass, ...pg.cols.map((c) => (matrix.columns[c] as EntityMatrixVM['columns'][number]).label), MATRIX_WORDS.total].map((h) => ({
       text: h, options: { bold: true, color: colour('white'), fill: { color: colour('ink') }, align: 'center', valign: 'middle', border: borders() },
     }));
     const rowH = [pg.headerH, ...pg.rows.map((r) => pg.heights.get(r) as number)];
     slide.addTable([header, ...pg.rows.map((r) => cellsOf(r, pg.cols))], {
-      ...inchBox({ x: t.x, y: tableY, w: pg.widths.reduce((a, b) => a + b, 0), h: rowH.reduce((a, b) => a + b, 0) }),
+      ...inchBox({ x, y: tableY, w: pg.widths.reduce((a, b) => a + b, 0), h: rowH.reduce((a, b) => a + b, 0) }),
       colW: pg.widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
       margin: t.margin, autoPage: false, objectName: names.table,
     });
