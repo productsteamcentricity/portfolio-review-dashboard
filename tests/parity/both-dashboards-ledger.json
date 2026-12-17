@@ -61,14 +61,6 @@
    "new": "^—$"
   },
   {
-   "id": "BD-06",
-   "status": "decided",
-   "subject": "ips",
-   "key": "portfolio cost",
-   "reference": "OD-9, KI-059 (IP-08, CO-01)",
-   "note": "Portfolio cost: a fund without a base ratio is left out."
-  },
-  {
    "id": "BD-07",
    "status": "decided",
    "subject": "ips|debt|post debt|impact",
@@ -87,13 +79,6 @@
    "note": "A subtotal's expense ratio is left blank: the schemes' ratios added up are not the ratio of the subtotal.",
    "kind": "differs",
    "new": "^$"
-  },
-  {
-   "id": "BD-09",
-   "status": "decided",
-   "subject": "cost",
-   "reference": "OD-9, KI-059 (CO-01)",
-   "note": "A fund without a base ratio is left out."
   },
   {
    "id": "BD-10",
@@ -126,16 +111,6 @@
    "note": "One Diversified group with the benchmarks of the categories held, each printed once; a category without a named benchmark says so."
   },
   {
-   "id": "BD-13",
-   "status": "decided",
-   "subject": "performance",
-   "file": "deck",
-   "key": "^direct equity",
-   "reference": "KI-368 (the Direct Equity variant of C-22 is not built)",
-   "note": "Direct Equity has no performance slide; the workbook has its rows.",
-   "kind": "only-live"
-  },
-  {
    "id": "BD-15",
    "status": "open",
    "kind": "only-live",
@@ -154,14 +129,6 @@
    "books": [
     "real-names"
    ]
-  },
-  {
-   "id": "BD-17",
-   "status": "open",
-   "subject": "holdings",
-   "field": "^(xirr|bmxirr)$",
-   "reference": "W184-1",
-   "note": "differs, see W184-1"
   },
   {
    "id": "BD-18",
@@ -197,28 +164,6 @@
    "reference": "D-039 (rounded half up on the decimal digits)",
    "note": "One step in the last printed decimal at an exact half.",
    "within": 0.0101
-  },
-  {
-   "id": "BD-22",
-   "status": "open",
-   "subject": "contributors",
-   "file": "deck",
-   "field": "^cmv$",
-   "reference": "W184-4",
-   "note": "differs, see W184-4",
-   "kind": "only-live"
-  },
-  {
-   "id": "BD-23",
-   "status": "decided",
-   "subject": "contributors",
-   "kind": "only-live",
-   "books": [
-    "family-b",
-    "lakh"
-   ],
-   "reference": "deck-design-system.md C-24 (drawn when IRR data is present)",
-   "note": "Without a transactions file there is no contributors slide."
   },
   {
    "id": "BD-24",
