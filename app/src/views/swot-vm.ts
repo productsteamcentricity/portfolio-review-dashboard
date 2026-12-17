@@ -54,6 +54,12 @@ const components = (s: LookthroughSeries): SwotWeight[] =>
   s.lines.filter((l) => l.kind === 'component').flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
 const largestFirst = (xs: SwotWeight[]): SwotWeight[] => xs.slice().sort((a, b) => b.pct - a.pct);
 
+/** A holding's XIRR and benchmark XIRR, percent numbers, as the SWOT and the glance read them: ONE place, so the source of a
+ * holding's XIRR can be changed here alone (null when missing). */
+export function holdingXirr(h: Pick<Holding, 'xirr' | 'bmXirr'>): { xirr: number | null; bmXirr: number | null } {
+  return { xirr: num(h.xirr), bmXirr: num(h.bmXirr) };
+}
+
 export function swotHoldingOf(h: Holding): SwotHolding {
   const ref = h.instrument;
   const matched = !!ref && ref.vendorKey !== undefined;
@@ -64,8 +70,7 @@ export function swotHoldingOf(h: Holding): SwotHolding {
     product: h.product,
     category: h.categoryLabel ?? '',
     cmv: num(h.cmv) ?? 0,
-    xirr: num(h.xirr),
-    bmXirr: num(h.bmXirr),
+    ...holdingXirr(h),
     src: matched && (cls === 'MF' || cls === 'ETF') ? 'MF' : matched && cls === 'PMS' ? 'PMS' : matched && cls === 'AIF' ? 'AIF' : null,
     share: isDirectEquityProduct(h.product),
     indianIsin: cls === 'EQUITY' && /^IN[E9]/i.test(String(ref?.isin ?? '').trim()),
