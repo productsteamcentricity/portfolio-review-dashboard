@@ -731,3 +731,15 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-tbl td, .mu-tbl th { padding: 1px 3px; font-weight: normal; }
 .mu-tbl input { width: 6.5rem; font: inherit; font-size: 0.8rem; padding: 1px 4px; border: 1px solid var(--c-grey85); color: var(--c-ink); background: var(--c-white); }
 .mu-tbl input.mu-bad { border-color: var(--c-negative); background: var(--c-exit); }
+
+/* W-179: section 6, Current & Sample Portfolio (existing tokens only; no new colour) */
+#cvs { margin-top: 1.25rem; }
+.cvs-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin: 0 0 0.6rem; }
+.cvs-field { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.cvs-field label { font-weight: bold; text-transform: none; letter-spacing: normal; }
+.cvs-field input { font: inherit; width: 7rem; }
+.cvs-num { font: inherit; width: 6rem; text-align: right; }
+.cvs-num.cvs-edited { background: var(--c-tan); border-color: var(--c-gold); font-weight: bold; }
+table.data.cvs-table td.cvs-off { color: var(--c-warn); }
+table.data.cvs-table tr.cvs-comp > * { background: var(--c-panel); }
+table.data.cvs-table tr.cvs-sub > th, table.data.cvs-table th.cvs-sub { padding-left: 1.6rem; font-size: 0.85rem; }

@@ -42,6 +42,7 @@ import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrati
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
 import { MARKET_NONE, type MarketDeck } from './market-update.ts';
 import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
+import { CVS, type CvsVM } from './cvs-vm.ts'; // W-179
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -62,6 +63,8 @@ export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide
  */
 export const R_C09_SCOPE = 'Drawn for the family only: the Client Allocation compares the clients of the whole family';
 /** W-117b, D21 and D36 (the same decisions): C-10 at a client or adviser scope; a hidden matrix as C-09. */
+/** W-179: the live tab shows the whole family only (all clients, all holdings). */
+export const R_C26_SCOPE = 'Drawn for the family only: the Current vs Sample block shows all clients and all holdings';
 export const R_C10_SCOPE = 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family';
 export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
 export const R_C22_NONE = 'No holding has a performance table';
@@ -134,6 +137,8 @@ export type DeckInputs = {
    * with the analyst's edits, or why there are none. Left out: the page carries none (C-04 is then absent with MARKET_NONE).
    */
   market?: MarketDeck | { why: string };
+  /** W-179: section 6's Current vs Sample view-model (the store's), With Rebalancing only; absent in the picker's plan. */
+  cvs?: CvsVM | null;
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
@@ -285,7 +290,10 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const quants = deckQuantsVM(inp, scope);
   if (!quants.present) absent.set('C-20:current', quants.reason);
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
-  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // W-179: C-26 Current vs Sample (Rebalancing section): the family's, as the live tab; absent with the block's own reason
+  if (scope.kind !== 'family') absent.set('C-26', R_C26_SCOPE);
+  else if (inp.cvs ? !inp.cvs.present : !inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value')) absent.set('C-26', inp.cvs && !inp.cvs.present ? inp.cvs.reason : CVS.noReview);
+  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-26']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

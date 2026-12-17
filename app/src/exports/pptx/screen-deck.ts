@@ -25,6 +25,7 @@ import { c21Renderer } from './components/C-21-holdings-sheet.ts';
 import { c22Renderer } from './components/C-22-performance-sheet.ts';
 import { c20Renderer } from './components/C-20-portfolio-quants.ts';
 import { c24Renderer } from './components/C-24-fund-irr.ts';
+import { c26Renderer } from './components/C-26-current-vs-sample.ts'; // W-179
 import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
@@ -203,6 +204,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
     'C-20': (pptx, slide, ctx) => c20Renderer(deckQuantsVM(inp, plan.scope), cambria)(pptx, slide, ctx),
+    // W-179: section 6's Current vs Sample block (the store's view-model; With Rebalancing only)
+    'C-26': (pptx, slide, ctx) => {
+      if (!inp.cvs) throw new Error('C-26: no Current vs Sample view-model');
+      return c26Renderer(inp.cvs, cambria)(pptx, slide, ctx);
+    },
     'C-24': (pptx, slide, ctx) => {
       if (!inp.returns) throw new Error('C-24: no IRR data');
       return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
