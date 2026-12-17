@@ -519,27 +519,30 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // W-172 (the Portfolio quants slide, C-20): re-pinned after comparing every file with the base: each deck that moves equals the
 // base deck once its Portfolio quants slide is taken out, with the "Analytics and overlap" divider where the section had no slide
 // before; every other deck and every workbook is byte-identical.
+// The December 2026 data refresh (CR-0018: MF and SIF as on 15 Dec, PMS and AIF as on 30 Nov 2026): re-pinned after comparing every
+// file with the base's: the new code with the November data gives the old values; every text that moves is a figure, a date, a name
+// or a category of the data, or the PMS and AIF tables' own date, row notes and benchmark line.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "48d5d58aaeaa5c3a6d4540342539ff54fc38052c137c4a4ace72f0598fc70af7",
-  "F02-only-pms": "e492eb8bbf9b12a79e9e13832cde8fd442232b1cc54474d49eb66f721d27aeda",
+  "F02-only-pms": "5ad85ba66cff9210abb5a4d3bfe48798c3652fb3a5f66b562529d489095c10d8",
   "F03-only-shares": "6459fe0ecf803b56826c130129763c67d4ffcfcfd7b0d62a535cdd2be1c2ffdf",
   "F04-one-holding": "b184f112f33cd3278192c7fe362242f8d9060109651b695d21f21867da6d8336",
   "F05-two-matched-overlap": "ffa5acae55ab60a03f3216a6a5b654dc4e8146094a15f0d6e096d818d9a6c8b7",
   "F06-no-benchmark": "be7947247e69b9fbd747e0ae8f3ffc4592d786513372a35c323d4571eca41b3e",
   "F07-stale-monitors": "3a64bc7562eafd4900ed45089e634bf815d4dcbac0bcdd0c2652fbf80ad90c08",
-  "F08-refused-monitor": "c33f7f565e92cfc4c39c4d6406e121325f7ec090d1a403ef648cdc0eb0e63b23",
-  "F09-no-monitors": "35ad7eafec6a665fdf159d53acff70c0a8ff8f9a1eb0260dcb51aa6b863327b3",
-  "F10-aif-mf-house-cap": "0cf0928a3c5752171e8dc144e0d2a22b9d5ba50505f1d54ac2fa830e54c04db5",
+  "F08-refused-monitor": "362c4089272d09e8ce15689b0fc7e2e60005926061356bb0760588424219764a",
+  "F09-no-monitors": "43b5c839e76f8e730250b70710404d45716624996bafa2d77b1542d4648855df",
+  "F10-aif-mf-house-cap": "935b3260eb8274e7599e403265fd59a7f86198e41bcaab963e1a5d068a462519",
   "F11-synthetic-book-pack-scope": "d9f8f9499aacf398cadc6954cac331449898a6ad8dc74c7e33800b9baf4449a6",
-  "F12-two-families-zulu": "e96e52e95e793651b19a82f69d537a1d571855be318d2cac3217d882bcb13307",
+  "F12-two-families-zulu": "bff6d299c9c5f5a89088146d2fbf8c2632a16a300e7e0e122b867fc01008b911",
   "F13-debt-only-invented": "218fe3d3f6ae3a7328c754403ca1f90a20823e78eb027d6cfd7a31afcf786f90",
   "F14-gold-and-cash": "629969206df321e43e51adc0205ff42190bfa87e29aaf92fa00fdec59c33ec87",
   "F15-perf06-shares-missing": "c13ff61d7a6cc3f0eb08c62f13b7cac96cb3d94b72fb85bda9a7fb97f4acb542",
   "F16-shares-partial-lookthrough": "80e29e50bafa514a4b30e5df522c8967419b648d3f9524a866e264b6c288bbda",
   "F17-shares-three-sectors": "985a509cd34cfa79a6a18fd078f341aeb8c9817234ec056201ec2848b7697e3f",
   "F18-low-coverage-many-houses": "d24298903ec32dca763584786c966ae47771b33ecd19b6285759463c68dacd06",
-  "family-a-all-classes": "54f1509f0981668f5b1c16f53ebc042a983e439bab7b57387d175829d91bd0a3",
-  "family-a-fifty": "356e3f17eec4e0c7a9edc054cc0a4dfa5669ce9b12e1770c9803c7bb44a1dc9e",
+  "family-a-all-classes": "60484b409ab13ba82bfd9654adaf26ce36f645aeff90e20253074586a427dae2",
+  "family-a-fifty": "ca3244991ccb08d5cee1615aaadd7defcc316f710a16567ac94109ff94dbb308",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
