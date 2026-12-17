@@ -29,6 +29,8 @@ export const SHEETS = {
   performance: 'Performance',
   // M3a returns (NB-03): architecture §14 sheet 13, written only when a transactions (IRR) file is accepted.
   fundIrr: 'Fund IRR',
+  // W-191: the proposed funds' tables, after Portfolio Rebalancing, in a With Rebalancing workbook whose plan proposes a fund only.
+  proposedFunds: 'Proposed Funds',
   audit: 'Audit Log',
   manifest: '_manifest',
 } as const;

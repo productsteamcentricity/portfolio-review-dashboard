@@ -55,6 +55,7 @@ import type { HoldingId } from '../../model/ids.ts';
 import { REBALANCING_SHEET, rebalancingSheet, type RebalancingSheetInput } from './sheets/rebalancing.ts';
 // W-178: the AI Analyst sheet (With Rebalancing only)
 import { AI_ANALYST_SHEET, aiAnalystSheet, type AiAnalystSheetInput } from './sheets/ai-analyst.ts';
+import { proposedFundsSheet, type ProposedFundsSheetInput } from './sheets/proposed-funds.ts';
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
@@ -173,6 +174,9 @@ export type WorkbookInput = {
   rebalancing?: RebalancingSheetInput;
   /** W-178: the AI Analyst sheet, in a With Rebalancing workbook only; absent: no sheet. */
   aiAnalyst?: AiAnalystSheetInput;
+  /** W-191: the Proposed Funds sheet (the tables of slide C-23), in a With Rebalancing workbook whose plan proposes a fund only;
+   * absent: no sheet. */
+  proposedFunds?: ProposedFundsSheetInput;
 };
 
 /** W-118b2: the scope of a workbook input when it is a client or an adviser; null for the family (the workbook as before). */
@@ -400,6 +404,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (parts.returns) sheets.push(SHEETS.fundIrr); // M3a returns (NB-03): no "Sheet left out" row when absent
   else if (parts.returnsLeftOut !== null) leftOut.push({ sheet: SHEETS.fundIrr, reason: parts.returnsLeftOut }); // W-118b2
   if (input.rebalancing) sheets.push(REBALANCING_SHEET); // W-177: the live sheet 13, With Rebalancing only, before the audit log
+  if (input.proposedFunds) sheets.push(SHEETS.proposedFunds); // W-191: with a plan that proposes a fund only
   if (input.aiAnalyst) sheets.push(AI_ANALYST_SHEET); // W-178: With Rebalancing only
   sheets.push(SHEETS.audit, SHEETS.manifest);
   const figures: FigureCell[] = [];
@@ -458,6 +463,7 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   }
   if (ctx.returns) sheets.push(fundIrrSheet(ctx, ctx.returns)); // M3a returns (NB-03); W-118b2: the scope's rows
   if (input.rebalancing) sheets.push(rebalancingSheet(input.rebalancing)); // W-177
+  if (input.proposedFunds) sheets.push(proposedFundsSheet(input.proposedFunds)); // W-191
   if (input.aiAnalyst) sheets.push(aiAnalystSheet(input.aiAnalyst)); // W-178
   sheets.push(auditLogSheet(ctx));
   return { ctx, sheets };

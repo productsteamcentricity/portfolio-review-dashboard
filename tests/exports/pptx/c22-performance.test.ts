@@ -67,7 +67,7 @@ test('Regular: one page per bucket, in order, the view-model\'s rows, columns an
     assertLint(s);
   });
   assert.deepEqual(vm.buckets[0]!.leadHeads, ['Inception', 'AUM (Cr.)']);
-  assert.deepEqual(vm.buckets[0]!.tailHeads, ['Large Cap', 'Mid Cap', 'Small Cap', 'Others']);
+  assert.deepEqual(vm.buckets[0]!.tailHeads, ['Large', 'Mid', 'Small', 'Others']);
   assert.deepEqual(vm.buckets[2]!.tailHeads, ['YTM', 'Avg Mat (yrs)', 'Mod Dur (yrs)']);
   // Q-45: the equity groups in the brief's order; no 2Y on Debt MF only.
   const eq = inv.slides[0]!.tables[0]!;

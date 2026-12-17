@@ -38,6 +38,8 @@ import { aiaCompute } from '../engine/ai-analyst/plan.ts';
 import { aiaInputOf, aiaTaxOf } from '../engine/ai-analyst/inputs.ts';
 import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
+import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
+import { proposedDeckVM } from '../views/rebalancing-after-screen.ts'; // W-191
 import { worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
@@ -806,13 +808,18 @@ function planAuditOf(s: AppState): readonly AuditEntry[] {
 }
 /** W-177: the Portfolio Rebalancing sheet of a With Rebalancing workbook: the plan (the worksheet's own rows), or why it is not
  * in the file; nothing in Review Only (scenario null). */
-function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput } {
+function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput; proposedFunds?: ProposedFundsSheetInput } {
   const sc = book.scenario;
   if (!sc) return {};
   if (book.scope.kind !== 'family') return { rebalancing: { kind: 'not-in-file', why: 'the rebalancing plan is the family\'s; it is in a workbook of the family scope only' } }; // V-183: as the deck (R_RB_SCOPE)
   // W-178: the AI Analyst sheet beside the plan's, when the draft ran
   const ai = sc.aiAnalyst?.ok ? { aiAnalyst: { P: sc.aiAnalyst, unit: book.review.displayUnit } } : {};
-  if (sc.after) return { ...ai, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+  if (sc.after) {
+    // W-191: the proposed funds' tables, the view-model slide C-23 draws; no sheet when the plan proposes no fund
+    const proposed = proposedDeckVM(sc.after, book.review.displayUnit);
+    const pf = proposed.empty === null ? { proposedFunds: { proposed, unit: book.review.displayUnit } } : {};
+    return { ...ai, ...pf, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+  }
   return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }
 /** W-118b2: the parts of the deck's scope the workbook reads (a fresh object, so the identity compares only these). */

@@ -385,22 +385,23 @@ export function missNoteOf(after: Pick<AfterPlan, 'outcome' | 'postHoldings'>, u
 
 export type ProposedPerfVM = {
   vm: PerformanceVM | null;
-  /** By fund name as the tables print it: the money proposed, and whether the family holds it already. */
-  amounts: ReadonlyMap<string, { text: string; existing: boolean }>;
+  /** By fund name as the tables print it: the money proposed, whether the family holds it already, and (W-191) the reference
+   * record the fund is matched to, as the performance tables name it. */
+  amounts: ReadonlyMap<string, { text: string; existing: boolean; matchedTo: string }>;
   noData: Array<{ name: string; text: string; from: string }>;
   empty: string | null;
 };
 
 export function proposedPerfVM(funds: readonly ProposedFund[], perf: PerformanceVM | null, result: PerformanceResult | null, unit: DisplayUnit): ProposedPerfVM {
   if (funds.length === 0) return { vm: null, amounts: new Map(), noData: [], empty: RB.proposedNone };
-  const amounts = new Map<string, { text: string; existing: boolean }>();
+  const amounts = new Map<string, { text: string; existing: boolean; matchedTo: string }>();
   const inTable = new Set<string>();
   for (const b of result?.regular ?? []) for (const g of b.groups) for (const f of g.funds) for (const id of f.holdingIds) inTable.add(id as string);
   const noData: ProposedPerfVM['noData'] = [];
   for (const f of funds) {
     const text = `${moneyText(f.paise, unit)} ${unitName(unit)}`;
     if (f.holdingIds.some((id) => inTable.has(id as string))) {
-      for (const b of result?.regular ?? []) for (const g of b.groups) for (const r of g.funds) if (r.holdingIds.some((id) => f.holdingIds.includes(id))) amounts.set(plainText(r.name), { text, existing: f.existing });
+      for (const b of result?.regular ?? []) for (const g of b.groups) for (const r of g.funds) if (r.holdingIds.some((id) => f.holdingIds.includes(id))) amounts.set(plainText(r.name), { text, existing: f.existing, matchedTo: r.key ?? '' });
     } else noData.push({ name: f.name, text, from: f.from.join(', ') });
   }
   return { vm: perf, amounts, noData, empty: null };
