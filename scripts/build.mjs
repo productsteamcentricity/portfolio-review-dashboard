@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // build.mjs: bundles the new application (app/src) into ONE offline, self-contained HTML file (CR-0006, D-025).
 //
-//   node scripts/build.mjs [--out <file>]        default app/dist/index.html (git-ignored)
+//   node scripts/build.mjs [--out <file>] [--channel preview|release]
+//                                                default app/dist/index.html (git-ignored), channel preview
 //
 // What it does, in order:
 //   1. esbuild bundles app/src/main.tsx (TypeScript and Preact JSX) into one IIFE script, readable (not minified).
@@ -24,6 +25,10 @@
 //      in the page as the refdata-VINTAGE block.
 //   5. A Content-Security-Policy meta tag, the first element of <head>, allows exactly the inline scripts and the
 //      style element by their SHA-256 and forbids every connection (connect-src 'none').
+//   6. The channel (W-189): 'preview' (the default) gives the page as the template has it. 'release' gives the same page
+//      without the preview banner and the subtitle of the masthead, with the title "Centricity Portfolio Review"
+//      (releaseTemplate), and writes "release" in build-info; the app reads it there (app/src/main.tsx stampOf). The
+//      scripts are the same in both channels, so the build id is too.
 // The output is deterministic: the same inputs give a byte-identical file (no dates, no absolute paths, sorted
 // lists). It also writes build-manifest.json beside the output (sizes, hashes, libraries; no timestamps).
 // scripts/validation/check-next.mjs then checks the built file's invariants.
@@ -324,6 +329,39 @@ function bundledPackages(metafile, root) {
   });
 }
 
+/** The build channels; the first is the default. */
+export const CHANNELS = Object.freeze(['preview', 'release']);
+
+/** The channel named, or an error for anything that is not one of CHANNELS. */
+export function channelOf(value) {
+  if (value === undefined) return CHANNELS[0];
+  if (typeof value !== 'string' || !CHANNELS.includes(value)) {
+    throw new Error(`the channel must be ${CHANNELS.join(' or ')}, not ${JSON.stringify(value) ?? String(value)}`);
+  }
+  return value;
+}
+
+/**
+ * The parts of the template a release page leaves out or words otherwise (W-189): [what, the template's text, the release
+ * page's]. Each must stand exactly once in the template, so a change of the template cannot leave a preview line behind.
+ */
+export const RELEASE_EDITS = Object.freeze([
+  ['title', '<title>Portfolio Review preview</title>', '<title>Centricity Portfolio Review</title>'],
+  ['banner', /^<p class="preview-banner"[^\n]*<\/p>\n/m, ''],
+  ['subtitle', '<span class="app-subtitle">New application preview</span>', ''],
+]);
+
+/** The template of a release page: RELEASE_EDITS applied, each to exactly one place. */
+export function releaseTemplate(html) {
+  let out = html;
+  for (const [what, from, to] of RELEASE_EDITS) {
+    const count = typeof from === 'string' ? out.split(from).length - 1 : (out.match(new RegExp(from.source, `${from.flags}g`)) ?? []).length;
+    if (count !== 1) throw new Error(`template: the release page's ${what} edit must match exactly once, it matches ${count} times`);
+    out = out.replace(from, () => to);
+  }
+  return out;
+}
+
 function replaceOnce(html, marker, replacement) {
   const token = `<!-- build:${marker} -->`;
   const first = html.indexOf(token);
@@ -339,6 +377,7 @@ function replaceOnce(html, marker, replacement) {
  */
 export async function buildNext(options = {}) {
   const root = path.resolve(options.root || REPO_ROOT);
+  const channel = channelOf(options.channel);
   const opt = { ...DEFAULTS, ...options };
   const abs = (p) => path.resolve(root, p);
   // Imported here, not at the top, so that a missing install (npm ci not run) is one clear error at build time.
@@ -411,7 +450,7 @@ export async function buildNext(options = {}) {
   // sha256 is the vendored file's (null for an npm package bundled into the app script, such as preact).
   const fileHash = new Map(vendored.map(({ lib }) => [lib.name, lib.sha256.toLowerCase()]));
   const buildInfo = {
-    channel: 'preview',
+    channel,
     buildId: buildIdOf(scripts.map((s) => s.text)),
     libraries: [
       ...packages.map(({ name, version, license }) => ({ name, version, license, sha256: null })),
@@ -423,6 +462,7 @@ export async function buildNext(options = {}) {
   const csp = cspFor(scriptHashes, styleHashes);
 
   let html = fs.readFileSync(abs(opt.template), 'utf8').replace(/\r\n/g, '\n');
+  if (channel === 'release') html = releaseTemplate(html);
   html = replaceOnce(html, 'csp', `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
   html = replaceOnce(html, 'style', `<style>${css}</style>`);
   html = replaceOnce(html, 'nav', navHtml(sections));
@@ -457,10 +497,17 @@ export function writeBuild({ html, manifest }, outFile) {
 
 async function main(argv) {
   let out = DEFAULTS.out;
+  let channel;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--out') out = argv[++i];
-    else if (argv[i] === '--help' || argv[i] === '-h') {
-      console.log('Usage: node scripts/build.mjs [--out <file>]');
+    else if (argv[i] === '--channel') {
+      channel = argv[++i];
+      if (channel === undefined || !CHANNELS.includes(channel)) {
+        console.error(`build: --channel must be ${CHANNELS.join(' or ')}`);
+        return 2;
+      }
+    } else if (argv[i] === '--help' || argv[i] === '-h') {
+      console.log('Usage: node scripts/build.mjs [--out <file>] [--channel preview|release]');
       return 0;
     } else {
       console.error(`build: unknown argument ${argv[i]}`);
@@ -469,10 +516,10 @@ async function main(argv) {
   }
   if (!out) { console.error('build: --out needs a file'); return 2; }
   const outFile = path.resolve(REPO_ROOT, out);
-  const built = await buildNext();
+  const built = await buildNext(channel === undefined ? {} : { channel });
   const { bytes, sha256 } = writeBuild(built, outFile);
   console.log(`build: ${path.relative(REPO_ROOT, outFile).replace(/\\/g, '/')}  ${bytes.toLocaleString('en-US')} bytes  SHA-256 ${sha256}`);
-  console.log(`build: scripts ${built.manifest.scripts.map((s) => s.name).join(', ')}; vendored ${built.manifest.vendored.length ? built.manifest.vendored.map((v) => v.name).join(', ') : 'none'}; build id ${built.manifest.buildId}`);
+  console.log(`build: ${channel === 'release' ? 'channel release; ' : ''}scripts ${built.manifest.scripts.map((s) => s.name).join(', ')}; vendored ${built.manifest.vendored.length ? built.manifest.vendored.map((v) => v.name).join(', ') : 'none'}; build id ${built.manifest.buildId}`);
   return 0;
 }
 

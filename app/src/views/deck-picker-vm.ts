@@ -107,7 +107,6 @@ export const R_OBS_NONE = 'No observation of this scope fired on the data suppli
 export const R_OBS_NO_TEXT = 'No fired observation of this scope has a text that can be printed';
 export const R_C14_NONE = 'No SWOT sentence applies to this scope in this mode, so the SWOT would show four empty boxes';
 export const R_C07_RB = 'The Review with Rebalancing variant of the snapshot is not built';
-export const R_RELEASE = 'Decks are made by the preview page only';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
 /** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
 export const SCOPE_GAP_LEAD = 'Not in a deck for this scope:';
@@ -558,7 +557,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
     selectedText: selectable === 0 ? NOTHING_TO_PICK : `${plural(n, 'slide', 'slides')} selected of ${selectable} that can be picked.`,
     picks,
     downloads,
-    blocked: release ? R_RELEASE : null,
+    blocked: null, // W-189: a release build makes decks too, without the marker
     scopeGaps,
     gate: inp.gate,
   };
