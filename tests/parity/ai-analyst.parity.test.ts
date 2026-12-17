@@ -18,8 +18,14 @@ import { memoryPrefs } from '../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { liveAia, liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
 
-async function both(id: string): Promise<{ N: AiaResult; L: AiaResult }> {
-  const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [], screener: packPort(liveRanksPack()) });
+/** M4 (V-185): the new engine applies section 5's five-year gate to the risk ratios; the live AI Analyst has none (a named
+ * difference, KI-053 / E-12). `gate: false` dates the gate far ahead so every fund with a known inception passes, which is
+ * the live page's reading: the port is compared on that; the gate itself is checked below. */
+async function both(id: string, gate = false): Promise<{ N: AiaResult; L: AiaResult }> {
+  const w = nodeWiring();
+  const refsOf = w.aiAnalystRefs!;
+  if (!gate) w.aiAnalystRefs = (o, p) => { const r = refsOf(o, p); return { ...r, vintages: { ...r.vintages, risk: '31 Dec 2099' } }; };
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [], screener: packPort(liveRanksPack()) });
   await store.screenerRefresh();
   const f = fixtureById(id);
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: f.bytes });
@@ -38,6 +44,22 @@ for (const id of ['family-a', 'family-b']) {
   describe(`W-178 parity: ${id} against the live aiaCompute`, () => {
     let pair: Promise<{ N: AiaResult; L: AiaResult }> | null = null;
     const get = () => (pair ??= both(id));
+    let gated: Promise<{ N: AiaResult; L: AiaResult }> | null = null;
+
+    test('M4, the difference from live: a fund under five years old at the risk date has no risk ratio used or quoted', async () => {
+      const { N, L } = await (gated ??= both(id, true));
+      let n = 0;
+      N.recs.forEach((r) => {
+        const s = r.signals.find((x) => x.id === 'risk')!;
+        const l = L.recs.find((x) => x.name === r.name)!.signals.find((x) => x.id === 'risk')!;
+        if ((s.evidence as { age?: string }).age === undefined) { assert.deepEqual([s.verdict, s.text], [l.verdict, l.text], r.name); return; }
+        n++;
+        assert.equal(s.verdict, 'na', r.name);
+        assert.match(s.text, /^(This scheme is less than five years old at the risk ratios' date \(\d+ \w+ \d{4}\), so its risk ratios are not used\.|The age of this scheme cannot be told)/, r.name);
+        assert.ok(!r.rationale.some((x) => /Sharpe|Sortino/.test(x.text) && x.kind === 'reason'), `${r.name}: no ratio quoted`);
+      });
+      if (id === 'family-a') assert.ok(n > 0, 'family-a holds a fund under five years old (360 ONE Flexicap, from 30 Jun 2023)');
+    });
 
     test('the same holdings in the same order, each with the same eight signals word for word, composite, action and conviction', async () => {
       const { N, L } = await get();

@@ -10,6 +10,7 @@ import type { AcceptedPack } from '../../ingest/screener-pack/types.ts';
 import type { AiaHolding, AiaInput, AiaOverlap, AiaRank, AiaRefs, AiaTax } from './types.ts';
 import type { TaxLotsResult } from '../tax/lots.ts';
 import { RUPEES_PER } from '../units.ts';
+import { readDirectEquity } from '../classify/direct-equity.ts';
 import { isIncluded } from '../aggregate/totals.ts';
 import { AMC_CAP_PCT, amcHouseNames, computeAmc, inMfBook } from '../aggregate/amc.ts';
 import { amcDisplay, amcKey } from '../match/amc.ts';
@@ -53,7 +54,9 @@ export function aiaHoldingOf(h: Holding, client: string, houseNames: ReadonlyMap
     glCr: inv === null ? 0 : cmv - inv, xirrFrac: xirr, bmxirrFrac: bm,
     amcDisplay: (key && houseNames.get(key)) || amcDisplay(h.amcLabel ?? ''), amcKey: key, mfBook: inMfBook(h),
     product: h.product, asset: h.assetClass ?? h.assetLabel ?? '', category: h.categoryLabel ?? '',
-    pcls: cls.kind === 'fund' ? cls.productClass : cls.label,
+    // M1 (V-185): a share held directly is its own class, never a destination for a fund's money (the live page leaves it
+    // without a class, so it never matches a fund)
+    pcls: readDirectEquity(h.product, h.isin).directEquity ? 'Direct Equity' : cls.kind === 'fund' ? cls.productClass : cls.label,
   };
 }
 
