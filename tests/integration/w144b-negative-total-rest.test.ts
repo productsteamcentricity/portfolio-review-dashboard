@@ -306,9 +306,11 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // released one by slide title and sheet name. What moved: insight lines, at-a-glance and SWOT slides, Direct Equity, every client's
 // holdings, Performance columns, a holding's XIRR from the transactions file, the MF Analysis amounts in the file's own unit, the
 // Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
+// Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
+// but the Audit Log's line about the deck.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'b136d2f20f64fea5466bf270dfa31b3179787fcb4c4d814193a13fabd984598e', book: '71be96bc3a179795320d273841d6457704f7340e35b09f3b0c6df50cc1380b7d', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '14f759990f5c5574bdd18b0390f74b57d8220296b6d3cee2f1cb405da8775cf1', book: '0adc317fda58b6e61f7396628b1a1f1f47c7bb1a799dd9c37cbb4275261ea937', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '8f564939aa01a53e025412afd03e9660b77958713271b360597646db179ebbf1', book: '22679d61b7820475dd0f96dd99473e5adbaff6caf8dab848a069b693f333aeee', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: 'd008c4767d7b184984e7361c96f7213d95b67569dac8cdfecdf3e0320b37ac28', book: '9946b726b0d72c873974bef346a0b032bd37a9c27258555568a3d219d9577dab', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
