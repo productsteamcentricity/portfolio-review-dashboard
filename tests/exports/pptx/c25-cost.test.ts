@@ -51,10 +51,10 @@ describe('C-25: the Portfolio cost slide', () => {
     assert.deepEqual(t[0], [...COST_SLIDE_COLS]);
     assert.deepEqual(t.slice(1), slideCells(vm));
     assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'TOTAL WEIGHTED AVG COST']);
-    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '350.00', '125.00']);
+    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '125.00']);
     for (const k of vm.slide.kpis) assert.equal(s.shapes.find((x) => x.name === `${C25_NAMES.kpi(k.id)} value`)!.text, k.text);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes('One scheme has no base expense ratio and is not shown or counted.'), foot);
+    assert.ok(foot.includes('One scheme has no expense ratio and is not shown or counted.'), foot);
   });
 
   test('a long name wraps inside its cell; many schemes page with the header on each page and the total once, last', async () => {
@@ -88,17 +88,17 @@ describe('C-25: the Portfolio cost slide', () => {
     const vm = vmOf([h('Unmatched Sigma Fund', 0.4)]);
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
-    assert.deepEqual(tableText(inv.slides[0]!).slice(1), [['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '0.00', '0.00']]);
+    assert.deepEqual(tableText(inv.slides[0]!).slice(1), [['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', '0.00']]);
     assert.equal(vm.slide.kpis[0]!.text, '0.00 bps');
   });
 
-  test('the distributor chosen re-bases the slide and names it in the title', async () => {
+  test('the distributor chosen re-bases the slide and names it in the footnote', async () => {
     const hs = [h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' }), h('Lambda Liquid Fund-Reg(G)', 0.4, { cls: 'MF', key: 'Lambda Liquid Fund-Reg(G)', dist: 'Vela Adviser South' })];
     const vm = vmOf(hs, 'Vela Adviser South');
     const { inv } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     const s = inv.slides[0]!;
     assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, 'PORTFOLIO COST ANALYSIS');
     assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('Filtered to distributor: Vela Adviser South (weights re-based to this distributor).'));
-    assert.deepEqual(tableText(s).at(-1), ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '25.00', '25.00']);
+    assert.deepEqual(tableText(s).at(-1), ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', '25.00']);
   });
 });

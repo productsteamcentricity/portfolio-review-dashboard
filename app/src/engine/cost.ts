@@ -44,7 +44,7 @@ export type CostScheme = {
   edited: boolean;
 };
 
-export type CostGroup = { key: CostGroupKey; schemes: CostScheme[]; cmv: number; contrib: number; erSumBps: number };
+export type CostGroup = { key: CostGroupKey; schemes: CostScheme[]; cmv: number; contrib: number };
 
 export type CostResult = {
   plan: CostPlan;
@@ -178,7 +178,6 @@ export function portfolioCost(holdings: readonly Holding[], choice: CostChoice, 
       key, schemes,
       cmv: schemes.reduce((t, s) => t + s.cmv, 0),
       contrib: schemes.reduce((t, s) => t + (s.contrib ?? 0), 0),
-      erSumBps: schemes.reduce((t, s) => t + (s.er != null ? s.er * 10000 : 0), 0),
     };
   }).filter((g) => g.schemes.length > 0);
   return {

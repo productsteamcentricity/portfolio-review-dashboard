@@ -45,8 +45,8 @@ export type CostVM = {
 /** The sentence of OD-9: how many schemes have no base ratio, so are a dash and out of the cost and the coverage. */
 export function blankSentence(n: number): string {
   return n === 1
-    ? 'One scheme has no base expense ratio in the Expense Ratio file: it is shown with a dash and left out of the cost and the coverage.'
-    : `${n} schemes have no base expense ratio in the Expense Ratio file: each is shown with a dash and left out of the cost and the coverage.`;
+    ? 'One scheme has no expense ratio: it is shown with a dash and left out of the cost and the coverage.'
+    : `${n} schemes have no expense ratio: each is shown with a dash and left out of the cost and the coverage.`;
 }
 
 export function buildCostVM(r: CostResult): CostVM {
@@ -61,11 +61,11 @@ export function buildCostVM(r: CostResult): CostVM {
         edited: s.edited, missing: s.er == null,
       });
     }
-    rows.push({ kind: 'subtotal', label: `${g.key} Subtotal`, cmv: g.cmv.toFixed(2), weight: pct(g.cmv / t, 2), erBps: g.erSumBps.toFixed(2), contribution: `${bps(g.contrib, 2)} bps` });
+    rows.push({ kind: 'subtotal', label: `${g.key} Subtotal`, cmv: g.cmv.toFixed(2), weight: pct(g.cmv / t, 2), erBps: '', contribution: `${bps(g.contrib, 2)} bps` });
   }
   rows.push({
     kind: 'total', label: r.distributor ? `${r.distributor}: WEIGHTED AVG COST` : 'PORTFOLIO WEIGHTED AVG COST',
-    cmv: t.toFixed(2), weight: '100.00%', erBps: r.schemes.reduce((a, s) => a + (s.er != null ? s.er * 10000 : 0), 0).toFixed(2), contribution: `${bps(r.wtdSum, 2)} bps`,
+    cmv: t.toFixed(2), weight: '100.00%', erBps: '', contribution: `${bps(r.wtdSum, 2)} bps`,
   });
   const kpis: CostKpi[] = [
     { id: 'cost-bps', label: 'Weighted Avg Cost', text: `${bps(r.wtdSum, 1)} bps` },
@@ -81,34 +81,31 @@ export function buildCostVM(r: CostResult): CostVM {
   return { plan: r.plan, distributor: r.distributor, distributors: r.distributors, kpis, rows, notes, slide: slideOf(r) };
 }
 
+/** A subtotal's ER cell is empty: the live page adds up the schemes' ratios there, which is no ratio of anything. */
 /** The live slide's rows: the priced schemes only, by group, largest ratio x CMV first; ratios in whole bps. */
 function slideOf(r: CostResult): CostVM['slide'] {
   const t = r.totalCmv;
   const rows: CostSlideRow[] = [];
-  let erAll = 0;
   for (const g of r.groups) {
     const priced = g.schemes.filter((s) => s.er != null && s.cmv > 0).sort((a, b) => (b.er as number) * b.cmv - (a.er as number) * a.cmv);
     if (priced.length === 0) continue;
     rows.push({ kind: 'group', label: g.key });
     let cmv = 0;
     let contrib = 0;
-    let erSum = 0;
     for (const s of priced) {
       const er = s.er as number;
       const wt = s.cmv / t;
       rows.push({ kind: 'scheme', cells: [s.name, s.cmv.toFixed(2), pct(wt, 2), bps(er, 0), bps(er * wt, 2)] });
       cmv += s.cmv;
       contrib += er * wt;
-      erSum += er * 10000;
     }
-    erAll += erSum;
-    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), erSum.toFixed(2), bps(contrib, 2)] });
+    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), '', bps(contrib, 2)] });
   }
-  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', erAll.toFixed(2), bps(r.wtdSum, 2)] });
+  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', '', bps(r.wtdSum, 2)] });
   const notes = [
     'Weighted avg cost = Sum(Expense Ratio x CMV weight).',
     `Mutual fund and SIF ratios: ${PLAN_WORD[r.plan]} plan base expense ratios of the Expense Ratio file. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps.`,
-    ...(r.blanks > 0 ? [`${r.blanks === 1 ? 'One scheme has' : `${r.blanks} schemes have`} no base expense ratio and ${r.blanks === 1 ? 'is' : 'are'} not shown or counted.`] : []),
+    ...(r.blanks > 0 ? [`${r.blanks === 1 ? 'One scheme has' : `${r.blanks} schemes have`} no expense ratio and ${r.blanks === 1 ? 'is' : 'are'} not shown or counted.`] : []),
     ...(r.distributor ? [`Filtered to distributor: ${r.distributor} (weights re-based to this distributor).`] : []),
   ];
   return {

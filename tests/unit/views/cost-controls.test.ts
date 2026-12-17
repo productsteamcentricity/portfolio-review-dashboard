@@ -69,7 +69,7 @@ describe('W-175: the Portfolio Cost controls', () => {
     assert.equal(kpi(vm, 'coverage'), '90.9%');
     const d = vm.rows.find((r) => r.kind === 'scheme' && r.name === 'Sample Unknown Opportunities Fund');
     assert.ok(d && d.kind === 'scheme' && d.missing && d.erBps === '—' && d.contribution === '—', 'OD-9: a dash, never an estimate');
-    assert.ok(vm.notes.some((n) => /One scheme has no base expense ratio/.test(n)));
+    assert.ok(vm.notes.some((n) => /One scheme has no expense ratio/.test(n)));
     s.dispatch({ type: 'cost-plan', plan: 'direct' });
     vm = vmOf(s);
     assert.equal(kpi(vm, 'cost-bps'), '48.5 bps');
