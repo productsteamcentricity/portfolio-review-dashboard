@@ -84,6 +84,13 @@ export type Holding = {
   /** XIRR as a percent number ('pct'). Missing while its unit question is open (OD-3). */
   xirr: Value<number>;
   bmXirr: Value<number>;
+  /**
+   * W-186 (D213): present when `xirr` and `bmXirr` are the IRR file's, set in one place only
+   * (engine/returns/holding-returns.ts applyHoldingReturns): the holding is joined to transactions of the IRR file, and
+   * this keeps the base file's own figures as loaded ("Holdings (as loaded)" reads them). Absent: `xirr` and `bmXirr`
+   * are the base file's.
+   */
+  returnsAsLoaded?: { xirr: Value<number>; bmXirr: Value<number> };
   /** "Avg. Holding Days"; for merged folios the first row's value, as the legacy (open item). */
   holdingDays: Value<number>;
   /**
