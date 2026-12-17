@@ -261,7 +261,7 @@ function table(ctx: Ctx, key: string, s: LookthroughSeries, exposure: Value<numb
   });
   const foldedLine = s.shown.find((l) => l.kind === 'folded');
   const foldNote = s.folded && foldedLine
-    ? `${plainText(foldedLine.label)}: ${plural(s.folded.count, what, `${what}s`)} together, ${displayPct(s.folded.pct).text}.` : null;
+    ? `${plainText(foldedLine.label)}: ${plural(s.folded.count, what, what === 'company' ? 'companies' : `${what}s`)}${s.folded.count === 1 ? '' : ' together'}, ${displayPct(s.folded.pct).text}.` : null;
   return {
     dimension: s.dimension, basis: s.basis, rows,
     total: rows.length > 0 ? totalRow(ctx, `${key}.total`, s.shown, covered(exposure, cov), s.rule.kind === 'under' || totalNotes ? extra : [], cov) : null,
