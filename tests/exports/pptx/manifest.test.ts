@@ -42,6 +42,9 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
     ] }, { n: 7, id: 'holdings-performance', title: 'Holdings and performance', components: [
       { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },
       { id: 'C-22', name: 'performance-sheet', include: 'data', variants: ['bucket', 'plan'], status: 'in progress' },
+    ] }, { n: 9, id: 'annexure', title: 'Annexure', components: [
+      // W-175: C-25 Portfolio cost analysis registered (section 9's; always in a family deck, as the plan has it)
+      { id: 'C-25', name: 'cost-analysis', include: 'always', variants: ['plan', 'distributor'], status: 'in progress' },
     ] }],
   });
   assert.deepEqual(checkManifest(raw), []);

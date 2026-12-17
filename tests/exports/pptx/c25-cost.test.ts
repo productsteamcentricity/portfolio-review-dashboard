@@ -1,0 +1,104 @@
+// covers: E-60 U-27 OD-9
+// C-25 Portfolio cost analysis (W-175): the slide prints section 9's view-model (views/cost-vm.ts `slide`) cell for cell; a
+// long name wraps and is never cut; many schemes page with the header on every page, a group never left without a row and
+// the grand total once, on the last page; a book with no priced scheme still gives one page with the total; and the screen
+// deck carries C-25 with the plan and distributor chosen in section 9. Invented names.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Holding } from '../../../app/src/model/holding.ts';
+import type { HoldingId } from '../../../app/src/model/ids.ts';
+import { portfolioCost, type ErTable } from '../../../app/src/engine/cost.ts';
+import { buildCostVM, COST_SLIDE_COLS, type CostVM } from '../../../app/src/views/cost-vm.ts';
+import { C25_LAYOUT, C25_NAMES, renderC25 } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import type { Slide } from '../../helpers/slide-inventory.ts';
+import { assertContentArea, assertLint, deckOf } from './sheet-deck.ts';
+
+const present = (v: number) => ({ kind: 'value' as const, v, unit: 'crore' });
+let n = 0;
+/** A holding as the engine reads it (only the fields engine/cost.ts reads are meaningful). */
+function h(name: string, cmv: number, o: { key?: string; cls?: 'MF' | 'PMS' | 'AIF' | 'EQUITY'; dist?: string; cat?: string } = {}): Holding {
+  n++;
+  return {
+    id: `h${n}` as HoldingId, instrumentName: name, categoryLabel: o.cat ?? 'Flexi Cap Fund', distributorLabel: o.dist ?? 'Vela Adviser North',
+    inclusion: { status: 'included' }, cmv: present(cmv),
+    instrument: o.cls ? { productClass: o.cls, nameKey: name, ...(o.key ? { vendorKey: o.key } : {}), resolution: { method: 'name-match', confidence: o.key ? 'exact' : 'unmatched' } } : null,
+  } as unknown as Holding;
+}
+const TABLE: ErTable = { 'Kappa Flexi Cap Fund-Reg(G)': { r: 0.0175, d: 0.0065 }, 'Lambda Liquid Fund-Reg(G)': { r: 0.0025, d: 0.0015 } };
+const vmOf = (hs: Holding[], dist: string | null = null): CostVM => buildCostVM(portfolioCost(hs, { plan: 'regular', distributor: dist, overrides: {} }, TABLE));
+const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C25_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
+const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
+
+describe('C-25: the Portfolio cost slide', () => {
+  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a blank scheme is left out with its sentence (OD-9)', async () => {
+    const hs = [
+      h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' }),
+      h('Lambda Liquid Fund-Reg(G)', 0.3, { cls: 'MF', key: 'Lambda Liquid Fund-Reg(G)', cat: 'Liquid' }),
+      h('Orion Value PMS', 0.5, { cls: 'PMS', key: 'Orion Value PMS', cat: 'Multi Cap' }),
+      h('Unmatched Sigma Fund', 0.1),
+    ];
+    const vm = vmOf(hs);
+    // hand-worked: (0.0175 x 0.6 + 0.0025 x 0.3 + 0.015 x 0.5) / 1.5 = 0.01875 / 1.5 = 125.00 bps
+    assert.equal(vm.slide.kpis[0]!.text, '125.00 bps');
+    const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
+    assert.equal(result.pages, 1);
+    const s = inv.slides[0]!;
+    assertContentArea(s);
+    assertLint(s);
+    const t = tableText(s);
+    assert.deepEqual(t[0], [...COST_SLIDE_COLS]);
+    assert.deepEqual(t.slice(1), slideCells(vm));
+    assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'TOTAL WEIGHTED AVG COST']);
+    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '350.00', '125.00']);
+    for (const k of vm.slide.kpis) assert.equal(s.shapes.find((x) => x.name === `${C25_NAMES.kpi(k.id)} value`)!.text, k.text);
+    const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
+    assert.ok(foot.includes('One scheme has no base expense ratio and is not shown or counted.'), foot);
+  });
+
+  test('a long name wraps inside its cell; many schemes page with the header on each page and the total once, last', async () => {
+    const long = 'Kappa Flexi Cap Fund of the Very Long Invented Name Series With Many Words For Wrapping Across Lines, Second Edition Of The Same Invented Series With Yet More Words-Reg(G)';
+    const hs = [h(long, 2, { cls: 'PMS', key: long }), ...Array.from({ length: 60 }, (_, i) => h(`Orion Invented PMS Strategy ${i + 1}`, 1 + i / 100, { cls: 'PMS', key: `P${i}` })),
+      ...Array.from({ length: 8 }, (_, i) => h(`Sigma Invented AIF ${i + 1}`, 0.5, { cls: 'AIF', key: `A${i}` }))];
+    const vm = vmOf(hs);
+    const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
+    assert.ok(result.pages >= 2, `${result.pages} pages`);
+    const body = inv.slides.flatMap((s) => tableText(s).slice(1));
+    const want = slideCells(vm);
+    // a continuation page repeats its open group's header row: drop the repeats to read the rows once
+    const once = body.filter((r, i) => r[1] !== '' || body.findIndex((b) => b[0] === r[0] && b[1] === '') === i);
+    assert.deepEqual(once.map((r) => r[0]), want.map((r) => r[0]), 'every row once, in order');
+    inv.slides.forEach((s, i) => {
+      assertContentArea(s);
+      assertLint(s);
+      const tt = tableText(s);
+      assert.deepEqual(tt[0], [...COST_SLIDE_COLS]);
+      assert.equal(tt.slice(1).some((r) => r[0] === 'TOTAL WEIGHTED AVG COST'), i === inv.slides.length - 1);
+      assert.equal(s.shapes.some((x) => x.name.includes(' kpi ')), i === 0, 'the tiles on the first page only');
+      assert.equal(s.tables[0]!.y, i === 0 ? C25_LAYOUT.table.y : C25_LAYOUT.table.continuedY);
+      assert.notEqual(tt.at(-1)![1], '', `slide ${i + 1} does not end with a group header`);
+    });
+    const first = inv.slides[0]!.tables[0]!;
+    const longRow = first.rows.find((r) => r.cells[0]!.text === long)!;
+    assert.ok(longRow.h > first.rows[1]!.h * 1.5, 'the long name takes more than one line');
+  });
+
+  test('an empty book: no priced scheme, one page with the tiles and the total', async () => {
+    const vm = vmOf([h('Unmatched Sigma Fund', 0.4)]);
+    const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
+    assert.equal(result.pages, 1);
+    assert.deepEqual(tableText(inv.slides[0]!).slice(1), [['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '0.00', '0.00']]);
+    assert.equal(vm.slide.kpis[0]!.text, '0.00 bps');
+  });
+
+  test('the distributor chosen re-bases the slide and names it in the title', async () => {
+    const hs = [h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' }), h('Lambda Liquid Fund-Reg(G)', 0.4, { cls: 'MF', key: 'Lambda Liquid Fund-Reg(G)', dist: 'Vela Adviser South' })];
+    const vm = vmOf(hs, 'Vela Adviser South');
+    const { inv } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
+    const s = inv.slides[0]!;
+    assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, 'PORTFOLIO COST ANALYSIS');
+    assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('Filtered to distributor: Vela Adviser South (weights re-based to this distributor).'));
+    assert.deepEqual(tableText(s).at(-1), ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '25.00', '25.00']);
+  });
+});

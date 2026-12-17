@@ -102,7 +102,6 @@
       "title": "Annexure",
       "summary": "Product information and cost analysis that support the review.",
       "arriving": [
-        { "milestone": "M7", "what": "Portfolio cost analysis" },
         { "milestone": "M11", "what": "Approved PMS and AIF product cards and one-pagers, from the product bank" }
       ]
     }

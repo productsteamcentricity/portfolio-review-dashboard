@@ -24,6 +24,9 @@ import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts'
 import { irrFixtures } from '../../fixtures/make-irr-files.ts';
 import { assertContentArea, assertLint, deckOf, lib, MARKER } from './sheet-deck.ts';
 import { NOW, standardVM } from './sample-vm.ts';
+import { c25Renderer } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
+import { portfolioCost } from '../../../app/src/engine/cost.ts';
+import { buildCostVM } from '../../../app/src/views/cost-vm.ts';
 
 const w = nodeWiring();
 const { review } = reviewOf(w, fixtureById('syn-standard'));
@@ -233,7 +236,8 @@ test('the tree page C-24:tree is not built: the default full selection never off
   const ids = two.ids;
   const o = {
     title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
-    content: { 'C-24': c24Renderer(VM, family.key, cambria) }, now: NOW,
+    // W-175: the Annexure now holds C-25 (always in a deck)
+    content: { 'C-24': c24Renderer(VM, family.key, cambria), 'C-25': c25Renderer(buildCostVM(portfolioCost([], { plan: 'regular', distributor: null, overrides: {} }, null)), cambria) }, now: NOW,
   };
   const deck = await buildDeckFromIds(m, ids, o, lib);
   assert.ok(deck.bytes.length > 0);

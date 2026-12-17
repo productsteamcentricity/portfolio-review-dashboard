@@ -156,6 +156,23 @@
           "status": "in progress"
         }
       ]
+    },
+    {
+      "n": 9,
+      "id": "annexure",
+      "title": "Annexure",
+      "components": [
+        {
+          "id": "C-25",
+          "name": "cost-analysis",
+          "include": "always",
+          "variants": [
+            "plan",
+            "distributor"
+          ],
+          "status": "in progress"
+        }
+      ]
     }
   ]
 }
