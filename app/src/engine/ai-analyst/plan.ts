@@ -14,7 +14,7 @@
 
 import type {
   AiaAction, AiaDesc, AiaDestination, AiaHolding, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
-  Signal, SignalId, Verdict,
+  AiaTax, Signal, SignalId, Verdict,
 } from './types.ts';
 import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
 import { formatAmount } from './text.ts';
@@ -338,9 +338,63 @@ function sigWeight(wt: number): Signal {
   return sig('weight', 'Weight', 'green', ev, `At ${r2(wt).toFixed(2)}% the holding sits inside the ${AIA_WT_MIN}–${AIA_WT_MAX}% band.`);
 }
 
-// RULE 7: LTCG and exit load. Exit load is held nowhere; the lot history is not connected here, so not assessed.
-function sigTax(reason: string): Signal {
-  return sig('tax', 'Tax', 'na', { exitLoad: null }, reason);
+// RULE 7: LTCG and exit load. Exit load is held nowhere (an em dash); the split comes from the Taxation section.
+/** The live page's words when no IRR transactions file is loaded. */
+export const TAX_NO_IRR = 'No IRR transaction history is loaded, so the long- and short-term split of this holding is not known.';
+const NS_TEXT: Readonly<Record<string, string>> = {
+  fundLevel: 'A Category III AIF is taxed inside the fund: the investor receives a post-tax amount that is not taxed again, so there is no investor-level long- or short-term gain (Tax Reckoner TY 2026-27, #25).',
+  passThrough: "A Category I or II AIF passes its income through to the investor, with the holding period counted at the AIF's level for each underlying asset, as its annual statement (Form 64C) reports; that statement is not loaded, so the gain is not split into long and short term (Tax Reckoner TY 2026-27, #24).",
+  pms: "A PMS holds securities in the investor's own demat account, each taxed as if held directly from its own purchase date (Tax Reckoner TY 2026-27, #23); the IRR sheet holds only the capital put in and taken out, so the gain is not split into long and short term.",
+};
+
+// RULE 7 (W-182): the live aiaSigTax on the Taxation section's family lot records. A merged position sums the lot history of
+// every plan it holds (joined by holding id; the live page joins by name). Green when a sale can be funded almost entirely
+// from the long-term parcel, amber when it cannot; never red. Amounts in the review's unit (OD-35).
+function sigTax(h: Position, T: AiaTax | null, unit: AiaInput['unit']): Signal {
+  const ev: Record<string, unknown> = { exitLoad: null };
+  if (!T || !(T.positions.length || T.unmapped.length || T.unreconciled.length)) return sig('tax', 'Tax', 'na', ev, TAX_NO_IRR);
+  const ids = new Set<string>(h.holdingIds);
+  const acc = { ltCmv: 0, stCmv: 0, ltGain: null as number | null, stGain: null as number | null, cls: '', n: 0, lockCmv: 0, gf: 0, nsN: 0, ns: '', usual: false, catAs: false, catRu: false };
+  for (const p of T.positions) {
+    if (!ids.has(p.holdingId)) continue;
+    if (!p.splitPart) acc.n++;
+    if (p.notSplit && !p.splitPart) { acc.nsN++; acc.ns = p.notSplit; }
+    if (p.usual) acc.usual = true;
+    if (p.catAssumed) acc.catAs = true;
+    if (p.catRuled) acc.catRu = true;
+    acc.gf += p.gfLots;
+    acc.ltCmv += p.ltCmv; acc.stCmv += p.stCmv; acc.lockCmv += p.lockedCmv;
+    if (p.ltGain !== null) acc.ltGain = (acc.ltGain ?? 0) + p.ltGain;
+    if (p.stGain !== null) acc.stGain = (acc.stGain ?? 0) + p.stGain;
+    if (!acc.cls && !p.splitPart) acc.cls = p.cls;
+  }
+  if (!acc.n) {
+    const um = T.unmapped.find((r) => ids.has(r.holdingId));
+    if (um) return sig('tax', 'Tax', 'na', ev, `No tax class is applied to this holding, so its long- and short-term split is not shown.${um.reason ? ` ${um.reason}` : ''}`);
+    return sig('tax', 'Tax', 'na', ev, 'This holding could not be reconciled to a lot history, so its long- and short-term split is not known.');
+  }
+  if (acc.nsN && acc.nsN === acc.n) {
+    ev.cls = acc.cls;
+    const lead = acc.catAs && acc.ns === 'passThrough'
+      ? "The file does not state Category I, II or III for this AIF, so it is treated as Category I or II; confirm the category against the AIF's statement. "
+      : acc.catRu && acc.ns === 'fundLevel' ? "This AIF is called a Listed AIF, so it is treated as Category III; confirm the category against the AIF's statement. " : '';
+    return sig('tax', 'Tax', 'na', ev, lead + (NS_TEXT[acc.ns] ?? 'This holding is not split into long and short term.'));
+  }
+  ev.ltCmv = r2(acc.ltCmv); ev.stCmv = r2(acc.stCmv);
+  ev.ltGain = acc.ltGain === null ? null : r2(acc.ltGain);
+  ev.stGain = acc.stGain === null ? null : r2(acc.stGain);
+  ev.cls = acc.cls;
+  if (acc.n > 1) ev.lots = acc.n;
+  const total = acc.ltCmv + acc.stCmv + acc.lockCmv; // locked ELSS units cannot fund a sale
+  const ltShare = total > 0 ? (acc.ltCmv / total) * 100 : null;
+  if (ltShare !== null) ev.ltShare = r2(ltShare);
+  const bits = [`${formatAmount(acc.ltCmv, unit)} of this holding is long term and ${formatAmount(acc.stCmv, unit)} short term`];
+  if (acc.stGain !== null && acc.stCmv > 0) bits.push(`selling the short-term portion would crystallise ${formatAmount(acc.stGain, unit)} at short-term rates`);
+  if (acc.lockCmv > 1e-12) { ev.lockedCmv = r2(acc.lockCmv); bits.push(`${formatAmount(acc.lockCmv, unit)} is ELSS still inside its lock-in and cannot be sold yet`); }
+  if (acc.gf) { ev.pre2018Lots = acc.gf; bits.push('lots bought before 1 Feb 2018 are measured on actual cost, without the 31 Jan 2018 grandfathered cost, so the long-term gain and tax may be overstated'); }
+  if (acc.usual) { ev.usualBucket = true; bits.push('its tax class is the usual bucket per the tax reckoner; confirm with the fund house'); }
+  const vd: Verdict = ltShare === null ? 'na' : ltShare >= 75 ? 'green' : 'amber';
+  return sig('tax', 'Tax', vd, ev, `${bits.join('; ')}.`);
 }
 
 // RULE 8: would acting here improve the portfolio's construction? OD-1: the house figure moves on the mutual-fund book.
@@ -447,7 +501,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
     const sOv = sigOverlap(ov, oi, compByOv);
     const sMgr = sigMgr(h, REF, asOn);
     const sWt = sigWeight(wt);
-    const sTax = sigTax(input.taxReason);
+    const sTax = sigTax(h, input.tax, input.unit);
     const sImp = sigImpact(h, wt, sOv, h.mfBook ? amcPctOf.get(h.amcKey) ?? null : null, book);
     const signals = [p.sScore, p.sPerf, p.sRisk, sOv, sMgr, sWt, sTax, sImp];
     const comp = aiaComposite(signals);

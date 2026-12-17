@@ -7,9 +7,9 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AiaHolding, AiaInput, AiaRefs } from '../../../app/src/engine/ai-analyst/types.ts';
+import type { AiaHolding, AiaInput, AiaRefs, AiaTax, AiaTaxPos } from '../../../app/src/engine/ai-analyst/types.ts';
 import type { HoldingId } from '../../../app/src/model/ids.ts';
-import { aiaCompute, EPS_SHARE, NO_PACK_SCORE } from '../../../app/src/engine/ai-analyst/plan.ts';
+import { aiaCompute, EPS_SHARE, NO_PACK_SCORE, TAX_NO_IRR } from '../../../app/src/engine/ai-analyst/plan.ts';
 import { aiaRanksFromPack } from '../../../app/src/engine/ai-analyst/inputs.ts';
 import { aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
 import { screenerPackFiles } from '../../fixtures/make-screener-pack.ts';
@@ -38,7 +38,7 @@ function book(unit: AiaInput['unit'] = 'crore', withD = true): { input: AiaInput
     vintages: { ranks: '15 Nov 2026', fmgr: '31 Aug 2026', performance: '15 Dec 2026', analytics: '30 Nov 2026' },
   };
   const input: AiaInput = {
-    holdings, totalCMV: 10, mfBook: 4.4, overlap: null, taxReason: 'Tax not connected (synthetic).', unit, packLoaded: true,
+    holdings, totalCMV: 10, mfBook: 4.4, overlap: null, tax: null, unit, packLoaded: true,
     amc: { rows: [{ key: 'alpha', amc: 'Alpha', pct: 3.0 / 4.4 * 100, cmv: 3.0 }, { key: 'beta', amc: 'Beta', pct: 0.7 / 4.4 * 100, cmv: 0.7 }, { key: 'gamma', amc: 'Gamma', pct: 0.7 / 4.4 * 100, cmv: 0.7 }], notGivenNote: null },
   };
   return { input, refs };
@@ -92,7 +92,7 @@ describe('W-178: the draft on a book worked by hand', () => {
     // The live page retains it (0.001 < 0.004 Cr); here the threshold is 0.01% of the book, 0.000005 Cr.
     const { refs } = book();
     const small: AiaInput = {
-      holdings: [hold('b', B, 'Beta', 0.006), hold('c', C, 'Gamma', 0.044)], totalCMV: 0.05, mfBook: 0.05, overlap: null, taxReason: 'n/a', unit: 'lakh', packLoaded: true,
+      holdings: [hold('b', B, 'Beta', 0.006), hold('c', C, 'Gamma', 0.044)], totalCMV: 0.05, mfBook: 0.05, overlap: null, tax: null, unit: 'lakh', packLoaded: true,
       amc: { rows: [{ key: 'beta', amc: 'Beta', pct: 12, cmv: 0.006 }, { key: 'gamma', amc: 'Gamma', pct: 88, cmv: 0.044 }], notGivenNote: null },
     };
     const S = aiaCompute(small, refs);
@@ -109,6 +109,39 @@ describe('W-178: the draft on a book worked by hand', () => {
     for (const r of R.recs) assert.deepEqual([r.signals[0]!.verdict, r.signals[0]!.text], ['na', NO_PACK_SCORE]);
     assert.ok(!R.recs.some((r) => r.destinations.some((d) => d.kind === 'New Addition')));
     assert.ok(R.caveats.some((c) => c.startsWith('MF Screener data pack not loaded: no holding is assessed on the Fund Score')));
+  });
+});
+
+describe('W-182: the Tax signal on the Taxation section\'s lot records, every branch of the live aiaSigTax', () => {
+  const pos = (id: string, o: Partial<AiaTaxPos> = {}): AiaTaxPos => ({ holdingId: id, splitPart: false, notSplit: null, usual: false, catAssumed: false, catRuled: false,
+    gfLots: 0, ltCmv: 0, stCmv: 0, lockedCmv: 0, ltGain: null, stGain: null, cls: 'Equity MF', ...o });
+  const taxOf = (T: AiaTax | null, name: string, unit: AiaInput['unit'] = 'crore') => {
+    const { input, refs } = book(unit);
+    return aiaCompute({ ...input, tax: T }, refs).recs.find((r) => r.name === name)!.signals.find((s) => s.id === 'tax')!;
+  };
+  test('long term, short term, locked, pre-2018 lots and the usual bucket; a holding split at 1 Apr 2023 counted once', () => {
+    // Alpha 3.00 Cr: 2.40 long, 0.60 short (a 0.05 Cr short-term gain): 80% long term, green
+    const a = taxOf({ positions: [pos('a', { ltCmv: 2.4, stCmv: 0.6, stGain: 0.05, ltGain: 0.4 })], unmapped: [], unreconciled: [] }, A);
+    assert.deepEqual([a.verdict, a.weight, a.text], ['green', 7, '₹2.40 Cr of this holding is long term and ₹0.60 Cr short term; selling the short-term portion would crystallise ₹0.05 Cr at short-term rates.']);
+    // Beta 0.70 Cr split in two records: 0.20 long + 0.10 short, then 0.30 locked ELSS, 2 pre-2018 lots, usual bucket:
+    // 0.20 / 0.60 = 33.33% long, amber; one holding (no lots count); in Lakh (OD-35)
+    const b = taxOf({ positions: [pos('b', { ltCmv: 0.2, stCmv: 0.1, gfLots: 2, usual: true }), pos('b', { splitPart: true, lockedCmv: 0.3, stGain: -0.01 })], unmapped: [], unreconciled: [] }, B, 'lakh');
+    assert.equal(b.verdict, 'amber');
+    assert.deepEqual([(b.evidence as Record<string, unknown>).ltShare, (b.evidence as Record<string, unknown>).lots], [33.33, undefined]);
+    assert.equal(b.text, '₹20.00 L of this holding is long term and ₹10.00 L short term; selling the short-term portion would crystallise -₹1.00 L at short-term rates; ₹30.00 L is ELSS still inside its lock-in and cannot be sold yet; lots bought before 1 Feb 2018 are measured on actual cost, without the 31 Jan 2018 grandfathered cost, so the long-term gain and tax may be overstated; its tax class is the usual bucket per the tax reckoner; confirm with the fund house.');
+  });
+  test('no history, no tax class (with its reason), not reconciled, and the three not-split kinds: not assessed, with the live words', () => {
+    assert.equal(taxOf(null, A).text, TAX_NO_IRR);
+    assert.equal(taxOf({ positions: [], unmapped: [], unreconciled: [] }, A).text, TAX_NO_IRR);
+    const only = (T: AiaTax) => taxOf(T, A);
+    assert.equal(only({ positions: [pos('b')], unmapped: [{ holdingId: 'a', reason: 'Synthetic reason.' }], unreconciled: [] }).text, 'No tax class is applied to this holding, so its long- and short-term split is not shown. Synthetic reason.');
+    assert.equal(only({ positions: [pos('b')], unmapped: [], unreconciled: [{ holdingId: 'a' }] }).text, 'This holding could not be reconciled to a lot history, so its long- and short-term split is not known.');
+    const ns = (k: AiaTaxPos['notSplit'], o: Partial<AiaTaxPos> = {}) => only({ positions: [pos('a', { notSplit: k, ...o })], unmapped: [], unreconciled: [] });
+    assert.match(ns('fundLevel').text, /^A Category III AIF is taxed inside the fund/);
+    assert.match(ns('fundLevel', { catRuled: true }).text, /^This AIF is called a Listed AIF, so it is treated as Category III; confirm the category against the AIF's statement\. A Category III AIF/);
+    assert.match(ns('passThrough', { catAssumed: true }).text, /^The file does not state Category I, II or III for this AIF, so it is treated as Category I or II; confirm the category against the AIF's statement\. A Category I or II AIF passes/);
+    assert.match(ns('pms').text, /^A PMS holds securities in the investor's own demat account/);
+    for (const k of ['fundLevel', 'passThrough', 'pms'] as const) assert.equal(ns(k).verdict, 'na');
   });
 });
 

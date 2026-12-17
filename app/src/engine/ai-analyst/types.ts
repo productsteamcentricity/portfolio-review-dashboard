@@ -49,6 +49,21 @@ export type AiaOverlap = { eligible: boolean; funds: string[]; fundHoldings: Hol
 /** A fund house of the mutual-fund book: its share of the book (percent) and its value (Crore). */
 export type AiaAmcRow = { key: string; amc: string; pct: number; cmv: number };
 
+/** W-182: one lot record of the Taxation section as the Tax signal reads it (the live model.taxation position); Crore. */
+export type AiaTaxPos = {
+  holdingId: string;
+  /** The second record of a holding split at 1 Apr 2023 (the live splitPart: the holding is counted once). */
+  splitPart: boolean;
+  /** The live names of the not-split kinds. */
+  notSplit: 'fundLevel' | 'passThrough' | 'pms' | null;
+  usual: boolean; catAssumed: boolean; catRuled: boolean;
+  gfLots: number;
+  ltCmv: number; stCmv: number; lockedCmv: number;
+  ltGain: number | null; stGain: number | null;
+  cls: string;
+};
+export type AiaTax = { positions: AiaTaxPos[]; unmapped: { holdingId: string; reason: string | null }[]; unreconciled: { holdingId: string }[] };
+
 export type AiaInput = {
   holdings: AiaHolding[];
   /** The included holdings' market value, Crore. */
@@ -57,8 +72,8 @@ export type AiaInput = {
   mfBook: number;
   overlap: AiaOverlap | null;
   amc: { rows: AiaAmcRow[]; notGivenNote: string | null };
-  /** Why the Tax signal is not assessed (the lot history is not connected here). */
-  taxReason: string;
+  /** W-182: the family's lot records of the Taxation section (null: no IRR file accepted), for the Tax signal. */
+  tax: AiaTax | null;
   unit: DisplayUnit;
   /** True when an MF Screener data pack is loaded (D-026). */
   packLoaded: boolean;
