@@ -1,4 +1,5 @@
-// covers: KI-100 KI-048 E-25 W-186 (D213: each holding's XIRR and BMXIRR from its own transactions, decided in one place)
+// covers: KI-100 KI-048 E-25
+// W-186, D213: each holding's XIRR and BMXIRR from its own transactions, decided in one place
 // Hand-built holdings and flows; every rate is worked by an independent bisection written here (not the app's solver),
 // and the two-flow cases also in closed form:
 //   SBI Focused shape (W184-1): -66,00,781 on d0, +90,43,070 on d253: (9043070 / 6600781)^(365/253) - 1 = 57.49%;

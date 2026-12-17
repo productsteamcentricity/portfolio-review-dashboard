@@ -1,4 +1,5 @@
-// covers: KI-100 KI-048 E-25 W-186 (D213; W184-1)
+// covers: KI-100 KI-048 E-25
+// W-186, D213; W184-1
 // Parity of each holding's XIRR and BMXIRR with an IRR file loaded: the new build (engine/returns/holding-returns.ts
 // applyHoldingReturns over the review) against the live page's computeReview with REF.IRR (index.html 07_engine.js, the
 // KI-100 block: "a holding that resolves to IRR transactions shows their XIRR / BMXIRR, and a blank when they give no
