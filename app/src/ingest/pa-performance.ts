@@ -221,7 +221,7 @@ export function readPaSheet(sheet: string, rows: Aoa, percentCells: PercentCells
     if (vals.length > 0) {
       const total = r4(vals.reduce((t, x) => t + x, 0)) as number;
       const whole = c.mcap.Others !== undefined && vals.length === present.length;
-      if (total > 100 + PA_MCAP_TOLERANCE || (whole && total < 100 - PA_MCAP_TOLERANCE)) {
+      if (total > 100 + PA_MCAP_TOLERANCE || (whole && total < 100 - PA_MCAP_TOLERANCE) || (total > 0 && total <= 1.5)) { // at most 1.5 together: typed as fractions, never read as 0.6 %
         mcapLeftOut.push({ name, total });
         mcap = { Large: null, Mid: null, Small: null, Others: null };
       }

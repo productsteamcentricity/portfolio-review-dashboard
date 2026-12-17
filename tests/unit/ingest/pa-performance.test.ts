@@ -101,6 +101,11 @@ describe('PMS/AIF performance reader: percent or fraction is never a blind times
     assert.ok(r.ok);
     assert.deepEqual(r.records['Vela Quality Strategy']!.r, { '1M': 1.23, '3M': -4.56, '6M': 0.8, '1Y': 15.34, '2Y': 12.01, '3Y': 18.99, '5Y': 16.5, SI: 20.11 });
     assert.deepEqual(r.records['Vela Quality Strategy']!.mcap, { Large: 60, Mid: 25, Small: 15, Others: null });
+    // shares typed as fractions on this layout, with no Others column: left empty and named, never read as 0.6 %
+    const small = readPaSheet('PMS', [head, ['Vela Fractions', 12345000000, 1.23, -4.56, 0.8, 15.34, 12.01, 18.99, 16.5, 20.11, 0.6, 0.25, 0.1]]);
+    assert.ok(small.ok);
+    assert.deepEqual(small.records['Vela Fractions']!.mcap, { Large: null, Mid: null, Small: null, Others: null });
+    assert.deepEqual(small.report.mcapLeftOut, [{ name: 'Vela Fractions', total: 0.95 }]);
     // D226 F2: the vendor's AUM is in rupees: 12,345,000,000 / 1e7 = 1,234.5, rounded 1,235 crore
     assert.equal(r.records['Vela Quality Strategy']!.aum, 1235);
     assert.deepEqual([r.report.returns, r.report.aumRupees, r.report.allSmall], ['percent', true, false]);
