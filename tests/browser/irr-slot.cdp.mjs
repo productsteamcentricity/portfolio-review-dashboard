@@ -208,7 +208,7 @@ async function expectedObservations(bytes, fileName) {
       firstCard: vm.groups[0]?.items[0] ? { ruleId: vm.groups[0].items[0].ruleId, subject: vm.groups[0].items[0].subject } : null,
     };
   });
-  return { scopes, refusal: rebalancingRefusal().map((r) => `${r.check}: ${r.reason}`) };
+  return { scopes, refusal: rebalancingRefusal({ kind: 'empty' }, null, false, 'crore').map((r) => `${r.check}: ${r.reason}`) };
 }
 
 // Chooses the option with this text in the scope picker, as the select's change event reports a choice.

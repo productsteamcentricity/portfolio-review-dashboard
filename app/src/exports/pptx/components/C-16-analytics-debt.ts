@@ -22,7 +22,7 @@ import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { uploadPageDetails, vmUploadItems } from '../../upload-marks.ts';
-import { BAR_SCALE_0_100, foldNoteText, type Detail, ltRows, renderFlow, sentence, type FlowResult, type FlowTable } from './C-15-analytics-equity.ts';
+import { BAR_SCALE_0_100, foldNoteText, type Detail, ltRows, renderFlow, sentence, type FlowResult, type FlowTable, type PostVariant } from './C-15-analytics-equity.ts';
 
 export const C16_ID = 'C-16';
 /** The slide title (deck A's "Debt analytics"): a default awaiting the owner. */
@@ -44,7 +44,7 @@ export function c16Included(vm: DebtVM | null | undefined): boolean {
   return !!vm && vm.exposure.value.kind === 'value' && vm.exposure.value.v > 0 && (vm.ratings.rows.length > 0 || vm.issuers.rows.length > 0);
 }
 
-export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string };
+export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; post?: PostVariant };
 
 /**
  * The note of a fold (protected: its count and total), then the components it took, each with its share (AC-07: the full
@@ -95,7 +95,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     if (f && list) rowDetails.set(f.key, { full: list, pointer: foldPointer(t) });
   }
   return renderFlow(pptx, {
-    id: C16_ID, title: C16_TITLE,
+    id: C16_ID, title: opts.post?.title ?? C16_TITLE,
     tables: [
       key,
       share('buckets', 'Three credit buckets and the lines beside them, shares of the debt looked through', 'Line', vm.buckets),
@@ -105,7 +105,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
       share('issuers', 'Issuers, shares of the debt looked through', 'Issuer', vm.issuers),
     ],
     lead: [
-      sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
+      ...(opts.post?.lead ?? []), sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
       `Yield: ${vm.ytm.basis}`, // W-115b: the yield's meaning in its deck form, without the working mark (TC-11 R15; D122 (10))
       `Duration: ${vm.modifiedDuration.basis}`, LT_DECK.ytmMeaning, BAR_SCALE_0_100,
     ],
@@ -117,10 +117,10 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
 }
 
 /** C-16 for one scope's view-model, as a content renderer of the frame builder; the post-rebalancing variant is refused. */
-export function c16Renderer(vm: DebtVM, scopeLabel: string, measure: Measure): ContentRenderer {
+export function c16Renderer(vm: DebtVM, scopeLabel: string, measure: Measure, post?: PostVariant): ContentRenderer {
   return (pptx, slide, ctx) => {
-    if (slide.id !== 'C-16:current') throw new Error(`the C-16 renderer cannot draw ${slide.id}: the post-rebalancing variant is not built`);
-    const r = renderC16(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel });
+    if (slide.id !== (post ? 'C-16:post' : 'C-16:current')) throw new Error(`the C-16 renderer cannot draw ${slide.id}`);
+    const r = renderC16(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

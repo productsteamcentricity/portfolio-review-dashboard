@@ -23,7 +23,7 @@ import { parseXml, slideInventory, type Slide } from '../helpers/slide-inventory
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import {
   DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, NOTE_C22_DE, SCOPE_GAP_LEAD, R_C08_SCOPE, R_C09_SCOPE, R_C10_SCOPE, R_C21_SCOPE, R_C22_DE_ONLY, R_C22_SCOPE, R_C25_SCOPE, R_C12_SCOPE, R_MFA_SCOPE, R_C24_NONE,
-  R_C11_NONE, R_C15_NONE, R_C16_NONE, R_C17_NONE, R_C17_SELECTION, R_LT_NONE, R_C07_RB, R_C14_NONE, R_OBS_NONE, deckObservationsOf,
+  R_C11_NONE, R_C15_NONE, R_C16_NONE, R_C17_NONE, R_C17_SELECTION, R_LT_NONE, R_C07_RB, R_RB_NONE, R_C14_NONE, R_OBS_NONE, deckObservationsOf,
 } from '../../app/src/views/deck-picker-vm.ts';
 import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
@@ -1173,9 +1173,10 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     const noMf = { ...lt, scopes: lt.scopes.map((x) => ({ ...x, amc: { ...x.amc, houses: [], notGiven: null } })) };
     const e = deckPlanOf({ ...inputs, lookthrough: noMf }).picker.groups.flatMap((g) => g.entries).find((x) => x.id === 'C-11')!;
     assert.equal(e.reason, R_C11_NONE);
-    // The post-rebalancing variants are not built: never offered.
+    // W-177: the post-rebalancing variants are built; without a plan in the inputs they are unavailable with the reason.
     const rb = deckPlanOf({ ...inputs, mode: 'RB' }).picker.groups.flatMap((g) => g.entries);
-    for (const id of ['C-15:post', 'C-16:post', 'C-17:post']) assert.equal(rb.find((x) => x.id === id)!.reason, REASON_NOT_BUILT, id);
+    for (const id of ['C-15:post', 'C-16:post', 'C-17:post']) assert.equal(rb.find((x) => x.id === id)!.reason, R_RB_NONE, id);
+    assert.equal(REASON_NOT_BUILT, 'Not built yet in this version');
   });
 });
 
@@ -1186,7 +1187,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
   const slidesOf = async (bytes: Uint8Array, title: string): Promise<Slide[]> => (await inv(bytes)).filter((s) => s.shapes.some((o) => o.name === 'chrome title' && o.text.startsWith(title.toUpperCase())));
   const notesOn = (s: Slide, id: string): string => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
 
-  test('family-a: one C-07 and C-13 with section 3\'s cards in its order; C-14 unavailable with its reason; RB: C-07 unavailable', async () => {
+  test('family-a: one C-07 and C-13 with section 3\'s cards in its order; C-14 unavailable with its reason; RB: the same C-07 (W-177, D68 M9)', async () => {
     const { store, w } = storeOf('family-a');
     const rows = screen(store).sections.flatMap((x) => x.rows);
     assert.equal(rows.find((r) => r.id === 'C-07')!.stateText, 'Can be picked');
@@ -1212,8 +1213,11 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     }
     for (const s of [...c07, ...c13]) assert.ok(s.xml.includes(DECK_PREVIEW_MARKER));
     store.dispatch({ type: 'review-mode', mode: 'RB' });
+    // W-177 (D68 M9): a With Rebalancing deck carries the Review Only snapshot unchanged
     const rb = deckPlanOf({ ...deckInputsOf(store.get())!, mode: 'RB' }).picker.groups.flatMap((g) => g.entries);
-    assert.equal(rb.find((e) => e.id === 'C-07')!.reason, R_C07_RB);
+    assert.equal(rb.find((e) => e.id === 'C-07')!.reason, null);
+    assert.equal(rb.find((e) => e.id === 'C-07')!.state, 'selectable');
+    assert.equal(R_C07_RB, 'The Review with Rebalancing variant of the snapshot is not built');
   });
 
   test('section 3\'s edits: a fresh edit is printed exactly; a stale one is set aside with the note on the slide', async () => {

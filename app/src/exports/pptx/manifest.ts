@@ -28,7 +28,8 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-24', 'C-25', 'C-26', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38'];
+// W-177 adds C-23, C-27, C-28 and C-29 (the With Rebalancing slides) and the post variants of C-15, C-16 and C-17.
+export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The
@@ -36,7 +37,7 @@ export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', '
  * post-rebalancing variants of C-15, C-16 and C-17 (Rebalancing section, RB mode) are not built; their renderers refuse them.
  * C-20b: C-20:proposed (Rebalancing section) is not built; the C-20 renderer refuses it.
  */
-export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-15:post', 'C-16:post', 'C-17:post', 'C-20:proposed'];
+export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-20:proposed'];
 
 /**
  * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the

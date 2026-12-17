@@ -22,7 +22,7 @@ import { REPO } from '../helpers/sheetjs.ts';
 import { mfAnalysis, type MfBenchTable, type MfRiskTable, type InceptionTable, type Paragraph } from '../../app/src/engine/mf-analysis.ts';
 import { buildMfaVM } from '../../app/src/views/mfa-vm.ts';
 
-type Entry = { id: string; run: string; kind: string; field: string; legacy: unknown; new: unknown; class: string; reference: string; description: string };
+type Entry = { id: string; run: string; kind: string; field: string; /** The labels it covers (left out: all). */ label?: string; legacy: unknown; new: unknown; class: string; reference: string; description: string };
 const ledger = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'mfanalysis-ledger.json'), 'utf8')) as { schema: string; entries: Entry[] };
 
 type Diff = { run: string; kind: string; field: string; label: string; legacy: unknown; new: unknown };
@@ -157,7 +157,7 @@ function matches(p: unknown, v: unknown): boolean {
   if (p && typeof p === 'object' && Array.isArray((p as { re?: unknown }).re)) return new RegExp(((p as { re: string[] }).re)[0] as string).test(String(v));
   return JSON.stringify(p) === JSON.stringify(v);
 }
-const entriesFor = (d: Diff): Entry[] => ledger.entries.filter((e) => new RegExp(e.run).test(d.run) && (e.kind === '*' || e.kind === d.kind) && (e.field === '*' || e.field === d.field) && matches(e.legacy, d.legacy) && matches(e.new, d.new));
+const entriesFor = (d: Diff): Entry[] => ledger.entries.filter((e) => new RegExp(e.run).test(d.run) && (e.kind === '*' || e.kind === d.kind) && (e.field === '*' || e.field.split('|').includes(d.field)) && (e.label === undefined || d.label.includes(e.label)) && matches(e.legacy, d.legacy) && matches(e.new, d.new));
 
 describe(`MF Analysis parity (TZ=${process.env.TZ ?? 'system'})`, () => {
   test('the runs compared every fund row of every book', () => {

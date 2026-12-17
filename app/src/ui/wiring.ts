@@ -31,6 +31,7 @@ import { readBlock } from '../data/refdata.ts';
 import { currentPackOf, packCodesByName, performanceSourcesFrom, performanceWithPack, type MonitorUploads } from '../data/performance-sources.ts';
 import { worksheetFundList, type FundListEntry } from '../views/worksheet-fund-list.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
+import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.ts'; // W-177
 import type { Holding } from '../model/holding.ts';
 import { buildMatchContext, matchLoaded, type MatchContext, type MatchReport } from '../engine/match/resolve-holdings.ts';
 import { loadMonitor, type LoadedMonitor, type MonitorBlocks, type MonitorLoadError, type MonitorSheetJS, type MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -76,7 +77,7 @@ export type FrameDeckExport =
 
 /** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
  * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
-export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport };
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput };
 
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
@@ -182,6 +183,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.mode ? { mode: extra.mode } : {}), // W-106 (KI-422, KI-423a): the Read Me Mode row and the _manifest `mode` row
         ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), // W-118b2: the scope and the overlap choice
         ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
+        ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), // W-177: With Rebalancing only
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part

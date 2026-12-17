@@ -332,7 +332,8 @@ describe('W-132: the export identity (design note section 4; AC-03): the plan is
     const c = ready();
     withPlan(c);
     const s1 = rb(c.store.get());
-    assert.deepEqual(deckInputsOf(s1)!.scenario, { plan: s1.scenario.plan, fingerprint: planFingerprint(s1.scenario.plan) });
+    const sc = deckInputsOf(s1)!.scenario!;
+    assert.deepEqual([sc.plan, sc.fingerprint], [s1.scenario.plan, planFingerprint(s1.scenario.plan)]);
     const deck = deckAt(s1), book = workbookSourceCheck(s1);
     assert.deepEqual([deck(rb(c.store.get())), book(rb(c.store.get()))], [true, true], 'nothing changed');
     c.store.dispatch({ type: 'plan-row-remove', id: 'row:3' });
@@ -354,7 +355,9 @@ describe('W-132: the export identity (design note section 4; AC-03): the plan is
     assert.deepEqual([rbDeck(rb(c.store.get())), rbBook(rb(c.store.get()))], [false, false], 'back in RB: the edit made in RO makes the earlier RB file stale');
     c.store.dispatch({ type: 'plan-row-change', id: 'row:3', row: handRows(c.store.get())[2]! });
     assert.notEqual(c.store.get().scenario.plan, plan, 'a new plan object');
-    assert.deepEqual([rbDeck(rb(c.store.get())), rbBook(rb(c.store.get()))], [true, true], 'back in RB with the same plan content: current (by content)');
+    // W-177 (D68 M7): a With Rebalancing workbook carries the plan's audit entries, so the two edits (two new entries) make the
+    // earlier RB workbook stale even with the same plan content; the deck carries no audit entry and stays current by content
+    assert.deepEqual([rbDeck(rb(c.store.get())), rbBook(rb(c.store.get()))], [true, false], 'back in RB with the same plan content');
     assert.equal(planFingerprint(c.store.get().scenario.plan), planFingerprint(plan));
   });
 
