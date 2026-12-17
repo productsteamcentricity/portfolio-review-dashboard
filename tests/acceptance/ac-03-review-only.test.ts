@@ -73,7 +73,7 @@ import { FUND_HEADER, BENCH_HEADER, dateCell, fundRow, toWorkbook } from '../fix
 import { AS_ON, baseWith, runFamily, seenOf, type FamilyRun } from '../helpers/full-review.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { dayToExcelSerial, excelSerialToDay, formatDay } from '../../app/src/engine/dates.ts';
-import { C07_NO_VERDICT, C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { displayText } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { MODE_LABEL } from '../../app/src/views/observations-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
@@ -229,8 +229,8 @@ for (const id of FAMILIES) {
       assert.equal(r.state.observations.mode, 'RO', 'BR-5.1: Review Only is the default mode');
       const snap = snapshotOf(r);
       assert.equal(snap.count, 1, 'exactly one Review Snapshot (C-07) in the deck');
-      // NOT BUILT: the verdict (SYN-01); the banner says so (a status, not a verdict).
-      assert.equal(snap.verdict.endsWith(C07_NO_VERDICT), true);
+      // D227: no verdict is written (SYN-01 is not built); the banner carries the Asset Allocation slide's own sentence.
+      assert.match(snap.verdict, /^INSIGHT {2}The portfolio reflects an? (?:aggressive|growth-oriented|balanced|conservative) risk profile, with /);
     });
 
     test('the fact table: every fact of the row, where it is on C-07 and what is printed', async () => {

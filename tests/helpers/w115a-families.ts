@@ -116,8 +116,8 @@ export const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F17-shares-three-sectors': ['the top 3 sectors (Bank 40.00%, FMCG 30.00%, IT 30.00% = 100.00% of the equity sleeve', 'Concentrated exposure to Bank (40.00% of equity)'],
   'F18-low-coverage-many-houses': ['Concentration: 1 finding; its text is not in this deck.', '1 finding; its text is not in this deck; of the 9 other tests, 7 could not be assessed on the data supplied and 2 found nothing.'],
 };
-/** Every family: the banner (E10) and the not-built tail (D102). */
-export const PRESENT_ALL: readonly string[] = ['No overall verdict is written in this review.', 'Some tests of this kind are not yet part of this review.'];
+/** Every family: the banner (D227: the allocation insight) and the not-built tail (D102). */
+export const PRESENT_ALL: readonly string[] = [' risk profile, with ', 'Some tests of this kind are not yet part of this review.'];
 
 // ---- W-115b: the working marks off the client deck (the owner's ruling 24 of 10 Dec 2026; the Moderator's decisions D102,
 // D111, D113, D122, D123, D126 under the owner's delegation of 10 Dec 2026, he can overturn each; ticket check 21 amendments
