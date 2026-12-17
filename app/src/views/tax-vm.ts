@@ -599,7 +599,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
   const ct = cands.reduce((a, c) => ({ cmv: a.cmv + c.cmv, lt: a.lt + c.ltLoss, st: a.st + c.stLoss }), { cmv: 0, lt: 0, st: 0 });
   const asOf = (x: HarvestLocal): string => {
     const k = clientKeyOf(x.clientId);
-    return `slab rate ${x.slab.pct === null ? 'not set' : `${x.slab.pct}%`}${choice.slab[k] === undefined && x.slab.pct !== null ? ' (default)' : ''}, Sec 198 exemption already used this tax year ${x.exemption.used.kind === 'value' ? rs(x.exemption.used.v) : 'not known'}${choice.used[k] === undefined && x.exemption.used.kind === 'value' ? ' (default)' : ''}`;
+    return `slab rate ${x.slab.pct === null ? 'not set' : `${x.slab.pct}%`}${choice.slab[k] === undefined && x.slab.pct !== null ? ' (assumed)' : ''}, Sec 198 exemption already used this tax year ${x.exemption.used.kind === 'value' ? rs(x.exemption.used.v) : 'not known'}${choice.used[k] === undefined && x.exemption.used.kind === 'value' ? ' (assumed)' : ''}`;
   };
   const same = hl.every((x) => asOf(x) === asOf(hl[0]!));
   const deckNotes = [

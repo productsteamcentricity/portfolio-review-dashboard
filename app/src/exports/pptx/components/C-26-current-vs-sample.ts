@@ -48,7 +48,7 @@ type Present = Extract<CvsVM, { present: true }>;
 /** The deck's text rule (D-029: no en or em dash, but a cell that is the missing marker alone): "Debt – AIF" reads "Debt AIF",
  * "Valuation After 3Y — Nominal" reads "Valuation After 3Y, Nominal", "shown as —" reads "shown as a dash". */
 export function c26Text(t: string): string {
-  return t.replace(/shown as —/g, 'shown as a dash').replace(/ – /g, ' ').replace(/ — /g, ', ');
+  return t.replace(/shown as —/g, () => 'shown as a dash').replace(/ – /g, () => ' ').replace(/ — /g, () => ', ');
 }
 
 /** The allocation table's rows as text, cell for cell what the slide prints (the tests compare it with the view-model). */
@@ -60,7 +60,7 @@ export function c26AllocationRows(vm: Present): string[][] {
   }
   const u = vm.unalloc;
   if (u) rows.push([CVS.unallocated, u.caText, u.cr === null ? '—' : `${u.crText}%`, u.paText, u.pr === null ? '—' : `${u.prText}%`, u.deltaText]);
-  rows.push([CVS.grand, vm.grand.currAlloc.replace(' ⚠', ''), vm.grand.currRet, vm.grand.propAlloc.replace(' ⚠', ''), vm.grand.propRet, '']);
+  rows.push([CVS.grand, vm.grand.currAlloc.replace(' ⚠', () => ''), vm.grand.currRet, vm.grand.propAlloc.replace(' ⚠', () => ''), vm.grand.propRet, '']);
   return rows.map((r) => r.map(c26Text));
 }
 
