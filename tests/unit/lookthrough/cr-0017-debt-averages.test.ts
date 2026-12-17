@@ -146,7 +146,7 @@ const ABSL = 'Aditya Birla Sun Life Mutual Fund', ICICI = 'ICICI Prudential Mutu
 describe('CR-0017 part B: the committed reference data', () => {
   test('the book of the ticket: HDFC Corp Bond 4, HDFC Balanced Advantage 10, SBI Conservative Hybrid 4 tagged Debt, ABSL Retirement 50 Plus Debt 2 Crore', () => {
     /* exposure 4 + 10 x 24.3679% + 4 x 75.335% + 2 x 100% = 4 + 2.43679 + 3.0134 + 2 = 11.45019
-       yield (4 x 8.23 + 2.43679 x 8.17 + 3.0134 x 8.12 + 2 x 6.2) / 11.45019 = 89.6973823 / 11.45019 = 7.833702%
+       yield (4 x 8.23 + 2.43679 x 8.17 + 3.0134 x 8.12 + 2 x 6.2) / 11.45019 = 89.6973823 / 11.45019 = 7.833703%
        duration (4 x 3.44 + 2.43679 x 4.14 + 3.0134 x 1.68 + 2 x 3.13) / 11.45019 = 35.1708226 / 11.45019 = 3.071637 years
        (yields and durations of the monitor of 15 Dec 2026, debt shares of 30 Nov 2026) */
     const hs = real([
@@ -157,7 +157,7 @@ describe('CR-0017 part B: the committed reference data', () => {
     ]);
     const d = scope(hs, ctxB, MF_B).debt;
     close(v(d.exposure), 11.45019);
-    assert.ok(Math.abs(v(d.ytm.value) - 7.833702) < 5e-7, String(v(d.ytm.value)));
+    assert.ok(Math.abs(v(d.ytm.value) - 7.833703) < 5e-7, String(v(d.ytm.value)));
     assert.ok(Math.abs(v(d.modifiedDuration.value) - 3.071637) < 5e-7, String(v(d.modifiedDuration.value)));
     close(v(d.ytm.base), 11.45019);
     assert.deepEqual([d.ytm.included, d.ytm.hybridIncluded], [1, 3]);
