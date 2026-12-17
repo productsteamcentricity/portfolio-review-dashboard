@@ -7,8 +7,12 @@
 // Text is never cut: a text that does not fit its box is set smaller, down to 70% of its size and never under 8 pt (§2.2
 // dense); one that still does not fit refuses the deck with a sentence naming the slide and the box. Colours are the deck's
 // tokens (the owner's deck's brown #B79165 is drawn as gold, its grey #7F7F7F as commodity, its dark ground as ink).
+//
+// W-183: when the analyst replaced the month's slides with pictures (section 8), each picture is one slide, full bleed, as the live
+// page places it: on white, over the whole slide whatever its shape, with no title band and no logo (a picture carries its own).
+// A preview build's footer band and marker are drawn over it (every slide of a preview deck must show the marker).
 
-import { formatCode, marketFootnote, type MarketChart, type MarketDeck, type MarketSlide } from '../../../views/market-update.ts';
+import { formatCode, marketFootnote, type MarketChart, type MarketDeck, type MarketPicture, type MarketSlide } from '../../../views/market-update.ts';
 import type { PptxChartOptions, PptxPresentation, PptxSlide, PptxTextMargin, PptxTextOptions } from '../pptxgen-types.ts';
 import { CHART, SHAPE } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, type Logo } from '../chrome.ts';
@@ -16,6 +20,7 @@ import type { Measure } from '../measure.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
+import { addFooter } from './placeholder-chrome.ts';
 
 export const C04_ID = 'C-04';
 
@@ -155,10 +160,28 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
   }
 }
 
+/** The whole slide: the live page's 13.333 x 7.5 in at 0, 0. Its "contain" sizing names the box itself as the picture's size, so
+ * PptxGenJS crops nothing and the picture fills the slide; the same is written here without the option. */
+export const C04_PICTURE: Box = { x: 0, y: 0, w: 960, h: 540 };
+
+function drawPicture(pptx: PptxPresentation, p: MarketPicture, k: number, n: number, previewMarker: string | null): void {
+  if (!/^data:image\/(?:png|jpeg);base64,/.test(p.dataUri)) throw new Error(`Market Update picture ${k} is not a PNG or JPEG picture`);
+  const slide = pptx.addSlide();
+  slide.background = { color: colour('white') };
+  slide.addImage({ data: p.dataUri, ...inchBox(C04_PICTURE), altText: `Market Update picture ${k} of ${n}`, objectName: `C-04 picture ${k}` });
+  if (previewMarker) addFooter(slide, { previewMarker });
+}
+
 export type C04Options = { logo: Logo | null; previewMarker: string | null; measure: Measure; /** "Market update as of <month>", null for none. */ footnote?: string | null };
 
-/** Draws the Market Update slides kept in the deck, one deck slide each; throws when a text does not fit (in words). */
+/** Draws the Market Update slides kept in the deck (or the pictures in their place), one deck slide each; throws when a text does
+ * not fit (in words). */
 export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Options): { pages: number } {
+  const pictures = deck.pictures ?? [];
+  if (pictures.length > 0) {
+    pictures.forEach((p, i) => drawPicture(pptx, p, i + 1, pictures.length, opts.previewMarker));
+    return { pages: pictures.length };
+  }
   if (deck.slides.length === 0) throw new Error('C-04: no Market Update slide is kept in the deck');
   const footnote = opts.footnote !== undefined ? opts.footnote : marketFootnote(deck.label);
   deck.slides.forEach((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, { ...opts, footnote }));

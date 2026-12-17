@@ -670,6 +670,9 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-msg { min-height: 1.1rem; margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--c-negative); }
 .mu-slide { border: 1px solid var(--c-grey85); margin: 0 0 1.25rem; background: var(--c-white); }
 .mu-slide.mu-out { opacity: 0.6; }
+/* W-183: a picture in place of a slide, shown as the deck draws it: over the whole 16:9 slide */
+.mu-picture { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: fill; }
+.mu-source { margin: 0 0 0.75rem; }
 .mu-slide.dark .mu-body { background: var(--c-ink); color: var(--c-white); }
 .mu-tool { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.25rem 0.75rem; font-size: 0.8rem; color: var(--c-textLabel); background: var(--c-cream); }
 .mu-tool-actions { display: flex; align-items: center; gap: 0.75rem; }

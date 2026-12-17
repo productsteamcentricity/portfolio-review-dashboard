@@ -44,7 +44,7 @@ import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type Obser
 import { dayToIso } from '../engine/dates.ts';
 import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
-import { MARKET_NONE, type MarketDeck } from './market-update.ts';
+import { MARKET_NONE, replacedByText, type MarketDeck } from './market-update.ts';
 import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
 import type { CostChoice, ErTable } from '../engine/cost.ts';
 import { CVS, type CvsVM } from './cvs-vm.ts'; // W-179
@@ -327,6 +327,13 @@ function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckM
   return { mode: m.mode, sections, slides: sections.flatMap((s) => s.slides) };
 }
 
+/** W-183: the slide's title in the picker and in a download's slide list when pictures replaced the month's slides (the divider
+ * keeps the section's own title, so nothing of this is printed on a slide). */
+function withPicturesTitle(m: DeckManifest, n: number): DeckManifest {
+  const sections = m.sections.map((sec) => ({ ...sec, slides: sec.slides.map((s) => (s.id === 'C-04' ? { ...s, title: `${s.title} (${replacedByText(n)})` } : s)) }));
+  return { mode: m.mode, sections, slides: sections.flatMap((s) => s.slides) };
+}
+
 export type DeckPlan = {
   manifest: DeckManifest;
   picker: PickerVM;
@@ -381,7 +388,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   if (inp.mode === 'RB') for (const id of RB_SLIDES) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
   if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
-  const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  const manifest = 'why' in market || !market.pictures ? built : withPicturesTitle(built, market.pictures.length);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }
 
