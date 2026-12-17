@@ -135,7 +135,7 @@ export type DeckInputs = {
    * with the analyst's edits, or why there are none. Left out: the page carries none (C-04 is then absent with MARKET_NONE).
    */
   market?: MarketDeck | { why: string };
-  /** W-176: section 7's view-model at the tab's scope (store.ts taxOfDeck). Left out: no Taxation slide. */
+  /** W-176: section 7's view-model at the deck's scope (store.ts taxOfDeck). Left out: no Taxation slide. */
   tax?: TaxVM;
 };
 
@@ -440,7 +440,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// W-176: the Taxation slides (C-34 to C-38), at section 7's own scope, as the live deck draws them (08_exporters.js)
+// W-176: the Taxation slides (C-34 to C-38), at the deck's scope, as the live deck draws them (08_exporters.js)
 
 export const TAX_SLIDES: readonly string[] = ['C-34', 'C-35', 'C-36', 'C-37', 'C-38'];
 const R_TAX_NONE = 'No Taxation figures: section 7 has none for this review';
@@ -453,6 +453,7 @@ export function taxAbsent(tax: TaxVM | undefined): Map<string, string> {
     for (const id of TAX_SLIDES) out.set(id, why);
     return out;
   }
+  if (tax.classes.length === 0) out.set('C-34', 'No holding of the scope is placed in a tax class');
   if (tax.products.length === 0 && tax.assets.length === 0) out.set('C-35', 'The scope has no product or asset class to total');
   if (tax.holdings.length === 0) out.set('C-36', 'No holding of the scope is held in lots');
   const h = tax.harvest;

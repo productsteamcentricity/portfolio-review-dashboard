@@ -17,6 +17,7 @@ import { slideInventory, type Slide, type Table } from '../../helpers/slide-inve
 import { assertContentArea, deckOf } from './sheet-deck.ts';
 import { flow, hold, tabStore, TAB_BOOK, type TabBook } from '../../helpers/tax-tab-book.ts';
 import type { Figure } from '../../../app/src/views/overview-vm.ts';
+import { ASSERTED, ASSERTED_W115B, ASSERTED_W115D, ASSERTED_W163, scanDeck } from '../../helpers/deck-engine-text-scan.ts';
 
 const lib = loadPptxGenJS();
 const NOW = (): string => '2026-12-17T00:00:00.000Z';
@@ -41,6 +42,11 @@ describe('the Taxation slides of the full deck, cell for cell (W-176)', async ()
       assert.ok(!/<p:pic\b/.test(s.xml) || s.shapes.every((o) => !o.name.startsWith('C-3')), `slide ${s.index}: no picture of a table`);
       if (s.tables.some((t) => /^C-3[4-8] /.test(t.name))) assertContentArea(s);
     }
+  });
+  test('no engine word and no retired word on any Taxation slide or notes page (W-163: portfolio file, transactions file)', async () => {
+    const forms = [...ASSERTED, ...ASSERTED_W115B, ...ASSERTED_W115D, ...ASSERTED_W163].map((f) => f.id);
+    const r = await scanDeck((out as { bytes: Uint8Array }).bytes, vm.holdings.map((h) => h.name));
+    assert.deepEqual(r.hits.filter((h) => forms.includes(h.form)).map((h) => `${h.part}: ${h.match}`), []);
   });
   test('C-34: the class rows and the three tiles are the view-model\'s', () => {
     const t = tablesOf(slides, 'C-34');

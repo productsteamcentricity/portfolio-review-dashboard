@@ -175,8 +175,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
   let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
   return {
-    // W-176: section 7's Taxation slides, at the tab's own scope
-    ...taxRenderers(inp.tax ?? { kind: 'none', text: 'No Taxation figures: section 7 has none for this review' }, cambria),
+    // W-176: section 7's Taxation slides, at the deck's scope (store.ts taxOfDeck)
+    ...taxRenderers(inp.tax ?? { kind: 'none', text: 'No Taxation figures: section 7 has none for this review' }, cambria, scopeLabel),
     'C-04': (pptx, slide, ctx) => {
       // W-171: section 8's Market Update slides, kept in and edited there (the same at every scope)
       if (!inp.market || 'why' in inp.market) throw new Error(`C-04: ${inp.market && 'why' in inp.market ? inp.market.why : 'no Market Update slides'}`);

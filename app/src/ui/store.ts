@@ -391,10 +391,14 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), tax: taxOfDeck(s) };
 }
 
-/** W-176: section 7's view-model for the slides C-34 to C-38, at the tab's scope; the IRR file only once accepted. */
+/** W-176: section 7's view-model for the slides C-34 to C-38, at the DECK's scope (a deck holds no other client's figures,
+ * architecture §15); the analyst's harvest assumptions are the tab's; the IRR file only once accepted. */
 export function taxOfDeck(s: AppState): TaxVM {
+  if (s.scopeKey.startsWith('advisor:')) return { kind: 'none', text: 'Taxation is drawn for the family or for one client, not for an adviser' };
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax);
+  const vm = buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, { ...s.tax, scope: s.scopeKey });
+  if (vm.kind === 'tax' && vm.scope !== s.scopeKey && vm.scopes.length > 1) return { kind: 'none', text: 'No Taxation figure for this client' };
+  return vm;
 }
 
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */

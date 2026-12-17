@@ -119,6 +119,7 @@ import { C17_LAYOUT } from '../../app/src/exports/pptx/components/C-17-overlap-m
 import { C21_LAYOUT } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { C22_LAYOUT, C22_SIZES } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { C24_LAYOUT } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { C34_LAYOUT } from '../../app/src/exports/pptx/components/C-34-taxation.ts'; // W-176
 import { C20_LAYOUT, C20_SIZES } from '../../app/src/exports/pptx/components/C-20-portfolio-quants.ts';
 
 type Tokens = { font: string; colour: Record<string, string>; category: Record<string, string>; liquidity: Record<string, string>; type: Record<string, number> };
@@ -314,6 +315,7 @@ const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
   'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-20': C20_LAYOUT.textBoxBudget, 'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget, // C-20b: C-20
+  ...Object.fromEntries(['C-34', 'C-35', 'C-36', 'C-37', 'C-38'].map((c) => [c, C34_LAYOUT.textBoxBudget])), // W-176
 };
 const PINNED = ['C-07', 'C-11', 'C-15', 'C-16', 'C-17'];
 
@@ -405,10 +407,10 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-10', 'C-10', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-20', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-05', 'C-06']); // C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
-    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-20', 'C-03', 'C-21', 'C-05', 'C-06']); // C-20b: client one's too
-    assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance']);
-    assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance']);
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-10', 'C-10', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-20', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-35', 'C-05', 'C-06']); // W-176: C-35 Tax totals (the IRR file is loaded; no holding of this book is placed in a tax class, so C-34 and C-36 to C-38 are absent); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
+    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-20', 'C-03', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope; C-20b: client one's too
+    assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation']); // W-176
+    assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation']); // W-176
     // NOT TESTABLE YET: the With Rebalancing deck (RB). The plan is Review Only; the RB mode is not built.
     assert.equal(deckPlanOf(deckInputsOf(fam!.run.state)!).manifest.mode, 'RO');
   });
@@ -590,7 +592,7 @@ describe('AC-20 tables and pictures', () => {
     }
     assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-10 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
       'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
-      'C-17 legend', 'C-17 matrix', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table']);
+      'C-17 legend', 'C-17 matrix', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table', 'C-35 asset table', 'C-35 grand table', 'C-35 product table']); // W-176
     // W-133 (D84 (b)): a C-22 slide draws a table only when its bucket has a fund to show. W-134: the family now holds matched
     // funds, so its Equity MF and Debt MF slides draw one (its Hybrid MF and PMS slides, with no matched fund, draw none).
     const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
@@ -650,7 +652,7 @@ describe('AC-20 tables and pictures', () => {
     }
     // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
     assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-13 chrome logo',
-      'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo']);
+      'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-35 chrome logo']); // W-176
   });
 });
 
