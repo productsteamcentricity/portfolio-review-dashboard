@@ -43,64 +43,72 @@
       "id": "MFA-04",
       "run": "^mfa-cases$",
       "kind": "cell",
-      "field": "text",
-      "label": "ICICI Pru Bluechip Fund",
+      "field": "text|tone",
+      "label": "ICICI Pru Bluechip Fund(G)",
       "legacy": "*",
-      "new": {
-        "re": [
-          "^—$"
-        ]
-      },
+      "new": "*",
       "class": "correction",
-      "reference": "V-184 F5",
-      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
-    },
-    {
-      "id": "MFA-07",
-      "run": "^mfa-cases$",
-      "kind": "cell",
-      "field": "tone",
-      "label": "ICICI Pru Bluechip Fund",
-      "legacy": "*",
-      "new": null,
-      "class": "correction",
-      "reference": "V-184 F5",
-      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
+      "reference": "D231",
+      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. The Bluechip fund shows the record it has under its present name (Large Cap)."
     },
     {
       "id": "MFA-05",
+      "run": "^syn-.*$",
+      "kind": "cell",
+      "field": "text|tone",
+      "label": "Flexi Cap Fund Sample Flexi Cap Fund",
+      "legacy": "*",
+      "new": {
+        "re": [
+          "^(—|null)$"
+        ]
+      },
+      "class": "correction",
+      "reference": "D231",
+      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. The invented Sample Flexi Cap Fund has no record: dashes."
+    },
+    {
+      "id": "MFA-06",
+      "run": "^syn-.*$",
+      "kind": "rationale",
+      "field": "html",
+      "label": "Sample Flexi Cap Fund",
+      "legacy": "*",
+      "new": "*",
+      "class": "correction",
+      "reference": "D231",
+      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. Its paragraph follows the record."
+    },
+    {
+      "id": "MFA-08",
       "run": "^mfa-cases$",
       "kind": "rationale",
       "field": "html",
       "label": "ICICI Pru Bluechip Fund",
       "legacy": "*",
-      "new": {
-        "re": [
-          "not assessed"
-        ]
-      },
+      "new": "*",
       "class": "correction",
-      "reference": "V-184 F5",
-      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
+      "reference": "D231",
+      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. Its paragraph follows the record."
     },
     {
-      "id": "MFA-06",
-      "run": "^mfa-cases$",
+      "id": "MFA-07",
+      "run": "^syn-.*$",
       "kind": "kpi",
       "field": "text",
       "legacy": {
         "re": [
-          "^With (Risk Data|3Y Rolling)=5$"
+          "^With (Risk Data|3Y Rolling)="
         ]
       },
       "new": {
         "re": [
-          "^With (Risk Data|3Y Rolling)=4$"
+          "^With (Risk Data|3Y Rolling)="
         ]
       },
       "class": "correction",
-      "reference": "V-184 F5",
-      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
+      "reference": "D231",
+      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. The two tiles count the funds accordingly."
     },
     {
       "id": "MFA-02",

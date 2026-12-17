@@ -18,6 +18,7 @@ import { kpiTile, sectionLabel } from '../blocks.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { slideProse } from '../prose.ts';
+import { plainText } from '../../../views/format.ts';
 import { addOverflow, fitFootnote, headerCell, tableBorders, C21_LAYOUT } from './C-21-holdings-sheet.ts';
 import { renderWide, type WideCell, type WideRow } from './C-27-rebalancing.ts';
 import { AIA, aiaActing, aiaBoxes, aiaKpis } from '../../../views/ai-analyst-vm.ts';
@@ -115,7 +116,7 @@ export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   acting.forEach((r, i) => {
     const g = r.signals.find((x) => x.id === 'score')?.evidence as { score?: number; rank?: number; of?: number } | undefined;
     const src = (first: boolean): WideCell[] => first ? [
-      { text: `${r.name}${r.merged ? `\n${r.plans.join(' + ')} plans combined` : ''}`, align: 'left' },
+      { text: `${plainText(r.name)}${r.merged ? `\n${r.plans.join(' + ')} plans combined` : ''}`, align: 'left' },
       { text: scoreCell(g?.score, g?.rank != null && g.of != null ? `${g.rank}/${g.of}` : '', P.packLoaded) },
       { text: n(r.release) }, { text: n(r.cmv) }, { text: r.action, bold: true, ...C40_ACTION[r.action]! },
     ] : [{ text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }];
@@ -125,7 +126,7 @@ export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
     }
     r.destinations.forEach((d, k) => rows.push({
       key: `s${i}d${k}`,
-      cells: [...src(k === 0), { text: d.name, align: 'left' },
+      cells: [...src(k === 0), { text: plainText(d.name), align: 'left' },
         { text: scoreCell(d.desc?.score, d.desc?.rank != null && d.desc.of != null ? `${d.desc.rank}/${d.desc.of}` : '', P.packLoaded) },
         { text: n(d.amount) }, { text: n((d.heldCmv || 0) + d.amount) }],
     }));
@@ -164,7 +165,7 @@ export function c40RationaleRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   return aiaActing(P).acting.map((r, i) => ({
     key: `r${i}`,
     cells: [
-      { text: `${r.name}\n${r.action}${r.release > 0 ? ` · ${formatAmount(r.release, unit)} (${r.releasePct.toFixed(1)}% of the holding)` : ''}`, align: 'left', bold: true },
+      { text: `${plainText(r.name)}\n${r.action}${r.release > 0 ? ` · ${formatAmount(r.release, unit)} (${r.releasePct.toFixed(1)}% of the holding)` : ''}`, align: 'left', bold: true },
       { text: r.rationale.map((x) => x.text).join('  '), align: 'left' },
     ],
   }));
@@ -174,7 +175,7 @@ export const C40_NA_HEADS = ['Holding', 'Client', 'Product', 'Value', 'Weight', 
 export const C40_NA_COLW = [244, 93, 115, 86, 72, 324] as const;
 export function c40NaRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   return P.notAssessed.map((x, i) => ({ key: `n${i}`, cells: [
-    { text: x.name, align: 'left' }, { text: x.client, align: 'left' }, { text: x.product, align: 'left' }, { text: formatAmountPlain(x.cmv, unit) }, { text: `${x.wt.toFixed(2)}%` }, { text: x.reason, align: 'left' },
+    { text: plainText(x.name), align: 'left' }, { text: x.client, align: 'left' }, { text: x.product, align: 'left' }, { text: formatAmountPlain(x.cmv, unit) }, { text: `${x.wt.toFixed(2)}%` }, { text: x.reason, align: 'left' },
   ] }));
 }
 

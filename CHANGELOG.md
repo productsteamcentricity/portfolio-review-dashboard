@@ -18,8 +18,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **MF Analysis** reads a fund's risk ratios only from the fund's own record, whatever its option or spelling; a fund without one shows
   dashes.
 - **Performance:** a portfolio scheme or alternative fund that holds only debt shows the composite bond index, as the live page.
-- **Holdings slides:** a group that runs over two slides prints its subtotal where the group starts; a dash inside a fund's name stays a
-  hyphen on every slide.
+- **Holdings slides:** a group that runs over two slides prints its subtotal where the group starts; a dash inside a fund's name is a
+  hyphen in the tables of the slides.
 - **A release build** (`node scripts/build.mjs --channel release`), not used by any workflow yet.
 - **Tests:** both dashboards are compared on the same invented books and on families of real fund names with invented money
   (`tests/parity/both-*.ts`, `--books sweep-1`); every difference has its reason in

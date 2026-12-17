@@ -14,6 +14,7 @@
 // (OD-7), so such a holding is not an equity fund here. Pure.
 
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
+import { normalizeV2 } from './match/normalize.ts';
 import type { Holding } from '../model/holding.ts';
 
 export type RiskMetric = 'beta' | 'sd' | 'alpha' | 'sortino' | 'sharpe' | 'corr' | 'ir' | 'dc' | 'r3y';
@@ -51,15 +52,21 @@ function canon(n: string): string {
 }
 const JUNK = new Set(['reg', 'regular', 'direct', 'growth', 'g', 'idcw', 'plan', 'the', 'of', 'dir']);
 
-/** Words that do not tell two funds apart: one file writes "Focused Equity Fund", "Large and Mid Cap", the other does not. */
-const GENERIC = new Set(['fund', 'funds', 'and', 'equity']);
-/** The words and numbers that name a fund, whatever its plan and option and however a cap is spelled ("Mid Cap", "Midcap"). */
-export const fundWords = (n: string): string =>
-  [...new Set(canon(n).replace(/\bnifty (?=\d)/g, 'nifty').split(' ').filter((t) => t !== '' && !JUNK.has(t) && !GENERIC.has(t)))].sort().join(' ');
+/** Words that do not tell two funds of one house apart: one file writes "Focused Equity Fund", "Mid-Cap Opportunities", "Gr", the
+ * other does not. */
+const GENERIC = new Set(['fund', 'funds', 'equity', 'opp', 'gr', 'payout']);
+/** A house has one tax-saving fund under each index: "ELSS Tax Saver" and "ELSS" are the same one. */
+const ELSS_WORDS = new Set(['tax', 'saver', 'sav']);
+/** The words and numbers that name a fund (match/normalize.ts: caps joined, houses and common words in one spelling), whatever its
+ * plan and option. */
+export function fundWords(n: string): string {
+  const w = normalizeV2(n).filter((t) => !GENERIC.has(t));
+  return (w.includes('elss') ? w.filter((t) => !ELSS_WORDS.has(t)) : w).sort().join(' ');
+}
 
 /** The matcher (D231): the fund's own record, by its name as written or by the words that name it (its IDCW record, say); never a
- * record that only shares part of the name, which is another fund's. The regular plan's record comes before the direct plan's,
- * unless the fund is a direct plan. No record: the fund shows dashes. */
+ * record that only shares part of the name, which is another fund's, nor the direct plan's record for another plan. No record: the
+ * fund shows dashes. */
 export function riskMatcher(table: MfRiskTable): (name: string) => RiskRecord | null {
   const direct = (k: string): boolean => /\b(direct|dir)\b/i.test(k);
   const byWords = new Map<string, string[]>();
@@ -68,7 +75,7 @@ export function riskMatcher(table: MfRiskTable): (name: string) => RiskRecord | 
     if (!name) return null;
     if (Object.prototype.hasOwnProperty.call(table, name)) return table[name] as RiskRecord;
     const w = fundWords(name);
-    const keys = w === '' ? [] : byWords.get(w) ?? [];
+    const keys = (w === '' ? [] : byWords.get(w) ?? []).filter((k) => direct(name) || !direct(k));
     const key = keys.find((k) => canon(k) === canon(name)) ?? keys.find((k) => direct(k) === direct(name)) ?? keys[0];
     return key === undefined ? null : table[key] as RiskRecord;
   };
