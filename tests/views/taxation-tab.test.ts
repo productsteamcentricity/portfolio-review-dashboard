@@ -56,7 +56,7 @@ describe('section 7: the answer first, and what the live tab does not show (hand
     assert.ok(h.kpis.before.value.kind === 'value' && h.kpis.after.value.kind === 'value' && h.kpis.saving.value.kind === 'value');
     assert.deepEqual(h.warnings.filter((w) => /not set|not applied|\benter/i.test(w)), []);
     assert.deepEqual(h.deckNotes.filter((w) => /\babove\b|\benter/i.test(w)), [], 'no slide sentence points to the screen');
-    assert.match(h.deckNotes[0]!, /slab rate 30% \(default\), Sec 198 exemption already used this tax year ₹0 \(default\)/);
+    assert.match(h.deckNotes[0]!, /slab rate 30% \(assumed\), Sec 198 exemption already used this tax year ₹0 \(assumed\)/);
     const tree = TaxView({ vm, choice: NO_TAX, onChoice: () => undefined, onScope: () => undefined, open: {}, toggle: () => undefined });
     assert.doesNotMatch(textOf(tree), /\((?:Q|PD|KI|OD)-\d+\)/, 'no internal code on screen');
     assert.equal((textOf(tree).match(/\(default\)/g) ?? []).length, 4, 'two clients, two defaults each');

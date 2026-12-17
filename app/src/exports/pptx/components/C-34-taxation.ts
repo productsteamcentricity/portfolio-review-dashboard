@@ -36,7 +36,7 @@ const t = (text: string): FlowCell => ({ text });
 type Ctx = { logo: Parameters<typeof renderFlow>[1]['logo']; previewMarker: string | null; scopeLabel?: string };
 /** The deck's scope sentence first in every footnote ("Family.", "Client: ..."), as the other content slides. */
 /** W-163 (D189): a client slide says "portfolio file" and "transactions file", never "base file" or "IRR file". */
-const plain = (x: string): string => x.replace(/\bbase file(s?)\b/g, 'portfolio file$1').replace(/\bIRR file(s?)\b/g, 'transactions file$1');
+const plain = (x: string): string => x.replace(/\bbase file(s?)\b/g, (_m, n: string) => `portfolio file${n}`).replace(/\bIRR file(s?)\b/g, (_m, n: string) => `transactions file${n}`);
 const scoped = (ctx: Ctx, lead: string[]): string[] => (ctx.scopeLabel ? [sentence(ctx.scopeLabel), ...lead] : lead).map(plain);
 const c = (x: TaxCell): FlowCell => ('figure' in x ? { figure: x.figure } : { text: x.text });
 

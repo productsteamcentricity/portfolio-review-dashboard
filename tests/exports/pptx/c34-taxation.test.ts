@@ -141,8 +141,8 @@ describe('the Taxation slides with nothing typed, the IRR date and one scope (W-
   const inv = await slideInventory((out as { bytes: Uint8Array }).bytes, lib.JSZip);
   const text = inv.slides.map((x) => `${x.shapes.map((o) => o.text).join(' ')} ${x.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))).join(' ')} ${x.notes}`).join(' ');
   test('D204: the defaults are said as defaults; no slide says above or enter, and no internal code', () => {
-    assert.match(text, /slab rate 30% \(default\)/);
-    assert.match(text, /already used this tax year ₹0 \(default\)/);
+    assert.match(text, /slab rate 30% \(assumed\)/);
+    assert.match(text, /already used this tax year ₹0 \(assumed\)/);
     assert.doesNotMatch(text, /\babove\b(?! ₹)|\benter\b|\((?:Q|PD|KI|OD)-\d+\)|covers 0\.00/i);
     assert.deepEqual((out as { slideIds: string[] }).slideIds.filter((x) => x.startsWith('C-3')), ['C-34', 'C-35', 'C-36', 'C-37', 'C-38']);
   });
