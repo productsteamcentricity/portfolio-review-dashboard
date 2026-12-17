@@ -187,7 +187,7 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
         {proposed.noData.length > 0
           ? (
             <>
-              <h4 id="rb-proposed-nodata-title">{`Proposed Funds — No Performance Data (${proposed.noData.length})`}</h4>
+              <h4 id="rb-proposed-nodata-title">{`Proposed Funds: No Performance Data (${proposed.noData.length})`}</h4>
               <p class="muted">{RB.proposedNoData}</p>
               <ul class="plain-list" id="rb-proposed-nodata">
                 {proposed.noData.map((u) => <li key={u.name}>{u.name} · {u.text}{u.from ? ` · proposed against ${u.from}` : ''}</li>)}

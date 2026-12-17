@@ -73,7 +73,7 @@ export const RB = {
   overlapTitle: 'Post-Rebalancing Overlap Matrix',
   overlapSub: 'Built on the rebalanced holdings; weights are whole-portfolio scheme weights, on the same basis as the pre-rebalancing matrix.',
   allocTitle: 'Allocation before and after the plan',
-  proposedTitle: 'Performance Sheet — Proposed Funds',
+  proposedTitle: 'Performance of the Proposed Funds',
   proposedSub: 'Funds are taken from the Proposed Funds of the plan above.',
   proposedNone: 'No proposed funds yet. Add funds to an Exit or Partial Rebalance row and they will appear here.',
   proposedNoData: 'These funds carry no performance record in the data in use. Nothing is inferred for them.',

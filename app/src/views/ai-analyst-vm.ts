@@ -2,6 +2,7 @@
 // (ui/sections/s6-ai-analyst.tsx), the C-40 slides and the workbook's AI Analyst sheet, so the three cannot disagree: one
 // computation (engine/ai-analyst), every word and figure as text here. Pure.
 
+import { appProse } from '../model/prose.ts';
 import type { AiaAction, AiaRec, AiaResult, Signal, SignalId, Verdict } from '../engine/ai-analyst/types.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import { formatAmount } from '../engine/ai-analyst/text.ts';
@@ -269,5 +270,6 @@ export function aiaSheetRows(P: AiaResult, unit: DisplayUnit): AiaSheetCell[][] 
     ['Signal weights', AIA_SIGNALS.map(([id, l]) => `${l} ${P.weights[id]}%`).join('; ')],
     ['Data vintages', `ranks ${P.packLoaded ? v.ranks || '—' : 'not loaded'}; manager history ${v.fmgr || '—'}; performance ${v.performance || '—'}; analytics ${v.analytics || '—'}`]);
   for (const c of P.caveats) rows.push(['', c]);
-  return rows;
+  // D-029: the app's sentences without long dashes; a holding's name (the first cell of a table row) stays as loaded
+  return rows.map((r) => r.map((c, i) => (typeof c === 'string' && !(i === 0 && r.length > 2) ? appProse(c) : c)));
 }

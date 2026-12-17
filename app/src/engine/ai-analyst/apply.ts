@@ -5,6 +5,7 @@
 // the draft's own clauses without the destination clauses (the live page's). Amounts are written as amounts in whole paise
 // (OD-19: kept in full), so the plan releases what the draft releases, to the paisa.
 
+import { appProse } from '../../model/prose.ts';
 import type { Destination, FundChoice, ScenarioPlan, ScenarioRow } from '../../model/scenario.ts';
 import type { AiaRec, AiaResult } from './types.ts';
 import type { FundListEntry } from '../../views/worksheet-fund-list.ts';
@@ -38,7 +39,7 @@ export function aiaPlanRows(P: AiaResult, list: readonly FundListEntry[] | null)
   if (!P.ok) return [];
   return P.recs.map((r): AiaRowInput => {
     const holdingIds = r.members.map((m) => m.id);
-    const rationale = r.rationale.filter((x) => x.kind !== 'destination').map((x) => x.text).join(' ');
+    const rationale = appProse(r.rationale.filter((x) => x.kind !== 'destination').map((x) => x.text).join(' '));
     if (r.action === 'Exit') {
       const value = r.members.reduce((a, m) => a + paise(m.cmv), 0);
       return { action: 'Exit', holdingIds, client: 'combined', destinations: destinationsOf(r, value, list), rationale };

@@ -4,6 +4,7 @@
 // and the line the last apply left. Apply writes ordinary plan rows through the store (Store.applyAiDraft), which stay
 // editable in the worksheet below; a plan that already holds rows is not overwritten without the analyst's yes.
 
+import { appProse, proseCopyWith } from '../../model/prose.ts';
 import { useState } from 'preact/hooks';
 import type { AiaApplyReport, AppState, Store } from '../store.ts';
 import { aiaPlanMark } from '../store.ts';
@@ -23,7 +24,7 @@ export type AiaApplied = { text: string; warn: boolean } | null;
 export function AiAnalystView({ vm, open, applied, status, onToggle, onApply }: {
   vm: AiaScreenVM; open: boolean; applied: AiaApplied; status: string | null; onToggle: (open: boolean) => void; onApply: () => void;
 }) {
-  const summary = vm.kind === 'draft' ? `${AIA.title} — draft: ${vm.kpis[0]!.value} ${vm.kpis[0]!.label}` : AIA.title;
+  const summary = vm.kind === 'draft' ? `${AIA.title}, draft: ${vm.kpis[0]!.value} ${vm.kpis[0]!.label}` : AIA.title;
   return (
     <details class="aia" id="aia" open={open} onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)}>
       <summary class="aia-summary" id="aia-summary">{summary}</summary>
@@ -173,14 +174,14 @@ export function appliedOf(state: AppState, releasedPaise: number | null): AiaApp
 export function applyStatus(r: AiaApplyReport): string {
   return `AI Analyst plan applied to Portfolio Rebalancing: ${r.rows} row${r.rows === 1 ? '' : 's'} written (${r.releasing} for the holding${r.releasing === 1 ? '' : 's'} that release money)`
     + (r.refused.length ? `. The plan is refused as it stands: ${r.refused.join('; ')}` : '')
-    + '. It is a draft — edit it there before exporting.';
+    + '. It is a draft: edit it there before exporting.';
 }
 
 /** The block on the page, with its own state. */
 export function S6AiAnalyst({ store, state }: { store: Store; state: AppState }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const vm = aiaScreenVM(state.aiAnalyst, state.aiaError, state.review?.displayUnit ?? null);
+  const vm = proseCopyWith(aiaScreenVM(state.aiAnalyst, state.aiaError, state.review?.displayUnit ?? null), appProse);
   const out = state.aiaApplied ? store.scenarioOutcome() : null;
   const applied = appliedOf(state, out && out.kind === 'applied' ? out.totals.released : null);
   const onApply = () => {

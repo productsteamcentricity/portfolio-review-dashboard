@@ -231,7 +231,7 @@ export const CVS = {
   unallocatedTitle: 'Hybrid holdings not split between Equity and Debt: no sleeve in the look-through data, or a Fund-of-Funds',
   grand: 'Grand Total',
   remaining: 'Remaining allocation (to reach 100%)',
-  nominal: (y: number): string => `Valuation After ${y}Y — Nominal`,
+  nominal: (y: number): string => `Valuation After ${y}Y, Nominal`,
   real: 'Real (inflation-adjusted)',
   difference: 'Difference (Sample vs Current)',
   inflRow: (infl: number): string => `Inflation-Adjusted Return (@ ${infl.toFixed(1)}% inflation)`,
@@ -407,12 +407,12 @@ export function buildCvsVM(inp: CvsInput): CvsVM {
 /** The scope line of the live tab, in its words (the base file's family and date; the CMV ties to Asset Allocation). */
 export function cvsScopeText(vm: Extract<CvsVM, { present: true }>): { lead: string; rest: string } {
   return {
-    lead: `Scope: ${vm.scope.family} — all clients / all holdings, as on ${vm.scope.asOn}. Actual CMV ₹ ${vm.scope.actualCmv} Cr (ties to Asset Allocation Grand Total).`,
+    lead: `Scope: ${vm.scope.family}, all clients / all holdings, as on ${vm.scope.asOn}. Actual CMV ₹ ${vm.scope.actualCmv} Cr (ties to Asset Allocation Grand Total).`,
     rest: 'Current Portfolio Alloc % is derived from base-file holdings using the same asset / product mapping as the Asset Allocation tab. '
       + 'Each hybrid fund is split between Equity and Debt Mutual Funds by its own equity sleeve in the look-through data; a hybrid with no sleeve data, or a Fund-of-Funds, is shown as Unallocated and never estimated, and its Exp. Return stays blank (totals shown as —) until you enter one. '
-      + 'Cells you edit are highlighted in tan — use Reset to Actual to restore. '
+      + 'Cells you edit are highlighted in tan; use Reset to Actual to restore. '
       + 'Sample Portfolio seeds from the rebalancing plan, re-bucketed the same way as the current column, so with no rebalancing actions it equals the current portfolio. '
-      + 'Once you type into a Sample cell it is yours and later changes to the plan will not overwrite it — use Re-seed from rebalancing plan to take it back. Exp. Return % columns are house assumptions and are never seeded.',
+      + 'Once you type into a Sample cell it is yours and later changes to the plan will not overwrite it; use Re-seed from rebalancing plan to take it back. Exp. Return % columns are house assumptions and are never seeded.',
   };
 }
 
