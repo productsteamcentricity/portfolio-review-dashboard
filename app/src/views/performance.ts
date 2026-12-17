@@ -208,7 +208,7 @@ const DAGGER = String.fromCharCode(0x2020);
 export const DIRECT_HOLDING_MARKER = 'd';
 
 /** "as on 31 Oct 2026"; for an uploaded file whose date text could not be read, that text (S5); else "not given". */
-function dateText(v: Value<DayNumber> | null): string {
+export function dateText(v: Value<DayNumber> | null): string {
   if (v && v.kind === 'value') return `as on ${formatDay(v.v)}`;
   if (v && v.status === STATUS.INVALID_SOURCE) return plainText(v.reason);
   return 'as-on date not given in the data';

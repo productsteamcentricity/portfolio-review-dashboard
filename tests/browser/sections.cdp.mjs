@@ -16,8 +16,9 @@
 //   - sections 1 to 6 hold their built content: once a review exists the groups listed in GROUPS (BR-3.1 to BR-3.6; section 6,
 //     the manual worksheet, since W-138);
 //     before a file the empty sentence of the section or its absence sentence;
-//   - sections 7 to 9 are empty-state panels today: the "still being built" sentence and no group. This is asserted as the
-//     state of today. BUILT LATER, NOT TESTED: BR-3.7 Taxation, BR-3.8 Market updates, BR-3.9 Annexure.
+//   - sections 7 and 9 are empty-state panels today: the "still being built" sentence and no group. This is asserted as the
+//     state of today. BUILT LATER, NOT TESTED: BR-3.7 Taxation, BR-3.9 Annexure. W-171: section 8 (BR-3.8) holds the month's
+//     Market Update slides before and after a file.
 //   - an address that names no section changes nothing on screen;
 //   - no console error, exception or log error, and no request but the page itself (blob and data URLs aside).
 // BR-3.10 ("no useful functionality deleted") needs the parity review of the whole matrix and is NOT testable here: this
@@ -48,7 +49,7 @@ const NINE = [
   ['analytics', 4, 'Analytics and overlap'], ['holdings', 5, 'Holdings and performance'], ['rebalancing', 6, 'Rebalancing'],
   ['taxation', 7, 'Taxation'], ['market-updates', 8, 'Market updates'], ['annexure', 9, 'Annexure'],
 ];
-const BUILT = new Set(['uploads', 'overview', 'observations', 'analytics', 'holdings', 'rebalancing']);
+const BUILT = new Set(['uploads', 'overview', 'observations', 'analytics', 'holdings', 'rebalancing', 'market-updates']); // W-171: section 8
 // The group headings (ids of the <h3>) each built section holds once a base file is accepted: BR-3.1 to BR-3.6.
 const GROUPS = {
   uploads: ['group-base-file', 'group-irr-file', 'group-monitors', 'group-screener-pack', 'group-templates', 'group-inputs', 'group-validation', 'group-sources'],
@@ -57,6 +58,7 @@ const GROUPS = {
   analytics: ['group-scope', 'group-lt-equity', 'group-lt-debt', 'group-overlap'],
   holdings: ['group-holdings', 'group-performance', 'group-weighted-returns', 'group-portfolio-quants'],
   rebalancing: ['group-rebalancing'],
+  'market-updates': ['group-market-update'], // W-171: the month's slides, with or without a review
 };
 // Before a file: what a built section shows instead (element id, or the sentence the section's empty state carries).
 const EMPTY = {
@@ -65,6 +67,7 @@ const EMPTY = {
   analytics: { id: 'analytics-empty' },
   holdings: { id: 's5-screener-absence' },
   rebalancing: { id: 'ws-empty' },
+  'market-updates': { id: 'market-slide-1' }, // W-171: the slides need no base file
 };
 const BEING_BUILT = /^Nothing to show yet: this section is still being built\.$/;
 
@@ -143,7 +146,7 @@ try {
         const s = await visit(id, how);
         panelIsOwn(s, row, label);
         if (!BUILT.has(id)) {
-          // sections 7 to 9: empty-state panels today; BUILT LATER, NOT TESTED (BR-3.7 to BR-3.9)
+          // sections 7 and 9: empty-state panels today; BUILT LATER, NOT TESTED (BR-3.7, BR-3.9)
           check(BEING_BUILT.test(s.lead ?? '') && s.groups.length === 0, `${label}: an empty-state panel today ("still being built", no group); built later, not tested`, { lead: s.lead, groups: s.groups });
         } else if (state === 'with review') {
           const missing = GROUPS[id].filter((g) => !s.groups.includes(g));

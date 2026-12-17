@@ -27,7 +27,13 @@ import { PARTIAL_MARKER } from '../config/formats.ts';
 import { RETURNS_NOT_COMPUTED, scopeHoldingsOf } from './observations-vm.ts';
 import { R_LT_NONE, R_LT_SCOPE } from './deck-picker-vm.ts';
 import { R_BOOK_TOTAL, R_NO_MF } from '../exports/pptx/deck-reasons.ts';
+import { WEIGHTED_RETURN_LABEL } from '../engine/returns/portfolio-returns.ts';
 import { ROUNDING_SENTENCE } from './amc.ts';
+import { dateText } from './performance.ts';
+import { isIncluded } from '../engine/aggregate/totals.ts';
+import { isMutualFundHolding } from '../engine/classify/mutual-fund.ts';
+
+const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
 /** D134 (Q1), the Moderator's decision: a scope whose funds have no 1Y, 3Y or 5Y return has no block (P5). */
 export const R_NO_RETURN = 'No fund of this scope has a 1Y, 3Y or 5Y return in the return data used';
@@ -35,6 +41,8 @@ export const R_NO_RETURN = 'No fund of this scope has a 1Y, 3Y or 5Y return in t
 export const RISK_SENTENCE = 'Risk ratios are not shown in this review.';
 /** S5, only where a dash of "no fund of the row has the figure" prints (amendment 6). */
 export const DASH_SENTENCE = 'A dash marks a return that no fund of the row has.';
+/** The same where a fund with no market value does have a return (D203): no figure is weighted over it, so a dash can stand beside it. */
+export const DASH_VALUED_SENTENCE = 'A dash marks a return that no fund of the row with a market value has.';
 /** D135 (4) (amendment 6): a dash of a category whose funds have no market value (the engine's NOT APPLICABLE). */
 export const DASH_NO_VALUE_SENTENCE = 'A dash also marks a category whose funds have no market value.';
 /** S6, D134 (Q3): only where a p prints. */
@@ -45,15 +53,27 @@ export const CATEGORY_NOT_KNOWN = 'Category not known';
 export const SCOPE_NOTE = 'The scope is chosen in the scope picker at the top of section 3 or 4.';
 
 /** Ticket check 24 table "SENTENCES" (D131 (4): the labels as the ticket writes them, subject to the check for truth): a
- * weighted return of the funds held now, never a realised return (portfolio-returns.ts). */
-export const TILE_LABEL = { funds: 'Funds', r3y: 'Weighted 3Y return of current holdings', r5y: 'Weighted 5Y return of current holdings' } as const;
+ * weighted return of the funds held now, never a realised return (portfolio-returns.ts). D164 (3)(e): the name section 5's
+ * weighted table, its notes and the workbook give it (WEIGHTED_RETURN_LABEL), with the tenor first. */
+export const TILE_LABEL = { funds: 'Funds', r3y: `3Y ${WEIGHTED_RETURN_LABEL}`, r5y: `5Y ${WEIGHTED_RETURN_LABEL}` } as const;
+/** P1's words (the picker's and the deck's). */
+export const P1_REASON = cap(RETURNS_NOT_COMPUTED);
+/** D164 (3)(d): the screen's line for P1, so the block does not repeat the line of the Performance group above it. */
+export const P1_SCREEN_LINE = 'Portfolio quants are worked out from the performance tables, so none are shown';
+/** D202, reworded by D203 (the Moderator's words under the owner's delegation; he can overturn them): the scope's mutual fund
+ * holdings of negative market value, which the book leaves out one by one (inMfBook): the same fund can be counted through
+ * another holding of it, so the sentence speaks of holdings. */
+export function negativeHoldingsSentence(n: number): string {
+  return n === 1 ? '1 mutual fund holding has a negative market value, so it is not counted or weighted here.'
+    : `${n} mutual fund holdings have a negative market value, so they are not counted or weighted here.`;
+}
 export const TABLE_COLS = ['Category', 'Funds', 'Share of book (%)', '1Y (%)', '3Y (%)', '5Y (%)'] as const;
 
 export type QuantsTileId = keyof typeof TILE_LABEL;
 export type QuantsTile = { id: QuantsTileId; label: string; display: CellDisplay };
 /** One table row: the category (or "Total") and its five cells in TABLE_COLS order after the first. */
 export type QuantsTableRow = { kind: 'category' | 'total'; name: string; cells: CellDisplay[] };
-export type QuantsSentenceId = 'S1' | 'S2' | 'S3' | 'rounding' | 'S4' | 'S5' | 'S5-no-value' | 'S6' | 'S7';
+export type QuantsSentenceId = 'S1' | 'S2' | 'S3' | 'negative' | 'rounding' | 'S4' | 'S5' | 'S5-no-value' | 'S6' | 'S7';
 export type QuantsSentence = { id: QuantsSentenceId; text: string };
 
 export type QuantsVM =
@@ -82,7 +102,6 @@ export type QuantsInput = {
   scopeLabel: string;
 };
 
-const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 const TENORS = [['1Y', 'r1y'], ['3Y', 'r3y'], ['5Y', 'r5y']] as const;
 const hasReturn = (f: QuantsFund): boolean => f.r['1Y'].kind === 'value' || f.r['3Y'].kind === 'value' || f.r['5Y'].kind === 'value';
 
@@ -91,17 +110,24 @@ function tenorList(ts: readonly string[]): string {
   return ts.length === 1 ? `a ${ts[0]} return` : `a ${ts.slice(0, -1).join(', ')} or ${ts[ts.length - 1]} return`;
 }
 
-/** S1 (D135 (3), amendments 4 and 5): dates only from funds with a return; `plan` is the plan the figures are READ AT
- * (W-108d), used to pick the data a date belongs to, never printed as the plan held. Null when no date can be said truly. */
+/** S1 (D135 (3), amendments 4 and 5; D164 (3)(a)(b)): dates only from funds of positive value with a return; `plan` is
+ * the plan the figures are READ AT (W-108d), used to pick the data a date belongs to, never printed as the plan held. A
+ * return with no readable date prints the reason section 5's table title gives (performance.ts dateText), never no date.
+ * Null only for more dates than one per plan's data (no decided words). */
 function dateSentence(funds: readonly QuantsFund[]): string | null {
   const byData = { regular: new Set<DayNumber>(), direct: new Set<DayNumber>() };
+  const undated = new Set<string>();
   for (const f of funds) {
-    if (!hasReturn(f)) continue;
-    if (f.asOn.kind === 'missing') return null;
-    byData[f.plan === 'direct' ? 'direct' : 'regular'].add(f.asOn.v);
+    if (!hasReturn(f) || !(f.valueCr.kind === 'value' && f.valueCr.v > 0)) continue;
+    if (f.asOn.kind === 'missing') undated.add(dateText(f.asOn));
+    else byData[f.plan === 'direct' ? 'direct' : 'regular'].add(f.asOn.v);
   }
   const all = new Set([...byData.regular, ...byData.direct]);
   const tail = 'weighted by market value over the funds that have each return.';
+  if (undated.size > 0) {
+    const dated = [...all].sort((a, b) => a - b).map((d) => `as on ${formatDay(d)} and `).join('');
+    return `Returns ${dated}with no readable date (${[...undated].join('; ')}), ${tail}`;
+  }
   if (all.size === 1) return `Returns as on ${formatDay([...all][0]!)}, ${tail}`;
   if (byData.regular.size === 1 && byData.direct.size === 1) {
     return `Returns from the Regular-plan data as on ${formatDay([...byData.regular][0]!)} and from the Direct-plan data as on ${formatDay([...byData.direct][0]!)}, ${tail}`;
@@ -112,11 +138,12 @@ function dateSentence(funds: readonly QuantsFund[]): string | null {
 export function buildQuantsVM(inp: QuantsInput): QuantsVM {
   const { scopeKey, scopeLabel } = inp;
   const absent = (reason: string): QuantsVM => ({ present: false, scopeKey, scopeLabel, reason });
-  if (inp.performance === null) return absent(cap(RETURNS_NOT_COMPUTED));
+  if (inp.performance === null) return absent(P1_REASON);
   if (inp.lookthrough === null) return absent(R_LT_NONE);
   const scope = inp.lookthrough.scopes.find((s) => s.basis.key === scopeKey);
   if (!scope) return absent(R_LT_SCOPE);
-  const q = portfolioQuants(scopeHoldingsOf(scope, inp.holdings), inp.performance, { scope: scope.basis.key, risk: null, perfCoversMore: true });
+  const held = scopeHoldingsOf(scope, inp.holdings);
+  const q = portfolioQuants(held, inp.performance, { scope: scope.basis.key, risk: null, perfCoversMore: true });
   const t = q.total;
   if (t.funds === 0) return absent(cap(R_NO_MF));
   if (t.valueCr.kind === 'missing') return absent(cap(R_BOOK_TOTAL));
@@ -160,11 +187,12 @@ export function buildQuantsVM(inp: QuantsInput): QuantsVM {
   const s1 = dateSentence(q.funds);
   if (s1 !== null) sentences.push({ id: 'S1', text: s1 });
   /* S2: the Total's coverage per tenor (coveragePct, the engine's); a tenor no fund has is named (D135 (5)) */
+  const zeroValueReturn = q.funds.some((f) => hasReturn(f) && !(f.valueCr.kind === 'value' && f.valueCr.v > 0)); // D203
   const shares = TENORS.map(([tenor, m]) => ({ tenor, pct: coveragePct(t.metrics[m]) }));
   const shown = shares.filter((s) => s.pct.kind === 'value').map((s) => `${s.tenor} ${displayPct(s.pct).text}`);
   const none = shares.filter((s) => s.pct.kind === 'missing').map((s) => s.tenor);
   if (!(none.length === 0 && shares.every((s) => displayPct(s.pct).text === '100.00%'))) {
-    sentences.push({ id: 'S2', text: `Share of the mutual fund book with a return: ${shown.join(', ')}${none.length ? `; no fund has ${tenorList(none)}` : ''}.` });
+    sentences.push({ id: 'S2', text: `Share of the mutual fund book with a return: ${shown.join(', ')}${none.length ? `; no fund ${zeroValueReturn ? 'with a market value ' : ''}has ${tenorList(none)}` : ''}.` });
   }
   const n = q.funds.filter((f) => !hasReturn(f)).length;
   const N = t.funds;
@@ -173,12 +201,14 @@ export function buildQuantsVM(inp: QuantsInput): QuantsVM {
       ? `1 of the ${N} funds has no 1Y, 3Y or 5Y return in the return data used, so it is left out of the weighted returns.`
       : `${n} of the ${N} funds have no 1Y, 3Y or 5Y return in the return data used, so they are left out of the weighted returns.` });
   }
+  const negative = held.filter((h) => isIncluded(h) && isMutualFundHolding(h) && h.cmv.kind === 'value' && h.cmv.v < 0).length;
+  if (negative > 0) sentences.push({ id: 'negative', text: negativeHoldingsSentence(negative) });
   /* D135 (4) (amendment 7): the printed row shares against the printed Total, as views/amc.ts compares them */
   let printed = 0;
   for (const [r, kind] of ordered) if (kind === 'category') printed += r.sharePct.kind === 'value' ? displayRounded(r.sharePct.v) : NaN;
   if (t.sharePct.kind === 'value' && displayRounded(printed) !== displayRounded(t.sharePct.v)) sentences.push({ id: 'rounding', text: ROUNDING_SENTENCE });
   sentences.push({ id: 'S4', text: RISK_SENTENCE });
-  if (dashNoFund) sentences.push({ id: 'S5', text: DASH_SENTENCE });
+  if (dashNoFund) sentences.push({ id: 'S5', text: zeroValueReturn ? DASH_VALUED_SENTENCE : DASH_SENTENCE });
   if (dashNoValue) sentences.push({ id: 'S5-no-value', text: DASH_NO_VALUE_SENTENCE });
   if (partial) sentences.push({ id: 'S6', text: P_SENTENCE });
   sentences.push({ id: 'S7', text: `${scopeLabel}.` });

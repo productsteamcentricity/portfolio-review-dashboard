@@ -4,7 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Changed (CR-0017: hybrids in the debt averages, Tata SIF names, editable Market Update slides; waits for the owner's "publish")
+### Added (new build: Market updates section, Portfolio quants slide; `index.html` is unchanged)
+- **Section 8, Market updates:** the month's six slides, edited on screen and built in the deck as text and charts (C-04), each with its
+  month; a slide can be left out. The content comes from the page's own data block (`data/refdata/MARKET_UPDATE.json`).
+- **Portfolio quants slide (C-20):** the figures of section 5's block for the family, a client or an adviser; no scores or risk ratios.
+- **Debt averages:** a hybrid fund's weight is the live page's debt share, arbitrage funds included (the owner, 17 Dec 2026).
+
+### Changed (CR-0017: hybrids in the debt averages, Tata SIF names, editable Market Update slides; live on 17 Dec 2026, PR #271)
 - **Average YTM and modified duration** take hybrid mutual funds at their debt share; a hybrid tagged Debt, and retirement and
   children's funds, read their own look-through record. **Tata SIFs** are found by the house name. The same rules on `/next/`.
 - **Market Update tab:** the six slides are edited on screen and built in the deck as text and charts; the pictures leave the page (KI-009).

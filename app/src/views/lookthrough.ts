@@ -701,9 +701,9 @@ function inDefaultLabel(bk: ScopeLookthrough['debt']['buckets']): string {
 export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings (this wording is a default, not yet confirmed by the owner).';
 
 /** W-32: the basis of the weights of the yield and the duration (engine/lookthrough/debt.ts debtAverages). */
-export const LT_DEBT_AVERAGE_BASIS = 'Weighted by debt exposure over the scope\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (bonds and other holdings are not in it):';
+export const LT_DEBT_AVERAGE_BASIS = 'Weighted by debt exposure over the scope\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (shares held against futures, bonds and other holdings are not in it):';
 /** W-163 (D189 U8): the same basis as a client slide prints it. */
-export const LT_DEBT_AVERAGE_BASIS_DECK = 'Weighted by debt exposure over the portfolio\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (bonds and other holdings are not in it):';
+export const LT_DEBT_AVERAGE_BASIS_DECK = 'Weighted by debt exposure over the portfolio\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (shares held against futures, bonds and other holdings are not in it):';
 /** W-32: the debt block records no date of its own; the yield and the duration carry the MF Monitor's. */
 export const LT_DEBT_NO_DATE = 'The debt and hybrid analytics record no date of their own, and no other date stands in for theirs';
 function debtAsOn(mf: Value<DayNumber> | undefined): string {

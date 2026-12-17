@@ -6,7 +6,7 @@
 
 import { useMemo } from 'preact/hooks';
 import type { AppState } from '../store.ts';
-import { buildQuantsVM, SCOPE_NOTE, type QuantsVM } from '../../views/quants-vm.ts';
+import { buildQuantsVM, P1_REASON, P1_SCREEN_LINE, SCOPE_NOTE, type QuantsVM } from '../../views/quants-vm.ts';
 import { scopeOptions } from '../../views/scope-options.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
@@ -30,7 +30,8 @@ export function S5Quants({ state }: { state: AppState }) {
 export function QuantsBlock({ vm }: { vm: QuantsVM }) {
   return (
     <Group id="group-portfolio-quants" title="Portfolio quants" note={`${vm.scopeLabel}. ${SCOPE_NOTE}`}>
-      {!vm.present ? <p class="muted" id="quants-absent">{`${vm.reason}.`}</p> : (
+      {/* D164 (3)(d): P1 does not repeat the Performance group's own line above */}
+      {!vm.present ? <p class="muted" id="quants-absent">{`${vm.reason === P1_REASON ? P1_SCREEN_LINE : vm.reason}.`}</p> : (
         <>
           <ul class="ledger" aria-label="Portfolio quants figures">
             {vm.tiles.map((k) => (

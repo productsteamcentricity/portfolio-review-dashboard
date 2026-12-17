@@ -15,6 +15,7 @@ node scripts/data-extract.ts --check   # exit 1 unless the files equal what woul
 | File | Content |
 |---|---|
 | `<BLOCK>.json` | one block of `window.REFDATA` in `index.html` (for example `MF_PERF.json`), or `MF_ER_TABLE.json` from `window.MF_ER_TABLE` |
+| `MARKET_UPDATE.json` | the month's Market Update slides, `MARKET_UPDATE_DATA` in `index.html` (W-171; written only when the page has it) |
 | `FUND_RANKS_CODES.json` | the AMFI scheme code of every fund in the legacy `FUND_RANKS` block, and nothing else (see below) |
 | `VINTAGE.json` | the data month, the legacy `DATA_DATES` as they are, and per file: record count, SHA-256, data source, publication class and as-on date |
 

@@ -19,13 +19,15 @@ import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { inMfBook } from '../../../app/src/engine/aggregate/amc.ts';
-import { buildQuantsVM, cellText, pctText, CATEGORY_NOT_KNOWN, DASH_NO_VALUE_SENTENCE, DASH_SENTENCE, P_SENTENCE, RISK_SENTENCE, R_NO_RETURN, TABLE_COLS, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
+import { buildQuantsVM, cellText, negativeHoldingsSentence, P1_REASON, P1_SCREEN_LINE, pctText, TILE_LABEL, CATEGORY_NOT_KNOWN, DASH_NO_VALUE_SENTENCE, DASH_VALUED_SENTENCE, DASH_SENTENCE, P_SENTENCE, RISK_SENTENCE, R_NO_RETURN, TABLE_COLS, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
 import { RETURNS_NOT_COMPUTED, scopeHoldingsOf } from '../../../app/src/views/observations-vm.ts';
 import { R_LT_NONE, R_LT_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { R_BOOK_TOTAL, R_NO_MF } from '../../../app/src/exports/pptx/deck-reasons.ts';
 import { ROUNDING_SENTENCE } from '../../../app/src/views/amc.ts';
 import { scopeOptions } from '../../../app/src/views/scope-options.ts';
-import { buildPerformanceVM } from '../../../app/src/views/performance.ts';
+import { buildPerformanceVM, WEIGHTED_TITLE } from '../../../app/src/views/performance.ts';
+import { WEIGHTED_RETURN_LABEL } from '../../../app/src/engine/returns/portfolio-returns.ts';
+import { isMutualFundHolding } from '../../../app/src/engine/classify/mutual-fund.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import type { ReviewLookthrough } from '../../../app/src/model/lookthrough.ts';
@@ -129,7 +131,7 @@ describe('C-20a: the view-model, book by book (hand-worked first)', () => {
     for (const o of L.options) dump(`A ${o.label}`, L.vm(o.key));
     assert.ok(fam.present);
     assert.deepEqual(printed(fam), [
-      'Funds: 3', 'Weighted 3Y return of current holdings: 7.75%p', 'Weighted 5Y return of current holdings: 12.00%p',
+      'Funds: 3', '3Y weighted average return of current holdings: 7.75%p', '5Y weighted average return of current holdings: 12.00%p',
       TABLE_COLS.join(' | '),
       'Flexi Cap Fund | 3 | 100.00 | 4.25p | 7.75p | 12.00p',
       'Total | 3 | 100.00 | 4.25p | 7.75p | 12.00p',
@@ -239,6 +241,57 @@ describe('C-20a: the view-model, book by book (hand-worked first)', () => {
   });
 });
 
+describe('W-172: the five corrections of D164 (3) before the slide', () => {
+  test('(a) returns with no readable date: the date line is the reason section 5\'s table title gives, never no date', async () => {
+    const L = await load({ rows: FAM.PAIR }, { reg: 'Nov 2026 X', dir: '31-Oct-2026' });
+    const v = L.vm('family');
+    dump('undated family', v);
+    assert.ok(v.present);
+    const title = buildPerformanceVM(L.st.performance, 'regular').buckets.find((b) => b.key === 'Debt MF')!.title;
+    const reason = title.slice('Debt MF, Regular plans, '.length);
+    assert.ok(!reason.startsWith('as on'), title);
+    assert.equal(reason, 'the file\'s date could not be read: Nov 2026 X');
+    assert.equal(S(v, 'S1'), `Returns as on 31 Oct 2026 and with no readable date (${reason}), weighted by market value over the funds that have each return.`);
+    assert.equal(S(L.byLabel(`Client: ${C2}`), 'S1'), `Returns with no readable date (${reason}), weighted by market value over the funds that have each return.`);
+  });
+  test('(b) the date line takes no date from a fund of value 0: the Direct fund of 0 (30 Sep) beside the Regular fund (31 Oct)', async () => {
+    const L = await load({ rows: [liq(ALD, 0), liq(ALR, 4e6, { client: C2 })] }, { reg: '2026-Nov-02', dir: '30-Sep-2026' });
+    const v = L.vm('family');
+    dump('B family', v);
+    assert.ok(v.present);
+    assert.equal(S(v, 'S1'), 'Returns as on 31 Oct 2026, weighted by market value over the funds that have each return.');
+  });
+  test('(c) D202: a holding of negative value gets its sentence, word for word (F09: Beta Liquid at -0.1 Cr); singular and plural', async () => {
+    const L = await load({ rows: [liq(ALR, 6e6), row('Beta Liquid Fund-Reg(G)', 'Debt', -1e6, { amc: 'Vela West Mutual Fund', folio: 'L2', cat: 'Liquid Fund', invested: 1e5 })] });
+    const v = L.vm('family');
+    dump('F09 family', v);
+    assert.ok(v.present);
+    assert.equal(v.tiles[0]!.display.text, '1');
+    assert.equal(S(v, 'negative'), '1 mutual fund holding has a negative market value, so it is not counted or weighted here.');
+    assert.equal(negativeHoldingsSentence(2), '2 mutual fund holdings have a negative market value, so they are not counted or weighted here.');
+    assert.equal(S((await load({ rows: FAM.W7 })).vm('family'), 'negative'), undefined);
+  });
+  test('D203: the same fund held at + and -: one holding left out, the fund still counted; a fund of value 0 with a 5Y return: "with a market value"', async () => {
+    const both = (await load({ rows: [liq(ALR, 6e6), liq(ALR, -1e6, { client: C2 })] })).vm('family');
+    assert.ok(both.present);
+    assert.equal(both.tiles[0]!.display.text, '1');
+    assert.equal(S(both, 'negative'), '1 mutual fund holding has a negative market value, so it is not counted or weighted here.');
+    const zero = (await load({ rows: [af(LF, 4e6), af(KF, 0)] }, 'kappa')).vm('family');
+    assert.ok(zero.present);
+    assert.equal(S(zero, 'S2'), 'Share of the mutual fund book with a return: 1Y 100.00%, 3Y 100.00%; no fund with a market value has a 5Y return.');
+    assert.equal(S(zero, 'S5'), DASH_VALUED_SENTENCE);
+  });
+  test('(d) P1 keeps the picker\'s words in the view-model; the screen line is another (s5-quants-render.test.ts renders it)', () => {
+    assert.equal(P1_REASON, cap(RETURNS_NOT_COMPUTED));
+    assert.notEqual(P1_SCREEN_LINE, P1_REASON);
+    assert.ok(!/could not be computed|not computed/.test(P1_SCREEN_LINE));
+  });
+  test('(e) one name: the tiles say section 5\'s weighted table\'s name', () => {
+    assert.equal(WEIGHTED_TITLE, `${cap(WEIGHTED_RETURN_LABEL)} (mutual funds)`);
+    assert.deepEqual([TILE_LABEL.r3y, TILE_LABEL.r5y], [`3Y ${WEIGHTED_RETURN_LABEL}`, `5Y ${WEIGHTED_RETURN_LABEL}`]);
+  });
+});
+
 describe('C-20a: the absent reasons P1 to P5 (amendments 1 and 2)', () => {
   test('P1 performance not computed; R_LT_NONE with no look-through (family too); P4 R_LT_SCOPE for a scope with no line', async () => {
     const L = await load({ rows: FAM.W7 });
@@ -326,8 +379,9 @@ describe('C-20a tests 2 and 3: every printed sentence is true of its book; the t
           return with_.length === 0 ? null : pctText({ kind: 'value', v: (valueOf(with_.flatMap((f) => f.holdingIds)) / book) * 100, unit: 'pct', prov: { sources: [], method: 'test' } });
         };
         const sh = (['1Y', '3Y', '5Y'] as const).map((t) => [t, shareText(t)] as const);
+        const zv = q.funds.some((f) => !(f.valueCr.kind === 'value' && f.valueCr.v > 0) && (['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value'));
         const allFull = sh.every(([, x]) => x === '100.00%');
-        const s2 = allFull ? undefined : `Share of the mutual fund book with a return: ${sh.filter(([, x]) => x !== null).map(([t, x]) => `${t} ${x}`).join(', ')}${sh.some(([, x]) => x === null) ? `; no fund has ${(() => { const ts = sh.filter(([, x]) => x === null).map(([t]) => t); return ts.length === 1 ? `a ${ts[0]} return` : `a ${ts.slice(0, -1).join(', ')} or ${ts[ts.length - 1]} return`; })()}` : ''}.`;
+        const s2 = allFull ? undefined : `Share of the mutual fund book with a return: ${sh.filter(([, x]) => x !== null).map(([t, x]) => `${t} ${x}`).join(', ')}${sh.some(([, x]) => x === null) ? `; no fund ${zv ? 'with a market value ' : ''}has ${(() => { const ts = sh.filter(([, x]) => x === null).map(([t]) => t); return ts.length === 1 ? `a ${ts[0]} return` : `a ${ts.slice(0, -1).join(', ')} or ${ts[ts.length - 1]} return`; })()}` : ''}.`;
         assert.equal(S(v, 'S2'), s2, `${id} ${o.label} S2`);
         const N = new Set(q.funds.map((f) => f.key)).size;
         const n = q.funds.filter((f) => (['1Y', '3Y', '5Y'] as const).every((t) => f.r[t].kind === 'missing')).length;
@@ -341,13 +395,16 @@ describe('C-20a tests 2 and 3: every printed sentence is true of its book; the t
         const cats = v.rows.filter((r) => r.kind === 'category').map((r) => Math.round(Number(r.cells[1]!.text) * 100));
         const tot = Math.round(Number(v.rows[v.rows.length - 1]!.cells[1]!.text) * 100);
         assert.equal(S(v, 'rounding') !== undefined, cats.reduce((a, b) => a + b, 0) !== tot, `${id} ${o.label} rounding`);
-        /* S1: every date it names is the as-on date of a fund with a return, and every such fund's date is named */
+        /* S1: every date it names is the as-on date of a fund of positive value with a return, and every such fund's date is named (D164 (3)(b)) */
         const s1 = S(v, 'S1');
-        const dates = new Set(q.funds.filter((f) => (['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value')).map((f) => f.asOn.kind === 'value' ? f.asOn.v : -1));
+        const dates = new Set(q.funds.filter((f) => f.valueCr.kind === 'value' && f.valueCr.v > 0 && (['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value')).map((f) => f.asOn.kind === 'value' ? f.asOn.v : -1));
         assert.ok(s1 !== undefined, `${id} ${o.label} S1`);
         const named = [...s1!.matchAll(/as on (\d{1,2} [A-Z][a-z]{2} \d{4})/g)].map((x) => x[1]);
         assert.equal(named.length, dates.size, `${id} ${o.label} S1 dates`);
         assert.ok(S(v, 'S4') === RISK_SENTENCE && S(v, 'S7') === `${o.label}.`);
+        /* D202, D203: the sentence where, and only where, the scope has a mutual fund holding of negative value */
+        const neg = [...hs.values()].filter((h) => h.inclusion.status === 'included' && isMutualFundHolding(h) && h.cmv.kind === 'value' && h.cmv.v < 0).length;
+        assert.equal(S(v, 'negative'), neg === 0 ? undefined : negativeHoldingsSentence(neg), `${id} ${o.label} D202`);
         assert.equal(v.tiles.some((t) => t.id === 'r3y'), q.total.metrics.r3y.kind === 'value');
         assert.equal(v.tiles.some((t) => t.id === 'r5y'), q.total.metrics.r5y.kind === 'value');
         /* D131 (1): no score, rank, risk ratio, rolling return or overlap anywhere in what prints */
@@ -361,7 +418,7 @@ describe('C-20a tests 2 and 3: every printed sentence is true of its book; the t
     if (DUMP) console.log(JSON.stringify({ ...tally, absent: [...tally.absent], sentence: [...tally.sentence] }));
     assert.ok(tally.scopes >= 60 && tally.present >= 25 && tally.advisers >= 15, JSON.stringify({ ...tally, absent: [...tally.absent] }));
     assert.ok(tally.tilesCompared >= 20, `tiles compared ${tally.tilesCompared}`);
-    for (const id of ['S1', 'S2', 'S3', 'rounding', 'S4', 'S5', 'S5-no-value', 'S6', 'S7']) assert.ok((tally.sentence.get(id) ?? 0) > 0, `${id} printed somewhere`);
+    for (const id of ['S1', 'S2', 'S3', 'negative', 'rounding', 'S4', 'S5', 'S5-no-value', 'S6', 'S7']) assert.ok((tally.sentence.get(id) ?? 0) > 0, `${id} printed somewhere`);
     for (const r of [cap(R_NO_MF), R_NO_RETURN]) assert.ok((tally.absent.get(r) ?? 0) > 0, `${r} reached`);
   });
 });

@@ -12,13 +12,14 @@ export const PANEL_RADIUS = 2.88;
 
 export const KPI = { w: 154, h: 47.5, strip: 4, pad: 6, valueDy: 6, valueH: 22, labelDy: 28, labelH: 15 } as const;
 
-/** The boxes of a KPI tile whose top left corner is (x, y). */
-export function kpiGeometry(x: number, y: number): { tile: Box; strip: Box; value: Box; label: Box } {
+/** The boxes of a KPI tile whose top left corner is (x, y). With `labelLines` 2 (C-20) the label box takes the room
+ * left under the value, 0.5 pt above the tile's bottom edge, for a label of two lines. */
+export function kpiGeometry(x: number, y: number, labelLines: 1 | 2 = 1): { tile: Box; strip: Box; value: Box; label: Box } {
   return {
     tile: { x, y, w: KPI.w, h: KPI.h },
     strip: { x, y, w: KPI.w, h: KPI.strip },
     value: { x: x + KPI.pad, y: y + KPI.valueDy, w: KPI.w - 2 * KPI.pad, h: KPI.valueH },
-    label: { x: x + KPI.pad, y: y + KPI.labelDy, w: KPI.w - 2 * KPI.pad, h: KPI.labelH },
+    label: { x: x + KPI.pad, y: y + KPI.labelDy, w: KPI.w - 2 * KPI.pad, h: labelLines === 2 ? KPI.h - KPI.labelDy - 0.5 : KPI.labelH },
   };
 }
 
@@ -30,8 +31,8 @@ export function displayRuns(d: CellDisplay): PptxTextRun[] {
 }
 
 /** A KPI tile: cream, a 0.75 pt grey85 outline and a gold top strip; the value 13.5 pt bold, the label 7.5 pt. */
-export function kpiTile(slide: PptxSlide, x: number, y: number, kpi: { display: CellDisplay; label: string; name: string }): void {
-  const g = kpiGeometry(x, y);
+export function kpiTile(slide: PptxSlide, x: number, y: number, kpi: { display: CellDisplay; label: string; name: string; labelLines?: 1 | 2 }): void {
+  const g = kpiGeometry(x, y, kpi.labelLines);
   slide.addShape(SHAPE.rect, { ...inchBox(g.tile), fill: { color: colour('cream') }, line: { color: colour('grey85'), width: 0.75 }, objectName: `${kpi.name} tile` });
   slide.addShape(SHAPE.rect, { ...inchBox(g.strip), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: `${kpi.name} strip` });
   slide.addText(displayRuns(kpi.display), {

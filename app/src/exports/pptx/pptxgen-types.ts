@@ -11,7 +11,7 @@ export const SHAPE = { rect: 'rect', roundRect: 'roundRect' } as const;
 export type ShapeName = (typeof SHAPE)[keyof typeof SHAPE];
 
 /** Chart type names (PptxGenJS ChartType values). */
-export const CHART = { pie: 'pie', bar: 'bar' } as const;
+export const CHART = { pie: 'pie', bar: 'bar', line: 'line' } as const;
 export type ChartName = (typeof CHART)[keyof typeof CHART];
 
 export type PptxFill = { color: string; transparency?: number };
@@ -30,6 +30,8 @@ export type PptxRunOptions = {
   color?: string;
   superscript?: boolean;
   breakLine?: boolean;
+  /** A bulleted paragraph (C-04): the bullet's Unicode code point in hex and its hanging indent in points. */
+  bullet?: { code: string; indent?: number };
 };
 
 export type PptxTextRun = { text: string; options?: PptxRunOptions };
@@ -112,7 +114,25 @@ export type PptxChartOptions = {
   dataLabelFontFace?: string;
   dataLabelFontSize?: number;
   dataLabelFontBold?: boolean;
-  dataLabelPosition?: 'bestFit' | 'outEnd' | 'inEnd' | 'ctr';
+  dataLabelPosition?: 'bestFit' | 'outEnd' | 'inEnd' | 'ctr' | 't';
+  // Chart and axis titles, hidden axes, label positions and line charts (C-04, PptxGenJS 3.12 option names).
+  title?: string;
+  titleFontFace?: string;
+  titleFontSize?: number;
+  titleColor?: string;
+  valAxisHidden?: boolean;
+  catAxisLabelPos?: 'low' | 'high' | 'nextTo';
+  showCatAxisTitle?: boolean;
+  catAxisTitle?: string;
+  catAxisTitleFontFace?: string;
+  catAxisTitleFontSize?: number;
+  showValAxisTitle?: boolean;
+  valAxisTitle?: string;
+  valAxisTitleFontFace?: string;
+  valAxisTitleColor?: string;
+  lineSize?: number;
+  lineDataSymbol?: 'none' | 'circle';
+  lineDataSymbolSize?: number;
   // Bar charts (stacked-bar.ts; PptxGenJS 3.12 option names). A percentStacked chart's value axis runs from 0 to 1
   // (1 is 100%), and PptxGenJS writes c:overlap 100 for any stacked grouping.
   barDir?: 'col' | 'bar';
@@ -154,6 +174,8 @@ export type PptxImageOptions = {
 };
 
 export interface PptxSlide {
+  /** The slide's ground (C-04's dark slides). */
+  background?: { color: string };
   addText(text: string | PptxTextRun[], options: PptxTextOptions): PptxSlide;
   addShape(shape: ShapeName, options: PptxShapeOptions): PptxSlide;
   addTable(rows: PptxTableCell[][], options: PptxTableOptions): PptxSlide;

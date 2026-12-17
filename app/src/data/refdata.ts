@@ -23,7 +23,8 @@ import { parseDayText } from '../engine/dates.ts';
 export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_DIRECT', 'BENCH_RET', 'STOCK_RET', 'VINTAGE',
   /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES',
   /* the look-through's (M4b V3, W-29; data/lookthrough-sources.ts): */ 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO',
-  'HYBRID_ROWS', 'RATING_MAP'] as const;
+  'HYBRID_ROWS', 'RATING_MAP',
+  /* section 8 and C-04's (W-171; views/market-update.ts checks it): */ 'MARKET_UPDATE'] as const;
 export type BlockName = (typeof BLOCK_NAMES)[number];
 
 /** A stock's vendor returns (STOCK_RET; keyed by the normalised stock name). */
@@ -67,6 +68,8 @@ export type RefdataBlocks = {
   HYBRID_ROWS: Record<string, unknown>;
   /** data/owner/rating-map.json (Q-46). */
   RATING_MAP: Record<string, unknown>;
+  /** W-171: the month's Market Update slides (data/refdata/MARKET_UPDATE.json, the live page's MARKET_UPDATE_DATA). */
+  MARKET_UPDATE: Record<string, unknown>;
 };
 
 /** Reads the text of a page element by id (null when absent). The default reads this page. */

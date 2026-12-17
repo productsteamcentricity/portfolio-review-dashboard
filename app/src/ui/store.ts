@@ -57,6 +57,8 @@ import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
+import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
+import { marketDeckOf, NO_MARKET, type MarketSlide, type MarketState } from '../views/market-update.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { returnDataDay } from '../data/performance-sources.ts';
@@ -150,6 +152,9 @@ export type AppState = {
    * data: it resets ONLY on a new base file, an unreadable or refused file, and Remove (D72); a failed recalculation, an
    * as-on change, a label edit, a monitor upload and every other input keep it, the same object. */
   scenario: ScenarioState;
+  /** W-171: section 8's edits of the month's Market Update slides (an edited copy per slide) and the slides left out of the
+   * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored). */
+  market: MarketState;
 };
 
 /**
@@ -327,6 +332,11 @@ export type Action =
   | { type: 'plan-row-change'; id: string; row: ScenarioRowInput }
   | { type: 'plan-row-remove'; id: string }
   | { type: 'plan-cash'; on: boolean }
+  // W-171: section 8. A slide as the analyst edited it (the whole slide, at its built-in position); a slide back as built in;
+  // a slide kept in or left out of the deck.
+  | { type: 'market-slide'; index: number; slide: MarketSlide }
+  | { type: 'market-reset'; index: number }
+  | { type: 'market-exclude'; index: number; on: boolean }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -373,7 +383,13 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s) };
+}
+
+/** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
+function marketOfDeck(s: AppState): ReturnType<typeof marketDeckOf> {
+  const page = pageMarketUpdate();
+  return page !== null && 'why' in page ? { why: page.why } : marketDeckOf(page?.data ?? null, s.market);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -595,6 +611,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   mfAsOn: WHOLE, observations: (o) => o.edits, lookthroughError: WHOLE, indexProxies: WHOLE, irrReturns: WHOLE,
   // W-132: the plan WHOLE (null in Review Only, so a plan edit never stops a Review Only deck)
   scenario: WHOLE,
+  market: WHOLE, // W-171: section 8's slides as the deck draws them
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
@@ -721,6 +738,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     deckBusy: null,
     clientUploads: NO_CLIENT_UPLOADS, // A15: a new family starts without client uploads (KI-001)
     scenario: NO_SCENARIO, // W-132 (D72, KI-001): a new family, an unreadable file and Remove start with an empty plan
+    market: NO_MARKET, // W-171: no edit, every slide in
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -944,7 +962,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         kept = { bytes: a.bytes, fileName: a.fileName };
         // A new family: nothing of the previous one stays but the logo; the input remounts so that the same file can
         // be picked again (KI-089).
-        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener };
+        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener, market: state.market };
         fresh.upload = { stage: 'upload', fileName: a.fileName, size: a.bytes.length, loaded: null, error: null };
         set(fresh);
         set(load(fresh, a.bytes, a.fileName));
@@ -955,7 +973,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         // the family as a pick does, and the slot shows the refusal; the input remounts and takes the focus.
         session += 1;
         kept = null;
-        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener };
+        const fresh = { ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener, market: state.market };
         fresh.upload = {
           stage: 'upload', fileName: a.fileName, size: a.size, loaded: null,
           error: { kind: 'unreadable', message: 'the browser could not read the file' },
@@ -982,7 +1000,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'remove':
         session += 1;
         kept = null;
-        set({ ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener });
+        set({ ...initialState(state.logo, state.inputKey + 1), monitors: state.monitors, monitorKey: state.monitorKey, screener: state.screener, market: state.market });
         return;
       case 'monitor-picked': {
         const slot: MonitorSlot = { fileName: a.fileName, size: a.bytes.length, loaded: null, error: null };
@@ -1110,6 +1128,19 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         const plan = deckPlanOf(inputs);
         const picks = togglePicks(plan, state.deckPicks, a.type === 'deck-pick' ? { id: a.id, on: a.on } : { sectionId: a.sectionId, on: a.on });
         if (JSON.stringify(picks) !== JSON.stringify(effectivePicks(plan, state.deckPicks))) set({ ...state, deckPicks: picks });
+        return;
+      }
+      // W-171: section 8's edits; nothing else of the state moves (the deck reads them through deckInputsOf)
+      case 'market-slide': case 'market-reset': {
+        if (!Number.isInteger(a.index) || a.index < 0) return;
+        const { [a.index]: _old, ...rest } = state.market.edited;
+        set({ ...state, market: { ...state.market, edited: a.type === 'market-slide' ? { ...rest, [a.index]: a.slide } : rest } });
+        return;
+      }
+      case 'market-exclude': {
+        if (!Number.isInteger(a.index) || a.index < 0 || state.market.excluded.includes(a.index) === a.on) return;
+        const excluded = a.on ? [...state.market.excluded, a.index].sort((x, y) => x - y) : state.market.excluded.filter((i) => i !== a.index);
+        set({ ...state, market: { ...state.market, excluded } });
         return;
       }
       case 'section-shown':

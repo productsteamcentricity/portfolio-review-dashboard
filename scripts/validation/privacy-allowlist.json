@@ -25,6 +25,7 @@
     { "path": "data/refdata/FUND_MGR_META.json", "why": "generated copy of an index.html block (see data/refdata/AIF_PERF.json)" },
     { "path": "data/refdata/FUND_RANKS_CODES.json", "why": "generated from an index.html block, scheme codes only (see data/refdata/AIF_PERF.json)" },
     { "path": "data/refdata/HYBRID_ANALYTICS.json", "why": "generated copy of an index.html block (see data/refdata/AIF_PERF.json)" },
+    { "path": "data/refdata/MARKET_UPDATE.json", "why": "generated copy of an index.html block, the month's Market Update slides (see data/refdata/AIF_PERF.json)" },
     { "path": "data/refdata/MF_BENCHMARKS.json", "why": "generated copy of an index.html block (see data/refdata/AIF_PERF.json)" },
     { "path": "data/refdata/MF_CAT_BM.json", "why": "generated copy of an index.html block (see data/refdata/AIF_PERF.json)" },
     { "path": "data/refdata/MF_ER_TABLE.json", "why": "generated copy of an index.html block (see data/refdata/AIF_PERF.json)" },
