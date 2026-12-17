@@ -17,6 +17,9 @@ import { NotClassifiedNotice } from '../components/not-classified.tsx'; // A17 (
 import { matrixNote } from '../matrix-text.ts';
 import { emptyLiquiditySentence } from '../overview-text.ts';
 import { IpsSection } from '../components/ips-table.tsx'; // W-180: IPS Profile compliance (U-17, C-12)
+import { InsightLine } from '../components/insight-line.tsx'; // W-187: the live insight line (C-08)
+import { assetInsight } from '../../views/insights.ts';
+import { holdingNamesOf, mfMonitorAsOn, viewModelsOf } from './s4-analytics.tsx';
 
 export const OVERVIEW_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
 
@@ -33,12 +36,17 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
   // A liquidity table with no line is the pies' kind of sentence, never a header row alone (N12).
   const noLiquidity = emptyLiquiditySentence(vm);
   const counts = review.totals.counts;
+  // W-187: the sentence the Asset Allocation slide prints, with the family's equity looked through (its market-cap mix)
+  const family = state.lookthrough.result?.scopes.find((s) => s.basis.key === 'family') ?? null;
+  const names = holdingNamesOf(review.holdings);
+  const familyEquity = family ? viewModelsOf(family, { unit: review.displayUnit, holdingLabel: names.label, mfAsOn: mfMonitorAsOn(state.monitors) }, names.key).vm : null;
   return (
     <>
       <KpiTiles kpis={vm.kpis} />
 
       <Group id="group-allocation" title="Asset and product allocation" note={`Amounts in ${vm.meta.unit === 'lakh' ? 'Lakh' : 'Crore'}`}>
         <AllocationTable id="allocation-table" caption="Asset class and product" headers={vm.allocation.headers} rows={vm.allocation.rows} />
+        <InsightLine id="allocation-insight" text={assetInsight(vm, familyEquity)} />
       </Group>
 
       <Group id="group-charts" title="Allocation charts" note="% of total current market value">

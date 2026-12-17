@@ -146,6 +146,9 @@ h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
   font-weight: bold;
 }
 .nav-num { font-size: 0.75rem; color: var(--c-textLabel); }
+/* W-187: the live deck's insight line under a table (components/insight-line.tsx) */
+.insight-line { background: var(--c-sand); border: 1px solid var(--c-gold); border-left: 6px solid var(--c-gold); border-radius: 3px; padding: 6px 10px; margin: 8px 0; color: var(--c-textBody); }
+.insight-line .insight-label { color: var(--c-brown); margin-right: 6px; }
 .nav-sections a[aria-current="page"] .nav-num { color: var(--c-tan); }
 .nav-external {
   display: inline-block;

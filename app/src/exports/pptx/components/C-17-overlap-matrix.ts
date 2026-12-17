@@ -19,9 +19,10 @@ import type { OverlapCellVM, OverlapFundVM, OverlapVM } from '../../../views/ove
 import { HEAT_BAND_FROM_PCT, overlapCountSentence, overlapHeatBandOf } from '../../../views/overlap.ts';
 import { displayPct } from '../../../views/format.ts';
 import { SAME_PORTFOLIO_PCT } from '../../../engine/overlap.ts';
-import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
+import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
-import { sectionLabel } from '../blocks.ts';
+import { INSIGHT_PLACE, placeInsight, sectionLabel } from '../blocks.ts';
+import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -85,7 +86,7 @@ export const C17_LAYOUT = {
    * Text boxes a slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026, he
    * can overturn it): the largest count in the AC-20 test decks (title, footnote, preview marker, notes, the label).
    */
-  textBoxBudget: 5,
+  textBoxBudget: 6, // W-187: and the insight's text box
 } as const;
 
 /** The fill of a pair cell, from its figure as printed ("35.00%"); null for white (no figure, a dash). */
@@ -110,9 +111,11 @@ export type C17Options = {
   post?: PostVariant;
   /** W-74: the funds read from an uploaded statement, by the engine's fund index (upload-marks.ts overlapUploadItems). */
   uploaded?: ReadonlyMap<number, UploadItem>;
+  /** W-187: the live insight sentence (views/insights.ts overlapInsight); none on the post variant (live prints none there). */
+  insight?: string | null;
 };
 export type C17Figure = { key: string; page: number; row: number; col: number; text: string };
-export type C17Result = { pages: number; overflowNotes: string[]; figures: C17Figure[]; charts: []; fills: Array<{ key: string; fill: string | null }>; footnotes: string[] };
+export type C17Result = { pages: number; overflowNotes: string[]; figures: C17Figure[]; charts: []; fills: Array<{ key: string; fill: string | null }>; footnotes: string[]; insight?: { page: number } | 'left-out' | null };
 
 // W-62b C-B2: XML-safe whatever the view-model held.
 const cellText = (c: OverlapCellVM): string => xmlSafe(c.kind === 'self' ? c.text : `${displayText(c.figure!.display)}${c.commonShown && c.commonText ? ` ${c.commonText}` : ''}`);
@@ -204,6 +207,8 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const fills: C17Result['fills'] = [];
   const overflowNotes: string[] = [];
   const footnotes: string[] = [];
+  // W-187: each page's slide and the bottom of its legend, for the insight
+  const drawn: Array<{ slide: PptxSlide; low: number }> = [];
   pages.forEach((pg, p) => {
     const page = p + 1;
     const cells = pg.rows.flatMap((r) => pg.cols.map((c) => (vm.matrix.cells[r] as OverlapCellVM[])[c] as OverlapCellVM));
@@ -256,15 +261,26 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
       ...inchBox({ x: L.x, y: ly, w: L.width, h: lh }), colW: lw.map((c) => c / 72), rowH: [lh / 72],
       fontFace: FONT, fontSize: typeSize('table'), margin: C21_LAYOUT.table.margin, autoPage: false, objectName: `${C17_ID} legend`,
     });
+    drawn.push({ slide, low: ly + lh });
   });
-  return { pages: pages.length, overflowNotes, figures, charts: [], fills, footnotes };
+  // W-187: the live insight (in live, the overlap slide's footer) in its box under the legend, the last page first; left out
+  // when no page has room above the notes kept.
+  let insight: C17Result['insight'] = opts.insight ? 'left-out' : null;
+  if (opts.insight) {
+    for (let p = drawn.length - 1; p >= 0 && insight === 'left-out'; p--) {
+      const d = drawn[p]!;
+      const y = d.low + INSIGHT_PLACE.gap;
+      if (placeInsight(d.slide, [{ x: L.x, y, w: L.width, h: L.bottom - reserve - y }], { label: INSIGHT_LABEL, text: xmlSafe(opts.insight), name: `${C17_ID} insight` }, measure)) insight = { page: p + 1 };
+    }
+  }
+  return { pages: pages.length, overflowNotes, figures, charts: [], fills, footnotes, insight };
 }
 
 /** C-17 for one scope's overlap view-model (the screen's selection and threshold); the post-rebalancing variant is refused. */
-export function c17Renderer(vm: OverlapVM, scopeLabel: string, measure: Measure, uploaded?: ReadonlyMap<number, UploadItem>, post?: PostVariant): ContentRenderer {
+export function c17Renderer(vm: OverlapVM, scopeLabel: string, measure: Measure, uploaded?: ReadonlyMap<number, UploadItem>, post?: PostVariant, insight: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-17:post' : 'C-17:current')) throw new Error(`the C-17 renderer cannot draw ${slide.id}`);
-    const r = renderC17(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(uploaded ? { uploaded } : {}), ...(post ? { post } : {}) });
+    const r = renderC17(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(uploaded ? { uploaded } : {}), ...(post ? { post } : { insight }) });
     return { pages: r.pages, charts: r.charts };
   };
 }

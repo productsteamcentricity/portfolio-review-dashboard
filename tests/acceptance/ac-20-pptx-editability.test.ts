@@ -241,6 +241,7 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-01 cover text') return { role: 'title slide (titleSlideName; the report name titleSlideReport, §2.2)', sizes: [T.titleSlideName!, T.titleSlideReport!] };
   if (n === 'C-03 divider title' || n === 'C-06 closing text') return { role: 'divider title (dividerTitle)', sizes: [T.dividerTitle!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
+  if (/ insight text$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
   return null;
 }
@@ -326,7 +327,8 @@ const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
   'C-12': C12_LAYOUT.textBoxBudget, // W-180
   'C-18': C18_LAYOUT.textBoxBudget, 'C-19': C19_LAYOUT.textBoxBudget, // W-181
 };
-const PINNED = ['C-07', 'C-11', 'C-15', 'C-16', 'C-17'];
+// W-187: C-15 is no longer pinned: its insight box is on the first page or the last, and these decks put it on the last
+const PINNED = ['C-07', 'C-11', 'C-16', 'C-17'];
 
 type InvDeck = { label: string; inv: SlideInventory };
 type SizeFaults = { off: string[]; unknown: string[]; dense: string[]; badKeys: string[]; notProduced: string[]; used: Set<number> };
@@ -416,7 +418,7 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-12', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-18', 'C-19', 'C-19', 'C-19', 'C-20', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-35', 'C-03', 'C-25', 'C-05', 'C-06']); // W-176: C-35 Tax totals (the IRR file is loaded; no holding of this book is placed in a tax class, so C-34 and C-36 to C-38 are absent); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-12', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-18', 'C-19', 'C-19', 'C-19', 'C-20', 'C-03', 'C-21', 'C-21', 'C-22', 'C-22', 'C-22', 'C-22', 'C-35', 'C-03', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 Tax totals (the IRR file is loaded; no holding of this book is placed in a tax class, so C-34 and C-36 to C-38 are absent); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
     assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-20', 'C-03', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope; C-20b: client one's too
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // W-176
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation']); // W-176
@@ -856,7 +858,9 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
       if (typeof b === 'number') assert.equal(b, Math.max(m.first, m.continued), c);
       else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
-    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
+    // W-187: C-11 and C-17 add the insight's text box (5 and 6); C-15 (first 10, continued 6) is no longer pinned
+    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 5, 'C-16': { first: 10, continued: 6 }, 'C-17': 6 });
+    assert.deepEqual(BUDGETS['C-15'], { first: 10, continued: 6 });
     // W-120: C-02 declares 4 (report name, family label, date, preview marker). W-118a (D44, the Moderator's decision under
     // the owner's delegation of 10 Dec 2026, he can overturn it): these decks type no family label, so the default word
     // "Family" draws no label box and their title slides draw 3 (the family deck: report name, date, marker; the client
