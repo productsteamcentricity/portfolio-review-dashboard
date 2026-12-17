@@ -157,7 +157,7 @@ export type AppState = {
   /** W-171: section 8's edits of the month's Market Update slides (an edited copy per slide) and the slides left out of the
    * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored). */
   market: MarketState;
-  /** W-176: section 7's scope and the harvest assumptions by client (family data: cleared with the review). */
+  /** W-176: section 7's harvest assumptions by client (family data: cleared with the review); the scope is scopeKey. */
   tax: TaxChoice;
 };
 
@@ -391,14 +391,11 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), tax: taxOfDeck(s) };
 }
 
-/** W-176: section 7's view-model for the slides C-34 to C-38, at the DECK's scope (a deck holds no other client's figures,
- * architecture §15); the analyst's harvest assumptions are the tab's; the IRR file only once accepted. */
+/** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
+ * a deck never holds another client's figures (architecture §15); the IRR file only once accepted. */
 export function taxOfDeck(s: AppState): TaxVM {
-  if (s.scopeKey.startsWith('advisor:')) return { kind: 'none', text: 'Taxation is drawn for the family or for one client, not for an adviser' };
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  const vm = buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, { ...s.tax, scope: s.scopeKey });
-  if (vm.kind === 'tax' && vm.scope !== s.scopeKey && vm.scopes.length > 1) return { kind: 'none', text: 'No Taxation figure for this client' };
-  return vm;
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey);
 }
 
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
@@ -755,7 +752,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     clientUploads: NO_CLIENT_UPLOADS, // A15: a new family starts without client uploads (KI-001)
     scenario: NO_SCENARIO, // W-132 (D72, KI-001): a new family, an unreadable file and Remove start with an empty plan
     market: NO_MARKET, // W-171: no edit, every slide in
-    tax: NO_TAX, // W-176: the family scope, no assumption entered
+    tax: NO_TAX, // W-176: no assumption typed (the D204 defaults)
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);

@@ -81,7 +81,7 @@
       "n": 7,
       "id": "taxation",
       "title": "Taxation",
-      "summary": "Gains, losses and the tax effect of the plan.",
+      "summary": "Long and short term gains, indicative tax and losses that can be harvested.",
       "arriving": [
         { "milestone": "M7", "what": "Long and short term gains, holding detail, harvesting and losses, with the capital-gains statement reconciled" },
         { "milestone": "M8", "what": "Tax impact of the rebalancing plan" }

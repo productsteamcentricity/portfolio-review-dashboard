@@ -9,10 +9,12 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTaxVM, clientKeyOf, type TaxChoice, type TaxVM } from '../../app/src/views/tax-vm.ts';
+import { buildTaxVM, clientKeyOf, NO_TAX, taxAsOnOf, type TaxChoice, type TaxVM } from '../../app/src/views/tax-vm.ts';
+import { formatDay } from '../../app/src/engine/dates.ts';
+import { FILE_BLOCK_TEXT } from '../helpers/node-wiring.ts';
 import type { Figure } from '../../app/src/views/overview-vm.ts';
 import { loadLegacyHost } from '../fixtures/make-books.ts';
-import { AS_ON, TAB_BOOK, tabFiles, tabStore } from '../helpers/tax-tab-book.ts';
+import { AS_ON, TAB_BOOK, flow, hold, tabFiles, tabStore, type TabBook } from '../helpers/tax-tab-book.ts';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- the legacy engine is untyped JavaScript
 const host = loadLegacyHost();
@@ -92,10 +94,8 @@ describe('section 7 against the live renderTaxation, family and each client (W-1
   const s = store.get();
   const irr = s.irr.loaded!.irr;
   const L = live();
-  const entered = (): TaxChoice => {
-    const keys = s.review!.clients.map((c) => clientKeyOf(c.id));
-    return { scope: 'family', slab: Object.fromEntries(keys.map((k) => [k, 30])), used: Object.fromEntries(keys.map((k) => [k, 0])) };
-  };
+  // D204: nothing typed is the live page's start (slab 30%, exemption used Rs 0), so the live defaults are compared as they are
+  const entered = (): TaxChoice => NO_TAX;
   test('the family scope', () => {
     const vm = buildTaxVM(s.review, irr, null, entered());
     assert.equal(vm.kind, 'tax');
@@ -104,7 +104,7 @@ describe('section 7 against the live renderTaxation, family and each client (W-1
   for (const c of L.clients as Any[]) {
     test(`the scope of ${c.client}`, () => {
       const id = s.review!.clients.find((x) => x.label === c.client)!.id;
-      const vm = buildTaxVM(s.review, irr, null, { ...entered(), scope: clientKeyOf(id) });
+      const vm = buildTaxVM(s.review, irr, null, entered(), clientKeyOf(id));
       assert.equal(vm.kind === 'tax' && vm.scopeLabel, c.client);
       compareScope(vm as Extract<TaxVM, { kind: 'tax' }>, { ...c, positions: c.positions }, c.client);
     });
@@ -112,5 +112,47 @@ describe('section 7 against the live renderTaxation, family and each client (W-1
   test('every figure compared agrees', () => {
     assert.ok(compared > 150, `${compared} figures compared`);
     assert.deepEqual(diffs, []);
+  });
+});
+
+describe('the live date and classification facts (V-180 (3), Q5 and item 8)', () => {
+  test('the IRR file ends before the as-on date: the live note on the tab and the tag on C-34', () => {
+    const s = tabStore().get();
+    const L = live();
+    const d = new Date(L.irrThrough ?? s.irr.loaded!.irr.asOn);
+    const vm = buildTaxVM(s.review, s.irr.loaded!.irr, null, NO_TAX) as Extract<TaxVM, { kind: 'tax' }>;
+    assert.ok(s.irr.loaded!.irr.asOn.kind === 'value');
+    const text = formatDay(s.irr.loaded!.irr.asOn.v);
+    assert.equal(text, '1 Jun 2026');
+    if (L.irrThrough instanceof Date) assert.equal(d.getUTCDate(), 1);
+    assert.ok(vm.notes.some((n) => n.includes(`The IRR sheet runs only to ${text}, so a purchase or sale after that date is not in the lots.`)));
+    assert.match(vm.deck.classFoot, new RegExp(`\\(IRR sheet to ${text}\\)`));
+  });
+  test('no valuation date and no as-on date: the IRR file\'s own date, as the live third choice', () => {
+    const r = taxAsOnOf({ asOn: { kind: 'missing', status: 'NOT AVAILABLE', reason: 'x' } } as never, null, 20605 as never);
+    assert.deepEqual(r && [r.source, r.day], ['irr', 20605]);
+  });
+  test('an AIF whose category only the performance data gives, and a share listed abroad with no ISIN: the live class', () => {
+    const AIF = 'Aionios Alpha Fund I';
+    const SHARE = 'NXP Semiconductors';
+    const book: TabBook = {
+      book: [hold('Sample Client A', AIF, '', 'Equity', 'AIF', null, 50000, 60000, { amc: 'Aionios' }),
+        hold('Sample Client A', SHARE, 'Direct Equity', 'Equity', 'Equity', 10, 20000, 26000, { amc: '' })],
+      flows: [flow('Sample Client A', AIF, [2025, 1, 10], 'Purchase', null, -50000), flow('Sample Client A', SHARE, [2025, 1, 10], 'Buy', 2000, -20000)],
+    };
+    const s = tabStore(book).get();
+    const vm = buildTaxVM(s.review, s.irr.loaded!.irr, null, NO_TAX, 'family', FILE_BLOCK_TEXT) as Extract<TaxVM, { kind: 'tax' }>;
+    const { XLSX, E, REF } = host;
+    const f = tabFiles(book);
+    const rows = E.parseBaseRows(XLSX.utils.sheet_to_json(XLSX.read(f.base, { type: 'array', cellDates: true }).Sheets['Base File'], { header: 1, raw: true })) as Any[];
+    Object.assign(rows.find((r) => r.name === AIF), { perfKey: AIF, perfSrc: "AIF" }); // the live matcher's key (computeModel); the new store's matcher gives its own
+    for (const name of [AIF, SHARE]) {
+      const want = E.taxClassify(rows.find((r) => r.name === name), REF, new Date(AS_ON * 86400000)).cls;
+      const got = [...vm.holdings, ...(vm.unmapped?.rows ?? []).map((x) => ({ name: x.name, cls: null }))].find((x) => x.name === name);
+      assert.ok(got, `${name} on the tab`);
+      assert.equal(got.cls, want, name);
+    }
+    assert.notEqual(vm.holdings.find((x) => x.name === SHARE)!.cls, 'Listed Equity Shares', 'the share listed abroad is not taxed as an Indian listed share');
+    assert.ok(vm.holdings.find((x) => x.name === AIF)!.split && 'why' in vm.holdings.find((x) => x.name === AIF)!.split, 'the Category III AIF is at fund level');
   });
 });

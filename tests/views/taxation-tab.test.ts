@@ -6,10 +6,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { buildTaxVM, clientKeyOf, NO_TAX, TAX_NO_IRR, type TaxChoice, type TaxVM } from '../../app/src/views/tax-vm.ts';
+import { buildTaxVM, clientKeyOf, NO_TAX, TAX_ADVISER, TAX_NO_CLIENT, TAX_NO_IRR, type TaxChoice, type TaxVM } from '../../app/src/views/tax-vm.ts';
 import { REPO } from '../helpers/sheetjs.ts';
 import { loadTsx, render } from '../helpers/render-tsx.ts';
 import { tabStore } from '../helpers/tax-tab-book.ts';
+import { taxOfDeck } from '../../app/src/ui/store.ts';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- vnodes of the rendered tree
 const mod = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'sections', 's7-taxation.tsx'));
@@ -48,17 +49,31 @@ describe('section 7: the answer first, and what the live tab does not show (hand
     const r = (f: Any): number => f.value.v * 1e7;
     assert.ok(Math.abs(r(l.value) - 260000) < 1e-6 && Math.abs(r(l.cost) - 100000) < 1e-6 && Math.abs(r(l.gain) - 160000) < 1e-6);
   });
-  test('with nothing entered the harvest says why its figures are a dash (PD-07, Q-52), never a default', () => {
+  test('D204: nothing typed is slab 30% and exemption used Rs 0, each marked (default); no "not entered" sentence, no code', () => {
     const h = vm.harvest;
     assert.ok(h && !('why' in h));
-    assert.ok(h.assumptions.every((a) => a.slab === null && a.used === null));
-    assert.ok(h.warnings.some((w) => /slab rate not set/.test(w)));
-    assert.ok(h.warnings.some((w) => /exemption not applied/.test(w)));
+    assert.ok(h.assumptions.every((a) => a.slab === 30 && a.slabDefault && a.used === 0 && a.usedDefault));
+    assert.ok(h.kpis.before.value.kind === 'value' && h.kpis.after.value.kind === 'value' && h.kpis.saving.value.kind === 'value');
+    assert.deepEqual(h.warnings.filter((w) => /not set|not applied|\benter/i.test(w)), []);
+    assert.deepEqual(h.deckNotes.filter((w) => /\babove\b|\benter/i.test(w)), [], 'no slide sentence points to the screen');
+    assert.match(h.deckNotes[0]!, /slab rate 30% \(default\), Sec 198 exemption already used this tax year ₹0 \(default\)/);
+    const tree = TaxView({ vm, choice: NO_TAX, onChoice: () => undefined, onScope: () => undefined, open: {}, toggle: () => undefined });
+    assert.doesNotMatch(textOf(tree), /\((?:Q|PD|KI|OD)-\d+\)/, 'no internal code on screen');
+    assert.equal((textOf(tree).match(/\(default\)/g) ?? []).length, 4, 'two clients, two defaults each');
+  });
+  test('V-180 (2): an exemption not known (an amount the engine cannot read) never reads "covers 0.00"', () => {
+    const keyA = clientKeyOf(s.review!.clients.find((c) => c.label === 'Sample Client A')!.id);
+    const v = on(buildTaxVM(s.review, irr, null, { slab: {}, used: { [keyA]: Number.NaN } }));
+    const h = v.harvest;
+    assert.ok(h && !('why' in h));
+    assert.equal(h.exemptionLine, null);
+    assert.ok(!h.deckNotes.some((n) => /covers/.test(n)));
+    assert.ok(h.warnings.some((w) => /exemption not applied/.test(w)) && h.warnings.every((w) => !/\([A-Z]{1,3}-\d+\)|\benter/i.test(w)));
   });
   test('no IRR file: one sentence that names the file and links to section 1; no figure', () => {
     const none = buildTaxVM(s.review, null, null, NO_TAX);
     assert.deepEqual(none, { kind: 'none', text: TAX_NO_IRR });
-    const tree = TaxView({ vm: none, choice: NO_TAX, onChoice: () => undefined, open: {}, toggle: () => undefined });
+    const tree = TaxView({ vm: none, choice: NO_TAX, onChoice: () => undefined, onScope: () => undefined, open: {}, toggle: () => undefined });
     const links = elements(tree).filter((e) => e.type === 'a');
     assert.deepEqual(links.map((a) => a.props.href), ['#uploads']);
     assert.match(textOf(tree), /Load the IRR transaction file in section 1 \(Uploads and inputs\)/);
@@ -69,19 +84,21 @@ describe('section 7: the answer first, and what the live tab does not show (hand
 describe('section 7: the controls', () => {
   let choice: TaxChoice = NO_TAX;
   const opened: string[] = [];
+  let scopeKey = 'family';
   const draw = (open: Record<string, boolean> = {}) => {
-    const vm = on(buildTaxVM(s.review, irr, null, choice));
-    return { vm, tree: TaxView({ vm, choice, onChoice: (c: TaxChoice) => { choice = c; }, open, toggle: (k: string) => opened.push(k) }) };
+    const vm = on(buildTaxVM(s.review, irr, null, choice, scopeKey));
+    return { vm, tree: TaxView({ vm, choice, onChoice: (c: TaxChoice) => { choice = c; }, onScope: (k: string) => { scopeKey = k; }, open, toggle: (k: string) => opened.push(k) }) };
   };
-  test('the scope chips: Family Level and each client; a click shows that client', () => {
+  test('V-180 (4): the scope chips set the review\'s one scope; a click shows that client', () => {
     const { tree } = draw();
     const chips = elements(tree).filter((e) => e.type === 'button' && /chip-toggle/.test(e.props.class));
     assert.deepEqual(chips.map(textOf), ['Family Level', 'Sample Client A', 'Sample Client B']);
     chips[2].props.onClick();
+    assert.match(scopeKey, /^client:/);
     const vm = draw().vm;
     assert.equal(vm.scopeLabel, 'Sample Client B');
     assert.ok(vm.holdings.every((h) => h.client === 'Sample Client B'));
-    choice = { ...choice, scope: 'family' };
+    scopeKey = 'family';
   });
   test('one click opens a holding\'s lots and a class\'s holdings', () => {
     const { vm, tree } = draw();
@@ -114,9 +131,23 @@ describe('section 7: the controls', () => {
     assert.ok(h.kpis.before.value.kind === 'value', 'with both entered for client A the family tax before is a figure');
     assert.deepEqual(withAssumption(choice, 'slab', keyA, null).slab, {});
   });
-  test('the store keeps the choice as family data: a tax-choice action, and the deck reads it', () => {
-    store.dispatch({ type: 'tax-choice', choice: { ...NO_TAX, scope: 'client:none' } });
-    assert.equal(store.get().tax.scope, 'client:none');
-    assert.equal(on(buildTaxVM(s.review, irr, null, store.get().tax)).scope, 'family', 'a scope that names no client shows the family');
+  test('V-180 (4): one scope in the store: the tab and the deck follow scope-picked; an adviser scope is said, as the deck says it', () => {
+    const st = tabStore();
+    const B = st.get().review!.clients.find((c) => c.label === 'Sample Client B')!.id;
+    st.dispatch({ type: 'scope-picked', key: `client:${B}` });
+    const tab = on(buildTaxVM(st.get().review, st.get().irr.loaded!.irr, null, st.get().tax, st.get().scopeKey));
+    const deck = on(taxOfDeck(st.get()));
+    assert.equal(tab.scopeLabel, 'Sample Client B');
+    assert.deepEqual(deck.holdings.map((h) => h.key), tab.holdings.map((h) => h.key));
+    const adv = buildTaxVM(st.get().review, st.get().irr.loaded!.irr, null, NO_TAX, 'advisor:x');
+    assert.deepEqual(adv, { kind: 'none', text: TAX_ADVISER });
+    let picked = '';
+    const tree = TaxView({ vm: adv, choice: NO_TAX, onChoice: () => undefined, onScope: (k: string) => { picked = k; }, open: {}, toggle: () => undefined });
+    assert.match(textOf(tree), /not for an adviser/);
+    elements(tree).find((e) => e.type === 'button')!.props.onClick();
+    assert.equal(picked, 'family');
+    assert.deepEqual(buildTaxVM(st.get().review, st.get().irr.loaded!.irr, null, NO_TAX, 'client:nobody'), { kind: 'none', text: TAX_NO_CLIENT });
+    st.dispatch({ type: 'tax-choice', choice: { slab: { [`client:${B}`]: 20 }, used: {} } });
+    assert.equal(st.get().tax.slab[`client:${B}`], 20);
   });
 });
