@@ -21,9 +21,9 @@ let ctx: MatchContext | undefined;
 /** The match context of the committed reference data (built once), or with uploaded monitors standing in for their
  * blocks (built for each set). */
 export function committedMatchContext(overrides?: MonitorBlocks): MatchContext {
-  if (overrides && (overrides.MF_PERF || overrides.SIF_PERF)) {
+  if (overrides && (overrides.MF_PERF || overrides.SIF_PERF || overrides.PMS_PERF || overrides.AIF_PERF)) {
     const b = committedBlocks();
-    return buildMatchContext({ ...b, MF_PERF: overrides.MF_PERF ?? b.MF_PERF, SIF_PERF: overrides.SIF_PERF ?? b.SIF_PERF });
+    return buildMatchContext({ ...b, MF_PERF: overrides.MF_PERF ?? b.MF_PERF, SIF_PERF: overrides.SIF_PERF ?? b.SIF_PERF, PMS_PERF: overrides.PMS_PERF ?? b.PMS_PERF, AIF_PERF: overrides.AIF_PERF ?? b.AIF_PERF }); // W-190, as ui/wiring.ts
   }
   return (ctx ??= buildMatchContext(committedBlocks()));
 }
