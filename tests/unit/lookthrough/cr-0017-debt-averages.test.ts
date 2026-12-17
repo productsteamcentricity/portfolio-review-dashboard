@@ -146,8 +146,9 @@ const ABSL = 'Aditya Birla Sun Life Mutual Fund', ICICI = 'ICICI Prudential Mutu
 describe('CR-0017 part B: the committed reference data', () => {
   test('the book of the ticket: HDFC Corp Bond 4, HDFC Balanced Advantage 10, SBI Conservative Hybrid 4 tagged Debt, ABSL Retirement 50 Plus Debt 2 Crore', () => {
     /* exposure 4 + 10 x 24.3679% + 4 x 75.335% + 2 x 100% = 4 + 2.43679 + 3.0134 + 2 = 11.45019
-       yield (4 x 8.23 + 2.43679 x 8.22 + 3.0134 x 8.5 + 2 x 6.2) / 11.45019 = 90.9643 / 11.45019 = 7.944350%
-       duration (4 x 3.37 + 2.43679 x 4.17 + 3.0134 x 2.19 + 2 x 3.13) / 11.45019 = 36.5004 / 11.45019 = 3.187786 years */
+       yield (4 x 8.23 + 2.43679 x 8.17 + 3.0134 x 8.12 + 2 x 6.2) / 11.45019 = 89.6973823 / 11.45019 = 7.833702%
+       duration (4 x 3.44 + 2.43679 x 4.14 + 3.0134 x 1.68 + 2 x 3.13) / 11.45019 = 35.1708226 / 11.45019 = 3.071637 years
+       (yields and durations of the monitor of 15 Dec 2026, debt shares of 30 Nov 2026) */
     const hs = real([
       { name: 'HDFC Corp Bond Fund(G)', asset: 'Debt', mv: 4 * CR, amc: 'HDFC Mutual Fund', folio: 'R1' },
       { name: 'HDFC Balanced Advantage Fund(G)', asset: 'Hybrid', mv: 10 * CR, amc: 'HDFC Mutual Fund', folio: 'R2' },
@@ -156,8 +157,8 @@ describe('CR-0017 part B: the committed reference data', () => {
     ]);
     const d = scope(hs, ctxB, MF_B).debt;
     close(v(d.exposure), 11.45019);
-    assert.ok(Math.abs(v(d.ytm.value) - 7.944350) < 5e-7, String(v(d.ytm.value)));
-    assert.ok(Math.abs(v(d.modifiedDuration.value) - 3.187786) < 5e-7, String(v(d.modifiedDuration.value)));
+    assert.ok(Math.abs(v(d.ytm.value) - 7.833702) < 5e-7, String(v(d.ytm.value)));
+    assert.ok(Math.abs(v(d.modifiedDuration.value) - 3.071637) < 5e-7, String(v(d.modifiedDuration.value)));
     close(v(d.ytm.base), 11.45019);
     assert.deepEqual([d.ytm.included, d.ytm.hybridIncluded], [1, 3]);
     assert.deepEqual(d.exclusions, []);
@@ -166,15 +167,15 @@ describe('CR-0017 part B: the committed reference data', () => {
 
   test('an arbitrage fund counts at 100 less its shares, as on the live page (the owner, 17 Dec 2026)', () => {
     /* Axis Arbitrage: equity 66.5124, debt and cash 100.1033, short futures -66.6157; weight 10 x (100 - 66.5124)% = 3.34876, beside HDFC Corp Bond 4 Crore
-       yield (4 x 8.23 + 3.34876 x 7.42) / 7.34876 = 57.7677992 / 7.34876 = 7.860891%
-       duration (4 x 3.37 + 3.34876 x 0.21) / 7.34876 = 14.1832396 / 7.34876 = 1.930018 years
+       yield (4 x 8.23 + 3.34876 x 7.72) / 7.34876 = 58.7724272 / 7.34876 = 7.997598%
+       duration (4 x 3.44 + 3.34876 x 0.19) / 7.34876 = 14.3962644 / 7.34876 = 1.959006 years
        the debt block itself still counts what stands against the short futures (the ruling of 3 Dec 2026) */
     const d = scope(real([
       { name: 'HDFC Corp Bond Fund(G)', asset: 'Debt', mv: 4 * CR, amc: 'HDFC Mutual Fund', folio: 'R1' },
       { name: 'Axis Arbitrage Fund-Reg(G)', asset: 'Hybrid', mv: 10 * CR, amc: 'Axis Mutual Fund', folio: 'R2' },
     ]), ctxB, MF_B).debt;
-    assert.ok(Math.abs(v(d.ytm.value) - 7.860891) < 5e-7, String(v(d.ytm.value)));
-    assert.ok(Math.abs(v(d.modifiedDuration.value) - 1.930018) < 5e-7, String(v(d.modifiedDuration.value)));
+    assert.ok(Math.abs(v(d.ytm.value) - 7.997598) < 5e-7, String(v(d.ytm.value)));
+    assert.ok(Math.abs(v(d.modifiedDuration.value) - 1.959006) < 5e-7, String(v(d.modifiedDuration.value)));
     close(v(d.ytm.base), 7.34876);
     close(v(d.exposure), 14.01033);
   });
