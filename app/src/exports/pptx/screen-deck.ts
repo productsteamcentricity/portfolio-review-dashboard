@@ -37,6 +37,9 @@ import { taxRenderers } from './components/C-34-taxation.ts'; // W-176
 import { c25Renderer } from './components/C-25-cost-analysis.ts'; // W-175
 import { portfolioCost } from '../../engine/cost.ts';
 import { buildCostVM } from '../../views/cost-vm.ts';
+import { c12Renderer } from './components/C-12-ips-compliance.ts'; // W-180
+import { ipsVMOf } from '../../views/ips-vm.ts';
+import { IPS_DEFAULT_PROFILE } from '../../engine/ips.ts';
 import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
@@ -290,6 +293,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-25': (pptx, slide, ctx) => {
       const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
       return c25Renderer(buildCostVM(portfolioCost(inp.review.holdings, cost.choice, cost.erTable)), cambria)(pptx, slide, ctx);
+    },
+    // W-180: section 2's IPS compliance, for the profile chosen there and the plan of the one Regular/Direct switch (family only)
+    'C-12': (pptx, slide, ctx) => {
+      const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
+      return c12Renderer(ipsVMOf({ review: inp.review, lookthrough: inp.lookthrough, choice: cost.choice, erTable: cost.erTable, profile: inp.ipsProfile ?? IPS_DEFAULT_PROFILE }), cambria)(pptx, slide, ctx);
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };

@@ -752,3 +752,9 @@ table.data.overlap-matrix tbody td { position: relative; }
 table.data.cvs-table td.cvs-off { color: var(--c-warn); }
 table.data.cvs-table tr.cvs-comp > * { background: var(--c-panel); }
 table.data.cvs-table tr.cvs-sub > th, table.data.cvs-table th.cvs-sub { padding-left: 1.6rem; font-size: 0.85rem; }
+
+/* W-180: section 2, the IPS Profile compliance table */
+table.data.ips td.ips-within { color: var(--c-positive); font-weight: bold; }
+table.data.ips td.ips-breach { color: var(--c-negative); font-weight: bold; }
+table.data.ips tr.ips-newsec > * { border-top: 2px solid var(--c-ink); }
+#ips-profile { font: inherit; }
