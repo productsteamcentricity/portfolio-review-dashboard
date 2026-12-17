@@ -75,6 +75,7 @@ import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
 import type { PerformanceVM } from '../../views/performance.ts';
+import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
 
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
@@ -236,7 +237,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c04Renderer(inp.market, cambria)(pptx, slide, ctx);
     },
     'C-08': (pptx, _slide, ctx) => {
-      const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      // W-187: the live insight line, with the market-cap mix of the scope's equity looked through when there is one
+      const x = deckLookthroughOf(inp, plan.scope.key);
+      const insight = assetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null);
+      const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker, insight });
       return { pages: r.pages, charts: r.charts };
     },
     'C-09': (pptx, _slide, ctx) => {
@@ -273,7 +277,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     'C-15': (pptx, slide, ctx) => {
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
-      return c15Renderer(equityVM(lt('C-15'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx);
+      const x = lt('C-15');
+      const vm = equityVM(x, screenLookthroughOptions(inp));
+      return c15Renderer(vm, scopeLabel, cambria, undefined, equityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
     },
     'C-16': (pptx, slide, ctx) => {
       if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }
@@ -285,7 +291,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x = lt('C-17');
       const selection = selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct });
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap))(pptx, slide, ctx);
+      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap), undefined, overlapInsight(vm, inp.mode))(pptx, slide, ctx);
     },
     'C-13': (pptx, slide, ctx) => { const o = observations('C-13'); return c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx); },
     'C-14': (pptx, slide, ctx) => {
@@ -358,7 +364,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // W-181: section 5's MF Analysis (the family's book; the plan leaves both out at another scope)
     'C-18': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c18Renderer(v.present ? v.slides.c18 : null, cambria)(pptx, slide, ctx); },
     'C-19': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c19Renderer(v.present ? v.slides.c19 : [], v.present ? v.age : null, cambria)(pptx, slide, ctx); },
-    'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
+    'C-11': (pptx, slide, ctx) => {
+      const amc = lt('C-11').amc;
+      const vm = buildAmcVM({ amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
+      return c11Renderer(vm, scopeLabel, asOnText, cambria, amcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
+    },
   };
 }
 

@@ -20,6 +20,8 @@ import { scopeOptions } from '../../views/scope-options.ts';
 import { unitHeader } from '../../views/format.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
+import { InsightLine } from './insight-line.tsx'; // W-187: the live insight line (C-11)
+import { amcInsight } from '../../views/insights.ts';
 
 // W-114 (ticket check 9, W-114 amendment 2): the ruling, the exact-share rule and the sentences around the table are views/amc.ts's,
 // shared with the workbook's Fund Houses sheet; re-exported here for the callers that import them from this file.
@@ -146,6 +148,7 @@ export function AmcSection({ store, state }: { store: Store | null; state: AppSt
         )
         : null}
       <AmcTable vm={amcViewOf(scope, review)} scopeLabel={picked.label} />
+      <InsightLine id="amc-insight" text={amcInsight(scope.amc, amcViewOf(scope, review), state.observations.mode)} />
     </Group>
   );
 }

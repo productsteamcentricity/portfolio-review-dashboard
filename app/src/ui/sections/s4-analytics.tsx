@@ -30,6 +30,8 @@ import type { DisplayUnit, Review } from '../../model/review.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { selectOverlap } from '../../engine/overlap.ts';
 import { OverlapScreen } from '../components/overlap-matrix.tsx';
+import { InsightLine } from '../components/insight-line.tsx'; // W-187: the live insight lines (C-15, C-17)
+import { equityInsight, overlapInsight } from '../../views/insights.ts';
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
@@ -119,13 +121,17 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
         ? (
           <>
             <EquityLookthrough vm={vm} allocation={allocation} scopeLabel={picked.label} />
+            {scope ? <InsightLine id="equity-insight" text={equityInsight(vm, scope.equity.sectorTop3.keys[0] ?? null)} /> : null}
             {debt ? <DebtLookthrough vm={debt} scopeLabel={picked.label} shownNotes={[...vm.notes, ...allocation.notes].map((n) => n.id)} /> : null}
             {scope
               ? (
-                <OverlapScreen
-                  vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} choice={state.overlap} scopeLabel={picked.label}
-                  dispatch={(a) => store.dispatch(a)} shownNotes={[...vm.notes, ...allocation.notes, ...(debt?.notes ?? [])].map((n) => n.id)}
-                />
+                <>
+                  <OverlapScreen
+                    vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} choice={state.overlap} scopeLabel={picked.label}
+                    dispatch={(a) => store.dispatch(a)} shownNotes={[...vm.notes, ...allocation.notes, ...(debt?.notes ?? [])].map((n) => n.id)}
+                  />
+                  <InsightLine id="overlap-insight" text={overlapInsight(overlapViewOf(scope, state.overlap, review, review.displayUnit), state.observations.mode)} />
+                </>
               )
               : null}
           </>

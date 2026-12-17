@@ -241,6 +241,7 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-01 cover text') return { role: 'title slide (titleSlideName; the report name titleSlideReport, §2.2)', sizes: [T.titleSlideName!, T.titleSlideReport!] };
   if (n === 'C-03 divider title' || n === 'C-06 closing text') return { role: 'divider title (dividerTitle)', sizes: [T.dividerTitle!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
+  if (/ insight text$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
   return null;
 }
