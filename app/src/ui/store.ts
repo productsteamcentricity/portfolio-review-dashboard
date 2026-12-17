@@ -704,6 +704,7 @@ function planAuditOf(s: AppState): readonly AuditEntry[] {
 function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput } {
   const sc = book.scenario;
   if (!sc) return {};
+  if (book.scope.kind !== 'family') return { rebalancing: { kind: 'not-in-file', why: 'the rebalancing plan is the family\'s; it is in a workbook of the family scope only' } }; // V-183: as the deck (R_RB_SCOPE)
   if (sc.after) return { rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
   return { rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }

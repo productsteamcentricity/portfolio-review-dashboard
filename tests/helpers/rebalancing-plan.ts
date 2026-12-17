@@ -9,9 +9,9 @@ import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
 import { addRowInput, withDestinationAdded, worksheetVM, type FundEntry } from '../../app/src/views/worksheet-vm.ts';
 import type { ScenarioRow } from '../../app/src/model/scenario.ts';
 
-export function familyA(w: NodeWiring = nodeWiring()): Store {
+export function familyA(w: NodeWiring = nodeWiring(), id = 'family-a'): Store {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
-  const f = fixtureById('family-a');
+  const f = fixtureById(id);
   store.dispatch({ type: 'file-picked', fileName: 'family-a.xlsx', bytes: f.bytes });
   for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
   store.dispatch({ type: 'accept' });
@@ -32,8 +32,8 @@ const share = (row: ScenarioRow, bps: number[]): ScenarioRow => (row.action === 
 
 /** One client's plan both pages read the same way: an Exit to two held funds of the same client, a Partial Rebalance to a held
  * fund of the same client, and a Top-Up (fresh money). */
-export function planned(w: NodeWiring = nodeWiring()): Store {
-  const store = familyA(w);
+export function planned(w: NodeWiring = nodeWiring(), id = 'family-a'): Store {
+  const store = familyA(w, id);
   const add = (name: string, client: string, action: 'Exit' | 'Partial Rebalance' | 'Top-Up', q: Parameters<typeof addRowInput>[3]) => {
     const e = entry(store, name);
     const c = e.clients.find((x) => x.label === client)!;

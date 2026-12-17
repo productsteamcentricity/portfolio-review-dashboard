@@ -200,3 +200,38 @@ describe('W-177 D: the Portfolio Rebalancing sheet', () => {
     assert.deepEqual([table[2]![0] ?? null, table[2]![5]], [null, '360 ONE Dynamic Term Fund-Reg(G)']);
   });
 });
+
+describe('W-177 V-183 fixes', () => {
+  test('(1) CR-0018: a PMS row of another date gives its date and no benchmark comparison (live rbDraft, 17 Dec patch)', () => {
+    const s = familyA().get();
+    const hs = s.review!.holdings.filter((x) => x.instrumentName === '2Point2 Capital - Long term Value');
+    const d = draftRationale(hs, s.review!, s.performance);
+    assert.match(d, /; 1Y 5\.00%, 3Y 15\.10% and 5Y 16\.00% \(as on 31 Jul 2026\); /);
+    assert.ok(!/Nifty|TRI at/.test(d), d);
+  });
+
+  test('(2) a With Rebalancing workbook of a client scope has no plan rows: the sheet says why', async () => {
+    const w = nodeWiring();
+    const p = planned(w);
+    p.dispatch({ type: 'review-mode', mode: 'RB' });
+    const key = p.get().lookthrough.result!.scopes.find((x) => x.basis.key.startsWith('client:'))!.basis.key;
+    p.dispatch({ type: 'scope-picked', key });
+    await p.exportWorkbook();
+    const table = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), REBALANCING_SHEET));
+    assert.equal(table.length, 2, 'the header and the one line');
+    assert.equal(table[1]![0], "The plan is not in this workbook: the rebalancing plan is the family's; it is in a workbook of the family scope only");
+    assert.ok(!table.flat().some((c) => typeof c === 'string' && /Sample Client|Fund-Reg|Fund\(G\)/.test(c)), 'no client, no fund of the plan');
+  });
+
+  test('(3) OD-8: a holding with no market value is not in the holding sheet, not even at 0.00', () => {
+    const p = familyA(undefined, 'family-a-na-cmv');
+    const e = entry(p, 'Aditya Birla SL Midcap Fund(G)');
+    p.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: 50_000_000 })! });
+    const s = p.get();
+    const excluded = s.review!.holdings.filter((x) => x.inclusion.status !== 'included').map((x) => x.instrumentName);
+    assert.equal(excluded.length, 2);
+    const sheet = holdSheetVM(s.review!, s.afterPlan!.plan, s.afterPlan!.outcome);
+    for (const name of excluded) assert.ok(!sheet.rows.some((r) => r.label === name), name);
+    assert.ok(!sheet.rows.some((r) => r.level !== 'grand' && r.cmv === '0.00' && r.reb === '0.00'), 'no row at 0.00 before and after');
+  });
+});

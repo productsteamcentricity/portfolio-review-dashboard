@@ -24,6 +24,7 @@ import type { PerformanceVM } from './performance.ts';
 import type { WorksheetVM } from './worksheet-vm.ts';
 import { croreOfPaise, NOT_CLASSIFIED, paiseOfCrore } from '../engine/scenario.ts';
 import { MISSING_MARKER } from '../config/formats.ts';
+import { formatDay } from '../engine/dates.ts';
 import { excelFixed, plainText, unitName } from './format.ts';
 import { fundingLine, moneyText, notAllocatedLine, WS } from './worksheet-vm.ts';
 
@@ -164,7 +165,7 @@ export function holdSheetVM(review: RbReview, plan: ScenarioPlan, outcome: Appli
   const afterOf = new Map(outcome.changes.map((c) => [c.holdingId as string, c.after] as const));
   const actions = actionsOf(plan, outcome);
   const included = review.holdings.filter((h) => h.inclusion.status === 'included');
-  const known = new Set(included.map((h) => h.id as string));
+  const known = new Set(review.holdings.map((h) => h.id as string)); // OD-8: a holding with no market value is never shown, not even at 0.00
   const added = outcome.after.filter((h) => !known.has(h.id));
   type Item = { h: Holding; before: Paise; after: Paise; inv: Paise | null };
   const tree = new Map<string, Map<string, Map<string, Item[]>>>();
@@ -429,7 +430,8 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
       if (use.length) {
         let txt = joinWords(use.map((c) => `${c} ${fixed2((row.r[c] as { v: number }).v)}%`));
         const bench = g.benchmarks[0];
-        if (bench) {
+        // CR-0018 (live rbDraft, 17 Dec patch): a row of another date says its date and is not set against the benchmark
+        if (row.ownAsOn) { if (row.ownAsOn.kind === 'value') txt += ` (as on ${formatDay(row.ownAsOn.v)})`; } else if (bench) {
           const bc = use.filter((c) => bench.r[c]?.kind === 'value');
           if (bc.length) txt += ` against ${plainText(bench.name)} at ${joinWords(bc.map((c) => `${fixed2((bench.r[c] as { v: number }).v)}%`))}${bc.length > 1 ? ' respectively' : ''}`;
         }
@@ -453,7 +455,7 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
           if (gap > wg) { wg = gap; wid = x; }
         }
       }
-      if (wid && wid !== u && wid.xirr.kind === 'value' && wid.bmXirr.kind === 'value') t += ` (widest gap across the family at ${name(wid)}, ${fixed2(wid.xirr.v)}% vs ${fixed2(wid.bmXirr.v)}%)`;
+      if (wid && wid.clientId !== u.clientId && wid.xirr.kind === 'value' && wid.bmXirr.kind === 'value') t += ` (widest gap across the family at ${name(wid)}, ${fixed2(wid.xirr.v)}% vs ${fixed2(wid.bmXirr.v)}%)`;
     }
     cl.push(t);
   }
