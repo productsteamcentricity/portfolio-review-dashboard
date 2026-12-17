@@ -52,6 +52,9 @@ export type ReturnsTreeRow = {
 export type ReturnsContributionRow = {
   key: string;
   label: string;
+  /** W-186 (W184-4): the line's market value in the review's unit, as the live slide's Market Value column; left out by
+   * view-models made by hand. */
+  cmv?: Figure;
   /** Share of the scope's market value, percent ("12.34%"). */
   allocation: Figure;
   /** The line's XIRR, percent. */
@@ -110,6 +113,8 @@ export type ReturnsScopeVM = {
   lines: ReturnsContributionLine[];
   /** "allocation x XIRR (an approximation, not an attribution)". */
   method: string;
+  /** W-186: the unit header of the lines' market value ("(Cr.)" or "(L)"); left out by view-models made by hand. */
+  unitHeader?: '(Cr.)' | '(L)';
   /** "Contributions cover 5 holdings; 1 holding is left out (no XIRR, or no positive market value)." */
   coverageText: string;
   /** W-152 (D152): the engine's Contributions.base where no contribution prints ('zero' or 'negative'); absent at a positive total. */

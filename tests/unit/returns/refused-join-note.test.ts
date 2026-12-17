@@ -141,7 +141,7 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
     assert.ok(foot.includes("1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so its contribution uses the portfolio file's XIRR. "), foot);
     assert.ok(String(s.notes).replace(/\s+/g, ' ').includes(NOT_MATCHED_ONE.replace('', '')), String(s.notes));
     const tb = s.tables.find((x: Any) => x.name === C24_NAMES.table('contributors'));
-    assert.ok(tb.rows.some((rw: Any) => rw.cells.map((c: Any) => c.text).join(' | ') === `${H} | 66.67% | 11.11%${C24_BASE_MARKER} | 7.41 pp`));
+    assert.ok(tb.rows.some((rw: Any) => rw.cells.map((c: Any) => c.text).join(' | ') === `${H} | 2.00 | 66.67% | 11.11%${C24_BASE_MARKER} | 7.41 pp`)); // W-186: with its market value (2 Cr)
   });
 });
 
@@ -225,7 +225,7 @@ describe('W-152: six refused holdings on one Contributors slide: protected, shor
     assert.match(note('refused-joins')!, /^6 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR: /);
     const { inv, result } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     assert.ok(result.pages >= 1);
-    const marked = (inv.slides as Any[]).flatMap((s) => s.tables.flatMap((t: Any) => t.rows.slice(1))).filter((rw: Any) => rw.cells[2].text.endsWith(C24_BASE_MARKER));
+    const marked = (inv.slides as Any[]).flatMap((s) => s.tables.flatMap((t: Any) => t.rows.slice(1))).filter((rw: Any) => rw.cells[3].text.endsWith(C24_BASE_MARKER)) /* W-186: the fourth column */;
     assert.ok(marked.length >= 6);
     for (const s of inv.slides as Any[]) {
       const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');

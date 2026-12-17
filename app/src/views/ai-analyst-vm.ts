@@ -197,7 +197,7 @@ export function aiaMethod(P: AiaResult): { rows: string[][]; how: string; caveat
   const w = P.weights, v = P.vintages;
   const rows = [
     ['1', 'Fund Score / rank in category', `${w.score}%`, P.packLoaded ? `MF Screener data pack, cycle ${v.ranks || '—'}` : 'MF Screener data pack: not loaded'],
-    ['2', 'Consistency; XIRR vs benchmark XIRR', `${w.perf}%`, `Base file, and scheme returns ${v.performance || '—'}`],
+    ['2', 'Consistency; XIRR vs benchmark XIRR', `${w.perf}%`, `${P.xirrFromIrr ? 'Transactions (IRR) file for a holding matched to it, else the base file' : 'Base file'}, and scheme returns ${v.performance || '—'}`],
     ['3', 'Risk-reward ratios vs category peers', `${w.risk}%`, `Risk ratios, ${v.risk || '—'}; funds under five years old not used`],
     ['4', 'Overlap (<15 Low · 15–30 Moderate · 30–50 High · >50 Very High)', `${w.overlap}%`, `Look-through analytics, ${v.analytics || '—'}`],
     ['5', 'Fund-management change', `${w.mgr}%`, `Fund manager history, ${v.fmgr || '—'}`],

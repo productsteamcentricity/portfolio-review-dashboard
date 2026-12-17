@@ -45,6 +45,7 @@ import type { TokenCache } from '../match/instrument.ts';
 import { normalize } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
+import { asLoadedReturns, holdingFundXirr } from './holding-returns.ts';
 
 // The scope key and membership come from engine/scope.ts (I-45; MOD-04 decision D8), re-exported for this module's callers.
 export { scopeKeyOf, holdingInScope } from '../scope.ts';
@@ -266,7 +267,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       scope: key, fund: xirrGap(gap), bench: xirrGap(irr ? 'no-benchmark' : 'no-irr-file'), tree: [],
       reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [], refusedJoins: [], notMatched: [] },
       unassigned: null,
-      contributions: computeContributions(inScope.map((h) => contributionInput(h, h.xirr)), [h0(holdings)].filter(Boolean) as string[]),
+      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h).xirr)), [h0(holdings)].filter(Boolean) as string[]),
     };
   }
 
@@ -400,9 +401,9 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR.
   const contributions = computeContributions(inScope.map((h) => {
     const own = flowsOfHolding.get(h.id);
-    if (!own) return contributionInput(h, h.xirr);
+    if (!own) return contributionInput(h, asLoadedReturns(h).xirr);
     if (!reconciliation.reconciled) return contributionInput(h, missing(STATUS.INSUFFICIENT_EVIDENCE, 'not reconciled'));
-    return contributionInput(h, xirr(flowsOf(own), 'transaction XIRR of the holding\'s instrument (IRR file)', [irr.sourceId]).xirr);
+    return contributionInput(h, holdingFundXirr(own, irr.sourceId)); // W-186: the holding's own figure, one rule (holding-returns.ts)
   }), [irr.sourceId]);
 
   return {

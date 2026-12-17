@@ -121,7 +121,7 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean)
   const markers: string[] = [];
   if (r.level === 'item' && r.invested.kind !== 'value') markers.push(DOUBLE_DAGGER);
   if (r.level !== 'item' && (short(r.xirrCoveragePct) || short(r.bmXirrCoveragePct))) markers.push(DAGGER);
-  if (mixed && r.xirrSource === 'irr') markers.push(SECTION);
+  if (mixed && fromIrr(r)) markers.push(SECTION);
   return {
     level: r.level,
     name: plainText(r.label),
@@ -140,16 +140,26 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean)
   };
 }
 
+/** W-186 (D213): a row whose XIRR and BMXIRR are the IRR file's: a subtotal from its aggregates, or a holding joined to its
+ * transactions (engine/returns/holding-returns.ts). */
+const fromIrr = (r: HoldingsSheetRow): boolean => r.xirrSource === 'irr' || r.holdingSource === 'irr-file';
+
 /**
  * W-56b F2: where each row's XIRR and BMXIRR come from, by row kind, as the screen and the C-21 slide say it (the caption).
- * A holding's row is always the base file's own figure (holdings-sheet.ts xirrSource 'holding'); the asset, product and
- * Grand Total rows are the IRR file's ('irr') or the base file's weighted by market value ('cmv-weighted'). No figure or
- * source changes here: the words follow the sources.
+ * A holding's row is the holding's own figure: the IRR file's when the holding is joined to its transactions (W-186, D213:
+ * holdingSource 'irr-file'), else the base file's; the asset, product and Grand Total rows are the IRR file's ('irr') or
+ * their holdings' figures weighted by market value ('cmv-weighted'). `base`, `irr` and `mixed` are the tables whose
+ * holdings' rows are all the base file's; `all` and `rows` those with a holding's row from the IRR file (W-186). No
+ * figure or source changes here: the words follow the sources.
  */
 export const XIRR_CAPTION = {
   base: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are the base file's figures, weighted by market value.",
   irr: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are from the IRR file's transactions for this client.",
   mixed: `XIRR and BMXIRR: each holding's row is the base file's figure; the subtotals marked ${SECTION} are from the IRR file's transactions for this client, the other subtotals the base file's figures, weighted by market value.`,
+  /** W-186 (D213): every row, holdings and subtotals, from the IRR file. */
+  all: "XIRR and BMXIRR: every row is from the IRR file's transactions for this client.",
+  /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
+  rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures, the other subtotals their holdings' figures, weighted by market value.`,
 } as const;
 /**
  * W-163 (the Moderator's decision D189 (2) U5 under the owner's delegation of 10 Dec 2026; he can overturn it): the caption as
@@ -160,6 +170,8 @@ export const XIRR_CAPTION_DECK = {
   base: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are the portfolio file's figures, weighted by market value.",
   irr: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file for this client.",
   mixed: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the subtotals marked ${SECTION} are from the transactions file for this client, the other subtotals the portfolio file's figures, weighted by market value.`,
+  all: 'XIRR and benchmark XIRR (BMXIRR): every row is from the transactions file for this client.',
+  rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures, the other subtotals their holdings' figures, weighted by market value.`,
 } as const;
 
 function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {
@@ -169,9 +181,13 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const analyst = s.clientId ? review.labels.clients[s.clientId] : undefined;
   const title = plainText(analyst ?? s.clientLabel ?? NOT_GIVEN.client.label);
   const subtotals = s.rows.filter((r) => r.level !== 'item');
-  const fromIrr = subtotals.filter((r) => r.xirrSource === 'irr').length;
-  const mixed = fromIrr > 0 && fromIrr < subtotals.length;
-  const caption = mixed ? cap.mixed : fromIrr > 0 ? cap.irr : cap.base;
+  const subIrr = subtotals.filter((r) => r.xirrSource === 'irr').length;
+  // W-186 (D213): a holding's row is the IRR file's when the holding is joined to its transactions
+  const items = s.rows.filter((r) => r.level === 'item');
+  const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
+  const all = itemIrr > 0 && itemIrr === items.length && subIrr === subtotals.length;
+  const mixed = itemIrr > 0 ? !all : subIrr > 0 && subIrr < subtotals.length;
+  const caption = itemIrr > 0 ? (all ? cap.all : cap.rows) : mixed ? cap.mixed : subIrr > 0 ? cap.irr : cap.base;
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
@@ -218,8 +234,9 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   let assetBlank: Blank | null = null;
   for (const r of s.rows) {
     if (r.level === 'asset') { asset = r; assetBlank = null; }
-    if (r.level === 'item') continue;
-    const irr = r.xirrSource === 'irr';
+    // W-186 (D213): a holding's blank from the IRR file is listed with its reason, as a subtotal's
+    if (r.level === 'item' && r.holdingSource !== 'irr-file') continue;
+    const irr = fromIrr(r);
     const fx = why(r.xirr, irr);
     const bx = why(r.bmXirr, irr);
     if (fx === null && bx === null) continue;

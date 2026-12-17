@@ -10,6 +10,7 @@
 // from WorkbookInput only. W-126 (D48): at a client or adviser scope the Portfolio Overview holds the scope's own figures as values
 // (sheets/portfolio-overview.ts scopedPortfolioOverviewSheet), no formula and no figure of the family.
 
+import { asLoadedReturns } from '../../engine/returns/holding-returns.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import type { SourceFile } from '../../model/source.ts';
 import type { AuditEntry } from '../../model/audit.ts';
@@ -321,8 +322,9 @@ export function workbookInputFrom(review: Review, vm: OverviewVM, returns?: Retu
       gain: m ? scale(m.gain) : missingValue('the holding is not in any total'),
       fileGain: scale(h.fileGain),
       cmvPct: m ? m.cmvPct : missingValue('the holding is not in any total'),
-      xirr: h.xirr,
-      bmXirr: h.bmXirr,
+      // W-186 (D213): the base file's own figures, as loaded, whatever the IRR file gives the holding elsewhere
+      xirr: asLoadedReturns(h).xirr,
+      bmXirr: asLoadedReturns(h).bmXirr,
       holdingDays: h.holdingDays,
       included: h.inclusion.status === 'included',
       exclusion: h.inclusion.status === 'excluded' ? exclusionText(h) : null,

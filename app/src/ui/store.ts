@@ -103,6 +103,7 @@ import type { LoadedIrrFile } from '../ingest/load-irr.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
 import { returnsForReview } from '../engine/returns/review-returns.ts';
+import { applyHoldingReturns } from '../engine/returns/holding-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
@@ -1797,18 +1798,23 @@ function irrReduce(s: AppState, a: IrrAction, wiring: Wiring): AppState {
 function withReturns(prev: AppState, next: AppState): AppState {
   const irr = next.irr;
   const loaded = irr.loaded;
+  // W-186 (D213): the review's holdings carry the XIRR and BMXIRR decided in one place (applyHoldingReturns): the IRR
+  // file's for a holding joined to its transactions, else the base file's; without an accepted IRR file, as loaded.
+  const asLoaded = (s: AppState): AppState => (s.review === null ? s : withReview(s, applyHoldingReturns(s.review, null)));
   if (irr.stage !== 'review' || loaded === null || irr.error !== null || next.review === null) {
-    return irr.returns === null && irr.vm === null ? next : { ...next, irr: { ...irr, returns: null, vm: null } };
+    return asLoaded(irr.returns === null && irr.vm === null ? next : { ...next, irr: { ...irr, returns: null, vm: null } });
   }
   if (irr.returns !== null && prev.review === next.review && prev.irr.loaded === loaded) return next;
   try {
-    const returns = returnsForReview(next.review, loaded.irr);
-    const vm = buildReturnsVM(returns, next.review, { source: { ...loaded.source, stage: 'review' } });
-    return { ...next, irr: { ...irr, returns, vm } };
+    const review = applyHoldingReturns(next.review, null);
+    const returns = returnsForReview(review, loaded.irr);
+    const vm = buildReturnsVM(returns, review, { source: { ...loaded.source, stage: 'review' } });
+    return withReview({ ...next, irr: { ...irr, returns, vm } }, applyHoldingReturns(review, loaded.irr));
   } catch (err) {
-    return { ...next, irr: { ...irr, stage: 'validate', returns: null, vm: null, error: { kind: 'review-failed', message: messageOf(err) } } };
+    return asLoaded({ ...next, irr: { ...irr, stage: 'validate', returns: null, vm: null, error: { kind: 'review-failed', message: messageOf(err) } } });
   }
 }
+const withReview = (s: AppState, review: Review): AppState => (s.review === review ? s : { ...s, review });
 
 // ---------------------------------------------------------------------------------------------------------------
 // M4b V3 (W-29): the one scope picker of section 4. The look-through needs only the base file; the returns follow the same

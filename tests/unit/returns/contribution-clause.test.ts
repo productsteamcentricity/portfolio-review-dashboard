@@ -239,7 +239,7 @@ describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count
     const all = `${face(inv.slides[0])} ${notesOf(inv.slides[0])}`;
     assert.ok(all.includes("2 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR: Invented Gilt, Invented Credit."), all);
     assert.doesNotMatch(all, /\(D11\)/);
-    assert.ok(inv.slides[0].tables.some((t: Any) => t.rows.some((rw: Any) => rw.cells[2]?.text === `7.50%${C24_BASE_MARKER}`)));
+    assert.ok(inv.slides[0].tables.some((t: Any) => t.rows.some((rw: Any) => rw.cells[3]?.text === `7.50%${C24_BASE_MARKER}` /* W-186: XIRR is the fourth column */)));
   });
   test('(i) 6 refused + 3 left out on one C-24: the refused note is mixed in its shortened form; pages as on the base (1)', async () => {
     const names = ['Flexi Cap', 'Focused', 'Value', 'Small Cap', 'Multi Asset', 'Dividend Yield', 'Large Cap', 'Mid Cap', 'ELSS'];

@@ -78,6 +78,8 @@ export type AiaInput = {
   unit: DisplayUnit;
   /** True when an MF Screener data pack is loaded (D-026). */
   packLoaded: boolean;
+  /** W-186 (D213): true when a holding's XIRR and BMXIRR are the IRR file's (holding-returns.ts); absent otherwise. */
+  xirrFromIrr?: boolean;
 };
 
 export type Verdict = 'green' | 'amber' | 'red' | 'na';
@@ -153,4 +155,6 @@ export type AiaResult = {
   /** OD-19: the threshold below which an amount is treated as nothing, Crore (a share of the portfolio). */
   eps?: number;
   packLoaded: boolean;
+  /** W-186 (D213): as AiaInput's; absent when every holding's XIRR is the base file's. */
+  xirrFromIrr?: true;
 };

@@ -21,9 +21,12 @@ import type {
   IrrImportVM, IrrSlotVM, ReturnsContributionLine, ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsTreeRow,
   ReturnsUnassigned, ReturnsVM,
 } from './returns-vm.ts';
+import type { Scope } from '../model/scope.ts';
 import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
+import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { formatDay } from '../engine/dates.ts';
-import { STATUS_PHRASE, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
+import { STATUS_PHRASE, displayMoney, displayNumber, displayPct, formatIndian, plainText, plural, scaleMoney, unitHeader } from './format.ts';
 import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
 import { CLIENT_NEGATIVE_TOTAL_NOTE } from './holdings.ts';
 import { deckScopeReason } from './lookthrough.ts';
@@ -210,6 +213,8 @@ export function deckNoteText(note: Note): string {
  */
 export function printedOnDeck(note: Note, scope: Pick<ReturnsScopeVM, 'unassigned'>): boolean {
   if (note.id === 'reconcile-d13') return false;
+  // W-186: the slide says the source in its own sentence (C-24 C24_SOURCE_BASE)
+  if (note.id === BASE_XIRR_NOTE) return false;
   if (note.id === 'unassigned' && scope.unassigned !== null && scope.unassigned.flows === 0) return false;
   return true;
 }
@@ -325,7 +330,11 @@ export const BASE_CLIENTS_LEAD = 'Clients of the base file with no fund rows in 
  * client slide (the C-24 notes page) prints it, "the portfolio file" as the slide's face says. Chosen by the note's id. */
 export const BASE_CLIENTS_LEAD_DECK = 'Clients of the portfolio file with no fund rows in the transactions file:';
 
-function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdings'>, namesText: string | null): ReturnsScopeVM {
+/** The parts of a review the returns view-model reads; without a display unit, Crore (W-186). */
+export type ReturnsReviewOf = Pick<Review, 'clients' | 'holdings'> & Partial<Pick<Review, 'displayUnit'>>;
+
+function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: string | null): ReturnsScopeVM {
+  const unit = review.displayUnit ?? 'crore';
   const r = s.result;
   const key = s.key;
   const book: NoteBook = { notes: [], reasons: new Map() };
@@ -375,6 +384,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
       xirrSource,
       key: row.key,
       label: cellLabel(row.label),
+      cmv: { key: `returns.${key}.contrib.${i}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] }, // W-186 (W184-4)
       allocation: { key: `returns.${key}.contrib.${i}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: shareNote(row.allocationPct) },
       xirr: pctFigure(book, `returns.${key}.contrib.${i}.xirr`, row.xirr),
       contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, shareNote(row.contributionPp)),
@@ -505,6 +515,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     lists,
     lines,
     method: CONTRIBUTION_METHOD_TEXT[c.method],
+    unitHeader: unitHeader(unit),
     coverageText,
     ...(c.base !== 'positive' ? { contributionBase: c.base } : {}),
     unassigned,
@@ -514,7 +525,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
 }
 
 /** The returns view-model of a review's returns. `source` is the IRR file's record, for the workbook's Source Register. */
-export function buildReturnsVM(returns: ReviewReturns, review: Pick<Review, 'clients' | 'holdings'>, opts: { source?: SourceFile } = {}): ReturnsVM {
+export function buildReturnsVM(returns: ReviewReturns, review: ReturnsReviewOf, opts: { source?: SourceFile } = {}): ReturnsVM {
   return {
     scopes: returns.scopes.map((s) => scopeVM(s, review, baseClientsWithoutRowsText(returns.baseClientsWithoutRows))),
     basisText: XIRR_BASIS_TEXT,
@@ -524,6 +535,53 @@ export function buildReturnsVM(returns: ReviewReturns, review: Pick<Review, 'cli
     ...datesWords(returns.dates),
     source: opts.source ?? null,
   };
+}
+
+/** W-186 (W184-4; D213 (5)): the id and sentence of the contributors drawn without a transactions file. */
+export const BASE_XIRR_NOTE = 'base-file-xirr';
+export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's XIRR is the base file's XIRR of its holdings, weighted by market value.";
+
+/**
+ * W-186 (D213 (5); W184-4): the contributors, laggards and drags WITHOUT a transactions file, as the live page draws them,
+ * from the base file's XIRR of each holding (engine/returns/scope.ts computeScopeReturns with no IRR file): one scope for
+ * the family, each client and each distributor of the review. No headline, tree or unassigned line (there are no flows);
+ * every line's source is the base file, said by one note (BASE_XIRR_TEXT; the slide prints its own source sentence).
+ */
+export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 'distributors'>): ReturnsVM {
+  const entities = { clients: review.clients, distributors: review.distributors };
+  const scopes: Scope[] = [{ kind: 'family' }, ...review.clients.map((c): Scope => ({ kind: 'client', clientIds: [c.id] })),
+    ...review.distributors.map((d): Scope => ({ kind: 'advisor', distributorIds: [d.id] }))];
+  return {
+    scopes: scopes.map((scope) => {
+      const s: ReviewScopeReturns = {
+        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings),
+        benchCoverage: { share: 0, basis: 'flows-in', included: 0, excluded: 0 },
+      };
+      const vm = scopeVM(s, review, null);
+      const base = (r: ReturnsContributionRow): ReturnsContributionRow => ({ ...r, xirrSource: 'base' });
+      return {
+        ...vm,
+        lists: vm.lists.map((l) => ({ ...l, rows: l.rows.map(base) })),
+        lines: vm.lines.map((l) => ({ ...l, xirrSource: 'base' as const })),
+        notes: [{ id: BASE_XIRR_NOTE, text: BASE_XIRR_TEXT }, ...vm.notes.filter((n) => n.id !== 'reconcile-d13')],
+      };
+    }),
+    basisText: BASE_XIRR_TEXT,
+    advisorText: null,
+    datesText: '',
+    datesNotes: [],
+    source: null,
+  };
+}
+
+const baseMemo = new WeakMap<object, ReturnsVM>();
+/** W-186: the contributors' view-model of the screen and C-24: the returns' with a transactions file, else the base file's
+ * (buildBaseContributionsVM, once per review). */
+export function contributorsVMOf(returns: ReturnsVM | null, review: ReturnsReviewOf & Pick<Review, 'distributors'>): ReturnsVM {
+  if (returns) return returns;
+  let vm = baseMemo.get(review);
+  if (!vm) { vm = buildBaseContributionsVM(review); baseMemo.set(review, vm); }
+  return vm;
 }
 
 /**

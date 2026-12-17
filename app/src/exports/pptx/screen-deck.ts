@@ -8,6 +8,7 @@
 // After the build the file is scanned: every slide must show the marker's own text (review follow-up: the scan looks for
 // the constant's text, not only the marker shape's name).
 
+import { contributorsVMOf } from '../../views/returns.ts';
 import type { OverviewVM } from '../../views/overview-vm.ts';
 import { deckOverviewNotes } from '../../views/notes.ts';
 import type { Review } from '../../model/review.ts';
@@ -265,8 +266,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c26Renderer(inp.cvs, cambria)(pptx, slide, ctx);
     },
     'C-24': (pptx, slide, ctx) => {
-      if (!inp.returns) throw new Error('C-24: no IRR data');
-      return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
+      // W-186 (D213 (5)): without a transactions file, the base file's XIRRs (contributorsVMOf), as live
+      return c24Renderer(contributorsVMOf(inp.returns, inp.review), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
