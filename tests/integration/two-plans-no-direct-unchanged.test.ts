@@ -55,7 +55,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
-const W115A_DECKS = 'd1cc4470ba63d2473f43d947066c221070f654c93309e888a6c40d723e10ac53';
+// Re-pinned on 17 Dec 2026 (D230): on the Holdings slides a group that runs over two slides prints its subtotal where it starts.
+const W115A_DECKS = '7b2accd9dfad6e5a5dfac8050c44cef160241f068ebc4735ca62b855184e569a';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is

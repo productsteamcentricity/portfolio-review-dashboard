@@ -531,6 +531,7 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // The December 2026 data refresh (CR-0018: MF and SIF as on 15 Dec, PMS and AIF as on 30 Nov 2026): re-pinned after comparing every
 // file with the base's: the new code with the November data gives the old values; every text that moves is a figure, a date, a name
 // or a category of the data, or the PMS and AIF tables' own date, row notes and benchmark line.
+// Re-pinned on 17 Dec 2026 (D230): on the Holdings slides a group that runs over two slides prints its subtotal where it starts.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "d2167171db6f55dbbf02cc29ffaebc4c65a67933c1395ceac58ade6caec28ef4",
   "F02-only-pms": "f8b68cb6ff74df6bb2502c3d7e77c923de1e3a5e16b26089b4ab608ea84954b4",
@@ -551,7 +552,7 @@ const PINNED_W115A: Record<string, string> = {
   "F17-shares-three-sectors": "279cbf394cb0dffeb51536dba59d31bccbad1a1a899a03498332e2e1f2ae4839",
   "F18-low-coverage-many-houses": "53f336e68c3bce998330c9e68567d538d701f527376541992ba3d5db604aed08",
   "family-a-all-classes": "64a9b88deaea3ca548b9bc8f1baaa599aa432731aeb76fa857bcdeaac9eb4939",
-  "family-a-fifty": "b194d606416774b37f56f3c962c67f9d3682ac6fd7a688c1d4ffdf78b98c3d0b",
+  "family-a-fifty": "3a031c05e1675efb5f0495d987a94381a8c2e2e61573ab572d4c5795cba72941",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
