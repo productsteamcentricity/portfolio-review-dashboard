@@ -22,7 +22,12 @@ import { typeSize } from '../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { deckOf, assertContentArea, assertLint, MARKER } from '../exports/pptx/sheet-deck.ts';
 import { observationsSheet, ROW_SWOT, workbookObservationsOf } from '../../app/src/exports/xlsx/sheets/observations.ts';
-import { deckSwotOf } from '../../app/src/views/deck-picker-vm.ts';
+import { deckGlanceOf, deckObservationsOf, deckSwotOf } from '../../app/src/views/deck-picker-vm.ts';
+import { glanceVM } from '../../app/src/views/swot-vm.ts';
+import { GLANCE_HEADINGS, GLANCE_TITLE } from '../../app/src/observations/glance.ts';
+import { renderGlance } from '../../app/src/exports/pptx/components/C-13-glance.ts';
+import { compositionFor } from '../../app/src/views/observations-vm.ts';
+import { glanceRows, ROW_GLANCE } from '../../app/src/exports/xlsx/sheets/observations.ts';
 
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'sections', 's3-observations.tsx');
 
@@ -117,5 +122,36 @@ describe('W-185 the SWOT on screen, on the slide and on the sheet', () => {
       assert.deepEqual(mine.map((r) => cell(r, 9)).filter((x) => x !== null), vm.shown[q].sentences, q);
     }
     assert.equal(cell(rows.at(-1)!, 10), vm.footnote);
+  });
+
+  test('Portfolio at a glance: at the top of section 3, at the start of C-13 and at the top of the sheet, the same sentences', async () => {
+    const store = accepted();
+    const s = store.get();
+    const inp = deckInputsOf(s)!;
+    const o = deckObservationsOf(inp, 'family');
+    assert.ok('composition' in o);
+    const shown = new Set(o.composition.shown.map((c) => c.observation.ruleId));
+    const g = deckGlanceOf(inp, 'family', shown)!;
+    // the screen runs its own composition (the same rules shown): the same sentences
+    const screenShown = new Set(compositionFor(s.lookthrough, s.scopeKey, 'RO', '2026-09-30', { performance: s.performance, holdings: s.review!.holdings }).composition.shown.map((c) => c.observation.ruleId));
+    assert.deepEqual(glanceVM({ review: s.review!, lookthrough: s.lookthrough, scopeKey: 'family', performance: s.performance, irrReturns: s.irr.returns, mode: s.observations.mode }, screenShown)!.shown, g.shown);
+    assert.ok(g.shown.sections.asset.length > 0, 'the allocation sentence');
+    const S3 = (await loadTsx(FILE))['S3Observations'] as (p: { store: Store; state: AppState }) => unknown;
+    const r = render(h(S3 as never, { store: undefined as never, state: s }));
+    const top = r.text.indexOf('Portfolio at a glance');
+    assert.ok(top >= 0 && top < r.text.indexOf('SWOT analysis'));
+    for (const hd of GLANCE_HEADINGS) for (const t of g.shown.sections[hd]) assert.ok(r.byId.get(`glance-${hd}`)!.includes(t), t);
+    // the slide
+    const d = await deckOf((p) => renderGlance(p, g, { logo: null, previewMarker: MARKER, measure: cambria, scopeLabel: 'Family', asOnText: '30 Sep 2026' }));
+    const txt = d.inv.slides.flatMap((sl) => sl.shapes.map((x) => x.text)).join(' ');
+    for (const hd of GLANCE_HEADINGS) for (const t of g.shown.sections[hd]) assert.ok(txt.includes(t), t);
+    d.inv.slides.forEach((sl) => { assertContentArea(sl); assertLint(sl); });
+    // the sheet: the glance rows right after the scope and date notes, before the observations
+    const obs = workbookObservationsOf(inp);
+    const sheet = observationsSheet(obs, { asOnText: '30 Sep 2026', label: (x) => x });
+    const first = sheet.rows.findIndex((row) => (row[0] as { v?: string } | null)?.v === ROW_GLANCE);
+    assert.ok(first > 0 && first <= 2, `${first}`);
+    assert.deepEqual(glanceRows(g).map((row) => (row.slide as { v?: string } | null)?.v ?? null).filter((x) => x !== null), GLANCE_HEADINGS.flatMap((hd) => g.shown.sections[hd]));
+    for (const hd of GLANCE_HEADINGS) assert.ok(GLANCE_TITLE[hd].startsWith('Based on'));
   });
 });

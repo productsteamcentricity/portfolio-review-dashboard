@@ -19,8 +19,9 @@ import { ObservationList } from '../components/observation-list.tsx';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, OBSERVATIONS_EMPTY } from '../../views/observations-vm.ts';
 import { pageIndexProxies } from '../../data/index-proxy-sources.ts';
 import { dayToIso } from '../../engine/dates.ts';
-import { swotVM, type SwotVM } from '../../views/swot-vm.ts';
-import { boxLines, SWOT_QUADRANTS, SWOT_TITLE } from '../../observations/swot.ts';
+import { glanceVM, swotVM, type GlanceVM, type SwotVM } from '../../views/swot-vm.ts';
+import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../observations/glance.ts';
+import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../observations/swot.ts';
 
 export function S3Observations({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
@@ -41,9 +42,13 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   } else {
     const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, 'RO', dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
     const vm = observationsVM(composition, obs.edits);
-    const swot = swotVM({ review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode });
+    const sw = { review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode };
+    const swot = swotVM(sw);
+    // W-185 addition: the live page's Current Portfolio sentences at the top, without those a shown card already states
+    const glance = glanceVM(sw, new Set(composition.shown.map((c) => c.observation.ruleId)));
     body = (
       <>
+      {glance ? <GlanceBlock vm={glance} /> : null}
       <ObservationList
         vm={vm} lead={lead} scopeLabel={picked?.label ?? ''}
         fns={{
@@ -91,6 +96,24 @@ export function SwotBoxes({ vm }: { vm: SwotVM }) {
         })}
       </div>
       <p class="field-help swot-foot" id="swot-foot">{vm.footnote}</p>
+    </section>
+  );
+}
+
+/** W-185 addition: "Portfolio at a glance", under the live page's four headings. */
+export function GlanceBlock({ vm }: { vm: GlanceVM }) {
+  const kept = vm.shown.keptForRb;
+  return (
+    <section class="glance" id="glance" aria-labelledby="glance-h">
+      <h4 id="glance-h">{GLANCE_BLOCK}</h4>
+      {vm.familyOnly !== null ? <p class="field-help" id="glance-family-only">{vm.familyOnly}</p> : null}
+      {GLANCE_HEADINGS.filter((g) => vm.shown.sections[g].length > 0).map((g) => (
+        <div key={g} class="glance-part" id={`glance-${g}`}>
+          <h5 class="glance-title">{GLANCE_TITLE[g]}</h5>
+          {vm.shown.sections[g].map((t, i) => <p key={`${i}:${t}`} class="glance-text">{t}</p>)}
+        </div>
+      ))}
+      {kept > 0 ? <p class="swot-kept" id="glance-kept">{keptLine(kept)}</p> : null}
     </section>
   );
 }

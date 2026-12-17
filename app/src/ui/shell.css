@@ -831,3 +831,9 @@ table.data.mfa caption { text-align: left; }
 .swot-empty, .swot-kept { margin: 0.5rem 0.75rem 0.75rem; color: var(--c-textSub); font-style: italic; }
 .swot-foot { margin-top: 0.6rem; }
 @media (max-width: 900px) { .swot-grid { grid-template-columns: minmax(0, 1fr); } }
+/* W-185 addition: Portfolio at a glance (the live page's Current Portfolio cards: a gold rule on the left) */
+.glance { margin: 0 0 1.25rem; }
+.glance h4 { margin: 0 0 0.5rem; }
+.glance-part { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border: 1px solid var(--c-grey85); border-left: 4px solid var(--c-gold); background: var(--c-white); overflow-wrap: anywhere; }
+.glance-title { margin: 0 0 0.3rem; font-size: 0.85rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--c-brown); }
+.glance-text { margin: 0 0 0.35rem; line-height: 1.5; }

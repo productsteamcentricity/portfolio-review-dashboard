@@ -23,7 +23,8 @@ import { parseProductClassRules } from '../../app/src/engine/match/product-class
 import { tableDateOf } from '../../app/src/data/refdata.ts';
 import { FILE_BLOCK_TEXT } from '../helpers/node-wiring.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
-import { swotVM } from '../../app/src/views/swot-vm.ts';
+import { glanceVM, swotVM } from '../../app/src/views/swot-vm.ts';
+import { GLANCE_HEADINGS, type GlanceHeading } from '../../app/src/observations/glance.ts';
 import { SWOT_QUADRANTS, type SwotQuadrantKey } from '../../app/src/observations/swot.ts';
 
 /** D211 (c): the live wording as the new build words it. */
@@ -37,6 +38,27 @@ export function liveWording(s: string): string {
     .replace(/^On the Performance Sheet, /, 'In the performance tables, ');
 }
 const PERIODIC = /^Periodic rebalancing is recommended/;
+
+/** The glance (W-185 addition): the live Current Portfolio wording as the new build words it (no long dash; "given" for "in the
+ * base file"; the product sentence split at its proposal). */
+export function liveGlanceWording(s: string): string[] {
+  const t = s
+    .replace(' \u2014 a large-cap-led', ', a large-cap-led').replace(' \u2014 a mid/small-cap tilt', ', a mid/small-cap tilt').replace(' \u2014 broadly spread', ', broadly spread')
+    .replace(/no AMC in the base file/g, 'no AMC given').replace('carry an AMC in the base file.', 'carry an AMC.').replace(/has no AMC\) in the base file \(/, 'has no AMC) given (')
+    .replace(' in the base file (AMC not given', ' given (AMC not given');
+  const m = /^(The book is .*?); selective PMS and AIF strategies \u2014 from Centricity's focused list \u2014 would broaden the product mix\.$/.exec(t);
+  return m ? [`${m[1]}.`, 'Selective PMS and AIF strategies, from Centricity\'s focused list, would broaden the product mix.'] : [t];
+}
+const CP_KEY: Readonly<Record<GlanceHeading, string>> = { asset: 'assetAllocation', product: 'productAllocation', amc: 'amcAllocation', liquidity: 'liquidity' };
+const gDiffs: Array<{ run: string; h: GlanceHeading; side: 'live only' | 'new only'; text: string }> = [];
+let gCompared = 0;
+function glanceReason(d: { run: string; side: string; text: string }): string | null {
+  const t = d.text;
+  if (/-(header-row-6|note-sheet-first)$/.test(d.run)) return 'the live page does not read this base-file layout (base-file ledger)';
+  if (/-odd-asset-labels$/.test(d.run) && /^The overall portfolio asset allocation/.test(t)) return 'OD-7: an unrecognised Asset Name is Unknown (the live page reads the label)';
+  if (d.run === 'sweep' && /^The overall portfolio asset allocation|^The debt book carries/.test(t)) return 'the look-through figures (look-through ledger: market caps, yield, duration, ratings)';
+  return null;
+}
 
 type Diff = { run: string; q: SwotQuadrantKey; side: 'live only' | 'new only'; text: string };
 const diffs: Diff[] = [];
@@ -87,6 +109,15 @@ before(() => {
     const vm = swotVM({ review, lookthrough: { result: lt, error: null }, scopeKey: 'family', performance: computePerformance(review.holdings, src), irrReturns: null, mode: 'RB' });
     assert.ok(vm, f.id);
     runs++;
+    const g = glanceVM({ review, lookthrough: { result: lt, error: null }, scopeKey: 'family', performance: null, irrReturns: null, mode: 'RB' }, new Set())!;
+    const cp = model.observations.currentPortfolio as Record<string, string[]>;
+    for (const hd of GLANCE_HEADINGS) {
+      const L = (cp[CP_KEY[hd]] ?? []).flatMap(liveGlanceWording);
+      const N = g.shown.sections[hd];
+      gCompared += Math.max(L.length, N.length);
+      for (const t of L) if (!N.includes(t)) gDiffs.push({ run: f.id, h: hd, side: 'live only', text: t });
+      for (const t of N) if (!L.includes(t)) gDiffs.push({ run: f.id, h: hd, side: 'new only', text: t });
+    }
     for (const q of SWOT_QUADRANTS) {
       const L = (live[q] ?? []).map(liveWording);
       const N = vm.shown[q].sentences;
@@ -115,5 +146,14 @@ describe(`SWOT parity with the live page (TZ=${process.env.TZ ?? 'system'})`, ()
     if (process.env.SWOT_DUMP) fs.writeFileSync(process.env.SWOT_DUMP, [...unexplained, '', ...[...reasons].map(([r, n]) => `${n} x ${r}`)].join('\n'));
     assert.deepEqual(unexplained, [], `${unexplained.length} unexplained`);
     assert.ok((reasons.get('N-3 / D211 (a): the bullet that fires for every portfolio is left out') ?? 0) === runs, 'the periodic bullet is left out of every run');
+  });
+});
+
+describe(`Portfolio at a glance: parity with the live Current Portfolio (TZ=${process.env.TZ ?? 'system'})`, () => {
+  test('every heading of every book compared; every difference has its reason', () => {
+    assert.ok(gCompared >= 40, `${gCompared} sentences compared`);
+    const un = gDiffs.filter((d) => glanceReason(d) === null).map((d) => `${d.run} ${d.h} ${d.side}: ${d.text}`);
+    if (process.env.SWOT_DUMP) fs.writeFileSync(`${process.env.SWOT_DUMP}.glance`, [...un, '', ...gDiffs.map((d) => `${glanceReason(d)} | ${d.run}`)].join('\n'));
+    assert.deepEqual(un, [], `${un.length} unexplained`);
   });
 });

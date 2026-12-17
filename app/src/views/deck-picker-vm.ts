@@ -51,7 +51,7 @@ import { CVS, type CvsVM } from './cvs-vm.ts'; // W-179
 import type { MfaInput } from '../engine/mf-analysis.ts'; // W-181
 import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-185
-import { swotVM, type SwotVM } from './swot-vm.ts'; // W-185
+import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // W-185
 import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
@@ -207,6 +207,11 @@ export function noneFiredReason(vm: Pick<ObservationsVM, 'notFired' | 'notTested
 /** W-185: the SWOT of a deck's scope in the deck's mode (views/swot-vm.ts, as section 3 shows it); null with no market value. */
 export function deckSwotOf(inp: DeckInputs, scopeKey: string): SwotVM | null {
   return swotVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode });
+}
+
+/** W-185 addition: the glance of a deck's scope in the deck's mode, without the sentences of the rules whose cards are shown. */
+export function deckGlanceOf(inp: DeckInputs, scopeKey: string, shownRules: ReadonlySet<string>): GlanceVM | null {
+  return glanceVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode }, shownRules);
 }
 
 /** A35: why each of C-07, C-13 and C-14 is absent for the scope and mode, or nothing when it can be drawn. */

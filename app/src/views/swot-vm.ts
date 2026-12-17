@@ -25,6 +25,7 @@ import { isCommodityHolding } from '../engine/classify/commodity.ts';
 import { formatDay } from '../engine/dates.ts';
 import { swotOf, swotShown, type SwotBook, type SwotHolding, type SwotMode, type SwotPerfBucket, type SwotResult, type SwotShown, type SwotWeight } from '../observations/swot.ts';
 import { LOOKTHROUGH_FAILED_LEAD, NO_LOOKTHROUGH_LEAD } from './observations-vm.ts';
+import { glanceOf, glanceShown, type GlanceBook, type GlanceResult, type GlanceShown } from '../observations/glance.ts';
 
 export type SwotInputs = {
   review: Pick<Review, 'holdings' | 'asOn'>;
@@ -150,3 +151,52 @@ export function swotVM(inp: SwotInputs): SwotVM | null {
   const asOn = inp.review.asOn.kind === 'value' ? `, as on ${formatDay(inp.review.asOn.v)}` : '';
   return { scopeKey, familyOnly, result, shown: swotShown(result, inp.mode), footnote: `${SWOT_BASIS}${asOn}.` };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-185 addition: "Portfolio at a glance" (observations/glance.ts), the live page's Current Portfolio sentences, for the same
+// scope as the SWOT (D211 (d)); a sentence an observation card shown for that scope already states is dropped (`dropped`).
+
+export type GlanceVM = { scopeKey: string; familyOnly: string | null; result: GlanceResult; shown: GlanceShown };
+
+export function glanceBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthrough | null): GlanceBook | null {
+  const ids = scope ? new Set<string>(scope.basis.holdingIds) : null;
+  const holdings = inp.review.holdings.filter((h) => isIncluded(h) && (ids === null || ids.has(h.id)));
+  const totals = computeTotals(holdings);
+  const total = num(totals.cmv);
+  if (total === null) return null;
+  const assets = computeAssetAllocation(holdings, totals).assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.asset as string, pct: p }]; });
+  const products = new Map<string, number>();
+  for (const h of holdings) products.set(h.product, (products.get(h.product) ?? 0) + (num(h.cmv) ?? 0));
+  const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
+  const eq = scope && scope.equity.contributors.length > 0 ? scope.equity : null;
+  const debt = scope && scope.debt.contributors.length > 0 ? scope.debt : null;
+  const amc = scope && scope.amc.capPct !== null && scope.amc.bookHoldings > 0 ? scope.amc : null;
+  const ng = amc?.notGiven ?? null;
+  return {
+    assets, products: [...products].map(([k, cmv]) => ({ k, cmv })), totalCmv: total,
+    mcap: eq ? components(eq.marketCap) : null,
+    debt: debt ? { ytm: num(debt.ytm.value), modDur: num(debt.modifiedDuration.value), highGradePct: components(debt.ratings).filter((r) => /sov|aaa|a1\+/i.test(r.k)).reduce((s, r) => s + r.pct, 0) } : null,
+    amc: amc ? {
+      capPct: amc.capPct!,
+      houses: amc.houses.flatMap((h) => { const p = num(h.pct); return p === null ? [] : [{ name: h.name, pct: p, breach: h.breach === true }]; }),
+      notGiven: ng && ng.holdingIds.length > 0 && num(ng.pct) !== null ? { count: ng.holdingIds.length, pct: num(ng.pct)!, capSafe: ng.capSafe } : null,
+    } : null,
+    liquidity: liq.length ? liq : null,
+  };
+}
+
+/** The glance of the scope picked, in the mode, with the rules whose cards are shown for that scope (their sentences drop). */
+export function glanceVM(inp: SwotInputs, shownRules: ReadonlySet<string>): GlanceVM | null {
+  const lt = inp.lookthrough;
+  const own = lt.result?.scopes.find((s) => s.basis.key === inp.scopeKey) ?? null;
+  const scope = own ?? lt.result?.scopes.find((s) => s.basis.key === 'family') ?? null;
+  const book = glanceBookOf(inp, scope);
+  if (!book) return null;
+  const scopeKey = scope ? scope.basis.key : 'family';
+  let familyOnly: string | null = scopeKey !== inp.scopeKey ? GLANCE_FAMILY_ONLY : null;
+  if (!lt.result) familyOnly = `${inp.scopeKey === 'family' ? '' : `${GLANCE_FAMILY_ONLY} `}${lt.error !== null ? `${LOOKTHROUGH_FAILED_LEAD} ${lt.error}` : NO_LOOKTHROUGH_LEAD}`;
+  const result = glanceOf(book);
+  return { scopeKey, familyOnly, result, shown: glanceShown(result, inp.mode, shownRules) };
+}
+
+export const GLANCE_FAMILY_ONLY = 'The portfolio at a glance is drawn for the family only.';
