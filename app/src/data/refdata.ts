@@ -14,6 +14,7 @@
 
 import type { MonitorBenchmark, MonitorScheme } from '../ingest/vendor/mf-monitor.ts';
 import type { SifScheme } from '../ingest/vendor/sif-monitor.ts';
+import type { MfBenchTable, MfRiskTable } from '../engine/mf-analysis.ts';
 import type { DayNumber, Value } from '../model/value.ts';
 import { MISSING_STATUSES, STATUS, type MissingStatus } from '../model/status.ts';
 import { missing, present } from '../engine/value.ts';
@@ -24,7 +25,10 @@ export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_D
   /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES',
   /* the look-through's (M4b V3, W-29; data/lookthrough-sources.ts): */ 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO',
   'HYBRID_ROWS', 'RATING_MAP',
-  /* section 8 and C-04's (W-171; views/market-update.ts checks it): */ 'MARKET_UPDATE'] as const;
+  /* section 8 and C-04's (W-171; views/market-update.ts checks it): */ 'MARKET_UPDATE',
+  /* section 9's Portfolio Cost and C-25 (W-175): the Expense Ratio file, the live page's window.MF_ER_TABLE */ 'MF_ER_TABLE',
+  /* section 5's MF Analysis, C-18 and C-19 (W-181): the live page's REFDATA.MF_RISK and MF_BENCHMARKS */ 'MF_RISK', 'MF_BENCHMARKS',
+  /* the AI Analyst's fund-manager history (W-178; with MF_RISK above) */ 'FUND_MGR', 'FUND_MGR_META'] as const;
 export type BlockName = (typeof BLOCK_NAMES)[number];
 
 /** A stock's vendor returns (STOCK_RET; keyed by the normalised stock name). */
@@ -72,6 +76,14 @@ export type RefdataBlocks = {
   RATING_MAP: Record<string, unknown>;
   /** W-171: the month's Market Update slides (data/refdata/MARKET_UPDATE.json, the live page's MARKET_UPDATE_DATA). */
   MARKET_UPDATE: Record<string, unknown>;
+  /** W-175: the Expense Ratio file's base ratios by scheme key (engine/cost.ts ErTable). */
+  MF_ER_TABLE: Record<string, { r: number | null; d: number | null }>;
+  /** W-181: the in-house risk ratios by fund name and the benchmark rows (engine/mf-analysis.ts). */
+  MF_RISK: MfRiskTable;
+  MF_BENCHMARKS: MfBenchTable;
+  /** W-178: the AI Analyst's fund-manager history and its as-of date. */
+  FUND_MGR: Record<string, unknown>;
+  FUND_MGR_META: Record<string, unknown>;
 };
 
 /** Reads the text of a page element by id (null when absent). The default reads this page. */

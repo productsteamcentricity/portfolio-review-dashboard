@@ -24,6 +24,7 @@
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
+import type { TaxVM } from './tax-vm.ts'; // W-176
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -35,6 +36,9 @@ import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
 import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
 import type { ScenarioPlan } from '../model/scenario.ts';
+import type { AfterPlan } from './rebalancing-after.ts';
+import type { AiaResult } from '../engine/ai-analyst/types.ts'; // W-178
+import { rbDeckVMs } from './rebalancing-after-screen.ts';
 import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { dayToIso } from '../engine/dates.ts';
@@ -42,6 +46,10 @@ import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrati
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
 import { MARKET_NONE, type MarketDeck } from './market-update.ts';
 import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
+import type { CostChoice, ErTable } from '../engine/cost.ts';
+import { CVS, type CvsVM } from './cvs-vm.ts'; // W-179
+import type { MfaInput } from '../engine/mf-analysis.ts'; // W-181
+import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -54,6 +62,12 @@ export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
 export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits inside the Downloads panel.';
 export const PICKER_TITLE = 'Presentation';
 
+/** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
+export const R_C25_SCOPE = 'Drawn for the family only: the cost analysis of section 9 is the family\'s book';
+/** W-180: the IPS compliance of section 2 is measured on the family's book, so C-12 is drawn at the family scope only. */
+export const R_C12_SCOPE = 'Drawn for the family only: the IPS compliance of section 2 is measured on the family\'s book';
+/** W-181: section 5's MF Analysis is the family's equity funds, so C-18 and C-19 are drawn at the family scope only. */
+export const R_MFA_SCOPE = 'Drawn for the family only: the MF Analysis of section 5 is the family\'s equity funds';
 export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';
 /**
  * W-117a, decisions D21 and D36 (the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
@@ -61,6 +75,8 @@ export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide
  * A hidden matrix (fewer than two columns) gives the screen's own sentence (hiddenMatrixSentence) without its full stop.
  */
 export const R_C09_SCOPE = 'Drawn for the family only: the Client Allocation compares the clients of the whole family';
+/** W-179: the live tab shows the whole family only (all clients, all holdings). */
+export const R_C26_SCOPE = 'Drawn for the family only: the Current vs Sample block shows all clients and all holdings';
 /** W-117b, D21 and D36 (the same decisions): C-10 at a client or adviser scope; a hidden matrix as C-09. */
 export const R_C10_SCOPE = 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family';
 export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
@@ -134,10 +150,27 @@ export type DeckInputs = {
    * with the analyst's edits, or why there are none. Left out: the page carries none (C-04 is then absent with MARKET_NONE).
    */
   market?: MarketDeck | { why: string };
+  /** W-176: section 7's view-model at the deck's scope (store.ts taxOfDeck). Left out: no Taxation slide. */
+  tax?: TaxVM;
+  /** W-175: section 9's Portfolio Cost choices and the Expense Ratio file, for C-25. Left out: Regular, every distributor,
+   * no ratio of the analyst's and no Expense Ratio file (every mutual fund then a dash, OD-9). */
+  cost?: { choice: CostChoice; erTable: ErTable | null };
+  /** W-179: section 6's Current vs Sample view-model (the store's), With Rebalancing only; absent in the picker's plan. */
+  cvs?: CvsVM | null;
+  /** W-180: section 2's IPS profile for C-12 (an index of engine/ips.ts IPS_PROFILES). Left out: Balanced, as the live page. */
+  ipsProfile?: number;
+  /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
+  mfa?: Omit<MfaInput, 'holdings'>;
 };
 
-/** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
-export type DeckScenario = { plan: ScenarioPlan; fingerprint: string };
+/** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
+ * W-177: `after`, the plan applied (null while a check fails), and `failing`, the With Rebalancing checks not met (ui/store.ts
+ * rbChecksOf): the files then hold no plan slide or sheet and say why. */
+export type DeckScenario = {
+  plan: ScenarioPlan; fingerprint: string; after: AfterPlan | null; failing: readonly { check: string; reason: string }[];
+  /** W-178: the AI Analyst's draft (C-40 and the AI Analyst sheet); absent or null when there is none. */
+  aiAnalyst?: AiaResult | null;
+};
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
 export type DeckObservations = { composition: Composition; vm: ObservationsVM } | { why: string };
@@ -146,7 +179,8 @@ export function deckObservationsOf(inp: DeckInputs, scopeKey: string): DeckObser
   const asOn = inp.review.asOn;
   if (asOn.kind === 'missing') return { why: `${NO_AS_ON_LEAD}: ${asOn.reason}` };
   const { composition } = compositionFor(
-    { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, inp.mode, dayToIso(asOn.v),
+    // W-177: the owner's ruling 32 ("Yes, facts only"): a With Rebalancing file prints the Review Only wording
+    { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, 'RO', dayToIso(asOn.v),
     { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
   );
   return { composition, vm: observationsVM(composition, inp.observations.edits) };
@@ -169,8 +203,8 @@ export function noneFiredReason(vm: Pick<ObservationsVM, 'notFired' | 'notTested
 function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   const out = new Map<string, string>();
   const o = deckObservationsOf(inp, key);
-  if (inp.mode !== 'RO') out.set('C-07', R_C07_RB);
-  else if ('why' in o) out.set('C-07', o.why);
+  // W-177 (D68 M9): a With Rebalancing deck carries the Review Only snapshot unchanged
+  if ('why' in o) out.set('C-07', o.why);
   if ('why' in o) { out.set('C-13', o.why); out.set('C-14', o.why); return out; }
   const cards = o.vm.groups.flatMap((g) => g.items);
   if (o.composition.shown.length === 0) { const r = noneFiredReason(o.vm); out.set('C-13', r); out.set('C-14', r); return out; }
@@ -230,11 +264,56 @@ export function deckQuantsVM(inp: Pick<DeckInputs, 'performance' | 'review' | 'l
   return buildQuantsVM({ performance: inp.performance, holdings: inp.review.holdings, lookthrough: inp.lookthrough, scopeKey: scope.key, scopeLabel: scope.label });
 }
 
+/** W-181: section 5's MF Analysis view-model, the one the screen shows. */
+export function deckMfaVM(inp: Pick<DeckInputs, 'review' | 'mfa'>): MfaVM {
+  return mfaVMFor(inp.review, inp.mfa ?? { risk: null, benchmarks: null, inception: null, riskDate: mfaAsOn(inp.review) });
+}
+
 /** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
 export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
   const all = buildPerformanceVM(performance, 'regular', { deck: true });
   const buckets = all.buckets.filter((b) => b.key !== 'Direct Equity');
   return { vm: { ...all, buckets }, directEquityLeftOut: buckets.length !== all.buckets.length };
+}
+
+/** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
+ * rbimpact, proposedperf). */
+export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
+/** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
+export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
+export const R_RB_INVALID = 'The plan is not in this deck until the With Rebalancing checks are met';
+export const R_RB_NONE = 'There is no rebalancing plan';
+export const R_RB_C15 = 'The portfolio after the plan has no equity looked through';
+export const R_RB_C16 = 'The portfolio after the plan has no debt looked through';
+export const R_RB_C17 = 'Fewer than two funds after the plan have a company list, so there is no overlap';
+export const R_RB_C29 = 'Neither the equity nor the debt is looked through both before and after the plan';
+export const R_RB_C23 = 'No proposed fund has a performance table';
+
+/** W-177: why each With Rebalancing slide is absent for this deck, or nothing when it can be drawn. */
+function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, string> {
+  const out = new Map<string, string>();
+  const sc = inp.scenario;
+  const all = (r: string): Map<string, string> => { for (const id of RB_SLIDES) out.set(id, r); return out; };
+  if (scope.kind !== 'family') return all(R_RB_SCOPE);
+  if (!sc) return all(R_RB_NONE);
+  if (!sc.after) return all(`${R_RB_INVALID}: ${(sc?.failing ?? []).map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ')}`);
+  const v = rbDeckVMs(inp, sc.after);
+  if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
+  if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
+  if (!v.overlap) out.set('C-17:post', v.post.why ?? R_RB_C17);
+  if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
+  if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
+  return out;
+}
+
+/** W-178: why C-40 is not in this deck, or null when it is. Defaults awaiting the owner (their wording; the family-only rule). */
+export const R_AIA_SCOPE = 'The AI Analyst drafts the family\'s plan: its slides are in a deck of the family scope only';
+export const R_AIA_NONE = 'The AI Analyst has no draft for this review';
+function aiAnalystAbsent(inp: DeckInputs, scope: DeckScope): string | null {
+  const P = inp.scenario?.aiAnalyst;
+  if (scope.kind !== 'family') return R_AIA_SCOPE;
+  if (!P || !P.ok || P.recs.length === 0) return P && !P.ok && P.reason ? `${R_AIA_NONE}: ${P.reason}` : R_AIA_NONE;
+  return null;
 }
 
 /** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). */
@@ -266,6 +345,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const absent = new Map<string, string>();
   const notes: Record<string, string> = {};
   if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
+  if (scope.kind !== 'family') absent.set('C-25', R_C25_SCOPE); // W-175: 'always' at the family scope (the plan's rule)
+  if (scope.kind !== 'family') absent.set('C-12', R_C12_SCOPE); // W-180: 'always' at the family scope, as C-25
   if (scope.kind !== 'family') absent.set('C-09', R_C09_SCOPE);
   else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));
   if (scope.kind !== 'family') absent.set('C-10', R_C10_SCOPE);
@@ -284,8 +365,21 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   // C-20b: section 5's Portfolio quants for the deck's scope; absent with the block's own reason (P1 to P5)
   const quants = deckQuantsVM(inp, scope);
   if (!quants.present) absent.set('C-20:current', quants.reason);
+  // W-181: section 5's MF Analysis (the family's book)
+  const mfa = scope.kind === 'family' ? deckMfaVM(inp) : null;
+  for (const id of ['C-18', 'C-19']) if (scope.kind !== 'family') absent.set(id, R_MFA_SCOPE); else if (mfa && !mfa.present) absent.set(id, NO_EQUITY_MF.replace(/\.$/, ''));
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
-  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  for (const [id, reason] of taxAbsent(inp.tax)) absent.set(id, reason); // W-176
+  // W-179: C-26 Current vs Sample (Rebalancing section): the family's, as the live tab; absent with the block's own reason
+  if (scope.kind !== 'family') absent.set('C-26', R_C26_SCOPE);
+  else if (inp.cvs ? !inp.cvs.present : !inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value')) absent.set('C-26', inp.cvs && !inp.cvs.present ? inp.cvs.reason : CVS.noReview);
+  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-18', 'C-19', 'C-26', ...TAX_SLIDES]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
+  const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
+  for (const [id, reason] of rb) absent.set(id, reason);
+  if (inp.mode === 'RB') for (const id of RB_SLIDES) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
+  if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }
@@ -434,3 +528,27 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
     gate: inp.gate,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-176: the Taxation slides (C-34 to C-38), at the deck's scope, as the live deck draws them (08_exporters.js)
+
+export const TAX_SLIDES: readonly string[] = ['C-34', 'C-35', 'C-36', 'C-37', 'C-38'];
+const R_TAX_NONE = 'No Taxation figures: section 7 has none for this review';
+
+/** Why each Taxation slide is absent (none when the tab has its figures): the tab's own sentence without an IRR file. */
+export function taxAbsent(tax: TaxVM | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!tax || tax.kind !== 'tax') {
+    const why = tax && tax.kind === 'none' ? tax.text.replace(/\.$/, '') : R_TAX_NONE;
+    for (const id of TAX_SLIDES) out.set(id, why);
+    return out;
+  }
+  if (tax.classes.length === 0) out.set('C-34', 'No holding of the scope is placed in a tax class');
+  if (tax.products.length === 0 && tax.assets.length === 0) out.set('C-35', 'The scope has no product or asset class to total');
+  if (tax.holdings.length === 0) out.set('C-36', 'No holding of the scope is held in lots');
+  const h = tax.harvest;
+  if (!h || 'why' in h) out.set('C-37', h ? `No harvest: ${h.why}` : 'No gain or loss to harvest in the scope');
+  if (!h || 'why' in h || h.candidates.length === 0) out.set('C-38', 'No holding of the scope is at a loss');
+  return out;
+}
+

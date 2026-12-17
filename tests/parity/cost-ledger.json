@@ -1,0 +1,38 @@
+{
+  "schema": "parity-ledger-v1",
+  "entries": [
+    {
+      "id": "CO-01",
+      "run": "Expense Ratio file without one fund",
+      "kind": "*",
+      "field": "*",
+      "legacy": "*",
+      "new": "*",
+      "class": "correction",
+      "reference": "OD-9, KI-059",
+      "description": "A fund the Expense Ratio file does not carry: the live page fills its ratio from the monitor's all-in ratio or a SEBI category estimate (150 bps for a Large Cap Fund here); the new page leaves it blank with a footnote and out of the cost and the coverage, so the scheme's ratio and contribution, the weighted cost, the annual cost and the coverage differ."
+    },
+    {
+      "id": "CO-02",
+      "run": "analyst 350 bps",
+      "kind": "*",
+      "field": "*",
+      "legacy": "*",
+      "new": "*",
+      "class": "correction",
+      "reference": "KI-060, OD-10",
+      "description": "An analyst's ratio above 300 bps: the live page stores it in the browser and divides it by 100 on the next load (350 bps becomes 3.5 bps); the new page keeps the analyst's ratios for the family in memory only, so 350 bps stays 350 bps and the weighted cost, annual cost and KPIs follow it."
+    },
+    {
+      "id": "CO-03",
+      "run": "^family-a-total-rows ",
+      "kind": "*",
+      "field": "*",
+      "legacy": "*",
+      "new": "*",
+      "class": "correction",
+      "reference": "KI-036; the matching regime the owner chose on 26 Nov 2026 (NEW_BUILD_MATCHING)",
+      "description": "The variant renames the PMS holding \"Total Return Sample Fund - Growth\": the live matcher still pairs it with a PMS of the reference data and prices it at the 150 bps PMS default; the new matcher finds no PMS for that name, so the holding is unmatched, in the Other group with a blank ratio, and the weighted cost, annual cost and coverage of that book follow."
+    }
+  ]
+}

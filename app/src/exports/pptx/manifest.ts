@@ -8,6 +8,10 @@
 // W-117a adds C-09 Client Allocation (the family only), drawn by the screen's deck; W-117b C-10 Distributor Allocation.
 // W-171 adds C-04 Market update (the month's slides of section 8), drawn by the screen's deck.
 // C-20b adds C-20 Portfolio quants (the current variant; section 5's block), drawn by the screen's deck.
+// W-175 adds C-25 Portfolio cost analysis (section 9's), drawn by the screen's deck.
+// W-179 adds C-26 Current vs Sample (section 6's block; Rebalancing section, With Rebalancing only), drawn by the screen's deck.
+// W-180 adds C-12 IPS profile compliance (section 2's), drawn by the screen's deck.
+// W-181 adds C-18 and C-19, section 5's MF Analysis, drawn by the screen's deck.
 
 import manifestJson from '../../config/slide-manifest.json' with { type: 'json' };
 import type { OverviewVM } from '../../views/overview-vm.ts';
@@ -24,7 +28,9 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-20', 'C-21', 'C-22', 'C-24'];
+// W-177 adds C-23, C-27, C-28 and C-29 (the With Rebalancing slides) and the post variants of C-15, C-16 and C-17.
+// W-178 adds C-40 (the AI Analyst's draft), With Rebalancing only.
+export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The
@@ -32,7 +38,7 @@ export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', '
  * post-rebalancing variants of C-15, C-16 and C-17 (Rebalancing section, RB mode) are not built; their renderers refuse them.
  * C-20b: C-20:proposed (Rebalancing section) is not built; the C-20 renderer refuses it.
  */
-export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-15:post', 'C-16:post', 'C-17:post', 'C-20:proposed'];
+export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-20:proposed'];
 
 /**
  * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the

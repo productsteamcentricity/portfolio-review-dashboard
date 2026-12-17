@@ -30,7 +30,7 @@ import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
-import { MAX_NOTE_BOX, MIN_TABLE_ROOM, placeLevel, sentence, type Detail } from './C-15-analytics-equity.ts';
+import { MAX_NOTE_BOX, MIN_TABLE_ROOM, placeLevel, sentence, type Detail, type PostVariant } from './C-15-analytics-equity.ts';
 import { uploadLevels, uploadPageDetails, type UploadItem } from '../../upload-marks.ts';
 
 export const C17_ID = 'C-17';
@@ -106,6 +106,8 @@ export function c17Included(vm: OverlapVM | null | undefined): boolean {
 
 export type C17Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string;
+  /** W-177: the post-rebalancing variant (C-15's PostVariant). */
+  post?: PostVariant;
   /** W-74: the funds read from an uploaded statement, by the engine's fund index (upload-marks.ts overlapUploadItems). */
   uploaded?: ReadonlyMap<number, UploadItem>;
 };
@@ -141,7 +143,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const label = (f: OverlapFundVM): string => `${f.number}. ${f.label}${f.listedMark ? ` (${f.listedMark})` : ''}`;
   const largest = vm.pairs[0];
   const lead = [
-    sentence(xmlSafe(opts.scopeLabel)), sentence(vm.asOn),
+    ...(opts.post?.lead ?? []), sentence(xmlSafe(opts.scopeLabel)), sentence(vm.asOn),
     // W-115d1a (D148 (6), D151; ticket item A4): no pointer to the screen; the sentence already says "selected"
     `${overlapCountSentence(vm, true)}.`,
     ...(largest ? [`Largest pair: funds ${fundOf(largest.a).number} and ${fundOf(largest.b).number}, ${displayText(largest.figure.display)}.`] : []),
@@ -207,7 +209,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     const cells = pg.rows.flatMap((r) => pg.cols.map((c) => (vm.matrix.cells[r] as OverlapCellVM[])[c] as OverlapCellVM));
     const foot = footOf(cells, pg.rows.map((r) => fundOf(idx[r] as number)));
     const slide = pptx.addSlide();
-    addChrome(slide, { title: C17_TITLE, page, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    addChrome(slide, { title: opts.post?.title ?? C17_TITLE, page, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
     if (foot.box.length > 0) {
@@ -259,10 +261,10 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
 }
 
 /** C-17 for one scope's overlap view-model (the screen's selection and threshold); the post-rebalancing variant is refused. */
-export function c17Renderer(vm: OverlapVM, scopeLabel: string, measure: Measure, uploaded?: ReadonlyMap<number, UploadItem>): ContentRenderer {
+export function c17Renderer(vm: OverlapVM, scopeLabel: string, measure: Measure, uploaded?: ReadonlyMap<number, UploadItem>, post?: PostVariant): ContentRenderer {
   return (pptx, slide, ctx) => {
-    if (slide.id !== 'C-17:current') throw new Error(`the C-17 renderer cannot draw ${slide.id}: the post-rebalancing variant is not built`);
-    const r = renderC17(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(uploaded ? { uploaded } : {}) });
+    if (slide.id !== (post ? 'C-17:post' : 'C-17:current')) throw new Error(`the C-17 renderer cannot draw ${slide.id}`);
+    const r = renderC17(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(uploaded ? { uploaded } : {}), ...(post ? { post } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

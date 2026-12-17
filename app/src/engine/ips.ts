@@ -1,0 +1,242 @@
+// IPS Profile compliance (parity rows U-17, E-51; slide C-12): the live page's getIPSData (11_app_ui.js "renderIPS")
+// ported rule for rule: the five profiles, the 28 rows with their bands, each row's actual and its deviation from the band.
+// The owner's accepted correction OD-13 (KI-066, NEW-20): every share is measured on market value, the hybrid schemes'
+// sleeves included. The live page's equity and debt were the look-through exposures (holdings with look-through data
+// only) over the book; here they are the Equity (Debt) class's market value plus each Hybrid holding's equity (debt)
+// sleeve, so every row that divided by the equity exposure divides by that. A family with no unlisted holding shows a
+// dash on the three unlisted rows, not a breach. Rule 2b of the port: an input that is missing is a dash with its reason,
+// never 0 (the BBB row, which the rating groups do not measure apart, is one). Everything else is the live page's.
+
+import type { Holding } from '../model/holding.ts';
+import type { HoldingId } from '../model/ids.ts';
+import type { AssetAllocation, LiquidityAllocation, Totals } from '../model/review.ts';
+import type { HoldingLookthrough, LookthroughSeries, ScopeLookthrough } from '../model/lookthrough.ts';
+import type { CostResult } from './cost.ts';
+import { costGroupOf } from './cost.ts';
+import { assetKeyOf } from './aggregate/allocation.ts';
+import { isIncluded } from './aggregate/totals.ts';
+import { legacyDirectEquity } from './classify/direct-equity.ts';
+
+export const IPS_PROFILES = ['Conservative', 'Moderately Conservative', 'Balanced', 'Moderately Aggressive', 'Aggressive'] as const;
+/** The live page's starting profile (localStorage 'ips_profile_idx' unset): Balanced. */
+export const IPS_DEFAULT_PROFILE = 2;
+
+export type IpsKey =
+  | 'effEq' | 'effDebt' | 'reit' | 'commodity' | 'listedOfEq' | 'unlistedOfEq' | 'lgCap' | 'mdCap' | 'smCap' | 'dirUnlisted'
+  | 'fundUnlisted' | 'intlEq' | 'rtSOV' | 'rtAAA' | 'rtAAp' | 'rtAA' | 'rtBBB' | 'rtUR' | 'modDur' | 'snIssuer' | 'snSector'
+  | 'snStock' | 'snScheme' | 'snAMC' | 'closedEnded' | 'reEstate' | 'cashEq' | 'portCost';
+export type IpsUnit = 'pct' | 'yrs' | 'bps';
+/** [section, sub-type, particulars, the band of each profile, the actual's key, its unit]: the live IPS_ROWS. */
+export type IpsRowDef = readonly [string | null, string | null, string, readonly [string, string, string, string, string], IpsKey, IpsUnit];
+
+export const IPS_ROWS: readonly IpsRowDef[] = [
+  ['Asset Class', 'Asset Type', 'Equity', ['0-20%', '20-40%', '40-60%', '60-80%', '80-100%'], 'effEq', 'pct'],
+  [null, null, 'Debt', ['80-100%', '60-80%', '40-60%', '20-40%', '0-20%'], 'effDebt', 'pct'],
+  [null, null, 'REITs/ INVITs', ['0-15%', '0-15%', '0-15%', '0-15%', '0-15%'], 'reit', 'pct'],
+  [null, null, 'Commodities (Gold & Others)', ['0-10%', '0-10%', '0-10%', '0-10%', '0-10%'], 'commodity', 'pct'],
+  ['Equity', 'Investment Type', 'Listed Equity', ['0-100%', '90-100%', '80-100%', '70-100%', '60-100%'], 'listedOfEq', 'pct'],
+  [null, null, 'Unlisted Equity', ['0%', '0-10%', '0-20%', '0-30%', '0-40%'], 'unlistedOfEq', 'pct'],
+  [null, 'Listed Market Cap', 'Large Cap', ['70-100%', '60-100%', '50-100%', '40-100%', '30-100%'], 'lgCap', 'pct'],
+  [null, null, 'Mid Cap', ['0-20%', '0-25%', '0-30%', '0-35%', '0-40%'], 'mdCap', 'pct'],
+  [null, null, 'Small Cap', ['0-10%', '0-15%', '0-20%', '0-25%', '0-30%'], 'smCap', 'pct'],
+  [null, 'Unlisted', 'Direct Unlisted investment', ['0-20%', '0-35%', '0-50%', '0-65%', '0-80%'], 'dirUnlisted', 'pct'],
+  [null, null, 'Unlisted investment through funds', ['80-100%', '65-100%', '50-100%', '35-100%', '20-100%'], 'fundUnlisted', 'pct'],
+  [null, 'Global', 'International Equity', ['0-10%', '0-15%', '0-15%', '0-15%', '0-20%'], 'intlEq', 'pct'],
+  ['Debt', 'Credit Rating', 'Sovereign', ['0-65%', '0-65%', '0-65%', '0-65%', '0-65%'], 'rtSOV', 'pct'],
+  [null, null, 'AAA & Equivalent (AAA, A1+, Cash & Equivalents)', ['50-100%', '35-100%', '35-100%', '35-100%', '20-100%'], 'rtAAA', 'pct'],
+  [null, null, 'AA+', ['0-30%', '0-50%', '0-65%', '0-80%', '0-100%'], 'rtAAp', 'pct'],
+  [null, null, 'AA & below', ['0-10%', '0-20%', '0-35%', '0-50%', '0-60%'], 'rtAA', 'pct'],
+  [null, null, 'BBB & below', ['0%', '0-10%', '0-15%', '0-20%', '0-25%'], 'rtBBB', 'pct'],
+  [null, null, 'Structured & High yield debt (Unrated)', ['0%', '0-10%', '0-15%', '0-20%', '0-25%'], 'rtUR', 'pct'],
+  [null, 'Interest Rate Risk', 'Modified duration (years)', ['0-3', '0-3', '0-3', '0-3', '0-5'], 'modDur', 'yrs'],
+  ['Across Portfolio', 'Concentration Risk', 'Single Issuer (in debt)', ['0-10%', '0-15%', '0-15%', '0-15%', '0-20%'], 'snIssuer', 'pct'],
+  [null, null, 'Single Sector exposure ( in Equity allocation )', ['0-35%', '0-35%', '0-35%', '0-35%', '0-35%'], 'snSector', 'pct'],
+  [null, null, 'Single Stock exposure (across the equity portfolio)', ['0-10%', '0-10%', '0-10%', '0-10%', '0-10%'], 'snStock', 'pct'],
+  [null, null, 'Single Scheme exposure', ['0-10%', '0-10%', '0-10%', '0-10%', '0-20%'], 'snScheme', 'pct'],
+  [null, null, 'Single AMC exposure', ['0-25%', '0-25%', '0-25%', '0-25%', '0-25%'], 'snAMC', 'pct'],
+  [null, null, 'Closed Ended Investements (Closed Ended Funds, MLDs, FMPs)', ['0-15%', '0-20%', '0-25%', '0-30%', '0-35%'], 'closedEnded', 'pct'],
+  [null, 'Other Risk', 'Instruments in Underlying Real Estate Investments (Fund)', ['0%', '0%', '0%', '0-5%', '0-10%'], 'reEstate', 'pct'],
+  [null, null, 'Cash & Cash Equivalent', ['0-5%', '0-10%', '0-10%', '0-10%', '0-15%'], 'cashEq', 'pct'],
+  [null, 'Portfolio Cost', 'Portfolio Cost', ['Max 50 bps', 'Max 60 bps', 'Max 75 bps', 'Max 90 bps', 'Max 110 bps'], 'portCost', 'bps'],
+];
+
+/** An actual: a fraction (years for the duration), or null with the reason it is not computed. */
+export type IpsActual = { v: number; why: null } | { v: null; why: string };
+
+export type IpsInput = {
+  holdings: readonly Holding[];
+  totals: Totals;
+  assets: AssetAllocation;
+  liquidity: LiquidityAllocation;
+  /** The family scope's look-through (null: none computed), and each holding's record. */
+  family: ScopeLookthrough | null;
+  lookthroughs: ReadonlyMap<HoldingId, HoldingLookthrough> | null;
+  /** engine/cost.ts on the whole book for the plan chosen (the Portfolio Cost row reads `fullWtdSum`). */
+  cost: CostResult | null;
+};
+
+export const WHY = {
+  noBook: 'the book has no market value',
+  noEquity: 'the book holds no equity',
+  noUnlisted: 'the family holds no unlisted equity',
+  noEquityLt: 'no equity look-through for the book',
+  noDebtLt: 'no debt look-through for the book',
+  noLt: 'no equity or debt look-through for the book',
+  bbb: 'not measured apart: the rating groups count BBB and below in AA & below',
+  noDuration: 'no modified duration for the debt held',
+  noIssuer: 'no issuer listed for the debt held',
+  noSector: 'no sector ranked for the equity held',
+  noStock: 'no company listed for the equity held',
+  noAmc: 'the book holds no mutual fund with a fund house',
+  noLiquidity: 'no liquidity category for the book',
+  noCost: 'no holding of the book has an expense ratio',
+} as const;
+
+const val = (v: number): IpsActual => ({ v, why: null });
+const no = (why: string): IpsActual => ({ v: null, why });
+const cmvOf = (h: Holding): number => (h.cmv.kind === 'value' ? h.cmv.v : 0);
+const num = (x: { kind: string; v?: unknown }): number => (x.kind === 'value' ? (x.v as number) : 0);
+
+/** The share (a fraction of the series' basis) of the line of a label, 0 when the series has none. */
+function lineShare(s: LookthroughSeries, label: string): number {
+  const l = s.lines.find((x) => x.label === label || x.key === label);
+  return l ? num(l.pct) / 100 : 0;
+}
+/** The largest line of a series that names something (the live page's first row of a list sorted largest first). */
+function topShare(s: LookthroughSeries): number | null {
+  let best: number | null = null;
+  for (const l of s.lines) if (l.kind === 'component' && l.pct.kind === 'value' && (best === null || l.pct.v > best)) best = l.pct.v;
+  return best === null ? null : best / 100;
+}
+
+export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
+  const holdings = inp.holdings.filter(isIncluded);
+  const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
+  const out = {} as Record<IpsKey, IpsActual>;
+  if (!(total > 0)) {
+    for (const r of IPS_ROWS) out[r[4]] = no(WHY.noBook);
+    return out;
+  }
+  const cls = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 } as Record<string, number>;
+  for (const b of inp.assets.assets) if (b.asset in cls) cls[b.asset] = num(b.line.cmv);
+  const eqCMV = cls.Equity!, debtCMV = cls.Debt!, hybridCMV = cls.Hybrid!, reitCMV = cls['REITs/InvITs']!, commodityCMV = cls.Commodity!;
+
+  // OD-13: the hybrid holdings' sleeves on market value
+  let hyEq = 0, hyDebt = 0;
+  for (const h of holdings) {
+    if (assetKeyOf(h) !== 'Hybrid') continue;
+    const lt = inp.lookthroughs?.get(h.id);
+    if (lt?.equity) hyEq += cmvOf(h) * lt.equity.weightPct / 100;
+    if (lt?.debt) hyDebt += cmvOf(h) * lt.debt.weightPct / 100;
+  }
+  const eqExp = eqCMV + hyEq;
+  const debtExp = debtCMV + hyDebt;
+  const hybridRem = Math.max(0, hybridCMV - hyEq - hyDebt);
+  const nonEqDebt = total - eqExp - debtExp;
+  const effReit = reitCMV + (nonEqDebt > 0 ? hybridRem * (reitCMV / (reitCMV + commodityCMV || 1)) : 0);
+  const effComm = commodityCMV + (nonEqDebt > 0 ? hybridRem * (commodityCMV / (reitCMV + commodityCMV || 1)) : 0);
+  out.effEq = val(eqExp / total);
+  out.effDebt = val(debtExp / total);
+  out.reit = val(effReit / total);
+  out.commodity = val(effComm / total);
+
+  // listed and unlisted equity
+  let listedCMV = 0, unlistedCMV = 0, intlCMV = 0, dirUnlistedCMV = 0, fundUnlistedCMV = 0;
+  for (const h of holdings) {
+    const cat = (h.categoryLabel ?? '').toLowerCase(), prod = (h.productLabel ?? h.product ?? '').toLowerCase(), nm = h.instrumentName.toLowerCase();
+    const v = cmvOf(h);
+    if (assetKeyOf(h) === 'Equity') {
+      const isUnlisted = /unlisted|pre.?ipo/i.test(cat) || /unlisted|pre.?ipo/i.test(prod);
+      if (isUnlisted) {
+        unlistedCMV += v;
+        if (legacyDirectEquity(h.productLabel ?? h.product) || /direct/i.test(prod)) dirUnlistedCMV += v;
+        else fundUnlistedCMV += v;
+      } else listedCMV += v;
+      if (!isUnlisted && (/international|global|overseas|us equity|world/i.test(nm) || /international|global|overseas/i.test(prod) || /international|global/i.test(cat))) intlCMV += v;
+    } else {
+      // unlisted AIF and private-equity funds are economically unlisted equity, through funds
+      const pe = /private.?equity|pe.?fund|pe.?opport|venture.?fund/i;
+      if (costGroupOf(h) === 'AIF' || pe.test(prod) || pe.test(cat) || /private.?equity|pe.?fund|pe.?opport/i.test(nm)) { fundUnlistedCMV += v; unlistedCMV += v; }
+    }
+  }
+  const effListedEq = listedCMV + hyEq;
+  out.listedOfEq = eqExp > 0 ? val(effListedEq / eqExp) : no(WHY.noEquity);
+  out.unlistedOfEq = unlistedCMV > 0 ? (eqExp > 0 ? val(unlistedCMV / eqExp) : no(WHY.noEquity)) : no(WHY.noUnlisted);
+  out.dirUnlisted = unlistedCMV > 0 ? val(dirUnlistedCMV / unlistedCMV) : no(WHY.noUnlisted);
+  out.fundUnlisted = unlistedCMV > 0 ? val(fundUnlistedCMV / unlistedCMV) : no(WHY.noUnlisted);
+  out.intlEq = eqExp > 0 ? val(intlCMV / eqExp) : no(WHY.noEquity);
+
+  // the look-through: market cap, ratings, concentration (shares of the looked-through equity or debt)
+  const eq = inp.family?.equity ?? null, debt = inp.family?.debt ?? null;
+  const hasEq = !!eq && eq.exposure.kind === 'value' && eq.exposure.v > 0;
+  const hasDebt = !!debt && debt.exposure.kind === 'value' && debt.exposure.v > 0;
+  out.lgCap = hasEq ? val(lineShare(eq!.marketCap, 'Large Cap')) : no(WHY.noEquityLt);
+  out.mdCap = hasEq ? val(lineShare(eq!.marketCap, 'Mid Cap')) : no(WHY.noEquityLt);
+  out.smCap = hasEq ? val(lineShare(eq!.marketCap, 'Small Cap')) : no(WHY.noEquityLt);
+  const g = (k: string): number => (hasDebt ? lineShare(debt!.ratingGroups, k) : 0);
+  out.rtSOV = hasDebt ? val(g('SOV')) : no(WHY.noDebtLt);
+  out.rtAAA = hasDebt ? val(g('AAA/A1+') + g('Cash & Equivalents')) : no(WHY.noDebtLt);
+  out.rtAAp = hasDebt ? val(g('AA+')) : no(WHY.noDebtLt);
+  out.rtAA = hasDebt ? val(g('AA & Below')) : no(WHY.noDebtLt);
+  out.rtBBB = hasDebt ? no(WHY.bbb) : no(WHY.noDebtLt);
+  out.rtUR = hasDebt ? val(g('UNRATED')) : no(WHY.noDebtLt);
+  const md = debt?.modifiedDuration.value;
+  out.modDur = md && md.kind === 'value' ? val(md.v) : no(hasDebt ? WHY.noDuration : WHY.noDebtLt);
+
+  const issuer = hasDebt ? topShare(debt!.issuers) : null;
+  out.snIssuer = issuer !== null ? val(issuer) : no(hasDebt ? WHY.noIssuer : WHY.noDebtLt);
+  const sector = hasEq ? topShare(eq!.sectors) : null;
+  out.snSector = sector !== null ? val(sector) : no(hasEq ? WHY.noSector : WHY.noEquityLt);
+  const stock = hasEq ? topShare(eq!.companies) : null;
+  out.snStock = stock !== null ? val(stock) : no(hasEq ? WHY.noStock : WHY.noEquityLt);
+  out.snScheme = val(Math.max(0, ...holdings.map(cmvOf)) / total);
+  const house = inp.family?.amc.houses[0];
+  out.snAMC = house && house.pct.kind === 'value' ? val(house.pct.v / 100) : no(WHY.noAmc);
+
+  // closed-ended: the liquidity lines whose name says closed
+  out.closedEnded = inp.liquidity.lines.length
+    ? val(inp.liquidity.lines.filter((l) => /clos/i.test(l.label)).reduce((s, l) => s + num(l.pct), 0) / 100)
+    : no(WHY.noLiquidity);
+
+  // real-estate funds (not the listed REITs and InvITs)
+  let reEstateCMV = 0;
+  for (const h of holdings) {
+    const prod = (h.productLabel ?? h.product ?? '').toLowerCase(), cat = (h.categoryLabel ?? '').toLowerCase(), nm = h.instrumentName.toLowerCase();
+    if ((/real.?estate|reif/i.test(prod) || /real.?estate/i.test(cat) || /real.?estate|real.?asset/i.test(nm)) && !/reit|invit/i.test(h.assetLabel ?? h.assetClass ?? '')) reEstateCMV += cmvOf(h);
+  }
+  out.reEstate = val(reEstateCMV / total);
+
+  // cash: the equity look-through's "Others" market cap and the debt look-through's cash group, on the OD-13 basis
+  const eqOthers = hasEq ? lineShare(eq!.marketCap, 'Others') : 0;
+  const debtCash = hasDebt ? lineShare(debt!.ratingGroups, 'Cash & Equivalents') : 0;
+  out.cashEq = hasEq || hasDebt ? val((eqOthers * eqExp + debtCash * debtExp) / total) : no(WHY.noLt);
+
+  out.portCost = inp.cost && inp.cost.covCmv > 0 ? val(inp.cost.fullWtdSum) : no(WHY.noCost);
+  return out;
+}
+
+/** The live parseIpsRangeNew: a band in the unit shown (percent number, bps or years). */
+export function parseIpsRange(str: string): { min: number; max: number } | null {
+  const s = String(str).trim();
+  if (!s || s === '--') return null;
+  const mb = s.match(/Max\s+(\d+)\s*bps/i); if (mb) return { min: 0, max: +mb[1]! };
+  const mp = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)%$/); if (mp) return { min: +mp[1]!, max: +mp[2]! };
+  const mz = s.match(/^(\d+(?:\.\d+)?)%$/); if (mz) return { min: 0, max: +mz[1]! };
+  const my = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/); if (my) return { min: +my[1]!, max: +my[2]! };
+  return null;
+}
+
+/** The value in the band's unit. */
+export const inUnit = (v: number, unit: IpsUnit): number => (unit === 'yrs' ? v : unit === 'bps' ? v * 10000 : v * 100);
+
+/** The live getDeviation: 0 inside the band, else the signed distance beyond it (in the band's unit); null without a band. */
+export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | null {
+  const r = parseIpsRange(band);
+  if (!r) return null;
+  // "inside" is judged on the value as printed (2 decimals, basis points whole), so a limit met exactly is no breach (V-184 F1);
+  // beyond the band the distance is the exact one, as live
+  const x = inUnit(v, unit);
+  const shown = Number(x.toFixed(unit === 'bps' ? 0 : 2));
+  if (shown >= r.min && shown <= r.max) return 0;
+  return x < r.min ? x - r.min : x - r.max;
+}

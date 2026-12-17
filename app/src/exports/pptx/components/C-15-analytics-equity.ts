@@ -109,6 +109,10 @@ export type FlowSpec = {
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
+  /** W-176: one full-width column (C-34 to C-38) in place of the two, a lower top (room for KPI tiles) and what a page adds. */
+  columns?: ReadonlyArray<{ x: number; w: number }>;
+  top?: number;
+  decorate?: (slide: PptxSlide, page: number) => void;
 };
 
 function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
@@ -171,7 +175,7 @@ export function placeLevel(protectedS: readonly string[], own: readonly Detail[]
 /** Draws the tables of `spec` down the two columns over as many slides as they need; returns the pages and where each figure is. */
 export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
   const { measure } = spec;
-  const L = FLOW_LAYOUT;
+  const L = { ...FLOW_LAYOUT, columns: spec.columns ?? FLOW_LAYOUT.columns, top: spec.top ?? FLOW_LAYOUT.top }; // W-176
   const margin = C21_LAYOUT.table.margin[3] as number;
   const heightOf = (texts: string[], colW: number[], bold: boolean): number => measuredRowHeight(texts, colW, colW.map(() => margin), bold, measure);
   const sized = spec.tables.filter((t) => t.rows.length > 0).map((t) => {
@@ -224,6 +228,7 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
     const foot = footOf(pieces.flatMap((x) => x.rows));
     const slide: PptxSlide = pptx.addSlide();
     addChrome(slide, { title: spec.title, page, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: foot.text });
+    spec.decorate?.(slide, page); // W-176
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
     boxes.push(foot.box);
@@ -310,8 +315,12 @@ export function c15Included(vm: EquityVM | null | undefined): boolean {
     && (vm.marketCap.rows.length > 0 || vm.sectors.rows.length > 0 || vm.companies.rows.length > 0);
 }
 
+/** W-177: the post-rebalancing variant (the live page's `postan` / `rbovlp` slides): its title and the lead sentences that open its
+ * footnote (what the after-list is, the proposed funds with no look-through data). Absent: the current slide, unchanged. */
+export type PostVariant = { title: string; lead: string[] };
 export type C15Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null;
+  post?: PostVariant;
   /** The scope's words as section 4's picker gives them ("Family", "Client: ..."). */
   scopeLabel: string;
 };
@@ -343,9 +352,9 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   // The lines left out of the three largest sectors are said where that figure is printed.
   if (vm.sectorsNotRanked) rowNotes.set('top3', vm.sectorsNotRanked);
   return renderFlow(pptx, {
-    id: C15_ID, title: C15_TITLE,
+    id: C15_ID, title: opts.post?.title ?? C15_TITLE,
     tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
-    lead: [sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text, BAR_SCALE_0_100],
+    lead: [...(opts.post?.lead ?? []), sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text, BAR_SCALE_0_100],
     // W-74, W-74b: the holdings read from an uploaded statement, with section 4's mark, and its dates sentence, on every page:
     // five names (the rest in the notes under the slide), or the count alone when that does not fit
     pageDetails: uploadPageDetails('slide', vmUploadItems(vm.contributors)),
@@ -356,10 +365,10 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
 }
 
 /** C-15 for one scope's view-model, as a content renderer of the frame builder; the post-rebalancing variant is refused. */
-export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure): ContentRenderer {
+export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant): ContentRenderer {
   return (pptx, slide, ctx) => {
-    if (slide.id !== 'C-15:current') throw new Error(`the C-15 renderer cannot draw ${slide.id}: the post-rebalancing variant is not built`);
-    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel });
+    if (slide.id !== (post ? 'C-15:post' : 'C-15:current')) throw new Error(`the C-15 renderer cannot draw ${slide.id}`);
+    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

@@ -23,6 +23,17 @@ import { Group } from '../components/group.tsx';
 import { WorksheetBoxes } from '../components/worksheet-boxes.tsx';
 import { KeptPlanTable, WorksheetPlanTable, type WsFns, type WsPick, type WsUi } from '../components/worksheet-plan-table.tsx';
 import { WorksheetStrip } from '../components/worksheet-strip.tsx';
+// W-177: what the live page shows after a plan, below the plan table, and the drafted rationale of an added row
+import { RebalancingAfter } from '../components/rebalancing-after.tsx';
+import { afterPlanScreenVM, type AfterPlanScreenVM } from '../../views/rebalancing-after-screen.ts';
+import { draftRationale } from '../../views/rebalancing-after.ts';
+import { mfAnalysis } from '../../engine/mf-analysis.ts';
+import { mfaSources } from '../../data/mfa-sources.ts';
+import { mfaAsOn } from '../../views/mfa-vm.ts';
+import { mfMonitorAsOn } from './s4-analytics.tsx';
+// W-178: the AI Analyst's draft, above the plan table, folded until opened
+import type { ComponentChildren } from 'preact';
+import { S6AiAnalyst } from './s6-ai-analyst.tsx';
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
 const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('add-')));
@@ -31,7 +42,7 @@ const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
 const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
-export function Worksheet({ vm, ui, fns }: { vm: WorksheetVM; ui: WsUi; fns: WsFns }) {
+export function Worksheet({ vm, ui, fns, after = null, ai = null }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren }) {
   if (vm.kind === 'none') {
     return (
       <div class="empty-state">
@@ -52,10 +63,12 @@ export function Worksheet({ vm, ui, fns }: { vm: WorksheetVM; ui: WsUi; fns: WsF
     <Group id="group-rebalancing" title={WS.title} note={`Amounts in ${unitName(vm.unit)}`}>
       <p class="field-help" id="ws-adviser">{WS.adviser}</p>
       <p class="field-help" id="ws-w1">{WS.w1}</p>
+      {ai}
       <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
       <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} />
       <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
+      {after ? <RebalancingAfter vm={after} /> : null}
     </Group>
   );
 }
@@ -146,8 +159,12 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
           q = { basis: 'amount', paise: p.value };
         }
       }
-      const row = addRowInput(entry, form.client, a, q);
-      if (!row) return;
+      const added = addRowInput(entry, form.client, a, q);
+      if (!added) return;
+      // W-177 (live rbDraftFor): the rationale drafted from the fund's whole holding across clients; the analyst edits it
+      const review = state.review;
+      const draft = review ? draftRationale(review.holdings.filter((h) => entry.holdingIds.includes(h.id)), review, state.performance, mfAnalysis({ holdings: review.holdings, ...mfaSources(mfaAsOn(review)) })) : '';
+      const row = { ...added, rationale: draft };
       focusNext.current = `ws-row-${state.scenario.nextRow}-action`;
       setUi(closeForm);
       store.dispatch({ type: 'plan-row-add', row });
@@ -231,5 +248,8 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       change(rowId, withoutDestination(row, j));
     },
   };
-  return <Worksheet vm={vm} ui={ui} fns={fns} />;
+  const after = state.review && state.scenario.plan.rows.length > 0
+    ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), thresholdPct: state.overlap.thresholdPct })
+    : null;
+  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} />;
 }

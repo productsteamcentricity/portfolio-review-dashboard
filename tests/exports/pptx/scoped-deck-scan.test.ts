@@ -229,9 +229,10 @@ describe('W-118c: a deck made for one client or one adviser holds nothing of ano
     const sections = typed.decks.filter((d) => d.what !== 'full');
     // by hand, the section downloads the picker offers (a section with a producible content slide): the family and the two full clients have
     // review snapshot, portfolio overview, observations, analytics and overlap, holdings and performance (5); Gamma (PMS only: no fund, no
-    // allocation, no analytics) has the snapshot and the holdings sheet (2); an adviser has no holdings sheet (C-21 is a client's) nor C-22: 4
+    // allocation, no analytics) has the snapshot and the holdings sheet (2); an adviser has no holdings sheet (C-21 is a client's) nor C-22: 4;
+    // W-175: the family adds the Annexure (C-25, drawn for the family only): 6
     const per = (sc: string): number => sections.filter((d) => d.scope === sc).length;
-    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [5, 5, 5, 2, 4, 4]);
+    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [6, 5, 5, 2, 4, 4]);
   });
 
   for (const which of ['typed', 'untyped'] as const) {

@@ -299,9 +299,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // The December 2026 data refresh (CR-0018: MF and SIF as on 15 Dec, PMS and AIF as on 30 Nov 2026): re-pinned after comparing every
 // file with the base's: the new code with the November data gives the old values; every text that moves is a figure, a date, a name
 // or a category of the data, or the PMS and AIF tables' own date, row notes and benchmark line.
+// The new tabs of 17 Dec 2026 (IPS, MF Analysis, Cost, Taxation, Rebalancing, Current vs Sample, AI Analyst): re-pinned after comparing
+// every file with the base: each deck is the base deck plus the new slides and their section dividers; each workbook differs only
+// in the Audit Log's line about the deck (its slide list, bytes and SHA-256); no other slide or cell moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '9a8b46403c34ee8fb6490ac9c6d235ad0852cc1cb70ff6d0c6b7dfbc1ed71460', book: '6436652271b488b2c730a5bfe170207a885063757ef1854c7d361482124054fa', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
-  ZULU: { deck: '45ad25568fb45feb711f76b59b6b560f8160c2187c6ae1f6eaeab9660557ce79', book: '336273368956a7dd0a1dbf1d5ba5963e59da0af1aeba773427c3a2e11447769e', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
+  Z2: { deck: '4e007d62cc1985f22656badf34447a5ebdabd0930e0547e2021bbc2803aebd6c', book: '287c23a4528e0f660fa90f23fdab67c862016961205b96255a88b268e23dc5a7', vm: 'cb31f73979130c3a06ada1f0feba9fde1aa34ba918a2dc886443d29bd058d178' },
+  ZULU: { deck: '32c2868734f4fa002e3403c042d641712da7b908ffc5989aae19369e10f973b4', book: '2c15f54a5fafd16af5f6644ad3dfd234068b39dfd9b0a21dfb65323d354f5174', vm: 'bfd8de63bfed29664e0c183589f0d987aa48e0429f5a477bc0a3651e38080615' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

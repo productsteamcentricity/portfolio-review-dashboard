@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (new build: the remaining tabs, carried over from the live page; `index.html` is unchanged; in review, PR #274)
+- **IPS Profile Compliance** (section 2, C-12) and **MF Analysis** (section 5, C-18 and C-19).
+- **Rebalancing** (section 6): the holding sheet, the impact, look-through and overlap after the plan, and the With Rebalancing slides
+  (C-23, C-27 to C-29 and the after-plan forms of C-15 to C-17); **Current vs Sample** (C-26); **AI Analyst** (C-40).
+- **Taxation** (section 7, C-34 to C-38) and **Portfolio Cost** (section 9, C-25).
+- **Choices that differ from the live page:** the AI Analyst reads each holding's XIRR from the base file, as section 5 does, and uses no
+  risk ratio of a fund under five years old; the 20% house limit is held again after every change to its draft; MF Analysis takes every
+  spelling of a mutual fund.
+
 ### Changed (performance refresh of 15 Dec 2026 and CR-0018, on both dashboards; in review, PR #273)
 - **Mutual funds and SIFs**, Regular and Direct, as on 15 Dec 2026. **PMS and AIF** as on 30 Nov 2026, from the Products Team's workbook and
   the Investment Reckoner's one-pagers; 13 new entries. A PMS or AIF in neither source keeps its returns and says their date.

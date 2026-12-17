@@ -105,7 +105,8 @@ function bodyRow(r: PerformanceRowVM, cols: readonly Tenor[]): PptxTableCell[] {
   return [name, ...figures];
 }
 
-export type C22Options = { logo: Logo | null; measure: Measure; previewMarker: string | null };
+/** W-177: `title`, C-23's own (the proposed funds' tables drawn as C-22 draws section 5's); absent: C-22's. */
+export type C22Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string };
 
 /** The figures a page's rows print. */
 function pageCells(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): CellDisplay[] {
@@ -189,7 +190,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
       const tableLess = page.rows.length === 0 ? tableLessOf(b, last ? vm.notes : [], measure) : null;
       const foot = tableLess ? tableLess.foot : footOf(b, page.rows, last ? vm.notes : [], measure);
       const slide = pptx.addSlide();
-      addChrome(slide, { title: C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      addChrome(slide, { title: opts.title ?? C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
       sectionLabel(slide, C22_LAYOUT.sectionLabel.x, C22_LAYOUT.sectionLabel.y, C22_LAYOUT.sectionLabel.textW, {
         // The bucket's title, as the screen heads its table: it names the plan (Regular or Direct plans) and its date.
@@ -223,6 +224,17 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     });
   });
   return { pages: slideNo, overflowNotes, figures, charts: [] };
+}
+
+/** W-177: C-23, the proposed funds' performance (live `proposedperf`), drawn as C-22 from the proposed funds' tables. */
+export const C23_ID = 'C-23';
+export const C23_TITLE = 'Performance — Proposed Funds';
+export function c23Renderer(vm: PerformanceVM, measure: Measure): ContentRenderer {
+  return (pptx, slide, ctx) => {
+    if (slide.id !== C23_ID) throw new Error(`the C-23 renderer cannot draw ${slide.id}`);
+    const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, title: C23_TITLE });
+    return { pages: r.pages, charts: r.charts };
+  };
 }
 
 /** C-22 as a content renderer of the frame builder (frame-build.ts). */

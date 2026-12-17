@@ -27,6 +27,18 @@ import { LIMITS } from '../ingest/screener-pack/contract.ts';
 import type { ObservationMode } from '../model/observation.ts';
 import type { ObservationEdit } from '../views/observations-vm.ts';
 import { rebalancingRefusal } from '../views/observations-vm.ts';
+// W-177: what the plan gives after it is applied (the after-list on the merged engines), and the With Rebalancing checks.
+import { proposedFundsOf, type AfterPlan } from '../views/rebalancing-after.ts';
+import { computeTotals } from '../engine/aggregate/totals.ts';
+import { computeAssetAllocation } from '../engine/aggregate/allocation.ts';
+import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.ts';
+// W-178: the AI Analyst's draft plan (engine/ai-analyst), computed with the review, and its hand-off to the plan as ordinary rows.
+import type { AiaResult } from '../engine/ai-analyst/types.ts';
+import { aiaCompute } from '../engine/ai-analyst/plan.ts';
+import { aiaInputOf, aiaTaxOf } from '../engine/ai-analyst/inputs.ts';
+import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
+import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
+import { worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
 import type { FundChoice, FundListName, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../model/scenario.ts';
@@ -59,6 +71,8 @@ import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs }
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, NO_MARKET, type MarketSlide, type MarketState } from '../views/market-update.ts';
+// W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
+import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { returnDataDay } from '../data/performance-sources.ts';
@@ -70,6 +84,10 @@ import type { UploadDate } from '../engine/lookthrough/client-uploads.ts'; // W-
 import type { ClientUploadKind, ClientUploadSlot, ClientUploadsMeta } from '../views/client-upload-report.ts';
 import { isClientUploadError } from '../ingest/client-workbook.ts';
 import { EMPTY_REFUSAL, tooLargeRefusal, UNREADABLE_REFUSAL } from '../views/client-upload-report.ts';
+// W-179: section 6's Current vs Sample block (its typed inputs; the view-model reads the plan's after-list)
+import { buildCvsVM, cvsReduce, NO_CVS, type CvsEdit, type CvsState, type CvsVM } from '../views/cvs-vm.ts';
+import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import type { Holding } from '../model/holding.ts';
 
 /** One uploaded monitor file (U-08, U-09, U-10): read, or refused with the reason. */
 export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonitor | null; error: MonitorLoadError | { refused: true; reason: 'unreadable'; message: string } | null };
@@ -86,6 +104,11 @@ import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
 import { returnsForReview } from '../engine/returns/review-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
+import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
+import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
+import { IPS_DEFAULT_PROFILE, IPS_PROFILES } from '../engine/ips.ts'; // W-180: section 2's IPS profile
+import { mfaSources } from '../data/mfa-sources.ts'; // W-181: section 5's MF Analysis blocks for deckInputsOf
+import { mfaAsOn } from '../views/mfa-vm.ts';
 
 export type AppState = {
   /**
@@ -155,6 +178,26 @@ export type AppState = {
   /** W-171: section 8's edits of the month's Market Update slides (an edited copy per slide) and the slides left out of the
    * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored). */
   market: MarketState;
+  /** W-176: section 7's harvest assumptions by client (family data: cleared with the review); the scope is scopeKey. */
+  tax: TaxChoice;
+  /** W-175 (OD-10): section 9's Portfolio Cost choices (the plan, the distributor, the analyst's ratios by instrument name).
+   * Family data: a new base file and Remove clear them; never stored in the browser. */
+  cost: CostChoice;
+  /** W-179: section 6's Current vs Sample inputs typed by the analyst. Family data: reset with the plan (a new base file, Remove,
+   * an unreadable file); kept across a recompute (KI-086). */
+  cvs: CvsState;
+  /** W-180: section 2's IPS profile (an index of engine/ips.ts IPS_PROFILES). Family data: a new base file and Remove reset
+   * it to Balanced; never stored in the browser. The plan of its Portfolio Cost row is `cost.plan`, the one Regular/Direct
+   * switch of Cost, IPS and Performance (OD-10). */
+  ipsProfile: number;
+  /** W-177: what the plan gives after it is applied (the store computes it when the review, the plan or the data in use
+   * change); absent or null without an applied plan. */
+  afterPlan?: AfterPlan | null;
+  /** W-178: the AI Analyst's draft of the review (null without a review or when it could not run; `aiaError` says why), and
+   * the fingerprint of the plan the draft last wrote (planFingerprint): the screen says "Applied" while the plan is that one. */
+  aiAnalyst?: AiaResult | null;
+  aiaError?: string | null;
+  aiaApplied?: string | null;
 };
 
 /**
@@ -262,6 +305,8 @@ export const NO_CATALOGUE: CatalogueState = Object.freeze({ outcomes: null, erro
 export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
 /** Portfolio Review Only (architecture §11: the default) and no edit. */
 export const NO_OBSERVATIONS: ObservationsState = Object.freeze({ mode: 'RO' as const, edits: Object.freeze({}) });
+/** W-175: Regular plan, every distributor, no ratio of the analyst's. */
+export const NO_COST: CostChoice = Object.freeze({ plan: 'regular' as const, distributor: null, overrides: Object.freeze({}) });
 
 /**
  * A request for a review mode (architecture §11 "Switching"): refused while a check of `failing` is not met (With
@@ -332,11 +377,21 @@ export type Action =
   | { type: 'plan-row-change'; id: string; row: ScenarioRowInput }
   | { type: 'plan-row-remove'; id: string }
   | { type: 'plan-cash'; on: boolean }
+  // W-178: the AI Analyst's draft written over the plan (the screen asks first when the plan holds rows, as the live page)
+  | { type: 'plan-replace'; rows: ScenarioRowInput[] }
   // W-171: section 8. A slide as the analyst edited it (the whole slide, at its built-in position); a slide back as built in;
   // a slide kept in or left out of the deck.
   | { type: 'market-slide'; index: number; slide: MarketSlide }
   | { type: 'market-reset'; index: number }
   | { type: 'market-exclude'; index: number; on: boolean }
+  | { type: 'tax-choice'; choice: TaxChoice } // W-176
+  // W-175: section 9's Portfolio Cost. A ratio in basis points (null: back to the file's or the default ratio).
+  | { type: 'cost-plan'; plan: CostChoice['plan'] }
+  | { type: 'cost-distributor'; name: string | null }
+  | { type: 'cost-er'; name: string; bps: number | null }
+  // W-179: an entry of section 6's Current vs Sample block (a cell, a return, the CMV, the inflation, Reset to Actual, Re-seed)
+  | { type: 'cvs'; edit: CvsEdit }
+  | { type: 'ips-profile'; profile: number } // W-180: section 2's IPS profile
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -373,7 +428,17 @@ export type Store = {
   scenarioOutcome(): ScenarioOutcome | null;
   /** W-136: where the plan stands (scenarioStatusOf) against the fund list in use now. */
   scenarioStatus(): ScenarioStatus;
+  /** W-179: section 6's Current vs Sample view-model: the review, the plan's after-list against the fund list in use now, the
+   * engine's look-through of each holding (a holding the plan adds is looked through by the wiring) and the typed inputs. */
+  cvs(): CvsVM;
+  /** W-178: writes the AI Analyst's draft over the plan as ordinary rows (the caller has asked the analyst first when the plan
+   * holds rows) and records it as applied; null without a draft. */
+  applyAiDraft(): AiaApplyReport | null;
 };
+
+/** W-178: what "Apply plan to Portfolio Rebalancing" wrote: rows, the positions they were written for, those that release
+ * money, and the engine's refusal of the plan, if any (the rows then stand, to edit). */
+export type AiaApplyReport = { rows: number; releasing: number; refused: readonly string[] };
 
 /** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
 export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'section'; sectionId: string };
@@ -383,7 +448,28 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
+}
+
+/** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
+ * a deck never holds another client's figures (architecture §15); the IRR file only once accepted. */
+/** W-182: the family's lot records of section 7 (the same engine result, memoised there), for the AI Analyst's Tax signal;
+ * null without an accepted IRR file or a tax date, where the section shows its own reason. */
+export function taxLotsOf(s: AppState): ReturnType<typeof taxOfReview>['holdings']['lots'] | null {
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  if (!s.review || !irr) return null;
+  const asOn = taxAsOnOf(s.review, s.upload.loaded?.base.latestValuationDate?.day ?? null, irr.asOn.kind === 'value' ? irr.asOn.v : null);
+  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax).holdings.lots : null;
+}
+
+export function taxOfDeck(s: AppState): TaxVM {
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey);
+}
+
+/** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
+function costOfDeck(s: AppState): NonNullable<DeckInputs['cost']> {
+  return { choice: s.cost, erTable: readBlock('MF_ER_TABLE') };
 }
 
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
@@ -408,7 +494,22 @@ export function planFingerprint(plan: ScenarioPlan): string {
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
 function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan) };
+  // W-177 (D68 M10, the W-177 brief): an invalid plan keeps the mode; the files then say why the plan is not in them
+  const failing = rbChecksOf(s);
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after: failing.length === 0 ? s.afterPlan ?? null : null, failing, aiAnalyst: s.aiAnalyst ?? null };
+}
+
+/**
+ * W-177: the checks of the With Rebalancing mode (architecture section 11; observations-vm.ts RB_CHECKS), each failing one
+ * with its reason; empty when the plan is valid. 1: the plan exists and the engine applied it (no refused row). 2: every
+ * released amount has a proposed fund, or the tick keeps the rest as cash (D68 M5); more put in than released is fresh
+ * money, allowed (D74). 3: the after-list was computed (the store's afterPlan).
+ */
+export function rbChecksOf(s: AppState): { check: string; reason: string }[] {
+  const after = s.afterPlan ?? null;
+  // the store's own reading (against the fund list in use) when it applied the plan; else the plan as stored
+  const status: ScenarioStatus = after ? { kind: 'outcome', outcome: after.outcome } : scenarioStatusOf(s, null);
+  return rebalancingRefusal(status, after, s.scenario.plan.keepUnallocatedAsCash, s.review?.displayUnit ?? 'crore');
 }
 
 const outcomeMemo = new WeakMap<ScenarioPlan, { review: Review; list: readonly FundListEntry[] | null; out: ScenarioOutcome }>();
@@ -514,7 +615,7 @@ export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
   return redeem ? { ...base, action: 'Partial Rebalance', redeem, destinations } : null;
 }
 
-type PlanAction = Extract<Action, { type: 'plan-row-add' | 'plan-row-change' | 'plan-row-remove' | 'plan-cash' }>;
+type PlanAction = Extract<Action, { type: 'plan-row-add' | 'plan-row-change' | 'plan-row-remove' | 'plan-cash' | 'plan-replace' }>;
 /** W-132: the plan after one action, with one audit entry per committed change; the same object when the action is
  * ignored (no review, an unknown id, a row outside the types, nothing changed). */
 export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): ScenarioState {
@@ -546,6 +647,13 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
     case 'plan-cash': {
       if (a.on === sc.plan.keepUnallocatedAsCash) return sc;
       return { ...sc, plan: { ...sc.plan, keepUnallocatedAsCash: a.on }, audit: [...sc.audit, entry({ action: a.on ? 'cash-on' : 'cash-off', rows: rows.length })] };
+    }
+    case 'plan-replace': {
+      // W-178: every old row removed, then each new row added, each with its audit entry
+      let next: ScenarioState = sc;
+      for (const r of rows) next = scenarioReduce({ ...s, scenario: next }, { type: 'plan-row-remove', id: r.id }, now);
+      for (const r of a.rows) next = scenarioReduce({ ...s, scenario: next }, { type: 'plan-row-add', row: r }, now);
+      return next;
     }
   }
 }
@@ -602,6 +710,7 @@ function checkOf<T extends object>(ids: IdentityOf<T>, clicked: T): (now: T) => 
  * nothing moves. */
 const auditContent = (audit: readonly AuditEntry[]): unknown => audit.map(({ at: _at, ...e }) => e);
 
+const SCENARIO_IDENTITY = (sc: DeckScenario | null): unknown => (sc ? [sc.plan, sc.fingerprint, sc.failing] : null);
 /** The picker's deck input. The review's audit is left out: no deck reader reads it (exports/pptx, views), and it holds the
  * analyst's acknowledgements and every export, which change no slide. The overlap choice's chips are not read either. */
 const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
@@ -609,9 +718,15 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   overview: WHOLE, performance: WHOLE, returns: WHOLE, lookthrough: WHOLE, scopeKey: WHOLE, mode: WHOLE,
   overlap: (o) => [o.selected, o.thresholdPct],
   mfAsOn: WHOLE, observations: (o) => o.edits, lookthroughError: WHOLE, indexProxies: WHOLE, irrReturns: WHOLE,
-  // W-132: the plan WHOLE (null in Review Only, so a plan edit never stops a Review Only deck)
-  scenario: WHOLE,
+  // W-132: the plan WHOLE (null in Review Only, so a plan edit never stops a Review Only deck); W-177: its checks, not the
+  // after-plan (made from the plan and the inputs above)
+  scenario: SCENARIO_IDENTITY,
   market: WHOLE, // W-171: section 8's slides as the deck draws them
+  tax: WHOLE, // W-176: section 7's view-model
+  cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
+  cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
+  ipsProfile: WHOLE, // W-180: section 2's IPS profile
+  mfa: (m) => (m ? [m.riskDate, m.risk !== null, m.benchmarks !== null, m.inception !== null] : null), // W-181: the page's blocks are constant; their presence and the date
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
@@ -634,7 +749,7 @@ export function deckSourceOf(s: AppState, download: DeckDownload, packSha: strin
     : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
       : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
-  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
+  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...s.exportLog]) };
   return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };
 }
 const DECK_SOURCE_IDENTITY: IdentityOf<Omit<DeckSource, 'input'>> = { req: WHOLE, logo: WHOLE, uploads: WHOLE };
@@ -657,7 +772,7 @@ type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | nul
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
-  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...s.exportLog]) };
+  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...s.exportLog]) };
   // W-89 (ticket check amendment 5): each source is built only for its own kind, so section 2's slide runs no observation.
   if (kind === 'pptx') return { review, vm: s.vm, logo: s.logo } satisfies SlideSource as FileSource[K];
   const inputs = deckInputsOf(s);
@@ -668,6 +783,21 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
     scenario: scenarioOfFile(s),
   } satisfies WorkbookSource as FileSource[K];
+}
+/** W-177 (D68 M7): the plan's audit entries, in a With Rebalancing file only (a Review Only file never carries one). */
+function planAuditOf(s: AppState): readonly AuditEntry[] {
+  return s.observations.mode === 'RB' ? s.scenario.audit : [];
+}
+/** W-177: the Portfolio Rebalancing sheet of a With Rebalancing workbook: the plan (the worksheet's own rows), or why it is not
+ * in the file; nothing in Review Only (scenario null). */
+function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput } {
+  const sc = book.scenario;
+  if (!sc) return {};
+  if (book.scope.kind !== 'family') return { rebalancing: { kind: 'not-in-file', why: 'the rebalancing plan is the family\'s; it is in a workbook of the family scope only' } }; // V-183: as the deck (R_RB_SCOPE)
+  // W-178: the AI Analyst sheet beside the plan's, when the draft ran
+  const ai = sc.aiAnalyst?.ok ? { aiAnalyst: { P: sc.aiAnalyst, unit: book.review.displayUnit } } : {};
+  if (sc.after) return { ...ai, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+  return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }
 /** W-118b2: the parts of the deck's scope the workbook reads (a fresh object, so the identity compares only these). */
 function workbookScopeOf(d: WorkbookScope): WorkbookScope {
@@ -684,7 +814,7 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)
     scope: WHOLE,
     // W-132: the plan WHOLE (null in Review Only)
-    scenario: WHOLE },
+    scenario: SCENARIO_IDENTITY },
 };
 /** W-118b1: the workbook's save check as runExport builds it (fileSourceOf, FILE_IDENTITY.xlsx), from a state: true while a
  * later state makes the same workbook. For the store tests, as deckSourceCheck; false without a review. */
@@ -739,6 +869,10 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     clientUploads: NO_CLIENT_UPLOADS, // A15: a new family starts without client uploads (KI-001)
     scenario: NO_SCENARIO, // W-132 (D72, KI-001): a new family, an unreadable file and Remove start with an empty plan
     market: NO_MARKET, // W-171: no edit, every slide in
+    tax: NO_TAX, // W-176: no assumption typed (the D204 defaults)
+    cost: NO_COST, // W-175 (OD-10): a new family starts on the Regular plan, every distributor, no ratio of the analyst's
+    cvs: NO_CVS, // W-179: nothing typed
+    ipsProfile: IPS_DEFAULT_PROFILE, // W-180: a new family starts on the live page's Balanced profile
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -824,10 +958,87 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     const upSerial = Math.max(state.clientUploads.serial, next.clientUploads.serial) + (uploadsMoved ? 1 : 0);
     if (upSerial !== next.clientUploads.serial) next = { ...next, clientUploads: { ...next.clientUploads, serial: upSerial } };
     if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey || uploadsMoved)) next = { ...next, deckPicks: null };
+    next = withAfterPlan(state, next); // W-177: the plan applied on the merged engines, when an input of it changed
+    next = withAiAnalyst(state, next); // W-178: the AI Analyst's draft, when an input of it changed
     state = next;
     for (const fn of [...subscribers]) fn();
   };
   const accepted = (s: AppState): boolean => s.upload.stage === 'review' && s.upload.loaded !== null;
+  /** W-177: the after-plan of a state: the engine's after-list, its allocation, its family look-through and the proposed
+   * funds' performance, each by the engine the current figures use; a failure of one leaves that part out with its reason. */
+  const afterPlanOf = (s: AppState): AfterPlan | null => {
+    const review = s.review;
+    if (!review || s.scenario.plan.rows.length === 0) return null;
+    const list = fundListFor(review, s.monitors);
+    const outcome = scenarioOutcomeOf(s, list);
+    if (!outcome || outcome.kind !== 'applied') return null;
+    const assets = computeAssetAllocation(outcome.after, computeTotals(outcome.after));
+    let postScope: AfterPlan['postScope'] = null;
+    let postHoldings: AfterPlan['postHoldings'] = null;
+    let ltError: string | null = null;
+    if (deps.wiring.lookthrough) {
+      try {
+        // the family only (the live page's post analytics are the family's): no client and no adviser scope
+        const input = { ...review, clients: [], distributors: [], holdings: outcome.after } as Review;
+        const uploads = clientUploadsOf(s.clientUploads, statementDateFallbackOf(s));
+        const r = uploads ? deps.wiring.lookthrough(input, overridesOf(s.monitors), uploads) : deps.wiring.lookthrough(input, overridesOf(s.monitors));
+        postScope = r?.scopes[0] ?? null;
+        postHoldings = r?.holdings ?? null;
+      } catch (err) {
+        ltError = messageOf(err);
+      }
+    }
+    const proposed = proposedFundsOf(s.scenario.plan, outcome, review);
+    const ids = new Set(proposed.flatMap((f) => f.holdingIds as string[]));
+    const proposedHoldings = outcome.after.filter((h) => ids.has(h.id));
+    let proposedPerformance: AfterPlan['proposedPerformance'] = null;
+    if (deps.wiring.performance && proposedHoldings.length > 0) {
+      try {
+        proposedPerformance = returnsPack ? deps.wiring.performance(proposedHoldings, uploadsOf(s.monitors), returnsPack) : deps.wiring.performance(proposedHoldings, uploadsOf(s.monitors));
+      } catch {
+        proposedPerformance = null;
+      }
+    }
+    const ws = worksheetVM(s, { status: { kind: 'outcome', outcome }, list });
+    if (ws.kind !== 'review') return null;
+    return {
+      plan: s.scenario.plan, outcome, assets, postScope, postHoldings, ltError,
+      curScope: s.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null,
+      proposed, proposedPerformance, worksheet: ws,
+    };
+  };
+  const withAfterPlan = (prev: AppState, next: AppState): AppState => {
+    const same = next.review === prev.review && next.scenario.plan === prev.scenario.plan && next.monitors === prev.monitors
+      && next.lookthrough === prev.lookthrough && next.performance === prev.performance && next.clientUploads === prev.clientUploads
+      && next.upload === prev.upload && prev.afterPlan !== undefined;
+    const after = same ? prev.afterPlan ?? null : afterPlanOf(next);
+    return next.afterPlan === after ? next : { ...next, afterPlan: after };
+  };
+
+  /** W-178: the AI Analyst's draft of a state: the review's holdings, the family's look-through, the embedded fund data and the
+   * ranks of the MF Screener data pack in use (D-026); computed again only when one of them changes. W-182: and the IRR
+   * file and section 7's choices, which the Tax signal reads through the section's lot records. */
+  let aiaPack: AcceptedPack | null | undefined;
+  const withAiAnalyst = (prev: AppState, next: AppState): AppState => {
+    const same = next.review === prev.review && next.lookthrough === prev.lookthrough && next.monitors === prev.monitors
+      && next.irr === prev.irr && next.tax === prev.tax && next.upload.loaded === prev.upload.loaded && aiaPack === returnsPack && prev.aiAnalyst !== undefined;
+    if (same) return next.aiAnalyst === prev.aiAnalyst && next.aiaError === prev.aiaError ? next : { ...next, aiAnalyst: prev.aiAnalyst ?? null, aiaError: prev.aiaError ?? null };
+    aiaPack = returnsPack;
+    const review = next.review;
+    // M8 (V-185): a draft computed again is another draft: "Applied" no longer stands for it
+    if (!review || !deps.wiring.aiAnalystRefs) return { ...next, aiAnalyst: null, aiaError: null, aiaApplied: null };
+    try {
+      const family = next.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null;
+      const refs = deps.wiring.aiAnalystRefs(overridesOf(next.monitors), returnsPack);
+      const input = aiaInputOf(review, family, aiaTaxOf(taxLotsOf(next)), returnsPack !== null); // W-182: section 7's lots
+      const draft = aiaCompute(input, refs);
+      // V-186 N2: computed again with the same result (a slab rate typed, the as-on date moved), it is the same draft
+      if (prev.aiAnalyst && next.aiaApplied && JSON.stringify(draft) === JSON.stringify(prev.aiAnalyst)) return { ...next, aiAnalyst: draft, aiaError: null };
+      return { ...next, aiAnalyst: draft, aiaError: null, aiaApplied: null };
+    } catch (err) {
+      return { ...next, aiAnalyst: null, aiaError: messageOf(err), aiaApplied: null };
+    }
+  };
 
   /** The uploaded monitors' blocks, standing in for the embedded ones. */
   const overridesOf = (monitors: AppState['monitors']): MonitorBlocks => {
@@ -1064,7 +1275,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       // exported files carry (renumbered audit:n with the engine's).
       case 'review-mode': {
         if (!state.review) return;
-        const failing = a.mode === 'RB' ? rebalancingRefusal().map((r) => r.check) : [];
+        const failing = a.mode === 'RB' ? rbChecksOf(state).map((r) => r.check) : [];
         const r = switchMode(state.observations, a.mode, failing, deps.wiring.now);
         if (r.audit) set({ ...state, observations: r.obs, exportLog: [...state.exportLog, { ...r.audit, id: `mode:${state.exportLog.length + 1}` }] });
         return;
@@ -1143,6 +1354,26 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, market: { ...state.market, excluded } });
         return;
       }
+      case 'tax-choice': // W-176
+        set({ ...state, tax: a.choice });
+        return;
+      // W-175: section 9's Portfolio Cost (the deck reads the choice through deckInputsOf)
+      case 'cost-plan':
+        if (state.cost.plan !== a.plan) set({ ...state, cost: { ...state.cost, plan: a.plan } });
+        return;
+      case 'cost-distributor':
+        if (state.cost.distributor !== a.name) set({ ...state, cost: { ...state.cost, distributor: a.name } });
+        return;
+      case 'cost-er': {
+        const { [a.name]: _old, ...rest } = state.cost.overrides;
+        const ok = a.bps !== null && Number.isFinite(a.bps) && a.bps >= 0;
+        set({ ...state, cost: { ...state.cost, overrides: ok ? { ...rest, [a.name]: (a.bps as number) / 10000 } : rest } });
+        return;
+      }
+      // W-180: section 2's IPS profile (the plan is the shared 'cost-plan', OD-10)
+      case 'ips-profile':
+        if (Number.isInteger(a.profile) && a.profile >= 0 && a.profile < IPS_PROFILES.length && a.profile !== state.ipsProfile) set({ ...state, ipsProfile: a.profile });
+        return;
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
@@ -1153,9 +1384,16 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         return;
       }
       // W-132: the rebalancing plan (its entries go to scenario.audit, not exportLog: a Review Only file never carries one)
-      case 'plan-row-add': case 'plan-row-change': case 'plan-row-remove': case 'plan-cash': {
+      case 'plan-row-add': case 'plan-row-change': case 'plan-row-remove': case 'plan-cash': case 'plan-replace': {
         const next = scenarioReduce(state, a, deps.wiring.now);
         if (next !== state.scenario) set({ ...state, scenario: next });
+        return;
+      }
+      // W-179: section 6's Current vs Sample inputs (no audit entry: the live tab keeps none)
+      case 'cvs': {
+        if (!state.review) return;
+        const next = cvsReduce(state.cvs, a.edit);
+        if (next !== state.cvs) set({ ...state, cvs: next });
         return;
       }
       // M3a returns (NB-03)
@@ -1188,7 +1426,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same, clickMode) // W-109b (D7): the mode read at the click, as the audit entry's
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct } }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
         // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.
@@ -1204,7 +1442,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** A31: a deck of the picker. The plan and the picks are read from the state now: never a stale list. */
   const runDeck = async (download: DeckDownload): Promise<FrameDeckExport> => {
     const s = state;
-    const src = deckSourceOf(s, download, packSha());
+    const src = withCvs(deckSourceOf(s, download, packSha()));
     if (!s.review || !src) throw new Error('Export refused: no accepted review.');
     const gate = exportGateOf(s);
     if (!gate.canExport) throw new Error(`Export refused: ${gate.reasons.join(' ') || 'the review is not ready.'}`);
@@ -1216,7 +1454,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     // through the performance tables, the monitors, section 3's edits and mode, section 4's overlap choice, the picks of a
     // picked deck, the logo), and the family is the same.
     const check = deckSourceCheck(src);
-    const same = (): boolean => session === mySession && check(deckSourceOf(state, download, packSha()));
+    const same = (): boolean => session === mySession && check(withCvs(deckSourceOf(state, download, packSha())));
     set({ ...s, busy: 'pptx', deckBusy: download.kind === 'section' ? `section:${download.sectionId}` : download.kind });
     try {
       // W-56b C4: a deck whose source changed meanwhile is not saved (the wiring asks before saving) and writes no audit entry.
@@ -1237,9 +1475,9 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** W-136 (D101, TC-18 A5): the fund list memo, keyed on the review and the monitors by identity. Every monitor upload,
    * failed upload and removal builds a new monitors object, and a new base file, as-on date or rematch a new review. */
   let fundListMemo: { review: Review; monitors: AppState['monitors']; out: readonly FundListEntry[] | null } | null = null;
-  const fundList = (): readonly FundListEntry[] | null => {
-    const { review, monitors } = state;
-    if (!review || !deps.wiring.fundList) return null;
+  const fundList = (): readonly FundListEntry[] | null => (state.review ? fundListFor(state.review, state.monitors) : null);
+  function fundListFor(review: Review, monitors: AppState['monitors']): readonly FundListEntry[] | null {
+    if (!deps.wiring.fundList) return null;
     if (fundListMemo && fundListMemo.review === review && fundListMemo.monitors === monitors) return fundListMemo.out;
     let out: readonly FundListEntry[] | null;
     try {
@@ -1249,14 +1487,55 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     }
     fundListMemo = { review, monitors, out };
     return out;
+  }
+
+  /** W-179: the Current vs Sample view-model of the state now. The look-through of a holding the plan adds (a proposed fund not
+   * held) comes from the wiring, memoised on the after-list; a holding the review has keeps the review's look-through. */
+  let cvsLtMemo: { after: readonly Holding[]; monitors: AppState['monitors']; uploads: AppState['clientUploads']; out: ReadonlyMap<string, HoldingLookthrough> } | null = null;
+  const cvsOf = (): CvsVM => {
+    const s = state;
+    if (!s.review) return buildCvsVM({ holdings: [], after: null, planRefused: false, ltOf: () => null, family: '', asOnText: null, state: s.cvs });
+    const outcome = s.scenario.plan.rows.length > 0 ? scenarioOutcomeOf(s, fundList()) : null;
+    const after = outcome?.kind === 'applied' ? outcome.after : null;
+    const own = new Map<string, HoldingLookthrough>((s.lookthrough.result?.holdings ?? []).map((x) => [x.holdingId, x]));
+    let added: ReadonlyMap<string, HoldingLookthrough> = new Map();
+    if (after && deps.wiring.holdingLookthroughs) {
+      if (cvsLtMemo && cvsLtMemo.after === after && cvsLtMemo.monitors === s.monitors && cvsLtMemo.uploads === s.clientUploads) added = cvsLtMemo.out;
+      else {
+        const missingLt = after.filter((h) => !own.has(h.id) && h.inclusion.status === 'included');
+        try {
+          added = new Map((missingLt.length ? deps.wiring.holdingLookthroughs(missingLt, overridesOf(s.monitors), clientUploadsOf(s.clientUploads, statementDateFallbackOf(s))) ?? [] : []).map((x) => [x.holdingId, x]));
+        } catch {
+          added = new Map(); // no look-through: a proposed hybrid stays Unallocated
+        }
+        cvsLtMemo = { after, monitors: s.monitors, uploads: s.clientUploads, out: added };
+      }
+    }
+    return buildCvsVM({
+      holdings: s.review.holdings, after, planRefused: outcome?.kind === 'refused', ltOf: (h) => own.get(h.id) ?? added.get(h.id) ?? null,
+      family: s.vm?.meta.familyLabel ?? '', asOnText: s.vm?.meta.asOnText ?? null, state: s.cvs,
+    });
   };
+  /** W-179: a deck source with the Current vs Sample view-model, in the With Rebalancing mode only (C-26 is a slide of the
+   * Rebalancing section; a Review Only file carries nothing of a plan). */
+  const withCvs = (src: DeckSource | null): DeckSource | null => (src && src.input.mode === 'RB' ? { ...src, input: { ...src.input, cvs: cvsOf() } } : src);
 
   return {
     get: () => state,
     dispatch,
     fundList,
+    cvs: cvsOf,
     scenarioOutcome: () => scenarioOutcomeOf(state, fundList()),
     scenarioStatus: () => scenarioStatusOf(state, fundList()),
+    applyAiDraft: () => {
+      const P = state.aiAnalyst;
+      if (!state.review || !P || !P.ok) return null;
+      const rows = aiaPlanRows(P, fundList());
+      dispatch({ type: 'plan-replace', rows });
+      set({ ...state, aiaApplied: planFingerprint(state.scenario.plan) });
+      const out = scenarioOutcomeOf(state, fundList());
+      return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
+    },
     exportFrameDeck: runDeck,
     subscribe(fn) {
       subscribers.add(fn);

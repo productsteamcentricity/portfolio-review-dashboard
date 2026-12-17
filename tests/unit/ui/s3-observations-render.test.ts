@@ -61,7 +61,8 @@ describe('section 3 on screen (Node render)', () => {
     const vm = vmOf(s);
     const r = render(h(S3Observations as never, { store, state: s }));
     assert.ok(r.byId.has('analytics-scope'), 'the scope picker of section 4');
-    for (const x of rebalancingRefusal()) assert.ok(r.byId.get('review-mode-refusal')!.includes(`${x.check}: ${x.reason}`));
+    // W-177: no plan yet, so the three checks are named, each not met
+    for (const x of rebalancingRefusal({ kind: 'empty' }, null, false, 'crore')) assert.ok(r.byId.get('review-mode-refusal')!.includes(`${x.check}: ${x.reason}`));
     assert.ok(r.text.includes('Portfolio Review Only') && r.text.includes('Portfolio Review with Rebalancing'));
     const cards = vm.groups.flatMap((g) => g.items);
     for (const g of vm.groups) assert.ok(r.byId.get(`obs-group-${g.driver}`)!.startsWith(g.heading), g.heading);

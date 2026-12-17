@@ -104,7 +104,7 @@ export type ChromeOptions = {
 
 /** The slide title as shown: upper case, with "(n/N)" on a component that runs over several pages. */
 export function slideTitle(title: string, page: number, pages: number): string {
-  const upper = title.toUpperCase();
+  const upper = title.replace(/ — /g, () => ': ').toUpperCase(); // D-029: no long dash in a title
   return pages > 1 ? `${upper} (${page}/${pages})` : upper;
 }
 

@@ -25,6 +25,7 @@ import { c21Renderer } from './components/C-21-holdings-sheet.ts';
 import { c22Renderer } from './components/C-22-performance-sheet.ts';
 import { c20Renderer } from './components/C-20-portfolio-quants.ts';
 import { c24Renderer } from './components/C-24-fund-irr.ts';
+import { c26Renderer } from './components/C-26-current-vs-sample.ts'; // W-179
 import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
@@ -32,6 +33,16 @@ import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14Renderer } from './components/C-14-swot.ts';
 import { c04Renderer } from './components/C-04-market-update.ts';
+import { taxRenderers } from './components/C-34-taxation.ts'; // W-176
+import { c25Renderer } from './components/C-25-cost-analysis.ts'; // W-175
+import { portfolioCost } from '../../engine/cost.ts';
+import { buildCostVM } from '../../views/cost-vm.ts';
+import { c12Renderer } from './components/C-12-ips-compliance.ts'; // W-180
+import { ipsVMOf } from '../../views/ips-vm.ts';
+import { IPS_DEFAULT_PROFILE } from '../../engine/ips.ts';
+import { c18Renderer } from './components/C-18-mf-overview.ts'; // W-181
+import { c19Renderer } from './components/C-19-mf-analysis.ts';
+import { deckMfaVM } from '../../views/deck-picker-vm.ts';
 import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
@@ -56,6 +67,31 @@ import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlap
 import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
 import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload } from '../upload-marks.ts';
+// W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
+import { c23Renderer } from './components/C-22-performance-sheet.ts';
+import { c27Renderer, c28Renderer, c29Renderer } from './components/C-27-rebalancing.ts';
+import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
+import type { PostVariant } from './components/C-15-analytics-equity.ts';
+import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
+import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
+import type { PerformanceVM } from '../../views/performance.ts';
+
+/** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
+const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
+/** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as notes
+ * of the section (the last page's footnote, else the slide notes). Default awaiting the owner: no Proposed Amount column. */
+export function c23VM(p: ProposedPerfVM): PerformanceVM {
+  const vm = p.vm!;
+  const amounts = [...p.amounts].map(([name, a]) => `${name}${a.existing ? ' (existing)' : ''} ${a.text}`);
+  const noData = p.noData.map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
+  return {
+    ...vm,
+    notes: [
+      ...vm.notes, ...(amounts.length ? [`Proposed amounts: ${amounts.join('; ')}.`] : []),
+      ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): ${noData.join('; ')}.`] : []),
+    ],
+  };
+}
 
 /** W-56b C4: the words of a deck not saved because its review was removed or replaced while it was built. */
 export const DECK_STALE = 'The deck was not saved: the review changed while it was being prepared.';
@@ -173,7 +209,25 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   // observation ids the Review Snapshot of THIS deck printed (C-07 is drawn before C-14 in every deck order), so the SWOT box
   // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
   let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
+  // W-177: the plan applied, and the view-models of its slides (once a deck)
+  const rb = (id: string): { a: AfterPlan; v: RbDeckVMs } => {
+    const a = inp.scenario?.after;
+    if (!a) throw new Error(`${id}: the plan is not in this deck`);
+    return { a, v: rbDeckVMs(inp, a) };
+  };
   return {
+    // W-176: section 7's Taxation slides, at the deck's scope (store.ts taxOfDeck)
+    ...taxRenderers(inp.tax ?? { kind: 'none', text: 'No Taxation figures: section 7 has none for this review' }, cambria, scopeLabel),
+    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria)(pptx, slide, ctx),
+    'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
+    'C-29': (pptx, slide, ctx) => c29Renderer(rb('C-29').v.impact, cambria)(pptx, slide, ctx),
+    'C-23': (pptx, slide, ctx) => c23Renderer(c23VM(rb('C-23').v.proposed), cambria)(pptx, slide, ctx),
+    // W-178: the AI Analyst's draft (With Rebalancing only; deckPlanOf says why when absent)
+    'C-40': (pptx, slide, ctx) => {
+      const P = inp.scenario?.aiAnalyst;
+      if (!P) throw new Error('C-40: the AI Analyst has no draft');
+      return c40Renderer(P, inp.review.displayUnit, cambria)(pptx, slide, ctx);
+    },
     'C-04': (pptx, slide, ctx) => {
       // W-171: section 8's Market Update slides, kept in and edited there (the same at every scope)
       if (!inp.market || 'why' in inp.market) throw new Error(`C-04: ${inp.market && 'why' in inp.market ? inp.market.why : 'no Market Update slides'}`);
@@ -203,13 +257,25 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
     'C-20': (pptx, slide, ctx) => c20Renderer(deckQuantsVM(inp, plan.scope), cambria)(pptx, slide, ctx),
+    // W-179: section 6's Current vs Sample block (the store's view-model; With Rebalancing only)
+    'C-26': (pptx, slide, ctx) => {
+      if (!inp.cvs) throw new Error('C-26: no Current vs Sample view-model');
+      return c26Renderer(inp.cvs, cambria)(pptx, slide, ctx);
+    },
     'C-24': (pptx, slide, ctx) => {
       if (!inp.returns) throw new Error('C-24: no IRR data');
       return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
-    'C-15': (pptx, slide, ctx) => c15Renderer(equityVM(lt('C-15'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx),
-    'C-16': (pptx, slide, ctx) => c16Renderer(debtVM(lt('C-16'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx),
+    'C-15': (pptx, slide, ctx) => {
+      if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
+      return c15Renderer(equityVM(lt('C-15'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx);
+    },
+    'C-16': (pptx, slide, ctx) => {
+      if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }
+      return c16Renderer(debtVM(lt('C-16'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx);
+    },
     'C-17': (pptx, slide, ctx) => {
+      if (slide.id === 'C-17:post') { const { a, v } = rb('C-17'); return c17Renderer(v.overlap!, scopeLabel, cambria, overlapUploadItems(a.postScope!.overlap), postOf(RB.overlapTitle, RB.overlapSub, ''))(pptx, slide, ctx); }
       // The funds ticked and the threshold set in section 4 (overlapViewOf in s4-analytics.tsx builds the screen's the same way).
       const x = lt('C-17');
       const selection = selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct });
@@ -274,6 +340,19 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };
     },
+    // W-175: section 9's Portfolio Cost, for the plan, distributor and ratios set there (the family's whole book: no scope)
+    'C-25': (pptx, slide, ctx) => {
+      const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
+      return c25Renderer(buildCostVM(portfolioCost(inp.review.holdings, cost.choice, cost.erTable)), cambria)(pptx, slide, ctx);
+    },
+    // W-180: section 2's IPS compliance, for the profile chosen there and the plan of the one Regular/Direct switch (family only)
+    'C-12': (pptx, slide, ctx) => {
+      const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
+      return c12Renderer(ipsVMOf({ review: inp.review, lookthrough: inp.lookthrough, choice: cost.choice, erTable: cost.erTable, profile: inp.ipsProfile ?? IPS_DEFAULT_PROFILE }), cambria)(pptx, slide, ctx);
+    },
+    // W-181: section 5's MF Analysis (the family's book; the plan leaves both out at another scope)
+    'C-18': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c18Renderer(v.present ? v.slides.c18 : null, cambria)(pptx, slide, ctx); },
+    'C-19': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c19Renderer(v.present ? v.slides.c19 : [], v.present ? v.age : null, cambria)(pptx, slide, ctx); },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };
 }

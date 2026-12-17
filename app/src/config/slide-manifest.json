@@ -57,6 +57,16 @@
             "scope"
           ],
           "status": "in progress"
+        },
+        {
+          "id": "C-12",
+          "name": "ips-compliance",
+          "include": "always",
+          "variants": [
+            "profile",
+            "plan"
+          ],
+          "status": "in progress"
         }
       ]
     },
@@ -152,6 +162,23 @@
           "variants": [
             "bucket",
             "plan"
+          ],
+          "status": "in progress"
+        }
+      ]
+    },
+    {
+      "n": 9,
+      "id": "annexure",
+      "title": "Annexure",
+      "components": [
+        {
+          "id": "C-25",
+          "name": "cost-analysis",
+          "include": "always",
+          "variants": [
+            "plan",
+            "distributor"
           ],
           "status": "in progress"
         }

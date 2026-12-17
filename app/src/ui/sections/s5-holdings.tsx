@@ -8,11 +8,12 @@ import type { HoldingsColumnId } from '../../views/holdings.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { Group } from '../components/group.tsx';
 import { S5Performance } from './s5-performance.tsx';
+import { S5MfAnalysis } from './s5-mf-analysis.tsx'; // W-181: MF Analysis, below Performance
 import { screenerAbsence } from '../../views/screener-slot.ts'; // M10 (W-45)
 
 const LEVEL_CLASS: Readonly<Record<string, string>> = { asset: 'row-asset', product: 'row-product', item: 'row-item', grand: 'row-total' };
 
-export function S5Holdings({ state }: { store: Store; state: AppState }) {
+export function S5Holdings({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
   const irrReturns = state.irr.returns;
   const vm = useMemo(() => (review ? buildHoldingsVM(review, { irr: irrHookFrom(irrReturns) }) : null), [review, irrReturns]);
@@ -68,7 +69,8 @@ export function S5Holdings({ state }: { store: Store; state: AppState }) {
           {c.notes.length ? <ul class="plain-list notes">{c.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul> : null}
         </Group>
       ))}
-      <S5Performance state={state} />
+      <S5Performance store={store} state={state} /> {/* W-180: the shared plan switch */}
+      <S5MfAnalysis state={state} />
     </>
   );
 }

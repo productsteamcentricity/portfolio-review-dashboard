@@ -731,3 +731,85 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-tbl td, .mu-tbl th { padding: 1px 3px; font-weight: normal; }
 .mu-tbl input { width: 6.5rem; font: inherit; font-size: 0.8rem; padding: 1px 4px; border: 1px solid var(--c-grey85); color: var(--c-ink); background: var(--c-white); }
 .mu-tbl input.mu-bad { border-color: var(--c-negative); background: var(--c-exit); }
+
+/* W-176: section 7, Taxation (existing tokens only; no new colour) */
+#main .link-button { background: none; border: 0; padding: 0; font: inherit; font-weight: bold; color: var(--c-ink); text-align: left; cursor: pointer; }
+.callout.warn { border-left: 4px solid var(--c-warn); background: var(--c-warnBg); padding: 0.5rem 0.75rem; margin: 0.75rem 0; overflow-wrap: anywhere; }
+.tax-lots { margin: 0.25rem 0 0.5rem 1.5rem; font-size: 0.9rem; }
+.tax-assume input { font: inherit; text-align: right; }
+/* W-175: section 9, the Portfolio Cost ratio cells and the distributor list */
+.data.cost input.cost-er { width: 6rem; font: inherit; text-align: right; padding: 1px 4px; border: 1px solid var(--c-gold); color: var(--c-ink); background: var(--c-white); }
+.data.cost input.cost-er[data-edited="true"] { background: var(--c-cream); }
+#cost-distributor { font: inherit; max-width: 100%; }
+/* W-179: section 6, Current & Sample Portfolio (existing tokens only; no new colour) */
+#cvs { margin-top: 1.25rem; }
+.cvs-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin: 0 0 0.6rem; }
+.cvs-field { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.cvs-field label { font-weight: bold; text-transform: none; letter-spacing: normal; }
+.cvs-field input { font: inherit; width: 7rem; }
+.cvs-num { font: inherit; width: 6rem; text-align: right; }
+.cvs-num.cvs-edited { background: var(--c-tan); border-color: var(--c-gold); font-weight: bold; }
+table.data.cvs-table td.cvs-off { color: var(--c-warn); }
+table.data.cvs-table tr.cvs-comp > * { background: var(--c-panel); }
+table.data.cvs-table tr.cvs-sub > th, table.data.cvs-table th.cvs-sub { padding-left: 1.6rem; font-size: 0.85rem; }
+
+/* W-180: section 2, the IPS Profile compliance table */
+table.data.ips td.ips-within { color: var(--c-positive); font-weight: bold; }
+table.data.ips td.ips-breach { color: var(--c-negative); font-weight: bold; }
+table.data.ips tr.ips-newsec > * { border-top: 2px solid var(--c-ink); }
+#ips-profile { font: inherit; }
+
+/* W-181: section 5, MF Analysis (green or red against the universe average; the universe and benchmark rows; the rationale in place) */
+table.data.mfa td.mfa-g { color: var(--c-positive); font-weight: 600; }
+table.data.mfa td.mfa-r { color: var(--c-negative); font-weight: 600; }
+table.data.mfa tr.mfa-uni > * { background: var(--c-tan); font-weight: bold; }
+table.data.mfa tr.mfa-bm > * { background: var(--c-stone); color: var(--c-textBody); }
+table.data.mfa .mfa-bm-tag { font-size: 0.7rem; padding: 0 0.3rem; border: 1px solid var(--c-grey75); border-radius: 0.5rem; }
+table.data.mfa caption { text-align: left; }
+.mfa-rat { max-width: 48rem; padding: 0.4rem 0.6rem; background: var(--c-panel); line-height: 1.6; }
+.mfa-rat p { margin: 0 0 0.6rem; }
+.mfa-rat-head { text-decoration: underline; }
+.mfa-verdict-strong, .mfa-verdict-positive { color: var(--c-positive); }
+.mfa-verdict-mixed { color: var(--c-warn); }
+.mfa-verdict-weak { color: var(--c-negative); }
+/* W-177: section 6 after the plan (ui/components/rebalancing-after.tsx) */
+.rb-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 1.25rem; align-items: start; }
+#group-rebalancing td.neg { color: var(--c-negative); }
+#group-rebalancing tr.lvl-grand td, #group-rebalancing tr.lvl-grand th { font-weight: bold; border-top: 2px solid var(--c-ink); }
+.rb-key { white-space: nowrap; margin-right: 0.75rem; }
+.rb-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border: 1px solid var(--c-grey75); vertical-align: -1px; }
+.rb-fill-exit { background: var(--c-exit); }
+.rb-fill-new { background: var(--c-new); }
+.rb-fill-topup { background: var(--c-topup); }
+.rb-fill-honey { background: var(--c-honey); }
+#group-rebalancing .rb-indent-0 { padding-left: 4px; }
+#group-rebalancing .rb-indent-1 { padding-left: 18px; }
+#group-rebalancing .rb-indent-2 { padding-left: 32px; }
+#group-rebalancing .rb-plain { font-weight: normal; }
+/* nine columns: the number heads wrap, the instrument keeps room, so the sheet fits without a sideways scroll */
+#rb-sheet thead th.num { white-space: normal; }
+#rb-sheet th:nth-child(2) { min-width: 12rem; }
+/* W-178: the AI Analyst's block of section 6 (the live page's action colours, REBAL_BOXCOL) */
+.aia { border: 1px solid var(--c-grey85); background: var(--c-white); margin: 0.75rem 0; }
+.aia-summary { cursor: pointer; padding: 0.55rem 0.75rem; font-weight: bold; background: var(--c-sand); }
+.aia-body { padding: 0.25rem 0.75rem 0.75rem; }
+.aia h4 { margin: 1rem 0 0.4rem; }
+.aia-sub { display: block; font-size: 0.8rem; color: var(--c-textLabel); }
+.aia-act { padding: 0.1rem 0.45rem; font-size: 0.8rem; font-weight: bold; white-space: nowrap; }
+.aia-act-exit { background: var(--c-ink); color: var(--c-white); }
+.aia-act-retain { background: var(--c-gold); color: var(--c-white); }
+.aia-act-partial { background: var(--c-tan); color: var(--c-ink); }
+.aia-act-new { background: var(--c-grey85); color: var(--c-ink); }
+.aia-act-topup { background: var(--c-grey75); color: var(--c-ink); }
+.aia-eff-worse { color: var(--c-negative); }
+.aia-eff-better { color: var(--c-positive); }
+.aia-apply { margin: 0.75rem 0; }
+.aia-applied { margin-left: 0.6rem; color: var(--c-positive); }
+.aia-rat-row td { background: var(--c-honey); font-size: 0.85rem; color: var(--c-brown); border-bottom: 2px solid var(--c-grey75); }
+.aia-lbl { display: block; font-weight: bold; color: var(--c-ink); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.aia-card { border: 1px solid var(--c-grey85); margin: 0.5rem 0; padding: 0.4rem 0.75rem; }
+.aia-card > summary { cursor: pointer; }
+.aia-rat p { margin: 0.2rem 0; }
+.aia-r-recommendation { font-weight: bold; }
+.aia-r-improvement { color: var(--c-brown); font-style: italic; }
+.aia-r-constraint { color: var(--c-negative); }

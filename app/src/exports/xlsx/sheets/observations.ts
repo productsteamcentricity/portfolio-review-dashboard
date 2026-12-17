@@ -74,7 +74,7 @@ export function workbookObservationsOf(inp: DeckInputs): ObservationsExport {
   // The same arguments as deckObservationsOf (deck-picker-vm.ts); compositionFor is memoised, so this is the same run.
   const { lead } = asOn.kind === 'value'
     ? compositionFor(
-      { result: inp.lookthrough, error: inp.lookthroughError }, key, inp.mode, dayToIso(asOn.v),
+      { result: inp.lookthrough, error: inp.lookthroughError }, key, 'RO', dayToIso(asOn.v), // W-177: ruling 32, facts only
       { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
     )
     : { lead: null };

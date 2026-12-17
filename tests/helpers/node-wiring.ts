@@ -33,12 +33,13 @@ import { REPO } from './sheetjs.ts';
 import { packCodesByName, performanceSourcesFrom, performanceWithPack } from '../../app/src/data/performance-sources.ts';
 import { worksheetFundList } from '../../app/src/views/worksheet-fund-list.ts';
 import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
-import { buildLookthroughContext, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
+import { buildLookthroughContext, lookthroughOf, type LookthroughContext } from '../../app/src/engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 // A31 (M9a, W-7): the picker's decks
 import { buildScreenDeck, DECK_STALE } from '../../app/src/exports/pptx/screen-deck.ts';
+import { aiAnalystRefsFrom } from '../../app/src/data/ai-analyst-sources.ts'; // W-178
 
 /** The page's refdata blocks from the committed files (data/refdata/<NAME>.json), as data/refdata.ts reads them. */
 const BLOCK_FILES: Readonly<Record<string, string>> = {
@@ -111,7 +112,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return finish('pptx', vm, deck.bytes, fileName);
     },
     exportWorkbook: async (review, vm, returns, extra) => {
-      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}) }); // W-106: the mode; W-118b2: the scope and the overlap choice, as ui/wiring.ts
+      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}) }); // W-106: the mode; W-118b2: the scope and the overlap choice; W-177: the rebalancing sheet, as ui/wiring.ts
       const fileName = workbookFileName(vm, extra?.scope?.filePart ?? null);
       last.xlsx = { fileName, bytes };
       return finish('xlsx', vm, bytes, fileName);
@@ -135,6 +136,12 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       const ctx = nodeLookthroughContext(overrides);
       return ctx === null ? null : lookthroughForReview(review, ctx, { ratingMap: ratingMapForLookthrough(FILE_BLOCK_TEXT), amcCapPct: AMC_CAP_PCT });
     },
+    // W-179: a fund the plan adds, as ui/wiring.ts (no client uploads in the Node wiring's look-through)
+    holdingLookthroughs: (holdings, overrides) => {
+      const ctx = nodeLookthroughContext(overrides);
+      return ctx === null ? null : holdings.map((h) => lookthroughOf(h, ctx));
+    },
+    aiAnalystRefs: (overrides, pack) => aiAnalystRefsFrom(overrides, pack, FILE_BLOCK_TEXT), // W-178, as ui/wiring.ts
   };
 }
 
