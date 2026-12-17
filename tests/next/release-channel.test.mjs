@@ -1,4 +1,4 @@
-// covers: U-55 D-024 W-189
+// covers: U-55 D-024 (the release channel)
 // W-189: scripts/build.mjs --channel preview|release. The default is preview and its page is the one the build gave before
 // (the template untouched, "preview" in build-info); a release page is the same page without the banner and the subtitle,
 // titled "Centricity Portfolio Review", "release" in build-info; the scripts, CSP and build id are the same; any other

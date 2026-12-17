@@ -1,4 +1,4 @@
-// covers: U-55 D-024 W-189
+// covers: U-55 D-024 (the release channel)
 // W-189: the release channel. The same sample family (family-a, the synthetic sample book of tools/make-sample-base.js) is
 // loaded twice through the real store and the page's build path: once with a preview build stamp, once with a release one.
 // The release page, deck and workbook must say nothing of a preview, and once the marker (its shapes on the slides, its row
