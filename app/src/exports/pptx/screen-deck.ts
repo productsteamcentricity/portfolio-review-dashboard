@@ -35,6 +35,9 @@ import { c04Renderer } from './components/C-04-market-update.ts';
 import { c25Renderer } from './components/C-25-cost-analysis.ts'; // W-175
 import { portfolioCost } from '../../engine/cost.ts';
 import { buildCostVM } from '../../views/cost-vm.ts';
+import { c18Renderer } from './components/C-18-mf-overview.ts'; // W-181
+import { c19Renderer } from './components/C-19-mf-analysis.ts';
+import { deckMfaVM } from '../../views/deck-picker-vm.ts';
 import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
@@ -282,6 +285,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
       return c25Renderer(buildCostVM(portfolioCost(inp.review.holdings, cost.choice, cost.erTable)), cambria)(pptx, slide, ctx);
     },
+    // W-181: section 5's MF Analysis (the family's book; the plan leaves both out at another scope)
+    'C-18': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c18Renderer(v.present ? v.slides.c18 : null, cambria)(pptx, slide, ctx); },
+    'C-19': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c19Renderer(v.present ? v.slides.c19 : [], v.present ? v.age : null, cambria)(pptx, slide, ctx); },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };
 }

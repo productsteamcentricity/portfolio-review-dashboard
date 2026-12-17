@@ -43,6 +43,8 @@ import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
 import { MARKET_NONE, type MarketDeck } from './market-update.ts';
 import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
 import type { CostChoice, ErTable } from '../engine/cost.ts';
+import type { MfaInput } from '../engine/mf-analysis.ts'; // W-181
+import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -57,6 +59,8 @@ export const PICKER_TITLE = 'Presentation';
 
 /** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
 export const R_C25_SCOPE = 'Drawn for the family only: the cost analysis of section 9 is the family\'s book';
+/** W-181: section 5's MF Analysis is the family's equity funds, so C-18 and C-19 are drawn at the family scope only. */
+export const R_MFA_SCOPE = 'Drawn for the family only: the MF Analysis of section 5 is the family\'s equity funds';
 export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';
 /**
  * W-117a, decisions D21 and D36 (the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
@@ -140,6 +144,8 @@ export type DeckInputs = {
   /** W-175: section 9's Portfolio Cost choices and the Expense Ratio file, for C-25. Left out: Regular, every distributor,
    * no ratio of the analyst's and no Expense Ratio file (every mutual fund then a dash, OD-9). */
   cost?: { choice: CostChoice; erTable: ErTable | null };
+  /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
+  mfa?: Omit<MfaInput, 'holdings'>;
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
@@ -236,6 +242,11 @@ export function deckQuantsVM(inp: Pick<DeckInputs, 'performance' | 'review' | 'l
   return buildQuantsVM({ performance: inp.performance, holdings: inp.review.holdings, lookthrough: inp.lookthrough, scopeKey: scope.key, scopeLabel: scope.label });
 }
 
+/** W-181: section 5's MF Analysis view-model, the one the screen shows. */
+export function deckMfaVM(inp: Pick<DeckInputs, 'review' | 'mfa'>): MfaVM {
+  return mfaVMFor(inp.review, inp.mfa ?? { risk: null, benchmarks: null, inception: null, riskDate: mfaAsOn(inp.review) });
+}
+
 /** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
 export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
   const all = buildPerformanceVM(performance, 'regular', { deck: true });
@@ -291,8 +302,11 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   // C-20b: section 5's Portfolio quants for the deck's scope; absent with the block's own reason (P1 to P5)
   const quants = deckQuantsVM(inp, scope);
   if (!quants.present) absent.set('C-20:current', quants.reason);
+  // W-181: section 5's MF Analysis (the family's book)
+  const mfa = scope.kind === 'family' ? deckMfaVM(inp) : null;
+  for (const id of ['C-18', 'C-19']) if (scope.kind !== 'family') absent.set(id, R_MFA_SCOPE); else if (mfa && !mfa.present) absent.set(id, NO_EQUITY_MF.replace(/\.$/, ''));
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
-  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-18', 'C-19']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

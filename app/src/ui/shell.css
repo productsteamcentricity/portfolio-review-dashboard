@@ -736,3 +736,17 @@ table.data.overlap-matrix tbody td { position: relative; }
 .data.cost input.cost-er { width: 6rem; font: inherit; text-align: right; padding: 1px 4px; border: 1px solid var(--c-gold); color: var(--c-ink); background: var(--c-white); }
 .data.cost input.cost-er[data-edited="true"] { background: var(--c-cream); }
 #cost-distributor { font: inherit; max-width: 100%; }
+
+/* W-181: section 5, MF Analysis (green or red against the universe average; the universe and benchmark rows; the rationale in place) */
+table.data.mfa td.mfa-g { color: var(--c-positive); font-weight: 600; }
+table.data.mfa td.mfa-r { color: var(--c-negative); font-weight: 600; }
+table.data.mfa tr.mfa-uni > * { background: var(--c-tan); font-weight: bold; }
+table.data.mfa tr.mfa-bm > * { background: var(--c-stone); color: var(--c-textBody); }
+table.data.mfa .mfa-bm-tag { font-size: 0.7rem; padding: 0 0.3rem; border: 1px solid var(--c-grey75); border-radius: 0.5rem; }
+table.data.mfa caption { text-align: left; }
+.mfa-rat { max-width: 48rem; padding: 0.4rem 0.6rem; background: var(--c-panel); line-height: 1.6; }
+.mfa-rat p { margin: 0 0 0.6rem; }
+.mfa-rat-head { text-decoration: underline; }
+.mfa-verdict-strong, .mfa-verdict-positive { color: var(--c-positive); }
+.mfa-verdict-mixed { color: var(--c-warn); }
+.mfa-verdict-weak { color: var(--c-negative); }

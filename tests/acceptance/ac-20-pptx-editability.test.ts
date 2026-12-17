@@ -121,6 +121,8 @@ import { C22_LAYOUT, C22_SIZES } from '../../app/src/exports/pptx/components/C-2
 import { C24_LAYOUT } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { C20_LAYOUT, C20_SIZES } from '../../app/src/exports/pptx/components/C-20-portfolio-quants.ts';
 import { C25_LAYOUT, C25_SIZES } from '../../app/src/exports/pptx/components/C-25-cost-analysis.ts'; // W-175
+import { C18_LAYOUT, C18_SIZES } from '../../app/src/exports/pptx/components/C-18-mf-overview.ts'; // W-181
+import { C19_LAYOUT, C19_SIZES } from '../../app/src/exports/pptx/components/C-19-mf-analysis.ts'; // W-181
 
 type Tokens = { font: string; colour: Record<string, string>; category: Record<string, string>; liquidity: Record<string, string>; type: Record<string, number> };
 const TOKENS = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'tokens.json'), 'utf8')) as Tokens;
@@ -294,7 +296,7 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
-const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-05': C05_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES }; // W-175: C-25; C-20b: C-20; W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-05': C05_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES }; // W-181: C-18, C-19; W-175: C-25; C-20b: C-20; W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
 const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets']; // W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
@@ -316,6 +318,7 @@ const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-20': C20_LAYOUT.textBoxBudget, 'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget, // C-20b: C-20
   'C-25': C25_LAYOUT.textBoxBudget, // W-175
+  'C-18': C18_LAYOUT.textBoxBudget, 'C-19': C19_LAYOUT.textBoxBudget, // W-181
 };
 const PINNED = ['C-07', 'C-11', 'C-15', 'C-16', 'C-17'];
 
@@ -407,7 +410,7 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-10', 'C-10', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-20', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-03', 'C-25', 'C-05', 'C-06']); // W-175: the Annexure and C-25 (family only); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-10', 'C-10', 'C-11', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-18', 'C-19', 'C-19', 'C-19', 'C-20', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-03', 'C-25', 'C-05', 'C-06']); // W-181: C-18 and C-19 (three categories, family only); W-175: the Annexure and C-25 (family only); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
     assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-20', 'C-03', 'C-21', 'C-05', 'C-06']); // C-20b: client one's too
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download annexure']); // W-175: the Annexure (C-25, the family only)
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance']);
@@ -592,7 +595,7 @@ describe('AC-20 tables and pictures', () => {
     }
     assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-10 table', 'C-11 houses table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
       'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
-      'C-17 legend', 'C-17 matrix', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table', 'C-25 table']); // W-175: C-25
+      'C-17 legend', 'C-17 matrix', 'C-18 table', 'C-19 table', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table', 'C-25 table']); // W-181: C-18, C-19; W-175: C-25
     // W-133 (D84 (b)): a C-22 slide draws a table only when its bucket has a fund to show. W-134: the family now holds matched
     // funds, so its Equity MF and Debt MF slides draw one (its Hybrid MF and PMS slides, with no matched fund, draw none).
     const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
@@ -652,7 +655,7 @@ describe('AC-20 tables and pictures', () => {
     }
     // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
     assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-13 chrome logo',
-      'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo']); // W-175: C-25
+      'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo']); // W-181: C-18, C-19; W-175: C-25
   });
 });
 
