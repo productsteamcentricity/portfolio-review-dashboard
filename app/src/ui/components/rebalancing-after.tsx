@@ -10,7 +10,7 @@ import { FigureText } from './figure-text.tsx';
 import { LtTableView, tableProps } from './lookthrough-parts.tsx';
 import { unitName } from '../../views/format.ts';
 
-const fillOf = (r: SheetRowVM): string | undefined => (r.action && r.action !== 'Retain' ? `background:var(--c-${RB_ROW_TOKEN[r.action]})` : undefined);
+const fillOf = (r: SheetRowVM): string => (r.action && r.action !== 'Retain' ? ` rb-fill-${RB_ROW_TOKEN[r.action]}` : '');
 
 function HoldSheet({ vm }: { vm: HoldSheetVM }) {
   const indent: Record<SheetRowVM['level'], number> = { asset: 0, product: 1, item: 2, grand: 0 };
@@ -23,9 +23,9 @@ function HoldSheet({ vm }: { vm: HoldSheetVM }) {
           <thead><tr>{vm.heads.map((h, i) => <th key={h} scope="col" class={i < 2 ? undefined : 'num'}>{h}</th>)}</tr></thead>
           <tbody>
             {vm.rows.map((r, i) => (
-              <tr key={i} class={`lvl-${r.level}`} style={fillOf(r)} data-action={r.action ?? undefined}>
+              <tr key={i} class={`lvl-${r.level}${fillOf(r)}`} data-action={r.action ?? undefined}>
                 <td>{r.client}</td>
-                <td style={`padding-left:${4 + indent[r.level] * 14}px`}>{r.level === 'item' ? r.label : <strong>{r.label}</strong>}</td>
+                <td class={`rb-indent-${indent[r.level]}`}>{r.level === 'item' ? r.label : <strong>{r.label}</strong>}</td>
                 <td class="num">{r.inv}</td><td class="num">{r.cmv}</td><td class="num">{r.alloc}</td>
                 <td class={`num${r.propNegative ? ' neg' : ''}`}>{r.prop}</td>
                 <td class="num">{r.reb}</td><td class="num">{r.rebAlloc}</td>
@@ -37,7 +37,7 @@ function HoldSheet({ vm }: { vm: HoldSheetVM }) {
       </div>
       <p class="muted" id="rb-sheet-legend">
         {(['Exit', 'Partial Rebalance', 'Top-Up', 'New Addition'] as const).map((a) => (
-          <span key={a} class="rb-key"><span class="rb-swatch" style={`background:var(--c-${RB_ROW_TOKEN[a]})`} aria-hidden="true" /> {a} </span>
+          <span key={a} class="rb-key"><span class={`rb-swatch rb-fill-${RB_ROW_TOKEN[a]}`} aria-hidden="true" /> {a} </span>
         ))}
         {` · ${RB.legendTail}`}
       </p>
@@ -57,7 +57,7 @@ function CompareTable({ id, caption, head, rows }: { id: string; caption: string
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} class={`lvl-${r.level}`}>
-              <th scope="row" style={r.level === 'product' ? 'padding-left:18px;font-weight:normal' : undefined}>{r.label}</th>
+              <th scope="row" class={r.level === 'product' ? 'rb-indent-1 rb-plain' : undefined}>{r.label}</th>
               <td class="num">{r.before}</td><td class="num">{r.after}</td><td class={`num${r.negative ? ' neg' : ''}`}>{r.change}</td>
             </tr>
           ))}

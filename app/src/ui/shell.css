@@ -737,3 +737,11 @@ table.data.overlap-matrix tbody td { position: relative; }
 #group-rebalancing tr.lvl-grand td, #group-rebalancing tr.lvl-grand th { font-weight: bold; border-top: 2px solid var(--c-ink); }
 .rb-key { white-space: nowrap; margin-right: 0.75rem; }
 .rb-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border: 1px solid var(--c-grey75); vertical-align: -1px; }
+.rb-fill-exit { background: var(--c-exit); }
+.rb-fill-new { background: var(--c-new); }
+.rb-fill-topup { background: var(--c-topup); }
+.rb-fill-honey { background: var(--c-honey); }
+#group-rebalancing .rb-indent-0 { padding-left: 4px; }
+#group-rebalancing .rb-indent-1 { padding-left: 18px; }
+#group-rebalancing .rb-indent-2 { padding-left: 32px; }
+#group-rebalancing .rb-plain { font-weight: normal; }

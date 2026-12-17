@@ -114,7 +114,7 @@ export function c27Rows(vm: ProposalVM): WideRow[] {
       cells: [
         { text: r.clientText || '—', align: 'left' },
         { text: sub ? `${r.name}\n${sub}` : r.name, align: 'left' },
-        { text: r.ofText && r.amount.kind !== 'retain' ? `${amount}\n${r.ofText}` : (amount || (r.ofText ?? '').replace(/^of /, '')) },
+        { text: r.ofText && r.amount.kind !== 'retain' ? `${amount}\n${r.ofText}` : (amount || (r.ofText ?? '').replace(/^of /, () => '')) },
         { text: pct },
         { text: r.action, fill: 'tan', color: 'ink', bold: true },
         { text: dests.length ? dests.map((d) => d.name).join('\n') : '—', align: 'left' },

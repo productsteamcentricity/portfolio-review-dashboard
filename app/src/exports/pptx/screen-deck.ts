@@ -76,7 +76,7 @@ export function c23VM(p: ProposedPerfVM): PerformanceVM {
     ...vm,
     notes: [
       ...vm.notes, ...(amounts.length ? [`Proposed amounts: ${amounts.join('; ')}.`] : []),
-      ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, 'they carry')}): ${noData.join('; ')}.`] : []),
+      ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): ${noData.join('; ')}.`] : []),
     ],
   };
 }
