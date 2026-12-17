@@ -9,6 +9,7 @@
 // screen marks that as a default not yet confirmed by the owner. The scope is the page's one scope (the store's scopeKey, the
 // same as section 4's picker), so the fund houses and the analytics never show two different scopes.
 
+import { NotesFold } from './notes-fold.tsx';
 import type { AppState, Store } from '../store.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { DisplayUnit, Review } from '../../model/review.ts';
@@ -62,8 +63,6 @@ export function AmcTable({ vm, scopeLabel }: { vm: AmcVM; scopeLabel: string }) 
   return (
     <>
       <p class="lt-coverage" id="amc-cap">{vm.capSentence}</p>
-      <p class="muted" id="amc-ruling">{AMC_RULING}</p>
-      {tested ? <p class="muted" id="amc-exact">{amcExactRule(vm.cap.text!)}</p> : null}
       {vm.rows.length > 0
         ? (
           <div class="table-scroll">
@@ -105,13 +104,17 @@ export function AmcTable({ vm, scopeLabel }: { vm: AmcVM; scopeLabel: string }) 
           </>
         )
         : null}
-      {vm.notes.length > 0
-        ? (
-          <ol class="note-list" id="amc-notes">
-            {vm.notes.map((n) => <li key={n.id} id={`amc-note-${n.id}`}>{n.text}</li>)}
-          </ol>
-        )
-        : null}
+      <NotesFold n={vm.notes.length + (tested ? 2 : 1)}>
+        <p class="muted" id="amc-ruling">{AMC_RULING}</p>
+        {tested ? <p class="muted" id="amc-exact">{amcExactRule(vm.cap.text!)}</p> : null}
+        {vm.notes.length > 0
+          ? (
+            <ol class="note-list" id="amc-notes">
+              {vm.notes.map((n) => <li key={n.id} id={`amc-note-${n.id}`}>{n.text}</li>)}
+            </ol>
+          )
+          : null}
+      </NotesFold>
     </>
   );
 }

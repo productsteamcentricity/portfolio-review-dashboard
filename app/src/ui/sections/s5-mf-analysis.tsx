@@ -9,6 +9,7 @@ import type { Paragraph } from '../../engine/mf-analysis.ts';
 import { mfaSources } from '../../data/mfa-sources.ts';
 import { COLS, MFA_TITLE, mfaAsOn, mfaVMFor, type Cell, type MfaVM } from '../../views/mfa-vm.ts';
 import { Group } from '../components/group.tsx';
+import { NotesFold } from '../components/notes-fold.tsx';
 
 export const MFA_NOTE = 'Equity mutual funds of the family, against their category universe';
 
@@ -56,7 +57,7 @@ export function MfaBlock({ vm, open, toggle }: { vm: MfaVM; open: string | null;
               </li>
             ))}
           </ul>
-          {vm.notes.length ? <ul class="plain-list notes mfa-notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul> : null}
+          <NotesFold n={vm.notes.length}><ul class="plain-list notes mfa-notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul></NotesFold>
           {vm.categories.map((c, ci) => (
             <div class="table-scroll" tabIndex={0} role="region" aria-label={`MF Analysis: ${c.title}`} key={`c${ci}`}>
               <table class="data mfa">

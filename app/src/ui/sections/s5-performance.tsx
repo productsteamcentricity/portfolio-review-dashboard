@@ -10,6 +10,7 @@ import { buildPerformanceVM } from '../../views/performance.ts';
 import { Group } from '../components/group.tsx';
 import { PerformanceCells } from '../components/performance-cells.tsx';
 import { S5Quants } from './s5-quants.tsx';
+import { NotesFold } from '../components/notes-fold.tsx';
 
 const PLAN_LABEL: Readonly<Record<PerformancePlan, string>> = { regular: 'Regular plans', direct: 'Direct plans' };
 
@@ -54,7 +55,7 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
               </tbody>
             </table>
           </div>
-          <ul class="plain-list notes">{vm.weighted.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul>
+          <NotesFold n={vm.weighted.notes.length}><ul class="plain-list notes">{vm.weighted.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul></NotesFold>
         </Group>
       ) : null}
       <S5Quants state={state} />
@@ -88,7 +89,7 @@ export function PerformanceBucket({ b }: { b: PerformanceBucketVM }) {
           </table>
         </div>
       ) : null}
-      {b.notes.length ? <ul class="plain-list notes">{b.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul> : null}
+      <NotesFold n={b.notes.length}><ul class="plain-list notes">{b.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul></NotesFold>
     </Group>
   );
 }

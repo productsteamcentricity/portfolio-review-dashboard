@@ -818,3 +818,7 @@ table.data.mfa caption { text-align: left; }
 .aia-r-constraint { color: var(--c-negative); }
 /* D212: a date or an amount of the performance tables stays on one line */
 .data td.nowrap { white-space: nowrap; }
+/* D217: the notes of a table, folded */
+.notes-fold { margin: 0.5rem 0 0.25rem; font-size: 0.9rem; color: var(--c-textLabel); }
+.notes-fold > summary { cursor: pointer; width: fit-content; padding: 0.2rem 0; color: var(--c-goldDeep); }
+.notes-fold[open] > summary { margin-bottom: 0.25rem; }

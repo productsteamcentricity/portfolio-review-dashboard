@@ -9,6 +9,7 @@
 // W-37 (reviews V-27, V-28): the data date beside the table, the measure of a hybrid or arbitrage fund (one sentence, the owner's words), a 0.00% cell with a company in common told apart by text, the pairs list capped with its "showing n of m"
 // sentence, the threshold printed one way.
 
+import { NotesFold } from './notes-fold.tsx';
 import type { OverlapChoice } from '../store.ts';
 import type { HeatBand, OverlapVM } from '../../views/overlap-vm.ts';
 import { HEAT_LEGEND, LISTED_IN_PART_BELOW_PCT, OVERLAP_SCOPE_NOTE, PAIRS_LIST_MAX } from '../../views/overlap.ts';
@@ -126,16 +127,18 @@ export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [
   return (
     <>
       <Group id="group-overlap" title="Fund overlap" note={<span id="overlap-scope">{scopeLabel}</span>}>
-        <p class="muted" id="overlap-scope-note">{OVERLAP_SCOPE_NOTE}</p>
-        <p class="muted" id="overlap-defaults">{OVERLAP_DEFAULTS}</p>
-        <p class="muted" id="overlap-measure">{vm.measureNote}</p>
-        {vm.hybridNote ? <p class="muted" id="overlap-hybrid-note">{vm.hybridNote}</p> : null}
         <p class="muted" id="overlap-asof">{vm.asOn}</p>
         <OverlapControls vm={vm} choice={choice} dispatch={dispatch} />
         <Matrix vm={vm} />
         {vm.funds.length > 0 ? <Legend /> : null}
         <Pairs vm={vm} />
         <NotCovered vm={vm} />
+        <NotesFold n={vm.hybridNote ? 4 : 3} label="How the overlap is measured">
+          <p class="muted" id="overlap-scope-note">{OVERLAP_SCOPE_NOTE}</p>
+          <p class="muted" id="overlap-defaults">{OVERLAP_DEFAULTS}</p>
+          <p class="muted" id="overlap-measure">{vm.measureNote}</p>
+          {vm.hybridNote ? <p class="muted" id="overlap-hybrid-note">{vm.hybridNote}</p> : null}
+        </NotesFold>
       </Group>
       <Group id="group-overlap-notes" title="Overlap notes">
         <Notes notes={notes} />

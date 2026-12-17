@@ -9,6 +9,7 @@ import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, type TaxCell, type TaxChoice, t
 import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
 import { FigureCell, FigureText } from '../components/figure-text.tsx';
+import { NotesFold } from '../components/notes-fold.tsx';
 
 /** The live input rule (T5): commas and spaces dropped, a rupee sign, Rs or INR before and "/-", INR or Rs after dropped, a
  * trailing % in the slab field; a blank or non-numeric entry clears the entry (null). */
@@ -74,7 +75,7 @@ export function TaxView({ vm, choice, onChoice, onScope, open, toggle }: { vm: T
           {vm.kpis.harvestable ? <Tile unit={u} id="harvestable" label="Loss that can be harvested" figure={vm.kpis.harvestable} /> : null}
         </ul>
         <details class="notes"><summary>How the split is worked</summary><p>{vm.method}</p></details>
-        {vm.notes.length ? <ul class="plain-list notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul> : null}
+        <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul></NotesFold>
       </Group>
 
       <Group id="group-tax-holdings" title="By Holding" note="Click a holding to see its lots">
@@ -233,7 +234,7 @@ function Harvest({ H, choice, onChoice, u }: { H: TaxHarvestVM; choice: TaxChoic
           </table>
         </div>
       ) : <p class="muted">No holding is currently at a loss, so there is nothing to harvest.</p>}
-      <ul class="plain-list notes">{H.footnotes.map((n, i) => <li key={`f${i}`}>{n}</li>)}</ul>
+      <NotesFold n={H.footnotes.length}><ul class="plain-list notes">{H.footnotes.map((n, i) => <li key={`f${i}`}>{n}</li>)}</ul></NotesFold>
     </Group>
   );
 }
