@@ -165,7 +165,10 @@ export const CAT_ORDER: readonly string[] = ['Large Cap Fund', 'Large Cap', 'Lar
 export function isEquityMf(h: Holding): boolean {
   // the asset class the base file's label reads as (OD-7), as the live model's h.asset: a blank label is read from the row
   if (h.assetClass !== 'Equity') return false;
-  if (!isMutualFundHolding(h)) return false; // the one reader of a mutual fund (D195): "MFs", "M.F." and "SIP" are the fund they are
+  // the one reader of a mutual fund (D195): "MFs", "M.F." and "SIP" are the fund they are; as on the live page, a product
+  // labelled an ETF, an index fund or a fund of funds is not in this tab
+  const product = (h.productLabel ?? '').toLowerCase();
+  if (!isMutualFundHolding(h) || (!/mutual|\bmf\b/.test(product) && /\betfs?\b|index\s*funds?|\bfofs?\b|fund\s*of\s*funds?/.test(product))) return false;
   const cat = (h.categoryLabel ?? '').trim();
   return !(cat && NON_EQUITY_RE.test(cat));
 }
