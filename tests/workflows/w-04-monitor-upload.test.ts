@@ -15,7 +15,9 @@ import { parseMfMonitor } from '../../app/src/ingest/vendor/mf-monitor.ts';
 import { parseSifMonitor } from '../../app/src/ingest/vendor/sif-monitor.ts';
 import type { MonitorUploadKind } from '../../app/src/ingest/load-monitor.ts';
 import { createStore, type AppState } from '../../app/src/ui/store.ts';
-import { monitorSlotView, MONITOR_KINDS } from '../../app/src/ui/monitor-slot.ts';
+import { monitorSlotView, MONITOR_KINDS as ALL_KINDS } from '../../app/src/ui/monitor-slot.ts';
+/** The three dated monitors (W-190: the PMS/AIF performance slot states no date and has its own tests). */
+const MONITOR_KINDS = ALL_KINDS.filter((k): k is Exclude<MonitorUploadKind, 'pms-aif'> => k !== 'pms-aif');
 import { FILE_BLOCK_TEXT, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
@@ -85,7 +87,7 @@ describe('W-4: upload a newer MF, Direct and SIF Monitor than the embedded month
   });
 
   test('a file of the wrong kind is refused in every wrong slot; the embedded data stays in use', () => {
-    const files: Record<MonitorUploadKind, Workbook> = { 'mf-regular': dated('mf-regular', 30).wb, 'mf-direct': dated('mf-direct', 30).wb, sif: dated('sif', 30).wb };
+    const files: Record<Exclude<MonitorUploadKind, 'pms-aif'>, Workbook> = { 'mf-regular': dated('mf-regular', 30).wb, 'mf-direct': dated('mf-direct', 30).wb, sif: dated('sif', 30).wb };
     for (const slot of MONITOR_KINDS) {
       for (const file of MONITOR_KINDS) {
         if (slot === file) continue;

@@ -350,7 +350,7 @@ export function readVendorHoldings(rows: Aoa, classOf: SoaClassOf): SoaRead {
 export type LoadedSoa = { fileName: string; bytes: number; sha256: string; sheet: string; records: Record<string, SoaRecord>; report: SoaReport };
 
 /** A PMS/AIF performance workbook (sheets named PMS or AIF) is a different input. */
-const PERFORMANCE_TEXT = 'this looks like a PMS/AIF performance file (it has a sheet named PMS or AIF): pick it in the PMS/AIF performance slot of the fund monitor files; this input reads the client statement with holdings (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap) or the vendor holdings sheet (Scheme Name, Holding(%)...)';
+const PERFORMANCE_TEXT = 'this looks like a PMS/AIF performance file (it has a sheet named PMS or AIF): load it in the PMS/AIF performance input of the fund monitor files; this input reads the client statement with holdings (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap) or the vendor holdings sheet (Scheme Name, Holding(%)...)';
 
 /** Reads one client statement workbook. The first sheet with the statement's headings is read. Refused, with the reason and
  * nothing kept, when it is not a workbook, breaks a limit, is a performance file, has no statement layout, or yields no
