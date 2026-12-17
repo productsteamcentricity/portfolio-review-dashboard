@@ -32,7 +32,7 @@ describe('buildPerformanceVM', () => {
     assert.deepEqual(vm.buckets.map((b) => b.title), [
       `Equity MF, Regular plans, as on ${MF_DAY}`, `Hybrid MF, Regular plans, as on ${MF_DAY}`, `Debt MF, Regular plans, as on ${MF_DAY}`,
       `PMS, as on ${tableDayText('pms')}`, `AIF, as on ${tableDayText('aif')}`, `SIF, as on ${embeddedDayText('SIF_PERF')}`,
-      'Direct Equity, as-on date not given in the data',
+      'Direct Equity',
     ]);
     const eq = vm.buckets[0]!;
     assert.deepEqual(eq.rows.filter((r) => r.kind === 'group').map((r) => r.name), ['Large Cap Funds', 'Diversified Funds', 'Mid Cap Funds', 'Small Cap Funds']);

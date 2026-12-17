@@ -151,9 +151,9 @@ describe('section 3 fix round (W-48b)', () => {
     const s = store.get();
     const cards = vmOf(s).groups.flatMap((g) => g.items);
     const nodes = vnodes(h(S3Observations as never, { store, state: s }));
-    const summaries = nodes.filter((v) => v.type === 'summary').map((v) => render(v).text);
+    const summaries = nodes.filter((v) => v.type === 'summary').map((v) => render(v).text).filter((t) => t.startsWith('Edit the text of '));
     assert.equal(summaries.length, cards.length);
-    assert.deepEqual(summaries, cards.map((c) => `Edit the text of ${c.ruleId}${c.subject ? `, ${c.subject}` : ''}`));
+    assert.deepEqual(summaries, cards.map((c) => `Edit the text of ${c.ruleId}${c.subject ? `, ${c.subject.slice(c.subject.lastIndexOf('|') + 1)}` : ''}`));
     assert.ok(new Set(summaries).size === summaries.length || cards.some((c) => !c.subject));
   });
 

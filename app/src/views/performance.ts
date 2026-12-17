@@ -256,7 +256,9 @@ const DEBT: readonly Fact[] = [
 function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, deck: boolean): PerformanceBucketVM {
   const mf = b.key.endsWith(' MF');
   const planText = mf ? (directList ? ', Direct plans' : ', Regular plans') : b.directPlans ? ', Direct plans' : '';
-  const title = `${b.key}${planText}, ${dateText(b.asOn)}`;
+  // A table whose data gives no date says so in its notes, not in its heading.
+  const undated = b.asOn.kind === 'missing' && b.asOn.status !== STATUS.INVALID_SOURCE;
+  const title = undated ? `${b.key}${planText}` : `${b.key}${planText}, ${dateText(b.asOn)}`;
   const drawn = b.groups.flatMap((g) => g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin'));
   const has = (x: Fact): boolean => drawn.some((f) => x.cell(f).footnoteStatus === null);
   const lead = LEAD.filter(has);
@@ -312,6 +314,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     notes.push(`Since-inception return not shown for ${plural(list.length, 'fund', 'funds')} (${names(list)}): ${SI_NOT_SHOWN_TEXT[why as keyof typeof SI_NOT_SHOWN_TEXT]}.`);
   }
   /* D84 (a): the benchmarks' date describes benchmark rows, so it prints only when one is printed */
+  if (undated && rows.length > 0) notes.push('The data gives no as-on date for these returns.');
   if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
   if (singlePlan > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
