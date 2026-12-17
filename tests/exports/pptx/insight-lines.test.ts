@@ -1,3 +1,4 @@
+// covers: D214 D-029 M9 (ticket item 3: insight lines)
 // W-187 item 3: the insight lines on C-08, C-11, C-15 and C-17 of the family deck, and the same sentences on the screen
 // blocks (sections 2 and 4) under their tables. The box never covers a table and keeps its own type sizes; a slide with no
 // room leaves it out and says so in the renderer's result.

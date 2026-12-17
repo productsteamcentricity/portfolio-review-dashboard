@@ -1,3 +1,4 @@
+// covers: E-71 DA-24 KI-368 D214 M9 (ticket item 2)
 // W-187 item 2 (D214): the Direct Equity performance slide. The live deck prints the Direct Equity bucket; the new deck now
 // draws it on C-22 with the figures section 5 shows for that bucket (the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the
 // store, so the screen's STOCK_RET figures are the figures). The picker's "left out" note is gone.

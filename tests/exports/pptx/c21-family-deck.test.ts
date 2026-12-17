@@ -1,3 +1,4 @@
+// covers: E-57 DA-23 D214 M9 (ticket item 1)
 // W-187 item 1 (D214): C-21 in the FAMILY deck. Every client's holdings sheet, one after the other in section 5's order
 // (largest market value first, the live deck's order), each paged on its own with its client's label as the section label,
 // the figures those of section 5's view-model. The picker lists Holdings once for the family with the number of clients.

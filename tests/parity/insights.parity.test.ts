@@ -1,3 +1,4 @@
+// covers: D214 D-029 M9 (ticket item 3: parity with the live insight sentences)
 // W-187 item 3: the new insight sentences against the live deck's on the sample families (family-a, family-b), sentence by
 // sentence. Every difference is one of the listed kinds, each with its reason; the test applies them to the live sentence
 // and then requires the two to be equal, so a difference of any other kind (a figure, a word, a rule) fails.

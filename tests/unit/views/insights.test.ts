@@ -1,3 +1,4 @@
+// covers: D214 D-029 M9 (ticket item 3: the insight rules)
 // W-187 item 3: each live insight rule (index.html 08_exporters INS) on hand-made view-models, at and around its thresholds,
 // and the Review Only cut. Known answers by hand.
 
