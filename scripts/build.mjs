@@ -82,6 +82,9 @@ export const REFDATA_BLOCKS = Object.freeze([
   // section 5's MF Analysis, C-18 and C-19 (W-181)
   ['MF_RISK', 'data/refdata/MF_RISK.json'],
   ['MF_BENCHMARKS', 'data/refdata/MF_BENCHMARKS.json'],
+  // the AI Analyst's fund-manager history (W-178; the live page embeds it; MF_RISK above)
+  ['FUND_MGR', 'data/refdata/FUND_MGR.json'],
+  ['FUND_MGR_META', 'data/refdata/FUND_MGR_META.json'],
 ]);
 
 /** The folders a refdata block file may come from (directly inside one of them), relative to the repository. The vendor

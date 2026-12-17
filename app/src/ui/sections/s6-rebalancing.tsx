@@ -31,6 +31,9 @@ import { mfAnalysis } from '../../engine/mf-analysis.ts';
 import { mfaSources } from '../../data/mfa-sources.ts';
 import { mfaAsOn } from '../../views/mfa-vm.ts';
 import { mfMonitorAsOn } from './s4-analytics.tsx';
+// W-178: the AI Analyst's draft, above the plan table, folded until opened
+import type { ComponentChildren } from 'preact';
+import { S6AiAnalyst } from './s6-ai-analyst.tsx';
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
 const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('add-')));
@@ -39,7 +42,7 @@ const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
 const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
-export function Worksheet({ vm, ui, fns, after = null }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null }) {
+export function Worksheet({ vm, ui, fns, after = null, ai = null }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren }) {
   if (vm.kind === 'none') {
     return (
       <div class="empty-state">
@@ -60,6 +63,7 @@ export function Worksheet({ vm, ui, fns, after = null }: { vm: WorksheetVM; ui: 
     <Group id="group-rebalancing" title={WS.title} note={`Amounts in ${unitName(vm.unit)}`}>
       <p class="field-help" id="ws-adviser">{WS.adviser}</p>
       <p class="field-help" id="ws-w1">{WS.w1}</p>
+      {ai}
       <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
       <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} />
@@ -247,5 +251,5 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const after = state.review && state.scenario.plan.rows.length > 0
     ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), thresholdPct: state.overlap.thresholdPct })
     : null;
-  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} />;
+  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} />;
 }

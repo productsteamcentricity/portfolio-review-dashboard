@@ -55,6 +55,10 @@ import { loadBonds, type LoadedBonds } from '../ingest/bonds.ts';
 import type { ClientSheetJS, ClientUploadError } from '../ingest/client-workbook.ts';
 import { uploadDateOf, withClientUploads, type BondsUpload, type SoaUpload, type UploadDateFrom } from '../engine/lookthrough/client-uploads.ts';
 import { sameNameAsEmbedded, type ClientUploadsMeta } from '../views/client-upload-report.ts';
+// W-178: the AI Analyst's reference data
+import type { AiaRefs } from '../engine/ai-analyst/types.ts';
+import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
+import { aiAnalystRefsFrom } from '../data/ai-analyst-sources.ts';
 
 /** A15: the client uploads in use (what the readers returned); either may be absent. */
 export type ClientUploads = {
@@ -77,7 +81,7 @@ export type FrameDeckExport =
 
 /** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
  * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
-export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput };
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */ };
 
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
@@ -119,6 +123,9 @@ export type Wiring = {
   /** W-179: the engine's look-through of holdings outside the review (a fund the rebalancing plan adds), on the same context as
    * `lookthrough`; null when the page carries no look-through data. Optional, so the test fakes stay valid. */
   holdingLookthroughs?(holdings: readonly Holding[], overrides?: MonitorBlocks, uploads?: ClientUploads): HoldingLookthrough[] | null;
+  /** W-178: the AI Analyst's reference data, an uploaded MF Monitor standing in for MF_PERF, with the ranks of the MF Screener
+   * data pack in use (D-026); optional, so the test fakes stay valid (no draft is computed without it). */
+  aiAnalystRefs?(overrides: MonitorBlocks, pack: AcceptedPack | null): AiaRefs;
 };
 
 /** The match context from the page's refdata blocks, an uploaded monitor standing in for its block; built once for the
@@ -184,6 +191,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), // W-118b2: the scope and the overlap choice
         ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
         ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), // W-177: With Rebalancing only
+        ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), // W-178: With Rebalancing only
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part
@@ -222,6 +230,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       const { sources: _sources, ...meta } = withClientUploads(embedded, uploads.soa, uploads.bonds, uploadDateOf(uploads)); // W-81, W-95
       return { ...meta, sameName: sameNameAsEmbedded(meta.added, embedded) }; // W-63b F2
     },
+    aiAnalystRefs: (overrides, pack) => aiAnalystRefsFrom(overrides, pack), // W-178
   };
 }
 

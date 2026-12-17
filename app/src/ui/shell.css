@@ -786,3 +786,27 @@ table.data.mfa caption { text-align: left; }
 #group-rebalancing .rb-indent-1 { padding-left: 18px; }
 #group-rebalancing .rb-indent-2 { padding-left: 32px; }
 #group-rebalancing .rb-plain { font-weight: normal; }
+/* W-178: the AI Analyst's block of section 6 (the live page's action colours, REBAL_BOXCOL) */
+.aia { border: 1px solid var(--c-grey85); background: var(--c-white); margin: 0.75rem 0; }
+.aia-summary { cursor: pointer; padding: 0.55rem 0.75rem; font-weight: bold; background: var(--c-sand); }
+.aia-body { padding: 0.25rem 0.75rem 0.75rem; }
+.aia h4 { margin: 1rem 0 0.4rem; }
+.aia-sub { display: block; font-size: 0.8rem; color: var(--c-textLabel); }
+.aia-act { padding: 0.1rem 0.45rem; font-size: 0.8rem; font-weight: bold; white-space: nowrap; }
+.aia-act-exit { background: var(--c-ink); color: var(--c-white); }
+.aia-act-retain { background: var(--c-gold); color: var(--c-white); }
+.aia-act-partial { background: var(--c-tan); color: var(--c-ink); }
+.aia-act-new { background: var(--c-grey85); color: var(--c-ink); }
+.aia-act-topup { background: var(--c-grey75); color: var(--c-ink); }
+.aia-eff-worse { color: var(--c-negative); }
+.aia-eff-better { color: var(--c-positive); }
+.aia-apply { margin: 0.75rem 0; }
+.aia-applied { margin-left: 0.6rem; color: var(--c-positive); }
+.aia-rat-row td { background: var(--c-honey); font-size: 0.85rem; color: var(--c-brown); border-bottom: 2px solid var(--c-grey75); }
+.aia-lbl { display: block; font-weight: bold; color: var(--c-ink); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.aia-card { border: 1px solid var(--c-grey85); margin: 0.5rem 0; padding: 0.4rem 0.75rem; }
+.aia-card > summary { cursor: pointer; }
+.aia-rat p { margin: 0.2rem 0; }
+.aia-r-recommendation { font-weight: bold; }
+.aia-r-improvement { color: var(--c-brown); font-style: italic; }
+.aia-r-constraint { color: var(--c-negative); }

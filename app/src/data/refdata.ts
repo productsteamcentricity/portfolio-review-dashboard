@@ -27,7 +27,8 @@ export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_D
   'HYBRID_ROWS', 'RATING_MAP',
   /* section 8 and C-04's (W-171; views/market-update.ts checks it): */ 'MARKET_UPDATE',
   /* section 9's Portfolio Cost and C-25 (W-175): the Expense Ratio file, the live page's window.MF_ER_TABLE */ 'MF_ER_TABLE',
-  /* section 5's MF Analysis, C-18 and C-19 (W-181): the live page's REFDATA.MF_RISK and MF_BENCHMARKS */ 'MF_RISK', 'MF_BENCHMARKS'] as const;
+  /* section 5's MF Analysis, C-18 and C-19 (W-181): the live page's REFDATA.MF_RISK and MF_BENCHMARKS */ 'MF_RISK', 'MF_BENCHMARKS',
+  /* the AI Analyst's fund-manager history (W-178; with MF_RISK above) */ 'FUND_MGR', 'FUND_MGR_META'] as const;
 export type BlockName = (typeof BLOCK_NAMES)[number];
 
 /** A stock's vendor returns (STOCK_RET; keyed by the normalised stock name). */
@@ -80,6 +81,9 @@ export type RefdataBlocks = {
   /** W-181: the in-house risk ratios by fund name and the benchmark rows (engine/mf-analysis.ts). */
   MF_RISK: MfRiskTable;
   MF_BENCHMARKS: MfBenchTable;
+  /** W-178: the AI Analyst's fund-manager history and its as-of date. */
+  FUND_MGR: Record<string, unknown>;
+  FUND_MGR_META: Record<string, unknown>;
 };
 
 /** Reads the text of a page element by id (null when absent). The default reads this page. */
