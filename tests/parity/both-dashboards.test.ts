@@ -29,6 +29,14 @@ describe('W-184: the live page and the new dashboard on the same book', () => {
     assert.ok(ro!.equal / ro!.compared > 0.98 && rb!.equal / rb!.compared > 0.95, `${ro!.equal} and ${rb!.equal} equal`);
   });
 
+  test('a family of about 45 real names drawn from the reference data: no difference without an entry', async () => {
+    for (const r of await compareBook('sweep-1')) {
+      const fresh = r.differences.filter((d) => d.ledger === null).map((d) => `${d.file} ${d.subject} | ${d.key} | ${d.field}: live ${d.live}, new ${d.new || '(not given)'}`);
+      assert.deepEqual(fresh, [], `${r.mode}: differences without an entry in both-dashboards-ledger.json`);
+      assert.ok(r.compared >= 5000, `${r.compared} figures compared`);
+    }
+  });
+
   test('a figure that moves is a new difference, and the comparison reads what is printed', () => {
     const moved: Omit<Difference, 'ledger'> = { book: 'family-a', mode: 'RO', kind: 'differs', file: 'deck', subject: 'allocation', key: 'equity', field: 'cmv', live: '6.41', new: '6.43' };
     assert.equal(classify(moved, ledger()), null);

@@ -15,8 +15,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   picture; the rebalancing plan can be sorted and filtered; the as-on date is filled when a file is accepted.
 - **Speed:** a full deck is written in about 1.5 seconds instead of 20 or more (`app/src/services/quick-pauses.ts`): the zip library's
   thousands of 0 ms pauses no longer wait 4 ms each. The deck's contents are the same.
+- **MF Analysis** reads a fund's risk ratios only from the fund's own record, whatever its option or spelling; a fund without one shows
+  dashes.
+- **Performance:** a portfolio scheme or alternative fund that holds only debt shows the composite bond index, as the live page.
+- **Holdings slides:** a group that runs over two slides prints its subtotal where the group starts; a dash inside a fund's name stays a
+  hyphen on every slide.
 - **A release build** (`node scripts/build.mjs --channel release`), not used by any workflow yet.
-- **Tests:** both dashboards are compared on the same invented books (`tests/parity/both-*.ts`); every difference has its reason in
+- **Tests:** both dashboards are compared on the same invented books and on families of real fund names with invented money
+  (`tests/parity/both-*.ts`, `--books sweep-1`); every difference has its reason in
   `both-dashboards-ledger.json`.
 
 ### Added (new build: the remaining tabs, carried over from the live page; `index.html` is unchanged; released 17 Dec 2026, PR #274)

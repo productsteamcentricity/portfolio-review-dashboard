@@ -327,14 +327,12 @@ export type C21Options = {
   /**
    * A31 (moderator's rule B; W-56b B1, F1): the subtotals and the Grand Total. 'every-page' (left out): a continuation
    * page repeats the group rows with their figures, text unchanged (W-43b F4), and the Grand Total closes every page.
-   * 'where-group-ends': a reader adding the printed figures down the pages counts each subtotal and the Grand Total once:
-   * a group row prints its figures once, on the page where its group ends (blank on the others); a repeated group row reads
-   * "<name> (continued)" without figures, or "<name> (continued): subtotal of the whole group" with them on the page where
-   * the group ends; the Grand Total closes the last page only; every page of a table that runs over more than one page
-   * carries SUBTOTAL_NOTE (protected). DEFAULT AWAITING THE OWNER (alternatives: the figures where the group starts, or on
-   * every page).
+   * 'where-group-starts' (D230: as the live page; the figures used to stand where the group ends): a reader adding the
+   * printed figures down the pages counts each subtotal and the Grand Total once: a group row prints its figures where its
+   * group starts; repeated on a later page it reads "<name> (continued)" without figures; the Grand Total closes the last
+   * page only; every page of a table that runs over more than one page carries SUBTOTAL_NOTE (protected).
    */
-  subtotals?: 'every-page' | 'where-group-ends';
+  subtotals?: 'every-page' | 'where-group-starts';
 };
 
 /**
@@ -364,29 +362,17 @@ export function noteBoxHeight(box: readonly string[], measure: Measure): number 
   return measure.lines(box.join(' '), typeSize('footnote'), false, CHROME.footnote.w) * lineH + C21_LAYOUT.noteBoxGap;
 }
 
-/** A31: the label suffix of a group row repeated on a continuation page (subtotals 'where-group-ends'). */
+/** A31: the label suffix of a group row repeated on a continuation page (subtotals 'where-group-starts'). */
 export const CONTINUED = ' (continued)';
 /** A31: the footnote of a page with a group row printed without its figures. Default awaiting the owner (its wording). */
-export const SUBTOTAL_NOTE = "A group's subtotal and the grand total are printed once: the subtotal on the page where the group ends, the grand total on the last page.";
-/** W-56b F1: the suffix of a repeated group row on the page where its group ends, where it carries the group's figures. */
-export const CONTINUED_WHOLE = ' (continued): subtotal of the whole group';
-
-/** The index in `rows` of the last row of the group a group row opens (itself when the group has no row). */
-function groupEnd(rows: readonly HoldingsRowVM[], at: number): number {
-  const level = (rows[at] as HoldingsRowVM).level;
-  const closes = (r: HoldingsRowVM): boolean => r.level === 'grand' || r.level === 'asset' || (level === 'product' && r.level === 'product');
-  let end = at;
-  for (let i = at + 1; i < rows.length && !closes(rows[i] as HoldingsRowVM); i++) end = i;
-  return end;
-}
-
+export const SUBTOTAL_NOTE = "A group's subtotal and the grand total are printed once: the subtotal where the group starts, the grand total on the last page.";
 export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21Options): C21Result {
   const vm = xmlSafeCopy({ columns: source.columns, clients: source.clients.map((c) => ({ key: c.key, title: c.title, caption: c.caption, rows: c.rows, notes: c.notes })) });
   const asOn = opts.asOnText ? xmlSafe(opts.asOnText) : null;
   const { measure } = opts;
   const t = C21_LAYOUT.table;
   const cols = c21Columns(vm as HoldingsVM, opts.columns);
-  const once = opts.subtotals === 'where-group-ends';
+  const once = opts.subtotals === 'where-group-starts';
   const isGroup = (r: HoldingsRowVM): boolean => r.level === 'asset' || r.level === 'product';
   const widths = cols.map((c) => c.width);
   const headerH = measuredRowHeight(cols.map((c) => c.label), widths, cols.map(() => t.margin[3] as number), true, measure);
@@ -394,7 +380,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   type Client = (typeof vm.clients)[number];
   // A page's footnote: the as-on date, the caption, the view-model's notes, the status of every dash or marker the page
   // prints; the status sentences explain figures of the page, so they never go to the slide notes (F5).
-  // `blank`: the table runs over more than one page in 'where-group-ends' mode, so SUBTOTAL_NOTE stands on the page.
+  // `blank`: the table runs over more than one page in 'where-group-starts' mode, so SUBTOTAL_NOTE stands on the page.
   // W-56c H1, H3: `hidden` are the rows the page prints without figures (blank group rows): they feed no note. The
   // as-on date and the caption come first, then the notes of the markers and dashes printed, then SUBTOTAL_NOTE; the other
   // notes may go to the slide notes; past two lines the bounded fallback closes the footnote (C21_FALLBACK).
@@ -422,8 +408,8 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   };
   type Plan = { client: Client; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
   const plans: Plan[] = vm.clients.map((client) => {
-    // A group row is measured with " (continued)" when it may be repeated so (subtotals 'where-group-ends').
-    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => (once && c.id === 'name' && isGroup(r) ? `${cellText(r, c.id)}${CONTINUED_WHOLE}` : cellText(r, c.id))), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
+    // A group row is measured with " (continued)" when it may be repeated so (subtotals 'where-group-starts').
+    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => (once && c.id === 'name' && isGroup(r) ? `${cellText(r, c.id)}${CONTINUED}` : cellText(r, c.id))), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
     const room = { top: t.y, bottom: t.bottom };
     const heightOf = new Map(client.rows.map((r, i) => [r, heights[i] as number]));
     const pages = paginateTable(client.rows, heights, room, room, headerH, {
@@ -431,7 +417,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
       // A continuation page repeats its asset and product rows above its first row (review F4).
       groupDepth: (r) => (r.level === 'asset' ? 0 : 1),
-      // With subtotals 'where-group-ends' any page may need SUBTOTAL_NOTE: counted on every page.
+      // With subtotals 'where-group-starts' any page may need SUBTOTAL_NOTE: counted on every page.
       // W-56c H1: a row breaks the page for the footnote only when the page fitted without it: when the protected
       // sentences overflow even so, the bounded fallback holds them and the rows keep coming (no page of one row each).
       // W-56c H1 (d): the rows' room on a page is what its on-slide notes box leaves.
@@ -450,20 +436,11 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const overflowNotes: string[] = [];
   let slideNo = 0;
   for (const { client, pages, heights } of plans) {
-    // The page (index in `pages`) on which each group row's group ends: there, and only there, it prints its figures.
-    const endPage = new Map<HoldingsRowVM, number>();
-    if (once) {
-      client.rows.forEach((r, i) => {
-        if (!isGroup(r)) return;
-        const last = client.rows[groupEnd(client.rows, i)] as HoldingsRowVM;
-        endPage.set(r, pages.findIndex((pg) => pg.rows.slice(pg.repeated).includes(last)));
-      });
-    }
     pages.forEach((page, p) => {
       slideNo += 1;
       const shown = page.rows.map((r, i) => {
-        const blank = once && isGroup(r) && endPage.get(r) !== p;
-        return { suffix: once && i < page.repeated ? (blank ? CONTINUED : CONTINUED_WHOLE) : '', blank };
+        const blank = once && isGroup(r) && i < page.repeated;
+        return { suffix: blank ? CONTINUED : '', blank };
       });
       // Merges only where the distributor column is drawn: without it the result lists none (code review).
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);

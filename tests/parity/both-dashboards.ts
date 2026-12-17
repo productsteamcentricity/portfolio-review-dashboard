@@ -47,7 +47,7 @@ const near = (a: string, b: string, by: number): boolean => { const [x, y] = [nu
 const rx = (p: string | undefined, v: string): boolean => p === undefined || new RegExp(p, 'i').test(v);
 export function classify(d: Omit<Difference, 'ledger'>, entries: readonly Entry[]): string | null {
   return entries.find((e) => (e.kind === undefined || e.kind === d.kind) && (e.file === undefined || e.file === d.file) && rx(`^(${e.subject})$`, d.subject) && rx(e.key, d.key) && rx(e.field, d.field)
-    && rx(e.live, d.live) && rx(e.new, d.new) && (e.books === undefined || e.books.includes(d.book)) && (e.mode === undefined || e.mode === d.mode) && (e.within === undefined || near(d.live, d.new, e.within)))?.id ?? null;
+    && rx(e.live, d.live) && rx(e.new, d.new) && (e.books === undefined || e.books.includes(d.book) || (e.books.includes('sweep') && d.book.startsWith('sweep-'))) && (e.mode === undefined || e.mode === d.mode) && (e.within === undefined || near(d.live, d.new, e.within)))?.id ?? null;
 }
 
 export function compareSides(book: string, mode: 'RO' | 'RB', live: Side, next: Side, entries: readonly Entry[]): Result {

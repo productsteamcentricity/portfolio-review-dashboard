@@ -124,10 +124,11 @@
    "id": "BD-16",
    "status": "decided",
    "subject": "mf analysis",
-   "reference": "W-191 (W184-7: the fund's own record)",
-   "note": "The MF Analysis figures of a fund are read from the fund's own record, under its own option where that is the record held.",
+   "reference": "W-191 (W184-7: the fund's own record); D231",
+   "note": "The MF Analysis figures of a fund are read from the fund's own record, under its own option or spelling where that is the record held; a fund without a record shows dashes.",
    "books": [
-    "real-names"
+    "real-names",
+    "sweep"
    ]
   },
   {
@@ -233,10 +234,11 @@
    "subject": "rebalancing",
    "field": "^rationale$",
    "books": [
-    "real-names"
+    "real-names",
+    "sweep"
    ],
    "reference": "OD-7 (no category comparison without a benchmark category)",
-   "note": "The drafted rationale compares no ratio with another category's universe; it gives the fund's returns and XIRR."
+   "note": "The drafted rationale compares no ratio with another category's universe, and the returns with the benchmark of the fund's own category."
   },
   {
    "id": "BD-31",
@@ -246,6 +248,126 @@
    "key": "^equity",
    "reference": "W-191 (W184-9)",
    "note": "The equity tables name \"Other companies\" and \"Cash and other assets\" among their 14 lines, so the two smallest named companies are not listed."
+  },
+  {
+   "id": "BD-33",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "debt|post debt|ips|impact",
+   "books": [
+    "sweep"
+   ],
+   "within": 0.31,
+   "reference": "LT-23 (the owner's ruling of 3 Dec 2026 on hybrid schemes)",
+   "note": "As BD-07 for a family with many hybrid schemes: their negative vendor rows are counted, so debt shares move by up to 0.31 point."
+  },
+  {
+   "id": "BD-34",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "debt|post debt|ips|impact",
+   "key": "(aa & below|others)$",
+   "books": [
+    "sweep"
+   ],
+   "reference": "Q-46 (data/owner/rating-map.json)",
+   "note": "Labels that are not a credit rating (derivatives, depositary receipts, rights) are counted in Others, not in AA & Below."
+  },
+  {
+   "id": "BD-35",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "impact",
+   "key": "^equity",
+   "live": "^0\\.00$",
+   "books": [
+    "sweep"
+   ],
+   "reference": "W-191 (the rebalancing impact tables)",
+   "note": "A company or sector among the largest on one side of the plan only shows its own share on the other side."
+  },
+  {
+   "id": "BD-36",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "impact",
+   "key": "^equity",
+   "field": "^change$",
+   "books": [
+    "sweep"
+   ],
+   "reference": "W-191 (the rebalancing impact tables)",
+   "note": "The change that follows from BD-35."
+  },
+  {
+   "id": "BD-37",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|proposed funds",
+   "field": "^si$",
+   "file": "deck",
+   "new": "a$",
+   "reference": "KI-302",
+   "note": "The since-inception return of a mutual fund under one year old is its absolute return, marked a."
+  },
+  {
+   "id": "BD-38",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|proposed funds",
+   "field": "^si$",
+   "key": "^(equity|hybrid|debt) mf",
+   "file": "workbook",
+   "books": [
+    "sweep"
+   ],
+   "reference": "KI-302",
+   "note": "The same figure as BD-37 in the workbook."
+  },
+  {
+   "id": "BD-39",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|overlap",
+   "within": 0.0101,
+   "books": [
+    "sweep"
+   ],
+   "reference": "D-039 (rounded half up on the decimal digits)",
+   "note": "One step in the last printed decimal at an exact half."
+  },
+  {
+   "id": "BD-40",
+   "status": "decided",
+   "subject": "tax harvesting",
+   "live": "^₹0\\.00 Cr$",
+   "kind": "only-live",
+   "books": [
+    "sweep"
+   ],
+   "reference": "D162 (amounts that cancel give 0)",
+   "note": "A holding whose market value equals its cost is not listed as sitting at a loss."
+  },
+  {
+   "id": "BD-41",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|proposed funds",
+   "field": "^si$",
+   "new": "^—?$",
+   "reference": "KI-302",
+   "note": "The since-inception return of a portfolio scheme, an alternative fund or a commodity fund under one year old, or without an inception date, is a dash."
+  },
+  {
+   "id": "BD-42",
+   "status": "decided",
+   "subject": "equity|post equity|impact|ips",
+   "books": [
+    "sweep-16",
+    "sweep-22"
+   ],
+   "reference": "OD-7 (the base file's asset class)",
+   "note": "A fund of commodity companies that the base file files as Equity counts in the equity shares."
   }
  ]
 }

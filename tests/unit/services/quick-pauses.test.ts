@@ -1,3 +1,4 @@
+// covers: E-117 AC-20 (both deck downloads and the Screener pack intake: the zip library pauses without the 4 ms wait, D228)
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withQuickPauses } from '../../../app/src/services/quick-pauses.ts';

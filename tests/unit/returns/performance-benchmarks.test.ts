@@ -63,3 +63,18 @@ test('every SEBI category, run on its own, gets exactly the benchmark the table 
   }
   assert.deepEqual(bad, []);
 });
+
+test('a debt PMS or AIF stands against the CRISIL composite index of the tables\' own date, as on the live page (CR-0018); other categories keep theirs', () => {
+  for (const [product, category, want, assetClass] of [['AIF', 'AIF (CAT III) - Debt', [COMP], 'Debt'], ['AIF', 'AIF (CAT III) - Debt Long-Short', [COMP], 'Debt'], ['PMS', 'Debt PMS', [COMP], 'Debt'],
+    // the file's class decides, never the label: an equity holding under a debt label has no debt index; a debt one under an equity label no equity index
+    ['AIF', 'Debt AIF', [], 'Equity'], ['AIF', 'Listed AIF', [], 'Debt'],
+    ['AIF', 'Listed AIF', [N500], 'Equity'], ['PMS', 'Large Cap', [N100], 'Equity'], ['PMS', 'Fixed Income', [], 'Debt']] as const) {
+    const holding = {
+      id: 'h1', instrumentName: `Synthetic ${category}`, product, assetClass, categoryLabel: category,
+      inclusion: { status: 'included' }, cmv: { kind: 'value', v: 1, unit: 'cr', prov: { sources: [], method: 't' } }, instrument: null,
+    } as unknown as Holding;
+    const g = computePerformance([holding], SRC).regular[0]!.groups[0]!;
+    assert.deepEqual(g.benchmarks.map((b) => benchKey(b.name)), want.map(benchKey), `${product} ${category}`);
+    if (want[0] === COMP) assert.equal(g.benchmarks[0]!.r['1M']!.kind === 'value' && (g.benchmarks[0]!.r['1M'] as { v: number }).v, (SRC.BENCH_PA as Record<string, { r: Record<string, number> }>).crisilcompositebondindex!.r['1M']);
+  }
+});

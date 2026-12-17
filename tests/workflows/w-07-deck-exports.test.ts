@@ -38,7 +38,7 @@ const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new U
 import { addChrome } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
-import { CONTINUED, CONTINUED_WHOLE, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
@@ -431,7 +431,7 @@ for (const [markers, minPages] of [[false, 4], [true, 4]] as const) {
   test(`B1, F1: C-21 in the deck, ${minPages}+ pages: each subtotal and the Grand Total print once; the sums add up`, async () => {
     const vm = reviewerClient(markers);
     const client = vm.clients[0]!;
-    const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends', asOnText: '30 Sep 2026' }));
+    const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-starts', asOnText: '30 Sep 2026' }));
     assert.equal(deck.slides.length, minPages, `${deck.slides.length} pages`);
     for (const s of deck.slides) assertContentArea(s);
     const cmvCol = vm.columns.findIndex((c) => c.id === 'cmv');
@@ -448,10 +448,10 @@ for (const [markers, minPages] of [[false, 4], [true, 4]] as const) {
         const name = r.cells[0]!.text.replace(/[†‡§]/g, '');
         const t = r.cells[cmvCol]!.text;
         if (name.startsWith('Grand Total')) { grandRows++; grand = num(t); sumAll += num(t); continue; }
-        const base = name.endsWith(CONTINUED_WHOLE) ? name.slice(0, -CONTINUED_WHOLE.length) : name.endsWith(CONTINUED) ? name.slice(0, -CONTINUED.length) : name;
+        const base = name.endsWith(CONTINUED) ? name.slice(0, -CONTINUED.length) : name;
         if (groups.has(base)) {
           if (name.endsWith(CONTINUED)) assert.equal(t, '', `page ${p + 1}: "${name}" has no figure`);
-          if (name.endsWith(CONTINUED_WHOLE)) assert.notEqual(t, '', `page ${p + 1}: "${name}" carries the figures`);
+          else assert.notEqual(t, '', `page ${p + 1}: "${name}" carries the figures where the group starts`);
           if (t !== '') { subtotals += num(t); sumAll += num(t); if (base === 'Equity' || base === 'Debt') assetSubs.push(num(t)); }
           continue;
         }
@@ -523,7 +523,7 @@ test('W-56c F7: a page printing "p" (and no dagger) keeps the dagger notes the "
     p: `A figure marked p counts only part of its row's holdings; the ${DAGGER} and ${DOUBLE_DAGGER} notes above give the counts.`,
   };
   const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
-  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-ends' }));
+  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-starts' }));
   for (const s of deck.slides) {
     const foot = onSlideNotes(s);
     if (!foot.includes(notes.p)) continue;

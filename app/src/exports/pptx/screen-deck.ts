@@ -265,7 +265,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true });
       const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
-      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-ends' })(pptx, slide, ctx);
+      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts' })(pptx, slide, ctx);
     },
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)

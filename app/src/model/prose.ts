@@ -13,10 +13,13 @@ export function appProse(s: string): string {
     .replace(/ \(as per Base File\)/g, () => '');
 }
 
+/** The fields that hold a fund's or a client's name: a long dash in a name is a hyphen, not the comma of a sentence. */
+const NAMES: ReadonlySet<string> = new Set(['name', 'client', 'instrumentName', 'fund']);
+
 /** A copy of a view-model whose strings went through `word`; keys, ids, numbers and functions stay as they are. */
 export function proseCopyWith<T>(x: T, word: (s: string) => string): T {
   const copy = (v: unknown, key: string): unknown => {
-    if (typeof v === 'string') return key === 'key' || key === 'id' ? v : word(v);
+    if (typeof v === 'string') return key === 'key' || key === 'id' ? v : NAMES.has(key) ? word(v.replace(/[—–]/g, () => '-')) : word(v);
     if (Array.isArray(v)) return v.map((y) => copy(y, ''));
     if (v && typeof v === 'object' && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)) return Object.fromEntries(Object.entries(v).map(([k, y]) => [k, copy(y, k)]));
     return v;

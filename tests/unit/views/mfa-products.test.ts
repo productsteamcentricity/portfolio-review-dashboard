@@ -17,10 +17,16 @@ test('MF Analysis: the products it takes', () => {
   assert.equal(takes('Mutual Funds', 'Flexi Cap Fund', 'Debt'), false, 'another asset class');
 });
 
-test('a part-name match of another category is refused, but not the same fund under another option (W184-7)', () => {
-  const rec = (cat: string, beta: number) => ({ cat, beta }) as never;
-  const match = riskMatcher({ 'UTI Nifty 50 Index Fund-Reg(IDCW)': rec('Thematic/Sectoral', 0.9), 'UTI Nifty 50 ETF': rec('Thematic/Sectoral', 1), 'Omega Banking Fund-Reg(G)': rec('Thematic/Sectoral', 1.2) } as never);
-  assert.equal(match('UTI Nifty 50 Index Fund-Reg(G)', 'Index')?.beta, 0.9);
-  assert.equal(match('UTI Nifty 500 Index Fund-Reg(G)', 'Index'), null, 'another index: its number differs');
-  assert.equal(match('Omega Banking and PSU Debt Fund-Reg(G)', 'Debt'), null, 'another fund of the house');
+test("the risk record is the fund's own, whatever its option or spelling, never one that shares part of the name (W184-7, D231)", () => {
+  const rec = (beta: number) => ({ cat: 'Flexi Cap', beta }) as never;
+  const match = riskMatcher({
+    'UTI Nifty 50 Index Fund-Reg(IDCW)': rec(0.9), 'UTI Nifty 50 ETF': rec(1), 'Omega Banking Fund-Reg(G)': rec(1.2), 'JM ELSS Tax Saver Fund(G)': rec(1.1),
+    'Omega Midcap Fund-Direct(G)': rec(0.7), 'Omega Midcap Fund(G)': rec(0.8), 'Omega Large and Mid Cap Fund-Reg(G)': rec(1.3), 'Omega Focused Equity Fund(G)': rec(1.4),
+  } as never);
+  assert.equal(match('UTI Nifty 50 Index Fund-Reg(G)')?.beta, 0.9, 'another option of the same plan');
+  assert.equal(match('Omega Mid Cap Fund-Reg(G)')?.beta, 0.8, 'the cap spelled in two words, the regular plan');
+  assert.equal(match('Omega Mid Cap Fund-Direct(IDCW)')?.beta, 0.7, 'the direct plan');
+  assert.equal(match('Omega Large & Mid Cap Fund-Reg(G)')?.beta, 1.3);
+  assert.equal(match('Omega Focused Fund(G)')?.beta, 1.4);
+  for (const n of ['UTI Nifty 500 Index Fund-Reg(G)', 'Omega Banking and PSU Debt Fund-Reg(G)', 'Tata ELSS-Tax Saver Fund-Reg(G)', 'Omega Retirement Fund-Reg(G)', '', 'Fund']) assert.equal(match(n), null, n);
 });

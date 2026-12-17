@@ -85,6 +85,37 @@ export function realNamesBook(): BookRow[] {
   return out;
 }
 
+/** A sweep family: about 45 real names drawn by `seed` from every block of data/refdata, each with its block's own category, and
+ * invented money. An Exit and a Partial Rebalance between its first mutual funds. Left out, so that what differs is a question:
+ * a hybrid whose stored weights add up to more than 105 (the owner's ruling of 3 Dec 2026, LT-23) and a fund without a base expense
+ * ratio (OD-9). Run it with --books sweep-1,sweep-2 and so on. */
+export function sweepBook(seed: number): { book: BookRow[]; plan: PlanRow[] } {
+  let s = (seed * 2654435761) >>> 0;
+  const rnd = (n: number): number => { s = (Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return s % n; };
+  type Rec = { type?: string; sheet?: string; category?: string };
+  const block = (n: string): Array<[string, Rec]> => Object.entries(JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', `${n}.json`), 'utf8')) as Record<string, Rec>);
+  const draw = (list: Array<[string, Rec]>, n: number): Array<[string, Rec]> => { const pool = [...list]; const out: Array<[string, Rec]> = []; while (out.length < n && pool.length > 0) out.push(pool.splice(rnd(pool.length), 1)[0]!); return out; };
+  const read = (n: string): Record<string, any> => JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', `${n}.json`), 'utf8')) as Record<string, any>;
+  const hybrid = read('HYBRID_ANALYTICS'), ratios = read('MF_ER_TABLE');
+  const plain = ([n]: [string, Rec]): boolean => !(((hybrid[n]?.eq?.weight ?? 0) + (hybrid[n]?.db?.weight ?? 0)) > 105) && ratios[n]?.r != null;
+  const assetOf = (r: Rec): string => r.type === 'debt' || /debt/i.test(r.sheet ?? '') ? 'Debt' : r.type === 'hybrid' ? 'Hybrid' : /gold|silver|commod/i.test(r.sheet ?? '') ? 'Commodity' : 'Equity';
+  const picks: Array<readonly [string, string, string, string]> = [
+    ...draw(block('MF_PERF').filter(plain), 36).map(([n, r]) => [n, assetOf(r), r.sheet ?? '', 'Mutual Funds'] as const),
+    ...draw(block('PMS_PERF').filter(([, r]) => (r.category ?? '') !== ''), 4).map(([n, r]) => [n, /debt/i.test(r.category!) ? 'Debt' : 'Equity', r.category!, 'PMS'] as const),
+    ...draw(block('AIF_PERF'), 2).map(([n, r]) => [n, /debt/i.test(r.category ?? '') ? 'Debt' : 'Equity', r.category ?? '', 'AIF'] as const),
+    ...draw(block('SIF_PERF'), 2).map(([n, r]) => [n, /hybrid|allocator/i.test(r.category ?? '') ? 'Hybrid' : 'Equity', r.category ?? '', 'SIF'] as const),
+  ];
+  const book = picks.map(([name, asset, cat, product], i): BookRow => {
+    const invested = (8 + rnd(90)) * 100000 + rnd(900), growth = 0.8 + rnd(120) / 100;
+    const purchase = [2019 + rnd(7), 1 + rnd(12), 1 + rnd(28)] as const;
+    return { client: `Sample Client ${'ABC'[i < 4 ? 0 : i % 3]!}`, name, asset, cat, product, folio: `SWP-${seed}-${i}`, amc: name.split(' ')[0]!, dist: i % 4 === 0 ? 'Other Distributor' : 'Centricity',
+      units: product === 'PMS' || product === 'AIF' ? null : 1000 + rnd(90000), invested, mv: Math.round(invested * growth), xirr: (rnd(2600) - 400) / 100, bmxirr: (600 + rnd(900)) / 100,
+      days: ymdToDay(2026, 11, 30)! - ymdToDay(...purchase)!, purchase };
+  });
+  const [a, b, c, d] = book.map((h) => h.name);
+  return { book, plan: [{ fund: a!, client: 'Sample Client A', action: 'Exit', pct: 100, to: [{ fund: b!, pct: 100 }] }, { fund: c!, client: 'Sample Client A', action: 'Partial Rebalance', pct: 30, to: [{ fund: d!, pct: 100 }] }] };
+}
+
 /** The flows of a book: one purchase, the value on the as-on date, and a benchmark that grew 9% a year. */
 function flowsOf(book: readonly BookRow[], asOn: readonly [number, number, number]): Uint8Array {
   const z = 'dd-mmm-yyyy';
@@ -112,6 +143,8 @@ export function bookById(id: string, sampleDir?: string): Omit<BookInput, 'plan'
     return { id, base: rd('Sample_Base_File.xlsx'), irr: rd('Sample_IRR_Transactions.xlsx'), asOn: day('17 Dec 2026', 2026, 12, 17), family, plan: SAMPLE_PLAN };
   }
   if (id === 'real-names') { const b = realNamesBook(); return { id, base: bookBytes(loadSheetJS(), b), irr: flowsOf(b, [2026, 11, 30]), asOn: NOV, family, plan: REAL_PLAN }; }
+  const sweep = /^sweep-(\d+)$/.exec(id);
+  if (sweep) { const b = sweepBook(Number(sweep[1])); return { id, base: bookBytes(loadSheetJS(), b.book), irr: flowsOf(b.book, [2026, 11, 30]), asOn: NOV, family, plan: b.plan }; }
   const host = loadLegacyHost();
   const msb = require(path.join(REPO, 'tools', 'make-sample-base.js'));
   if (id === 'family-b') { const b = msb.buildFamilyB(host); return { id, base: bytesOf(b.baseBuf), irr: null, asOn: SEP, family, plan: [] }; }

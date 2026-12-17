@@ -221,7 +221,7 @@ export type WeightedReturnRow = {
   withoutClient?: number;
 };
 
-type Member = { match: string; bench?: string[]; benchIfHeld?: Array<{ name: string; fundName: string }>; rank?: number };
+type Member = { match: string; debtOnly?: boolean; bench?: string[]; benchIfHeld?: Array<{ name: string; fundName: string }>; rank?: number };
 type Cfg = {
   buckets: Array<{ key: BucketKey; cols: Tenor[]; mcap: boolean; debt: boolean }>;
   commodity: string;
@@ -578,7 +578,10 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
        category label: a blank or generic category ("Category II", "High Yield") groups debt and equity products. */
     const alternative = bucket === 'PMS' || bucket === 'AIF';
     const allEquity = g.cats.every((c) => byCat.get(c)!.every((x) => x.h.assetClass === 'Equity'));
-    const members = alternative && !allEquity ? [] : g.members;
+    /* D229 (the live page's rule, CR-0018): a group the table names as debt takes its bond index when every holding in it is
+       debt, by the base file's asset class or the data's own category; never an equity index, and never on the label alone */
+    const allDebt = g.cats.every((c) => byCat.get(c)!.every((x) => x.h.assetClass === 'Debt' || /debt/i.test(x.record?.category ?? '')));
+    const members = !alternative || allEquity ? g.members.filter((m) => !alternative || !m.debtOnly || allDebt) : allDebt ? g.members.filter((m) => m.debtOnly) : [];
     for (const m of members) {
       for (const n of m.bench ?? []) if (!names.includes(n)) names.push(n);
       for (const cb of m.benchIfHeld ?? []) {

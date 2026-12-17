@@ -59,7 +59,8 @@ const isClass = (label: string): boolean => CLASSES.includes(canon(label));
 function nameOf(cell: string, names: readonly string[]): string {
   const t = cell.trim().replace(/^(\d+)\. /, '');
   let best = '';
-  for (const n of names) if (n.length > best.length && t.startsWith(n)) best = n;
+  const dash = (x: string): string => x.replace(/[–—]/g, '-');
+  for (const n of names) if (n.length > best.length && dash(t).startsWith(dash(n))) best = n;
   return canon(best || t.split('\n')[0]!.replace(/ \([\d.]+% in named companies\)$/, '').replace(/\s*[—:]\s*\d+ (holdings?|funds? rebalanced)(\s*\(continue[sd]\))?$/, '').replace(/ \(as on [^)]*\)$/, ''));
 }
 
@@ -85,10 +86,10 @@ function tree(rows: Table, subject: string, put: Put, o: { label: number; names:
 }
 
 /** A plain table: one row, one thing; a row with only a label is the group of the rows under it. */
-function plain(rows: Table, subject: string, put: Put, o: { names: readonly string[]; prefix?: string; group?: (g: string, name: string, held: boolean) => string; label?: number }): void {
+function plain(rows: Table, subject: string, put: Put, o: { names: readonly string[]; prefix?: string; group?: (g: string, name: string, held: boolean) => string; label?: number; from?: string }): string {
   const head = rows[0]!;
   const at = o.label ?? 0;
-  let group = '';
+  let group = o.from ?? '';
   for (const r of rows.slice(1)) {
     const name = nameOf(r[at]!, o.names);
     if (!name || /^page total/.test(name)) continue;
@@ -97,6 +98,7 @@ function plain(rows: Table, subject: string, put: Put, o: { names: readonly stri
     const key = `${o.prefix ? `${o.prefix} > ` : ''}${o.group ? o.group(group, name, held) : name}`;
     r.forEach((v, i) => { if (i !== at && head[i]!.trim()) put(subject, key, head.indexOf(head[i]!) < i ? `${fieldOf(head[i]!)} (second)` : fieldOf(head[i]!), v); });
   }
+  return group;
 }
 
 const TITLES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -181,9 +183,11 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   for (const t of tables('ai analyst')) if (canon(t[0]![0]!) !== 'holding and action') plain(t, 'ai analyst', put, { names: o.names });
   for (const sub of ['tax classes', 'tax totals', 'tax harvesting', 'tax losses']) for (const t of tables(sub)) plain(t.map((r, i) => (sub === 'tax harvesting' && i ? [`${r[0]} ${r[1]}`, ...r.slice(1)] : r)), sub, put, { names: o.names });
   for (const t of tables('tax holdings')) { const n = new Map<string, number>(); for (const r of t.slice(1)) { const k = `${nameOf(r[0]!, o.names)}${r[1]!.trim() ? ` > ${canon(r[1]!)}` : ''}`; const c = (n.get(k) ?? 0) + 1; if (r[1]!.trim()) n.set(k, c); r.forEach((v, i) => { if (i > 1) put('tax holdings', c > 1 ? `${k} #${c}` : k, fieldOf(t[0]![i]!), v); }); } }
+  // a table that goes on on the next slide keeps its group: a benchmark row can be the first line there
+  let last = { b: '', group: '' };
   for (const sub of ['performance', 'proposed funds']) for (const x of bySubject.get(sub) ?? []) {
     const b = bucketOf(sub === 'performance' && /PERFORMANCE SHEET/.test(x.title) ? x.title.split(': ')[1]! : sub === 'proposed funds' && /·/.test(x.title) ? x.title.split('·')[1]! : x.s.shapes.filter((y) => y.kind === 'shape' && y.text.trim())[1]!.text);
-    for (const t of x.s.tables) plain(t.rows.map((r) => r.cells.map((c) => c.text)), sub, put, { names: o.names, prefix: b, group: perfKey });
+    for (const t of x.s.tables) last = { b, group: plain(t.rows.map((r) => r.cells.map((c) => c.text)), sub, put, { names: o.names, prefix: b, group: perfKey, from: last.b === b ? last.group : '' }) };
   }
   return side;
 }
@@ -245,7 +249,7 @@ export function readBook(bytes: Uint8Array, o: ReadOptions, side: Side = newSide
       else { let b = ''; let t: Table = []; const flush = (): void => { if (t.length > 1) plain(t, /^proposed/.test(b) ? 'proposed funds' : 'performance', put, { names: o.names, prefix: b.replace('proposed ', ''), group: perfKey }); t = []; }; for (const r of raw) { if (/^━━/.test(r[0]!)) { flush(); b = `${/proposed/i.test(r[0]!) ? 'proposed ' : ''}${bucketOf(r[0]!)}`; } else if (b && r[0]) t.push(r); } flush(); }
     } else if (s.name === 'Proposed Funds') {
       // W-191: the new workbook's proposed funds' tables, one row per fund and benchmark, keyed as the live block of its Performance sheet
-      rec(body.filter((r) => /^(Fund|Benchmark)$/.test(r[2]!)), 'proposed funds', (r) => { const g = canon(r[1]!); const name = nameOf(r[3]!, o.names); return `${bucketOf(r[0]!)} > ${perfKey(GROUPS[g] ?? g, name, r[2] === 'Fund' && o.names.some((n) => canon(n) === name))}`; }, /status|^(table|group|row|name)$/);
+      rec(body.filter((r) => /^(Fund|Benchmark)$/.test(r[2]!)), 'proposed funds', (r) => { const g = canon(r[1]!); const name = nameOf(r[3]!, o.names); const b = bucketOf(r[0]!); return `${b ? `${b} > ` : ''}${perfKey(GROUPS[g] ?? g, name, r[2] === 'Fund' && o.names.some((n) => canon(n) === name))}`; }, /status|^(table|group|row|name)$/);
     } else if (s.name === 'Fund IRR') {
       const path: string[] = []; const L = ['total portfolio', 'client', 'asset', 'product', 'instrument'];
       for (const r of body) {
