@@ -21,6 +21,7 @@ import { NOTE_ORDER } from '../../../app/src/views/notes.ts';
 import { liquidityLeftOut } from '../../../app/src/engine/aggregate/allocation.ts';
 
 const PIE_NOTE = 'Asset classes with a market value of 0 or less are left out of the pie: Commodity.';
+const PIE_NOTE_BELOW = `${PIE_NOTE} A class below zero lowers the total, so the shares shown add up to more than 100%.`; // KI-517
 const LIQ_NOTE = 'Liquidity lines with a market value of 0 or less are left out: T+3.';
 
 describe('syn-negative-cmv (N10)', () => {
@@ -51,7 +52,7 @@ describe('syn-negative-cmv (N10)', () => {
   });
 
   test('the notes say what is left out, in the fixed order, and the pies\' shares refer to them', () => {
-    assert.equal(vm.notes.find((n) => n.id === 'pie-left-out')!.text, PIE_NOTE);
+    assert.equal(vm.notes.find((n) => n.id === 'pie-left-out')!.text, PIE_NOTE_BELOW);
     assert.equal(vm.notes.find((n) => n.id === 'liquidity-left-out')!.text, LIQ_NOTE);
     const ids = vm.notes.map((n) => n.id);
     assert.ok(ids.indexOf('pie-left-out') < ids.indexOf('liquidity-left-out'));
@@ -66,10 +67,10 @@ describe('syn-negative-cmv (N10)', () => {
     const inv = await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip);
     const s = inv.slides[0]!;
     const words = `${s.shapes.find((x) => x.name === 'chrome footnote')?.text ?? ''} ${s.notes}`;
-    assert.ok(words.includes(PIE_NOTE) && words.includes(LIQ_NOTE), words);
+    assert.ok(words.includes(PIE_NOTE_BELOW) && words.includes(LIQ_NOTE), words);
     await w.exportWorkbook(review, vm);
     const readMe = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), 'Read Me and Controls')).flat().map(String);
-    assert.ok(readMe.includes(PIE_NOTE) && readMe.includes(LIQ_NOTE));
+    assert.ok(readMe.includes(PIE_NOTE_BELOW) && readMe.includes(LIQ_NOTE));
   });
 });
 

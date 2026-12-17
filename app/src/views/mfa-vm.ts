@@ -24,12 +24,15 @@ export const LEGEND = 'Green: above universe avg. Red: below universe avg (appli
 export const FUNDS_PER_SLIDE = 10;
 
 const DASH = '—';
+/** The most bars slide C-18 draws (its text-box budget). */
+export const C18_BARS = 25;
 /** model.unit of the live page (07_engine.js mkUnit). */
 export function unitOf(u: DisplayUnit) {
   const L = u === 'lakh';
   const scale = L ? 100 : 1;
   const sfx = L ? 'L' : 'Cr';
   return {
+    scale, short: L ? 'Lakh' : 'Cr',
     lab: L ? 'Lakhs' : 'Cr.', cap: L ? '₹ Lakh' : '₹ Crore',
     t: (cr: number | null): string => (cr === null || Number.isNaN(cr) ? DASH : (Math.round(cr * scale * 100) / 100).toFixed(2)),
     m: (cr: number | null): string => {
@@ -54,7 +57,7 @@ export type CategoryVM = {
 };
 export type RationaleVM = { title: string; sub: string; paragraphs: Paragraph[]; footer: string };
 
-export type C18VM = { title: string; kpis: Array<{ id: string; label: string; text: string }>; cols: string[]; rows: string[][]; total: string[]; chart: { labels: string[]; values: number[] }; notes: string[] };
+export type C18VM = { title: string; kpis: Array<{ id: string; label: string; text: string }>; cols: string[]; rows: string[][]; total: string[]; chart: { unit: string; labels: string[]; values: number[] }; notes: string[] };
 export type C19Row = { kind: 'universe' | 'benchmark' | 'fund'; cells: Cell[] };
 /** One category's slides: the universe and benchmark rows open each page, then at most FUNDS_PER_SLIDE funds. */
 export type C19Category = { title: string; sub: string; pages: C19Row[][] };
@@ -159,9 +162,10 @@ function c18Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof
     cols: ['Category', '# Funds', `CMV (${unit.lab})`, '% of MF Book'],
     rows,
     total: ['Total', String(r.funds), unit.m(tot), '100.00%'],
-    // the live chart is in Crore whatever the display unit, labels cut at 20 characters
-    chart: { labels: r.bySize.map((c) => (c.length > 20 ? `${c.slice(0, 18)}..` : c)), values: r.bySize.map((c) => Number((by.get(c) as MfaCategory).cmv.toFixed(2))) },
-    notes: [`*Equity Mutual Funds only. CMV in ${unit.cap}. As on ${asOn}. Risk ratios as on ${dd}. 3Y Rolling from NAV data${r.riskDate5 ? ` (${r.riskDate5} to ${dd})` : ''}.`, ...notes],
+    // in the review's unit, as the table beside it (the live chart is in Crore whatever the unit, so a small book reads 0.00);
+    // labels cut at 20 characters as live; at most the slide's C18_BARS bars, the largest first
+    chart: { unit: unit.short, labels: r.bySize.slice(0, C18_BARS).map((c) => (c.length > 20 ? `${c.slice(0, 18)}..` : c)), values: r.bySize.slice(0, C18_BARS).map((c) => Number(((by.get(c) as MfaCategory).cmv * unit.scale).toFixed(2))) },
+    notes: [...(r.bySize.length > C18_BARS ? [`The chart shows the ${C18_BARS} largest categories; the table lists all ${r.bySize.length}.`] : []), `*Equity Mutual Funds only. CMV in ${unit.cap}. As on ${asOn}. Risk ratios as on ${dd}. 3Y Rolling from NAV data${r.riskDate5 ? ` (${r.riskDate5} to ${dd})` : ''}.`, ...notes],
   };
 }
 

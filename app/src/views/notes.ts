@@ -209,7 +209,9 @@ export function fixedNotes(review: Review): Map<FixedNoteId, string> {
   // A market value of 0 or less (negative values, D-039): the numbers are the legacy's; the overview says what the
   // pies and the liquidity table leave out (M1.4 fix round 2).
   const pieOut = pieLeftOut(review);
-  if (pieOut.length > 0) out.set('pie-left-out', `Asset classes with a market value of 0 or less are left out of the pie: ${pieOut.join(', ')}.`);
+  // KI-517: a class below zero lowers the total every share is of, so the slices add up to more than 100% (one can be above it)
+  const below = review.assets.assets.some((b) => b.line.cmv.kind === 'value' && b.line.cmv.v < 0);
+  if (pieOut.length > 0) out.set('pie-left-out', `Asset classes with a market value of 0 or less are left out of the pie: ${pieOut.join(', ')}.${below ? ' A class below zero lowers the total, so the shares shown add up to more than 100%.' : ''}`);
   const liqOut = liquidityLinesLeftOut(review);
   if (liqOut.length > 0) out.set('liquidity-left-out', `Liquidity lines with a market value of 0 or less are left out: ${liqOut.map((l) => plainText(l)).join(', ')}.`);
   const invalid = moneyFindingsAffecting(review, 'invalid');

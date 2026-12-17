@@ -20,8 +20,11 @@ export function mfaVMOf(review: NonNullable<AppState['review']>): MfaVM {
 export function S5MfAnalysis({ state }: { state: AppState }) {
   const review = state.review;
   const vm = useMemo(() => (review === null ? null : mfaVMOf(review)), [review]);
-  const [open, setOpen] = useState<string | null>(null);
-  return vm === null ? null : <MfaBlock vm={vm} open={open} toggle={(k) => setOpen(open === k ? null : k)} />;
+  // the open rationale belongs to the base file it was opened on: another family starts with none open (V-184 F10)
+  const file = state.upload.loaded;
+  const [opened, setOpened] = useState<{ file: unknown; key: string } | null>(null);
+  const open = opened !== null && opened.file === file ? opened.key : null;
+  return vm === null ? null : <MfaBlock vm={vm} open={open} toggle={(k) => setOpened(open === k ? null : { file, key: k })} />;
 }
 
 const toneClass = (c: Cell): string => (c.tone === 'g' ? 'num mfa-g' : c.tone === 'r' ? 'num mfa-r' : 'num');

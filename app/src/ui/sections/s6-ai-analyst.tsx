@@ -6,7 +6,7 @@
 
 import { useState } from 'preact/hooks';
 import type { AiaApplyReport, AppState, Store } from '../store.ts';
-import { planFingerprint } from '../store.ts';
+import { aiaPlanMark } from '../store.ts';
 import type { AiaScreenVM } from '../../views/ai-analyst-vm.ts';
 import { AIA, aiaScreenVM } from '../../views/ai-analyst-vm.ts';
 import { aiaOverwriteQuestion } from '../../engine/ai-analyst/apply.ts';
@@ -161,7 +161,7 @@ function Draft({ vm, applied, status, onApply }: { vm: Extract<AiaScreenVM, { ki
 export function appliedOf(state: AppState, releasedPaise: number | null): AiaApplied {
   const P = state.aiAnalyst;
   if (!state.aiaApplied || !P?.ok || !state.review) return null;
-  if (state.aiaApplied === planFingerprint(state.scenario.plan)) return { text: AIA.applied, warn: false };
+  if (state.aiaApplied === aiaPlanMark(state.scenario.plan)) return { text: AIA.applied, warn: false };
   const u = state.review.displayUnit;
   return {
     warn: true,

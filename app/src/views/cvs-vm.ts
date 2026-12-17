@@ -399,7 +399,7 @@ export function buildCvsVM(inp: CvsInput): CvsVM {
     },
     totals: { currRet: cr, propRet: pr, currAlloc: ca, propAlloc: pa, cadjRet: cadj, padjRet: padj, years },
     note, slideNote,
-    exportWarning: blankCols.length ? `The Current vs Sample slide shows — for the ${blankCols.join(' and ')} totals: no expected return is set for the unallocated share (Current vs Sample tab).` : '',
+    exportWarning: blankCols.length ? `The Current vs Sample slide shows a dash for the ${blankCols.join(' and ')} totals: no expected return is set for the unallocated share (Current vs Sample tab).` : '',
     planNote: inp.planRefused ? CVS.planRefused : null,
   };
 }

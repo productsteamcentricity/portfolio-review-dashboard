@@ -102,7 +102,7 @@ describe('W-179 section 6, Current vs Sample: the controls', async () => {
     p.change('cvs-un-cr', '');
     assert.equal(vmOf(store).grand.currRet, '—');
     assert.notEqual(vmOf(store).grand.propRet, '—');
-    assert.equal(vmOf(store).exportWarning, 'The Current vs Sample slide shows — for the current totals: no expected return is set for the unallocated share (Current vs Sample tab).');
+    assert.equal(vmOf(store).exportWarning, 'The Current vs Sample slide shows a dash for the current totals: no expected return is set for the unallocated share (Current vs Sample tab).');
   });
 
   test('the Sample column follows the plan; a typed Sample cell is held; Re-seed takes it back; kept across a recompute, dropped with a new base file', () => {

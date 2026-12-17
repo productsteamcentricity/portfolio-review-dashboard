@@ -373,6 +373,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   // W-179: C-26 Current vs Sample (Rebalancing section): the family's, as the live tab; absent with the block's own reason
   if (scope.kind !== 'family') absent.set('C-26', R_C26_SCOPE);
   else if (inp.cvs ? !inp.cvs.present : !inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value')) absent.set('C-26', inp.cvs && !inp.cvs.present ? inp.cvs.reason : CVS.noReview);
+  else if (inp.cvs?.present && inp.cvs.exportWarning) notes['C-26'] = inp.cvs.exportWarning; // the live page's warning before an export
   for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-18', 'C-19', 'C-26', ...TAX_SLIDES]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();

@@ -5,7 +5,7 @@
 // post-processor repairs only pies and 100% stacked columns, and a plain PptxGenJS bar chart is refused by PowerPoint
 // without it (postprocess.ts, the third c:axId).
 
-import type { C18VM } from '../../../views/mfa-vm.ts';
+import { C18_BARS, type C18VM } from '../../../views/mfa-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
@@ -25,8 +25,8 @@ export const C18_LAYOUT = {
   table: { x: 13, y: 132, continuedY: 76, bottom: 495, width: 450, colW: [230, 60, 80, 80] },
   panel: { x: 486, y: 76, w: 461, h: 419, top: 26, pad: 10, labelW: 130, valueW: 52, maxBar: 22 },
   /** Title, footnote, preview marker, three KPI values and labels, the panel title, and a label and a value per bar for
-   * at most the 25 categories of the live order (CAT_ORDER): what C-18 can draw. */
-  textBoxBudget: 10 + 2 * 25,
+   * at most the C18_BARS largest categories (the view-model cuts the chart there and says so). */
+  textBoxBudget: 10 + 2 * C18_BARS,
 } as const;
 
 /** The sizes built (D9): not dense; the bar labels and values at the chart label token. */
@@ -85,7 +85,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
 /** The market value by category: one bar per category, longest for the largest, its value written after it. */
 function bars(slide: ReturnType<PptxPresentation['addSlide']>, vm: C18VM, figures: C18Figure[]): void {
   const P = C18_LAYOUT.panel;
-  chartPanel(slide, { x: P.x, y: P.y, w: P.w, h: P.h }, { title: 'CMV by category (Cr)', name: C18_NAMES.panel });
+  chartPanel(slide, { x: P.x, y: P.y, w: P.w, h: P.h }, { title: `CMV by category (${vm.chart.unit})`, name: C18_NAMES.panel });
   const k = vm.chart.values.length;
   if (k === 0) return;
   const top = P.y + P.top;

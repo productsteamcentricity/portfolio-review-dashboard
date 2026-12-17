@@ -491,6 +491,9 @@ export function planFingerprint(plan: ScenarioPlan): string {
   return sha256Hex(new TextEncoder().encode(canonicalJson(plan)));
 }
 
+/** The mark of the AI Analyst's applied draft: the plan's rows. The tick "keep as cash" moves no amount, so the draft stays applied (V-185 F4). */
+export const aiaPlanMark = (plan: ScenarioPlan): string => planFingerprint({ ...plan, keepUnallocatedAsCash: false });
+
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
 function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
@@ -1532,7 +1535,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       if (!state.review || !P || !P.ok) return null;
       const rows = aiaPlanRows(P, fundList());
       dispatch({ type: 'plan-replace', rows });
-      set({ ...state, aiaApplied: planFingerprint(state.scenario.plan) });
+      set({ ...state, aiaApplied: aiaPlanMark(state.scenario.plan) });
       const out = scenarioOutcomeOf(state, fundList());
       return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
     },
