@@ -6,8 +6,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../../../app/src/ui/store.ts';
 import { acceptWithDate, localToday } from '../../../app/src/ui/as-on.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
-import { nodeWiring, fixtureById, type NodeWiring } from '../../helpers/node-wiring.ts';
-import { nodeWiring } from '../../helpers/node-wiring.ts';
+import { nodeWiring, fixtureById } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 
 const today = ymdToDay(2026, 12, 17)!;
