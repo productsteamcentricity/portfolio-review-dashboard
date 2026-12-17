@@ -54,7 +54,7 @@ export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
 /** W-188 (D215): the rule of the bonds file, said once under its instruments. */
 export const BONDS_RULE_TEXT = 'An instrument is used by a bond, NCD or debenture held directly whose name is the same once letter case, punctuation and words such as plan or growth are set aside, and whose numbers (coupon, year) are the same; its rating and issuer shares go to section 4\'s debt look-through, with the whole value in debt. Yield and duration are not in the file, so their averages do not change. The file feeds bonds held directly only, never a fund.';
 /** W-190 (D221 item 5): the rule of a vendor Debt Analytics file in the bonds slot, said once under its schemes. */
-export const DEBT_FILE_RULE_TEXT = 'The file is a vendor Debt Analytics sheet, so it holds funds\' portfolios, not bonds held directly: each scheme stands in for the embedded debt look-through of the mutual fund of the same name once letter case, punctuation and words such as plan or growth are set aside, in every figure of section 4 and in the exports; a scheme of no embedded name is added under its own name, and a holding uses it only by that exact name. Its rating, sector and issuer shares are read as the monthly data reads them. Yield and duration are not in the file, so their averages do not change. The file states no date.';
+export const DEBT_FILE_RULE_TEXT = 'The file is a vendor Debt Analytics sheet, so it holds funds\' portfolios, not bonds held directly: each scheme stands in for the embedded debt look-through of the mutual fund of the same name once letter case, punctuation and words such as plan or growth are set aside, in every figure of section 4 and in the exports; a scheme of no embedded name is added under its own name, and a holding uses it only by that exact name. Plan words (Regular, Direct) are set aside, so one scheme serves the Regular and the Direct holdings of a fund; a fund the page knows as hybrid is not taken from this file. Its rating, sector and issuer shares are read as the monthly data reads them. The funds\' yield and duration come from the MF Monitor, not from this file, so they do not change. The file states no date.';
 /** W-188: an instrument no holding uses. */
 export const BOND_NOT_HELD_TEXT = 'not used: no bond held directly, with a market value above 0, has this name in this review.';
 /** W-188: two instruments of one normalised name (engine/lookthrough/client-uploads.ts BONDS_TWICE_TEXT). */
@@ -321,7 +321,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   // W-190 (D221 item 4): the vendor's holdings layout, and how its Holding(%) was read (the live page's rule)
   if (r.vendor) {
     notes.push({ id: 'vendor', heading: 'The vendor holdings layout', lines: [
-      `The sheet is the vendor's holdings layout, not the client statement: only its Equity rows are read, and each scheme takes its class (PMS or AIF) from the embedded PMS and AIF tables by its name.`,
+      `The sheet is the vendor's holdings layout, not the client statement: only its Equity rows are read, and each scheme takes its class (PMS or AIF) by its name from the embedded PMS and AIF tables and the embedded PMS and AIF look-through.`,
       r.vendor.fractions ? 'The largest Holding(%) in the file is at most 1.5, so every Holding(%) was read as a fraction, times 100.' : 'Holding(%) was read as percent as typed (the largest is above 1.5).',
     ] });
   }
@@ -449,17 +449,24 @@ function bondUsers(ctx: ClientSlotContext): Map<string, string[]> {
  * why; with the holdings that use it; then the rule. */
 function debtUseLines(b: LoadedBonds, m: ClientUploadsMeta, users: ReadonlyMap<string, readonly string[]>): string[] {
   const notUsed = new Map(m.notAdded.filter((n) => n.from === 'bonds').map((n) => [n.scheme, n.reason]));
-  const replaced = new Map((m.debtReplaced ?? []).map((x) => [x.scheme, x.key]));
+  const replaced = new Map<string, string[]>();
+  for (const x of m.debtReplaced ?? []) replaced.set(x.scheme, [...(replaced.get(x.scheme) ?? []), x.key]);
   const added = new Set(m.debtAdded ?? []);
   const lines = Object.keys(b.records).map((k) => {
     const why = notUsed.get(k);
     if (why !== undefined) return `${sch(k)}: ${sentence(why)}`;
-    const key = replaced.get(k) ?? (added.has(k) ? k : null);
-    if (key === null) return `${sch(k)}: not used.`;
-    const how = replaced.has(k) ? (key === k ? 'stands in for the embedded record of the same name' : `stands in for the embedded record of ${sch(key)}`) : 'added under its own name, as no embedded fund has this name';
-    const who = users.get(key) ?? [];
+    const keys = replaced.get(k) ?? (added.has(k) ? [k] : []);
+    if (keys.length === 0) return `${sch(k)}: not used.`;
+    const how = replaced.has(k)
+      ? (keys.length === 1 && keys[0] === k ? 'stands in for the embedded record of the same name' : `stands in for the embedded ${keys.length > 1 ? 'records' : 'record'} of ${keys.map(sch).join(' and ')}`)
+      : 'added under its own name, as no embedded fund has this name';
+    const who = [...new Set(keys.flatMap((key) => users.get(key) ?? []))];
     return `${sch(k)}: ${how}; ${who.length ? `used by ${who.join(', ')}.` : 'no holding of this review uses it.'}`;
   });
+  // D226 F4: a fund the file gives in more than one row
+  for (const c of m.debtChoices ?? []) {
+    lines.push(`${c.rows.map(sch).join(' and ')} are one fund once the plan words are set aside${c.differ ? ', with different figures: the row of the same plan serves each holding, else the first row' : ', with the same figures'}.`);
+  }
   return [...lines, DEBT_FILE_RULE_TEXT];
 }
 

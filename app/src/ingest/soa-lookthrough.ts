@@ -299,7 +299,7 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
 /** W-190 (D221 item 4): the class of a scheme of the vendor's holdings sheet, which has no Product Category: PMS or AIF, or
  * null when it cannot be told (the caller's rule: ui/wiring.ts, by the scheme's normalised name in the PMS and AIF tables). */
 export type SoaClassOf = (scheme: string) => SoaClass | null;
-export const VENDOR_NO_CLASS_TEXT = 'its class (PMS or AIF) cannot be told: the holdings sheet has no Product Category, and the name, once normalised, is not one strategy of the PMS table or of the AIF table, so it is not used';
+export const VENDOR_NO_CLASS_TEXT = 'its class (PMS or AIF) cannot be told: the holdings sheet has no Product Category, and the name, once normalised, is not of one class in the embedded PMS and AIF tables and the embedded PMS and AIF look-through, so it is not used';
 /** The live page's fraction rule for the holdings sheet (09_parsers.js parsePMS): the largest holding at most this. */
 export const VENDOR_FRACTION_MAX = 1.5;
 

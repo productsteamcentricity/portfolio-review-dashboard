@@ -23,6 +23,7 @@
 
 import type { Aoa } from './vendor/cells.ts';
 import { clean, fmtDate, num, r4 } from './vendor/cells.ts';
+import { pmsKey } from './vendor/pms-performance.ts';
 import { cellKey, headingKey, isClientUploadError, readClientSheets, type ClientSheetJS, type PercentCells } from './client-workbook.ts';
 import { monitorKindShown, type LoadedMonitor, type MonitorLoadError } from './load-monitor.ts';
 import { sha256Hex } from '../services/sha256.ts';
@@ -71,6 +72,7 @@ type Cols = { h: number; name: number; category: number; inception: number; aum:
 
 function locate(rows: Aoa): { ok: true; cols: Cols } | { ok: false; reason: string } {
   let best: { cols: Cols; missing: string[] } | null = null;
+  let nameRow = false, returnRow = false;
   for (let i = 0; i < Math.min(20, rows.length); i++) {
     const row = rows[i] ?? [];
     const first = (names: readonly string[]): number => {
@@ -85,84 +87,181 @@ function locate(rows: Aoa): { ok: true; cols: Cols } | { ok: false; reason: stri
       const m = mcapOf(c); if (m && mcap[m] === undefined) mcap[m] = j;
     });
     if (name < 0 && Object.keys(r).length === 0) continue;
+    if (name >= 0) nameRow = true;
+    if (REQUIRED.every((p) => r[p] !== undefined)) returnRow = true;
     const aum = row.findIndex((c) => headingKey(c).startsWith('aum'));
     const cols: Cols = { h: i, name, category: first(CATEGORY_HEADINGS), inception: first(INCEPTION_HEADINGS), aum, r, mcap };
     const missing = [...(name < 0 ? ['a name heading'] : []), ...REQUIRED.filter((p) => r[p] === undefined)];
     if (missing.length === 0) return { ok: true, cols };
     if (!best || missing.length < best.missing.length) best = { cols, missing };
   }
+  const twoRows = nameRow && returnRow;
+  if (best && twoRows) return { ok: false, reason: 'the name and the return headings are not on one row (the headings must be one row: a name heading and 1M to SI)' };
   return { ok: false, reason: best ? `heading missing: ${best.missing.join(', ')}` : 'no row of headings in the first 20 rows' };
 }
 
-/** How a sheet's returns (or market-cap shares) were read. */
-export type PaScale = 'percent' | 'fraction' | 'mixed' | 'none';
+/** How a sheet's returns (or market-cap shares) were read: by its LAYOUT (D226 F1), never by the values. */
+export type PaScale = 'percent' | 'fraction';
+/** The largest return of a sheet, as read (percent), with its strategy and period. */
+export type PaLargest = { value: number; name: string; period: PaPeriod };
 
-/** The unit rule (header): percent-formatted cells x100; plain values x100 when their largest absolute value is at most 1.5. */
-function unitOf(rows: Aoa, start: number, cols: readonly number[], pct: PercentCells): { scaleOf: (i: number, j: number) => boolean; scale: PaScale } {
-  let plainMax = 0, plain = 0, formatted = 0;
-  for (let i = start; i < rows.length; i++) {
-    const row = rows[i] ?? [];
-    for (const j of cols) {
-      const x = num(row[j]);
-      if (x === null) continue;
-      if (pct.has(cellKey(i, j))) { formatted++; continue; }
-      plain++;
-      plainMax = Math.max(plainMax, Math.abs(x));
-    }
-  }
-  const plainFraction = plain > 0 && plainMax <= 1.5;
-  const scale: PaScale = plain + formatted === 0 ? 'none' : formatted === 0 ? (plainFraction ? 'fraction' : 'percent') : plain === 0 || plainFraction ? 'fraction' : 'mixed';
-  return { scaleOf: (i, j) => pct.has(cellKey(i, j)) || plainFraction, scale };
-}
+/** D226 F1: the plausibility check of the fraction layout (the reviewer's test): a plain return above this in absolute value
+ * (1,000 % once read) refuses the sheet, as does a median of the plain absolute returns above PA_FRACTION_MEDIAN_MAX. */
+export const PA_FRACTION_ABS_MAX = 10;
+export const PA_FRACTION_MEDIAN_MAX = 1.5;
+/** D226 F2: the largest AUM the page reads, in crore. */
+export const PA_AUM_MAX_CR = 1_000_000;
+/** D226 F6: how far a row's market-cap shares may be from 100 (percentage points). */
+export const PA_MCAP_TOLERANCE = 1;
 
-export type PaSheetReport = { sheet: string; rows: number; returns: PaScale; mcap: PaScale; absent: string[]; duplicates: string[] };
+const PERIOD_WORDS: Readonly<Record<PaPeriod, string>> = { '1M': '1 month', '3M': '3 months', '6M': '6 months', '1Y': '1 year', '2Y': '2 years', '3Y': '3 years', '5Y': '5 years', SI: 'since inception' };
+export const periodWords = (p: PaPeriod): string => PERIOD_WORDS[p];
+
+export type PaSheetReport = {
+  sheet: string; rows: number;
+  /** 'fraction': the short headings of the live layout (x100); 'percent': the vendor's "Scheme Return ..." headings (as typed). */
+  returns: PaScale; mcap: PaScale;
+  /** Cells formatted as a percent (always a fraction, x100). */
+  formatted: number;
+  largest: PaLargest | null;
+  /** Percent layout only: every return is at most 1.5, so the file may hold fractions read 100 times too small. */
+  allSmall: boolean;
+  absent: string[]; duplicates: string[];
+  /** Rows whose market-cap shares do not add to about 100: their split is left empty. */
+  mcapLeftOut: Array<{ name: string; total: number }>;
+  /** D226 F5: strategies with no category in the file that keep the embedded one; and AIF strategies with none at all. */
+  categoryKept: string[]; categoryNone: string[];
+  /** D226 F2: the AUM was in rupees (the vendor layout) and is shown in crore. */
+  aumRupees: boolean;
+};
 export type PaSheetRead = { ok: true; records: Record<string, PaRecord>; report: PaSheetReport } | { ok: false; reason: string };
 
-/** Reads one PMS or AIF sheet's rows. */
-export function readPaSheet(sheet: string, rows: Aoa, percentCells: PercentCells = new Set()): PaSheetRead {
+/** A cell as a number: a text that ends in "%" is percent as written; `pct` says the number is already percent. */
+function cellOf(v: unknown): { x: number; pct: boolean } | null {
+  if (typeof v === 'string' && /%\s*$/.test(v)) { const x = num(v.replace(/%\s*$/, '')); return x === null ? null : { x, pct: true }; }
+  const x = num(v);
+  return x === null ? null : { x, pct: false };
+}
+
+/** D226 F9: an inception cell that is a plain Excel day number (20000 to 80000) is that day; else fmtDate's reading. */
+function inceptionOf(v: unknown): string {
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 20000 && v <= 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+  return fmtDate(v);
+}
+
+/** Reads one PMS or AIF sheet's rows. `embedded`: the embedded table of the same block, for a category the file leaves out. */
+export function readPaSheet(sheet: string, rows: Aoa, percentCells: PercentCells = new Set(), embedded: Readonly<Record<string, unknown>> | null = null): PaSheetRead {
   const loc = locate(rows);
   if (!loc.ok) return loc;
   const c = loc.cols;
   const start = c.h + 1;
-  const retCols = ORDER.flatMap((p) => (c.r[p] === undefined ? [] : [c.r[p]!]));
-  const mcCols = MCAP.flatMap((m) => (c.mcap[m] === undefined ? [] : [c.mcap[m]!]));
-  const ret = unitOf(rows, start, retCols, percentCells);
-  const mc = unitOf(rows, start, mcCols, percentCells);
-  const read = (i: number, j: number | undefined, u: typeof ret): number | null => {
+  const head = rows[c.h] ?? [];
+  // D226 F1: the layout decides the unit, as the monthly tools do (build_pms_aif.js: short headings, x100; refresh_pms_perf.js:
+  // the vendor's "Scheme Return ..." headings, as typed); a percent-formatted cell holds a fraction in either
+  const vendor = Object.values(c.r).some((j) => /^scheme returns?\b/.test(headingKey(head[j!])));
+  const unit: PaScale = vendor ? 'percent' : 'fraction';
+  let formatted = 0;
+  const read = (i: number, j: number | undefined): number | null => {
     if (j === undefined || j < 0) return null;
-    const x = num((rows[i] ?? [])[j]);
-    return x === null ? null : u.scaleOf(i, j) ? r4(x * 100) : x;
+    const v = cellOf((rows[i] ?? [])[j]);
+    if (v === null) return null;
+    if (percentCells.has(cellKey(i, j))) { formatted++; return r4(v.x * 100); }
+    if (v.pct) return v.x;
+    return unit === 'fraction' ? r4(v.x * 100) : v.x;
   };
+  // the plausibility check of the fraction layout, on the plain number cells as typed
+  if (!vendor) {
+    const plain: number[] = [];
+    for (let i = start; i < rows.length; i++) {
+      for (const p of ORDER) {
+        const j = c.r[p];
+        if (j === undefined || percentCells.has(cellKey(i, j))) continue;
+        const v = cellOf((rows[i] ?? [])[j]);
+        if (v === null || v.pct) continue;
+        if (Math.abs(v.x) > PA_FRACTION_ABS_MAX) {
+          return { ok: false, reason: `the returns are read as fractions (the short headings 1M to SI), but the ${periodWords(p)} return of ${clean((rows[i] ?? [])[c.name]) || `row ${i + 1}`} is ${v.x}, which would be ${r4(v.x * 100)}%: the sheet is not used. Type the returns as fractions (0.153 for 15.3%), or format the cells as percent` };
+        }
+        plain.push(Math.abs(v.x));
+      }
+    }
+    plain.sort((x, y) => x - y);
+    const med = plain.length === 0 ? 0 : plain.length % 2 ? plain[(plain.length - 1) / 2]! : (plain[plain.length / 2 - 1]! + plain[plain.length / 2]!) / 2;
+    if (med > PA_FRACTION_MEDIAN_MAX) {
+      return { ok: false, reason: `the returns are read as fractions (the short headings 1M to SI), but half of them are above ${PA_FRACTION_MEDIAN_MAX} (more than ${PA_FRACTION_MEDIAN_MAX * 100}%), so they look typed as percent: the sheet is not used. Type the returns as fractions (0.153 for 15.3%), or format the cells as percent` };
+    }
+  }
+  const embeddedByKey = new Map<string, string>();
+  for (const [k, v] of Object.entries(embedded ?? {})) {
+    const cv = (v as { category?: unknown } | null)?.category;
+    const cat = typeof cv === 'string' ? cv.trim() : '';
+    if (cat) embeddedByKey.set(pmsKey(k), cat);
+  }
   const records: Record<string, PaRecord> = Object.create(null);
+  const keyOf = new Map<string, string>();
   const duplicates: string[] = [];
+  const mcapLeftOut: PaSheetReport['mcapLeftOut'] = [];
+  const categoryKept: string[] = [];
+  const categoryNone: string[] = [];
+  let largest: PaLargest | null = null;
+  let allSmall = true, any = false;
   let n = 0;
   for (let i = start; i < rows.length; i++) {
     const row = rows[i] ?? [];
     const name = clean(row[c.name]).replace(/\s+/g, ' ');
     if (!name) continue;
     const r: PaRecord['r'] = {};
-    for (const p of ORDER) if (c.r[p] !== undefined) r[p] = read(i, c.r[p], ret);
-    const rec: PaRecord = {
-      category: c.category >= 0 ? clean(row[c.category]) : '',
-      inception: c.inception >= 0 ? fmtDate(row[c.inception]) : '',
-      aum: c.aum >= 0 ? num(row[c.aum]) : null,
-      r,
-      mcap: { Large: read(i, c.mcap.Large, mc), Mid: read(i, c.mcap.Mid, mc), Small: read(i, c.mcap.Small, mc), Others: read(i, c.mcap.Others, mc) },
-    };
-    const prev = records[name];
-    if (prev) {
+    for (const p of ORDER) if (c.r[p] !== undefined) r[p] = read(i, c.r[p]);
+    let aum = c.aum >= 0 ? num(row[c.aum]) : null;
+    if (aum !== null && vendor) aum = Math.round(aum / 1e7); // D226 F2: rupees to crore, as refresh_pms_perf.js
+    if (aum !== null && aum > PA_AUM_MAX_CR) return { ok: false, reason: `the AUM of ${name} is ${aum} crore, above the ${PA_AUM_MAX_CR.toLocaleString('en-IN')} crore the page reads: the sheet is not used` };
+    let mcap: PaRecord['mcap'] = { Large: read(i, c.mcap.Large), Mid: read(i, c.mcap.Mid), Small: read(i, c.mcap.Small), Others: read(i, c.mcap.Others) };
+    // D226 F6: a row whose shares do not add to about 100 keeps no split
+    const present = MCAP.filter((m) => c.mcap[m] !== undefined);
+    const vals = present.map((m) => mcap[m]).filter((x): x is number => x !== null);
+    if (vals.length > 0) {
+      const total = r4(vals.reduce((t, x) => t + x, 0)) as number;
+      const whole = c.mcap.Others !== undefined && vals.length === present.length;
+      if (total > 100 + PA_MCAP_TOLERANCE || (whole && total < 100 - PA_MCAP_TOLERANCE)) {
+        mcapLeftOut.push({ name, total });
+        mcap = { Large: null, Mid: null, Small: null, Others: null };
+      }
+    }
+    let category = c.category >= 0 ? clean(row[c.category]) : '';
+    const key = pmsKey(name);
+    if (!category) {
+      const kept = embeddedByKey.get(key);
+      if (kept) { category = kept; categoryKept.push(name); }
+      else if (sheet.trim().toLowerCase() === 'aif') categoryNone.push(name);
+    }
+    const rec: PaRecord = { category, inception: c.inception >= 0 ? inceptionOf(row[c.inception]) : '', aum, r, mcap };
+    // D226 F7: one strategy filed twice is told by the monthly tool's key (pmsKey), not the exact text
+    const prevName = keyOf.get(key);
+    if (prevName !== undefined) {
       duplicates.push(name);
-      if (Object.values(prev.r).every((v) => v == null)) records[name] = rec;
+      if (Object.values(records[prevName]!.r).every((v) => v == null)) records[prevName] = rec;
       continue;
     }
+    keyOf.set(key, name);
     records[name] = rec;
     n++;
+  }
+  for (const [name, rec] of Object.entries(records)) {
+    for (const p of ORDER) {
+      const v = rec.r[p];
+      if (v == null) continue;
+      any = true;
+      if (Math.abs(v) > 1.5) allSmall = false;
+      if (largest === null || Math.abs(v) > Math.abs(largest.value)) largest = { value: v, name, period: p };
+    }
   }
   const absent = [
     ...(c.r['2Y'] === undefined ? ['2Y'] : []), ...(c.category < 0 ? ['Category'] : []), ...(c.inception < 0 ? ['Inception'] : []),
     ...(c.aum < 0 ? ['AUM'] : []), ...MCAP.filter((m) => c.mcap[m] === undefined),
   ];
-  return { ok: true, records, report: { sheet, rows: n, returns: ret.scale, mcap: mc.scale, absent, duplicates } };
+  return {
+    ok: true, records,
+    report: { sheet, rows: n, returns: unit, mcap: unit, formatted, largest, allSmall: vendor && any && allSmall, absent, duplicates, mcapLeftOut, categoryKept, categoryNone, aumRupees: vendor && c.aum >= 0 },
+  };
 }
 
 export type PaBlocks = { PMS_PERF?: Record<string, PaRecord>; AIF_PERF?: Record<string, PaRecord> };
@@ -176,7 +275,10 @@ export function paSheetsOf(names: readonly string[]): { pms?: string; aif?: stri
 }
 
 /** Reads the PMS and AIF sheets; a sheet whose headings do not fit refuses the whole file. */
-export function readPaPerformance(sheets: ReadonlyArray<{ name: string; rows: Aoa; percentCells?: PercentCells }>): PaRead {
+/** The embedded PMS and AIF tables, for a category the file leaves out (D226 F5). */
+export type PaEmbedded = { PMS_PERF?: Readonly<Record<string, unknown>> | null; AIF_PERF?: Readonly<Record<string, unknown>> | null };
+
+export function readPaPerformance(sheets: ReadonlyArray<{ name: string; rows: Aoa; percentCells?: PercentCells }>, embedded: PaEmbedded | null = null): PaRead {
   const { pms, aif } = paSheetsOf(sheets.map((s) => s.name));
   if (pms === undefined && aif === undefined) return { ok: false, reason: 'no sheet named PMS or AIF' };
   const blocks: PaBlocks = {};
@@ -184,7 +286,7 @@ export function readPaPerformance(sheets: ReadonlyArray<{ name: string; rows: Ao
   for (const [block, name] of [['PMS_PERF', pms], ['AIF_PERF', aif]] as const) {
     if (name === undefined) continue;
     const s = sheets.find((x) => x.name === name)!;
-    const r = readPaSheet(name, s.rows, s.percentCells);
+    const r = readPaSheet(name, s.rows, s.percentCells, embedded?.[block] ?? null);
     if (!r.ok) return { ok: false, reason: `the sheet "${name}": ${r.reason}; looked for ${PA_HEADINGS_TEXT}` };
     if (Object.keys(r.records).length === 0) return { ok: false, reason: `the sheet "${name}" has no strategy row` };
     blocks[block] = r.records;
@@ -194,13 +296,13 @@ export function readPaPerformance(sheets: ReadonlyArray<{ name: string; rows: Ao
 }
 
 /** Reads one PMS/AIF performance workbook for the "PMS/AIF performance" slot. The file states no date (CR-0018). */
-export function loadPaPerformance(bytes: Uint8Array, fileName: string, xlsx: ClientSheetJS): LoadedMonitor | MonitorLoadError {
+export function loadPaPerformance(bytes: Uint8Array, fileName: string, xlsx: ClientSheetJS, embedded: PaEmbedded | null = null): LoadedMonitor | MonitorLoadError {
   const got = readClientSheets(bytes, xlsx);
   if (isClientUploadError(got)) {
     const reason = got.reason === 'too-large' || got.reason === 'unreadable' || got.reason === 'too-many-sheets' || got.reason === 'too-many-cells' ? got.reason : 'unreadable';
     return { refused: true, reason, message: got.message };
   }
-  const read = readPaPerformance(got.sheets);
+  const read = readPaPerformance(got.sheets, embedded);
   if (!read.ok) {
     const monitor = monitorKindShown(got.sheets.map((x) => x.name), (n) => got.sheets.find((x) => x.name === n)?.rows);
     const shown = monitor !== null ? MONITOR_SHOWN[monitor] : got.sheets.length > 0 ? otherKindShown(got.sheets[0]!.rows) : null;

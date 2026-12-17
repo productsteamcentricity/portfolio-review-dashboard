@@ -8,6 +8,7 @@ import type { MonitorSlot } from './store.ts';
 import type { ChipTone } from './components/group.tsx';
 import { formatDay, parseDayText } from '../engine/dates.ts';
 import { plainText, plural } from '../views/format.ts';
+import { periodWords } from '../ingest/pa-performance.ts';
 
 export const MONITOR_KINDS: readonly MonitorUploadKind[] = ['mf-regular', 'mf-direct', 'sif', 'pms-aif'];
 
@@ -66,12 +67,27 @@ export function monitorSlotView(kind: MonitorUploadKind, slot: MonitorSlot | und
 function paSlotView(title: string, m: NonNullable<MonitorSlot['loaded']>): MonitorSlotVM {
   const pa = m.pa ?? { pms: 0, aif: 0, reports: [] };
   const part = (n: number, has: boolean, what: string): string => (has ? plural(n, `${what} strategy`, `${what} strategies`) : `no ${what} sheet, so the embedded ${what} table stays in use`);
-  const fractions = pa.reports.filter((r) => r.returns === 'fraction' || r.returns === 'mixed').map((r) => r.sheet);
-  const fr = fractions.length ? ` The returns of the ${fractions.join(' and ')} ${fractions.length > 1 ? 'sheets were' : 'sheet was'} read as fractions and shown as percent.` : '';
+  // D226 F1: the unit read and the largest figure of each sheet, always said
+  const pct = (v: number): string => `${v.toFixed(1)}%`;
+  const units = pa.reports.map((r) => {
+    const how = r.returns === 'fraction' ? 'read as fractions and shown as percent (0.153 shown as 15.3%)' : 'read as percent as typed';
+    const fmt = r.formatted > 0 ? `; ${plural(r.formatted, 'cell', 'cells')} formatted as percent read as ${r.formatted > 1 ? 'fractions' : 'a fraction'}` : '';
+    const big = r.largest ? `; the largest is ${pct(r.largest.value)}, ${plainText(r.largest.name)}, ${periodWords(r.largest.period)}` : '';
+    const small = r.allSmall ? '. Every return is at most 1.5%: if the file holds fractions, they are read 100 times too small' : '';
+    return ` ${r.sheet} returns ${how}${fmt}${big}${small}.`;
+  }).join('');
+  const aum = pa.reports.filter((r) => r.aumRupees).map((r) => ` ${r.sheet}: AUM in rupees, shown in crore.`).join('');
+  const mc = pa.reports.flatMap((r) => r.mcapLeftOut.map((x) => `${plainText(x.name)} (${r.sheet}, ${pct(x.total)})`));
+  const mcText = mc.length ? ` Market-cap shares not adding to about 100%, so left empty: ${mc.join(', ')}.` : '';
+  const kept = pa.reports.flatMap((r) => r.categoryKept.map((x) => `${plainText(x)} (${r.sheet})`));
+  const keptText = kept.length ? ` No category in the file, the embedded category kept: ${kept.join(', ')}.` : '';
+  const none = pa.reports.flatMap((r) => r.categoryNone.map(plainText));
+  const noneText = none.length ? ` No category in the file or the embedded data: ${none.join(', ')}; the taxation section takes ${none.length > 1 ? 'them' : 'it'} as Category I or II unless the base file says Category III.` : '';
+  const fr = `${units}${aum}${mcText}${keptText}${noneText}`;
   const absent = pa.reports.filter((r) => r.absent.length > 0).map((r) => `${r.sheet}: no ${r.absent.join(', ')} column, left empty`);
   const ab = absent.length ? ` ${absent.join('; ')}.` : '';
   const twice = pa.reports.flatMap((r) => r.duplicates.map((d) => `${plainText(d)} (${r.sheet})`));
-  const tw = twice.length ? ` Named twice, the first row kept: ${twice.join(', ')}.` : '';
+  const tw = twice.length ? ` Named twice, the first row with returns kept: ${twice.join(', ')}.` : '';
   const status = `${title}: ${plainText(m.fileName)}, ${part(pa.pms, m.blocks.PMS_PERF !== undefined, 'PMS')}, ${part(pa.aif, m.blocks.AIF_PERF !== undefined, 'AIF')}. The file states no data date, so the tables say the as-on date is not given in the data.${fr}${ab}${tw} It stands in for the embedded data in this browser.`;
   return { kind: 'pms-aif', title, chip: 'In use', tone: 'ok', status, canRemove: true };
 }

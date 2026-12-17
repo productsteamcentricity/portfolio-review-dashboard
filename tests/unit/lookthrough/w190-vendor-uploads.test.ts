@@ -23,7 +23,7 @@ import { loadBonds, type LoadedBonds } from '../../../app/src/ingest/bonds.ts';
 import { isClientUploadError, type ClientSheetJS } from '../../../app/src/ingest/client-workbook.ts';
 import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { buildLookthroughContext, lookthroughOf, type Block, type LookthroughSources } from '../../../app/src/engine/lookthrough/provider.ts';
-import { DEBT_AMBIGUOUS_TEXT, DEBT_TWICE_TEXT, withClientUploads } from '../../../app/src/engine/lookthrough/client-uploads.ts';
+import { DEBT_AMBIGUOUS_TEXT, DEBT_HYBRID_TEXT, DEBT_SAME_TEXT, DEBT_SHADOWED_TEXT, withClientUploads } from '../../../app/src/engine/lookthrough/client-uploads.ts';
 import { vendorHoldingsClassOf } from '../../../app/src/data/lookthrough-sources.ts';
 
 const X = loadSheetJS() as unknown as ClientSheetJS & { utils: Record<string, (...a: unknown[]) => unknown>; write(wb: unknown, o: Record<string, unknown>): ArrayBuffer; read(d: Uint8Array, o: Record<string, unknown>): { SheetNames: string[]; Sheets: Record<string, unknown> } };
@@ -96,7 +96,7 @@ const CR = 1e7;
 const D = 'Delta Corporate Bond Fund-Reg(G)';
 const DEBT: Block = {
   [D]: { sector: { Finance: 100 }, rating: { AAA: 100 }, issuer: { 'Omega Finance Ltd.': 100 } },
-  'Vela Dual Fund-Reg(G)': { sector: { Finance: 100 }, rating: { AA: 100 }, issuer: { 'Omega Finance Ltd.': 100 } },
+  'Vela Dual Fund-Reg(G)': { sector: { Finance: 100 }, rating: { AA: 100 }, issuer: { 'Omega Finance Ltd.': 100 } }, // two records of one plan
   'VELA DUAL FUND-Reg(G)': { sector: { Finance: 100 }, rating: { AA: 100 }, issuer: { 'Omega Finance Ltd.': 100 } },
 };
 const MF_PERF: Block = { [D]: { debt: { YTM: 7, ModDur: 3 } } };
@@ -157,11 +157,48 @@ describe('the vendor Debt Analytics sheet in the bonds slot', () => {
     assert.equal(after.asOn.kind, 'missing');
   });
 
-  test('two schemes of the file with one normalised name: neither is used', () => {
+  test('D226 F4: two rows of one fund with the same figures: the first serves, the other is said', () => {
     const rows = [ANALYTICS_HEADER, row({ scheme: D, company: 'TREPS', hold: 100, asset: 'Others' }), row({ scheme: 'delta corporate bond fund-reg(g)', company: 'TREPS', hold: 100, asset: 'Others' })];
     const g = loadBonds(bytesOf(rows), 'd.xlsx', X) as LoadedBonds;
     const m = withClientUploads(sources(), null, { records: g.records, report: g.report });
-    assert.deepEqual(m.notAdded.map((n) => n.reason), [DEBT_TWICE_TEXT, DEBT_TWICE_TEXT]);
-    assert.equal(m.sources.DEBT_ANALYTICS, DEBT, 'nothing replaced');
+    assert.deepEqual(m.debtReplaced, [{ scheme: D, key: D }]);
+    assert.deepEqual(m.notAdded.map((n) => n.reason), [DEBT_SAME_TEXT]);
+    assert.deepEqual(m.debtChoices, [{ fund: D, rows: [D, 'delta corporate bond fund-reg(g)'], differ: false }]);
+  });
+
+  test('D226 F4: plan words are set aside: a Direct row serves the Regular and the Direct holding of an embedded Regular record', () => {
+    const DD = 'Delta Corporate Bond Fund-Dir(G)';
+    const g = loadBonds(bytesOf([ANALYTICS_HEADER, row({ scheme: DD, company: '7.18% GOI 2033', hold: 100, sector: 'Sovereign', asset: 'Debt', basket: 'SOV' })]), 'd.xlsx', X) as LoadedBonds;
+    const m = withClientUploads(sources(), null, { records: g.records, report: g.report });
+    assert.deepEqual([m.debtReplaced, m.debtAdded], [[{ scheme: DD, key: D }], []]);
+    for (const name of [D, DD]) {
+      const lt = lookthroughOf(debtHolding(name), buildLookthroughContext(m.sources, match));
+      assert.deepEqual([lt.provider, lt.sourceKey, lt.debt!.ratings.map((r) => [r.label, r.pct])], ['bonds-upload', D, [['SOV', 100]]], name);
+    }
+  });
+
+  test('D226 F4: an embedded Regular and Direct record, two file rows with other figures: each takes the row of its own plan', () => {
+    const DD = 'Delta Corporate Bond Fund-Dir(G)';
+    const src = { ...sources(), DEBT_ANALYTICS: { [D]: DEBT[D], [DD]: DEBT[D] } };
+    const rows = [ANALYTICS_HEADER, row({ scheme: DD, company: '7.18% GOI 2033', hold: 100, sector: 'Sovereign', asset: 'Debt', basket: 'SOV' }), row({ scheme: D, company: 'Omega Paper', issuer: 'Omega Finance Ltd.', hold: 100, sector: 'Finance', asset: 'Debt', basket: 'AA' })];
+    const g = loadBonds(bytesOf(rows), 'd.xlsx', X) as LoadedBonds;
+    const m = withClientUploads(src, null, { records: g.records, report: g.report });
+    assert.deepEqual(m.debtReplaced, [{ scheme: D, key: D }, { scheme: DD, key: DD }]);
+    assert.deepEqual(m.debtChoices, [{ fund: DD, rows: [DD, D], differ: true }]);
+    assert.deepEqual(m.notAdded, []);
+    assert.equal(DEBT_SHADOWED_TEXT.includes('same plan first'), true);
+  });
+
+  test('D226 F3: a fund the embedded data knows as hybrid is not taken from the file; the hybrid holding keeps its route', () => {
+    const HY = 'Vela Balanced Advantage Fund-Reg(G)';
+    const rows = [ANALYTICS_HEADER, row({ scheme: HY, company: '8% Omega Finance 2030', issuer: 'Omega Finance Ltd.', hold: 40, sector: 'Finance', asset: 'Debt', basket: 'AAA' })];
+    const g = loadBonds(bytesOf(rows), 'd.xlsx', X) as LoadedBonds;
+    const viaHybrid = withClientUploads({ ...sources(), HYBRID_ANALYTICS: { [HY]: { eq: {}, db: {} } } }, null, { records: g.records, report: g.report });
+    const viaMonitor = withClientUploads({ ...sources(), MF_PERF: { ...MF_PERF, [HY]: { type: 'hybrid' } } }, null, { records: g.records, report: g.report });
+    for (const m of [viaHybrid, viaMonitor]) {
+      assert.deepEqual(m.notAdded, [{ scheme: HY, from: 'bonds', reason: DEBT_HYBRID_TEXT }]);
+      assert.deepEqual([m.debtAdded, m.debtReplaced], [[], []]);
+      assert.equal(m.sources.DEBT_ANALYTICS, DEBT, 'nothing changed');
+    }
   });
 });

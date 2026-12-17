@@ -220,7 +220,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now }),
     matchHoldings: (loaded, overrides) => matchLoaded(loaded, pageMatchContext(overrides)),
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'
-      ? loadPaPerformance(bytes, fileName, XLSX as unknown as ClientSheetJS) // W-190
+      ? loadPaPerformance(bytes, fileName, XLSX as unknown as ClientSheetJS, { PMS_PERF: readBlock('PMS_PERF'), AIF_PERF: readBlock('AIF_PERF') }) // W-190; D226 F5: the embedded categories
       : loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry

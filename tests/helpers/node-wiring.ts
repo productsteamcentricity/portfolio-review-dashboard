@@ -133,7 +133,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null, FILE_BLOCK_TEXT), // as ui/wiring.ts (W-67)
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads, FILE_BLOCK_TEXT), lookthroughSourcesFrom(overrides, FILE_BLOCK_TEXT), holdings, packCodesByName(FILE_BLOCK_TEXT).codesByName), // as ui/wiring.ts (W-136)
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'
-      ? loadPaPerformance(bytes, fileName, xlsx as unknown as MonitorSheetJS) // W-190, as ui/wiring.ts
+      ? loadPaPerformance(bytes, fileName, xlsx as unknown as MonitorSheetJS, { PMS_PERF: refdataBlock('PMS_PERF') as never, AIF_PERF: refdataBlock('AIF_PERF') as never }) // W-190, as ui/wiring.ts
       : loadMonitor(kind, bytes, fileName, xlsx as unknown as MonitorSheetJS, regular ?? (refdataBlock('MF_PERF') as never)),
     lookthrough: (review, overrides) => {
       const ctx = nodeLookthroughContext(overrides);

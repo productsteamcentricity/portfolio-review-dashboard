@@ -75,6 +75,8 @@ export type ClientUploadsMerge = {
   debtReplaced: Array<{ scheme: string; key: string }>;
   /** W-190: a vendor Debt Analytics file's schemes of no embedded name, added under their own names. */
   debtAdded: string[];
+  /** D226 F4: funds the file gives in more than one row (its plans): the rows, and whether their figures differ. */
+  debtChoices: Array<{ fund: string; rows: string[]; differ: boolean }>;
   /** The statement reader's report.readAsFractions, untouched. */
   readAsFractions: string[];
   /** The as-on date of the uploaded records: W-81, the day the analyst typed for the statement; W-95, else the base file's
@@ -115,10 +117,21 @@ export const UPLOADED_TWICE_TEXT = 'uploaded twice: another scheme of the upload
 export const NO_CLASS_TEXT = 'no readable class (PMS or AIF), so it is not used';
 /** W-188: two instruments of the bonds file whose names are one name once normalised: neither is used. */
 export const BONDS_TWICE_TEXT = 'named twice: another instrument of the file has the same name once normalised, so neither is used';
-/** W-190: one normalised name of two embedded funds: the vendor file's scheme is not used. */
+/** W-190: one fund name of two embedded records of the same plan: the vendor file's scheme is not used. */
 export const DEBT_AMBIGUOUS_TEXT = 'not used: more than one fund of the embedded debt look-through has this name once normalised, so the file cannot say which it stands in for';
-/** W-190: two schemes of the vendor file of one normalised name: neither is used. */
-export const DEBT_TWICE_TEXT = 'not used: another scheme of the file has the same name once normalised, so neither is used';
+/** D226 F4: a row of the file for a fund another row of the same fund already serves. */
+export const DEBT_SHADOWED_TEXT = 'not used: another row of the file for the same fund, with other figures, is used (the row of the same plan first, else the first row)';
+export const DEBT_SAME_TEXT = 'not used: another row of the file for the same fund, with the same figures, is used';
+/** D226 F3: a fund the embedded data knows as hybrid. */
+export const DEBT_HYBRID_TEXT = 'not used: a hybrid fund; its look-through comes from the hybrid data';
+
+/** D226 F4: a fund's key for the vendor Debt Analytics file: the normalised name with the plan words (Regular, Direct, Reg,
+ * Dir) left out, so one scheme serves the Regular and the Direct holdings as the embedded record does. */
+export function debtFundKey(s: string): string {
+  const k = (nameKey(s) || s.trim().toLowerCase()).split(' ').filter((w) => !/^(reg|regular|dir|direct)$/.test(w)).join(' ');
+  return k || s.trim().toLowerCase();
+}
+const planOf = (s: string): 'direct' | 'regular' => (/\b(dir|direct)\b/i.test(s.replace(/[^A-Za-z0-9]+/g, ' ')) ? 'direct' : 'regular');
 
 /** Punctuation only: normalize() and pmsTok() turn it into spaces, so the key matches as the scheme's own name. */
 export const UPLOAD_KEY_MARK = ' (*)';
@@ -156,31 +169,55 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
   const vendor = bonds?.report?.layout === 'vendor';
   const debtReplaced: ClientUploadsMerge['debtReplaced'] = [];
   const debtAdded: string[] = [];
+  const debtChoices: ClientUploadsMerge['debtChoices'] = [];
   let debt: Record<string, unknown> | null = null;
   if (vendor) {
     const embeddedDebt: Block = sources.DEBT_ANALYTICS ?? {};
-    const byName = new Map<string, string[]>();
+    // D226 F3: the funds the embedded data knows as hybrid (the hybrid analytics, the monitor's hybrid sheets)
+    const hybrid = new Set<string>();
+    for (const k of Object.keys(sources.HYBRID_ANALYTICS ?? {})) hybrid.add(debtFundKey(k));
+    for (const [k, v] of Object.entries(sources.MF_PERF ?? {})) if ((v as { type?: unknown } | null)?.type === 'hybrid') hybrid.add(debtFundKey(k));
+    // D226 F4: by fund, the plan words left out; within a fund, one record per plan, else the fund is ambiguous
+    const byFund = new Map<string, string[]>();
     for (const [k, v] of Object.entries(embeddedDebt)) {
       if (isClass((v as { pcls?: unknown } | null)?.pcls)) continue; // a mutual fund's record only
-      const n = normal(k);
-      const list = byName.get(n);
-      if (list) list.push(k); else byName.set(n, [k]);
+      const n = debtFundKey(k);
+      const list = byFund.get(n);
+      if (list) list.push(k); else byFund.set(n, [k]);
     }
-    const schemesOf = Object.keys(bonds!.records);
-    const seen = new Map<string, number>();
-    for (const x of schemesOf) seen.set(normal(x), (seen.get(normal(x)) ?? 0) + 1);
+    const fileByFund = new Map<string, string[]>();
+    for (const x of Object.keys(bonds!.records)) {
+      const n = debtFundKey(x);
+      if (hybrid.has(n)) { notAdded.push({ scheme: x, from: 'bonds', reason: DEBT_HYBRID_TEXT }); continue; }
+      const list = fileByFund.get(n);
+      if (list) list.push(x); else fileByFund.set(n, [x]);
+    }
     debt = { ...embeddedDebt };
-    for (const scheme of schemesOf) {
-      const n = normal(scheme);
-      if ((seen.get(n) ?? 0) > 1) { notAdded.push({ scheme, from: 'bonds', reason: DEBT_TWICE_TEXT }); continue; }
-      const same = byName.get(n) ?? [];
-      if (same.length > 1) { notAdded.push({ scheme, from: 'bonds', reason: DEBT_AMBIGUOUS_TEXT }); continue; }
-      const { uploaded: _u, ...rec } = bonds!.records[scheme]!;
-      if (same.length === 1) { debt[same[0]!] = { ...rec, uploadedFile: true }; debtReplaced.push({ scheme, key: same[0]! }); continue; }
-      let key = scheme;
-      while (Object.hasOwn(debt, key)) key += UPLOAD_KEY_MARK;
-      debt[key] = { ...rec, uploadedFile: true };
-      debtAdded.push(key);
+    const figures = (x: string): string => { const r = bonds!.records[x]!; return JSON.stringify([r.sector, r.rating, r.issuer]); };
+    const recordOf = (x: string): Record<string, unknown> => { const { uploaded: _u, ...rec } = bonds!.records[x]!; return { ...rec, uploadedFile: true }; };
+    for (const [n, file] of fileByFund) {
+      const keys = byFund.get(n) ?? [];
+      if (keys.length === 0) {
+        for (const x of file) {
+          let key = x;
+          while (Object.hasOwn(debt, key)) key += UPLOAD_KEY_MARK;
+          debt[key] = recordOf(x);
+          debtAdded.push(key);
+        }
+        continue;
+      }
+      const plans = keys.map(planOf);
+      if (new Set(plans).size < plans.length) { for (const x of file) notAdded.push({ scheme: x, from: 'bonds', reason: DEBT_AMBIGUOUS_TEXT }); continue; }
+      const used = new Set<string>();
+      for (const key of keys) {
+        const chosen = file.find((x) => planOf(x) === planOf(key)) ?? file[0]!;
+        debt[key] = recordOf(chosen);
+        debtReplaced.push({ scheme: chosen, key });
+        used.add(chosen);
+      }
+      const differ = new Set(file.map(figures)).size > 1;
+      if (file.length > 1) debtChoices.push({ fund: file[0]!, rows: [...file], differ });
+      for (const x of file) if (!used.has(x)) notAdded.push({ scheme: x, from: 'bonds', reason: differ ? DEBT_SHADOWED_TEXT : DEBT_SAME_TEXT });
     }
   }
   // W-188: the bonds file's instruments (the simple layout), in their own block; one normalised name twice: neither
@@ -199,7 +236,7 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
   return {
     sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS, ...(bondsAdded.length > 0 ? { BONDS_UPLOAD: bondsBlock } : {}),
       ...(debt !== null && debtReplaced.length + debtAdded.length > 0 ? { DEBT_ANALYTICS: debt } : {}) },
-    added, notAdded, bondsAdded, debtReplaced, debtAdded,
+    added, notAdded, bondsAdded, debtReplaced, debtAdded, debtChoices,
     readAsFractions: [...(soa?.report.readAsFractions ?? [])],
     asOn: day !== null ? { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: METHOD_OF[from] } } : missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
   };
