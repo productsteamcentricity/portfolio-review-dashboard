@@ -43,15 +43,26 @@
       "id": "MFA-04",
       "run": "^mfa-cases$",
       "kind": "cell",
-      "field": "text|tone",
+      "field": "text",
       "label": "ICICI Pru Bluechip Fund",
       "legacy": "*",
       "new": {
         "re": [
-          "^—$",
-          "^null$"
+          "^—$"
         ]
       },
+      "class": "correction",
+      "reference": "V-184 F5",
+      "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."
+    },
+    {
+      "id": "MFA-07",
+      "run": "^mfa-cases$",
+      "kind": "cell",
+      "field": "tone",
+      "label": "ICICI Pru Bluechip Fund",
+      "legacy": "*",
+      "new": null,
       "class": "correction",
       "reference": "V-184 F5",
       "description": "A match on part of a scheme name is accepted only when the record is of the fund's own category; otherwise the fund shows dashes and is not assessed. The two tiles count it accordingly."

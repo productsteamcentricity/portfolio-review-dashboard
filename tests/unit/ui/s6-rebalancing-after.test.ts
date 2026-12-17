@@ -129,8 +129,8 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
 
   test('in the live deck\'s order: proposal, holding sheet, analytics and overlap after the plan, impact, proposed funds', async () => {
     const { ids } = await rbDeck();
-    const rb = ids.slice(ids.indexOf('C-03:rebalancing') + 1, ids.indexOf('C-05'));
-    assert.deepEqual(rb, ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23']);
+    const rb = ids.slice(ids.indexOf('C-03:rebalancing') + 1, ids.indexOf('C-03:annexure'));
+    assert.deepEqual(rb, ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23', 'C-26']);
     assert.equal(ids.filter((x) => x === 'C-07').length, 1, 'the Review Only snapshot');
   });
 
@@ -206,7 +206,7 @@ describe('W-177 V-183 fixes', () => {
     const s = familyA().get();
     const hs = s.review!.holdings.filter((x) => x.instrumentName === '2Point2 Capital - Long term Value');
     const d = draftRationale(hs, s.review!, s.performance);
-    assert.match(d, /; 1Y 5\.00%, 3Y 15\.10% and 5Y 16\.00% \(as on 31 Jul 2026\); /);
+    assert.match(d, /; 1Y 5\.00%, 3Y 15\.10%, and 5Y 16\.00% \(as on 31 Jul 2026\); /);
     assert.ok(!/Nifty|TRI at/.test(d), d);
   });
 

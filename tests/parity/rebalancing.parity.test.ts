@@ -3,7 +3,7 @@
 // is read as text and its rebalancing functions (rbK, rbDeltaMap, rbClientTotals, rbInstTotals, rbShare, rbHoldSheetRows,
 // rbCmpTable, rbDraft, rbJoin, rbN, rbF) are run in a sandbox on the same holdings and the same plan that the new store applies
 // (family-a, written by tools/make-sample-base.js). Every figure of the Rebalancing Holding Sheet is compared, row by row; the
-// impact view's pairing and order; the drafted rationale's clauses 1 and 4. A plan the two pages read differently (a
+// impact view's pairing and order; the drafted rationale's clauses 1, 2 and 4. A plan the two pages read differently (a
 // fund held by two clients sending money to a fund only one holds; a fund not held) is not in this test: those are the
 // departures the W-177 report lists (D68 M3, M6).
 
@@ -15,6 +15,8 @@ import vm from 'node:vm';
 import { REPO } from '../helpers/sheetjs.ts';
 import { familyA, planned } from '../helpers/rebalancing-plan.ts';
 import { holdSheetVM, pairRows, draftRationale } from '../../app/src/views/rebalancing-after.ts';
+import { mfAnalysis, type InceptionTable, type MfBenchTable, type MfRiskTable } from '../../app/src/engine/mf-analysis.ts';
+import { refdataBlock } from '../helpers/legacy-engine.ts';
 import type { LtTable } from '../../app/src/views/lookthrough-vm.ts';
 
 /** The live UI script of index.html (the block that defines rbHoldSheetRows). */
@@ -52,10 +54,10 @@ type Live = {
   rbDraft(h: unknown, perfIdx: unknown, xirrIdx: unknown): string;
 };
 
-function liveSandbox(currentRows: unknown[], totalCMV: number): Live {
+function liveSandbox(currentRows: unknown[], totalCMV: number, mfaData: unknown = null): Live {
   const block = liveUi();
   const src = LIVE_FNS.map((n) => fnSource(block, n)).join('\n');
-  const ctx = vm.createContext({ currentRows, model: { totalCMV, unit: { m: (v: number) => `${v.toFixed(2)} Cr` } }, activeRef: {}, window: {}, E: {} });
+  const ctx = vm.createContext({ currentRows, model: { totalCMV, unit: { m: (v: number) => `${v.toFixed(2)} Cr` } }, activeRef: {}, window: { __MFA_DATA: mfaData }, E: {} });
   vm.runInContext(`${src}\nthis.out = { rbHoldSheetRows, rbCmpTable, rbDraft };`, ctx);
   return (ctx as unknown as { out: Live }).out;
 }
@@ -126,5 +128,24 @@ describe('W-177 parity: the Rebalancing Holding Sheet against the live rbHoldShe
       const want = live.rbDraft({ name, cmvCr: cmv, client: hs[0]!.clientLabel }, {}, xirrIdx);
       assert.equal(draftRationale(hs, review, null), want, name);
     }
+  });
+
+  test('the drafted rationale, clause 2: the MF Analysis ratios against the category average, as the live rbDraft', () => {
+    const review = familyA().get().review!;
+    const total = review.holdings.reduce((a, h) => a + (h.cmv.kind === 'value' ? h.cmv.v : 0), 0);
+    const mfa = mfAnalysis({ holdings: review.holdings, risk: refdataBlock('MF_RISK') as MfRiskTable, benchmarks: refdataBlock('MF_BENCHMARKS') as MfBenchTable, inception: refdataBlock('MF_PERF') as InceptionTable, riskDate: '30 Nov 2026' });
+    assert.ok(mfa.present);
+    let said = 0;
+    let silent = 0;
+    for (const c of mfa.categories) for (const f of c.funds) {
+      const hs = review.holdings.filter((h) => h.instrumentName === f.name);
+      const cmv = hs.reduce((a, h) => a + (h.cmv.kind === 'value' ? h.cmv.v : 0), 0);
+      const live = liveSandbox([], total, { byName: { [f.name]: { rd: f.rd, rrCat: f.rrCat, uni: c.uni } } });
+      const xirrIdx = { [f.name]: hs.map((h) => ({ client: h.clientLabel, xirr: h.xirr.kind === 'value' ? h.xirr.v : null, bmxirr: h.bmXirr.kind === 'value' ? h.bmXirr.v : null })) };
+      const ours = draftRationale(hs, review, null, mfa);
+      assert.equal(ours, live.rbDraft({ name: f.name, cmvCr: cmv, client: hs[0]!.clientLabel }, {}, xirrIdx), f.name);
+      if (/universe average/.test(ours)) said++; else silent++;
+    }
+    assert.ok(said >= 1 && silent >= 1, `${said} with the ratios, ${silent} without (the age gate)`);
   });
 });

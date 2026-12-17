@@ -25,6 +25,7 @@ import type { WorksheetVM } from './worksheet-vm.ts';
 import { croreOfPaise, NOT_CLASSIFIED, paiseOfCrore } from '../engine/scenario.ts';
 import { MISSING_MARKER } from '../config/formats.ts';
 import { formatDay } from '../engine/dates.ts';
+import { isN, mfaFundOf, type MfaResult } from '../engine/mf-analysis.ts';
 import { excelFixed, plainText, unitName } from './format.ts';
 import { fundingLine, moneyText, notAllocatedLine, WS } from './worksheet-vm.ts';
 
@@ -397,7 +398,7 @@ export function proposedPerfVM(funds: readonly ProposedFund[], perf: Performance
 
 // ---------------------------------------------------------------------------------------------------------------
 // The drafted rationale (live rbDraft and rbDraftFor), from the sources the new app has: the fund's share of the portfolio
-// (clause 1), its performance row against its benchmark (clause 3) and the base file's XIRR (clause 4). Drafted when a row
+// (clause 1), its MF Analysis ratios (clause 2), its performance row against its benchmark (clause 3) and the base file's XIRR (clause 4). Drafted when a row
 // is added; the analyst edits it in place (a free-text field; D68 M12 is revised by the W-177 brief).
 
 export const COMFORT_PCT = 10;
@@ -406,13 +407,13 @@ const tenorsOf = (cols: readonly Tenor[], r: Partial<Record<Tenor, { kind: strin
   const use = (['1Y', '3Y', '5Y'] as const).filter((c) => cols.includes(c) && r[c]?.kind === 'value');
   return use.length ? [...use] : cols.filter((c) => r[c]?.kind === 'value').slice(0, 3);
 };
-/** Live rbJoin: "a", "a and b", "a, b and c". */
+/** Live rbJoin: "a", "a and b", "a, b, and c". */
 export function joinWords(a: readonly string[]): string {
   if (a.length <= 1) return a.join('');
-  return `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
+  return `${a.slice(0, -1).join(', ')}${a.length > 2 ? ',' : ''} and ${a[a.length - 1]}`;
 }
 
-export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Review, 'holdings' | 'clients'>, perf: PerformanceResult | null): string {
+export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Review, 'holdings' | 'clients'>, perf: PerformanceResult | null, mfa: MfaResult | null = null): string {
   if (fundHoldings.length === 0) return '';
   const cl: string[] = [];
   const total = review.holdings.filter((h) => h.inclusion.status === 'included').reduce((s, h) => s + (paiseOf(h) ?? 0), 0);
@@ -420,6 +421,23 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
   if (total > 0) {
     const pct = (mine / total) * 100;
     cl.push(`holds ${fixed2(pct)}% of the total portfolio${pct > COMFORT_PCT ? `, above the ${COMFORT_PCT}% single-instrument comfort level` : ''}`);
+  }
+  // clause 2 (live rbDraft): the MF Analysis ratios against the category average, as section 5 shows them (its age gate applies)
+  const m = mfa ? mfaFundOf(mfa, (fundHoldings[0] as Holding).instrumentName) : null;
+  if (m) {
+    const parts: string[] = [];
+    let score = 0;
+    const cmp = (k: 'sharpe' | 'sortino' | 'alpha', say: (a: string, b: string) => string): void => {
+      const a = m.fund.rd[k];
+      const b = m.uni[k];
+      if (!isN(a) || !isN(b)) return;
+      parts.push(say(fixed2(Number(a)), fixed2(Number(b))));
+      score += Math.sign(Number(a) - Number(b));
+    };
+    cmp('sharpe', (a, b) => `Sharpe ${a} vs ${m.fund.rrCat} universe average ${b}`);
+    cmp('sortino', (a, b) => `Sortino ${a} vs ${b}`);
+    cmp('alpha', (a, b) => `alpha ${a}% vs ${b}%`);
+    if (parts.length) cl.push(`${joinWords(parts)}, placing it ${score > 0 ? 'above' : score < 0 ? 'below' : 'broadly in line with'} category on risk-adjusted return`);
   }
   const ids = new Set(fundHoldings.map((h) => h.id as string));
   outer: for (const b of perf?.regular ?? []) {

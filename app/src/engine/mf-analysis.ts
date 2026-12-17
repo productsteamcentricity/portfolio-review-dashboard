@@ -354,6 +354,16 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   return paras;
 }
 
+/** One fund under its spellings: the key its rows are joined on. */
+const fundKey = (name: string): string => toks(name).slice().sort().join(' ') || normStr(name);
+/** The fund's row of the analysis with its category's averages, or null (not an equity mutual fund, or not analysed). */
+export function mfaFundOf(r: MfaResult, name: string): { fund: MfaFund; uni: Universe } | null {
+  if (!r.present) return null;
+  const key = fundKey(name);
+  for (const c of r.categories) for (const fund of c.funds) if (fundKey(fund.name) === key) return { fund, uni: c.uni };
+  return null;
+}
+
 type Row = { h: Holding; name: string; cmv: number | null; holdings: number; rd: RiskRecord; dispCat: string; rrCat: string; age: AgeStatus };
 
 /** The MF Analysis of the book. */
@@ -379,7 +389,7 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
   // the same fund held more than once is one row; a later holding with a Sharpe ratio gives the row its record
   const byKey = new Map<string, Row>();
   for (const e of enriched) {
-    const key = toks(e.name).slice().sort().join(' ') || normStr(e.name);
+    const key = fundKey(e.name);
     const g = byKey.get(key);
     if (!g) { byKey.set(key, { ...e }); continue; }
     const cmv = g.cmv === null && e.cmv === null ? null : (g.cmv ?? 0) + (e.cmv ?? 0);

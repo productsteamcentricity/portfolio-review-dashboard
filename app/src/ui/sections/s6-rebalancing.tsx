@@ -27,6 +27,9 @@ import { WorksheetStrip } from '../components/worksheet-strip.tsx';
 import { RebalancingAfter } from '../components/rebalancing-after.tsx';
 import { afterPlanScreenVM, type AfterPlanScreenVM } from '../../views/rebalancing-after-screen.ts';
 import { draftRationale } from '../../views/rebalancing-after.ts';
+import { mfAnalysis } from '../../engine/mf-analysis.ts';
+import { mfaSources } from '../../data/mfa-sources.ts';
+import { mfaAsOn } from '../../views/mfa-vm.ts';
 import { mfMonitorAsOn } from './s4-analytics.tsx';
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
@@ -156,7 +159,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       if (!added) return;
       // W-177 (live rbDraftFor): the rationale drafted from the fund's whole holding across clients; the analyst edits it
       const review = state.review;
-      const draft = review ? draftRationale(review.holdings.filter((h) => entry.holdingIds.includes(h.id)), review, state.performance) : '';
+      const draft = review ? draftRationale(review.holdings.filter((h) => entry.holdingIds.includes(h.id)), review, state.performance, mfAnalysis({ holdings: review.holdings, ...mfaSources(mfaAsOn(review)) })) : '';
       const row = { ...added, rationale: draft };
       focusNext.current = `ws-row-${state.scenario.nextRow}-action`;
       setUi(closeForm);
