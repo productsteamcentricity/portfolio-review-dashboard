@@ -6,7 +6,7 @@
 // text (frame-build.ts calls it before anything is written). The text is never shrunk to fit: a text longer than the
 // body box is refused, since the disclaimer appears exactly once.
 
-import type { PptxPresentation } from '../pptxgen-types.ts';
+import { SHAPE, type PptxPresentation } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe } from '../postprocess.ts';
@@ -21,12 +21,12 @@ export type DisclaimerText = { text: string; source: string | null };
 /** The placeholder slot's marker: not disclaimer wording, a notice that the wording is missing. */
 export const DISCLAIMER_PLACEHOLDER = '[DISCLAIMER TEXT NOT SUPPLIED: awaiting the approved source (Q-07). Not for client use.]';
 
-/** The body box: the content area (x 13 to 947, y 70 to 495) less a top gap under the header. */
-export const C05_LAYOUT = { body: { x: 13, y: 80, w: 934, h: 410 } as Box, lineFactor: 1.2, paraGap: 6 } as const;
-export const C05_NAMES = { text: 'C-05 disclaimer text', placeholder: 'C-05 disclaimer placeholder' } as const;
+/** D207, as the live slide: a thin grey frame in the content area with the text centred in it, 14 pt. */
+export const C05_LAYOUT = { frame: { x: 28, y: 77, w: 910, h: 410 } as Box, body: { x: 36, y: 84, w: 894, h: 396 } as Box, lineFactor: 1.2, paraGap: 6 } as const;
+export const C05_NAMES = { frame: 'C-05 frame', text: 'C-05 disclaimer text', placeholder: 'C-05 disclaimer placeholder' } as const;
 
-/** The size drawn, declared (AC-20, decision D9's rule): the disclaimer's text at the body token. */
-export const C05_SIZES = { dense: false, roles: { [C05_NAMES.text]: 'body' } } as const satisfies SizeDeclaration;
+/** The size drawn, declared (AC-20, decision D9's rule): the disclaimer's text at its own token (the live slide's size). */
+export const C05_SIZES = { dense: false, roles: { [C05_NAMES.text]: 'disclaimer' } } as const satisfies SizeDeclaration;
 
 /** The start of the placeholder notice: any text holding this (after normalising) is the placeholder, not wording. */
 export const DISCLAIMER_PLACEHOLDER_MARKER = '[DISCLAIMER TEXT NOT SUPPLIED';
@@ -59,7 +59,7 @@ export function disclaimerGuard(d: DisclaimerText | null, release: boolean, meas
     const why = d !== null && typeof d === 'object' ? disclaimerTextRefusal((d as DisclaimerText).text) : null;
     return `A final deck is refused: the disclaimer text is not supplied${why ? ` (${why})` : ''} (Q-07), and the placeholder may stand only in a preview build`;
   }
-  const size = typeSize('body');
+  const size = typeSize('disclaimer');
   const lines = measure.lines(xmlSafe(d.text.trim()), size, false, C05_LAYOUT.body.w);
   const paras = d.text.trim().split('\n').length;
   const need = lines * size * C05_LAYOUT.lineFactor + (paras - 1) * C05_LAYOUT.paraGap;
@@ -73,10 +73,11 @@ export function renderC05(pptx: PptxPresentation, opts: DisclaimerOptions): void
   const filled = disclaimerFilled(opts.disclaimer);
   const footnote = filled && opts.disclaimer?.source ? xmlSafe(`Source: ${opts.disclaimer.source}`) : '';
   addChrome(slide, { title: C05_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker ? xmlSafe(opts.previewMarker) : null, footnote });
+  slide.addShape(SHAPE.rect, { ...inchBox(C05_LAYOUT.frame), line: { type: 'solid', color: colour('grey85'), width: 1 }, objectName: C05_NAMES.frame });
   const text = filled ? xmlSafe((opts.disclaimer as DisclaimerText).text.trim()) : DISCLAIMER_PLACEHOLDER;
   slide.addText(text, {
-    ...inchBox(C05_LAYOUT.body), fontFace: FONT, fontSize: typeSize('body'), bold: !filled, color: colour(filled ? 'textBody' : 'crit'),
+    ...inchBox(C05_LAYOUT.body), fontFace: FONT, fontSize: typeSize('disclaimer'), bold: !filled, color: colour(filled ? 'textBody' : 'crit'),
     ...(filled ? { paraSpaceAfter: C05_LAYOUT.paraGap } : {}),
-    align: 'left', valign: 'top', margin: NO_MARGIN, wrap: true, objectName: filled ? C05_NAMES.text : C05_NAMES.placeholder,
+    align: 'center', valign: 'top', margin: NO_MARGIN, wrap: true, objectName: filled ? C05_NAMES.text : C05_NAMES.placeholder,
   });
 }

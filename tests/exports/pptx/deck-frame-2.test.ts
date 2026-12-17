@@ -91,10 +91,10 @@ function checkPackage(bytes: Uint8Array): void {
   }
 }
 
-/** Editable: text only in text runs of shapes and table cells; the only pictures are the logos (no picture of text). */
+/** Editable: text only in text runs of shapes and table cells; the only pictures are the logos and the closing slide's photograph (D207; no picture of text). */
 function checkEditable(slides: Slide[]): void {
   for (const s of slides) {
-    for (const o of s.shapes) if (o.kind === 'picture') assert.ok(o.name === 'placeholder logo' || o.name === 'chrome logo', `picture ${o.name}`);
+    for (const o of s.shapes) if (o.kind === 'picture') assert.ok(o.name === 'placeholder logo' || o.name === 'chrome logo' || o.name === C06_NAMES.picture, `picture ${o.name}`);
     assert.ok(s.shapes.some((o) => o.hasText && o.text.trim() !== ''), `slide ${s.index} has editable text`);
     assert.doesNotMatch(s.xml, /<a:blipFill[\s\S]*?<p:txBody/, 'no text drawn over a picture fill');
   }
@@ -222,7 +222,7 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
   const d = slides[4] as Slide; // W-120: one slide later (the title slide C-02)
   const body = d.shapes.find((o) => o.name === C05_NAMES.text)!;
   assert.equal(body.text, 'Synthetic approved disclaimer, paragraph one.\nSynthetic paragraph two & <three>.');
-  assert.deepEqual([...new Set(body.runs.map((r) => [r.size, r.font, r.colour].join()))], ['9,Cambria,222222']);
+  assert.deepEqual([...new Set(body.runs.map((r) => [r.size, r.font, r.colour].join()))], ['14,Cambria,222222']);
   assert.equal(d.shapes.find((o) => o.name === 'chrome title')!.text, 'DISCLAIMER');
   assert.equal(d.shapes.find((o) => o.name === 'chrome footnote')!.text, 'Source: synthetic disclaimer file v1');
   assert.ok(d.shapes.some((o) => o.name === 'chrome logo'));
@@ -234,26 +234,26 @@ test('(g) disclaimer: the supplied text as native text in the standard chrome, o
   assert.deepEqual(disclaimerSlides(pre.slides), [5]);
   assert.equal(pre.slides[4]!.shapes.find((o) => o.name === C05_NAMES.placeholder)!.text, DISCLAIMER_PLACEHOLDER);
   assert.equal(pre.slides[4]!.shapes.some((o) => o.name === 'chrome footnote'), false);
-  // Never shrunk: a text longer than the box is refused. 9 pt x 1.2 = 10.8 pt a line and (W-166) 6 pt after each paragraph but
-  // the last; n one-line paragraphs need 10.8 n + 6 (n - 1) = 16.8 n - 6 of 410 pt: 24 need 397.2, 25 need 414.
+  // Never shrunk: a text longer than the box is refused. 14 pt x 1.2 = 16.8 pt a line (D207) and (W-166) 6 pt after each paragraph but
+  // the last; n one-line paragraphs need 16.8 n + 6 (n - 1) = 22.8 n - 6 of 396 pt: 17 need 381.6, 18 need 404.4.
   const lines = (n: number): string => Array.from({ length: n }, () => 'x').join('\n');
-  assert.equal(disclaimerGuard({ text: lines(24), source: null }, true, cambria), null);
-  assert.match(disclaimerGuard({ text: lines(25), source: null }, true, cambria) ?? '', /25 lines and does not fit/);
+  assert.equal(disclaimerGuard({ text: lines(17), source: null }, true, cambria), null);
+  assert.match(disclaimerGuard({ text: lines(18), source: null }, true, cambria) ?? '', /18 lines and does not fit/);
 });
 
-test('(h) closing: native, white ground, the closing text 40 pt bold black, the ring and rule, logo lower right', async () => {
+test('(h) closing: native, white ground, the closing text 40 pt bold black, the live photograph and top line (D207), logo on the black band', async () => {
   const { slides } = await deckOf(['annexure'], { mode: 'preview', previewMarker: MARKER });
   const c = slides[5] as Slide; // W-120: one slide later (the title slide C-02)
   assert.match(c.xml, /<p:bg>[\s\S]*?<a:srgbClr val="FFFFFF"\/>/);
   const t = c.shapes.find((o) => o.name === C06_NAMES.text)!;
   assert.equal(t.text, CLOSING_DEFAULT_TEXT);
   assert.deepEqual(t.runs.map((r) => [r.size, r.font, r.colour, r.bold]), [[40, 'Cambria', '000000', true]]);
-  assert.deepEqual(c.shapes.find((o) => o.name === C06_NAMES.ring)!.line, { width: 4, colour: 'C69958' });
-  assert.equal(c.shapes.find((o) => o.name === C06_NAMES.rule)!.fill, 'BD9568');
+  assert.equal(c.shapes.find((o) => o.name === C06_NAMES.topLine)!.fill, '000000');
+  assert.equal(c.shapes.find((o) => o.name === 'chrome footer band')!.y, 475);
   const logo = c.shapes.find((o) => o.name === 'placeholder logo')!;
   assert.ok(Math.abs(logo.x + logo.w - 946.8) <= 0.05 && Math.abs(logo.y + logo.h - 520) <= 0.05);
   assert.equal(c.shapes.find((o) => o.name === 'chrome preview marker')!.text, MARKER);
-  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), ['placeholder logo']);
+  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), [C06_NAMES.picture, 'placeholder logo']);
   const own = await deckOf(['annexure'], { closingText: 'Synthetic closing' });
   assert.equal(own.slides[5]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
 });

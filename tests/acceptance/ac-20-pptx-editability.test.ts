@@ -111,6 +111,8 @@ import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-0
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import closingPicture from '../../app/src/config/closing-picture.json' with { type: 'json' };
+import { C03_LAYOUT } from '../../app/src/exports/pptx/components/C-03-section-divider.ts';
 import { C05_SIZES } from '../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
 import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
@@ -306,7 +308,7 @@ const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 m
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
-const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
+const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-03': C03_LAYOUT.layering, 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
 /**
  * W-134 (D87 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-13's budget in
@@ -483,7 +485,7 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
           assert.equal(typeOf(pkg, c.embedding!), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
           assert.ok(c.embeddingParts.includes('xl/workbook.xml'));
         }
-        for (const p of s.shapes.filter((x) => x.kind === 'picture')) assert.ok(/logo$/.test(p.name), `${d.label} slide ${s.index}: the picture ${p.name} is a logo, not a chart or table`);
+        for (const p of s.shapes.filter((x) => x.kind === 'picture')) assert.ok(/logo$/.test(p.name) || p.name === 'C-06 photograph', `${d.label} slide ${s.index}: the picture ${p.name} is a logo, not a chart or table`);
       }
       // no two charts share an embedded workbook
       const embs = d.inv.slides.flatMap((s) => s.charts.map((c) => c.embedding));
@@ -638,9 +640,9 @@ describe('AC-20 tables and pictures', () => {
     assert.ok(!c13.shapes.some((x) => x.name === 'C-13 both bullets'));
   });
 
-  test('pictures: only the supplied logo; every image part and what references it', async () => {
+  test('pictures: only the supplied logo and the closing slide\'s photograph (D207); every image part and what references it', async () => {
     const logos = pageLogos();
-    const logoBytes = logos.map((l) => Buffer.from(l.dataUri.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
+    const logoBytes = [...logos, closingPicture].map((l) => Buffer.from(l.dataUri.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
     const referers = new Set<string>();
     for (const d of await DECKS()) {
       const pkg = readPackage(d.bytes);
@@ -649,7 +651,7 @@ describe('AC-20 tables and pictures', () => {
         const from = [...pkg.rels].filter(([, rs]) => rs.some((r) => r.part === m)).map(([src]) => src);
         assert.equal(from.length, 1, `${d.label} ${m}: one referer`);
         assert.match(from[0]!, /^ppt\/slides\/slide\d+\.xml$/);
-        assert.ok(logoBytes.some((b) => Buffer.compare(b, Buffer.from(pkg.z.files.get(m)!)) === 0), `${d.label} ${m} is the supplied logo, byte for byte`);
+        assert.ok(logoBytes.some((b) => Buffer.compare(b, Buffer.from(pkg.z.files.get(m)!)) === 0), `${d.label} ${m} is the supplied logo or the photograph, byte for byte`);
       }
       const pics = d.inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind === 'picture').map((x) => `${compOfSlide(s)} ${x.name}`));
       for (const p of pics) referers.add(p);
@@ -658,7 +660,7 @@ describe('AC-20 tables and pictures', () => {
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }
     // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
-    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo',
+    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo',
       'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo', 'C-35 chrome logo']); // W-176
   });
 });
@@ -759,7 +761,7 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
         for (const sh of s.shapes) {
           const b = box(sh);
           assert.ok(b.l >= -EPS && b.t >= -EPS && b.r <= 960 + EPS && b.b <= 540 + EPS, `${d.label} slide ${s.index} ${sh.name} (${sh.x}, ${sh.y}, ${sh.w} x ${sh.h}) runs off the slide`);
-          if (PLACEHOLDER_SLIDES.has(comp) || isChrome(sh.name)) continue;
+          if (PLACEHOLDER_SLIDES.has(comp) || comp === 'C-02' || isChrome(sh.name)) continue;
           if (b.l < 13 - EPS || b.r > 947 + EPS || b.t < 70 - EPS || b.b > 495 + EPS) out.push(`${comp} | ${roleName(sh.name)}`);
         }
       }

@@ -58,7 +58,7 @@ describe('W-166: the text in its one home', () => {
 });
 
 describe('W-166: the slide', () => {
-  test('native, editable text: the three paragraphs apart, left aligned, at body size, inside its box, none shrunk, at every logo', async () => {
+  test('native, editable text: the three paragraphs apart, centred, at 14 pt as the live slide (D207), inside its box, none shrunk, at every logo', async () => {
     const logos = [null, { dataUri: pngDataUri(400, 100), widthPx: 400, heightPx: 100 }, { dataUri: pngDataUri(100, 400), widthPx: 100, heightPx: 400 }, { dataUri: pngDataUri(1000, 100), widthPx: 1000, heightPx: 100 }];
     for (const logo of logos) {
       assert.equal(disclaimerGuard(APPROVED_DISCLAIMER, true, cambria), null, 'the text fits its box by the measure');
@@ -68,14 +68,14 @@ describe('W-166: the slide', () => {
       assert.equal(box.hasText, true);
       assert.deepEqual(box.text.split('\n'), [P1, P2, P3]);
       assert.equal(box.paragraphs, 3);
-      assert.ok(box.runs.every((r) => r.size === typeSize('body') && r.font === 'Cambria'));
+      assert.ok(box.runs.every((r) => r.size === typeSize('disclaimer') && r.font === 'Cambria'));
       assert.ok(!inv.slides[0]!.shapes.some((o) => o.name === C05_NAMES.placeholder));
       assert.ok(box.x >= 13 - 0.05 && box.x + box.w <= 947 + 0.05 && box.y + box.h <= 495 + 0.05);
-      assert.match(inv.slides[0]!.xml, /algn="l"/);
+      assert.match(inv.slides[0]!.xml, /algn="ctr"/);
       assert.match(inv.slides[0]!.xml, /<a:spcAft>/);
       assert.doesNotMatch(inv.slides[0]!.xml, /normAutofit|spAutoFit/);
       // The lines by the measure, with the gaps, inside the body box.
-      const size = typeSize('body');
+      const size = typeSize('disclaimer');
       const lines = [P1, P2, P3].reduce((n, t) => n + cambria.lines(t, size, false, C05_LAYOUT.body.w), 0);
       assert.ok(lines * size * C05_LAYOUT.lineFactor + 2 * C05_LAYOUT.paraGap <= C05_LAYOUT.body.h, `${lines} lines`);
       assert.ok(!inv.slides[0]!.shapes.some((o) => o.text.includes(DISCLAIMER_PLACEHOLDER_MARKER)));
