@@ -19,6 +19,7 @@ import { buildScreenDeck, DECK_STALE, type ScreenDeckInput } from '../exports/pp
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { buildHoldingsVM, irrHookFrom } from '../views/holdings.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
+import { withQuickPauses } from '../services/quick-pauses.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import { systemClock } from '../services/clock.ts';
 import { auditExport } from '../services/audit-log.ts';
@@ -190,7 +191,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     loadBaseFile: (bytes, fileName, answers) => loadBaseFile(bytes, fileName, XLSX as SheetJSLike, { answers, now }),
     computeReview: (req) => computeReview(req, { now, build }),
     exportDeck: async (_review, vm, logo, stillCurrent, reviewMode) => {
-      const bytes = await buildOverviewDeck(vm, { logo, now, ...(reviewMode ? { reviewMode } : {}) }, lib); // W-109b (D7): the mode as a file property
+      const bytes = await withQuickPauses(() => buildOverviewDeck(vm, { logo, now, ...(reviewMode ? { reviewMode } : {}) }, lib)); // W-109b (D7): the mode as a file property
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('pptx', vm, bytes, deckFileName(vm));
     },
@@ -210,7 +211,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part
     },
     exportFrameDeck: async (input, req, logo, stillCurrent) => {
-      const deck = await buildScreenDeck(input, req, { logo, now }, lib);
+      const deck = await withQuickPauses(() => buildScreenDeck(input, req, { logo, now }, lib));
       if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
       if (stillCurrent && !stillCurrent()) return { kind: 'stale', reason: DECK_STALE }; // W-56b C4: checked before saving
       return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds };
@@ -269,7 +270,7 @@ export type ScreenerPort = {
 /** The port over a store and the reader's libraries. */
 export function screenerPort(store: ScreenerStore, deps: PackDeps): ScreenerPort {
   return {
-    intake: (bytes, fileName, onProgress) => intakeScreenerPack(bytes, fileName, deps, store, onProgress),
+    intake: (bytes, fileName, onProgress) => withQuickPauses(() => intakeScreenerPack(bytes, fileName, deps, store, onProgress)),
     state: () => store.state(),
     removeCurrent: () => store.removeCurrent(),
     currentPack: () => currentPackOf(store),

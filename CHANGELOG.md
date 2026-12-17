@@ -13,6 +13,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   sheet and a vendor debt sheet can be loaded; the Market Update slides can be replaced by pictures.
 - **Screen:** uploads side by side; the Downloads panel opens with the full deck and the review type; long notes folded; the overlap as a
   picture; the rebalancing plan can be sorted and filtered; the as-on date is filled when a file is accepted.
+- **Speed:** a full deck is written in about 1.5 seconds instead of 20 or more (`app/src/services/quick-pauses.ts`): the zip library's
+  thousands of 0 ms pauses no longer wait 4 ms each. The deck's contents are the same.
 - **A release build** (`node scripts/build.mjs --channel release`), not used by any workflow yet.
 - **Tests:** both dashboards are compared on the same invented books (`tests/parity/both-*.ts`); every difference has its reason in
   `both-dashboards-ledger.json`.
