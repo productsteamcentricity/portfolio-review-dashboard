@@ -23,6 +23,7 @@ import { renderC08 } from './components/C-08-asset-allocation.ts';
 import { renderC09, renderC10 } from './components/C-09-client-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
 import { c22Renderer } from './components/C-22-performance-sheet.ts';
+import { c20Renderer } from './components/C-20-portfolio-quants.ts';
 import { c24Renderer } from './components/C-24-fund-irr.ts';
 import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
@@ -51,7 +52,7 @@ import { buildAmcVM } from '../../views/amc.ts';
 import { selectOverlap } from '../../engine/overlap.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
-import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
+import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
 import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload } from '../upload-marks.ts';
@@ -200,6 +201,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-ends' })(pptx, slide, ctx);
     },
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
+    // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
+    'C-20': (pptx, slide, ctx) => c20Renderer(deckQuantsVM(inp, plan.scope), cambria)(pptx, slide, ctx),
     'C-24': (pptx, slide, ctx) => {
       if (!inp.returns) throw new Error('C-24: no IRR data');
       return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);

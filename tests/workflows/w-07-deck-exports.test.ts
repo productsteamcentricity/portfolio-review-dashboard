@@ -49,6 +49,7 @@ import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { NO_LOOKTHROUGH_LEAD } from '../../app/src/views/observations-vm.ts';
 import { assertContentArea, deckOf } from '../exports/pptx/sheet-deck.ts';
+import { R_NO_RETURN } from '../../app/src/views/quants-vm.ts';
 
 const lib = loadPptxGenJS();
 const AS_ON = ymdToDay(2026, 9, 30);
@@ -126,7 +127,7 @@ describe('W-7: the full deck, in the manifest order', () => {
     const vm = screen(store);
     const full = vm.downloads.find((d) => d.id === 'full')!;
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
-    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-03:analytics-overlap', 'C-15:current', 'C-16:current', 'C-17:current', 'C-03:holdings-performance', 'C-22', 'C-05', 'C-06']); // W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors)
+    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-03:analytics-overlap', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-03:holdings-performance', 'C-22', 'C-05', 'C-06']); // C-20b: C-20 Portfolio quants (family-a's funds have returns); W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors)
     // Nothing dropped: every slide not in the deck is listed with its reason.
     const rows = vm.sections.flatMap((s) => s.rows);
     assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length);
@@ -729,9 +730,11 @@ test('F4: the built slides a scope leaves out are named above the buttons, apart
   // W-66b F3: the reason says how many rules were not evaluated or not tested (section 3's own lists for that client).
   // W-171: a Node page carries no Market Update block, so C-04 is named first with its reason (the built page carries the month's).
   const mu = `${SCOPE_GAP_LEAD} Market update (${MARKET_NONE}).`;
-  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} SWOT (${R_C14_NONE}).`, ...lt, `${SCOPE_GAP_LEAD} Holdings (${R_C21_SCOPE}).`]);
+  // C-20b: syn-standard's funds have no 1Y, 3Y or 5Y return in the return data used, so Portfolio quants is named too
+  const pq = `${SCOPE_GAP_LEAD} Portfolio quants (${R_NO_RETURN}).`;
+  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} SWOT (${R_C14_NONE}).`, ...lt, pq, `${SCOPE_GAP_LEAD} Holdings (${R_C21_SCOPE}).`]);
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
-  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Client Allocation (${R_C09_SCOPE}).`, `${SCOPE_GAP_LEAD} Distributor Allocation (${R_C10_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations, SWOT (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
+  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Client Allocation (${R_C09_SCOPE}).`, `${SCOPE_GAP_LEAD} Distributor Allocation (${R_C10_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations, SWOT (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, pq, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`]);
   assert.ok(screen(store).scopeGaps.every((g) => !g.includes(REASON_NOT_BUILT)));
 });
 

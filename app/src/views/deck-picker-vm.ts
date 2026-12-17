@@ -41,6 +41,7 @@ import { dayToIso } from '../engine/dates.ts';
 import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
 import { MARKET_NONE, type MarketDeck } from './market-update.ts';
+import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -224,6 +225,11 @@ export function deckScopeOf(inp: Pick<DeckInputs, 'review' | 'returns' | 'lookth
   return { key, kind, label, clientIds: kind === 'client' ? ids : [], filePart };
 }
 
+/** C-20b: the Portfolio quants view-model of the deck's scope, the one section 5 shows for that scope. */
+export function deckQuantsVM(inp: Pick<DeckInputs, 'performance' | 'review' | 'lookthrough'>, scope: Pick<DeckScope, 'key' | 'label'>): QuantsVM {
+  return buildQuantsVM({ performance: inp.performance, holdings: inp.review.holdings, lookthrough: inp.lookthrough, scopeKey: scope.key, scopeLabel: scope.label });
+}
+
 /** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
 export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
   const all = buildPerformanceVM(performance, 'regular', { deck: true });
@@ -275,8 +281,11 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const market = inp.market ?? { why: MARKET_NONE };
   if ('why' in market) absent.set('C-04', market.why);
   for (const [id, reason] of analyticsAbsent(inp, scope.key)) absent.set(id, reason);
+  // C-20b: section 5's Portfolio quants for the deck's scope; absent with the block's own reason (P1 to P5)
+  const quants = deckQuantsVM(inp, scope);
+  if (!quants.present) absent.set('C-20:current', quants.reason);
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
-  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

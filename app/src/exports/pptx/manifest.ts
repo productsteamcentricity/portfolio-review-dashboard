@@ -7,6 +7,7 @@
 // A35 (M5) adds C-13 observations, C-14 SWOT and C-07 Review snapshot (the Review Only variant), drawn by the screen's deck.
 // W-117a adds C-09 Client Allocation (the family only), drawn by the screen's deck; W-117b C-10 Distributor Allocation.
 // W-171 adds C-04 Market update (the month's slides of section 8), drawn by the screen's deck.
+// C-20b adds C-20 Portfolio quants (the current variant; section 5's block), drawn by the screen's deck.
 
 import manifestJson from '../../config/slide-manifest.json' with { type: 'json' };
 import type { OverviewVM } from '../../views/overview-vm.ts';
@@ -23,14 +24,15 @@ export type ManifestSection = { n: number; id: string; title: string; components
 export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
-export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-21', 'C-22', 'C-24'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-20', 'C-21', 'C-22', 'C-24'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The
  * Fund IRR tree page (C-24:tree, Annexure, Q-48) is not built; the C-24 renderer refuses it. A33 (M4c): the
  * post-rebalancing variants of C-15, C-16 and C-17 (Rebalancing section, RB mode) are not built; their renderers refuse them.
+ * C-20b: C-20:proposed (Rebalancing section) is not built; the C-20 renderer refuses it.
  */
-export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-15:post', 'C-16:post', 'C-17:post'];
+export const NOT_BUILT_SLIDES: readonly string[] = ['C-24:tree', 'C-15:post', 'C-16:post', 'C-17:post', 'C-20:proposed'];
 
 /**
  * The components the overview deck (deck.ts) draws from the overview view-model. The other renderers read the

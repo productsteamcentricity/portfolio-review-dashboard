@@ -17,7 +17,7 @@ import { createStore } from '../../../app/src/ui/store.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
-import { buildQuantsVM, cellText, R_NO_RETURN, SCOPE_NOTE, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
+import { buildQuantsVM, cellText, P1_REASON, P1_SCREEN_LINE, R_NO_RETURN, SCOPE_NOTE, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
 import { scopeOptions } from '../../../app/src/views/scope-options.ts';
 import type { ReviewLookthrough } from '../../../app/src/model/lookthrough.ts';
 
@@ -87,5 +87,13 @@ describe('C-20a test 4: the Portfolio quants block on screen', () => {
     assert.equal(r.byId.get('quants-absent'), `${R_NO_RETURN}.`);
     assert.equal(r.text, `Portfolio quants Client: Vela Client One. ${SCOPE_NOTE} ${R_NO_RETURN}.`);
     assert.ok(!r.elements.some((e) => e.startsWith('table')));
+  });
+
+  test('W-172 (D164 (3)(d)): P1 prints its screen line, not the Performance group\'s line again; the view-model keeps the picker\'s words', async () => {
+    const QuantsBlock = (await loadTsx(FILE))['QuantsBlock'] as Block;
+    const p1: QuantsVM = { present: false, scopeKey: 'family', scopeLabel: 'Family', reason: P1_REASON };
+    const r = render(QuantsBlock({ vm: p1 }));
+    assert.equal(r.byId.get('quants-absent'), `${P1_SCREEN_LINE}.`);
+    assert.ok(!/performance tables \(section 5\)|could not be computed/.test(r.text), r.text);
   });
 });
