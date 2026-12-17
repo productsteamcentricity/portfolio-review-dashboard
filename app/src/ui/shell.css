@@ -758,3 +758,17 @@ table.data.ips td.ips-within { color: var(--c-positive); font-weight: bold; }
 table.data.ips td.ips-breach { color: var(--c-negative); font-weight: bold; }
 table.data.ips tr.ips-newsec > * { border-top: 2px solid var(--c-ink); }
 #ips-profile { font: inherit; }
+
+/* W-181: section 5, MF Analysis (green or red against the universe average; the universe and benchmark rows; the rationale in place) */
+table.data.mfa td.mfa-g { color: var(--c-positive); font-weight: 600; }
+table.data.mfa td.mfa-r { color: var(--c-negative); font-weight: 600; }
+table.data.mfa tr.mfa-uni > * { background: var(--c-tan); font-weight: bold; }
+table.data.mfa tr.mfa-bm > * { background: var(--c-stone); color: var(--c-textBody); }
+table.data.mfa .mfa-bm-tag { font-size: 0.7rem; padding: 0 0.3rem; border: 1px solid var(--c-grey75); border-radius: 0.5rem; }
+table.data.mfa caption { text-align: left; }
+.mfa-rat { max-width: 48rem; padding: 0.4rem 0.6rem; background: var(--c-panel); line-height: 1.6; }
+.mfa-rat p { margin: 0 0 0.6rem; }
+.mfa-rat-head { text-decoration: underline; }
+.mfa-verdict-strong, .mfa-verdict-positive { color: var(--c-positive); }
+.mfa-verdict-mixed { color: var(--c-warn); }
+.mfa-verdict-weak { color: var(--c-negative); }

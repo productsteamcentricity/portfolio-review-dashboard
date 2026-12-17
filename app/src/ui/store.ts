@@ -95,6 +95,8 @@ import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
 import { IPS_DEFAULT_PROFILE, IPS_PROFILES } from '../engine/ips.ts'; // W-180: section 2's IPS profile
+import { mfaSources } from '../data/mfa-sources.ts'; // W-181: section 5's MF Analysis blocks for deckInputsOf
+import { mfaAsOn } from '../views/mfa-vm.ts';
 
 export type AppState = {
   /**
@@ -417,7 +419,7 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -662,6 +664,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
   cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
   ipsProfile: WHOLE, // W-180: section 2's IPS profile
+  mfa: (m) => (m ? [m.riskDate, m.risk !== null, m.benchmarks !== null, m.inception !== null] : null), // W-181: the page's blocks are constant; their presence and the date
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the

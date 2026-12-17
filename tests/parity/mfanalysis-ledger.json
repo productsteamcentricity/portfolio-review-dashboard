@@ -1,0 +1,27 @@
+{
+  "schema": "parity-ledger-v1",
+  "entries": [
+    {
+      "id": "MFA-01",
+      "run": ".*",
+      "kind": "age",
+      "field": "line",
+      "legacy": { "re": [" — "] },
+      "new": { "re": ["^[^—]*$"] },
+      "class": "correction",
+      "reference": "D-029",
+      "description": "The age-gate line keeps the live words; a colon stands where the live page wrote an em dash (the dash is the missing-value marker only, never in a sentence)."
+    },
+    {
+      "id": "MFA-02",
+      "run": "odd-asset-labels$",
+      "kind": "*",
+      "field": "*",
+      "legacy": "*",
+      "new": "*",
+      "class": "correction",
+      "reference": "OD-7",
+      "description": "A holding with a blank Asset label stays unknown (OD-7) instead of becoming Equity, so a fund held under a blank label is not an equity mutual fund here: its market value leaves the fund, the total and every weight (family-a), or the tab has no fund at all (the synthetic book)."
+    }
+  ]
+}

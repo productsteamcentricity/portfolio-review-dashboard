@@ -90,3 +90,23 @@ export function legacyIps(host: LegacyHost, model: any, portCostFull: number | n
   const get = run(win, host.E, host.REF) as (m: any) => LegacyIps;
   return get(model);
 }
+
+export type LegacyMfa = {
+  /** The HTML the tab drew. */
+  html: string;
+  /** window._mfaRat: each fund row's rationale window (name, category line, CMV, paragraphs as HTML). */
+  rationale: Record<string, { name: string; cat: string; cmv: string; html: string }>;
+};
+
+/** W-181: the live renderMFAnalysis on a model (REFDATA's MF_RISK, MF_BENCHMARKS and MF_PERF, the page's MFA_GATE). */
+export function legacyMfa(host: LegacyHost, model: any): LegacyMfa {
+  const g = globalThis as any;
+  const el = { innerHTML: '' };
+  const doc = { getElementById: (id: string) => (id === 's-mfanalysis' ? el : null), querySelectorAll: () => [] };
+  const code = slice('  function renderMFAnalysis(){', '/* ── supplementary proposed-fund universe');
+  // eslint-disable-next-line no-new-func
+  const run = new Function('model', 'activeRef', 'document', `${code}\nrenderMFAnalysis();`);
+  g._mfaRat = {};
+  run(model, host.REF, doc);
+  return { html: el.innerHTML, rationale: { ...(g._mfaRat as LegacyMfa['rationale']) } };
+}

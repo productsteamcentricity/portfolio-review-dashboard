@@ -1,0 +1,191 @@
+// The MF Analysis view-model (section 5; parity rows U-30, E-63; slides C-18 and C-19): engine/mf-analysis.ts's result in
+// the live page's formats and words (renderMFAnalysis for the screen, the "mfanalysis" slides of 08_exporters.js for the
+// deck). The screen, C-18 and C-19 print what this gives; nothing else formats an MF Analysis figure.
+//
+// Differences from the live page (each in the W-181 report): the
+// age-gate line and the slide titles use a colon where the live page wrote an em dash (D-029); the deck's own name matcher
+// and universe of the live page are not kept: the slides print the screen's figures (E-63 "screen equals deck"); the slides
+// carry the age-gate line the live deck counted but never printed (KI-053); the benchmark rows of the slide drop the
+// live box glyph; the colour legend is the footnote's words; the slide footnote's date range reads "to" for the live en dash
+// (the deck's text check refuses dashes in text).
+
+import type { DisplayUnit, Review } from '../model/review.ts';
+import { formatDay } from '../engine/dates.ts';
+import { mfAnalysis, isN, better, type MfaInput, type MfaResult, type MfaFund, type MfaCategory, type Paragraph, type RiskMetric, type Universe } from '../engine/mf-analysis.ts';
+
+export const MFA_TITLE = 'MF Analysis';
+export const NO_EQUITY_MF = 'No Equity Mutual Fund rows found.';
+export const NO_EQUITY_MF_CRITERIA = 'Criteria: Asset = Equity · Product = Mutual Fund/MF · Non-equity categories excluded.';
+export const NO_RISK = 'The risk ratios (MF_RISK) are not in this page, so every ratio and rolling return is a dash.';
+export const COLS = ['Fund Name', 'CMV', 'Wt %', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Corr.', 'Info Ratio', 'Down Cap.', '3Y Rolling', 'Rationale'] as const;
+export const SLIDE_COLS = ['Fund / Average / Benchmark', 'CMV', 'Wt%', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Down Cap.', '3Y Roll.'] as const;
+export const LEGEND = 'Green: above universe avg. Red: below universe avg (applies to metric cells only).';
+/** C-19: fund rows per slide (the live deck's PER). */
+export const FUNDS_PER_SLIDE = 10;
+
+const DASH = '—';
+/** model.unit of the live page (07_engine.js mkUnit). */
+export function unitOf(u: DisplayUnit) {
+  const L = u === 'lakh';
+  const scale = L ? 100 : 1;
+  const sfx = L ? 'L' : 'Cr';
+  return {
+    lab: L ? 'Lakhs' : 'Cr.', cap: L ? '₹ Lakh' : '₹ Crore',
+    t: (cr: number | null): string => (cr === null || Number.isNaN(cr) ? DASH : (Math.round(cr * scale * 100) / 100).toFixed(2)),
+    m: (cr: number | null): string => {
+      if (cr === null || Number.isNaN(cr)) return DASH;
+      const r = Math.round(cr * scale * 100) / 100;
+      return `${r < 0 ? '-₹' : '₹'}${Math.abs(r).toFixed(2)} ${sfx}`;
+    },
+  };
+}
+const fv = (v: unknown): string => (isN(v) ? Number(v).toFixed(2) : DASH);
+const pv = (v: unknown): string => (isN(v) ? `${(Number(v) * 100).toFixed(2)}%` : DASH);
+
+export type Tone = 'g' | 'r' | null;
+export type Cell = { text: string; tone: Tone; title?: string };
+export type FundRowVM = { name: string; cells: Cell[]; fund: MfaFund; key: string };
+export type CategoryVM = {
+  title: string;
+  sub: string;
+  universe: { label: string; count: string; cells: Cell[] };
+  benchmarks: Array<{ key: string; cells: Cell[] }>;
+  funds: FundRowVM[];
+};
+export type RationaleVM = { title: string; sub: string; paragraphs: Paragraph[]; footer: string };
+
+export type C18VM = { title: string; kpis: Array<{ id: string; label: string; text: string }>; cols: string[]; rows: string[][]; total: string[]; chart: { labels: string[]; values: number[] }; notes: string[] };
+export type C19Row = { kind: 'universe' | 'benchmark' | 'fund'; cells: Cell[] };
+/** One category's slides: the universe and benchmark rows open each page, then at most FUNDS_PER_SLIDE funds. */
+export type C19Category = { title: string; sub: string; pages: C19Row[][] };
+export type MfaVM =
+  | { present: false; lines: string[] }
+  | {
+    present: true;
+    kpis: Array<{ id: string; label: string; text: string }>;
+    notes: string[];
+    /** The age-gate line, or null (also in `notes`). */
+    age: string | null;
+    categories: CategoryVM[];
+    rationale: Record<string, RationaleVM>;
+    slides: { c18: C18VM; c19: C19Category[] };
+  };
+
+/** The screen's metric columns after Wt %: key, higher is better (null: never coloured), percent. */
+const SCREEN_M: ReadonlyArray<[RiskMetric, boolean | null, boolean]> = [['beta', false, false], ['sd', false, false], ['alpha', true, false], ['sortino', true, false], ['sharpe', true, false], ['corr', null, false], ['ir', true, false], ['dc', false, false], ['r3y', true, true]];
+const SLIDE_M: ReadonlyArray<[RiskMetric, boolean, boolean]> = [['beta', false, false], ['sd', false, false], ['alpha', true, false], ['sortino', true, false], ['sharpe', true, false], ['dc', false, false], ['r3y', true, true]];
+
+function fundCell(f: MfaFund, uni: Universe, m: RiskMetric, hi: boolean | null, pct: boolean): Cell {
+  const v = f.rd[m];
+  if (!isN(v)) return { text: DASH, tone: null };
+  const text = pct ? pv(v) : fv(v);
+  const u = uni[m];
+  if (hi === null || !isN(u)) return { text, tone: null };
+  return { text, tone: better(v, u, hi) ? 'g' : 'r' };
+}
+function uniCell(uni: Universe, m: RiskMetric, pct: boolean): Cell {
+  const v = uni[m];
+  const n = uni.n[m];
+  if (!isN(v) || n === 0) return { text: DASH, tone: null, title: `no fund in this category reports ${m}` };
+  return { text: pct ? pv(v) : fv(v), tone: null, title: `${n} of ${uni.count} funds contributed` };
+}
+const plain = (text: string): Cell => ({ text, tone: null });
+
+/** The screen's category header line, as the live tab prints it after the name. */
+function catSub(c: MfaCategory, unit: ReturnType<typeof unitOf>): string {
+  const n = c.funds.length;
+  return `(${n} fund${n > 1 ? 's' : ''}${c.holdings !== n ? ` · ${c.holdings} holdings` : ''} · CMV ${unit.m(c.cmv)}${c.rrCat !== c.dispCat ? ` · RR: ${c.rrCat}` : ''})`;
+}
+
+/** The live age-gate line (§4A), a colon in place of the em dash (D-029). */
+export function ageLine(young: number, unresolved: number): string | null {
+  const out: string[] = [];
+  if (young) out.push(`${young} fund${young === 1 ? '' : 's'} held for under 5 years: risk ratios and rolling returns not shown`);
+  if (unresolved) out.push(`${unresolved} fund${unresolved === 1 ? '' : 's'} whose age could not be resolved: shown blank rather than assumed eligible`);
+  return out.length ? `${out.join(' · ')}.` : null;
+}
+
+export function buildMfaVM(r: MfaResult, o: { unit: DisplayUnit; asOn: string }): MfaVM {
+  if (!r.present) return { present: false, lines: [NO_EQUITY_MF, NO_EQUITY_MF_CRITERIA] };
+  const unit = unitOf(o.unit);
+  const tot = r.totalCmv;
+  const rationale: Record<string, RationaleVM> = {};
+  const footer = `Analysis based on ${r.riskDate} Risk Ratios data & 3Y rolling returns computed from NAV data${r.riskDate5 ? ` (${r.riskDate5}–${r.riskDate})` : ''}. For informational use only.`;
+  let k = 0;
+  const categories: CategoryVM[] = r.categories.map((c) => {
+    const funds = c.funds.map((f): FundRowVM => {
+      const key = `f${++k}`;
+      rationale[key] = { title: f.name, sub: `${c.dispCat}${c.rrCat !== c.dispCat ? ` (${c.rrCat})` : ''} · CMV ${unit.t(f.cmv)} ${unit.lab}`, paragraphs: f.rationale, footer };
+      const wt = f.cmv === null ? DASH : `${fv(tot > 0 ? (f.cmv / tot) * 100 : 0)}%`;
+      return { name: f.name, key, fund: f, cells: [plain(unit.t(f.cmv)), plain(wt), ...SCREEN_M.map(([m, hi, p]) => fundCell(f, c.uni, m, hi, p))] };
+    });
+    return {
+      title: c.dispCat, sub: catSub(c, unit),
+      universe: { label: 'Universe Avg', count: `(${c.uni.count} ${c.rrCat} funds)`, cells: [plain(DASH), plain(DASH), ...SCREEN_M.map(([m, , p]) => uniCell(c.uni, m, p))] },
+      benchmarks: c.benchmarks.map((b) => ({
+        key: b.key,
+        cells: [DASH, DASH, '1.00', fv(b.sd), DASH, fv(b.sortino), fv(b.sharpe), DASH, DASH, '100.00', pv(b.r3y)].map(plain),
+      })),
+      funds,
+    };
+  });
+  const age = ageLine(r.young, r.unresolved);
+  const notes = [...(r.riskSupplied ? [] : [NO_RISK]), ...(age ? [age] : [])];
+  const kpis = [
+    { id: 'funds', label: 'Equity MF Funds', text: String(r.funds) },
+    { id: 'cmv', label: 'Total CMV', text: unit.m(tot) },
+    { id: 'categories', label: 'Categories', text: String(r.categories.length) },
+    { id: 'risk', label: 'With Risk Data', text: String(r.withRisk) },
+    { id: 'rolling', label: 'With 3Y Rolling', text: String(r.withRolling) },
+  ];
+  return { present: true, kpis, notes, age, categories, rationale, slides: { c18: c18Of(r, unit, o.asOn, notes), c19: c19Of(r, unit) } };
+}
+
+function c18Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof unitOf>, asOn: string, notes: readonly string[]): C18VM {
+  const by = new Map(r.categories.map((c) => [c.dispCat, c]));
+  const tot = r.totalCmv;
+  const rows = r.bySize.map((d) => {
+    const c = by.get(d) as MfaCategory;
+    return [d, String(c.funds.length), unit.t(c.cmv), tot > 0 ? `${((c.cmv / tot) * 100).toFixed(2)}%` : DASH];
+  });
+  const dd = r.riskDate || asOn;
+  return {
+    title: 'Mutual fund analysis: equity portfolio overview',
+    kpis: [
+      { id: 'cmv', label: 'Total Equity MF CMV', text: unit.m(tot) },
+      { id: 'funds', label: 'Total MF Funds', text: String(r.funds) },
+      { id: 'categories', label: 'SEBI Categories', text: String(r.categories.length) },
+    ],
+    cols: ['Category', '# Funds', `CMV (${unit.lab})`, '% of MF Book'],
+    rows,
+    total: ['Total', String(r.funds), unit.m(tot), '100.00%'],
+    // the live chart is in Crore whatever the display unit, labels cut at 20 characters
+    chart: { labels: r.bySize.map((c) => (c.length > 20 ? `${c.slice(0, 18)}..` : c)), values: r.bySize.map((c) => Number((by.get(c) as MfaCategory).cmv.toFixed(2))) },
+    notes: [`*Equity Mutual Funds only. CMV in ${unit.cap}. As on ${asOn}. Risk ratios as on ${dd}. 3Y Rolling from NAV data${r.riskDate5 ? ` (${r.riskDate5} to ${dd})` : ''}.`, ...notes],
+  };
+}
+
+function c19Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof unitOf>): C19Category[] {
+  return r.categories.map((c) => {
+    const bmKeys = c.benchmarks.map((b) => b.key);
+    const sub = `${c.rrCat !== c.dispCat ? `RR Category: ${c.rrCat} · ` : ''}${c.uni.count ? `${c.uni.count} funds in universe · ` : ''}Benchmarks: ${bmKeys.length ? bmKeys.join(', ') : DASH}`;
+    const universe: C19Row = { kind: 'universe', cells: [plain(`Universe Avg (${c.uni.count} ${c.rrCat} funds)`), plain(DASH), plain(DASH), ...SLIDE_M.map(([m, , p]) => plain(uniCell(c.uni, m, p).text))] };
+    const bms: C19Row[] = c.benchmarks.map((b) => ({ kind: 'benchmark', cells: [b.key, DASH, DASH, '1.00', fv(b.sd), DASH, fv(b.sortino), fv(b.sharpe), '100.00', pv(b.r3y)].map(plain) }));
+    const funds: C19Row[] = c.funds.map((f) => ({
+      kind: 'fund',
+      // the live slide's weight is the fund's share of its category
+      cells: [plain(f.name), plain(unit.t(f.cmv)), plain(f.cmv !== null && c.cmv > 0 ? `${((f.cmv / c.cmv) * 100).toFixed(2)}%` : DASH), ...SLIDE_M.map(([m, hi, pp]) => fundCell(f, c.uni, m, hi, pp))],
+    }));
+    const n = Math.max(1, Math.ceil(funds.length / FUNDS_PER_SLIDE));
+    const pages = Array.from({ length: n }, (_, p) => [universe, ...bms, ...funds.slice(p * FUNDS_PER_SLIDE, (p + 1) * FUNDS_PER_SLIDE)]);
+    return { title: `Mutual fund analysis: ${c.dispCat}`, sub, pages };
+  });
+}
+
+/** The review's as-on as the live page writes it ("30 Sep 2026"), '' when not set. */
+export const mfaAsOn = (review: Pick<Review, 'asOn'>): string => (review.asOn.kind === 'value' ? formatDay(review.asOn.v) : '');
+
+/** The view-model of a review and the page's blocks (data/mfa-sources.ts), as the screen and the deck read it. */
+export function mfaVMFor(review: Pick<Review, 'asOn' | 'holdings' | 'displayUnit'>, sources: Omit<MfaInput, 'holdings'>): MfaVM {
+  return buildMfaVM(mfAnalysis({ holdings: review.holdings, ...sources }), { unit: review.displayUnit, asOn: mfaAsOn(review) });
+}
