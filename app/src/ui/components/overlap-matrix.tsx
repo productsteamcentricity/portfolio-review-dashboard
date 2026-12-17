@@ -18,6 +18,7 @@ import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
 import { Notes } from './notes.tsx';
 import { OverlapControls, type OverlapDispatch } from './overlap-controls.tsx';
+import type { ComponentChildren } from 'preact';
 
 /** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. W-85: the heat bands left this
  * sentence (the owner ruled them on 7 Dec 2026, KI-401). */
@@ -122,7 +123,8 @@ function NotCovered({ vm }: { vm: OverlapVM }) {
 }
 
 /** `shownNotes`: the ids of the notes the look-through screens above already print; each note is printed once on the page. */
-export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [] }: { vm: OverlapVM; choice: OverlapChoice; dispatch: OverlapDispatch; scopeLabel: string; shownNotes?: readonly string[] }) {
+/** W-192: `download`, the "Download overlap as PNG" button (ui/components/overlap-download.tsx), drawn under the legend. */
+export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [], download = null }: { vm: OverlapVM; choice: OverlapChoice; dispatch: OverlapDispatch; scopeLabel: string; shownNotes?: readonly string[]; download?: ComponentChildren }) {
   const notes = vm.notes.filter((n) => !shownNotes.includes(n.id));
   return (
     <>
@@ -131,6 +133,7 @@ export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [
         <OverlapControls vm={vm} choice={choice} dispatch={dispatch} />
         <Matrix vm={vm} />
         {vm.funds.length > 0 ? <Legend /> : null}
+        {vm.funds.length > 0 ? download : null}
         <Pairs vm={vm} />
         <NotCovered vm={vm} />
         <NotesFold n={vm.hybridNote ? 4 : 3} label="How the overlap is measured">

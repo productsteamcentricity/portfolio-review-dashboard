@@ -32,6 +32,11 @@ import { selectOverlap } from '../../engine/overlap.ts';
 import { OverlapScreen } from '../components/overlap-matrix.tsx';
 import { InsightLine } from '../components/insight-line.tsx'; // W-187: the live insight lines (C-15, C-17)
 import { equityInsight, overlapInsight } from '../../views/insights.ts';
+// W-192: the overlap as a PNG picture, behind the export gate of the other downloads
+import { exportGateOf } from '../store.ts';
+import { OverlapDownload } from '../components/overlap-download.tsx';
+import { overlapImageFileName } from '../../views/labels.ts';
+import { deckScopeOf } from '../../views/deck-picker-vm.ts';
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
@@ -130,6 +135,13 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
                   <OverlapScreen
                     vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} choice={state.overlap} scopeLabel={picked.label}
                     dispatch={(a) => store.dispatch(a)} shownNotes={[...vm.notes, ...allocation.notes, ...(debt?.notes ?? [])].map((n) => n.id)}
+                    download={(
+                      <OverlapDownload
+                        gate={exportGateOf(state)} vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} scopeLabel={picked.label}
+                        fileName={state.vm ? overlapImageFileName(state.vm, deckScopeOf({ review, returns: returns, lookthrough: lt, scopeKey: key }).filePart) : null}
+                        marker={state.vm?.meta.previewMarker ?? null}
+                      />
+                    )}
                   />
                   <InsightLine id="overlap-insight" text={overlapInsight(overlapViewOf(scope, state.overlap, review, review.displayUnit), state.observations.mode)} />
                 </>
