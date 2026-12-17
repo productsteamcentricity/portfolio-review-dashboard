@@ -38,7 +38,7 @@ import { buildLookthroughContext } from '../../app/src/engine/lookthrough/provid
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../../app/src/data/lookthrough-sources.ts';
 import { AMC_CAP_PCT } from '../../app/src/engine/aggregate/amc.ts';
-import { clientUploadSlotView, sameNameAsEmbedded, SAME_NAME_TEXT } from '../../app/src/views/client-upload-report.ts';
+import { BONDS_RULE_TEXT, clientUploadSlotView, sameNameAsEmbedded, SAME_NAME_TEXT } from '../../app/src/views/client-upload-report.ts';
 import { deckPlanOf, effectivePicks } from '../../app/src/views/deck-picker-vm.ts';
 import { LT_SHEET_HEADERS } from '../../app/src/exports/xlsx/sheets/equity-analytics.ts';
 import { equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_AS_ON } from '../../app/src/views/lookthrough.ts';
@@ -147,7 +147,7 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.equal(soaSlot(r.get()).refusal!.sentence, `Refused: the file is ${50 * 1024 * 1024} bytes, above the limit of ${40 * 1024 * 1024}.`);
   });
 
-  test('the bonds file is read and checked, said not used, and changes no figure', () => {
+  test('W-188: a bonds file no holding of the book uses is read, said not used instrument by instrument, and changes no figure', () => {
     const { store } = reviewed();
     const embedded = JSON.stringify(store.get().lookthrough.result);
     store.dispatch({ type: 'client-upload-picked', kind: 'bonds', fileName: 'bonds.xlsx', bytes: BONDS() });
@@ -155,8 +155,8 @@ describe('A15: the PMS/AIF statement through the store', () => {
     assert.ok(s.clientUploads.bonds?.loaded);
     assert.equal(JSON.stringify(s.lookthrough.result), embedded);
     const vm = clientUploadSlotView('bonds', s.clientUploads.bonds, { baseAccepted: true, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: null, holdings: s.review!.holdings });
-    assert.equal(vm.chip, 'Read, not used');
-    assert.match(vm.notes.find((n) => n.id === 'use')!.lines[0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
+    assert.equal(vm.chip, 'Read, not used by any holding');
+    assert.deepEqual(vm.notes.find((n) => n.id === 'use')!.lines, ['7.18% GOI 2033', 'HDFC Bank NCD 2030', 'Delta Finance NCD'].map((k) => `${k}: no bond held directly in this review has this name.`.replace(': no', ': not used: no')).concat([BONDS_RULE_TEXT]));
   });
 });
 

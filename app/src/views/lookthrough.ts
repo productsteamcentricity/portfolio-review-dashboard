@@ -285,7 +285,7 @@ function block(ctx: Ctx, sleeve: 'equity' | 'debt', b: LookthroughBlock): LtBloc
     asOnText: x.asOn.kind === 'value' ? formatDay(x.asOn.v) : null,
     cr: fig(ctx, `${k}.contributors.${i}.cr`, x.cr, 'money'), pct: fig(ctx, `${k}.contributors.${i}.pct`, x.pct, 'pct'),
     // W-63b F1: the engine's provider says the record is the uploaded statement; its date is the engine's (missing: not stated)
-    ...(x.provider === 'soa-upload' ? { uploadMark: uploadMarkOf(x.provider, x.asOn)! } : {}),
+    ...(isUploadProvider(x.provider) ? { uploadMark: uploadMarkOf(x.provider, x.asOn)! } : {}), // W-188: the bonds file too
   }));
   const exclusions: LtExclusion[] = b.exclusions.map((x, i) => ({
     holdingId: x.holdingId, label: ctx.label(x.holdingId, null), code: x.code, kind: exclusionKind(x.code, x.cmv), reason: x.reason,
@@ -341,12 +341,15 @@ export const LT_UPLOAD_SUFFIX_VALUATION = ' (valuation date in the base file)';
  * words are the ticket check's option (c) print; their use for this fall-back is a default. */
 export const LT_UPLOAD_SUFFIX_AS_ON = ' (review as-on date)';
 const SUFFIX_OF: Readonly<Record<UploadDateFrom, string>> = { typed: '', valuation: LT_UPLOAD_SUFFIX_VALUATION, 'as-on': LT_UPLOAD_SUFFIX_AS_ON };
+/** W-188 (D215): the providers whose records are the analyst's uploads: the statement and the bonds file. Both carry the same
+ * mark, "uploaded statement", on screen, sheets and slides. */
+export const isUploadProvider = (p: LookthroughProvider): boolean => p === 'soa-upload' || p === 'bonds-upload';
 /** W-74: the mark of a record whose provider is the uploaded statement (the engine's 'soa-upload'), as section 4 prints it,
  * for the exports (the workbook, the decks) to print the same words; undefined for any other provider. W-95: the source of the
  * date is the engine's (the method of the holding's date, uploadDateFromOf): a typed date prints as before; the base file's
  * latest Valuation Date and the review's as-on date carry their suffix. */
 export function uploadMarkOf(provider: LookthroughProvider, asOn: Value<DayNumber>): string | undefined {
-  if (provider !== 'soa-upload') return undefined;
+  if (!isUploadProvider(provider)) return undefined;
   return asOn.kind === 'value' ? `${LT_UPLOAD_MARK}, ${formatDay(asOn.v)}${SUFFIX_OF[uploadDateFromOf(asOn) ?? 'typed']}` : LT_UPLOAD_CELL_NO_DATE;
 }
 /** W-95: the source of a mark's date, for the sentences that explain a set of marks: the mark is uploadMarkOf's, built from the

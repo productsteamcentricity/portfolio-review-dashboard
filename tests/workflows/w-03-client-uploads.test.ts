@@ -239,8 +239,8 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     let s = store.get();
     assert.ok(s.clientUploads.bonds?.loaded);
     const vm = slot(s, 'bonds');
-    assert.equal(vm.chip, 'Read, not used');
-    assert.match(note(vm, 'use')![0]!, /^Read and checked; not yet used in the look-through \(default awaiting the owner\)/);
+    assert.equal(vm.chip, 'Read, not used by any holding'); // W-188: no bond of this book is named in the file
+    assert.match(note(vm, 'use')![0]!, /^7\.18% GOI 2033: not used: no bond held directly in this review has this name\.$/);
     assert.equal(plain(section4(s)), baseline, 'no figure anywhere');
     store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'statement.xlsx', bytes: STATEMENT() });
     const withStatement = plain(section4(store.get()));
@@ -290,11 +290,11 @@ describe('W-3: client look-through uploads, end to end (PMS, AIF and mutual fund
     // This file runs once in each zone (the full suite in Asia/Kolkata and in UTC); both runs must reach the same literals.
     assert.equal(texts.mark, 'uploaded statement, 30 Sep 2026 (review as-on date)');
     assert.deepEqual(texts.mix, { 'Large Cap': '70.00%', 'Small Cap': '20.00%', Others: '10.00%' });
-    assert.deepEqual(texts.chips, ['In use', 'Read, not used']);
+    assert.deepEqual(texts.chips, ['In use', 'Read, not used by any holding']);
     // W-95: the mark names the review's as-on date, a day number formatted with no time zone (engine/dates.ts formatDay)
     assert.deepEqual(String(texts.mark).match(/\b(19|20)\d\d\b/g), ['2026'], 'the mark names one date, the as-on date');
     assert.match(String(texts.soa), /^In use\. statement\.xlsx, /);
-    assert.match(String(texts.bonds), /^Read, not used\. bonds\.xlsx, /);
+    assert.match(String(texts.bonds), /^Read, not used by any holding\. bonds\.xlsx, /);
   });
 });
 

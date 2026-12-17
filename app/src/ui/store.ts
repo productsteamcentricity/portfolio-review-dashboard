@@ -264,9 +264,11 @@ export function clientUploadsOf(cu: ClientUploadsState, fallback: UploadDate | n
   // W-81: the typed date travels only with a statement read (without one there is nothing to date)
   const typed = soa !== null ? soaDateOf(cu) : null;
   if (soa === null && bonds === null) return undefined;
-  if (typed !== null) return { soa, bonds, soaDate: typed };
+  // W-188: the bonds file's records take the fall-back date (the file states none; the typed date is the statement's)
+  const b = bonds !== null && fallback !== null ? { bondsDate: fallback } : {};
+  if (typed !== null) return { soa, bonds, soaDate: typed, ...b };
   // W-95: none typed: the base file's latest Valuation Date, else the review's as-on date; none of them: as before
-  return soa !== null && fallback !== null ? { soa, bonds, soaDate: fallback.day, soaDateFrom: fallback.from } : { soa, bonds };
+  return soa !== null && fallback !== null ? { soa, bonds, soaDate: fallback.day, soaDateFrom: fallback.from, ...b } : { soa, bonds, ...b };
 }
 /** W-95 (the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): the date an uploaded statement takes
  * when the analyst typed none: the latest readable Valuation Date of the base file in use (ingest/base-file.ts), else the
