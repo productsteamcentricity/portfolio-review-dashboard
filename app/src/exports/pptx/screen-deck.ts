@@ -33,6 +33,9 @@ import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-obser
 import { c14Renderer } from './components/C-14-swot.ts';
 import { c04Renderer } from './components/C-04-market-update.ts';
 import { taxRenderers } from './components/C-34-taxation.ts'; // W-176
+import { c25Renderer } from './components/C-25-cost-analysis.ts'; // W-175
+import { portfolioCost } from '../../engine/cost.ts';
+import { buildCostVM } from '../../views/cost-vm.ts';
 import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
@@ -276,6 +279,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const printed = new Set([...r.working, ...r.attention]);
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };
+    },
+    // W-175: section 9's Portfolio Cost, for the plan, distributor and ratios set there (the family's whole book: no scope)
+    'C-25': (pptx, slide, ctx) => {
+      const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
+      return c25Renderer(buildCostVM(portfolioCost(inp.review.holdings, cost.choice, cost.erTable)), cambria)(pptx, slide, ctx);
     },
     'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
   };

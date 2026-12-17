@@ -43,6 +43,7 @@ import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrati
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
 import { MARKET_NONE, type MarketDeck } from './market-update.ts';
 import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
+import type { CostChoice, ErTable } from '../engine/cost.ts';
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -55,6 +56,8 @@ export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
 export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits inside the Downloads panel.';
 export const PICKER_TITLE = 'Presentation';
 
+/** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
+export const R_C25_SCOPE = 'Drawn for the family only: the cost analysis of section 9 is the family\'s book';
 export const R_C08_SCOPE = 'Drawn for the family only: an asset allocation slide for a client or an adviser is not built yet';
 /**
  * W-117a, decisions D21 and D36 (the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
@@ -137,6 +140,9 @@ export type DeckInputs = {
   market?: MarketDeck | { why: string };
   /** W-176: section 7's view-model at the deck's scope (store.ts taxOfDeck). Left out: no Taxation slide. */
   tax?: TaxVM;
+  /** W-175: section 9's Portfolio Cost choices and the Expense Ratio file, for C-25. Left out: Regular, every distributor,
+   * no ratio of the analyst's and no Expense Ratio file (every mutual fund then a dash, OD-9). */
+  cost?: { choice: CostChoice; erTable: ErTable | null };
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
@@ -269,6 +275,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const absent = new Map<string, string>();
   const notes: Record<string, string> = {};
   if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
+  if (scope.kind !== 'family') absent.set('C-25', R_C25_SCOPE); // W-175: 'always' at the family scope (the plan's rule)
   if (scope.kind !== 'family') absent.set('C-09', R_C09_SCOPE);
   else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));
   if (scope.kind !== 'family') absent.set('C-10', R_C10_SCOPE);

@@ -77,6 +77,8 @@ export const REFDATA_BLOCKS = Object.freeze([
   ['RATING_MAP', 'data/owner/rating-map.json'],
   // section 8 and the C-04 slides (W-171)
   ['MARKET_UPDATE', 'data/refdata/MARKET_UPDATE.json'],
+  // section 9's Portfolio Cost and C-25 (W-175)
+  ['MF_ER_TABLE', 'data/refdata/MF_ER_TABLE.json'],
 ]);
 
 /** The folders a refdata block file may come from (directly inside one of them), relative to the repository. The vendor

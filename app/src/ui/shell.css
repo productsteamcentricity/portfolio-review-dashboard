@@ -737,3 +737,7 @@ table.data.overlap-matrix tbody td { position: relative; }
 .callout.warn { border-left: 4px solid var(--c-warn); background: var(--c-warnBg); padding: 0.5rem 0.75rem; margin: 0.75rem 0; overflow-wrap: anywhere; }
 .tax-lots { margin: 0.25rem 0 0.5rem 1.5rem; font-size: 0.9rem; }
 .tax-assume input { font: inherit; text-align: right; }
+/* W-175: section 9, the Portfolio Cost ratio cells and the distributor list */
+.data.cost input.cost-er { width: 6rem; font: inherit; text-align: right; padding: 1px 4px; border: 1px solid var(--c-gold); color: var(--c-ink); background: var(--c-white); }
+.data.cost input.cost-er[data-edited="true"] { background: var(--c-cream); }
+#cost-distributor { font: inherit; max-width: 100%; }

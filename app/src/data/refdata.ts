@@ -24,7 +24,8 @@ export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_D
   /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES',
   /* the look-through's (M4b V3, W-29; data/lookthrough-sources.ts): */ 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO',
   'HYBRID_ROWS', 'RATING_MAP',
-  /* section 8 and C-04's (W-171; views/market-update.ts checks it): */ 'MARKET_UPDATE'] as const;
+  /* section 8 and C-04's (W-171; views/market-update.ts checks it): */ 'MARKET_UPDATE',
+  /* section 9's Portfolio Cost and C-25 (W-175): the Expense Ratio file, the live page's window.MF_ER_TABLE */ 'MF_ER_TABLE'] as const;
 export type BlockName = (typeof BLOCK_NAMES)[number];
 
 /** A stock's vendor returns (STOCK_RET; keyed by the normalised stock name). */
@@ -72,6 +73,8 @@ export type RefdataBlocks = {
   RATING_MAP: Record<string, unknown>;
   /** W-171: the month's Market Update slides (data/refdata/MARKET_UPDATE.json, the live page's MARKET_UPDATE_DATA). */
   MARKET_UPDATE: Record<string, unknown>;
+  /** W-175: the Expense Ratio file's base ratios by scheme key (engine/cost.ts ErTable). */
+  MF_ER_TABLE: Record<string, { r: number | null; d: number | null }>;
 };
 
 /** Reads the text of a page element by id (null when absent). The default reads this page. */

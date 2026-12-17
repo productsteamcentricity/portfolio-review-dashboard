@@ -24,6 +24,7 @@ import { S5Holdings } from './sections/s5-holdings.tsx';
 import { S6Rebalancing } from './sections/s6-rebalancing.tsx'; // W-138: the manual worksheet, part 1
 import { S8MarketUpdates } from './sections/s8-market-updates.tsx'; // W-171: the month's Market Update slides
 import { S7Taxation } from './sections/s7-taxation.tsx'; // W-176: section 7, Taxation
+import { S9Annexure } from './sections/s9-annexure.tsx'; // W-175: the Portfolio Cost
 import { SectionBoundary } from './components/error-card.tsx'; // U-56 (M13)
 import { DownloadsPanel } from './components/downloads-panel.tsx'; // W-90
 
@@ -341,6 +342,7 @@ export function App({ build, store, logos, chart }: {
       : active.id === 'rebalancing' ? <S6Rebalancing store={store} state={state} /> // W-138 (BR-3.6, U-35)
       : active.id === 'taxation' ? <S7Taxation store={store} state={state} /> // W-176 (renderTaxation)
       : active.id === 'market-updates' ? <S8MarketUpdates store={store} state={state} /> // W-171 (BR-3.8, CR-0017)
+      : active.id === 'annexure' ? <S9Annexure store={store} state={state} /> // W-175 (U-27)
       : null;
 
   return (

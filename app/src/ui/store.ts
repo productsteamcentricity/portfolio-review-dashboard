@@ -88,6 +88,8 @@ import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
 import { returnsForReview } from '../engine/returns/review-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
+import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
+import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
 
 export type AppState = {
   /**
@@ -159,6 +161,9 @@ export type AppState = {
   market: MarketState;
   /** W-176: section 7's scope and the harvest assumptions by client (family data: cleared with the review). */
   tax: TaxChoice;
+  /** W-175 (OD-10): section 9's Portfolio Cost choices (the plan, the distributor, the analyst's ratios by instrument name).
+   * Family data: a new base file and Remove clear them; never stored in the browser. */
+  cost: CostChoice;
 };
 
 /**
@@ -266,6 +271,8 @@ export const NO_CATALOGUE: CatalogueState = Object.freeze({ outcomes: null, erro
 export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
 /** Portfolio Review Only (architecture §11: the default) and no edit. */
 export const NO_OBSERVATIONS: ObservationsState = Object.freeze({ mode: 'RO' as const, edits: Object.freeze({}) });
+/** W-175: Regular plan, every distributor, no ratio of the analyst's. */
+export const NO_COST: CostChoice = Object.freeze({ plan: 'regular' as const, distributor: null, overrides: Object.freeze({}) });
 
 /**
  * A request for a review mode (architecture §11 "Switching"): refused while a check of `failing` is not met (With
@@ -342,6 +349,10 @@ export type Action =
   | { type: 'market-reset'; index: number }
   | { type: 'market-exclude'; index: number; on: boolean }
   | { type: 'tax-choice'; choice: TaxChoice } // W-176
+  // W-175: section 9's Portfolio Cost. A ratio in basis points (null: back to the file's or the default ratio).
+  | { type: 'cost-plan'; plan: CostChoice['plan'] }
+  | { type: 'cost-distributor'; name: string | null }
+  | { type: 'cost-er'; name: string; bps: number | null }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -388,7 +399,7 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), tax: taxOfDeck(s) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s) };
 }
 
 /** W-176: section 7's view-model for the slides C-34 to C-38, at the DECK's scope (a deck holds no other client's figures,
@@ -399,6 +410,11 @@ export function taxOfDeck(s: AppState): TaxVM {
   const vm = buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, { ...s.tax, scope: s.scopeKey });
   if (vm.kind === 'tax' && vm.scope !== s.scopeKey && vm.scopes.length > 1) return { kind: 'none', text: 'No Taxation figure for this client' };
   return vm;
+}
+
+/** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
+function costOfDeck(s: AppState): NonNullable<DeckInputs['cost']> {
+  return { choice: s.cost, erTable: readBlock('MF_ER_TABLE') };
 }
 
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
@@ -628,6 +644,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   scenario: WHOLE,
   market: WHOLE, // W-171: section 8's slides as the deck draws them
   tax: WHOLE, // W-176: section 7's view-model
+  cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
 };
 
 /** W-72: the uploaded files the engine reads for the performance tables and the look-through, by the serial or fingerprint the
@@ -756,6 +773,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     scenario: NO_SCENARIO, // W-132 (D72, KI-001): a new family, an unreadable file and Remove start with an empty plan
     market: NO_MARKET, // W-171: no edit, every slide in
     tax: NO_TAX, // W-176: the family scope, no assumption entered
+    cost: NO_COST, // W-175 (OD-10): a new family starts on the Regular plan, every distributor, no ratio of the analyst's
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
@@ -1163,6 +1181,19 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       case 'tax-choice': // W-176
         set({ ...state, tax: a.choice });
         return;
+      // W-175: section 9's Portfolio Cost (the deck reads the choice through deckInputsOf)
+      case 'cost-plan':
+        if (state.cost.plan !== a.plan) set({ ...state, cost: { ...state.cost, plan: a.plan } });
+        return;
+      case 'cost-distributor':
+        if (state.cost.distributor !== a.name) set({ ...state, cost: { ...state.cost, distributor: a.name } });
+        return;
+      case 'cost-er': {
+        const { [a.name]: _old, ...rest } = state.cost.overrides;
+        const ok = a.bps !== null && Number.isFinite(a.bps) && a.bps >= 0;
+        set({ ...state, cost: { ...state.cost, overrides: ok ? { ...rest, [a.name]: (a.bps as number) / 10000 } : rest } });
+        return;
+      }
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
