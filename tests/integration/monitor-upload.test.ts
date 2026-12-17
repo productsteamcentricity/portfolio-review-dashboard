@@ -93,7 +93,7 @@ describe('section 1: monitor uploads', () => {
     test('the same date counts as not newer and says so', () => {
       const vm = monitorSlotView('mf-direct', pick('mf-direct', directMonitor('31-Oct-2026')), '31 Oct 2026');
       assert.equal(vm.tone, 'warn');
-      assert.match(vm.status, /the same date counts as not newer \(default, not yet confirmed\)/);
+      assert.match(vm.status, /the same date counts as not newer\)/);
     });
     test('a later file shows no warning', () => {
       for (const [kind, w] of [['mf-regular', regularMonitor('2026-Nov-02')], ['sif', sifMonitor('30 Nov 2026')]] as const) {

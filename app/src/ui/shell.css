@@ -837,7 +837,7 @@ table.data.mfa caption { text-align: left; }
 .swot-threats .swot-title { background: var(--c-ink); color: var(--c-white); }
 .swot-list { margin: 0.5rem 0.75rem 0.75rem; padding-left: 1.1rem; }
 .swot-list li { margin: 0 0 0.45rem; line-height: 1.45; }
-.swot-empty, .swot-kept { margin: 0.5rem 0.75rem 0.75rem; color: var(--c-textSub); font-style: italic; }
+.swot-empty, .swot-kept { margin: 0.5rem 0.75rem 0.75rem; color: var(--c-textLabel); font-style: italic; }
 .swot-foot { margin-top: 0.6rem; }
 @media (max-width: 900px) { .swot-grid { grid-template-columns: minmax(0, 1fr); } }
 /* W-185 addition: Portfolio at a glance (the live page's Current Portfolio cards: a gold rule on the left) */

@@ -54,13 +54,13 @@ describe('amc (C-11): the live branches, the cap tested only', () => {
   });
   test('AMC not given: with a breach; capSafe; not capSafe; only funds without a house', () => {
     assert.equal(amcInsight(ng(false), vm([row('house', 'Alpha', 25, true), row('not-given', 'AMC not given', 5, false, 2)]), 'RO'),
-      'Alpha (25.00%) breaches the 20.00% per-AMC cap. AMC not given: 5.00% of the mutual-fund book (2 holdings) has no AMC in the base file.');
+      'Alpha (25.00%) breaches the 20.00% per-AMC cap. AMC not given: 5.00% of the mutual-fund book (2 holdings) has no AMC.');
     assert.equal(amcInsight(ng(true), vm([row('house', 'Alpha', 15), row('not-given', 'AMC not given', 3)]), 'RO'),
-      'AMC exposure is well diversified. The largest fund house is Alpha at 15.00%, within the 20.00% per-AMC cap even if it held all 3.00% of the mutual-fund book that has no AMC in the base file (1 holding).');
+      'AMC exposure is well diversified. The largest fund house is Alpha at 15.00%, within the 20.00% per-AMC cap even if it held all 3.00% of the mutual-fund book that has no AMC (1 holding).');
     assert.equal(amcInsight(ng(false), vm([row('house', 'Alpha', 18), row('not-given', 'AMC not given', 7, false, 3)]), 'RO'),
-      'The largest named fund house is Alpha at 18.00%, within the 20.00% per-AMC cap. AMC not given: 7.00% (3 holdings) has no AMC in the base file, so diversification across fund houses cannot be confirmed.');
+      'The largest named fund house is Alpha at 18.00%, within the 20.00% per-AMC cap. AMC not given: 7.00% (3 holdings) has no AMC, so diversification across fund houses cannot be confirmed.');
     assert.equal(amcInsight(ng(true), vm([row('not-given', 'AMC not given', 100, false, 2)]), 'RO'),
-      'None of the 2 mutual-fund holdings has an AMC in the base file (AMC not given, 100.00% of the mutual-fund book), so concentration by fund house cannot be assessed.');
+      'None of the 2 mutual-fund holdings has an AMC (AMC not given, 100.00% of the mutual-fund book), so concentration by fund house cannot be assessed.');
   });
   test('a client or adviser scope (no cap test): no sentence', () => {
     assert.equal(amcInsight({ capPct: null, notGiven: null } as never, vm([row('house', 'Alpha', 60)], false), 'RB'), null);

@@ -5,7 +5,6 @@
 
 import type { GlanceVM } from '../../../views/swot-vm.ts';
 import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE, type GlanceHeading } from '../../../observations/glance.ts';
-import { keptLine } from '../../../observations/swot.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize } from '../chrome.ts';
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
@@ -44,8 +43,6 @@ export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo:
   const flush = () => { if (page.length) pages.push(page); page = []; y = L.top; };
   const parts: Array<{ label: string; texts: string[] }> = GLANCE_HEADINGS.filter((g) => vm.shown.sections[g].length > 0)
     .map((g) => ({ label: `${GLANCE_BLOCK}: ${GLANCE_TITLE[g]}`, texts: vm.shown.sections[g].map(xmlSafe) }));
-  const kept = keptLine(vm.shown.keptForRb);
-  if (kept !== null) parts[parts.length - 1]!.texts.push(kept);
   for (const p of parts) {
     let rest = p.texts, cont = false;
     while (rest.length) {

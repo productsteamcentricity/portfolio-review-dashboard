@@ -239,7 +239,7 @@ function boxTexts(vm: SwotVM, q: SwotQuadrantKey): Array<{ text: string; italic:
   const b = boxLines(vm.shown[q]);
   return [
     ...(b.sentences.length > 0 ? b.sentences.map((t) => ({ text: `${BULLET} ${xmlSafe(t)}`, italic: false })) : [{ text: xmlSafe(b.empty ?? ''), italic: true }]),
-    ...(b.kept !== null ? [{ text: xmlSafe(b.kept), italic: true }] : []),
+    // b.kept (how many proposals wait for the rebalancing mode) is the analyst's, on the screen only: a Review Only deck names no other mode
   ];
 }
 

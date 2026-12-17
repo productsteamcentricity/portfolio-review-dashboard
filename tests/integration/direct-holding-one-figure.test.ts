@@ -76,6 +76,7 @@ async function deckOf(rows: readonly unknown[], mon: Mon = 'all') {
       const head = t.rows[0]?.cells.map((c) => c.text) ?? [];
       for (const r of t.rows) lines.push(r.cells.map((c) => c.text).join(' | ').replace(/\s+/g, ' '));
       if (head[0] !== C22_NAME_HEADER) continue;
+      if (!head.includes('1Y')) continue; // W-187: the family deck holds every client's Holdings tables too
       for (const r of t.rows.slice(1)) c22.set(r.cells[0]!.text, Object.fromEntries(head.slice(1).map((k, i) => [k, r.cells[i + 1]!.text])));
     }
   }

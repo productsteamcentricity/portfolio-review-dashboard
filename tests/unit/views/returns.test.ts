@@ -196,7 +196,7 @@ describe('reconciliation notes (OD-4, E-142, D13)', () => {
     assert.equal(adviser.reconciled, false);
     assert.equal(adviser.headline.fund.display.text, MISSING_MARKER);
     const note = adviser.notes.find((n) => n.id === 'not-reconciled')!.text;
-    assert.match(note, /^This scope does not reconcile to its holdings, so its XIRR figures are missing \(insufficient evidence\): Sample Flexi Cap Fund/);
+    assert.match(note, /^This scope does not reconcile to its holdings, so its own XIRR totals are missing \(insufficient evidence\): Sample Flexi Cap Fund/);
     assert.ok(!adviser.notes.some((n) => n.id === 'reconcile-d13'));
   });
 

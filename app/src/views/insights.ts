@@ -94,17 +94,17 @@ export function amcInsight(amc: Pick<AmcConcentration, 'notGiven' | 'capPct'>, v
     const names = above.map((h) => `${h.name} (${shown(h.pct.display)})`).join(', ');
     return `${names} ${above.length > 1 ? 'breach' : 'breaches'} the ${cap} per-AMC cap.`
       + (mode === 'RB' ? ' Trimming toward the cap reduces house-level concentration.' : '')
-      + (ng ? ` AMC not given: ${ngPct} of the mutual-fund book (${ngN}) has no AMC in the base file.` : '');
+      + (ng ? ` AMC not given: ${ngPct} of the mutual-fund book (${ngN}) has no AMC.` : '');
   }
   const mx = houses[0] ?? null;
   if (!ng) return mx ? `AMC exposure is well diversified. The largest fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap.` : null;
   if (!mx) {
-    return `${ng.holdingCount > 1 ? `None of the ${ng.holdingCount} mutual-fund holdings has an AMC` : 'The only mutual-fund holding has no AMC'} in the base file (AMC not given, ${ngPct} of the mutual-fund book), so concentration by fund house cannot be assessed.`;
+    return `${ng.holdingCount > 1 ? `None of the ${ng.holdingCount} mutual-fund holdings has an AMC` : 'The only mutual-fund holding has no AMC'} (AMC not given, ${ngPct} of the mutual-fund book), so concentration by fund house cannot be assessed.`;
   }
   if (amc.notGiven?.capSafe === true) {
-    return `AMC exposure is well diversified. The largest fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap even if it held all ${ngPct} of the mutual-fund book that has no AMC in the base file (${ngN}).`;
+    return `AMC exposure is well diversified. The largest fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap even if it held all ${ngPct} of the mutual-fund book that has no AMC (${ngN}).`;
   }
-  return `The largest named fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap. AMC not given: ${ngPct} (${ngN}) has no AMC in the base file, so diversification across fund houses cannot be confirmed.`;
+  return `The largest named fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap. AMC not given: ${ngPct} (${ngN}) has no AMC, so diversification across fund houses cannot be confirmed.`;
 }
 
 /** C-15 and section 4's equity: the largest ranked sector and the top-10 company share (live INS.equity). `firstSector` is

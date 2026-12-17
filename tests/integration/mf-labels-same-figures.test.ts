@@ -100,6 +100,11 @@ async function run(p: typeof BASE) {
   return { deck, book, q, tax, state, sourceId };
 }
 
+/** W-185: the at-a-glance and SWOT sentences (and their sheet rows) that break the book down BY the file's product text, as the live page's. */
+const noProductWords = (lines: readonly string[]): string[] => lines
+  .filter((l) => !/By product, the portfolio is invested|The book is predominantly \(/.test(l))
+  .map((l) => l.replace(/a single product category \([^)]*\); /, ''));
+
 describe('W-165: the same holdings under another mutual fund label give the same figures everywhere', () => {
   for (const [name, p] of Object.entries(VARIANTS)) {
     test(`"Mutual Funds" against ${name}: screen state, deck, workbook and tax classes agree (product text aside)`, async () => {
@@ -112,8 +117,8 @@ describe('W-165: the same holdings under another mutual fund label give the same
         assert.deepEqual(r.q.funds.map((f) => Math.round(v(f.sharePct) * 100) / 100), [77.78, 22.22]);
       }
       assert.deepEqual(b.tax, a.tax, 'the tax classes');
-      assert.deepEqual(b.deck, a.deck, 'the deck');
-      assert.deepEqual(b.book, a.book, 'the workbook');
+      assert.deepEqual(noProductWords(b.deck), noProductWords(a.deck), 'the deck');
+      assert.deepEqual(noProductWords(b.book), noProductWords(a.book), 'the workbook');
       const diff = b.state.filter((x, i) => x !== a.state[i]);
       assert.equal(b.state.length, a.state.length, 'the screen state has the same shape');
       assert.deepEqual(diff, [], 'the screen state');

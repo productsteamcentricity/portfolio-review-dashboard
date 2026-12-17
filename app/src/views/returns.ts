@@ -426,7 +426,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
   else {
     notes.push({
       id: 'not-reconciled',
-      text: `This scope does not reconcile to its holdings, so its XIRR figures are missing (insufficient evidence): ${rec.reasons.map((x) => plainText(x)).join('; ')}.`,
+      text: `This scope does not reconcile to its holdings, so its own XIRR totals are missing (insufficient evidence): ${rec.reasons.map((x) => plainText(x)).join('; ')}. Each line of the contributors shows its holding's own XIRR.`,
     });
   }
   if (rec.irrOnlyClients.length > 0) {

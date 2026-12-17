@@ -41,7 +41,7 @@ import { FAMILY_SCOPE_KEY, scopeNoteOf, scopeOf, type LtLine } from './equity-an
 import { compositionFor, indexStateOf, noObservationLine } from '../../../views/observations-vm.ts';
 import { deckGlanceOf, deckObservationsOf, deckScopeOf, deckSwotOf } from '../../../views/deck-picker-vm.ts';
 import type { GlanceVM, SwotVM } from '../../../views/swot-vm.ts';
-import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../../observations/swot.ts';
+import { boxLines, SWOT_QUADRANTS, SWOT_TITLE } from '../../../observations/swot.ts';
 import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../../observations/glance.ts';
 import { dayToIso } from '../../../engine/dates.ts';
 import {
@@ -184,26 +184,23 @@ export function observationsSheet(obs: ObservationsExport, opts: ObservationsShe
 }
 
 /** W-185: the SWOT block under the observations: the four boxes of section 3, a row per sentence (Subject: the box), the empty
- * line of a box with none and its kept line as Notes, then what the boxes rest on. */
+ * line of a box with none as a Note (how many proposals wait for the rebalancing mode is on the screen only), then what the boxes rest on. */
 export function swotRows(vm: SwotVM): Row[] {
   const rows: Row[] = [{ row: strCell(ROW_SWOT), note: vm.familyOnly !== null ? strCell(vm.familyOnly) : null }];
   for (const q of SWOT_QUADRANTS) {
     const b = boxLines(vm.shown[q]);
     for (const t of b.sentences) rows.push({ row: strCell(ROW_SWOT), subject: strCell(SWOT_TITLE[q]), slide: strCell(t) });
     if (b.empty !== null) rows.push({ row: strCell(ROW_SWOT), subject: strCell(SWOT_TITLE[q]), note: strCell(b.empty) });
-    if (b.kept !== null) rows.push({ row: strCell(ROW_SWOT), subject: strCell(SWOT_TITLE[q]), note: strCell(b.kept) });
   }
   rows.push({ row: strCell(ROW_SWOT), note: strCell(vm.footnote) });
   return rows;
 }
 
-/** W-185 addition: the glance block at the top: a row per sentence (Subject: its heading), then the kept line. */
+/** W-185 addition: the glance block at the top: a row per sentence (Subject: its heading). */
 export function glanceRows(vm: GlanceVM): Row[] {
   const rows: Row[] = [];
   if (vm.familyOnly !== null) rows.push({ row: strCell(ROW_GLANCE), note: strCell(vm.familyOnly) });
   for (const g of GLANCE_HEADINGS) for (const t of vm.shown.sections[g]) rows.push({ row: strCell(ROW_GLANCE), subject: strCell(GLANCE_TITLE[g]), slide: strCell(t) });
-  const k = keptLine(vm.shown.keptForRb);
-  if (k !== null) rows.push({ row: strCell(ROW_GLANCE), note: strCell(k) });
   return rows;
 }
 
