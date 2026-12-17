@@ -13,6 +13,7 @@
 // holding without a market value (OD-8) is left out, as the live model leaves it out; a blank Asset label stays unknown
 // (OD-7), so such a holding is not an equity fund here. Pure.
 
+import { isMutualFundHolding } from './classify/mutual-fund.ts';
 import type { Holding } from '../model/holding.ts';
 
 export type RiskMetric = 'beta' | 'sd' | 'alpha' | 'sortino' | 'sharpe' | 'corr' | 'ir' | 'dc' | 'r3y';
@@ -164,8 +165,7 @@ export const CAT_ORDER: readonly string[] = ['Large Cap Fund', 'Large Cap', 'Lar
 export function isEquityMf(h: Holding): boolean {
   // the asset class the base file's label reads as (OD-7), as the live model's h.asset: a blank label is read from the row
   if (h.assetClass !== 'Equity') return false;
-  const product = (h.productLabel ?? '').trim().toLowerCase();
-  if (!/\bmutual\b/.test(product) && !/\bmf\b/.test(product)) return false;
+  if (!isMutualFundHolding(h)) return false; // the one reader of a mutual fund (D195): "MFs", "M.F." and "SIP" are the fund they are
   const cat = (h.categoryLabel ?? '').trim();
   return !(cat && NON_EQUITY_RE.test(cat));
 }

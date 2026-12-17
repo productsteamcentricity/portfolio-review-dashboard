@@ -28,7 +28,7 @@ let n = 0;
 function h(name: string, cmv: number, o: { cat?: string; key?: string } = {}): Holding {
   n++;
   return {
-    id: `h${n}` as HoldingId, instrumentName: name, categoryLabel: o.cat ?? 'Flexi Cap Fund', assetClass: 'Equity', productLabel: 'Mutual Funds',
+    id: `h${n}` as HoldingId, instrumentName: name, categoryLabel: o.cat ?? 'Flexi Cap Fund', assetClass: 'Equity', productLabel: 'Mutual Funds', product: 'Mutual Funds',
     inclusion: { status: 'included' }, cmv: { kind: 'value', v: cmv, unit: 'crore' },
     instrument: { productClass: 'MF', nameKey: name, vendorKey: o.key ?? name, resolution: { method: 'name-match', confidence: 'exact' } },
   } as unknown as Holding;
