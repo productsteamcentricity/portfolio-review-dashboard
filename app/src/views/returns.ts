@@ -225,7 +225,7 @@ export const NO_CONTRIBUTOR_TEXT = 'No line contributes positively, so no line i
 export const NO_CONTRIBUTOR_DECK_TEXT = 'No line contributes positively, so no line is called a contributor.';
 
 /** The empty state of section 4. */
-export const RETURNS_EMPTY = 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.';
+export const RETURNS_EMPTY = 'The returns of the family, each client and each distributor appear here once a transactions (IRR) file is accepted in section 1.';
 
 /** The " pp" suffix of a contribution in percentage points. */
 export const PP_SUFFIX = ' pp';

@@ -427,7 +427,7 @@ async function runMode({ browser, mode, files, expect }) {
   await page.waitFor(`Boolean(document.getElementById('analytics-scope'))`, 10000);
   const l0 = await page.eval(LOOKTHROUGH);
   expect('section 4 opens with the base file alone: the picker, the equity look-through of the family, the own "nothing yet" sentence of the returns',
-    (l0.exposure ?? '').startsWith(files.lookthrough[0].exposure) && l0.returnsEmpty === 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.', l0);
+    (l0.exposure ?? '').startsWith(files.lookthrough[0].exposure) && l0.returnsEmpty === 'The returns of the family, each client and each distributor appear here once a transactions (IRR) file is accepted in section 1.', l0);
   // 3c. A28 (M5): section 3, every scope; the mode selector; an edit with the keyboard
   await tab('observations');
   await page.waitFor(`Boolean(document.getElementById('review-mode-RO'))`, 10000);
