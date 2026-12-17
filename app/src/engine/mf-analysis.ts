@@ -287,7 +287,7 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
     risk.push([b(name), t(' has an annualised standard deviation of '), b(fv(rd.sd)), t(`, ${good ? 'lower' : 'higher'} than the ${rrCat} universe average of ${fv(uni.sd)}, ${good ? 'indicating relatively contained volatility within the category' : 'suggesting elevated price volatility compared to category peers'}.`)]);
   }
   if (isN(rd.beta) && isN(uni.beta)) {
-    risk.push([t('With a beta of '), b(fv(rd.beta)), t(` (universe avg: ${fv(uni.beta)}), the fund is ${Number(rd.beta) > Number(uni.beta) ? 'more' : 'less'} sensitive to benchmark movements than its category peers${Number(rd.beta) < 1 ? ', behaving more defensively in volatile markets.' : '.'}`)]);
+    risk.push([t('With a beta of '), b(fv(rd.beta)), t(` (universe avg: ${fv(uni.beta)}), the fund is ${Number(rd.beta) > Number(uni.beta) ? 'more' : 'less'} sensitive to benchmark movements than its category peers${Number(rd.beta) < 1 && Number(rd.beta) <= Number(uni.beta) ? ', behaving more defensively in volatile markets.' : '.'}`)]);
   }
   if (isN(rd.dc) && isN(uni.dc)) {
     const good = Number(rd.dc) < Number(uni.dc);
@@ -311,7 +311,7 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   }
   if (isN(rd.ir) && isN(uni.ir)) {
     const good = Number(rd.ir) > Number(uni.ir);
-    ra.push([t('The information ratio of '), b(fv(rd.ir)), t(` is ${good ? 'above' : 'below'} the universe average of ${fv(uni.ir)}${good ? ', reflecting consistent active outperformance per unit of active risk.' : ', indicating inconsistent or insufficient active returns relative to active risk.'}`)]);
+    ra.push([t('The information ratio of '), b(fv(rd.ir)), t(` is ${good ? 'above' : 'below'} the universe average of ${fv(uni.ir)}${good ? (Number(rd.ir) > 0 ? ', reflecting consistent active outperformance per unit of active risk.' : ', though it is not positive, so no active outperformance is shown.') : ', indicating inconsistent or insufficient active returns relative to active risk.'}`)]);
   }
   if (ra.length) paras.push({ heading: 'Risk-Adjusted Performance', runs: join(ra) });
 

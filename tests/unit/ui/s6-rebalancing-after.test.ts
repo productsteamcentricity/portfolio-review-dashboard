@@ -11,7 +11,7 @@ import { h } from 'preact';
 import { deckInputsOf, rbChecksOf, type Store } from '../../../app/src/ui/store.ts';
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
 import { familyA, planned, entry } from '../../helpers/rebalancing-plan.ts';
-import { holdSheetVM, draftRationale, RB } from '../../../app/src/views/rebalancing-after.ts';
+import { holdSheetVM, draftRationale, pairRows, RB } from '../../../app/src/views/rebalancing-after.ts';
 import { afterPlanScreenVM, rbDeckVMs } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { deckPlanOf, R_RB_INVALID, R_RB_SCOPE, RB_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
 import { addRowInput } from '../../../app/src/views/worksheet-vm.ts';
@@ -233,5 +233,20 @@ describe('W-177 V-183 fixes', () => {
     const sheet = holdSheetVM(s.review!, s.afterPlan!.plan, s.afterPlan!.outcome);
     for (const name of excluded) assert.ok(!sheet.rows.some((r) => r.label === name), name);
     assert.ok(!sheet.rows.some((r) => r.level !== 'grand' && r.cmv === '0.00' && r.reb === '0.00'), 'no row at 0.00 before and after');
+  });
+});
+
+describe('W-177: a line that leaves a top list (Rebalancing Impact)', () => {
+  test('shows its own share on each side, taken out of the Other row, and each column still adds up', () => {
+    const line = (label: string, v: number, kind = 'component') => ({ key: label, label, kind, cr: { kind: 'value', v }, pct: { kind: 'value', v } });
+    const tab = (rows: ReturnType<typeof line>[]) => ({ rows: rows.map((l) => ({ key: l.key, label: l.label, kind: l.kind, pct: { value: l.pct } })) }) as never;
+    const all = (rows: ReturnType<typeof line>[]) => ({ lines: rows }) as never;
+    const cur = [line('Alpha Ltd', 40), line('Beta Ltd', 35), line('Gamma Ltd', 15), line('Delta Ltd', 10)];
+    const post = [line('Gamma Ltd', 45), line('Alpha Ltd', 30), line('Beta Ltd', 20), line('Delta Ltd', 5)];
+    const top = (x: typeof cur) => [...x.slice(0, 2), line('Other companies', x[2]!.pct.v + x[3]!.pct.v, 'folded')];
+    const rows = pairRows(tab(top(cur)), tab(top(post)), { a: all(cur), b: all(post) });
+    assert.deepEqual(rows.map((r) => [r.label, r.cur, r.post, r.change]), [
+      ['Gamma Ltd', '15.00', '45.00', '+30.00'], ['Alpha Ltd', '40.00', '30.00', '-10.00'], ['Beta Ltd', '35.00', '20.00', '-15.00'], ['Other companies', '10.00', '5.00', '-5.00']]);
+    for (const k of ['cur', 'post'] as const) assert.equal(rows.reduce((s, r) => s + Number(r[k]), 0), 100);
   });
 });

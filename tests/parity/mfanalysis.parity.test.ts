@@ -72,6 +72,14 @@ function asLiveHtml(ps: readonly Paragraph[]): string {
   return ps.map((p) => `<p><u><b>${p.heading.replace(/&/g, '&amp;')}</b></u><br>${p.runs.map((r) => (r.tone ? `<b style="color:${COLOUR[r.tone]};">${r.text}</b>` : r.bold ? `<b>${r.text}</b>` : r.text)).join('')}</p>`).join('');
 }
 
+/** The live words with two clauses read by their own figures: "more defensively" is left out of a sentence that says the fund is
+ * more sensitive than its peers, and an information ratio at or below zero is not called outperformance. */
+function asWritten(html: string): string {
+  return html
+    .replace(/(the fund is more sensitive to benchmark movements than its category peers), behaving more defensively in volatile markets\./, '$1.')
+    .replace(/(The information ratio of <b>(-[\d.]+|0\.00)<\/b> is above the universe average of [-\d.]+), reflecting consistent active outperformance per unit of active risk\./, '$1, though it is not positive, so no active outperformance is shown.');
+}
+
 function compareRun(run: string, model: any, host: ReturnType<typeof loadLegacyHost>, holdings: Parameters<typeof mfAnalysis>[0]['holdings']): void {
   runs++;
   const L = legacyMfa(host, model);
@@ -129,7 +137,7 @@ function compareRun(run: string, model: any, host: ReturnType<typeof loadLegacyH
     if (l.name !== n.title) push('rationale', 'name', String(i), l.name, n.title);
     if (`${l.cat} · CMV ${l.cmv}` !== n.sub) push('rationale', 'sub', l.name, `${l.cat} · CMV ${l.cmv}`, n.sub);
     const nh = asLiveHtml(n.paragraphs);
-    if (l.html !== nh) push('rationale', 'html', l.name, l.html, nh);
+    if (asWritten(l.html) !== nh) push('rationale', 'html', l.name, asWritten(l.html), nh);
   });
   const footer = /<div id="mfa-modal-footer">(.*?)<\/div>/.exec(L.html)?.[1]?.replace(/&amp;/g, '&');
   const nf = Object.values(vm.rationale)[0]?.footer;

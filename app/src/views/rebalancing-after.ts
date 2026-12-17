@@ -16,7 +16,7 @@ import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
 import type { AssetAllocation, DisplayUnit, Review } from '../model/review.ts';
 import type { Paise, ScenarioAction, ScenarioOutcome, ScenarioPlan } from '../model/scenario.ts';
-import type { HoldingLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
+import type { HoldingLookthrough, LookthroughSeries, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { PerformanceResult, Tenor } from '../engine/returns/performance.ts';
 import type { DebtVM, EquityVM, LtRow, LtTable } from './lookthrough-vm.ts';
 import type { OverlapVM } from './overlap-vm.ts';
@@ -320,8 +320,10 @@ export type ImpactRowVM = { key: string; label: string; cur: string; post: strin
 export type ImpactTableVM = { id: string; title: string; rows: ImpactRowVM[] };
 export type ImpactVM = { equity: ImpactTableVM[] | null; debt: ImpactTableVM[] | null; note: string };
 
-/** Live pair(): every label of either side, the share on each (0 when absent), largest of the two first. */
-export function pairRows(a: LtTable | null, b: LtTable | null): ImpactRowVM[] {
+/** Live pair(): every label of either side, the share on each (0 when absent), largest of the two first. A line one side folds
+ * into its "Other" row (it left that side's top list) shows its own share of the whole series, taken out of that row, never 0;
+ * so each column still adds up. */
+export function pairRows(a: LtTable | null, b: LtTable | null, all: { a?: LookthroughSeries; b?: LookthroughSeries } = {}): ImpactRowVM[] {
   const m = new Map<string, { label: string; a: number; b: number }>();
   const order: string[] = [];
   const take = (t: LtTable | null, side: 'a' | 'b'): void => {
@@ -335,6 +337,12 @@ export function pairRows(a: LtTable | null, b: LtTable | null): ImpactRowVM[] {
   };
   take(a, 'a');
   take(b, 'b');
+  for (const [side, t, s] of [['a', a, all.a], ['b', b, all.b]] as const) {
+    const other = t?.rows.find((r) => r.kind === 'folded');
+    if (!s || !other) continue;
+    const listed = new Set(t!.rows.map((r) => r.label));
+    for (const l of s.lines) if (l.kind === 'component' && l.pct.kind === 'value' && !listed.has(l.label) && m.has(l.label)) { m.get(l.label)![side] = l.pct.v; m.get(other.label)![side] -= l.pct.v; }
+  }
   // a stable sort: equal largest shares keep their first-seen order (live Array.prototype.sort is stable)
   order.sort((x, y) => Math.max(m.get(y)!.a, m.get(y)!.b) - Math.max(m.get(x)!.a, m.get(x)!.b));
   return order.map((k) => {
@@ -347,16 +355,18 @@ export function pairRows(a: LtTable | null, b: LtTable | null): ImpactRowVM[] {
 const hasEquity = (vm: EquityVM | null): vm is EquityVM => !!vm && vm.exposure.value.kind === 'value' && vm.exposure.value.v > 0;
 const hasDebt = (vm: DebtVM | null): vm is DebtVM => !!vm && vm.exposure.value.kind === 'value' && vm.exposure.value.v > 0;
 
-export function impactVM(cur: { equity: EquityVM | null; debt: DebtVM | null }, post: { equity: EquityVM | null; debt: DebtVM | null }, note: string): ImpactVM {
+export function impactVM(cur: { equity: EquityVM | null; debt: DebtVM | null }, post: { equity: EquityVM | null; debt: DebtVM | null }, note: string, whole: { cur: ScopeLookthrough | null; post: ScopeLookthrough | null } = { cur: null, post: null }): ImpactVM {
+  const c = whole.cur;
+  const p = whole.post;
   const equity = hasEquity(cur.equity) && hasEquity(post.equity) ? [
-    { id: 'rb-impact-mcap', title: 'Market-Cap Allocation', rows: pairRows(cur.equity.marketCap, post.equity.marketCap) },
-    { id: 'rb-impact-sectors', title: 'Top Sectors', rows: pairRows(cur.equity.sectors, post.equity.sectors) },
-    { id: 'rb-impact-stocks', title: 'Top Underlying Holdings', rows: pairRows(cur.equity.companies, post.equity.companies) },
+    { id: 'rb-impact-mcap', title: 'Market-Cap Allocation', rows: pairRows(cur.equity.marketCap, post.equity.marketCap, { a: c?.equity.marketCap, b: p?.equity.marketCap }) },
+    { id: 'rb-impact-sectors', title: 'Top Sectors', rows: pairRows(cur.equity.sectors, post.equity.sectors, { a: c?.equity.sectors, b: p?.equity.sectors }) },
+    { id: 'rb-impact-stocks', title: 'Top Underlying Holdings', rows: pairRows(cur.equity.companies, post.equity.companies, { a: c?.equity.companies, b: p?.equity.companies }) },
   ] : null;
   const debt = hasDebt(cur.debt) && hasDebt(post.debt) ? [
-    { id: 'rb-impact-ratings', title: 'Credit Rating', rows: pairRows(cur.debt.ratings, post.debt.ratings) },
-    { id: 'rb-impact-dsectors', title: 'Sector', rows: pairRows(cur.debt.sectors, post.debt.sectors) },
-    { id: 'rb-impact-issuers', title: 'Top Issuers', rows: pairRows(cur.debt.issuers, post.debt.issuers) },
+    { id: 'rb-impact-ratings', title: 'Credit Rating', rows: pairRows(cur.debt.ratings, post.debt.ratings, { a: c?.debt.ratings, b: p?.debt.ratings }) },
+    { id: 'rb-impact-dsectors', title: 'Sector', rows: pairRows(cur.debt.sectors, post.debt.sectors, { a: c?.debt.sectors, b: p?.debt.sectors }) },
+    { id: 'rb-impact-issuers', title: 'Top Issuers', rows: pairRows(cur.debt.issuers, post.debt.issuers, { a: c?.debt.issuers, b: p?.debt.issuers }) },
   ] : null;
   return { equity, debt, note };
 }

@@ -76,7 +76,7 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
     houses, housesWhy: HOUSES_NONE,
     post: { ...post, why },
     overlap: { vm: ov, why: why ?? OVERLAP_POST_NONE },
-    impact: impactVM(cur, post, miss), impactWhy: why ?? IMPACT_NONE,
+    impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), impactWhy: why ?? IMPACT_NONE,
     proposed: proposedPerfVM(after.proposed, perf, after.proposedPerformance, unit),
     miss,
   };
@@ -101,7 +101,7 @@ export function rbDeckVMs(inp: { review: Pick<Review, 'holdings' | 'clients' | '
   const proposed = proposedPerfVM(after.proposed, perf, after.proposedPerformance, unit);
   const out: RbDeckVMs = {
     post: { ...post, why }, overlap: postOverlapVM(after, review, unit, inp.overlap.thresholdPct),
-    impact: impactVM(cur, post, miss), proposed, sheet: holdSheetVM(review, after.plan, after.outcome), miss,
+    impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), proposed, sheet: holdSheetVM(review, after.plan, after.outcome), miss,
   };
   deckMemo.set(after, { key, out });
   return out;
