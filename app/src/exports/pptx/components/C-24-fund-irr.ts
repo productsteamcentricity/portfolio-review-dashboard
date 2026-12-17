@@ -6,7 +6,8 @@
 // (a contributor that is also a drag) is drawn in both, as the screen draws it. A list with no line shows the screen's
 // sentence for it ("<title>: <empty sentence>", ui/components/contributions-table.tsx). Lists that do not fit one slide
 // continue on further slides, "(n/N)" in the title and "(continued)" on the list's label; no list or line is dropped.
-// Included only when IRR data is present (the 'data' rule): without a returns view-model there is no slide. Every figure
+// W-186 (D213 (5); W184-4): each line's market value in the review's unit, as the live slide; without a transactions file
+// the slide is drawn from the base file's XIRRs (views/returns.ts contributorsVMOf), its source sentence saying so. Every figure
 // is a Figure of the view-model; nothing here computes a value. The Annexure tree page (C-24:tree, Q-48) is not built:
 // the renderer refuses it. Not wired to a screen: A31 wires the deck.
 
@@ -27,6 +28,8 @@ import {
   addOverflow, C21_LAYOUT, displayText, fitFootnote, headerCell, markedRuns, measuredRowHeight, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
+import { STATUS } from '../../../model/status.ts';
+import { missing } from '../../../engine/value.ts';
 
 export const C24_ID = 'C-24';
 export const C24_TITLE = 'Contributors and Laggards';
@@ -38,8 +41,11 @@ export const C24_TITLE = 'Contributors and Laggards';
  */
 export const C24_LISTS: readonly ReturnsListId[] = ['contributors', 'laggards', 'drags'];
 
-/** The column heads of section 4's contributions table (ui/components/contributions-table.tsx). */
-export const C24_HEADERS = ['Instrument', 'Allocation', 'XIRR', 'Contribution'] as const;
+/** The column heads of section 4's contributions table (ui/components/contributions-table.tsx); W-186 (W184-4): with the
+ * live slide's Market Value column in the review's unit, the second. */
+export const C24_HEADERS = ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'Contribution'] as const;
+/** The heads for a scope: the market value headed in its unit (C24_HEADERS for Crore). */
+export const c24Headers = (scope: Pick<ReturnsScopeVM, 'unitHeader'>): string[] => C24_HEADERS.map((h, i) => (i === 1 ? `Market Value ${scope.unitHeader ?? '(Cr.)'}` : h));
 
 const n = (s: string): string => `${C24_ID} ${s}`;
 export const C24_NAMES = {
@@ -48,7 +54,11 @@ export const C24_NAMES = {
   empty: (id: ReturnsListId): string => n(`${id} empty`),
 } as const;
 
-const FIELDS = ['allocation', 'xirr', 'contribution'] as const;
+const FIELDS = ['cmv', 'allocation', 'xirr', 'contribution'] as const;
+/** A line's figure of a column; a view-model made by hand may leave out the market value (a dash). */
+const NO_CMV: Figure['value'] = missing(STATUS.NOT_AVAILABLE, 'not given');
+const BLANK_CMV: Figure = { key: '', value: NO_CMV, shown: NO_CMV, display: { text: '', marker: null, footnoteStatus: null, negative: false }, notes: [] };
+const fieldOf = (r: ReturnsContributionRow, f: (typeof FIELDS)[number]): Figure => (f === 'cmv' ? r.cmv ?? BLANK_CMV : r[f]);
 
 export const C24_LAYOUT = {
   /**
@@ -57,8 +67,8 @@ export const C24_LAYOUT = {
    * awaiting the owner.
    */
   panels: [
-    { x: 13, colW: [233, 70, 70, 80] },
-    { x: 486, colW: [241, 70, 70, 80] },
+    { x: 13, colW: [173, 60, 70, 70, 80] },
+    { x: 486, colW: [181, 60, 70, 70, 80] },
   ],
   /** A band's section labels at its top; its tables 25.5 pt lower (the C-08 and C-21 spacing). */
   top: 76,
@@ -87,7 +97,7 @@ function rowCells(r: ReturnsContributionRow, marked: boolean): PptxTableCell[] {
   return [
     { text: r.label, options: { ...base, align: 'left', margin: [m[0] as number, m[1] as number, m[2] as number, m[3] as number] } },
     ...FIELDS.map((f): PptxTableCell => {
-      const d = r[f].display;
+      const d = fieldOf(r, f).display;
       const ms = [...(d.marker ? [d.marker] : []), ...(marked && f === 'xirr' ? [C24_BASE_MARKER] : [])];
       // §2.3, KI-090: a negative figure red (no black row here).
       return { text: markedRuns(d.text, ms), options: { ...base, color: d.negative ? colour('negative') : colour('textBody'), align: 'center' } };
@@ -237,8 +247,8 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const measured: Measured[] = lists.map((list, i) => {
     const panel = i % 2;
     const colW = (L.panels[panel] as { colW: readonly number[] }).colW;
-    const headerH = measuredRowHeight([...C24_HEADERS], colW, colW.map(() => margin), true, measure);
-    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(r[f].display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : ''))], colW, colW.map(() => margin), false, measure)]));
+    const headerH = measuredRowHeight(c24Headers(scope), colW, colW.map(() => margin), true, measure);
+    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(fieldOf(r, f).display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : ''))], colW, colW.map(() => margin), false, measure)]));
     const w = colW.reduce((a, x) => a + x, 0);
     const emptyH = Math.max(L.emptyH, measure.lines(c24EmptyText(list), typeSize('body'), false, w) * typeSize('body') * 1.2);
     return { list, panel, colW, headerH, heights, emptyH };
@@ -257,7 +267,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   // base's pages and the scope label stays on the face.
   let bothCountOnly = false;
   const explainingOf = (rows: readonly ReturnsContributionRow[]): string[] => {
-    const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => r[f]));
+    const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => fieldOf(r, f)));
     const ids = new Set(shown.flatMap((f) => f.notes));
     const source = sourceOf(rows);
     // W-152 (amendment 4 of ticket check 26): with a refused-joins note, each of the two notes is protected when a printed
@@ -375,13 +385,13 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
         text: piece.continued ? `${piece.list.title} (continued)` : piece.list.title, name: C24_NAMES.sectionLabel(piece.list.id),
       });
       const rowH = [m.headerH, ...piece.rows.map((r) => m.heights.get(r) as number)];
-      slide.addTable([C24_HEADERS.map(headerCell), ...piece.rows.map((r) => rowCells(r, isMarked(r)))], {
+      slide.addTable([c24Headers(scope).map(headerCell), ...piece.rows.map((r) => rowCells(r, isMarked(r)))], {
         ...inchBox({ x, y: piece.y + L.labelH, w, h: rowH.reduce((a, b) => a + b, 0) }),
         colW: m.colW.map((c) => c / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
         margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C24_NAMES.table(piece.list.id),
       });
       piece.rows.forEach((r, i) => {
-        FIELDS.forEach((f, c) => figures.push({ key: r[f].key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(r[f].display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : '') }));
+        FIELDS.forEach((f, c) => figures.push({ key: fieldOf(r, f).key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(fieldOf(r, f).display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : '') }));
       });
     }
   });

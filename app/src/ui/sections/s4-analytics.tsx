@@ -12,7 +12,7 @@ import type { AppState, Store } from '../store.ts';
 import { baseAccepted } from '../store.ts';
 import { refusedUploadLine } from '../../views/client-upload-report.ts';
 import type { HoldingId } from '../../model/ids.ts';
-import { ReturnsView } from '../components/returns-view.tsx';
+import { ContributorsGroup, ReturnsView } from '../components/returns-view.tsx';
 import { ScopePicker } from '../components/scope-picker.tsx';
 import { scopeOptions } from '../../views/scope-options.ts';
 import { EquityLookthrough } from '../components/lookthrough-equity.tsx';
@@ -20,7 +20,7 @@ import { DebtLookthrough } from '../components/lookthrough-debt.tsx';
 import { asOnOf } from '../../data/refdata.ts';
 import { returnDataDay } from '../../data/performance-sources.ts';
 import type { Value, DayNumber } from '../../model/value.ts';
-import { RETURNS_EMPTY } from '../../views/returns.ts';
+import { BASE_XIRR_TEXT, contributorsVMOf, RETURNS_EMPTY } from '../../views/returns.ts';
 import { allocationVM, debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { AllocationVM, DebtVM, EquityVM } from '../../views/lookthrough-vm.ts';
@@ -107,6 +107,7 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const allocation = vms?.allocation ?? null;
   const debt = vms?.debt ?? null;
   const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
+  const baseScope = returns ? null : contributorsVMOf(null, review).scopes.find((s) => s.key === key && s.lists.some((l) => l.rows.length > 0)) ?? null;
   // W-78: one line while the statement slot of section 1 reports a refusal (only while that slot is usable, as the slot itself)
   const refused = baseAccepted(state) ? refusedUploadLine(state.clientUploads.soa) : null;
   return (
@@ -140,9 +141,13 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
       {returns && returnsScope
         ? <ReturnsView vm={returns} scope={returnsScope} />
         : (
-          <div class="empty-state">
-            <p class="empty-lead" id="returns-empty">{returns ? (returns.advisorText ?? RETURNS_EMPTY) : RETURNS_EMPTY}</p>
-          </div>
+          <>
+            <div class="empty-state">
+              <p class="empty-lead" id="returns-empty">{returns ? (returns.advisorText ?? RETURNS_EMPTY) : RETURNS_EMPTY}</p>
+            </div>
+            {/* W-186 (D213 (5)): without a transactions file, the contributors from the base file's XIRRs, as live */}
+            {!returns && baseScope ? <ContributorsGroup scope={baseScope} lead={BASE_XIRR_TEXT} /> : null}
+          </>
         )}
     </>
   );

@@ -9,7 +9,8 @@
 //   - C-21 holdings: one client only; for the family (and an adviser) unavailable with the reason;
 //   - C-22 performance: when the review has performance tables, the family scope only (the tables are the family's);
 //     Direct Equity is never in a deck (its 1Y, 3Y and 5Y CAGR variant is not built); the Regular plans' tables;
-//   - C-24 contributors and laggards: when IRR data is loaded and has the scope;
+//   - C-24 contributors and laggards: when IRR data is loaded and has the scope; without it (W-186, D213 (5)) from the base
+//     file's XIRRs, as live, when a line of the scope has one;
 //   - A33 (M4c): C-15 equity analytics, C-16 debt analytics and C-17 overlap matrix for the scope picked in section 4 when
 //     THAT scope's look-through has what the slide needs (else unavailable with the reason); C-17 for the funds ticked and the
 //     threshold set in section 4's overlap; C-11 AMC allocation for every scope (the fund-house view-model is built per scope;
@@ -21,6 +22,7 @@
 //     C-07 Review snapshot in Review Only mode only, exactly one per deck; in Review with Rebalancing mode it is
 //     unavailable with its reason (the RB variant is not built). Defaults awaiting the owner, as the rules above.
 
+import { contributorsVMOf } from './returns.ts';
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
@@ -83,7 +85,8 @@ export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope pic
 export const R_C22_NONE = 'No holding has a performance table';
 export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a deck: its 1Y, 3Y and 5Y CAGR variant is not built';
 export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
-export const R_C24_NONE = 'No IRR data: accept a transactions (IRR) file in section 1';
+/** W-186: without a transactions file the slide takes the base file's XIRRs; absent only when no holding of the scope has one. */
+export const R_C24_NONE = 'No holding of this scope has an XIRR in the base file, and no transactions (IRR) file is accepted';
 export const R_C24_SCOPE = 'The IRR data has no line for this scope';
 export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built (default awaiting the owner).';
 export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
@@ -363,8 +366,11 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   if (scope.kind !== 'family') absent.set('C-22', R_C22_SCOPE);
   else if (perf.vm.buckets.length === 0) absent.set('C-22', perf.directEquityLeftOut ? R_C22_DE_ONLY : R_C22_NONE);
   else notes['C-22'] = perf.directEquityLeftOut ? `${NOTE_C22_PLAN} ${NOTE_C22_DE}` : NOTE_C22_PLAN;
-  if (!inp.returns) absent.set('C-24', R_C24_NONE);
-  else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
+  // W-186 (D213 (5)): as live, without a transactions file the slide is drawn from the base file's XIRRs
+  // (absent then, as the live slide, when no line of the scope has an XIRR)
+  const contrib = contributorsVMOf(inp.returns, inp.review).scopes.find((x) => x.key === scope.key);
+  if (!contrib) absent.set('C-24', R_C24_SCOPE);
+  else if (!inp.returns && !contrib.lists.some((l) => l.rows.length > 0)) absent.set('C-24', R_C24_NONE);
   // W-171: the month's Market Update slides, the same at every scope (they are not the client's data)
   const market = inp.market ?? { why: MARKET_NONE };
   if ('why' in market) absent.set('C-04', market.why);
