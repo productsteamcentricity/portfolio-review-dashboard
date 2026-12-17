@@ -59,3 +59,11 @@ export function frameDeckFileName(vm: OverviewVM, what: { kind: 'full' } | { kin
   const name = what.kind === 'full' ? 'Portfolio_Review' : what.kind === 'picked' ? 'Selected_Slides' : fileSlug(what.title);
   return `${stem(vm, scopePart ? `${name}_${scopePart}` : name)}.pptx`;
 }
+
+/** W-192: the overlap picture of section 4 (live downloadOvImage, "Overlap Matrix_<family>_<date>.png"), named by the rules of
+ * the other downloads: "<family>_Overlap_Matrix[_<scope>]_<YYYY-MM-DD or no-date>[_PREVIEW].png", `scopePart` as
+ * frameDeckFileName's. */
+export function overlapImageFileName(vm: OverviewVM, scopePart: string | null): string {
+  const name = 'Overlap_Matrix';
+  return `${stem(vm, scopePart ? `${name}_${scopePart}` : name)}.png`;
+}
