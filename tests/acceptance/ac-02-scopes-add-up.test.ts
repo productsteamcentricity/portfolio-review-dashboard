@@ -183,7 +183,7 @@ const slideTitle = (s: SlideInventory['slides'][number]): string => s.shapes.fin
 const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find((x) => x.name === 'chrome footnote')?.text ?? '';
 
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
-const FAMILY_ONLY = ['ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-175: C-25, the family only; W-180: C-12, the family only
+const FAMILY_ONLY = ['HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
   describe(`AC-02 ${def.id}`, () => {
