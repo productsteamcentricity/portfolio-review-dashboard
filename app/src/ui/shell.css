@@ -441,10 +441,10 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
 .choice { display: inline-flex; align-items: center; gap: 0.35rem; }
 .logo-preview { display: block; height: 40px; width: auto; max-width: 12rem; object-fit: contain; margin: 0.25rem 0 0.5rem; }
 
-/* KPI tiles as a ledger: cells divided by 1px grey85 lines; 4 or 5 per row on a wide screen, 2 at 52rem or less. */
+/* KPI tiles as a ledger: cells divided by 1px grey85 lines; up to seven per row on a wide screen, so none stands alone below (D232); 2 at 52rem or less. */
 .ledger {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   margin: 0 0 1.25rem;
   padding: 0;
   list-style: none;
