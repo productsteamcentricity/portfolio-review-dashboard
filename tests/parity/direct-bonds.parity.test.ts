@@ -1,4 +1,4 @@
-// covers: E-10 U-12 W-188 D215
+// covers: E-10 U-12 KI-383
 // W-188 (D215): parity of the direct-bonds look-through with the live page. The live page merges the uploaded bonds file
 // into DEBT_ANALYTICS (11_app_ui.js, parseAdditionalDebt of 09_parsers.js) and a holding routed to the debt analytics reads
 // the record of its name (07_engine.js "attach matches"; the analytics pass counts the record's ratings and issuers on the
