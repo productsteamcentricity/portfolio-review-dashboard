@@ -412,6 +412,8 @@ export type Store = {
   downloadIrrTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
   downloadBaseTemplate(): void;
+  /** W-190: the blank PMS/AIF statement or bonds template. */
+  downloadClientTemplate(kind: 'soa' | 'bonds'): void;
   /** M10 (W-45): reads a picked MF Screener data pack and offers it to this browser's store. A pick while another pack is
    * being read is refused by name; the slot stays usable. Nothing when the store was built without a Screener port. */
   screenerPick(fileName: string, bytes: Uint8Array): Promise<void>;
@@ -1574,6 +1576,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
+    downloadClientTemplate: (kind) => deps.wiring.downloadClientTemplate?.(kind), // W-190
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),
   };
 }

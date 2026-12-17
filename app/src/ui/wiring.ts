@@ -38,12 +38,13 @@ import { loadMonitor, type LoadedMonitor, type MonitorBlocks, type MonitorLoadEr
 import type { MonitorScheme } from '../ingest/vendor/mf-monitor.ts';
 import { buildIrrTemplate, IRR_TEMPLATE_FILE_NAME } from '../exports/xlsx/irr-template.ts'; // PLAN-05: the blank IRR file template (NB-03)
 import { buildBaseTemplate, BASE_TEMPLATE_FILE_NAME } from '../exports/xlsx/base-template.ts'; // the blank base file template (NB-05)
+import { buildBondsTemplate, buildSoaTemplate, BONDS_TEMPLATE_FILE_NAME, SOA_TEMPLATE_FILE_NAME } from '../exports/xlsx/client-templates.ts'; // W-190
 // M4b V3 (W-29): the look-through of every scope of a review, on the page's blocks (data/lookthrough-sources.ts).
 import type { HoldingLookthrough, ReviewLookthrough } from '../model/lookthrough.ts';
 import { buildLookthroughContext, lookthroughOf, type LookthroughContext } from '../engine/lookthrough/provider.ts';
 import { lookthroughForReview } from '../engine/lookthrough/review-lookthrough.ts';
 import { AMC_CAP_PCT } from '../engine/aggregate/amc.ts';
-import { lookthroughSourcesFrom, ratingMapForLookthrough } from '../data/lookthrough-sources.ts';
+import { lookthroughSourcesFrom, ratingMapForLookthrough, vendorHoldingsClassOf } from '../data/lookthrough-sources.ts';
 // M10 (W-45): the MF Screener data pack intake and the browser store (D-026; architecture §6.9).
 import type { AcceptedPack, PackDeps, PackProgress, PackZipLib } from '../ingest/screener-pack/types.ts';
 import type { ScreenerStore, StoreState } from '../services/screener-store.ts';
@@ -109,6 +110,8 @@ export type Wiring = {
   downloadIrrTemplate?(): void;
   /** NB-05: saves the blank base file template; optional, so the test fakes stay valid. */
   downloadBaseTemplate?(): void;
+  /** W-190: the blank PMS/AIF statement and bonds templates (headings only, as the live page's). */
+  downloadClientTemplate?(kind: 'soa' | 'bonds'): void;
   /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks.
    * W-67: the accepted MF Screener data pack, when there is one, is the last fund-return source (data/performance-sources.ts). */
   performance?(holdings: readonly Holding[], uploads: MonitorUploads, pack?: AcceptedPack | null): PerformanceResult;
@@ -219,6 +222,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       : loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
+    downloadClientTemplate: (kind) => (kind === 'soa' ? downloadBytes(buildSoaTemplate(), SOA_TEMPLATE_FILE_NAME, XLSX_MIME) : downloadBytes(buildBondsTemplate(), BONDS_TEMPLATE_FILE_NAME, XLSX_MIME)), // W-190
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null),
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads), lookthroughSourcesFrom(overrides), holdings, packCodesByName().codesByName),
     lookthrough: (review, overrides, uploads) => {
@@ -232,7 +236,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       return ctx === null ? null : holdings.map((h) => lookthroughOf(h, ctx));
     },
     // A15 (U-11, U-12)
-    loadSoa: (bytes, fileName) => loadSoaLookthrough(bytes, fileName, XLSX as unknown as ClientSheetJS),
+    loadSoa: (bytes, fileName) => loadSoaLookthrough(bytes, fileName, XLSX as unknown as ClientSheetJS, vendorHoldingsClassOf()), // W-190: the vendor holdings layout too
     loadBonds: (bytes, fileName) => loadBonds(bytes, fileName, XLSX as unknown as ClientSheetJS),
     clientUploadsMerge: (uploads) => {
       const embedded = lookthroughSourcesFrom();

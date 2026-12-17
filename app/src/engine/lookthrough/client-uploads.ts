@@ -31,6 +31,12 @@
 // statement's rule above), is the instrument's: no loose match. Two instruments of one normalised name: neither is used, both
 // named (BONDS_TWICE_TEXT). The file states no date: a record carries the base file's latest Valuation Date, else the review's
 // as-on date (`bondsOn`, W-95's fall-back; the date typed for the statement is the statement's only), else none.
+// W-190 (D221 item 5): that is the SIMPLE layout. A file in the vendor Debt Analytics layout holds funds' portfolios, not bonds:
+// each of its schemes replaces the embedded DEBT_ANALYTICS record of the mutual fund of the SAME normalised name (nameKey), at
+// that record's key, so every reader of the debt look-through takes it and the fund is found as before; a scheme of no embedded
+// name is added under its own name (as the live page merged the file); one name of two embedded funds, or of two schemes of the
+// file, is not used and is listed. Each such record carries `uploadedFile: true` (the provider marks it as an upload; it stays
+// in the embedded pool, so the matching is unchanged); the file states no date, and none is lent to it.
 
 import type { DayNumber, Value } from '../../model/value.ts';
 import type { HoldingLookthrough } from '../../model/lookthrough.ts';
@@ -65,6 +71,10 @@ export type ClientUploadsMerge = {
   notAdded: NotAddedUpload[];
   /** W-188: the bonds file's instruments put in BONDS_UPLOAD, by their names (also their keys), in the file's order. */
   bondsAdded: string[];
+  /** W-190: a vendor Debt Analytics file's schemes that replace an embedded fund's record (its key), in the file's order. */
+  debtReplaced: Array<{ scheme: string; key: string }>;
+  /** W-190: a vendor Debt Analytics file's schemes of no embedded name, added under their own names. */
+  debtAdded: string[];
   /** The statement reader's report.readAsFractions, untouched. */
   readAsFractions: string[];
   /** The as-on date of the uploaded records: W-81, the day the analyst typed for the statement; W-95, else the base file's
@@ -105,6 +115,11 @@ export const UPLOADED_TWICE_TEXT = 'uploaded twice: another scheme of the upload
 export const NO_CLASS_TEXT = 'no readable class (PMS or AIF), so it is not used';
 /** W-188: two instruments of the bonds file whose names are one name once normalised: neither is used. */
 export const BONDS_TWICE_TEXT = 'named twice: another instrument of the file has the same name once normalised, so neither is used';
+/** W-190: one normalised name of two embedded funds: the vendor file's scheme is not used. */
+export const DEBT_AMBIGUOUS_TEXT = 'not used: more than one fund of the embedded debt look-through has this name once normalised, so the file cannot say which it stands in for';
+/** W-190: two schemes of the vendor file of one normalised name: neither is used. */
+export const DEBT_TWICE_TEXT = 'not used: another scheme of the file has the same name once normalised, so neither is used';
+
 /** Punctuation only: normalize() and pmsTok() turn it into spaces, so the key matches as the scheme's own name. */
 export const UPLOAD_KEY_MARK = ' (*)';
 
@@ -137,8 +152,39 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     merged[key] = { ...rec, uploaded: true, pcls: rec.pcls, ...(day !== null ? { asOnDay: day, ...(from !== 'typed' ? { asOnFrom: from } : {}) } : {}) };
     added.push({ scheme, block: 'EQUITY_ANALYTICS', key, pcls: rec.pcls });
   }
-  // W-188: the bonds file's instruments, in their own block; one normalised name twice: neither
-  const instruments = Object.keys(bonds?.records ?? {});
+  // W-190 (D221 item 5): a vendor Debt Analytics file replaces the embedded records of the funds of the same name
+  const vendor = bonds?.report?.layout === 'vendor';
+  const debtReplaced: ClientUploadsMerge['debtReplaced'] = [];
+  const debtAdded: string[] = [];
+  let debt: Record<string, unknown> | null = null;
+  if (vendor) {
+    const embeddedDebt: Block = sources.DEBT_ANALYTICS ?? {};
+    const byName = new Map<string, string[]>();
+    for (const [k, v] of Object.entries(embeddedDebt)) {
+      if (isClass((v as { pcls?: unknown } | null)?.pcls)) continue; // a mutual fund's record only
+      const n = normal(k);
+      const list = byName.get(n);
+      if (list) list.push(k); else byName.set(n, [k]);
+    }
+    const schemesOf = Object.keys(bonds!.records);
+    const seen = new Map<string, number>();
+    for (const x of schemesOf) seen.set(normal(x), (seen.get(normal(x)) ?? 0) + 1);
+    debt = { ...embeddedDebt };
+    for (const scheme of schemesOf) {
+      const n = normal(scheme);
+      if ((seen.get(n) ?? 0) > 1) { notAdded.push({ scheme, from: 'bonds', reason: DEBT_TWICE_TEXT }); continue; }
+      const same = byName.get(n) ?? [];
+      if (same.length > 1) { notAdded.push({ scheme, from: 'bonds', reason: DEBT_AMBIGUOUS_TEXT }); continue; }
+      const { uploaded: _u, ...rec } = bonds!.records[scheme]!;
+      if (same.length === 1) { debt[same[0]!] = { ...rec, uploadedFile: true }; debtReplaced.push({ scheme, key: same[0]! }); continue; }
+      let key = scheme;
+      while (Object.hasOwn(debt, key)) key += UPLOAD_KEY_MARK;
+      debt[key] = { ...rec, uploadedFile: true };
+      debtAdded.push(key);
+    }
+  }
+  // W-188: the bonds file's instruments (the simple layout), in their own block; one normalised name twice: neither
+  const instruments = vendor ? [] : Object.keys(bonds?.records ?? {});
   const bondCount = new Map<string, number>();
   const bond = (s: string): string => bondKey(s) || s.trim().toLowerCase();
   for (const s of instruments) bondCount.set(bond(s), (bondCount.get(bond(s)) ?? 0) + 1);
@@ -151,8 +197,9 @@ export function withClientUploads(sources: LookthroughSources, soa: SoaUpload | 
     bondsAdded.push(name);
   }
   return {
-    sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS, ...(bondsAdded.length > 0 ? { BONDS_UPLOAD: bondsBlock } : {}) },
-    added, notAdded, bondsAdded,
+    sources: { ...sources, EQUITY_ANALYTICS: added.length > 0 ? merged : sources.EQUITY_ANALYTICS, ...(bondsAdded.length > 0 ? { BONDS_UPLOAD: bondsBlock } : {}),
+      ...(debt !== null && debtReplaced.length + debtAdded.length > 0 ? { DEBT_ANALYTICS: debt } : {}) },
+    added, notAdded, bondsAdded, debtReplaced, debtAdded,
     readAsFractions: [...(soa?.report.readAsFractions ?? [])],
     asOn: day !== null ? { kind: 'value', v: day, unit: 'date', prov: { sources: [], method: METHOD_OF[from] } } : missing(STATUS.NOT_AVAILABLE, UPLOAD_DATE_MISSING_TEXT),
   };

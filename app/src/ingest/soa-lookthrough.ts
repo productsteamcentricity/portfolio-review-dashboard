@@ -41,7 +41,7 @@
 //   - names are never joined: the scheme name is the cell's trimmed text, and names that differ only in case, spacing or
 //     punctuation are listed in the report as near-names (Q-80 a: joined only through the product-bank pins).
 
-import { isCash } from './vendor/analytics.ts';
+import { isCash, locateAnalytics, readEquityAnalytics } from './vendor/analytics.ts';
 import { clean, num, r4, type Aoa } from './vendor/cells.ts';
 import { cellKey, headingKey, isClientUploadError, nearNameGroups, readClientSheets, type ClientSheetJS, type ClientUploadError, type PercentCells } from './client-workbook.ts';
 import type { EquityLookThrough } from './vendor/analytics.ts';
@@ -91,6 +91,9 @@ export type SoaReport = {
   smallBesideLarge: Array<{ scheme: string; total: number }>;
   /** Spellings of what may be one scheme; not joined. */
   nearNames: string[][];
+  /** W-190 (D221 item 4): set when the sheet is the vendor's holdings layout (Equity Analytics shape), not the statement:
+   * `fractions` when the largest Holding(%) of the file is at most 1.5, so every Holding(%) was read as a fraction (x100). */
+  vendor?: { fractions: boolean };
 };
 
 export type SoaRead = { ok: true; records: Record<string, SoaRecord>; report: SoaReport } | { ok: false; reason: string };
@@ -293,20 +296,73 @@ export function readSoaLookthrough(rows: Aoa, percentCells: PercentCells = new S
   };
 }
 
+/** W-190 (D221 item 4): the class of a scheme of the vendor's holdings sheet, which has no Product Category: PMS or AIF, or
+ * null when it cannot be told (the caller's rule: ui/wiring.ts, by the scheme's normalised name in the PMS and AIF tables). */
+export type SoaClassOf = (scheme: string) => SoaClass | null;
+export const VENDOR_NO_CLASS_TEXT = 'its class (PMS or AIF) cannot be told: the holdings sheet has no Product Category, and the name, once normalised, is not one strategy of the PMS table or of the AIF table, so it is not used';
+/** The live page's fraction rule for the holdings sheet (09_parsers.js parsePMS): the largest holding at most this. */
+export const VENDOR_FRACTION_MAX = 1.5;
+
+/**
+ * W-190 (D221 item 4): the vendor's stock-level holdings sheet (the Equity Analytics shape: Scheme Name, Company Name, In/Out,
+ * Holding(%), Sector, Asset, ..., SEBI MCAP Type), read by heading with the equity side of the analytics reader
+ * (ingest/vendor/analytics.ts: the Equity rows, cash in market cap Others, shares of the scheme's total), as the live page's
+ * parsePMS "holdings" mode reads it by position. As the live page: when the largest Holding(%) of the file is at most 1.5, every
+ * Holding(%) is a fraction and is read times 100. Each scheme takes its class from `classOf`; one without is not used, listed.
+ */
+export function readVendorHoldings(rows: Aoa, classOf: SoaClassOf): SoaRead {
+  const a = locateAnalytics(rows);
+  if (!a.ok) return { ok: false, reason: a.reason };
+  const c = a.cols.holding;
+  let max = 0;
+  for (let i = a.start; i < rows.length; i++) { const v = num((rows[i] ?? [])[c]); if (v != null && v > max) max = v; }
+  const fractions = max <= VENDOR_FRACTION_MAX;
+  const scaled: unknown[][] = rows.map((r, i) => {
+    const x = [...(r ?? [])];
+    if (fractions && i >= a.start && x[c] != null) { const n = num(x[c]); if (n != null) x[c] = n * 100; }
+    return x;
+  });
+  const eq = readEquityAnalytics(scaled);
+  if (!eq.ok) return { ok: false, reason: eq.reason };
+  const records: Record<string, SoaRecord> = Object.create(null);
+  const unreadable: SoaReport['unreadable'] = [];
+  const scale: SoaReport['scale'] = Object.create(null);
+  const overHundred: SoaReport['overHundred'] = [];
+  for (const [scheme, rec] of Object.entries(eq.schemes)) {
+    const pcls = classOf(scheme);
+    if (pcls === null) { unreadable.push({ scheme, reason: VENDOR_NO_CLASS_TEXT }); continue; }
+    records[scheme] = { ...rec, uploaded: true, pcls };
+    scale[scheme] = fractions ? 'fraction' : 'percent';
+    if (rec.weight > 100 + 100 * PERCENT_TOLERANCE) overHundred.push({ scheme, total: rec.weight });
+  }
+  const names = Object.keys(eq.schemes);
+  if (names.length === 0) return { ok: false, reason: 'the holdings sheet has no Equity row with a holding' };
+  const rowsRead = Object.values(records).reduce((n, r) => n + r.stocks.length, 0);
+  return {
+    ok: true, records,
+    report: {
+      schemesRead: Object.keys(records).length, rowsRead, rowsSkipped: zero(), scale, readAsFractions: [], overHundred, unreadable,
+      negativeRows: Object.create(null), smallBesideLarge: [], nearNames: nearNameGroups(names), vendor: { fractions },
+    },
+  };
+}
+
 export type LoadedSoa = { fileName: string; bytes: number; sha256: string; sheet: string; records: Record<string, SoaRecord>; report: SoaReport };
 
 /** A PMS/AIF performance workbook (sheets named PMS or AIF) is a different input. */
-const PERFORMANCE_TEXT = 'this looks like a PMS/AIF performance file (it has a sheet named PMS or AIF): load it in the PMS/AIF performance input; this input reads the client statement with holdings (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap)';
+const PERFORMANCE_TEXT = 'this looks like a PMS/AIF performance file (it has a sheet named PMS or AIF): pick it in the PMS/AIF performance slot of the fund monitor files; this input reads the client statement with holdings (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap) or the vendor holdings sheet (Scheme Name, Holding(%)...)';
 
 /** Reads one client statement workbook. The first sheet with the statement's headings is read. Refused, with the reason and
  * nothing kept, when it is not a workbook, breaks a limit, is a performance file, has no statement layout, or yields no
  * scheme with a readable class. The messages carry no file name and no scheme name. */
-export function loadSoaLookthrough(bytes: Uint8Array, fileName: string, xlsx: ClientSheetJS): LoadedSoa | ClientUploadError {
+export function loadSoaLookthrough(bytes: Uint8Array, fileName: string, xlsx: ClientSheetJS, classOf: SoaClassOf | null = null): LoadedSoa | ClientUploadError {
   const got = readClientSheets(bytes, xlsx);
   if (isClientUploadError(got)) return got;
   let firstFailure = '';
   for (const s of got.sheets) {
-    const read = readSoaLookthrough(s.rows, s.percentCells);
+    let read = readSoaLookthrough(s.rows, s.percentCells);
+    // W-190 (D221 item 4): a sheet that is not the statement but the vendor's holdings layout
+    if (!read.ok && classOf !== null && locateAnalytics(s.rows).ok) read = readVendorHoldings(s.rows, classOf);
     if (!read.ok) { firstFailure ||= read.reason; continue; }
     if (read.report.schemesRead === 0) {
       return { refused: true, reason: 'no-records', message: 'no scheme could be read: none has a readable class (PMS or AIF), a usable holding, weights of a known unit (fractions or percent) and a Holding(%) total the page can use', detail: read.report.unreadable.map((u) => cutName(u.scheme) + ': ' + u.reason) };

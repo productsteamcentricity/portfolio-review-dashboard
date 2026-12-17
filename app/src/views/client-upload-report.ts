@@ -47,12 +47,14 @@ export const CLIENT_SLOT_TITLE: Readonly<Record<ClientUploadKind, string>> = {
 
 /** Which input each slot is, and which it is NOT (U-11: "split client look-through from PMS/AIF performance"). */
 export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
-  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
-  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer, or a vendor Debt Analytics sheet). It is NOT the PMS/AIF performance file, which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
+  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), or the vendor\'s stock-level holdings sheet (Scheme Name, Company Name, In/Out, Holding(%), Sector, Asset, Rating, Rate Basket, Issuer Name, SEBI MCAP Type), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which goes in the PMS/AIF performance slot of the fund monitor files. A large file can take a while to check; the page waits until it is done.',
+  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer), or a vendor Debt Analytics sheet, whose schemes stand in for the embedded debt look-through of the funds of the same name. It is NOT the PMS/AIF performance file, which goes in the PMS/AIF performance slot of the fund monitor files. A large file can take a while to check; the page waits until it is done.',
 };
 
 /** W-188 (D215): the rule of the bonds file, said once under its instruments. */
 export const BONDS_RULE_TEXT = 'An instrument is used by a bond, NCD or debenture held directly whose name is the same once letter case, punctuation and words such as plan or growth are set aside, and whose numbers (coupon, year) are the same; its rating and issuer shares go to section 4\'s debt look-through, with the whole value in debt. Yield and duration are not in the file, so their averages do not change. The file feeds bonds held directly only, never a fund.';
+/** W-190 (D221 item 5): the rule of a vendor Debt Analytics file in the bonds slot, said once under its schemes. */
+export const DEBT_FILE_RULE_TEXT = 'The file is a vendor Debt Analytics sheet, so it holds funds\' portfolios, not bonds held directly: each scheme stands in for the embedded debt look-through of the mutual fund of the same name once letter case, punctuation and words such as plan or growth are set aside, in every figure of section 4 and in the exports; a scheme of no embedded name is added under its own name, and a holding uses it only by that exact name. Its rating, sector and issuer shares are read as the monthly data reads them. Yield and duration are not in the file, so their averages do not change. The file states no date.';
 /** W-188: an instrument no holding uses. */
 export const BOND_NOT_HELD_TEXT = 'not used: no bond held directly, with a market value above 0, has this name in this review.';
 /** W-188: two instruments of one normalised name (engine/lookthrough/client-uploads.ts BONDS_TWICE_TEXT). */
@@ -316,6 +318,13 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   ] });
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
   notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${sch(k)}: ${scaleText[r.scale[k]!]}.`) });
+  // W-190 (D221 item 4): the vendor's holdings layout, and how its Holding(%) was read (the live page's rule)
+  if (r.vendor) {
+    notes.push({ id: 'vendor', heading: 'The vendor holdings layout', lines: [
+      `The sheet is the vendor's holdings layout, not the client statement: only its Equity rows are read, and each scheme takes its class (PMS or AIF) from the embedded PMS and AIF tables by its name.`,
+      r.vendor.fractions ? 'The largest Holding(%) in the file is at most 1.5, so every Holding(%) was read as a fraction, times 100.' : 'Holding(%) was read as percent as typed (the largest is above 1.5).',
+    ] });
+  }
   if (r.readAsFractions.length) {
     notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (house rule; "about" is within half a point)', lines: r.readAsFractions.map(sch) });
   }
@@ -436,6 +445,24 @@ function bondUsers(ctx: ClientSlotContext): Map<string, string[]> {
   return out;
 }
 
+/** W-190 (D221 item 5): scheme by scheme, in the file's order: which embedded fund it stands in for, or added, or not used and
+ * why; with the holdings that use it; then the rule. */
+function debtUseLines(b: LoadedBonds, m: ClientUploadsMeta, users: ReadonlyMap<string, readonly string[]>): string[] {
+  const notUsed = new Map(m.notAdded.filter((n) => n.from === 'bonds').map((n) => [n.scheme, n.reason]));
+  const replaced = new Map((m.debtReplaced ?? []).map((x) => [x.scheme, x.key]));
+  const added = new Set(m.debtAdded ?? []);
+  const lines = Object.keys(b.records).map((k) => {
+    const why = notUsed.get(k);
+    if (why !== undefined) return `${sch(k)}: ${sentence(why)}`;
+    const key = replaced.get(k) ?? (added.has(k) ? k : null);
+    if (key === null) return `${sch(k)}: not used.`;
+    const how = replaced.has(k) ? (key === k ? 'stands in for the embedded record of the same name' : `stands in for the embedded record of ${sch(key)}`) : 'added under its own name, as no embedded fund has this name';
+    const who = users.get(key) ?? [];
+    return `${sch(k)}: ${how}; ${who.length ? `used by ${who.join(', ')}.` : 'no holding of this review uses it.'}`;
+  });
+  return [...lines, DEBT_FILE_RULE_TEXT];
+}
+
 function bondsNotes(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap<string, readonly string[]>): ClientNoteList[] {
   const r = b.report;
   const read = r.layout === 'simple'
@@ -455,6 +482,7 @@ function bondUseLines(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap
   if (!m && ctx.mergeError) return [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`];
   if (!m) return ['The page carries no look-through data, so the file is not used.'];
   if (!ctx.lookthrough) return [ctx.lookthroughError ? `The look-through could not be computed (${safe(ctx.lookthroughError)}), so no holding uses the file.` : 'The look-through is not computed, so no holding uses the file.'];
+  if (b.report.layout === 'vendor') return debtUseLines(b, m, users);
   const twice = new Set(m.notAdded.filter((n) => n.from === 'bonds').map((n) => n.scheme));
   const lines = Object.keys(b.records).map((k) => {
     const who = users.get(k) ?? [];
