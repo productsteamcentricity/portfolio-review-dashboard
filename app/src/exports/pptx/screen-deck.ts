@@ -251,8 +251,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     'C-21': (pptx, slide, ctx) => {
       // The client of the scope only, with section 5's IRR hook (its subtotals from the IRR file), as section 5 shows it.
+      // W-187 (D214): at the family scope every client's sheet, one after the other in section 5's order (as the live deck),
+      // each paged on its own with its client's label (views/holdings.ts: the analyst's label, else the file's) as the
+      // section label.
       const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true });
-      const vm = { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
+      const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
       return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-ends' })(pptx, slide, ctx);
     },

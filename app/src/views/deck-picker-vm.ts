@@ -6,7 +6,9 @@
 // Rules of this screen (the moderator's ticket, rule B; each a DEFAULT AWAITING THE OWNER where the documents are silent):
 //   - the deck's scope is the scope picked at the top of section 4 (family, a client or an adviser);
 //   - C-08 asset allocation: the family only (the overview view-model is the family's; no client variant is built);
-//   - C-21 holdings: one client only; for the family (and an adviser) unavailable with the reason;
+//   - C-21 holdings: one client's sheet at a client scope; W-187 (D214): at the family scope every client's sheet, one
+//     after the other in section 5's order (largest market value first, as the live deck), listed once in the picker with
+//     the number of clients; for an adviser unavailable with the reason;
 //   - C-22 performance: when the review has performance tables, the family scope only (the tables are the family's);
 //     Direct Equity is never in a deck (its 1Y, 3Y and 5Y CAGR variant is not built); the Regular plans' tables;
 //   - C-24 contributors and laggards: when IRR data is loaded and has the scope;
@@ -31,6 +33,7 @@ import type { ReturnsVM } from './returns-vm.ts';
 import { buildDeckManifest, isBuilt, REASON_EMPTY_SECTION, type DataStatus, type DeckManifest, type DeckMode } from '../exports/pptx/deck-manifest.ts';
 import { buildPicker, REASON_NOT_BUILT, resolveSelection, type PickerState, type PickerVM, type Selection, type SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { buildPerformanceVM, type PerformanceVM } from './performance.ts';
+import { computeHoldingsSheets } from '../engine/aggregate/holdings-sheet.ts';
 import { PREVIEW_MARKER } from './overview.ts';
 import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
@@ -79,7 +82,13 @@ export const R_C09_SCOPE = 'Drawn for the family only: the Client Allocation com
 export const R_C26_SCOPE = 'Drawn for the family only: the Current vs Sample block shows all clients and all holdings';
 /** W-117b, D21 and D36 (the same decisions): C-10 at a client or adviser scope; a hidden matrix as C-09. */
 export const R_C10_SCOPE = 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family';
-export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
+export const R_C21_SCOPE = 'Drawn for the family or one client: pick the family or a client in the scope picker at the top of section 4';
+/** W-187 (D214): the picker's line under Holdings at the family scope: every client's sheet, how many. */
+export function noteC21Family(n: number): string {
+  return `Every client's holdings, one client after the other: ${n} ${n === 1 ? 'client' : 'clients'}.`;
+}
+/** W-187: the family scope with no included holding (section 5 shows no sheet). */
+export const R_C21_NONE = 'No included holding, so there is no holdings sheet';
 export const R_C22_NONE = 'No holding has a performance table';
 export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a deck: its 1Y, 3Y and 5Y CAGR variant is not built';
 export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
@@ -338,7 +347,7 @@ export type DeckPlan = {
   manifest: DeckManifest;
   picker: PickerVM;
   scope: DeckScope;
-  /** A line under a slide of the picker, by slide id (for example C-22's Direct Equity note). */
+  /** A line under a slide of the picker, by slide id (for example C-21's number of clients). */
   notes: Readonly<Record<string, string>>;
 };
 
@@ -358,7 +367,12 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));
   if (scope.kind !== 'family') absent.set('C-10', R_C10_SCOPE);
   else if (!inp.overview.matrices.distributor.shown) absent.set('C-10', hiddenMatrixSentence(inp.overview.matrices.distributor).replace(/\.$/, ''));
-  if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
+  if (scope.kind === 'family') {
+    // W-187 (D214): every client's sheet; the count is the sheets section 5 shows (one per client with an included holding)
+    const n = computeHoldingsSheets(inp.review.holdings).length;
+    if (n === 0) absent.set('C-21', R_C21_NONE);
+    else notes['C-21'] = noteC21Family(n);
+  } else if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
   const perf = deckPerformanceVM(inp.performance);
   if (scope.kind !== 'family') absent.set('C-22', R_C22_SCOPE);
   else if (perf.vm.buckets.length === 0) absent.set('C-22', perf.directEquityLeftOut ? R_C22_DE_ONLY : R_C22_NONE);
