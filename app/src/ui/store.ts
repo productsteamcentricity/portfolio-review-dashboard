@@ -32,6 +32,12 @@ import { proposedFundsOf, type AfterPlan } from '../views/rebalancing-after.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { computeAssetAllocation } from '../engine/aggregate/allocation.ts';
 import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.ts';
+// W-178: the AI Analyst's draft plan (engine/ai-analyst), computed with the review, and its hand-off to the plan as ordinary rows.
+import type { AiaResult } from '../engine/ai-analyst/types.ts';
+import { aiaCompute } from '../engine/ai-analyst/plan.ts';
+import { aiaInputOf, TAX_NO_IRR, TAX_NOT_CONNECTED } from '../engine/ai-analyst/inputs.ts';
+import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
+import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
 import { worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
@@ -164,6 +170,11 @@ export type AppState = {
   /** W-177: what the plan gives after it is applied (the store computes it when the review, the plan or the data in use
    * change); absent or null without an applied plan. */
   afterPlan?: AfterPlan | null;
+  /** W-178: the AI Analyst's draft of the review (null without a review or when it could not run; `aiaError` says why), and
+   * the fingerprint of the plan the draft last wrote (planFingerprint): the screen says "Applied" while the plan is that one. */
+  aiAnalyst?: AiaResult | null;
+  aiaError?: string | null;
+  aiaApplied?: string | null;
 };
 
 /**
@@ -341,6 +352,8 @@ export type Action =
   | { type: 'plan-row-change'; id: string; row: ScenarioRowInput }
   | { type: 'plan-row-remove'; id: string }
   | { type: 'plan-cash'; on: boolean }
+  // W-178: the AI Analyst's draft written over the plan (the screen asks first when the plan holds rows, as the live page)
+  | { type: 'plan-replace'; rows: ScenarioRowInput[] }
   // W-171: section 8. A slide as the analyst edited it (the whole slide, at its built-in position); a slide back as built in;
   // a slide kept in or left out of the deck.
   | { type: 'market-slide'; index: number; slide: MarketSlide }
@@ -382,7 +395,14 @@ export type Store = {
   scenarioOutcome(): ScenarioOutcome | null;
   /** W-136: where the plan stands (scenarioStatusOf) against the fund list in use now. */
   scenarioStatus(): ScenarioStatus;
+  /** W-178: writes the AI Analyst's draft over the plan as ordinary rows (the caller has asked the analyst first when the plan
+   * holds rows) and records it as applied; null without a draft. */
+  applyAiDraft(): AiaApplyReport | null;
 };
+
+/** W-178: what "Apply plan to Portfolio Rebalancing" wrote: rows, the positions they were written for, those that release
+ * money, and the engine's refusal of the plan, if any (the rows then stand, to edit). */
+export type AiaApplyReport = { rows: number; releasing: number; refused: readonly string[] };
 
 /** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
 export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'section'; sectionId: string };
@@ -419,7 +439,7 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
   // W-177 (D68 M10, the W-177 brief): an invalid plan keeps the mode; the files then say why the plan is not in them
   const failing = rbChecksOf(s);
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after: failing.length === 0 ? s.afterPlan ?? null : null, failing };
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after: failing.length === 0 ? s.afterPlan ?? null : null, failing, aiAnalyst: s.aiAnalyst ?? null };
 }
 
 /**
@@ -538,7 +558,7 @@ export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
   return redeem ? { ...base, action: 'Partial Rebalance', redeem, destinations } : null;
 }
 
-type PlanAction = Extract<Action, { type: 'plan-row-add' | 'plan-row-change' | 'plan-row-remove' | 'plan-cash' }>;
+type PlanAction = Extract<Action, { type: 'plan-row-add' | 'plan-row-change' | 'plan-row-remove' | 'plan-cash' | 'plan-replace' }>;
 /** W-132: the plan after one action, with one audit entry per committed change; the same object when the action is
  * ignored (no review, an unknown id, a row outside the types, nothing changed). */
 export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): ScenarioState {
@@ -570,6 +590,13 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
     case 'plan-cash': {
       if (a.on === sc.plan.keepUnallocatedAsCash) return sc;
       return { ...sc, plan: { ...sc.plan, keepUnallocatedAsCash: a.on }, audit: [...sc.audit, entry({ action: a.on ? 'cash-on' : 'cash-off', rows: rows.length })] };
+    }
+    case 'plan-replace': {
+      // W-178: every old row removed, then each new row added, each with its audit entry
+      let next: ScenarioState = sc;
+      for (const r of rows) next = scenarioReduce({ ...s, scenario: next }, { type: 'plan-row-remove', id: r.id }, now);
+      for (const r of a.rows) next = scenarioReduce({ ...s, scenario: next }, { type: 'plan-row-add', row: r }, now);
+      return next;
     }
   }
 }
@@ -701,11 +728,13 @@ function planAuditOf(s: AppState): readonly AuditEntry[] {
 }
 /** W-177: the Portfolio Rebalancing sheet of a With Rebalancing workbook: the plan (the worksheet's own rows), or why it is not
  * in the file; nothing in Review Only (scenario null). */
-function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput } {
+function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput } {
   const sc = book.scenario;
   if (!sc) return {};
-  if (sc.after) return { rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
-  return { rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
+  // W-178: the AI Analyst sheet beside the plan's, when the draft ran
+  const ai = sc.aiAnalyst?.ok ? { aiAnalyst: { P: sc.aiAnalyst, unit: book.review.displayUnit } } : {};
+  if (sc.after) return { ...ai, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+  return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }
 /** W-118b2: the parts of the deck's scope the workbook reads (a fresh object, so the identity compares only these). */
 function workbookScopeOf(d: WorkbookScope): WorkbookScope {
@@ -863,6 +892,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     if (upSerial !== next.clientUploads.serial) next = { ...next, clientUploads: { ...next.clientUploads, serial: upSerial } };
     if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey || uploadsMoved)) next = { ...next, deckPicks: null };
     next = withAfterPlan(state, next); // W-177: the plan applied on the merged engines, when an input of it changed
+    next = withAiAnalyst(state, next); // W-178: the AI Analyst's draft, when an input of it changed
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -916,6 +946,26 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       && next.upload === prev.upload && prev.afterPlan !== undefined;
     const after = same ? prev.afterPlan ?? null : afterPlanOf(next);
     return next.afterPlan === after ? next : { ...next, afterPlan: after };
+  };
+
+  /** W-178: the AI Analyst's draft of a state: the review's holdings, the family's look-through, the embedded fund data and the
+   * ranks of the MF Screener data pack in use (D-026); computed again only when one of them changes. */
+  let aiaPack: AcceptedPack | null | undefined;
+  const withAiAnalyst = (prev: AppState, next: AppState): AppState => {
+    const same = next.review === prev.review && next.lookthrough === prev.lookthrough && next.monitors === prev.monitors
+      && next.irr.loaded === prev.irr.loaded && aiaPack === returnsPack && prev.aiAnalyst !== undefined;
+    if (same) return next.aiAnalyst === prev.aiAnalyst && next.aiaError === prev.aiaError ? next : { ...next, aiAnalyst: prev.aiAnalyst ?? null, aiaError: prev.aiaError ?? null };
+    aiaPack = returnsPack;
+    const review = next.review;
+    if (!review || !deps.wiring.aiAnalystRefs) return { ...next, aiAnalyst: null, aiaError: null };
+    try {
+      const family = next.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null;
+      const refs = deps.wiring.aiAnalystRefs(overridesOf(next.monitors), returnsPack);
+      const input = aiaInputOf(review, family, next.irr.loaded ? TAX_NOT_CONNECTED : TAX_NO_IRR, returnsPack !== null);
+      return { ...next, aiAnalyst: aiaCompute(input, refs), aiaError: null };
+    } catch (err) {
+      return { ...next, aiAnalyst: null, aiaError: messageOf(err) };
+    }
   };
 
   /** The uploaded monitors' blocks, standing in for the embedded ones. */
@@ -1242,7 +1292,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         return;
       }
       // W-132: the rebalancing plan (its entries go to scenario.audit, not exportLog: a Review Only file never carries one)
-      case 'plan-row-add': case 'plan-row-change': case 'plan-row-remove': case 'plan-cash': {
+      case 'plan-row-add': case 'plan-row-change': case 'plan-row-remove': case 'plan-cash': case 'plan-replace': {
         const next = scenarioReduce(state, a, deps.wiring.now);
         if (next !== state.scenario) set({ ...state, scenario: next });
         return;
@@ -1346,6 +1396,15 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     fundList,
     scenarioOutcome: () => scenarioOutcomeOf(state, fundList()),
     scenarioStatus: () => scenarioStatusOf(state, fundList()),
+    applyAiDraft: () => {
+      const P = state.aiAnalyst;
+      if (!state.review || !P || !P.ok) return null;
+      const rows = aiaPlanRows(P, fundList());
+      dispatch({ type: 'plan-replace', rows });
+      set({ ...state, aiaApplied: planFingerprint(state.scenario.plan) });
+      const out = scenarioOutcomeOf(state, fundList());
+      return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
+    },
     exportFrameDeck: runDeck,
     subscribe(fn) {
       subscribers.add(fn);

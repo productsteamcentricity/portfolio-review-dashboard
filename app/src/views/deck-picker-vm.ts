@@ -36,6 +36,7 @@ import { frameDeckFileName } from './labels.ts';
 import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
 import type { ScenarioPlan } from '../model/scenario.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
+import type { AiaResult } from '../engine/ai-analyst/types.ts'; // W-178
 import { rbDeckVMs } from './rebalancing-after-screen.ts';
 import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
@@ -141,7 +142,11 @@ export type DeckInputs = {
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
  * W-177: `after`, the plan applied (null while a check fails), and `failing`, the With Rebalancing checks not met (ui/store.ts
  * rbChecksOf): the files then hold no plan slide or sheet and say why. */
-export type DeckScenario = { plan: ScenarioPlan; fingerprint: string; after: AfterPlan | null; failing: readonly { check: string; reason: string }[] };
+export type DeckScenario = {
+  plan: ScenarioPlan; fingerprint: string; after: AfterPlan | null; failing: readonly { check: string; reason: string }[];
+  /** W-178: the AI Analyst's draft (C-40 and the AI Analyst sheet); absent or null when there is none. */
+  aiAnalyst?: AiaResult | null;
+};
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
 export type DeckObservations = { composition: Composition; vm: ObservationsVM } | { why: string };
@@ -272,6 +277,16 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   return out;
 }
 
+/** W-178: why C-40 is not in this deck, or null when it is. Defaults awaiting the owner (their wording; the family-only rule). */
+export const R_AIA_SCOPE = 'The AI Analyst drafts the family\'s plan: its slides are in a deck of the family scope only';
+export const R_AIA_NONE = 'The AI Analyst has no draft for this review';
+function aiAnalystAbsent(inp: DeckInputs, scope: DeckScope): string | null {
+  const P = inp.scenario?.aiAnalyst;
+  if (scope.kind !== 'family') return R_AIA_SCOPE;
+  if (!P || !P.ok || P.recs.length === 0) return P && !P.ok && P.reason ? `${R_AIA_NONE}: ${P.reason}` : R_AIA_NONE;
+  return null;
+}
+
 /** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). */
 function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckManifest {
   const sections = m.sections.map((sec) => {
@@ -325,6 +340,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   for (const [id, reason] of rb) absent.set(id, reason);
   for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   if (inp.mode === 'RB') for (const id of RB_SLIDES) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
+  if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

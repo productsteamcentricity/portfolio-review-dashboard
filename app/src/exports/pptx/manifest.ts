@@ -25,7 +25,8 @@ export type SlideManifest = { version: number; sections: ManifestSection[] };
 
 /** Components with a renderer in this build. */
 // W-177 adds C-23, C-27, C-28 and C-29 (the With Rebalancing slides) and the post variants of C-15, C-16 and C-17.
-export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-27', 'C-28', 'C-29'];
+// W-178 adds C-40 (the AI Analyst's draft), With Rebalancing only.
+export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-27', 'C-28', 'C-29', 'C-40'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The

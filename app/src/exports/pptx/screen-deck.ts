@@ -59,6 +59,7 @@ import { overlapUploadItems, readsLookthrough, scopeUploadItems, type Observatio
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer } from './components/C-22-performance-sheet.ts';
 import { c27Renderer, c28Renderer, c29Renderer } from './components/C-27-rebalancing.ts';
+import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
@@ -208,6 +209,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
     'C-29': (pptx, slide, ctx) => c29Renderer(rb('C-29').v.impact, cambria)(pptx, slide, ctx),
     'C-23': (pptx, slide, ctx) => c23Renderer(c23VM(rb('C-23').v.proposed), cambria)(pptx, slide, ctx),
+    // W-178: the AI Analyst's draft (With Rebalancing only; deckPlanOf says why when absent)
+    'C-40': (pptx, slide, ctx) => {
+      const P = inp.scenario?.aiAnalyst;
+      if (!P) throw new Error('C-40: the AI Analyst has no draft');
+      return c40Renderer(P, inp.review.displayUnit, cambria)(pptx, slide, ctx);
+    },
     'C-04': (pptx, slide, ctx) => {
       // W-171: section 8's Market Update slides, kept in and edited there (the same at every scope)
       if (!inp.market || 'why' in inp.market) throw new Error(`C-04: ${inp.market && 'why' in inp.market ? inp.market.why : 'no Market Update slides'}`);
