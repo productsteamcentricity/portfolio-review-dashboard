@@ -19,7 +19,7 @@ import { createStore, deckInputsOf, type Store } from '../../../app/src/ui/store
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { readMarketData, marketDeckOf, formatMarketValue, formatCode, parseChartNumber, chartDrawing, withValue, withBulletAdded, withBulletRemoved,
-  marketSlidesOf, NO_MARKET, MARKET_ALL_EXCLUDED, MARKET_NONE, type MarketData, type MarketDeck, type MarketSlide } from '../../../app/src/views/market-update.ts';
+  marketSlidesOf, NO_MARKET, editionMonth, marketFootnote, MARKET_ALL_EXCLUDED, MARKET_NONE, type MarketData, type MarketDeck, type MarketSlide } from '../../../app/src/views/market-update.ts';
 import { pageMarketUpdate } from '../../../app/src/data/market-update-source.ts';
 import { blockId } from '../../../app/src/data/refdata.ts';
 import { C04_FLOOR_PT, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
@@ -319,4 +319,88 @@ test('7. edits, bullets, reset and the block\'s checks (views/market-update.ts)'
   assert.deepEqual(marketDeckOf(null, NO_MARKET), { why: MARKET_NONE });
   const plan = deckPlanOf({ ...deckInputsOf(storeOf().get())!, market: undefined });
   assert.equal(plan.manifest.slides.find((s) => s.id === 'C-04')!.reason, MARKET_NONE, 'without the block the slide is unavailable with its reason');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fix round (V-176): line breaks, the edition month, the add buttons' names, negative labels, the SIP title once
+
+/** The props of every element of a rendered tree whose type is `tag` (function components are called, as render() does). */
+function propsOf(node: unknown, tag: string, out: Array<Record<string, unknown>> = []): Array<Record<string, unknown>> {
+  if (Array.isArray(node)) { for (const n of node) propsOf(n, tag, out); return out; }
+  if (!node || typeof node !== 'object') return out;
+  const v = node as { type: unknown; props: Record<string, unknown> };
+  if (typeof v.type === 'function') return propsOf((v.type as (p: unknown) => unknown)(v.props), tag, out);
+  if (v.type === tag) out.push(v.props);
+  return propsOf(v.props?.children, tag, out);
+}
+
+test('F1: a line break typed or pasted into any text is stored as one space; the deck keeps one bullet', async () => {
+  const debt = D0.slides[2]!;
+  for (const path of [['notes', 0], ['boxes', 0, 0], ['title'], ['chart', 'cats', 0], ['chart', 'series', 1, 'name'], ['heading']] as const) {
+    assert.equal(valueAtPath(withValue(debt, path, 'line one\nline two\r\nthree\rfour'), path), 'line one line two three four', path.join('.'));
+  }
+  const store = storeOf();
+  store.dispatch({ type: 'market-slide', index: 2, slide: withValue(debt, ['boxes', 0, 0], 'line one\nline two') });
+  const { market } = await screenDeck(store);
+  const box = market[2]!.shapes.find((o) => o.text.includes('line one'))!;
+  assert.equal(box.paragraphs, 2, 'box 1 still holds its two bullets');
+  assert.ok(box.text.includes('line one line two'));
+});
+const valueAtPath = (s: MarketSlide, p: ReadonlyArray<string | number>): unknown => p.reduce<unknown>((o, k) => (o as Record<string | number, unknown>)[k], s);
+
+test('F2 (D201): every C-04 slide says its month in the footnote place, from the block\'s label; no label, no line', async () => {
+  assert.deepEqual([editionMonth('Dec 2026'), editionMonth('Sept 2026'), editionMonth(null), editionMonth('  ')], ['December 2026', 'September 2026', null, null]);
+  assert.equal(marketFootnote('Dec 2026'), 'Market update as of December 2026');
+  const { market } = await screenDeck(storeOf());
+  assert.equal(market.length, 6);
+  for (const s of market) {
+    const f = s.shapes.filter((o) => o.name === 'chrome footnote');
+    assert.deepEqual(f.map((o) => o.text), ['Market update as of December 2026'], `slide ${s.index}`);
+    assert.ok(f[0]!.y >= 495 - 0.05, 'below the content area: no text box of the slide moves');
+    assertContentArea(s);
+  }
+  const all = marketDeckOf(D0, NO_MARKET) as MarketDeck;
+  const none = await deckOf((pptx) => renderC04(pptx, { ...all, label: null }, { logo: null, previewMarker: MARKER, measure: cambria }));
+  assert.ok(none.inv.slides.every((s) => !s.shapes.some((o) => o.name === 'chrome footnote')), 'no label: no footnote');
+});
+
+test('F4: every "Add a bullet" button names its box, as the remove buttons do', async () => {
+  const mod = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'sections', 's8-market-updates.tsx'));
+  const Card = mod['SlideCard'] as (p: unknown) => unknown;
+  const noop = () => undefined;
+  const names = (i: number) => propsOf(h(Card as never, { v: { index: i, slide: D0.slides[i]!, edited: false, excluded: false }, count: 6, logo: null, edit: { set: noop, add: noop, remove: noop, say: noop }, store: { dispatch: noop }, say: noop } as never), 'button')
+    .filter((p) => p['class'] === 'mu-add').map((p) => p['aria-label']);
+  assert.deepEqual(names(2), ['Add a bullet to Slide 3 box 1', 'Add a bullet to Slide 3 box 2', 'Add a bullet to Slide 3 box 3']);
+  assert.deepEqual(names(5), ['Add a bullet to Slide 6 Equity Outlook', 'Add a bullet to Slide 6 Debt Outlook', 'Add a bullet to Slide 6 Commodity Outlook']);
+});
+
+test('point 5: a negative bar\'s value label stays above the category names on screen, also for an edited value', () => {
+  const eq = D0.slides[0] as Extract<MarketSlide, { layout: 'equity' }>;
+  for (const c of [eq.global, eq.nifty, (withValue(eq, ['nifty', 'series', 0, 'values', 4], -250) as typeof eq).nifty]) {
+    const g = chartDrawing(c);
+    const catTop = Math.min(...g.texts.filter((t) => c.cats.includes(t.text)).map((t) => t.y - t.size));
+    const labels = g.texts.filter((t) => !c.cats.includes(t.text) && t.text !== c.title && !t.bold);
+    for (const t of labels) assert.ok(t.y <= catTop + 0.01, `${c.title}: "${t.text}" at ${t.y} reaches the category names at ${catTop}`);
+  }
+});
+
+test('point 6: "Monthly SIP" stands once on slide 1, on screen and in the deck; no other slide doubles a heading', async () => {
+  const eq = D0.slides[0] as Extract<MarketSlide, { layout: 'equity' }>;
+  assert.ok(!chartDrawing(eq.sip, { title: false }).texts.some((t) => t.text === 'Monthly SIP'), 'screen: the SIP chart draws no title');
+  const mod = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'sections', 's8-market-updates.tsx'));
+  const noop = () => undefined;
+  const svgTexts = (i: number) => propsOf(h(mod['SlideCard'] as never, { v: { index: i, slide: D0.slides[i]!, edited: false, excluded: false }, count: 6, logo: null, edit: { set: noop, add: noop, remove: noop, say: noop }, store: { dispatch: noop }, say: noop } as never), 'text')
+    .map((p) => String(p['children']));
+  const inputs = (i: number) => propsOf(h(mod['SlideCard'] as never, { v: { index: i, slide: D0.slides[i]!, edited: false, excluded: false }, count: 6, logo: null, edit: { set: noop, add: noop, remove: noop, say: noop }, store: { dispatch: noop }, say: noop } as never), 'input')
+    .filter((p) => p['class'] === 'mu-ed').map((p) => String(p['value']));
+  for (let i = 0; i < 6; i++) {
+    const shown = [...svgTexts(i).filter((t) => /[A-Za-z]{4}/.test(t)), ...inputs(i)];
+    const twice = shown.filter((t, k) => t.trim() !== '' && shown.indexOf(t) !== k && !/^(EQUITY UPDATE|COMMODITY UPDATE)$/.test(t));
+    assert.deepEqual(twice, [], `slide ${i + 1} on screen`);
+  }
+  const { market } = await screenDeck(storeOf());
+  const words = market[0]!.shapes.flatMap((o) => (o.text ? [o.text] : []));
+  assert.equal(words.filter((t) => t === 'Monthly SIP').length, 1, 'deck: one text box says Monthly SIP');
+  assert.ok(!/<c:title>/.test(market[0]!.charts[2]!.xml), 'deck: the SIP chart has no title of its own');
+  assert.ok(market.every((s) => s.charts.every((c) => /<c:tickLblPos val="low"\/>/.test(c.xml))), 'deck: every chart has its axis names at the low end');
 });

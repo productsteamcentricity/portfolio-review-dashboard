@@ -103,7 +103,7 @@ function Bullets({ items, path, edit, label }: { items: readonly string[]; path:
           </li>
         ))}
       </ul>
-      <button type="button" class="mu-add" onClick={() => edit.add(path)}>+ Add a bullet</button>
+      <button type="button" class="mu-add" aria-label={`Add a bullet to ${label}`} onClick={() => edit.add(path)}>+ Add a bullet</button>
     </>
   );
 }
@@ -131,7 +131,8 @@ function Body({ d, n, edit }: { d: MarketSlide; n: number; edit: Edit }): Compon
             <span class="mu-head"><Ed value={d.sip.title} path={['sip', 'title']} edit={edit} label={L('SIP heading')} /></span>
             <span class="mu-small"><Ed value={d.sip.note ?? ''} path={['sip', 'note']} edit={edit} label={L('SIP unit')} /></span>
           </div>
-          <Chart c={d.sip} path={['sip']} edit={edit} label={L('SIP chart')} />
+          {/* the heading above is the chart's title: not drawn twice */}
+          <Chart c={d.sip} path={['sip']} edit={edit} label={L('SIP chart')} title={false} />
         </div>
       </div>
     );
@@ -194,8 +195,8 @@ function Body({ d, n, edit }: { d: MarketSlide; n: number; edit: Edit }): Compon
 }
 
 /** A chart drawn from its data, and its data table: labels and series names change as typed, numbers when the cell is left. */
-function Chart({ c, path, edit, label }: { c: MarketChart; path: MarketPath; edit: Edit; label: string }) {
-  const g = chartDrawing(c);
+export function Chart({ c, path, edit, label, title }: { c: MarketChart; path: MarketPath; edit: Edit; label: string; title?: boolean }) {
+  const g = chartDrawing(c, { title: title !== false });
   const kind = `mu-svg ${c.type}${c.series.length > 1 ? ' multi' : ''}`;
   const onNumber = (k: number, j: number) => (e: Event) => {
     const el = e.currentTarget as HTMLInputElement;

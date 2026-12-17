@@ -679,7 +679,8 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-body { padding: 0.75rem 1rem; font-family: var(--font); font-size: 0.9rem; }
 .mu-ed { display: block; width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 2px; padding: 0.05rem 0.2rem; resize: none; field-sizing: content; }
 .mu-ed:hover { border-color: var(--c-gold); }
-.mu-ed:focus { outline: 2px solid var(--c-gold); outline-offset: 0; }
+/* V-176 F3: a dark ring inside a light one, seen on the gold, tan, white and dark grounds alike */
+.mu-ed:focus { outline: 2px solid var(--c-ink); outline-offset: 0; box-shadow: 0 0 0 4px var(--c-white); }
 .mu-ed:placeholder-shown { min-height: 1.2em; }
 .mu-title { font-size: 1.5rem; font-weight: bold; text-transform: uppercase; color: var(--c-white); }
 .mu-grid2 { display: grid; grid-template-columns: 1fr 1.15fr; gap: 0.9rem; }

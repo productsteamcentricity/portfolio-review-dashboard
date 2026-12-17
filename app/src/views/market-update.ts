@@ -101,12 +101,18 @@ export function valueAt(slide: MarketSlide, path: MarketPath): unknown {
   return at;
 }
 
-/** A copy of the slide with `value` at `path`; the slide itself unchanged. A path that names nothing changes nothing. */
+/** A text as it is stored: a line break (a pasted one; Enter ends the edit) becomes one space, so a bullet stays one bullet and
+ * the screen and the deck show the same text (V-176 F1). */
+export function oneLine(text: string): string {
+  return text.replace(/\r\n|\r|\n|\u2028|\u2029/g, () => ' ');
+}
+
+/** A copy of the slide with `value` at `path` (a text on one line); the slide itself unchanged. A path that names nothing changes nothing. */
 export function withValue(slide: MarketSlide, path: MarketPath, value: string | number): MarketSlide {
   if (path.length === 0 || valueAt(slide, path) === undefined) return slide;
   const out = copy(slide);
   const parent = valueAt(out, path.slice(0, -1)) as Record<string | number, unknown>;
-  parent[path[path.length - 1] as string | number] = value;
+  parent[path[path.length - 1] as string | number] = typeof value === 'string' ? oneLine(value) : value;
   return out;
 }
 
@@ -183,15 +189,37 @@ export type ChartDrawing = {
   legend: Array<{ x: number; y: number; name: string; series: number }>;
 };
 
-/** The geometry of a chart on screen, as the live page's tab draws it. */
-export function chartDrawing(c: MarketChart): ChartDrawing {
+/** The month a block's label names, written out for the deck's footnote ("Dec 2026" -> "December 2026"); the label as it is
+ * when it names no month; null without a label (nothing is printed then). */
+export function editionMonth(label: string | null): string | null {
+  if (label === null || label.trim() === '') return null;
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const m = /^\s*([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})\s*$/.exec(label);
+  const full = m ? MONTHS.find((x) => x.slice(0, 3).toLowerCase() === (m[1] as string).toLowerCase()) : undefined;
+  return full ? `${full} ${m![2]}` : label.trim();
+}
+
+/** The footnote every C-04 slide carries (D201): the edition month of the block, or null without a label. */
+export function marketFootnote(label: string | null): string | null {
+  const month = editionMonth(label);
+  return month === null ? null : `Market update as of ${month}`;
+}
+
+/** Room under a negative bar for its value label, above the category names (pixels of the drawing). */
+const NEG_LABEL_ROOM = 16;
+
+/**
+ * The geometry of a chart on screen, as the live page's tab draws it. `title` false: the chart's own title is not drawn (the
+ * slide prints it as a heading beside the chart, V-176 point 6).
+ */
+export function chartDrawing(c: MarketChart, o: { title?: boolean } = {}): ChartDrawing {
   const W = 520;
   const H = 290;
   const horiz = c.type === 'bar' && c.dir === 'bar';
   const stacked = c.grouping === 'stacked';
   const n = c.cats.length;
   const ns = c.series.length;
-  const top = (c.title ? 30 : 14) + (ns > 1 ? 22 : 0);
+  const top = (c.title && o.title !== false ? 30 : 14) + (ns > 1 ? 22 : 0);
   const bot = horiz ? 14 : n > 8 ? 50 : 34;
   const side = horiz ? 62 : 12;
   let lo = Infinity;
@@ -219,11 +247,14 @@ export function chartDrawing(c: MarketChart): ChartDrawing {
   const L = side;
   const R = W - side;
   const T = top;
+  // a negative upright bar's label sits under the bar: the bars end that much higher, so it never covers the category names
+  const negRoom = c.type === 'bar' && !horiz && !stacked && lo < 0 ? NEG_LABEL_ROOM : 0;
   const B = H - bot;
+  const BV = B - negRoom;
   const band = (horiz ? B - T : R - L) / Math.max(n, 1);
-  const val = (v: number): number => (horiz ? L + ((v - lo) / (hi - lo)) * (R - L) : B - ((v - lo) / (hi - lo)) * (B - T));
+  const val = (v: number): number => (horiz ? L + ((v - lo) / (hi - lo)) * (R - L) : BV - ((v - lo) / (hi - lo)) * (BV - T));
   const out: ChartDrawing = { w: W, h: H, rects: [], lines: [], polylines: [], dots: [], texts: [], legend: [] };
-  if (c.title) out.texts.push({ x: W / 2, y: 20, text: c.title, anchor: 'middle', size: 17, bold: true });
+  if (c.title && o.title !== false) out.texts.push({ x: W / 2, y: 20, text: c.title, anchor: 'middle', size: 17, bold: true });
   if (ns > 1) {
     const widthOf = (s: MarketSeries): number => s.name.length * 6.4 + 34;
     let lx = Math.max(4, (W - c.series.reduce((t, s) => t + widthOf(s), 0)) / 2);

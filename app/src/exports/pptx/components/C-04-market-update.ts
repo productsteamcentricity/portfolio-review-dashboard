@@ -8,7 +8,7 @@
 // dense); one that still does not fit refuses the deck with a sentence naming the slide and the box. Colours are the deck's
 // tokens (the owner's deck's brown #B79165 is drawn as gold, its grey #7F7F7F as commodity, its dark ground as ink).
 
-import { formatCode, type MarketChart, type MarketDeck, type MarketSlide } from '../../../views/market-update.ts';
+import { formatCode, marketFootnote, type MarketChart, type MarketDeck, type MarketSlide } from '../../../views/market-update.ts';
 import type { PptxChartOptions, PptxPresentation, PptxSlide, PptxTextMargin, PptxTextOptions } from '../pptxgen-types.ts';
 import { CHART, SHAPE } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, type Logo } from '../chrome.ts';
@@ -89,7 +89,7 @@ function chart(c: Ctx, ch: MarketChart, box: Box, name: string, o: Partial<PptxC
     ...inchBox(box), chartColors: [colour('gold')], showValue: true, showLegend: ch.series.length > 1, legendPos: 'b', legendFontFace: FONT, legendFontSize: 10,
     dataLabelFormatCode: code, valAxisLabelFormatCode: code, dataLabelFontFace: FONT, dataLabelFontSize: small,
     catAxisLabelFontFace: FONT, catAxisLabelFontSize: small, valAxisLabelFontFace: FONT, valAxisLabelFontSize: small, valGridLine: { style: 'none' },
-    titleFontFace: FONT, altText: xmlSafe(ch.title || name || 'Market Update chart'), objectName: `C-04 chart ${++c.k}`, ...o,
+    titleFontFace: FONT, catAxisLabelPos: 'low', altText: xmlSafe(ch.title || name || 'Market Update chart'), objectName: `C-04 chart ${++c.k}`, ...o,
   });
 }
 
@@ -97,7 +97,8 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
   const slide = pptx.addSlide();
   const dark = d.layout === 'flows' || d.layout === 'line';
   if (dark) slide.background = { color: colour('ink') };
-  addChrome(slide, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: '' });
+  // D201: the edition month in the slide's footnote place (below the content area, so no text box moves)
+  addChrome(slide, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: xmlSafe(opts.footnote ?? '') });
   const c: Ctx = { slide, n, measure: opts.measure, k: 0 };
   const GOLD = colour('gold');
   const TAN = colour('tan');
@@ -118,11 +119,11 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
     text(c, d.nifty.note ?? '', place(6.2, 3.66, 6.98, 0.26), 10, 'Nifty 50 note', { italic: true, color: colour('textLabel'), align: 'right' });
     text(c, d.sip.title, place(6.2, 3.95, 4.4, 0.32), 14, 'SIP heading', { bold: true, color: GOLD, align: 'left' });
     text(c, d.sip.note ?? '', place(10.7, 3.95, 2.48, 0.32), 10.5, 'SIP unit', { color: INK, align: 'right' });
-    chart(c, d.sip, place(6.2, 4.3, 6.98, 2.86), d.sip.title, { barDir: 'bar', barGrouping: 'clustered', chartColors: [GOLD], valAxisHidden: true, showLegend: false });
+    chart(c, d.sip, place(6.2, 4.3, 6.98, 2.86), d.sip.title, { barDir: 'bar', barGrouping: 'clustered', chartColors: [GOLD], valAxisHidden: true, showLegend: false, showTitle: false });
   } else if (d.layout === 'flows') {
     text(c, d.subtitle, place(0.18, 0.95, 7, 0.42), 20, 'subtitle', { bold: true, color: WHITE, align: 'left' });
     chart(c, d.chart, place(1.35, 1.4, 11.8, 5.25), '', { barDir: 'col', barGrouping: 'stacked', chartColors: [GREY, GOLD], dataLabelColor: WHITE,
-      catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, legendColor: WHITE, legendPos: 't', catAxisLabelPos: 'high' });
+      catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, legendColor: WHITE, legendPos: 't' });
     text(c, d.up, place(0.1, 2.3, 1.2, 1.7), 11, 'inflow label', { color: WHITE, align: 'center' });
     text(c, d.down, place(0.1, 4.4, 1.2, 1.7), 11, 'outflow label', { color: WHITE, align: 'center' });
     text(c, d.note, place(7.6, 6.7, 5.55, 0.44), 16, 'note', { color: WHITE, align: 'right' });
@@ -154,12 +155,13 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
   }
 }
 
-export type C04Options = { logo: Logo | null; previewMarker: string | null; measure: Measure };
+export type C04Options = { logo: Logo | null; previewMarker: string | null; measure: Measure; /** "Market update as of <month>", null for none. */ footnote?: string | null };
 
 /** Draws the Market Update slides kept in the deck, one deck slide each; throws when a text does not fit (in words). */
 export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Options): { pages: number } {
   if (deck.slides.length === 0) throw new Error('C-04: no Market Update slide is kept in the deck');
-  deck.slides.forEach((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, opts));
+  const footnote = opts.footnote !== undefined ? opts.footnote : marketFootnote(deck.label);
+  deck.slides.forEach((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, { ...opts, footnote }));
   return { pages: deck.slides.length };
 }
 
