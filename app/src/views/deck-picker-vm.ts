@@ -35,6 +35,8 @@ import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
 import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
 import type { ScenarioPlan } from '../model/scenario.ts';
+import type { AfterPlan } from './rebalancing-after.ts';
+import { rbDeckVMs } from './rebalancing-after-screen.ts';
 import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { dayToIso } from '../engine/dates.ts';
@@ -136,8 +138,10 @@ export type DeckInputs = {
   market?: MarketDeck | { why: string };
 };
 
-/** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts). */
-export type DeckScenario = { plan: ScenarioPlan; fingerprint: string };
+/** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
+ * W-177: `after`, the plan applied (null while a check fails), and `failing`, the With Rebalancing checks not met (ui/store.ts
+ * rbChecksOf): the files then hold no plan slide or sheet and say why. */
+export type DeckScenario = { plan: ScenarioPlan; fingerprint: string; after: AfterPlan | null; failing: readonly { check: string; reason: string }[] };
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
 export type DeckObservations = { composition: Composition; vm: ObservationsVM } | { why: string };
@@ -146,7 +150,8 @@ export function deckObservationsOf(inp: DeckInputs, scopeKey: string): DeckObser
   const asOn = inp.review.asOn;
   if (asOn.kind === 'missing') return { why: `${NO_AS_ON_LEAD}: ${asOn.reason}` };
   const { composition } = compositionFor(
-    { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, inp.mode, dayToIso(asOn.v),
+    // W-177: the owner's ruling 32 ("Yes, facts only"): a With Rebalancing file prints the Review Only wording
+    { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, 'RO', dayToIso(asOn.v),
     { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
   );
   return { composition, vm: observationsVM(composition, inp.observations.edits) };
@@ -169,8 +174,8 @@ export function noneFiredReason(vm: Pick<ObservationsVM, 'notFired' | 'notTested
 function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   const out = new Map<string, string>();
   const o = deckObservationsOf(inp, key);
-  if (inp.mode !== 'RO') out.set('C-07', R_C07_RB);
-  else if ('why' in o) out.set('C-07', o.why);
+  // W-177 (D68 M9): a With Rebalancing deck carries the Review Only snapshot unchanged
+  if ('why' in o) out.set('C-07', o.why);
   if ('why' in o) { out.set('C-13', o.why); out.set('C-14', o.why); return out; }
   const cards = o.vm.groups.flatMap((g) => g.items);
   if (o.composition.shown.length === 0) { const r = noneFiredReason(o.vm); out.set('C-13', r); out.set('C-14', r); return out; }
@@ -237,6 +242,36 @@ export function deckPerformanceVM(performance: PerformanceResult | null): { vm: 
   return { vm: { ...all, buckets }, directEquityLeftOut: buckets.length !== all.buckets.length };
 }
 
+/** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
+ * rbimpact, proposedperf). */
+export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
+/** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
+export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
+export const R_RB_INVALID = 'The plan is not in this deck until the With Rebalancing checks are met';
+export const R_RB_NONE = 'There is no rebalancing plan';
+export const R_RB_C15 = 'The portfolio after the plan has no equity looked through';
+export const R_RB_C16 = 'The portfolio after the plan has no debt looked through';
+export const R_RB_C17 = 'Fewer than two funds after the plan have a company list, so there is no overlap';
+export const R_RB_C29 = 'Neither the equity nor the debt is looked through both before and after the plan';
+export const R_RB_C23 = 'No proposed fund has a performance table';
+
+/** W-177: why each With Rebalancing slide is absent for this deck, or nothing when it can be drawn. */
+function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, string> {
+  const out = new Map<string, string>();
+  const sc = inp.scenario;
+  const all = (r: string): Map<string, string> => { for (const id of RB_SLIDES) out.set(id, r); return out; };
+  if (scope.kind !== 'family') return all(R_RB_SCOPE);
+  if (!sc) return all(R_RB_NONE);
+  if (!sc.after) return all(`${R_RB_INVALID}: ${(sc?.failing ?? []).map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ')}`);
+  const v = rbDeckVMs(inp, sc.after);
+  if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
+  if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
+  if (!v.overlap) out.set('C-17:post', v.post.why ?? R_RB_C17);
+  if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
+  if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
+  return out;
+}
+
 /** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). */
 function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckManifest {
   const sections = m.sections.map((sec) => {
@@ -285,7 +320,11 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const quants = deckQuantsVM(inp, scope);
   if (!quants.present) absent.set('C-20:current', quants.reason);
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
+  // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
+  const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
+  for (const [id, reason] of rb) absent.set(id, reason);
   for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current']) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  if (inp.mode === 'RB') for (const id of RB_SLIDES) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

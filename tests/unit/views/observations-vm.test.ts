@@ -153,10 +153,10 @@ describe('the analyst\'s edits (U-61)', () => {
 });
 
 describe('mode selector and headings', () => {
-  test('With Rebalancing is refused with the three checks of architecture §11 named, each not met before M8', () => {
-    const r = rebalancingRefusal();
+  test('With Rebalancing is refused with the three checks of architecture §11 named, each not met without a plan (W-177)', () => {
+    const r = rebalancingRefusal({ kind: 'empty' }, null, false, 'crore');
     assert.equal(r.length, 3);
-    for (const x of r) assert.match(x.reason, /no rebalancing scenario/);
+    for (const x of r) assert.match(x.reason, /no rebalancing plan/);
   });
   test('the third group\'s heading is the rule bank\'s row 3, marked as a default awaiting the owner', () => {
     assert.equal(DRIVER_HEADING.both, 'Both, as rebalancing considerations');

@@ -9,6 +9,7 @@
 // Not here yet: the Review Snapshot facts strip and slots (C-07, A35), the slides C-13 and C-14, the Observations sheet.
 
 import type { AppState, Store } from '../store.ts';
+import { rbChecksOf } from '../store.ts'; // W-177: the With Rebalancing checks
 import { ScopePicker } from '../components/scope-picker.tsx';
 import { scopeOptions } from '../../views/scope-options.ts';
 import { ModeSelector } from '../components/mode-selector.tsx';
@@ -34,7 +35,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   if (asOn.kind === 'missing') {
     body = <div class="empty-state"><p class="empty-lead" id="observations-no-as-on">{`${NO_AS_ON_LEAD}: ${asOn.reason}.`}</p></div>;
   } else {
-    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, obs.mode, dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
+    const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, 'RO', dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
     const vm = observationsVM(composition, obs.edits);
     body = (
       <ObservationList
@@ -55,7 +56,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
       {options.length > 0
         ? <ScopePicker options={options} value={picked?.key ?? 'family'} onPick={(k) => store.dispatch({ type: 'scope-picked', key: k })} />
         : null}
-      <ModeSelector mode={obs.mode} onPick={(m) => store.dispatch({ type: 'review-mode', mode: m })} />
+      <ModeSelector mode={obs.mode} refusal={rbChecksOf(state)} onPick={(m) => store.dispatch({ type: 'review-mode', mode: m })} />
       {body}
     </>
   );

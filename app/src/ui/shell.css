@@ -731,3 +731,9 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-tbl td, .mu-tbl th { padding: 1px 3px; font-weight: normal; }
 .mu-tbl input { width: 6.5rem; font: inherit; font-size: 0.8rem; padding: 1px 4px; border: 1px solid var(--c-grey85); color: var(--c-ink); background: var(--c-white); }
 .mu-tbl input.mu-bad { border-color: var(--c-negative); background: var(--c-exit); }
+/* W-177: section 6 after the plan (ui/components/rebalancing-after.tsx) */
+.rb-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 1.25rem; align-items: start; }
+#group-rebalancing td.neg { color: var(--c-negative); }
+#group-rebalancing tr.lvl-grand td, #group-rebalancing tr.lvl-grand th { font-weight: bold; border-top: 2px solid var(--c-ink); }
+.rb-key { white-space: nowrap; margin-right: 0.75rem; }
+.rb-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border: 1px solid var(--c-grey75); vertical-align: -1px; }
