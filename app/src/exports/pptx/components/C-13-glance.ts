@@ -3,6 +3,7 @@
 // body size; a heading that does not fit continues on the next slide. No sentence is cut. Drawn before C-13's own pages,
 // with C-13's title.
 
+import type { SizeDeclaration } from '../chrome.ts';
 import type { GlanceVM } from '../../../views/swot-vm.ts';
 import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE, type GlanceHeading } from '../../../observations/glance.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
@@ -15,6 +16,11 @@ import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
 import { C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
+
+/** The glance boxes' declared sizes: the sentences at body, a box per heading. */
+export const C13_GLANCE_SIZES = {
+  dense: false, roles: { 'C-13 glance 1 sentences': 'body', 'C-13 glance 2 sentences': 'body', 'C-13 glance 3 sentences': 'body' },
+} as const satisfies SizeDeclaration;
 
 export type GlanceSlides = { pages: number; printed: Record<GlanceHeading, string[]> };
 

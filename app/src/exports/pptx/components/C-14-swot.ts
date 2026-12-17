@@ -12,6 +12,7 @@
 // deck-reasons.ts. A pointer that fails the deck's text check is left out and counted; pointers beyond the four of a quadrant
 // are counted on the slide.
 
+import type { SizeDeclaration } from '../chrome.ts';
 import type { SwotQuadrant } from '../../../model/observation.ts';
 import type { Composition } from '../../../observations/compose.ts';
 import type { AnyRule } from '../../../observations/framework.ts';
@@ -36,6 +37,12 @@ import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, sw
 export const C14_ID = 'C-14';
 /** The slide title (the deck plan's "SWOT"): a default awaiting the owner. */
 export const C14_TITLE = 'SWOT';
+/** The declared sizes (the four boxes' sentences at body) and what a page can draw: 3 chrome boxes, 4 x (label + sentences), 1 notes box. */
+export const C14_SIZES = {
+  dense: false,
+  roles: { 'C-14 strengths sentences': 'body', 'C-14 weaknesses sentences': 'body', 'C-14 opportunities sentences': 'body', 'C-14 threats sentences': 'body' },
+} as const satisfies SizeDeclaration;
+export const C14_TEXT_BOX_BUDGET = 12;
 /** Rule bank §4 item 10. */
 export const C14_EMPTY = 'None identified on the data supplied';
 export const C14_QUADRANTS: readonly SwotQuadrant[] = ['S', 'W', 'O', 'T'];

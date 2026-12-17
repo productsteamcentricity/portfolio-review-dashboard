@@ -233,8 +233,8 @@ describe('W-118c: a deck made for one client or one adviser holds nothing of ano
     // W-175: the family adds the Annexure (C-25, drawn for the family only): 6
     const per = (sc: string): number => sections.filter((d) => d.scope === sc).length;
     // W-186 (D213 (5)): Gamma's PMS has a base-file XIRR, so its contributors slide (C-24) is drawn without an IRR file, as
-    // live, and the analytics section is offered: 3
-    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [6, 5, 5, 3, 4, 4]);
+    // live, and the analytics section is offered: 3. W-185: its SWOT has a sentence, so the observations section is offered too: 4
+    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [6, 5, 5, 4, 4, 4]);
   });
 
   for (const which of ['typed', 'untyped'] as const) {
