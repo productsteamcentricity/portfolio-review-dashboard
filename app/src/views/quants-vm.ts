@@ -41,6 +41,8 @@ export const R_NO_RETURN = 'No fund of this scope has a 1Y, 3Y or 5Y return in t
 export const RISK_SENTENCE = 'Risk ratios are not shown in this review.';
 /** S5, only where a dash of "no fund of the row has the figure" prints (amendment 6). */
 export const DASH_SENTENCE = 'A dash marks a return that no fund of the row has.';
+/** The same where a fund with no market value does have a return (D203): no figure is weighted over it, so a dash can stand beside it. */
+export const DASH_VALUED_SENTENCE = 'A dash marks a return that no fund of the row with a market value has.';
 /** D135 (4) (amendment 6): a dash of a category whose funds have no market value (the engine's NOT APPLICABLE). */
 export const DASH_NO_VALUE_SENTENCE = 'A dash also marks a category whose funds have no market value.';
 /** S6, D134 (Q3): only where a p prints. */
@@ -58,11 +60,12 @@ export const TILE_LABEL = { funds: 'Funds', r3y: `3Y ${WEIGHTED_RETURN_LABEL}`, 
 export const P1_REASON = cap(RETURNS_NOT_COMPUTED);
 /** D164 (3)(d): the screen's line for P1, so the block does not repeat the line of the Performance group above it. */
 export const P1_SCREEN_LINE = 'Portfolio quants are worked out from the performance tables, so none are shown';
-/** D202 (the Moderator's words under the owner's delegation; he can overturn them): the scope's mutual funds of negative
- * market value, which the book leaves out (inMfBook), so that the fund count agrees with the tables beside it. */
-export function negativeFundsSentence(n: number): string {
-  return n === 1 ? '1 fund has a negative market value, so it is not among the funds counted or weighted here.'
-    : `${n} funds have a negative market value, so they are not among the funds counted or weighted here.`;
+/** D202, reworded by D203 (the Moderator's words under the owner's delegation; he can overturn them): the scope's mutual fund
+ * holdings of negative market value, which the book leaves out one by one (inMfBook): the same fund can be counted through
+ * another holding of it, so the sentence speaks of holdings. */
+export function negativeHoldingsSentence(n: number): string {
+  return n === 1 ? '1 mutual fund holding has a negative market value, so it is not counted or weighted here.'
+    : `${n} mutual fund holdings have a negative market value, so they are not counted or weighted here.`;
 }
 export const TABLE_COLS = ['Category', 'Funds', 'Share of book (%)', '1Y (%)', '3Y (%)', '5Y (%)'] as const;
 
@@ -184,11 +187,12 @@ export function buildQuantsVM(inp: QuantsInput): QuantsVM {
   const s1 = dateSentence(q.funds);
   if (s1 !== null) sentences.push({ id: 'S1', text: s1 });
   /* S2: the Total's coverage per tenor (coveragePct, the engine's); a tenor no fund has is named (D135 (5)) */
+  const zeroValueReturn = q.funds.some((f) => hasReturn(f) && !(f.valueCr.kind === 'value' && f.valueCr.v > 0)); // D203
   const shares = TENORS.map(([tenor, m]) => ({ tenor, pct: coveragePct(t.metrics[m]) }));
   const shown = shares.filter((s) => s.pct.kind === 'value').map((s) => `${s.tenor} ${displayPct(s.pct).text}`);
   const none = shares.filter((s) => s.pct.kind === 'missing').map((s) => s.tenor);
   if (!(none.length === 0 && shares.every((s) => displayPct(s.pct).text === '100.00%'))) {
-    sentences.push({ id: 'S2', text: `Share of the mutual fund book with a return: ${shown.join(', ')}${none.length ? `; no fund has ${tenorList(none)}` : ''}.` });
+    sentences.push({ id: 'S2', text: `Share of the mutual fund book with a return: ${shown.join(', ')}${none.length ? `; no fund ${zeroValueReturn ? 'with a market value ' : ''}has ${tenorList(none)}` : ''}.` });
   }
   const n = q.funds.filter((f) => !hasReturn(f)).length;
   const N = t.funds;
@@ -197,15 +201,14 @@ export function buildQuantsVM(inp: QuantsInput): QuantsVM {
       ? `1 of the ${N} funds has no 1Y, 3Y or 5Y return in the return data used, so it is left out of the weighted returns.`
       : `${n} of the ${N} funds have no 1Y, 3Y or 5Y return in the return data used, so they are left out of the weighted returns.` });
   }
-  /* D202: one fund per scheme (its matcher key, else its name), as the engine merges funds */
-  const negative = new Set(held.filter((h) => isIncluded(h) && isMutualFundHolding(h) && h.cmv.kind === 'value' && h.cmv.v < 0).map((h) => h.instrument?.vendorKey ?? `name:${h.instrumentName}`));
-  if (negative.size > 0) sentences.push({ id: 'negative', text: negativeFundsSentence(negative.size) });
+  const negative = held.filter((h) => isIncluded(h) && isMutualFundHolding(h) && h.cmv.kind === 'value' && h.cmv.v < 0).length;
+  if (negative > 0) sentences.push({ id: 'negative', text: negativeHoldingsSentence(negative) });
   /* D135 (4) (amendment 7): the printed row shares against the printed Total, as views/amc.ts compares them */
   let printed = 0;
   for (const [r, kind] of ordered) if (kind === 'category') printed += r.sharePct.kind === 'value' ? displayRounded(r.sharePct.v) : NaN;
   if (t.sharePct.kind === 'value' && displayRounded(printed) !== displayRounded(t.sharePct.v)) sentences.push({ id: 'rounding', text: ROUNDING_SENTENCE });
   sentences.push({ id: 'S4', text: RISK_SENTENCE });
-  if (dashNoFund) sentences.push({ id: 'S5', text: DASH_SENTENCE });
+  if (dashNoFund) sentences.push({ id: 'S5', text: zeroValueReturn ? DASH_VALUED_SENTENCE : DASH_SENTENCE });
   if (dashNoValue) sentences.push({ id: 'S5-no-value', text: DASH_NO_VALUE_SENTENCE });
   if (partial) sentences.push({ id: 'S6', text: P_SENTENCE });
   sentences.push({ id: 'S7', text: `${scopeLabel}.` });

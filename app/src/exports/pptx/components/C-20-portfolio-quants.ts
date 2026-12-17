@@ -10,7 +10,7 @@
 // page prints a dash or a p, protected with the date sentence and D202's sentence; the others may move to the slide notes.
 
 import type { CellDisplay } from '../../../views/format.ts';
-import { DASH_NO_VALUE_SENTENCE, DASH_SENTENCE, P_SENTENCE, type QuantsTableRow, type QuantsVM } from '../../../views/quants-vm.ts';
+import { type QuantsTableRow, type QuantsVM } from '../../../views/quants-vm.ts';
 import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER, PARTIAL_MARKER } from '../../../config/formats.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
@@ -60,7 +60,7 @@ function footOf(vm: Extract<QuantsVM, { present: true }>, cells: readonly CellDi
     S6: cells.some((d) => d.marker === PARTIAL_MARKER),
   } as Record<string, boolean>;
   const sentences = vm.sentences.filter((s) => !(s.id in has) || has[s.id]).map((s) => s.text);
-  const marks = [DASH_SENTENCE, DASH_NO_VALUE_SENTENCE, P_SENTENCE].filter((s) => sentences.includes(s));
+  const marks = vm.sentences.filter((s) => has[s.id]).map((s) => s.text);
   const protectedOnes = vm.sentences.filter((s) => s.id === 'S1' || s.id === 'negative').map((s) => s.text);
   return fitFootnote(sentences, measure, [...protectedOnes, ...marks]);
 }
