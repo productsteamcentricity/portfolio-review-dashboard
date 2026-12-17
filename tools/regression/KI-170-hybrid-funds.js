@@ -92,7 +92,7 @@ ok(blend.cls === null && /equity and G-Sec index blend/.test(blend.why), 'an equ
 console.log('--- the reference universes, on both sides of 1 Apr 2026 ---');
 const sheet = (blk, s) => Object.keys(REF[blk]).filter(k => REF[blk][k].sheet === s);
 ['MF_PERF', 'MF_PERF_DIRECT'].forEach(blk => {
-  [['Aggressive Hybrid Fund', EQ, 31], ['Arbitrage Fund', EQMF, 41], ['Equity Savings', EQ, 26]].forEach(([s, want, n]) => {
+  [['Aggressive Hybrid Fund', EQ, 31], ['Arbitrage Fund', EQMF, 42], ['Equity Savings', EQ, 26]].forEach(([s, want, n]) => {
     const ks = sheet(blk, s), a = s === 'Arbitrage Fund' ? 'Debt' : 'Hybrid';
     const bad1 = ks.filter(k => { const r = tcx(k, s, a, APR1); return r.cls !== want || !r.usual; });
     const bad31 = ks.filter(k => !BEFORE(tcx(k, s, a, MAR31)));

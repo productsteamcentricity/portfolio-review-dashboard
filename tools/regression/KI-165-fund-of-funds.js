@@ -60,9 +60,10 @@ ok(tc('X Nifty 50 ETF', 'Solution Oriented,ETFs,FOFs', null, 'Equity') === 'Equi
   const n = c => fofs.filter(k => tc(k, 'Debt Oriented') === c).length;
   /* The 31 Oct 2026 monitors (TA-10) list 60: the 58 of 30 Sep 2026 (29 / 22 / 7) plus two new funds of funds that
      follow the general rule: WOC Diversified Equity Small Cap Active FOF (an active equity FoF, not a 90/90 equity ETF
-     FoF) and JioBlackRock Income Plus Arbitrage Omni FOF (an income-plus-arbitrage FoF, not a debt FoF). */
-  ok(fofs.length === 60 && n(ETFFOF) === 29 && n(GEN) === 24 && n(DEBT) === 7,
-    blk + ' "Debt Oriented": 60 FoFs: ' + n(ETFFOF) + ' equity ETF FoFs, ' + n(GEN) + ' general rule, ' + n(DEBT) + ' debt (29 / 24 / 7 expected; all were debt before the fix)');
+     FoF) and JioBlackRock Income Plus Arbitrage Omni FOF (an income-plus-arbitrage FoF, not a debt FoF).
+     15 Dec 2026: 61, with the new SBI BSE India Defence ETF FOF (a fund of an equity ETF). */
+  ok(fofs.length === 61 && n(ETFFOF) === 30 && n(GEN) === 24 && n(DEBT) === 7,
+    blk + ' "Debt Oriented": 61 FoFs: ' + n(ETFFOF) + ' equity ETF FoFs, ' + n(GEN) + ' general rule, ' + n(DEBT) + ' debt (30 / 24 / 7 expected; all were debt before the fix)');
   const hy = Object.keys(REF[blk]).filter(k => REF[blk][k].sheet === 'Hybrid' && /\bfofs?\b|fund of funds?/i.test(k));
   const hn = c => hy.filter(k => tc(k, 'Hybrid', null, 'Hybrid') === c).length;
   /* The 30 Nov 2026 data lists 51 (50 on 31 Oct 2026: 47 / 3): new, two multi-asset Omni FoFs that follow the general rule
