@@ -29,6 +29,16 @@ ok(find(b, 'PMS').key === 'PMS' && bench(find(b, 'PMS')).every(v => v === 1) && 
 ok(E.resolveBench('Large Cap Fund', 'Equity MF', Object.assign({}, REF, dd({ pms: '30 Nov 2026' }))).r === (REF.BENCH_RET.nifty100 || {}).r, '6. a mutual fund\'s benchmark is the monitor\'s');
 ok(E.perfNote('MF', { asOn: '31 Jul 2026', note: 'x' }, REF) === '' && E.perfNote('PMS', null, REF) === '', '7. no note on a mutual fund or an unmatched row');
 
+/* behind the benchmark in words: only a row of the table's date */
+const obs = o => JSON.stringify(E.computeReview(JSON.parse(JSON.stringify(book)), Object.assign({}, REF, { PMS_PERF: PMS, AIF_PERF: AIF, BENCH_RET: BR(1), PA_BENCH: BR(20) }, o), { familyName: 'Test', asOnDate: '15 Dec 2026' }));
+const said = (/On the Performance Sheet, (\d+) funds? (?:is|are) behind[^"]*1-year/.exec(obs(dd({ pms: '30 Nov 2026', aif: '30 Nov 2026' }))) || [])[1];
+ok(said === '3', '7a. the observations set only the rows of the table\'s date against its benchmark (3 of 5; got ' + said + ')');
+/* a fund the data files as debt is set against a debt benchmark whatever the base file calls it */
+const debt = E.computeReview([Object.assign(hold('Zetaphor Credit Fund', 'AIF'), { category: 'Category III AIF' }), hold('Deltaphon Opportunities Fund', 'AIF')], Object.assign({}, REF, { AIF_PERF: Object.assign({ 'Zetaphor Credit Fund': rec(9, { category: 'AIF (CAT III) - Debt' }) }, AIF) }, dd({ pms: '30 Nov 2026', aif: '30 Nov 2026' })), { familyName: 'Test', asOnDate: '15 Dec 2026' }).performance.buckets;
+const dr = find(debt, 'AIF').rows, at = dr.findIndex(r => r.name === 'Zetaphor Credit Fund');
+ok(dr[at - 1].label === 'Debt AIF' && dr[at + 1].type === 'bench' && /CRISIL/.test(dr[at + 1].label) && !dr.some(r => r.type === 'sub' && r.label === 'Category III AIF'), '7b. a debt AIF is grouped as debt, with a debt benchmark');
+ok(['AIF (CAT III) - Debt', 'AIF (CAT III) - Debt Long-Short', 'Debt PMS'].every(c => /CRISIL/.test(E.resolveBench(c, c === 'Debt PMS' ? 'PMS' : 'AIF', REF).name)), '7c. the same as a proposed fund');
+
 /* the page's own data */
 const day = /^\d{1,2} [A-Z][a-z]{2} 20\d\d$/, all = Object.entries(REF.PMS_PERF).concat(Object.entries(REF.AIF_PERF));
 ok(all.every(([, v]) => v.asOn === undefined || day.test(v.asOn)), '8. every row date reads as a date');
@@ -37,4 +47,6 @@ ok(E.matchInstrument('Motilal Oswal Founders Fund Series I', '', Object.keys(REF
 const html = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8');
 ok(html.split("activeRef.PMS_PERF=pp.PMS_PERF; activeRef.DATA_DATES.pms='';").length === 2 && html.split("activeRef.AIF_PERF=pp.AIF_PERF; activeRef.DATA_DATES.aif='';").length === 2, '11. an uploaded performance file clears the built-in date');
 ok(html.split("activeRef.DATA_DATES.pms=(REF.DATA_DATES||{}).pms||''").length === 2, '12. resetting the upload brings it back');
+ok(html.split("foot(s,_own?CAP.replace(String(PP.asOn||model.meta.dataDates.performance),_own[1]):CAP);").length === 2, '13. the proposed-funds slide of a table with its own date says that date');
+ok(html.split("if(pe.row.otherDate) txt += ' (as on '+pe.row.otherDate+')';").length === 2, '14. the drafted rationale dates a row of another date instead of setting it against the benchmark');
 process.exit(fail ? 1 : 0);

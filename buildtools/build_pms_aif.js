@@ -16,7 +16,8 @@
        workbook); returns before fees ("**") carry a note;
      - an entry no source has keeps its figures and carries their date: for a
        PMS the date on its own row of the vendor file it came from
-       (--vendor), for an AIF --aif-date;
+       (--vendor; a row whose returns differ from the entry's stops the build),
+       for an AIF --aif-date;
      - PA_BENCH is the page's own benchmark block at the tables' date (run this
        BEFORE the monitor of a later date is spliced), with BSE 500 from the
        workbook's "BSE 500 - TRI" row. The workbook's other TRI rows must agree
@@ -77,7 +78,7 @@ for (const [sheet, conf] of Object.entries(MAP.sheets)) {
     const B = OUTB[conf.block], old = B[key];
     if (!isNew && !old) stop('"' + key + '" is not on the page'); if (isNew && old) stop('"' + key + '" is listed as new but is on the page');
     if (touched.has(conf.block + key)) stop('"' + key + '" is written twice');
-    const rec = { aum: num(r[2]), category: old && old.category && sheet !== 'Debt PMS' ? old.category : conf.categories[group], inception: iso(r[1]) || (old && old.inception) || '', r: {} };
+    const rec = { aum: num(r[2]), category: old && old.category && conf.block === 'AIF_PERF' ? old.category : conf.categories[group], inception: iso(r[1]) || (old && old.inception) || '', r: {} };
     if (rec.aum != null) rec.aum = Math.round(rec.aum);
     if (rec.aum == null && MAP.sharedAum[key]) rec.aum = B[MAP.sharedAum[key]].aum;
     keys.forEach(k => { rec.r[k] = col[k] == null ? null : pct(r[col[k]]); });
@@ -98,7 +99,7 @@ for (const p of MAP.onePagers) {
   const B = OUTB[p.block], old = B[p.name];
   if (!!old === !!p.new) stop('one-pager "' + p.name + '": ' + (old ? 'already' : 'not') + ' on the page');
   if (touched.has(p.block + p.name)) stop('"' + p.name + '" is in the workbook; its one-pager is not needed');
-  const rec = { aum: p.aum, category: (old && old.category) || p.category, inception: p.inception || (old && old.inception) || '', r: p.r };
+  const rec = { aum: p.aum === undefined ? (old ? old.aum : null) : p.aum, category: p.category || (old && old.category) || '', inception: p.inception || (old && old.inception) || '', r: p.r };
   rec.mcap = old && p.keepMcap !== false ? old.mcap : { Large: null, Mid: null, Small: null, Others: null };
   if (p.asOn !== DATE) rec.asOn = p.asOn; if (p.note) rec.note = p.note;
   B[p.name] = rec; touched.add(p.block + p.name);
@@ -110,14 +111,25 @@ const nkey = s => clean(s).toLowerCase().replace(/aplhasense/g, 'alphasense').re
 const vw = X.read(fs.readFileSync(VENDOR), { type: 'buffer', raw: true });
 const vs = vw.SheetNames.find(n => ((X.utils.sheet_to_json(vw.Sheets[n], { header: 1 })[0]) || []).includes('Scheme Name')); if (!vs) stop('vendor file: no "Scheme Name"');
 const vdate = new Map(), vrow = new Map();
-X.utils.sheet_to_json(vw.Sheets[vs], { defval: null }).forEach(r => { const k = nkey(r['Scheme Name']), s = num(r['Risk Ratios Date']); if (s != null && !vdate.has(k)) { const t = new Date(Math.round((s - 25569) * 864e5)); vdate.set(k, t.getUTCDate() + ' ' + MON[t.getUTCMonth()] + ' ' + t.getUTCFullYear()); } if (!vrow.has(k)) vrow.set(k, r); });
-const hasR = r => Object.values(r || {}).some(v => v != null); const dates = {}; let undated = [];
+const vday = v => { const t = num(v) != null ? new Date(Math.round((v - 25569) * 864e5)) : /^\d{4}-\d\d-\d\d$/.test(clean(v)) ? new Date(clean(v) + 'T00:00:00Z') : null; return t ? t.getUTCDate() + ' ' + MON[t.getUTCMonth()] + ' ' + t.getUTCFullYear() : null; };
+const VRET = { '1M': '1 Month', '3M': '3 Month', '6M': '6 Month', '1Y': '1 Year', '2Y': '2 Year', '3Y': '3 Year', '5Y': '5 Year', SI: 'Since Inception' };
+const vnum = v => v == null || clean(v) === '' ? null : Number(clean(v).replace(/,/g, ''));
+X.utils.sheet_to_json(vw.Sheets[vs], { defval: null }).forEach(r => { const k = nkey(r['Scheme Name']); if (!vrow.has(k) || Object.values(VRET).every(t => vnum(vrow.get(k)['Scheme Return ' + t]) == null)) { vrow.set(k, r); vdate.set(k, vday(r['Risk Ratios Date'])); } });
+for (const [b, list] of Object.entries(MAP.retired || {})) for (const [was, now] of Object.entries(list)) {
+  if (!OUTB[b][was] || !touched.has(b + now)) stop('retired "' + was + '": not on the page, or its replacement "' + now + '" is not built');
+  delete OUTB[b][was];
+}
+const hasR = r => Object.values(r || {}).some(v => v != null); const dates = {}, undated = [], differ = [];
 for (const [k, rec] of Object.entries(OUTB.PMS_PERF)) {
   if (touched.has('PMS_PERF' + k) || !hasR(rec.r)) continue;
-  const d = vdate.get(nkey(k)); if (!d) { undated.push(k); continue; }
+  const d = vdate.get(nkey(k)), v = vrow.get(nkey(k)); if (!d) { undated.push(k); continue; }
+  /* the date is this row's only when the row's returns are the entry's: another issue of the file has other dates */
+  const off = Object.keys(VRET).filter(t => { const a = rec.r[t] == null ? null : rec.r[t], b = vnum(v['Scheme Return ' + VRET[t]]); return a == null ? b != null : b == null || Math.abs(a - b) > 1e-6; });
+  if (off.length) { differ.push(k + ' (' + off.join(', ') + ')'); continue; }
   rec.asOn = d; dates[d] = (dates[d] || 0) + 1;
 }
 if (undated.length) stop(undated.length + ' PMS entries have returns and no date: ' + undated.slice(0, 8).join(' | '));
+if (differ.length) stop(differ.length + ' kept PMS entries differ from their vendor row, so this is not the file they came from: ' + differ.slice(0, 8).join(' | '));
 const aifOld = Object.keys(OUTB.AIF_PERF).filter(k => !touched.has('AIF_PERF' + k)); aifOld.forEach(k => { OUTB.AIF_PERF[k].asOn = AIFDATE; });
 
 /* in name order, as data/refdata keeps it: two entries that fit a name equally well are taken in this order */

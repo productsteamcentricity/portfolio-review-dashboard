@@ -7,7 +7,7 @@
       "class": "C source; this derived block is published in index.html (06: derived only)",
       "file": "AIF_PERF.json",
       "records": 18,
-      "sha256": "ddcabb6964702983161219e049e3a4d3e04fd99863f286942a41afd975283a20",
+      "sha256": "d2908075be3ef022b4c752a0b2a9568938a03d92af52bd4faa144509f76db73f",
       "source": "DS-P2 AIF Performance"
     },
     "BENCHMARKS": {
@@ -173,8 +173,8 @@
       "asOnStatus": "NOT AVAILABLE IN SUPPLIED DATA",
       "class": "C source; this derived block is published in index.html (06: derived only)",
       "file": "PMS_PERF.json",
-      "records": 727,
-      "sha256": "4ecd4c3e81b4a7a866942cc31cbe1640b8fd3dd26278cf164a00651ad7336556",
+      "records": 725,
+      "sha256": "2f6bc6339ed7896a89d22a13b30d44175c5e56d711a505ceec16e2940a116a89",
       "source": "DS-P1 PMS Scheme Performance"
     },
     "PRODUCT_CLASS_RULES": {

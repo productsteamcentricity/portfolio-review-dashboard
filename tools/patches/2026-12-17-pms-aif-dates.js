@@ -6,8 +6,10 @@
    .aif), as the SIF table does. A row of another date says so next to its
    name (the entry's asOn), and so does a row with a condition on its figures
    (the entry's note, e.g. returns before fees). The benchmark rows of the two
-   tables come from PA_BENCH, the same benchmarks at the tables' date. A debt
-   PMS or AIF picked as a proposed fund is a debt asset.
+   tables come from PA_BENCH, the same benchmarks at the tables' date. A row of
+   another date is not called behind its benchmark in the observations or the
+   rebalancing rationale. A debt PMS or AIF is grouped, and set against its
+   benchmark, as debt, and is a debt asset when picked as a proposed fund.
 
    An uploaded PMS/AIF performance file clears the built-in date (and with it
    the built-in benchmark rows); its reset restores them. Without the dates the
@@ -38,6 +40,13 @@ applyPatch('CR-0018 PMS and AIF dates', [
         '    if(rec.note) p.push(rec.note);\n' +
         '    return p.length?(" ("+p.join("; ")+")"):"";\n' +
         '  }\n' +
+        '  /* the date of a row that is not of its table\'s date, or "": such a row is never compared with the table\'s benchmark in words */\n' +
+        '  function perfOtherDate(bucket,rec,REF){ var d=perfOwnDate(bucket,REF); return (d&&rec&&rec.asOn&&rec.asOn!==d)?rec.asOn:""; }\n' +
+        '  /* a fund the data files as debt is grouped, and so given its benchmark, as debt whatever the base file calls it */\n' +
+        '  function perfCat(h,REF){\n' +
+        '    var c=h.category||"Other", e=h.perfSrc==="PMS"?(REF.PMS_PERF||{})[h.perfKey]:(h.perfSrc==="AIF"?(REF.AIF_PERF||{})[h.perfKey]:null);\n' +
+        '    return (e&&/debt/i.test(e.category||"")&&!/debt/i.test(c))?("Debt "+h.perfSrc):c;\n' +
+        '  }\n' +
         '  function resolveBench(cat,bucket,REF){\n' +
         '    var BR=(perfOwnDate(bucket,REF)&&REF.PA_BENCH)||REF.BENCH_RET||{}, B=REF.BENCHMARKS||{}, cands=[];\n',
   },
@@ -49,7 +58,32 @@ applyPatch('CR-0018 PMS and AIF dates', [
   {
     label: 'computeReview: the row note',
     from: '          brows.push({type:"fund",name:(h.perfSrc==="PMS"?h.perfKey:h.name),key:h.perfKey,inception:src.inception,aum:src.aum,\n',
-    to: '          brows.push({type:"fund",name:(h.perfSrc==="PMS"?h.perfKey:h.name)+perfNote(h.perfSrc,src,REF),key:h.perfKey,inception:src.inception,aum:src.aum,\n',
+    to: '          brows.push({type:"fund",name:(h.perfSrc==="PMS"?h.perfKey:h.name)+perfNote(h.perfSrc,src,REF),otherDate:perfOtherDate(h.perfSrc,src,REF),key:h.perfKey,inception:src.inception,aum:src.aum,\n',
+  },
+  {
+    label: 'computeReview: a debt PMS or AIF is grouped as debt',
+    from: '      // group by category (sub-category)\n' +
+          '      var byCat={}; var catList=[];\n' +
+          '      hs.forEach(function(h){ var c=h.category||"Other";',
+    to: '      // group by category (sub-category)\n' +
+        '      var byCat={}; var catList=[];\n' +
+        '      hs.forEach(function(h){ var c=perfCat(h,REF);',
+  },
+  {
+    label: 'observations: a row of another date is not called behind its benchmark',
+    from: '          if (r.type==="fund"){ buf.push(r); return; }\n',
+    to: '          if (r.type==="fund"){ if(!r.otherDate) buf.push(r); return; }   /* CR-0018 */\n',
+  },
+  {
+    label: 'rebalancing rationale: a row of another date states it and is not set against the benchmark',
+    from: "          if(pe.bench && pe.bench.r){\n            var bc = use.filter",
+    to: "          if(pe.row.otherDate) txt += ' (as on '+pe.row.otherDate+')';   /* CR-0018 */\n          else if(pe.bench && pe.bench.r){\n            var bc = use.filter",
+  },
+  {
+    label: 'deck, proposed funds: the caption of a table with its own date',
+    from: '          foot(s,CAP);\n',
+    to: '          var _own=/\\(as on ([^)]+)\\)$/.exec(bk.key);   /* CR-0018 */\n' +
+        '          foot(s,_own?CAP.replace(String(PP.asOn||model.meta.dataDates.performance),_own[1]):CAP);\n',
   },
   {
     label: 'computeReview: the table label',

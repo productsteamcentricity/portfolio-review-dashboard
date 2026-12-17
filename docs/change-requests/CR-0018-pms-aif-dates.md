@@ -14,16 +14,20 @@
    series, every period annualised.
 4. The benchmark rows of the two tables are the same benchmarks at the tables' date (block `PA_BENCH`). BSE 500 is the total
    return index the workbook gives.
-5. A debt PMS or debt AIF picked as a proposed fund is a debt asset.
-6. An uploaded PMS/AIF performance file clears the built-in date, as the file states none; its reset restores it.
+5. A row of another date is not called behind its benchmark in the observations, and the drafted rebalancing rationale gives its date
+   instead of the benchmark.
+6. A fund the data files as debt is grouped as debt and set against a debt benchmark, whatever the base file calls it, and is a debt
+   asset when picked as a proposed fund.
+7. An uploaded PMS/AIF performance file clears the built-in date, as the file states none; its reset restores it.
 
 ## Data
 
 `buildtools/build_pms_aif.js` with `buildtools/pms-aif-map.json` (the name map). It stops on an unknown row, a missing column, a sheet
 of another date, and a benchmark row that does not agree with the page's block of that date.
 
-The date of a PMS row kept from the vendor file of July 2026 is the date on its own row there ("Risk Ratios Date"): the returns of
-each group of rows follow the market of that date.
+A PMS row in neither source keeps its returns and takes the date on its own row of the vendor file it came from (the issue of 31 Aug
+2026, "Risk Ratios Date"). Every kept row's returns equal that file's; the build stops when one does not, because another issue has
+other dates. The three "FIRST" strategies of that file are the Sundaram FIRST Debt PMS and give way to the workbook's rows.
 
 ## Not loaded, and why
 
