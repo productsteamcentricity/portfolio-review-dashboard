@@ -39,7 +39,10 @@ import { SHEETS } from '../sheet-names.ts';
 import { MAX_CELL_TEXT } from '../xml.ts';
 import { FAMILY_SCOPE_KEY, scopeNoteOf, scopeOf, type LtLine } from './equity-analytics.ts';
 import { compositionFor, indexStateOf, noObservationLine } from '../../../views/observations-vm.ts';
-import { deckObservationsOf, deckScopeOf } from '../../../views/deck-picker-vm.ts';
+import { deckGlanceOf, deckObservationsOf, deckScopeOf, deckSwotOf } from '../../../views/deck-picker-vm.ts';
+import type { GlanceVM, SwotVM } from '../../../views/swot-vm.ts';
+import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../../observations/swot.ts';
+import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../../observations/glance.ts';
 import { dayToIso } from '../../../engine/dates.ts';
 import {
   dataQualityText, deckTextOf, hasWithheld, leftOutSentence, observationLead, setAsideSentences, withheldSentence,
@@ -54,7 +57,7 @@ import { formatIndian } from '../../../views/format.ts';
  * when the look-through is missing or failed (compositionFor's `lead`, which deckObservationsOf drops), and the scope's words;
  * or why the rules are not run (no as-on date).
  */
-export type ObservationsExport = { scopeLabel: string } & ({ vm: ObservationsVM; lead: string | null } | { why: string });
+export type ObservationsExport = { scopeLabel: string } & ({ vm: ObservationsVM; lead: string | null; swot?: SwotVM | null; glance?: GlanceVM | null } | { why: string });
 
 /** The scope of the family's sheet. */
 export const OBSERVATIONS_SCOPE_KEY = FAMILY_SCOPE_KEY;
@@ -78,7 +81,7 @@ export function workbookObservationsOf(inp: DeckInputs): ObservationsExport {
       { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
     )
     : { lead: null };
-  return { scopeLabel, vm: o.vm, lead };
+  return { scopeLabel, vm: o.vm, lead, swot: deckSwotOf(inp, key), glance: deckGlanceOf(inp, key, new Set(o.composition.shown.map((c) => c.observation.ruleId))) }; // W-185: the SWOT block under the observations
 }
 
 const whyOf = (l: LtLine): string => (l.notes ?? []).join(' ');
@@ -94,6 +97,10 @@ const COLS: readonly Col[] = ['row', 'ruleId', 'subject', 'group', 'severity', '
 export const ROW_NOTE = 'Note';
 export const ROW_OBSERVATION = 'Observation';
 export const ROW_NOT_EVALUATED = 'Not evaluated';
+/** W-185: the Row column of the SWOT block (default awaiting the owner). */
+export const ROW_SWOT = 'SWOT analysis';
+/** W-185 addition: the Row column of the glance block at the top (default awaiting the owner). */
+export const ROW_GLANCE = GLANCE_BLOCK;
 /** Where the left-out sentence says the cards are left out of (default awaiting the owner). */
 export const LEFT_OUT_WHERE = 'this sheet';
 /** The reason a qualifier is counted as left out (default awaiting the owner, ticket check W-89 amendment 2). */
@@ -132,6 +139,7 @@ export function observationsSheet(obs: ObservationsExport, opts: ObservationsShe
   const vm = xmlSafeCopy(obs.vm);
   const asOn = observationLead(obs.scopeLabel, opts.asOnText)[1];
   if (asOn !== undefined) rows.push(noteRow(asOn));
+  if (obs.glance) rows.push(...glanceRows(obs.glance));
 
   const left: { ruleId: string; reason: string }[] = [];
   const cardRows: Row[] = [];
@@ -171,7 +179,32 @@ export function observationsSheet(obs: ObservationsExport, opts: ObservationsShe
   }
   const leftLine = leftOutSentence(left, LEFT_OUT_WHERE);
   if (leftLine !== null) rows.push(noteRow(leftLine));
+  if (obs.swot) rows.push(...swotRows(obs.swot));
   return sheetOf(rows);
+}
+
+/** W-185: the SWOT block under the observations: the four boxes of section 3, a row per sentence (Subject: the box), the empty
+ * line of a box with none and its kept line as Notes, then what the boxes rest on. */
+export function swotRows(vm: SwotVM): Row[] {
+  const rows: Row[] = [{ row: strCell(ROW_SWOT), note: vm.familyOnly !== null ? strCell(vm.familyOnly) : null }];
+  for (const q of SWOT_QUADRANTS) {
+    const b = boxLines(vm.shown[q]);
+    for (const t of b.sentences) rows.push({ row: strCell(ROW_SWOT), subject: strCell(SWOT_TITLE[q]), slide: strCell(t) });
+    if (b.empty !== null) rows.push({ row: strCell(ROW_SWOT), subject: strCell(SWOT_TITLE[q]), note: strCell(b.empty) });
+    if (b.kept !== null) rows.push({ row: strCell(ROW_SWOT), subject: strCell(SWOT_TITLE[q]), note: strCell(b.kept) });
+  }
+  rows.push({ row: strCell(ROW_SWOT), note: strCell(vm.footnote) });
+  return rows;
+}
+
+/** W-185 addition: the glance block at the top: a row per sentence (Subject: its heading), then the kept line. */
+export function glanceRows(vm: GlanceVM): Row[] {
+  const rows: Row[] = [];
+  if (vm.familyOnly !== null) rows.push({ row: strCell(ROW_GLANCE), note: strCell(vm.familyOnly) });
+  for (const g of GLANCE_HEADINGS) for (const t of vm.shown.sections[g]) rows.push({ row: strCell(ROW_GLANCE), subject: strCell(GLANCE_TITLE[g]), slide: strCell(t) });
+  const k = keptLine(vm.shown.keptForRb);
+  if (k !== null) rows.push({ row: strCell(ROW_GLANCE), note: strCell(k) });
+  return rows;
 }
 
 function cardRow(card: ObservationCard, heading: string, groupNote: string | null, t: { text: string; edited: boolean; setAside: 'stale' | 'lint' | null }): Row {

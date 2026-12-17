@@ -25,7 +25,9 @@ async function swotAndSnapshot(f: Fam): Promise<{ box: string; snapshot: string[
   return { box, snapshot: texts.filter((x) => !x.c14 && !x.part.includes('notes') && /Diagnosis: /.test(x.text)).map((x) => x.text), hits: r.c14.length };
 }
 
-describe('C-14 where-sentence through the real store (F16: CON-01, CON-04 and CON-06 feed Weaknesses with no SWOT wording)', () => {
+// W-185 (D211 (e), the Moderator's decision under the owner's delegation of 10 Dec 2026): the deck's C-14 prints the live page's SWOT,
+// no longer the rule-bank pointers, so no deck carries this box; the where-sentence stays tested on renderC14 and whereOf below.
+describe('C-14 where-sentence through the real store (F16: CON-01, CON-04 and CON-06 feed Weaknesses with no SWOT wording)', { skip: 'W-185: C-14 no longer draws the rule-bank pointers (D211 (e))' }, () => {
   test('the full deck: all three on the Observations slide', async () => {
     const r = await swotAndSnapshot(f16());
     assert.equal(r.box, `${LEAD} They are on the Observations slide.`);

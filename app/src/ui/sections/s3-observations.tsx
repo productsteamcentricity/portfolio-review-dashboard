@@ -7,6 +7,8 @@
 // DIV-08 and DIV-09 (W-60) read the page's index-fund proxies (data/index-proxy-sources.ts) and the review's holdings; the
 // view-model builds each scope's index comparison from that scope's own holdings.
 // Not here yet: the Review Snapshot facts strip and slots (C-07, A35), the slides C-13 and C-14, the Observations sheet.
+// W-185: under the observations, the SWOT of the live page in four boxes (views/swot-vm.ts; the owner's ruling of 7 Dec 2026,
+// item 21), in the mode picked (D211 (b)).
 
 import type { AppState, Store } from '../store.ts';
 import { rbChecksOf } from '../store.ts'; // W-177: the With Rebalancing checks
@@ -17,6 +19,9 @@ import { ObservationList } from '../components/observation-list.tsx';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, OBSERVATIONS_EMPTY } from '../../views/observations-vm.ts';
 import { pageIndexProxies } from '../../data/index-proxy-sources.ts';
 import { dayToIso } from '../../engine/dates.ts';
+import { glanceVM, swotVM, type GlanceVM, type SwotVM } from '../../views/swot-vm.ts';
+import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../observations/glance.ts';
+import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../observations/swot.ts';
 
 export function S3Observations({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
@@ -37,7 +42,13 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   } else {
     const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, 'RO', dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
     const vm = observationsVM(composition, obs.edits);
+    const sw = { review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode };
+    const swot = swotVM(sw);
+    // W-185 addition: the live page's Current Portfolio sentences at the top, without those a shown card already states
+    const glance = glanceVM(sw, new Set(composition.shown.map((c) => c.observation.ruleId)));
     body = (
+      <>
+      {glance ? <GlanceBlock vm={glance} /> : null}
       <ObservationList
         vm={vm} lead={lead} scopeLabel={picked?.label ?? ''}
         fns={{
@@ -49,6 +60,8 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
           onRemove: (key) => store.dispatch({ type: 'observation-revert', key }),
         }}
       />
+      {swot ? <SwotBoxes vm={swot} /> : null}
+      </>
     );
   }
   return (
@@ -59,5 +72,48 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
       <ModeSelector mode={obs.mode} refusal={rbChecksOf(state)} onPick={(m) => store.dispatch({ type: 'review-mode', mode: m })} />
       {body}
     </>
+  );
+}
+
+/** W-185: the four boxes of the SWOT, in the live page's colours (gold, grey, tan, ink). */
+export function SwotBoxes({ vm }: { vm: SwotVM }) {
+  return (
+    <section class="swot" id="swot" aria-labelledby="swot-h">
+      <h4 id="swot-h">SWOT analysis</h4>
+      {vm.familyOnly !== null ? <p class="field-help" id="swot-family-only">{vm.familyOnly}</p> : null}
+      <div class="swot-grid">
+        {SWOT_QUADRANTS.map((q) => {
+          const box = boxLines(vm.shown[q]);
+          return (
+            <div key={q} class={`swot-box swot-${q}`} id={`swot-${q}`}>
+              <h5 class="swot-title">{SWOT_TITLE[q]}</h5>
+              {box.sentences.length > 0
+                ? <ul class="swot-list">{box.sentences.map((t, i) => <li key={`${i}:${t}`}>{t}</li>)}</ul>
+                : <p class="swot-empty">{box.empty}</p>}
+              {box.kept !== null ? <p class="swot-kept">{box.kept}</p> : null}
+            </div>
+          );
+        })}
+      </div>
+      <p class="field-help swot-foot" id="swot-foot">{vm.footnote}</p>
+    </section>
+  );
+}
+
+/** W-185 addition: "Portfolio at a glance", under the live page's four headings. */
+export function GlanceBlock({ vm }: { vm: GlanceVM }) {
+  const kept = vm.shown.keptForRb;
+  return (
+    <section class="glance" id="glance" aria-labelledby="glance-h">
+      <h4 id="glance-h">{GLANCE_BLOCK}</h4>
+      {vm.familyOnly !== null ? <p class="field-help" id="glance-family-only">{vm.familyOnly}</p> : null}
+      {GLANCE_HEADINGS.filter((g) => vm.shown.sections[g].length > 0).map((g) => (
+        <div key={g} class="glance-part" id={`glance-${g}`}>
+          <h5 class="glance-title">{GLANCE_TITLE[g]}</h5>
+          {vm.shown.sections[g].map((t, i) => <p key={`${i}:${t}`} class="glance-text">{t}</p>)}
+        </div>
+      ))}
+      {kept > 0 ? <p class="swot-kept" id="glance-kept">{keptLine(kept)}</p> : null}
+    </section>
   );
 }

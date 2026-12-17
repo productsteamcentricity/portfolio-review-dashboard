@@ -822,3 +822,24 @@ table.data.mfa caption { text-align: left; }
 .notes-fold { margin: 0.5rem 0 0.25rem; font-size: 0.9rem; color: var(--c-textLabel); }
 .notes-fold > summary { cursor: pointer; width: fit-content; padding: 0.2rem 0; color: var(--c-goldDeep); }
 .notes-fold[open] > summary { margin-bottom: 0.25rem; }
+/* W-185: the SWOT boxes of section 3 (the live page's colours: gold, grey, tan, ink) */
+.swot { margin: 1.25rem 0 0; }
+.swot h4 { margin: 0 0 0.5rem; }
+.swot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+.swot-box { border: 1px solid var(--c-grey85); background: var(--c-white); min-width: 0; overflow-wrap: anywhere; }
+.swot-title { margin: 0; padding: 0.45rem 0.75rem; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.swot-strengths .swot-title { background: var(--c-gold); color: var(--c-ink); }
+.swot-weaknesses .swot-title { background: var(--c-grey75); color: var(--c-ink); }
+.swot-opportunities .swot-title { background: var(--c-tan); color: var(--c-ink); }
+.swot-threats .swot-title { background: var(--c-ink); color: var(--c-white); }
+.swot-list { margin: 0.5rem 0.75rem 0.75rem; padding-left: 1.1rem; }
+.swot-list li { margin: 0 0 0.45rem; line-height: 1.45; }
+.swot-empty, .swot-kept { margin: 0.5rem 0.75rem 0.75rem; color: var(--c-textSub); font-style: italic; }
+.swot-foot { margin-top: 0.6rem; }
+@media (max-width: 900px) { .swot-grid { grid-template-columns: minmax(0, 1fr); } }
+/* W-185 addition: Portfolio at a glance (the live page's Current Portfolio cards: a gold rule on the left) */
+.glance { margin: 0 0 1.25rem; }
+.glance h4 { margin: 0 0 0.5rem; }
+.glance-part { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border: 1px solid var(--c-grey85); border-left: 4px solid var(--c-gold); background: var(--c-white); overflow-wrap: anywhere; }
+.glance-title { margin: 0 0 0.3rem; font-size: 0.85rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--c-brown); }
+.glance-text { margin: 0 0 0.35rem; line-height: 1.5; }
