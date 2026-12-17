@@ -1,4 +1,4 @@
-// covers: W-185 E-45 N-3 D211
+// covers: E-45
 // Parity of the SWOT (app/src/observations/swot.ts through views/swot-vm.ts) with the live page's own SWOT (the observations
 // block of computeReview, 07_engine.js, run headless by legacyReview) on the synthetic books: tools/make-sample-base.js's
 // families and their variants, the synthetic book, and the look-through sweep. No IRR file on either side. The

@@ -1,4 +1,4 @@
-// covers: W-185 E-45 D211 U-59
+// covers: E-45 U-59 E-121
 // The SWOT end to end on the synthetic book syn-standard: the store's state gives the view-model (views/swot-vm.ts), section
 // 3 prints its four boxes in the mode picked, the deck's C-14 prints the same sentences (one slide two by two, or the stacked
 // slides when they do not fit, never cut, never under the body size), and the Observations sheet carries the same sentences

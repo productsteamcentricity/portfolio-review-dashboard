@@ -1,4 +1,4 @@
-// covers: W-185 E-45 D211
+// covers: E-45
 // The SWOT rules (app/src/observations/swot.ts) at and around each threshold, on hand-made books whose figures are worked by
 // hand; D211 (a) the periodic bullet never prints, (b) Review Only shows facts and counts the proposals, (c) no long dash.
 
