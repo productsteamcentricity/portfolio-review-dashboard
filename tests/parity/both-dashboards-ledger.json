@@ -61,14 +61,6 @@
    "new": "^—$"
   },
   {
-   "id": "BD-06",
-   "status": "decided",
-   "subject": "ips",
-   "key": "portfolio cost",
-   "reference": "OD-9, KI-059 (IP-08, CO-01)",
-   "note": "Portfolio cost: a fund without a base ratio is left out."
-  },
-  {
    "id": "BD-07",
    "status": "decided",
    "subject": "ips|debt|post debt|impact",
@@ -79,21 +71,14 @@
   },
   {
    "id": "BD-08",
-   "status": "open",
+   "status": "decided",
    "subject": "cost",
    "field": "exp. ratio",
    "key": "(subtotal|total)",
-   "reference": "W184-8",
-   "note": "differs, see W184-8",
+   "reference": "W-191 (W184-8)",
+   "note": "A subtotal's expense ratio is left blank: the schemes' ratios added up are not the ratio of the subtotal.",
    "kind": "differs",
    "new": "^$"
-  },
-  {
-   "id": "BD-09",
-   "status": "decided",
-   "subject": "cost",
-   "reference": "OD-9, KI-059 (CO-01)",
-   "note": "A fund without a base ratio is left out."
   },
   {
    "id": "BD-10",
@@ -118,7 +103,7 @@
   {
    "id": "BD-12",
    "status": "decided",
-   "subject": "performance",
+   "subject": "performance|proposed funds",
    "kind": "only-live",
    "key": "^(equity mf|hybrid mf|pms) > .* > .*(nifty|tri|index|crisil|gold)",
    "field": "^(?!inception|aum|large|mid|small|others|ytm|avg maturity|mod duration)",
@@ -126,66 +111,40 @@
    "note": "One Diversified group with the benchmarks of the categories held, each printed once; a category without a named benchmark says so."
   },
   {
-   "id": "BD-13",
-   "status": "decided",
-   "subject": "performance",
-   "file": "deck",
-   "key": "^direct equity",
-   "reference": "KI-368 (the Direct Equity variant of C-22 is not built)",
-   "note": "Direct Equity has no performance slide; the workbook has its rows.",
-   "kind": "only-live"
-  },
-  {
-   "id": "BD-14",
-   "status": "open",
-   "subject": "performance",
-   "file": "deck",
-   "field": "^(inception|aum|large|mid|small|others|ytm|avg maturity|mod duration)$",
-   "reference": "W184-2",
-   "note": "differs, see W184-2",
-   "kind": "only-live"
-  },
-  {
    "id": "BD-15",
    "status": "open",
+   "kind": "only-live",
+   "file": "workbook",
    "subject": "proposed funds",
+   "field": "^source$",
    "reference": "W184-3",
-   "note": "differs, see W184-3",
-   "kind": "only-live"
+   "note": "differs, see W184-3"
   },
   {
    "id": "BD-16",
-   "status": "open",
+   "status": "decided",
    "subject": "mf analysis",
-   "reference": "W184-7",
-   "note": "differs, see W184-7",
+   "reference": "W-191 (W184-7: the fund's own record)",
+   "note": "The MF Analysis figures of a fund are read from the fund's own record, under its own option where that is the record held.",
    "books": [
     "real-names"
    ]
   },
   {
-   "id": "BD-17",
-   "status": "open",
-   "subject": "holdings",
-   "field": "^(xirr|bmxirr)$",
-   "reference": "W184-1",
-   "note": "differs, see W184-1"
-  },
-  {
    "id": "BD-18",
-   "status": "open",
+   "status": "decided",
    "subject": "base file",
    "field": "^(xirr|bmxirr)$",
-   "reference": "W184-1",
-   "note": "differs, see W184-1"
+   "reference": "W-191; D213 (a holding's XIRR from the transactions file is printed on the holdings sheets)",
+   "note": "The base-file sheet is the file as loaded, so it keeps the file's own XIRR and BMXIRR."
   },
   {
    "id": "BD-19",
-   "status": "open",
+   "status": "decided",
    "subject": "base file",
    "field": "^amc$",
-   "reference": "W184-5",
-   "note": "differs, see W184-5"
+   "reference": "W-191 (the base-file sheet is the file as loaded)",
+   "note": "The base-file sheet prints the fund house as the file labels it."
   },
   {
    "id": "BD-20",
@@ -205,28 +164,6 @@
    "reference": "D-039 (rounded half up on the decimal digits)",
    "note": "One step in the last printed decimal at an exact half.",
    "within": 0.0101
-  },
-  {
-   "id": "BD-22",
-   "status": "open",
-   "subject": "contributors",
-   "file": "deck",
-   "field": "^cmv$",
-   "reference": "W184-4",
-   "note": "differs, see W184-4",
-   "kind": "only-live"
-  },
-  {
-   "id": "BD-23",
-   "status": "decided",
-   "subject": "contributors",
-   "kind": "only-live",
-   "books": [
-    "family-b",
-    "lakh"
-   ],
-   "reference": "deck-design-system.md C-24 (drawn when IRR data is present)",
-   "note": "Without a transactions file there is no contributors slide."
   },
   {
    "id": "BD-24",
@@ -282,33 +219,33 @@
   },
   {
    "id": "BD-29",
-   "status": "open",
+   "status": "decided",
    "subject": "base file",
    "field": "^share$",
    "live": "^$",
-   "reference": "W184-6",
-   "note": "differs, see W184-6"
+   "reference": "W-191 (W184-6)",
+   "note": "Where the base file gives no allocation, the sheet gives the holding's share of the portfolio's value (0.60 of 3.00 is 20%)."
   },
   {
    "id": "BD-30",
-   "status": "open",
+   "status": "decided",
    "kind": "differs",
    "subject": "rebalancing",
    "field": "^rationale$",
    "books": [
     "real-names"
    ],
-   "reference": "W184-1",
-   "note": "differs, see W184-1"
+   "reference": "OD-7 (no category comparison without a benchmark category)",
+   "note": "The drafted rationale compares no ratio with another category's universe; it gives the fund's returns and XIRR."
   },
   {
    "id": "BD-31",
-   "status": "open",
+   "status": "decided",
    "kind": "only-live",
    "subject": "impact",
    "key": "^equity",
-   "reference": "W184-9",
-   "note": "differs, see W184-9"
+   "reference": "W-191 (W184-9)",
+   "note": "The equity tables name \"Other companies\" and \"Cash and other assets\" among their 14 lines, so the two smallest named companies are not listed."
   }
  ]
 }

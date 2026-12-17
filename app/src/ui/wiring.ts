@@ -60,6 +60,7 @@ import { sameNameAsEmbedded, type ClientUploadsMeta } from '../views/client-uplo
 // W-178: the AI Analyst's reference data
 import type { AiaRefs } from '../engine/ai-analyst/types.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
+import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
 import { aiAnalystRefsFrom } from '../data/ai-analyst-sources.ts';
 
 /** A15: the client uploads in use (what the readers returned); either may be absent. */
@@ -86,7 +87,7 @@ export type FrameDeckExport =
 
 /** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
  * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
-export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */ };
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */ };
 
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
@@ -203,6 +204,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
         ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), // W-177: With Rebalancing only
         ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), // W-178: With Rebalancing only
+        ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}), // W-191: with a plan that proposes a fund only
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part

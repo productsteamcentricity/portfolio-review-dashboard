@@ -245,8 +245,10 @@ const LEAD: readonly Fact[] = [
   { head: 'Inception', cell: (f) => inceptionCell(f.inception) },
   { head: 'AUM (Cr.)', cell: (f) => displayCount(f.aum) },
 ];
-const MCAP: readonly Fact[] = ([['Large Cap', 'Large'], ['Mid Cap', 'Mid'], ['Small Cap', 'Small'], ['Others', 'Others']] as const)
-  .map(([head, k]) => ({ head, cell: (f: FundRow) => displayPct(f.mcap[k] ?? none) }));
+/** W-191 (W184-2): the market-cap heads as the current dashboard prints them, in its order (Large, Mid, Small, Others), each
+ * figure at two decimals as every percent of the table. */
+export const MCAP_HEADS = ['Large', 'Mid', 'Small', 'Others'] as const;
+const MCAP: readonly Fact[] = MCAP_HEADS.map((k) => ({ head: k, cell: (f: FundRow) => displayPct(f.mcap[k] ?? none) }));
 const DEBT: readonly Fact[] = [
   { head: 'YTM', cell: (f) => displayPct(f.debt.YTM ?? none) },
   { head: 'Avg Mat (yrs)', cell: (f) => displayNumber(f.debt.AvgMat ?? none) },
