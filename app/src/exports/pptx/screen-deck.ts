@@ -31,7 +31,8 @@ import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
-import { c14Renderer } from './components/C-14-swot.ts';
+import { c14SwotRenderer } from './components/C-14-swot.ts';
+import { deckSwotOf } from '../../views/deck-picker-vm.ts';
 import { c04Renderer } from './components/C-04-market-update.ts';
 import { taxRenderers } from './components/C-34-taxation.ts'; // W-176
 import { c25Renderer } from './components/C-25-cost-analysis.ts'; // W-175
@@ -284,11 +285,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     'C-13': (pptx, slide, ctx) => { const o = observations('C-13'); return c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx); },
     'C-14': (pptx, slide, ctx) => {
-      const o = observations('C-14');
-      // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to; W-119b:
-      // without the ones C-13 leaves out (D33)
-      const { narrativeIds } = pointersOf(o);
-      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck, ...(snapshotIds ? { snapshotIds } : {}) }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
+      // W-185 (D211 (e)): the SWOT of the live page for the deck's scope and mode, the sentences of section 3's four boxes
+      const vm = deckSwotOf(inp, plan.scope.key);
+      if (!vm) throw new Error('C-14: the scope has no total market value to share out');
+      return c14SwotRenderer(vm, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the

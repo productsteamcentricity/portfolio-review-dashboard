@@ -29,6 +29,8 @@ import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.t
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
 import { C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
 import { C07_TITLE } from './C-07-review-snapshot.ts';
+import type { SwotVM } from '../../../views/swot-vm.ts';
+import { boxLines, SWOT_QUADRANTS, SWOT_TITLE, swotHasSentence, type SwotQuadrantKey } from '../../../observations/swot.ts';
 import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence, type SwotWhere, whereSentence } from '../deck-reasons.ts';
 
 export const C14_ID = 'C-14';
@@ -209,6 +211,124 @@ export function c14Renderer(input: C14Input, scopeLabel: string, asOnText: strin
   return (pptx, slide, ctx) => {
     if (slide.id !== C14_ID) throw new Error(`the C-14 renderer cannot draw ${slide.id}`);
     const r = renderC14(pptx, input, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(upload ? { upload } : {}) });
+    return { pages: r.pages, charts: r.charts };
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-185 (D211 (e): the rule-bank pointers above no longer fill C-14): the SWOT of the live page, the sentences of section 3's
+// four boxes (views/swot-vm.ts), in the deck's mode. One slide (the four boxes two by two) when every sentence fits at the
+// deck's body size; else Strengths and Weaknesses, then Opportunities and Threats, each box across the slide, as the live page;
+// a box that does not fit continues on the next slide ("continued"). No sentence is ever cut and the type never drops below
+// the body size. Above the footer: the scope's lead, what the boxes rest on and the as-on date.
+
+
+export type C14SwotResult = { pages: number; layout: 'grid' | 'stacked'; printed: Record<SwotQuadrantKey, string[]>; slides: Array<Array<{ q: SwotQuadrantKey; continued: boolean; texts: string[] }>>; footnotes: string[]; charts: [] };
+
+/** C-14 is drawn when a box has a sentence in the deck's mode. */
+export function c14SwotIncluded(vm: SwotVM | null | undefined): boolean {
+  return !!vm && swotHasSentence(vm.shown);
+}
+
+const LINE_H = 10.8;
+const PARA = 3;
+const PAD_W = 16;
+
+/** The lines of one box as the slide prints them: a bullet per sentence, else the empty line; then the kept line (italic). */
+function boxTexts(vm: SwotVM, q: SwotQuadrantKey): Array<{ text: string; italic: boolean }> {
+  const b = boxLines(vm.shown[q]);
+  return [
+    ...(b.sentences.length > 0 ? b.sentences.map((t) => ({ text: `${BULLET} ${xmlSafe(t)}`, italic: false })) : [{ text: xmlSafe(b.empty ?? ''), italic: true }]),
+    ...(b.kept !== null ? [{ text: xmlSafe(b.kept), italic: true }] : []),
+  ];
+}
+
+export function renderC14Swot(pptx: PptxPresentation, vm: SwotVM, opts: Omit<C14Options, 'upload'>): C14SwotResult {
+  if (!c14SwotIncluded(vm)) throw new Error('C-14: no box has a sentence');
+  const { measure } = opts;
+  const size = typeSize('body');
+  const L = FLOW_LAYOUT;
+  const protectedS = [...observationLead(opts.scopeLabel, null), ...[...(vm.familyOnly !== null ? [vm.familyOnly] : []), vm.footnote].map(xmlSafe)];
+  const foot = placeLevel(protectedS, [], uploadLevels([])[0]!, [], measure, MAX_NOTE_BOX);
+  const reserve = noteBoxHeight(foot.box, measure);
+  const bottom = L.bottom - reserve;
+  const heightOf = (texts: readonly { text: string }[], w: number): number => texts.reduce((a, t) => a + measure.lines(t.text, size, false, w - PAD_W) * LINE_H + PARA, 0);
+  const texts = Object.fromEntries(SWOT_QUADRANTS.map((q) => [q, boxTexts(vm, q)])) as Record<SwotQuadrantKey, Array<{ text: string; italic: boolean }>>;
+  const printed = Object.fromEntries(SWOT_QUADRANTS.map((q) => [q, vm.shown[q].sentences.map(xmlSafe)])) as Record<SwotQuadrantKey, string[]>;
+
+  // 1. One slide, two by two
+  const cellH = (bottom - L.top - L.gap) / 2;
+  const gridFits = SWOT_QUADRANTS.every((q, i) => heightOf(texts[q], (L.columns[i % 2] as { w: number }).w) <= cellH - L.labelH + 1e-9);
+  type Piece = { q: SwotQuadrantKey; continued: boolean; texts: Array<{ text: string; italic: boolean }>; y: number; h: number };
+  const pages: Piece[][] = [];
+  const fullX = L.columns[0].x;
+  const fullW = (L.columns[1].x + L.columns[1].w) - L.columns[0].x;
+  if (gridFits) {
+    pages.push(SWOT_QUADRANTS.map((q, i) => ({ q, continued: false, texts: texts[q], y: L.top + Math.floor(i / 2) * (cellH + L.gap), h: cellH })));
+  } else {
+    // 2. Two groups, each box across the slide; a box continues on the next slide when it does not fit
+    for (const group of [['strengths', 'weaknesses'], ['opportunities', 'threats']] as const) {
+      let page: Piece[] = [];
+      let y = L.top;
+      const flush = () => { if (page.length > 0) pages.push(page); page = []; y = L.top; };
+      for (const q of group) {
+        let rest = texts[q];
+        let continued = false;
+        while (rest.length > 0) {
+          const room = bottom - y - L.labelH;
+          const take: typeof rest = [];
+          let used = 0;
+          for (const t of rest) {
+            const h = heightOf([t], fullW);
+            if (used + h > room + 1e-9) break;
+            take.push(t); used += h;
+          }
+          if (take.length === 0) {
+            if (page.length === 0) throw new Error(`C-14: a ${SWOT_TITLE[q]} sentence does not fit a whole slide`);
+            flush(); continue;
+          }
+          page.push({ q, continued, texts: take, y, h: L.labelH + used + 4 });
+          y += L.labelH + used + 4 + L.gap;
+          rest = rest.slice(take.length);
+          if (rest.length > 0) { continued = true; flush(); }
+        }
+      }
+      flush();
+    }
+  }
+  pages.forEach((pieces, p) => {
+    const slide = pptx.addSlide();
+    addChrome(slide, { title: C14_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    if (foot.box.length > 0) {
+      const h = reserve - C21_LAYOUT.noteBoxGap;
+      slide.addText(foot.box.join(' '), {
+        ...inchBox({ x: CHROME.footnote.x, y: L.bottom - h, w: CHROME.footnote.w, h }), fontFace: FONT, fontSize: typeSize('footnote'), italic: true,
+        color: colour('textFootnote'), align: 'left', valign: 'bottom', margin: NO_MARGIN, objectName: `${C14_ID} notes`,
+      });
+    }
+    pieces.forEach((pc, i) => {
+      const col = gridFits ? (L.columns[i % 2] as { x: number; w: number }) : { x: fullX, w: fullW };
+      const title = `${SWOT_TITLE[pc.q]}${pc.continued ? ' (continued)' : ''}`;
+      sectionLabel(slide, col.x, pc.y, col.w - 13, { text: title, name: `${C14_ID} ${pc.q} label` });
+      const runs: PptxTextRun[] = pc.texts.map((t, k) => ({ text: t.text, options: { ...(k < pc.texts.length - 1 ? { breakLine: true } : {}), ...(t.italic ? { italic: true } : {}) } }));
+      slide.addText(runs, {
+        ...inchBox({ x: col.x, y: pc.y + L.labelH, w: col.w, h: pc.h - L.labelH }), fontFace: FONT, fontSize: size, color: colour('textBody'),
+        fill: { color: colour('sand') }, align: 'left', valign: 'top', margin: [8, 8, 4, 4], objectName: `${C14_ID} ${pc.q} sentences`,
+      });
+    });
+  });
+  return {
+    pages: pages.length, layout: gridFits ? 'grid' : 'stacked', printed,
+    slides: pages.map((ps) => ps.map((pc) => ({ q: pc.q, continued: pc.continued, texts: pc.texts.map((t) => t.text) }))),
+    footnotes: [foot.text], charts: [],
+  };
+}
+
+/** W-185: C-14 from the SWOT of the deck's scope, as a content renderer of the frame builder. */
+export function c14SwotRenderer(vm: SwotVM, scopeLabel: string, asOnText: string | null, measure: Measure): ContentRenderer {
+  return (pptx, slide, ctx) => {
+    if (slide.id !== C14_ID) throw new Error(`the C-14 renderer cannot draw ${slide.id}`);
+    const r = renderC14Swot(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText });
     return { pages: r.pages, charts: r.charts };
   };
 }

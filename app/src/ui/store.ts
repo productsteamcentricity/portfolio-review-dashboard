@@ -450,7 +450,7 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so

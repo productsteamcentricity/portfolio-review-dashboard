@@ -50,6 +50,9 @@ import type { CostChoice, ErTable } from '../engine/cost.ts';
 import { CVS, type CvsVM } from './cvs-vm.ts'; // W-179
 import type { MfaInput } from '../engine/mf-analysis.ts'; // W-181
 import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
+import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-185
+import { swotVM, type SwotVM } from './swot-vm.ts'; // W-185
+import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -98,7 +101,7 @@ export const R_C11_NONE = 'This scope holds no mutual fund, so there is no fund-
 /** A35 (M5): the reasons of the observation slides. Defaults awaiting the owner (their wording and the rules above). */
 export const R_OBS_NONE = 'No observation of this scope fired on the data supplied, so there is no observations slide';
 export const R_OBS_NO_TEXT = 'No fired observation of this scope has a text that can be printed';
-export const R_C14_NONE = 'No fired observation of this scope has a SWOT pointer, so the SWOT would show four empty quadrants';
+export const R_C14_NONE = 'No SWOT sentence applies to this scope in this mode, so the SWOT would show four empty boxes';
 export const R_C07_RB = 'The Review with Rebalancing variant of the snapshot is not built';
 export const R_RELEASE = 'Decks are made by a preview build only; a release deck is for the owner to decide';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
@@ -131,6 +134,8 @@ export type DeckInputs = {
   overlap: { selected: number[] | null; thresholdPct: number };
   /** A33: the MF Monitor's own date, the yield and duration's (section 4's mfMonitorAsOn); null when not known. */
   mfAsOn: Value<DayNumber> | null;
+  /** W-185: section 5's IRR returns, for the SWOT's Fund IRR sentence (C-14, the Observations sheet); absent: none loaded. */
+  irrReturns?: ReviewReturns | null;
   /** A35: section 3's analyst edits (the store's observations state; its mode is `mode`). */
   observations: { edits: Readonly<Record<string, ObservationEdit>> };
   /** A35: why the look-through could not be computed (the store's), so the observation run reads as section 3's. */
@@ -199,6 +204,11 @@ export function noneFiredReason(vm: Pick<ObservationsVM, 'notFired' | 'notTested
   return `No observation of this scope fired; of the ${n} rules: ${[...counts].map(([k, c]) => `${c} ${k}`).join(', ')} (section 3 lists them)`;
 }
 
+/** W-185: the SWOT of a deck's scope in the deck's mode (views/swot-vm.ts, as section 3 shows it); null with no market value. */
+export function deckSwotOf(inp: DeckInputs, scopeKey: string): SwotVM | null {
+  return swotVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode });
+}
+
 /** A35: why each of C-07, C-13 and C-14 is absent for the scope and mode, or nothing when it can be drawn. */
 function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -207,10 +217,11 @@ function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   if ('why' in o) out.set('C-07', o.why);
   if ('why' in o) { out.set('C-13', o.why); out.set('C-14', o.why); return out; }
   const cards = o.vm.groups.flatMap((g) => g.items);
-  if (o.composition.shown.length === 0) { const r = noneFiredReason(o.vm); out.set('C-13', r); out.set('C-14', r); return out; }
+  // W-185 (D211 (e)): C-14 is the SWOT of the live page, available whenever a box has a sentence
+  if (!c14SwotIncluded(deckSwotOf(inp, key))) out.set('C-14', R_C14_NONE);
+  if (o.composition.shown.length === 0) { out.set('C-13', noneFiredReason(o.vm)); return out; }
   if (cards.length === 0) out.set('C-13', R_OBS_NONE);
   else if (!cards.some((c) => !('leftOut' in deckTextOf(c)))) out.set('C-13', R_OBS_NO_TEXT);
-  if (!Object.values(o.composition.swot).some((q) => q.pointers.length > 0)) out.set('C-14', R_C14_NONE);
   return out;
 }
 
