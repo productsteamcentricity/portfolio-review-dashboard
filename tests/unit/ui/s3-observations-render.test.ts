@@ -54,7 +54,7 @@ describe('section 3 on screen (Node render)', () => {
     assert.match(r.byId.get('observations-no-as-on')!, /^The observation rules are not run: the review has no as-on date: .+.$/);
   });
 
-  test('after Accept: picker, mode selector, every view-model string of the observations, not fired, no SWOT', async () => {
+  test('after Accept: picker, mode selector, every view-model string of the observations, not fired, the SWOT boxes', async () => {
     const S3Observations = await section();
     const store = accepted();
     const s = store.get();
@@ -72,8 +72,10 @@ describe('section 3 on screen (Node render)', () => {
       assert.ok(shown.includes(`Data quality: ${c.status}.`));
     }
     for (const n of vm.notFired) assert.ok(r.byId.get(`not-fired:${n.ruleId}`)!.startsWith(n.line), n.ruleId);
-    assert.equal(r.byId.has('group-swot'), false, 'no SWOT block (review V-44/V-45 B1)');
-    assert.doesNotMatch(r.text, /SWOT|None identified|Strengths|Weaknesses|Opportunities|Threats/);
+    assert.equal(r.byId.has('group-swot'), false, 'no rule-bank SWOT group (review V-44/V-45 B1)');
+    assert.doesNotMatch(r.text, /None identified/);
+    // W-185: the live page's SWOT, four boxes under the observations (tests/workflows/w-185-swot.test.ts checks their words)
+    for (const q of ['strengths', 'weaknesses', 'opportunities', 'threats']) assert.ok(r.byId.has(`swot-${q}`), q);
     assert.ok(cards.length + vm.notFired.length > 0);
   });
 
