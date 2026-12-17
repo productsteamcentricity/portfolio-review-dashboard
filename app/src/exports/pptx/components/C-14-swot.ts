@@ -30,7 +30,7 @@ import { observationUploadDetails, uploadLevels, type ObservationUpload } from '
 import { C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
 import { C07_TITLE } from './C-07-review-snapshot.ts';
 import type { SwotVM } from '../../../views/swot-vm.ts';
-import { boxLines, SWOT_QUADRANTS, SWOT_TITLE, swotHasSentence, type SwotQuadrantKey } from '../../../observations/swot.ts';
+import { boxLines, SWOT_LOOKTHROUGH_IDS, SWOT_QUADRANTS, SWOT_TITLE, swotHasSentence, type SwotQuadrantKey } from '../../../observations/swot.ts';
 import { swotCounts, swotDeckStatus, swotHiddenSentence, swotLeftOutSentence, swotNoWordingSentence, swotNotReadySentence, type SwotWhere, whereSentence } from '../deck-reasons.ts';
 
 export const C14_ID = 'C-14';
@@ -243,13 +243,17 @@ function boxTexts(vm: SwotVM, q: SwotQuadrantKey): Array<{ text: string; italic:
   ];
 }
 
-export function renderC14Swot(pptx: PptxPresentation, vm: SwotVM, opts: Omit<C14Options, 'upload'>): C14SwotResult {
+export function renderC14Swot(pptx: PptxPresentation, vm: SwotVM, opts: C14Options): C14SwotResult {
   if (!c14SwotIncluded(vm)) throw new Error('C-14: no box has a sentence');
   const { measure } = opts;
   const size = typeSize('body');
   const L = FLOW_LAYOUT;
   const protectedS = [...observationLead(opts.scopeLabel, null), ...[...(vm.familyOnly !== null ? [vm.familyOnly] : []), vm.footnote].map(xmlSafe)];
-  const foot = placeLevel(protectedS, [], uploadLevels([])[0]!, [], measure, MAX_NOTE_BOX);
+  // W-74b: the upload line when a printed sentence reads the look-through and the scope holds an uploaded statement
+  const readsLt = SWOT_QUADRANTS.some((q) => (vm.shown[q].ids ?? []).some((id) => SWOT_LOOKTHROUGH_IDS.has(id)));
+  const levels = uploadLevels(readsLt ? observationUploadDetails(opts.upload, ['SWOT']) : []);
+  if (levels.length > 1) levels[0] = { ...levels[0]!, maxBoxH: Number.POSITIVE_INFINITY };
+  const foot = placeLevel(protectedS, [], levels[0]!, [], measure, MAX_NOTE_BOX);
   const reserve = noteBoxHeight(foot.box, measure);
   const bottom = L.bottom - reserve;
   const heightOf = (texts: readonly { text: string }[], w: number): number => texts.reduce((a, t) => a + measure.lines(t.text, size, false, w - PAD_W) * LINE_H + PARA, 0);
@@ -284,7 +288,7 @@ export function renderC14Swot(pptx: PptxPresentation, vm: SwotVM, opts: Omit<C14
             take.push(t); used += h;
           }
           if (take.length === 0) {
-            if (page.length === 0) throw new Error(`C-14: a ${SWOT_TITLE[q]} sentence does not fit a whole slide`);
+            if (page.length === 0) throw new Error(`C-14: the ${SWOT_TITLE[q]} sentences do not fit a whole slide`);
             flush(); continue;
           }
           page.push({ q, continued, texts: take, y, h: L.labelH + used + 4 });
@@ -325,10 +329,12 @@ export function renderC14Swot(pptx: PptxPresentation, vm: SwotVM, opts: Omit<C14
 }
 
 /** W-185: C-14 from the SWOT of the deck's scope, as a content renderer of the frame builder. */
-export function c14SwotRenderer(vm: SwotVM, scopeLabel: string, asOnText: string | null, measure: Measure): ContentRenderer {
+export function c14SwotRenderer(vm: SwotVM, scopeLabel: string, asOnText: string | null, measure: Measure, upload?: ObservationUpload): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C14_ID) throw new Error(`the C-14 renderer cannot draw ${slide.id}`);
-    const r = renderC14Swot(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText });
+    // the upload object's own test is the observations' rules; the SWOT says by its sentences (SWOT_LOOKTHROUGH_IDS)
+    const u = upload ? { items: upload.items, readsLookthrough: () => true } : undefined;
+    const r = renderC14Swot(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, ...(u ? { upload: u } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

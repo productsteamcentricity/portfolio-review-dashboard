@@ -156,7 +156,7 @@ export function swotVM(inp: SwotInputs): SwotVM | null {
 // W-185 addition: "Portfolio at a glance" (observations/glance.ts), the live page's Current Portfolio sentences, for the same
 // scope as the SWOT (D211 (d)); a sentence an observation card shown for that scope already states is dropped (`dropped`).
 
-export type GlanceVM = { scopeKey: string; familyOnly: string | null; result: GlanceResult; shown: GlanceShown };
+export type GlanceVM = { scopeKey: string; familyOnly: string | null; result: GlanceResult; shown: GlanceShown; /** a sentence shown reads the look-through (market caps, debt averages) */ readsLookthrough: boolean };
 
 export function glanceBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthrough | null): GlanceBook | null {
   const ids = scope ? new Set<string>(scope.basis.holdingIds) : null;
@@ -196,7 +196,9 @@ export function glanceVM(inp: SwotInputs, shownRules: ReadonlySet<string>): Glan
   let familyOnly: string | null = scopeKey !== inp.scopeKey ? GLANCE_FAMILY_ONLY : null;
   if (!lt.result) familyOnly = `${inp.scopeKey === 'family' ? '' : `${GLANCE_FAMILY_ONLY} `}${lt.error !== null ? `${LOOKTHROUGH_FAILED_LEAD} ${lt.error}` : NO_LOOKTHROUGH_LEAD}`;
   const result = glanceOf(book);
-  return { scopeKey, familyOnly, result, shown: glanceShown(result, inp.mode, shownRules) };
+  const shown = glanceShown(result, inp.mode, shownRules);
+  const readsLookthrough = book.mcap !== null || result.asset.some((x) => x.id === 'A2');
+  return { scopeKey, familyOnly, result, shown, readsLookthrough };
 }
 
 export const GLANCE_FAMILY_ONLY = 'The portfolio at a glance is drawn for the family only.';

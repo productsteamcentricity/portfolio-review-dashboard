@@ -288,7 +288,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const o = observations('C-13');
       // W-185 addition: "Portfolio at a glance" first, without the sentences a card of this run states
       const g = deckGlanceOf(inp, plan.scope.key, new Set(o.composition.shown.map((c) => c.observation.ruleId)));
-      const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText }).pages : 0;
+      const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText, ...(obsUpload() ? { upload: obsUpload()! } : {}) }).pages : 0;
       const r = c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
       return { ...r, pages: r.pages + first };
     },
@@ -296,7 +296,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // W-185 (D211 (e)): the SWOT of the live page for the deck's scope and mode, the sentences of section 3's four boxes
       const vm = deckSwotOf(inp, plan.scope.key);
       if (!vm) throw new Error('C-14: the scope has no total market value to share out');
-      return c14SwotRenderer(vm, plan.scope.label, asOnText, cambria)(pptx, slide, ctx);
+      return c14SwotRenderer(vm, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the

@@ -326,12 +326,15 @@ export function swotOf(b: SwotBook): SwotResult {
 export type SwotMode = 'RO' | 'RB';
 
 /** The sentences one mode shows, and (Review Only) how many proposals are kept for With Rebalancing, per quadrant. */
-export type SwotShown = Record<SwotQuadrantKey, { sentences: string[]; keptForRb: number }>;
+export type SwotShown = Record<SwotQuadrantKey, { sentences: string[]; keptForRb: number; ids?: string[] }>;
+
+/** The sentences that read the look-through (market caps, sectors, companies, overlap): the upload line of a slide follows them. */
+export const SWOT_LOOKTHROUGH_IDS: ReadonlySet<string> = new Set(['S4', 'W1', 'W2', 'W3', 'T1', 'O3', 'O7']);
 
 export function swotShown(r: SwotResult, mode: SwotMode): SwotShown {
   const one = (xs: readonly SwotSentence[]) => mode === 'RB'
-    ? { sentences: xs.map((s) => s.rb), keptForRb: 0 }
-    : { sentences: xs.flatMap((s) => (s.ro === null ? [] : [s.ro])), keptForRb: xs.filter((s) => s.ro !== s.rb).length };
+    ? { sentences: xs.map((s) => s.rb), keptForRb: 0, ids: xs.map((s) => s.id) }
+    : { sentences: xs.flatMap((s) => (s.ro === null ? [] : [s.ro])), keptForRb: xs.filter((s) => s.ro !== s.rb).length, ids: xs.filter((s) => s.ro !== null).map((s) => s.id) };
   return { strengths: one(r.strengths), weaknesses: one(r.weaknesses), opportunities: one(r.opportunities), threats: one(r.threats) };
 }
 
