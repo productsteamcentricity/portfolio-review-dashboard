@@ -79,7 +79,7 @@ function Draft({ vm, applied, status, onApply }: { vm: Extract<AiaScreenVM, { ki
                     <tr key={r.key} data-key={r.key}>
                       {r.src ? (
                         <>
-                          <td rowSpan={r.span}>{r.src.name}<span class="aia-sub">{r.src.sub}</span></td>
+                          <td rowSpan={r.span} class="fund-col">{r.src.name}<span class="aia-sub">{r.src.sub}</span></td>
                           <td rowSpan={r.span} class="num">{r.src.score}</td>
                           <td rowSpan={r.span} class="num">{r.src.release}</td>
                           <td rowSpan={r.span} class="num">{r.src.cmv}</td>
@@ -88,7 +88,7 @@ function Draft({ vm, applied, status, onApply }: { vm: Extract<AiaScreenVM, { ki
                       ) : null}
                       {r.dest ? (
                         <>
-                          <td>{r.dest.name}<span class="aia-sub">{r.dest.sub}</span></td>
+                          <td class="fund-col">{r.dest.name}<span class="aia-sub">{r.dest.sub}</span></td>
                           <td class="num">{r.dest.score}</td>
                           <td class="num">{r.dest.amount}</td>
                           <td class="num">{r.dest.after}{r.dest.was ? <span class="aia-sub">{r.dest.was}</span> : null}</td>

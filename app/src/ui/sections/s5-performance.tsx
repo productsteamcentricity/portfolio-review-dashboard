@@ -42,7 +42,7 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
         <Group id="group-weighted-returns" title={vm.weighted.title}>
           <div class="table-scroll" tabIndex={0} role="region" aria-label={vm.weighted.title}>
             <table class="data weighted-returns">
-              <caption>{vm.weighted.title}</caption>
+              <caption class="sr-only">{vm.weighted.title}</caption>
               <thead><tr><th scope="col">Scope</th>{vm.weighted.cols.map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
               <tbody>
                 {/* the family row is the first (views/performance.ts); two clients can share a name, so the key is the position */}
@@ -74,7 +74,7 @@ export function PerformanceBucket({ b }: { b: PerformanceBucketVM }) {
       {b.rows.length > 0 ? (
         <div class="table-scroll" tabIndex={0} role="region" aria-label={b.title}>
           <table class="data performance">
-            <caption>{b.title}</caption>
+            <caption class="sr-only">{b.title}</caption>
             <thead><tr><th scope="col">Scheme</th>{[...b.leadHeads, ...b.cols, ...b.tailHeads].map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
             <tbody>
               {b.rows.map((r, i) => (r.kind === 'group'
