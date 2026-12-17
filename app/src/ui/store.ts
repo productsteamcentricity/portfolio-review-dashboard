@@ -35,7 +35,7 @@ import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.t
 // W-178: the AI Analyst's draft plan (engine/ai-analyst), computed with the review, and its hand-off to the plan as ordinary rows.
 import type { AiaResult } from '../engine/ai-analyst/types.ts';
 import { aiaCompute } from '../engine/ai-analyst/plan.ts';
-import { aiaInputOf, TAX_NO_IRR, TAX_NOT_CONNECTED } from '../engine/ai-analyst/inputs.ts';
+import { aiaInputOf, aiaTaxOf } from '../engine/ai-analyst/inputs.ts';
 import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
 import { worksheetVM } from '../views/worksheet-vm.ts';
@@ -72,7 +72,7 @@ import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckI
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, NO_MARKET, type MarketSlide, type MarketState } from '../views/market-update.ts';
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
-import { buildTaxVM, NO_TAX, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
+import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { returnDataDay } from '../data/performance-sources.ts';
@@ -453,6 +453,15 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
  * a deck never holds another client's figures (architecture §15); the IRR file only once accepted. */
+/** W-182: the family's lot records of section 7 (the same engine result, memoised there), for the AI Analyst's Tax signal;
+ * null without an accepted IRR file or a tax date, where the section shows its own reason. */
+export function taxLotsOf(s: AppState): ReturnType<typeof taxOfReview>['holdings']['lots'] | null {
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  if (!s.review || !irr) return null;
+  const asOn = taxAsOnOf(s.review, s.upload.loaded?.base.latestValuationDate?.day ?? null, irr.asOn.kind === 'value' ? irr.asOn.v : null);
+  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax).holdings.lots : null;
+}
+
 export function taxOfDeck(s: AppState): TaxVM {
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey);
@@ -1007,11 +1016,12 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   };
 
   /** W-178: the AI Analyst's draft of a state: the review's holdings, the family's look-through, the embedded fund data and the
-   * ranks of the MF Screener data pack in use (D-026); computed again only when one of them changes. */
+   * ranks of the MF Screener data pack in use (D-026); computed again only when one of them changes. W-182: and the IRR
+   * file and section 7's choices, which the Tax signal reads through the section's lot records. */
   let aiaPack: AcceptedPack | null | undefined;
   const withAiAnalyst = (prev: AppState, next: AppState): AppState => {
     const same = next.review === prev.review && next.lookthrough === prev.lookthrough && next.monitors === prev.monitors
-      && next.irr.loaded === prev.irr.loaded && aiaPack === returnsPack && prev.aiAnalyst !== undefined;
+      && next.irr === prev.irr && next.tax === prev.tax && next.upload.loaded === prev.upload.loaded && aiaPack === returnsPack && prev.aiAnalyst !== undefined;
     if (same) return next.aiAnalyst === prev.aiAnalyst && next.aiaError === prev.aiaError ? next : { ...next, aiAnalyst: prev.aiAnalyst ?? null, aiaError: prev.aiaError ?? null };
     aiaPack = returnsPack;
     const review = next.review;
@@ -1019,7 +1029,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const family = next.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null;
       const refs = deps.wiring.aiAnalystRefs(overridesOf(next.monitors), returnsPack);
-      const input = aiaInputOf(review, family, next.irr.loaded ? TAX_NOT_CONNECTED : TAX_NO_IRR, returnsPack !== null);
+      const input = aiaInputOf(review, family, aiaTaxOf(taxLotsOf(next)), returnsPack !== null); // W-182: section 7's lots
       return { ...next, aiAnalyst: aiaCompute(input, refs), aiaError: null };
     } catch (err) {
       return { ...next, aiAnalyst: null, aiaError: messageOf(err) };

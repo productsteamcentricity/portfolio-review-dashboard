@@ -7,7 +7,9 @@ import type { Review } from '../../model/review.ts';
 import type { Holding } from '../../model/holding.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { AcceptedPack } from '../../ingest/screener-pack/types.ts';
-import type { AiaHolding, AiaInput, AiaOverlap, AiaRank, AiaRefs } from './types.ts';
+import type { AiaHolding, AiaInput, AiaOverlap, AiaRank, AiaRefs, AiaTax } from './types.ts';
+import type { TaxLotsResult } from '../tax/lots.ts';
+import { RUPEES_PER } from '../units.ts';
 import { isIncluded } from '../aggregate/totals.ts';
 import { AMC_CAP_PCT, amcHouseNames, computeAmc, inMfBook } from '../aggregate/amc.ts';
 import { amcDisplay, amcKey } from '../match/amc.ts';
@@ -18,10 +20,23 @@ import { formatAmount } from './text.ts';
 
 const RULES = parseProductClassRules(rawRules);
 
-/** Why the Tax signal is not assessed here (the Taxation section's lot history is not connected to this tab). */
-export const TAX_NOT_CONNECTED = 'The long- and short-term split of this holding is not connected to the AI Analyst in this build, so the Tax signal is not assessed.';
-/** The live page's words when no transactions file is loaded. */
-export const TAX_NO_IRR = 'No IRR transaction history is loaded, so the long- and short-term split of this holding is not known.';
+/** W-182: the family's lot records of the Taxation section (engine/tax, the section's own result) as the Tax signal reads
+ * them: the live position's fields, rupees to Crore, the not-split kinds by their live names. */
+export function aiaTaxOf(lots: TaxLotsResult | null): AiaTax | null {
+  if (!lots) return null;
+  const NS = { 'fund-level': 'fundLevel', 'pass-through': 'passThrough', 'per-security': 'pms' } as const;
+  const crOf = (r: number): number => r / RUPEES_PER.crore;
+  const crN = (r: number | null): number | null => (r === null ? null : r / RUPEES_PER.crore);
+  return {
+    positions: lots.positions.map((p) => ({
+      holdingId: p.holdingId, splitPart: p.splitPart === 'pre-2023', notSplit: p.notSplit ? NS[p.notSplit] : null,
+      usual: p.usual, catAssumed: p.catAssumed, catRuled: p.catRuled, gfLots: p.gfLots,
+      ltCmv: crOf(p.lt.cmv), stCmv: crOf(p.st.cmv), lockedCmv: crOf(p.locked?.cmv ?? 0), ltGain: crN(p.lt.gain), stGain: crN(p.st.gain), cls: p.taxRule ?? '',
+    })),
+    unmapped: lots.unmapped.map((p) => ({ holdingId: p.holdingId, reason: p.reason })),
+    unreconciled: lots.unreconciled.map((p) => ({ holdingId: p.holdingId })),
+  };
+}
 
 const cr = (v: Holding['cmv']): number | null => (v.kind === 'value' ? v.v : null);
 
@@ -56,7 +71,7 @@ export function aiaOverlapOf(scope: ScopeLookthrough | null): AiaOverlap | null 
   return { eligible: n >= 2 && ov.unavailable === null, funds: ov.funds.map((f) => f.label), fundHoldings: ov.funds.map((f) => f.holdingIds), matrix };
 }
 
-export function aiaInputOf(review: Review, family: ScopeLookthrough | null, taxReason: string, packLoaded: boolean): AiaInput {
+export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax: AiaTax | null, packLoaded: boolean): AiaInput {
   const included = review.holdings.filter((h) => isIncluded(h) && h.cmv.kind === 'value');
   const names = amcHouseNames(review.holdings);
   const clientName = new Map(review.clients.map((c) => [c.id as string, c.displayLabel ?? c.label] as const));
@@ -73,7 +88,7 @@ export function aiaInputOf(review: Review, family: ScopeLookthrough | null, taxR
     mfBook: amc.book.kind === 'value' ? amc.book.v : 0,
     overlap: aiaOverlapOf(family),
     amc: { rows, notGivenNote: ngNote },
-    taxReason,
+    tax,
     unit: review.displayUnit,
     packLoaded,
   };
