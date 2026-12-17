@@ -59,6 +59,7 @@ export const REFDATA_BLOCKS = Object.freeze([
   ['SIF_PERF', 'data/refdata/SIF_PERF.json'],
   ['SIF_PERF_DIRECT', 'data/refdata/SIF_PERF_DIRECT.json'],
   ['BENCH_RET', 'data/refdata/BENCH_RET.json'],
+  ['PA_BENCH', 'data/refdata/PA_BENCH.json'],
   ['STOCK_RET', 'data/refdata/STOCK_RET.json'],
   ['VINTAGE', 'data/refdata/VINTAGE.json'],
   // the matcher's (NB-02, M2.1 wiring)

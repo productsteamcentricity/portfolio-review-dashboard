@@ -20,7 +20,7 @@ import { missing, present } from '../engine/value.ts';
 import { parseDayText } from '../engine/dates.ts';
 
 /** The embedded blocks, in page order (scripts/build.mjs REFDATA_BLOCKS has the same names in the same order). */
-export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_DIRECT', 'BENCH_RET', 'STOCK_RET', 'VINTAGE',
+export const BLOCK_NAMES = ['MF_PERF', 'MF_PERF_DIRECT', 'SIF_PERF', 'SIF_PERF_DIRECT', 'BENCH_RET', 'PA_BENCH', 'STOCK_RET', 'VINTAGE',
   /* the matcher's (NB-02, M2.1 wiring): */ 'AIF_PERF', 'PMS_PERF', 'FUND_RANKS_CODES', 'PRODUCT_CLASS_RULES', 'OWNER_FUND_ALIASES',
   /* the look-through's (M4b V3, W-29; data/lookthrough-sources.ts): */ 'EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS', 'STOCK_INFO',
   'HYBRID_ROWS', 'RATING_MAP',
@@ -42,7 +42,7 @@ export type VintageBlock = {
   sha256: string;
   source: string;
 };
-export type Vintage = { dataMonth: string; blocks: Record<string, VintageBlock>; [k: string]: unknown };
+export type Vintage = { dataMonth: string; blocks: Record<string, VintageBlock>; legacyDataDates?: Record<string, string>; [k: string]: unknown };
 
 /** The type of each block's content. */
 export type RefdataBlocks = {
@@ -51,6 +51,8 @@ export type RefdataBlocks = {
   SIF_PERF: Record<string, SifScheme>;
   SIF_PERF_DIRECT: Record<string, SifScheme>;
   BENCH_RET: Record<string, MonitorBenchmark>;
+  /** CR-0018: the same benchmarks at the date of the PMS and AIF tables, used for those two tables only. */
+  PA_BENCH: Record<string, MonitorBenchmark>;
   STOCK_RET: Record<string, StockReturnRecord>;
   VINTAGE: Vintage;
   /* the matcher's blocks (engine/match/resolve-holdings.ts parses and checks them) */
@@ -124,4 +126,19 @@ export function asOnOf(name: Exclude<BlockName, 'VINTAGE'>, text: BlockText = do
   }
   const d = parseDayText(entry.asOn);
   return d === null ? missing(STATUS.INVALID_SOURCE, `the as-on date "${entry.asOn}" of ${name} is not a date`, prov) : present(d, 'date', { ...prov, asOf: entry.asOn });
+}
+
+/**
+ * CR-0018: the as-on date of the PMS or the AIF table (the live page's DATA_DATES.pms and .aif, kept in VINTAGE as
+ * legacyDataDates). Their blocks have no single date, as an entry may be of another date (its own `asOn`). Without the
+ * table's date, the block's own missing value with its reason.
+ */
+export function tableDateOf(name: 'PMS_PERF' | 'AIF_PERF', text: BlockText = domBlockText): Value<DayNumber> {
+  const vintage = readBlock('VINTAGE', text);
+  const key = name === 'PMS_PERF' ? 'pms' : 'aif';
+  const given = vintage?.legacyDataDates?.[key];
+  if (!vintage || !given) return asOnOf(name, text);
+  const prov = { sources: [vintage.blocks?.[name]?.sha256 ?? name], method: `refdata vintage (DATA_DATES.${key})`, vintage: vintage.dataMonth };
+  const d = parseDayText(given);
+  return d === null ? missing(STATUS.INVALID_SOURCE, `the date "${given}" of the ${key.toUpperCase()} table is not a date`, prov) : present(d, 'date', { ...prov, asOf: given });
 }

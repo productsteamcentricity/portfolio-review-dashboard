@@ -93,6 +93,8 @@ function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, pl
       if (mf && planList === 'Regular' && f.plan === 'single-plan') row.plan = strCell('Direct only (single plan)');
       /* N8: in the Direct list a single-plan ETF shows the Regular block's figures, so its row carries that block's date */
       if (mf && planList === 'Direct' && f.plan === 'single-plan' && b.singlePlanAsOn) row.asOn = dateCell(b.singlePlanAsOn);
+      /* CR-0018: a PMS or AIF row of another date than its table carries its own date (its name says it too) */
+      if (f.ownAsOn) row.asOn = dateCell(f.ownAsOn);
       /* W-150 (D137 (6); amendment 3): in the Regular list a Direct-plan holding's row, marked or blank, is of the
          holding's plan; the marked row carries the Direct block's date and the note */
       const heldDirect = mf && planList === 'Regular' && (f.plan === 'direct-holding' || f.plan === 'no-direct-twin');
