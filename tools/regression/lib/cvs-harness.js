@@ -226,7 +226,10 @@ function loadExports(cv, model) {
   const btn = { disabled: false, textContent: 'Download PPT', onclick: null };
   const E = { buildPPTX(m, P, only) { log.built.push(only === undefined ? '(full deck)' : only); return { write: () => Promise.resolve({ pptx: true }) }; } };
   let pick = [];
-  const prefix = 'var PptxGenJS=function(){};\nvar TABS=[], anScope=null;\n' +
+  /* CR-0019: both paths write the deck through the page's quickPauses helper; the harness runs the real one */
+  const qa = '  /* CR-0019 quick pauses: begin */', qb = '/* CR-0019 quick pauses: end */';
+  const quick = html.indexOf(qa) >= 0 ? 'var window=globalThis;\n' + cutBetween(html, qa, qb) + '\n' : '';
+  const prefix = quick + 'var PptxGenJS=function(){};\nvar TABS=[], anScope=null;\n' +
     'function tabLabel(k){ return k; }\nfunction tabHasContent(){ return true; }\nfunction analyticsSrc(){ return model; }\n' +
     'function slidePickArg(){ var l=__pick(); return l.length ? l : undefined; }\n';
   const f = new Function('model', 'E', 'setStatus', 'triggerDownload', 'cvsFlush', 'cvsExportWarning', '__pick', 'document',
