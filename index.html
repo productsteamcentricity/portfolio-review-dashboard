@@ -1586,6 +1586,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if (/mutual fund|pms|aif|index fund|^etf$|bond|debenture|ncd|fixed deposit|\bfd\b/.test(p)) return false;
     return /direct equity|^equity$|^equities$|stock|shares?|listed equity|scrip|sip|unlisted[\s-]*direct|direct[\s-]*unlisted/.test(p);   /* LP-16b: the platform's "Unlisted-Direct" */
   }
+  /* CR-0019: the equity and debt look-through and the overlap leave out a fund that holds a commodity itself: gold,
+     silver, bullion or precious metals by its name or category, or the Commodity asset class. An equity fund of
+     commodity-sector companies ("Commodities" in its name) holds shares and enters as any other equity fund. */
+  function holdsCommodity(h){
+    var a=String(h.asset||"").toLowerCase();
+    if (a==="commodity"||a==="commodities") return true;
+    return /\b(gold|silver|bullion|precious\s*metals?)\b/.test(((h.name||"")+" "+(h.category||"")).toLowerCase());
+  }
   // Commodity funds (gold/silver/precious-metal) — excluded from equity & debt look-through analytics
   function isCommodity(h){
     var a=String(h.asset||"").toLowerCase();
@@ -2149,6 +2157,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if (/arbitrage/i.test(h.category||"")) aLower="hybrid";  // arbitrage treated as HYBRID for ANALYTICS only (eq+db sleeves) — asset allocation keeps its base tag
       h.eqKey=null; h.hyKey=null; h.dbKey=null;
       h.commodity = isCommodity(h);
+      h.ltCommodity = h.commodity && holdsCommodity(h);   /* CR-0019: the look-through's own test */
       h.anAsset = aLower;                      // remembered so the exclusion pass agrees with the routing
       var _cls = h.pcls = productClass(h);
       /* Only this class's entries are candidates. There is deliberately no
@@ -2168,12 +2177,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
          its own hybrid record whatever its tag, when the plan words of the two names agree; a hybrid tagged Debt is read
          as a hybrid. Funds of funds stay as they are. */
       var _own=null;
-      if (_cls==="MF" && !h.commodity && !/\bfofs?\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))){
+      if (_cls==="MF" && !h.ltCommodity && !/\bfofs?\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))){
         var _pk=matchInstrument(h.name,h.amc,mfKeys,cacheMF), _sol=SOLUTION.test(h.name||"");
         if (_pk && HY[_pk] && _sol && SOLUTION.test(_pk) && planWords(h.name)===planWords(_pk)) _own=_pk;
         if (_own || (aLower==="debt" && _pk && !_sol && MFP[_pk].type==="hybrid" && matchInClass(h,_cls,_hyC,cacheHY))) h.anAsset=aLower="hybrid";
       }
-      if (h.commodity){
+      if (h.ltCommodity){
         // commodity funds are EXCLUDED from equity & debt look-through analytics (still shown in allocation/holdings/performance)
       } else if (_cls==="SIF"){
         // no SIF look-through data exists in any reference block
@@ -2194,7 +2203,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       else if (isSIF){ h.perfKey=matchSIF(h.name); if(h.perfKey)h.perfSrc="SIF"; }
       else { h.perfKey=matchInstrument(h.name,h.amc,mfKeys,cacheMF); if(h.perfKey)h.perfSrc="MF"; }
       // unmatched = neither analytics nor performance resolved
-      if (!h.commodity && !_nonMf[h.pcls] && !h.eqKey && !h.hyKey && !h.dbKey && !h.perfKey) unmatchedSet[h.name]=1;   /* LP-16 */
+      if (!h.ltCommodity && !_nonMf[h.pcls] && !h.eqKey && !h.hyKey && !h.dbKey && !h.perfKey) unmatchedSet[h.name]=1;   /* LP-16 */
     });
     var unmatched = Object.keys(unmatchedSet);
 
@@ -2641,7 +2650,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var eqExcl=[], dbExcl=[];
     function exclReason(h){
       if (/\bfofs?\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))) return "Fund-of-Funds — excluded from look-through by design";
-      if (h.commodity) return "Commodity — excluded from look-through by design";
+      if (h.ltCommodity) return "Commodity — excluded from look-through by design";
       if (h.directEquity) return "Listed stock not found in the reference data";
       var c=h.pcls||"MF";
       if (c==="SIF") return "No SIF look-through data exists";
@@ -2671,6 +2680,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     }
     finishFunds(eqFunds,eq_exp); finishFunds(dbFunds,db_exp);
     function normArr(obj,exp){ return Object.keys(obj).map(function(k){return {k:k,pct:exp?obj[k]/exp*100:0};}).sort(function(a,b){return b.pct-a.pct;}); }
+    function pctMap(obj,exp){ var o={}; Object.keys(obj).forEach(function(k){ o[k]=exp?obj[k]/exp*100:0; }); return o; }   /* CR-0019 */
     var mcapOrder=["Large Cap","Mid Cap","Small Cap","Others"];
     var eqMcapArr = mcapOrder.filter(function(b){return eq_mcap[b]!=null;}).map(function(b){return {k:b,pct:eq_exp?eq_mcap[b]/eq_exp*100:0};});
     // include any extra mcap labels
@@ -2702,7 +2712,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       funds: eqFunds,
       excluded: eqExcl,
       sectors: normArr(eq_sector,eq_exp).slice(0,10),
-      stocks: normArr(eq_stock,eq_exp).slice(0,20).map(function(o){return {k:o.k,pct:o.pct,mcap:eq_stock_mcap[o.k]||""};})
+      stocks: normArr(eq_stock,eq_exp).slice(0,20).map(function(o){return {k:o.k,pct:o.pct,mcap:eq_stock_mcap[o.k]||""};}),
+      /* CR-0019: the share of every sector and company, beside the top lists above (the Rebalancing Impact) */
+      allPct: { sectors: pctMap(eq_sector,eq_exp), stocks: pctMap(eq_stock,eq_exp) }
     };
     var _dmf=(function(){
       var yN=0,yD=0,mN=0,mD=0,n=0,nHyb=0;
@@ -2745,6 +2757,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           return arr.sort(function(a,b){ var r=rgrank(a.k)-rgrank(b.k); return r||(b.pct-a.pct); });
         })(),
       issuers: normArr(db_issuer,db_exp).slice(0,20),
+      allPct: { sectors: pctMap(db_sector,db_exp), issuers: pctMap(db_issuer,db_exp) },   /* CR-0019 */
       avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, hybridCount: _dmf.hybridCount, basis: _dmf.basis
     };
 
@@ -2755,7 +2768,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var ovByKey={};
     rows.forEach(function(h){
       if (/\bfofs?\b|fund of funds?/i.test((h.name||"")+" "+(h.category||""))) return;  // FOFs excluded (no direct stock holdings)
-      if (isCommodity(h)) return;  // pure commodity funds (gold/silver) excluded per spec
+      if (h.ltCommodity) return;  // CR-0019: funds that hold a commodity itself (gold/silver) excluded per spec
       var key=h.eqKey||(h.hyKey&&HY[h.hyKey]&&HY[h.hyKey].eq?h.hyKey:null);
       if(!key) return;
       var label=h.name;
@@ -5317,15 +5330,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       function _toks(n){return _normStr(n).split(' ').filter(function(t){return t.length>2&&!_JUNK[t];});}
       var _mfrKeys=Object.keys(MFR), _mfrNorm={};
       _mfrKeys.forEach(function(k){_mfrNorm[k]=_normStr(k);});
-      function _fuzzy(name){
-        if(!name) return null;
-        if(MFR[name]) return MFR[name];
-        var nn=_normStr(name);
-        for(var i=0;i<_mfrKeys.length;i++){if(_mfrNorm[_mfrKeys[i]]===nn) return MFR[_mfrKeys[i]];}
-        var nt=_toks(name),best=null,bs=0;
-        _mfrKeys.forEach(function(k){var c=_toks(k).filter(function(t){return nt.indexOf(t)>=0;}).length;if(c>bs){bs=c;best=MFR[k];}});
-        return bs>=3?best:null;
-      }
+      /* CR-0019: the screen's matcher, a fund's own record only */
+      var _ownRisk=(window.MFA_GATE&&window.MFA_GATE.riskMatcher)?window.MFA_GATE.riskMatcher(MFR,REF.MF_PERF):null;
+      function _riskOf(h){ return _ownRisk?_ownRisk.ofHolding(h):null; }
       /* universe avg from MFR */
       var _uniG={};
       _mfrKeys.forEach(function(k){var c=(MFR[k].cat||'').trim()||'Other';if(!_uniG[c])_uniG[c]=[];_uniG[c].push(MFR[k]);});
@@ -5367,7 +5374,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(cat&&_NEQ.test(cat)) return false;
         return true;
       }).map(function(h){
-        var rd=_fuzzy(h.name)||{};
+        var rd=_riskOf(h)||{};
         var dispCat=(h.category&&h.category.trim())?h.category.trim():(rd.cat||'Other');
         var rrCat=_resolveCat(dispCat)||(rd.cat||'Other');
         /* §4A: same gate as the screen, from the same shared helper. */
@@ -7037,7 +7044,78 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var m=/^(\s*\d{1,2}\s+[A-Za-z]{3,}\s+)(\d{4})\s*$/.exec(String(s||''));
     return m?(m[1]+(Number(m[2])-n)).trim():'';
   }
-  try{ window.MFA_GATE={status:mfaAgeStatus,mask:mfaMask,metrics:MFA_METRICS,minusYears:ddMinusYears}; }catch(e){}
+  /* CR-0019: a fund's risk ratios come from its own record only. A record is the fund's own when the words that name
+     the fund are the same, whatever the plan or option (Growth, IDCW, Payout, "Gr") and the spelling ("Mid Cap" and
+     "Midcap", "&" and "and", Prudential and Pru, Opportunities and Opp, "Focused" and "Focused Equity", "ELSS" and
+     "ELSS Tax Saver"); a record that shares only part of the name is another fund's and is not used. A Regular plan
+     never takes a Direct plan's record. No record of its own: the fund shows dashes. The same rule as the new
+     dashboard's (app/src/engine/mf-analysis.ts riskMatcher, with match/normalize.ts normalizeV2). */
+  function mfaHas(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
+  var MFA_W_JUNK={reg:1,regular:1,direct:1,growth:1,g:1,idcw:1,payout:1,reinvestment:1,reinvest:1,div:1,dividend:1,plan:1,opt:1,option:1,income:1,distribution:1,cum:1,wdrl:1,of:1,the:1,and:1,constructor:1};
+  var MFA_W_SYN={corporate:'corp',corp:'corp',government:'govt',govt:'govt',gov:'govt',management:'mgmt',mgmt:'mgmt',mgt:'mgmt',international:'intl',intl:'intl',
+    opportunities:'opp',opportunity:'opp',opp:'opp',oppo:'opp',services:'svc',service:'svc',svc:'svc',infrastructure:'infra',infra:'infra',manufacturing:'mfg',mfg:'mfg',
+    financial:'fin',finance:'fin',fin:'fin',technology:'tech',technologies:'tech',tech:'tech',pharmaceutical:'pharma',pharmaceuticals:'pharma',pharma:'pharma',
+    banking:'bank',banks:'bank',bank:'bank',savings:'sav',saving:'sav',sav:'sav',balanced:'bal',balance:'bal',bal:'bal',advantage:'adv',adv:'adv',
+    duration:'dur',dur:'dur',allocation:'alloc',alloc:'alloc',medium:'med',med:'med',floating:'float',floater:'float',float:'float',
+    consumption:'consum',consumer:'consum',consumers:'consum',consum:'consum',prudential:'pru',pru:'pru',robeco:'rob',rob:'rob',whiteoak:'woc',woc:'woc',gsec:'gsec',gilt:'gsec'};
+  var MFA_W_SYN2={serv:'svc',financials:'fin',resources:'res',"private":'pvt',sectors:'sector',midsmallcap:'midsmall'};
+  var MFA_W_CMP=[['fund of funds','fof'],['fund of fund','fof'],['flexi cap','flexicap'],['mid cap','midcap'],['small cap','smallcap'],
+    ['large cap','largecap'],['multi cap','multicap'],['sun life','sl'],['mirae asset','mirae'],['nippon india','nippon'],['invesco india','invesco'],
+    ['motilal oswal','motilal'],['baroda bnp paribas','baroda'],['whiteoak capital','woc'],['white oak capital','woc'],['white oak','woc'],
+    ['government securities','gsec'],['g sec','gsec'],['exchange traded funds','etf'],['exchange traded fund','etf'],['cum capital withdrawal','cum']];
+  var MFA_W_GENERIC={fund:1,funds:1,equity:1,opp:1,gr:1,payout:1}, MFA_W_ELSS={tax:1,saver:1,sav:1};
+  function mfaNameWords(s){
+    var t=(s?String(s):'').toLowerCase().replace(/[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/g,' ').replace(/s&p(?= *bse)/g,' ');
+    t=t.replace(/&/g,' ').replace(/-/g,' ').replace(/\//g,' ').replace(/[^a-z0-9 ]/g,' ');
+    t=' '+t.replace(/([a-z])([0-9])/g,'$1 $2').replace(/\s+/g,' ').trim()+' ';
+    MFA_W_CMP.forEach(function(c){ t=t.split(' '+c[0]+' ').join(' '+c[1]+' '); });
+    var out=[], seen={};
+    t.split(' ').forEach(function(w){
+      if(!w||mfaHas(MFA_W_JUNK,w)) return;
+      var w0=mfaHas(MFA_W_SYN2,w)?MFA_W_SYN2[w]:w, w1=mfaHas(MFA_W_SYN,w0)?MFA_W_SYN[w0]:w0;
+      if(!mfaHas(seen,w1)){ seen[w1]=1; out.push(w1); }
+    });
+    return out;
+  }
+  function mfaFundWords(n){
+    var w=mfaNameWords(n).filter(function(t){ return !mfaHas(MFA_W_GENERIC,t); });
+    if(w.indexOf('elss')>=0) w=w.filter(function(t){ return !mfaHas(MFA_W_ELSS,t); });
+    return w.sort().join(' ');
+  }
+  var MFA_CAPPAIRS=[['mid cap','midcap'],['small cap','smallcap'],['large cap','largecap'],['flexi cap','flexicap'],['multi cap','multicap'],['micro cap','microcap'],['mid small','midsmall']];
+  function mfaCanon(n){ var s=String(n).toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+    MFA_CAPPAIRS.forEach(function(p){ s=s.replace(new RegExp('\\b'+p[0]+'\\b','g'),p[1]); }); return s; }
+  /* the owner's renamed schemes (data/owner/fund-aliases.json, PD-36): an old name is identified by its present name */
+  var MFA_RENAMED={"icici pru bluechip fund":["ICICI Pru Large Cap Fund(G)","ICICI Pru Large Cap Fund(G)-Direct Plan"],"sbi long term equity fund":["SBI ELSS Tax Saver Fund-Reg(G)","SBI ELSS Tax Saver Fund(G)-Direct Plan"],"axis long term equity fund":["Axis ELSS-Tax Saver Fund-Reg(G)","Axis ELSS-Tax Saver Fund(G)-Direct Plan"],"icici pru long term equity fund tax sav":["ICICI Pru ELSS-Tax Saver Fund(G)","ICICI Pru ELSS-Tax Saver Fund(G)-Direct Plan"],"hdfc equity fund":["HDFC Flexi Cap Fund(G)","HDFC Flexi Cap Fund(G)-Direct Plan"],"uti equity fund":["UTI Flexi Cap Fund-Reg(G)","UTI Flexi Cap Fund(G)-Direct Plan"],"kotak emerging equity fund":["Kotak Mid Cap Fund-Reg(G)","Kotak Mid Cap Fund(G)-Direct Plan"],"aditya birla sl frontline equity fund":["Aditya Birla SL Large Cap Fund-Reg(G)","Aditya Birla SL Large Cap Fund(G)-Direct Plan"],"aditya birla sl equity fund":["Aditya Birla SL Flexi Cap Fund-Reg(G)","Aditya Birla SL Flexi Cap Fund(G)-Direct Plan"],"aditya birla sl equity hybrid 95 fund":["Aditya Birla SL Aggressive Hybrid Fund(G)","Aditya Birla SL Aggressive Hybrid Fund(G)-Direct Plan"],"kotak standard multicap fund":["Kotak Flexi Cap Fund(G)","Kotak Flexi Cap Fund(G)-Direct Plan"],"motilal multicap 35 fund":["Motilal Oswal Flexi Cap Fund-Reg(G)","Motilal Oswal Flexi Cap Fund(G)-Direct Plan"],"franklin india equity fund":["Franklin India Flexi Cap Fund(G)","Franklin India Flexi Cap Fund(G)-Direct Plan"],"icici pru equity debt fund":["ICICI Pru Aggressive Hybrid Fund(G)","ICICI Pru Aggressive Hybrid Fund(G)-Direct Plan"],"canara rob equity hybrid fund":["Canara Rob Aggressive Hybrid Fund-Reg(G)","Canara Rob Aggressive Hybrid Fund(G)-Direct Plan"],"icici pru sav fund":["ICICI Pru Conservative Hybrid Fund-Reg(G)","ICICI Pru Conservative Hybrid Fund(G)-Direct Plan","regular savings"],"uti focused fund 30 stocks":["UTI Focused Fund-Reg(G)","UTI Focused Fund(G)-Direct Plan"],"kotak infra economic reform fund":["Kotak Infra & Eco Reform Fund(G)","Kotak Infra & Eco Reform Fund(G)-Direct Plan"],"kotak infra economic reform fund standard":["Kotak Infra & Eco Reform Fund(G)","Kotak Infra & Eco Reform Fund(G)-Direct Plan"],"navi nifty smallcap 250 momentum quality index fund":["Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)","Navi Nifty Smallcap250 Momentum Quality 100 Index Fund(G)-Direct Plan"],"baroda best in class strategy fund":["Baroda BNP Paribas ESG Best-in-class Strategy Fund-Reg(G)","Baroda BNP Paribas ESG Best-in-class Strategy Fund(G)-Direct Plan"]};
+  function mfaRenamed(name,perf){
+    if(!name||(perf&&mfaHas(perf,name))) return null;
+    var E=window.ENGINE, k=(E&&E.normalize)?E.normalize(name).join(' '):null, a=k!=null&&mfaHas(MFA_RENAMED,k)?MFA_RENAMED[k]:null;
+    if(!a||(a[2]&&String(name).toLowerCase().replace(/\s+/g,' ').indexOf(a[2])<0)) return null;
+    return /\bdirect\b/i.test(name)?a[1]:a[0];
+  }
+  function mfaRiskMatcher(table,perf){
+    table=table||{};
+    var dir=function(k){ return /\b(direct|dir)\b/i.test(k); }, by={};
+    Object.keys(table).forEach(function(k){ var w=mfaFundWords(k); if(!mfaHas(by,w)) by[w]=[]; by[w].push(k); });
+    function keyOf(name){
+      if(!name) return null;
+      if(mfaHas(table,name)) return name;
+      var w=mfaFundWords(name), i, cn=mfaCanon(name);
+      var keys=(w!==''&&mfaHas(by,w)?by[w]:[]).filter(function(k){ return dir(name)||!dir(k); });
+      for(i=0;i<keys.length;i++) if(mfaCanon(keys[i])===cn) return keys[i];
+      for(i=0;i<keys.length;i++) if(dir(keys[i])===dir(name)) return keys[i];
+      return keys.length?keys[0]:null;
+    }
+    function match(name){ var k=keyOf(name); return k==null?null:table[k]; }
+    match.keyOf=keyOf;
+    /* a holding: the name it was identified by first (a renamed scheme's present name, else its mutual fund record),
+       then its own name */
+    function idOf(h){ return mfaRenamed(h&&h.name,perf)||(h&&h.perfSrc==='MF'&&h.perfKey)||''; }
+    match.ofHolding=function(h){ return match(idOf(h))||match(h&&h.name); };
+    match.keyOfHolding=function(h){ return keyOf(idOf(h))||keyOf(h&&h.name); };
+    return match;
+  }
+  try{ window.MFA_GATE={status:mfaAgeStatus,mask:mfaMask,metrics:MFA_METRICS,minusYears:ddMinusYears,riskMatcher:mfaRiskMatcher,fundWords:mfaFundWords}; }catch(e){}
   function r4(x){ return Math.round(x*1e4)/1e4; }
   /* SheetJS cellDates lands a serial 10 s before local midnight in Asia/Kolkata (the 1899 epoch
      offset is +5:21, today's +5:30), so the calendar day read off it was one day early for every
@@ -9008,22 +9086,10 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     function canon(n){var s=normStr(n);for(var i=0;i<_CAPPAIRS.length;i++){s=s.replace(new RegExp('\\b'+_CAPPAIRS[i][0]+'\\b','g'),_CAPPAIRS[i][1]);}return s;}
     var JUNK={reg:1,regular:1,direct:1,growth:1,g:1,idcw:1,plan:1,the:1,of:1,dir:1};
     function toks(n){return canon(n).split(' ').filter(function(t){return t.length>2&&!JUNK[t];});}
-    var _mfrCanon={},_mfrToks={};_mfrKeys.forEach(function(k){_mfrCanon[k]=canon(k);_mfrToks[k]=toks(k);});
-    function fuzzyMatch(name){
-      if(!name) return null;
-      if(MFR[name]) return MFR[name];
-      var cn=canon(name);
-      for(var i=0;i<_mfrKeys.length;i++){if(_mfrCanon[_mfrKeys[i]]===cn) return MFR[_mfrKeys[i]];}
-      var nt=toks(name),best=null,bestScore=-999,bestLen=999;
-      _mfrKeys.forEach(function(k){
-        var kt=_mfrToks[k],matched=0;
-        for(var x=0;x<kt.length;x++){if(nt.indexOf(kt[x])>=0)matched++;}
-        if(matched<2) return;
-        var score=matched-(kt.length-matched);
-        if(score>bestScore||(score===bestScore&&kt.length<bestLen)){bestScore=score;bestLen=kt.length;best=MFR[k];}
-      });
-      return bestScore>=1?best:null;
-    }
+    /* CR-0019: a fund's own record only (MFA_GATE.riskMatcher, shared with the slide); no record of its own: dashes */
+    var _ownRisk=(window.MFA_GATE&&window.MFA_GATE.riskMatcher)?window.MFA_GATE.riskMatcher(MFR,(activeRef||REF).MF_PERF):null;
+    function fuzzyMatch(name){ return _ownRisk?_ownRisk(name):null; }
+    function riskOf(h){ return _ownRisk?_ownRisk.ofHolding(h):null; }
 
     /* ── live universe avg from MFR ─────────────────────────────────────── */
     var uniGroups={};
@@ -9130,7 +9196,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     /* ── enrich ─────────────────────────────────────────────────────────── */
     var _mfaYoung=0,_mfaUnres=0;
     equityMFs=equityMFs.map(function(h){
-      var rd=fuzzyMatch(h.name)||{};
+      var rd=riskOf(h)||{};
       var dispCat=(h.category&&h.category.trim())?h.category.trim():(rd.cat||'Other');
       var rrCat=resolveRRCat(dispCat)||(rd.cat||'Other');
       /* §4A: one gate for risk ratios and the rolling return. Masked here so
@@ -9526,7 +9592,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         if(!hh||!hh.name) return;
         if(_mfaBy[hh.name]){ _mfaBy[hh.name].cmvCr+=(hh.cmvCr||0); return; }
         if(_mfaMiss[hh.name]) return;
-        var _r=fuzzyMatch(hh.name);
+        var _r=riskOf(hh);
         if(!_r){ _mfaMiss[hh.name]=1; return; }
         var _dc=(hh.category&&hh.category.trim())?hh.category.trim():(_r.cat||'Other');
         var _rc=resolveRRCat(_dc)||(_r.cat||'Other');
@@ -10986,10 +11052,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     }catch(e){ console.warn('post-rebalancing analytics failed:',e); return null; }
   }
 
-  function rbCmpTable(title, cur, post, labKey, valKey){
+  function rbCmpTable(title, cur, post, labKey, valKey, curAll, postAll){
     var m={}, ord=[];
-    (cur||[]).forEach(function(o){ var k=o[labKey]; if(k==null) return; if(!m[k]){m[k]={a:0,b:0};ord.push(k);} m[k].a=Number(o[valKey])||0; });
-    (post||[]).forEach(function(o){ var k=o[labKey]; if(k==null) return; if(!m[k]){m[k]={a:0,b:0};ord.push(k);} m[k].b=Number(o[valKey])||0; });
+    (cur||[]).forEach(function(o){ var k=o[labKey]; if(k==null) return; if(!m[k]){m[k]={a:0,b:0};ord.push(k);} m[k].a=Number(o[valKey])||0; m[k].inA=1; });
+    (post||[]).forEach(function(o){ var k=o[labKey]; if(k==null) return; if(!m[k]){m[k]={a:0,b:0};ord.push(k);} m[k].b=Number(o[valKey])||0; m[k].inB=1; });
+    /* CR-0019: a line in the top list of one side only shows its share of that side's whole look-through */
+    ord.forEach(function(k){ var own=Object.prototype.hasOwnProperty;
+      if(!m[k].inA && curAll && own.call(curAll,k)) m[k].a=Number(curAll[k])||0;
+      if(!m[k].inB && postAll && own.call(postAll,k)) m[k].b=Number(postAll[k])||0; });
     ord.sort(function(x,y){ return Math.max(m[y].a,m[y].b)-Math.max(m[x].a,m[x].b); });
     var rows=ord.map(function(k){
       var dv=m[k].b-m[k].a;
@@ -11089,8 +11159,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       html+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><h3 style="margin:0;">Rebalancing Impact — Equity</h3><button type="button" class="rbdl" data-k="rbimpact" style="font-family:Cambria;font-size:12px;padding:5px 12px;border:1px solid #BD9568;border-radius:4px;cursor:pointer;background:#fff;color:#5C3E17;">&#8681; Download slide (PPTX)</button></div>'
         + '<div class="sub">Current portfolio vs the portfolio after the rebalancing plan. Each column normalises to 100.00% on its own basis.'+note+'</div>'
         + '<div class="flex"><div class="col">'+rbCmpTable('Market-Cap Allocation',ce.mcap,pe2.mcap,'k','pct')+'</div>'
-        + '<div class="col">'+rbCmpTable('Top Sectors',ce.sectors,pe2.sectors,'k','pct')+'</div></div>'
-        + rbCmpTable('Top Underlying Holdings',ce.stocks,pe2.stocks,'k','pct')
+        + '<div class="col">'+rbCmpTable('Top Sectors',ce.sectors,pe2.sectors,'k','pct',ce.allPct&&ce.allPct.sectors,pe2.allPct&&pe2.allPct.sectors)+'</div></div>'
+        + rbCmpTable('Top Underlying Holdings',ce.stocks,pe2.stocks,'k','pct',ce.allPct&&ce.allPct.stocks,pe2.allPct&&pe2.allPct.stocks)
         + '</div>';
     }
     var cd=cur.debtAnalytics, pd=pm.debtAnalytics;
@@ -11098,8 +11168,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       html+='<div class="card"><h3>Rebalancing Impact — Debt</h3>'
         + '<div class="sub">Current portfolio vs the portfolio after the rebalancing plan. Each column normalises to 100.00% on its own basis.'+note+'</div>'
         + '<div class="flex"><div class="col">'+rbCmpTable('Credit Rating',cd.ratings,pd.ratings,'k','pct')+'</div>'
-        + '<div class="col">'+rbCmpTable('Sector',cd.sectors,pd.sectors,'k','pct')+'</div></div>'
-        + rbCmpTable('Top Issuers',cd.issuers,pd.issuers,'k','pct')
+        + '<div class="col">'+rbCmpTable('Sector',cd.sectors,pd.sectors,'k','pct',cd.allPct&&cd.allPct.sectors,pd.allPct&&pd.allPct.sectors)+'</div></div>'
+        + rbCmpTable('Top Issuers',cd.issuers,pd.issuers,'k','pct',cd.allPct&&cd.allPct.issuers,pd.allPct&&pd.allPct.issuers)
         + '</div>';
     }
     return html;
@@ -11123,17 +11193,19 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         var __pm=rbPostAnalytics();
         if(__pm){
           __post={equity:__pm.equityAnalytics, debt:__pm.debtAnalytics, missNote:rbMissNote()};
-          var pair=function(a,b){ var m={},o=[];
-            (a||[]).forEach(function(x){ if(x.k==null)return; if(!m[x.k]){m[x.k]={k:x.k,a:0,b:0};o.push(m[x.k]);} m[x.k].a=Number(x.pct)||0; });
-            (b||[]).forEach(function(x){ if(x.k==null)return; if(!m[x.k]){m[x.k]={k:x.k,a:0,b:0};o.push(m[x.k]);} m[x.k].b=Number(x.pct)||0; });
+          var pair=function(a,b,aAll,bAll){ var m={},o=[],inA={},inB={},own=Object.prototype.hasOwnProperty;
+            (a||[]).forEach(function(x){ if(x.k==null)return; if(!m[x.k]){m[x.k]={k:x.k,a:0,b:0};o.push(m[x.k]);} m[x.k].a=Number(x.pct)||0; inA[x.k]=1; });
+            (b||[]).forEach(function(x){ if(x.k==null)return; if(!m[x.k]){m[x.k]={k:x.k,a:0,b:0};o.push(m[x.k]);} m[x.k].b=Number(x.pct)||0; inB[x.k]=1; });
+            /* CR-0019: as rbCmpTable, a line listed on one side only shows its share of the other side's whole look-through */
+            o.forEach(function(r){ if(!inA[r.k] && aAll && own.call(aAll,r.k)) r.a=Number(aAll[r.k])||0; if(!inB[r.k] && bAll && own.call(bAll,r.k)) r.b=Number(bAll[r.k])||0; });
             o.sort(function(p,q){ return Math.max(q.a,q.b)-Math.max(p.a,p.b); }); return o; };
           var ce=model.equityAnalytics, cd=model.debtAnalytics, pe=__pm.equityAnalytics, pd=__pm.debtAnalytics;
           __impact={ missNote:rbMissNote(),
             equity:(ce&&ce.hasData&&pe&&pe.hasData)?[1]:[],
             debt:(cd&&cd.hasData&&pd&&pd.hasData)?[1]:[],
-            eqMcap:pair(ce&&ce.mcap,pe&&pe.mcap), eqSectors:pair(ce&&ce.sectors,pe&&pe.sectors),
-            eqStocks:pair(ce&&ce.stocks,pe&&pe.stocks), dbRatings:pair(cd&&cd.ratings,pd&&pd.ratings),
-            dbSectors:pair(cd&&cd.sectors,pd&&pd.sectors), dbIssuers:pair(cd&&cd.issuers,pd&&pd.issuers) };
+            eqMcap:pair(ce&&ce.mcap,pe&&pe.mcap), eqSectors:pair(ce&&ce.sectors,pe&&pe.sectors,(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(ce,"sectors"),(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(pe,"sectors")),
+            eqStocks:pair(ce&&ce.stocks,pe&&pe.stocks,(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(ce,"stocks"),(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(pe,"stocks")), dbRatings:pair(cd&&cd.ratings,pd&&pd.ratings),
+            dbSectors:pair(cd&&cd.sectors,pd&&pd.sectors,(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(cd,"sectors"),(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(pd,"sectors")), dbIssuers:pair(cd&&cd.issuers,pd&&pd.issuers,(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(cd,"issuers"),(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })(pd,"issuers")) };
         }
       }catch(e){}
       window.__REBAL_DATA={

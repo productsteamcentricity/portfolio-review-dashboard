@@ -58,25 +58,6 @@
       ]
     },
     {
-      "id": "LT-05",
-      "kind": [
-        "record",
-        "exclusion-equity"
-      ],
-      "class": "correction",
-      "reference": "KI-343; E-39",
-      "description": "An equity scheme with a commodity word in its name (an equity fund of commodity companies) has an equity analytics record and the base file calls it Equity. The legacy dropped it as a commodity, so its equity was missing from every figure; the new build looks it through and lists no exclusion for it.",
-      "labels": [
-        "ICICI Pru Commodities Fund-Reg(G)",
-        "ICICI Pru Nifty Commodities ETF",
-        "Kotak Nifty Commodities Index Fund-Reg(G)",
-        "Quant Commodities Fund-Reg(G)"
-      ],
-      "fixtures": [
-        "sweep"
-      ]
-    },
-    {
       "id": "LT-06",
       "kind": "company-merged",
       "class": "correction",
@@ -243,22 +224,6 @@
         "syn-total-like",
         "syn-total-rows",
         "syn-zero-cmv"
-      ]
-    },
-    {
-      "id": "LT-16",
-      "kind": "overlap-fund",
-      "class": "correction",
-      "reference": "KI-343; E-40",
-      "description": "An equity scheme with a commodity word in its name has a company list, so it is in the overlap matrix. The legacy left it out as a commodity.",
-      "labels": [
-        "ICICI Pru Commodities Fund-Reg(G)",
-        "ICICI Pru Nifty Commodities ETF",
-        "Kotak Nifty Commodities Index Fund-Reg(G)",
-        "Quant Commodities Fund-Reg(G)"
-      ],
-      "fixtures": [
-        "sweep"
       ]
     },
     {

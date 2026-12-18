@@ -22,12 +22,12 @@ const FOF = /\bfofs?\b|fund of funds?/i;
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** The legacy matrix's records in its order: the first row of each, over the rows it does not leave out. A row the legacy
- * calls a commodity is left out by its flag; the fund count then tells whether this reading is the legacy's. */
+ * calls a commodity fund for the look-through is left out by its flag (ltCommodity, CR-0019); the fund count then tells whether this reading is the legacy's. */
 function legacyFunds(pairs: Pairs, rows: readonly LegacyRow[], ctx: LookthroughContext): string[] {
   const category = new Map(pairs.map(({ h, row }) => [row, h.categoryLabel]));
   const out: string[] = [];
   for (const row of rows) {
-    if (FOF.test(`${row.name} ${category.get(row) ?? ''}`) || (row as { commodity?: boolean }).commodity) continue;
+    if (FOF.test(`${row.name} ${category.get(row) ?? ''}`) || (row as { ltCommodity?: boolean }).ltCommodity) continue;
     const hy = row.hyKey ? (ctx.sources.HYBRID_ANALYTICS?.[row.hyKey] as { eq?: unknown } | undefined) : undefined;
     const key = row.eqKey || (hy?.eq ? row.hyKey : null);
     if (key && !out.includes(key)) out.push(key);

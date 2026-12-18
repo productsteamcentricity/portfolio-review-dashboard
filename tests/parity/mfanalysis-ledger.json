@@ -40,34 +40,6 @@
       "description": "A fund with no figure to compare (launched less than five years ago, its age unknown, or no risk record) reads \"not assessed\" with the reason, instead of a verdict counted on no figures (rule 2b)."
     },
     {
-      "id": "MFA-04",
-      "run": "^mfa-cases$",
-      "kind": "cell",
-      "field": "text|tone",
-      "label": "ICICI Pru Bluechip Fund(G)",
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "reference": "D231",
-      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. The Bluechip fund shows the record it has under its present name (Large Cap)."
-    },
-    {
-      "id": "MFA-05",
-      "run": "^syn-.*$",
-      "kind": "cell",
-      "field": "text|tone",
-      "label": "Flexi Cap Fund Sample Flexi Cap Fund",
-      "legacy": "*",
-      "new": {
-        "re": [
-          "^(—|null)$"
-        ]
-      },
-      "class": "correction",
-      "reference": "D231",
-      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. The invented Sample Flexi Cap Fund has no record: dashes."
-    },
-    {
       "id": "MFA-06",
       "run": "^syn-.*$",
       "kind": "rationale",
@@ -78,37 +50,6 @@
       "class": "correction",
       "reference": "D231",
       "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. Its paragraph follows the record."
-    },
-    {
-      "id": "MFA-08",
-      "run": "^mfa-cases$",
-      "kind": "rationale",
-      "field": "html",
-      "label": "ICICI Pru Bluechip Fund",
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "reference": "D231",
-      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. Its paragraph follows the record."
-    },
-    {
-      "id": "MFA-07",
-      "run": "^syn-.*$",
-      "kind": "kpi",
-      "field": "text",
-      "legacy": {
-        "re": [
-          "^With (Risk Data|3Y Rolling)="
-        ]
-      },
-      "new": {
-        "re": [
-          "^With (Risk Data|3Y Rolling)="
-        ]
-      },
-      "class": "correction",
-      "reference": "D231",
-      "description": "A fund takes its risk ratios only from its own record (the words that name it, whatever the plan, option or spelling, or the name it was identified by); a match on part of the name is another fund's and is not used. The two tiles count the funds accordingly."
     },
     {
       "id": "MFA-02",
