@@ -108,7 +108,10 @@ if (B.MARKET_UPDATE_DATA) {
   const ds = html.indexOf(DS), de = html.indexOf(DE, ds);
   if (ds < 0 || de < 0 || html.indexOf(DS, ds + 1) >= 0) throw new Error('MARKET_UPDATE_DATA not found once (apply tools/patches/2026-12-16-market-update-editable.js first)');
   const d = B.MARKET_UPDATE_DATA;
-  if (!d || !Array.isArray(d.slides) || d.slides.length !== 6) throw new Error('MARKET_UPDATE_DATA must hold the six slides');
+  if (!d || !Array.isArray(d.slides) || (d.slides.length !== 6 && d.slides.length !== 8)) throw new Error('MARKET_UPDATE_DATA must hold the six slides, or eight with the two Recent Market Updates slides');
+  /* CR-0019: slides 7 and 8 are the Recent Market Updates slides (build_market.js --recent); checked as the page reads them */
+  if (d.slides.length === 8) require('./build_market.js').checkRecent(d.slides.slice(6));
+  else console.log('  NOTE MARKET_UPDATE_DATA holds six slides: this month has no Recent Market Updates slides (build_market.js --recent adds them)');
   if (slideLabel) d.label = slideLabel;
   html = html.slice(0, ds + DS.length) + JSON.stringify(d).replace(/</g, '\\u003c') + html.slice(de);
   setImages([]);

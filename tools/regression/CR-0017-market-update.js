@@ -86,7 +86,7 @@ const MONTHS = M.concat(['Oct-25']);   /* the SIP chart runs a month behind */
 /* ---------------- 1. the page's data ---------------- */
 console.log('--- 1. MARKET_UPDATE_DATA on the page ---');
 ok(Array.isArray(global.MARKET_UPDATE_IMAGES) && global.MARKET_UPDATE_IMAGES.length === 0, '1a. the six pictures have left the page (MARKET_UPDATE_IMAGES is empty)');
-ok(D0 && D0.label === 'Dec 2026' && D0.slides.length === 6, '1b. six editable slides, labelled Dec 2026');
+ok(D0 && D0.label === 'Dec 2026' && D0.slides.length === 8, '1b. eight editable slides (the six, then the two Recent Market Updates slides of CR-0019), labelled Dec 2026');
 const strings = o => { const out = []; (function walk(x) { if (typeof x === 'string') out.push(x); else if (x && typeof x === 'object') Object.keys(x).forEach(k => { if (!/^(layout|type|dir|grouping|suffix)$/.test(k)) walk(x[k]); }); })(o); return out; };
 KT.forEach((want, i) => {
   const have = strings(D0.slides[i]).filter(s => s !== '' && !/^\d+$/.test(s) && MONTHS.indexOf(s) < 0 && !/^MSCI /.test(s) && !/^(1 Month|1 Year|SIP \(Rupee Crore\)|(FII|DII) Net Value.*)$/.test(s));
@@ -185,7 +185,7 @@ async function main() {
   const pick = await deck(['amc']), amc = await deck('amc'), own = await deck('market');
   ok(pick.slides.filter(isMarket).length === 6, '5a. a picker selection carries them, as before');
   ok(amc.slides.filter(isMarket).length === 0, '5b. another tab\'s single-slide download does not');
-  ok(own.slides.length === 6 && own.slides.every(isMarket), '5c. the Market Update tab\'s own download is the six slides');
+  ok(own.slides.length === 8 && own.slides.slice(0, 6).every(isMarket), '5c. the Market Update tab\'s own download is the six slides, then the two of CR-0019');
   ok(/var TABS=\[\['home','Home'\],\['market','Market Update'\],\['ips','IPS Profile'\],/.test(html) && /\['Market Update',\s+\['market'\]\],\n\s+\['Portfolio Update',/.test(html),
     '5d. the Market Update tab is first in the flow, in its own section');
 
@@ -222,7 +222,7 @@ async function main() {
   fs.writeFileSync(tmp, await E.buildPPTX(model, Ppt, 'market').write({ outputType: 'nodebuffer' }));
   let berr = ''; try { buildMarket(readDeck(tmp)); } catch (e) { berr = e.message; }
   fs.unlinkSync(tmp);
-  ok(/the layout is not the known one/.test(berr), '8. build_market stops on a deck that is not the known layout (' + berr.slice(0, 70) + ')');
+  ok(/the layout is not the known one|the known layout has 6/.test(berr), '8. build_market stops on a deck that is not the known layout (' + berr.slice(0, 70) + ')');
 
   console.log('\n' + (fail ? fail + ' FAILURE(S)' : 'all CR-0017 checks passed'));
   process.exit(fail ? 1 : 0);

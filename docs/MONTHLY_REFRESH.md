@@ -192,6 +192,13 @@ them natively in the PowerPoint deck.
    Splicing the slides empties the picture list (pictures win on the page). Then `node tools/check-invariants.js`.
 3. Open the Market Update tab and compare the six slides with the owner's deck.
 
+**The two Recent Market Updates slides (CR-0019, since 18 Dec 2026)** are slides 7 and 8, after the six. Add
+`--recent <copy of the owner's two-slide deck.pptx>` to step 1; it reads every table cell, each arrow's direction and
+colour (green or red, from the arrow's own run), the bullets with their bold and raised runs, the source lines and the
+note, and stops on any other layout or arrow colour. When the two slides came only as pictures, type them into a JSON
+in the shape of `buildtools/inputs/recent-market-2026-12.json` and give that to `--recent` instead. Without `--recent`
+the page keeps six slides (the splice says so). Compare slides 7 and 8 with the owner's slides on the tab.
+
 **Fallback: pictures.** When the deck's layout has changed (build_market stops) or only a PDF has arrived, use the
 picture route below. Pictures win on the page and in the deck; the tab then shows them and says they cannot be edited.
 
