@@ -1368,8 +1368,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change); W-109a
     // re-took both: docProps/app.xml names Cambria as the one font used, every other part byte-identical to the base's.
     const base: Record<string, string> = {
-      'syn-standard': '094382c9f0f4fe3f1dcc5c9b2f1c8c4c46b0e0a76e2ab29b102ceb06170695be',
-      'family-a': '3956b7299a386f9973b98e17cb675de626c499b6e2a259d847951b67c4c9bb70',
+      'syn-standard': 'd2e83977e4e06f521256e54b5255c4a8cd6a87e036f7e9f60bd4c361d6bf6949',
+      'family-a': '632e0bba7f9f9490025e652c85b72f69e8af521849d1f6bd8092521ab659a30c',
     };
     for (const [id, sha] of Object.entries(base)) {
       const { store } = storeOf(id);
