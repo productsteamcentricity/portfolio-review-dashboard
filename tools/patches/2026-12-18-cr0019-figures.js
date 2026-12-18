@@ -201,7 +201,11 @@ const PAIR_NEW =
 
 const AP = "(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })";
 
-applyPatch('CR-0019 own risk record, impact shares, commodity-sector equity funds', [
+/* Round 1. Round 2 below rewrites text this round wrote (the renamed-scheme table, the end of the matcher), so a page that
+   already carries round 1 (its matcher is there) skips it as a whole; a base page takes it. */
+const ROUND1_PRESENT = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8').indexOf('function mfaRiskMatcher(') >= 0;
+if (ROUND1_PRESENT) console.log('patch  : CR-0019 round 1 already applied (skipped as a whole)');
+else applyPatch('CR-0019 own risk record, impact shares, commodity-sector equity funds', [
   { label: 'parsers: one risk matcher for the screen and the deck', from: GATE_OLD, to: GATE_NEW },
   { label: 'MF Analysis tab: the matcher', from: TAB_OLD, to: TAB_NEW },
   { label: 'MF Analysis tab: a fund by the name it was identified by', from: '      var rd=fuzzyMatch(h.name)||{};\n', to: '      var rd=riskOf(h)||{};\n' },
@@ -273,4 +277,107 @@ applyPatch('CR-0019 own risk record, impact shares, commodity-sector equity fund
   { label: 'overlap reads it',
     from: '      if (isCommodity(h)) return;  // pure commodity funds (gold/silver) excluded per spec\n',
     to: '      if (h.ltCommodity) return;  // CR-0019: funds that hold a commodity itself (gold/silver) excluded per spec\n' },
+]);
+
+/* ---- Round 2 (same change request): one fund, one set of ratios, one age ----
+   a. A renamed scheme is dated by the key its record is found by (its present name), on the tab and the slide, as the
+      new dashboard dates it (mf-analysis.ts ageStatus reads the identified key).
+   b. The drafted rebalancing rationale reads the ratios through the same five-year gate and mask as the tab.
+   c. Line 23 of data/owner/fund-aliases.json (the Moderator's decision D233, 18 Dec 2026): the former ICICI Pru Pharma
+      Healthcare & Diagnostics (P.H.D) Fund is ICICI Pru Healthcare Fund.
+   A separate applyPatch, so a page that carries the edits above takes only these, and a base page takes both. */
+applyPatch('CR-0019 round 2: the age of a renamed scheme, the gate in the rationale, line 23', [
+  { label: 'matcher note: the rule in plain words',
+    from: "a record that shares only part of the name is another fund's and is not used.",
+    to: "a record that shares only part of the name is not used." },
+  { label: 'renamed schemes: line 23',
+    from: '"baroda best in class strategy fund":["Baroda BNP Paribas ESG Best-in-class Strategy Fund-Reg(G)","Baroda BNP Paribas ESG Best-in-class Strategy Fund(G)-Direct Plan"]};\n',
+    to: '"baroda best in class strategy fund":["Baroda BNP Paribas ESG Best-in-class Strategy Fund-Reg(G)","Baroda BNP Paribas ESG Best-in-class Strategy Fund(G)-Direct Plan"],' +
+        '"icici pru pharma healthcare diagnostics p h d fund":["ICICI Pru Healthcare Fund-(G)","ICICI Pru Healthcare Fund-(G)-Direct Plan"]};\n' },
+  { label: 'matcher: the holding as the gate dates it',
+    from: '    return match;\n  }\n  try{ window.MFA_GATE=',
+    to: '    /* the holding as the five-year gate reads it: a renamed scheme is dated by its present name, the key its record\n' +
+        '       is found by; any other holding as it stands */\n' +
+        '    match.gateHolding=function(h){ var t=mfaRenamed(h&&h.name,perf); return t?Object.assign({},h,{perfKey:t}):h; };\n' +
+        '    return match;\n  }\n  try{ window.MFA_GATE=' },
+  { label: 'tab: the gate dates a renamed scheme by its present name',
+    from: "window.MFA_GATE.status(h,rd,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))",
+    to: "window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(h):h),rd,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))" },
+  { label: 'slide: the same',
+    from: "window.MFA_GATE.status(h,rd,REF,(model.meta.dataDates.risk||model.meta.dataDates.performance))",
+    to: "window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(h):h),rd,REF,(model.meta.dataDates.risk||model.meta.dataDates.performance))" },
+  { label: 'rebalancing rationale: the same gate and mask as the tab',
+    from: "        var _r=riskOf(hh);\n        if(!_r){ _mfaMiss[hh.name]=1; return; }\n",
+    to: "        var _r=riskOf(hh);\n        if(!_r){ _mfaMiss[hh.name]=1; return; }\n" +
+        "        /* CR-0019: a fund the tab blanks (under five years, or its age unknown) has no ratios here either */\n" +
+        "        if(window.MFA_GATE && window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(hh):hh),_r,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))!=='ok') _r=window.MFA_GATE.mask(_r);\n" },
+]);
+
+/* ---- Round 3 (D233, the Moderator, 18 Dec 2026): a fund held under its present name whose risk record is still filed
+   under a former name takes that record. Asked only when the fund has no record of its own; the former names are the
+   renamed-scheme list read the other way round (present name -> old names, by the Regular and Direct targets); the same
+   matcher, the same plan rule, the same age gate. The new dashboard does the same (mf-analysis.ts formerRecord). */
+const FORMER = JSON.stringify({
+  "ICICI Pru Large Cap Fund(G)": ["ICICI Pru Bluechip Fund"],
+  "ICICI Pru Large Cap Fund(G)-Direct Plan": ["ICICI Pru Bluechip Fund"],
+  "SBI ELSS Tax Saver Fund-Reg(G)": ["SBI Long Term Equity Fund"],
+  "SBI ELSS Tax Saver Fund(G)-Direct Plan": ["SBI Long Term Equity Fund"],
+  "Axis ELSS-Tax Saver Fund-Reg(G)": ["Axis Long Term Equity Fund"],
+  "Axis ELSS-Tax Saver Fund(G)-Direct Plan": ["Axis Long Term Equity Fund"],
+  "ICICI Pru ELSS-Tax Saver Fund(G)": ["ICICI Pru Long Term Equity Fund (Tax Saving)"],
+  "ICICI Pru ELSS-Tax Saver Fund(G)-Direct Plan": ["ICICI Pru Long Term Equity Fund (Tax Saving)"],
+  "HDFC Flexi Cap Fund(G)": ["HDFC Equity Fund"],
+  "HDFC Flexi Cap Fund(G)-Direct Plan": ["HDFC Equity Fund"],
+  "UTI Flexi Cap Fund-Reg(G)": ["UTI Equity Fund"],
+  "UTI Flexi Cap Fund(G)-Direct Plan": ["UTI Equity Fund"],
+  "Kotak Mid Cap Fund-Reg(G)": ["Kotak Emerging Equity Fund"],
+  "Kotak Mid Cap Fund(G)-Direct Plan": ["Kotak Emerging Equity Fund"],
+  "Aditya Birla SL Large Cap Fund-Reg(G)": ["Aditya Birla SL Frontline Equity Fund"],
+  "Aditya Birla SL Large Cap Fund(G)-Direct Plan": ["Aditya Birla SL Frontline Equity Fund"],
+  "Aditya Birla SL Flexi Cap Fund-Reg(G)": ["Aditya Birla SL Equity Fund"],
+  "Aditya Birla SL Flexi Cap Fund(G)-Direct Plan": ["Aditya Birla SL Equity Fund"],
+  "Aditya Birla SL Aggressive Hybrid Fund(G)": ["Aditya Birla SL Equity Hybrid '95 Fund"],
+  "Aditya Birla SL Aggressive Hybrid Fund(G)-Direct Plan": ["Aditya Birla SL Equity Hybrid '95 Fund"],
+  "Kotak Flexi Cap Fund(G)": ["Kotak Standard Multicap Fund"],
+  "Kotak Flexi Cap Fund(G)-Direct Plan": ["Kotak Standard Multicap Fund"],
+  "Motilal Oswal Flexi Cap Fund-Reg(G)": ["Motilal Oswal Multicap 35 Fund"],
+  "Motilal Oswal Flexi Cap Fund(G)-Direct Plan": ["Motilal Oswal Multicap 35 Fund"],
+  "Franklin India Flexi Cap Fund(G)": ["Franklin India Equity Fund"],
+  "Franklin India Flexi Cap Fund(G)-Direct Plan": ["Franklin India Equity Fund"],
+  "ICICI Pru Aggressive Hybrid Fund(G)": ["ICICI Pru Equity & Debt Fund"],
+  "ICICI Pru Aggressive Hybrid Fund(G)-Direct Plan": ["ICICI Pru Equity & Debt Fund"],
+  "Canara Rob Aggressive Hybrid Fund-Reg(G)": ["Canara Rob Equity Hybrid Fund"],
+  "Canara Rob Aggressive Hybrid Fund(G)-Direct Plan": ["Canara Rob Equity Hybrid Fund"],
+  "ICICI Pru Conservative Hybrid Fund-Reg(G)": ["ICICI Pru Regular Savings Fund"],
+  "ICICI Pru Conservative Hybrid Fund(G)-Direct Plan": ["ICICI Pru Regular Savings Fund"],
+  "UTI Focused Fund-Reg(G)": ["UTI Focused Fund (30 stocks)"],
+  "UTI Focused Fund(G)-Direct Plan": ["UTI Focused Fund (30 stocks)"],
+  "Kotak Infra & Eco Reform Fund(G)": ["Kotak Infrastructure & Economic Reform Fund","Kotak Infrastructure & Economic Reform Fund - Standard Plan"],
+  "Kotak Infra & Eco Reform Fund(G)-Direct Plan": ["Kotak Infrastructure & Economic Reform Fund","Kotak Infrastructure & Economic Reform Fund - Standard Plan"],
+  "Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)": ["Navi Nifty Smallcap 250 Momentum quality index fund"],
+  "Navi Nifty Smallcap250 Momentum Quality 100 Index Fund(G)-Direct Plan": ["Navi Nifty Smallcap 250 Momentum quality index fund"],
+  "Baroda BNP Paribas ESG Best-in-class Strategy Fund-Reg(G)": ["Baroda BNP Paribas Best-in-Class Strategy Fund"],
+  "Baroda BNP Paribas ESG Best-in-class Strategy Fund(G)-Direct Plan": ["Baroda BNP Paribas Best-in-Class Strategy Fund"],
+  "ICICI Pru Healthcare Fund-(G)": ["ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund"],
+  "ICICI Pru Healthcare Fund-(G)-Direct Plan": ["ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund"],
+});
+applyPatch('CR-0019 round 3: a record filed under a former name (D233)', [
+  { label: 'former names, by present name',
+    from: '  function mfaRenamed(name,perf){\n',
+    to: '  /* D233: the renamed-scheme list read the other way round: present name (Regular and Direct) -> its former names */\n' +
+        '  var MFA_FORMER=' + FORMER + ';\n' +
+        '  function mfaRenamed(name,perf){\n' },
+  { label: 'matcher: a record filed under a former name, only when the fund has none of its own',
+    from: '    match.ofHolding=function(h){ return match(idOf(h))||match(h&&h.name); };\n' +
+          '    match.keyOfHolding=function(h){ return keyOf(idOf(h))||keyOf(h&&h.name); };\n',
+    to: '    /* D233: a fund without a record of its own takes the record filed under a former name the list gives its\n' +
+        '       identified key, through the same matcher and in the same plan (a Regular plan never takes a Direct record) */\n' +
+        '    function formerKey(id){\n' +
+        '      if(!id||!mfaHas(MFA_FORMER,id)) return null;\n' +
+        '      for(var l=MFA_FORMER[id], i=0, k; i<l.length; i++){ k=keyOf(dir(id)?l[i]+\' Direct Plan\':l[i]); if(k!=null) return k; }\n' +
+        '      return null;\n' +
+        '    }\n' +
+        '    match.formerKeyOf=formerKey;\n' +
+        '    match.keyOfHolding=function(h){ var id=idOf(h); return keyOf(id)||keyOf(h&&h.name)||formerKey(id); };\n' +
+        '    match.ofHolding=function(h){ var k=match.keyOfHolding(h); return k==null?null:table[k]; };\n' },
 ]);

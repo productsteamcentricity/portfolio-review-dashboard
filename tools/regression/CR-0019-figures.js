@@ -32,11 +32,11 @@ const G = window.MFA_GATE, MFR = REF.MF_RISK, M = G.riskMatcher(MFR, REF.MF_PERF
   ['JioBlackRock Flexi Cap Fund(G)-Direct Plan', 'JioBlackRock Flexi Cap Fund(G)-Direct Plan', 'a Direct plan reads its Direct record'],
   ['JioBlackRock Flexi Cap Fund-Reg(G)', null, 'a Regular plan never takes the Direct plan\'s record'],
   ['Quantum Value Fund - Regular Plan - Growth', null, 'nor in a base-file spelling'],
-  ['Axis Retirement Fund-Conservative Plan-Reg(G)', null, 'Axis Retirement has no record (Axis Consumption is another fund)'],
-  ['NJ ELSS Tax Saver Fund-Reg(G)', null, 'NJ ELSS has no record (JM ELSS is another house\'s)'],
+  ['Axis Retirement Fund-Conservative Plan-Reg(G)', null, 'Axis Retirement: no record of its own in the risk data'],
+  ['NJ ELSS Tax Saver Fund-Reg(G)', null, 'NJ ELSS: record held under "Scheme" (follow-up)'],
   ['TRUSTMF Large & Mid Cap Fund-Reg(G)', null, 'TrustMF Large & Mid has no record'],
   ['Quantum Flexi Cap Fund-Reg(G)', null, 'Quantum Flexi Cap has no record'],
-  ['ICICI Pru Healthcare Fund-(G)', null, 'ICICI Pru Healthcare has no record of its own under this name'],
+  ['ICICI Pru Healthcare Fund-(G)', null, 'ICICI Pru Healthcare: the name alone finds none (its record is filed under the former P.H.D name, 1.28)'],
   ['Sample Flexi Cap Fund - Regular Plan - Growth', null, 'an invented fund has none'],
 ].forEach(([n, want, why], i) => { const k = M.keyOf(n); ok(k === want && (want ? M(n) === MFR[want] : M(n) === null), '1.' + (i + 1) + ' ' + n + ' -> ' + (want || 'dashes') + ': ' + why + (k === want ? '' : ' (got ' + k + ')')); });
 
@@ -54,6 +54,36 @@ const G = window.MFA_GATE, MFR = REF.MF_RISK, M = G.riskMatcher(MFR, REF.MF_PERF
   ok(!/function _fuzzy\(|bestScore>=1\?best:null/.test(html), '1.22 the two partial-name matchers are gone from the page');
   ok(html.indexOf('var rd=riskOf(h)||{};') > 0 && html.indexOf('var _r=riskOf(hh);') > 0 && html.indexOf('var rd=_riskOf(h)||{};') > 0,
     '1.23 the tab, the rebalancing rationale (window.__MFA_DATA) and the slide read the fund\'s own record');
+}
+
+{ /* round 2: a renamed scheme is dated by its present name; the rationale is gated as the tab is (as on 31 Oct 2026) */
+  const rows = [['SBI Long Term Equity Fund - Regular Plan - Growth', 'SBI Mutual Fund', 'ELSS'], ['Axis Long Term Equity Fund - Growth', 'Axis Mutual Fund', 'ELSS'],
+    ['Motilal Oswal Multicap 35 Fund - Growth', 'Motilal Oswal Mutual Fund', 'Flexi Cap Fund'], ['NJ ELSS Tax Saver Scheme - Regular Plan - Growth', 'NJ Mutual Fund', 'ELSS'],
+    ['ICICI Prudential Pharma Healthcare and Diagnostics (P.H.D) Fund - Growth', 'ICICI Prudential Mutual Fund', 'Sectoral / Thematic'],
+    ['ICICI Pru Healthcare Fund-(G)', 'ICICI Prudential Mutual Fund', 'Sectoral / Thematic']].map(([n, amc, c]) => hold(n, 1, 'Equity', c, amc));
+  review(rows);
+  const gate = h => { const k = M.keyOfHolding(h); return { k, st: G.status(M.gateHolding(h), k ? MFR[k] : {}, REF, '31 Oct 2026') }; };
+  [[0, 'SBI ELSS Tax Saver Fund-Reg(IDCW)', 0.66], [1, 'Axis ELSS Tax Saver Fund-Reg(G)', 0.56], [2, 'Motilal Oswal Flexi Cap Fund-Reg(G)', 0.71]].forEach(([i, key, sh], j) => {
+    const g = gate(rows[i]);
+    ok(g.k === key && g.st === 'ok' && MFR[key].sharpe === sh, '1.' + (24 + j) + ' ' + rows[i].name + ': its own record (' + key + ', Sharpe ' + sh + '), dated by its present name: ' + g.st);
+  });
+  const nj = gate(rows[3]);
+  ok(nj.st === 'young' && G.mask(MFR[nj.k]).sharpe === undefined && MFR[nj.k].cat === G.mask(MFR[nj.k]).cat,
+    '1.27a NJ ELSS (launched 2023) is under five years: the gate blanks its ratios, keeps its category');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  ok(/var _r=riskOf\(hh\);[\s\S]{0,200}window\.MFA_GATE\.status\(\(_ownRisk\?_ownRisk\.gateHolding\(hh\):hh\),_r,activeRef,[^\n]*_r=window\.MFA_GATE\.mask\(_r\);/.test(html),
+    '1.27b the drafted rebalancing rationale reads the ratios through the same gate and mask as the tab');
+  const phd = gate(rows[4]);
+  ok(phd.k === 'ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)' && phd.st === 'ok' && MFR[phd.k].sharpe === 1.13,
+    '1.27 the P.H.D fund under its former name: its own record (Sharpe 1.13), dated by its present name ICICI Pru Healthcare (line 23, D233)');
+  const hc = gate(rows[5]);
+  ok(rows[5].perfKey === 'ICICI Pru Healthcare Fund-(G)' && hc.k === 'ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)' && hc.st === 'ok' && M.ofHolding(rows[5]).sharpe === 1.13,
+    '1.28 ICICI Pru Healthcare under its present name: no record of its own, so the record filed under its former P.H.D name (Sharpe 1.13), dated by its present name (D233)');
+  const dh = Object.assign(hold('ICICI Prudential Healthcare Fund - Direct Plan - Growth', 1, 'Equity', 'Sectoral / Thematic', 'ICICI Prudential Mutual Fund'), { perfSrc: 'MF', perfKey: 'ICICI Pru Healthcare Fund-(G)-Direct Plan' });
+  ok(M.keyOfHolding(dh) === 'ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)', '1.29 its Direct plan the same record (a Direct plan may read the Regular record; never the reverse)');
+  const bc = Object.assign(hold('ICICI Pru Large Cap Fund(G)', 1, 'Equity', 'Large Cap Fund'), { perfSrc: 'MF', perfKey: 'ICICI Pru Large Cap Fund(G)' });
+  ok(M.keyOfHolding(bc) === 'ICICI Pru Large Cap Fund(G)' && M.formerKeyOf('ICICI Pru Large Cap Fund(G)') === null, '1.30 a renamed fund with a record under its present name keeps it (ICICI Pru Large Cap; its former Bluechip name files none)');
+  ok(M.formerKeyOf('ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)') === null && M.formerKeyOf('ICICI Pru Healthcare Fund II-(G)') === null, '1.31 never the list read the first way round, never a similar name');
 }
 
 /* ---- 2. Rebalancing Impact: the true share on the side where a line is not in the top list ----
@@ -92,7 +122,7 @@ ok(JSON.stringify(rowOf(screen, 'A01 Ltd')) === '["4.50","0.45","-4.05"]' && row
   '2.5 every company of the two top lists, 40 rows, no "Other" line; A01 4.50 -> 0.45; A20, in neither list, has no row');
 ok(rows(screen)[0] === 'Company Y Ltd' && rows(screen)[1] === 'Company X Ltd' && rows(screen)[2] === 'A01 Ltd', '2.6 rows ordered by the larger share of the two: Y, X, then the A companies');
 const old = ctx.cmp('Top Underlying Holdings', cur.stocks, post.stocks, 'k', 'pct');
-ok(JSON.stringify(rowOf(old, 'Company X Ltd')) === '["10.00","0.00","-10.00"]', '2.7 without the whole shares (a caller that passes none) the table reads as before');
+ok(JSON.stringify(rowOf(old, 'Company X Ltd')) === '["10.00","0.00","-10.00"]', '2.7 a caller that passes no whole shares gets the two top lists alone');
 const pr = ctx.pair(cur.stocks, post.stocks, cur.allPct.stocks, post.allPct.stocks), py = pr.find(r => r.k === 'Company Y Ltd'), px = pr.find(r => r.k === 'Company X Ltd');
 ok(py.a.toFixed(2) === '0.50' && py.b.toFixed(2) === '27.95' && px.a.toFixed(2) === '10.00' && px.b.toFixed(2) === '1.00' && pr[0].k === 'Company Y Ltd' && pr[1].k === 'Company X Ltd' && pr.length === 40,
   '2.8 the slide\'s rows: the same figures and order');

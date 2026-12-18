@@ -2,7 +2,7 @@
 // holdings): MF_RISK, MF_BENCHMARKS, MF_PERF's inception dates and the risk ratios' date as the live page writes it
 // (DATA_DATES.risk, else .performance, kept in VINTAGE as legacyDataDates; else the review's as-on).
 
-import type { MfaInput } from '../engine/mf-analysis.ts';
+import { formerNamesOf, type MfaInput } from '../engine/mf-analysis.ts';
 import { domBlockText, readBlock, type BlockText } from './refdata.ts';
 
 export function mfaSources(asOnText: string, text: BlockText = domBlockText): Omit<MfaInput, 'holdings'> {
@@ -10,5 +10,7 @@ export function mfaSources(asOnText: string, text: BlockText = domBlockText): Om
   return {
     risk: readBlock('MF_RISK', text), benchmarks: readBlock('MF_BENCHMARKS', text), inception: readBlock('MF_PERF', text),
     riskDate: dd.risk || dd.performance || asOnText,
+    // D233: the owner's renamed-scheme list, read the other way round
+    formerNames: formerNamesOf(readBlock('OWNER_FUND_ALIASES', text)),
   };
 }
