@@ -11,7 +11,8 @@
 // W-196 (the live page's CR-0019): the two Recent Market Updates slides after the six: a native table (black heading row, grey
 // bold label columns, white value cells, thin borders) whose arrows are coloured glyph runs inside their cell, bullets of bold
 // and raised runs, the source lines at the lower left and the note in italics at the lower right. The owner's arrow green and
-// red are drawn as the positive and negative tokens, his label grey E7E7E7 as grey85.
+// red (00B050, FF0000) and label grey (E7E7E7) are his own, as tokens marketUp, marketDown and marketLabel (his ruling of
+// 18 Dec 2026: the same colours as his slide); the heading black, borders, white cells and text are ink and white.
 //
 // W-183: when the analyst replaced the month's slides with pictures (section 8), each picture is one slide, full bleed, as the live
 // page places it: on white, over the whole slide whatever its shape, with no title band and no logo (a picture carries its own).
@@ -146,9 +147,9 @@ function recentTable(c: Ctx, d: RecentTableSlide): number {
   const B: PptxBorder = { type: 'solid', pt: 0.5, color: colour('ink') };
   const cell = (text: PptxTableCell['text'], o: PptxTableCell['options']): PptxTableCell => ({ text, options: { fontFace: FONT, fontSize: z, align: 'center', valign: 'middle', border: [B, B, B, B], margin: PAD, ...o } });
   const head = { fill: { color: colour('ink') }, color: colour('white'), bold: true };
-  const label = { fill: { color: colour('grey85') }, color: colour('ink'), bold: true };
+  const label = { fill: { color: colour('marketLabel') }, color: colour('ink'), bold: true };
   const value = { fill: { color: colour('white') }, color: colour('ink') };
-  const ARROW = { green: colour('positive'), red: colour('negative'), '': colour('ink') } as const;
+  const ARROW = { green: colour('marketUp'), red: colour('marketDown'), '': colour('ink') } as const;
   const rows: PptxTableCell[][] = [
     [cell(str(d.head[0]), { ...head, colspan: 2 }), ...[1, 2, 3, 4].map((k) => cell(str(d.head[k]), head))],
     ...d.rows.map((r) => [

@@ -20,7 +20,6 @@ import {
   type MarketData, type MarketDeck, type MarketRich, type MarketSlide, type RecentBulletsSlide, type RecentTableSlide,
 } from '../../../app/src/views/market-update.ts';
 import { C04_FLOOR_PT, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
-import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { pngDataUri } from './sample-vm.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
@@ -67,7 +66,9 @@ const KB2 = [
 const TITLE = 'RECENT MARKET UPDATES';
 const plain = (m: string): string => m.replace(/\*\*|\^/g, '');
 const boldRuns = (ms: string[]): number => ms.join('').split('**').length / 2 - 0.5;
-const ARROW_OF: Record<string, string> = { [colour('positive')]: 'g', [colour('negative')]: 'r' };
+// the owner's own colours of these two slides (his ruling of 18 Dec 2026), typed here, not read from the tokens
+const OWNER = { up: '00B050', down: 'FF0000', label: 'E7E7E7', black: '000000', white: 'FFFFFF' };
+const ARROW_OF: Record<string, string> = { [OWNER.up]: 'g', [OWNER.down]: 'r' };
 const cellOf = (v: { text: string; dir: string; color: string }): string => `${v.text}|${v.dir === 'none' ? '-' : (v.dir === 'up' ? 'U' : 'D') + (v.color === 'green' ? 'g' : v.color === 'red' ? 'r' : '?')}`;
 
 const S7 = (): RecentTableSlide => D0.slides[6] as RecentTableSlide;
@@ -157,10 +158,10 @@ test('2. the full deck: eight Market Update slides in order, the two last; a nat
   assert.ok(/<a:tc gridSpan="2"/.test(r7.xml), '"Country" spans the two label columns');
   assert.deepEqual(T.body, KROWS, 'every cell, arrow direction and arrow colour');
   // the look: black heading row, grey bold label columns, white value cells, thin black borders, Cambria
-  assert.ok(T.rows[0]!.every((c) => c.fill === colour('ink') && c.runs.every((r) => r.bold && r.colour === colour('white'))), 'black heading, white bold text');
-  assert.ok(T.rows.slice(1).every((r) => r.slice(0, 2).every((c) => c.fill === colour('grey85') && c.runs.every((x) => x.bold))), 'grey bold label columns');
-  assert.ok(T.rows.slice(1).every((r) => r.slice(2).every((c) => c.fill === colour('white') && c.runs.every((x) => !x.bold))), 'white value cells');
-  assert.ok(T.rows.flat().every((c) => (['L', 'R', 'T', 'B'] as const).every((k) => c.borders[k]?.width === 0.5 && c.borders[k]?.colour === colour('ink'))), 'thin borders');
+  assert.ok(T.rows[0]!.every((c) => c.fill === OWNER.black && c.runs.every((r) => r.bold && r.colour === OWNER.white)), 'black heading, white bold text');
+  assert.ok(T.rows.slice(1).every((r) => r.slice(0, 2).every((c) => c.fill === OWNER.label && c.runs.every((x) => x.bold && x.colour === OWNER.black))), 'E7E7E7 bold label columns');
+  assert.ok(T.rows.slice(1).every((r) => r.slice(2).every((c) => c.fill === OWNER.white && c.runs.every((x) => !x.bold))), 'white value cells');
+  assert.ok(T.rows.flat().every((c) => (['L', 'R', 'T', 'B'] as const).every((k) => c.borders[k]?.width === 0.5 && c.borders[k]?.colour === OWNER.black)), 'thin borders');
   assert.ok(T.rows.flat().every((c) => c.runs.every((r) => r.font === 'Cambria')), 'Cambria');
   assert.ok(T.rows.flat().every((c) => c.runs.every((r) => r.size === 16)), 'the owner\'s 16 pt in a normal month');
   // bullets, sources, note
