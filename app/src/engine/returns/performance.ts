@@ -48,7 +48,7 @@ import { isIncluded } from '../aggregate/totals.ts';
 import { inMfBook } from '../aggregate/amc.ts';
 import { isShareHolding } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule, type ProductClassRule } from '../match/product-class.ts';
-import { directTwin, directTwinIndex, isDirectKey, type DirectTwinIndex } from '../match/rekey.ts';
+import { directTwin, directTwinIndex, isDirectKey, singlePlanKey, type DirectTwinIndex } from '../match/rekey.ts';
 import config from '../../config/performance.json' with { type: 'json' };
 
 export type BucketKey = 'Equity MF' | 'Hybrid MF' | 'Debt MF' | 'Commodity MF' | 'PMS' | 'AIF' | 'SIF' | 'Direct Equity';
@@ -540,7 +540,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           const twin = directTwin(x.key, directKeys);
           if (twin !== null) row = fundRow(name, twin, s.MF_DIRECT![twin]!, cols, 'direct', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
           /* a single-plan ETF shows the Regular block's figures, so its age is counted to that block's price day (N8) */
-          else if (/(^| )etfs?( |$)/.test(categoryKey(x.key)) && !/ (fund of funds?|fofs?) /.test(categoryKey(x.key))) row = fundRow(name, x.key, x.record, cols, 'single-plan', source, [x.h.id], priceDayOfBucket(s, bucket));
+          /* CR-0021: and any other single-plan key (singlePlanKey: no plan marker), as the live page */
+          else if ((/(^| )etfs?( |$)/.test(categoryKey(x.key)) && !/ (fund of funds?|fofs?) /.test(categoryKey(x.key))) || singlePlanKey(x.key)) row = fundRow(name, x.key, x.record, cols, 'single-plan', source, [x.h.id], priceDayOfBucket(s, bucket));
           else {
             row = fundRow(name, null, null, cols, 'no-direct-twin', 'MF_PERF_DIRECT', [x.h.id]);
             for (const t of cols) row.r[t] = missing(STATUS.NOT_AVAILABLE, 'no Direct plan of this scheme in the Direct data');

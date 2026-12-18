@@ -4,7 +4,7 @@
   "legacy": "index.html 07_engine.js computeReview().performance (1550-1663), through tools/engine-host.js",
   "new": "app/src/engine/returns/performance.ts computePerformance",
   "test": "tests/parity/performance.parity.test.ts",
-  "notes": "Both sides run on the committed reference data; the new build matches with the 2a matcher (NEW_BUILD_MATCHING). Every difference follows from a recorded decision; each entry names it.",
+  "notes": "Both sides run on the committed reference data; the new build matches with the 2a matcher (NEW_BUILD_MATCHING). Every difference follows from a recorded decision; each entry names it. PF-06 (an ETF's Direct row) was retired by CR-0021: both dashboards show the ETF's own record.",
   "entries": [
     {
       "id": "PF-01",
@@ -253,23 +253,6 @@
       "class": "correction",
       "reference": "Q-45; KI-072; OD-8",
       "description": "The Direct list, Equity MF: the new build adds no benchmark and drops only the names in legacyOnly: each held Diversified category with its own row instead of all three (Q-45); groups that held only holdings routed elsewhere (KI-072) or left out (OD-8) leave with their benchmark rows. Split from PF-05 on 27 Nov 2026 (delta review S-C): one entry per list and bucket, with only the names and fixtures that combination uses."
-    },
-    {
-      "id": "PF-06",
-      "kind": "fund-figure",
-      "list": "direct",
-      "buckets": [
-        "Equity MF"
-      ],
-      "labels": [
-        "HDFC BSE 500 ETF"
-      ],
-      "fixtures": [
-        "family-b"
-      ],
-      "class": "correction",
-      "reference": "KI-054; NEW-8",
-      "description": "The Direct list keeps an ETF's own figures as a single plan; the legacy took another scheme's Direct figures (HDFC BSE 500 ETF). Narrowed on 27 Nov 2026 (CHAT-008 C1): only this fund's figures may differ."
     },
     {
       "id": "PF-07",

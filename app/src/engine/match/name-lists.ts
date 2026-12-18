@@ -23,6 +23,8 @@ export const PINS: readonly NamePin[] = [
   { key: 'transition venture capital fund 1', target: 'Transition VC Fund', source: 'owner-confirmed equivalence' },
   { key: 'aditya birla sl retirement fund 30s', target: 'Aditya Birla SL Retirement Fund-30-Reg(G)', source: 'CR-0010 A2b' },
   { key: 'aditya birla sl retirement fund 40s', target: 'Aditya Birla SL Retirement Fund-40-Reg(G)', source: 'CR-0010 A2b' },
+  { key: 'uti focused fund 30 stocks', target: 'UTI Focused Fund-Reg(G)', source: 'CR-0021: data/owner/fund-aliases.json line 18' },
+  { key: 'navi nifty smallcap 250 momentum quality index fund', target: 'Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)', source: 'CR-0021: data/owner/fund-aliases.json line 21' },
 ];
 
 /** ALIASES entries with "": names that snapped onto unrelated funds. */

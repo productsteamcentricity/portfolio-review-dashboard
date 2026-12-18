@@ -210,13 +210,23 @@ export function fuzzyScore(nameTokens: readonly string[], amcTok: string, candTo
   const minLen = Math.min(nameTokens.length, candTokens.length);
   if (!((sharedSig >= 3 && distinct >= 2) || (shared >= 2 && shared === minLen && distinct >= 1))) return null;
   if (!sameBigNumbers(nameTokens, candTokens)) return null;
+  if (!sameIndexFamilies(nameTokens, candTokens)) return null;
   return { shared, jaccard: shared / uni.size };
 }
 
 /** CR-0021: the numbers of two or more digits among a name's tokens, sorted and joined ("nifty 100 low volatility 30"
  * gives "100 30"). */
 export function bigNumbers(tokens: readonly string[]): string {
-  return tokens.filter((t) => /^[0-9]{2,}$/.test(t)).sort().join(' ');
+  /* a folio number ("folio 12345", "folio no 12345 67") is the investor's, not the fund's: it does not count */
+  const o: string[] = [];
+  let folio = false;
+  for (const w of tokens) {
+    if (w === 'folio') { folio = true; continue; }
+    if (folio && (w === 'no' || /^[0-9]+$/.test(w))) continue;
+    folio = false;
+    if (/^[0-9]{2,}$/.test(w)) o.push(w);
+  }
+  return o.sort().join(' ');
 }
 
 /** CR-0021, the fuzzy step only (never an alias or the exact name; the live page's matchInstrument has the same rule):
@@ -226,6 +236,30 @@ export function bigNumbers(tokens: readonly string[]): string {
 export function sameBigNumbers(nameTokens: readonly string[], candTokens: readonly string[]): boolean {
   const a = bigNumbers(nameTokens);
   return a === '' || bigNumbers(candTokens) === a;
+}
+
+const INDEX_FAMILY: ReadonlySet<string> = new Set(['nifty', 'sensex', 'bse', 'nasdaq', 'msci', 'nyse', 'ftse', 'crisil', 'ibx', 'sp']);
+
+/** CR-0021: the index families a name's tokens name, sorted and joined (the live page's indexFamilies): Nifty, Sensex,
+ * BSE, Nasdaq, MSCI, NYSE, FTSE, CRISIL, IBX, S&P ("s p", except the retired "S&P" before "BSE"), Hang Seng, Dow Jones;
+ * the Sensex is a BSE index. */
+export function indexFamilies(tokens: readonly string[]): string {
+  const o = new Set<string>();
+  tokens.forEach((w, i) => {
+    if (INDEX_FAMILY.has(w)) o.add(w);
+    if (w === 'sensex') o.add('bse');
+    if (w === 's' && tokens[i + 1] === 'p' && tokens[i + 2] !== 'bse') o.add('sp');
+    if (w === 'hang' && tokens[i + 1] === 'seng') o.add('hangseng');
+    if (w === 'dow' && tokens[i + 1] === 'jones') o.add('dowjones');
+  });
+  return [...o].sort().join(' ');
+}
+
+/** CR-0021, the fuzzy step only: a holding name that names an index family takes only a candidate that names the same
+ * families; a holding name that names none is unaffected. */
+export function sameIndexFamilies(nameTokens: readonly string[], candTokens: readonly string[]): boolean {
+  const a = indexFamilies(nameTokens);
+  return a === '' || indexFamilies(candTokens) === a;
 }
 
 /** KI-101 (the audit's NEW-4 fix): a house's words are the leading words that at least this share of its names have. */

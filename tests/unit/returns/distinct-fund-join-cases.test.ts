@@ -118,7 +118,6 @@ const REFUSED_BY_DESIGN = [
   'extra6 | (h) unstated plan, its own flows respelt, the other plan\'s redeemed flows earlier in the file: none joins',
   'more20 | Zephyr Flexi Cap Fund - Direct Plan - Growth ~ Zephyr Flexi Cap Fund - DP - GR [Zephyr Mutual Fund]',
   'more20 | Zephyr Flexi Cap Fund - Direct Plan - Growth ~ ZFCDG - Zephyr Flexi Cap Fund Direct Growth [Zephyr Mutual Fund]',
-  'more20 | Zephyr Nifty 50 Index Fund - Direct Plan - Growth ~ Zephyr Nifty50 Index Fund Direct Growth [Zephyr Mutual Fund]',
   'more20 | Quill Harbour Large Cap Fund - Direct Plan - Growth ~ Quill Large Cap Fund - Direct Growth [QH Mutual Fund]',
   'more20 | Zephyr Large Cap Fund - Direct Plan - Growth ~ Zephyr Bluechip Fund - Direct Plan - Growth [Zephyr Mutual Fund]',
   'more20 | Zephyr Midcap 150 Index Fund - Direct Plan - Growth ~ Zephyr Nifty Midcap 150 Index Fund Direct Growth [Zephyr Mutual Fund]',
@@ -137,7 +136,7 @@ const REFUSED_BY_DESIGN = [
 
 describe('W-143 fix round (3): V-147b\'s 559 cases with the expected answer per case', () => {
   const cases = joinCases();
-  test('559 cases: 0 wrong joins; every case right except the pinned same-fund refusals (519 right, 40 refused)', (t) => {
+  test('559 cases: 0 wrong joins; every case right except the pinned same-fund refusals (520 right, 39 refused; CR-0021: "Nifty50" reads as "Nifty 50", so that pair joins)', (t) => {
     const wrong: string[] = [], refused: string[] = [], tally: Record<string, [number, number, number]> = {};
     for (const c of cases) {
       const got = run(c);

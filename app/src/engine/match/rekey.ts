@@ -126,6 +126,15 @@ export function directTwin(regularKey: string, directKeys: readonly string[] | D
   return null;
 }
 
+/** CR-0021 (the live page's singlePlanKey): a single-plan instrument, whose own record stands in the Direct list when it
+ * has no Direct twin: an ETF (not a fund of funds), or a key with no plan marker at all. */
+export function singlePlanKey(k: string): boolean {
+  if (/-reg\b|\bregular\b|\bdirect\b/i.test(k)) return false;
+  const t = ` ${nameKey(k)} `;
+  if (t.includes(' etf ') && !t.includes(' fof ')) return true;
+  return !k.includes('(');
+}
+
 /** Look-through: the analytics key for a fund key, its own row first, else its scheme's other option (one portfolio).
  * Not wired yet: whether an IDCW holding may take its scheme's Growth analytics needs the financial reviewer's
  * confirmation when it is wired (Gate B of 10687a5, N3). */

@@ -96,6 +96,11 @@ describe('owner fund aliases: the file', () => {
   });
 });
 
+/* CR-0021: lines 18 and 21 are also pins of the live page's ALIASES (it does not read this list), mirrored in the port's
+ * PINS; the pin step answers before the owner-alias step, with the same fund (crosswalk: both 'alias-pin', 'pinned'). */
+const PINNED_LINES: ReadonlySet<number> = new Set([18, 21]);
+const stepOf = (line: number): 'pin' | 'owner-alias' => (PINNED_LINES.has(line) ? 'pin' : 'owner-alias');
+
 describe('owner fund aliases: each approved line (real data/refdata)', () => {
   for (const raw of FILE.aliases) {
     const a = table.byKey.get(raw.key as string)!;
@@ -105,7 +110,7 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
         return;
       }
       for (const spelling of [`${a.oldName}(G)`, `${a.oldName}-Reg(G)`, `${a.oldName} - Regular Plan - Growth`]) {
-        assert.deepEqual(matchInstrumentDetail(spelling, '', REG, undefined, opts), { key: a.regular, step: 'owner-alias' }, spelling);
+        assert.deepEqual(matchInstrumentDetail(spelling, '', REG, undefined, opts), { key: a.regular, step: stepOf(a.line) }, spelling);
       }
       const d = `${a.oldName} - Direct Plan - Growth`;
       assert.deepEqual(matchInstrumentDetail(d, '', DIR, undefined, opts), { key: a.direct, step: 'owner-alias' }, d);
@@ -116,7 +121,7 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
 
   /* Without its alias, what the new build's matcher (NEW_BUILD_MATCHING: KI-036, KI-101, the stricter regime the owner
    * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Twenty-one give no
-   * match (the five AMFI spellings of lines 18 to 22 and line 23 among them; line 13 since CR-0021, a name carrying the number 35
+   * match (the AMFI spellings of lines 19, 20 and 22 and line 23 among them; line 13 since CR-0021, a name carrying the number 35
    * takes only a candidate carrying it); one (line 12, a Multicap rename) still gives another fund, which its alias covers. Any
    * change here shows. */
   const WITHOUT_ALIAS: Readonly<Record<number, string | null>> = {
@@ -124,7 +129,7 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
     5: null, 6: null, 7: null,
     8: null, 9: null, 11: null, 12: 'Kotak Multi Cap Fund-Reg(G)', 13: null, 14: null, 15: null, 16: null,
     17: null,
-    18: null, 19: null, 20: null, 21: null, 22: null, 23: null,
+    18: 'UTI Focused Fund-Reg(G)', 19: null, 20: null, 21: 'Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)', 22: null, 23: null,
   };
   test('per line: without the alias, the corrected matcher gives no match or the recorded other fund; with it, the right fund', (t) => {
     const corrected = { ...NEW_BUILD_MATCHING };
@@ -189,8 +194,11 @@ describe('owner fund aliases: lines 18 to 22, the official AMFI names (the owner
         const universe = n.plan === 'direct' ? DIR : REG;
         const target = n.plan === 'direct' ? a.direct : a.regular;
         // Without the line: no match at all, never another fund. With it: the vendor\'s name for the same scheme.
-        assert.equal(matchInstrument(n.name, '', universe, undefined, corrected), null, `${n.code} without the line`);
-        assert.deepEqual(matchInstrumentDetail(n.name, '', universe, undefined, { ...corrected, ownerAliases: table }), { key: target, step: 'owner-alias' }, `${n.code} with the line`);
+        // CR-0021: a Regular name of a pinned line (18, 21) takes the page's pin even without the line; a Direct name does not
+        // (the pin's target is the Regular key)
+        const pinned = PINNED_LINES.has(line) && n.plan !== 'direct';
+        assert.equal(matchInstrument(n.name, '', universe, undefined, corrected), pinned ? target : null, `${n.code} without the line`);
+        assert.deepEqual(matchInstrumentDetail(n.name, '', universe, undefined, { ...corrected, ownerAliases: table }), { key: target, step: pinned ? 'pin' : 'owner-alias' }, `${n.code} with the line`);
       }
     });
   }

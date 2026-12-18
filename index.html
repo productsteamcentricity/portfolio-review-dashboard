@@ -666,7 +666,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     duration:"dur",dur:"dur", allocation:"alloc",alloc:"alloc", medium:"med",med:"med",
     floating:"float",floater:"float",float:"float",
     consumption:"consum",consumer:"consum",consumers:"consum",consum:"consum",
-    prudential:"pru",pru:"pru", robeco:"rob",rob:"rob", whiteoak:"woc",woc:"woc", gsec:"gsec",gilt:"gsec"};
+    prudential:"pru",pru:"pru", robeco:"rob",rob:"rob", whiteoak:"woc",woc:"woc", gsec:"gsec",gilt:"gsec",
+    etfs:"etf",fofs:"fof"};   /* CR-0021 */
   function normalize(s){
     s = String(s||"").toLowerCase().replace(/&/g," ").replace(/-/g," ").replace(/\//g," ");
     s = s.replace(/[^a-z0-9 ]/g," ");
@@ -681,7 +682,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
                 ["mirae asset","mirae"],["nippon india","nippon"],["invesco india","invesco"],
                 ["motilal oswal","motilal"],["baroda bnp paribas","baroda"],
                 ["whiteoak capital","woc"],["white oak capital","woc"],["white oak","woc"],
-                ["government securities","gsec"],["g sec","gsec"]];
+                ["government securities","gsec"],["g sec","gsec"],
+                /* CR-0021: one spelling for words written several ways */
+                ["exchange traded funds","etf"],["exchange traded fund","etf"],["equalweight","equal weight"],["largemidcap","large midcap"]];
     for (var i=0;i<comp.length;i++){ s = s.split(" "+comp[i][0]+" ").join(" "+comp[i][1]+" "); }
     var toks = s.split(/\s+/).filter(function(t){ return t && !JUNK[t]; });
     var seen={}, out=[];
@@ -700,6 +703,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     // CR-0010 A2b: the AMC's own spellings of these plans -> their own hybrid look-through (also exact-only below)
     "aditya birla sl retirement fund 30s": "Aditya Birla SL Retirement Fund-30-Reg(G)",
     "aditya birla sl retirement fund 40s": "Aditya Birla SL Retirement Fund-40-Reg(G)",
+    // CR-0021: AMFI's spellings of two schemes, from the owner's renamed-scheme list (data/owner/fund-aliases.json
+    // lines 18 and 21, approved 28 Nov 2026); the Direct plan follows by the Regular record's twin
+    "uti focused fund 30 stocks": "UTI Focused Fund-Reg(G)",
+    "navi nifty smallcap 250 momentum quality index fund": "Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)",
     // block spurious fuzzy matches (AIF/FOF base names, blank AMC, that snap onto unrelated funds):
     "icici pru leaders fund series iv": "",             // was -> ICICI Pru Commodities Fund
     "nippon equity opp aif scheme 9": "",               // was -> Nippon India US Equity Opp Fund
@@ -718,8 +725,41 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   function isExactOnly(name){ return Object.prototype.hasOwnProperty.call(EXACT_ONLY, normalize(name).join(" ")); }
   EXACT_ONLY["aditya birla sl retirement fund 30s"] = 1;   // CR-0010 A2b: pinned above; no fuzzy match elsewhere
   function tokenSet(arr){ var o={}; for(var i=0;i<arr.length;i++) o[arr[i]]=1; return o; }
-  /* CR-0021: the numbers of two or more digits of a normalised name, sorted ("nifty 100 low volatility 30" -> "100 30") */
-  function bigNumbers(toks){ var o=[]; for(var i=0;i<toks.length;i++){ if(/^[0-9]{2,}$/.test(toks[i])) o.push(toks[i]); } return o.sort().join(" "); }
+  /* CR-0021: the numbers of two or more digits of a normalised name, sorted ("nifty 100 low volatility 30" -> "100 30");
+     a folio number ("folio 12345", "folio no 12345 67") is the investor's, not the fund's, and does not count */
+  function bigNumbers(toks){ var o=[], fol=false; for(var i=0;i<toks.length;i++){ var w=toks[i];
+    if(w==="folio"){ fol=true; continue; } if(fol && (w==="no" || /^[0-9]+$/.test(w))) continue; fol=false;
+    if(/^[0-9]{2,}$/.test(w)) o.push(w); } return o.sort().join(" "); }
+  /* CR-0021: the index families a normalised name names, sorted ("s p" before "bse" is the retired prefix of BSE;
+     the Sensex is a BSE index) */
+  var INDEX_FAMILY={nifty:1,sensex:1,bse:1,nasdaq:1,msci:1,nyse:1,ftse:1,crisil:1,ibx:1,sp:1};
+  function indexFamilies(toks){ var o={}, i, w; for(i=0;i<toks.length;i++){ w=toks[i]; if(INDEX_FAMILY[w]===1) o[w]=1; if(w==="sensex") o.bse=1;
+    if(w==="s"&&toks[i+1]==="p"&&toks[i+2]!=="bse") o.sp=1; if(w==="hang"&&toks[i+1]==="seng") o.hangseng=1; if(w==="dow"&&toks[i+1]==="jones") o.dowjones=1; }
+    return Object.keys(o).sort().join(" "); }
+  /* CR-0021: the Direct key of a holding's own scheme in a Direct table: a pinned alias, else the key of the
+     holding's exact normalised name, else the twin of its Regular record (the key with the same normalised name).
+     A key marked "(Adjusted)" is its scheme's too, after the plain key (as the new dashboard's directTwin). Never a
+     fuzzy candidate; none: null. */
+  function directOwnKey(name, regKey, dirKeys, cache){
+    var ak=normalize(name).join(" "), rk=regKey?normalize(regKey).join(" "):null, exact=null, twin=null, adjE=null, adjT=null, i, k, t, adj;
+    if (Object.prototype.hasOwnProperty.call(ALIASES,ak)){ if(ALIASES[ak]==="") return null; if(dirKeys.indexOf(ALIASES[ak])>=0) return ALIASES[ak]; }
+    for (i=0;i<dirKeys.length;i++){
+      k=dirKeys[i]; adj=/[(]adjusted[)]/i.test(k); t=cache?cache[k]:null;
+      if(!t){ t=normalize(adj?k.replace(/[(]adjusted[)]/gi," "):k); if(cache) cache[k]=t; } t=t.join(" ");
+      if (t===ak){ if(!adj && exact===null) exact=k; if(adj && adjE===null) adjE=k; }
+      if (rk!==null && t===rk){ if(!adj && twin===null) twin=k; if(adj && adjT===null) adjT=k; }
+    }
+    return exact||adjE||twin||adjT;
+  }
+  /* CR-0021: a single-plan instrument: an ETF (not a fund of funds), or a key with no plan marker */
+  function singlePlanKey(k){
+    var s=String(k||"");
+    if (/-reg\b|\bregular\b|\bdirect\b/i.test(s)) return false;
+    var t=" "+normalize(s).join(" ")+" ";
+    if (/ etf /.test(t) && !/ fof /.test(t)) return true;
+    return s.indexOf("(")<0;
+  }
+  try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey}; }catch(e){}   /* for the proposed-funds block (UI) */
   function matchInstrument(name, amc, candidates, candNormCache){
     var nt = normalize(name); var ntset = tokenSet(nt);
     // alias short-circuit: pin a known scheme (if in this universe) or block a known spurious match
@@ -749,7 +789,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if (_et.join(" ")===_ak) return _ec;
     }
     if (Object.prototype.hasOwnProperty.call(EXACT_ONLY,_ak)) return null;   // CR-0010: no fuzzy match for these names
-    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt);   /* CR-0021 */
+    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt);   /* CR-0021 */
     for (var i=0;i<candidates.length;i++){
       var c = candidates[i];
       var ct = candNormCache ? candNormCache[c] : normalize(c);
@@ -777,6 +817,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* CR-0021: a holding name with numbers of two or more digits takes only a candidate with the same ones ("nifty
          500 momentum 50" is not "nifty 50"); a holding name without such a number is unaffected. Fuzzy step only. */
       if (ntNum && bigNumbers(ct)!==ntNum) continue;
+      /* CR-0021: a holding name that names an index family (Nifty, Sensex, BSE, Nasdaq, MSCI, NYSE, S&P, Hang Seng,
+         FTSE, Dow Jones, CRISIL, IBX) takes only a candidate that names the same families. Fuzzy step only. */
+      if (ntFam && indexFamilies(ct)!==ntFam) continue;
       var jac = shared/Object.keys(uni).length;
       if (shared>bestShared || (shared===bestShared && jac>bestJac)){ best=c; bestShared=shared; bestJac=jac; }
     }
@@ -2922,7 +2965,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         /* direct plans apply to mutual funds only. CR-0010: an EXACT_ONLY mutual fund with no Regular row (Retirement
            Fund-40 / -30) still gets its own Direct row; matchInstrument() allows it only by exact name. */
         if (h.perfSrc!=="MF" && !(h.perfSrc==null && h.pcls==="MF" && isExactOnly(h.name))) return;
-        var dk=matchInstrument(h.name,"",mfdKeys,cacheMFD);   // name-only match
+        /* CR-0021: a Direct record of the holding's own scheme only (directOwnKey); a single-plan instrument with none
+           shows its own record, as the Regular list does; any other holding without one stays out of the Direct list */
+        var dk=directOwnKey(h.name,h.perfSrc==="MF"?h.perfKey:null,mfdKeys,cacheMFD);
+        if (!dk && h.perfSrc==="MF" && h.perfKey && singlePlanKey(h.perfKey)) dk=h.perfKey;
         if (!dk) return; h.perfKeyDirect=dk;
         var bk=bucketOf(h); (perfByBucketD[bk]||(perfByBucketD[bk]=[])).push(h);
       });
@@ -2941,7 +2987,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           brows.push({type:"sub",label:_g.label});
           _g.cats.forEach(function(_c){ byCat[_c].forEach(function(h){
             if (seen[h.perfKeyDirect]) return; seen[h.perfKeyDirect]=1;
-            var src=MFD[h.perfKeyDirect];
+            var src=MFD[h.perfKeyDirect]||MFP[h.perfKeyDirect];   /* CR-0021: a single-plan record */
             brows.push({type:"fund",name:h.name,key:h.perfKeyDirect,inception:src.inception,aum:src.aum,r:src.r||{},mcap:src.mcap||{},debt:src.debt||{}});
           }); });
         if (bd.key!=="SIF"){
@@ -7141,11 +7187,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     banking:'bank',banks:'bank',bank:'bank',savings:'sav',saving:'sav',sav:'sav',balanced:'bal',balance:'bal',bal:'bal',advantage:'adv',adv:'adv',
     duration:'dur',dur:'dur',allocation:'alloc',alloc:'alloc',medium:'med',med:'med',floating:'float',floater:'float',float:'float',
     consumption:'consum',consumer:'consum',consumers:'consum',consum:'consum',prudential:'pru',pru:'pru',robeco:'rob',rob:'rob',whiteoak:'woc',woc:'woc',gsec:'gsec',gilt:'gsec'};
-  var MFA_W_SYN2={serv:'svc',financials:'fin',resources:'res',"private":'pvt',sectors:'sector',midsmallcap:'midsmall'};
+  var MFA_W_SYN2={serv:'svc',financials:'fin',resources:'res',"private":'pvt',sectors:'sector',midsmallcap:'midsmall',etfs:'etf',fofs:'fof'};   /* CR-0021 */
   var MFA_W_CMP=[['fund of funds','fof'],['fund of fund','fof'],['flexi cap','flexicap'],['mid cap','midcap'],['small cap','smallcap'],
     ['large cap','largecap'],['multi cap','multicap'],['sun life','sl'],['mirae asset','mirae'],['nippon india','nippon'],['invesco india','invesco'],
     ['motilal oswal','motilal'],['baroda bnp paribas','baroda'],['whiteoak capital','woc'],['white oak capital','woc'],['white oak','woc'],
-    ['government securities','gsec'],['g sec','gsec'],['exchange traded funds','etf'],['exchange traded fund','etf'],['cum capital withdrawal','cum']];
+    ['government securities','gsec'],['g sec','gsec'],['exchange traded funds','etf'],['exchange traded fund','etf'],['equalweight','equal weight'],['largemidcap','large midcap'],
+    ['exchange traded funds','etf'],['exchange traded fund','etf'],['cum capital withdrawal','cum']];   /* CR-0021: the engine's compounds, in its order */
   var MFA_W_GENERIC={fund:1,funds:1,equity:1,opp:1,gr:1,payout:1}, MFA_W_ELSS={tax:1,saver:1,sav:1};
   function mfaNameWords(s){
     var t=(s?String(s):'').toLowerCase().replace(/[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/g,' ').replace(/s&p(?= *bse)/g,' ');
@@ -8732,6 +8779,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     return {
       dir:dir,
       mfSrc:mfSrc,                     mf:ppKeySet(mfSrc,true),
+      regSrc:(activeRef.MF_PERF||{}),  reg:dir?ppKeySet(activeRef.MF_PERF,true):null,   /* CR-0021 */
       pmsSrc:(activeRef.PMS_PERF||{}), pms:ppKeySet(activeRef.PMS_PERF,false),
       aifSrc:(activeRef.AIF_PERF||{}), aif:ppKeySet(activeRef.AIF_PERF,false),
       sifSrc:(activeRef.SIF_PERF||{}), sif:ppKeySet(activeRef.SIF_PERF,false)
@@ -8747,8 +8795,18 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     k=IDX.pms.lc[lcn]; if(k) return {src:'PMS', key:k, rec:IDX.pmsSrc[k], exact:true};
     k=IDX.aif.lc[lcn]; if(k) return {src:'AIF', key:k, rec:IDX.aifSrc[k], exact:true};
     k=IDX.sif.lc[lcn]; if(k) return {src:'SIF', key:k, rec:IDX.sifSrc[k], exact:true};
+    if(IDX.dir && IDX.reg){
+      /* CR-0021: in the Direct view a fund reads a Direct record of its own scheme only (the engine's directOwnKey,
+         by the Regular record it matches), or, a single-plan instrument, its own record */
+      var rk=null; try{ rk=E.matchInstrument(n,'',IDX.reg.keys,IDX.reg.cache); }catch(e5){ rk=null; }
+      if(rk && !ppGuard(n,rk)) rk=null;
+      try{ k=window.DIRECT_OWN.key(n,rk,IDX.mf.keys,IDX.mf.cache); }catch(e6){ k=null; }
+      if(k) return {src:'MF', key:k, rec:IDX.mfSrc[k]};
+      if(rk && window.DIRECT_OWN.singlePlan(rk)) return {src:'MF', key:rk, rec:IDX.regSrc[rk]};
+    } else {
     try{ k=E.matchInstrument(n,'',IDX.mf.keys,IDX.mf.cache); }catch(e){ k=null; }
     if(k && ppGuard(n,k)) return {src:'MF', key:k, rec:IDX.mfSrc[k]};
+    }
     try{ k=E.matchPMS(n,IDX.pms.keys,IDX.pms.cache); }catch(e2){ k=null; }
     if(k && ppGuard(n,k,0.60)) return {src:'PMS', key:k, rec:IDX.pmsSrc[k]};
     try{ k=E.matchInstrument(n,'',IDX.aif.keys,IDX.aif.cache); }catch(e3){ k=null; }
@@ -13312,14 +13370,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         if(dk&&!PERF_DIR[dk]){
           var dkKeys=Object.keys(PERF_DIR), dpref=dk.replace('(G)-Direct Plan','');
           for(var di=0;di<dkKeys.length;di++){
-            if(dkKeys[di].indexOf(dpref)===0&&PERF_DIR[dkKeys[di]].er!=null) return PERF_DIR[dkKeys[di]].er;
+            if(dkKeys[di].indexOf(dpref)===0&&PERF_DIR[dkKeys[di]].er!=null&&E.normalize(dkKeys[di]).join(' ')===E.normalize(dk).join(' ')) return PERF_DIR[dkKeys[di]].er;   /* CR-0021: same scheme */
           }
         }
         if(rawName){
           var _rnD=String(rawName).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i,'').trim().toLowerCase();
           if(_rnD){ var dkK2=Object.keys(PERF_DIR);
             for(var dj=0;dj<dkK2.length;dj++){
-              if(PERF_DIR[dkK2[dj]].er!=null && dkK2[dj].toLowerCase().indexOf(_rnD)===0) return PERF_DIR[dkK2[dj]].er;
+              if(PERF_DIR[dkK2[dj]].er!=null && dkK2[dj].toLowerCase().indexOf(_rnD)===0 && E.normalize(dkK2[dj]).join(' ')===E.normalize(rawName).join(' ')) return PERF_DIR[dkK2[dj]].er;   /* CR-0021: same scheme */
             } }
         }
         return null; /* not in the Expense Ratio file or the uploaded Direct MF Monitor */

@@ -132,9 +132,9 @@ describe('matching parity with the legacy matcher', () => {
 
   test('every key of the pin, block and exact-only lists ran as a named case', () => {
     const named = new Set(queries.filter((q) => q.named).map((q) => q.name));
-    /* 4 pins, 4 blocks and 6 exact-only names; the two A2b keys are both a pin and exact-only: 12 keys */
+    /* 6 pins, 4 blocks and 6 exact-only names; the two A2b keys are both a pin and exact-only: 14 keys (CR-0021 added two pins) */
     const listed = new Set([...PINS.map((p) => p.key), ...BLOCKS.map((b) => b.key), ...EXACT_ONLY.map((e) => e.key)]);
-    assert.equal(listed.size, 12);
+    assert.equal(listed.size, 14);
     for (const k of listed) assert.ok(named.has(k) && namedSeen.has(k), k);
   });
 

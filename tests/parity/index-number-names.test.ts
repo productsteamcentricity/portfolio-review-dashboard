@@ -2,7 +2,9 @@
 // CR-0021: a fund name reads the same whether an index number is written apart ("Nifty 100") or joined ("Nifty100"), on
 // both dashboards, and a holding name that carries numbers of two or more digits takes, in the fuzzy step, only a
 // candidate with the same numbers. Known answers read off data/refdata by hand; the agreement of the two dashboards'
-// normalisers is checked on every key of the fund universes and on its two spellings.
+// normalisers is checked on every key of the fund universes and on its two spellings. Round 2: one spelling for words
+// written several ways, the index-family guard, two pinned names of the owner's list, and the Direct record of the
+// holding's own scheme (or a single-plan record) over every fund key of MF_PERF.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,10 +13,11 @@ import path from 'node:path';
 import { REPO } from '../helpers/sheetjs.ts';
 import { loadLegacyEngine } from '../helpers/legacy-engine.ts';
 import { normalize, normalizeV2, splitIndexNumbers } from '../../app/src/engine/match/normalize.ts';
-import { bigNumbers, matchInstrument, NEW_BUILD_MATCHING, sameBigNumbers } from '../../app/src/engine/match/instrument.ts';
+import { bigNumbers, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, sameBigNumbers } from '../../app/src/engine/match/instrument.ts';
+import { aliasFor } from '../../app/src/engine/match/name-lists.ts';
 import { buildMatchContext } from '../../app/src/engine/match/resolve-holdings.ts';
 import { resolveInstrument } from '../../app/src/engine/match/crosswalk.ts';
-import { directTwin } from '../../app/src/engine/match/rekey.ts';
+import { directTwin, directTwinIndex, singlePlanKey } from '../../app/src/engine/match/rekey.ts';
 
 const block = (n: string): Record<string, unknown> => JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', `${n}.json`), 'utf8')) as Record<string, unknown>;
 const N = (s: string): string => normalize(s).join(' ');
@@ -102,5 +105,79 @@ describe('CR-0021: the two dashboards agree', () => {
       }
       assert.deepEqual(bad, [], u);
     }
+  });
+});
+
+describe('CR-0021 round 2', () => {
+  const { E, REF } = loadLegacyEngine();
+  const D_SPELLINGS: ReadonlyArray<(s: string) => string> = [
+    (s) => s.replace(/\bETF\b/g, 'Exchange Traded Fund'), (s) => s.replace(/\bETF\b/g, 'ETFs'), (s) => s.replace(/\bFOF\b/gi, 'FOFs'),
+    (s) => s.replace(/\bEqual Weight\b/gi, 'EqualWeight'), (s) => s.replace(/\bLarge (?:& |and )?Mid ?cap\b/gi, 'LargeMidcap'), (s) => s.replace(/\bLarge ?Midcap\b/gi, 'Large & Midcap'),
+  ];
+  test('one spelling for words written several ways (both normalisers)', () => {
+    for (const norm of [normalize, normalizeV2]) {
+      const J = (s: string): string => norm(s).join(' ');
+      assert.equal(J('X Exchange Traded Fund'), J('X ETF'));
+      assert.equal(J('X ETFs'), J('X ETF'));
+      assert.equal(J('X FoFs'), J('X FoF'));
+      assert.equal(J('X Nifty50 EqualWeight'), J('X Nifty 50 Equal Weight'));
+      for (const s of ['X LargeMidcap 250', 'X Large Midcap 250', 'X Large & Mid Cap 250', 'X Large and Mid Cap 250']) assert.equal(J(s), J('X Large & Midcap 250'), s);
+    }
+    assert.ok(!N('X Large & Mid Cap Fund').includes('largecap'));
+    assert.equal(N('X Large Cap Fund'), 'x largecap fund');
+  });
+  test('the index family (both regimes)', () => {
+    assert.equal(indexFamilies(normalize('Tata S&P BSE Sensex Index Fund')), 'bse sensex');
+    assert.equal(indexFamilies(normalize('Mirae Asset S&P 500 Top 50 ETF')), 'sp');
+    assert.equal(indexFamilies(normalize('Nippon India ETF Hang Seng BeES')), 'hangseng');
+    for (const opts of [undefined, NEW_BUILD_MATCHING]) {
+      assert.equal(matchInstrument('Zeta NASDAQ Q 50 ETF', '', ['Zeta Nifty 50 ETF'], undefined, opts), null);
+      assert.equal(matchInstrument('Zeta Flexi Cap Fund', '', ['Zeta Flexicap Fund-Reg(G)'], undefined, opts), 'Zeta Flexicap Fund-Reg(G)');
+    }
+  });
+  test('two names of the owner\'s list are pinned, as on the live page', () => {
+    assert.equal(aliasFor(N('UTI Focused Fund (30 stocks)')), 'UTI Focused Fund-Reg(G)');
+    assert.equal(aliasFor(N('Navi Nifty Smallcap 250 Momentum quality index fund')), 'Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)');
+  });
+  test('a folio number does not count as the fund\'s number (both normalisers)', () => {
+    assert.equal(bigNumbers(normalize('Zeta Large Cap Fund Direct Growth Folio No 12345/67')), '');
+    assert.equal(E.matchInstrument('Zeta Large Cap Fund Direct Growth Folio 12345', '', ['Zeta Large Cap Fund Direct Growth'], {}), 'Zeta Large Cap Fund Direct Growth');
+    assert.equal(matchInstrument('Zeta Large Cap Fund Direct Growth Folio 12345', '', ['Zeta Large Cap Fund Direct Growth']), 'Zeta Large Cap Fund Direct Growth');
+  });
+  test('single-plan keys', () => {
+    assert.equal(singlePlanKey('ICICI Pru Nifty 100 ETF'), true);
+    assert.equal(singlePlanKey('SBI NIFTY 1D Rate Liquid ETF(G)'), true);
+    assert.equal(singlePlanKey('ICICI Pru Nifty 100 Low Volatility 30 ETF FOF(G)'), false);
+    assert.equal(singlePlanKey('HDFC Flexi Cap Fund(G)'), false);
+    assert.equal(singlePlanKey('Axis Nifty 100 Index Fund-Reg(G)'), false);
+  });
+  const universes = ['MF_PERF', 'MF_PERF_DIRECT', 'EQUITY_ANALYTICS', 'MF_RISK'];
+  test('the two normalisers agree on every key written in each of the other spellings', () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const u of universes) for (const k of Object.keys(REF[u] ?? {})) for (const f of D_SPELLINGS) { const s = f(k); if (s === k) continue; n++; if (E.normalize(s).join(' ') !== N(s)) bad.push(s); }
+    assert.ok(n > 1000, `${n} names`);
+    assert.deepEqual(bad, []);
+  });
+  test('the new dashboard: every fund key of MF_PERF, as written, apart and joined, reads a Direct record of its own scheme or none', () => {
+    const ctx = buildMatchContext({ MF_PERF: block('MF_PERF'), SIF_PERF: block('SIF_PERF'), AIF_PERF: block('AIF_PERF'), PMS_PERF: block('PMS_PERF'), STOCK_RET: block('STOCK_RET'), FUND_RANKS_CODES: block('FUND_RANKS_CODES'), PRODUCT_CLASS_RULES: block('PRODUCT_CLASS_RULES'), OWNER_FUND_ALIASES: JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8')) });
+    const MFP = block('MF_PERF') as Record<string, { aum?: unknown; inception?: unknown }>;
+    const idx = directTwinIndex(Object.keys(block('MF_PERF_DIRECT')));
+    const T = (s: string): string => N(s.replace(/[(]adjusted[)]/gi, ' '));
+    const bad: string[] = [];
+    let n = 0;
+    for (const k of Object.keys(MFP)) {
+      const r = MFP[k]!;
+      if (r.aum == null && !r.inception) continue;
+      for (const name of new Set([k, apart(k), joined(k)])) {
+        n++;
+        const reg = resolveInstrument({ name, amc: '' }, ctx.universes.MF!, ctx.crosswalk, ctx.options).vendorKey ?? null;
+        const dir = reg ? directTwin(reg, idx) ?? (singlePlanKey(reg) ? reg : null) : null;
+        if (reg !== null && T(reg) !== T(k)) bad.push(`regular ${name} -> ${reg}`);
+        if (dir !== null && T(dir) !== T(k)) bad.push(`direct ${name} -> ${dir}`);
+      }
+    }
+    assert.equal(n, 2525);
+    assert.deepEqual(bad, []);
   });
 });

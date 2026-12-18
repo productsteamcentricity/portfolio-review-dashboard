@@ -35,6 +35,7 @@ export const SYN: ReadonlyMap<string, string> = new Map([
   ['floating', 'float'], ['floater', 'float'], ['float', 'float'],
   ['consumption', 'consum'], ['consumer', 'consum'], ['consumers', 'consum'], ['consum', 'consum'],
   ['prudential', 'pru'], ['pru', 'pru'], ['robeco', 'rob'], ['rob', 'rob'], ['whiteoak', 'woc'], ['woc', 'woc'], ['gsec', 'gsec'], ['gilt', 'gsec'],
+  ['etfs', 'etf'], ['fofs', 'fof'], // CR-0021
 ]);
 
 /** Multi-word phrases joined into one token before splitting, in this order (07_engine.js:129-135). */
@@ -46,6 +47,8 @@ export const COMPOUNDS: ReadonlyArray<readonly [string, string]> = [
   ['motilal oswal', 'motilal'], ['baroda bnp paribas', 'baroda'],
   ['whiteoak capital', 'woc'], ['white oak capital', 'woc'], ['white oak', 'woc'],
   ['government securities', 'gsec'], ['g sec', 'gsec'],
+  /* CR-0021: one spelling for words written several ways (the live page's compounds, in its order) */
+  ['exchange traded funds', 'etf'], ['exchange traded fund', 'etf'], ['equalweight', 'equal weight'], ['largemidcap', 'large midcap'],
 ];
 
 /** The legacy String(s || ""): a falsy value is the empty string. */

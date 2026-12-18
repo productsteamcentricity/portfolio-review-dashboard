@@ -63,7 +63,8 @@ const MFP = Object.keys(REF.MF_PERF), MFD = Object.keys(REF.MF_PERF_DIRECT);
   ok(M('Zeta Nifty 50 Index Fund', ['Zeta Nifty 50 Index Fund-Reg(G)', 'Zeta Nifty 50 Equal Weight Index Fund-Reg(G)']) === 'Zeta Nifty 50 Index Fund-Reg(G)', '3.6 the exact name is untouched');
   ok(M('Bandhan CRISIL IBX 90:10 SDL Plus Gilt - Nov 2026 Index Fund-Reg(G)', MFP) === null, '3.7 a target-maturity fund without a record of its own takes no other maturity\'s record');
   ok(M('Aditya Birla SL BSE500 Momentum50 Index Fund', MFP) === 'Aditya Birla SL BSE 500 Momentum 50 Index Fund-Reg(G)', '3.8 "BSE500 Momentum50" reads "BSE 500 Momentum 50", not "Nifty 50"');
-  ok(M('Navi Nifty Smallcap 250 Momentum quality index fund- Regular Plan', MFP) === null, '3.9 the former name without "100" takes no record by name (the new dashboard identifies it by the renamed-scheme list)');
+  ok(M('Zeta Large Cap Fund Direct Growth Folio 12345', ['Zeta Large Cap Fund Direct Growth']) === 'Zeta Large Cap Fund Direct Growth', '3.10 a folio number is the investor\'s, not the fund\'s: it does not count');
+  ok(M('Navi Nifty Smallcap 250 Momentum quality index fund- Regular Plan', MFP.filter(k => !/^Navi Nifty Smallcap250 Momentum Quality 100/.test(k))) === null, '3.9 without its pin, AMFI\'s spelling without "100" takes no record by name (section 7 pins it)');
 }
 
 /* ---- 4. both ways over the embedded data: a key written apart or joined reads its own record ---- */
@@ -87,6 +88,85 @@ const MFP = Object.keys(REF.MF_PERF), MFD = Object.keys(REF.MF_PERF_DIRECT);
     ok(bad.length === 0 && nA === PIN[u][0] && nJ === PIN[u][1], '4.' + (++i) + ' ' + u + ': ' + nA + ' joined keys written apart and ' + nJ + ' apart keys written joined all read their own record' + (bad.length ? ' (' + bad.slice(0, 3).join('; ') + ')' : ''));
     ok(shared === PIN[u][2], '4.' + (++i) + ' ' + u + ': no two keys newly share a normalised name (' + shared + ' keys share one, as before the change)');
   });
+}
+
+/* ---- 5. the Direct list: a Direct record of the holding's own scheme, or a single-plan record ---- */
+const OWN = window.DIRECT_OWN;
+const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r); let d = r ? OWN.key(n, r, MFD, cache.d) : OWN.key(n, null, MFD, cache.d); if (!d && r && OWN.singlePlan(r)) d = r; return [r, d]; };
+{
+  const c = { r: {}, d: {} };
+  [['ICICI Pru Nifty 100 ETF', 'ICICI Pru Nifty 100 ETF', 'an ETF with no Direct plan shows its own record, never the NASDAQ 100 fund\'s Direct record'],
+   ['HDFC NIFTY Next50 ETF', 'HDFC NIFTY Next 50 ETF', 'an ETF beside an index fund of the same house shows its own record, not the index fund\'s Direct record'],
+   ['ICICI Pru NASDAQ 100 Index Fund - Direct Plan - Growth', 'ICICI Pru NASDAQ 100 Index Fund(G)-Direct Plan', 'a fund with a Direct plan reads it'],
+   ['HSBC Flexi Cap Fund - Direct Plan - Growth', 'HSBC Flexi Cap Fund(G)-Direct Plan(Adjusted)', 'a Direct record marked "(Adjusted)" is the scheme\'s own'],
+   ['UTI Nifty 50 Exchange Traded Fund', 'UTI Nifty 50 ETF', '"Exchange Traded Fund" is "ETF"']]
+    .forEach(([n, want, why], i) => { const d = directOf(n, c)[1]; ok(d === want, '5.' + (i + 1) + ' ' + n + ' -> ' + want + ': ' + why + (d === want ? '' : ' (got ' + d + ')')); });
+  const rows = [hold('ICICI Pru Nifty 100 ETF', 10, 'Equity', 'Index Funds', 'ICICI Prudential Mutual Fund'), hold('HDFC NIFTY Next50 ETF', 10, 'Equity', 'Index Funds', 'HDFC Mutual Fund'),
+    hold('ICICI Pru NASDAQ 100 Index Fund - Direct Plan - Growth', 10, 'Equity', 'Index Funds', 'ICICI Prudential Mutual Fund')];
+  const m = E.computeReview(rows, REF, { familyName: 'Test', asOnDate: '30 Nov 2026' });
+  const d = fundRows(m.performance.directList);
+  const row = n => d.filter(r => r.name === n)[0];
+  ok(row('ICICI Pru Nifty 100 ETF') && row('ICICI Pru Nifty 100 ETF').key === 'ICICI Pru Nifty 100 ETF' && row('ICICI Pru Nifty 100 ETF').inception === REF.MF_PERF['ICICI Pru Nifty 100 ETF'].inception,
+    '5.6 the Performance Sheet (Direct) prints the ETF\'s own record');
+  ok(row('HDFC NIFTY Next50 ETF') && row('HDFC NIFTY Next50 ETF').key === 'HDFC NIFTY Next 50 ETF', '5.7 and the other ETF its own');
+  ok(rows[2].perfKeyDirect === 'ICICI Pru NASDAQ 100 Index Fund(G)-Direct Plan', '5.8 the index fund its own Direct record');
+}
+
+/* ---- 6. one spelling for words written several ways ---- */
+{
+  const N = s => E.normalize(s).join(' ');
+  ok(N('X Exchange Traded Fund') === N('X ETF') && N('X Exchange Traded Funds') === N('X ETF') && N('X ETFs') === N('X ETF'), '6.1 "Exchange Traded Fund(s)" and "ETFs" read as "ETF"');
+  ok(N('X FoFs') === N('X FoF') && N('X Fund of Funds') === N('X FoF'), '6.2 "FoFs" and "Fund of Funds" read as "FoF"');
+  ok(N('X Nifty50 EqualWeight') === N('X Nifty 50 Equal Weight'), '6.3 "EqualWeight" reads as "Equal Weight"');
+  const lm = ['X LargeMidcap 250', 'X Large Midcap 250', 'X Large Mid Cap 250', 'X Large & Mid Cap 250', 'X Large and Mid Cap 250', 'X Large & Midcap 250'].map(N);
+  ok(lm.every(x => x === lm[0]) && lm[0] === 'x large midcap 250', '6.4 the forms of "Large & Mid Cap" read as one (' + lm[0] + ')');
+  ok(N('X Large Cap Fund') === 'x largecap fund' && N('X Large & Mid Cap Fund').indexOf('largecap') < 0, '6.5 "Large Cap" stays one word; "Large & Mid Cap" never becomes "largecap"');
+  /* both ways: each spelling of every key reads the key's own record (measured 18 Dec 2026: 0 another record) */
+  const R = (re, to) => s => s.replace(re, to);
+  const P = [['ETF -> Exchange Traded Fund', R(/\bETF\b/g, 'Exchange Traded Fund')], ['FoF -> FOFs', R(/\bFOF\b/gi, 'FOFs')], ['Equal Weight -> EqualWeight', R(/\bEqual Weight\b/gi, 'EqualWeight')],
+    ['Large Midcap forms -> LargeMidcap', R(/\bLarge (?:& |and )?Mid ?cap\b/gi, 'LargeMidcap')], ['LargeMidcap -> Large & Midcap', R(/\bLarge ?Midcap\b/gi, 'Large & Midcap')], ['ETF -> ETFs', R(/\bETF\b/g, 'ETFs')]];
+  const U = { MF_PERF: MFP, MF_PERF_DIRECT: MFD, MF_RISK: Object.keys(REF.MF_RISK) };
+  P.forEach(([lab, f], i) => {
+    let n = 0; const bad = [];
+    Object.keys(U).forEach(u => { const keys = U[u], cache = {}; keys.forEach(k => { const s = f(k); if (s === k) return; n++; const self = E.matchInstrument(k, '', keys, cache), m = E.matchInstrument(s, '', keys, cache); if (m !== k && m !== self) bad.push(u + ': ' + s + ' -> ' + m); }); });
+    ok(n > 0 && bad.length === 0, '6.' + (6 + i) + ' ' + lab + ': ' + n + ' keys, each spelling reads its own record' + (bad.length ? ' (' + bad.slice(0, 3).join('; ') + ')' : ''));
+  });
+}
+
+/* ---- 7. the owner's renamed-scheme list, lines 18 and 21: pinned ---- */
+{
+  const c = { r: {}, d: {} };
+  [['UTI Focused Fund (30 stocks) - Regular Plan - Growth Option', 'UTI Focused Fund-Reg(G)', 'UTI Focused Fund(G)-Direct Plan'],
+   ['Navi Nifty Smallcap 250 Momentum quality index fund- Regular Plan', 'Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)', 'Navi Nifty Smallcap250 Momentum Quality 100 Index Fund(G)-Direct Plan']]
+    .forEach(([n, r, d], i) => { const got = directOf(n, c); ok(got[0] === r && got[1] === d, '7.' + (i + 1) + ' ' + n + ' reads its scheme in both plans (data/owner/fund-aliases.json)' + (got[0] === r && got[1] === d ? '' : ' (got ' + got.join(', ') + ')')); });
+}
+
+/* ---- 8. the index family: a name naming an index family takes only a record naming the same families ---- */
+{
+  const M = (n, c) => E.matchInstrument(n, '', c, {});
+  ok(M('Zeta NASDAQ Q 50 ETF', ['Zeta Nifty 50 ETF']) === null, '8.1 a Nasdaq name never takes a Nifty record');
+  ok(M('Zeta Hang Seng BeES', ['Zeta ETF Nifty 50 BeES', 'Zeta Hang Seng BeES Fund']) === 'Zeta Hang Seng BeES Fund', '8.2 Hang Seng takes Hang Seng');
+  ok(M('Tata S&P BSE Sensex Index Fund -Regular Plan', MFP) === 'Tata BSE Sensex Index Fund-Reg(G)', '8.3 "S&P BSE" is BSE');
+  ok(M('HDFC Sensex Index Fund - Regular Plan', MFP) === 'HDFC BSE Sensex Index Fund(G)', '8.4 the Sensex is a BSE index');
+  ok(M('Zeta Flexi Cap Fund', ['Zeta Flexicap Fund-Reg(G)']) === 'Zeta Flexicap Fund-Reg(G)', '8.5 a name naming no index family is unaffected');
+}
+
+/* ---- 9. the general check: every fund key of MF_PERF as a holding name, as written, apart and joined ---- */
+{
+  const split = s => s.replace(/([A-Za-z]{2,})(\d{2,})/g, '$1 $2');
+  const glue = s => s.replace(/\b(Nifty|Sensex|BSE|Midcap|Smallcap|Next|Nasdaq|Top|Momentum|Quality|Value|Alpha|LargeMidcap|Microcap|MidSmallcap|Bharat|CPSE|PSU|S&P|Total Market|Bank|IT|Auto)\s+(\d{2,4})\b/g, '$1$2');
+  const T = s => E.normalize(String(s).replace(/[(]adjusted[)]/gi, ' ')).join(' ');
+  const RM = window.MFA_GATE.riskMatcher(REF.MF_RISK, REF.MF_PERF), FW = window.MFA_GATE.fundWords;
+  const c = { r: {}, d: {} }; let n = 0; const bad = { reg: [], dir: [], risk: [] };
+  MFP.forEach(k => { const rec = REF.MF_PERF[k]; if (rec && rec.aum == null && !rec.inception) return;
+    new Set([k, split(k), glue(k)]).forEach(name => { n++; const [r, d] = directOf(name, c);
+      if (r && T(r) !== T(k)) bad.reg.push(name + ' -> ' + r);
+      if (d && T(d) !== T(k)) bad.dir.push(name + ' -> ' + d);
+      const rk = RM.keyOfHolding({ name, perfSrc: r ? 'MF' : null, perfKey: r });
+      if (rk && FW(rk) !== FW(k) && !(RM.formerKeyOf(k) === rk)) bad.risk.push(name + ' -> ' + rk); }); });
+  ok(n === 2525 && bad.reg.length === 0, '9.1 Regular performance: ' + n + ' names, none reads another scheme' + (bad.reg.length ? ' (' + bad.reg.slice(0, 3).join('; ') + ')' : ''));
+  ok(bad.dir.length === 0, '9.2 Direct performance: none reads another scheme' + (bad.dir.length ? ' (' + bad.dir.slice(0, 3).join('; ') + ')' : ''));
+  ok(bad.risk.length === 0, '9.3 risk ratios: none reads another scheme (a record filed under the fund\'s former name is its own, D233)' + (bad.risk.length ? ' (' + bad.risk.slice(0, 3).join('; ') + ')' : ''));
 }
 
 process.exit(fail ? 1 : 0);
