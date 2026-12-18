@@ -53,11 +53,18 @@ export function legacyString(s: unknown): string {
   return s ? String(s) : '';
 }
 
-/** The legacy normalize(): lower case, punctuation to spaces, compounds joined, JUNK dropped, SYN applied, first
- * occurrence of each token kept, in order. */
+/** CR-0021: a word of letters followed directly by digits is two words ("nifty100" = "nifty 100", "bse500" = "bse 500"),
+ * so a fund name reads the same whether its index number is written apart or joined. Digits followed by letters stay
+ * as they are ("30s", "3p", "10y"). Applied to text already reduced to [a-z0-9 ]. */
+export function splitIndexNumbers(t: string): string {
+  return t.replace(/\b([a-z]+)([0-9]+)\b/g, '$1 $2');
+}
+
+/** The legacy normalize(): lower case, punctuation to spaces, letters and their index number apart (CR-0021),
+ * compounds joined, JUNK dropped, SYN applied, first occurrence of each token kept, in order. */
 export function normalize(s: unknown): string[] {
   let t = legacyString(s).toLowerCase().replace(/&/g, ' ').replace(/-/g, ' ').replace(/\//g, ' ');
-  t = t.replace(/[^a-z0-9 ]/g, ' ');
+  t = splitIndexNumbers(t.replace(/[^a-z0-9 ]/g, ' '));
   t = ' ' + t + ' ';
   for (const [from, to] of COMPOUNDS) t = t.split(' ' + from + ' ').join(' ' + to + ' ');
   const toks = t.split(/\s+/).filter((w) => w !== '' && !JUNK.has(w) && !LEGACY_PROTOTYPE_TOKENS.has(w));

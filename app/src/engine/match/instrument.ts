@@ -209,7 +209,23 @@ export function fuzzyScore(nameTokens: readonly string[], amcTok: string, candTo
   for (const t of candTokens) uni.add(t);
   const minLen = Math.min(nameTokens.length, candTokens.length);
   if (!((sharedSig >= 3 && distinct >= 2) || (shared >= 2 && shared === minLen && distinct >= 1))) return null;
+  if (!sameBigNumbers(nameTokens, candTokens)) return null;
   return { shared, jaccard: shared / uni.size };
+}
+
+/** CR-0021: the numbers of two or more digits among a name's tokens, sorted and joined ("nifty 100 low volatility 30"
+ * gives "100 30"). */
+export function bigNumbers(tokens: readonly string[]): string {
+  return tokens.filter((t) => /^[0-9]{2,}$/.test(t)).sort().join(' ');
+}
+
+/** CR-0021, the fuzzy step only (never an alias or the exact name; the live page's matchInstrument has the same rule):
+ * a holding name that carries numbers of two or more digits takes only a candidate that carries the same ones ("nifty
+ * 500 momentum 50" is not "nifty 50", nor a "nifty bank" name with no number); a holding name without such a number is
+ * unaffected. */
+export function sameBigNumbers(nameTokens: readonly string[], candTokens: readonly string[]): boolean {
+  const a = bigNumbers(nameTokens);
+  return a === '' || bigNumbers(candTokens) === a;
 }
 
 /** KI-101 (the audit's NEW-4 fix): a house's words are the leading words that at least this share of its names have. */

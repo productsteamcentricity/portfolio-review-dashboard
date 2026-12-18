@@ -115,13 +115,14 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
   }
 
   /* Without its alias, what the new build's matcher (NEW_BUILD_MATCHING: KI-036, KI-101, the stricter regime the owner
-   * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Twenty give no
-   * match (the five AMFI spellings of lines 18 to 22 and line 23 among them); two (lines 12 and 13, the Multicap renames) still give
-   * another fund, which their aliases cover. Any change here shows. */
+   * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Twenty-one give no
+   * match (the five AMFI spellings of lines 18 to 22 and line 23 among them; line 13 since CR-0021, a name carrying the number 35
+   * takes only a candidate carrying it); one (line 12, a Multicap rename) still gives another fund, which its alias covers. Any
+   * change here shows. */
   const WITHOUT_ALIAS: Readonly<Record<number, string | null>> = {
     1: null, 2: null, 3: null, 4: null,
     5: null, 6: null, 7: null,
-    8: null, 9: null, 11: null, 12: 'Kotak Multi Cap Fund-Reg(G)', 13: 'Motilal Oswal Multi Cap Fund-Reg(G)', 14: null, 15: null, 16: null,
+    8: null, 9: null, 11: null, 12: 'Kotak Multi Cap Fund-Reg(G)', 13: null, 14: null, 15: null, 16: null,
     17: null,
     18: null, 19: null, 20: null, 21: null, 22: null, 23: null,
   };
