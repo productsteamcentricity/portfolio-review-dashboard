@@ -8,12 +8,19 @@
 // dense); one that still does not fit refuses the deck with a sentence naming the slide and the box. Colours are the deck's
 // tokens (the owner's deck's brown #B79165 is drawn as gold, its grey #7F7F7F as commodity, its dark ground as ink).
 //
+// W-196 (the live page's CR-0019): the two Recent Market Updates slides after the six: a native table (black heading row, grey
+// bold label columns, white value cells, thin borders) whose arrows are coloured glyph runs inside their cell, bullets of bold
+// and raised runs, the source lines at the lower left and the note in italics at the lower right. The owner's arrow green and
+// red (00B050, FF0000) and label grey (E7E7E7) are his own, as tokens marketUp, marketDown and marketLabel (his ruling of
+// 18 Dec 2026: the same colours as his slide); the heading black, borders, white cells and text are ink and white.
+//
 // W-183: when the analyst replaced the month's slides with pictures (section 8), each picture is one slide, full bleed, as the live
 // page places it: on white, over the whole slide whatever its shape, with no title band and no logo (a picture carries its own).
 // A preview build's footer band and marker are drawn over it (every slide of a preview deck must show the marker).
 
-import { formatCode, marketFootnote, type MarketChart, type MarketDeck, type MarketPicture, type MarketSlide } from '../../../views/market-update.ts';
-import type { PptxChartOptions, PptxPresentation, PptxSlide, PptxTextMargin, PptxTextOptions } from '../pptxgen-types.ts';
+import { ARROW_GLYPH, formatCode, marketFootnote, runsOf, type MarketChart, type MarketDeck, type MarketPicture, type MarketRich, type MarketRun, type MarketSlide,
+  type RecentTableSlide } from '../../../views/market-update.ts';
+import type { PptxBorder, PptxChartOptions, PptxPresentation, PptxSlide, PptxTableCell, PptxTextMargin, PptxTextOptions, PptxTextRun } from '../pptxgen-types.ts';
 import { CHART, SHAPE } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -48,17 +55,37 @@ export function tooLong(n: number, what: string, floor: number): string {
   return `Market Update slide ${n}: the text of “${what}” is too long for its box, even at ${floor} pt. Shorten it in section 8 (Market updates) and download again.`;
 }
 
+/** Its own size, or smaller in half points down to the floor, until `need` (points at a size) fits `room`; throws when it never fits. */
+function shrink(size: number, room: number, need: (z: number) => number, n: number, what: string): number {
+  const floor = Math.max(C04_FLOOR_PT, Math.floor(size * SHRINK_TO));
+  let z = size;
+  while (z > floor && need(z) > room) z -= 0.5;
+  if (need(z) > room) throw new Error(tooLong(n, what, floor));
+  return z;
+}
+
 /** The size a text is set at in its box: its own size, or smaller in half points down to the floor; throws when it never fits. */
 export function fitSize(paras: readonly string[], box: Box, size: number, o: { bold: boolean; bullets: boolean; measure: Measure; what: string; n: number }): number {
   const m = o.bullets ? BL_MARGIN : TX_MARGIN;
   const width = box.w - m[0] - m[1] - (o.bullets ? BULLET_INDENT : 0);
-  const room = box.h - m[2] - m[3];
-  const floor = Math.max(C04_FLOOR_PT, Math.floor(size * SHRINK_TO));
-  const need = (z: number): number => paras.reduce((t, p) => t + o.measure.lines(p, z, o.bold, width), 0) * z * LINE + (o.bullets ? paras.length * PARA_AFTER : 0);
-  let z = size;
-  while (z > floor && need(z) > room) z -= 0.5;
-  if (need(z) > room) throw new Error(tooLong(o.n, o.what, floor));
-  return z;
+  return shrink(size, box.h - m[2] - m[3], (z) => paras.reduce((t, p) => t + o.measure.lines(p, z, o.bold, width), 0) * z * LINE + (o.bullets ? paras.length * PARA_AFTER : 0), o.n, o.what);
+}
+
+/** Lines a paragraph of runs takes at a size when wrapped at word boundaries (each word measured in its own weight). */
+export function richLines(runs: readonly MarketRun[], z: number, width: number, measure: Measure): number {
+  let lines = 1;
+  let at = 0;
+  for (const r of runs) {
+    for (const word of r.text.split(/(?<=\s)/)) {
+      const w = measure.width(word, r.sup ? z * 0.65 : z, !!r.bold);
+      const ink = measure.width(word.trimEnd(), r.sup ? z * 0.65 : z, !!r.bold);
+      if (at > 0 && at + ink > width) { lines++; at = 0; }
+      let end = at + ink;
+      while (end > width) { lines++; end -= width; } // a word longer than the line breaks inside it
+      at = end + (w - ink);
+    }
+  }
+  return lines;
 }
 
 type Ctx = { slide: PptxSlide; n: number; measure: Measure; k: number };
@@ -79,6 +106,66 @@ function bullets(c: Ctx, items: readonly string[], box: Box, size: number, what:
   c.slide.addText(list.map((t) => ({ text: t, options: { bullet: { code: '27A2', indent: BULLET_INDENT }, breakLine: true } })), {
     fontFace: FONT, fontSize: z, color, valign: 'middle', margin: BL_MARGIN, paraSpaceAfter: PARA_AFTER, ...inchBox(box), objectName: `C-04 bullets ${++c.k}`,
   });
+}
+
+/** Rich paragraphs (bold and raised runs) in one box, fitted as one; bulleted with a gap after each paragraph, or plain. */
+function rich(c: Ctx, items: readonly MarketRich[], box: Box, size: number, what: string, o: { bullets: boolean; gap: number } & Omit<PptxTextOptions, 'x' | 'y' | 'w' | 'h'>): void {
+  const { bullets: bl, gap, ...rest } = o;
+  const paras = items.map((x) => runsOf(x).map((r) => ({ ...r, text: xmlSafe(r.text) }))).filter((rs) => rs.some((r) => r.text.trim() !== ''));
+  if (paras.length === 0) return;
+  const m = bl ? BL_MARGIN : TX_MARGIN;
+  const width = box.w - m[0] - m[1] - (bl ? BULLET_INDENT : 0);
+  const z = shrink(size, box.h - m[2] - m[3], (s) => paras.reduce((t, p) => t + richLines(p, s, width, c.measure), 0) * s * LINE + paras.length * gap, c.n, what);
+  const runs: PptxTextRun[] = paras.flatMap((rs, k) => rs.map((r, j) => ({
+    text: r.text,
+    options: { bold: !!r.bold, ...(r.sup ? { superscript: true } : {}), ...(j === 0 && bl ? { bullet: { code: '2022', indent: BULLET_INDENT } } : {}), ...(j === rs.length - 1 && k < paras.length - 1 ? { breakLine: true } : {}) },
+  })));
+  c.slide.addText(runs, { fontFace: FONT, color: colour('ink'), valign: 'top', margin: m, paraSpaceAfter: gap, ...rest, ...inchBox(box), fontSize: z, objectName: `C-04 ${bl ? 'bullets' : 'text'} ${++c.k}` });
+}
+
+/** The table of the Recent Market Updates slide at the owner's sizes (16 pt, rows of 0.41 in), each row as tall as its longest
+ * cell; the font shrinks until the table fits its room, then the slide is refused by name. Returns where the table ends. */
+const RT_COLS = [2.67, 4.32, 1.535, 1.535, 1.535, 1.535];
+function recentTable(c: Ctx, d: RecentTableSlide): number {
+  const room = place(0.1, 1.01, 13.08, 3.9);
+  const colW = RT_COLS.map((w) => (w / RT_COLS.reduce((t, x) => t + x, 0)) * room.w);
+  const minRow = place(0, 1, 0, 0.407).h;
+  const PAD: [number, number, number, number] = [2, 4, 2, 4];
+  const str = (x: unknown): string => xmlSafe(typeof x === 'string' ? x : '');
+  const vText = (k: number, j: number): string => { const v = d.rows[k]?.values[j]; return v ? str(v.text) + ARROW_GLYPH[v.dir] : ''; };
+  // the grid as measured: [text, width, bold] for every cell of every row
+  const grid: Array<Array<[string, number, boolean]>> = [
+    [[str(d.head[0]), (colW[0] as number) + (colW[1] as number), true], ...[1, 2, 3, 4].map((k): [string, number, boolean] => [str(d.head[k]), colW[k + 1] as number, true])],
+    ...d.rows.map((r, k) => [
+      ...[0, 1].map((j): [string, number, boolean] => [str(r.labels[j]), colW[j] as number, true]),
+      ...[0, 1, 2, 3].map((j): [string, number, boolean] => [vText(k, j), colW[j + 2] as number, false]),
+    ]),
+  ];
+  const heights = (z: number): number[] => grid.map((row) => Math.max(minRow, ...row.map(([t, w, b]) => (t.trim() ? c.measure.lines(t, z, b, w - PAD[1] - PAD[3]) * z * LINE + PAD[0] + PAD[2] : 0))));
+  const z = shrink(16, room.h, (s) => heights(s).reduce((t, h) => t + h, 0), c.n, 'table');
+  const rowH = heights(z);
+  const B: PptxBorder = { type: 'solid', pt: 0.5, color: colour('ink') };
+  const cell = (text: PptxTableCell['text'], o: PptxTableCell['options']): PptxTableCell => ({ text, options: { fontFace: FONT, fontSize: z, align: 'center', valign: 'middle', border: [B, B, B, B], margin: PAD, ...o } });
+  const head = { fill: { color: colour('ink') }, color: colour('white'), bold: true };
+  const label = { fill: { color: colour('marketLabel') }, color: colour('ink'), bold: true };
+  const value = { fill: { color: colour('white') }, color: colour('ink') };
+  const ARROW = { green: colour('marketUp'), red: colour('marketDown'), '': colour('ink') } as const;
+  const rows: PptxTableCell[][] = [
+    [cell(str(d.head[0]), { ...head, colspan: 2 }), ...[1, 2, 3, 4].map((k) => cell(str(d.head[k]), head))],
+    ...d.rows.map((r) => [
+      ...[0, 1].map((j) => cell(str(r.labels[j]), label)),
+      ...[0, 1, 2, 3].map((j) => {
+        const v = r.values[j];
+        const runs: PptxTextRun[] = [];
+        if (v && v.text !== '') runs.push({ text: str(v.text), options: { color: colour('ink') } });
+        if (v && v.dir !== 'none') runs.push({ text: ARROW_GLYPH[v.dir], options: { color: ARROW[v.color] } }); // the arrow stays in its cell
+        return cell(runs.length > 0 ? runs : '', value);
+      }),
+    ]),
+  ];
+  c.slide.addTable(rows, { ...inchBox({ ...room, h: rowH.reduce((t, h) => t + h, 0) }), colW: colW.map((w) => w / 72), rowH: rowH.map((h) => h / 72),
+    fontFace: FONT, fontSize: z, autoPage: false, objectName: `C-04 table ${++c.k}` });
+  return room.y + rowH.reduce((t, h) => t + h, 0);
 }
 
 function shape(c: Ctx, box: Box, fill: string): void {
@@ -150,6 +237,20 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
       dataLabelPosition: 't', dataLabelColor: WHITE, catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, showLegend: false,
       showTitle: !!d.name, title: xmlSafe(d.name), titleColor: GOLD, titleFontSize: 24,
       showValAxisTitle: !!d.yTitle, valAxisTitle: xmlSafe(d.yTitle), valAxisTitleColor: WHITE, valAxisTitleFontFace: FONT });
+  } else if (d.layout === 'recentTable') {
+    const end = recentTable(c, d);
+    const top = place(0, 6.55, 0, 0).y; // the bullets end above the source lines
+    rich(c, d.bullets, { x: place(0.18, 0, 0, 0).x, y: end + 5, w: place(0, 0, 13.0, 0).w, h: top - end - 7 }, 14, 'bullets', { bullets: true, gap: 6 });
+    const src = d.sources.map(xmlSafe).filter((t) => t.trim() !== '');
+    if (src.length > 0) {
+      const box = place(0.3, 6.55, 9.4, 0.6);
+      const z = fitSize(src, box, 10, { bold: false, bullets: false, measure: c.measure, what: 'source lines', n });
+      c.slide.addText(src.map((t, k) => ({ text: t, options: k < src.length - 1 ? { breakLine: true } : {} })), {
+        fontFace: FONT, fontSize: z, color: INK, valign: 'bottom', margin: TX_MARGIN, ...inchBox(box), objectName: `C-04 text ${++c.k}` });
+    }
+    rich(c, [d.note], place(9.85, 6.84, 3.33, 0.3), 12, 'note', { bullets: false, gap: 0, italic: true, align: 'right', valign: 'middle' });
+  } else if (d.layout === 'recentBullets') {
+    rich(c, d.bullets, place(0.18, 1.12, 13.0, 6.0), 16, 'bullets', { bullets: true, gap: 14 });
   } else if (d.layout === 'outlook') {
     ([[1.0, 1.4, 2.07, TAN], [3.52, 3.87, 1.01, GOLD], [4.97, 5.29, 1.83, TAN]] as const).forEach(([hy, by, bh, fill], k) => {
       const sec = d.sections[k] ?? { head: '', items: [] };

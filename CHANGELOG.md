@@ -4,6 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0019, on both dashboards; in review)
+- **MF Analysis** reads a fund's own risk record on the tab, the slide, the verdict and the drafted rebalancing rationale, as the new
+  dashboard does; a renamed scheme reads the record of its present name or, where the risk data files it so, of its former name; the
+  rationale applies the tab's five-year gate. One more line in the renamed-scheme list (ICICI Pru Healthcare Fund).
+- **Rebalancing Impact** shows each line's share of the whole look-through on both sides of the plan.
+- **Equity look-through and overlap** include equity funds of commodity-sector companies; funds that hold a commodity stay out.
+- **Speed, same output:** a deck is written about seven times faster (sample book 10 s to 1.3 s; 300 holdings 37 s to 7 s) and the page
+  opens a little sooner; the engine's result, the screens and every part of the downloads are equal before and after.
+- **Market Update slides 7 and 8:** the two "Recent Market Updates" slides as an editable table and editable text, on the tab and in the
+  deck; in the new dashboard's section 8 and deck too. `buildtools/build_market.js --recent`.
+- `index.html` MD5 `224D405EADD27A31904E124E0DBF5352` → `C622D5973E3AD2152FD555CEEBF28CD8` (14,777,088 → 14,811,562 bytes). Record:
+  [CR-0019](docs/change-requests/CR-0019-own-risk-record-impact-speed-recent-market.md).
+
 ### Changed (new build: the same figures, slides and inputs as the live page; `index.html` is unchanged; in review, PR #275)
 - **A holding's XIRR** comes from the transactions file where one is loaded, on the slides, the sheets, the contributors and the rationale.
 - **Slides:** SWOT and "Portfolio at a glance"; every client's holdings in the family deck; the Direct Equity table; the insight lines;

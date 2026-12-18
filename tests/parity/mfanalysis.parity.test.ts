@@ -19,7 +19,7 @@ import { resolveHoldings } from '../../app/src/engine/match/resolve-holdings.ts'
 import { committedMatchContext } from '../helpers/match-blocks.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
 import { REPO } from '../helpers/sheetjs.ts';
-import { mfAnalysis, type MfBenchTable, type MfRiskTable, type InceptionTable, type Paragraph } from '../../app/src/engine/mf-analysis.ts';
+import { formerNamesOf, mfAnalysis, type MfBenchTable, type MfRiskTable, type InceptionTable, type Paragraph } from '../../app/src/engine/mf-analysis.ts';
 import { buildMfaVM } from '../../app/src/views/mfa-vm.ts';
 
 type Entry = { id: string; run: string; kind: string; field: string; /** The labels it covers (left out: all). */ label?: string; legacy: unknown; new: unknown; class: string; reference: string; description: string };
@@ -84,7 +84,7 @@ function compareRun(run: string, model: any, host: ReturnType<typeof loadLegacyH
   runs++;
   const L = legacyMfa(host, model);
   const dd = model.meta.dataDates as Record<string, string>;
-  const N = mfAnalysis({ holdings, risk: refdataBlock('MF_RISK') as MfRiskTable, benchmarks: refdataBlock('MF_BENCHMARKS') as MfBenchTable, inception: refdataBlock('MF_PERF') as InceptionTable, riskDate: dd.risk || dd.performance || model.meta.asOnDate });
+  const N = mfAnalysis({ holdings, risk: refdataBlock('MF_RISK') as MfRiskTable, benchmarks: refdataBlock('MF_BENCHMARKS') as MfBenchTable, inception: refdataBlock('MF_PERF') as InceptionTable, riskDate: dd.risk || dd.performance || model.meta.asOnDate, formerNames: formerNamesOf(JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8'))) });
   const vm = buildMfaVM(N, { unit: model.unit.code === 'L' ? 'lakh' : 'crore', asOn: model.meta.asOnDate });
   const push = (kind: string, field: string, label: string, legacy: unknown, n: unknown): void => { diffs.push({ run, kind, field, label, legacy, new: n }); };
   if (!vm.present) {

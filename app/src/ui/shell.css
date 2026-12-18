@@ -757,6 +757,36 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-svg.line circle.s0, .mu-svg.line rect.s0 { fill: var(--c-gold); }
 .mu-svg.line circle.s1, .mu-svg.line rect.s1 { fill: var(--c-commodity); }
 .mu-det { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
+/* W-196: the Recent Market Updates slides in the owner's own colours (black heading row, E7E7E7 bold labels, white values,
+   arrows 00B050 and FF0000: the tokens marketLabel, marketUp, marketDown) */
+.mu-rt { width: 100%; border-collapse: collapse; margin: 0 0 0.6rem; font-size: 1rem; }
+.mu-rt th, .mu-rt td { border: 1px solid var(--c-ink); padding: 0.2rem 0.35rem; text-align: center; vertical-align: middle; }
+.mu-rt th { background: var(--c-ink); color: var(--c-white); font-weight: bold; border-color: var(--c-ink) var(--c-grey75); }
+.mu-rt td.mu-rl { background: var(--c-marketLabel); font-weight: bold; }
+.mu-rt td.mu-rv { background: var(--c-white); position: relative; white-space: nowrap; }
+.mu-rt .mu-ed { text-align: center; }
+.mu-rv-in { display: inline-flex; align-items: center; justify-content: center; gap: 0.1rem; }
+.mu-rt td.mu-rv .mu-ed { display: inline-block; width: auto; min-width: 3.5em; }
+.mu-ra { font-size: 0.95em; }
+.mu-ra-green { color: var(--c-marketUp); }
+.mu-ra-red { color: var(--c-marketDown); }
+/* the arrow control: small at the cell's corner, seen on hover and whenever the keyboard is in the cell */
+.mu-arw { position: absolute; right: 1px; bottom: 1px; font-size: 0.7rem; max-width: 5.5rem; padding: 0; opacity: 0; }
+.mu-rt td:hover .mu-arw, .mu-rt td:focus-within .mu-arw { opacity: 1; }
+.mu-arw:focus { outline: 2px solid var(--c-ink); box-shadow: 0 0 0 4px var(--c-white); }
+.mu-rul { list-style: disc; }
+.mu-rb .mu-rul li { margin: 0 0 0.55rem; font-size: 0.95rem; }
+.mu-rb2 .mu-rul li { font-size: 1.05rem; margin: 0 0 0.9rem; }
+.mu-rich { display: inline-block; width: calc(100% - 1.6rem); vertical-align: top; white-space: pre-wrap; cursor: text; border: 1px solid transparent; border-radius: 2px; padding: 0.05rem 0.2rem; }
+.mu-rich sup { line-height: 0; } /* a raised "th" does not push its line down */
+.mu-rich:hover { border-color: var(--c-gold); }
+.mu-rich:focus { outline: 2px solid var(--c-ink); box-shadow: 0 0 0 4px var(--c-white); }
+.mu-empty { color: var(--c-textLabel); }
+.mu-rul li .mu-rich-ed { display: inline-block; width: calc(100% - 1.6rem); vertical-align: top; }
+.mu-rf { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-top: 0.6rem; }
+.mu-rs { flex: 1 1 auto; font-size: 0.75rem; }
+.mu-rn { flex: 0 0 auto; font-size: 0.85rem; font-style: italic; text-align: right; }
+.mu-rn .mu-rich { width: auto; }
 .mu-det summary { cursor: pointer; color: var(--c-goldDeep); }
 .mu-slide.dark .mu-det summary { color: var(--c-tan); }
 .mu-tbl { border-collapse: collapse; margin-top: 0.25rem; }

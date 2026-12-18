@@ -74,6 +74,8 @@ export type PptxCellOptions = PptxRunOptions & {
   /** Top, right, bottom, left. */
   border?: [PptxBorder, PptxBorder, PptxBorder, PptxBorder];
   margin?: PptxCellMargin;
+  /** Columns the cell spans (W-196: the "Country" heading over the two label columns). */
+  colspan?: number;
 };
 
 export type PptxTableCell = { text: string | PptxTextRun[]; options?: PptxCellOptions };

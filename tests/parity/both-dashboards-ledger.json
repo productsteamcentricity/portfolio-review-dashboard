@@ -121,17 +121,6 @@
    "note": "The heading of each table names the kind of fund; the sheet has no Source column."
   },
   {
-   "id": "BD-16",
-   "status": "decided",
-   "subject": "mf analysis",
-   "reference": "W-191 (W184-7: the fund's own record); D231",
-   "note": "The MF Analysis figures of a fund are read from the fund's own record, under its own option or spelling where that is the record held; a fund without a record shows dashes.",
-   "books": [
-    "real-names",
-    "sweep"
-   ]
-  },
-  {
    "id": "BD-18",
    "status": "decided",
    "subject": "base file",
@@ -272,32 +261,6 @@
    ],
    "reference": "Q-46 (data/owner/rating-map.json)",
    "note": "Labels that are not a credit rating (derivatives, depositary receipts, rights) are counted in Others, not in AA & Below."
-  },
-  {
-   "id": "BD-35",
-   "status": "decided",
-   "kind": "differs",
-   "subject": "impact",
-   "key": "^equity",
-   "live": "^0\\.00$",
-   "books": [
-    "sweep"
-   ],
-   "reference": "W-191 (the rebalancing impact tables)",
-   "note": "A company or sector among the largest on one side of the plan only shows its own share on the other side."
-  },
-  {
-   "id": "BD-36",
-   "status": "decided",
-   "kind": "differs",
-   "subject": "impact",
-   "key": "^equity",
-   "field": "^change$",
-   "books": [
-    "sweep"
-   ],
-   "reference": "W-191 (the rebalancing impact tables)",
-   "note": "The change that follows from BD-35."
   },
   {
    "id": "BD-37",

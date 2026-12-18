@@ -80,6 +80,10 @@
       "https://www.amfiindia.com/spages/NAVAll.txt",
       "https://www.barodabnpparibasmf.in/mutual-fund-schemes/equity-funds/baroda-bnp-paribas-esg-best-in-class-strategy-fund/regular-growth",
       "https://www.barodabnpparibasmf.in/efactsheet/Jun2026/Innerpages/Baroda-BNP-Paribas-ESG-Best-in-Class-Strategy-Fund.html"
+    ],
+    "23": [
+      "https://github.com/productsteamcentricity/portfolio-review-dashboard/blob/main/data/refdata/MF_PERF.json",
+      "https://github.com/productsteamcentricity/portfolio-review-dashboard/blob/main/data/refdata/MF_RISK.json"
     ]
   }
 }

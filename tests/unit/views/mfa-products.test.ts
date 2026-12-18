@@ -1,7 +1,7 @@
 // covers: E-46 U-32
 // W-181: which holdings the MF Analysis takes, by the product as the base file writes it: the live page's two words ("mutual",
 // "MF"), every spelling the one mutual fund reader knows (D195), and not an ETF, an index fund or a fund of funds (as live).
-import { riskMatcher } from '../../../app/src/engine/mf-analysis.ts';
+import { formerNamesOf, formerRecord, riskMatcher } from '../../../app/src/engine/mf-analysis.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
@@ -33,4 +33,27 @@ test("the risk record is the fund's own, whatever its option or spelling, never 
   assert.equal(match('Omega Large & Mid Cap Fund-Reg(G)')?.beta, 1.3);
   assert.equal(match('Omega Focused Fund(G)')?.beta, 1.4);
   for (const n of ['UTI Nifty 500 Index Fund-Reg(G)', 'Omega Banking and PSU Debt Fund-Reg(G)', 'Tata ELSS-Tax Saver Fund-Reg(G)', 'Omega Retirement Fund-Reg(G)', '', 'Fund']) assert.equal(match(n), null, n);
+});
+
+test('D233: a fund without a record of its own takes the record filed under a former name the renamed-scheme list gives it, in its plan', () => {
+  const match = riskMatcher({
+    'Zeta Pharma & Diagnostics (P.D) Fund-(G)': { beta: 0.6, sharpe: 1.1 },
+    'Zeta Large Cap Fund(G)': { beta: 0.9 },
+    'Zeta Bluechip Fund(G)': { beta: 1.9 },
+    'Kappa Old Fund(G)-Direct Plan': { beta: 2.2 },
+  });
+  const former = formerNamesOf({ aliases: [
+    { line: 1, oldName: 'Zeta Pharma & Diagnostics (P.D) Fund', regular: 'Zeta Healthcare Fund-(G)', direct: 'Zeta Healthcare Fund-(G)-Direct Plan' },
+    { line: 2, oldName: 'Zeta Bluechip Fund', regular: 'Zeta Large Cap Fund(G)', direct: 'Zeta Large Cap Fund(G)-Direct Plan' },
+    { line: 3, oldName: 'Kappa Old Fund', regular: 'Kappa New Fund-Reg(G)', direct: 'Kappa New Fund(G)-Direct Plan' },
+  ] });
+  const own = (k: string) => match(k) ?? formerRecord(match, former, k);
+  assert.equal(own('Zeta Healthcare Fund-(G)')?.sharpe, 1.1, 'the present name takes the former name\'s record');
+  assert.equal(own('Zeta Healthcare Fund-(G)-Direct Plan')?.sharpe, 1.1, 'its Direct plan too (a Direct plan may read the Regular record)');
+  assert.equal(own('Zeta Large Cap Fund(G)')?.beta, 0.9, 'a fund with a record of its own keeps it');
+  assert.equal(own('Kappa New Fund-Reg(G)'), null, 'a Regular plan never takes a former name\'s Direct record');
+  assert.equal(own('Kappa New Fund(G)-Direct Plan')?.beta, 2.2);
+  assert.equal(formerRecord(match, former, 'Zeta Pharma & Diagnostics (P.D) Fund-(G)'), null, 'never the list read the first way round');
+  assert.equal(formerRecord(match, former, 'Zeta Healthcare Fund II-(G)'), null, 'never a similar name');
+  assert.equal(formerRecord(match, null, 'Zeta Healthcare Fund-(G)'), null);
 });
