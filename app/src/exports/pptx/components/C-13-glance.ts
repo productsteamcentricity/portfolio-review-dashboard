@@ -7,7 +7,7 @@ import type { SizeDeclaration } from '../chrome.ts';
 import type { GlanceVM } from '../../../views/swot-vm.ts';
 import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE, type GlanceHeading } from '../../../observations/glance.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize } from '../chrome.ts';
 import { observationUploadDetails, uploadLevels, type ObservationUpload } from '../../upload-marks.ts';
 import { C21_LAYOUT, noteBoxHeight } from './C-21-holdings-sheet.ts';
 import { sectionLabel } from '../blocks.ts';
@@ -29,7 +29,7 @@ export function glanceIncluded(vm: GlanceVM | null | undefined): boolean {
 }
 
 /** Draws the glance slides; returns how many and what each heading printed. */
-export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo: Parameters<typeof addChrome>[1]['logo']; previewMarker: string | null; measure: Measure; scopeLabel: string; asOnText: string | null; upload?: ObservationUpload }): GlanceSlides {
+export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo: Parameters<typeof chromeSlide>[1]['logo']; previewMarker: string | null; measure: Measure; scopeLabel: string; asOnText: string | null; upload?: ObservationUpload }): GlanceSlides {
   const L = FLOW_LAYOUT;
   const size = typeSize('body');
   const x = L.columns[0].x, w = (L.columns[1].x + L.columns[1].w) - L.columns[0].x;
@@ -64,8 +64,7 @@ export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo:
   }
   flush();
   pages.forEach((ps, i) => {
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: C13_TITLE, page: i + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot });
+    const slide = chromeSlide(pptx, { title: C13_TITLE, page: i + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot });
     if (placed.box.length > 0) {
       const h = reserve - C21_LAYOUT.noteBoxGap;
       slide.addText(placed.box.join(' '), {

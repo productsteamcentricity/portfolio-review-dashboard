@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { buildDeckManifest, type DeckFacts, REASON_EMPTY_SECTION, REASON_NOT_STATED } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildPicker, NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { buildDeckFromIds, type ContentRenderer } from '../../../app/src/exports/pptx/frame-build.ts';
-import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { placeholderLogoBox } from '../../../app/src/exports/pptx/components/placeholder-chrome.ts';
 import { COVER_DEFAULT_TEXT, fitArtwork } from '../../../app/src/exports/pptx/components/C-01-cover.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
@@ -149,7 +149,7 @@ const LOGO = { dataUri: pngDataUri(400, 100), widthPx: 400, heightPx: 100 };
 const MARKER = 'Preview build, not for client use';
 /** A synthetic content renderer for the tests: one native slide in the standard chrome. */
 const synth: ContentRenderer = (pptx, s, ctx) => {
-  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };
 };
 const CONTENT = { 'C-04': synth, 'C-08': synth, 'C-21': synth, 'C-15': synth, 'C-27': synth, 'C-25': synth };

@@ -44,7 +44,7 @@ import { MISSING_MARKER } from '../../../config/formats.ts';
 import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import type { PptxPresentation, PptxSlide, PptxTextRun } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { displayRuns, insightBox, insightHeight, KPI, kpiGeometry, sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -804,8 +804,7 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
     foot = footOf();
   }
 
-  const slide = pptx.addSlide();
-  addChrome(slide, { title: C07_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+  const slide = chromeSlide(pptx, { title: C07_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
   const overflowNotes: string[] = [];
   addOverflow(slide, foot.overflow, overflowNotes);
   const reserve = noteBoxHeight(foot.box, measure);

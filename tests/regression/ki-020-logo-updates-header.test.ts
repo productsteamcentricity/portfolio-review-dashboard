@@ -20,7 +20,8 @@ describe('KI-020: the logo shows in the review bar at once', () => {
     const store = createStore({ wiring, prefs, logos: [BUILT_IN] });
     let renders = 0;
     store.subscribe(() => { renders += 1; });
-    assert.equal(reviewBar(store.get()).logo, null);
+    // CR-0022: no "no logo" choice; a new session starts on the default (Invictus, else the first built-in logo)
+    assert.equal(reviewBar(store.get()).logo, BUILT_IN);
     store.dispatch({ type: 'logo', logo: BUILT_IN });
     assert.equal(renders, 1, 'one change notifies the bar');
     assert.equal(reviewBar(store.get()).logo, BUILT_IN);

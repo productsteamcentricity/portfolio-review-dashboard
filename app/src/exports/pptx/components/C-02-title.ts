@@ -37,7 +37,7 @@ import type { Measure } from '../measure.ts';
 import { checkLabel, DEFAULT_FAMILY_LABEL } from '../../../views/labels.ts';
 import { COVER_DEFAULT_TEXT } from './C-01-cover.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
-import { addFooter, addPlaceholderLogo, addRing, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
+import { addPreviewMarker, footBandSlide, addRing, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
 
 export const C02_ID = 'C-02';
 
@@ -211,13 +211,12 @@ export function renderC02(pptx: PptxPresentation, opts: C02Options): void {
   if (t.family !== null && !fits(t.family, 'titleSlideName', L.familyLines)) throw new Error(`C-02: the family label needs more than ${L.familyLines} lines`);
   if (t.date !== null && !fits(t.date, 'titleSlideReport', 1)) throw new Error('C-02: the date line does not fit its line');
   const p = c02Plan(opts, opts.measure);
-  const slide = pptx.addSlide() as FrameSlideObject;
+  const slide = footBandSlide(pptx, opts.logo);
   slide.background = { color: colour('white') };
   addRing(slide, L.ring, C02_NAMES.ring, L.ringWidth);
   addLine(slide, t.report, L.report, 'titleSlideReport', C02_NAMES.report, 'bottom');
   if (p.family !== null && p.boxes.family) addLine(slide, p.family, p.boxes.family, 'titleSlideName', C02_NAMES.family, p.fixed ? 'middle' : 'top');
   if (p.boxes.date) addLine(slide, p.dateLines.length === 1 ? p.dateLines[0] as string : p.dateLines, p.boxes.date, 'titleSlideReport', C02_NAMES.date, 'top');
   slide.addShape('rect', { ...inchBox(p.boxes.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C02_NAMES.rule });
-  addFooter(slide, { previewMarker: opts.previewMarker, band: PLACEHOLDER_BAND });
-  if (opts.logo) addPlaceholderLogo(slide, opts.logo);
+  addPreviewMarker(slide, opts.previewMarker);
 }

@@ -14,7 +14,7 @@ import { type QuantsTableRow, type QuantsVM } from '../../../views/quants-vm.ts'
 import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER, PARTIAL_MARKER } from '../../../config/formats.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { KPI, kpiTile, sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -99,8 +99,7 @@ export function renderC20(pptx: PptxPresentation, source: QuantsVM, opts: C20Opt
     const first = p === 0;
     const foot = footOf(vm, [...(first ? tileCells : []), ...rowCells(page.rows)], measure);
     footnotes.push(foot.text);
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: C20_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: C20_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     sectionLabel(slide, C20_LAYOUT.sectionLabel.x, C20_LAYOUT.sectionLabel.y, C20_LAYOUT.sectionLabel.textW, { text: page.continued ? `${C20_LABEL}${CONTINUED}` : C20_LABEL, name: C20_NAMES.sectionLabel });
     if (first) {

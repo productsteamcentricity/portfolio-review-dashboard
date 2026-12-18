@@ -4,15 +4,17 @@
 // footnote line (y 495 pt) on these slides: they are chrome, as on every content slide.
 // D207 (carry-over of the live deck's divider artwork): on C-02, C-03 and C-06 the band is the live divider's, y 475 to 540, so
 // the logo, which is white, stands on black; and C-03 draws the live artwork (grey circle, gold ring, thin vertical line).
+// CR-0022: that band and the logo are objects of the slide layout "Divider, dark foot band" (footBandSlide), never of the
+// slide: View > Slide Master removes or replaces the logo once. The logo stands on black: its light form.
 //
 // DEFAULT AWAITING THE OWNER (design-system contradiction, not resolved here): §1 row "Logo, placeholder slides" puts
 // the logo's bottom at 520 pt, while §1 ("No object may extend below the footnote line (y 495 pt)") and §8 item 4 forbid
 // any object below 495. What is built keeps the specific row (bottom 520, on dividers and the closing slide). The two
 // options (keep bottom 520 and exempt the logo in §1; or move the logo up to bottom 495) are in the M9a report.
 
-import type { PptxSlide } from '../pptxgen-types.ts';
+import type { PptxPresentation, PptxSlide } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
-import { CHROME, CHROME_NAMES, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { CHROME, CHROME_NAMES, colour, FONT, LAYOUT_NAMES, layoutOf, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 
@@ -49,8 +51,23 @@ export function addFooter(slide: PptxSlide, opts: FooterOptions): void {
   }
 }
 
-export function addPlaceholderLogo(slide: PptxSlide, logo: Logo): void {
-  slide.addImage({ data: logo.dataUri, ...inchBox(placeholderLogoBox(logo)), altText: 'Logo', objectName: PLACEHOLDER_NAMES.logo });
+/** A placeholder slide (C-02, C-03, C-06) on the "Divider, dark foot band" layout: the live divider's band and the logo. */
+export function footBandSlide(pptx: PptxPresentation, logo: Logo | null): FrameSlideObject {
+  const name = layoutOf(pptx, LAYOUT_NAMES.footBand, logo, () => [
+    { rect: { ...inchBox(PLACEHOLDER_BAND), fill: { color: colour('ink') }, line: { type: 'none' }, objectName: CHROME_NAMES.footerBand } },
+    ...(logo ? [{ image: { data: logo.dataUri, ...inchBox(placeholderLogoBox(logo)), altText: 'Logo', objectName: PLACEHOLDER_NAMES.logo } }] : []),
+  ]);
+  return pptx.addSlide({ masterName: name }) as FrameSlideObject;
+}
+
+/** On a preview build, the marker text on the layout's band (footBandSlide). */
+export function addPreviewMarker(slide: PptxSlide, previewMarker: string | null): void {
+  if (previewMarker) {
+    slide.addText(xmlSafe(previewMarker), {
+      ...inchBox(CHROME.previewMarker), fontFace: FONT, fontSize: typeSize('footnote'), italic: true,
+      color: colour('white'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: CHROME_NAMES.previewMarker,
+    });
+  }
 }
 
 /** A ring with no fill: an ellipse outlined in the artwork gold (`goldRing`). */

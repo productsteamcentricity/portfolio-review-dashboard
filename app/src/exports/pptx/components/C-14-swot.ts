@@ -18,7 +18,7 @@ import type { Composition } from '../../../observations/compose.ts';
 import type { AnyRule } from '../../../observations/framework.ts';
 import type { ObservationsVM } from '../../../views/observations-vm.ts';
 import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -183,8 +183,7 @@ export function renderC14(pptx: PptxPresentation, input: C14Input, opts: C14Opti
     foot = placeLevel(protectedS, [], next, [], measure, MAX_NOTE_BOX);
   }
   const reserve = noteBoxHeight(foot.box, measure);
-  const slide = pptx.addSlide();
-  addChrome(slide, { title: C14_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+  const slide = chromeSlide(pptx, { title: C14_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
   const overflowNotes: string[] = [];
   addOverflow(slide, foot.overflow, overflowNotes);
   if (foot.box.length > 0) {
@@ -308,8 +307,7 @@ export function renderC14Swot(pptx: PptxPresentation, vm: SwotVM, opts: C14Optio
     }
   }
   pages.forEach((pieces, p) => {
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: C14_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: C14_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     if (foot.box.length > 0) {
       const h = reserve - C21_LAYOUT.noteBoxGap;
       slide.addText(foot.box.join(' '), {

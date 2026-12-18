@@ -13,6 +13,7 @@ import { reviewBar } from '../store.ts';
 import { barFileStatus } from '../upload-slot.ts';
 import { Chip } from './group.tsx';
 import { screenerStatusLine } from '../../views/screener-slot.ts';
+import { logoOnLight } from '../../views/logo.ts';
 
 export type DownloadsToggle = {
   open: boolean;
@@ -27,7 +28,7 @@ export function ReviewBar({ state, downloads }: { state: AppState; downloads?: D
   const pack = screenerStatusLine(state.screener);
   return (
     <div class="review-bar" role="group" aria-label="Review on screen">
-      {bar.logo ? <img class="review-logo" src={bar.logo.dataUri} alt={`Logo: ${bar.logo.label}`} /> : null}
+      {bar.logo ? <img class="review-logo" src={logoOnLight(bar.logo)} alt={`Logo: ${bar.logo.label}`} /> : null}
       <span class="review-family">{bar.familyLabel}</span>
       {bar.asOnText
         ? <span class="review-item">As on <strong>{bar.asOnText}</strong></span>

@@ -95,6 +95,8 @@ export type Shape = {
   paragraphs: number;
   /** True for a shape with a text body (a text box). */
   hasText: boolean;
+  /** CR-0022: present on a shape or picture of the slide's LAYOUT (drawn under the slide's own), absent on the slide's. */
+  layer?: 'layout';
 };
 export type Cell = { text: string; runs: Run[]; paragraphs: number; fill: string | null; align: string | null; borders: Record<'L' | 'R' | 'T' | 'B', Line>; margins: [number, number, number, number] };
 export type Table = { name: string; x: number; y: number; w: number; h: number; colW: number[]; rows: Array<{ h: number; cells: Cell[] }> };
@@ -118,7 +120,12 @@ export type Chart = {
   embeddingParts: string[];
   xml: string;
 };
-export type Slide = { index: number; part: string; shapes: Shape[]; tables: Table[]; charts: Chart[]; notes: string; xml: string };
+/**
+ * A slide as PowerPoint shows it: `shapes` holds the shapes and pictures of the slide's layout first (CR-0022: the header
+ * bar, its rule, the footer band and the logo; each with layer 'layout'), then the slide's own. `layout` names that
+ * layout and its part.
+ */
+export type Slide = { index: number; part: string; shapes: Shape[]; tables: Table[]; charts: Chart[]; notes: string; xml: string; layout: { name: string; part: string } };
 export type SlideInventory = {
   slides: Slide[];
   core: { title: string | null; subject: string | null; creator: string | null; created: string | null; modified: string | null };
@@ -301,7 +308,12 @@ export async function slideInventory(bytes: Uint8Array, JSZip: JSZipStatic): Pro
     const shapes: Shape[] = [];
     const tables: Table[] = [];
     const charts: Chart[] = [];
-    for (const el of tree?.children ?? []) {
+    const layoutRel = [...rels.values()].find((r) => /slideLayout$/.test(r.type));
+    const layoutPart = layoutRel ? resolve(dir, layoutRel.target) : '';
+    const layoutDoc = parseXml((layoutPart ? await text(zip, layoutPart) : null) ?? '<x/>');
+    const layout = { name: path(layoutDoc, 'p:cSld')?.attrs.name ?? '', part: layoutPart };
+    const layoutEls = (path(layoutDoc, 'p:cSld', 'p:spTree')?.children ?? []).filter((el) => el.name === 'p:sp' || el.name === 'p:pic');
+    for (const { el, onLayout } of [...layoutEls.map((e) => ({ el: e, onLayout: true })), ...(tree?.children ?? []).map((e) => ({ el: e, onLayout: false }))]) {
       if (el.name === 'p:sp' || el.name === 'p:pic') {
         const nv = path(el, el.name === 'p:sp' ? 'p:nvSpPr' : 'p:nvPicPr', 'p:cNvPr');
         const spPr = kid(el, 'p:spPr');
@@ -316,6 +328,7 @@ export async function slideInventory(bytes: Uint8Array, JSZip: JSZipStatic): Pro
           line: lineOf(kid(spPr, 'a:ln')), anchor: bodyPr?.attrs.anchor ?? null,
           insets: bodyPr ? [pt(bodyPr.attrs.lIns), pt(bodyPr.attrs.tIns), pt(bodyPr.attrs.rIns), pt(bodyPr.attrs.bIns)] : null,
           runs: t.runs, text: t.text, paragraphs: t.paragraphs, hasText: body !== undefined,
+          ...(onLayout ? { layer: 'layout' as const } : {}),
         });
       } else if (el.name === 'p:graphicFrame') {
         const nv = path(el, 'p:nvGraphicFramePr', 'p:cNvPr');
@@ -346,7 +359,7 @@ export async function slideInventory(bytes: Uint8Array, JSZip: JSZipStatic): Pro
         if (kid(path(sp, 'p:nvSpPr', 'p:nvPr'), 'p:ph')?.attrs.type === 'body') notes += textOf(kid(sp, 'p:txBody')).text;
       }
     }
-    slides.push({ index: i + 1, part, shapes, tables, charts, notes, xml });
+    slides.push({ index: i + 1, part, shapes, tables, charts, notes, xml, layout });
   }
   const core = parseXml((await text(zip, 'docProps/core.xml')) ?? '<x/>');
   const backgroundPictures: string[] = [];

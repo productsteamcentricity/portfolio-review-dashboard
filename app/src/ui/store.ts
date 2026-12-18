@@ -915,15 +915,24 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The logo kept in the browser: a built-in logo's id, or an uploaded logo's data URI. */
+/** The logo of a new session (CR-0022: there is no "no logo" choice): Invictus, else the first built-in logo. */
+export const DEFAULT_LOGO_ID = 'invictus';
+export function defaultLogo(logos: readonly LogoAsset[]): LogoAsset | null {
+  return logos.find((l) => l.id === DEFAULT_LOGO_ID) ?? logos[0] ?? null;
+}
+
+/**
+ * The logo kept in the browser: a built-in logo's id, or an uploaded logo's data URI. Nothing kept, a kept "no logo"
+ * (stored before CR-0022 as no value or as an unknown id) or an unreadable picture: the default logo.
+ */
 export function restoreLogo(prefs: Prefs, logos: readonly LogoAsset[]): LogoAsset | null {
   const v = prefs.read('logo');
-  if (v === null) return null;
+  if (v === null) return defaultLogo(logos);
   const builtIn = logos.find((l) => l.id === v);
   if (builtIn) return builtIn;
-  if (!v.startsWith('data:')) return null;
+  if (!v.startsWith('data:')) return defaultLogo(logos);
   const size = imageSize(v);
-  return size ? { id: UPLOADED_LOGO_ID, label: 'Uploaded logo', dataUri: v, ...size } : null;
+  return size ? { id: UPLOADED_LOGO_ID, label: 'Uploaded logo', dataUri: v, ...size } : defaultLogo(logos);
 }
 
 /** Audit entries numbered audit:1, audit:2, ... in order (as the reader numbers its own). */

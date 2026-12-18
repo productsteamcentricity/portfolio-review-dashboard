@@ -654,12 +654,18 @@ describe('AC-20 tables and pictures', () => {
       for (const m of media) {
         const from = [...pkg.rels].filter(([, rs]) => rs.some((r) => r.part === m)).map(([src]) => src);
         assert.equal(from.length, 1, `${d.label} ${m}: one referer`);
-        assert.match(from[0]!, /^ppt\/slides\/slide\d+\.xml$/);
         assert.ok(logoBytes.some((b) => Buffer.compare(b, Buffer.from(pkg.z.files.get(m)!)) === 0), `${d.label} ${m} is the supplied logo or the photograph, byte for byte`);
+        // CR-0022: the logo is an object of a slide layout, the photograph of its slide
+        const isPhoto = Buffer.compare(Buffer.from(closingPicture.dataUri.replace(/^data:image\/\w+;base64,/, ''), 'base64'), Buffer.from(pkg.z.files.get(m)!)) === 0;
+        assert.match(from[0]!, isPhoto ? /^ppt\/slides\/slide\d+\.xml$/ : /^ppt\/slideLayouts\/slideLayout\d+\.xml$/, `${d.label} ${m}`);
       }
       const pics = d.inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind === 'picture').map((x) => `${compOfSlide(s)} ${x.name}`));
       for (const p of pics) referers.add(p);
-      assert.equal(pics.length, media.length, `${d.label}: one image part per picture`);
+      // a layout's picture is seen on every slide of the layout and written once
+      const own = d.inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind === 'picture' && x.layer !== 'layout'));
+      const layoutPics = new Map(d.inv.slides.map((s) => [s.layout.part, s.shapes.filter((x) => x.kind === 'picture' && x.layer === 'layout').length]));
+      assert.equal(own.length + [...layoutPics.values()].reduce((t, n) => t + n, 0), media.length, `${d.label}: one image part per picture`);
+      assert.ok(own.every((x) => !/logo/.test(x.name)), `${d.label}: no logo on a slide of its own`);
       assert.deepEqual(d.inv.backgroundPictures, [], `${d.label}: no background picture on a master or layout`);
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }

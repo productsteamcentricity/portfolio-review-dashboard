@@ -35,7 +35,7 @@ import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { notCoveredPointer, notCoveredSentence, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new Uint8Array(x as ArrayBuffer));
-import { addChrome } from '../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
@@ -772,7 +772,7 @@ function deckWiring(o: { renderers?: Record<string, ContentRenderer>; before?: (
 test('C1: the after-build scan refuses a deck with a slide that does not show the marker\'s text; no file, a message', async () => {
   // The stub draws the marker SHAPE (frame-build's own check passes) with other words: only the text scan can catch it.
   const stub: ContentRenderer = (pptx, s, ctx) => {
-    addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker ? 'Draft copy only' : null, footnote: '' });
+    chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker ? 'Draft copy only' : null, footnote: '' });
     return { pages: 1, charts: [] };
   };
   const w = deckWiring({ renderers: { 'C-08': stub } });

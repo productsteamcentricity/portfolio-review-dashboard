@@ -7,7 +7,7 @@
 // body box is refused, since the disclaimer appears exactly once.
 
 import { SHAPE, type PptxPresentation } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
@@ -69,10 +69,9 @@ export function disclaimerGuard(d: DisclaimerText | null, release: boolean, meas
 export type DisclaimerOptions = { disclaimer: DisclaimerText | null; logo: Logo | null; previewMarker: string | null };
 
 export function renderC05(pptx: PptxPresentation, opts: DisclaimerOptions): void {
-  const slide = pptx.addSlide();
   const filled = disclaimerFilled(opts.disclaimer);
   const footnote = filled && opts.disclaimer?.source ? xmlSafe(`Source: ${opts.disclaimer.source}`) : '';
-  addChrome(slide, { title: C05_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker ? xmlSafe(opts.previewMarker) : null, footnote });
+  const slide = chromeSlide(pptx, { title: C05_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker ? xmlSafe(opts.previewMarker) : null, footnote });
   slide.addShape(SHAPE.rect, { ...inchBox(C05_LAYOUT.frame), line: { type: 'solid', color: colour('grey85'), width: 1 }, objectName: C05_NAMES.frame });
   const text = filled ? xmlSafe((opts.disclaimer as DisclaimerText).text.trim()) : DISCLAIMER_PLACEHOLDER;
   slide.addText(text, {

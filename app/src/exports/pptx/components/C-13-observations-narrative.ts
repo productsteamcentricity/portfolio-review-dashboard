@@ -34,7 +34,7 @@ import type { ObservationCard, ObservationsVM } from '../../../views/observation
 import { BOTH_HEADING_NOTE } from '../../../views/observations-vm.ts';
 import { WORDING_AWAITING_OWNER } from '../../../observations/compose.ts';
 import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -559,10 +559,9 @@ function drawC13(pptx: PptxPresentation, pages: readonly Entry[][], leftOut: C13
   const printed: string[][] = [];
   const seenHeading = new Set<string>();
   pages.forEach((es, p) => {
-    const slide = pptx.addSlide();
     const foot = footOf(es);
     const reserve = noteBoxHeight(foot.box, measure);
-    addChrome(slide, { title: C13_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: C13_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
     boxes.push(foot.box);

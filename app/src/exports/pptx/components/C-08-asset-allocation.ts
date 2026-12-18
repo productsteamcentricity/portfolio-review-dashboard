@@ -9,7 +9,7 @@ import { STATUS } from '../../../model/status.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { PptxBorder, PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { CHART } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, contrastRatio, FONT, FOOTNOTE_LINES, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, contrastRatio, FONT, FOOTNOTE_LINES, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
 import { chartPanel, displayRuns, INSIGHT_PLACE, kpiTile, placeInsight, sectionLabel } from '../blocks.ts';
 import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { paginateRows } from '../paginate.ts';
@@ -380,8 +380,7 @@ export function renderC08(
       ...(page === 1 ? CHART_IDS.flatMap((id) => vm.charts[id].slices.map((s) => s.pct)) : []),
     ];
     const foot = footnoteFor(vm, pageFigures, measure);
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: marker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: marker, footnote: foot.text });
     if (foot.overflow.length) {
       slide.addNotes(foot.overflow.join(' '));
       for (const s of foot.overflow) if (!overflowNotes.includes(s)) overflowNotes.push(s);

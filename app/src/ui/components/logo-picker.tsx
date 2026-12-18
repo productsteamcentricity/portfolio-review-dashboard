@@ -1,15 +1,18 @@
-// The logo of the review (U-07; KI-020): no logo, a built-in logo, or a PNG or JPEG uploaded here (up to 512 KB).
-// The choice is kept in this browser (services/storage.ts) and survives a family switch.
+// The logo of the review (U-07; KI-020; CR-0022): a built-in logo or a PNG or JPEG uploaded here (up to 512 KB). There is
+// no "no logo" choice: a new session starts on Invictus (store.ts defaultLogo). The chosen logo is shown under the choices
+// at once, in the form each slide ground takes: the dark form on a light ground ("on light slides") and the light form
+// on a dark chip ("on dark title bars"); an uploaded logo is shown as given in both. The choice is kept in this browser
+// (services/storage.ts) and survives a family switch.
 
 import { useState } from 'preact/hooks';
 import type { LogoAsset } from '../wiring.ts';
-import { logoFromBytes } from '../../views/logo.ts';
+import { logoFromBytes, logoOnLight } from '../../views/logo.ts';
 import { UPLOADED_LOGO_ID } from '../store.ts';
 
 export function LogoPicker({ logos, current, onPick }: {
   logos: readonly LogoAsset[];
   current: LogoAsset | null;
-  onPick: (logo: LogoAsset | null) => void;
+  onPick: (logo: LogoAsset) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const uploaded = current && current.id === UPLOADED_LOGO_ID ? current : null;
@@ -34,10 +37,6 @@ export function LogoPicker({ logos, current, onPick }: {
     <div role="group" aria-labelledby="logo-label">
       <p class="field-label" id="logo-label">Logo on the slide</p>
       <ul class="choices">
-        <li class="choice">
-          <input type="radio" id="logo-none" name="logo" checked={current === null} onChange={() => onPick(null)} />
-          <label for="logo-none">No logo</label>
-        </li>
         {logos.map((l) => (
           <li class="choice" key={l.id}>
             <input type="radio" id={`logo-${l.id}`} name="logo" checked={current?.id === l.id} onChange={() => onPick(l)} />
@@ -51,7 +50,18 @@ export function LogoPicker({ logos, current, onPick }: {
           </li>
         ) : null}
       </ul>
-      {current ? <img class="logo-preview" src={current.dataUri} alt={`Logo chosen: ${current.label}`} /> : null}
+      {current ? (
+        <div class="logo-previews" role="group" aria-label={`Logo chosen: ${current.label}`}>
+          <figure class="logo-preview-box">
+            <img class="logo-preview" src={logoOnLight(current)} alt={`${current.label}, on light slides`} />
+            <figcaption>on light slides</figcaption>
+          </figure>
+          <figure class="logo-preview-box logo-preview-dark">
+            <img class="logo-preview" src={current.dataUri} alt={`${current.label}, on dark title bars`} />
+            <figcaption>on dark title bars</figcaption>
+          </figure>
+        </div>
+      ) : null}
       <div class="field">
         <label for="logo-file">Upload a logo (PNG or JPEG, up to 512 KB)</label>
         <input id="logo-file" class="file-input" type="file" accept="image/png,image/jpeg"
