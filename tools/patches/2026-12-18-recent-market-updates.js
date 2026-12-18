@@ -37,14 +37,15 @@ const RECENT = loadRecent(path.join(__dirname, '..', '..', 'buildtools', 'inputs
 
 const DECK_HELPERS = String.raw`      /* W-195 (CR-0019): the two Recent Market Updates slides. A rich text (bullet, note) is a list of runs
          {text, bold, sup}; a bullet added on the tab may be a plain string. An arrow is a coloured glyph in a run of
-         its own, so it stays in its table cell. Every text goes through fit(): shrunk, then refused by name. */
+         its own, so it stays in its table cell. Every text goes through fit(): shrunk, then refused by name. The bullets
+         are set apart as on the owner's slides: a blank line (14 pt) after each on slide 7, 16 pt on slide 8; fit() counts it. */
       var RM_ARW={up:"▲",down:"▼"}, RM_COL={green:"00B050",red:"FF0000"};
       function rmRuns(x){ return Array.isArray(x)?x.filter(function(r){ return r&&r.text!=null&&String(r.text)!==""; }).map(function(r){ return {text:String(r.text),bold:!!r.bold,sup:!!r.sup}; })
         :(String(x==null?"":x)?[{text:String(x)}]:[]); }
       function rmPlain(x){ return rmRuns(x).map(function(r){ return r.text; }).join(""); }
       function rmRich(s, list, o, what, n, bullet, gap){
         list=(list||[]).map(rmRuns).filter(function(r){ return rmPlain(r).trim(); }); if(!list.length) return;
-        var z=fit(list.map(rmPlain), o.w, o.h-(gap||0)*list.length/72, o.fontSize, what, n, bullet?0.3:0), out=[];
+        var z=fit(list.map(rmPlain), o.w, o.h-(gap||0)*(list.length-1)/72, o.fontSize, what, n, bullet?0.3:0), out=[];
         list.forEach(function(rs,k){ rs.forEach(function(r,j){ var op={bold:r.bold};
           if(r.sup) op.superscript=true; if(j===0&&bullet) op.bullet=true; if(j===rs.length-1&&k<list.length-1) op.breakLine=true;
           out.push({text:r.text, options:op}); }); });
@@ -84,13 +85,13 @@ const DECK_HELPERS = String.raw`      /* W-195 (CR-0019): the two Recent Market 
 
 const DECK_BRANCHES = String.raw`        } else if(d.layout==="recentTable"){
           var tb=rmTable(s, d, n);
-          rmRich(s, d.bullets, {x:0.18,y:tb+0.07,w:13.0,h:6.58-tb-0.07,fontSize:14,paraSpaceAfter:6}, "bullets", n, true, 6);
+          rmRich(s, d.bullets, {x:0.18,y:tb+0.07,w:13.0,h:6.58-tb-0.07,fontSize:14,paraSpaceAfter:14}, "bullets", n, true, 14);
           var src=(d.sources||[]).map(String).filter(function(t){ return t.trim(); });
           if(src.length) s.addText(src.map(function(t,k){ return {text:t, options:{breakLine:k<src.length-1}}; }),
             {x:0.3,y:6.62,w:9.4,h:0.6,fontFace:F,fontSize:fit(src,9.4,0.6,10,"source lines",n),color:"000000",valign:"bottom",margin:2});
           rmRich(s, [d.note], {x:9.85,y:6.86,w:3.33,h:0.34,fontSize:12,italic:true,align:"right",valign:"middle"}, "note", n, false, 0);
         } else if(d.layout==="recentBullets"){
-          rmRich(s, d.bullets, {x:0.18,y:1.12,w:13.0,h:6.0,fontSize:16,paraSpaceAfter:14}, "bullets", n, true, 14);
+          rmRich(s, d.bullets, {x:0.18,y:1.12,w:13.0,h:6.0,fontSize:16,paraSpaceAfter:16}, "bullets", n, true, 16);
 `;
 
 const UI = String.raw`  /* W-195 (CR-0019): the Recent Market Updates slides. A rich text (bullet, note) is a list of runs {text, bold, sup}.
@@ -159,8 +160,8 @@ const CSS = String.raw`.mu-rich{outline:none;border-radius:2px;white-space:pre-w
 .mu-arw{position:absolute;right:1px;bottom:1px;font-size:10px;padding:0;max-width:70px;opacity:0;}
 .mu-rt td:hover .mu-arw,.mu-rt td:focus-within .mu-arw,.mu-arw:focus{opacity:1;}
 .mu-rb .mu-ul{list-style:disc;padding-left:24px;}
-.mu-rb .mu-ul li{margin:0 0 8px;font-size:15px;}
-.mu-rb2 .mu-ul li{font-size:16px;margin:0 0 14px;}
+.mu-rb .mu-ul li{margin:0 0 16px;font-size:15px;}
+.mu-rb2 .mu-ul li{font-size:16px;margin:0 0 20px;}
 .mu-rf{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font-size:11.5px;margin-top:10px;}
 .mu-rn{font-style:italic;font-size:13px;text-align:right;}
 `;
