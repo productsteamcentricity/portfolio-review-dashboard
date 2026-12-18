@@ -18,12 +18,14 @@ const tokens = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config'
 test('tokens.json holds the M1.4 contract: the appended colours, the category and liquidity maps, the ramp, the type scale', () => {
   const keys = Object.keys(tokens.colour);
   const appended = ['warmBorder', 'exit', 'new', 'topup', 'commodity', 'reits', 'alternatives', 'cash', 'unknown',
-    'ok', 'okBg', 'warn', 'warnBg', 'crit', 'critBg', 'infoBg', 'goldDeep'];
+    'ok', 'okBg', 'warn', 'warnBg', 'crit', 'critBg', 'infoBg', 'goldDeep',
+    // W-196: the owner's own colours of his two Recent Market Updates slides (Market Update slides 7 and 8 only; his ruling of 18 Dec 2026)
+    'marketUp', 'marketDown', 'marketLabel'];
   assert.deepEqual(keys.slice(keys.indexOf('textSub') + 1), appended);
   assert.deepEqual(
     appended.map((k) => tokens.colour[k]),
     ['#E8E0D5', '#FCE8E8', '#E6F4E6', '#DBC8B2', '#808080', '#8C6B43', '#C9A876', '#E5DACB', '#D9D9D9',
-      '#2F6B45', '#E6F0E8', '#9A6210', '#FBF1DE', '#A3401F', '#F8E6DE', '#EEF0F2', '#8C6A43'],
+      '#2F6B45', '#E6F0E8', '#9A6210', '#FBF1DE', '#A3401F', '#F8E6DE', '#EEF0F2', '#8C6A43', '#00B050', '#FF0000', '#E7E7E7'],
   );
   assert.deepEqual(tokens.category, { Equity: 'tan', Hybrid: 'grey75', Debt: 'gold', Commodity: 'commodity', 'REITs/InvITs': 'reits', Alternatives: 'alternatives', Cash: 'cash', Unknown: 'unknown' });
   assert.deepEqual(tokens.liquidity, { 'Open Ended': 'gold', 'Close Ended': 'grey75' });
