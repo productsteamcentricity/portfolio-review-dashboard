@@ -45,8 +45,10 @@ export const TAX_NO_CLIENT = 'No Taxation figure for this client';
 
 /** The live taxClassify's reference facts: the AIF_PERF category of the matched AIF and the STOCK_RET ISIN of a matched
  * share, by the holding's matched vendor key (the matcher's, as section 5 reads them). */
-export function taxClassifyContext(text: BlockText = domBlockText): (h: Holding) => Omit<ClassifyContext, 'refDay'> {
-  const aif = readBlock('AIF_PERF', text) as Readonly<Record<string, { category?: unknown }>> | null;
+/** W-190: `aifUploaded`, the AIF sheet of an uploaded PMS/AIF performance file, stands in for the embedded AIF_PERF. */
+export type AifTable = Readonly<Record<string, { category?: unknown }>>;
+export function taxClassifyContext(text: BlockText = domBlockText, aifUploaded: AifTable | null = null): (h: Holding) => Omit<ClassifyContext, 'refDay'> {
+  const aif = aifUploaded ?? readBlock('AIF_PERF', text) as AifTable | null;
   const stock = readBlock('STOCK_RET', text) as Readonly<Record<string, { isin?: unknown }>> | null;
   return (h) => {
     const k = h.instrument?.vendorKey;
@@ -93,11 +95,11 @@ export function taxInputsOf(choice: TaxChoice, review: Review, asOn: DayNumber):
 
 let memo: { key: readonly unknown[]; out: ReviewTax } | null = null;
 /** reviewTax for the review, the IRR file and the inputs; the last result is kept (the screen and the deck share it). */
-export function taxOfReview(review: Review, irr: IrrFileImport, asOn: DayNumber, choice: TaxChoice, text: BlockText = domBlockText): ReviewTax {
+export function taxOfReview(review: Review, irr: IrrFileImport, asOn: DayNumber, choice: TaxChoice, text: BlockText = domBlockText, aifUploaded: AifTable | null = null): ReviewTax {
   const inputs = taxInputsOf(choice, review, asOn);
-  const key = [review, irr, asOn, JSON.stringify(inputs), text];
+  const key = [review, irr, asOn, JSON.stringify(inputs), text, aifUploaded];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
-  const out = reviewTax({ holdings: review.holdings, asOnDay: asOn, irr, statement: null, inputs, classifyContext: taxClassifyContext(text) }, { now: () => new Date(0).toISOString() });
+  const out = reviewTax({ holdings: review.holdings, asOnDay: asOn, irr, statement: null, inputs, classifyContext: taxClassifyContext(text, aifUploaded) }, { now: () => new Date(0).toISOString() });
   memo = { key, out };
   return out;
 }
@@ -233,13 +235,13 @@ type Scoped = { summary: HoldingsTaxSummary; positions: TaxPositionRecord[]; unr
 
 /** The tab's view-model. `valuationDay`: the base file's latest Valuation Date (the live taxRefDate's first choice). */
 /** `scopeKey`: the review's scope (state.scopeKey, I-45: 'family', 'client:<id>', 'advisor:<id>'); `text`: the page's blocks. */
-export function buildTaxVM(review: Review | null, irr: IrrFileImport | null, valuationDay: DayNumber | null, choice: TaxChoice, scopeKey = 'family', text: BlockText = domBlockText): TaxVM {
+export function buildTaxVM(review: Review | null, irr: IrrFileImport | null, valuationDay: DayNumber | null, choice: TaxChoice, scopeKey = 'family', text: BlockText = domBlockText, aifUploaded: AifTable | null = null): TaxVM {
   if (!review) return { kind: 'none', text: TAX_NO_REVIEW };
   if (!irr) return { kind: 'none', text: TAX_NO_IRR };
   if (scopeKey.startsWith('advisor:')) return { kind: 'none', text: TAX_ADVISER };
   const asOn = taxAsOnOf(review, valuationDay, irr.asOn.kind === 'value' ? irr.asOn.v : null);
   if (!asOn) return { kind: 'none', text: TAX_NO_DATE };
-  const tax = taxOfReview(review, irr, asOn.day, choice, text);
+  const tax = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded);
   return taxVMOf(review, tax, asOn, choice, scopeKey);
 }
 

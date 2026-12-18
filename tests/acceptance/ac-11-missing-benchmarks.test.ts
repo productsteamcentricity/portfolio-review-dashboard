@@ -95,9 +95,9 @@ const NOT_RECOGNISED = 'The category Quark Mystery Fund was not recognised, so n
 const DECK_NOT_NAMED = 'No benchmark is shown for the category Balanced Advantage Fund.';
 const DECK_NOT_RECOGNISED = 'No benchmark is shown for the category Quark Mystery Fund.';
 const SHEET_MISSING_SERIES = 'Benchmark returns not in the data, so not shown: Nifty 500 - TRI.';
-const SHEET_NOT_NAMED = 'No benchmark is named yet for this category (OD-7).';
+const SHEET_NOT_NAMED = 'No benchmark is named yet for this category.';
 const SHEET_NOT_RECOGNISED = 'The category was not recognised, so no benchmark is shown for it.';
-const OD4 = `1 instrument is left out of both the fund and the benchmark figures because its benchmark flows are not valid (OD-4): ${FLEXI} (${ONE}), the benchmark flows give no rate (one-sign).`;
+const OD4 = `1 instrument is left out of both the fund and the benchmark figures because its benchmark flows are not valid: ${FLEXI} (${ONE}), the benchmark flows give no rate (one-sign).`;
 
 type Table = Array<Array<unknown>>;
 const sheet = (r: FamilyRun, name: string): Table => sheetTable(sheetByName(readXlsx(r.files.book.bytes), name)) as Table;
@@ -113,7 +113,7 @@ describe('AC-11 bench-gaps: the screen (section 5)', () => {
     const eq = bucket(vm, 'Equity MF').notes;
     assert.ok(eq.includes(MISSING_SERIES), `clause 1: ${eq.join(' | ')}`);
     assert.ok(eq.includes(NOT_RECOGNISED), 'clause 3');
-    assert.ok(bucket(vm, 'Hybrid MF').notes.includes(NOT_NAMED), 'clause 2 (OD-7)');
+    assert.ok(bucket(vm, 'Hybrid MF').notes.includes(NOT_NAMED), 'clause 2');
     // the control: the Liquid Fund group's benchmark series IS in the data, so it is a row with figures and no gap sentence
     const debt = bucket(vm, 'Debt MF');
     assert.deepEqual(debt.rows.map((x) => `${x.kind}:${x.name}`), ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index']);
@@ -187,7 +187,7 @@ describe('AC-11 bench-gaps: the workbook (Performance sheet)', () => {
       const at = (g: string) => mine.find((x) => x[group] === g)!;
       assert.equal(at('Diversified Funds')[name], SHEET_MISSING_SERIES, `${planName}: clause 1`);
       assert.equal(at('Diversified Funds')[status], STATUS.NOT_AVAILABLE, `${planName}: clause 1 carries its status`);
-      assert.equal(at('Balanced Advantage Fund')[name], SHEET_NOT_NAMED, `${planName}: clause 2 (OD-7)`);
+      assert.equal(at('Balanced Advantage Fund')[name], SHEET_NOT_NAMED, `${planName}: clause 2`);
       assert.equal(at('Quark Mystery Fund')[name], SHEET_NOT_RECOGNISED, `${planName}: clause 3`);
     }
     // never an all-dash row: every Benchmark row of the sheet has a number in some tenor column, and Nifty 500 has none
@@ -227,7 +227,7 @@ describe('AC-11 bench-gaps: comparisons are left out where a side is missing', (
     assert.ok(c24.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('More notes in the slide notes.'));
     // W-141 re-pin (D111, the Moderator's decision under the owner's delegation of 10 Dec 2026; D102): the slide notes print
     // the sentence whole without its id "(OD-4)"; the screen and the sheet keep it.
-    assert.ok(c24.notes.includes(OD4.replace(' (OD-4)', '')), 'the slide notes');
+    assert.ok(c24.notes.includes(OD4.replace('', '')), 'the slide notes');
     assert.ok(!c24.notes.includes('(OD-4)'), 'no id in the slide notes');
     const fi = sheet(r, 'Fund IRR');
     const [part, label, fundX, benchX, flows] = [col(fi, /^Part$/), col(fi, /^Label$/), col(fi, /^Fund XIRR \(%\)$/), col(fi, /^Benchmark XIRR \(%\)$/), col(fi, /^Flows$/)];

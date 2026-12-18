@@ -109,7 +109,8 @@ test('(1) the caveat stays on the face of every page with a contribution: advise
     [adviser, 1, [12], 16, 14],
     [family(9, true, 'one'), 1, [12], 9, 7],
     // W-163 (D192): the longer words "portfolio file" leave room for one name fewer, so the note counts one more other holding: N30 26 -> 27.
-    [family(30, true, 'none'), 1, [16], 30, 27],
+    // W-186 (D213 (5), W184-4): the Market Value column's head takes two lines, so the sixteenth line goes to a second page.
+    [family(30, true, 'none'), 2, [15, 1], 30, 27],
   ];
   for (const [s, pages, rows, N, K] of cases) {
     const r = await render(s);
@@ -137,7 +138,7 @@ test('(2) the order: cmv 1, 9, 3, 9, 7, 2, 5, 4 Cr: the 9 first in the file, the
   assert.equal(holdingsWithoutFlowsText(names, 3, { order, deck: true }),
     `8 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: ${nm(1, true)}, ${nm(3, true)}, ${nm(4, true)} and 5 other holdings.`);
   // The screen's (and the workbook's) note: every name, in the file's order, with its id: today's text.
-  assert.equal(note.text, `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): ${names.join(', ')}.`);
+  assert.equal(note.text, `8 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: ${names.join(', ')}.`);
   // The slide: whatever k fits, it names the first k of the value order.
   const r = await render(s);
   const K = othersOf(r.foots[0]!)!;
@@ -212,7 +213,7 @@ test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for 
       // Every base-XIRR row stays identified: marked b in a mixed scope, the source sentence in an all-base one.
       const zrow = r.slides[0]!.tables.flatMap((t) => t.rows).find((x) => x.cells[0]!.text.startsWith('Sample Zelkova'))!;
       if (kind === 'allbase') assert.ok(f.includes('XIRR: as given in the portfolio file.'), label);
-      else assert.ok(zrow.cells[2]!.text.endsWith('b'), `${label}: ${zrow.cells[2]!.text}`);
+      else assert.ok(zrow.cells[3]!.text.endsWith('b'), `${label}: ${zrow.cells[3]!.text}`); // W-186: XIRR is the fourth column
     }
   }
   // The count-only form is the full note's own words up to the colon (the screen's note, the workbook's cell unchanged).
@@ -221,7 +222,7 @@ test('(5) the very long name (W-141b, D114): names of 100 to 400 characters for 
   assert.equal(holdingsWithoutFlowsText(['Sample A Fund'], 1, { deck: true, countOnly: true }), `${N1}.`);
 });
 
-test('(6) no decision or parity id on the slide or its slide notes; the screen keeps them; each sentence still whole', async () => {
+test('(6) no decision or parity id on the slide or its slide notes; nor on the screen; each sentence still whole', async () => {
   // All lines negative (E-29), a redeemed instrument (OD-4), a client only in the transactions file (OD-4), flows without
   // a distributor (E-142), no reconcile rule (D13), base-XIRR holdings (D11).
   const hs = [0, 1, 2, 3].map((i) => holding(`h${i}`, nm(i, false), 1 + i, -3 - i, 'cl_A', 'd_1'));
@@ -233,8 +234,8 @@ test('(6) no decision or parity id on the slide or its slide notes; the screen k
   ];
   const s = scopesOf(hs, fund, ONE_CLIENT, true).find((x) => x.kind === 'family')!;
   const ids = new Set(s.notes.flatMap((n) => n.text.match(IDS) ?? []));
-  for (const id of ['(D11)', '(D13)', '(OD-4)', '(E-142)']) assert.ok(ids.has(id), `the screen keeps ${id}`);
-  assert.equal(s.lists.find((l) => l.id === 'contributors')!.emptyText, 'No line contributes positively, so no line is called a contributor (E-29).');
+  assert.deepEqual([...ids], [], 'no id on the screen either');
+  assert.equal(s.lists.find((l) => l.id === 'contributors')!.emptyText, 'No line contributes positively, so no line is called a contributor.');
   const r = await render(s);
   const text = [...r.foots, ...r.notes, ...r.slides.flatMap((x) => x.shapes.map((o) => o.text ?? ''))].join(' ');
   assert.deepEqual(text.match(IDS), null, 'no id on the slide');

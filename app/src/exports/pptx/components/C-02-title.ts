@@ -1,5 +1,5 @@
 // C-02 title slide (deck-design-system.md §4 row C-02, §2.2 "Title slide"; E-138, DA-02): the slide right after the cover
-// in every deck that holds the frame. Native and editable, as the divider C-03: white ground, the gold ring (C-03's ring),
+// in every deck that holds the frame. Native and editable, as the divider C-03: white ground, the gold ring,
 // three stacked text boxes (report name 28 pt bold, family label 54 pt bold, date line 28 pt bold), a gold rule, the
 // analyst's logo at the lower right (none chosen: no picture), the footer band with the preview marker.
 //
@@ -36,9 +36,8 @@ import { inchBox, type Box } from '../units.ts';
 import type { Measure } from '../measure.ts';
 import { checkLabel, DEFAULT_FAMILY_LABEL } from '../../../views/labels.ts';
 import { COVER_DEFAULT_TEXT } from './C-01-cover.ts';
-import { C03_LAYOUT } from './C-03-section-divider.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
-import { addFooter, addPlaceholderLogo, addRing, type FrameSlideObject } from './placeholder-chrome.ts';
+import { addFooter, addPlaceholderLogo, addRing, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
 
 export const C02_ID = 'C-02';
 
@@ -60,22 +59,22 @@ const LINE = 1.2;
 export const C02_FAMILY_LINES = 5;
 
 /**
- * The declared layout (ticket check 12, amendment 2): x and width as C-03's title, the ring as C-03's; three boxes
+ * The declared layout (ticket check 12, amendment 2): three boxes
  * stacked inside the content area (y 70 to 495) with declared gaps of 8 pt; each box holds its worst case at its declared
- * size (no shrink to fit, no smaller fallback size). Positions are defaults awaiting the owner, as C-03's.
+ * size (no shrink to fit, no smaller fallback size). Positions are defaults awaiting the owner.
  */
 const X = 180;
 const W = 767;
 const GAP = 8;
 const REPORT_H = Math.ceil(28 * LINE); // 34: one line at titleSlideReport
 const FAMILY_H = C02_FAMILY_LINES * 54 * LINE; // 324: five lines at titleSlideName
-const REPORT_Y = 72;
-const FAMILY_Y = REPORT_Y + REPORT_H + GAP; // 114
-const DATE_Y = FAMILY_Y + FAMILY_H + GAP; // 446
-const RULE_Y = DATE_Y + REPORT_H + GAP; // 488
+const REPORT_Y = 52; // D207: 20 pt higher than before, so the last box ends above the black band behind the logo (y 475)
+const FAMILY_Y = REPORT_Y + REPORT_H + GAP; // 94
+const DATE_Y = FAMILY_Y + FAMILY_H + GAP; // 426
+const RULE_Y = DATE_Y + REPORT_H + GAP; // 468
 export const C02_LAYOUT = {
-  ring: C03_LAYOUT.ring,
-  ringWidth: C03_LAYOUT.ringWidth,
+  ring: { x: 40, y: 190, w: 110, h: 110 } as Box,
+  ringWidth: 4,
   report: { x: X, y: REPORT_Y, w: W, h: REPORT_H } as Box,
   family: { x: X, y: FAMILY_Y, w: W, h: FAMILY_H } as Box,
   date: { x: X, y: DATE_Y, w: W, h: REPORT_H } as Box,
@@ -127,8 +126,8 @@ export function c02Text(opts: Pick<C02Options, 'familyLabel' | 'asOnText' | 'sco
   return { report: COVER_DEFAULT_TEXT, family, scope: scope === '' ? null : scope, date: asOn === '' ? null : c02DateLine(asOn) };
 }
 
-/** The content area's lower edge (y 70 to 495, the declared layout above): the rule ends on or above it. */
-const BOTTOM = 495;
+/** The black band's top edge: the rule ends on or above it. */
+const BOTTOM = PLACEHOLDER_BAND.y;
 const NAME_LINE = 54 * LINE; // 64.8
 const REPORT_LINE = 28 * LINE; // 33.6
 
@@ -144,9 +143,9 @@ export type C02Plan = {
 };
 
 /**
- * Where each box goes (W-118a). A typed label at family scope: the fixed layout. Otherwise the boxes flow from y 114 (8 pt
+ * Where each box goes (W-118a). A typed label at family scope: the fixed layout. Otherwise the boxes flow from y 94 (8 pt
  * under the report name): [family label, n lines x 64.8] then [date box: scope line(s) and date line, lines x 33.6], each
- * followed by 8 pt, then the rule. The rule must end by y 495: 114 + 64.8n + 8 + 33.6(s + d) + 8 + 3.6 <= 495. Never throws.
+ * followed by 8 pt, then the rule. The rule must end by y 475: 94 + 64.8n + 8 + 33.6(s + d) + 8 + 3.6 <= 475. Never throws.
  */
 export function c02Plan(opts: Pick<C02Options, 'familyLabel' | 'asOnText' | 'scopeLabel' | 'scopeWord'>, measure: Measure): C02Plan {
   const t = c02Text(opts);
@@ -219,6 +218,6 @@ export function renderC02(pptx: PptxPresentation, opts: C02Options): void {
   if (p.family !== null && p.boxes.family) addLine(slide, p.family, p.boxes.family, 'titleSlideName', C02_NAMES.family, p.fixed ? 'middle' : 'top');
   if (p.boxes.date) addLine(slide, p.dateLines.length === 1 ? p.dateLines[0] as string : p.dateLines, p.boxes.date, 'titleSlideReport', C02_NAMES.date, 'top');
   slide.addShape('rect', { ...inchBox(p.boxes.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C02_NAMES.rule });
+  addFooter(slide, { previewMarker: opts.previewMarker, band: PLACEHOLDER_BAND });
   if (opts.logo) addPlaceholderLogo(slide, opts.logo);
-  addFooter(slide, { previewMarker: opts.previewMarker });
 }

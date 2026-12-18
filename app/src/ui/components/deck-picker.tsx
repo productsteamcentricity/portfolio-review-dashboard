@@ -7,6 +7,7 @@
 
 import { useMemo, useState } from 'preact/hooks';
 import { deckInputsOf, exportGateOf, type AppState, type DeckDownload, type Store } from '../store.ts';
+import { REASON_NOT_BUILT } from '../../exports/pptx/deck-picker.ts';
 import { deckPickerScreen, deckPlanOf, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
 
 function downloadOf(d: DeckDownloadVM): DeckDownload {
@@ -29,14 +30,14 @@ function SectionPicks({ section, onPick, onSection }: { section: PickerSectionVM
           </label>
         )}
       <ul class="deck-slides">
-        {section.rows.map((r) => (
+        {section.rows.filter((r) => !r.stateText.endsWith(REASON_NOT_BUILT)).map((r) => (
           <li key={r.id} class={`deck-slide deck-${r.state}`}>
             <label>
               <input type="checkbox" id={`deck-pick-${domId(r.id)}`} checked={r.checked} disabled={r.disabled}
                 onChange={(e) => onPick(r.id, (e.currentTarget as HTMLInputElement).checked)} />
               {' '}{r.title}
             </label>
-            <span class="deck-state">{r.stateText}</span>
+            {r.state === 'selectable' || r.state === 'automatic' ? null : <span class="deck-state">{r.stateText}</span>}
             {r.note ? <span class="deck-note">{r.note}</span> : null}
           </li>
         ))}
@@ -50,7 +51,7 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
   const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
   const inputs = deckInputsOf(state);
   const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
-    [state.review, state.vm, state.performance, state.irr.vm, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error]); // W-176: taxOfDeck
+    [state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error]); // W-176: taxOfDeck
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
@@ -62,34 +63,43 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
       .then((out) => setMessage(out.kind === 'deck' ? { error: false, text: `Saved ${out.result.fileName}.`, ...at } : { error: true, text: out.reason, ...at }))
       .catch((err: unknown) => setMessage({ error: true, text: err instanceof Error ? err.message : String(err), ...at }));
   };
+  const off = (d: DeckDownloadVM): boolean => !gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null;
+  const button = (d: DeckDownloadVM) => (
+    <button type="button" key={d.id} id={`deck-download-${domId(d.id)}`} class={d.id === 'full' ? 'btn btn-primary' : 'btn'}
+      aria-disabled={off(d) ? 'true' : undefined} aria-busy={state.deckBusy === d.id ? 'true' : undefined}
+      aria-describedby="deck-gate" onClick={() => run(d)}>
+      {state.deckBusy === d.id ? d.busyLabel : d.label}
+    </button>
+  );
+  const detail = (d: DeckDownloadVM) => (
+    <li key={d.id} id={`deck-detail-${domId(d.id)}`}>
+      <span class="deck-download-name">{d.label}</span>
+      {d.emptyText !== null
+        ? <p class="gate-reason">{d.emptyText}.</p>
+        : (
+          <>
+            <p class="gate-reason">File: {d.fileName}</p>
+            <p class="gate-reason">Slides: {d.slidesText}.</p>
+          </>
+        )}
+      {d.missingRequired.length > 0 ? (
+        <ul class="gate-reasons">{d.missingRequired.map((m) => <li key={m}>{m}</li>)}</ul>
+      ) : null}
+      {d.left.length > 0 ? (
+        <details class="deck-left">
+          <summary>Not in this deck ({d.left.length})</summary>
+          <ul class="gate-reasons">{d.left.map((l, i) => <li key={`${i}:${l}`}>{l}</li>)}</ul>
+        </details>
+      ) : null}
+    </li>
+  );
+  const main = vm.downloads.filter((d) => d.id === 'full' || d.id === 'picked');
+  const perSection = vm.downloads.filter((d) => d.id !== 'full' && d.id !== 'picked');
   return (
     <div class="deck-picker" id="deck-picker">
-      <p class="muted" id="deck-place-note">{vm.placeNote}</p>
       <p id="deck-scope">{vm.scopeText}</p>
       {vm.markerText ? <p class="muted" id="deck-marker">{vm.markerText}</p> : null}
-      <ul class="deck-sections" aria-label="Slides of the deck">
-        {vm.sections.map((s) => (
-          <SectionPicks key={s.sectionId} section={s}
-            onPick={(id, on) => store.dispatch({ type: 'deck-pick', id, on })}
-            onSection={(on) => store.dispatch({ type: 'deck-pick-section', sectionId: s.sectionId, on })} />
-        ))}
-      </ul>
-      <p id="deck-selected" aria-live="polite">{vm.selectedText}</p>
-      {vm.scopeGaps.length > 0 ? (
-        <ul class="gate-reasons" id="deck-scope-gaps">{vm.scopeGaps.map((g) => <li key={g}>{g}</li>)}</ul>
-      ) : null}
-      <div class="actions">
-        {vm.downloads.map((d) => {
-          const off = !gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null;
-          return (
-            <button type="button" key={d.id} id={`deck-download-${domId(d.id)}`} class={d.id === 'full' ? 'btn btn-primary' : 'btn'}
-              aria-disabled={off ? 'true' : undefined} aria-busy={state.deckBusy === d.id ? 'true' : undefined}
-              aria-describedby="deck-gate" onClick={() => run(d)}>
-              {state.deckBusy === d.id ? d.busyLabel : d.label}
-            </button>
-          );
-        })}
-      </div>
+      <div class="actions">{main.map(button)}</div>
       <div id="deck-gate">
         {vm.blocked !== null ? <p class="gate-reason">{vm.blocked}.</p> : null}
         {gate.canExport ? null : (
@@ -101,30 +111,30 @@ export function DeckPicker({ store, state }: { store: Store; state: AppState }) 
           </>
         )}
       </div>
-      <ul class="deck-downloads">
-        {vm.downloads.map((d) => (
-          <li key={d.id} id={`deck-detail-${domId(d.id)}`}>
-            <span class="deck-download-name">{d.label}</span>
-            {d.emptyText !== null
-              ? <p class="gate-reason">{d.emptyText}.</p>
-              : (
-                <>
-                  <p class="gate-reason">File: {d.fileName}</p>
-                  <p class="gate-reason">Slides: {d.slidesText}.</p>
-                </>
-              )}
-            {d.missingRequired.length > 0 ? (
-              <ul class="gate-reasons">{d.missingRequired.map((m) => <li key={m}>{m}</li>)}</ul>
-            ) : null}
-            {d.left.length > 0 ? (
-              <details class="deck-left">
-                <summary>Not in this deck ({d.left.length})</summary>
-                <ul class="gate-reasons">{d.left.map((l, i) => <li key={`${i}:${l}`}>{l}</li>)}</ul>
-              </details>
-            ) : null}
-          </li>
+      <p id="deck-selected" aria-live="polite">{vm.selectedText}</p>
+      <details class="deck-left" id="deck-choose">
+        <summary>Choose slides</summary>
+      <ul class="deck-sections" aria-label="Slides of the deck">
+        {vm.sections.map((s) => (
+          <SectionPicks key={s.sectionId} section={s}
+            onPick={(id, on) => store.dispatch({ type: 'deck-pick', id, on })}
+            onSection={(on) => store.dispatch({ type: 'deck-pick-section', sectionId: s.sectionId, on })} />
         ))}
       </ul>
+      </details>
+      {vm.scopeGaps.length > 0 ? (
+        <ul class="gate-reasons" id="deck-scope-gaps">{vm.scopeGaps.map((g) => <li key={g}>{g}</li>)}</ul>
+      ) : null}
+      {perSection.length > 0 ? (
+        <details class="deck-left" id="deck-by-section">
+          <summary>Download one section only</summary>
+          <div class="actions">{perSection.map(button)}</div>
+        </details>
+      ) : null}
+      <details class="deck-left" id="deck-details">
+        <summary>File names and the slides of each download</summary>
+        <ul class="deck-downloads">{vm.downloads.map(detail)}</ul>
+      </details>
       {message && message.picks === state.deckPicks && message.scope === state.scopeKey && message.review === state.review ? <p class={message.error ? 'field-error' : 'gate-reason'} role={message.error ? 'alert' : 'status'}>{message.text}</p> : null}
     </div>
   );

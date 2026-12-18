@@ -10,7 +10,7 @@
 import { plainText } from './format.ts';
 
 /** Where the card's sentences come from. */
-export const ERROR_CARD_WORDING = 'default awaiting the owner' as const;
+export const ERROR_CARD_WORDING = 'house default' as const;
 
 /** The longest error message shown on the card (characters); a longer one is cut and says so. Default awaiting the owner. */
 export const ERROR_MESSAGE_MAX = 300;

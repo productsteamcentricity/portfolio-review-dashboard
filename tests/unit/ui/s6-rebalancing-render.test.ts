@@ -492,3 +492,52 @@ describe('W-139 fix round on screen (D125 (3), D127 (4): the Moderator\'s decisi
     assert.deepEqual([els.some((e) => e.props.id === 'ws-add-partial-rebalance-form'), els.find((e) => e.props.id === 'ws-pick-search')?.props.value], [true, 'del']);
   });
 });
+
+describe('W-192 the plan table sorted by a heading and filtered by an action box (screen state only)', () => {
+  test('headings are buttons with aria-sort on the sorted one; the rows in the sort\'s order with their own numbers; the boxes and the strip unchanged', async () => {
+    const Worksheet = (await mod())['Worksheet'] as (p: unknown) => unknown;
+    const vm = worksheetVM(stateOf(FOUR()));
+    const plain = render(h(Worksheet as never, { vm, ui: NO_UI, fns: FNS }));
+    const tree = h(Worksheet as never, { vm, ui: NO_UI, fns: FNS, view: { sort: { key: 'amount', dir: -1 }, filter: null } });
+    const els = elementsOf(tree);
+    const ths = els.filter((e) => e.tag === 'th');
+    assert.deepEqual(ths.map(textOf), ['Row', 'Client', 'Instrument Name', 'Category', 'Product Class', 'Asset Class', 'Amount', '% Allocation', 'Actionables', 'Rationale'], 'the headings\' text unchanged');
+    assert.deepEqual(ths.map((e) => e.props['aria-sort'] ?? null), [null, null, null, null, null, null, 'descending', null, null, null]);
+    const sortButtons = els.filter((e) => e.tag === 'button' && String(e.props.id ?? '').startsWith('ws-sort-'));
+    assert.equal(sortButtons.length, 9);
+    for (const b of sortButtons) assert.equal(b.props.type, 'button', 'a native button: Enter and Space press it');
+    // by hand: Exit 2.00 (row 1), Top-Up 1.00 (row 3), Partial Rebalance 0.50 (row 2), then Retain (row 4: its Amount cell is blank)
+    const order = els.filter((e) => e.tag === 'tr' && typeof e.props['data-key'] === 'string').map((e) => e.props['data-key']);
+    assert.deepEqual(order, ['ws-row-1', 'ws-row-3', 'ws-row-2', 'ws-row-4']);
+    const r = render(tree);
+    assert.equal(r.byId.get('ws-row-3')!.split(' ')[0], '3', 'a row keeps its own number');
+    for (const id of ['ws-box-exit-amount', 'ws-box-retain-pct', 'ws-strip-released', 'ws-line']) assert.equal(r.byId.get(id), plain.byId.get(id), id);
+    checkMarkup(tree, 'sorted');
+  });
+
+  test('a box\'s heading is a button (aria-pressed); the filter shows its rows, the chip clears it, the totals ignore it', async () => {
+    const Worksheet = (await mod())['Worksheet'] as (p: unknown) => unknown;
+    const vm = worksheetVM(stateOf(FOUR()));
+    const plain = render(h(Worksheet as never, { vm, ui: NO_UI, fns: FNS }));
+    const calls: string[] = [];
+    const fns = new Proxy({}, { get: (_t, k) => (...a: unknown[]) => { calls.push(`${String(k)}:${a.map(String).join(',')}`); } });
+    const tree = h(Worksheet as never, { vm, ui: NO_UI, fns, view: { sort: null, filter: 'Top-Up' } });
+    const els = elementsOf(tree);
+    const r = render(tree);
+    const head = els.find((e) => e.props.id === 'ws-box-top-up-filter')!;
+    assert.deepEqual([head.tag, head.props.type, head.props['aria-pressed'], textOf(head)], ['button', 'button', 'true', 'Top-Up']);
+    assert.equal(els.find((e) => e.props.id === 'ws-box-exit-filter')!.props['aria-pressed'], 'false');
+    assert.equal(r.byId.get('ws-box-top-up-heading'), 'Top-Up', 'the heading still names the box (the add button\'s description)');
+    assert.deepEqual(els.filter((e) => e.tag === 'tr' && typeof e.props['data-key'] === 'string').map((e) => e.props['data-key']), ['ws-row-3']);
+    assert.equal(textOf(els.find((e) => e.props.id === 'ws-filter-clear')!), 'Filtered to Top-Up, clear');
+    for (const id of ['ws-box-exit-count', 'ws-box-retain-amount', 'ws-strip-total', 'ws-strip-released', 'ws-strip-unallocated', 'ws-line']) assert.equal(r.byId.get(id), plain.byId.get(id), `${id} ignores the filter`);
+    (els.find((e) => e.props.id === 'ws-filter-clear')!.props.onClick as () => void)();
+    (head.props.onClick as () => void)();
+    (els.find((e) => e.props.id === 'ws-sort-name')!.props.onClick as () => void)();
+    assert.deepEqual(calls, ['onClearFilter:', 'onFilter:Top-Up', 'onSort:name']);
+    checkMarkup(tree, 'filtered');
+    // a filter with no row of its action: the table says so
+    const none = render(h(Worksheet as never, { vm: worksheetVM(stateOf(FOUR().slice(0, 2))), ui: NO_UI, fns: FNS, view: { sort: null, filter: 'Retain' } }));
+    assert.equal(none.byId.get('ws-filter-empty'), 'No instruments assigned to Retain.');
+  });
+});

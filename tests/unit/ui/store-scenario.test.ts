@@ -206,7 +206,7 @@ describe('W-132: the reset table (D72; the ticket check\'s C1 and C2), each case
   }
 
   const KEEPS: [string, (c: Ctx) => void][] = [
-    ['an as-on change (KI-019)', (c) => c.store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 - 1 })],
+    ['an as-on change', (c) => c.store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 - 1 })],
     ['a cleared as-on date', (c) => c.store.dispatch({ type: 'as-on', day: null })],
     ['a family label edit', (c) => c.store.dispatch({ type: 'family-label', label: 'Synthetic Family Label' })],
     ['a client label edit', (c) => c.store.dispatch({ type: 'client-label', clientId: c.store.get().review!.clients[0]!.id, label: 'Synthetic Client Label' })],

@@ -69,7 +69,7 @@ describe('W-39 item 8: the screen\'s top three sectors rank by the engine\'s rul
     /* W-42: the label names the three sectors it adds; the catch-all line is the owner's ruling of 4 Dec 2026, no default mark */
     assert.equal(vm.topThreeLabel, 'Top three sectors together (Bank, IT and Energy)');
     assert.equal(r.byId.get('lt-equity-top3'), 'Top three sectors together (Bank, IT and Energy): 80.00%');
-    assert.equal(vm.sectorsNotRanked, 'Not counted among the largest sectors (the top sectors together above), though in the table and in the total: Others 15.38% (a catch-all line of the source). The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked (the owner\'s ruling of 4 Dec 2026).');
+    assert.equal(vm.sectorsNotRanked, 'Not counted among the largest sectors (the top sectors together above), though in the table and in the total: Others 15.38% (a catch-all line of the source). The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked.');
     assert.equal(r.byId.get('lt-equity-sectors-not-ranked'), vm.sectorsNotRanked);
     /* Others stays a row of the table */
     assert.ok(vm.sectors.rows.some((x) => x.label === 'Others' && x.pct.display.text === '15.38%'));
@@ -90,7 +90,7 @@ describe('W-39 item 8: the screen\'s top three sectors rank by the engine\'s rul
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:alpha', label: 'Alpha Ltd.', pct: 20, marketCap: null },
       { key: 'name:beta', label: 'Beta Ltd.', pct: 10, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
     const { vm, r } = screen(scope);
-    assert.equal(vm.companiesNotRanked, 'Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though in the table and in the total: Others 30.00% (a line that names no company); Short Ltd. -5.00% (a line of 0 or below). Lines of 0 or below are never ranked (the owner\'s ruling of 4 Dec 2026). Leaving lines that name no company out of the ranking is a default, not yet confirmed by the owner.');
+    assert.equal(vm.companiesNotRanked, 'Left out of the top 10 companies figure the observations use (this screen lists the company lines in its table and shows no top 10 companies figure), though in the table and in the total: Others 30.00% (a line that names no company); Short Ltd. -5.00% (a line of 0 or below). Lines of 0 or below are never ranked. The ranking leaves out lines that name no company.');
     assert.equal(r.byId.get('lt-equity-companies-not-ranked'), vm.companiesNotRanked);
     assert.ok(vm.companies.rows.some((x) => x.label === 'Others'));
     assert.ok(r.text.includes('Top 20 company lines, '));
@@ -118,7 +118,7 @@ describe('W-39 item 9: the engine\'s reason for a top figure of a scope with onl
       assert.equal(t.pct.kind, 'missing');
       const reason = t.pct.kind === 'missing' ? t.pct.reason : '';
       assert.doesNotMatch(reason, /no holding of the scope has a sector split/);
-      assert.equal(reason, 'the scope\'s only sector lines are never ranked: the source\'s catch-all sectors, never ranked by the owner\'s ruling of 4 Dec 2026 ("Never rank it"): Others (70.00%), Miscellaneous (30.00%)');
+      assert.equal(reason, 'the scope\'s only sector lines are never ranked: the source\'s catch-all sectors, never ranked: Others (70.00%), Miscellaneous (30.00%)');
     }
   });
 
@@ -126,7 +126,7 @@ describe('W-39 item 9: the engine\'s reason for a top figure of a scope with onl
     const e = equityOf([ltRow('Papa Flexi Cap Fund-Reg(G)', 1)], (x) => ({ ...x, lt: { ...x.lt, equity: { ...x.lt.equity!, sectors: [], companies: [
       { key: 'name:others', label: 'Others', pct: 30, marketCap: null }, { key: 'name:short', label: 'Short Ltd.', pct: -5, marketCap: null }] } } }));
     const reason = e.top10.pct.kind === 'missing' ? e.top10.pct.reason : '';
-    assert.equal(reason, 'the scope\'s only company lines are never ranked: lines that name no company, not ranked by a default awaiting the owner: Others (30.00%); lines of 0 or below, never ranked by the owner\'s ruling of 4 Dec 2026: Short Ltd. (-5.00%)');
+    assert.equal(reason, 'the scope\'s only company lines are never ranked: lines that name no company, not ranked: Others (30.00%); lines of 0 or below, never ranked: Short Ltd. (-5.00%)');
     assert.equal(e.sectorTop3.pct.kind === 'missing' ? e.sectorTop3.pct.reason : '', 'no holding of the scope has a sector split');
   });
 });

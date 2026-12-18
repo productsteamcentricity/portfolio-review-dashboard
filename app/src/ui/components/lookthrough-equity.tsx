@@ -44,9 +44,13 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
         </ul>
         {vm.why.length > 0 ? <p class="muted" id="lt-equity-why">{vm.why.join(' ')}</p> : null}
         <CoverageLine id="lt-equity-coverage" coverage={vm.coverage} />
-        <LtTableView id="lt-equity-effective" caption="Effective equity, share of the scope's market value" rows={vm.effective} unit={unit} labelHead="Equity" />
-        <LtTableView id="lt-allocation" caption="Market value split by look-through: net equity, debt and cash, the rest" rows={allocation.rows} total={allocation.total} unit={unit} labelHead="Line" />
-        <LtTableView id="lt-allocation-beside" caption="Beside the split, not added to it" rows={allocation.beside} unit={unit} labelHead="Line" />
+        <div class="group-cols">
+          <div>
+            <LtTableView id="lt-equity-effective" caption="Effective equity, share of the scope's market value" rows={vm.effective} unit={unit} labelHead="Equity" />
+            <LtTableView id="lt-allocation-beside" caption="Beside the split, not added to it" rows={allocation.beside} unit={unit} labelHead="Line" />
+          </div>
+          <LtTableView id="lt-allocation" caption="Market value split by look-through: net equity, debt and cash, the rest" rows={allocation.rows} total={allocation.total} unit={unit} labelHead="Line" />
+        </div>
         <p class="muted" id="lt-equity-positions">
           {vm.positions.label}: <FigureText figure={vm.positions.total} />; different companies: <FigureText figure={vm.positions.unique} />;
           of which named without an ISIN: <FigureText figure={vm.positions.byName} />.

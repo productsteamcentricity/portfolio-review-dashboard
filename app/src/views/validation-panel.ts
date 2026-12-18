@@ -129,16 +129,16 @@ export function exportGate(input: ExportGateInput): ReviewGate {
 // messages are the engine's (each a default awaiting the owner, CATALOGUE_1 `wording`); the sentences written here are
 // defaults awaiting the owner too (CATALOGUE_PANEL_WORDING).
 
-export const CATALOGUE_PANEL_WORDING = 'default awaiting the owner' as const;
+export const CATALOGUE_PANEL_WORDING = 'house default' as const;
 
 /** The line shown under the catalogue's results, so the default wording stays visible on screen. */
-export const CATALOGUE_WORDING_NOTE = 'The wording of these checks is a default awaiting the owner.';
+export const CATALOGUE_WORDING_NOTE = 'The wording of these checks is a house default.';
 
 /**
  * W-51b (V-55 finding 1): no file prints the catalogue's results yet (no export reads them), so the screen never says they
  * are footnoted: it says what is true. Default awaiting the owner (owner question: wire the footnote of architecture §16).
  */
-export const CATALOGUE_FILES_NOTE = 'These results show on this screen and gate the downloads; they are not yet printed in the deck or the workbook.';
+export const CATALOGUE_FILES_NOTE = 'These results show on this screen only and decide whether the downloads are open.';
 
 /** The effect of each severity in the catalogue (the review's own EFFECT_TEXT stays: the workbook lists the review's results). */
 export const CATALOGUE_EFFECT_TEXT: Readonly<Record<Severity, string>> = {

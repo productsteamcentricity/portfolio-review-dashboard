@@ -18,6 +18,7 @@ import { inchBox } from '../units.ts';
 import { typeSize } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { proseCopy } from '../prose.ts';
+import { MORE_NOTES } from './C-08-asset-allocation.ts';
 import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders } from './C-21-holdings-sheet.ts';
 import { renderFlow, type FlowTable } from './C-15-analytics-equity.ts';
 import type { HoldSheetVM, ImpactVM } from '../../../views/rebalancing-after.ts';
@@ -63,7 +64,7 @@ export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult 
   const lefts = widths.map(() => T.margin[3] as number);
   const headerH = measuredRowHeight(spec.heads, widths, lefts, true, spec.measure);
   const heights = spec.rows.map((r) => measuredRowHeight(r.cells.map((c) => c.text), widths, lefts, r.total === true || r.cells.some((c) => c.bold), spec.measure));
-  const foot = (): ReturnType<typeof fitFootnote> => fitFootnote([...spec.lead, ...spec.general], spec.measure, [...spec.lead]);
+  const foot = (): ReturnType<typeof fitFootnote> => fitFootnote([...spec.lead, ...spec.general], spec.measure, [...spec.lead], MORE_NOTES);
   const room = { top: T.y, bottom: T.bottom };
   const pages = spec.rows.length === 0
     ? [{ rows: [] as WideRow[], continued: false, repeated: 0 }]
@@ -99,8 +100,11 @@ export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult 
 // C-27 the proposal (live __rebalSlides): one row per plan row, its proposed funds one per line
 
 export const C27_HEADS = ['Client', 'Instruments Name', 'Amount', '% Allocation', 'Actionables', 'Proposed Funds', 'Amount / %', 'Rationale'] as const;
-/** Points; the live slide's inches (CW) times 72, scaled to the 934 pt table. Default awaiting the owner. */
-export const C27_COLW = [83, 205, 83, 54, 97, 166, 86, 160] as const;
+/** Points, 934 in all. The live columns gave the rationale 160 pt, so a plan of twelve rows took nine slides: the rationale is
+ * the wide column here (the Moderator's choice under the owner's delegation, D209). */
+export const C27_COLW = [66, 160, 62, 56, 82, 136, 76, 296] as const;
+/** An amount as the slide prints it: the live slide's two decimals (the screen's box keeps the stored digits, fullText). */
+const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? Number(text).toFixed(2) : text);
 
 export type ProposalVM = Extract<WorksheetVM, { kind: 'review' }>;
 
@@ -109,7 +113,7 @@ export function c27Rows(vm: ProposalVM): WideRow[] {
   const u = vm.unit;
   const rows: WideRow[] = vm.rows.map((r) => {
     const sub = [r.asset, r.product, r.category].filter((x) => x !== '').join(' · ');
-    const amount = r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'qty' ? r.amount.amount : r.amount.kind === 'add' ? r.amount.amount : '';
+    const amount = twoDp(r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'qty' ? r.amount.amount : r.amount.kind === 'add' ? r.amount.amount : '');
     const pct = r.amount.kind === 'exit' ? `${r.amount.pct}%` : r.amount.kind === 'qty' && r.amount.pct !== '' ? `${r.amount.pct}%` : '—';
     const dests = r.dests ?? [];
     return {
@@ -121,7 +125,7 @@ export function c27Rows(vm: ProposalVM): WideRow[] {
         { text: pct },
         { text: r.action, fill: 'tan', color: 'ink', bold: true },
         { text: dests.length ? dests.map((d) => d.name).join('\n') : '—', align: 'left' },
-        { text: dests.length ? dests.map((d) => `${d.cell.amount} / ${d.cell.pct === '' ? '—' : `${d.cell.pct}%`}`).join('\n') : '—' },
+        { text: dests.length ? dests.map((d) => `${twoDp(d.cell.amount)} / ${d.cell.pct === '' ? '—' : `${d.cell.pct}%`}`).join('\n') : '—' },
         { text: r.rationale || '—', align: 'left' },
       ],
     };

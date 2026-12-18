@@ -254,16 +254,16 @@ export function yearsShown(derived: DerivedRealised | null, realised: RealiseRes
 export const AFTER_AS_ON_RULE = 'capital-gains.after-as-on-date';
 
 /** F-1: why the statement's exemption already used is withheld from the harvest (Q-52). */
-export const WITHHELD_REASON = 'the as-on year\'s realised figure of this client is PARTIAL or not known (the IRR file shows sales the capital-gains statement leaves out, a statement lot has an unknown gain, or the year is INSUFFICIENT EVIDENCE), so the exemption already used is not known (Q-52)';
+export const WITHHELD_REASON = 'the as-on year\'s realised figure of this client is PARTIAL or not known (the IRR file shows sales the capital-gains statement leaves out, a statement lot has an unknown gain, or the year is INSUFFICIENT EVIDENCE), so the exemption already used is not known';
 /**
  * Round 7a (N-2 of the round 6 review): why the statement's exemption already used is withheld when the as-on year's
  * realised figure is complete but the exemption applied is PARTIAL (a lot of the person-year not computed, round 6).
  */
-export const WITHHELD_PARTIAL_REASON = "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known (Q-52)";
+export const WITHHELD_PARTIAL_REASON = "the statement's exemption used is PARTIAL (a lot of the person-year is not computed), so the exemption already used is not known";
 /** Round 7b (FU-3 of the round 7a review): why a statement exemption applied that is itself not available is withheld. */
-export const withheldMissingReason = (reason: string): string => `the statement's exemption used is not available (${reason}), so the exemption already used is not known (Q-52)`;
+export const withheldMissingReason = (reason: string): string => `the statement's exemption used is not available (${reason}), so the exemption already used is not known`;
 /** F-1: the label of a harvest whose statement exemption was withheld (round 7a: a PARTIAL exemption applied too). */
-export const EXEMPTION_WITHHELD = 'exemption not applied: the as-on year\'s realised figure or the statement\'s exemption used is PARTIAL or not known, so the exemption already used is not known (Q-52)';
+export const EXEMPTION_WITHHELD = 'exemption not applied: the as-on year\'s realised figure or the statement\'s exemption used is PARTIAL or not known, so the exemption already used is not known';
 
 /**
  * F-1 (Q-52): the statement's person-years as the harvest reads them. In the as-on year, a review person's
@@ -453,7 +453,7 @@ export function reviewTax(input: ReviewTaxInput, opts: ReviewTaxOptions): Review
       lots,
       // F-2 and C4-3: the contract form of every record, a gain not known a labelled missing Value (never 0).
       positions: records.map((record) => ({
-        record, position: toTaxPosition(record, { facts: holdingById.get(record.holdingId) ?? null, prov: { ...rollup.prov, method: 'FIFO tax lots of the holding to the as-on date (E-41)' } }),
+        record, position: toTaxPosition(record, { facts: holdingById.get(record.holdingId) ?? null, prov: { ...rollup.prov, method: 'FIFO tax lots of the holding to the as-on date' } }),
       })),
       rollup,
       unrealised: irr ? rollup.legacy.unrealised : { st: na(MISSING_TEXT.unrealised), lt: na(MISSING_TEXT.unrealised) },

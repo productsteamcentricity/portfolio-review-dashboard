@@ -113,12 +113,12 @@ describe('C-10 the hand example, cell by cell', () => {
     assert.ok(Math.abs(vm.matrices.client.columns.reduce((t, c) => t + valueOf(c.cmv), 0) - fam) < 1e-6);
   });
 
-  test('title, heading, chart, table (two slides), every cell the screen\'s own text', async () => {
+  test('title, heading, chart, the table beside it (D209), every cell the screen\'s own text', async () => {
     const { bytes, result, inv } = await deck(vm, review.totals.counts.withoutDistributor);
-    assert.equal(result.pages, 2);
+    assert.equal(result.pages, 1);
     assert.deepEqual(faultLines(packageFaults(readPackage(bytes))), []);
     const s = inv.slides[0]!;
-    assert.deepEqual(inv.slides.map((x) => x.shapes.find((y) => y.name === 'chrome title')!.text), ['DISTRIBUTOR ALLOCATION (1/2)', 'DISTRIBUTOR ALLOCATION (2/2)']);
+    assert.deepEqual(inv.slides.map((x) => x.shapes.find((y) => y.name === 'chrome title')!.text), ['DISTRIBUTOR ALLOCATION']);
     assert.equal(s.shapes.find((x) => x.name === N.heading)!.text, C10_HEADING);
     assert.equal(C10_HEADING, 'Asset mix of each distributor (% of that distributor\'s market value)');
     assert.equal(s.shapes.find((x) => x.name === N.tableLabel)!.text, `Distributor Allocation ${vm.meta.unitHeader}`);
@@ -211,7 +211,9 @@ describe('C-10 holdings that name no distributor, left out of the chart, roundin
 describe('D49 (e) and code review F2 in the shared builder (C-10 and C-09)', () => {
   // Unknown (an asset name the app does not recognise) is the last class: its table row lands on slide 2, its segment
   // is drawn on slide 1.
-  const rows = [...HAND, row('One', 'Mystery Bucket', 0.8, { dist: 'East' })];
+  // Six clients and six distributors: more than the five columns that stand beside the chart (D209).
+  const rows = [...HAND, row('One', 'Mystery Bucket', 0.8, { dist: 'East' }),
+    ...['North', 'South', 'Central', 'Coast'].map((d, i) => row(`Client ${i + 4}`, 'Equity', 1, { dist: d }))];
   for (const level of ['distributor', 'client'] as const) {
     test(`${level}: the note that explains the Unknown segment prints on the chart's slide`, async () => {
       const { review, vm } = run(rows, `c10-unknown-${level}`);

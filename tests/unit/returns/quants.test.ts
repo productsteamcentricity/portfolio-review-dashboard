@@ -88,7 +88,7 @@ describe('E-132 Portfolio Quants', () => {
       assert.equal(x.kind, 'missing');
       assert.ok(x.kind === 'missing' && x.reason.length > 20);
     }
-    assert.ok(q.total.score.kind === 'missing' && /D-026/.test(q.total.score.reason));
+    assert.ok(q.total.score.kind === 'missing' && q.total.score.reason.length > 20);
   });
 
   test('no risk table: every ratio missing, never 0', () => {

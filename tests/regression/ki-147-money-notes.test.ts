@@ -107,7 +107,7 @@ describe('the money notes count what changes a figure and name the column the fi
     const gl = review.issues.filter((i) => /^base-file\.money-(invalid|disagree)$/.test(i.ruleId));
     assert.deepEqual(gl.map((i) => [i.ruleId, i.severity, i.status]),
       [['base-file.money-invalid', 'Information', 'resolved'], ['base-file.money-disagree', 'Information', 'resolved']]);
-    for (const i of gl) assert.match(i.message, /; no figure uses the file's gain or loss \(OD-18\)\.$/);
+    for (const i of gl) assert.match(i.message, /; no figure uses the file's gain or loss\.$/);
     assert.match(gl[0]!.message, /^1 holding has text that is not an amount in "Total Gain\/Loss \(Cr\.\)" \(row 2\), so its gain or loss is invalid source data; "Total Gain\/Loss \(Lakh\)" is not used instead;/);
     // The import report (the validation panel of section 1) logs them; the workbook's Audit Log lists them.
     const info = buildValidationPanel(review.issues).groups.find((g) => g.severity === 'Information')!;

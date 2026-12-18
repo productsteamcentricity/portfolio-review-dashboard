@@ -73,7 +73,7 @@ export function scopeLine(scope: ScopeLookthrough): LtLine {
 }
 
 /** W-55b (V-53 F3): the engine's observation figures this sheet leaves out (the screen does not show them). */
-export const LEFT_OUT_NOTE = 'The ten largest companies together and the two largest sectors together (figures of the observations, not shown on the screen) are not in this sheet; whether to add them is with the owner.';
+export const LEFT_OUT_NOTE = 'The ten largest companies together and the two largest sectors together (figures of the observations, not shown on the screen) are not in this sheet.';
 
 export const LT_SHEET_HEADERS = {
   block: 'Block', name: 'Name', kind: 'Kind', cr: 'Crore', pct: 'Share (%)', shareOf: 'Share Of', value: 'Value', unit: 'Unit',

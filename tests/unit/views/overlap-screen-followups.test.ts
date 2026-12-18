@@ -111,7 +111,7 @@ describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line
     const { r } = screen(hand(2));
     assert.equal(r.byId.get('overlap-measure'), OVERLAP_MEASURE_NOTE);
     assert.equal(OVERLAP_MEASURE_NOTE, 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".');
-    assert.ok(!/default awaiting the owner/.test(OVERLAP_MEASURE_NOTE));
+    assert.ok(!/house default/.test(OVERLAP_MEASURE_NOTE));
     /* W-85: no hybrid fund ticked, no list of the hybrid funds */
     assert.equal(r.byId.has('overlap-hybrid-note'), false);
   });
@@ -179,7 +179,7 @@ describe('W-37 Part 1 e: the pairs list is capped, with a true "showing n of m"'
     assert.equal(s.vm.counts.pairsListed, 200);
     assert.equal(s.vm.pairs.length, 200);
     assert.equal(elements(s.node, (t, p) => t === 'tr' && typeof p['data-key'] === 'string' && (p['data-key'] as string).startsWith('overlap.pair.')).length, 200);
-    assert.equal(s.r.byId.get('overlap-pairs-shown'), 'Showing 200 of 300 pairs at or above 1.00%, the largest first: the list stops at 200 rows (a default awaiting the owner); a higher threshold or fewer funds ticked lists fewer pairs.');
+    assert.equal(s.r.byId.get('overlap-pairs-shown'), 'Showing 200 of 300 pairs at or above 1.00%, the largest first: the list stops at 200 rows; a higher threshold or fewer funds ticked lists fewer pairs.');
     assert.equal(s.r.byId.get('overlap-counts'), '300 of 300 pairs among the 25 selected funds are at or above 1.00%.');
     /* the largest first: the first drawn is 47.00% (funds 23 and 24), the last drawn the 200th largest */
     assert.equal(s.vm.pairs[0]!.figure.display.text, '47.00%');

@@ -64,7 +64,7 @@ describe('DIV-09 on typed rows', () => {
     assert.equal(x.text!.parts.diagnosis, DIV_09_BANK_E.replace('{n}', '2').replace('{category}', 'Value / Contra').replace('{min_as}', '35.00%').replace('{max_as}', '72.87%').replace('{index}', 'Nifty 500').replace('{sleeve_as}', '42.87%'));
     assert.equal(x.text!.parts.diagnosis, 'Individually the 2 Value / Contra funds are 35.00% to 72.87% different from the Nifty 500; combined, the sleeve is only 42.87% different.');
     assert.equal(x.text!.parts.implication, `${DIV_09_BANK_I.replace('{dup_share}', '57.13%')} By weight, 61.50% of the equity book is held exactly as the Nifty 500 holds it (20.00% of the equity book is cash or holdings that cannot be matched to a listed company).`);
-    assert.equal(x.text!.parts.evidence, 'The Value / Contra sleeve: active share 42.87% of its pooled portfolio against the Nifty 500, its category index (index proxied by Test Nifty 500 Index Fund-Reg(G), holdings of 2026-10-31); 26.44% of the sleeve is cash or holdings that cannot be matched to a listed company, and counts as different from the index.');
+    assert.equal(x.text!.parts.evidence, 'The Value / Contra sleeve: active share 42.87% of its pooled portfolio against the Nifty 500, its category index (index proxied by Test Nifty 500 Index Fund-Reg(G), holdings of 31 Oct 2026); 26.44% of the sleeve is cash or holdings that cannot be matched to a listed company, and counts as different from the index.');
     assert.deepEqual(lintObservationText(x.text!.full), []);
     assert.equal(x.withheldParts, undefined, 'no sentence of DIV-09 advises');
     assert.deepEqual([x.observation.driver, x.observation.swot, x.observation.severity], ['return', ['W'], 'watch']);

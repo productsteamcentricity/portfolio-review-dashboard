@@ -49,7 +49,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // The new tabs of 17 Dec 2026 (IPS, MF Analysis, Cost, Taxation, Rebalancing, Current vs Sample, AI Analyst): re-pinned after comparing
 // every file with the base: each deck is the base deck plus the new slides and their section dividers; each workbook differs only
 // in the Audit Log's line about the deck (its slide list, bytes and SHA-256); no other slide or cell moves.
-const W115A_DECKS = '21ff13ba254cec6b3487327d083d1870bd614a66bd9ac5836c67279aa00058dc';
+// The batch of 18 Dec 2026 (the same figures, slides and inputs as the live page): re-pinned after comparing every file with the
+// released one by slide title and sheet name. What moved: insight lines, at-a-glance and SWOT slides, Direct Equity, every client's
+// holdings, Performance columns, a holding's XIRR from the transactions file, the MF Analysis amounts in the file's own unit, the
+// Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
+// Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
+// but the Audit Log's line about the deck.
+// Re-pinned on 17 Dec 2026 (D230): on the Holdings slides a group that runs over two slides prints its subtotal where it starts.
+const W115A_DECKS = '7b2accd9dfad6e5a5dfac8050c44cef160241f068ebc4735ca62b855184e569a';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
@@ -57,8 +64,8 @@ const W115A_DECKS = '21ff13ba254cec6b3487327d083d1870bd614a66bd9ac5836c67279aa00
 // W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
 const TWO_FAMILIES = [
-  'pptx 32c2868734f4fa002e3403c042d641712da7b908ffc5989aae19369e10f973b4 xlsx dad178a46c53bb4c3a21c45b01144b3e75e0f8aa0f95a56f5c51f708d9acb15c',
-  'pptx 50e928cb19926c5e01548a8ee685d02c85c50c4639239b3736b5f310fdd71c6d xlsx bdfe1e882d67f3c10a422490202d41f3d87b975a888ae92701721fab4d8021fc',
+  'pptx d008c4767d7b184984e7361c96f7213d95b67569dac8cdfecdf3e0320b37ac28 xlsx 384d523319e4a4ce2897c49e7a1d42da33888a9c8dcbedf29bd3561fcab7a5a2',
+  'pptx 77c29bfb7363908b50c7123aead1a9fd3066c7e7ba4bf818a462c52c461d891b xlsx 339e3352cb7f5fe51402cee30473c10833327060c958d0f9c2bd12542efaddb9',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

@@ -49,7 +49,7 @@ export function clientHoldingsSheet(ctx: BuildContext, client: HoldingsClientVM,
       ...valueCells(r.allocationPct),
       ...valueCells(r.xirr),
       ...valueCells(r.bmXirr),
-      strCell(BASIS_TEXT[r.xirrSource]),
+      strCell(r.holdingSource === 'irr-file' ? BASIS_TEXT.irr : BASIS_TEXT[r.xirrSource]), // W-186 (D213): a holding joined to its transactions
       ...valueCells(r.absReturnPct),
     ]);
     rowStyles.push(ROW_STYLE[r.level]);

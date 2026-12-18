@@ -1,5 +1,5 @@
 // The application shell: the nine sections of the brief (M1.2), with sections 1 and 2 built in M1.4 and the others
-// still empty-state panels. The navigation, the preview banner and the MF Screener link are static HTML written by
+// still empty-state panels. The navigation, the preview banner (a preview build only, W-189) and the MF Screener link are static HTML written by
 // scripts/build.mjs, so the page is readable without JavaScript and the one remote URL can be checked in its exact
 // form (D-027). This component renders the review bar and the panel of the selected section, and marks the matching
 // navigation link. It holds the store above the panels, because only the active panel is mounted: switching sections
@@ -44,6 +44,18 @@ export type Library = { name: string; version: string; license?: string | null; 
 export type BuildInfo = { channel?: string; buildId?: string; libraries?: Library[] };
 
 export const SECTIONS: readonly Section[] = config.sections;
+
+/** W-189: the document title of a section; a release build's says nothing of a preview. */
+export function documentTitleOf(sectionTitle: string, channel: BuildStamp['channel']): string {
+  return channel === 'release' ? `${sectionTitle} | Centricity Portfolio Review` : `${sectionTitle} | Portfolio Review preview`;
+}
+
+/** W-189: the footer's first sentences by channel; a release build's says nothing of a preview. */
+export function footerLead(channel: BuildStamp['channel']): string {
+  return channel === 'release'
+    ? 'It works offline: nothing on this page is sent anywhere.'
+    : 'Preview build, not for client use. It works offline: nothing on this page is sent anywhere.';
+}
 
 /** The section named by a location hash ("#overview"), or null when the hash names none. */
 export function sectionFromHash(hash: string): Section | null {
@@ -162,11 +174,11 @@ function SlotCard({ slot }: { slot: Slot }) {
 // count moves focus to the heading, also when the section stays the same. The effect runs after the browser has
 // painted, so after the browser's own fragment navigation, which leaves focus on the document because the target
 // <section> is not focusable.
-function ArrivingTable({ section, built }: { section: Section; built: boolean }) {
+function ArrivingTable({ section }: { section: Section }) {
   if (section.arriving.length === 0) return null;
   return (
     <table class="arriving">
-      <caption>{built ? 'What arrives next, by milestone' : 'What arrives, by milestone'}</caption>
+      <caption>What arrives, by milestone</caption>
       <thead>
         <tr>
           <th scope="col">Milestone</th>
@@ -231,15 +243,12 @@ function SectionPanel({ section, focusRequest, content, store, pre, resetToken }
           {(section.slots ?? []).filter((slot) => !LIVE_SLOTS.has(slot.id)).map((slot) => (
             <SlotCard key={slot.id} slot={slot} />
           ))}
-          <div class="empty-state arriving-next">
-            <ArrivingTable section={section} built />
-          </div>
         </>
       ) : (
         <>
           <div class="empty-state">
             <p class="empty-lead">Nothing to show yet: this section is still being built.</p>
-            <ArrivingTable section={section} built={false} />
+            <ArrivingTable section={section} />
           </div>
           {(section.slots ?? []).map((slot) => (
             <SlotCard key={slot.id} slot={slot} />
@@ -332,7 +341,7 @@ export function App({ build, store, logos, chart }: {
 
   useEffect(() => {
     markNavigation(active.id);
-    document.title = `${active.title} | Portfolio Review preview`;
+    document.title = documentTitleOf(active.title, build.channel);
   }, [active.id]);
 
   const content = active.id === 'uploads' ? <S1Uploads store={store} state={state} logos={logos} />
@@ -356,7 +365,7 @@ export function App({ build, store, logos, chart }: {
         pre={active.id === 'uploads' ? <S1BaseFile store={store} state={state} /> : null} resetToken={state.reviewSerial} />
       <footer class="app-footer">
         <p>
-          Preview build, not for client use. It works offline: nothing on this page is sent anywhere.
+          {footerLead(build.channel)}
           {build.libraries.length > 0
             ? ` Built with ${build.libraries.map((l) => `${l.name} ${l.version}`).join(', ')}.`
             : ''}

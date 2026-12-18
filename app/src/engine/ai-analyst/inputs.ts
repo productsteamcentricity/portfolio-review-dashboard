@@ -94,6 +94,8 @@ export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax:
     tax,
     unit: review.displayUnit,
     packLoaded,
+    // W-186 (D213): the holdings' XIRR and BMXIRR are the review's (holding-returns.ts); this says whether any is the IRR file's
+    ...(included.some((h) => h.returnsAsLoaded !== undefined) ? { xirrFromIrr: true } : {}),
   };
 }
 

@@ -60,7 +60,9 @@ const masked = (t: string): string => t.replace(/-?₹-?/g, '₹').replace(/-?\d
 
 describe('W-182: the Tax signal against the live aiaCompute, with an IRR file', () => {
   let got: Promise<{ N: AiaResult; L: AiaResult; before: AiaResult; s: Awaited<ReturnType<typeof store>>['s'] }> | null = null;
-  const get = () => (got ??= (async () => { const { s, before } = await store(); return { N: s.get().aiAnalyst!, L: live('taxOnly'), before, s }; })());
+  // W-186 (D213, replacing D206): the new app's holdings take the IRR file's XIRR and BMXIRR as the live page does, so the
+  // draft is compared with the live aiaCompute WITH the IRR file (it was 'taxOnly', the base file's XIRR)
+  const get = () => (got ??= (async () => { const { s, before } = await store(); return { N: s.get().aiAnalyst!, L: live('withIrr'), before, s }; })());
 
   test('every holding: the Tax signal word for word (numbers masked), its verdict and evidence; composite, action, conviction', async () => {
     const { N, L } = await get();
@@ -77,7 +79,7 @@ describe('W-182: the Tax signal against the live aiaCompute, with an IRR file', 
         assert.deepEqual((t.evidence as Any)[k], (u.evidence as Any)[k], `${r.name}: evidence ${k}`);
       }
       assert.deepEqual([r.composite, r.assessed, r.conviction, r.action], [l.composite, l.assessed, l.conviction, l.action], r.name);
-      assert.ok(Math.abs(r.release - l.release) <= 0.005 + 1e-9, `${r.name}: release ${r.release} against ${l.release} (OD-19)`);
+      assert.ok(Math.abs(r.release - l.release) <= 0.005 + 1e-9, `${r.name}: release ${r.release} against ${l.release}`);
       r.rationale.forEach((x, k) => assert.equal(masked(x.text), masked(l.rationale[k]!.text), `${r.name}: rationale ${x.kind}`));
     });
     // the not-assessed branches (no class, not reconciled, not split) are worked by hand in tests/unit/ai-analyst/plan.test.ts
@@ -85,7 +87,7 @@ describe('W-182: the Tax signal against the live aiaCompute, with an IRR file', 
     assert.deepEqual(N.notAssessed.map((x) => [x.name, x.assessed]), L.notAssessed.map((x) => [x.name, x.assessed]));
   });
 
-  test('the live page with the IRR file: the same Tax signal; the Performance signal differs (KI-100, listed, not W-182)', async () => {
+  test('the live page with the IRR file: the same Tax signal; the same Performance signal (KI-100; W-186, D213)', async () => {
     const { N } = await get();
     const L = live('withIrr');
     N.recs.forEach((r) => {
@@ -95,7 +97,8 @@ describe('W-182: the Tax signal against the live aiaCompute, with an IRR file', 
     });
     // live: an instrument of the IRR file takes the file's XIRR (KI-100); this file has no benchmark flows, so no BMXIRR
     assert.equal(L.recs[0]!.signals.find((x) => x.id === 'perf')!.text, 'No return history is available for this holding.');
-    assert.match(N.recs.find((x) => x.name === L.recs[0]!.name)!.signals.find((x) => x.id === 'perf')!.text, /^Realised XIRR 10\.00% against benchmark 9\.00%/);
+    // W-186 (D213): the new app reads the same figures, so the same sentence (it read the base file's 10.00% against 9.00% before)
+    assert.equal(N.recs.find((x) => x.name === L.recs[0]!.name)!.signals.find((x) => x.id === 'perf')!.text, 'No return history is available for this holding.');
   });
 
   test('tax moves the draft: the IRR file changes at least one composite; without it every Tax signal is the live "no history" sentence', async () => {

@@ -1,0 +1,373 @@
+{
+ "schema": "both-dashboards-ledger-v1",
+ "area": "the live page and the new dashboard on the same books (W-184)",
+ "test": "tests/parity/both-dashboards.test.ts",
+ "notes": [
+  "Read by tests/parity/both-dashboards.ts; the first entry that matches a difference names it. subject, key, field, live and new are regular expressions (subject matches whole).",
+  "status decided: the reference is the decision or ruling. status open: recorded, not yet decided; the reference is its number in the W-184 report.",
+  "within: the two figures differ by no more than this (a rounding or a small ruling), so a larger move is new."
+ ],
+ "entries": [
+  {
+   "id": "BD-01",
+   "status": "decided",
+   "subject": "holding sheet|impact|post equity|post debt|rebalancing",
+   "mode": "RO",
+   "reference": "E-65 (Q-58), E-66, E-68, E-87: shown with a plan only",
+   "note": "Printed only With Rebalancing; the live page prints them in every deck and workbook.",
+   "kind": "only-live"
+  },
+  {
+   "id": "BD-32",
+   "status": "open",
+   "kind": "only-live",
+   "subject": "ai analyst|current vs sample",
+   "mode": "RO",
+   "reference": "W184-10",
+   "note": "differs, see W184-10"
+  },
+  {
+   "id": "BD-02",
+   "status": "decided",
+   "subject": "ai analyst",
+   "kind": "differs",
+   "field": "^(release.*|released.*|rebal. amount)$",
+   "reference": "OD-19",
+   "note": "Release amounts are not rounded to two decimals of the unit before they are used."
+  },
+  {
+   "id": "BD-03",
+   "status": "decided",
+   "subject": "ai analyst",
+   "reference": "E-46 (KI-013: the fund ranks are session data, not embedded); D206 (a holding's XIRR in the AI Analyst)",
+   "note": "Scores, destinations, composites and the sentences built on them follow the inputs loaded. Attributed by rule, not traced cell by cell."
+  },
+  {
+   "id": "BD-04",
+   "status": "decided",
+   "subject": "ips",
+   "key": "(asset type > (equity|debt|commodities.*)|listed equity|international equity|cash & cash equivalent)$",
+   "reference": "OD-13 (IP-01)",
+   "note": "Asset-type, listed, international and cash rows are measured on the OD-13 basis."
+  },
+  {
+   "id": "BD-05",
+   "status": "decided",
+   "subject": "ips",
+   "key": "(unlisted|bbb & below)",
+   "reference": "OD-13 (IP-02), port rule 2b (IP-03)",
+   "note": "A row that is not measured is a dash.",
+   "kind": "differs",
+   "new": "^—$"
+  },
+  {
+   "id": "BD-07",
+   "status": "decided",
+   "subject": "ips|debt|post debt|impact",
+   "kind": "differs",
+   "reference": "LT-23 (the owner's ruling of 3 Dec 2026 on hybrid schemes)",
+   "note": "Hybrid schemes' negative vendor rows are counted, so debt shares move by up to 0.01 point.",
+   "within": 0.0101
+  },
+  {
+   "id": "BD-08",
+   "status": "decided",
+   "subject": "cost",
+   "field": "exp. ratio",
+   "key": "(subtotal|total)",
+   "reference": "W-191 (W184-8)",
+   "note": "A subtotal's expense ratio is left blank: the schemes' ratios added up are not the ratio of the subtotal.",
+   "kind": "differs",
+   "new": "^$"
+  },
+  {
+   "id": "BD-10",
+   "status": "decided",
+   "subject": "performance",
+   "key": "^sif",
+   "field": "^si$",
+   "reference": "KI-322 (PF-17)",
+   "note": "A SIF's since-inception return is a dash.",
+   "kind": "differs",
+   "new": "^—?$"
+  },
+  {
+   "id": "BD-11",
+   "status": "decided",
+   "subject": "performance|proposed funds",
+   "field": "^2y$",
+   "reference": "Q-45 (PF-02)",
+   "note": "Debt MF has no 2Y column.",
+   "new": "^—?$"
+  },
+  {
+   "id": "BD-12",
+   "status": "decided",
+   "subject": "performance|proposed funds",
+   "kind": "only-live",
+   "key": "^(equity mf|hybrid mf|pms) > .* > .*(nifty|tri|index|crisil|gold)",
+   "field": "^(?!inception|aum|large|mid|small|others|ytm|avg maturity|mod duration)",
+   "reference": "Q-45, KI-072 (PF-15: one Diversified group); OD-7 (PF-16: no benchmark is named yet for the category)",
+   "note": "One Diversified group with the benchmarks of the categories held, each printed once; a category without a named benchmark says so."
+  },
+  {
+   "id": "BD-15",
+   "status": "decided",
+   "kind": "only-live",
+   "file": "workbook",
+   "subject": "proposed funds",
+   "field": "^source$",
+   "reference": "D225",
+   "note": "The heading of each table names the kind of fund; the sheet has no Source column."
+  },
+  {
+   "id": "BD-16",
+   "status": "decided",
+   "subject": "mf analysis",
+   "reference": "W-191 (W184-7: the fund's own record); D231",
+   "note": "The MF Analysis figures of a fund are read from the fund's own record, under its own option or spelling where that is the record held; a fund without a record shows dashes.",
+   "books": [
+    "real-names",
+    "sweep"
+   ]
+  },
+  {
+   "id": "BD-18",
+   "status": "decided",
+   "subject": "base file",
+   "field": "^(xirr|bmxirr)$",
+   "reference": "W-191; D213 (a holding's XIRR from the transactions file is printed on the holdings sheets)",
+   "note": "The base-file sheet is the file as loaded, so it keeps the file's own XIRR and BMXIRR."
+  },
+  {
+   "id": "BD-19",
+   "status": "decided",
+   "subject": "base file",
+   "field": "^amc$",
+   "reference": "W-191 (the base-file sheet is the file as loaded)",
+   "note": "The base-file sheet prints the fund house as the file labels it."
+  },
+  {
+   "id": "BD-20",
+   "status": "decided",
+   "subject": "holdings",
+   "field": "^distributor$",
+   "new": "^$",
+   "reference": "Q-34 (C-21)",
+   "note": "Adjacent identical distributor labels share one merged cell."
+  },
+  {
+   "id": "BD-21",
+   "status": "decided",
+   "subject": "holdings|holding sheet|contributors|tax.*|clients|distributors|allocation|rebalancing|current vs sample",
+   "kind": "differs",
+   "field": "^(absolute return|proposed amount|invested|cmv|gain|share|contribution)$",
+   "reference": "D-039 (rounded half up on the decimal digits)",
+   "note": "One step in the last printed decimal at an exact half.",
+   "within": 0.0101
+  },
+  {
+   "id": "BD-24",
+   "status": "decided",
+   "subject": "distributors|clients",
+   "books": [
+    "family-b"
+   ],
+   "reference": "OD-21",
+   "note": "A family with one distributor has no distributor matrix.",
+   "kind": "only-live"
+  },
+  {
+   "id": "BD-25",
+   "status": "decided",
+   "subject": "debt|post debt",
+   "file": "deck",
+   "kind": "only-live",
+   "field": "^share$",
+   "reference": "E-116, Q-47 (issuers under 2% in one line); deck-design-system.md C-16 (ratings as the source gives them)",
+   "note": "The slide groups these lines; the workbook lists them."
+  },
+  {
+   "id": "BD-26",
+   "status": "decided",
+   "subject": "impact",
+   "kind": "only-live",
+   "reference": "E-116, Q-47 (lines under 2% in one line); deck-design-system.md C-16 (ratings as the source gives them)",
+   "note": "Debt lines under 2% share one line on the slide.",
+   "key": "^debt (rating|sector|issuer)"
+  },
+  {
+   "id": "BD-27",
+   "status": "decided",
+   "subject": "rebalancing",
+   "field": "^rationale$",
+   "reference": "D69 W7 (no reallocation clause); OD-7 (no category comparison without a benchmark category)",
+   "note": "The drafted rationale: the clauses the decisions leave out.",
+   "books": [
+    "family-a",
+    "sample",
+    "lakh"
+   ]
+  },
+  {
+   "id": "BD-28",
+   "status": "decided",
+   "subject": "rebalancing",
+   "key": "^instruments$",
+   "reference": "C-27-rebalancing.ts (layout: the grand total closes every page)",
+   "note": "The page total line is not printed; the grand total line carries the amounts.",
+   "kind": "only-live"
+  },
+  {
+   "id": "BD-29",
+   "status": "decided",
+   "subject": "base file",
+   "field": "^share$",
+   "live": "^$",
+   "reference": "W-191 (W184-6)",
+   "note": "Where the base file gives no allocation, the sheet gives the holding's share of the portfolio's value (0.60 of 3.00 is 20%)."
+  },
+  {
+   "id": "BD-30",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "rebalancing",
+   "field": "^rationale$",
+   "books": [
+    "real-names",
+    "sweep"
+   ],
+   "reference": "OD-7 (no category comparison without a benchmark category)",
+   "note": "The drafted rationale compares no ratio with another category's universe, and the returns with the benchmark of the fund's own category."
+  },
+  {
+   "id": "BD-31",
+   "status": "decided",
+   "kind": "only-live",
+   "subject": "impact",
+   "key": "^equity",
+   "reference": "W-191 (W184-9)",
+   "note": "The equity tables name \"Other companies\" and \"Cash and other assets\" among their 14 lines, so the two smallest named companies are not listed."
+  },
+  {
+   "id": "BD-33",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "debt|post debt|ips|impact",
+   "books": [
+    "sweep"
+   ],
+   "within": 1.01,
+   "reference": "LT-23 (the owner's ruling of 3 Dec 2026 on hybrid schemes)",
+   "note": "As BD-07 for a family with many hybrid schemes: their negative vendor rows are counted, so debt shares move by up to 1 point (the cash line most)."
+  },
+  {
+   "id": "BD-34",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "debt|post debt|ips|impact",
+   "key": "(aa & below|others)$",
+   "books": [
+    "sweep"
+   ],
+   "reference": "Q-46 (data/owner/rating-map.json)",
+   "note": "Labels that are not a credit rating (derivatives, depositary receipts, rights) are counted in Others, not in AA & Below."
+  },
+  {
+   "id": "BD-35",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "impact",
+   "key": "^equity",
+   "live": "^0\\.00$",
+   "books": [
+    "sweep"
+   ],
+   "reference": "W-191 (the rebalancing impact tables)",
+   "note": "A company or sector among the largest on one side of the plan only shows its own share on the other side."
+  },
+  {
+   "id": "BD-36",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "impact",
+   "key": "^equity",
+   "field": "^change$",
+   "books": [
+    "sweep"
+   ],
+   "reference": "W-191 (the rebalancing impact tables)",
+   "note": "The change that follows from BD-35."
+  },
+  {
+   "id": "BD-37",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|proposed funds",
+   "field": "^si$",
+   "file": "deck",
+   "new": "a$",
+   "reference": "KI-302",
+   "note": "The since-inception return of a mutual fund under one year old is its absolute return, marked a."
+  },
+  {
+   "id": "BD-38",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|proposed funds",
+   "field": "^si$",
+   "key": "^(equity|hybrid|debt) mf",
+   "file": "workbook",
+   "books": [
+    "sweep"
+   ],
+   "reference": "KI-302",
+   "note": "The same figure as BD-37 in the workbook."
+  },
+  {
+   "id": "BD-39",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|overlap",
+   "within": 0.0101,
+   "books": [
+    "sweep"
+   ],
+   "reference": "D-039 (rounded half up on the decimal digits)",
+   "note": "One step in the last printed decimal at an exact half."
+  },
+  {
+   "id": "BD-40",
+   "status": "decided",
+   "subject": "tax harvesting",
+   "live": "^₹0\\.00 Cr$",
+   "kind": "only-live",
+   "books": [
+    "sweep"
+   ],
+   "reference": "D162 (amounts that cancel give 0)",
+   "note": "A holding whose market value equals its cost is not listed as sitting at a loss."
+  },
+  {
+   "id": "BD-41",
+   "status": "decided",
+   "kind": "differs",
+   "subject": "performance|proposed funds",
+   "field": "^si$",
+   "new": "^—?$",
+   "reference": "KI-302",
+   "note": "The since-inception return of a portfolio scheme, an alternative fund or a commodity fund under one year old, or without an inception date, is a dash."
+  },
+  {
+   "id": "BD-42",
+   "status": "decided",
+   "subject": "equity|post equity|impact|ips",
+   "books": [
+    "sweep-16",
+    "sweep-22"
+   ],
+   "reference": "OD-7 (the base file's asset class)",
+   "note": "A fund of commodity companies that the base file files as Equity counts in the equity shares."
+  }
+ ]
+}

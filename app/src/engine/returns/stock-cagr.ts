@@ -176,7 +176,7 @@ export function stockCagr(points: readonly PricePoint[], asOn: DayNumber, tenor:
 function cagrDetail(points: readonly PricePoint[], asOn: DayNumber, tenor: ReturnTenor, sources: readonly string[], frequency?: 'month-end' | 'daily'): { value: Value<number>; endDay: DayNumber | null; monthly?: boolean; trueDay?: DayNumber } {
   const n = TENOR_YEARS[tenor];
   const t = TENOR_KEY[tenor];
-  const prov = { sources: [...sources], method: `CAGR ${t} from adjusted prices (D-023 point 4)`, asOf: dayToIso(asOn) };
+  const prov = { sources: [...sources], method: `CAGR ${t} from adjusted prices`, asOf: dayToIso(asOn) };
   const fail = (value: Value<number>) => ({ value, endDay: null });
   const s = sortedSeries(points);
   if (typeof s === 'string') return fail(missing(STATUS.INVALID_SOURCE, s, prov));
@@ -313,7 +313,7 @@ export function directEquityCagr(
     // the latest end day among the primary source's stocks (usedTags[0]); with nothing used, the review as-on
     asOn: usedTags[0] ? usedTags[0].label : present(asOn, 'date', { sources: [], method: 'review as-on date' }),
     sourceIds: usedInOrder.flatMap((s) => [...(s.sourceIds ?? [])]),
-    method: `${WEIGHTED_RETURN_LABEL} (${TENOR_KEY[tenor]} CAGR, D-023 point 4)`,
+    method: `${WEIGHTED_RETURN_LABEL} (${TENOR_KEY[tenor]} CAGR)`,
   });
   const parts = partsOf(res.items, (i) => {
     const s = srcOfInput[i];

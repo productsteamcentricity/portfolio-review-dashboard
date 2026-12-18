@@ -81,7 +81,7 @@ const failsAdviceGuard = (ruleId: string | undefined, part: TextPart, template: 
   ADVICE_WORDS.test(template) && !approvedException(ruleId, part, template);
 /** Default awaiting the owner (W-53b ticket wording): the line printed in place of a part withheld by the guard, and the
  * reason of an observation none of whose parts passes it. */
-export const WORDING_AWAITING_OWNER = 'wording awaiting the owner';
+export const WORDING_AWAITING_OWNER = 'wording not settled';
 export type TextPart = 'evidence' | 'diagnosis' | 'implication' | 'action';
 /** W-71: a finding's fill (read by no template) naming parts, comma-separated, that the composer withholds EXACTLY as a part
  * failing the no-advice guard (left out of the text, listed in `withheldParts`, WORDING_AWAITING_OWNER on the card only): for

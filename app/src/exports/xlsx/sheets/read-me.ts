@@ -27,6 +27,10 @@ export const OBSERVATIONS_READ_ME = 'The observations of section 3 for the famil
 export const READ_ME_PURPOSE_PICKED = 'Portfolio review of the scope picked on screen, named in the Scope row; the sheets drawn for the '
   + 'whole family are left out, each named below.';
 
+/** W-186 (D213): the Read Me line on each holding's XIRR and BMXIRR with an IRR file accepted. */
+export const IRR_XIRR_READ_ME = "A holding matched to transactions of the IRR file shows their XIRR and BMXIRR on every sheet "
+  + "but Holdings (as loaded), which keeps the base file's figures as given; a holding not matched shows the base file's.";
+
 /** W-114: the Read Me line of the Fund Houses sheet, modelled word for word on the three look-through lines (D8). */
 export const FUND_HOUSES_READ_ME = 'The fund houses of section 2 for the family scope, named in its first row.';
 
@@ -50,7 +54,7 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   const scoped = ctx.scope !== null;
   const lt = (line: string): string => (scoped ? pickedScopeLine(line) : line);
   if (vm.meta.previewMarker !== null) {
-    add(vm.meta.previewMarker, 'This workbook comes from a preview build of the new application (D-024). Do not send it to a client.');
+    add(vm.meta.previewMarker, 'This workbook comes from a preview build of the new application. Do not send it to a client.');
   }
   add('Purpose', scoped ? READ_ME_PURPOSE_PICKED : READ_ME_PURPOSE);
   add('Review id', vm.meta.reviewFingerprint);
@@ -76,6 +80,8 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
     add('Transactions (IRR) file', s.fileName);
     add('Transactions (IRR) file SHA-256', s.id);
   }
+  // W-186 (D213): where a holding's XIRR and BMXIRR come from, once an IRR file is accepted (no row without one: bytes as before)
+  if (sources.some((x) => x.role === 'irr-file')) add('XIRR and BMXIRR', IRR_XIRR_READ_ME);
   add('Reference data', 'Not used in this version.');
   // W-79: with a pack in the performance result, the screen's own head line for it (packNotes, never reworded; default awaiting
   // the owner); without one, as before. A loaded pack always gives a note; the gap is only that when the performance calculation itself fails there is no result, so this row still reads "Not loaded." while a pack is loaded, and no pack figure is on any sheet.

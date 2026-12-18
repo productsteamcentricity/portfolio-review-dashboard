@@ -13,6 +13,7 @@ import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
+import { plainText } from '../../../views/format.ts';
 import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C25_ID = 'C-25';
@@ -43,7 +44,7 @@ function bodyRow(r: CostSlideRow): PptxTableCell[] {
   const total = r.kind === 'total';
   const fill = { color: total ? colour('ink') : r.kind === 'subtotal' ? colour('cream') : colour('white') };
   const o = { ...base, bold: r.kind !== 'scheme', color: total ? colour('white') : colour('ink'), fill };
-  return r.cells.map((t, i): PptxTableCell => ({ text: t, options: { ...o, align: i === 0 ? 'left' : 'center' } }));
+  return r.cells.map((t, i): PptxTableCell => ({ text: i === 0 ? plainText(t) : t, options: { ...o, align: i === 0 ? 'left' : 'center' } }));
 }
 
 export function renderC25(pptx: PptxPresentation, source: CostVM, opts: { logo: Logo | null; measure: Measure; previewMarker: string | null }): C25Result {

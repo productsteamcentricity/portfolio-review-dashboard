@@ -105,7 +105,7 @@ describe('W-75 item 3: CON-02 "more than a third" only where it is true at two d
       assert.deepEqual(s.withheldParts, ['diagnosis', 'implication']);
       assert.equal(s.text, null);
       const vm = observationsVM(c, {}, [CON_02]);
-      assert.match(vm.suppressed[0]!.reason, /^wording awaiting the owner; evidence: /);
+      assert.match(vm.suppressed[0]!.reason, /^wording not settled; evidence: /);
       assert.ok(!JSON.stringify(vm).includes('more than a third'));
     });
   }

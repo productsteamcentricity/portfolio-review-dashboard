@@ -376,7 +376,7 @@ describe('FIFO lots (hand-worked)', () => {
     // contracts-4 (C4-3): the contract form carries every gain as a missing Value (KI-007), never 0 (it was null before).
     const tp = toTaxPosition(x);
     for (const g of [tp.gain, tp.lt.gain, tp.st.gain, tp.unclassifiedGain]) {
-      assert.ok(g.kind === 'missing' && g.status === STATUS.NOT_AVAILABLE && /KI-007/.test(g.reason), JSON.stringify(g));
+      assert.ok(g.kind === 'missing' && g.status === STATUS.NOT_AVAILABLE && /the gain is not known/.test(g.reason), JSON.stringify(g));
     }
   });
 
@@ -584,7 +584,7 @@ describe('round 2c (Gate B of 5c9ae0a F3, F4; MOD-05\'s merger condition) on the
     assert.ok(h1 && h2);
     near(h1.oversoldUnits, 37.5, 'D1 share'); near(h2.oversoldUnits, 12.5, 'D2 share');
     near(h1.lt.cmv, 39000); near(h1.lt.gain, 3000); near(h2.lt.cmv, 13000); near(h2.lt.gain, 1000);
-    assert.match(h1.reason!, /sells more units than its earlier purchases hold \(37\.5 units beyond, this holding's share by units of the scheme's history \(OD-15\)\)/);
+    assert.match(h1.reason!, /sells more units than its earlier purchases hold \(37\.5 units beyond, this holding's share by units of the scheme's history\)/);
     assert.match(h2.reason!, /\(12\.5 units beyond, this holding's share/);
     // Not shared: the whole figure, without the share words (item 6's case: 50 u).
     const own = run([hold(FLEXI, 'Flexi Cap Fund', 'Equity', 100, 12000, 13000)], [
@@ -676,7 +676,7 @@ describe('round 2c (Gate B of 5c9ae0a F3, F4; MOD-05\'s merger condition) on the
     assert.equal(d1.unreconciledKind, 'apportion');
     near(d1.oversoldUnits, 50, 'the whole scheme\'s oversell');
     assert.doesNotMatch(d1.reason!, /this holding's share by units/);
-    assert.match(d1.reason!, /\(50 units beyond, for the scheme's whole history: this holding's share is not known \(OD-15\)\)/);
+    assert.match(d1.reason!, /\(50 units beyond, for the scheme's whole history: this holding's share is not known\)/);
   });
 
   test('Gate B of 4001f8f, B1: Small Cap switched into by Contra and Value together is not split (one row and two rows)', () => {

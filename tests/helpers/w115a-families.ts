@@ -111,13 +111,13 @@ export const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F10-aif-mf-house-cap': ['A part of a finding on this slide is withheld; the other parts are printed.'],
   'F11-synthetic-book-pack-scope': ['Concentration: 2 tests could not be assessed: this portfolio has no equity looked through.', '2 tests are run on the family only.', '7 could not be assessed on the data supplied, 1 found nothing and 2 are run on the family only.', 'the asset allocation is drawn for the family only:'],
   'F12-two-families-zulu': ['A part of a finding on this slide is withheld; the other parts are printed.'],
-  // W-115a2 (C-14, E9: D103, D106, D109; ticket check 19 amendment 9): the SWOT footnote and box of F16 and F17
-  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Strengths: no test of this review looks at this quadrant.', 'Weaknesses, the other tests behind it: 4 could not be assessed and 1 found nothing.', 'Opportunities: no finding on the data supplied; the test behind it could not be assessed.', '3 findings belong here. They are on the Observations slide.'],
-  'F17-shares-three-sectors': ['Weaknesses, the other tests behind it: 6 could not be assessed.', '2 findings belong here. They are on the Observations slide.'],
+  // W-115a2 W-185: the SWOT boxes of F16 and F17 print their own sentences (the live page's four boxes), no longer E9's pointer lines
+  'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Concentration in Orion Invented Mutual Fund raises AMC-specific risk'],
+  'F17-shares-three-sectors': ['the top 3 sectors (Bank 40.00%, FMCG 30.00%, IT 30.00% = 100.00% of the equity sleeve', 'Concentrated exposure to Bank (40.00% of equity)'],
   'F18-low-coverage-many-houses': ['Concentration: 1 finding; its text is not in this deck.', '1 finding; its text is not in this deck; of the 9 other tests, 7 could not be assessed on the data supplied and 2 found nothing.'],
 };
-/** Every family: the banner (E10) and the not-built tail (D102). */
-export const PRESENT_ALL: readonly string[] = ['No overall verdict is written in this review.', 'Some tests of this kind are not yet part of this review.'];
+/** Every family: the banner (D227: the allocation insight) and the not-built tail (D102). */
+export const PRESENT_ALL: readonly string[] = [' risk profile, with ', 'Some tests of this kind are not yet part of this review.'];
 
 // ---- W-115b: the working marks off the client deck (the owner's ruling 24 of 10 Dec 2026; the Moderator's decisions D102,
 // D111, D113, D122, D123, D126 under the owner's delegation of 10 Dec 2026, he can overturn each; ticket check 21 amendments

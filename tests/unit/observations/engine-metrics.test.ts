@@ -120,7 +120,7 @@ describe('lookthrough.equity: top 10 companies and top two and three sectors, of
     assert.ok(!e.top10.keys.some((k) => /shorted steel/i.test(k)), e.top10.keys.join());
     const m = e.top10.pct.kind === 'value' ? e.top10.pct.prov.method : '';
     assert.match(m, /Shorted Steel Ltd\. \(-1\.96%\)/, m);
-    assert.match(m, /default awaiting the owner/, m);
+    assert.match(m, /an equity scheme counted whole, its cash included; the line/, m);
     for (const t of [e.top10, e.sectorTop2, e.sectorTop3]) close(t.pct.kind === 'value' ? t.pct.coverage ?? -1 : -1, 5.5 / 6, 'coverage');
     /* two sectors: the top three has n = 2 and is the two of them, 100% of the equity exposure */
     assert.deepEqual([e.sectorTop2.n, e.sectorTop3.n], [2, 2]);
@@ -240,7 +240,7 @@ describe('W-38b: catch-all lines and short lines are in the base and never ranke
     close(val(e.sectorTop3.pct), 80, 'top three');
     for (const t of [e.sectorTop2, e.sectorTop3]) {
       assert.match(methodOf(t), /Others \(15\.38%\)/, methodOf(t));
-      assert.match(methodOf(t), /default awaiting the owner/, methodOf(t));
+      assert.match(methodOf(t), /an equity scheme counted whole, its cash included; the line/, methodOf(t));
     }
   });
 
@@ -265,8 +265,8 @@ describe('W-38b: catch-all lines and short lines are in the base and never ranke
   test('F1: each new equity figure says it rests on the GROSS equity exposure and on the default that an equity scheme counts whole', () => {
     const e = REVIEWER();
     for (const t of [e.top10, e.sectorTop2, e.sectorTop3]) {
-      assert.match(methodOf(t), /gross equity exposure, not net of hedges \(a default awaiting the owner\)/, methodOf(t));
-      assert.match(methodOf(t), /an equity scheme counted whole, its cash included \(the Moderator's default, pending the owner\)/, methodOf(t));
+      assert.match(methodOf(t), /gross equity exposure, not net of hedges/, methodOf(t));
+      assert.match(methodOf(t), /an equity scheme counted whole, its cash included/, methodOf(t));
     }
   });
 

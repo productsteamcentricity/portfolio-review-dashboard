@@ -9,6 +9,7 @@ import { portfolioCost, type CostPlan } from '../../engine/cost.ts';
 import { ALL_DISTRIBUTORS, buildCostVM, COST_COLS, COST_TITLE, EDIT_HINT, PLAN_WORD, REBASED, type CostVM } from '../../views/cost-vm.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { Group } from '../components/group.tsx';
+import { NotesFold } from '../components/notes-fold.tsx';
 
 export const ANNEXURE_EMPTY = 'Upload a base file to view Portfolio Cost.';
 
@@ -85,7 +86,7 @@ export function CostBlock({ vm, on }: { vm: CostVM; on: CostHandlers }) {
           </tbody>
         </table>
       </div>
-      <ul class="plain-list notes">{vm.notes.map((s) => <li key={s}>{s}</li>)}</ul>
+      <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((s) => <li key={s}>{s}</li>)}</ul></NotesFold>
     </Group>
   );
 }

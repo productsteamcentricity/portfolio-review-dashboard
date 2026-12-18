@@ -8,8 +8,8 @@
 // and the date of that plan's own data (KI-034), then the bucket's notes in the view-model's order (the returns note,
 // missing benchmark series, KI-073) and the status of every dash the page prints. Every figure is the view-model's text;
 // nothing here computes a value, and a benchmark series not in the data is the view-model's note, never an all-dash row.
-// The Direct Equity bucket is drawn as the view-model gives it; the 1Y, 3Y and 5Y CAGR variant with its price dates
-// (D-023 point 4) is not in the view-model yet, so it is not drawn here. Not wired to a screen: A31 wires the deck.
+// The Direct Equity bucket is drawn as the view-model gives it (W-187, D214: in the family deck, as the live deck prints it);
+// its figures are the screen's: the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the view-model. A31 wires the deck.
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
@@ -43,6 +43,14 @@ export const C22_LAYOUT = {
     x: 13, y: 101.5, bottom: 495, width: 934,
     /** Width of each return column in points; Instrument Name takes the rest. Default awaiting the owner. */
     tenorW: 60,
+    /** D212: with the scheme's facts beside the returns the figures share the width: each return and fact 50, Inception 62. */
+    withFacts: { tenorW: 50, inceptionW: 62, factW: 50 },
+    /**
+     * W-191: the narrowest Instrument Name column (points) a table keeps; default awaiting the owner. Below it the figure
+     * columns give up width, each down to its widest word (header or cell) and its margins, so no figure is cut; the font
+     * stays the table's own size; a name that still does not fit on one line wraps (the row grows, nothing is cut).
+     */
+    nameMinW: 180,
     /** Left margin of the name cell: group rows 5 pt, fund and benchmark rows 14 pt (as a product row, §2.3). */
     indent: { group: 5, fund: 14, bench: 14 } as Record<PerformanceRowVM['kind'], number>,
   },
@@ -89,7 +97,10 @@ function nameText(r: PerformanceRowVM): string {
   return r.kind === 'fund' && r.marker ? r.name + r.marker : r.name;
 }
 
-function bodyRow(r: PerformanceRowVM, cols: readonly Tenor[]): PptxTableCell[] {
+/** The scheme's facts of a row (D212), the ones before the returns or after them; nothing on a group or benchmark row. */
+const facts = (r: PerformanceRowVM, side: 'lead' | 'tail'): CellDisplay[] => (r.kind === 'fund' ? r[side] : []);
+
+function bodyRow(r: PerformanceRowVM, b: PerformanceBucketVM): PptxTableCell[] {
   const s = rowStyle(r.kind);
   const m = C21_LAYOUT.table.margin;
   const base = { bold: s.bold, italic: s.italic, color: s.text, fill: { color: s.fill }, valign: 'middle' as const, border: tableBorders() };
@@ -97,12 +108,33 @@ function bodyRow(r: PerformanceRowVM, cols: readonly Tenor[]): PptxTableCell[] {
     text: markedRuns(r.name, r.kind === 'fund' && r.marker ? [r.marker] : []),
     options: { ...base, align: 'left', margin: [m[0] as number, m[1] as number, m[2] as number, C22_LAYOUT.table.indent[r.kind]] },
   };
-  const figures = cols.map((t): PptxTableCell => {
-    const d = cellOf(r, t);
+  const draw = (d: CellDisplay | null): PptxTableCell => {
     if (d === null) return { text: '', options: { ...base, align: 'center' } };
     return { text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: d.negative ? colour('negative') : s.text, align: 'center' } };
-  });
-  return [name, ...figures];
+  };
+  return [name, ...b.leadHeads.map((_h, i) => draw(facts(r, 'lead')[i] ?? null)), ...b.cols.map((t) => draw(cellOf(r, t))), ...b.tailHeads.map((_h, i) => draw(facts(r, 'tail')[i] ?? null))];
+}
+
+/**
+ * W-191: the column widths of a bucket's table: the figure columns as declared and the name the rest; when the name would be
+ * narrower than `nameMinW`, the figure columns give back the difference in proportion to what each can spare above its widest
+ * word (measured as the row heights are), so no figure or head is cut and the font is unchanged.
+ */
+export function c22Widths(b: PerformanceBucketVM, figureW: readonly number[], measure: Measure): number[] {
+  const t = C22_LAYOUT.table;
+  const [, right, , left] = C21_LAYOUT.table.margin as [number, number, number, number];
+  const heads = [...b.leadHeads, ...b.cols, ...b.tailHeads];
+  const texts = (r: PerformanceRowVM): string[] => [...b.leadHeads.map((_h, i) => facts(r, 'lead')[i]?.text ?? ''), ...b.cols.map((c) => { const d = cellOf(r, c); return d ? displayText(d) : ''; }), ...b.tailHeads.map((_h, i) => facts(r, 'tail')[i]?.text ?? '')];
+  const widest = (text: string, bold: boolean): number => Math.max(0, ...text.split(/\s+/).map((w) => measure.width(w, typeSize('table'), bold)));
+  const floor = heads.map((h, i) => left + right + Math.max(widest(h, true), ...b.rows.map((r) => widest(texts(r)[i] ?? '', rowStyle(r.kind).bold))));
+  const name = t.width - figureW.reduce((a, x) => a + x, 0);
+  const need = t.nameMinW - name;
+  if (need <= 0) return [name, ...figureW];
+  const spare = figureW.map((w, i) => Math.max(0, w - (floor[i] as number)));
+  const total = spare.reduce((a, x) => a + x, 0);
+  const give = Math.min(need, total);
+  const out = figureW.map((w, i) => (total > 0 ? w - (give * (spare[i] as number)) / total : w));
+  return [t.width - out.reduce((a, x) => a + x, 0), ...out];
 }
 
 /** W-177: `title`, C-23's own (the proposed funds' tables drawn as C-22 draws section 5's); absent: C-22's. */
@@ -110,7 +142,7 @@ export type C22Options = { logo: Logo | null; measure: Measure; previewMarker: s
 
 /** The figures a page's rows print. */
 function pageCells(b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): CellDisplay[] {
-  return rows.flatMap((r) => b.cols.map((c) => cellOf(r, c)).filter((d): d is CellDisplay => d !== null));
+  return rows.flatMap((r) => [...facts(r, 'lead'), ...b.cols.map((c) => cellOf(r, c)), ...facts(r, 'tail')].filter((d): d is CellDisplay => d !== null));
 }
 
 /**
@@ -158,7 +190,7 @@ function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH:
   const t = C22_LAYOUT.table;
   const lefts = (r: PerformanceRowVM | null): number[] => widths.map((_w, i) => (i === 0 && r ? t.indent[r.kind] : C21_LAYOUT.table.margin[3] as number));
   const heights = b.rows.map((r) => measuredRowHeight(
-    [nameText(r), ...b.cols.map((c) => { const d = cellOf(r, c); return d ? displayText(d) : ''; })], widths, lefts(r), rowStyle(r.kind).bold, measure,
+    [nameText(r), ...b.leadHeads.map((_h, i) => facts(r, 'lead')[i]?.text ?? ''), ...b.cols.map((c) => { const d = cellOf(r, c); return d ? displayText(d) : ''; }), ...b.tailHeads.map((_h, i) => facts(r, 'tail')[i]?.text ?? '')], widths, lefts(r), rowStyle(r.kind).bold, measure,
   ));
   const room = { top: t.y, bottom: t.bottom };
   const pages = paginateTable(b.rows, heights, room, room, headerH, {
@@ -179,8 +211,11 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
   let slideNo = 0;
   const lastBucket = vm.buckets.length - 1;
   vm.buckets.forEach((b, bi) => {
-    const widths = [t.width - t.tenorW * b.cols.length, ...b.cols.map(() => t.tenorW)];
-    const header = [C22_NAME_HEADER, ...b.cols];
+    const f = t.withFacts;
+    const dense = b.leadHeads.length + b.tailHeads.length > 0;
+    const figureW = [...b.leadHeads.map((h) => (h === 'Inception' ? f.inceptionW : f.factW)), ...b.cols.map(() => (dense ? f.tenorW : t.tenorW)), ...b.tailHeads.map((h) => (h === 'Proposed' ? f.inceptionW : f.factW))];
+    const widths = c22Widths(b, figureW, measure);
+    const header = [C22_NAME_HEADER, ...b.leadHeads, ...b.cols, ...b.tailHeads];
     const headerH = measuredRowHeight(header, widths, widths.map(() => C21_LAYOUT.table.margin[3] as number), true, measure);
     const { pages, heightOf } = bucketPages(b, widths, headerH, measure, vm.notes);
     pages.forEach((page, p) => {
@@ -199,7 +234,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
       // D84 (b), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with
       // no row draws no table (no header-only table); its title, its notes in the body (D107) and its footnote carry it.
       if (page.rows.length > 0) {
-        const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b.cols))];
+        const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b))];
         const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];
         slide.addTable(rows, {
           ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
@@ -218,7 +253,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
       page.rows.forEach((r, i) => {
         b.cols.forEach((c, ci) => {
           const d = cellOf(r, c);
-          if (d) figures.push({ page: slideNo, bucket: b.key, row: b.rows.indexOf(r), tenor: c, cell: `table:${i + 1}:${ci + 1}`, text: displayText(d) });
+          if (d) figures.push({ page: slideNo, bucket: b.key, row: b.rows.indexOf(r), tenor: c, cell: `table:${i + 1}:${b.leadHeads.length + ci + 1}`, text: displayText(d) });
         });
       });
     });

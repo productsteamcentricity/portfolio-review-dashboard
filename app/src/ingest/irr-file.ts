@@ -418,7 +418,7 @@ export function parseIrrFile(wb: Workbook, opts: IrrFileOptions): IrrFileImport 
   const duplicateFolios = [...folioUse.values()].filter((u) => u.clients.size > 1 || u.instruments.size > 1).length;
   if (duplicateFolios > 0) {
     issues.add('duplicate-folios', 'Warning', fileScope,
-      `${plural(duplicateFolios, 'folio number appears', 'folio numbers appear')} under more than one client or instrument; ${duplicateFolios === 1 ? 'it is' : 'they are'} flagged and read as written (OD-4).`,
+      `${plural(duplicateFolios, 'folio number appears', 'folio numbers appear')} under more than one client or instrument; ${duplicateFolios === 1 ? 'it is' : 'they are'} flagged and read as written.`,
       { count: duplicateFolios });
   }
   const unrecognisedTypes = [...typeTally.entries()].map(([label, rows]) => ({ label, rows }));

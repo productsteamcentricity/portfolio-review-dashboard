@@ -46,7 +46,6 @@ type Block = Readonly<Record<string, unknown>>;
 export const INDEX_PROXY_RULE_VERSION: number = config.ruleVersion;
 export const INDEX_NAMES: readonly string[] = config.indexes;
 /** Default awaiting the owner, said wherever a figure of this file is printed. */
-export const PROXY_DEFAULT_NOTE = 'default awaiting the owner (Q-30 names no proxy fund)';
 export const NO_PROXY_REASON = 'not available: no proxy fund';
 
 // ---- the proxy rule ------------------------------------------------------------------------------------------------
@@ -169,12 +168,12 @@ const noDate = (): MissingValue => missing(STATUS.NOT_AVAILABLE, 'the embedded d
 export function proxyOf(indexName: string, s: ProxySources): IndexProxy {
   const choice = chooseProxy(indexName, candidatesFor(indexName, s.EQUITY_ANALYTICS, s.MF_PERF));
   const asOn = s.asOn ?? noDate();
-  if (choice.kind === 'none') return { index: indexName, choice, holdings: null, asOn, footnote: `${indexName}: ${choice.reason} (${PROXY_DEFAULT_NOTE})` };
+  if (choice.kind === 'none') return { index: indexName, choice, holdings: null, asOn, footnote: `${indexName}: ${choice.reason}` };
   const holdings = proxyHoldingsOf(s.EQUITY_ANALYTICS![choice.fundKey], buildStockIndex(s.STOCK_RET));
   const dated = asOn.kind === 'value' ? `holdings as on ${dayToIso(asOn.v)}` : 'no as-on date in the data';
   return {
     index: indexName, choice, holdings, asOn,
-    footnote: `${indexName}: proxied by ${choice.fundKey} (largest AUM of ${choice.candidates} candidate(s) under rule v${choice.ruleVersion}), ${dated} (${PROXY_DEFAULT_NOTE})`
+    footnote: `${indexName}: proxied by ${choice.fundKey} (largest AUM of ${choice.candidates} candidate(s) under rule v${choice.ruleVersion}), ${dated}`
       + (holdings === null ? '; its record names no company, so no figure' : ''),
   };
 }
@@ -279,7 +278,7 @@ export function compareToProxy(
   // the owner's ruling of 7 Dec 2026: a proxy list adding to over 100, up to the 1-point width, is scaled down to add to 100
   const { weights: proxyWeights, scaledFrom } = scaledProxyWeights(proxy.holdings);
   const { sum, common } = minSum(book, proxyWeights);
-  if (scaledFrom !== null) prov.method += `; the proxy list adds to ${scaledFrom.toFixed(4)}% (a listing over 100, KI-350), so its weights are scaled down to add to 100 (the owner's ruling of 7 Dec 2026; the 1-point width is a default awaiting the owner)`;
+  if (scaledFrom !== null) prov.method += `; the proxy list adds to ${scaledFrom.toFixed(4)}% (a listing over 100), so its weights are scaled down to add to 100`;
   const extra = coverage < 1 ? { coverage } : undefined;
   return {
     overlap: present(sum, 'pct', prov, extra),
@@ -454,7 +453,7 @@ export function indexResultsOf(
 // not read here); a sleeve whose label does. The index-proxy choice (namesIndexOnly) keeps its own name rule and is not changed.
 
 /** Default awaiting the owner: the word test for a passive fund or sleeve (see above). */
-export const PASSIVE_NOTE = 'default awaiting the owner: a fund is passive when its category or its name holds the word Index, ETF or ETFs, or the words Exchange Traded';
+export const PASSIVE_NOTE = 'a fund is passive when its category or its name holds the word Index, ETF or ETFs, or the words Exchange Traded';
 const PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
 export const isPassiveName = (s: string | null): boolean => s !== null && PASSIVE_WORDS.test(words(s));
 /** W-71b: a name or category that says "Fund of Fund(s)" or "FoF(s)" (the proxy rule's own FUND_OF_FUNDS words). */

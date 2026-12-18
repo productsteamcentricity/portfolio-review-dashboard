@@ -67,7 +67,8 @@
     { "match": "", "rank": 17, "bench": ["CRISIL Composite Bond Index"] }
   ],
   "alternatives": [
-    { "match": " (debt|fixed income|credit|bond|bonds|lending) " },
+    { "match": " (debt|bond|bonds) ", "debtOnly": true, "bench": ["CRISIL Composite Bond Index"] },
+    { "match": " (fixed income|credit|lending) " },
     { "match": " (global|international|overseas) " },
     { "match": "large.*mid|mid.*large", "bench": ["Nifty LargeMidcap 250 - TRI"] },
     { "match": "large", "bench": ["Nifty 100 - TRI"] },

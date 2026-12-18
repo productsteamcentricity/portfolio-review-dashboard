@@ -54,7 +54,7 @@ describe('F2: both High checks not run', () => {
 
   test('the IRR check then runs and reconciles: no tick needed, and the old tick is not standing (stale)', () => {
     const rec = acknowledgeNotRun(severityGateOf(both()), AT)!;
-    const ran = [notRun(UN, 'matching has not run for every included holding'), outcome(IRR, [], ['no reconcile rule defined (D13); only distributor splits checked'])];
+    const ran = [notRun(UN, 'matching has not run for every included holding'), outcome(IRR, [], ['only distributor splits are checked'])];
     const g = severityGateOf(ran, [], [], rec);
     assert.equal(g.notRunTick.needed, false);
     assert.equal(g.notRunTick.record, null);
@@ -63,7 +63,7 @@ describe('F2: both High checks not run', () => {
     assert.equal(acknowledgeNotRun(g, AT), null, 'nothing to tick');
   });
 
-  test('only one of the two not run: no tick needed (default awaiting the owner), still listed as not run', () => {
+  test('only one of the two not run: no tick needed, still listed as not run', () => {
     const g = severityGateOf([outcome(UN, []), notRun(IRR, 'no IRR file read')]);
     assert.equal(g.notRunTick.needed, false);
     assert.equal(g.canProduce, true);

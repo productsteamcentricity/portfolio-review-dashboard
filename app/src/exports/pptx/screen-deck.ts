@@ -1,13 +1,15 @@
 // A31 (plan M9a, workflow W-7): the deck the screen's picker downloads. One build path for the page (ui/wiring.ts) and
 // the Node tests: the slide plan of views/deck-picker-vm.ts, the content renderers of every slide the plan can offer
 // (C-08, C-21, C-22, C-24; A33: C-11, C-15, C-16, C-17; A35: C-13, C-14, C-07), and frame-build.ts's buildSelectedDeck (never buildDeckFromIds: review follow-up 4), in
-// mode 'preview' with the one marker DECK_PREVIEW_MARKER. Every deck carries the approved disclaimer (config/disclaimer.json),
-// and a release (final) deck is never built here: the release is the owner's. Every view-model is made from the input's review at the time of the call, so a deck
+// mode 'preview' with the one marker DECK_PREVIEW_MARKER on a preview build, and in mode 'final' with no marker on a release
+// build (W-189). Every deck carries the approved disclaimer (config/disclaimer.json). Every view-model is made from the input's review at the time of the call, so a deck
 // holds nothing of an earlier review (architecture §15 "Export isolation").
 //
-// After the build the file is scanned: every slide must show the marker's own text (review follow-up: the scan looks for
-// the constant's text, not only the marker shape's name).
+// After the build the file is scanned: on a preview build every slide must show the marker's own text (review follow-up:
+// the scan looks for the constant's text, not only the marker shape's name); on a release build no part of the file (a
+// slide, its notes, or any other part) may hold it (scanNoMarker, W-189).
 
+import { contributorsVMOf } from '../../views/returns.ts';
 import type { OverviewVM } from '../../views/overview-vm.ts';
 import { deckOverviewNotes } from '../../views/notes.ts';
 import type { Review } from '../../model/review.ts';
@@ -31,7 +33,9 @@ import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
 import { c17Renderer } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
-import { c14Renderer } from './components/C-14-swot.ts';
+import { c14SwotRenderer } from './components/C-14-swot.ts';
+import { deckGlanceOf, deckSwotOf } from '../../views/deck-picker-vm.ts';
+import { glanceIncluded, renderGlance } from './components/C-13-glance.ts';
 import { c04Renderer } from './components/C-04-market-update.ts';
 import { taxRenderers } from './components/C-34-taxation.ts'; // W-176
 import { c25Renderer } from './components/C-25-cost-analysis.ts'; // W-175
@@ -53,7 +57,7 @@ import type { PerformanceResult } from '../../engine/returns/performance.ts';
 import { BENCH_DATES_DIFFER, portfolioQuants } from '../../engine/returns/quants.ts';
 import { scopeHoldingsOf } from '../../views/observations-vm.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
-import { unitName } from '../../views/format.ts';
+import { unitName, type CellDisplay } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
@@ -75,19 +79,22 @@ import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
 import type { PerformanceVM } from '../../views/performance.ts';
+import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
 
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
-/** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as notes
- * of the section (the last page's footnote, else the slide notes). Default awaiting the owner: no Proposed Amount column. */
+/** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
+ * slide's last column (D212); the funds with no table as a note of the section (the last page's footnote, else the slide notes). */
 export function c23VM(p: ProposedPerfVM): PerformanceVM {
   const vm = p.vm!;
-  const amounts = [...p.amounts].map(([name, a]) => `${name}${a.existing ? ' (existing)' : ''} ${a.text}`);
+  const amountOf = (name: string): CellDisplay => ({ text: p.amounts.get(name)?.text ?? '', marker: null, footnoteStatus: null, negative: false });
+  const existing = [...p.amounts].filter(([, a]) => a.existing).map(([name]) => name);
   const noData = p.noData.map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
   return {
     ...vm,
+    buckets: vm.buckets.map((b) => ({ ...b, tailHeads: [...b.tailHeads, 'Proposed'], rows: b.rows.map((r) => (r.kind === 'fund' ? { ...r, tail: [...r.tail, amountOf(r.name)] } : r)) })),
     notes: [
-      ...vm.notes, ...(amounts.length ? [`Proposed amounts: ${amounts.join('; ')}.`] : []),
+      ...vm.notes, ...(existing.length ? [`Already held in this portfolio: ${existing.join('; ')}.`] : []),
       ...(noData.length ? [`No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): ${noData.join('; ')}.`] : []),
     ],
   };
@@ -234,7 +241,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c04Renderer(inp.market, cambria)(pptx, slide, ctx);
     },
     'C-08': (pptx, _slide, ctx) => {
-      const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker });
+      // W-187: the live insight line, with the market-cap mix of the scope's equity looked through when there is one
+      const x = deckLookthroughOf(inp, plan.scope.key);
+      const insight = assetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null);
+      const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker, insight });
       return { pages: r.pages, charts: r.charts };
     },
     'C-09': (pptx, _slide, ctx) => {
@@ -249,10 +259,13 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     'C-21': (pptx, slide, ctx) => {
       // The client of the scope only, with section 5's IRR hook (its subtotals from the IRR file), as section 5 shows it.
+      // W-187 (D214): at the family scope every client's sheet, one after the other in section 5's order (as the live deck),
+      // each paged on its own with its client's label (views/holdings.ts: the analyst's label, else the file's) as the
+      // section label.
       const all = buildHoldingsVM(inp.review, { irr: irrHookFrom(inp.irrReturns, { deck: true }), deck: true });
-      const vm = { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
+      const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
-      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-ends' })(pptx, slide, ctx);
+      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts' })(pptx, slide, ctx);
     },
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
@@ -263,12 +276,14 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c26Renderer(inp.cvs, cambria)(pptx, slide, ctx);
     },
     'C-24': (pptx, slide, ctx) => {
-      if (!inp.returns) throw new Error('C-24: no IRR data');
-      return c24Renderer(inp.returns, plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
+      // W-186 (D213 (5)): without a transactions file, the base file's XIRRs (contributorsVMOf), as live
+      return c24Renderer(contributorsVMOf(inp.returns, inp.review), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
-      return c15Renderer(equityVM(lt('C-15'), screenLookthroughOptions(inp)), scopeLabel, cambria)(pptx, slide, ctx);
+      const x = lt('C-15');
+      const vm = equityVM(x, screenLookthroughOptions(inp));
+      return c15Renderer(vm, scopeLabel, cambria, undefined, equityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
     },
     'C-16': (pptx, slide, ctx) => {
       if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }
@@ -280,15 +295,21 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x = lt('C-17');
       const selection = selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct });
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap))(pptx, slide, ctx);
+      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap), undefined, overlapInsight(vm, inp.mode))(pptx, slide, ctx);
     },
-    'C-13': (pptx, slide, ctx) => { const o = observations('C-13'); return c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx); },
+    'C-13': (pptx, slide, ctx) => {
+      const o = observations('C-13');
+      // W-185 addition: "Portfolio at a glance" first, without the sentences a card of this run states
+      const g = deckGlanceOf(inp, plan.scope.key, new Set(o.composition.shown.map((c) => c.observation.ruleId)));
+      const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText, ...(obsUpload() ? { upload: obsUpload()! } : {}) }).pages : 0;
+      const r = c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
+      return { ...r, pages: r.pages + first };
+    },
     'C-14': (pptx, slide, ctx) => {
-      const o = observations('C-14');
-      // W-66b B4: the observations C-13 prints (narrative cards with a text), for an empty quadrant to point to; W-119b:
-      // without the ones C-13 leaves out (D33)
-      const { narrativeIds } = pointersOf(o);
-      return c14Renderer({ composition: o.composition, vm: o.vm, rules: RULES, narrativeIds, observationsInDeck: c13InDeck, ...(snapshotIds ? { snapshotIds } : {}) }, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
+      // W-185 (D211 (e)): the SWOT of the live page for the deck's scope and mode, the sentences of section 3's four boxes
+      const vm = deckSwotOf(inp, plan.scope.key);
+      if (!vm) throw new Error('C-14: the scope has no total market value to share out');
+      return c14SwotRenderer(vm, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
     'C-07': (pptx, slide, ctx) => {
       // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the
@@ -335,7 +356,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
       // W-156 (D163 (4)(b)): the date gap, from the scope's own funds (data only)
       const directDateGap = directDateGapOf(x, inp.review.holdings, inp.performance);
-      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
+      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, headlines: [assetInsight(overview, eqVM), assetInsight(overview, null)], ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
       const printed = new Set([...r.working, ...r.attention]);
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };
@@ -353,7 +374,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // W-181: section 5's MF Analysis (the family's book; the plan leaves both out at another scope)
     'C-18': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c18Renderer(v.present ? v.slides.c18 : null, cambria)(pptx, slide, ctx); },
     'C-19': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c19Renderer(v.present ? v.slides.c19 : [], v.present ? v.age : null, cambria)(pptx, slide, ctx); },
-    'C-11': (pptx, slide, ctx) => c11Renderer(buildAmcVM({ amc: lt('C-11').amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), scopeLabel, asOnText, cambria)(pptx, slide, ctx),
+    'C-11': (pptx, slide, ctx) => {
+      const amc = lt('C-11').amc;
+      const vm = buildAmcVM({ amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
+      return c11Renderer(vm, scopeLabel, asOnText, cambria, amcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
+    },
   };
 }
 
@@ -370,6 +395,17 @@ export async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void>
   if (slides === 0 || unmarked.length) throw new Error(`A preview deck is refused: ${unmarked.length} slide(s) do not show "${DECK_PREVIEW_MARKER}"`);
 }
 
+/** W-189: throws if any part of the file (a slide, its notes, a layout, a property) holds the marker's text. */
+export async function scanNoMarker(bytes: Uint8Array, lib: PptxLib): Promise<void> {
+  const zip = await lib.JSZip.loadAsync(bytes);
+  const marked: string[] = [];
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || !/\.(?:xml|rels)$/.test(name)) continue;
+    if ((await entry.async('string')).includes(DECK_PREVIEW_MARKER)) marked.push(name);
+  }
+  if (marked.length) throw new Error(`A release deck is refused: ${marked.length} part(s) still hold "${DECK_PREVIEW_MARKER}" (${marked.join(', ')})`);
+}
+
 /** The approved disclaimer, the one text of the deck's slide C-05 and the screen: its paragraphs apart, a line break between. */
 export const APPROVED_DISCLAIMER = { text: disclaimerConfig.paragraphs.join('\n'), source: null } as const;
 
@@ -379,7 +415,8 @@ export async function buildScreenDeck(
   opts: { logo: Logo | null; now: () => string; /** Tests only: renderers standing in for the screen's (W-56b C1). */ renderers?: Readonly<Record<string, ContentRenderer>> },
   lib: PptxLib,
 ): Promise<ScreenDeck> {
-  if (inp.overview.meta.previewMarker === null) throw new Error('A release deck is not built here: decks are made by a preview build only');
+  // W-189: the one mode of the deck follows the build: a preview build's carries the marker, a release build's none.
+  const release = inp.overview.meta.previewMarker === null;
   const plan = deckPlanOf(inp);
   // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
   const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
@@ -398,11 +435,13 @@ export async function buildScreenDeck(
       scopeLabel: plan.scope.kind === 'family' ? null : plan.scope.label, scopeWord,
     },
     reviewMode: inp.mode, // W-109b (D7): the review mode as a file property of the deck, no slide text
-    mode: 'preview', disclaimer: APPROVED_DISCLAIMER, previewMarker: DECK_PREVIEW_MARKER,
+    ...(release ? { mode: 'final' as const, previewMarker: null } : { mode: 'preview' as const, previewMarker: DECK_PREVIEW_MARKER }),
+    disclaimer: APPROVED_DISCLAIMER,
     content, now: opts.now,
   }, lib);
   if (out.kind === 'nothing-selected') return out;
-  await scanMarker(out.deck.bytes, lib);
+  if (release) await scanNoMarker(out.deck.bytes, lib);
+  else await scanMarker(out.deck.bytes, lib);
   const what = req.scope === 'full' ? { kind: 'full' as const }
     : req.scope === 'section' ? { kind: 'section' as const, title: plan.manifest.sections.find((s) => s.id === req.sectionId)?.title ?? req.sectionId }
       : { kind: 'picked' as const };

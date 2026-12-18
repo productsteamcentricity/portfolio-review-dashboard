@@ -82,6 +82,12 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
   };
 }
 
+/** W-191: the proposed funds' tables in the deck's forms, the one view-model of slide C-23 and of the workbook's Proposed Funds sheet. */
+export function proposedDeckVM(after: Pick<AfterPlan, 'proposed' | 'proposedPerformance'>, unit: DisplayUnit): ProposedPerfVM {
+  const perf = after.proposedPerformance ? buildPerformanceVM(after.proposedPerformance, 'regular', { deck: true }) : null;
+  return proposedPerfVM(after.proposed, perf, after.proposedPerformance, unit);
+}
+
 /** W-177: the view-models of the With Rebalancing slides, from the deck's inputs (the deck's own forms of the look-through
  * notes; the overlap at section 4's threshold), memoised on the after-plan and the inputs they read. */
 export type RbDeckVMs = { post: PostVMs; overlap: OverlapVM | null; impact: ImpactVM; proposed: ProposedPerfVM; sheet: HoldSheetVM; miss: string };
@@ -97,8 +103,7 @@ export function rbDeckVMs(inp: { review: Pick<Review, 'holdings' | 'clients' | '
   const cur = scopeVMs(after.curScope, o);
   const why = after.ltError !== null ? `${POST_FAILED} ${after.ltError}` : after.postScope === null ? POST_NONE : null;
   const miss = missNoteOf(after, unit);
-  const perf = after.proposedPerformance ? buildPerformanceVM(after.proposedPerformance, 'regular', { deck: true }) : null;
-  const proposed = proposedPerfVM(after.proposed, perf, after.proposedPerformance, unit);
+  const proposed = proposedDeckVM(after, unit);
   const out: RbDeckVMs = {
     post: { ...post, why }, overlap: postOverlapVM(after, review, unit, inp.overlap.thresholdPct),
     impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), proposed, sheet: holdSheetVM(review, after.plan, after.outcome), miss,

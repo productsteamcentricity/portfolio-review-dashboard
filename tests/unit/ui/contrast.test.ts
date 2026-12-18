@@ -53,6 +53,8 @@ const PAIRS: Array<[string, string, string]> = [
   // M4b V5 (W-33): the overlap heat cells (the other bands use pairs above: white on ink, ink on gold, ink on tan, textBody on sand and white)
   ['white', 'goldDeep', 'overlap cell, 50% or more'],
   ['textLabel', 'stone', 'overlap cell without a figure'],
+  // W-187: the insight line under a table (components/insight-line.tsx): its label, and the sentence on the same panel
+  ['brown', 'sand', 'insight label'],
 ];
 
 describe('text contrast of every pairing (4.5:1 or more)', () => {

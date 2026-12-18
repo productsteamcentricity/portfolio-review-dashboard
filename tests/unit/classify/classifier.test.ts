@@ -245,7 +245,7 @@ describe('W-27: conflicts, defaults and parity of the kept and benchmark lookups
     assert.equal(classify('Direct Equity', 'Gold Fields Ltd').assetClass, 'Equity');
     assert.equal(classify('Bonds', 'Mu Gold Loan NCD').assetClass, 'Debt');
   });
-  test('P2P lending takes Debt from the base file only (MOD-04, 26 Nov 2026)', () => {
+  test('P2P lending takes Debt from the base file only', () => {
     assert.equal(classify('P2P Lending', 'Tau').assetClass, null);
     assert.match(classify('P2P Lending', 'Tau').assetReason ?? '', /base file/);
     assert.equal(classify('P2P Lending', 'Tau', { assetLabel: 'Debt' }).assetClass, 'Debt');

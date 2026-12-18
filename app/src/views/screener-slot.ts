@@ -50,14 +50,14 @@ export const ABSENCE_SENTENCE = 'MF Screener data pack not loaded: scores, ranks
 export const ABSENCE_SLOT = 'Load it in the "MF Screener data pack" slot of section 1, Uploads and inputs.';
 
 /** Marks a wording or rule the documents do not give. */
-export const DEFAULT_AWAITING_OWNER = '(default awaiting the owner)';
+export const DEFAULT_AWAITING_OWNER = '';
 
 /** The words for `validated: 'not-checked'`: a default awaiting the owner. */
-export const NOT_CHECKED_TEXT = `not checked against the published manifest yet ${DEFAULT_AWAITING_OWNER}`;
+export const NOT_CHECKED_TEXT = `not checked against the published manifest yet`;
 
 /** Why STALE DATA is not shown (Q-21; architecture §6.9). */
 export const STALE_NOT_AVAILABLE =
-  `STALE DATA: not available. The reference vintage it compares with and the way Q-21 counts Screener cycles are not defined in the code yet, so only the cycle date is shown ${DEFAULT_AWAITING_OWNER}.`;
+  `STALE DATA: not available. How many Screener cycles make a file stale is not set yet, so only the cycle date is shown.`;
 
 /** "15 Oct 2026" for "2026-10-15"; the text as given when it is not a date. */
 export function cycleText(cycle: string): string {

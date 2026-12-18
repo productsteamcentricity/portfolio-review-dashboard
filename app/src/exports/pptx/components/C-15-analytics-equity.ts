@@ -20,10 +20,11 @@ import type { EquityVM, LtRow, LtTable } from '../../../views/lookthrough-vm.ts'
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
-import { sectionLabel } from '../blocks.ts';
+import { INSIGHT_PLACE, placeInsight, sectionLabel } from '../blocks.ts';
+import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { flowBlocks, type FlowBlock, type FlowColumn } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
-import { inchBox } from '../units.ts';
+import { inchBox, type Box } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
@@ -88,7 +89,9 @@ export function foldNoteText(note: string): string {
 const cellText = (c: FlowCell): string => ('figure' in c ? displayText(c.figure.display) : xmlSafe(c.text));
 
 export type FlowFigure = { key: string; page: number; table: string; row: number; col: number; text: string };
-export type FlowResult = { pages: number; overflowNotes: string[]; figures: FlowFigure[]; charts: []; footnotes: string[]; boxes: string[][] };
+/** W-187: where the insight went: drawn on a page, left out for want of room (reported), or none given. */
+export type FlowInsight = { page: number } | 'left-out' | null;
+export type FlowResult = { pages: number; overflowNotes: string[]; figures: FlowFigure[]; charts: []; footnotes: string[]; boxes: string[][]; insight?: FlowInsight };
 
 export type FlowSpec = {
   id: string;
@@ -113,6 +116,8 @@ export type FlowSpec = {
   columns?: ReadonlyArray<{ x: number; w: number }>;
   top?: number;
   decorate?: (slide: PptxSlide, page: number) => void;
+  /** W-187 (D214 item 3): the live insight sentence (views/insights.ts), drawn where a page has room under its tables. */
+  insight?: string | null;
 };
 
 function bodyCells(r: FlowRow, t: FlowTable): PptxTableCell[] {
@@ -223,10 +228,14 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
   const overflowNotes: string[] = [];
   const footnotes: string[] = [];
   const boxes: string[][] = [];
+  const drawn: PptxSlide[] = [];
+  // W-187: the lowest point each column's tables reach on each page (the column's top when it has none)
+  const lows: number[][] = pages.map(() => L.columns.map(() => L.top));
   pages.forEach((pieces, p) => {
     const page = p + 1;
     const foot = footOf(pieces.flatMap((x) => x.rows));
     const slide: PptxSlide = pptx.addSlide();
+    drawn.push(slide);
     addChrome(slide, { title: spec.title, page, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: foot.text });
     spec.decorate?.(slide, page); // W-176
     addOverflow(slide, foot.overflow, overflowNotes);
@@ -270,6 +279,7 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
         });
         y += h;
       });
+      (lows[p] as number[])[piece.column] = Math.max((lows[p] as number[])[piece.column] as number, y);
       if (s.t.bars && s.t.capLine) {
         slide.addShape(SHAPE.rect, {
           ...inchBox({ x: barX + barW * s.t.capLine.at - 0.5, y: tableY + s.headerH, w: 1, h: y - tableY - s.headerH }),
@@ -278,7 +288,25 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
       }
     }
   });
-  return { pages: pages.length, overflowNotes, figures, charts: [], footnotes, boxes };
+  // W-187: the insight under the tables: the last page first, across the columns under the lowest table, else in one column;
+  // never over a table or the notes box (the columns end where the room kept for the notes starts); left out when no page has room.
+  let insight: FlowInsight = spec.insight ? 'left-out' : null;
+  if (spec.insight) {
+    const bottom = L.bottom - reserve;
+    const regions: Array<{ page: number; box: Box }> = [];
+    for (let p = pages.length - 1; p >= 0; p--) {
+      const low = lows[p] as number[];
+      const first = L.columns[0] as { x: number; w: number };
+      const last = L.columns[L.columns.length - 1] as { x: number; w: number };
+      const yAll = Math.max(...low) + INSIGHT_PLACE.gap;
+      regions.push({ page: p, box: { x: first.x, y: yAll, w: last.x + last.w - first.x, h: bottom - yAll } });
+      L.columns.forEach((c, i) => { const y = (low[i] as number) + (low[i] === L.top ? 0 : INSIGHT_PLACE.gap); regions.push({ page: p, box: { x: c.x, y, w: c.w, h: bottom - y } }); });
+    }
+    for (const r of regions) {
+      if (placeInsight(drawn[r.page] as PptxSlide, [r.box], { label: INSIGHT_LABEL, text: xmlSafe(spec.insight), name: `${spec.id} insight` }, measure)) { insight = { page: r.page + 1 }; break; }
+    }
+  }
+  return { pages: pages.length, overflowNotes, figures, charts: [], footnotes, boxes, insight };
 }
 
 /** The rows of a look-through table (Crore, share, bar), its total last. */
@@ -306,7 +334,10 @@ export const C15_COLUMNS = {
  * overturn it): the largest counts in the AC-20 test decks, C-15's own (C-11 and C-16 declare theirs; FLOW_LAYOUT is shared).
  * First slide: title, footnote, preview marker, notes and five table labels; a continued slide: 5. Read by the tests only.
  */
-export const C15_LAYOUT = { textBoxBudget: { first: 9, continued: 5 } } as const;
+export const C15_LAYOUT = {
+  textBoxBudget: { first: 10, continued: 6 }, // W-187: the insight's text box
+  layering: [{ under: 'C-15 insight', over: ['C-15 insight bar', 'C-15 insight text'], contained: true }],
+} as const;
 
 /** Whether the slide exists: equity looked through above 0 with a market-cap, sector or company line (deck-picker-vm.ts tests
  * the same facts on the engine's result). */
@@ -323,6 +354,8 @@ export type C15Options = {
   post?: PostVariant;
   /** The scope's words as section 4's picker gives them ("Family", "Client: ..."). */
   scopeLabel: string;
+  /** W-187: the live insight sentence (views/insights.ts equityInsight); none on the post variant (live prints none there). */
+  insight?: string | null;
 };
 
 export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Options): FlowResult {
@@ -360,15 +393,15 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     pageDetails: uploadPageDetails('slide', vmUploadItems(vm.contributors)),
     general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
     notes: vm.notes, rowNotes,
-    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
+    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker, insight: opts.insight ?? null,
   });
 }
 
 /** C-15 for one scope's view-model, as a content renderer of the frame builder; the post-rebalancing variant is refused. */
-export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant): ContentRenderer {
+export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant, insight: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-15:post' : 'C-15:current')) throw new Error(`the C-15 renderer cannot draw ${slide.id}`);
-    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post } : {}) });
+    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post } : { insight }) });
     return { pages: r.pages, charts: r.charts };
   };
 }

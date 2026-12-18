@@ -243,7 +243,7 @@ test('4. a cell that is not a number is refused in words, the old value stays (C
 test('5. where the slides go: full deck, the section download alone, a pick; left out per slide; edits kept across a family (CR-0017 5a to 5c)', async () => {
   const store = storeOf();
   const own = await screenDeck(store, { scope: 'section', sectionId: 'market-update' });
-  assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], '5c the section download: the six slides and the disclaimer (Q-40)');
+  assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], '5c the section download: the six slides and the disclaimer');
   assert.equal(own.market.length, 6);
   const other = await screenDeck(store, { scope: 'section', sectionId: 'portfolio-overview' });
   assert.equal(other.market.length, 0, '5b another section does not carry them');

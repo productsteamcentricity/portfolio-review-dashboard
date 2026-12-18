@@ -166,7 +166,10 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
     const withSentence = o.deck.filter((l) => l.includes('chrome footnote') && l.includes(FAMILY));
     assert.equal(withSentence.length, 2, 'C-08 and C-09 footnotes');
     // W-180: a row of C-12 prints its IPS band ("35-100%"), which is a limit and no share
-    assert.ok(!o.deck.some((l) => /(?<!\d-)\b(100|166\.67|-66\.67)\.?\d*%/.test(l) && /table: (Debt|Mutual Funds|Grand Total|% of total CMV)/.test(l)));
+    // W-187: the family deck holds each client's Holdings (C-21), whose shares are of that client's own total: left to its own tests
+    const ofC21 = new Set(o.deck.filter((l) => l.includes('C-21')).map((l) => l.split(' ')[0]));
+    assert.ok(ofC21.size > 0);
+    assert.ok(!o.deck.filter((l) => !ofC21.has(l.split(' ')[0])).some((l) => /(?<!\d-)\b(100|166\.67|-66\.67)\.?\d*%/.test(l) && /table: (Debt|Mutual Funds|Grand Total|% of total CMV)/.test(l)));
     // the workbook: no share is written; the status says NOT APPLICABLE; the note is on Read Me and Controls
     const po = sheetRows(o, 'Portfolio Overview');
     const pc = col(po, '% CMV');

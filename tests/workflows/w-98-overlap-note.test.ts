@@ -86,7 +86,7 @@ const col = (name: string, sh: ReturnType<typeof overlapSheet>): number => sh.co
 
 const MEASURE = 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".';
 /** The wording of the two older sentences, as fragments that must never print again. */
-const OLD = ['this is a default awaiting the owner', 'measured on the shares it holds', 'before its short futures', 'Overlap with another fund is measured on the whole fund, so'];
+const OLD = ['this is a house default', 'measured on the shares it holds', 'before its short futures', 'Overlap with another fund is measured on the whole fund, so'];
 const count = (hay: string, needle: string): number => hay.split(needle).length - 1;
 const dash = (t: string): boolean => [0x2013, 0x2014].some((c) => t.includes(String.fromCharCode(c)));
 

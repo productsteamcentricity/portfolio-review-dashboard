@@ -141,7 +141,7 @@ export const DRAWDOWN_CLASS_MAP: readonly DrawdownMapLine[] = [
   { sleeve: 'hybrid', assetClass: 'hybrid', series: 'CRISIL_HYBRID_50_50_MODERATE', scope: 'every hybrid fund', ruling: '"Moderate 50+50 for all"' },
   { sleeve: 'gold', assetClass: 'gold', series: 'GOLD', scope: 'gold, in the blend only', ruling: '"Inside the blend only"' },
   { sleeve: 'silver', assetClass: 'silver', series: 'SILVER', scope: 'silver, in the blend only', ruling: '"Inside the blend only"' },
-  { sleeve: 'reits-invits', assetClass: 'reits-invits', series: 'NIFTY_REITS_INVITS', scope: 'REITs and InvITs', ruling: 'the owner supplied the Nifty REITs & InvITs index file for this class' },
+  { sleeve: 'reits-invits', assetClass: 'reits-invits', series: 'NIFTY_REITS_INVITS', scope: 'REITs and InvITs', ruling: 'Centricity supplied the Nifty REITs & InvITs index file for this class' },
 ];
 
 const lineFor = (sleeve: DrawdownSleeve): DrawdownMapLine => DRAWDOWN_CLASS_MAP.find((l) => l.sleeve === sleeve)!;
@@ -327,9 +327,9 @@ export const NOTE_TEXT = {
   'no-common-period': (): string => 'The index series used have no period in common, so nothing is measured.',
   'blend-not-measured': (): string => 'The index series used share fewer than two days, so no fall in the blend could be measured.',
   'gilt-index-fund-default': (): string =>
-    'Debt held in gilt index funds that are not target maturity is measured against the CRISIL Composite Bond Index; the owner has not yet ruled on this.',
+    'Debt held in gilt index funds that are not target maturity is measured against the CRISIL Composite Bond Index.',
   'blend-only-default': (): string =>
-    'Only gold and silver are held among the classes measured, so the blend is the fall of those series themselves; the owner has not yet ruled whether to show a blend then.',
+    'Only gold and silver are held among the classes measured, so the blend is the fall of those series themselves.',
   'nothing-to-blend': (): string => 'No asset class held has an index series for the period, so there is no blend.',
 } as const;
 

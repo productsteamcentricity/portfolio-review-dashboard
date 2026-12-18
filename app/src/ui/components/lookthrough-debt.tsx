@@ -7,6 +7,7 @@
 // Dates: the debt and hybrid analytics record none; the heading says so and lends them no other date (the equity date is
 // never theirs); yield and duration carry the MF Monitor's own date.
 
+import { NotesFold } from './notes-fold.tsx';
 import type { DebtVM, LtCrLine } from '../../views/lookthrough-vm.ts';
 import { unitName } from '../../views/format.ts';
 import { LT_DEBT_YTM_MEANING } from '../../views/lookthrough.ts';
@@ -81,13 +82,15 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
             <span id="lt-debt-duration" data-key={vm.modifiedDuration.figure.key} class="ledger-value"><FigureText figure={vm.modifiedDuration.figure} /></span>
           </li>
         </ul>
-        <p class="muted" id="lt-debt-ytm-meaning">{LT_DEBT_YTM_MEANING}</p>
-        <p class="muted" id="lt-debt-ytm-basis">Yield: {vm.ytm.basis}</p>
-        <p class="muted" id="lt-debt-duration-basis">Duration: {vm.modifiedDuration.basis}</p>
         <CoverageLine id="lt-debt-coverage" coverage={vm.coverage} />
         <Reconcile id="lt-debt-vs-allocation" lines={vm.vsAllocation.lines} unit={unit} />
-        <p class="muted" id="lt-debt-vs-allocation-text">{vm.vsAllocation.text}</p>
-        {vm.vsAllocation.rounding ? <p class="muted" id="lt-debt-vs-allocation-rounding">{vm.vsAllocation.rounding}</p> : null}
+        <NotesFold n={vm.vsAllocation.rounding ? 5 : 4} label="How the yield, the duration and the exposure are worked">
+          <p class="muted" id="lt-debt-ytm-meaning">{LT_DEBT_YTM_MEANING}</p>
+          <p class="muted" id="lt-debt-ytm-basis">Yield: {vm.ytm.basis}</p>
+          <p class="muted" id="lt-debt-duration-basis">Duration: {vm.modifiedDuration.basis}</p>
+          <p class="muted" id="lt-debt-vs-allocation-text">{vm.vsAllocation.text}</p>
+          {vm.vsAllocation.rounding ? <p class="muted" id="lt-debt-vs-allocation-rounding">{vm.vsAllocation.rounding}</p> : null}
+        </NotesFold>
       </Group>
 
       <Group id="group-lt-debt-credit" title="Credit quality" note="Shares of the debt looked through">

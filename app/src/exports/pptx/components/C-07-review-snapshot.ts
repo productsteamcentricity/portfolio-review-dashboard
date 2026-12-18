@@ -1,8 +1,8 @@
 // C-07 review-snapshot, Review Only variant (deck-design-system.md §4 row C-07, §3 "Verdict banner"; architecture §11; rule
 // bank §4 item 9; deck A slide 4 geometry; plan piece A35, M5): exactly one a deck, Review Only mode only (the With
 // Rebalancing variant is not built; deck-picker-vm.ts says so). From the top:
-//   - the verdict banner: no verdict is written in this build (the synthesis rule SYN-01 is not built), and the banner says
-//     so (default awaiting the owner); never a sentence of this module's own about the portfolio;
+//   - the banner: the asset-allocation insight (views/insights.ts assetInsight, the sentence C-08 carries) when the builder gives
+//     one that fits; else it says that no verdict is written; never a sentence of this module's own about the portfolio;
 //   - the facts strip (architecture §11, F1 to F11), two rows of tiles: each fact a view-model's figure for THIS scope as the
 //     screen prints it (its display string, marker and notes); a fact no view-model gives is the dash with a TRUE reason on the
 //     slide ("not shown on this slide yet", or why the scope has none) (W-66b B1);
@@ -41,10 +41,11 @@ import type { ObservationCard, ObservationsVM } from '../../../views/observation
 import type { Composition } from '../../../observations/compose.ts';
 import { reviewOnlySnapshotSlots, SNAPSHOT_ATTENTION_MAX, SNAPSHOT_FAMILIES, type SnapshotFamily } from '../../../observations/snapshot.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
+import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import type { PptxPresentation, PptxSlide, PptxTextRun } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
-import { displayRuns, insightBox, KPI, kpiGeometry, sectionLabel } from '../blocks.ts';
+import { displayRuns, insightBox, insightHeight, KPI, kpiGeometry, sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
@@ -431,6 +432,9 @@ export type C07Input = {
   /** W-156 (D163 (4)(b), D179 (1), D181 (2)): the date gap that explains every fund of the scope not compared (screen-deck.ts);
    * absent = no cause is printed. */
   directDateGap?: DirectDateGap;
+  /** D227: the banner's sentence, longest first (views/insights.ts assetInsight with and without the market-cap mix): the first
+   * that fits is printed under INSIGHT. None = the "no verdict" line. */
+  headlines?: readonly (string | null)[];
 };
 /**
  * W-104a (TC-8 amendment 6): how an attention row prints: whole; its first `count` units (c07GeneratedUnits for a generated
@@ -812,7 +816,10 @@ function renderC07Once(pptx: PptxPresentation, input: C07Input, opts: C07Options
       color: colour('textFootnote'), align: 'left', valign: 'bottom', margin: NO_MARGIN, objectName: `${C07_ID} notes`,
     });
   }
-  insightBox(slide, L.banner, { label: C07_BANNER_LABEL, text: C07_NO_VERDICT, name: `${C07_ID} verdict` });
+  const headline = (input.headlines ?? []).find((t): t is string => !!t && insightHeight(INSIGHT_LABEL, xmlSafe(t), L.banner.w, measure) <= L.banner.h);
+  insightBox(slide, L.banner, headline
+    ? { label: INSIGHT_LABEL, text: xmlSafe(headline), name: `${C07_ID} verdict` }
+    : { label: C07_BANNER_LABEL, text: C07_NO_VERDICT, name: `${C07_ID} verdict` });
   const factsOut: C07Result['facts'] = [];
   f.facts.forEach((x, i) => {
     const row = Math.floor(i / L.tiles.perRow);

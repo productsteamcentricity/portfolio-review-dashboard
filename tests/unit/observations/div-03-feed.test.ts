@@ -175,7 +175,7 @@ describe('W-71 item 3: DIV-03 fires as the rule bank says ("at or above"; attent
 });
 
 describe('W-71 item 4: every sentence true for what is printed', () => {
-  test('a. W-103: RO has no action part: no Action line, no "wording awaiting the owner", nothing withheld', () => {
+  test('a. W-103: RO has no action part: no Action line, no "wording not settled", nothing withheld', () => {
     const c = composed(metrics(41.2));
     const x = c.shown[0]!;
     assert.deepEqual(x.withheldParts ?? [], []);
@@ -270,7 +270,7 @@ describe('W-71b FIX 1: the passive word test and funds of funds', () => {
   test('a. whole words, case ignored, in the name or the category: Index, ETF, ETFs, Exchange Traded; letters inside a word are not', () => {
     for (const s of ['Sample Nifty 50 Exchange Traded Fund', 'Other ETFs', 'Sample Nifty 50 ETF', 'Index Funds', 'sample exchange-traded fund', 'SAMPLE INDEX FUND']) assert.equal(isPassiveName(s), true, s);
     for (const s of ['Indexa Growth Fund', 'Retfold Fund', 'Sample Flexi Cap Fund', 'Exchange Fund', 'Traded Value Fund', null]) assert.equal(isPassiveName(s), false, String(s));
-    assert.match(PASSIVE_NOTE, /default awaiting the owner/);
+    assert.match(PASSIVE_NOTE, /^a fund is passive when/);
     assert.match(PASSIVE_NOTE, /Exchange Traded/);
   });
 

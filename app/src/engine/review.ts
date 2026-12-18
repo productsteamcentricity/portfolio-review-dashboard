@@ -76,11 +76,11 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     const included = isIncluded(h);
     let gain: Value<number>;
     if (h.cmv.kind === 'value' && h.invested.kind === 'value') {
-      gain = present(h.cmv.v - h.invested.v, 'cr', { sources: [h.sourceId], method: 'engine: CMV minus invested (OD-18)' });
+      gain = present(h.cmv.v - h.invested.v, 'cr', { sources: [h.sourceId], method: 'engine: CMV minus invested' });
     } else {
       const lack = h.cmv.kind === 'missing' ? h.cmv : h.invested.kind === 'missing' ? h.invested : null;
-      gain = missing(lack ? lack.status : STATUS.NOT_AVAILABLE, `gain is CMV minus invested (OD-18): ${lack ? lack.reason : ''}`,
-        { sources: [h.sourceId], method: 'engine: CMV minus invested (OD-18)' });
+      gain = missing(lack ? lack.status : STATUS.NOT_AVAILABLE, `gain is CMV minus invested: ${lack ? lack.reason : ''}`,
+        { sources: [h.sourceId], method: 'engine: CMV minus invested' });
     }
     holdingMetrics[h.id] = {
       assetKey: assetKeyOf(h),
@@ -88,7 +88,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
       gain,
       cmvPct: included
         ? pctOf(h.cmv, totals.cmv)
-        : missing(STATUS.NOT_APPLICABLE, 'the holding is excluded from every total (OD-8)'),
+        : missing(STATUS.NOT_APPLICABLE, 'the holding is excluded from every total'),
     };
   }
   const byClient = computeEntityMatrix('client', holdings, req.labels.clients, totals);
@@ -119,8 +119,8 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     schemaVersion: MODEL_SCHEMA_VERSION,
     fingerprint: reviewFingerprint(req),
     asOn: asOnDay !== null
-      ? present(asOnDay, 'date', { sources: [], method: 'set by the analyst; never a fallback date (KI-087)' })
-      : missing(STATUS.NOT_AVAILABLE, 'the as-on date is not set; the review never takes a date from elsewhere (KI-087)'),
+      ? present(asOnDay, 'date', { sources: [], method: 'the as-on date set in section 1; never a fallback date' })
+      : missing(STATUS.NOT_AVAILABLE, 'the as-on date is not set; set it in section 1'),
     labels: { family: req.labels.family, clients: { ...req.labels.clients } },
     displayUnit,
     build: deps.build,

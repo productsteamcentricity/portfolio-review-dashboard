@@ -45,6 +45,7 @@ import type { TokenCache } from '../match/instrument.ts';
 import { normalize } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
+import { asLoadedReturns, holdingFundXirr } from './holding-returns.ts';
 
 // The scope key and membership come from engine/scope.ts (I-45; MOD-04 decision D8), re-exported for this module's callers.
 export { scopeKeyOf, holdingInScope } from '../scope.ts';
@@ -266,7 +267,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       scope: key, fund: xirrGap(gap), bench: xirrGap(irr ? 'no-benchmark' : 'no-irr-file'), tree: [],
       reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [], refusedJoins: [], notMatched: [] },
       unassigned: null,
-      contributions: computeContributions(inScope.map((h) => contributionInput(h, h.xirr)), [h0(holdings)].filter(Boolean) as string[]),
+      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h).xirr)), [h0(holdings)].filter(Boolean) as string[]),
     };
   }
 
@@ -391,18 +392,18 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       instruments: new Set(uf.map(kOf)).size,
       sharePct: total > 0 ? present((paidIn(uf) / total) * 100, 'pct', { sources: [irr.sourceId], method: 'share of the family\'s money paid in (unassigned money paid in over the family\'s, D15)' })
         : missing(STATUS.NOT_AVAILABLE, 'no money paid in'),
-      fund: uf.length ? ug(uw.length ? xirr(flowsOf(uw), 'unassigned fund XIRR (E-142)', [irr.sourceId]) : xirrGap('no-flows'), uw) : xirrGap('no-flows'),
-      bench: ub.length || splitUnassigned.length ? ug(ub.length ? xirr(flowsOf(ub), 'unassigned benchmark XIRR (E-142)', [irr.sourceId]) : xirrGap('no-benchmark'), ub) : xirrGap('no-benchmark'),
+      fund: uf.length ? ug(uw.length ? xirr(flowsOf(uw), 'unassigned fund XIRR', [irr.sourceId]) : xirrGap('no-flows'), uw) : xirrGap('no-flows'),
+      bench: ub.length || splitUnassigned.length ? ug(ub.length ? xirr(flowsOf(ub), 'unassigned benchmark XIRR', [irr.sourceId]) : xirrGap('no-benchmark'), ub) : xirrGap('no-benchmark'),
     };
   }
 
   // 6. Contributions (D11; KI-100): the transaction XIRR of the holding's own instrument flows (family-wide, above),
-  // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR.
+  // blank when they give no rate, never the base-file figure in its place; a holding with no flows keeps its base XIRR. A scope that
+  // does not reconcile blanks its own totals, not its holdings' figures, which are the same on every screen (D220).
   const contributions = computeContributions(inScope.map((h) => {
     const own = flowsOfHolding.get(h.id);
-    if (!own) return contributionInput(h, h.xirr);
-    if (!reconciliation.reconciled) return contributionInput(h, missing(STATUS.INSUFFICIENT_EVIDENCE, 'not reconciled'));
-    return contributionInput(h, xirr(flowsOf(own), 'transaction XIRR of the holding\'s instrument (IRR file)', [irr.sourceId]).xirr);
+    if (!own) return contributionInput(h, asLoadedReturns(h).xirr);
+    return contributionInput(h, holdingFundXirr(own, irr.sourceId)); // W-186: the holding's own figure, one rule (holding-returns.ts)
   }), [irr.sourceId]);
 
   return {

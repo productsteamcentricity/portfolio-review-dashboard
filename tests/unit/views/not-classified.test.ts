@@ -134,7 +134,7 @@ describe('the notice view-model', () => {
     assert.equal(vm.rows[0]!.key, 'r0');
     // the last 50 rows hold 50 + 49 + ... + 1 = 1275 of 100000 = 1.275%
     assert.equal(vm.moreLabel, 'and 50 more (1.28% of the portfolio)');
-    assert.match(vm.foldNote!, /Default awaiting the owner/);
+    assert.match(vm.foldNote!, /^The first 200 holdings/);
     const few = buildNotClassifiedVM(ncOf(rows.slice(0, 200), 100000), 'crore')!;
     assert.equal(few.moreRows.length, 0);
     assert.equal(few.moreLabel, null);
@@ -164,7 +164,7 @@ describe('the notice on screen', () => {
     assert.equal(JSON.stringify([s.review, s.vm]), before, 'rendering the notice changes neither the review nor the overview');
     assert.equal(r.byId.get('not-classified-headline'), '2 holdings (8.00% of the portfolio) could not be classified');
     assert.equal(r.byId.get('not-classified-keeps'), NC_KEEPS);
-    assert.match(r.byId.get('not-classified-default')!, /Default awaiting the owner/);
+    assert.match(r.byId.get('not-classified-default')!, /^This notice only reports\./);
     assert.match(r.byId.get('not-classified-table')!, /Made Up Note 1 5\.00 5\.00% /);
     assert.match(r.text, /Other, not classified/);
     // the allocation still holds the two holdings under the base file's own product labels (what the keeps line says)

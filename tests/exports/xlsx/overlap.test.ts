@@ -124,7 +124,7 @@ test('a pair without a figure, the funds without a company list and an unavailab
   assert.equal(rowsOf(su, 'Pair').length, 0);
 });
 
-test('F1: the first row names the scope (Family) and that the family only is a default awaiting the owner', () => {
+test('F1: the first row names the scope (Family) and that the family only is a house default', () => {
   assert.equal(cell(sheet, sheet.rows[0]!, H.row), 'Note');
   assert.equal(cell(sheet, sheet.rows[0]!, H.fundA), 'Scope: Family');
   assert.equal(cell(sheet, sheet.rows[0]!, H.note), SCOPE_NOTE);

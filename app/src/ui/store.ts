@@ -38,6 +38,8 @@ import { aiaCompute } from '../engine/ai-analyst/plan.ts';
 import { aiaInputOf, aiaTaxOf } from '../engine/ai-analyst/inputs.ts';
 import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
+import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
+import { proposedDeckVM } from '../views/rebalancing-after-screen.ts'; // W-191
 import { worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
 // W-132: the analyst's rebalancing plan (the worksheet's model and engine, W-130).
@@ -70,9 +72,9 @@ import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
-import { marketDeckOf, NO_MARKET, type MarketSlide, type MarketState } from '../views/market-update.ts';
+import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
-import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
+import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { returnDataDay } from '../data/performance-sources.ts';
@@ -103,6 +105,7 @@ import type { LoadedIrrFile } from '../ingest/load-irr.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import type { ReturnsVM } from '../views/returns-vm.ts';
 import { returnsForReview } from '../engine/returns/review-returns.ts';
+import { applyHoldingReturns } from '../engine/returns/holding-returns.ts';
 import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
@@ -176,7 +179,8 @@ export type AppState = {
    * as-on change, a label edit, a monitor upload and every other input keep it, the same object. */
   scenario: ScenarioState;
   /** W-171: section 8's edits of the month's Market Update slides (an edited copy per slide) and the slides left out of the
-   * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored). */
+   * deck. Not family data: a new base file, Remove and a failed review keep them; a reload loses them (they are never stored).
+   * W-183: and the analyst's pictures in place of the month's slides, kept and lost in the same way. */
   market: MarketState;
   /** W-176: section 7's harvest assumptions by client (family data: cleared with the review); the scope is scopeKey. */
   tax: TaxChoice;
@@ -263,9 +267,11 @@ export function clientUploadsOf(cu: ClientUploadsState, fallback: UploadDate | n
   // W-81: the typed date travels only with a statement read (without one there is nothing to date)
   const typed = soa !== null ? soaDateOf(cu) : null;
   if (soa === null && bonds === null) return undefined;
-  if (typed !== null) return { soa, bonds, soaDate: typed };
+  // W-188: the bonds file's records take the fall-back date (the file states none; the typed date is the statement's)
+  const b = bonds !== null && fallback !== null ? { bondsDate: fallback } : {};
+  if (typed !== null) return { soa, bonds, soaDate: typed, ...b };
   // W-95: none typed: the base file's latest Valuation Date, else the review's as-on date; none of them: as before
-  return soa !== null && fallback !== null ? { soa, bonds, soaDate: fallback.day, soaDateFrom: fallback.from } : { soa, bonds };
+  return soa !== null && fallback !== null ? { soa, bonds, soaDate: fallback.day, soaDateFrom: fallback.from, ...b } : { soa, bonds, ...b };
 }
 /** W-95 (the owner's rulings of 8 and 10 Dec 2026, "Latest Valuation Date (Recommended)"): the date an uploaded statement takes
  * when the analyst typed none: the latest readable Valuation Date of the base file in use (ingest/base-file.ts), else the
@@ -384,6 +390,7 @@ export type Action =
   | { type: 'market-slide'; index: number; slide: MarketSlide }
   | { type: 'market-reset'; index: number }
   | { type: 'market-exclude'; index: number; on: boolean }
+  | MarketPictureAction // W-183: the pictures in place of the month's slides
   | { type: 'tax-choice'; choice: TaxChoice } // W-176
   // W-175: section 9's Portfolio Cost. A ratio in basis points (null: back to the file's or the default ratio).
   | { type: 'cost-plan'; plan: CostChoice['plan'] }
@@ -407,6 +414,8 @@ export type Store = {
   downloadIrrTemplate(): void;
   /** NB-05: saves the blank base file template, at any stage; nothing when the wiring has none. */
   downloadBaseTemplate(): void;
+  /** W-190: the blank PMS/AIF statement or bonds template. */
+  downloadClientTemplate(kind: 'soa' | 'bonds'): void;
   /** M10 (W-45): reads a picked MF Screener data pack and offers it to this browser's store. A pick while another pack is
    * being read is refused by name; the slot stays usable. Nothing when the store was built without a Screener port. */
   screenerPick(fileName: string, bytes: Uint8Array): Promise<void>;
@@ -448,7 +457,7 @@ export function deckInputsOf(s: AppState): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -459,12 +468,12 @@ export function taxLotsOf(s: AppState): ReturnType<typeof taxOfReview>['holdings
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   if (!s.review || !irr) return null;
   const asOn = taxAsOnOf(s.review, s.upload.loaded?.base.latestValuationDate?.day ?? null, irr.asOn.kind === 'value' ? irr.asOn.v : null);
-  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax).holdings.lots : null;
+  return asOn ? taxOfReview(s.review, irr, asOn.day, s.tax, undefined, aifUploadedOf(s.monitors)).holdings.lots : null;
 }
 
 export function taxOfDeck(s: AppState): TaxVM {
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey);
+  return buildTaxVM(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, s.scopeKey, undefined, aifUploadedOf(s.monitors));
 }
 
 /** W-175: section 9's choices and the page's Expense Ratio file (null in Node, where no page carries it), for C-25. */
@@ -475,6 +484,7 @@ function costOfDeck(s: AppState): NonNullable<DeckInputs['cost']> {
 /** W-171: section 8's Market Update slides for the deck: the page's built-in slides with the analyst's edits and exclusions. */
 function marketOfDeck(s: AppState): ReturnType<typeof marketDeckOf> {
   const page = pageMarketUpdate();
+  if (s.market.pictures) return marketDeckOf(page && 'data' in page ? page.data : null, s.market); // W-183: pictures win, as on the live page
   return page !== null && 'why' in page ? { why: page.why } : marketDeckOf(page?.data ?? null, s.market);
 }
 
@@ -490,6 +500,9 @@ function marketOfDeck(s: AppState): ReturnType<typeof marketDeckOf> {
 export function planFingerprint(plan: ScenarioPlan): string {
   return sha256Hex(new TextEncoder().encode(canonicalJson(plan)));
 }
+
+/** The mark of the AI Analyst's applied draft: the plan's rows. The tick "keep as cash" moves no amount, so the draft stays applied (V-185 F4). */
+export const aiaPlanMark = (plan: ScenarioPlan): string => planFingerprint({ ...plan, keepUnallocatedAsCash: false });
 
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
 function scenarioOfFile(s: AppState): DeckScenario | null {
@@ -658,6 +671,11 @@ export function scenarioReduce(s: AppState, a: PlanAction, now: () => string): S
   }
 }
 
+/** W-190: the AIF sheet of the uploaded PMS/AIF performance file, standing in for AIF_PERF in section 7; null without one. */
+export function aifUploadedOf(monitors: AppState['monitors']): AifTable | null {
+  return monitors['pms-aif']?.loaded?.blocks.AIF_PERF ?? null;
+}
+
 /** A31: the MF Monitor's own date, as section 4 reads it (s4-analytics.tsx mfMonitorAsOn, which a Node test cannot import): the
  * uploaded file's when one stands in for the embedded block, else the block's. */
 export function mfAsOnOf(monitors: AppState['monitors']): Value<DayNumber> {
@@ -721,7 +739,9 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   // W-132: the plan WHOLE (null in Review Only, so a plan edit never stops a Review Only deck); W-177: its checks, not the
   // after-plan (made from the plan and the inputs above)
   scenario: SCENARIO_IDENTITY,
-  market: WHOLE, // W-171: section 8's slides as the deck draws them
+  // W-171: section 8's slides as the deck draws them; W-183: pictures by their serials in order (a serial names one picture for
+  // the life of the page, and 30 pictures as text are hundreds of megabytes)
+  market: (m) => (m && 'pictures' in m && m.pictures ? { pictures: m.pictures.map((p) => p.id) } : m),
   tax: WHOLE, // W-176: section 7's view-model
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
   cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
@@ -751,6 +771,11 @@ export function deckSourceOf(s: AppState, download: DeckDownload, packSha: strin
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
   const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...s.exportLog]) };
   return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };
+}
+/** W-183: the Audit Log's slide list: the slide ids, and beside C-04 that pictures replaced the month's slides (their count only). */
+function auditSlides(ids: readonly string[], market: MarketDeck | { why: string } | undefined): string {
+  const n = market && 'pictures' in market ? market.pictures?.length ?? 0 : 0;
+  return ids.map((id) => (id === 'C-04' && n > 0 ? `C-04 (${replacedByText(n)})` : id)).join(' ');
 }
 const DECK_SOURCE_IDENTITY: IdentityOf<Omit<DeckSource, 'input'>> = { req: WHOLE, logo: WHOLE, uploads: WHOLE };
 /** W-72: true while a deck source read later is the same as `clicked`, input by input; false without a review. */
@@ -790,13 +815,18 @@ function planAuditOf(s: AppState): readonly AuditEntry[] {
 }
 /** W-177: the Portfolio Rebalancing sheet of a With Rebalancing workbook: the plan (the worksheet's own rows), or why it is not
  * in the file; nothing in Review Only (scenario null). */
-function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput } {
+function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput; proposedFunds?: ProposedFundsSheetInput } {
   const sc = book.scenario;
   if (!sc) return {};
   if (book.scope.kind !== 'family') return { rebalancing: { kind: 'not-in-file', why: 'the rebalancing plan is the family\'s; it is in a workbook of the family scope only' } }; // V-183: as the deck (R_RB_SCOPE)
   // W-178: the AI Analyst sheet beside the plan's, when the draft ran
   const ai = sc.aiAnalyst?.ok ? { aiAnalyst: { P: sc.aiAnalyst, unit: book.review.displayUnit } } : {};
-  if (sc.after) return { ...ai, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+  if (sc.after) {
+    // W-191: the proposed funds' tables, the view-model slide C-23 draws; no sheet when the plan proposes no fund
+    const proposed = proposedDeckVM(sc.after, book.review.displayUnit);
+    const pf = proposed.empty === null ? { proposedFunds: { proposed, unit: book.review.displayUnit } } : {};
+    return { ...ai, ...pf, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+  }
   return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }
 /** W-118b2: the parts of the deck's scope the workbook reads (a fresh object, so the identity compares only these). */
@@ -921,6 +951,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   let kept: { bytes: Uint8Array; fileName: string } | null = null;
   /** Counts family switches, so an export that ends after a switch logs nothing into the next family. */
   let session = 0;
+  let pictureSerial = 0; // W-183: a number names one market picture for the life of the page
   const subscribers = new Set<() => void>();
 
   const set = (next: AppState): void => {
@@ -1354,6 +1385,11 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, market: { ...state.market, excluded } });
         return;
       }
+      case 'market-pictures': case 'market-picture-exclude': case 'market-picture-move': case 'market-picture-remove': { // W-183
+        const market = marketPicturesReduce(state.market, a, () => ++pictureSerial);
+        if (market !== state.market) set({ ...state, market });
+        return;
+      }
       case 'tax-choice': // W-176
         set({ ...state, tax: a.choice });
         return;
@@ -1463,7 +1499,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       if (out.kind === 'deck' && same()) {
         // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16), and (W-106, KI-421a) the mode
         // the deck was made in: the input's, read at the click.
-        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: out.slideIds.join(' '), mode: src.input.mode }, id: `export:${state.exportLog.length + 1}` };
+        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: auditSlides(out.slideIds, src.input.market), mode: src.input.mode }, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null, deckBusy: null });
       }
       return out;
@@ -1532,7 +1568,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       if (!state.review || !P || !P.ok) return null;
       const rows = aiaPlanRows(P, fundList());
       dispatch({ type: 'plan-replace', rows });
-      set({ ...state, aiaApplied: planFingerprint(state.scenario.plan) });
+      set({ ...state, aiaApplied: aiaPlanMark(state.scenario.plan) });
       const out = scenarioOutcomeOf(state, fundList());
       return { rows: rows.length, releasing: rows.filter((r) => r.action !== 'Retain').length, refused: out && out.kind === 'refused' ? out.refusals.map((x) => `row ${x.row}: ${x.reason}`) : [] };
     },
@@ -1547,6 +1583,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     exportWorkbook: () => runExport('xlsx'),
     downloadIrrTemplate: () => deps.wiring.downloadIrrTemplate?.(), // PLAN-05 (NB-03)
     downloadBaseTemplate: () => deps.wiring.downloadBaseTemplate?.(), // the Templates group (NB-05)
+    downloadClientTemplate: (kind) => deps.wiring.downloadClientTemplate?.(kind), // W-190
     ...screenerMethods(() => state, (sc) => set({ ...state, screener: sc(state.screener) }), deps.screener, packChanged),
   };
 }
@@ -1776,18 +1813,23 @@ function irrReduce(s: AppState, a: IrrAction, wiring: Wiring): AppState {
 function withReturns(prev: AppState, next: AppState): AppState {
   const irr = next.irr;
   const loaded = irr.loaded;
+  // W-186 (D213): the review's holdings carry the XIRR and BMXIRR decided in one place (applyHoldingReturns): the IRR
+  // file's for a holding joined to its transactions, else the base file's; without an accepted IRR file, as loaded.
+  const asLoaded = (s: AppState): AppState => (s.review === null ? s : withReview(s, applyHoldingReturns(s.review, null)));
   if (irr.stage !== 'review' || loaded === null || irr.error !== null || next.review === null) {
-    return irr.returns === null && irr.vm === null ? next : { ...next, irr: { ...irr, returns: null, vm: null } };
+    return asLoaded(irr.returns === null && irr.vm === null ? next : { ...next, irr: { ...irr, returns: null, vm: null } });
   }
   if (irr.returns !== null && prev.review === next.review && prev.irr.loaded === loaded) return next;
   try {
-    const returns = returnsForReview(next.review, loaded.irr);
-    const vm = buildReturnsVM(returns, next.review, { source: { ...loaded.source, stage: 'review' } });
-    return { ...next, irr: { ...irr, returns, vm } };
+    const review = applyHoldingReturns(next.review, null);
+    const returns = returnsForReview(review, loaded.irr);
+    const vm = buildReturnsVM(returns, review, { source: { ...loaded.source, stage: 'review' } });
+    return withReview({ ...next, irr: { ...irr, returns, vm } }, applyHoldingReturns(review, loaded.irr));
   } catch (err) {
-    return { ...next, irr: { ...irr, stage: 'validate', returns: null, vm: null, error: { kind: 'review-failed', message: messageOf(err) } } };
+    return asLoaded({ ...next, irr: { ...irr, stage: 'validate', returns: null, vm: null, error: { kind: 'review-failed', message: messageOf(err) } } });
   }
 }
+const withReview = (s: AppState, review: Review): AppState => (s.review === review ? s : { ...s, review });
 
 // ---------------------------------------------------------------------------------------------------------------
 // M4b V3 (W-29): the one scope picker of section 4. The look-through needs only the base file; the returns follow the same

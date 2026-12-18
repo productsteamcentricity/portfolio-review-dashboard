@@ -101,7 +101,7 @@ describe('W-103 DIV-03 in Review Only: no action part (the owner\'s ruling "Keep
     assert.doesNotMatch(String(r![OBSERVATIONS_HEADERS.note] ?? ''), /withheld/);
   });
 
-  test('the active pair: no "Consolidating", no "wording awaiting the owner", no "Action" in any C-07, C-13 or sheet text', async () => {
+  test('the active pair: no "Consolidating", no "wording not settled", no "Action" in any C-07, C-13 or sheet text', async () => {
     const c = compose(div03M());
     const { c07, c13, rows } = await slidesOf(c);
     assert.ok(rows.includes(`Evidence: ${EV} Diagnosis: ${DIAG} Implication: ${IMPL}`), rows.join(' | '));
@@ -124,7 +124,7 @@ describe('W-103 DIV-03 in Review Only: no action part (the owner\'s ruling "Keep
     // W-104a: on C-07 the withheld part is left out, label and all (the owner's ruling 24 of 10 Dec 2026), and DIV-03 keeps
     // its Evidence first (ruling 25); the screen card above keeps the placeholder
     assert.equal(partsText(card!), `Evidence: ${EV} Implication: ${IMPL}`);
-    assert.match(String(sheetRows(c)[0]![OBSERVATIONS_HEADERS.note]), /A part of DIV-03 is withheld \(wording awaiting the owner\); the other parts are printed\./);
+    assert.match(String(sheetRows(c)[0]![OBSERVATIONS_HEADERS.note]), /A part of DIV-03 is withheld \(wording not settled\); the other parts are printed\./);
   });
 
   test('RB: evidence, diagnosis, implication; its own {stronger_fund} action unfilled and dropped; nothing of the RO sentence', () => {

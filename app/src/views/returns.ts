@@ -21,9 +21,12 @@ import type {
   IrrImportVM, IrrSlotVM, ReturnsContributionLine, ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsTreeRow,
   ReturnsUnassigned, ReturnsVM,
 } from './returns-vm.ts';
+import type { Scope } from '../model/scope.ts';
 import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
+import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { formatDay } from '../engine/dates.ts';
-import { STATUS_PHRASE, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
+import { STATUS_PHRASE, displayMoney, displayNumber, displayPct, formatIndian, plainText, plural, scaleMoney, unitHeader } from './format.ts';
 import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
 import { CLIENT_NEGATIVE_TOTAL_NOTE } from './holdings.ts';
 import { deckScopeReason } from './lookthrough.ts';
@@ -34,13 +37,13 @@ export const CONTRIBUTION_METHOD_TEXT: Readonly<Record<ScopeReturns['contributio
 };
 
 /** How the XIRR figures are computed (MOD-04 condition 3; Q-60), on screen and in the Fund IRR sheet. */
-export const XIRR_BASIS_TEXT = 'XIRR computed by the app (actual/365); an Excel XIRR check column comes later (Q-60).';
+export const XIRR_BASIS_TEXT = 'XIRR computed by the app (actual/365); an Excel XIRR check column comes later.';
 
 /** MOD-04 condition 2: shown whenever an IRR file is loaded. */
-export const IRR_ISSUES_NOTICE = 'Issues in the transactions (IRR) file do not block the workbook download yet.';
+export const IRR_ISSUES_NOTICE = 'The notes on this file do not stop any download.';
 
 /** The D13 note: no reconcile rule is defined, so every scope counts as reconciled. */
-export const RECONCILE_D13_TEXT = 'No reconcile rule is set yet, so the flows are taken as reconciled (D13).';
+export const RECONCILE_D13_TEXT = 'No reconcile rule is set yet, so the flows are taken as reconciled.';
 
 /** The id of the D11 note naming the holdings without flows (they keep the base file's XIRR). */
 export const HOLDINGS_WITHOUT_FLOWS_NOTE = 'holdings-without-flows';
@@ -94,7 +97,7 @@ function contributionClause(n: number, form: HoldingsWithoutFlowsForm): string {
   const verb = form.contribution === 'some' ? 'any contribution they have uses' : n === 1 ? 'its contribution uses' : 'their contributions use';
   // W-163 (the Moderator's decision D189 (2) U5, U8 under the owner's delegation of 10 Dec 2026; he can overturn it): a client
   // slide (`form.deck`) says "the portfolio file"
-  return `, so ${verb} ${form.deck === true ? 'the portfolio file\'s XIRR' : 'the base file\'s XIRR (D11)'}`;
+  return `, so ${verb} ${form.deck === true ? 'the portfolio file\'s XIRR' : 'the base file\'s XIRR'}`;
 }
 
 /**
@@ -166,7 +169,7 @@ export function largestFirst<T>(items: readonly T[], value: (x: T) => Value<numb
  * in the note's fixed wording (it comes before any name the note lists). The screen and the workbook keep them.
  */
 const DECK_DROPPED_ID: Readonly<Record<string, string>> = {
-  'reconcile-d13': ' (D13)', 'irr-only-clients': ' (OD-4)', redeemed: ' (OD-4)', 'not-matched': ' (OD-4)', 'invalid-benchmark': ' (OD-4)', unassigned: ' (E-142)',
+  'reconcile-d13': '', 'irr-only-clients': '', redeemed: '', 'not-matched': '', 'invalid-benchmark': '', unassigned: '',
 };
 
 /** W-152: whether a D11 or refused-joins note leaves out its contribution clause (D152; set from Contributions.base). */
@@ -189,7 +192,7 @@ export function deckNoteText(note: Note): string {
   const contribution = contributionFormOf(note);
   if (names !== null && note.id === REFUSED_JOINS_NOTE) return refusedJoinsText(names, names.length, { deck: true, ...contribution });
   if (names !== null) return holdingsWithoutFlowsText(names, names.length, { deck: true, ...contribution });
-  if (note.id === HOLDINGS_WITHOUT_FLOWS_NOTE) return note.text.replace(' (D11)', '');
+  if (note.id === HOLDINGS_WITHOUT_FLOWS_NOTE) return note.text.replace('', '');
   // W-163 (D193): the names rule note's lead in the slide's words, by the note's id (the clients' names are kept as they are)
   if (note.id === BASE_CLIENTS_NOTE && note.text.startsWith(BASE_CLIENTS_LEAD)) return `${BASE_CLIENTS_LEAD_DECK}${note.text.slice(BASE_CLIENTS_LEAD.length)}`;
   // W-163 fix round (D193): a missing figure's note (reasonNote) carries the engine's reason in brackets: its deck form
@@ -210,17 +213,19 @@ export function deckNoteText(note: Note): string {
  */
 export function printedOnDeck(note: Note, scope: Pick<ReturnsScopeVM, 'unassigned'>): boolean {
   if (note.id === 'reconcile-d13') return false;
+  // W-186: the slide says the source in its own sentence (C-24 C24_SOURCE_BASE)
+  if (note.id === BASE_XIRR_NOTE) return false;
   if (note.id === 'unassigned' && scope.unassigned !== null && scope.unassigned.flows === 0) return false;
   return true;
 }
 
 /** The contributors list's empty sentence when no line contributes positively (E-29). */
-export const NO_CONTRIBUTOR_TEXT = 'No line contributes positively, so no line is called a contributor (E-29).';
+export const NO_CONTRIBUTOR_TEXT = 'No line contributes positively, so no line is called a contributor.';
 /** The same sentence as a client slide prints it, without the parity id (D102). */
 export const NO_CONTRIBUTOR_DECK_TEXT = 'No line contributes positively, so no line is called a contributor.';
 
 /** The empty state of section 4. */
-export const RETURNS_EMPTY = 'Nothing to show yet: upload and accept a base file and a transactions (IRR) file in section 1.';
+export const RETURNS_EMPTY = 'The returns of the family, each client and each distributor appear here once a transactions (IRR) file is accepted in section 1.';
 
 /** The " pp" suffix of a contribution in percentage points. */
 export const PP_SUFFIX = ' pp';
@@ -325,7 +330,11 @@ export const BASE_CLIENTS_LEAD = 'Clients of the base file with no fund rows in 
  * client slide (the C-24 notes page) prints it, "the portfolio file" as the slide's face says. Chosen by the note's id. */
 export const BASE_CLIENTS_LEAD_DECK = 'Clients of the portfolio file with no fund rows in the transactions file:';
 
-function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdings'>, namesText: string | null): ReturnsScopeVM {
+/** The parts of a review the returns view-model reads; without a display unit, Crore (W-186). */
+export type ReturnsReviewOf = Pick<Review, 'clients' | 'holdings'> & Partial<Pick<Review, 'displayUnit'>>;
+
+function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: string | null): ReturnsScopeVM {
+  const unit = review.displayUnit ?? 'crore';
   const r = s.result;
   const key = s.key;
   const book: NoteBook = { notes: [], reasons: new Map() };
@@ -375,6 +384,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
       xirrSource,
       key: row.key,
       label: cellLabel(row.label),
+      cmv: { key: `returns.${key}.contrib.${i}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] }, // W-186 (W184-4)
       allocation: { key: `returns.${key}.contrib.${i}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: shareNote(row.allocationPct) },
       xirr: pctFigure(book, `returns.${key}.contrib.${i}.xirr`, row.xirr),
       contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, shareNote(row.contributionPp)),
@@ -416,14 +426,14 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
   else {
     notes.push({
       id: 'not-reconciled',
-      text: `This scope does not reconcile to its holdings, so its XIRR figures are missing (insufficient evidence): ${rec.reasons.map((x) => plainText(x)).join('; ')}.`,
+      text: `This scope does not reconcile to its holdings, so its own XIRR totals are missing (insufficient evidence): ${rec.reasons.map((x) => plainText(x)).join('; ')}. Each line of the contributors shows its holding's own XIRR.`,
     });
   }
   if (rec.irrOnlyClients.length > 0) {
     const n = rec.irrOnlyClients.length;
     notes.push({
       id: 'irr-only-clients',
-      text: `${plural(n, 'client has', 'clients have')} flows in the transactions file and no holding in the base file, and ${n === 1 ? 'is' : 'are'} left out of every figure (OD-4): ${rec.irrOnlyClients.map((x) => `${plainText(x.clientLabel)} (${plural(x.flows, 'flow', 'flows')})`).join(', ')}.`,
+      text: `${plural(n, 'client has', 'clients have')} flows in the transactions file and no holding in the base file, and ${n === 1 ? 'is' : 'are'} left out of every figure: ${rec.irrOnlyClients.map((x) => `${plainText(x.clientLabel)} (${plural(x.flows, 'flow', 'flows')})`).join(', ')}.`,
     });
   }
   // PLAN-05: the other side of the exact-name join, family-wide, on every scope as the note above.
@@ -432,7 +442,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     const n = rec.redeemed.length;
     notes.push({
       id: 'redeemed',
-      text: `${plural(n, 'instrument has', 'instruments have')} flows and no current holding; ${n === 1 ? 'it stays' : 'they stay'} in the since-inception figures (OD-4): ${rec.redeemed.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`,
+      text: `${plural(n, 'instrument has', 'instruments have')} flows and no current holding; ${n === 1 ? 'it stays' : 'they stay'} in the since-inception figures: ${rec.redeemed.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`,
     });
   }
   if (rec.notMatched.length > 0) {
@@ -441,14 +451,14 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     const n = rec.notMatched.length;
     notes.push({
       id: 'not-matched',
-      text: `${plural(n, 'instrument has', 'instruments have')} flows and ${n === 1 ? 'is' : 'are'} not matched to a holding; ${n === 1 ? 'it stays' : 'they stay'} in the since-inception figures (OD-4): ${rec.notMatched.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`,
+      text: `${plural(n, 'instrument has', 'instruments have')} flows and ${n === 1 ? 'is' : 'are'} not matched to a holding; ${n === 1 ? 'it stays' : 'they stay'} in the since-inception figures: ${rec.notMatched.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'})`).join(', ')}.`,
     });
   }
   if (rec.invalidBenchmark.length > 0) {
     const n = rec.invalidBenchmark.length;
     notes.push({
       id: 'invalid-benchmark',
-      text: `${plural(n, 'instrument is', 'instruments are')} left out of both the fund and the benchmark figures because ${n === 1 ? 'its' : 'their'} benchmark flows are not valid (OD-4): ${rec.invalidBenchmark.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'}), ${plainText(x.reason)}`).join('; ')}.`,
+      text: `${plural(n, 'instrument is', 'instruments are')} left out of both the fund and the benchmark figures because ${n === 1 ? 'its' : 'their'} benchmark flows are not valid: ${rec.invalidBenchmark.map((x) => `${sentenceLabel(x.instrumentName)} (${clientName.get(x.clientId) ?? 'a client'}), ${plainText(x.reason)}`).join('; ')}.`,
     });
   }
   // W-152: a refused holding leaves the D11 note for the refused-joins note; D152: no contribution clause where none prints.
@@ -490,7 +500,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     const shareText = share.kind === 'value' ? `${unassigned.share.display.text} of the family's money paid in` : `a share of the family's money paid in that is ${STATUS_PHRASE[share.status as MissingStatus]}`;
     notes.push({
       id: 'unassigned',
-      text: `Flows without a distributor: ${plural(r.unassigned.flows, 'fund flow', 'fund flows')} over ${plural(r.unassigned.instruments, 'instrument', 'instruments')}, ${shareText}, reported on their own line and never spread across distributors (E-142).`,
+      text: `Flows without a distributor: ${plural(r.unassigned.flows, 'fund flow', 'fund flows')} over ${plural(r.unassigned.instruments, 'instrument', 'instruments')}, ${shareText}, reported on their own line and never spread across distributors.`,
     });
   }
   for (const [text, id] of book.reasons) notes.push({ id, text });
@@ -505,6 +515,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
     lists,
     lines,
     method: CONTRIBUTION_METHOD_TEXT[c.method],
+    unitHeader: unitHeader(unit),
     coverageText,
     ...(c.base !== 'positive' ? { contributionBase: c.base } : {}),
     unassigned,
@@ -514,7 +525,7 @@ function scopeVM(s: ReviewScopeReturns, review: Pick<Review, 'clients' | 'holdin
 }
 
 /** The returns view-model of a review's returns. `source` is the IRR file's record, for the workbook's Source Register. */
-export function buildReturnsVM(returns: ReviewReturns, review: Pick<Review, 'clients' | 'holdings'>, opts: { source?: SourceFile } = {}): ReturnsVM {
+export function buildReturnsVM(returns: ReviewReturns, review: ReturnsReviewOf, opts: { source?: SourceFile } = {}): ReturnsVM {
   return {
     scopes: returns.scopes.map((s) => scopeVM(s, review, baseClientsWithoutRowsText(returns.baseClientsWithoutRows))),
     basisText: XIRR_BASIS_TEXT,
@@ -524,6 +535,53 @@ export function buildReturnsVM(returns: ReviewReturns, review: Pick<Review, 'cli
     ...datesWords(returns.dates),
     source: opts.source ?? null,
   };
+}
+
+/** W-186 (W184-4; D213 (5)): the id and sentence of the contributors drawn without a transactions file. */
+export const BASE_XIRR_NOTE = 'base-file-xirr';
+export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's XIRR is the base file's XIRR of its holdings, weighted by market value.";
+
+/**
+ * W-186 (D213 (5); W184-4): the contributors, laggards and drags WITHOUT a transactions file, as the live page draws them,
+ * from the base file's XIRR of each holding (engine/returns/scope.ts computeScopeReturns with no IRR file): one scope for
+ * the family, each client and each distributor of the review. No headline, tree or unassigned line (there are no flows);
+ * every line's source is the base file, said by one note (BASE_XIRR_TEXT; the slide prints its own source sentence).
+ */
+export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 'distributors'>): ReturnsVM {
+  const entities = { clients: review.clients, distributors: review.distributors };
+  const scopes: Scope[] = [{ kind: 'family' }, ...review.clients.map((c): Scope => ({ kind: 'client', clientIds: [c.id] })),
+    ...review.distributors.map((d): Scope => ({ kind: 'advisor', distributorIds: [d.id] }))];
+  return {
+    scopes: scopes.map((scope) => {
+      const s: ReviewScopeReturns = {
+        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings),
+        benchCoverage: { share: 0, basis: 'flows-in', included: 0, excluded: 0 },
+      };
+      const vm = scopeVM(s, review, null);
+      const base = (r: ReturnsContributionRow): ReturnsContributionRow => ({ ...r, xirrSource: 'base' });
+      return {
+        ...vm,
+        lists: vm.lists.map((l) => ({ ...l, rows: l.rows.map(base) })),
+        lines: vm.lines.map((l) => ({ ...l, xirrSource: 'base' as const })),
+        notes: [{ id: BASE_XIRR_NOTE, text: BASE_XIRR_TEXT }, ...vm.notes.filter((n) => n.id !== 'reconcile-d13')],
+      };
+    }),
+    basisText: BASE_XIRR_TEXT,
+    advisorText: null,
+    datesText: '',
+    datesNotes: [],
+    source: null,
+  };
+}
+
+const baseMemo = new WeakMap<object, ReturnsVM>();
+/** W-186: the contributors' view-model of the screen and C-24: the returns' with a transactions file, else the base file's
+ * (buildBaseContributionsVM, once per review). */
+export function contributorsVMOf(returns: ReturnsVM | null, review: ReturnsReviewOf & Pick<Review, 'distributors'>): ReturnsVM {
+  if (returns) return returns;
+  let vm = baseMemo.get(review);
+  if (!vm) { vm = buildBaseContributionsVM(review); baseMemo.set(review, vm); }
+  return vm;
 }
 
 /**
@@ -541,7 +599,7 @@ export function datesWords(d: ReturnsDates): { datesText: string; datesNotes: st
       notes.push(`The last fund flow of the review's clients (${last}) is not on the as-on date (${asOn}). The XIRRs use the flows as dated; the holdings and their allocation are as on the as-on date.`);
     }
     if (d.flowsAfterAsOn !== null && d.flowsAfterAsOn > 0) {
-      notes.push(`${plural(d.flowsAfterAsOn, "fund flow of the review's clients is", "fund flows of the review's clients are")} dated after the as-on date (${asOn}). ${d.flowsAfterAsOn === 1 ? 'It is' : 'They are'} kept as dated; whether to leave such flows out is an open question for the owner.`);
+      notes.push(`${plural(d.flowsAfterAsOn, "fund flow of the review's clients is", "fund flows of the review's clients are")} dated after the as-on date (${asOn}). ${d.flowsAfterAsOn === 1 ? 'It is' : 'They are'} kept as dated.`);
     }
   }
   return { datesText: `Last fund flow of the review's clients in the transactions file: ${last}. As-on date of the review: ${asOn}.`, datesNotes: notes };

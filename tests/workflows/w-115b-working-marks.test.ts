@@ -9,7 +9,7 @@ import { ASSERTED_W115B, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 import { ABSENT_W115B, families, familiesW115b, fullDeckOf, PRESENT_ALL, PRESENT_W115B } from '../helpers/w115a-families.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { DECK_NOTE_FORMS, deckCardNoteForm, deckDataQuality, deckLeftOutReason, LINT_NOT_READY } from '../../app/src/exports/pptx/deck-reasons.ts';
-import { CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, PROXY_DEFAULT } from '../../app/src/observations/rules/div-08.ts';
+import { CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT } from '../../app/src/observations/rules/div-08.ts';
 import { diagnosisWithheldLine, fundWeightsLine } from '../../app/src/observations/rules/div-03.ts';
 import { WORDING_AWAITING_OWNER } from '../../app/src/observations/compose.ts';
 import { LT_DECK, LT_NOTES } from '../../app/src/views/lookthrough.ts';
@@ -34,7 +34,7 @@ for (const f of fams) {
 }
 
 const PLANTED: Readonly<Record<string, readonly string[]>> = {
-  mark: ['The base is a default awaiting the owner here.', 'Wording not yet confirmed by the owner.', 'See KI-342 for it.', 'Asked as (Q46) today.', 'The Moderator decided it.'],
+  mark: ['The base is a house default here.', 'Wording not yet confirmed by the owner.', 'See KI-342 for it.', 'Asked as (Q46) today.', 'The Moderator decided it.'],
   'decision-id': ['Names in order (D11).', 'See the caveat (E-142).', 'As decided (OD-4).'],
   owner: ['The owner ruled it so.'],
   'parity row': ['Kept as is (parity row E-35).'],
@@ -71,10 +71,9 @@ test('the scan asserts each W-115b form on a slide and on a notes page; "In defa
 });
 
 test('card notes: one list by equality; DIV-03 rebuilt from its evidence; the withheld diagnosis never printed (D126 (1))', () => {
-  assert.deepEqual(DECK_NOTE_FORMS.map(([e]) => e), [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT, EVIDENCE_WORDING_DEFAULT]);
+  assert.deepEqual(DECK_NOTE_FORMS.map(([e]) => e), [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT]);
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-08' }, CATEGORY_INDEX_DEFAULT), 'The category index is the index of the category\'s documented benchmark.');
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-09' }, PROXY_DEFAULT), 'The proxy fund is the index fund or ETF of that index with the largest AUM in the month\'s fund data.');
-  assert.equal(deckCardNoteForm({ ruleId: 'DIV-08' }, EVIDENCE_WORDING_DEFAULT), null);
   // a line that differs by one character is not on the list: printed as it is (and the scan would catch a mark)
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-08' }, `${CATEGORY_INDEX_DEFAULT} `), `${CATEGORY_INDEX_DEFAULT} `);
   const a = { label: 'Vela Alpha\nFund', weightPct: 16.666, passive: null }, b = { label: 'Vela Beta Fund', weightPct: 66.6667, passive: false };
@@ -85,15 +84,15 @@ test('card notes: one list by equality; DIV-03 rebuilt from its evidence; the wi
     { metric: 'overlap.funds[1].passive', value: 'active', unit: 'label' },
   ] as never;
   const card = fundWeightsLine(a, b, 'card');
-  assert.equal(card, 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value (the base a default awaiting the owner).');
+  assert.equal(card, 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the scope\'s market value.');
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, card), 'Fund weights: Vela Alpha Fund 16.67%, Vela Beta Fund 66.67% of the portfolio\'s market value.');
   const diag = diagnosisWithheldLine(a, b)!;
-  assert.ok(diag.startsWith('Diagnosis withheld (wording awaiting the owner): the app cannot tell whether Vela Alpha Fund is passive'));
+  assert.ok(diag.startsWith('Diagnosis withheld (wording not settled): the app cannot tell whether Vela Alpha Fund is passive'));
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: ev }, diag), null);
   // R5 (a fund known passive): the same rebuild, no line printed
   const evP = (ev as Array<{ metric: string; value: unknown }>).map((e) => (e.metric === 'overlap.funds[0].passive' ? { ...e, value: 'passive' } : e)) as never;
   const diagP = diagnosisWithheldLine({ ...a, passive: true }, b)!;
-  assert.ok(diagP.includes('by the app\'s word test, a default awaiting the owner'));
+  assert.ok(diagP.includes('by the app\'s word test'));
   assert.equal(deckCardNoteForm({ ruleId: 'DIV-03', evidence: evP }, diagP), null);
   // the whole data-quality text of a DIV-03 card: the Compared line stays, the weights without the mark, no diagnosis
   const dq = deckDataQuality({ ruleId: 'DIV-03', dataQuality: { status: 'OK', notes: [] } as never, evidence: ev }, ['Compared: the 2 funds with a company list.', card, diag]);

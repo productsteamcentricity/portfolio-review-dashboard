@@ -198,8 +198,8 @@ function reviewed(): Store {
   assert.ok(store.get().review, 'the review is accepted');
   return store;
 }
-const S4 = (await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'sections', 's4-analytics.tsx'))) as { S4Analytics: (p: unknown) => unknown };
-const shown = (store: Store, s: AppState = store.get()) => render(S4.S4Analytics({ store, state: s }));
+const S4 = (await loadTsx(path.join(REPO, 'tests', 'helpers', 'analytics-entry.tsx'))) as { options: Record<string, unknown>; S4Analytics: (p: unknown) => unknown };
+const shown = (store: Store, s: AppState = store.get()) => render(S4.S4Analytics({ store, state: s }), S4.options);
 const lineOf = (store: Store): string | null => shown(store).byId.get('lt-upload-refused') ?? null;
 const slotOf = (s: AppState) => clientUploadSlotView('soa', s.clientUploads.soa, {
   baseAccepted: s.review !== null, merge: s.clientUploads.merge, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, holdings: s.review?.holdings ?? [], soaDate: s.clientUploads.soaDate,

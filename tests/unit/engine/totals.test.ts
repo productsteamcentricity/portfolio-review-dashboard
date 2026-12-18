@@ -54,7 +54,7 @@ describe('totals over the included holdings (OD-8, OD-18, KI-007)', () => {
     assert.deepEqual(t.counts, { included: 6, excluded: 0, withoutInvested: 0, invalidInvested: 0, clients: 2, withoutClient: 0, distributors: 2, withoutDistributor: 0 });
     assert.equal(t.cmv.kind === 'value' && t.cmv.unit, 'cr');
     assert.equal(t.absReturnPct.kind === 'value' && t.absReturnPct.unit, 'pct');
-    assert.ok(t.gain.kind === 'value' && t.gain.prov.method === METHOD.gain && /OD-18/.test(t.gain.prov.method));
+    assert.ok(t.gain.kind === 'value' && t.gain.prov.method === METHOD.gain);
     assert.deepEqual(t.cmv.kind === 'value' && t.cmv.prov.sources, [SRC]);
   });
   test('syn-na-cmv: CMV 2.562 and invested 2.15, not 2.55: the excluded Flexi Cap keeps its 0.4 Cr but is not counted', () => {

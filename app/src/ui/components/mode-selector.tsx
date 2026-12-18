@@ -29,7 +29,7 @@ export function ModeSelector({ mode, onPick, refusal }: { mode: ObservationMode;
       {refusal.length > 0
         ? (
           <div id="review-mode-refusal">
-            <p class="field-help">{mode === 'RB' ? `The plan is not in the deck or the workbook until these checks are met (architecture section 11):` : `${MODE_LABEL.RB} is not available. The checks it needs (architecture section 11):`}</p>
+            <p class="field-help">{mode === 'RB' ? `The plan is not in the deck or the workbook until these checks are met:` : `${MODE_LABEL.RB} is not available. The checks it needs:`}</p>
             <ul class="gate-reasons">
               {refusal.map((r) => <li key={r.check}>{`${r.check}: ${r.reason}`}</li>)}
             </ul>

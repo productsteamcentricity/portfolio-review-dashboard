@@ -1,6 +1,6 @@
 // C-08 asset-allocation (deck-design-system.md §4; D-039): three KPIs (invested, market value,
 // unrealised gain or loss per OD-18), the asset and product table with its Grand Total, the asset-class pie and the
-// liquidity pie. No insight box until the observation engine (M5). Every number is a Figure of the one view-model;
+// liquidity pie. W-187: the live insight line under the table, where it ends and when it fits. Every number is a Figure of the one view-model;
 // nothing here computes or rounds a value. The table runs over continuation pages, "(n/N)" in the title, with the
 // header and the Grand Total on every page; continuation pages carry neither KPIs nor charts.
 
@@ -10,7 +10,8 @@ import { STATUS_PHRASE } from '../../../views/format.ts';
 import type { PptxBorder, PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { CHART } from '../pptxgen-types.ts';
 import { addChrome, CHROME, colour, contrastRatio, FONT, FOOTNOTE_LINES, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
-import { chartPanel, displayRuns, kpiTile, sectionLabel } from '../blocks.ts';
+import { chartPanel, displayRuns, INSIGHT_PLACE, kpiTile, placeInsight, sectionLabel } from '../blocks.ts';
+import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { paginateRows } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe, type ChartLabels, type LabelPosition } from '../postprocess.ts';
@@ -89,7 +90,7 @@ export const C08_LAYOUT = {
    * values and three KPI labels, the section label, two panel titles, and a note in each panel whose chart is empty.
    * Continuation pages: title, footnote, preview marker, section label.
    */
-  textBoxBudget: { first: 14, continued: 4 },
+  textBoxBudget: { first: 15, continued: 5 }, // W-187: the insight's text box under the table (the page where the table ends)
   /**
    * Objects that may overlap (§8 item 5): each `over` object lies inside its `under` object, except the gold rule,
    * which runs along the lower edge of the header bar.
@@ -100,6 +101,7 @@ export const C08_LAYOUT = {
     { under: 'chrome footer band', over: ['chrome preview marker'], contained: true },
     ...KPI_SLOTS.map((id) => ({ under: `${n(`kpi ${id}`)} tile`, over: [`${n(`kpi ${id}`)} strip`, `${n(`kpi ${id}`)} value`, `${n(`kpi ${id}`)} label`], contained: true })),
     ...CHART_IDS.map((id) => ({ under: n(`${id} panel`), over: [`${n(`${id} panel`)} title`, n(`${id} pie`), n(`${id} pie empty`)], contained: true })),
+    { under: n('insight'), over: [`${n('insight')} bar`, `${n('insight')} text`], contained: true },
   ],
   /**
    * Figures printed more than once on one slide, by registry key (§8 item 7; '*' stands for one key segment). The
@@ -118,7 +120,9 @@ export const C08_LAYOUT = {
  * 'pie:<chart>:<slice index>'). */
 export type FigureLocation = { key: string; page: number; cell: string };
 
-export type C08Result = { pages: number; overflowNotes: string[]; figures: FigureLocation[]; charts: ChartLabels[] };
+/** W-187: where the insight went: drawn on a page, left out for want of room (reported), or none given. */
+export type InsightPlacement = { page: number } | 'left-out' | null;
+export type C08Result = { pages: number; overflowNotes: string[]; figures: FigureLocation[]; charts: ChartLabels[]; insight: InsightPlacement };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Table
@@ -346,6 +350,8 @@ export function renderC08(
      * the view-model's own marker stands (the overview deck, deck.ts); given (a string or null), it replaces it.
      */
     previewMarker?: string | null;
+    /** W-187 (D214 item 3): the insight sentence (views/insights.ts assetInsight), under the table where it ends, when it fits. */
+    insight?: string | null;
   },
 ): C08Result {
   const vm = xmlSafeVM(source);
@@ -363,6 +369,7 @@ export function renderC08(
   const figures: FigureLocation[] = [];
   const overflowNotes: string[] = [];
   const charts: ChartLabels[] = [];
+  let insight: InsightPlacement = opts.insight ? 'left-out' : null;
 
   tablePages.forEach((tp, p) => {
     const page = p + 1;
@@ -403,6 +410,12 @@ export function renderC08(
     tp.rows.forEach((r, i) => {
       TABLE_FIGURES.forEach((field, c) => figures.push({ key: r[field].key, page, cell: `table:${i + 1}:${c + 1}` }));
     });
+    // W-187: the insight under the table on the page where it ends (live: under the table, its width), when the room holds it.
+    if (opts.insight && page === pages) {
+      const top = tableY + rowH.reduce((a, b) => a + b, 0) + INSIGHT_PLACE.gap;
+      const w = t.colW.reduce((a, b) => a + b, 0);
+      if (placeInsight(slide, [{ x: t.x, y: top, w, h: t.bottom - top }], { label: INSIGHT_LABEL, text: xmlSafe(opts.insight), name: n('insight') }, measure)) insight = { page };
+    }
 
     if (page === 1) {
       for (const id of CHART_IDS) {
@@ -412,5 +425,5 @@ export function renderC08(
     }
   });
 
-  return { pages, overflowNotes, figures, charts };
+  return { pages, overflowNotes, figures, charts, insight };
 }

@@ -68,8 +68,8 @@ const v = (c: CellSpec | undefined): string | null => (c === null || c === undef
 /** The rows as objects by header, only the cells that are set. */
 const rowsOf = (sh: SheetSpec): Array<Record<string, string>> => sh.rows.map((r) => Object.fromEntries(COLS.flatMap((h, i) => (v(r[i]) === null ? [] : [[h, v(r[i])!]]))));
 
-const ASIDE_C = '1 analyst edit was set aside: evidence changed (CON-02); the generated text is printed (default awaiting the owner).';
-const WITHHELD_B = 'A part of CON-09 is withheld (wording awaiting the owner); the other parts are printed.';
+const ASIDE_C = '1 analyst edit was set aside: evidence changed (CON-02); the generated text is printed.';
+const WITHHELD_B = 'A part of CON-09 is withheld (wording not settled); the other parts are printed.';
 const SCOPE_ROW = { [H.row]: 'Note', [H.subject]: 'Scope: Family', [H.note]: SCOPE_NOTE };
 const AS_ON_ROW = { [H.row]: 'Note', [H.note]: 'Portfolio as on 30 Sep 2026.' };
 
@@ -116,7 +116,7 @@ describe('the sheet by hand: two fired observations, an edit, a stale edit, a wi
     const r = rowsOf(observationsSheet(exp(vmOf({ groups: [{ driver: 'both', heading: DRIVER_HEADING.both, note: BOTH_HEADING_NOTE, items: [lintEdit, badText] }], notFired: [] })), OPTS));
     const reb = r.find((x) => x[H.ruleId] === 'REB-01')!;
     assert.equal(reb[H.slide], 'Rebalance text.');
-    assert.equal(reb[H.note], `${BOTH_HEADING_NOTE} 1 analyst edit was set aside: it does not pass the text lint (REB-01); the generated text is printed (default awaiting the owner).`);
+    assert.equal(reb[H.note], `${BOTH_HEADING_NOTE} 1 analyst edit was set aside: it does not pass the text lint (REB-01); the generated text is printed.`);
     assert.ok(!r.some((x) => x[H.ruleId] === 'REB-02'));
     assert.equal(r[r.length - 1]![H.note], '1 observation is left out of this sheet: 1 with its text does not pass the deck text lint (REB-02).');
   });
@@ -188,7 +188,7 @@ describe('text safety', () => {
     assert.ok(long.length > MAX_CELL_TEXT);
     const r = rowsOf(observationsSheet(exp(vmOf({ groups: [{ driver: 'risk', heading: DRIVER_HEADING.risk, note: null, items: [edited(long)] }], notFired: [] })), OPTS));
     assert.equal(r[2]![H.note], cutNote([H.edited, H.slide]));
-    assert.equal(cutNote([H.edited, H.slide]), 'Edited Text and Slide Text are cut to the first 32,767 characters, the most one Excel cell holds; section 3 shows the whole text (default awaiting the owner).');
+    assert.equal(cutNote([H.edited, H.slide]), 'Edited Text and Slide Text are cut to the first 32,767 characters, the most one Excel cell holds; section 3 shows the whole text.');
     const wb = bookOf([edited(long)]);
     const t = sheetTable(sheetByName(wb, SHEETS.observations));
     assert.equal(String(t[3]![t[0]!.indexOf(H.edited)]).length, MAX_CELL_TEXT);

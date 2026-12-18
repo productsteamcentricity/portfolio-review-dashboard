@@ -108,3 +108,34 @@ export function insightBox(slide: PptxSlide, box: Box, insight: { label: string;
     },
   );
 }
+
+/** W-187: the gap in points between a table and the insight box under it, and the box's least height (live's 0.3 in). */
+export const INSIGHT_PLACE = { gap: 6, minH: 21.6 } as const;
+
+/** W-187: the height in points of an insight box `w` points wide holding `label` and `text` (both measured at the text size,
+ * which over-estimates the smaller bold label: never a cut line). */
+export function insightHeight(label: string, text: string, w: number, measure: { lines(text: string, sizePt: number, bold: boolean, boxPt: number): number }): number {
+  const lines = measure.lines(`${label}  ${text}`, typeSize('insightText'), true, w - INSIGHT.padX - 6);
+  return Math.max(INSIGHT_PLACE.minH, lines * typeSize('insightText') * 1.2 + 2 * INSIGHT.padY + 2);
+}
+
+/**
+ * W-187 (D214 item 3): draws the insight box in the first of `regions` (free rectangles of a slide, never over a table) whose
+ * height holds the sentence at its own size (never smaller), at the region's top and full width. Returns the box drawn, or
+ * null when no region has room: the caller then reports the sentence as left out.
+ */
+export function placeInsight(
+  slide: PptxSlide, regions: readonly Box[], insight: { label: string; text: string; name: string },
+  measure: { lines(text: string, sizePt: number, bold: boolean, boxPt: number): number },
+): Box | null {
+  for (const r of regions) {
+    if (r.w < 120) continue;
+    const h = insightHeight(insight.label, insight.text, r.w, measure);
+    if (h <= r.h + 1e-9) {
+      const box = { x: r.x, y: r.y, w: r.w, h };
+      insightBox(slide, box, insight);
+      return box;
+    }
+  }
+  return null;
+}

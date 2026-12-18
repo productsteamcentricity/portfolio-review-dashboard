@@ -143,9 +143,9 @@ export function checkTinyHoldings(input: Pick<CatalogueInput, 'holdings' | 'tota
 }
 
 export const CATALOGUE_2: readonly CatalogueEntry[] = [
-  { ruleId: 'validate.outlier-reference-change', what: 'A monthly reference change is six or more robust standard deviations from its category median (at least 30 points)', severity: 'Warning', source: 'architecture section 16 lines 724-726, 711', wording: 'default awaiting the owner',
+  { ruleId: 'validate.outlier-reference-change', what: 'A monthly reference change is six or more robust standard deviations from its category median (at least 30 points)', severity: 'Warning', source: 'architecture section 16 lines 724-726, 711', wording: 'house default',
     defaults: ['MAD scale 1.4826', 'which monthly changes and which categories are supplied by the caller'] },
-  { ruleId: 'validate.outlier-holding-value', what: 'A holding value is six or more robust standard deviations from its category median (at least 30 points)', severity: 'Warning', source: 'architecture section 16 lines 724-726, 711', wording: 'default awaiting the owner',
+  { ruleId: 'validate.outlier-holding-value', what: 'A holding value is six or more robust standard deviations from its category median (at least 30 points)', severity: 'Warning', source: 'architecture section 16 lines 724-726, 711', wording: 'house default',
     defaults: ['MAD scale 1.4826', 'which holding value and which category are supplied by the caller'] },
 ];
 

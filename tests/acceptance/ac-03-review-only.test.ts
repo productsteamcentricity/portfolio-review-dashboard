@@ -73,7 +73,7 @@ import { FUND_HEADER, BENCH_HEADER, dateCell, fundRow, toWorkbook } from '../fix
 import { AS_ON, baseWith, runFamily, seenOf, type FamilyRun } from '../helpers/full-review.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { dayToExcelSerial, excelSerialToDay, formatDay } from '../../app/src/engine/dates.ts';
-import { C07_NO_VERDICT, C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
+import { C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { displayText } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { MODE_LABEL } from '../../app/src/views/observations-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
@@ -229,8 +229,8 @@ for (const id of FAMILIES) {
       assert.equal(r.state.observations.mode, 'RO', 'BR-5.1: Review Only is the default mode');
       const snap = snapshotOf(r);
       assert.equal(snap.count, 1, 'exactly one Review Snapshot (C-07) in the deck');
-      // NOT BUILT: the verdict (SYN-01); the banner says so (a status, not a verdict).
-      assert.equal(snap.verdict.endsWith(C07_NO_VERDICT), true);
+      // D227: no verdict is written (SYN-01 is not built); the banner carries the Asset Allocation slide's own sentence.
+      assert.match(snap.verdict, /^INSIGHT {2}The portfolio reflects an? (?:aggressive|growth-oriented|balanced|conservative) risk profile, with /);
     });
 
     test('the fact table: every fact of the row, where it is on C-07 and what is printed', async () => {
@@ -265,11 +265,11 @@ for (const id of FAMILIES) {
       if (id === 'family-single-fund') {
         assert.deepEqual([t('F1'), t('F2'), t('F3'), t('F4'), t('F9')], ['50.00', '40.00', '10.00', 'Equity 100.00%', '100.00%']);
         assert.match(snap.tile('F1').label, /\(L\)$/);
-        assert.ok(snap.onSlide.includes('Absolute Return: 25.00%.'), 'F3 with its % of invested (OD-18)');
+        assert.ok(snap.onSlide.includes('Absolute Return: 25.00%.'), 'F3 with its % of invested');
       } else {
         assert.deepEqual([t('F1'), t('F2'), t('F3'), t('F4'), t('F9')], ['7.70', '6.55', '1.15', 'Equity 76.62%, Debt 15.58%, Hybrid 7.79%', '52.86%']);
         assert.match(snap.tile('F1').label, /\(Cr\.\)$/);
-        assert.ok(snap.onSlide.includes('Absolute Return: 17.56%.'), 'F3 with its % of invested (OD-18)');
+        assert.ok(snap.onSlide.includes('Absolute Return: 17.56%.'), 'F3 with its % of invested');
         assert.ok(snap.onSlide.includes('Above the 20.00% cap: ACQ North Mutual Fund, ACQ South Mutual Fund.'));
       }
     });
@@ -521,7 +521,7 @@ describe('AC-03 family A without IRR: the performance fact on the trailing basis
     const r = await RUNS['family-a']();
     const c24 = r.fullInv.slides.find((s) => s.shapes.some((x) => x.name === 'C-24 contributors table'))!;
     const row1 = c24.tables.find((t) => t.name === 'C-24 contributors table')!.rows.find((x) => x.cells[0]?.text === MF_NAME)!;
-    assert.equal(row1.cells[2]!.text, '9.12%', 'the fund XIRR from the IRR file');
+    assert.equal(row1.cells[3]!.text, '9.12%', 'the fund XIRR from the IRR file'); // W-186: the fourth column (Market Value the second)
     assert.equal(snapshotOf(r).tile('F7').value, MISSING_MARKER);
   });
 });

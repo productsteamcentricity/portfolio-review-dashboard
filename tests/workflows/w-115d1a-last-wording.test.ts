@@ -95,7 +95,8 @@ describe('W-115d1a: the client deck through the real store (pointers and untrue 
       for (const s of c.absent ?? []) assert.ok(!all.includes(s), `${c.fam.id}: "${s}" must not print`);
       if (c.firstOnly) {
         const num = (p: string) => Number(p.match(/slide(\d+)\.xml$/)?.[1] ?? 1e9);
-        const pages = [...byPart.entries()].filter(([p, ts]) => /ppt\/slides\//.test(p) && ts.some((t) => t.startsWith(c.firstOnly!.title))).sort((a, b) => num(a[0]) - num(b[0]));
+        const pages = [...byPart.entries()].filter(([p, ts]) => /ppt\/slides\//.test(p) && ts.some((t) => t.startsWith(c.firstOnly!.title)) && !ts.some((t) => t.startsWith('Portfolio at a glance'))).sort((a, b) => num(a[0]) - num(b[0]));
+        // W-185: the glance page stands before the findings and is left out here
         assert.ok(pages.length >= 2, `${c.fam.id}: the ${c.firstOnly.title} slide runs to ${pages.length} page(s)`);
         assert.deepEqual(pages.map(([, ts]) => ts.join(' ').includes(c.firstOnly!.text)), pages.map((_x, i) => i === 0), `${c.fam.id}: the first page only`);
       }

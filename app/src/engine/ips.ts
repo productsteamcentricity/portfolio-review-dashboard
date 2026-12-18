@@ -88,6 +88,7 @@ export const WHY = {
   noSector: 'no sector ranked for the equity held',
   noStock: 'no company listed for the equity held',
   noAmc: 'the book holds no mutual fund with a fund house',
+  noAmcLt: 'the fund houses are not computed for the book',
   noLiquidity: 'no liquidity category for the book',
   noCost: 'no holding of the book has an expense ratio',
 } as const;
@@ -191,7 +192,7 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
   out.snStock = stock !== null ? val(stock) : no(hasEq ? WHY.noStock : WHY.noEquityLt);
   out.snScheme = val(Math.max(0, ...holdings.map(cmvOf)) / total);
   const house = inp.family?.amc.houses[0];
-  out.snAMC = house && house.pct.kind === 'value' ? val(house.pct.v / 100) : no(WHY.noAmc);
+  out.snAMC = house && house.pct.kind === 'value' ? val(house.pct.v / 100) : no(inp.family ? WHY.noAmc : WHY.noAmcLt);
 
   // closed-ended: the liquidity lines whose name says closed
   out.closedEnded = inp.liquidity.lines.length

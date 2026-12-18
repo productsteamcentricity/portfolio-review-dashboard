@@ -12,7 +12,7 @@ import type { AppState, Store } from '../store.ts';
 import { baseAccepted } from '../store.ts';
 import { refusedUploadLine } from '../../views/client-upload-report.ts';
 import type { HoldingId } from '../../model/ids.ts';
-import { ReturnsView } from '../components/returns-view.tsx';
+import { ContributorsGroup, ReturnsView } from '../components/returns-view.tsx';
 import { ScopePicker } from '../components/scope-picker.tsx';
 import { scopeOptions } from '../../views/scope-options.ts';
 import { EquityLookthrough } from '../components/lookthrough-equity.tsx';
@@ -20,7 +20,7 @@ import { DebtLookthrough } from '../components/lookthrough-debt.tsx';
 import { asOnOf } from '../../data/refdata.ts';
 import { returnDataDay } from '../../data/performance-sources.ts';
 import type { Value, DayNumber } from '../../model/value.ts';
-import { RETURNS_EMPTY } from '../../views/returns.ts';
+import { BASE_XIRR_TEXT, contributorsVMOf, RETURNS_EMPTY } from '../../views/returns.ts';
 import { allocationVM, debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { AllocationVM, DebtVM, EquityVM } from '../../views/lookthrough-vm.ts';
@@ -30,6 +30,13 @@ import type { DisplayUnit, Review } from '../../model/review.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { selectOverlap } from '../../engine/overlap.ts';
 import { OverlapScreen } from '../components/overlap-matrix.tsx';
+import { InsightLine } from '../components/insight-line.tsx'; // W-187: the live insight lines (C-15, C-17)
+import { equityInsight, overlapInsight } from '../../views/insights.ts';
+// W-192: the overlap as a PNG picture, behind the export gate of the other downloads
+import { exportGateOf } from '../store.ts';
+import { OverlapDownload } from '../components/overlap-download.tsx';
+import { overlapImageFileName } from '../../views/labels.ts';
+import { deckScopeOf } from '../../views/deck-picker-vm.ts';
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
@@ -107,6 +114,7 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const allocation = vms?.allocation ?? null;
   const debt = vms?.debt ?? null;
   const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
+  const baseScope = returns ? null : contributorsVMOf(null, review).scopes.find((s) => s.key === key && s.lists.some((l) => l.rows.length > 0)) ?? null;
   // W-78: one line while the statement slot of section 1 reports a refusal (only while that slot is usable, as the slot itself)
   const refused = baseAccepted(state) ? refusedUploadLine(state.clientUploads.soa) : null;
   return (
@@ -119,13 +127,24 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
         ? (
           <>
             <EquityLookthrough vm={vm} allocation={allocation} scopeLabel={picked.label} />
+            {scope ? <InsightLine id="equity-insight" text={equityInsight(vm, scope.equity.sectorTop3.keys[0] ?? null)} /> : null}
             {debt ? <DebtLookthrough vm={debt} scopeLabel={picked.label} shownNotes={[...vm.notes, ...allocation.notes].map((n) => n.id)} /> : null}
             {scope
               ? (
-                <OverlapScreen
-                  vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} choice={state.overlap} scopeLabel={picked.label}
-                  dispatch={(a) => store.dispatch(a)} shownNotes={[...vm.notes, ...allocation.notes, ...(debt?.notes ?? [])].map((n) => n.id)}
-                />
+                <>
+                  <OverlapScreen
+                    vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} choice={state.overlap} scopeLabel={picked.label}
+                    dispatch={(a) => store.dispatch(a)} shownNotes={[...vm.notes, ...allocation.notes, ...(debt?.notes ?? [])].map((n) => n.id)}
+                    download={(
+                      <OverlapDownload
+                        gate={exportGateOf(state)} vm={overlapViewOf(scope, state.overlap, review, review.displayUnit)} scopeLabel={picked.label}
+                        fileName={state.vm ? overlapImageFileName(state.vm, deckScopeOf({ review, returns: returns, lookthrough: lt, scopeKey: key }).filePart) : null}
+                        marker={state.vm?.meta.previewMarker ?? null}
+                      />
+                    )}
+                  />
+                  <InsightLine id="overlap-insight" text={overlapInsight(overlapViewOf(scope, state.overlap, review, review.displayUnit), state.observations.mode)} />
+                </>
               )
               : null}
           </>
@@ -140,9 +159,13 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
       {returns && returnsScope
         ? <ReturnsView vm={returns} scope={returnsScope} />
         : (
-          <div class="empty-state">
-            <p class="empty-lead" id="returns-empty">{returns ? (returns.advisorText ?? RETURNS_EMPTY) : RETURNS_EMPTY}</p>
-          </div>
+          <>
+            <div class="empty-state">
+              <p class="empty-lead" id="returns-empty">{returns ? (returns.advisorText ?? RETURNS_EMPTY) : RETURNS_EMPTY}</p>
+            </div>
+            {/* W-186 (D213 (5)): without a transactions file, the contributors from the base file's XIRRs, as live */}
+            {!returns && baseScope ? <ContributorsGroup scope={baseScope} lead={BASE_XIRR_TEXT} /> : null}
+          </>
         )}
     </>
   );

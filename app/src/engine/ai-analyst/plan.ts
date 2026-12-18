@@ -478,7 +478,7 @@ function amcOfName(name: string, positions: readonly Position[], known: Record<s
 export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   const out: AiaResult = {
     ok: false, recs: [], notAssessed: [], caveats: [], weights: AIA_WEIGHTS, amcCap: AIA_AMC_CAP, band: [AIA_WT_MIN, AIA_WT_MAX],
-    vintages: REF.vintages, packLoaded: input.packLoaded,
+    vintages: REF.vintages, packLoaded: input.packLoaded, ...(input.xirrFromIrr ? { xirrFromIrr: true as const } : {}),
   };
   if (!input.holdings.length) { out.reason = 'No portfolio is loaded.'; return out; }
   const total = input.totalCMV || 0;

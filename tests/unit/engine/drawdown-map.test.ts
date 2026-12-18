@@ -125,7 +125,7 @@ describe('the blend', () => {
     assert.equal(short.weights.leftOut[0]!.assetClass, 'gold');
   });
 
-  test('a missing part leaves the whole class out (default awaiting the owner)', () => {
+  test('a missing part leaves the whole class out', () => {
     const { NIFTY_SMALLCAP_250_TRI: _s, ...noSmall } = ALL;
     const r = compareClassDrawdowns(setOf(noSmall), MIX);
     assert.deepEqual(r.weights.leftOut.map((l) => [l.assetClass, l.reason]), [['equity', 'no-series-for-period']]);

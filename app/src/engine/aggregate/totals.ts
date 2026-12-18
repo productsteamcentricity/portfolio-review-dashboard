@@ -22,9 +22,9 @@ import { missing, present } from '../value.ts';
 import { moneyTotal, presentValues, sumPresent } from './sum.ts';
 
 export const METHOD = {
-  cmv: 'engine: sum of the market values of the included holdings (OD-8)',
-  invested: 'engine: sum of the invested values of the included holdings that have one (KI-007)',
-  gain: 'engine: CMV minus invested over the holdings with an invested value (OD-18)',
+  cmv: 'engine: sum of the market values of the included holdings',
+  invested: 'engine: sum of the invested values of the included holdings that have one',
+  gain: 'engine: CMV minus invested over the holdings with an invested value',
   absReturnPct: 'engine: gain divided by invested value, times 100, over the holdings with an invested value',
   investedCoveragePct: 'engine: market value of the holdings with an invested value, as a percent of the market value',
   pct: 'engine: market value as a percent of the total market value',
@@ -117,7 +117,7 @@ export function groupFigures(members: readonly Holding[], what: string): GroupFi
     return {
       cmv,
       invested: missing(status, reason, prov(METHOD.invested)),
-      gain: missing(status, `${reason}, so there is no gain (OD-18)`, prov(METHOD.gain)),
+      gain: missing(status, `${reason}, so there is no gain`, prov(METHOD.gain)),
       absReturnPct: missing(status, `${reason}, so there is no absolute return`, prov(METHOD.absReturnPct)),
       investedCoveragePct,
       ...counts,

@@ -10,6 +10,17 @@ import { Notes } from './notes.tsx';
 import { IrrTreeTable } from './irr-tree-table.tsx';
 import { ContributionsTable } from './contributions-table.tsx';
 
+/** The contributors, laggards and drags of one scope (also drawn without a transactions file, W-186: D213 (5)). */
+export function ContributorsGroup({ scope, lead }: { scope: ReturnsScopeVM; lead?: string }) {
+  return (
+    <Group id="group-returns-contributions" title="Contributors and laggards" note={scope.method}>
+      {lead ? <p class="muted" id="returns-contributions-source">{lead}</p> : null}
+      <p class="muted">Contribution in percentage points: {scope.method}. {scope.coverageText}</p>
+      {scope.lists.map((l) => <ContributionsTable key={l.id} id={`returns-${l.id}`} list={l} unitHeader={scope.unitHeader} />)}
+    </Group>
+  );
+}
+
 export function ReturnsView({ scope, vm }: { vm: ReturnsVM; scope: ReturnsScopeVM }) {
   const h = scope.headline;
   return (
@@ -37,13 +48,10 @@ export function ReturnsView({ scope, vm }: { vm: ReturnsVM; scope: ReturnsScopeV
         <IrrTreeTable id="irr-tree" caption={`IRR tree: ${scope.pickerLabel}`} rows={scope.tree} />
       </Group>
 
-      <Group id="group-returns-contributions" title="Contributors and laggards" note={scope.method}>
-        <p class="muted">Contribution in percentage points: {scope.method}. {scope.coverageText}</p>
-        {scope.lists.map((l) => <ContributionsTable key={l.id} id={`returns-${l.id}`} list={l} />)}
-      </Group>
+      <ContributorsGroup scope={scope} />
 
       {scope.unassigned ? (
-        <Group id="group-returns-unassigned" title="Flows without a distributor" note="Never spread across distributors (E-142)">
+        <Group id="group-returns-unassigned" title="Flows without a distributor" note="Never spread across distributors">
           <ul class="ledger" aria-label="Unassigned line">
             <li class="ledger-cell"><span class="ledger-label">Share of money paid in</span><span class="ledger-value"><FigureText figure={scope.unassigned.share} /></span></li>
             <li class="ledger-cell"><span class="ledger-label">Fund XIRR</span><span class="ledger-value"><FigureText figure={scope.unassigned.fund} /></span></li>

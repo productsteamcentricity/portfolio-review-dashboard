@@ -122,7 +122,7 @@ describe('W-64 K1: the not-compared list is grouped by reason, five names each, 
       + 'outside this rule: 2 funds: not an equity scheme with an index of its own (its asset class or category is not that of an unhedged equity scheme) (360 ONE Multi Asset Allocation Fund-Reg(G), Altiva Equity Ex-Top 100 Long-Short Fund-Reg(G)); '
       + 'Alchemy Leaders of Tomorrow: no documented index for its category (no benchmark is documented for "Listed AIF"); '
       + '2Point2 Capital - Long term Value: no documented index for its category (no benchmark is documented for "Mid & Small Cap"); '
-      + 'the large-cap clause (negative three-year alpha) was not tested: no engine gives a three-year alpha per fund to the observations.');
+      + 'the large-cap clause (negative three-year alpha) was not tested: no three-year alpha per fund is in this review\'s data.');
   });
 });
 

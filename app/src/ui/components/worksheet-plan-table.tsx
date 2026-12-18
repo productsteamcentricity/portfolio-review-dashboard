@@ -20,6 +20,11 @@ import type { DisplayUnit } from '../../model/review.ts';
 import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, pickerVM, WS } from '../../views/worksheet-vm.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { FundPicker, type PickerFns, type PickerUi } from './worksheet-fund-picker.tsx';
+// W-192: the sort by a heading and the filter by an action box, screen state only (views/plan-view.ts)
+import type { ScenarioAction } from '../../model/scenario.ts';
+import {
+  ariaSortOf, filterChipText, filterEmptyText, NO_PLAN_VIEW, planRowsShown, SORT_KEY_OF, type PlanSortKey, type PlanView,
+} from '../../views/plan-view.ts';
 
 /** The section's own state the hookless parts read: the open "+ Add fund" form, its picked fund, and each field's message
  * with the text that was refused (the stored value is kept). */
@@ -46,6 +51,10 @@ export type WsFns = PickerFns & {
   onRationale: (rowId: string, text: string) => void;
   onRemove: (rowId: string) => void;
   onCash: (on: boolean) => void;
+  /** W-192: a click on a sortable heading, on an action box's heading, and on the filter's chip. */
+  onSort: (key: PlanSortKey) => void;
+  onFilter: (action: ScenarioAction) => void;
+  onClearFilter: () => void;
 };
 
 export function FieldMessage({ id, message }: { id: string; message: string | null }) {
@@ -220,15 +229,49 @@ const Head = ({ columns }: { columns: readonly string[] }) => (
   <thead><tr>{columns.map((c) => <th key={c} scope="col" class={c === WS.rowHeading || c === 'Amount' || c === '% Allocation' ? 'num' : undefined}>{c}</th>)}</tr></thead>
 );
 
-export function WorksheetPlanTable({ rows, ui, fns, pick }: { rows: readonly RowVM[]; ui: WsUi; fns: WsFns; pick: WsPick }) {
-  if (rows.length === 0) return <p class="ws-empty" id="ws-no-rows">{WS.noRows}</p>;
+/** W-192: the plan table's headings, each a button that sorts (live rbSortTh); aria-sort on the sorted one. The arrow is
+ * drawn by the stylesheet from the class, so the heading's text stays the column's name. */
+function SortHead({ view, fns }: { view: PlanView; fns: WsFns }) {
   return (
-    <div class="table-scroll">
-      <table class="data ws-plan" id="ws-plan" aria-labelledby="group-rebalancing-heading">
-        <Head columns={[WS.rowHeading, ...COLUMNS]} />
-        <tbody>{rows.map((r) => <PlanRow key={r.rowId} r={r} ui={ui} fns={fns} pick={pick} />)}</tbody>
-      </table>
-    </div>
+    <thead>
+      <tr>
+        <th scope="col" class="num">{WS.rowHeading}</th>
+        {COLUMNS.map((c) => {
+          const key = SORT_KEY_OF[c];
+          const sort = ariaSortOf(view.sort, key);
+          const num = c === 'Amount' || c === '% Allocation';
+          return (
+            <th key={c} scope="col" class={num ? 'num' : undefined} aria-sort={sort}>
+              <button type="button" class={`ws-sort ws-sort-${sort === 'ascending' ? 'up' : sort === 'descending' ? 'down' : 'none'}`} id={`ws-sort-${key}`}
+                onClick={() => fns.onSort(key)}>{c}</button>
+            </th>
+          );
+        })}
+      </tr>
+    </thead>
+  );
+}
+
+export function WorksheetPlanTable({ rows, ui, fns, pick, view = NO_PLAN_VIEW }: { rows: readonly RowVM[]; ui: WsUi; fns: WsFns; pick: WsPick; view?: PlanView }) {
+  if (rows.length === 0) return <p class="ws-empty" id="ws-no-rows">{WS.noRows}</p>;
+  const shown = planRowsShown(rows, view);
+  return (
+    <>
+      {view.filter !== null
+        ? <p class="ws-filter"><button type="button" class="ws-chip" id="ws-filter-clear" onClick={() => fns.onClearFilter()}>{filterChipText(view.filter)}</button></p>
+        : null}
+      <div class="table-scroll">
+        <table class="data ws-plan" id="ws-plan" aria-labelledby="group-rebalancing-heading">
+          <SortHead view={view} fns={fns} />
+          <tbody>
+            {shown.map((r) => <PlanRow key={r.rowId} r={r} ui={ui} fns={fns} pick={pick} />)}
+            {shown.length === 0 && view.filter !== null
+              ? <tr><td colSpan={COLUMNS.length + 1} class="ws-of" id="ws-filter-empty">{filterEmptyText(view.filter)}</td></tr>
+              : null}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

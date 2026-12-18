@@ -145,7 +145,7 @@ try {
   await page.setFiles('#client-soa-input', [ninety]);
   await page.waitFor(`${CHIP('soa')} === 'Read, not used by any holding'`, 10000);
   const n100 = await page.eval(TEXT('#client-soa-note-not-100'));
-  check(n100 === 'Rows not adding to 100%Ninety PMS: the rows add to 90.00%. On section 4 its market-cap mix is shares of that total (a row typed 60.00 reads 66.67), its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).', '5b. the 90 statement shows its line', n100);
+  check(n100 === 'Rows not adding to 100%Ninety PMS: the rows add to 90.00%. On section 4 its market-cap mix is shares of that total (a row typed 60.00 reads 66.67), its sector mix is shares of its rows other than cash, and its company lines are as typed.', '5b. the 90 statement shows its line', n100);
   check(await page.eval(CHIP('soa')) === 'Read, not used by any holding', '5b. a statement no holding uses: "Read, not used by any holding"');
 
   // 6
@@ -153,7 +153,7 @@ try {
   await page.waitFor(`${CHIP('bonds')} === 'Read, not used'`, 10000);
   const bnotes = await page.eval(TEXT('#client-bonds-notes'));
   console.log(`  bonds notes: ${bnotes}`);
-  check(/3 instruments read, 4 rows used, from the sheet "Bonds" \(the simple bonds layout\)\./.test(bnotes) && /Read and checked; not yet used in the look-through \(default awaiting the owner\)/.test(bnotes), '6. the bonds file: read and checked, not yet used', bnotes);
+  check(/3 instruments read, 4 rows used, from the sheet "Bonds" \(the simple bonds layout\)\./.test(bnotes) && /Read and checked; not yet used in the look-through \(house default\)/.test(bnotes), '6. the bonds file: read and checked, not yet used', bnotes);
 
   // 7
   await load();

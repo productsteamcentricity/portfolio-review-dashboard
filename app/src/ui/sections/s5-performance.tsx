@@ -8,7 +8,9 @@ import type { AppState, Store } from '../store.ts';
 import type { PerformanceBucketVM, PerformancePlan } from '../../views/performance.ts';
 import { buildPerformanceVM } from '../../views/performance.ts';
 import { Group } from '../components/group.tsx';
+import { PerformanceCells } from '../components/performance-cells.tsx';
 import { S5Quants } from './s5-quants.tsx';
+import { NotesFold } from '../components/notes-fold.tsx';
 
 const PLAN_LABEL: Readonly<Record<PerformancePlan, string>> = { regular: 'Regular plans', direct: 'Direct plans' };
 
@@ -40,7 +42,7 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
         <Group id="group-weighted-returns" title={vm.weighted.title}>
           <div class="table-scroll" tabIndex={0} role="region" aria-label={vm.weighted.title}>
             <table class="data weighted-returns">
-              <caption>{vm.weighted.title}</caption>
+              <caption class="sr-only">{vm.weighted.title}</caption>
               <thead><tr><th scope="col">Scope</th>{vm.weighted.cols.map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
               <tbody>
                 {/* the family row is the first (views/performance.ts); two clients can share a name, so the key is the position */}
@@ -53,7 +55,7 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
               </tbody>
             </table>
           </div>
-          <ul class="plain-list notes">{vm.weighted.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul>
+          <NotesFold n={vm.weighted.notes.length}><ul class="plain-list notes">{vm.weighted.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul></NotesFold>
         </Group>
       ) : null}
       <S5Quants state={state} />
@@ -72,25 +74,22 @@ export function PerformanceBucket({ b }: { b: PerformanceBucketVM }) {
       {b.rows.length > 0 ? (
         <div class="table-scroll" tabIndex={0} role="region" aria-label={b.title}>
           <table class="data performance">
-            <caption>{b.title}</caption>
-            <thead><tr><th scope="col">Scheme</th>{b.cols.map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
+            <caption class="sr-only">{b.title}</caption>
+            <thead><tr><th scope="col">Scheme</th>{[...b.leadHeads, ...b.cols, ...b.tailHeads].map((c) => <th scope="col" key={c} class="num">{c}</th>)}</tr></thead>
             <tbody>
               {b.rows.map((r, i) => (r.kind === 'group'
-                ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.cols.length + 1}>{r.name}</th></tr>
+                ? <tr key={`g${i}`} class="row-asset"><th scope="rowgroup" colSpan={b.leadHeads.length + b.cols.length + b.tailHeads.length + 1}>{r.name}</th></tr>
                 : (
                   <tr key={`r${i}`} class={r.kind === 'bench' ? 'row-bench' : 'row-item'}>
                     <th scope="row">{r.name}{r.kind === 'fund' && r.marker ? <span class="marker"> {r.marker}</span> : null}</th>
-                    {b.cols.map((c) => {
-                      const d = r.cells[c]!;
-                      return <td key={c} class={d.negative ? 'num neg' : 'num'}>{d.text}{d.marker ? <sup>{d.marker}</sup> : null}</td>;
-                    })}
+                    <PerformanceCells b={b} r={r} />
                   </tr>
                 )))}
             </tbody>
           </table>
         </div>
       ) : null}
-      {b.notes.length ? <ul class="plain-list notes">{b.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul> : null}
+      <NotesFold n={b.notes.length}><ul class="plain-list notes">{b.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul></NotesFold>
     </Group>
   );
 }

@@ -27,7 +27,8 @@ test('C-14: F16\'s SWOT slide and notes carry no asserted form; each planted for
   const clean = await scanDeck(bytes, names);
   assert.deepEqual(clean.hits, [], 'no asserted form on the deck, C-14 included');
   const swot = (await deckTexts(bytes)).filter((x) => x.c14);
-  assert.ok(swot.some((x) => x.text.includes('Weaknesses, the other tests behind it: 4 could not be assessed and 1 found nothing.')), 'the decided sentence is on C-14');
+  // W-185 (D211 (e)): C-14 is the live page's SWOT; its footnote says what the boxes rest on
+  assert.ok(swot.some((x) => x.text.includes('The four boxes rest on')), 'the SWOT footnote is on C-14');
   const slide = swot[0]!.slide;
   assert.deepEqual(Object.keys(PLANTED).sort(), ASSERTED.map((a) => a.id).sort(), 'one planted text for every asserted form');
   const JSZip = loadPptxGenJS().JSZip as unknown as { loadAsync(b: Uint8Array): Promise<{ file(n: string): { async(t: 'string'): Promise<string> } | null; file(n: string, d: string): void; generateAsync(o: { type: 'uint8array' }): Promise<Uint8Array> }> };

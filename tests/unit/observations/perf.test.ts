@@ -70,7 +70,7 @@ describe('PERF-06 persistent trailing laggards', () => {
     assert.equal(obs.length, 1);
     assert.equal(obs[0]!.severity, 'watch');
     assert.equal(obs[0]!.evidence.length, 3, 'one item per fund per tenor with both figures (W-101 fix 1: Beta\'s 3Y ahead too)');
-    assert.equal(obs[0]!.affectedShare, 0, 'no shares supplied: 0, a default awaiting the owner');
+    assert.equal(obs[0]!.affectedShare, 0, 'no shares supplied: 0, a house default');
     assert.deepEqual(fillTemplate(PERF_06_SWITCH_TEXT, obs[0]!.fills!), { unfilled: 'lag_readings' });
     const c = composed(PERF_06, m);
     assert.deepEqual(c.shown.map((x) => [x.observation.severity, x.text!.parts.diagnosis, x.text!.parts.evidence, x.text!.parts.implication]), [['watch', '',
@@ -182,13 +182,12 @@ describe('batch 3 together', () => {
       'Direct equity is what is holding the portfolio back: the direct book shows 9.00% against 12.50% for the mutual fund book (return data covers 100.00% of the direct equity value and 70.00% of the mutual fund value).',
     ];
     for (const t of texts) assert.deepEqual(lintObservationText(t), [], t);
-    // W-116: the RB text as composed on the real benchmark name; " - " of "Nifty 500 - TRI" is reported by the report-only
-    // hyphen lint (as PERF-06's lines already are), and nothing else
+    // W-116: the RB text as composed on the real benchmark name; the hyphen of "Nifty 500 - TRI" is the index's own (17 Dec 2026)
     const rb = composeRun(evaluateRules([PERF_07], { scopeKey: 'family', mode: 'RB', asOf: '2026-10-31', metrics: {
       'perf.byFund': val([row('A', { r3y: 10, bm3y: 12 }), row('B', { r3y: 13.5, bm3y: 12 })]), 'quants.fundShare': val([{ key: 'A', pct: 20 }, { key: 'B', pct: 5 }]),
     } } as never), [PERF_07]).shown[0]!.text!.full;
     assert.equal(rb, 'A Fund lag the same benchmark that B Fund beat comfortably: the better Flexi Cap Fund managers are carrying the smaller cheques. A Fund 3Y: 10.00% against Nifty 500 - TRI 12.00%, 2.00 pp behind; B Fund 3Y: 13.50% against Nifty 500 - TRI 12.00%, 1.50 pp ahead.');
-    assert.deepEqual(lintObservationText(rb).map((f) => f.rule), ['D-029 hyphen as dash']);
+    assert.deepEqual(lintObservationText(rb), []);
   });
 });
 

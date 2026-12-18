@@ -4,6 +4,7 @@
 // V-45 B1: a later ticket). Every string is the view-model's (views/observations-vm.ts), which prints only the composer's and
 // the engine's: no arithmetic here. List keys carry the item's index, so two lines that read the same never share a key.
 
+import { NotesFold } from './notes-fold.tsx';
 import type { ObservationCard, ObservationsVM } from '../../views/observations-vm.ts';
 import { noObservationLine, NOT_TESTED_HEADING } from '../../views/observations-vm.ts';
 import { Chip, Group } from './group.tsx';
@@ -52,7 +53,7 @@ function Card({ card, n, fns }: { card: ObservationCard; n: string; fns: EditFns
         ))}
       </dl>
       {card.text === null ? <p class="muted">This rule has no text templates.</p> : null}
-      {card.statusNotes.length > 0 ? <ul class="note-list">{card.statusNotes.map((s, i) => <li key={`${i}:${s}`}>{s}</li>)}</ul> : null}
+      <NotesFold n={card.statusNotes.length} label="How it was tested"><ul class="note-list">{card.statusNotes.map((s, i) => <li key={`${i}:${s}`}>{s}</li>)}</ul></NotesFold>
       {card.lint.length > 0 ? <ul class="gate-reasons">{card.lint.map((l, i) => <li key={`${i}:${l}`}>{l}</li>)}</ul> : null}
       <ObservationEditor card={card} n={n} onSave={(t) => fns.onSave(card, t)} onRevert={() => fns.onRevert(card)} />
     </li>
@@ -99,7 +100,7 @@ export function ObservationList({ vm, lead, scopeLabel, fns }: { vm: Observation
         {vm.lint.length > 0
           ? (
             <>
-              <p class="obs-label">Lint findings across the observations</p>
+              <p class="obs-label">Wording checks across the observations</p>
               <ul class="gate-reasons" id="obs-lint">{vm.lint.map((l, i) => <li key={`${i}:${l}`}>{l}</li>)}</ul>
             </>
           )
@@ -107,47 +108,49 @@ export function ObservationList({ vm, lead, scopeLabel, fns }: { vm: Observation
       </Group>
       <Group id="group-obs-not-shown" title="Not shown">
         {vm.suppressed.length + vm.notFired.length + vm.notTested.length + vm.problems.length === 0 ? <p class="lead">Every rule that ran is shown above.</p> : null}
-        {vm.suppressed.length > 0
-          ? (
-            <>
-              <h4>Suppressed</h4>
-              <ul class="plain-list" id="obs-suppressed">{vm.suppressed.map((s, i) => <li key={`${i}:${s.ruleId}`}>{`${s.ruleId}: ${s.reason}`}</li>)}</ul>
-            </>
-          )
-          : null}
-        {vm.notFired.length > 0
-          ? (
-            <>
-              <h4>Not fired</h4>
-              <ul class="plain-list" id="obs-not-fired">
-                {vm.notFired.map((r, i) => (
-                  <li key={`${i}:${r.ruleId}`} data-key={`not-fired:${r.ruleId}`}>
-                    {r.line}
-                    {r.missing.length > 0 ? <ul class="note-list">{r.missing.map((m, j) => <li key={`${j}:${m}`}>{m}</li>)}</ul> : null}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-          : null}
-        {vm.notTested.length > 0
-          ? (
-            <>
-              <h4 id="obs-not-tested-h">{NOT_TESTED_HEADING}</h4>
-              <ul class="plain-list" id="obs-not-tested">
-                {vm.notTested.map((r, i) => <li key={`${i}:${r.ruleId}`} data-key={`not-tested:${r.ruleId}`}>{r.line}</li>)}
-              </ul>
-            </>
-          )
-          : null}
-        {vm.problems.length > 0
-          ? (
-            <>
-              <h4>Findings refused</h4>
-              <ul class="plain-list" id="obs-problems">{vm.problems.map((p, i) => <li key={`${i}:${p}`}>{p}</li>)}</ul>
-            </>
-          )
-          : null}
+        <NotesFold n={vm.suppressed.length + vm.notFired.length + vm.notTested.length + vm.problems.length} label="Tests with nothing to show, and why">
+          {vm.suppressed.length > 0
+            ? (
+              <>
+                <h4>Suppressed</h4>
+                <ul class="plain-list" id="obs-suppressed">{vm.suppressed.map((s, i) => <li key={`${i}:${s.ruleId}`}>{`${s.ruleId}: ${s.reason}`}</li>)}</ul>
+              </>
+            )
+            : null}
+          {vm.notFired.length > 0
+            ? (
+              <>
+                <h4>Not fired</h4>
+                <ul class="plain-list" id="obs-not-fired">
+                  {vm.notFired.map((r, i) => (
+                    <li key={`${i}:${r.ruleId}`} data-key={`not-fired:${r.ruleId}`}>
+                      {r.line}
+                      {r.missing.length > 0 ? <ul class="note-list">{r.missing.map((m, j) => <li key={`${j}:${m}`}>{m}</li>)}</ul> : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )
+            : null}
+          {vm.notTested.length > 0
+            ? (
+              <>
+                <h4 id="obs-not-tested-h">{NOT_TESTED_HEADING}</h4>
+                <ul class="plain-list" id="obs-not-tested">
+                  {vm.notTested.map((r, i) => <li key={`${i}:${r.ruleId}`} data-key={`not-tested:${r.ruleId}`}>{r.line}</li>)}
+                </ul>
+              </>
+            )
+            : null}
+          {vm.problems.length > 0
+            ? (
+              <>
+                <h4>Findings refused</h4>
+                <ul class="plain-list" id="obs-problems">{vm.problems.map((p, i) => <li key={`${i}:${p}`}>{p}</li>)}</ul>
+              </>
+            )
+            : null}
+        </NotesFold>
       </Group>
     </>
   );

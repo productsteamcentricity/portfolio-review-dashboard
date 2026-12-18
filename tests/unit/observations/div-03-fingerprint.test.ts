@@ -95,7 +95,7 @@ describe('W-80: the DIV-03 fingerprint covers each fund\'s weight and passive fl
     assert.ok(card.parts.every((p) => p.text !== WORDING_AWAITING_OWNER));
     assert.deepEqual(card.statusNotes, [
       'Compared: the 2 funds with a company list. 2 holdings of funds expected to hold equity have no company list and are outside the comparison.',
-      'Fund weights: Fund X 12.34%, Fund Y 10.00% of the scope\'s market value (the base a default awaiting the owner).',
+      'Fund weights: Fund X 12.34%, Fund Y 10.00% of the scope\'s market value.',
     ]);
     const all = [card.text ?? '', ...card.parts.map((p) => p.text), ...card.statusNotes, ...c.shown.flatMap((x) => [x.text?.full ?? '', ...Object.values(x.text?.parts ?? {})])].join('\n');
     for (const t of ['weightPct', 'overlap.funds[', '(pct)', '(label)', 'not known', 'passive']) assert.ok(!all.includes(t), t);

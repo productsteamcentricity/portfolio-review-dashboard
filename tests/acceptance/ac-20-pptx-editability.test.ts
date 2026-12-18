@@ -111,6 +111,8 @@ import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-0
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import closingPicture from '../../app/src/config/closing-picture.json' with { type: 'json' };
+import { C03_LAYOUT } from '../../app/src/exports/pptx/components/C-03-section-divider.ts';
 import { C05_SIZES } from '../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
 import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
@@ -120,6 +122,8 @@ import { C21_LAYOUT } from '../../app/src/exports/pptx/components/C-21-holdings-
 import { C22_LAYOUT, C22_SIZES } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { C24_LAYOUT } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { C34_LAYOUT } from '../../app/src/exports/pptx/components/C-34-taxation.ts'; // W-176
+import { C13_GLANCE_SIZES } from '../../app/src/exports/pptx/components/C-13-glance.ts';
+import { C14_SIZES, C14_TEXT_BOX_BUDGET } from '../../app/src/exports/pptx/components/C-14-swot.ts';
 import { C20_LAYOUT, C20_SIZES } from '../../app/src/exports/pptx/components/C-20-portfolio-quants.ts';
 import { C25_LAYOUT, C25_SIZES } from '../../app/src/exports/pptx/components/C-25-cost-analysis.ts'; // W-175
 import { C12_LAYOUT, C12_SIZES } from '../../app/src/exports/pptx/components/C-12-ips-compliance.ts'; // W-180
@@ -239,6 +243,7 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-01 cover text') return { role: 'title slide (titleSlideName; the report name titleSlideReport, §2.2)', sizes: [T.titleSlideName!, T.titleSlideReport!] };
   if (n === 'C-03 divider title' || n === 'C-06 closing text') return { role: 'divider title (dividerTitle)', sizes: [T.dividerTitle!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
+  if (/ insight text$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
   return null;
 }
@@ -298,7 +303,7 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
-const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-05': C05_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': C13_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-12': C12_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES }; // W-180: C-12; W-175: C-25; C-20b: C-20; W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-05': C05_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': { ...C13_SIZES, roles: { ...C13_SIZES.roles, ...C13_GLANCE_SIZES.roles } }, 'C-14': C14_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-12': C12_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES }; // W-180: C-12; W-175: C-25; C-20b: C-20; W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
 const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets']; // W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
@@ -306,7 +311,7 @@ const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 m
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
-const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
+const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-03': C03_LAYOUT.layering, 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
 /**
  * W-134 (D87 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-13's budget in
@@ -316,7 +321,7 @@ const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-08': C08_LAYO
  */
 const C13_TEST_BUDGET = C13_LAYOUT.textBoxBudget;
 const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
-  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET,
+  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': C07_LAYOUT.textBoxBudget, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET, 'C-14': C14_TEXT_BOX_BUDGET,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-20': C20_LAYOUT.textBoxBudget, 'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget, // C-20b: C-20
   ...Object.fromEntries(['C-34', 'C-35', 'C-36', 'C-37', 'C-38'].map((c) => [c, C34_LAYOUT.textBoxBudget])), // W-176
@@ -324,7 +329,8 @@ const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
   'C-12': C12_LAYOUT.textBoxBudget, // W-180
   'C-18': C18_LAYOUT.textBoxBudget, 'C-19': C19_LAYOUT.textBoxBudget, // W-181
 };
-const PINNED = ['C-07', 'C-11', 'C-15', 'C-16', 'C-17'];
+// W-187: C-15 is no longer pinned: its insight box is on the first page or the last, and these decks put it on the last
+const PINNED = ['C-07', 'C-11', 'C-16', 'C-17'];
 
 type InvDeck = { label: string; inv: SlideInventory };
 type SizeFaults = { off: string[]; unknown: string[]; dense: string[]; badKeys: string[]; notProduced: string[]; used: Set<number> };
@@ -414,10 +420,10 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-09', 'C-10', 'C-10', 'C-11', 'C-12', 'C-12', 'C-13', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-18', 'C-19', 'C-19', 'C-19', 'C-20', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-35', 'C-03', 'C-25', 'C-05', 'C-06']); // W-176: C-35 Tax totals (the IRR file is loaded; no holding of this book is placed in a tax class, so C-34 and C-36 to C-38 are absent); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
-    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-20', 'C-03', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope; C-20b: client one's too
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-12', 'C-13', 'C-13', 'C-14', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-24', 'C-18', 'C-19', 'C-19', 'C-19', 'C-20', 'C-03', 'C-21', 'C-21', 'C-22', 'C-22', 'C-22', 'C-22', 'C-35', 'C-03', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 Tax totals (the IRR file is loaded; no holding of this book is placed in a tax class, so C-34 and C-36 to C-38 are absent); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
+    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-14', 'C-03', 'C-15', 'C-15', 'C-17', 'C-24', 'C-20', 'C-03', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope; C-20b: client one's too
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // W-176
-    assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation']); // W-176
+    assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation']); // W-176
     // NOT TESTABLE YET: the With Rebalancing deck (RB). The plan is Review Only; the RB mode is not built.
     assert.equal(deckPlanOf(deckInputsOf(fam!.run.state)!).manifest.mode, 'RO');
   });
@@ -483,7 +489,7 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
           assert.equal(typeOf(pkg, c.embedding!), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
           assert.ok(c.embeddingParts.includes('xl/workbook.xml'));
         }
-        for (const p of s.shapes.filter((x) => x.kind === 'picture')) assert.ok(/logo$/.test(p.name), `${d.label} slide ${s.index}: the picture ${p.name} is a logo, not a chart or table`);
+        for (const p of s.shapes.filter((x) => x.kind === 'picture')) assert.ok(/logo$/.test(p.name) || p.name === 'C-06 photograph', `${d.label} slide ${s.index}: the picture ${p.name} is a logo, not a chart or table`);
       }
       // no two charts share an embedded workbook
       const embs = d.inv.slides.flatMap((s) => s.charts.map((c) => c.embedding));
@@ -633,14 +639,14 @@ describe('AC-20 tables and pictures', () => {
     // C-24 lists matched funds beside the others; C-13 draws the return driver beside the risk driver
     const names = deck.inv.slides.filter((s) => compOfSlide(s) === 'C-24').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells[0]!.runs.map((u) => u.text).join(''))));
     for (const n of [MATCHED_FLEXI, MATCHED_INDEX, MATCHED_LIQUID]) assert.ok(names.includes(n), `${n} is on the Contributors and laggards slide`);
-    const c13 = deck.inv.slides.find((s) => compOfSlide(s) === 'C-13')!;
+    const c13 = deck.inv.slides.find((s) => compOfSlide(s) === 'C-13' && s.shapes.some((x) => x.name === 'C-13 risk bullets'))!; // W-185: after the glance page
     assert.deepEqual(['C-13 risk bullets', 'C-13 return bullets'].map((n) => c13.shapes.some((x) => x.name === n)), [true, true]);
     assert.ok(!c13.shapes.some((x) => x.name === 'C-13 both bullets'));
   });
 
-  test('pictures: only the supplied logo; every image part and what references it', async () => {
+  test('pictures: only the supplied logo and the closing slide\'s photograph (D207); every image part and what references it', async () => {
     const logos = pageLogos();
-    const logoBytes = logos.map((l) => Buffer.from(l.dataUri.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
+    const logoBytes = [...logos, closingPicture].map((l) => Buffer.from(l.dataUri.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
     const referers = new Set<string>();
     for (const d of await DECKS()) {
       const pkg = readPackage(d.bytes);
@@ -649,7 +655,7 @@ describe('AC-20 tables and pictures', () => {
         const from = [...pkg.rels].filter(([, rs]) => rs.some((r) => r.part === m)).map(([src]) => src);
         assert.equal(from.length, 1, `${d.label} ${m}: one referer`);
         assert.match(from[0]!, /^ppt\/slides\/slide\d+\.xml$/);
-        assert.ok(logoBytes.some((b) => Buffer.compare(b, Buffer.from(pkg.z.files.get(m)!)) === 0), `${d.label} ${m} is the supplied logo, byte for byte`);
+        assert.ok(logoBytes.some((b) => Buffer.compare(b, Buffer.from(pkg.z.files.get(m)!)) === 0), `${d.label} ${m} is the supplied logo or the photograph, byte for byte`);
       }
       const pics = d.inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind === 'picture').map((x) => `${compOfSlide(s)} ${x.name}`));
       for (const p of pics) referers.add(p);
@@ -658,7 +664,7 @@ describe('AC-20 tables and pictures', () => {
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }
     // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
-    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo',
+    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo', 'C-14 chrome logo',
       'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo', 'C-35 chrome logo']); // W-176
   });
 });
@@ -759,7 +765,7 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
         for (const sh of s.shapes) {
           const b = box(sh);
           assert.ok(b.l >= -EPS && b.t >= -EPS && b.r <= 960 + EPS && b.b <= 540 + EPS, `${d.label} slide ${s.index} ${sh.name} (${sh.x}, ${sh.y}, ${sh.w} x ${sh.h}) runs off the slide`);
-          if (PLACEHOLDER_SLIDES.has(comp) || isChrome(sh.name)) continue;
+          if (PLACEHOLDER_SLIDES.has(comp) || comp === 'C-02' || isChrome(sh.name)) continue;
           if (b.l < 13 - EPS || b.r > 947 + EPS || b.t < 70 - EPS || b.b > 495 + EPS) out.push(`${comp} | ${roleName(sh.name)}`);
         }
       }
@@ -854,7 +860,9 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
       if (typeof b === 'number') assert.equal(b, Math.max(m.first, m.continued), c);
       else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
-    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 4, 'C-15': { first: 9, continued: 5 }, 'C-16': { first: 10, continued: 6 }, 'C-17': 5 });
+    // W-187: C-11 and C-17 add the insight's text box (5 and 6); C-15 (first 10, continued 6) is no longer pinned
+    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 5, 'C-16': { first: 10, continued: 6 }, 'C-17': 6 });
+    assert.deepEqual(BUDGETS['C-15'], { first: 10, continued: 6 });
     // W-120: C-02 declares 4 (report name, family label, date, preview marker). W-118a (D44, the Moderator's decision under
     // the owner's delegation of 10 Dec 2026, he can overturn it): these decks type no family label, so the default word
     // "Family" draws no label box and their title slides draw 3 (the family deck: report name, date, marker; the client

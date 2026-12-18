@@ -221,7 +221,7 @@ export type WeightedReturnRow = {
   withoutClient?: number;
 };
 
-type Member = { match: string; bench?: string[]; benchIfHeld?: Array<{ name: string; fundName: string }>; rank?: number };
+type Member = { match: string; debtOnly?: boolean; bench?: string[]; benchIfHeld?: Array<{ name: string; fundName: string }>; rank?: number };
 type Cfg = {
   buckets: Array<{ key: BucketKey; cols: Tenor[]; mcap: boolean; debt: boolean }>;
   commodity: string;
@@ -297,7 +297,7 @@ export function sinceInception(record: PerfRecord, priceDay: PriceDay | undefine
   if (typeof vendor !== 'number' || !Number.isFinite(vendor)) return null;
   const given = (): { value: Value<number>; si: SinceInception } => ({ value: present(vendor, 'pct', { sources: [source], method: 'vendor figure' }), si: { basis: 'annualised' } });
   const dash = (why: Extract<SinceInception, { basis: 'not-shown' }>['why'], reason: string): { value: Value<number>; si: SinceInception } =>
-    ({ value: missing(STATUS.INSUFFICIENT_EVIDENCE, reason, { sources: [source], method: 'since-inception return (KI-302)' }), si: { basis: 'not-shown', why } });
+    ({ value: missing(STATUS.INSUFFICIENT_EVIDENCE, reason, { sources: [source], method: 'since-inception return' }), si: { basis: 'not-shown', why } });
   if (SI_BASIS_NOT_STATED_SOURCES.has(source)) {
     return dash('basis-not-stated', `${source} does not state whether its since-inception return is annualised, so it is not shown`);
   }
@@ -329,7 +329,7 @@ export function sinceInception(record: PerfRecord, priceDay: PriceDay | undefine
   if (!(base > 0)) return dash('cannot-convert', `the data's annualised since-inception figure (${vendor}%) is a loss of 100% or more, so no absolute return can be worked from it`);
   const absolute = (Math.pow(base, days / SI_YEAR_DAYS) - 1) * 100;
   return {
-    value: present(absolute, 'pct', { sources: [source], method: `absolute return over ${days} days from inception to the block's price day, from the vendor's annualised figure (KI-302)` }),
+    value: present(absolute, 'pct', { sources: [source], method: `absolute return over ${days} days from inception to the block's price day, from the vendor's annualised figure` }),
     si: { basis: 'absolute', days, vendorAnnualised: vendor },
   };
 }
@@ -578,7 +578,10 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
        category label: a blank or generic category ("Category II", "High Yield") groups debt and equity products. */
     const alternative = bucket === 'PMS' || bucket === 'AIF';
     const allEquity = g.cats.every((c) => byCat.get(c)!.every((x) => x.h.assetClass === 'Equity'));
-    const members = alternative && !allEquity ? [] : g.members;
+    /* D229 (the live page's rule, CR-0018): a group the table names as debt takes its bond index when every holding in it is
+       debt, by the base file's asset class or the data's own category; never an equity index, and never on the label alone */
+    const allDebt = g.cats.every((c) => byCat.get(c)!.every((x) => x.h.assetClass === 'Debt' || /debt/i.test(x.record?.category ?? '')));
+    const members = !alternative || allEquity ? g.members.filter((m) => !alternative || !m.debtOnly || allDebt) : allDebt ? g.members.filter((m) => m.debtOnly) : [];
     for (const m of members) {
       for (const n of m.bench ?? []) if (!names.includes(n)) names.push(n);
       for (const cb of m.benchIfHeld ?? []) {

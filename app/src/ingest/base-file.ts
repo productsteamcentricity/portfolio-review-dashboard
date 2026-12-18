@@ -519,14 +519,14 @@ function readXirr(
     bump(invalid, h);
     return missing(STATUS.INVALID_SOURCE, `"${h}" holds "${n.text}", which is not a number`, prov(`base-file "${h}"`));
   }
-  if (n.percentFormat) return present(fractionToPct(n.v), 'pct', prov(`base-file "${h}": percent-formatted cell (OD-3)`));
+  if (n.percentFormat) return present(fractionToPct(n.v), 'pct', prov(`base-file "${h}": percent-formatted cell`));
   if (n.percentText) return present(n.v, 'pct', prov(`base-file "${h}": text with a percent sign`));
   if (plan.plain === 'percent') return present(n.v, 'pct', prov(`base-file "${h}": percent number`));
   if (plan.plain === 'fraction') {
-    return present(fractionToPct(n.v), 'pct', prov(`base-file "${h}": fraction, as the analyst chose (OD-3)`));
+    return present(fractionToPct(n.v), 'pct', prov(`base-file "${h}": fraction, as the analyst chose`));
   }
   return missing(STATUS.INSUFFICIENT_EVIDENCE,
-    `the unit of "${h}" is not confirmed: the analyst is asked whether it holds percent numbers or fractions (OD-3)`,
+    `the unit of "${h}" is not confirmed: the analyst is asked whether it holds percent numbers or fractions`,
     prov(`base-file "${h}"`));
 }
 
@@ -595,10 +595,10 @@ function mergedDateAndDays(members: RowRecord[], prov: Provenance):
     if (m.purchaseDate.kind === 'value' && (earliest === null || m.purchaseDate.v < earliest.day)) earliest = { m, day: m.purchaseDate.v };
   }
   const purchaseDate: Value<DayNumber> = earliest === null ? members[0]!.purchaseDate
-    : present(earliest.day, 'date', { ...prov, method: `the earliest purchase date of ${n} merged folios (D-041)` });
+    : present(earliest.day, 'date', { ...prov, method: `the earliest purchase date of ${n} merged folios` });
   const withDays = members.filter((m) => m.holdingDays.kind === 'value');
   const daysOf = (m: RowRecord): number => (m.holdingDays.kind === 'value' ? m.holdingDays.v : Number.NaN);
-  const blankDays = (why: string): Value<number> => missing(STATUS.INSUFFICIENT_EVIDENCE, `${why} (D-041)`, prov);
+  const blankDays = (why: string): Value<number> => missing(STATUS.INSUFFICIENT_EVIDENCE, `${why}`, prov);
   if (withDays.length === 0) {
     const first = members[0]!.holdingDays;
     const why = first.kind === 'missing' ? first.reason : 'blank';
@@ -607,7 +607,7 @@ function mergedDateAndDays(members: RowRecord[], prov: Provenance):
   if (earliest === null) {
     const same = withDays.length === n && withDays.every((m) => daysOf(m) === daysOf(withDays[0]!));
     if (same) {
-      return { purchaseDate, holdingDays: present(daysOf(withDays[0]!), 'days', { ...prov, method: `the same holding days on ${n} merged folios without a purchase date (D-041)` }), blank: false };
+      return { purchaseDate, holdingDays: present(daysOf(withDays[0]!), 'days', { ...prov, method: `the same holding days on ${n} merged folios without a purchase date` }), blank: false };
     }
     return { purchaseDate, holdingDays: blankDays('the merged folios have no purchase date and different holding days'), blank: true };
   }
@@ -619,8 +619,8 @@ function mergedDateAndDays(members: RowRecord[], prov: Provenance):
     return {
       purchaseDate,
       holdingDays: present(days, 'days', { ...prov, method: own.kind === 'value'
-        ? `the holding days of the earliest of ${n} merged folios, which count to one date (D-041)`
-        : `recomputed from the earliest purchase date of ${n} merged folios to the date they count to (D-041)` }),
+        ? `the holding days of the earliest of ${n} merged folios, which count to one date`
+        : `recomputed from the earliest purchase date of ${n} merged folios to the date they count to` }),
       blank: false,
     };
   }
@@ -641,7 +641,7 @@ const MONEY_WHAT: Record<MoneyField, { what: string; whats: string; article: str
   fileGain: { what: 'gain or loss', whats: 'gains or losses', article: 'a' },
 };
 /** The file's own gain or loss feeds no figure (OD-18): its notices are logged, never footnoted (D-039). */
-const FILE_GAIN_UNUSED = 'no figure uses the file\'s gain or loss (OD-18)';
+const FILE_GAIN_UNUSED = 'no figure uses the file\'s gain or loss';
 const MONEY_FIELDS_IN_ORDER: readonly MoneyField[] = ['cmv', 'invested', 'fileGain'];
 
 /** "row 7", "rows 2 and 5", "rows 2, 5 and 9", at most ten numbers. */
@@ -837,7 +837,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
         { decision: 'OD-3', resolution: 'analyst-decision', status: 'resolved', count: plan.plainCount });
       audit.push({
         id: `audit:${audit.length + 1}`, at: now(), kind: 'validation-decision', sourceId,
-        summary: `The analyst set the unit of an XIRR column (OD-3).`,
+        summary: `The analyst set the unit of an XIRR column.`,
         detail: { column: plan.header, field: plan.field, unit: plan.plain, values: plan.plainCount },
       });
     }

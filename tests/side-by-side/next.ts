@@ -146,7 +146,7 @@ export function runNew(input: SbsInput): SbsSide {
       const r = computeScopeReturns({ kind: 'advisor', distributorIds: [d.id] }, irr, base.holdings);
       scopes.push({ key: `advisor | ${labelKey(d.label)}`, kind: 'advisor', label: d.label, xirr: pct(r.fund.xirr as V), bmxirr: pct(r.bench.xirr as V) });
     }
-    if (family.reconciliation.irrOnlyClients.length) notes.push(`new: ${family.reconciliation.irrOnlyClients.length} IRR-only client(s) left out of the family (OD-4).`);
+    if (family.reconciliation.irrOnlyClients.length) notes.push(`new: ${family.reconciliation.irrOnlyClients.length} IRR-only client(s) left out of the family.`);
   } else {
     notes.push('new: no IRR file; holding XIRRs are the base file\'s, and no scope XIRR is computed.');
   }

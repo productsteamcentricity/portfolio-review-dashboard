@@ -164,7 +164,7 @@ describe('text and lint inside the composition', () => {
   test('a text that fails the lint is reported and printed unchanged', () => {
     const c = one(tpl({ evidence: 'It rests on one figure — a big one,' }));
     assert.equal(c.shown[0]!.text!.full, 'Finding f. It rests on one figure — a big one, so it matters.');
-    assert.deepEqual(c.lint.map((l) => l.rule), ['D-029 dash']);
+    assert.deepEqual(c.lint.map((l) => l.rule), ['dash']);
   });
 
   test('stable: the same output twice and in three time zones', () => {

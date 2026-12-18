@@ -10,6 +10,7 @@ import { Group } from '../components/group.tsx';
 import { S5Performance } from './s5-performance.tsx';
 import { S5MfAnalysis } from './s5-mf-analysis.tsx'; // W-181: MF Analysis, below Performance
 import { screenerAbsence } from '../../views/screener-slot.ts'; // M10 (W-45)
+import { NotesFold } from '../components/notes-fold.tsx';
 
 const LEVEL_CLASS: Readonly<Record<string, string>> = { asset: 'row-asset', product: 'row-product', item: 'row-item', grand: 'row-total' };
 
@@ -66,7 +67,7 @@ export function S5Holdings({ store, state }: { store: Store; state: AppState }) 
               </tbody>
             </table>
           </div>
-          {c.notes.length ? <ul class="plain-list notes">{c.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul> : null}
+          <NotesFold n={c.notes.length}><ul class="plain-list notes">{c.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul></NotesFold>
         </Group>
       ))}
       <S5Performance store={store} state={state} /> {/* W-180: the shared plan switch */}

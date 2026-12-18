@@ -21,6 +21,7 @@ import { CataloguePanel, ValidationPanel } from '../components/validation-panel.
 import { SourceRegister } from '../components/source-register.tsx';
 import { LabelsEditor } from '../components/labels-editor.tsx';
 import { AsOnInput } from '../components/as-on-input.tsx';
+import { acceptWithDate } from '../as-on.ts';
 import { LogoPicker } from '../components/logo-picker.tsx';
 import { Disclaimer } from '../components/disclaimer.tsx';
 import { registerSources, sizeText, slotView } from '../upload-slot.ts';
@@ -86,7 +87,7 @@ function UploadSlot({ state, store }: { state: AppState; store: Store }) {
       <div class="actions">
         {/* aria-disabled, not disabled: the button keeps the focus once the file is accepted (L13). */}
         <button type="button" id="accept-file" class="btn btn-primary" aria-disabled={slot.canAccept ? undefined : 'true'}
-          aria-describedby="accept-reason" onClick={() => { if (slot.canAccept) store.dispatch({ type: 'accept' }); }}>
+          aria-describedby="accept-reason" onClick={() => { if (slot.canAccept) acceptWithDate(store); }}>
           Accept the file
         </button>
         <button type="button" id="remove-file" class="btn" disabled={u.fileName === null}
@@ -148,26 +149,7 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
         <IrrSlot state={state} store={store} />
       </Group>
 
-      <Group id="group-monitors" title="Fund monitor files" note="Optional: the month's data is embedded">
-        <MonitorSlots state={state} store={store} />
-      </Group>
-
-      {/* A15 (M2.3, U-11, U-12): the client look-through uploads, two separate inputs; this family's data */}
-      <Group id="group-client-uploads" title="Client look-through uploads" note="Optional: cleared with this family's review">
-        <ClientUploadSlot kind="soa" state={state} store={store} />
-        <ClientUploadSlot kind="bonds" state={state} store={store} />
-      </Group>
-
-      {/* M10 (W-45): the MF Screener data pack (D-026) */}
-      <Group id="group-screener-pack" title="MF Screener data pack" note="Upload, Validate, Preview, Review">
-        <ScreenerSlot state={state} store={store} text={SCREENER_SLOT_TEXT} />
-      </Group>
-
-      {/* The blank file templates (NB-05) */}
-      <Group id="group-templates" title="Templates" note="Blank layouts with a Read Me">
-        <TemplatesGroup store={store} />
-      </Group>
-
+      {/* What the analyst does next stands right below the two files; the optional files follow */}
       {report ? (
         <Group id="group-import-report" title="Import report" note={report.fileName} focusable>
           <ImportReport report={report} answers={state.answers}
@@ -190,10 +172,30 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
         </div>
       </Group>
 
+      <Group id="group-monitors" title="Fund monitor files" note="Optional: the month's data is embedded">
+        <MonitorSlots state={state} store={store} />
+      </Group>
+
+      {/* A15 (M2.3, U-11, U-12): the client look-through uploads, two separate inputs; this family's data */}
+      <Group id="group-client-uploads" title="Client look-through uploads" note="Optional: cleared with this family's review">
+        <ClientUploadSlot kind="soa" state={state} store={store} />
+        <ClientUploadSlot kind="bonds" state={state} store={store} />
+      </Group>
+
+      {/* M10 (W-45): the MF Screener data pack (D-026) */}
+      <Group id="group-screener-pack" title="MF Screener data pack" note="Upload, Validate, Preview, Review">
+        <ScreenerSlot state={state} store={store} text={SCREENER_SLOT_TEXT} />
+      </Group>
+
+      {/* The blank file templates (NB-05) */}
+      <Group id="group-templates" title="Templates" note="Blank layouts with a Read Me">
+        <TemplatesGroup store={store} />
+      </Group>
+
       <Group id="group-validation" title="Validation" focusable
         note={panel.total === 0 ? (loaded ? 'No result' : 'No file yet') : `${panel.blockingOpen} blocking, ${panel.highOpen} high open`}>
         {panel.total === 0
-          ? <p class="muted">{loaded ? 'No result: the file passed every check of this milestone.' : 'Results appear once a base file is read.'}</p>
+          ? <p class="muted">{loaded ? 'No result: the file passed every check.' : 'Results appear once a base file is read.'}</p>
           : <div id="review-results"><ValidationPanel panel={panel} onAcknowledge={(resultId) => { acknowledged(); store.dispatch({ type: 'acknowledge', resultId }); }} /></div>}
         {catalogue ? <CataloguePanel panel={catalogue}
           onAcknowledge={(resultId) => { catalogueAcknowledged(); store.dispatch({ type: 'catalogue-acknowledge', resultId }); }}

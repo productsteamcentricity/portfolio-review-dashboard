@@ -2,6 +2,7 @@
 // (ui/sections/s6-ai-analyst.tsx), the C-40 slides and the workbook's AI Analyst sheet, so the three cannot disagree: one
 // computation (engine/ai-analyst), every word and figure as text here. Pure.
 
+import { appProse } from '../model/prose.ts';
 import type { AiaAction, AiaRec, AiaResult, Signal, SignalId, Verdict } from '../engine/ai-analyst/types.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import { formatAmount } from '../engine/ai-analyst/text.ts';
@@ -196,7 +197,7 @@ export function aiaMethod(P: AiaResult): { rows: string[][]; how: string; caveat
   const w = P.weights, v = P.vintages;
   const rows = [
     ['1', 'Fund Score / rank in category', `${w.score}%`, P.packLoaded ? `MF Screener data pack, cycle ${v.ranks || '—'}` : 'MF Screener data pack: not loaded'],
-    ['2', 'Consistency; XIRR vs benchmark XIRR', `${w.perf}%`, `Base file, and scheme returns ${v.performance || '—'}`],
+    ['2', 'Consistency; XIRR vs benchmark XIRR', `${w.perf}%`, `${P.xirrFromIrr ? 'Transactions (IRR) file for a holding matched to it, else the base file' : 'Base file'}, and scheme returns ${v.performance || '—'}`],
     ['3', 'Risk-reward ratios vs category peers', `${w.risk}%`, `Risk ratios, ${v.risk || '—'}; funds under five years old not used`],
     ['4', 'Overlap (<15 Low · 15–30 Moderate · 30–50 High · >50 Very High)', `${w.overlap}%`, `Look-through analytics, ${v.analytics || '—'}`],
     ['5', 'Fund-management change', `${w.mgr}%`, `Fund manager history, ${v.fmgr || '—'}`],
@@ -269,5 +270,6 @@ export function aiaSheetRows(P: AiaResult, unit: DisplayUnit): AiaSheetCell[][] 
     ['Signal weights', AIA_SIGNALS.map(([id, l]) => `${l} ${P.weights[id]}%`).join('; ')],
     ['Data vintages', `ranks ${P.packLoaded ? v.ranks || '—' : 'not loaded'}; manager history ${v.fmgr || '—'}; performance ${v.performance || '—'}; analytics ${v.analytics || '—'}`]);
   for (const c of P.caveats) rows.push(['', c]);
-  return rows;
+  // D-029: the app's sentences without long dashes; a holding's name (the first cell of a table row) stays as loaded
+  return rows.map((r) => r.map((c, i) => (typeof c === 'string' && !(i === 0 && r.length > 2) ? appProse(c) : c)));
 }

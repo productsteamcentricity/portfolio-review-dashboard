@@ -8,6 +8,9 @@
 //   - a subtotal's XIRR and BMXIRR are the CMV-weighted average over the holdings that have one, with the CMV share
 //     those holdings hold as the coverage (KI-006: a blank is never 0); the sheet counts what a partial subtotal leaves
 //     out, for the † note;
+//   - a holding's row is the holding's own XIRR and BMXIRR as the review carries them (W-186, D213: the IRR file's for a
+//     holding joined to its transactions, else the base file's; engine/returns/holding-returns.ts), and so is every
+//     CMV-weighted average of them;
 //   - when the client has IRR transactions, the IRR file's aggregates replace a subtotal's XIRR and BMXIRR (KI-048): the
 //     optional `irr` hook (NB-03's engine/returns/irr-aggregate.ts); a gap there stays a blank with its status (KI-100),
 //     and null keeps the CMV-weighted path.
@@ -23,6 +26,8 @@ import { missing, present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
 import { moneyTotal } from './sum.ts';
+import { holdingReturnsSource } from '../returns/holding-returns.ts';
+import type { HoldingReturnsSource } from '../returns/holding-returns.ts';
 
 export type HoldingsRowLevel = 'asset' | 'product' | 'item' | 'grand';
 
@@ -43,6 +48,8 @@ export type HoldingsSheetRow = {
   bmXirrCoveragePct?: Value<number>;
   /** 'irr' when the IRR file's aggregate replaced the subtotal's XIRR and BMXIRR. */
   xirrSource: 'holding' | 'cmv-weighted' | 'irr';
+  /** Item rows: where the holding's XIRR and BMXIRR come from (W-186, D213: engine/returns/holding-returns.ts). */
+  holdingSource?: HoldingReturnsSource;
   withoutInvested: number;
   /** Item rows only. */
   distributor?: string | null;
@@ -69,8 +76,8 @@ export type IrrAggregateHook = (clientId: ClientId | null, scope: { asset?: stri
   { fund: Value<number>; bench: Value<number> } | null;
 
 const METHOD = {
-  xirr: 'engine: CMV-weighted average XIRR over the holdings that have one (KI-006)',
-  bmXirr: 'engine: CMV-weighted average BMXIRR over the holdings that have one (KI-006)',
+  xirr: 'engine: CMV-weighted average XIRR over the holdings that have one',
+  bmXirr: 'engine: CMV-weighted average BMXIRR over the holdings that have one',
   coverage: 'engine: CMV of the holdings with a value, as a percent of the CMV',
   coverageByCount: 'engine: holdings with a value, as a percent of the holdings with a market value (by count: a market value is negative)',
 };
@@ -197,7 +204,7 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?
           const f = groupFigures([h], h.instrumentName);
           rows.push({
             level: 'item', label: h.instrumentName, holdingIds: [h.id], cmv: f.cmv, invested: f.invested, gain: f.gain, absReturnPct: f.absReturnPct,
-            allocationPct: pctOf(f.cmv, total.cmv), xirr: h.xirr, bmXirr: h.bmXirr, xirrSource: 'holding', withoutInvested: f.withoutInvested,
+            allocationPct: pctOf(f.cmv, total.cmv), xirr: h.xirr, bmXirr: h.bmXirr, xirrSource: 'holding', holdingSource: holdingReturnsSource(h), withoutInvested: f.withoutInvested,
             distributor: h.distributorLabel, purchaseDate: h.purchaseDate,
           });
         }

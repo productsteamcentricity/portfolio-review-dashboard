@@ -99,7 +99,7 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     assertLint(s);
     assert.deepEqual(texts(s, C18_NAMES.table), [c18.cols, ...c18.rows, c18.total]);
     for (const k of c18.kpis) assert.equal(s.shapes.find((x) => x.name === `${C18_NAMES.kpi(k.id)} value`)!.text, k.text);
-    assert.deepEqual(c18.chart, { labels: ['Large Cap Fund', 'Flexi Cap Fund'], values: [2, 1.2] });
+    assert.deepEqual(c18.chart, { unit: 'Cr', labels: ['Large Cap Fund', 'Flexi Cap Fund'], values: [2, 1.2] });
     assert.equal(s.shapes.find((x) => x.name === C18_NAMES.barValue(0))!.text, '2.00');
     assert.ok(s.shapes.find((x) => x.name === C18_NAMES.bar(0))!.w > s.shapes.find((x) => x.name === C18_NAMES.bar(1))!.w, 'the larger bar is longer');
     assert.equal(s.charts.length, 0, 'native shapes, no chart object');

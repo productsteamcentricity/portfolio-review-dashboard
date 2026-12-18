@@ -292,7 +292,7 @@ describe('client statement reader: percent or fraction is never guessed (B1)', (
 describe('client statement reader: an impossible total is refused (W-73 item 1)', () => {
   const one = (scheme: string, holds: unknown[], cat = 'PMS') => holds.map((h, i) => soaRow({ cat, scheme, company: `Co ${i} Ltd.`, hold: h, sector: 'IT', mcap: 'Large Cap' }));
   const absurd = /e\+|Infinity|NaN|2e300|\d{5,}/;
-  test('the cap is the Moderator\'s default awaiting the owner: 1,000', () => {
+  test('the cap is the Moderator\'s house default: 1,000', () => {
     assert.equal(SOA_TOTAL_CAP_PCT, 1000);
   });
   test('60 + 40: accepted, total 100 (unchanged)', () => {

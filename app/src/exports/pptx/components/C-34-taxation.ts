@@ -48,7 +48,7 @@ function title(vm: TaxOn, id: string): string {
 function kpis(tiles: Array<{ figure: Figure; label: string; name: string }>) {
   return (slide: Parameters<NonNullable<Parameters<typeof renderFlow>[1]['decorate']>>[0], page: number): void => {
     if (page !== 1) return;
-    const w = KPI.w; const gap = (934 - 3 * w) / 2;
+    const w = KPI.w; const gap = 2; // beside each other, as on the other slides
     tiles.forEach((k, i) => kpiTile(slide, 13 + i * (w + gap), KPI_TOP, { display: k.figure.display, label: k.label, name: k.name, labelLines: 2 }));
   };
 }

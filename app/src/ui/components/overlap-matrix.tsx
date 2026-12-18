@@ -9,6 +9,7 @@
 // W-37 (reviews V-27, V-28): the data date beside the table, the measure of a hybrid or arbitrage fund (one sentence, the owner's words), a 0.00% cell with a company in common told apart by text, the pairs list capped with its "showing n of m"
 // sentence, the threshold printed one way.
 
+import { NotesFold } from './notes-fold.tsx';
 import type { OverlapChoice } from '../store.ts';
 import type { HeatBand, OverlapVM } from '../../views/overlap-vm.ts';
 import { HEAT_LEGEND, LISTED_IN_PART_BELOW_PCT, OVERLAP_SCOPE_NOTE, PAIRS_LIST_MAX } from '../../views/overlap.ts';
@@ -17,10 +18,11 @@ import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
 import { Notes } from './notes.tsx';
 import { OverlapControls, type OverlapDispatch } from './overlap-controls.tsx';
+import type { ComponentChildren } from 'preact';
 
 /** The defaults of this screen, marked on it (W-33): not the owner's, not yet confirmed. W-85: the heat bands left this
  * sentence (the owner ruled them on 7 Dec 2026, KI-401). */
-export const OVERLAP_DEFAULTS = `The line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are defaults, not yet confirmed by the owner.`;
+export const OVERLAP_DEFAULTS = `The line below which a fund is marked with its share in named companies (${displayPct({ kind: 'value', v: LISTED_IN_PART_BELOW_PCT, unit: 'pct', prov: { sources: [], method: 'default' } }).text} of the fund) and the longest list of pairs (${PAIRS_LIST_MAX} rows) are fixed.`;
 /** What a client or adviser scope does to the overlap: views/overlap.ts (W-118b2 fix 1: moved there, word for word, so the
  * workbook's Overlap sheet prints the same constant); re-exported for this screen's tests. */
 export { OVERLAP_SCOPE_NOTE } from '../../views/overlap.ts';
@@ -121,21 +123,25 @@ function NotCovered({ vm }: { vm: OverlapVM }) {
 }
 
 /** `shownNotes`: the ids of the notes the look-through screens above already print; each note is printed once on the page. */
-export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [] }: { vm: OverlapVM; choice: OverlapChoice; dispatch: OverlapDispatch; scopeLabel: string; shownNotes?: readonly string[] }) {
+/** W-192: `download`, the "Download overlap as PNG" button (ui/components/overlap-download.tsx), drawn under the legend. */
+export function OverlapScreen({ vm, choice, dispatch, scopeLabel, shownNotes = [], download = null }: { vm: OverlapVM; choice: OverlapChoice; dispatch: OverlapDispatch; scopeLabel: string; shownNotes?: readonly string[]; download?: ComponentChildren }) {
   const notes = vm.notes.filter((n) => !shownNotes.includes(n.id));
   return (
     <>
       <Group id="group-overlap" title="Fund overlap" note={<span id="overlap-scope">{scopeLabel}</span>}>
-        <p class="muted" id="overlap-scope-note">{OVERLAP_SCOPE_NOTE}</p>
-        <p class="muted" id="overlap-defaults">{OVERLAP_DEFAULTS}</p>
-        <p class="muted" id="overlap-measure">{vm.measureNote}</p>
-        {vm.hybridNote ? <p class="muted" id="overlap-hybrid-note">{vm.hybridNote}</p> : null}
         <p class="muted" id="overlap-asof">{vm.asOn}</p>
         <OverlapControls vm={vm} choice={choice} dispatch={dispatch} />
         <Matrix vm={vm} />
         {vm.funds.length > 0 ? <Legend /> : null}
+        {vm.funds.length > 0 ? download : null}
         <Pairs vm={vm} />
         <NotCovered vm={vm} />
+        <NotesFold n={vm.hybridNote ? 4 : 3} label="How the overlap is measured">
+          <p class="muted" id="overlap-scope-note">{OVERLAP_SCOPE_NOTE}</p>
+          <p class="muted" id="overlap-defaults">{OVERLAP_DEFAULTS}</p>
+          <p class="muted" id="overlap-measure">{vm.measureNote}</p>
+          {vm.hybridNote ? <p class="muted" id="overlap-hybrid-note">{vm.hybridNote}</p> : null}
+        </NotesFold>
       </Group>
       <Group id="group-overlap-notes" title="Overlap notes">
         <Notes notes={notes} />

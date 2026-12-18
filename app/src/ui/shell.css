@@ -146,6 +146,9 @@ h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
   font-weight: bold;
 }
 .nav-num { font-size: 0.75rem; color: var(--c-textLabel); }
+/* W-187: the live deck's insight line under a table (components/insight-line.tsx) */
+.insight-line { background: var(--c-sand); border: 1px solid var(--c-gold); border-left: 6px solid var(--c-gold); border-radius: 3px; padding: 6px 10px; margin: 8px 0; color: var(--c-textBody); }
+.insight-line .insight-label { color: var(--c-brown); margin-right: 6px; }
 .nav-sections a[aria-current="page"] .nav-num { color: var(--c-tan); }
 .nav-external {
   display: inline-block;
@@ -333,6 +336,13 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
   border-radius: 4px;
   background: var(--c-white);
 }
+/* Section 1 in columns: the two client files side by side, the monitor and look-through boxes likewise. */
+#uploads:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; align-items: start; }
+#uploads > * { grid-column: 1 / -1; }
+#uploads > #group-base-file { grid-column: 1; }
+#uploads > #group-irr-file { grid-column: 2; }
+.monitor-slots > p, #group-client-uploads > .group-body > p { grid-column: 1 / -1; margin: 0; }
+.monitor-slots, #group-client-uploads > .group-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0.75rem; align-items: start; }
 .upload-slot.is-loaded { border-style: solid; border-color: var(--c-tan); }
 .upload-slot.is-error { border-style: solid; border-color: var(--c-negative); }
 .upload-slot p { margin: 0.35rem 0; }
@@ -431,10 +441,10 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
 .choice { display: inline-flex; align-items: center; gap: 0.35rem; }
 .logo-preview { display: block; height: 40px; width: auto; max-width: 12rem; object-fit: contain; margin: 0.25rem 0 0.5rem; }
 
-/* KPI tiles as a ledger: cells divided by 1px grey85 lines; 4 or 5 per row on a wide screen, 2 at 52rem or less. */
+/* KPI tiles as a ledger: cells divided by 1px grey85 lines; up to seven per row on a wide screen, so none stands alone below (D232); 2 at 52rem or less. */
 .ledger {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   margin: 0 0 1.25rem;
   padding: 0;
   list-style: none;
@@ -465,10 +475,13 @@ table.data thead th {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   border-bottom: none;
+  vertical-align: bottom;
 }
 table.data tbody tr:nth-child(even) > * { background: var(--c-cream); }
 table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-table.data thead th.num { text-align: right; }
+/* The headings of the figures wrap, so a fund's name keeps its room on a laptop screen (D232). */
+table.data thead th.num { text-align: right; white-space: normal; }
+table.data tr.row-item > th, table.data .fund-col, table.data.mfa tbody th { min-width: 14rem; }
 /* Client and distributor labels as the file spells them: two labels that differ only in letter case stay apart (N12). */
 table.data thead th.entity { text-transform: none; }
 table.data .neg { color: var(--c-negative); }
@@ -511,6 +524,7 @@ table.data tr.row-product > th { padding-left: 1.6rem; }
   .charts { grid-template-columns: minmax(0, 1fr); }
   .chart-box { height: 22rem; }
   .group-cols { grid-template-columns: minmax(0, 1fr); }
+  #uploads > #group-base-file, #uploads > #group-irr-file { grid-column: 1 / -1; }
 }
 /* Section 5 holdings (M3b): holdings indented under their product; the column chips. */
 table.data tr.row-item > th { padding-left: 3rem; }
@@ -606,7 +620,10 @@ table.data.overlap-matrix tbody td { position: relative; }
 .catalogue-holdings { flex: 1 1 100%; margin: 0.25rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; overflow-wrap: anywhere; }
 
 /* A31 (M9a, W-7): the deck picker, in the Downloads panel since W-90 (section 2 held it before) */
-.deck-sections { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.6rem; }
+.deck-sections { list-style: none; margin: 0.5rem 0; padding: 0; columns: 17rem 4; column-gap: 1.5rem; }
+.deck-section { break-inside: avoid; margin: 0 0 0.6rem; }
+.download-mode { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 1.25rem; }
+.download-mode legend { float: left; margin-right: 1rem; font-weight: bold; }
 .deck-section-title { font-weight: bold; }
 .deck-slides { list-style: none; margin: 0.25rem 0 0; padding-left: 1.4rem; font-size: 0.9rem; }
 .deck-slide { display: flex; flex-wrap: wrap; gap: 0.2rem 0.75rem; align-items: baseline; margin: 0.1rem 0; }
@@ -615,6 +632,7 @@ table.data.overlap-matrix tbody td { position: relative; }
 .deck-downloads { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
 .deck-download-name { font-weight: bold; font-size: 0.9rem; }
 .deck-downloads p { margin: 0.1rem 0; }
+#deck-choose, #deck-by-section, #deck-details { margin: 0.35rem 0; }
 .deck-left summary { cursor: pointer; font-size: 0.85rem; color: var(--c-textLabel); }
 
 /* A17 (M2.2, W-61): the "Other, not classified" notice of section 2 */
@@ -634,14 +652,25 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-boxes { list-style: none; margin: 0.75rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem; }
 .ws-box { border: 1px solid var(--c-grey85); background: var(--c-white); padding: 0.6rem 0.75rem; }
 .ws-box-head { margin: 0 0 0.35rem; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em; }
+/* W-192: the box heading filters the plan table (live REBAL_FILTER); the sorted heading's arrow (live rbSortTh) */
+.ws-box-filter { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.ws-box-filter:hover { text-decoration: underline; }
+.ws-box-on { border-color: var(--c-ink); box-shadow: inset 0 0 0 1px var(--c-ink); }
+.ws-filter { margin: 0.4rem 0; }
+.ws-chip { font: inherit; font-size: 0.85rem; padding: 0.15rem 0.7rem; border: 1px solid var(--c-gold); border-radius: 1rem; background: var(--c-sand); color: var(--c-ink); cursor: pointer; }
+.ws-sort { font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+.ws-sort::after { content: " \21C5"; color: var(--c-textLabel); }
+.ws-sort-up::after { content: " \25B2"; color: inherit; }
+.ws-sort-down::after { content: " \25BC"; color: inherit; }
 .ws-box p { margin: 0.1rem 0; font-variant-numeric: tabular-nums; }
 .ws-box-amount { font-size: 1.15rem; font-weight: bold; }
 .ws-box-pct, .ws-box-count { font-size: 0.85rem; color: var(--c-textLabel); }
 .ws-box > .btn { margin-top: 0.4rem; }
 .ws-add-form { margin-top: 0.5rem; }
 .ws-add-form select, .ws-plan select, .ws-num, .ws-rationale { font: inherit; max-width: 100%; }
-.ws-num { width: 8rem; text-align: right; }
-.ws-rationale { min-width: 12rem; }
+.ws-num { width: 6rem; text-align: right; }
+.ws-plan select { max-width: 11rem; }
+.ws-rationale { min-width: 20rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
 .ws-of { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }
 .ws-remove { display: block; margin-top: 0.35rem; }
 .ws-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0; margin: 0.75rem 0 0.5rem; border-top: 1px solid var(--c-grey85); border-left: 1px solid var(--c-grey85); }
@@ -670,6 +699,9 @@ table.data.overlap-matrix tbody td { position: relative; }
 .mu-msg { min-height: 1.1rem; margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--c-negative); }
 .mu-slide { border: 1px solid var(--c-grey85); margin: 0 0 1.25rem; background: var(--c-white); }
 .mu-slide.mu-out { opacity: 0.6; }
+/* W-183: a picture in place of a slide, shown as the deck draws it: over the whole 16:9 slide */
+.mu-picture { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: fill; }
+.mu-source { margin: 0 0 0.75rem; }
 .mu-slide.dark .mu-body { background: var(--c-ink); color: var(--c-white); }
 .mu-tool { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.25rem 0.75rem; font-size: 0.8rem; color: var(--c-textLabel); background: var(--c-cream); }
 .mu-tool-actions { display: flex; align-items: center; gap: 0.75rem; }
@@ -813,3 +845,34 @@ table.data.mfa caption { text-align: left; }
 .aia-r-recommendation { font-weight: bold; }
 .aia-r-improvement { color: var(--c-brown); font-style: italic; }
 .aia-r-constraint { color: var(--c-negative); }
+/* D212: a date or an amount of the performance tables stays on one line */
+.data td.nowrap { white-space: nowrap; }
+/* D217: the notes of a table, folded */
+.notes-fold { margin: 0.5rem 0 0.25rem; font-size: 0.9rem; color: var(--c-textLabel); }
+.notes-fold > summary { cursor: pointer; width: fit-content; padding: 0.2rem 0; color: var(--c-goldDeep); }
+.notes-fold[open] > summary { margin-bottom: 0.25rem; }
+/* W-185: the SWOT boxes of section 3 (the live page's colours: gold, grey, tan, ink) */
+.swot { margin: 1.25rem 0 0; }
+.swot h4 { margin: 0 0 0.5rem; }
+.swot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+.swot-box { border: 1px solid var(--c-grey85); background: var(--c-white); min-width: 0; overflow-wrap: anywhere; }
+.swot-title { margin: 0; padding: 0.45rem 0.75rem; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.swot-strengths .swot-title { background: var(--c-gold); color: var(--c-ink); }
+.swot-weaknesses .swot-title { background: var(--c-grey75); color: var(--c-ink); }
+.swot-opportunities .swot-title { background: var(--c-tan); color: var(--c-ink); }
+.swot-threats .swot-title { background: var(--c-ink); color: var(--c-white); }
+.swot-list { margin: 0.5rem 0.75rem 0.75rem; padding-left: 1.1rem; }
+.swot-list li { margin: 0 0 0.45rem; line-height: 1.45; }
+.swot-empty, .swot-kept { margin: 0.5rem 0.75rem 0.75rem; color: var(--c-textLabel); font-style: italic; }
+.swot-foot { margin-top: 0.6rem; }
+@media (max-width: 900px) { .swot-grid { grid-template-columns: minmax(0, 1fr); } }
+/* W-185 addition: Portfolio at a glance (the live page's Current Portfolio cards: a gold rule on the left) */
+.glance { margin: 0 0 1.25rem; }
+.glance h4 { margin: 0 0 0.5rem; }
+.glance-part { margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border: 1px solid var(--c-grey85); border-left: 4px solid var(--c-gold); background: var(--c-white); overflow-wrap: anywhere; }
+.glance-title { margin: 0 0 0.3rem; font-size: 0.85rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--c-brown); }
+.glance-text { margin: 0 0 0.35rem; line-height: 1.5; }
+
+/* Taxation by holding: the name keeps a readable width and the headings wrap. */
+table.data.tax-holdings thead th { white-space: normal; }
+table.data.tax-holdings th:first-child { min-width: 15rem; }

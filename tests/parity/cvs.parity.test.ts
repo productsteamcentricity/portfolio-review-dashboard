@@ -99,7 +99,8 @@ function compare(cv: Live, vm: CvsVM, label: string): void {
   const real = C.rowCells(html, CVS.real);
   const diff = C.rowCells(html, CVS.difference);
   vm.comp.years.forEach((y, i) => {
-    assert.deepEqual([y.label, y.cn, y.pn], row(y.label), `${label}: ${y.label}`);
+    const liveLabel = y.label.replace(', Nominal', () => ' — Nominal'); // D-029: the new page's words carry no long dash
+    assert.deepEqual([liveLabel, y.cn, y.pn], row(liveLabel), `${label}: ${y.label}`);
     assert.deepEqual([CVS.real, y.cr, y.pr], real[i], `${label}: real ${y.y}Y`);
     assert.deepEqual([CVS.difference, y.dn], diff[i], `${label}: difference ${y.y}Y`);
   });

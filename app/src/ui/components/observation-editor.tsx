@@ -12,7 +12,7 @@ export function ObservationEditor({ card, n, onSave, onRevert }: {
   const current = card.edit?.text ?? card.text;
   return (
     <details class="obs-editor">
-      <summary>{`Edit the text of ${card.ruleId}${card.subject ? `, ${card.subject}` : ''}`}</summary>
+      <summary>{`Edit the text of ${card.ruleId}${card.subject ? `, ${card.subject.slice(card.subject.lastIndexOf('|') + 1)}` : ''}`}</summary>
       <form
         onSubmit={(e) => {
           e.preventDefault();

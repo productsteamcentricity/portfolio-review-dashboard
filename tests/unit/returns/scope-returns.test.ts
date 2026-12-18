@@ -163,7 +163,10 @@ describe('not reconciled, and no IRR file', () => {
       assert.equal(x.gap, 'not-reconciled');
       assert.ok(x.xirr.kind === 'missing' && x.xirr.status === STATUS.INSUFFICIENT_EVIDENCE);
     }
-    assert.ok(!r.contributions.rows.some((x) => x.label === 'Sample Bluechip Fund'), 'a joined holding gets no figure');
+    // D220 (review V-187 finding 6): the scope's own totals are blank; a holding keeps its one figure, as on every other screen
+    const free = computeScopeReturns({ kind: 'family' }, IRR, HOLDINGS);
+    assert.ok(r.contributions.rows.some((x) => x.label === 'Sample Bluechip Fund'));
+    assert.deepEqual(r.contributions.rows, free.contributions.rows);
   });
   test('no IRR file: no-irr-file gaps; contributions on the base-file XIRR', () => {
     const r = computeScopeReturns({ kind: 'family' }, null, HOLDINGS);
@@ -180,7 +183,7 @@ describe('financial review of 058a94c: a holding\'s own flows are family-wide (f
     const holdings = [...HOLDINGS, holding('hA4', cA, d1, 'Sample Midcap Fund', 1, 33)];
     const r = computeScopeReturns({ kind: 'family' }, IRR, holdings);
     assert.deepEqual(r.reconciliation.invalidBenchmark.map((x) => x.instrumentName), ['Sample Midcap Fund']);
-    assert.ok(!r.tree.some((n) => n.label === 'Sample Midcap Fund'), 'still out of the aggregates (OD-4)');
+    assert.ok(!r.tree.some((n) => n.label === 'Sample Midcap Fund'), 'still out of the aggregates');
     assert.ok(!r.reconciliation.holdingsWithoutFlows.includes('hA4' as HoldingId));
     const mid = r.contributions.rows.find((x) => x.label === 'Sample Midcap Fund')!;
     near(mid.xirr.kind === 'value' ? mid.xirr.v : null, 30);

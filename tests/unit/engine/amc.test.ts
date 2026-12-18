@@ -88,7 +88,7 @@ describe('fund houses', () => {
     assert.deepEqual([a.outsideBook.holdings, val(a.outsideBook.cmv)], [1, 4]);
   });
 
-  test("a book worth 0 has no shares; a row of negative value is left out of the book and every share, and listed (the owner's ruling of 3 Dec 2026)", () => {
+  test("a book worth 0 has no shares; a row of negative value is left out of the book and every share, and listed", () => {
     const zero = run([row('HDFC', 0)]);
     assert.deepEqual([val(zero.book), zero.houses[0]!.pct.kind, zero.houses[0]!.breach, zero.excluded], [0, 'missing', false, []]);
     /* a book worth 0 has no shares, no breach and nothing that is safe */

@@ -808,7 +808,7 @@ describe('known answers R2-R1 for the books the ledger covers by correction (fin
   });
 });
 
-describe('the new-build rules where the inputs differ from the live defaults (PD-07, Q-52): improvements, not parity', () => {
+describe('the new-build rules where the inputs differ from the live defaults (PD-07): improvements, not parity', () => {
   test('nothing entered: "exemption not applied", tax before higher by exactly the live exemption; slab pools unquantified', () => {
     const b = HARVEST;
     const baseBytes = bookBytes(xlsx, b.book, []);

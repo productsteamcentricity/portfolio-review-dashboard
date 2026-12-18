@@ -44,18 +44,18 @@ test('the family: five contributors beside one laggard, every figure the view-mo
   assert.equal(s.shapes.find((o) => o.name === 'chrome title')!.text, 'CONTRIBUTORS AND LAGGARDS');
   const c = tableOf(s, C24_NAMES.table('contributors'))!;
   const l = tableOf(s, C24_NAMES.table('laggards'))!;
-  assert.deepEqual(c.rows[0]!.cells.map((x) => x.text), ['Instrument', 'Allocation', 'XIRR', 'Contribution']);
+  assert.deepEqual(c.rows[0]!.cells.map((x) => x.text), ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'Contribution']); // W-186 (W184-4): the live slide's column
   // Known answer (the view-model's, hand-checked in the returns tests): the PMS leads with 27.14% x 16.00% = 4.34 pp;
   // five contributors and the one other line as a laggard.
-  assert.deepEqual(c.rows.slice(1).map((r) => r.cells.map((x) => x.text)), family.lists[0]!.rows.map((r) => [r.label, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]));
-  assert.deepEqual(c.rows[1]!.cells.slice(1).map((x) => x.text), ['27.14%', '16.00%', '4.34 pp']);
+  assert.deepEqual(c.rows.slice(1).map((r) => r.cells.map((x) => x.text)), family.lists[0]!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]));
+  assert.deepEqual(c.rows[1]!.cells.slice(2).map((x) => x.text), ['27.14%', '16.00%', '4.34 pp']);
   assert.equal(l.rows.length, 2);
   for (const f of result.figures) {
     const [list, row, col] = f.cell.split(':') as [string, string, string];
     const t = tableOf(s, C24_NAMES.table(list as 'contributors'))!;
     assert.equal(t.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
   }
-  assert.equal(result.figures.length, (5 + 1) * 3);
+  assert.equal(result.figures.length, (5 + 1) * 4); // W-186: four figures a line (the market value)
   // Left and right columns of the analytics grid; centred figures; the borders of §2.3.
   assert.equal(c.x, 13);
   assert.equal(l.x, 486);
@@ -106,7 +106,7 @@ function listsDrawn(slides: readonly Slide[]): Array<{ id: string; lines: string
 }
 
 const vmLines = (scope: ReturnsScopeVM, id: string): string[][] =>
-  scope.lists.find((l) => l.id === id)!.rows.map((r) => [r.label, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]);
+  scope.lists.find((l) => l.id === id)!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]);
 
 test('F1, the reviewer\'s case: a fund with a negative return is drawn among the drags, as on screen; no list is dropped', async () => {
   // Client A of the standard family with the Flexi Cap fund's XIRR set to -5.00%: three lines, all contributors (the
@@ -123,14 +123,14 @@ test('F1, the reviewer\'s case: a fund with a negative return is drawn among the
   // Every list the view-model gives, in its order, every line with the view-model's strings.
   assert.deepEqual(drawn.map((d) => d.id), ['contributors', 'laggards', 'drags']);
   for (const d of drawn) assert.deepEqual(d.lines, vmLines(a, d.id), d.id);
-  assert.deepEqual(drawn.find((d) => d.id === 'drags')!.lines, [['Sample Flexi Cap Fund - Regular Plan - Growth', '22.91%', '-5.00%', '-1.15 pp']]);
+  assert.deepEqual(drawn.find((d) => d.id === 'drags')!.lines, [['Sample Flexi Cap Fund - Regular Plan - Growth', '0.45', '22.91%', '-5.00%', '-1.15 pp']]);
   // The empty laggards list in the screen's own words (contributions-table.tsx: "<title>: <emptyText>").
   assert.equal(drawn.find((d) => d.id === 'laggards')!.empty, 'Laggards: No other line.');
   for (const f of result.figures) {
     const [list, row, col] = f.cell.split(':') as [string, string, string];
     assert.equal(tableOf(inv.slides[f.page - 1]!, C24_NAMES.table(list as 'drags'))!.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
   }
-  assert.equal(result.figures.length, (3 + 1) * 3);
+  assert.equal(result.figures.length, (3 + 1) * 4);
   for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
 });
 
@@ -181,7 +181,7 @@ test('F5: the notes that explain a figure never go to the slide notes; when they
   assert.equal(seen, 6);
 });
 
-test('F8: the C-21 title and the C-24 scope placement are marked in the code as defaults awaiting the owner', () => {
+test('F8: the C-21 title and the C-24 scope placement are marked in the code as house defaults', () => {
   const src = (f: string): string => readFileSync(new URL(`../../../app/src/exports/pptx/components/${f}`, import.meta.url), 'utf8');
   /** The comment lines just above the first line that contains `code`. */
   const commentAbove = (text: string, code: string): string => {
@@ -201,7 +201,7 @@ test('KI-090: a negative contribution is red', async () => {
   const lag = scope.lists[1]!.rows[0]!;
   lag.contribution = ppFigure(lag.contribution.key, present(-0.72, 'pct', { sources: [], method: 'synthetic' }));
   const { inv } = await deckOf((p) => renderC24(p, scope, opts));
-  const cell = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!.rows[1]!.cells[3]!;
+  const cell = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!.rows[1]!.cells[4]!;
   assert.equal(cell.text, '-0.72 pp');
   assert.equal(cell.runs[0]!.colour, '931621');
 });

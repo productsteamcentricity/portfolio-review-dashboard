@@ -173,7 +173,7 @@ describe('checks that need a threshold the documents do not give (not registered
     assert.deepEqual(ids, ['validate.outlier-reference-change', 'validate.outlier-holding-value']);
     for (const u of UNREGISTERED_CHECKS) assert.ok(!ids.includes(u.ruleId));
     assert.deepEqual(runCatalogue2(inp(null)).map((o) => o.ruleId), ids);
-    for (const c of CATALOGUE_2) assert.equal(c.wording, 'default awaiting the owner');
+    for (const c of CATALOGUE_2) assert.equal(c.wording, 'house default');
   });
 });
 

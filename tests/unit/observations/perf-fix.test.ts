@@ -36,7 +36,7 @@ describe('M1: a part that fails the no-advice guard is withheld, the others prin
   test('the guard is the project\'s: should, consider, recommend, buy, sell, switch', () => {
     for (const w of ['should', 'Consider', 'recommend', 'buy', 'sell', 'switch']) assert.match(`a ${w} b`, ADVICE_WORDS, w);
     assert.doesNotMatch('the funds lag their benchmark', ADVICE_WORDS);
-    assert.equal(WORDING_AWAITING_OWNER, 'wording awaiting the owner');
+    assert.equal(WORDING_AWAITING_OWNER, 'wording not settled');
   });
 
   test('one part fails: shown; evidence and diagnosis verbatim, the failing part left out of the text (the card shows the fixed line)', () => {

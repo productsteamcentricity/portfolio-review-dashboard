@@ -6,8 +6,8 @@
 //     "Alpha" gets the uploaded record (provider soa-upload), never the embedded one;
 //   - "Alpha" and "ALPHA" uploaded together are one name once normalised: neither is used, both are named, and the holding
 //     gets what the provider gives without an upload (the embedded "Alpha"; without it, no record);
-//   - a directly held bond never reaches DEBT_ANALYTICS (provider route 4: the classes of PRODUCT_CLASS_RULES have no data),
-//     so the bonds upload is not added (needs a route change) and today's behaviour is pinned.
+//   - W-188 (D215): the bonds file's instruments go into their own block (BONDS_UPLOAD) and a directly held bond, NCD or
+//     debenture of the same normalised name takes its debt look-through from it; the hand-worked book is below.
 // No date arithmetic: the statements state no as-on date, which stays missing.
 
 import { describe, test } from 'node:test';
@@ -16,16 +16,18 @@ import type { BookRow } from '../../fixtures/make-books.ts';
 import type { HoldingLookthrough } from '../../../app/src/model/lookthrough.ts';
 import { bookBytes } from '../../fixtures/make-books.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
-import { bookRow } from '../../helpers/lookthrough.ts';
+import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
+import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
+import { computeDebt } from '../../../app/src/engine/lookthrough/debt.ts';
 import { refdataBlock } from '../../helpers/legacy-engine.ts';
-import { SOA_HEADER, alphaRows, bondsFile, soaFile, twoRows } from '../../fixtures/make-client-uploads.ts';
+import { BONDS_HEADER, SOA_HEADER, alphaRows, bondsFile, soaFile, twoRows } from '../../fixtures/make-client-uploads.ts';
 import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
 import { readSoaLookthrough, type SoaRecord } from '../../../app/src/ingest/soa-lookthrough.ts';
 import { readBonds } from '../../../app/src/ingest/bonds.ts';
 import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { buildLookthroughContext, lookthroughOf, type Block, type LookthroughSources } from '../../../app/src/engine/lookthrough/provider.ts';
 import {
-  BONDS_NOT_ROUTED_TEXT, NO_CLASS_TEXT, UPLOAD_DATE_MISSING_TEXT, UPLOAD_DATE_TYPED_METHOD, UPLOADED_TWICE_TEXT, unusedUploads, withClientUploads,
+  BONDS_TWICE_TEXT, NO_CLASS_TEXT, UPLOAD_DATE_MISSING_TEXT, UPLOAD_DATE_TYPED_METHOD, UPLOAD_DATE_VALUATION_METHOD, UPLOADED_TWICE_TEXT, unusedUploads, withClientUploads,
 } from '../../../app/src/engine/lookthrough/client-uploads.ts';
 
 const CR = 1e7;
@@ -173,21 +175,121 @@ describe('withClientUploads: the uploaded statement beside the embedded records'
   });
 });
 
-describe('the bonds upload: not added, a directly held bond never reaches DEBT_ANALYTICS (needs a route change)', () => {
-  test('every bonds record is named with the reason and the debt block is unchanged', () => {
-    const b = readBonds(bondsFile());
-    assert.ok(b.ok);
-    if (!b.ok) return;
-    const m = withClientUploads(sources(), null, { records: b.records, report: b.report });
+describe('W-188 (D215): the bonds file feeds the debt look-through of a bond held directly', () => {
+  const BOND_ROWS = [BONDS_HEADER,
+    ['Golf Finance NCD 2030', 100, 'AAA', 'Golf Finance Ltd'], // one row
+    ['Hotel Bank Bond 2031', 60, 'AAA', 'Hotel Bank Ltd'], ['Hotel Bank Bond 2031', 40, 'AA+', 'Hotel Bank Ltd'], // split 60/40
+    ['India Corp NCD 2029', null, 'AA', 'Golf Finance Ltd'], // blank % on a single row = 100; the issuer of Golf again
+    ['Kilo Corp NCD 2032', 60, 'AAA', 'Kilo Corp Ltd'], ['Kilo Corp NCD 2032', 30, 'AA', 'Kilo Corp Ltd'], // rows add to 90
+    ['Not Held NCD 2035', 100, 'AAA', 'November Ltd'], // in the file, not held
+    ['Delta Corporate Bond Fund-Reg(G)', 100, 'D', 'Bad Issuer Ltd'], // a mutual fund's name: never offered to the fund
+  ];
+  const bondsUp = (rows: unknown[][] = BOND_ROWS) => {
+    const r = readBonds(rows);
+    assert.ok(r.ok);
+    return r.ok ? { records: r.records, report: r.report } : (null as never);
+  };
+  const bond = (name: string, cr: number, product = 'NCD'): BookRow => bookRow({ name, asset: 'Debt', product, mv: cr * CR, folio: `B${++folio}` });
+  const BOOK = [bond('Golf Finance NCD 2030', 2), bond('Hotel Bank Bond 2031', 1, 'Bonds'), bond('India Corp NCD 2029', 1, 'Debentures'),
+    bond('Kilo Corp NCD 2032', 1), bond('Lima NCD 2033', 1), bookRow({ name: 'Delta Corporate Bond Fund-Reg(G)', asset: 'Debt', mv: CR, folio: `B${++folio}` })];
+  const r6 = (x: number): number => Math.round(x * 1e6) / 1e6;
+  const rowsOf = (w: ReadonlyArray<{ label: string; pct: number }>) => Object.fromEntries(w.map((x) => [x.label, r6(x.pct)]));
+
+  test('the merge: each instrument in BONDS_UPLOAD, marked uploaded; DEBT_ANALYTICS untouched; the input untouched', () => {
+    const src = sources();
+    const before = JSON.stringify(src);
+    const m = withClientUploads(src, null, bondsUp());
+    assert.equal(JSON.stringify(src), before);
     assert.equal(m.sources.DEBT_ANALYTICS, DEBT);
-    assert.deepEqual(m.notAdded, Object.keys(b.records).map((scheme) => ({ scheme, from: 'bonds', reason: BONDS_NOT_ROUTED_TEXT })));
-    assert.deepEqual(m.added, []);
+    assert.deepEqual(m.bondsAdded, ['Golf Finance NCD 2030', 'Hotel Bank Bond 2031', 'India Corp NCD 2029', 'Kilo Corp NCD 2032', 'Not Held NCD 2035', 'Delta Corporate Bond Fund-Reg(G)']);
+    assert.deepEqual(m.notAdded, []);
+    assert.equal((m.sources.BONDS_UPLOAD!['Golf Finance NCD 2030'] as { uploaded?: unknown }).uploaded, true);
+    assert.equal('BONDS_UPLOAD' in withClientUploads(src, null, null).sources, false, 'no file: no block');
   });
 
-  test("today's behaviour, pinned: a direct bond is 'class-without-data' even beside an uploaded record of its own name", () => {
-    const own = { 'HDFC Bank NCD 2030': { sector: {}, rating: { AAA: 100 }, issuer: { 'HDFC Bank Ltd.': 100 }, weight: 100, uploaded: true } };
-    const src = { ...sources(), DEBT_ANALYTICS: { ...DEBT, ...own } };
-    const lt = ltOf(src, bookRow({ name: 'HDFC Bank NCD 2030', asset: 'Debt', product: 'Bonds', mv: CR, folio: 'B1' }));
-    assert.deepEqual([lt.provider, lt.debt, lt.exclusions.map((e) => [e.sleeve, e.code, e.detail])], ['none', null, [['debt', 'class-without-data', 'Rupee bonds and NCDs']]]);
+  test('hand-worked holdings: one row, 60/40, blank = 100, rows of 90; the whole value in debt, provider bonds-upload', () => {
+    const m = withClientUploads(sources(), null, bondsUp());
+    const hs = holdings(BOOK);
+    const ctx = buildLookthroughContext(m.sources, match);
+    const lt = new Map(hs.map((h) => [h.instrumentName, lookthroughOf(h, ctx)] as const));
+    const golf = lt.get('Golf Finance NCD 2030')!;
+    assert.deepEqual([golf.provider, golf.sourceKey, golf.expected, golf.exclusions, golf.equity], ['bonds-upload', 'Golf Finance NCD 2030', ['debt'], [], null]);
+    assert.deepEqual([golf.debt!.weightPct, rowsOf(golf.debt!.ratings), rowsOf(golf.debt!.issuers)], [100, { AAA: 100 }, { 'Golf Finance Ltd': 100 }]);
+    assert.deepEqual(rowsOf(lt.get('Hotel Bank Bond 2031')!.debt!.ratings), { AAA: 60, 'AA+': 40 });
+    assert.deepEqual(rowsOf(lt.get('India Corp NCD 2029')!.debt!.ratings), { AA: 100 });
+    // 60 and 30 of a total of 90: 66.666667 and 33.333333
+    assert.deepEqual(rowsOf(lt.get('Kilo Corp NCD 2032')!.debt!.ratings), { AAA: 66.6667, AA: 33.3333 });
+    // a held bond not in the file: exactly as without the file
+    const lima = lt.get('Lima NCD 2033')!;
+    assert.deepEqual([lima.provider, lima.debt, lima.exclusions.map((e) => [e.sleeve, e.code, e.detail])], ['none', null, [['debt', 'class-without-data', 'Rupee bonds and NCDs']]]);
+    // the mutual fund of the same name as a file instrument keeps its embedded record (same product class only)
+    const delta = lt.get('Delta Corporate Bond Fund-Reg(G)')!;
+    assert.deepEqual([delta.provider, rowsOf(delta.debt!.ratings)], ['debt-vendor', { AAA: 100 }]);
+  });
+
+  test('the debt block: exposure 6 Cr; two bonds of one issuer add (Golf Finance 3 of 6 = 50%); ratings and buckets', () => {
+    const m = withClientUploads(sources(), null, bondsUp());
+    const hs = holdings(BOOK);
+    const ctx = buildLookthroughContext(m.sources, match);
+    const items = itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, ctx)] as const)));
+    const d = computeDebt(items, committedRatingMap(), MF_PERF);
+    assert.equal(d.exposure.kind === 'value' ? r6(d.exposure.v) : null, 6);
+    const iss = Object.fromEntries(d.issuers.lines.filter((l) => l.kind === 'component').map((l) => [l.label, l.pct.kind === 'value' ? r6(l.pct.v) : null]));
+    // Golf 2 + India Corp 1 = 3 of 6; Hotel 1, Kilo 1, Omega (Delta) 1: each 16.666667
+    assert.deepEqual(iss, { 'Golf Finance Ltd': 50, 'Hotel Bank Ltd': 16.666667, 'Kilo Corp Ltd': 16.666667, 'Omega Finance Ltd.': 16.666667 });
+    const groups = Object.fromEntries(d.ratingGroups.lines.map((l) => [l.label, l.pct.kind === 'value' ? r6(l.pct.v) : null]));
+    // Kilo's shares as the reader rounds them (4 places, as the live page): 66.6667 and 33.3333 of 1 Cr.
+    // AAA: Golf 2 + Hotel 0.6 + Kilo 0.666667 + Delta 1 = 4.266667 of 6 = 71.111117; AA+: Hotel 0.4 = 6.666667;
+    // AA and below: India 1 + Kilo 0.333333 = 1.333333 of 6 = 22.222217
+    assert.deepEqual(groups, { 'AAA/A1+': 71.111117, 'AA+': 6.666667, 'AA & Below': 22.222217 });
+    // yield and duration: the file has none; only the mutual fund counts (as without the file)
+    assert.deepEqual(d.ytm, computeDebt(itemsOf(hs, new Map(hs.map((h) => [h.id, lookthroughOf(h, buildLookthroughContext(sources(), match))] as const))), committedRatingMap(), MF_PERF).ytm);
+  });
+
+  test('one normalised name twice in the file: neither is used, both named; the held bond is as without the file', () => {
+    const m = withClientUploads(sources(), null, bondsUp([BONDS_HEADER, ['Mike NCD 2030', 100, 'AAA', 'Mike Ltd'], ['MIKE  NCD 2030', 100, 'AA', 'Mike Ltd']]));
+    assert.deepEqual(m.notAdded, [{ scheme: 'Mike NCD 2030', from: 'bonds', reason: BONDS_TWICE_TEXT }, { scheme: 'MIKE  NCD 2030', from: 'bonds', reason: BONDS_TWICE_TEXT }]);
+    assert.deepEqual(m.bondsAdded, []);
+    const lt = ltOf(m.sources, bond('Mike NCD 2030', 1));
+    assert.deepEqual([lt.provider, lt.exclusions.map((e) => e.code)], ['none', ['class-without-data']]);
+  });
+
+  test('a near name is never a match; a US-dollar bond takes its record; a sovereign gold bond stays a commodity', () => {
+    const m = withClientUploads(sources(), null, bondsUp([BONDS_HEADER, ['Golf Finance NCD 2030 Series A', 100, 'AAA', 'Golf Finance Ltd'],
+      ['Oscar Corp USD Bond 2030', 100, 'AA', 'Oscar Corp'], ['Sovereign Gold Bond 2031', 100, 'SOV', 'Government of India']]));
+    assert.equal(ltOf(m.sources, bond('Golf Finance NCD 2030', 1)).provider, 'none');
+    const usd = ltOf(m.sources, bond('Oscar Corp USD Bond 2030', 1, 'USD Bond'));
+    assert.deepEqual([usd.provider, rowsOf(usd.debt!.ratings)], ['bonds-upload', { AA: 100 }]);
+    const sgb = ltOf(m.sources, bond('Sovereign Gold Bond 2031', 1, 'Bonds'));
+    assert.deepEqual([sgb.provider, sgb.exclusions.map((e) => e.code)], ['none', ['commodity']]);
+  });
+
+  test('another coupon, year or product is another instrument (review V-187, findings 1 and 5)', () => {
+    const m = withClientUploads(sources(), null, bondsUp([BONDS_HEADER, ['8% Zeta Finance NCD 2028', 100, 'BBB', 'Zeta Finance Ltd'], ['8.8% Yota Finance NCD 2028', 100, 'AA', 'Yota Ltd'], ['8% Yota Finance NCD 2028', 100, 'A', 'Yota Ltd'],
+      ['Zeta Finance Deposit 2029', 100, 'AAA', 'Zeta Finance Ltd']]));
+    const of = (name: string, product = 'NCD') => { const lt = ltOf(m.sources, bond(name, 1, product)); return [lt.provider, lt.debt ? Object.keys(rowsOf(lt.debt.ratings))[0] : null]; };
+    assert.deepEqual(of('8.8% Zeta Finance NCD 2028'), ['none', null], 'the 8.8% bond is not the 8% bond');
+    assert.deepEqual(of('8.00% Zeta Finance NCD 2028'), ['bonds-upload', 'BBB'], '8.00 is 8');
+    assert.deepEqual(of('8.80% YOTA FINANCE NCD 2028'), ['bonds-upload', 'AA'], 'two coupons of one issuer and year, each its own');
+    assert.deepEqual(of('8% Yota Finance NCD 2028'), ['bonds-upload', 'A']);
+    assert.deepEqual(m.notAdded, []);
+    assert.equal(of('Zeta Finance Deposit 2029', 'Fixed Deposit')[0], 'none', 'only a bond class reads the file');
+  });
+
+  test('the date: the bonds file takes the date given for it (never the typed statement date), with its source', () => {
+    const day = 20725;
+    const m = withClientUploads(sources(), soa([SOA_HEADER, ...alphaRows('Alpha')]), bondsUp(), { day: 20700, from: 'typed' }, { day, from: 'valuation' });
+    const lt = ltOf(m.sources, bond('Golf Finance NCD 2030', 1));
+    assert.equal(lt.asOn.kind === 'value' ? lt.asOn.v : null, day);
+    assert.equal(lt.asOn.kind === 'value' ? lt.asOn.prov.method : null, UPLOAD_DATE_VALUATION_METHOD);
+    const none = ltOf(withClientUploads(sources(), null, bondsUp()).sources, bond('Golf Finance NCD 2030', 1));
+    assert.equal(none.asOn.kind, 'missing');
+  });
+
+  test('order does not matter: the statement and the bonds file give the same records whichever is passed alone or with the other', () => {
+    const both = withClientUploads(sources(), soa([SOA_HEADER, ...alphaRows('Alpha')]), bondsUp());
+    const bondsOnly = withClientUploads(sources(), null, bondsUp());
+    assert.deepEqual(both.sources.BONDS_UPLOAD, bondsOnly.sources.BONDS_UPLOAD);
+    assert.deepEqual(both.added, withClientUploads(sources(), soa([SOA_HEADER, ...alphaRows('Alpha')]), null).added);
   });
 });

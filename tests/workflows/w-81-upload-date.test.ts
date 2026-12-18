@@ -246,8 +246,8 @@ describe('W-81 c: the slot: the box and the date line', () => {
     assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: HELP, value: '', disabledReason: SOA_DATE_BOX_NO_FILE, refused: null });
     pick(store);
     assert.deepEqual(slot(store.get()).dateBox, { label: SOA_DATE_BOX_LABEL, help: HELP, value: '', disabledReason: null, refused: null });
-    assert.equal(HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty uses the review\'s as-on date, as the base file gives no Valuation Date. A new file in this slot, a refused one or Remove clears it (default awaiting the owner).');
-    assert.equal(SOA_DATE_BOX_HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated". A new file in this slot, a refused one or Remove clears it (default awaiting the owner).');
+    assert.equal(HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty uses the review\'s as-on date, as the base file gives no Valuation Date. A new file in this slot, a refused one or Remove clears it.');
+    assert.equal(SOA_DATE_BOX_HELP, 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks. Empty keeps "date not stated". A new file in this slot, a refused one or Remove clears it.');
     assert.equal(dateLine(store.get()), soaDateAsOnText(AS_ON_30_SEP_2026));
     assert.ok(!SOA_DATE_TEXT.includes('the alternative is'), 'the stale clause is gone');
     typeDate(store, '2026-11-15');
@@ -339,7 +339,7 @@ describe('W-81 e, f: typed, changed, cleared; texts that are no date', () => {
 });
 
 describe('W-81b: the box refuses a date before 1900 and a text it cannot read, keeps no date and says why', () => {
-  test('readSoaDate: 1 Jan 1900 is the earliest day (default awaiting the owner); a year of five digits is not a date', () => {
+  test('readSoaDate: 1 Jan 1900 is the earliest day; a year of five digits is not a date', () => {
     assert.deepEqual(readSoaDate('1900-01-01'), { day: ymdToDay(1900, 1, 1), refused: null });
     assert.equal(ymdToDay(1900, 1, 1)! + 25569, 2, 'its workbook serial is 2 (at least 1)');
     assert.deepEqual(readSoaDate('1899-12-31'), { day: null, refused: SOA_DATE_TOO_EARLY });
@@ -349,7 +349,7 @@ describe('W-81b: the box refuses a date before 1900 and a text it cannot read, k
     assert.deepEqual(readSoaDate(''), { day: null, refused: null });
     assert.deepEqual(readSoaDate('2031-03-31'), { day: ymdToDay(2031, 3, 31), refused: null }, 'a date after the as-on date: accepted, the owner\'s ruling "Accept silently"');
     // W-95 (ticket check amendment 4): true whatever an empty box takes
-    assert.equal(SOA_DATE_TOO_EARLY, 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and the box counts as empty.');
+    assert.equal(SOA_DATE_TOO_EARLY, 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook, so no date is kept and the box counts as empty.');
     assert.equal(SOA_DATE_NOT_A_DATE, 'Not a date: no date is kept, so the box counts as empty. Type a day, a month and a year of four digits.');
   });
   test('through the store and the box: nothing stored, the empty box\'s date stays (W-95: the as-on date), the hint shows and the box remounts empty', () => {
@@ -404,7 +404,7 @@ describe('W-81 g: the date is family state: every path that ends the statement c
     assert.equal(store.get().clientUploads.soaDate, DAY, 'a bonds file leaves the statement\'s date');
     assert.equal(eq(store.get(), clientA(store.get())).contributors[0]!.uploadMark, MARK);
   });
-  test('the statement\'s Remove, a new statement, a refused one (default awaiting the owner)', () => {
+  test('the statement\'s Remove, a new statement, a refused one', () => {
     const { store } = reviewed();
     dated(store);
     store.dispatch({ type: 'client-upload-remove', kind: 'soa' });

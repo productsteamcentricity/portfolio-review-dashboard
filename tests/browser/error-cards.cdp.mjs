@@ -84,7 +84,7 @@ try {
   check(await page.eval(`Boolean(document.querySelector('#catalogue-results .catalogue-card-high button'))`), '1. the High card has Acknowledge');
   check(/Not run: no IRR file read/.test(cat1) && !/Passed[^.]*no IRR/.test(cat1), '1. the IRR check is "Not run: no IRR file read", never passed');
   check(/^Waiting for the analyst/.test(await page.eval(TEXT('#catalogue-state'))), '1. the gate state in words', await page.eval(TEXT('#catalogue-state')));
-  check(/The wording of these checks is a default awaiting the owner\./.test(cat1), '1. the default wording is marked on screen');
+  check(/The wording of these checks is a house default\./.test(cat1), '1. the default wording is marked on screen');
   await go('overview');
   const gate1 = await page.waitFor(TEXT('#downloads-gate'));
   check((await page.eval(DECK_DISABLED)) && /above the 5% limit/.test(gate1), '1. the Downloads panel: the downloads are not available and name the High result', gate1);

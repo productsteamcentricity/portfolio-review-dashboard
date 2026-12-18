@@ -61,18 +61,18 @@ export type CatalogueEntry = {
   severity: Severity;
   source: string;
   /** Where the message wording comes from. */
-  wording: 'default awaiting the owner';
+  wording: 'house default';
   /** Treatments the documents do not give, built as a default awaiting the owner (listed in the owner questions). */
   defaults?: readonly string[];
 };
 
 export const CATALOGUE_1: readonly CatalogueEntry[] = [
-  { ruleId: 'validate.unmatched-above-5pct', what: 'Included holdings with no instrument match are more than 5% of the market value', severity: 'High', source: 'docs/new-build/03-architecture.md section 16 (High row); E-124; E-19', wording: 'default awaiting the owner',
-    defaults: ['negative unmatched rows never reduce the unmatched share and are reported separately (default awaiting the owner)', 'holdings the matcher routed to "other" (no universe could have resolved them; MatchReport.entries) are not counted as unmatched (E-19); when the routes are not supplied every unmatched holding is counted'] },
-  { ruleId: 'validate.irr-not-reconciled', what: 'The IRR file does not reconcile to the base file holdings in a scope (OD-4)', severity: 'High', source: 'architecture section 16 (High row); OD-4; E-124', wording: 'default awaiting the owner' },
-  { ruleId: 'validate.lookthrough-partial', what: 'Look-through coverage of the equity or debt sleeve is below 100%', severity: 'Warning', source: 'architecture section 16 (Warning row); E-124', wording: 'default awaiting the owner' },
-  { ruleId: 'validate.young-holding-xirr', what: 'A holding held under 12 months is quoted with an XIRR', severity: 'Warning', source: 'architecture section 16 (Warning row); E-124', wording: 'default awaiting the owner' },
-  { ruleId: 'validate.weighted-return-coverage', what: 'A weighted 3Y or 5Y fund return, or a direct-equity CAGR, covers less than 100% of its base', severity: 'Warning', source: 'architecture section 16 (Warning row); D-023; E-124', wording: 'default awaiting the owner' },
+  { ruleId: 'validate.unmatched-above-5pct', what: 'Included holdings with no instrument match are more than 5% of the market value', severity: 'High', source: 'docs/new-build/03-architecture.md section 16 (High row); E-124; E-19', wording: 'house default',
+    defaults: ['negative unmatched rows never reduce the unmatched share and are reported separately', 'holdings the matcher routed to "other" (no universe could have resolved them; MatchReport.entries) are not counted as unmatched; when the routes are not supplied every unmatched holding is counted'] },
+  { ruleId: 'validate.irr-not-reconciled', what: 'The IRR file does not reconcile to the base file holdings in a scope', severity: 'High', source: 'architecture section 16 (High row); OD-4; E-124', wording: 'house default' },
+  { ruleId: 'validate.lookthrough-partial', what: 'Look-through coverage of the equity or debt sleeve is below 100%', severity: 'Warning', source: 'architecture section 16 (Warning row); E-124', wording: 'house default' },
+  { ruleId: 'validate.young-holding-xirr', what: 'A holding held under 12 months is quoted with an XIRR', severity: 'Warning', source: 'architecture section 16 (Warning row); E-124', wording: 'house default' },
+  { ruleId: 'validate.weighted-return-coverage', what: 'A weighted 3Y or 5Y fund return, or a direct-equity CAGR, covers less than 100% of its base', severity: 'Warning', source: 'architecture section 16 (Warning row); D-023; E-124', wording: 'house default' },
 ];
 
 const pct1 = (x: number): string => `${(Math.round(x * 10) / 10).toFixed(1)}%`;
@@ -179,7 +179,7 @@ export function checkUnmatched(input: CatalogueInput): CheckOutcome {
 }
 
 /** Always carried by a run of the IRR check that compared scopes: no reconcile rule exists (D13). */
-export const RECONCILE_RULE_NOTE = 'no reconcile rule defined (D13); only distributor splits checked';
+export const RECONCILE_RULE_NOTE = 'only distributor splits are checked';
 
 export function checkIrrReconciled(input: CatalogueInput): CheckOutcome {
   const id = 'validate.irr-not-reconciled';

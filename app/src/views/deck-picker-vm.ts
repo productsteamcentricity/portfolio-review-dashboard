@@ -6,10 +6,13 @@
 // Rules of this screen (the moderator's ticket, rule B; each a DEFAULT AWAITING THE OWNER where the documents are silent):
 //   - the deck's scope is the scope picked at the top of section 4 (family, a client or an adviser);
 //   - C-08 asset allocation: the family only (the overview view-model is the family's; no client variant is built);
-//   - C-21 holdings: one client only; for the family (and an adviser) unavailable with the reason;
+//   - C-21 holdings: one client's sheet at a client scope; W-187 (D214): at the family scope every client's sheet, one
+//     after the other in section 5's order (largest market value first, as the live deck), listed once in the picker with
+//     the number of clients; for an adviser unavailable with the reason;
 //   - C-22 performance: when the review has performance tables, the family scope only (the tables are the family's);
-//     Direct Equity is never in a deck (its 1Y, 3Y and 5Y CAGR variant is not built); the Regular plans' tables;
-//   - C-24 contributors and laggards: when IRR data is loaded and has the scope;
+//     W-187 (D214): with the Direct Equity table as section 5 shows it; the Regular plans' tables;
+//   - C-24 contributors and laggards: when IRR data is loaded and has the scope; without it (W-186, D213 (5)) from the base
+//     file's XIRRs, as live, when a line of the scope has one;
 //   - A33 (M4c): C-15 equity analytics, C-16 debt analytics and C-17 overlap matrix for the scope picked in section 4 when
 //     THAT scope's look-through has what the slide needs (else unavailable with the reason); C-17 for the funds ticked and the
 //     threshold set in section 4's overlap; C-11 AMC allocation for every scope (the fund-house view-model is built per scope;
@@ -21,6 +24,7 @@
 //     C-07 Review snapshot in Review Only mode only, exactly one per deck; in Review with Rebalancing mode it is
 //     unavailable with its reason (the RB variant is not built). Defaults awaiting the owner, as the rules above.
 
+import { contributorsVMOf } from './returns.ts';
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
@@ -31,6 +35,7 @@ import type { ReturnsVM } from './returns-vm.ts';
 import { buildDeckManifest, isBuilt, REASON_EMPTY_SECTION, type DataStatus, type DeckManifest, type DeckMode } from '../exports/pptx/deck-manifest.ts';
 import { buildPicker, REASON_NOT_BUILT, resolveSelection, type PickerState, type PickerVM, type Selection, type SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { buildPerformanceVM, type PerformanceVM } from './performance.ts';
+import { computeHoldingsSheets } from '../engine/aggregate/holdings-sheet.ts';
 import { PREVIEW_MARKER } from './overview.ts';
 import { scopeOptions } from './scope-options.ts';
 import { frameDeckFileName } from './labels.ts';
@@ -44,22 +49,19 @@ import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type Obser
 import { dayToIso } from '../engine/dates.ts';
 import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
-import { MARKET_NONE, type MarketDeck } from './market-update.ts';
+import { MARKET_NONE, replacedByText, type MarketDeck } from './market-update.ts';
 import { buildQuantsVM, type QuantsVM } from './quants-vm.ts';
 import type { CostChoice, ErTable } from '../engine/cost.ts';
 import { CVS, type CvsVM } from './cvs-vm.ts'; // W-179
 import type { MfaInput } from '../engine/mf-analysis.ts'; // W-181
 import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
+import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-185
+import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // W-185
+import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
 
-/**
- * Where the picker sits: the documents name no place on the new page (U-68 says "right panel"; there is none since D-037).
- * W-90: the owner put the deck picker and the download buttons in the top bar (item 13, 7 Dec 2026); its place inside the
- * Downloads panel is still a default.
- */
-export const PICKER_PLACE_NOTE = 'Default awaiting the owner: where this group sits inside the Downloads panel.';
 export const PICKER_TITLE = 'Presentation';
 
 /** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
@@ -79,14 +81,19 @@ export const R_C09_SCOPE = 'Drawn for the family only: the Client Allocation com
 export const R_C26_SCOPE = 'Drawn for the family only: the Current vs Sample block shows all clients and all holdings';
 /** W-117b, D21 and D36 (the same decisions): C-10 at a client or adviser scope; a hidden matrix as C-09. */
 export const R_C10_SCOPE = 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family';
-export const R_C21_SCOPE = 'Drawn for one client: pick a client in the scope picker at the top of section 4';
+export const R_C21_SCOPE = 'Drawn for the family or one client: pick the family or a client in the scope picker at the top of section 4';
+/** W-187 (D214): the picker's line under Holdings at the family scope: every client's sheet, how many. */
+export function noteC21Family(n: number): string {
+  return `Every client's holdings, one client after the other: ${n} ${n === 1 ? 'client' : 'clients'}.`;
+}
+/** W-187: the family scope with no included holding (section 5 shows no sheet). */
+export const R_C21_NONE = 'No included holding, so there is no holdings sheet';
 export const R_C22_NONE = 'No holding has a performance table';
-export const R_C22_DE_ONLY = 'Direct Equity only, and Direct Equity is not in a deck: its 1Y, 3Y and 5Y CAGR variant is not built';
 export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
-export const R_C24_NONE = 'No IRR data: accept a transactions (IRR) file in section 1';
+/** W-186: without a transactions file the slide takes the base file's XIRRs; absent only when no holding of the scope has one. */
+export const R_C24_NONE = 'No holding of this scope has an XIRR in the base file, and no transactions (IRR) file is accepted';
 export const R_C24_SCOPE = 'The IRR data has no line for this scope';
-export const NOTE_C22_DE = 'Direct Equity is left out: its 1Y, 3Y and 5Y CAGR variant is not built (default awaiting the owner).';
-export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens (default awaiting the owner).';
+export const NOTE_C22_PLAN = 'Regular plans, as section 5 opens.';
 /** A33 (M4c): the reasons of the four analytics slides. Defaults awaiting the owner (their wording and the rules above). */
 export const R_LT_NONE = 'This page carries no look-through data, or it could not be computed (section 4 says why)';
 export const R_LT_SCOPE = 'The look-through has no line for this scope';
@@ -98,9 +105,8 @@ export const R_C11_NONE = 'This scope holds no mutual fund, so there is no fund-
 /** A35 (M5): the reasons of the observation slides. Defaults awaiting the owner (their wording and the rules above). */
 export const R_OBS_NONE = 'No observation of this scope fired on the data supplied, so there is no observations slide';
 export const R_OBS_NO_TEXT = 'No fired observation of this scope has a text that can be printed';
-export const R_C14_NONE = 'No fired observation of this scope has a SWOT pointer, so the SWOT would show four empty quadrants';
+export const R_C14_NONE = 'No SWOT sentence applies to this scope in this mode, so the SWOT would show four empty boxes';
 export const R_C07_RB = 'The Review with Rebalancing variant of the snapshot is not built';
-export const R_RELEASE = 'Decks are made by a preview build only; a release deck is for the owner to decide';
 export const NOTHING_TO_PICK = 'No slide can be picked yet.';
 /** W-56b F4: the lead of a line naming the built slides a deck of this scope leaves out. */
 export const SCOPE_GAP_LEAD = 'Not in a deck for this scope:';
@@ -131,6 +137,8 @@ export type DeckInputs = {
   overlap: { selected: number[] | null; thresholdPct: number };
   /** A33: the MF Monitor's own date, the yield and duration's (section 4's mfMonitorAsOn); null when not known. */
   mfAsOn: Value<DayNumber> | null;
+  /** W-185: section 5's IRR returns, for the SWOT's Fund IRR sentence (C-14, the Observations sheet); absent: none loaded. */
+  irrReturns?: ReviewReturns | null;
   /** A35: section 3's analyst edits (the store's observations state; its mode is `mode`). */
   observations: { edits: Readonly<Record<string, ObservationEdit>> };
   /** A35: why the look-through could not be computed (the store's), so the observation run reads as section 3's. */
@@ -199,6 +207,16 @@ export function noneFiredReason(vm: Pick<ObservationsVM, 'notFired' | 'notTested
   return `No observation of this scope fired; of the ${n} rules: ${[...counts].map(([k, c]) => `${c} ${k}`).join(', ')} (section 3 lists them)`;
 }
 
+/** W-185: the SWOT of a deck's scope in the deck's mode (views/swot-vm.ts, as section 3 shows it); null with no market value. */
+export function deckSwotOf(inp: DeckInputs, scopeKey: string): SwotVM | null {
+  return swotVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode });
+}
+
+/** W-185 addition: the glance of a deck's scope in the deck's mode, without the sentences of the rules whose cards are shown. */
+export function deckGlanceOf(inp: DeckInputs, scopeKey: string, shownRules: ReadonlySet<string>): GlanceVM | null {
+  return glanceVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode }, shownRules);
+}
+
 /** A35: why each of C-07, C-13 and C-14 is absent for the scope and mode, or nothing when it can be drawn. */
 function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -207,10 +225,11 @@ function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   if ('why' in o) out.set('C-07', o.why);
   if ('why' in o) { out.set('C-13', o.why); out.set('C-14', o.why); return out; }
   const cards = o.vm.groups.flatMap((g) => g.items);
-  if (o.composition.shown.length === 0) { const r = noneFiredReason(o.vm); out.set('C-13', r); out.set('C-14', r); return out; }
+  // W-185 (D211 (e)): C-14 is the SWOT of the live page, available whenever a box has a sentence
+  if (!c14SwotIncluded(deckSwotOf(inp, key))) out.set('C-14', R_C14_NONE);
+  if (o.composition.shown.length === 0) { out.set('C-13', noneFiredReason(o.vm)); return out; }
   if (cards.length === 0) out.set('C-13', R_OBS_NONE);
   else if (!cards.some((c) => !('leftOut' in deckTextOf(c)))) out.set('C-13', R_OBS_NO_TEXT);
-  if (!Object.values(o.composition.swot).some((q) => q.pointers.length > 0)) out.set('C-14', R_C14_NONE);
   return out;
 }
 
@@ -269,11 +288,11 @@ export function deckMfaVM(inp: Pick<DeckInputs, 'review' | 'mfa'>): MfaVM {
   return mfaVMFor(inp.review, inp.mfa ?? { risk: null, benchmarks: null, inception: null, riskDate: mfaAsOn(inp.review) });
 }
 
-/** The performance view-model a deck draws: the Regular plans' tables without Direct Equity (rule B). */
-export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM; directEquityLeftOut: boolean } {
-  const all = buildPerformanceVM(performance, 'regular', { deck: true });
-  const buckets = all.buckets.filter((b) => b.key !== 'Direct Equity');
-  return { vm: { ...all, buckets }, directEquityLeftOut: buckets.length !== all.buckets.length };
+/** The performance view-model a deck draws: the Regular plans' tables (rule B). W-187 (D214): with the Direct Equity table
+ * as section 5 shows it (the live deck prints it); the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the store, so the
+ * table's figures are the screen's (STOCK_RET). */
+export function deckPerformanceVM(performance: PerformanceResult | null): { vm: PerformanceVM } {
+  return { vm: buildPerformanceVM(performance, 'regular', { deck: true }) };
 }
 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
@@ -327,11 +346,18 @@ function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckM
   return { mode: m.mode, sections, slides: sections.flatMap((s) => s.slides) };
 }
 
+/** W-183: the slide's title in the picker and in a download's slide list when pictures replaced the month's slides (the divider
+ * keeps the section's own title, so nothing of this is printed on a slide). */
+function withPicturesTitle(m: DeckManifest, n: number): DeckManifest {
+  const sections = m.sections.map((sec) => ({ ...sec, slides: sec.slides.map((s) => (s.id === 'C-04' ? { ...s, title: `${s.title} (${replacedByText(n)})` } : s)) }));
+  return { mode: m.mode, sections, slides: sections.flatMap((s) => s.slides) };
+}
+
 export type DeckPlan = {
   manifest: DeckManifest;
   picker: PickerVM;
   scope: DeckScope;
-  /** A line under a slide of the picker, by slide id (for example C-22's Direct Equity note). */
+  /** A line under a slide of the picker, by slide id (for example C-21's number of clients). */
   notes: Readonly<Record<string, string>>;
 };
 
@@ -351,13 +377,21 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));
   if (scope.kind !== 'family') absent.set('C-10', R_C10_SCOPE);
   else if (!inp.overview.matrices.distributor.shown) absent.set('C-10', hiddenMatrixSentence(inp.overview.matrices.distributor).replace(/\.$/, ''));
-  if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
+  if (scope.kind === 'family') {
+    // W-187 (D214): every client's sheet; the count is the sheets section 5 shows (one per client with an included holding)
+    const n = computeHoldingsSheets(inp.review.holdings).length;
+    if (n === 0) absent.set('C-21', R_C21_NONE);
+    else notes['C-21'] = noteC21Family(n);
+  } else if (scope.kind !== 'client' || !inp.review.clients.some((c) => scope.clientIds.includes(c.id))) absent.set('C-21', R_C21_SCOPE);
   const perf = deckPerformanceVM(inp.performance);
   if (scope.kind !== 'family') absent.set('C-22', R_C22_SCOPE);
-  else if (perf.vm.buckets.length === 0) absent.set('C-22', perf.directEquityLeftOut ? R_C22_DE_ONLY : R_C22_NONE);
-  else notes['C-22'] = perf.directEquityLeftOut ? `${NOTE_C22_PLAN} ${NOTE_C22_DE}` : NOTE_C22_PLAN;
-  if (!inp.returns) absent.set('C-24', R_C24_NONE);
-  else if (!inp.returns.scopes.some((x) => x.key === scope.key)) absent.set('C-24', R_C24_SCOPE);
+  else if (perf.vm.buckets.length === 0) absent.set('C-22', R_C22_NONE);
+  else notes['C-22'] = NOTE_C22_PLAN;
+  // W-186 (D213 (5)): as live, without a transactions file the slide is drawn from the base file's XIRRs
+  // (absent then, as the live slide, when no line of the scope has an XIRR)
+  const contrib = contributorsVMOf(inp.returns, inp.review).scopes.find((x) => x.key === scope.key);
+  if (!contrib) absent.set('C-24', R_C24_SCOPE);
+  else if (!inp.returns && !contrib.lists.some((l) => l.rows.length > 0)) absent.set('C-24', R_C24_NONE);
   // W-171: the month's Market Update slides, the same at every scope (they are not the client's data)
   const market = inp.market ?? { why: MARKET_NONE };
   if ('why' in market) absent.set('C-04', market.why);
@@ -373,6 +407,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   // W-179: C-26 Current vs Sample (Rebalancing section): the family's, as the live tab; absent with the block's own reason
   if (scope.kind !== 'family') absent.set('C-26', R_C26_SCOPE);
   else if (inp.cvs ? !inp.cvs.present : !inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value')) absent.set('C-26', inp.cvs && !inp.cvs.present ? inp.cvs.reason : CVS.noReview);
+  else if (inp.cvs?.present && inp.cvs.exportWarning) notes['C-26'] = inp.cvs.exportWarning; // the live page's warning before an export
   for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-18', 'C-19', 'C-26', ...TAX_SLIDES]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
@@ -380,7 +415,8 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   if (inp.mode === 'RB') for (const id of RB_SLIDES) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
   if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
-  const manifest = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  const manifest = 'why' in market || !market.pictures ? built : withPicturesTitle(built, market.pictures.length);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }
 
@@ -431,7 +467,6 @@ export type DeckDownloadVM = {
 };
 export type DeckPickerScreenVM = {
   title: string;
-  placeNote: string;
   scopeText: string;
   markerText: string;
   sections: PickerSectionVM[];
@@ -516,14 +551,13 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
   const scopeGaps = [...gaps].map(([reason, titles]) => `${SCOPE_GAP_LEAD} ${titles.join(', ')} (${reason}).`);
   return {
     title: PICKER_TITLE,
-    placeNote: PICKER_PLACE_NOTE,
-    scopeText: `Deck scope: ${plan.scope.label} (the scope picked at the top of section 4; default awaiting the owner).`,
+    scopeText: `Deck scope: ${plan.scope.label} (the scope picked at the top of section 4).`,
     markerText: release ? '' : `Every slide carries "${DECK_PREVIEW_MARKER}".`,
     sections,
     selectedText: selectable === 0 ? NOTHING_TO_PICK : `${plural(n, 'slide', 'slides')} selected of ${selectable} that can be picked.`,
     picks,
     downloads,
-    blocked: release ? R_RELEASE : null,
+    blocked: null, // W-189: a release build makes decks too, without the marker
     scopeGaps,
     gate: inp.gate,
   };

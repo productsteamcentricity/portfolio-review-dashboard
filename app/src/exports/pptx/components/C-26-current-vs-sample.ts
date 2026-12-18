@@ -97,6 +97,13 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
   for (const g of vm.groups) { kinds.push('group'); for (const _r of g.rows) kinds.push('row'); }
   if (vm.unalloc) kinds.push('un');
   kinds.push('grand');
+  // each row as tall as its text needs (a heading or a long label takes two lines), so nothing is drawn over the table's end
+  const heightsOf = (rows: readonly (readonly string[])[], colW: readonly number[], bold: (r: number) => boolean): number[] => rows.map((row, r) => {
+    const lines = Math.max(1, ...row.map((text, c) => opts.measure.lines(text, size, bold(r), (colW[c] as number) - 8)));
+    return Math.max(L.rowH, lines * size * 1.2 + 4);
+  });
+  const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
+  const allocH = heightsOf(alloc, L.table.colW, (r) => kinds[r] !== 'row');
   const allocCells: PptxTableCell[][] = alloc.map((row, i) => {
     const kind = kinds[i]!;
     if (kind === 'head') return row.map(headerCell);
@@ -113,8 +120,8 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
   });
   alloc.forEach((row, r) => row.forEach((text, c) => figures.push({ table: 'allocation', row: r, col: c, text })));
   slide.addTable(allocCells, {
-    ...inchBox({ x: L.table.x, y: L.table.y, w: L.table.w, h: alloc.length * L.rowH }),
-    colW: L.table.colW.map((w) => w / 72), rowH: alloc.map(() => L.rowH / 72), fontFace: FONT, fontSize: size,
+    ...inchBox({ x: L.table.x, y: L.table.y, w: L.table.w, h: sum(allocH) }),
+    colW: L.table.colW.map((w) => w / 72), rowH: allocH.map((h) => h / 72), fontFace: FONT, fontSize: size,
     margin: [2, 4, 2, 4], autoPage: false, objectName: C26_NAMES.table,
   });
 
@@ -124,10 +131,11 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
     ...(c === 3 ? { color: negOrPos(t), bold: true } : {}),
   }))));
   proj.forEach((row, r) => row.forEach((text, c) => figures.push({ table: 'projections', row: r, col: c, text })));
-  const projH = proj.length * L.rowH;
+  const projHs = heightsOf(proj, L.proj.colW, (r) => r === 0);
+  const projH = sum(projHs);
   slide.addTable(projCells, {
     ...inchBox({ x: L.proj.x, y: L.proj.y, w: L.proj.w, h: projH }),
-    colW: L.proj.colW.map((w) => w / 72), rowH: proj.map(() => L.rowH / 72), fontFace: FONT, fontSize: size,
+    colW: L.proj.colW.map((w) => w / 72), rowH: projHs.map((h) => h / 72), fontFace: FONT, fontSize: size,
     margin: [2, 4, 2, 4], autoPage: false, objectName: C26_NAMES.projections,
   });
 

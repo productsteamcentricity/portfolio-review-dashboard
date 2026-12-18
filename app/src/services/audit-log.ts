@@ -59,7 +59,7 @@ export function auditNotRunAcknowledged(now: Clock, rec: { ruleIds: readonly str
 const EDIT_SUMMARY: Record<'family-label' | 'client-labels' | 'as-on', (n: number) => string> = {
   'family-label': () => 'The analyst set the family label.',
   'client-labels': (n) => `The analyst set ${n} client ${n === 1 ? 'label' : 'labels'}.`,
-  'as-on': () => 'The analyst set the as-on date.',
+  'as-on': () => 'The as-on date was set (filled in on accepting the file, or typed by the analyst).',
 };
 
 /** An edit by the analyst: which field and how many values, never the values themselves. */

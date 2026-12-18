@@ -122,7 +122,7 @@ describe('section 3 feeds DIV-08 and DIV-09 from each scope\'s own look-through'
   test('the card: the evidence names the index, the proxy and its date; the two defaults are card-only lines (W-60b M2); no placeholder', () => {
     const card = observationsVM(run(A), {}).groups.flatMap((g) => g.items).find((x) => x.ruleId === 'DIV-08')!;
     const ev = card.parts.find((p) => p.label === 'Evidence')!.text;
-    assert.match(ev, /against the Nifty 500, its category index \(index proxied by Test Nifty 500 Index Fund-Reg\(G\), holdings of 2026-10-31\)/);
+    assert.match(ev, /against the Nifty 500, its category index \(index proxied by Test Nifty 500 Index Fund-Reg\(G\), holdings of 31 Oct 2026\)/);
     assert.ok(card.statusNotes.includes(CATEGORY_INDEX_DEFAULT) && card.statusNotes.includes(PROXY_DEFAULT), JSON.stringify(card.statusNotes));
     assert.doesNotMatch(card.text ?? '', /default awaiting/, 'never in the text an analyst edits or exports');
     for (const p of card.parts) assert.doesNotMatch(p.text, /\{[A-Za-z_]+\}/);

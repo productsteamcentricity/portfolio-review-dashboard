@@ -3,7 +3,7 @@
 // Zero dependencies (Node 24 built-ins). Read-only.
 //
 //   node scripts/validation/check-next.mjs [<file>] [--src <dir>] [--no-src] [--links <file>] [--manifest <file>]
-//                                          [--rebuild]
+//                                          [--rebuild] [--channel preview|release]
 //
 //   <file>       the built page (default app/dist/index.html)
 //   --src        also scan the application sources (default app/src) for DOM sinks, network APIs and remote URLs
@@ -12,6 +12,7 @@
 //   --manifest   the vendored libraries and their pinned allowances (default app/vendor/MANIFEST.json)
 //   --rebuild    rebuild the page twice in memory (scripts/build.mjs) and require both builds and <file> to be
 //                byte-identical: the build is deterministic and <file> is what the sources produce
+//   --channel    the channel <file> was built for (default preview); --rebuild builds that channel (W-189)
 //
 // The built page must hold:
 //   - clean bytes: no byte-order mark, valid UTF-8, no NUL, LF line endings only; a doctype first; under the size budget;
@@ -33,7 +34,8 @@
 //     workbook writer writes, are allowed only as quoted strings inside the app script: they name a namespace and are
 //     never fetched. The third-party-licences data block may hold only the URLs of the licence texts listed in the
 //     manifest (licenceUrls);
-//   - the persistent banner "Preview, not for client use" in static HTML (D-024);
+//   - the persistent banner "Preview, not for client use" in static HTML (D-024); a release page (--channel release,
+//     W-189) holds no banner, says "release" in build-info, and has no static text that says preview;
 //   - no en or em dash in the static text, except a dash alone as the missing-value marker (D-029).
 //   - no MF Screener data pack content (D-026: Screener scores and ranks are never in a public page): no pack-shaped
 //     JSON (a quoted pack key followed by its value) and no synthetic fixture marker anywhere in the file. The pack
@@ -419,7 +421,7 @@ export function parseCsp(csp) {
  * or absolute (default app/vendor/MANIFEST.json), or null for none.
  * Returns { results: [{ ok, message }], info: { bytes, sha256, scripts, dataBlocks, namespaces, libraries } }.
  */
-export function checkBuiltPage(bytes, { screenerUrl, manifest = DEFAULT_MANIFEST, sizeBudget = SIZE_BUDGET_BYTES, packStrings = null } = {}) {
+export function checkBuiltPage(bytes, { screenerUrl, manifest = DEFAULT_MANIFEST, sizeBudget = SIZE_BUDGET_BYTES, packStrings = null, channel = 'preview' } = {}) {
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'utf8');
   const results = [];
   const check = (ok, message) => { results.push({ ok: Boolean(ok), message }); return Boolean(ok); };
@@ -655,8 +657,21 @@ export function checkBuiltPage(bytes, { screenerUrl, manifest = DEFAULT_MANIFEST
   const bannerHidden = bannerTag && (attr(bannerTag, 'hidden') !== null || attr(bannerTag, 'aria-hidden') === 'true');
   const insideNoscript = bannerTag && tags.some((t) => t.kind === 'start' && t.name === 'noscript' && t.start < bannerTag.start
     && !tags.some((e) => e.kind === 'end' && e.name === 'noscript' && e.start > t.start && e.start < bannerTag.start));
-  check(Boolean(bannerTag) && bannerText.includes(BANNER_TEXT) && !bannerHidden && !insideNoscript,
-    `the banner "${BANNER_TEXT}" is in the static page (element id="${BANNER_ID}", visible without scripts)`);
+  if (channel === 'release') {
+    // W-189: a release page has no banner and no static text that says preview (the stage name "Preview" is drawn by
+    // the app script, not here); its build-info says release.
+    check(!bannerTag, `a release page has no banner (element id="${BANNER_ID}")`);
+    const said = textNodes(html, parsed).filter((n) => /preview|not for client use/i.test(n.text)).map((n) => `line ${lineOf(html, n.start)}`);
+    check(said.length === 0, `a release page has no static text that says preview${said.length ? ` (${said.join(', ')})` : ''}`);
+    const info = starts.find((t) => t.name === 'script' && attr(t, 'id') === 'build-info');
+    const close = info ? tags.find((t) => t.kind === 'end' && t.name === 'script' && t.start > info.end) : null;
+    let ch = null;
+    try { ch = info && close ? JSON.parse(html.slice(info.end, close.start)).channel : null; } catch { /* unreadable */ }
+    check(ch === 'release', 'a release page says "release" in its build-info block');
+  } else {
+    check(Boolean(bannerTag) && bannerText.includes(BANNER_TEXT) && !bannerHidden && !insideNoscript,
+      `the banner "${BANNER_TEXT}" is in the static page (element id="${BANNER_ID}", visible without scripts)`);
+  }
 
   // No en or em dash in static text (D-029)
   const dashHits = [];
@@ -759,7 +774,7 @@ export function readScreenerUrl(linksFile) {
 // CLI
 
 function parseArgs(argv) {
-  const args = { file: DEFAULT_FILE, src: DEFAULT_SRC, links: DEFAULT_LINKS, manifest: DEFAULT_MANIFEST, rebuild: false };
+  const args = { file: DEFAULT_FILE, src: DEFAULT_SRC, links: DEFAULT_LINKS, manifest: DEFAULT_MANIFEST, rebuild: false, channel: 'preview' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--src') args.src = argv[++i];
@@ -767,6 +782,10 @@ function parseArgs(argv) {
     else if (a === '--links') args.links = argv[++i];
     else if (a === '--manifest') args.manifest = argv[++i];
     else if (a === '--rebuild') args.rebuild = true;
+    else if (a === '--channel') {
+      args.channel = argv[++i];
+      if (args.channel !== 'preview' && args.channel !== 'release') throw new Error('--channel must be preview or release');
+    }
     else if (a === '--help' || a === '-h') args.help = true;
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else args.file = a;
@@ -778,7 +797,7 @@ async function main(argv) {
   let args;
   try { args = parseArgs(argv); } catch (e) { console.error(`check-next: ${e.message}`); return 2; }
   if (args.help) {
-    console.log('Usage: node scripts/validation/check-next.mjs [<file>] [--src <dir>] [--no-src] [--links <file>] [--manifest <file>] [--rebuild]');
+    console.log('Usage: node scripts/validation/check-next.mjs [<file>] [--src <dir>] [--no-src] [--links <file>] [--manifest <file>] [--rebuild] [--channel preview|release]');
     return 0;
   }
   const abs = (p) => path.resolve(REPO_ROOT, p);
@@ -802,7 +821,7 @@ async function main(argv) {
     console.error(`check-next: the synthetic MF Screener pack could not be built (${e.message})`);
     return 2;
   }
-  const page = checkBuiltPage(bytes, { screenerUrl, manifest: args.manifest, packStrings });
+  const page = checkBuiltPage(bytes, { screenerUrl, manifest: args.manifest, packStrings, channel: args.channel });
   console.log(`  INFO  ${page.info.bytes.toLocaleString('en-US')} bytes  SHA-256 ${page.info.sha256}`);
   console.log(`  INFO  ${page.info.scripts} inline script(s), ${page.info.dataBlocks} data block(s)`);
   if (page.info.libraries && page.info.libraries.length) {
@@ -821,8 +840,9 @@ async function main(argv) {
     console.log('\n=== deterministic build ===');
     try {
       const { buildNext } = await import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'build.mjs')).href);
-      const a = await buildNext();
-      const b = await buildNext();
+      const opts = args.channel === 'release' ? { channel: 'release' } : {};
+      const a = await buildNext(opts);
+      const b = await buildNext(opts);
       print({ ok: a.html === b.html, message: 'two builds from the same sources are byte-identical' });
       print({ ok: Buffer.from(a.html, 'utf8').equals(bytes), message: `${args.file} is byte-identical to a fresh build of the sources` });
     } catch (e) {

@@ -47,13 +47,20 @@ export const CLIENT_SLOT_TITLE: Readonly<Record<ClientUploadKind, string>> = {
 
 /** Which input each slot is, and which it is NOT (U-11: "split client look-through from PMS/AIF performance"). */
 export const CLIENT_SLOT_HELP: Readonly<Record<ClientUploadKind, string>> = {
-  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
-  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer, or a vendor Debt Analytics sheet). It is NOT the PMS/AIF performance file, which is a different input and is not on this page yet. A large file can take a while to check; the page waits until it is done.',
+  soa: 'The client\'s statement of the holdings inside each PMS or AIF scheme (Product Category, Scheme Name, Company Name, Corrected Name, Holding(%), Sector, ISIN, SEBI Mcap), or the vendor\'s stock-level holdings sheet (Scheme Name, Company Name, In/Out, Holding(%), Sector, Asset, Rating, Rate Basket, Issuer Name, SEBI MCAP Type), for the look-through of section 4. It is NOT the PMS/AIF performance file (the schemes\' returns), which goes in the PMS/AIF performance slot of the fund monitor files. A large file can take a while to check; the page waits until it is done.',
+  bonds: 'The bonds and NCDs the client holds directly (the simple sheet Instrument Name, % Allocation, Rating, Issuer), or a vendor Debt Analytics sheet, whose schemes stand in for the embedded debt look-through of the funds of the same name. It is NOT the PMS/AIF performance file, which goes in the PMS/AIF performance slot of the fund monitor files. A large file can take a while to check; the page waits until it is done.',
 };
 
-/** Default awaiting the owner (the Moderator's addition 3): true today, the engine does not route a directly held bond to the
- * debt look-through (engine/lookthrough/client-uploads.ts BONDS_NOT_ROUTED_TEXT). */
-export const BONDS_NOT_USED_TEXT = 'Read and checked; not yet used in the look-through (default awaiting the owner): the look-through has no route for directly held bonds yet, so no figure on section 4 changes.';
+/** W-188 (D215): the rule of the bonds file, said once under its instruments. */
+export const BONDS_RULE_TEXT = 'An instrument is used by a bond, NCD or debenture held directly whose name is the same once letter case, punctuation and words such as plan or growth are set aside, and whose numbers (coupon, year) are the same; its rating and issuer shares go to section 4\'s debt look-through, with the whole value in debt. Yield and duration are not in the file, so their averages do not change. The file feeds bonds held directly only, never a fund.';
+/** W-190 (D221 item 5): the rule of a vendor Debt Analytics file in the bonds slot, said once under its schemes. */
+export const DEBT_FILE_RULE_TEXT = 'The file is a vendor Debt Analytics sheet, so it holds funds\' portfolios, not bonds held directly: each scheme stands in for the embedded debt look-through of the mutual fund of the same name once letter case, punctuation and words such as plan or growth are set aside, in every figure of section 4 and in the exports; a scheme of no embedded name is added under its own name, and a holding uses it only by that exact name. Plan words (Regular, Direct) are set aside, so one scheme serves the Regular and the Direct holdings of a fund; a fund the page knows as hybrid is not taken from this file. Its rating, sector and issuer shares are read as the monthly data reads them. The funds\' yield and duration come from the MF Monitor, not from this file, so they do not change. The file states no date.';
+/** W-188: an instrument no holding uses. */
+export const BOND_NOT_HELD_TEXT = 'not used: no bond held directly, with a market value above 0, has this name in this review.';
+/** W-188: two instruments of one normalised name (engine/lookthrough/client-uploads.ts BONDS_TWICE_TEXT). */
+export const BOND_TWICE_LINE = 'not used: another instrument of the file has the same name once normalised, so neither is used.';
+/** W-188: an instrument whose rows do not add to 100 (the reader's rule, as the live page's: each row a share of the total). */
+export const bondTotalLine = (total: number): string => `Its rows add to ${formatIndian(total, 2)}%, so each row is read as a share of that total.`;
 /** The uploaded statement's date when there is none: the statements state none, the analyst typed none, the base file gives no
  * Valuation Date and the review has no as-on date (W-95: only then does "date not stated" stay; the owner's rulings of 8 and
  * 10 Dec 2026). W-81: the box of this slot is where the analyst types it (the owner's ruling of 7 Dec 2026). */
@@ -73,7 +80,7 @@ export const soaDateAsOnText = (day: number): string =>
  * empty box takes now (SOA_DATE_BOX_EMPTY, by the date the review would give it). */
 export const SOA_DATE_BOX_LABEL = 'Date of the client statement';
 const SOA_DATE_BOX_HELP_HEAD = 'One date for the whole file: every scheme read from it is printed with this date. The date the analyst types is printed beside the figures read from the statement, where a holding uses it, on screen, in the workbook and in the decks.';
-const SOA_DATE_BOX_HELP_TAIL = 'A new file in this slot, a refused one or Remove clears it (default awaiting the owner).';
+const SOA_DATE_BOX_HELP_TAIL = 'A new file in this slot, a refused one or Remove clears it.';
 /** W-95: what an empty box takes, by the date the review gives it (the owner's rulings of 8 and 10 Dec 2026). Wording a default. */
 export const SOA_DATE_BOX_EMPTY = {
   valuation: 'Empty uses the latest Valuation Date in the base file.',
@@ -91,7 +98,7 @@ export const SOA_DATE_NOT_A_DATE = 'Not a date: no date is kept, so the box coun
 /** W-81b: the earliest day the box takes, 1 Jan 1900: an earlier day has no date serial of 1 or more in the workbook
  * (engine/dates.ts dayToExcelSerial). THE LOWER LIMIT IS A DEFAULT AWAITING THE OWNER. */
 export const SOA_DATE_MIN_DAY = ymdToDay(1900, 1, 1)!;
-export const SOA_DATE_TOO_EARLY = 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook (default awaiting the owner), so no date is kept and the box counts as empty.';
+export const SOA_DATE_TOO_EARLY = 'Refused: a date before 1 Jan 1900 cannot be written as a date in the workbook, so no date is kept and the box counts as empty.';
 /** W-81: the text of the date box as a day: empty is none (no hint). W-81b: a text parseDayText cannot read (an impossible date,
  * a year outside 1000 to 9999, "abc") is no date with SOA_DATE_NOT_A_DATE; a day before SOA_DATE_MIN_DAY is no date with
  * SOA_DATE_TOO_EARLY; the box then counts as empty (W-95: an empty box takes the base file's latest Valuation Date, else the
@@ -109,7 +116,7 @@ export function readSoaDate(text: string): { day: number | null; refused: string
 export function soaDateFromText(text: string): number | null {
   return readSoaDate(text).day;
 }
-export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record (default awaiting the owner).';
+export const SAME_NAME_TEXT = 'An embedded scheme has the same name once letter case, spacing, punctuation and words such as plan or growth are set aside: the look-through takes the two as one name and offers the uploaded statement first, so this holding uses the upload, not the embedded record.';
 export const TWICE_EXPLAINED = 'The look-through finds a holding\'s scheme by its name once normalised (case, punctuation and words such as plan, option or growth dropped), so two uploaded schemes of one normalised name cannot be told apart: neither is used, and they are reported, never joined. This is wider than the spellings list above, which compares case, spacing and punctuation only.';
 export const KEPT_NOTHING = 'Nothing of the file is kept.';
 export const REPLACED_TEXT = 'The file accepted before in this slot is no longer used either.';
@@ -281,7 +288,13 @@ function slotView(kind: ClientUploadKind, slot: ClientUploadSlot<LoadedSoa | Loa
     const status = `${chip}. ${file}`; // C1 (Gate B): the outcome is announced with the status
     return { ...base, chip, tone: used && !warn ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status, notes, canRemove: true, disabledReason: null };
   }
-  return { ...base, chip: 'Read, not used', tone: 'warn', cls: 'upload-slot is-loaded', status: `Read, not used. ${file}`, notes: bondsNotes(slot.loaded as LoadedBonds), canRemove: true, disabledReason: null };
+  // W-188 (D215): "In use" when a holding draws its debt look-through from an instrument of the file
+  const bonds = slot.loaded as LoadedBonds;
+  const users = bondUsers(ctx);
+  const used = Object.keys(bonds.records).some((k) => (users.get(k) ?? []).length > 0);
+  const notAll = Object.keys(bonds.records).some((k) => (users.get(k) ?? []).length === 0);
+  const chip = !used ? 'Read, not used by any holding' : notAll ? 'In use, see the notes' : 'In use';
+  return { ...base, chip, tone: used && !notAll ? 'ok' : 'warn', cls: 'upload-slot is-loaded', status: `${chip}. ${file}`, notes: bondsNotes(bonds, ctx, users), canRemove: true, disabledReason: null };
 }
 
 /** `scope` (W-73b): where the counts were taken, when not every row of the file ("in the schemes not refused"); `unscoped`
@@ -305,8 +318,15 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   ] });
   const scaleText = { percent: 'percent as typed', fraction: 'fractions, each times 100', mixed: 'mixed: the percent-formatted cells as fractions, the plain cells as percent as typed' } as const;
   notes.push({ id: 'scale', heading: 'How Holding(%) was read', lines: Object.keys(r.scale).map((k) => `${sch(k)}: ${scaleText[r.scale[k]!]}.`) });
+  // W-190 (D221 item 4): the vendor's holdings layout, and how its Holding(%) was read (the live page's rule)
+  if (r.vendor) {
+    notes.push({ id: 'vendor', heading: 'The vendor holdings layout', lines: [
+      `The sheet is the vendor's holdings layout, not the client statement: only its Equity rows are read, and each scheme takes its class (PMS or AIF) by its name from the embedded PMS and AIF tables and the embedded PMS and AIF look-through.`,
+      r.vendor.fractions ? 'The largest Holding(%) in the file is at most 1.5, so every Holding(%) was read as a fraction, times 100.' : 'Holding(%) was read as percent as typed (the largest is above 1.5).',
+    ] });
+  }
   if (r.readAsFractions.length) {
-    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% (the owner\'s ruling of 4 Dec 2026; "about" is within half a point, default awaiting the owner)', lines: r.readAsFractions.map(sch) });
+    notes.push({ id: 'fractions', heading: 'Read as fractions because the rows add to about 100% ("about" is within half a point)', lines: r.readAsFractions.map(sch) });
   }
   // B1, B2 (Gate B): every scheme whose rows do not add to 100 says what section 4 shows of it (the reader's share-of-total rule)
   const off = Object.keys(s.records).filter((k) => s.records[k]!.weight !== 100);
@@ -315,7 +335,7 @@ function soaNotes(s: LoadedSoa, ctx: ClientSlotContext): ClientNoteList[] {
   const neg = Object.entries(r.negativeRows ?? {}).filter(([, n]) => n > 0);
   if (neg.length) notes.push({ id: 'negative', heading: 'Negative rows left out', lines: neg.map(([k, n]) => `${sch(k)}: ${n === 1 ? '1 row with a negative Holding(%) was left out' : `${n} rows with a negative Holding(%) were left out`}.`) });
   // W-73b: the reader's rule (ingest/soa-lookthrough.ts near100, one default awaiting the owner); wording a default awaiting the owner
-  if ((r.smallBesideLarge ?? []).length) notes.push({ id: 'small', heading: 'Values under 1 that may be fractions (default awaiting the owner)', lines: r.smallBesideLarge.map((x) => smallBesideLargeLine(sch(x.scheme), x.total)) });
+  if ((r.smallBesideLarge ?? []).length) notes.push({ id: 'small', heading: 'Values under 1 that may be fractions', lines: r.smallBesideLarge.map((x) => smallBesideLargeLine(sch(x.scheme), x.total)) });
   if (r.unreadable.length) {
     notes.push({ id: 'unreadable', heading: 'Schemes refused (nothing of them is used)', lines: r.unreadable.map((u) => `${sch(u.scheme)}: ${sentence(u.reason)}`) });
   }
@@ -364,7 +384,7 @@ function notHundredLine(scheme: string, rec: LoadedSoa['records'][string], over:
   }
   const top = rec.stocks[0];
   const worked = top ? ` (${rowRead(top[1], scale, plainFractions)}reads ${formatIndian((top[1] / w) * 100, 2)})` : '';
-  return `${sch(scheme)}: the rows add to ${formatIndian(w, 2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed (default awaiting the owner).`;
+  return `${sch(scheme)}: the rows add to ${formatIndian(w, 2)}%${over ? ', more than 100%' : ''}. On section 4 its market-cap mix is shares of that total${worked}, its sector mix is shares of its rows other than cash, and its company lines are as typed.`;
 }
 
 /** W-63c G1: what was typed in a row and how the reader read it, from the reader's flags for its scheme: percent as typed; plain
@@ -410,15 +430,74 @@ function useNote(m: ClientUploadsMeta | null, ctx: ClientSlotContext): ClientNot
   return { id: 'use', heading, lines };
 }
 
-function bondsNotes(b: LoadedBonds): ClientNoteList[] {
+/** W-188: the holdings that draw their debt look-through from each instrument of the bonds file (provider "bonds-upload", by
+ * its key, the instrument's name), by name as the review shows them. */
+function bondUsers(ctx: ClientSlotContext): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (!ctx.lookthrough) return out;
+  const names = new Map(ctx.holdings.map((h) => [h.id as string, safe(h.instrumentName)]));
+  for (const h of ctx.lookthrough.holdings) {
+    if (h.provider !== 'bonds-upload' || h.sourceKey === null || !drawsWeight(h)) continue;
+    const list = out.get(h.sourceKey) ?? [];
+    list.push(names.get(h.holdingId) ?? 'a holding');
+    out.set(h.sourceKey, list);
+  }
+  return out;
+}
+
+/** W-190 (D221 item 5): scheme by scheme, in the file's order: which embedded fund it stands in for, or added, or not used and
+ * why; with the holdings that use it; then the rule. */
+function debtUseLines(b: LoadedBonds, m: ClientUploadsMeta, users: ReadonlyMap<string, readonly string[]>): string[] {
+  const notUsed = new Map(m.notAdded.filter((n) => n.from === 'bonds').map((n) => [n.scheme, n.reason]));
+  const replaced = new Map<string, string[]>();
+  for (const x of m.debtReplaced ?? []) replaced.set(x.scheme, [...(replaced.get(x.scheme) ?? []), x.key]);
+  const added = new Set(m.debtAdded ?? []);
+  const lines = Object.keys(b.records).map((k) => {
+    const why = notUsed.get(k);
+    if (why !== undefined) return `${sch(k)}: ${sentence(why)}`;
+    const keys = replaced.get(k) ?? (added.has(k) ? [k] : []);
+    if (keys.length === 0) return `${sch(k)}: not used.`;
+    const how = replaced.has(k)
+      ? (keys.length === 1 && keys[0] === k ? 'stands in for the embedded record of the same name' : `stands in for the embedded ${keys.length > 1 ? 'records' : 'record'} of ${keys.map(sch).join(' and ')}`)
+      : 'added under its own name, as no embedded fund has this name';
+    const who = [...new Set(keys.flatMap((key) => users.get(key) ?? []))];
+    return `${sch(k)}: ${how}; ${who.length ? `used by ${who.join(', ')}.` : 'no holding of this review uses it.'}`;
+  });
+  // D226 F4: a fund the file gives in more than one row
+  for (const c of m.debtChoices ?? []) {
+    lines.push(`${c.rows.map(sch).join(' and ')} are one fund once the plan words are set aside${c.differ ? ', with different figures: the row of the same plan serves each holding, else the first row' : ', with the same figures'}.`);
+  }
+  return [...lines, DEBT_FILE_RULE_TEXT];
+}
+
+function bondsNotes(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap<string, readonly string[]>): ClientNoteList[] {
   const r = b.report;
   const read = r.layout === 'simple'
     ? `${plural(r.recordsRead, 'instrument', 'instruments')} read, ${plural(r.rowsRead ?? 0, 'row', 'rows')} used, from the sheet ${q(b.sheet)} (the simple bonds layout).`
     : `${plural(r.recordsRead, 'scheme', 'schemes')} read from the sheet ${q(b.sheet)} (the vendor Debt Analytics layout; that reader does not count rows).`;
   const lines = [read, ...skippedLines<BondSkipReason>(r.rowsSkipped, BOND_SKIP_TEXT)];
-  if (r.blankAllocationRead100 > 0) lines.push(`${plural(r.blankAllocationRead100, 'instrument', 'instruments')} with a single row and a blank % Allocation read as 100 (default awaiting the owner).`);
+  if (r.blankAllocationRead100 > 0) lines.push(`${plural(r.blankAllocationRead100, 'instrument', 'instruments')} with a single row and a blank % Allocation read as 100.`);
   const notes: ClientNoteList[] = [{ id: 'counts', heading: 'Read', lines }];
   if (r.nearNames.length) notes.push({ id: 'near-names', heading: 'Spellings that may be one instrument (reported, never joined)', lines: r.nearNames.map((g) => g.map(q).join(', ')) });
-  notes.push({ id: 'use', heading: 'Used in the look-through', lines: [BONDS_NOT_USED_TEXT] });
+  notes.push({ id: 'use', heading: 'Used in the look-through', lines: bondUseLines(b, ctx, users) });
   return notes;
+}
+
+/** W-188 (D215): instrument by instrument, in the file's order: used by which holding, or not used and why; then the rule. */
+function bondUseLines(b: LoadedBonds, ctx: ClientSlotContext, users: ReadonlyMap<string, readonly string[]>): string[] {
+  const m = ctx.merge;
+  if (!m && ctx.mergeError) return [`The upload could not be used: the look-through could not take it (${safe(ctx.mergeError)}).`];
+  if (!m) return ['The page carries no look-through data, so the file is not used.'];
+  if (!ctx.lookthrough) return [ctx.lookthroughError ? `The look-through could not be computed (${safe(ctx.lookthroughError)}), so no holding uses the file.` : 'The look-through is not computed, so no holding uses the file.'];
+  if (b.report.layout === 'vendor') return debtUseLines(b, m, users);
+  const twice = new Set(m.notAdded.filter((n) => n.from === 'bonds').map((n) => n.scheme));
+  const lines = Object.keys(b.records).map((k) => {
+    const who = users.get(k) ?? [];
+    const w = b.records[k]!.weight ?? Number.NaN;
+    const total = b.report.layout === 'simple' && Number.isFinite(w) && w > 0 && w < 1e21 && Math.abs(w - 100) > 1e-9 && Math.abs(w - 1) > 1e-9 ? ` ${bondTotalLine(w)}` : '';
+    if (twice.has(k)) return `${sch(k)}: ${BOND_TWICE_LINE}`;
+    if (who.length === 0) return `${sch(k)}: ${BOND_NOT_HELD_TEXT}`;
+    return `${sch(k)}: used by ${who.join(', ')}.${total}`;
+  });
+  return [...lines, BONDS_RULE_TEXT];
 }

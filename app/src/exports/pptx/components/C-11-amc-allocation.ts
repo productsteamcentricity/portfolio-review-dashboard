@@ -34,8 +34,8 @@ export const C11_TITLE = 'AMC Allocation';
  * an adviser's scope) the declaration is unused.
  */
 export const C11_LAYOUT = {
-  textBoxBudget: 4,
-  layering: [{ under: 'C-11 houses bar N', over: ['C-11 cap line'], contained: false }],
+  textBoxBudget: 5, // W-187: and the insight's text box
+  layering: [{ under: 'C-11 houses bar N', over: ['C-11 cap line'], contained: false }, { under: 'C-11 insight', over: ['C-11 insight bar', 'C-11 insight text'], contained: true }],
 } as const;
 
 /** Column widths in points: with the cap column (family) and without it. Defaults awaiting the owner. */
@@ -46,7 +46,7 @@ export function c11Included(vm: AmcVM | null | undefined): boolean {
   return !!vm && vm.rows.some((r) => r.kind === 'house' || r.kind === 'not-given');
 }
 
-export type C11Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
+export type C11Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null; /** W-187: views/insights.ts amcInsight */ insight?: string | null };
 
 export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Options): FlowResult {
   if (!c11Included(source)) throw new Error('C-11: the scope has no mutual-fund book');
@@ -81,7 +81,7 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
     ],
     general: [],
     notes: vm.notes,
-    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
+    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker, insight: opts.insight ?? null,
   });
 }
 
@@ -102,10 +102,10 @@ export function bookEdges(vm: AmcVM): string[] {
   return out;
 }
 
-export function c11Renderer(vm: AmcVM, scopeLabel: string, asOnText: string | null, measure: Measure): ContentRenderer {
+export function c11Renderer(vm: AmcVM, scopeLabel: string, asOnText: string | null, measure: Measure, insight: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C11_ID) throw new Error(`the C-11 renderer cannot draw ${slide.id}`);
-    const r = renderC11(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText });
+    const r = renderC11(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, insight });
     return { pages: r.pages, charts: r.charts };
   };
 }

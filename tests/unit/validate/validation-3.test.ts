@@ -75,12 +75,12 @@ describe('F4: the IRR check says when no reconcile rule is defined', () => {
   test('a reconciled scope passes only with the explicit note', () => {
     const o = checkIrrReconciled(input([], 1, undefined, { returns: rets([scope(3)]) }));
     assert.equal(o.status, 'passed');
-    assert.ok(o.notes?.some((n) => n === 'no reconcile rule defined (D13); only distributor splits checked'));
+    assert.ok(o.notes?.some((n) => n === 'only distributor splits are checked'));
   });
   test('a failing scope still fails and carries the same note', () => {
     const o = checkIrrReconciled(input([], 1, undefined, { returns: rets([scope(3, false)]) }));
     assert.equal(o.status, 'failed');
-    assert.ok(o.notes?.some((n) => /no reconcile rule defined \(D13\)/.test(n)));
+    assert.ok(o.notes?.some((n) => /only distributor splits are checked/.test(n)));
   });
 });
 

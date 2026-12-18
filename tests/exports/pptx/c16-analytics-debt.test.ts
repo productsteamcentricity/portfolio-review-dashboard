@@ -134,8 +134,8 @@ describe('C-16 debt analytics', () => {
     const { inv } = await draw(vm);
     const text = onSlide(inv);
     for (const t of ['A dash marks a figure that is missing', 'Why a dash: No pure debt or hybrid mutual fund of the scope has a yield to maturity',
-      'The three credit buckets and the lines beside them are a default, not yet confirmed by the owner.',
-      'Folding lines under 2% of the debt exposure is a default, not yet confirmed by the owner.',
+      'Ratings are shown in three credit buckets, with the lines beside them.',
+      'Lines under 2% of the debt exposure are folded into one.',
       'Other issuers under 2%: 500 issuers together, 30.00%.', 'The names of the 500 issuers in "Other issuers under 2%" are in the notes under this slide.',
       'Family.', `Coverage: ${vm.coverage.text}.`, 'Each bar runs from 0 to 100%']) assert.ok(text.includes(t), `on the slide: ${t}`);
     assert.ok(!text.includes('Small Issuer 1 Ltd.'), 'the names are not on the slide');

@@ -206,12 +206,16 @@ test('a deck of the cover, six dividers, their content, disclaimer and closing: 
     const t = s.shapes.find((x) => x.name === 'C-03 divider title')!;
     assert.equal(t.text, TITLES[i]);
     assert.deepEqual(t.runs.map((r) => [r.size, r.font, r.colour, r.bold]), [[40, 'Cambria', '000000', true]]);
-    assert.equal(s.shapes.find((x) => x.name === 'C-03 rule')!.fill, 'BD9568');
-    assert.deepEqual(s.shapes.find((x) => x.name === 'C-03 ring')!.line, { width: 4, colour: 'C69958' });
+    // D207: the live divider's artwork as editable shapes (grey circle, gold ring, thin line) and its black band, y 475 to 540.
+    assert.deepEqual(['C-03 circle', 'C-03 ring', 'C-03 line', 'chrome footer band'].map((n) => s.shapes.find((x) => x.name === n)!.fill), ['F2F0EC', 'C69958', '000000', '000000']);
+    const band = s.shapes.find((x) => x.name === 'chrome footer band')!;
+    near(band.y, 475, 'band top');
+    near(band.h, 65, 'band height');
     const logo = s.shapes.find((x) => x.name === 'placeholder logo')!;
     // 400 x 100 px: scale min(178.8 / 400, 38.9 / 100) = min(0.447, 0.389) = 0.389, so 155.6 x 38.9.
     near(logo.x + logo.w, 946.8, 'logo right edge');
     near(logo.y + logo.h, 520, 'logo bottom');
+    assert.ok(logo.y >= band.y, 'the white logo stands on the black band');
     near(logo.h, 38.9, 'logo height');
     near(logo.w, 155.6, 'logo width');
   });
@@ -221,7 +225,7 @@ test('AC-20: every text object is text; no picture but the logo; the preview mar
   const { slides } = await frame();
   for (const s of slides) {
     const pics = s.shapes.filter((x) => x.kind === 'picture');
-    assert.ok(pics.every((p) => p.name === 'placeholder logo' || p.name === 'chrome logo'));
+    assert.ok(pics.every((p) => p.name === 'placeholder logo' || p.name === 'chrome logo' || p.name === 'C-06 photograph')); // D207
     assert.deepEqual(s.shapes.filter((x) => x.hasText && x.text !== '').length > 0, true);
     const marker = s.shapes.find((x) => x.name === 'chrome preview marker')!;
     assert.equal(marker.text, MARKER);
@@ -233,14 +237,16 @@ test('AC-20: every text object is text; no picture but the logo; the preview mar
   for (const s of release.slides) assert.ok(!s.shapes.some((x) => x.name === 'chrome preview marker'));
 });
 
-test('every frame object inside x 13 to 947 and above y 495, except the footer band, its marker and the lower-right logo', async () => {
+test('every frame object inside x 13 to 947 (the artwork of C-03 and C-06: on the slide) and above y 495, except the footer band, its marker and the lower-right logo', async () => {
   const { slides } = await frame({ artwork: null });
   const withArt = await frame({ artwork: { dataUri: pngDataUri(1600, 900), widthPx: 1600, heightPx: 900 } });
   const frames = (xs: Slide[]): Slide[] => ['C-01', 'C-02', ...FRAME_IDS.slice(1), 'C-06'].map((id) => at(xs, id));
   for (const s of [...frames(slides), ...frames(withArt.slides)]) {
     for (const o of s.shapes) {
       assert.match(o.name, FRAME_NAMES);
-      if (o.name !== 'chrome footer band') assert.ok(o.x >= 13 - 0.05 && o.x + o.w <= 947 + 0.05, `${o.name}: x ${o.x}..${o.x + o.w}`);
+      const art = /^C-0[36] (circle|ring|line|top line|photograph)$/.test(o.name);
+      if (art) assert.ok(o.x >= 0 && o.x + o.w <= 960 && o.y >= 0 && o.y + o.h <= 475.05, `${o.name}: on the slide, above the band`);
+      else if (o.name !== 'chrome footer band') assert.ok(o.x >= 13 - 0.05 && o.x + o.w <= 947 + 0.05, `${o.name}: x ${o.x}..${o.x + o.w}`);
       if (!BELOW_OK.has(o.name)) assert.ok(o.y >= 0 && o.y + o.h <= 495 + 0.05, `${o.name}: bottom ${o.y + o.h}`);
     }
   }

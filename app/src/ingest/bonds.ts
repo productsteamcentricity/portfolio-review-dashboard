@@ -23,6 +23,7 @@
 import { parseIssuer, ratingBucket, readDebtAnalytics, locateAnalytics, type DebtLookThrough } from './vendor/analytics.ts';
 import { clean, num, r4, type Aoa } from './vendor/cells.ts';
 import { headingKey, isClientUploadError, nearNameGroups, readClientSheets, type ClientSheetJS, type ClientUploadError } from './client-workbook.ts';
+import { AGENCY, OUTLOOK } from '../engine/lookthrough/ratings.ts';
 import { sha256Hex } from '../services/sha256.ts';
 
 /** One instrument (simple layout) or scheme (vendor layout). In the simple layout `weight` is the SUM of the typed
@@ -56,9 +57,7 @@ export type BondsRead = { ok: true; records: Record<string, BondRecord>; report:
 export const BONDS_FORMATS_TEXT = 'the simple bonds sheet (first heading starting "Instrument", second containing "Allocation", then "Rating" and "Issuer") or the vendor Debt Analytics sheet (headings Scheme Name, Company Name, In/Out, Holding(%), Sector, Asset, Rating, Rate Basket, Issuer Name, SEBI MCAP Type)';
 
 const NO_RATING = ['', 'NA', 'N/A', '-', '#N/A', 'NIL', 'NONE']; // the placeholders ratingBucket also treats as no rating
-const AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
 const GRADE = /^(?:(?:AAA|AA|A|BBB|BB|B|C|D)\s*[+-]?|A[1-4]\s*\+?|P[1-4])(?:\s*\((?:CE|SO|IND)\))?$/i;
-const OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
 const LABELS = new Set(['SOV', 'SOVEREIGN', 'UNRATED', 'NOT RATED', 'CASH & EQUIVALENT', 'DERIVATIVES', 'MUTUAL FUND UNITS', 'REITS & INVITS', 'DEPOSITS', 'EQUITY', 'ADR/GDR', 'RIGHTS', 'GOLD', 'SILVER']);
 
 /** True when a rating label looks like a rating: a grade (AAA, AA+, A1+, BBB-, D...) with an optional agency prefix, an

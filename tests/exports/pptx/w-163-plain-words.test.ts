@@ -138,7 +138,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.match(noneFiredDeckReason({ notFired: [{ ruleId: 'A', outcome: 'not-evaluated', missing: [], message: '' }], suppressed: [] } as never, new Set()) ?? '', /^No finding for this portfolio;/);
     const f = { label: 'Alpha Fund', weightPct: 12.5 } as never;
     assert.equal(fundWeightsLine(f, f, 'deck'), "Fund weights: Alpha Fund 12.50%, Alpha Fund 12.50% of the portfolio's market value.");
-    assert.equal(fundWeightsLine(f, f, 'card'), "Fund weights: Alpha Fund 12.50%, Alpha Fund 12.50% of the scope's market value (the base a default awaiting the owner).");
+    assert.equal(fundWeightsLine(f, f, 'card'), "Fund weights: Alpha Fund 12.50%, Alpha Fund 12.50% of the scope's market value.");
     assert.equal(topThreeLabel(1, 0, ['Bank'], true), 'The one sector (Bank; the portfolio has one)');
     assert.equal(topThreeLabel(1, 0, ['Bank']), 'The one sector (Bank; the scope has one)');
     assert.equal(topThreeLabel(2, 1, [], true), 'The two sectors together (only two sector lines of the portfolio are ranked)');
@@ -148,7 +148,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
       assert.match(engine, /\bscope\b/);
       assert.deepEqual(formsOf(deck), [], deck);
       // D194: one entry is reworded, not only "portfolio" for "scope": its engine text carries an issue id and a working phrase (D102)
-      if (engine.includes('(KI-342)')) { assert.equal(deck, 'the equity and debt of a hybrid fund in the portfolio add up to more than its value'); continue; }
+      if (engine.includes('counts its two sleeves above')) { assert.equal(deck, 'the equity and debt of a hybrid fund in the portfolio add up to more than its value'); continue; }
       assert.doesNotMatch(deck, /KI-\d|with the owner/, deck);
       assert.equal(deck, engine.replace(/\bscope\b/g, 'portfolio'));
     }
@@ -184,9 +184,9 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.equal(C24_SOURCE_IRR, 'XIRR: computed from the transactions file.');
     assert.equal(C24_SOURCE_MIXED, "XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file's XIRR for its holdings without flows.");
     assert.equal(holdingsWithoutFlowsText(['A', 'B'], 2, { deck: true }), "2 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: A, B.");
-    assert.equal(holdingsWithoutFlowsText(['A', 'B']), "2 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR (D11): A, B.");
+    assert.equal(holdingsWithoutFlowsText(['A', 'B']), "2 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: A, B.");
     assert.equal(refusedJoinsText(['A'], 1, { deck: true, contribution: 'some' }), "1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR: A.");
-    assert.equal(refusedJoinsText(['A']), "1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR (D11): A.");
+    assert.equal(refusedJoinsText(['A']), "1 holding of this scope is not matched to the flows the IRR file holds under a similar name, so its contribution uses the base file's XIRR: A.");
   });
 
   test('U8 through the look-through view-models: a deck dash reason, the partial-coverage sentence and the debt basis', () => {
@@ -371,7 +371,7 @@ const NOT_ON_A_SLIDE: Readonly<Record<string, string>> = {
   "lookthrough/figures.ts: engine: ${what}, over the scope's included holdings; an equity scheme counted whole, its cash included": 'provenance method',
   "lookthrough/figures.ts: the market value of the scope's included holdings": 'provenance method',
   'lookthrough/review-lookthrough.ts: engine: sum of the market values of the included holdings no scope of this kind covers': 'provenance method',
-  "overlap.ts: default awaiting the owner: a fund's weight is its market value as a percent of the scope's total market value": 'provenance method',
+  "overlap.ts: a fund's weight is its market value as a percent of the scope's total market value": 'provenance method',
   "overlap.ts: engine: the market value of the holdings of this fund as a percent of the scope's total market value, rounded to ${FUND_WEIGHT_DECIMALS} decimals (${FUND_WEIGHT_BASE_DEFAULT})": 'provenance method',
   'overlap.ts:  in the scope is not available: ': 'the middle of FUND_WEIGHT_REASON: folded with its head (tested below)',
   "returns/contributions.ts: market value over the scope's total market value": 'provenance method',
@@ -434,7 +434,7 @@ describe('W-163 fix round, F2 (D193): every engine reason with "scope" that can 
 
   test('the deck\'s reason paths read the deck form: deckPlainReason (the overlap\'s own reason, the KI-342 reason) and a missing figure\'s note on C-24', () => {
     assert.equal(deckPlainReason('the scope has no included holding'), 'the portfolio has no included holding');
-    assert.equal(deckPlainReason('a hybrid record of the scope counts its two sleeves above its value (KI-342): with the owner'), 'the equity and debt of a hybrid fund in the portfolio add up to more than its value');
+    assert.equal(deckPlainReason('a hybrid record of the scope counts its two sleeves above its value'), 'the equity and debt of a hybrid fund in the portfolio add up to more than its value');
     const note = { id: 'missing-1', text: `${SCREEN_MISSING_LEAD}not available in the supplied data (the flows of this scope do not reconcile to its holdings).` };
     assert.equal(deckNoteText(note), `${SCREEN_MISSING_LEAD}not available in the supplied data (the flows of this portfolio do not reconcile to its holdings).`);
   });

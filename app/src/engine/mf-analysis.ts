@@ -1,8 +1,8 @@
 // MF Analysis (parity rows U-30, E-63, E-12; slides C-18 and C-19): the live page's renderMFAnalysis (11_app_ui.js) ported
 // rule for rule, with its age gate (09_parsers.js mfaAgeStatus, mfaMask, ddMinusYears; KI-053):
 //   - the equity mutual funds of the book (Asset "Equity", a product naming a mutual fund, no non-equity category word);
-//   - each fund's risk record from the in-house risk ratios (MF_RISK) by the tab's own name matcher (cap words joined,
-//     closeness score), its display category (the base file's, else the record's) and its risk category (CAT_ALIAS);
+//   - each fund's risk record from the in-house risk ratios (MF_RISK): the fund's own record by the words that
+//     name it, never another fund's that shares part of the name (D231); its display category (the base file's, else the record's) and its risk category (CAT_ALIAS);
 //   - the five-year gate: a fund younger than five years at the risk date, or whose age cannot be told, has every ratio
 //     and the rolling return blanked, and is counted;
 //   - the same fund held more than once is one row (its market values added);
@@ -14,6 +14,7 @@
 // (OD-7), so such a holding is not an equity fund here. Pure.
 
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
+import { normalizeV2 } from './match/normalize.ts';
 import type { Holding } from '../model/holding.ts';
 
 export type RiskMetric = 'beta' | 'sd' | 'alpha' | 'sortino' | 'sharpe' | 'corr' | 'ir' | 'dc' | 'r3y';
@@ -50,36 +51,33 @@ function canon(n: string): string {
   return s;
 }
 const JUNK = new Set(['reg', 'regular', 'direct', 'growth', 'g', 'idcw', 'plan', 'the', 'of', 'dir']);
-export const toks = (n: string): string[] => canon(n).split(' ').filter((t) => t.length > 2 && !JUNK.has(t));
 
-/** The matcher. `rrCat`: the fund's own category; a match on part of the name only is refused when its record is of another
- * category (V-184 F5); the fund then shows dashes. */
-export function riskMatcher(table: MfRiskTable): (name: string, rrCat?: string | null) => RiskRecord | null {
-  const keys = Object.keys(table);
-  const canonOf = new Map(keys.map((k) => [k, canon(k)]));
-  const toksOf = new Map(keys.map((k) => [k, toks(k)]));
-  const own = (k: string): RiskRecord | null => (Object.prototype.hasOwnProperty.call(table, k) ? (table[k] as RiskRecord) : null);
-  return (name, rrCat = null) => {
+/** Words that do not tell two funds of one house apart: one file writes "Focused Equity Fund", "Mid-Cap Opportunities", "Gr", the
+ * other does not. */
+const GENERIC = new Set(['fund', 'funds', 'equity', 'opp', 'gr', 'payout']);
+/** A house has one tax-saving fund under each index: "ELSS Tax Saver" and "ELSS" are the same one. */
+const ELSS_WORDS = new Set(['tax', 'saver', 'sav']);
+/** The words and numbers that name a fund (match/normalize.ts: caps joined, houses and common words in one spelling), whatever its
+ * plan and option. */
+export function fundWords(n: string): string {
+  const w = normalizeV2(n).filter((t) => !GENERIC.has(t));
+  return (w.includes('elss') ? w.filter((t) => !ELSS_WORDS.has(t)) : w).sort().join(' ');
+}
+
+/** The matcher (D231): the fund's own record, by its name as written or by the words that name it (its IDCW record, say); never a
+ * record that only shares part of the name, which is another fund's, nor the direct plan's record for another plan. No record: the
+ * fund shows dashes. */
+export function riskMatcher(table: MfRiskTable): (name: string) => RiskRecord | null {
+  const direct = (k: string): boolean => /\b(direct|dir)\b/i.test(k);
+  const byWords = new Map<string, string[]>();
+  for (const k of Object.keys(table)) { const w = fundWords(k); const l = byWords.get(w); if (l) l.push(k); else byWords.set(w, [k]); }
+  return (name) => {
     if (!name) return null;
-    const exact = own(name);
-    if (exact) return exact;
-    const cn = canon(name);
-    for (const k of keys) if (canonOf.get(k) === cn) return table[k] as RiskRecord;
-    const nt = toks(name);
-    let best: RiskRecord | null = null;
-    let bestScore = -999;
-    let bestLen = 999;
-    for (const k of keys) {
-      const kt = toksOf.get(k) as string[];
-      let matched = 0;
-      for (const t of kt) if (nt.includes(t)) matched++;
-      if (matched < 2) continue;
-      const score = matched - (kt.length - matched);
-      if (score > bestScore || (score === bestScore && kt.length < bestLen)) { bestScore = score; bestLen = kt.length; best = table[k] as RiskRecord; }
-    }
-    if (bestScore < 1 || best === null) return null;
-    const cat = ((best as RiskRecord).cat ?? '').trim();
-    return rrCat && cat && cat !== rrCat ? null : best;
+    if (Object.prototype.hasOwnProperty.call(table, name)) return table[name] as RiskRecord;
+    const w = fundWords(name);
+    const keys = (w === '' ? [] : byWords.get(w) ?? []).filter((k) => direct(name) || !direct(k));
+    const key = keys.find((k) => canon(k) === canon(name)) ?? keys.find((k) => direct(k) === direct(name)) ?? keys[0];
+    return key === undefined ? null : table[key] as RiskRecord;
   };
 }
 
@@ -115,13 +113,13 @@ const CAT_ALIAS: Readonly<Record<string, string>> = {
   'flexi cap fund': 'Flexi Cap', 'flexi cap funds': 'Flexi Cap', 'flexi cap': 'Flexi Cap',
   'multi cap fund': 'Multi Cap', 'multi cap funds': 'Multi Cap', 'multi cap': 'Multi Cap',
   'focused fund': 'Focused', 'focused funds': 'Focused', focused: 'Focused',
-  elss: 'ELSS', 'tax saver': 'ELSS',
+  elss: 'ELSS', 'tax saver': 'ELSS', 'equity linked savings scheme': 'ELSS', 'equity linked savings schemes': 'ELSS',
   'value / contra fund': 'Contra', 'value/contra fund': 'Contra', 'contra fund': 'Contra',
   contra: 'Contra', 'value fund': 'Contra', 'value funds': 'Contra',
   'value/contra': 'Contra', value: 'Contra', 'contra funds': 'Contra',
   'dividend yield fund': 'Dividend Yield', 'dividend yield funds': 'Dividend Yield', 'dividend yield': 'Dividend Yield',
   'sectoral / thematic': 'Thematic/Sectoral', 'sectoral/thematic': 'Thematic/Sectoral',
-  thematic: 'Thematic/Sectoral', sectoral: 'Thematic/Sectoral',
+  thematic: 'Thematic/Sectoral', sectoral: 'Thematic/Sectoral', sector: 'Thematic/Sectoral',
   'sectoral / thematic funds': 'Thematic/Sectoral',
   'index fund / etf': 'Index', 'index fund/etf': 'Index', 'index fund': 'Index',
   etf: 'Index', index: 'Index', 'index funds': 'Index',
@@ -380,7 +378,8 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
   const cmvOf = (h: Holding): number | null => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : null);
   const enriched: Row[] = inp.holdings.filter((h) => h.inclusion.status === 'included' && isEquityMf(h)).map((h) => {
     const cat = (h.categoryLabel ?? '').trim();
-    let rd: RiskRecord = match(h.instrumentName, cat ? resolveRRCat(cat, uniData) : null) ?? {};
+    // the name the holding was identified by first: the base file's spelling of a fund is not always the risk file's
+    let rd: RiskRecord = match(perfKeyOf(h) ?? '') ?? match(h.instrumentName) ?? {};
     const dispCat = cat || (rd.cat ?? 'Other');
     const rrCat = resolveRRCat(dispCat, uniData) ?? (rd.cat ?? 'Other');
     const age = ageStatus(h, rd, inp.inception, inp.riskDate);

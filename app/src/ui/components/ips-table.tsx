@@ -10,6 +10,7 @@ import type { CostPlan } from '../../engine/cost.ts';
 import { PLAN_WORD } from '../../views/cost-vm.ts';
 import { IPS_COLS, IPS_EMPTY, IPS_TITLE, ipsVMOf, type IpsVM } from '../../views/ips-vm.ts';
 import { Group } from './group.tsx';
+import { NotesFold } from './notes-fold.tsx';
 
 export function IpsSection({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
@@ -65,7 +66,7 @@ export function IpsBlock({ vm, on }: { vm: IpsVM; on: IpsHandlers }) {
           </tbody>
         </table>
       </div>
-      <ul class="plain-list notes">{vm.notes.map((s) => <li key={s}>{s}</li>)}</ul>
+      <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((s) => <li key={s}>{s}</li>)}</ul></NotesFold>
     </Group>
   );
 }

@@ -45,6 +45,16 @@ const draw = (c: ReturnType<typeof composition>, vm: ReturnType<typeof vmOf>, ex
 const rowsOf = (s: { shapes: { name: string; text: string }[] }) => s.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
 
 describe('C-07 Review snapshot (Review Only)', () => {
+  test('D227: the banner prints the first sentence that fits, else the shorter one, else the "no verdict" line', async () => {
+    const { c, vm } = run();
+    const banner = async (headlines: (string | null)[]) => (await draw(c, vm, { headlines })).inv.slides[0]!.shapes.find((o) => o.name === 'C-07 verdict text')!.text;
+    const short = 'The portfolio reflects a balanced risk profile, with 50.00% equity, 50.00% debt.';
+    const long = `${short} ${'Market-cap mix and more words to fill the line. '.repeat(12)}`.trim();
+    assert.equal(await banner([short, 'x']), `INSIGHT  ${short}`);
+    assert.equal(await banner([long, short]), `INSIGHT  ${short}`);
+    assert.equal(await banner([null, null]), `OUR VIEW  ${C07_NO_VERDICT}`);
+  });
+
   test('4 working cards (the 5th counted), 6 rows covering the families, 3 further counted, the stale edit set aside, data quality on each card', async () => {
     const { c, vm } = run();
     const overview = standardVM();

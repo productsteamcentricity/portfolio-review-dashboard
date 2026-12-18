@@ -45,7 +45,7 @@ import { countOf, isFiniteNum, isObj } from './shared.ts';
 import { displayRounded } from '../../views/format.ts';
 import { DEFAULT_DECIMALS } from '../../config/formats.ts';
 import { isSleeveCandidate, notJudgedList, notJudgedWhy, SLEEVES_BY_CATEGORY_INDEX } from '../adapter.ts';
-import { CARD_NOTES_FILL, CATEGORY_INDEX_DEFAULT, EVIDENCE_WORDING_DEFAULT, isCategoryRows, pctText, printed, PROXY_DEFAULT, proxyNote, proxyUnkeyedClause, unkeyedClause, type CategoryRow } from './div-08.ts';
+import { CARD_NOTES_FILL, CATEGORY_INDEX_DEFAULT, isCategoryRows, pctText, printed, PROXY_DEFAULT, proxyNote, proxyUnkeyedClause, unkeyedClause, type CategoryRow } from './div-08.ts';
 
 export const BOOK_INDEX = 'Nifty 500';
 const isBookUnkeyed = (v: unknown): v is { book: number; proxy: number } =>
@@ -134,7 +134,7 @@ export const DIV_09 = defineRule({
           unkeyed_clause: unkeyedClause(s.unkeyedShare, 'the sleeve'),
           proxy_unkeyed_clause: proxyUnkeyedClause(s.proxyUnkeyedShare, qualify),
           book_clause: bookClause,
-          [CARD_NOTES_FILL]: [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT, EVIDENCE_WORDING_DEFAULT, ...(outcome === null ? [] : [`DIV-09 on this scope: ${outcome}.`])].join('\n'),
+          [CARD_NOTES_FILL]: [CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT, ...(outcome === null ? [] : [`DIV-09 on this scope: ${outcome}.`])].join('\n'),
         },
       });
     }

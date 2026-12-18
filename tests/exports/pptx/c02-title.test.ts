@@ -18,7 +18,6 @@ import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
 import { COVER_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-01-cover.ts';
-import { C03_LAYOUT } from '../../../app/src/exports/pptx/components/C-03-section-divider.ts';
 import { observationLead } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { C02_FAMILY_LINES, C02_LAYOUT, C02_NAMES, C02_SIZES, c02DateLine, c02Plan, c02Text } from '../../../app/src/exports/pptx/components/C-02-title.ts';
 import { checkLabel, DEFAULT_FAMILY_LABEL, MAX_LABEL_LENGTH } from '../../../app/src/views/labels.ts';
@@ -63,7 +62,7 @@ describe('C-02 the words (D35) in the five cases', () => {
     assert.deepEqual(built, IDS);
     assert.deepEqual(first, [1, 2, 3, 4, 5, 6], 'the title slide is slide 2; every later slide one further than without it');
     const s = slides[1]!;
-    assert.deepEqual(names(s), ['C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'placeholder logo', 'chrome footer band', 'chrome preview marker']);
+    assert.deepEqual(names(s), ['C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'chrome footer band', 'chrome preview marker', 'placeholder logo']);
     assert.deepEqual(runs(s), [
       ['C-02 report name', 'Portfolio Review', 28, true, 'Cambria', '000000'],
       ['C-02 family label', LABEL, 54, true, 'Cambria', '000000'],
@@ -74,11 +73,10 @@ describe('C-02 the words (D35) in the five cases', () => {
     assert.deepEqual(s.shapes.find((x) => x.name === C02_NAMES.ring)!.line, { width: 4, colour: 'C69958' });
     assert.equal(s.shapes.find((x) => x.name === C02_NAMES.rule)!.fill, 'BD9568');
     assert.equal(s.shapes.find((x) => x.name === 'chrome preview marker')!.text, MARKER);
-    // The declared layout, read back (pt): x 180, w 767; 72+34, 114+324, 446+34; rule 488+3.6; the ring as C-03's.
+    // The declared layout, read back (pt): x 180, w 767; 52+34, 94+324, 426+34; rule 468+3.6 (D207: 20 pt higher, above the black band at y 475).
     const geo = (n: string) => { const x = s.shapes.find((o) => o.name === n)!; return [x.x, x.y, x.w, x.h].map((v) => Math.round(v * 10) / 10); };
     assert.deepEqual([geo(C02_NAMES.report), geo(C02_NAMES.family), geo(C02_NAMES.date), geo(C02_NAMES.rule), geo(C02_NAMES.ring)],
-      [[180, 72, 767, 34], [180, 114, 767, 324], [180, 446, 767, 34], [180, 488, 120, 3.6], [40, 190, 110, 110]]);
-    assert.deepEqual(C02_LAYOUT.ring, C03_LAYOUT.ring);
+      [[180, 52, 767, 34], [180, 94, 767, 324], [180, 426, 767, 34], [180, 468, 120, 3.6], [40, 190, 110, 110]]);
     assert.equal(s.shapes.find((x) => x.name === C02_NAMES.family)!.anchor, 'ctr');
   });
 
@@ -108,8 +106,8 @@ describe('C-02 the words (D35) in the five cases', () => {
       assert.deepEqual(runs(slides[1]!).map((r) => [r[0], r[1]]), [['C-02 report name', 'Portfolio Review'], ['C-02 date', 'Portfolio as on 30 Sep 2026']]);
       assert.ok(!names(slides[1]!).includes(C02_NAMES.family));
       // W-118a (D44, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the boxes flow
-      // from y 114 (before: the date at 446, the rule at 488). Date box 1 line x 33.6 = 33.6; rule 114 + 33.6 + 8 = 155.6.
-      assert.deepEqual([geoOf(slides[1]!, C02_NAMES.date), geoOf(slides[1]!, C02_NAMES.rule)], [[180, 114, 767, 33.6], [180, 155.6, 120, 3.6]]);
+      // from y 94. Date box 1 line x 33.6 = 33.6; rule 94 + 33.6 + 8 = 135.6.
+      assert.deepEqual([geoOf(slides[1]!, C02_NAMES.date), geoOf(slides[1]!, C02_NAMES.rule)], [[180, 94, 767, 33.6], [180, 135.6, 120, 3.6]]);
     }
   });
 
@@ -125,9 +123,9 @@ describe('C-02 the words (D35) in the five cases', () => {
     for (const t of [{ familyLabel: null, asOnText: null }, undefined] as Title[]) {
       const { slides } = await build(t);
       assert.deepEqual(runs(slides[1]!).map((r) => [r[0], r[1]]), [['C-02 report name', 'Portfolio Review']]);
-      assert.deepEqual(names(slides[1]!), ['C-02 ring', 'C-02 report name', 'C-02 rule', 'placeholder logo', 'chrome footer band', 'chrome preview marker']);
-      // W-118a: no label and no date: the rule 8 pt under the report name (106 + 8 = 114; before: 488).
-      assert.deepEqual(geoOf(slides[1]!, C02_NAMES.rule), [180, 114, 120, 3.6]);
+      assert.deepEqual(names(slides[1]!), ['C-02 ring', 'C-02 report name', 'C-02 rule', 'chrome footer band', 'chrome preview marker', 'placeholder logo']);
+      // W-118a: no label and no date: the rule 8 pt under the report name (86 + 8 = 94).
+      assert.deepEqual(geoOf(slides[1]!, C02_NAMES.rule), [180, 94, 120, 3.6]);
     }
   });
 });
@@ -184,8 +182,8 @@ describe('C-02 sources, mode, scope, logo, hostile labels, lint, determinism', (
 
 // W-118a: the scope on the title slide and the normalised label. Decisions D44, D55 and D58, each the Moderator's decision
 // under the owner's delegation of 10 Dec 2026 (he can overturn it), none the owner's ruling. Known answers by hand:
-//   - the flow: boxes from y 114 (the report name 72 + 34, then 8 pt); family n lines x 64.8, then 8; the date box
-//     (scope lines s + the date line) x 33.6, then 8; the rule 3.6 high ends by y 495. With the date:
+//   - the flow: boxes from y 94 (the report name 52 + 34, then 8 pt); family n lines x 64.8, then 8; the date box
+//     (scope lines s + the date line) x 33.6, then 8; the rule 3.6 high ends by y 475. With the date:
 //     64.8n + 33.6(s + 1) <= 361.4 when a label is printed, 33.6(s + 1) <= 369.4 when none: no label s <= 9; n = 1 s <= 7;
 //     n = 2 s <= 5; n = 3 s <= 3; n = 4 s <= 2; n = 5 never beside a scope line;
 //   - "Client: " + "Synthetic Holder" x k (one space between) measures 7 lines at k = 20, 8 at k = 22, 9 at k = 25, 10 at k = 28.
@@ -197,7 +195,7 @@ describe('W-118a: the scope line (D55), the fallbacks (D55, D58), D44 and the no
   test('client scope, label typed: the label box (1 line) then the date box (scope line, then the date line); the rule under them', async () => {
     const { slides } = await build({ familyLabel: LABEL, asOnText: AS_ON, scopeLabel: SCOPE, scopeWord: 'Client 1' });
     const s = slides[1]!;
-    assert.deepEqual(names(s), ['C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'placeholder logo', 'chrome footer band', 'chrome preview marker']);
+    assert.deepEqual(names(s), ['C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'chrome footer band', 'chrome preview marker', 'placeholder logo']);
     assert.deepEqual(runs(s), [
       ['C-02 report name', 'Portfolio Review', 28, true, 'Cambria', '000000'],
       ['C-02 family label', LABEL, 54, true, 'Cambria', '000000'],
@@ -207,19 +205,19 @@ describe('W-118a: the scope line (D55), the fallbacks (D55, D58), D44 and the no
     const date = s.shapes.find((x) => x.name === C02_NAMES.date)!;
     assert.equal(date.paragraphs, 2);
     assert.equal(date.text, `${SCOPE}\nPortfolio as on 30 Sep 2026`, 'the label itself, no full stop, no new word');
-    // 114 + 64.8 = 178.8, + 8 = 186.8; date 2 x 33.6 = 67.2 -> 254, + 8 = 262.
+    // 94 + 64.8 = 158.8, + 8 = 166.8; date 2 x 33.6 = 67.2 -> 234, + 8 = 242.
     assert.deepEqual([geoOf(s, C02_NAMES.report), geoOf(s, C02_NAMES.family), geoOf(s, C02_NAMES.date), geoOf(s, C02_NAMES.rule)],
-      [[180, 72, 767, 34], [180, 114, 767, 64.8], [180, 186.8, 767, 67.2], [180, 262, 120, 3.6]]);
+      [[180, 52, 767, 34], [180, 94, 767, 64.8], [180, 166.8, 767, 67.2], [180, 242, 120, 3.6]]);
     assert.equal(s.shapes.find((x) => x.name === C02_NAMES.family)!.anchor, 't');
     assert.equal(s.shapes.filter((x) => x.hasText).length, 4, 'text-box budget 4 holds: no new box');
   });
 
-  test('client scope, no label (the default word): the date box at 114 with the scope line first; adviser the same', async () => {
+  test('client scope, no label (the default word): the date box at 94 with the scope line first; adviser the same', async () => {
     for (const [scopeLabel, scopeWord] of [[SCOPE, 'Client 1'], ['Adviser: Sample Adviser B', 'Adviser 2']] as const) {
       const { slides } = await build({ familyLabel: DEFAULT_FAMILY_LABEL, asOnText: AS_ON, scopeLabel, scopeWord });
       const s = slides[1]!;
       assert.deepEqual(runs(s).map((r) => [r[0], r[1]]), [['C-02 report name', 'Portfolio Review'], ['C-02 date', scopeLabel], ['C-02 date', 'Portfolio as on 30 Sep 2026']]);
-      assert.deepEqual([geoOf(s, C02_NAMES.date), geoOf(s, C02_NAMES.rule)], [[180, 114, 767, 67.2], [180, 189.2, 120, 3.6]]);
+      assert.deepEqual([geoOf(s, C02_NAMES.date), geoOf(s, C02_NAMES.rule)], [[180, 94, 767, 67.2], [180, 169.2, 120, 3.6]]);
       assert.doesNotMatch(s.xml, /<a:t>[^<]*Family/, "no stray word Family (the font attribute pitchFamily aside)");
     }
     // No date (not reachable from the screen): the scope line alone, one paragraph.
@@ -248,10 +246,10 @@ describe('W-118a: the scope line (D55), the fallbacks (D55, D58), D44 and the no
 
   test('D58: a scope label too long even alone prints the position word; never a throw, whatever the length', async () => {
     assert.deepEqual([cambria.lines(holder(25), 28, true, 767), cambria.lines(holder(28), 28, true, 767)], [9, 10]);
-    // 9 lines + the date: 114 + 10 x 33.6 = 450, + 8 = 458: kept, the rule ends at 461.6.
+    // 9 lines + the date: 94 + 10 x 33.6 = 430, + 8 = 438: kept, the rule ends at 441.6.
     const nine = plan({ familyLabel: null, asOnText: AS_ON, scopeLabel: holder(25) });
-    assert.deepEqual([nine.dateLines[0], nine.boxes.date!.h, nine.boxes.rule.y, nine.fallback.scopeWord], [holder(25), 336, 458, false]);
-    // 10 lines: 114 + 11 x 33.6 + 8 + 3.6 = 495.2 > 495: the position word, and a typed label fits beside it again.
+    assert.deepEqual([nine.dateLines[0], nine.boxes.date!.h, nine.boxes.rule.y, nine.fallback.scopeWord], [holder(25), 336, 438, false]);
+    // 10 lines: 94 + 11 x 33.6 + 8 + 3.6 = 475.2 > 475: the position word, and a typed label fits beside it again.
     const ten = plan({ familyLabel: LABEL, asOnText: AS_ON, scopeLabel: holder(28), scopeWord: 'Client 1' });
     assert.deepEqual([ten.family, ten.dateLines, ten.fallback], [LABEL, ['Client 1', 'Portfolio as on 30 Sep 2026'], { familyLeftOut: false, scopeWord: true }]);
     const { slides } = await build({ familyLabel: LABEL, asOnText: AS_ON, scopeLabel: holder(28), scopeWord: 'Client 1' });
@@ -267,14 +265,14 @@ describe('W-118a: the scope line (D55), the fallbacks (D55, D58), D44 and the no
     await build({ familyLabel: null, asOnText: AS_ON, scopeLabel: 'X'.repeat(5000), scopeWord: 'Client 1' });
   });
 
-  test('every kept box holds its measured text at its declared size, the rule ends by y 495 (all cases above)', () => {
+  test('every kept box holds its measured text at its declared size, the rule ends by y 475 (all cases above)', () => {
     const cases: NonNullable<Title>[] = [];
     for (const familyLabel of [null, 'Family', LABEL, W40, P40]) for (const scopeLabel of [null, SCOPE, holder(5), holder(8), holder(20), holder(25), holder(28)]) for (const asOnText of [AS_ON, null]) cases.push({ familyLabel, asOnText, scopeLabel, scopeWord: 'Client 1' });
     for (const t of cases) {
       const p = plan(t);
       if (p.boxes.family) assert.ok(cambria.lines(p.family!, 54, true, 767) * 64.8 <= p.boxes.family.h + 0.05, JSON.stringify(t));
       if (p.boxes.date) assert.ok(p.dateLines.reduce((n, x) => n + cambria.lines(x, 28, true, 767), 0) * 33.6 <= p.boxes.date.h + 0.05, JSON.stringify(t));
-      assert.ok(p.boxes.rule.y + p.boxes.rule.h <= 495 + 1e-9, JSON.stringify(t));
+      assert.ok(p.boxes.rule.y + p.boxes.rule.h <= 475 + 1e-9, JSON.stringify(t));
       if (p.fixed) assert.deepEqual([p.boxes.family, p.boxes.rule], [C02_LAYOUT.family, C02_LAYOUT.rule]);
     }
   });
@@ -284,7 +282,7 @@ describe('W-118a: the scope line (D55), the fallbacks (D55, D58), D44 and the no
     for (const label of ['family', 'FAMILY', 'Family A']) {
       const { slides } = await build({ familyLabel: label, asOnText: AS_ON });
       assert.equal(slides[1]!.shapes.find((x) => x.name === C02_NAMES.family)!.text, label);
-      assert.deepEqual(geoOf(slides[1]!, C02_NAMES.date), [180, 446, 767, 34], 'a typed label at family scope: the fixed W-120 layout');
+      assert.deepEqual(geoOf(slides[1]!, C02_NAMES.date), [180, 426, 767, 34], 'a typed label at family scope: the fixed W-120 layout');
     }
   });
 

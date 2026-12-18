@@ -11,6 +11,7 @@ import { scopeOptions } from '../../views/scope-options.ts';
 import { STATUS_PHRASE } from '../../views/format.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { Group } from '../components/group.tsx';
+import { NotesFold } from '../components/notes-fold.tsx';
 
 export function S5Quants({ state }: { state: AppState }) {
   const review = state.review;
@@ -63,8 +64,8 @@ export function QuantsBlock({ vm }: { vm: QuantsVM }) {
               </tbody>
             </table>
           </div>
-          <ul class="plain-list notes">{vm.sentences.map((s) => <li key={s.id} data-sentence={s.id}>{s.text}</li>)}</ul>
-          {vm.reasons.length ? <ul class="plain-list notes quants-reasons">{vm.reasons.map((n, ni) => <li key={`r${ni}`}>{n}</li>)}</ul> : null}
+          <NotesFold n={vm.sentences.length}><ul class="plain-list notes">{vm.sentences.map((s) => <li key={s.id} data-sentence={s.id}>{s.text}</li>)}</ul></NotesFold>
+          <NotesFold n={vm.reasons.length} label="What is left out, and why"><ul class="plain-list notes quants-reasons">{vm.reasons.map((n, ni) => <li key={`r${ni}`}>{n}</li>)}</ul></NotesFold>
         </>
       )}
     </Group>

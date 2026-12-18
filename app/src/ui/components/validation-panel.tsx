@@ -24,7 +24,7 @@ export function ValidationPanel({ panel, onAcknowledge }: { panel: ValidationPan
                 <li class="issue" key={i.id}>
                   <span class="issue-text">{i.message}</span>
                   <span class="issue-meta">
-                    {i.statusText}{i.count !== null ? `, ${i.count}` : ''}{i.decision ? `, ${i.decision}` : ''}
+                    {i.statusText}{i.count !== null ? `, ${i.count}` : ''}
                   </span>
                   {i.canAcknowledge
                     ? <button type="button" class="btn btn-small" onClick={() => onAcknowledge(i.id)}>Acknowledge</button>
@@ -102,7 +102,7 @@ export function CataloguePanel({ panel, onAcknowledge, onTick }: { panel: Catalo
               {[...panel.staleRecords, ...panel.orphanRecords].map((r, k) => <li key={k}>{r.text}</li>)}
             </ul>
           )}
-          <p class="muted catalogue-wording">{panel.wordingNote}</p>
+
         </>
       ) : null}
     </div>

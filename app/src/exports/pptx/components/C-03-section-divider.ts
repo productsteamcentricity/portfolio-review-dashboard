@@ -1,37 +1,36 @@
-// C-03 section-divider (deck-design-system.md §4; E-74): a native, editable divider. White ground, the section's
-// title in 40 pt bold black (§2.2 "Divider title"), the gold ring artwork, a gold rule, the logo at the lower right
-// with no black plate. No picture except the logo. Whether a divider is emitted is the manifest's rule (a section
-// with at least one slide; never two in a row; none in a single-section download), not this component's.
-// The artwork layout (ring and rule positions) is a default awaiting the owner: the documents name its colours only.
+// C-03 section-divider (deck-design-system.md §4; E-74): a native, editable divider with the live deck's artwork (D207; the
+// owner, 17 Dec 2026: the new dashboard carries the live one over): a grey circle and the gold ring at the upper left, the
+// section's title in 40 pt bold black (§2.2 "Divider title") centred where the live title stands, a thin vertical line, and the
+// black band with the logo at its right. No picture except the logo. Whether a divider is emitted is the manifest's rule (a
+// section with at least one slide; never two in a row; none in a single-section download), not this component's.
 
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
-import { addFooter, addPlaceholderLogo, addRing, type FrameSlideObject } from './placeholder-chrome.ts';
+import { addDividerArt, addFooter, addPlaceholderLogo, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
 
 export const C03_ID = 'C-03';
 
 export const C03_LAYOUT = {
-  ring: { x: 40, y: 190, w: 110, h: 110 } as Box,
-  ringWidth: 4,
-  title: { x: 180, y: 210, w: 767, h: 70 } as Box,
-  rule: { x: 180, y: 288, w: 120, h: 3.6 } as Box,
+  /** Centred on x 492, as the live title; clear of the ring (its lowest point is y 208.5). */
+  title: { x: 112, y: 212, w: 760, h: 84 } as Box,
+  /** The ring and the title lie partly over the grey circle, as on the live slide. */
+  layering: [{ under: 'C-03 circle', over: ['C-03 ring', 'C-03 divider title'], contained: false }],
 } as const;
 
-export const C03_NAMES = { ring: 'C-03 ring', title: 'C-03 divider title', rule: 'C-03 rule' } as const;
+export const C03_NAMES = { circle: 'C-03 circle', ring: 'C-03 ring', line: 'C-03 line', title: 'C-03 divider title' } as const;
 
 export type DividerOptions = { title: string; logo: Logo | null; previewMarker: string | null };
 
 export function renderC03(pptx: PptxPresentation, opts: DividerOptions): void {
   const slide = pptx.addSlide() as FrameSlideObject;
   slide.background = { color: colour('white') };
-  addRing(slide, C03_LAYOUT.ring, C03_NAMES.ring, C03_LAYOUT.ringWidth);
+  addDividerArt(slide, C03_NAMES);
   slide.addText(xmlSafe(opts.title), {
     ...inchBox(C03_LAYOUT.title), fontFace: FONT, fontSize: typeSize('dividerTitle'), bold: true, color: colour('ink'),
-    align: 'left', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C03_NAMES.title,
+    align: 'center', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C03_NAMES.title,
   });
-  slide.addShape('rect', { ...inchBox(C03_LAYOUT.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C03_NAMES.rule });
+  addFooter(slide, { previewMarker: opts.previewMarker, band: PLACEHOLDER_BAND });
   if (opts.logo) addPlaceholderLogo(slide, opts.logo);
-  addFooter(slide, { previewMarker: opts.previewMarker });
 }

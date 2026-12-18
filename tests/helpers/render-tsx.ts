@@ -1,6 +1,6 @@
 // Renders a page component to text in Node (M4b V3, W-29): the .tsx module is bundled with esbuild exactly as
 // scripts/build.mjs compiles the page (JSX automatic, preact), then its tree is expanded by calling each function component
-// and its text read. For components without hooks or effects (the look-through screens): what the reader sees, without a
+// and its text read. For components without effects (the look-through screens): what the reader sees, without a
 // browser. Nothing is written to the repository (the bundle goes to the system's temporary folder and is deleted).
 
 import fs from 'node:fs';
@@ -43,8 +43,10 @@ export type Rendered = {
 const BLOCK = new Set(['p', 'li', 'td', 'th', 'tr', 'caption', 'h3', 'h4', 'label', 'option', 'div', 'section', 'ul', 'ol', 'table', 'thead', 'tbody']);
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-/** The text of a rendered tree. */
-export function render(node: unknown): Rendered {
+/** The text of a rendered tree. `options` (preact's own, exported by the same bundle) lets a component that keeps state draw
+ * its first state: each component is begun before it is called, as preact does. */
+export function render(node: unknown, options?: Record<string, unknown>): Rendered {
+  const begin = options?.['__r'] as ((v: unknown) => void) | undefined;
   const byId = new Map<string, string>();
   const elements: string[] = [];
   const walk = (n: unknown): string => {
@@ -52,7 +54,10 @@ export function render(node: unknown): Rendered {
     if (typeof n === 'string' || typeof n === 'number') return String(n);
     if (Array.isArray(n)) return n.map(walk).join('');
     const v = n as VNode;
-    if (typeof v.type === 'function') return walk((v.type as (p: unknown) => unknown)(v.props));
+    if (typeof v.type === 'function') {
+      begin?.({ __c: { __h: [], props: v.props, setState: () => undefined } });
+      return walk((v.type as (p: unknown) => unknown)(v.props));
+    }
     const inner = walk(v.props.children);
     const tag = String(v.type);
     const cls = typeof v.props.class === 'string' ? `.${v.props.class}` : '';

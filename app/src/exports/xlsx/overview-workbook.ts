@@ -10,6 +10,7 @@
 // from WorkbookInput only. W-126 (D48): at a client or adviser scope the Portfolio Overview holds the scope's own figures as values
 // (sheets/portfolio-overview.ts scopedPortfolioOverviewSheet), no formula and no figure of the family.
 
+import { asLoadedReturns } from '../../engine/returns/holding-returns.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import type { SourceFile } from '../../model/source.ts';
 import type { AuditEntry } from '../../model/audit.ts';
@@ -54,6 +55,7 @@ import type { HoldingId } from '../../model/ids.ts';
 import { REBALANCING_SHEET, rebalancingSheet, type RebalancingSheetInput } from './sheets/rebalancing.ts';
 // W-178: the AI Analyst sheet (With Rebalancing only)
 import { AI_ANALYST_SHEET, aiAnalystSheet, type AiAnalystSheetInput } from './sheets/ai-analyst.ts';
+import { proposedFundsSheet, type ProposedFundsSheetInput } from './sheets/proposed-funds.ts';
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
@@ -172,6 +174,9 @@ export type WorkbookInput = {
   rebalancing?: RebalancingSheetInput;
   /** W-178: the AI Analyst sheet, in a With Rebalancing workbook only; absent: no sheet. */
   aiAnalyst?: AiAnalystSheetInput;
+  /** W-191: the Proposed Funds sheet (the tables of slide C-23), in a With Rebalancing workbook whose plan proposes a fund only;
+   * absent: no sheet. */
+  proposedFunds?: ProposedFundsSheetInput;
 };
 
 /** W-118b2: the scope of a workbook input when it is a client or an adviser; null for the family (the workbook as before). */
@@ -251,12 +256,12 @@ export type BuildContext = {
 const MODE_TEXT: Readonly<Record<string, string>> = { single: 'Single', joint: 'Joint', 'anyone-or-survivor': 'Anyone or Survivor' };
 /**
  * The Exclusion Reason of a holding: the import report's reason (views/import-report.ts), from its market value's
- * status, with the decision: "No market value (OD-8)", "Market value not a number (invalid source data, OD-8)".
+ * status, with the decision: "No market value", "Market value not a number (invalid source data)".
  */
 function exclusionText(h: Holding): string {
   const r = exclusionReason(h);
   const phrase = `${r.phrase.charAt(0).toUpperCase()}${r.phrase.slice(1)}`;
-  return `${phrase} (${r.status === null ? '' : `${r.status}, `}OD-8)`;
+  return r.status === null ? phrase : `${phrase} (${r.status})`;
 }
 
 function missingValue(reason: string): Value<number> {
@@ -321,8 +326,9 @@ export function workbookInputFrom(review: Review, vm: OverviewVM, returns?: Retu
       gain: m ? scale(m.gain) : missingValue('the holding is not in any total'),
       fileGain: scale(h.fileGain),
       cmvPct: m ? m.cmvPct : missingValue('the holding is not in any total'),
-      xirr: h.xirr,
-      bmXirr: h.bmXirr,
+      // W-186 (D213): the base file's own figures, as loaded, whatever the IRR file gives the holding elsewhere
+      xirr: asLoadedReturns(h).xirr,
+      bmXirr: asLoadedReturns(h).bmXirr,
       holdingDays: h.holdingDays,
       included: h.inclusion.status === 'included',
       exclusion: h.inclusion.status === 'excluded' ? exclusionText(h) : null,
@@ -382,9 +388,9 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (scope && !scopedOverview) family(SHEETS.overview);
   else sheets.push(SHEETS.overview);
   if (vm.matrices.client.shown) { if (scope) family(SHEETS.clients); else sheets.push(SHEETS.clients); }
-  else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings (OD-21)' });
+  else leftOut.push({ sheet: SHEETS.clients, reason: 'fewer than two clients hold included holdings' });
   if (vm.matrices.distributor.shown) { if (scope) family(SHEETS.distributors); else sheets.push(SHEETS.distributors); }
-  else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings (OD-21)' });
+  else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings' });
   if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   if (input.lookthrough) sheets.push(SHEETS.fundHouses); // W-114 (D8): right after Overlap, so §14 sheets 7, 8, 9 keep their order
@@ -398,6 +404,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (parts.returns) sheets.push(SHEETS.fundIrr); // M3a returns (NB-03): no "Sheet left out" row when absent
   else if (parts.returnsLeftOut !== null) leftOut.push({ sheet: SHEETS.fundIrr, reason: parts.returnsLeftOut }); // W-118b2
   if (input.rebalancing) sheets.push(REBALANCING_SHEET); // W-177: the live sheet 13, With Rebalancing only, before the audit log
+  if (input.proposedFunds) sheets.push(SHEETS.proposedFunds); // W-191: with a plan that proposes a fund only
   if (input.aiAnalyst) sheets.push(AI_ANALYST_SHEET); // W-178: With Rebalancing only
   sheets.push(SHEETS.audit, SHEETS.manifest);
   const figures: FigureCell[] = [];
@@ -456,6 +463,7 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   }
   if (ctx.returns) sheets.push(fundIrrSheet(ctx, ctx.returns)); // M3a returns (NB-03); W-118b2: the scope's rows
   if (input.rebalancing) sheets.push(rebalancingSheet(input.rebalancing)); // W-177
+  if (input.proposedFunds) sheets.push(proposedFundsSheet(input.proposedFunds)); // W-191
   if (input.aiAnalyst) sheets.push(aiAnalystSheet(input.aiAnalyst)); // W-178
   sheets.push(auditLogSheet(ctx));
   return { ctx, sheets };

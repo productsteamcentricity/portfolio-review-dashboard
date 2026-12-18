@@ -15,6 +15,8 @@ import type { WsFns, WsPick, WsUi } from './worksheet-plan-table.tsx';
 import { FieldMessage } from './worksheet-plan-table.tsx';
 import { pickerVM } from '../../views/worksheet-vm.ts';
 import { FundPicker } from './worksheet-fund-picker.tsx';
+// W-192: a click (or Enter / Space) on a box's heading filters the plan table to that action (live REBAL_FILTER)
+import type { ScenarioAction } from '../../model/scenario.ts';
 
 export type AddForm = { fund: string; client: string; amount: string; pct: string };
 
@@ -85,13 +87,16 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
   );
 }
 
-export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns, pick }: { boxes: readonly BoxVM[]; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns; pick: WsPick }) {
+export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns, pick, filter = null }: { boxes: readonly BoxVM[]; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns; pick: WsPick; filter?: ScenarioAction | null }) {
   const picker = ui.picker && ui.picker.target === 'new' ? ui.picker : null;
   return (
     <ul class="ws-boxes">
       {boxes.map((b) => (
-        <li key={b.slug} class={`ws-box ws-box-${b.slug}`} id={`ws-box-${b.slug}`}>
-          <h4 class="ws-box-head" id={`ws-box-${b.slug}-heading`}>{b.action}</h4>
+        <li key={b.slug} class={`ws-box ws-box-${b.slug}${filter === b.action ? ' ws-box-on' : ''}`} id={`ws-box-${b.slug}`}>
+          <h4 class="ws-box-head" id={`ws-box-${b.slug}-heading`}>
+            <button type="button" class="ws-box-filter" id={`ws-box-${b.slug}-filter`} aria-pressed={filter === b.action ? 'true' : 'false'}
+              onClick={() => fns.onFilter(b.action)}>{b.action}</button>
+          </h4>
           <p class="ws-box-count" id={`ws-box-${b.slug}-count`}>{b.countText}</p>
           <p class="ws-box-amount" id={`ws-box-${b.slug}-amount`}>{b.amountText}</p>
           <p class="ws-box-pct" id={`ws-box-${b.slug}-pct`}>{b.pctText}</p>

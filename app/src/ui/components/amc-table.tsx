@@ -9,6 +9,7 @@
 // screen marks that as a default not yet confirmed by the owner. The scope is the page's one scope (the store's scopeKey, the
 // same as section 4's picker), so the fund houses and the analytics never show two different scopes.
 
+import { NotesFold } from './notes-fold.tsx';
 import type { AppState, Store } from '../store.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import type { DisplayUnit, Review } from '../../model/review.ts';
@@ -20,6 +21,8 @@ import { scopeOptions } from '../../views/scope-options.ts';
 import { unitHeader } from '../../views/format.ts';
 import { Group } from './group.tsx';
 import { FigureCell, FigureText } from './figure-text.tsx';
+import { InsightLine } from './insight-line.tsx'; // W-187: the live insight line (C-11)
+import { amcInsight } from '../../views/insights.ts';
 
 // W-114 (ticket check 9, W-114 amendment 2): the ruling, the exact-share rule and the sentences around the table are views/amc.ts's,
 // shared with the workbook's Fund Houses sheet; re-exported here for the callers that import them from this file.
@@ -62,8 +65,6 @@ export function AmcTable({ vm, scopeLabel }: { vm: AmcVM; scopeLabel: string }) 
   return (
     <>
       <p class="lt-coverage" id="amc-cap">{vm.capSentence}</p>
-      <p class="muted" id="amc-ruling">{AMC_RULING}</p>
-      {tested ? <p class="muted" id="amc-exact">{amcExactRule(vm.cap.text!)}</p> : null}
       {vm.rows.length > 0
         ? (
           <div class="table-scroll">
@@ -105,13 +106,17 @@ export function AmcTable({ vm, scopeLabel }: { vm: AmcVM; scopeLabel: string }) 
           </>
         )
         : null}
-      {vm.notes.length > 0
-        ? (
-          <ol class="note-list" id="amc-notes">
-            {vm.notes.map((n) => <li key={n.id} id={`amc-note-${n.id}`}>{n.text}</li>)}
-          </ol>
-        )
-        : null}
+      <NotesFold n={vm.notes.length + (tested ? 2 : 1)}>
+        <p class="muted" id="amc-ruling">{AMC_RULING}</p>
+        {tested ? <p class="muted" id="amc-exact">{amcExactRule(vm.cap.text!)}</p> : null}
+        {vm.notes.length > 0
+          ? (
+            <ol class="note-list" id="amc-notes">
+              {vm.notes.map((n) => <li key={n.id} id={`amc-note-${n.id}`}>{n.text}</li>)}
+            </ol>
+          )
+          : null}
+      </NotesFold>
     </>
   );
 }
@@ -146,6 +151,7 @@ export function AmcSection({ store, state }: { store: Store | null; state: AppSt
         )
         : null}
       <AmcTable vm={amcViewOf(scope, review)} scopeLabel={picked.label} />
+      <InsightLine id="amc-insight" text={amcInsight(scope.amc, amcViewOf(scope, review), state.observations.mode)} />
     </Group>
   );
 }

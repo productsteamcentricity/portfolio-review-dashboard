@@ -30,7 +30,7 @@ const sentence = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
 import { debtVM, LT_CONTRIBUTORS_SHARE_OF, LT_DEBT_NO_DATE, LT_DEBT_YTM_MEANING, LT_NOTES } from '../../../views/lookthrough.ts';
 
 /** KI-039: the Note of the issuer list coverage row for a result that carries no `issuerCoverage` (an older engine). */
-export const ISSUER_COVERAGE_NOT_COMPUTED = 'Top-30 issuer coverage not computed (KI-039): the source lists at most 30 issuers of a scheme.';
+export const ISSUER_COVERAGE_NOT_COMPUTED = 'Top-30 issuer coverage not computed: the source lists at most 30 issuers of a scheme.';
 
 /** W-55b (V-53 F2): said beside the yield and the duration when the workbook input carries no MF Monitor date. */
 export const MF_DATE_NOT_PASSED = 'The MF Monitor\'s own date for the yield and the duration is not passed to this workbook (the screen states it).';
@@ -73,7 +73,7 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
       block: 'Issuer list coverage', name: 'Issuer list coverage', pct: ic.pct,
       shareOf: 'the debt of the schemes with a figure, weighted by debt exposure', ...(icCov !== undefined ? { value: icCov, unit: 'ratio (0 to 1): debt with a figure' } : {}),
       notes: [
-        'The share of each scheme\'s debt that its issuer list covers (the source lists at most 30 issuers of a scheme), over the total its record states (its rating mix) (KI-039).',
+        'The share of each scheme\'s debt that its issuer list covers (the source lists at most 30 issuers of a scheme), over the total its record states (its rating mix).',
         ...(icCov !== undefined ? ['Partial: the schemes with a figure carry the share of the debt in Value; the schemes without one are listed below.'] : []),
       ],
     },

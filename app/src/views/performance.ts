@@ -25,7 +25,7 @@
 import type { BucketKey, FundRow, PerfBucket, PerformanceResult, SinceInception, Tenor, WeightedReturnRow } from '../engine/returns/performance.ts';
 import type { CellDisplay } from './format.ts';
 import type { DayNumber, Value } from '../model/value.ts';
-import { displayPct, formatIndian, plainText, plural } from './format.ts';
+import { displayCount, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
 import { formatDay, ymdToDay } from '../engine/dates.ts';
 import { STATUS } from '../model/status.ts';
 import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
@@ -57,9 +57,12 @@ export const SI_NOT_SHOWN_TEXT: Readonly<Record<Extract<SinceInception, { basis:
 
 export type PerformanceRowVM =
   | { kind: 'group'; name: string }
-  | { kind: 'fund'; name: string; marker: string | null; cells: Partial<Record<Tenor, CellDisplay>> }
+  | { kind: 'fund'; name: string; marker: string | null; cells: Partial<Record<Tenor, CellDisplay>>; lead: CellDisplay[]; tail: CellDisplay[] }
   | { kind: 'bench'; name: string; cells: Partial<Record<Tenor, CellDisplay>> };
-export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; rows: PerformanceRowVM[]; notes: string[] };
+/** D212 (the live Performance tab's other columns): `leadHeads` before the returns (Inception, AUM), `tailHeads` after them (the
+ * scheme's market-cap split; on Debt MF its yield, maturity and duration). A column no fund of the table has a figure for is left
+ * out; a benchmark row has none of them. */
+export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; leadHeads: string[]; tailHeads: string[]; rows: PerformanceRowVM[]; notes: string[] };
 /** E-147's table: one row per scope (the family, then each client), the 3Y and 5Y columns, one note per figure. */
 export type WeightedReturnsVM = { title: string; cols: string[]; rows: Array<{ name: string; cells: CellDisplay[] }>; notes: string[] };
 export type PerformanceVM = {
@@ -100,7 +103,7 @@ export function withoutClientNote(r: WeightedReturnRow): string | null {
 
 export const PACK_NAME = 'MF Screener data pack';
 /** The Direct-plan line (W-67 item 5): the engine builds no Direct table from the pack. */
-export const PACK_DIRECT_LINE = `Direct plans: the ${PACK_NAME} gives no Direct-plan returns here; only Regular-plan names are joined to it (default awaiting the owner).`;
+export const PACK_DIRECT_LINE = `Direct plans: the ${PACK_NAME} gives no Direct-plan returns here; only Regular-plan names are joined to it.`;
 const HEAD_NAME: Readonly<Record<ReturnsSource, string>> = {
   'uploaded-mf-monitor': 'uploaded MF Monitor',
   'embedded-mf-monitor': 'MF Monitor (embedded monthly data)',
@@ -150,7 +153,7 @@ export function packNotes(p: PackReturnsNote): string[] {
     for (const t of WEIGHTED_TENORS) {
       const xs = p.setAside[t];
       // W-67b F1: the engine's rule (an explicit "no return" is never overridden); default awaiting the owner
-      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return in the ${PACK_NAME} not used for ${counted(xs.length, 'fund', 'funds')}, as an earlier table of the same date lists ${xs.length === 1 ? 'it' : 'each of them'} without a ${TENOR_KEY[t]} return (default awaiting the owner): ${fiveThenMore(xs)}.`);
+      if (xs.length > 0) out.push(`${TENOR_KEY[t]} return in the ${PACK_NAME} not used for ${counted(xs.length, 'fund', 'funds')}, as an earlier table of the same date lists ${xs.length === 1 ? 'it' : 'each of them'} without a ${TENOR_KEY[t]} return: ${fiveThenMore(xs)}.`);
     }
   }
   if (p.refused === null || p.unmapped.length > 0) {
@@ -227,10 +230,41 @@ function names(list: readonly string[]): string {
 /* a fund whose only figure is a since-inception return that is not shown keeps its row: the dash has a reason (KI-302) */
 const hasReturn = (f: FundRow): boolean => Object.values(f.r).some((v) => v !== undefined && v.kind === 'value') || f.si?.basis === 'not-shown';
 
+/** The scheme's inception as the app writes a date; the data's own text when it is no ISO date; a dash when there is none. */
+function inceptionCell(text: string | null): CellDisplay {
+  const t = (text ?? '').trim();
+  if (t === '') return displayNumber(missing(STATUS.NOT_AVAILABLE, 'the data gives no inception date'));
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  const day = m ? ymdToDay(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+  return { text: day === null ? plainText(t) : formatDay(day), marker: null, footnoteStatus: null, negative: false };
+}
+
+type Fact = { head: string; cell: (f: FundRow) => CellDisplay };
+const none = missing(STATUS.NOT_AVAILABLE, 'not in the data');
+const LEAD: readonly Fact[] = [
+  { head: 'Inception', cell: (f) => inceptionCell(f.inception) },
+  { head: 'AUM (Cr.)', cell: (f) => displayCount(f.aum) },
+];
+/** W-191 (W184-2): the market-cap heads as the current dashboard prints them, in its order (Large, Mid, Small, Others), each
+ * figure at two decimals as every percent of the table. */
+export const MCAP_HEADS = ['Large', 'Mid', 'Small', 'Others'] as const;
+const MCAP: readonly Fact[] = MCAP_HEADS.map((k) => ({ head: k, cell: (f: FundRow) => displayPct(f.mcap[k] ?? none) }));
+const DEBT: readonly Fact[] = [
+  { head: 'YTM', cell: (f) => displayPct(f.debt.YTM ?? none) },
+  { head: 'Avg Mat (yrs)', cell: (f) => displayNumber(f.debt.AvgMat ?? none) },
+  { head: 'Mod Dur (yrs)', cell: (f) => displayNumber(f.debt.ModDur ?? none) },
+];
+
 function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, deck: boolean): PerformanceBucketVM {
   const mf = b.key.endsWith(' MF');
   const planText = mf ? (directList ? ', Direct plans' : ', Regular plans') : b.directPlans ? ', Direct plans' : '';
-  const title = `${b.key}${planText}, ${dateText(b.asOn)}`;
+  // A table whose data gives no date says so in its notes, not in its heading.
+  const undated = b.asOn.kind === 'missing' && b.asOn.status !== STATUS.INVALID_SOURCE;
+  const title = undated ? `${b.key}${planText}` : `${b.key}${planText}, ${dateText(b.asOn)}`;
+  const drawn = b.groups.flatMap((g) => g.funds.filter((f) => hasReturn(f) || f.plan === 'no-direct-twin'));
+  const has = (x: Fact): boolean => drawn.some((f) => x.cell(f).footnoteStatus === null);
+  const lead = LEAD.filter(has);
+  const tail = [...(b.mcap ? MCAP : []), ...(b.debt ? DEBT : [])].filter(has);
   const rows: PerformanceRowVM[] = [];
   const unmatched: string[] = [];
   const noReturns: string[] = [];
@@ -264,7 +298,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
       if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.plan === 'direct-holding' ? DIRECT_HOLDING_MARKER : null, cells });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.plan === 'direct-holding' ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)) });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
@@ -282,6 +316,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     notes.push(`Since-inception return not shown for ${plural(list.length, 'fund', 'funds')} (${names(list)}): ${SI_NOT_SHOWN_TEXT[why as keyof typeof SI_NOT_SHOWN_TEXT]}.`);
   }
   /* D84 (a): the benchmarks' date describes benchmark rows, so it prints only when one is printed */
+  if (undated && rows.length > 0) notes.push('The data gives no as-on date for these returns.');
   if (b.hasBenchmarks && b.benchAsOn && rows.some((r) => r.kind === 'bench')) notes.push(b.benchAsOn.kind === 'value' ? `Benchmarks ${dateText(b.benchAsOn)}.` : `Benchmarks: ${dateText(b.benchAsOn)}.`);
   if (singlePlan > 0) {
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
@@ -315,7 +350,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       : `The categories ${names(notRecognised)} were not recognised, so no benchmark is shown for them.`);
   }
   if (notAllEquity.length > 0) notes.push(`No benchmark is shown for ${names(notAllEquity)}: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding.`);
-  return { key: b.key, title, cols: b.cols, rows, notes };
+  return { key: b.key, title, cols: b.cols, leadHeads: lead.map((x) => x.head), tailHeads: tail.map((x) => x.head), rows, notes };
 }
 
 export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true } = {}): PerformanceVM {

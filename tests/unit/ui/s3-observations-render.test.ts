@@ -54,7 +54,7 @@ describe('section 3 on screen (Node render)', () => {
     assert.match(r.byId.get('observations-no-as-on')!, /^The observation rules are not run: the review has no as-on date: .+.$/);
   });
 
-  test('after Accept: picker, mode selector, every view-model string of the observations, not fired, no SWOT', async () => {
+  test('after Accept: picker, mode selector, every view-model string of the observations, not fired, the SWOT boxes', async () => {
     const S3Observations = await section();
     const store = accepted();
     const s = store.get();
@@ -72,8 +72,10 @@ describe('section 3 on screen (Node render)', () => {
       assert.ok(shown.includes(`Data quality: ${c.status}.`));
     }
     for (const n of vm.notFired) assert.ok(r.byId.get(`not-fired:${n.ruleId}`)!.startsWith(n.line), n.ruleId);
-    assert.equal(r.byId.has('group-swot'), false, 'no SWOT block (review V-44/V-45 B1)');
-    assert.doesNotMatch(r.text, /SWOT|None identified|Strengths|Weaknesses|Opportunities|Threats/);
+    assert.equal(r.byId.has('group-swot'), false, 'no rule-bank SWOT group (review V-44/V-45 B1)');
+    assert.doesNotMatch(r.text, /None identified/);
+    // W-185: the live page's SWOT, four boxes under the observations (tests/workflows/w-185-swot.test.ts checks their words)
+    for (const q of ['strengths', 'weaknesses', 'opportunities', 'threats']) assert.ok(r.byId.has(`swot-${q}`), q);
     assert.ok(cards.length + vm.notFired.length > 0);
   });
 
@@ -87,7 +89,7 @@ describe('section 3 on screen (Node render)', () => {
     const shown = r.byId.get(card.key)!;
     assert.ok(shown.includes('A wording — with a dash.'));
     assert.ok(shown.includes('evidence changed, please re-check'));
-    assert.ok(shown.includes('D-029 dash:'));
+    assert.ok(shown.includes('dash:'));
     for (const p of card.parts) assert.ok(shown.includes(`${p.label}${p.text}`));
   });
 });
@@ -149,9 +151,9 @@ describe('section 3 fix round (W-48b)', () => {
     const s = store.get();
     const cards = vmOf(s).groups.flatMap((g) => g.items);
     const nodes = vnodes(h(S3Observations as never, { store, state: s }));
-    const summaries = nodes.filter((v) => v.type === 'summary').map((v) => render(v).text);
+    const summaries = nodes.filter((v) => v.type === 'summary').map((v) => render(v).text).filter((t) => t.startsWith('Edit the text of '));
     assert.equal(summaries.length, cards.length);
-    assert.deepEqual(summaries, cards.map((c) => `Edit the text of ${c.ruleId}${c.subject ? `, ${c.subject}` : ''}`));
+    assert.deepEqual(summaries, cards.map((c) => `Edit the text of ${c.ruleId}${c.subject ? `, ${c.subject.slice(c.subject.lastIndexOf('|') + 1)}` : ''}`));
     assert.ok(new Set(summaries).size === summaries.length || cards.some((c) => !c.subject));
   });
 

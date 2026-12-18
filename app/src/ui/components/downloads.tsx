@@ -29,10 +29,10 @@ export function Downloads({ gate, vm, busy, onDeck, onWorkbook }: {
   return (
     <>
       <div class="actions">
-        <button type="button" id="download-deck" class="btn btn-primary" aria-disabled={disabled ? 'true' : undefined}
+        <button type="button" id="download-deck" class="btn" aria-disabled={disabled ? 'true' : undefined}
           aria-busy={busy === 'pptx' ? 'true' : undefined} aria-describedby="downloads-gate"
           onClick={() => run(onDeck)}>
-          {busy === 'pptx' ? 'Preparing the slide' : 'Download the slide (PowerPoint)'}
+          {busy === 'pptx' ? 'Preparing the slide' : 'Download the asset allocation slide (PowerPoint)'}
         </button>
         <button type="button" id="download-workbook" class="btn" aria-disabled={disabled ? 'true' : undefined}
           aria-busy={busy === 'xlsx' ? 'true' : undefined} aria-describedby="downloads-gate"

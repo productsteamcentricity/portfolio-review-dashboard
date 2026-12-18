@@ -105,8 +105,8 @@ describe('W-67 item 4: the pack on the screen', () => {
 });
 
 describe('W-67 item 5: Direct plans', () => {
-  test('one line, marked as a default awaiting the owner', () => {
-    assert.equal(PACK_DIRECT_LINE, 'Direct plans: the MF Screener data pack gives no Direct-plan returns here; only Regular-plan names are joined to it (default awaiting the owner).');
+  test('one line, marked as a house default', () => {
+    assert.equal(PACK_DIRECT_LINE, 'Direct plans: the MF Screener data pack gives no Direct-plan returns here; only Regular-plan names are joined to it.');
   });
 });
 
@@ -152,7 +152,7 @@ describe('W-67b F1: pack returns set aside because an earlier table of the same 
     assert.equal(f.figure!.value.kind === 'value' ? f.figure!.value.v : null, 12.5);
     const w = buildPerformanceVM(res).weighted!;
     assert.ok(w.notes[0]!.includes('1 fund without a 3Y return excluded'));
-    assert.ok(w.notes.includes(`3Y return in the MF Screener data pack not used for 1 fund, as an earlier table of the same date lists it without a 3Y return (default awaiting the owner): ${L}.`), w.notes.join('\n'));
+    assert.ok(w.notes.includes(`3Y return in the MF Screener data pack not used for 1 fund, as an earlier table of the same date lists it without a 3Y return: ${L}.`), w.notes.join('\n'));
     // counts add up: the funds set aside are among the footnote's "without a 3Y return" (here all of them)
     assert.equal(res.pack!.setAside['3y'].length, f.items.filter((x) => x.excluded === 'no-return').length);
     assert.deepEqual(res.pack!.setAside['5y'], []); // the pack has no 5Y for L

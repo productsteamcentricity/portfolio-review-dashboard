@@ -35,6 +35,8 @@ type Diff = { run: string; kind: 'actual' | 'text' | 'status'; field: string; le
 const diffs: Diff[] = [];
 let runs = 0;
 let compared = 0;
+/** V-184 F2: runs of a book with no hybrid: there the two bases of IP-01 differ only by what has no look-through data. */
+const plain = new Map<string, { gap: boolean; differs: string[] }>();
 
 const CR = 1e7;
 let folio = 0;
@@ -85,11 +87,14 @@ before(() => {
       const L = legacyIps(host, model, lc.fullWtdSum);
       const cost = portfolioCost(review.holdings, { plan: direct ? 'direct' : 'regular', distributor: null, overrides: {} }, table);
       const N = ipsActuals({ holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family, lookthroughs: byId, cost });
+      const noHybrid = !included.some((h) => /hybrid/i.test(`${h.assetClass} ${h.categoryLabel} ${h.productLabel}`) || (byId.get(h.id)?.equity && byId.get(h.id)?.debt));
+      if (noHybrid) plain.set(run, { gap: included.some((h) => (h.assetClass === 'Equity' && !byId.get(h.id)?.equity) || (h.assetClass === 'Debt' && !byId.get(h.id)?.debt)), differs: [] });
       for (const r of IPS_ROWS) {
         const k = r[4] as IpsKey;
         const lv = L.actuals[k] ?? null, nv = N[k].v;
         compared++;
         if (lv === null || nv === null ? lv !== nv : !near(lv, nv)) diffs.push({ run, kind: 'actual', field: k, legacy: lv, new: nv === null ? N[k].why : nv });
+        if (['effEq', 'effDebt'].includes(k) && plain.has(run) && (lv === null || nv === null ? lv !== nv : !near(lv, nv))) plain.get(run)!.differs.push(`${k} ${lv} ${nv}`);
       }
       IPS_PROFILES.forEach((_, p) => {
         const vm = buildIpsVM(N, p, direct ? 'direct' : 'regular');
@@ -134,4 +139,9 @@ describe(`IPS profile parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(unclassified.slice(0, 20), [], `${unclassified.length} unclassified`);
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
+});
+test('V-184 F2: on a book with no hybrid and look-through data for every equity and debt holding, Equity and Debt equal the live page', () => {
+  const whole = [...plain].filter(([, v]) => !v.gap);
+  assert.ok(whole.length >= 2, `${whole.length} such runs`);
+  for (const [run, v] of whole) assert.deepEqual(v.differs, [], run);
 });
