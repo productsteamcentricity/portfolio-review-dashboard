@@ -36,6 +36,8 @@ export type MfaInput = {
   inception: InceptionTable | null;
   /** The risk ratios' date as the live page writes it ("30 Nov 2026"): DATA_DATES.risk, else .performance, else the as-on. */
   riskDate: string;
+  /** D233: former names by present vendor key (formerNamesOf); absent: no former-name step. */
+  formerNames?: FormerNames | null;
 };
 
 export const isN = (v: unknown): boolean => v != null && v !== '' && !Number.isNaN(Number(v));
@@ -79,6 +81,29 @@ export function riskMatcher(table: MfRiskTable): (name: string) => RiskRecord | 
     const key = keys.find((k) => canon(k) === canon(name)) ?? keys.find((k) => direct(k) === direct(name)) ?? keys[0];
     return key === undefined ? null : table[key] as RiskRecord;
   };
+}
+
+/** D233: a renamed scheme's former names, by its present Regular and Direct vendor keys, read off the owner's renamed-scheme list
+ * (data/owner/fund-aliases.json: old name -> present name, read the other way round). Lines that share a target keep their order. */
+export type FormerNames = Readonly<Record<string, readonly string[]>>;
+export function formerNamesOf(aliases: unknown): FormerNames {
+  const out: Record<string, string[]> = {};
+  const lines = (aliases as { aliases?: unknown } | null)?.aliases;
+  if (!Array.isArray(lines)) return out;
+  for (const l of lines as Array<Record<string, unknown>>) {
+    if (typeof l?.oldName !== 'string') continue;
+    for (const k of [l.regular, l.direct]) if (typeof k === 'string' && k !== '') (out[k] ??= []).push(l.oldName);
+  }
+  return out;
+}
+/** D233: the record still filed under a former name of the fund identified by `key`, asked only when the fund has no record of its
+ * own: each former name the list gives for that key, through the same matcher (the same words, never a similar name), in the
+ * identified plan (a Regular plan never takes a Direct record). */
+export function formerRecord(match: (name: string) => RiskRecord | null, former: FormerNames | null | undefined, key: string | null): RiskRecord | null {
+  if (!key || !former || !Object.prototype.hasOwnProperty.call(former, key)) return null;
+  const dir = /\b(direct|dir)\b/i.test(key);
+  for (const old of former[key] as readonly string[]) { const r = match(dir ? `${old} Direct Plan` : old); if (r) return r; }
+  return null;
 }
 
 // ---- universe averages and categories ----
@@ -379,7 +404,8 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
   const enriched: Row[] = inp.holdings.filter((h) => h.inclusion.status === 'included' && isEquityMf(h)).map((h) => {
     const cat = (h.categoryLabel ?? '').trim();
     // the name the holding was identified by first: the base file's spelling of a fund is not always the risk file's
-    let rd: RiskRecord = match(perfKeyOf(h) ?? '') ?? match(h.instrumentName) ?? {};
+    // D233: only a fund without a record of its own asks for the record filed under a former name
+    let rd: RiskRecord = match(perfKeyOf(h) ?? '') ?? match(h.instrumentName) ?? formerRecord(match, inp.formerNames, perfKeyOf(h)) ?? {};
     const dispCat = cat || (rd.cat ?? 'Other');
     const rrCat = resolveRRCat(dispCat, uniData) ?? (rd.cat ?? 'Other');
     const age = ageStatus(h, rd, inp.inception, inp.riskDate);

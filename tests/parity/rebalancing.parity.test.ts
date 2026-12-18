@@ -15,7 +15,7 @@ import vm from 'node:vm';
 import { REPO } from '../helpers/sheetjs.ts';
 import { familyA, planned } from '../helpers/rebalancing-plan.ts';
 import { holdSheetVM, pairRows, draftRationale } from '../../app/src/views/rebalancing-after.ts';
-import { mfAnalysis, type InceptionTable, type MfBenchTable, type MfRiskTable } from '../../app/src/engine/mf-analysis.ts';
+import { formerNamesOf, mfAnalysis, type InceptionTable, type MfBenchTable, type MfRiskTable } from '../../app/src/engine/mf-analysis.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
 import type { LtTable } from '../../app/src/views/lookthrough-vm.ts';
 
@@ -133,7 +133,7 @@ describe('W-177 parity: the Rebalancing Holding Sheet against the live rbHoldShe
   test('the drafted rationale, clause 2: the MF Analysis ratios against the category average, as the live rbDraft', () => {
     const review = familyA().get().review!;
     const total = review.holdings.reduce((a, h) => a + (h.cmv.kind === 'value' ? h.cmv.v : 0), 0);
-    const mfa = mfAnalysis({ holdings: review.holdings, risk: refdataBlock('MF_RISK') as MfRiskTable, benchmarks: refdataBlock('MF_BENCHMARKS') as MfBenchTable, inception: refdataBlock('MF_PERF') as InceptionTable, riskDate: '30 Nov 2026' });
+    const mfa = mfAnalysis({ holdings: review.holdings, risk: refdataBlock('MF_RISK') as MfRiskTable, benchmarks: refdataBlock('MF_BENCHMARKS') as MfBenchTable, inception: refdataBlock('MF_PERF') as InceptionTable, riskDate: '30 Nov 2026', formerNames: formerNamesOf(JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8'))) });
     assert.ok(mfa.present);
     let said = 0;
     let silent = 0;

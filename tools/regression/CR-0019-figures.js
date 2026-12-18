@@ -36,7 +36,7 @@ const G = window.MFA_GATE, MFR = REF.MF_RISK, M = G.riskMatcher(MFR, REF.MF_PERF
   ['NJ ELSS Tax Saver Fund-Reg(G)', null, 'NJ ELSS: record held under "Scheme" (follow-up)'],
   ['TRUSTMF Large & Mid Cap Fund-Reg(G)', null, 'TrustMF Large & Mid has no record'],
   ['Quantum Flexi Cap Fund-Reg(G)', null, 'Quantum Flexi Cap has no record'],
-  ['ICICI Pru Healthcare Fund-(G)', null, 'ICICI Pru Healthcare: the name alone finds none (its record is under the former P.H.D name, 1.27)'],
+  ['ICICI Pru Healthcare Fund-(G)', null, 'ICICI Pru Healthcare: the name alone finds none (its record is filed under the former P.H.D name, 1.28)'],
   ['Sample Flexi Cap Fund - Regular Plan - Growth', null, 'an invented fund has none'],
 ].forEach(([n, want, why], i) => { const k = M.keyOf(n); ok(k === want && (want ? M(n) === MFR[want] : M(n) === null), '1.' + (i + 1) + ' ' + n + ' -> ' + (want || 'dashes') + ': ' + why + (k === want ? '' : ' (got ' + k + ')')); });
 
@@ -76,7 +76,14 @@ const G = window.MFA_GATE, MFR = REF.MF_RISK, M = G.riskMatcher(MFR, REF.MF_PERF
   const phd = gate(rows[4]);
   ok(phd.k === 'ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)' && phd.st === 'ok' && MFR[phd.k].sharpe === 1.13,
     '1.27 the P.H.D fund under its former name: its own record (Sharpe 1.13), dated by its present name ICICI Pru Healthcare (line 23, D233)');
-  ok(M.keyOfHolding(rows[5]) === null, '1.28 a holding named ICICI Pru Healthcare: no record by its name or its identified key, as on the new dashboard (follow-up)');
+  const hc = gate(rows[5]);
+  ok(rows[5].perfKey === 'ICICI Pru Healthcare Fund-(G)' && hc.k === 'ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)' && hc.st === 'ok' && M.ofHolding(rows[5]).sharpe === 1.13,
+    '1.28 ICICI Pru Healthcare under its present name: no record of its own, so the record filed under its former P.H.D name (Sharpe 1.13), dated by its present name (D233)');
+  const dh = Object.assign(hold('ICICI Prudential Healthcare Fund - Direct Plan - Growth', 1, 'Equity', 'Sectoral / Thematic', 'ICICI Prudential Mutual Fund'), { perfSrc: 'MF', perfKey: 'ICICI Pru Healthcare Fund-(G)-Direct Plan' });
+  ok(M.keyOfHolding(dh) === 'ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)', '1.29 its Direct plan the same record (a Direct plan may read the Regular record; never the reverse)');
+  const bc = Object.assign(hold('ICICI Pru Large Cap Fund(G)', 1, 'Equity', 'Large Cap Fund'), { perfSrc: 'MF', perfKey: 'ICICI Pru Large Cap Fund(G)' });
+  ok(M.keyOfHolding(bc) === 'ICICI Pru Large Cap Fund(G)' && M.formerKeyOf('ICICI Pru Large Cap Fund(G)') === null, '1.30 a renamed fund with a record under its present name keeps it (ICICI Pru Large Cap; its former Bluechip name files none)');
+  ok(M.formerKeyOf('ICICI Pru Pharma Healthcare & Diagnostics (P.H.D) Fund-(G)') === null && M.formerKeyOf('ICICI Pru Healthcare Fund II-(G)') === null, '1.31 never the list read the first way round, never a similar name');
 }
 
 /* ---- 2. Rebalancing Impact: the true share on the side where a line is not in the top list ----
