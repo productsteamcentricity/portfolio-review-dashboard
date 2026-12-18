@@ -26,7 +26,17 @@ export type FlowsSlide = { layout: 'flows'; title: string; subtitle: string; up:
 export type DebtSlide = { layout: 'debt'; title: string; boxes: string[][]; heading: string; xTitle: string; chart: MarketChart; notes: string[] };
 export type LineSlide = { layout: 'line'; title: string; name: string; yTitle: string; chart: MarketChart };
 export type OutlookSlide = { layout: 'outlook'; title: string; sections: MarketBox[] };
-export type MarketSlide = EquitySlide | FlowsSlide | DebtSlide | LineSlide | OutlookSlide;
+/** W-196 (the live page's CR-0019): a run of a rich text; a rich text is its runs, or a plain string (a bullet added on screen). */
+export type MarketRun = { text: string; bold?: boolean; sup?: boolean };
+export type MarketRich = MarketRun[] | string;
+/** A value cell of the Recent Market Updates table: its text as typed ("7.90%", "(0.10%)") and its arrow, kept apart. */
+export type MarketArrowDir = 'up' | 'down' | 'none';
+export type MarketArrowColour = 'green' | 'red' | '';
+export type MarketValue = { text: string; dir: MarketArrowDir; color: MarketArrowColour };
+export type RecentRow = { labels: string[]; values: MarketValue[] };
+export type RecentTableSlide = { layout: 'recentTable'; title: string; head: string[]; rows: RecentRow[]; bullets: MarketRich[]; sources: string[]; note: MarketRich };
+export type RecentBulletsSlide = { layout: 'recentBullets'; title: string; bullets: MarketRich[] };
+export type MarketSlide = EquitySlide | FlowsSlide | DebtSlide | LineSlide | OutlookSlide | RecentTableSlide | RecentBulletsSlide;
 export type MarketData = { label: string | null; slides: MarketSlide[] };
 
 /** A place in a slide: keys and list positions, for example ['boxes', 1, 0] or ['nifty', 'series', 0, 'values', 12]. */
@@ -68,6 +78,12 @@ function chartOk(c: unknown): c is MarketChart {
     && s.values.every((v) => typeof v === 'number' && Number.isFinite(v)));
 }
 const boxOk = (b: unknown): b is MarketBox => isObj(b) && isStr(b.head) && strs(b.items);
+const runOk = (r: unknown): boolean => isObj(r) && isStr(r.text) && (r.bold === undefined || typeof r.bold === 'boolean') && (r.sup === undefined || typeof r.sup === 'boolean');
+const richOk = (x: unknown): x is MarketRich => isStr(x) || (Array.isArray(x) && x.every(runOk));
+/** An arrow is a direction and a colour together: none has no colour, up and down have green or red (build_market.js checkRecent). */
+const valueOk = (v: unknown): v is MarketValue => isObj(v) && isStr(v.text)
+  && (v.dir === 'none' ? v.color === '' : (v.dir === 'up' || v.dir === 'down') && (v.color === 'green' || v.color === 'red'));
+const rowOk = (r: unknown): boolean => isObj(r) && strs(r.labels) && r.labels.length === 2 && Array.isArray(r.values) && r.values.length === 4 && r.values.every(valueOk);
 
 function slideOk(s: unknown): string | null {
   if (!isObj(s) || !isStr(s.title)) return 'a slide without a title';
@@ -82,6 +98,11 @@ function slideOk(s: unknown): string | null {
       return isStr(s.name) && isStr(s.yTitle) && chartOk(s.chart) ? null : 'a commodity slide of another shape';
     case 'outlook':
       return Array.isArray(s.sections) && s.sections.length === 3 && s.sections.every(boxOk) ? null : 'an outlook slide of another shape';
+    case 'recentTable':
+      return strs(s.head) && s.head.length === 5 && Array.isArray(s.rows) && s.rows.every(rowOk) && Array.isArray(s.bullets) && s.bullets.every(richOk)
+        && strs(s.sources) && richOk(s.note) ? null : 'a Recent Market Updates table slide of another shape';
+    case 'recentBullets':
+      return Array.isArray(s.bullets) && s.bullets.every(richOk) ? null : 'a Recent Market Updates bullet slide of another shape';
     default:
       return `a slide of an unknown layout (${String(s.layout)})`;
   }
@@ -139,6 +160,75 @@ export function withBulletRemoved(slide: MarketSlide, path: MarketPath, j: numbe
   if (!Array.isArray(list) || !(j >= 0 && j < list.length)) return slide;
   const out = copy(slide);
   (valueAt(out, path) as string[]).splice(j, 1);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-196: rich text (bold and raised runs) and the arrows of the Recent Market Updates slides, as the live page edits them
+
+/** The runs of a rich text, without empty runs; a plain string is one run. */
+export function runsOf(x: MarketRich): MarketRun[] {
+  return (typeof x === 'string' ? [{ text: x }] : x).filter((r) => r.text !== '');
+}
+export function plainOf(x: MarketRich): string {
+  return runsOf(x).map((r) => r.text).join('');
+}
+/** A rich text as the analyst edits it: **bold** and ^raised^ marks around the runs (the live page's muMarks). */
+export function richMarks(x: MarketRich): string {
+  return runsOf(x).map((r) => { const t = r.sup ? `^${r.text}^` : r.text; return r.bold ? `**${t}**` : t; }).join('');
+}
+/** Typed text with marks read back into runs (the live page's muUnmark): ** turns bold on and off, ^short^ is raised; anything
+ * else, HTML included, stays text. */
+export function richUnmark(typed: string): MarketRun[] {
+  const out: MarketRun[] = [];
+  let bold = false;
+  const push = (t: string, sup = false): void => {
+    if (!t) return;
+    const p = out[out.length - 1];
+    if (p && !!p.bold === bold && !!p.sup === sup) { p.text += t; return; }
+    out.push({ text: t, ...(bold ? { bold: true } : {}), ...(sup ? { sup: true } : {}) });
+  };
+  const s = oneLine(typed);
+  const re = /\*\*|\^([^^\n]{1,12})\^/g;
+  let last = 0;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    push(s.slice(last, m.index));
+    if (m[0] === '**') bold = !bold; else push(m[1] as string, true);
+    last = re.lastIndex;
+  }
+  push(s.slice(last));
+  return out;
+}
+
+/** A copy of the slide with the rich text at `path` read from typed marks; unchanged marks change nothing (the runs stay). */
+export function withRich(slide: MarketSlide, path: MarketPath, typed: string): MarketSlide {
+  const old = valueAt(slide, path);
+  if (path.length === 0 || old === undefined || (richOk(old) && richMarks(old) === typed)) return slide;
+  const out = copy(slide);
+  (valueAt(out, path.slice(0, -1)) as Record<string | number, unknown>)[path[path.length - 1] as string | number] = richUnmark(typed);
+  return out;
+}
+
+/** The five arrows a value may carry (the live page's arrow control), and the words a screen reader says for each. */
+export const ARROW_CHOICES = [
+  { key: 'up-green', dir: 'up', color: 'green', words: 'Up, green' },
+  { key: 'up-red', dir: 'up', color: 'red', words: 'Up, red' },
+  { key: 'down-green', dir: 'down', color: 'green', words: 'Down, green' },
+  { key: 'down-red', dir: 'down', color: 'red', words: 'Down, red' },
+  { key: 'none', dir: 'none', color: '', words: 'No arrow' },
+] as const satisfies ReadonlyArray<{ key: string; dir: MarketArrowDir; color: MarketArrowColour; words: string }>;
+export type ArrowKey = (typeof ARROW_CHOICES)[number]['key'];
+export const ARROW_GLYPH: Record<MarketArrowDir, string> = { up: '\u25B2', down: '\u25BC', none: '' };
+export function arrowKeyOf(v: MarketValue): ArrowKey {
+  return v.dir === 'none' ? 'none' : (`${v.dir}-${v.color === 'red' ? 'red' : 'green'}` as ArrowKey);
+}
+/** A copy of the slide with the arrow of the value at `path` (a path to a value cell) set to `key`. */
+export function withArrow(slide: MarketSlide, path: MarketPath, key: string): MarketSlide {
+  const a = ARROW_CHOICES.find((x) => x.key === key);
+  const v = valueAt(slide, path);
+  if (!a || !valueOk(v) || (v.dir === a.dir && v.color === a.color)) return slide;
+  const out = copy(slide);
+  Object.assign(valueAt(out, path) as MarketValue, { dir: a.dir, color: a.color });
   return out;
 }
 

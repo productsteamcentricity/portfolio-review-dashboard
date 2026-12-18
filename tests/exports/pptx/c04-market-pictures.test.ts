@@ -33,7 +33,7 @@ async function full(store: Store, w: NodeWiring): Promise<{ bytes: Uint8Array; s
   return { bytes, slides: (await slideInventory(bytes, lib.JSZip)).slides, ids: w.last.pptx!.slideIds! };
 }
 const picturesOf = (slides: Slide[]): Slide[] => slides.filter((s) => s.shapes.some((o) => /^C-04 picture/.test(o.name)));
-const BUILT_IN = /<a:t>(EQUITY UPDATE|DEBT UPDATE|COMMODITY UPDATE|OVERALL MARKET UPDATE)<\/a:t>/;
+const BUILT_IN = /<a:t>(EQUITY UPDATE|DEBT UPDATE|COMMODITY UPDATE|OVERALL MARKET UPDATE|RECENT MARKET UPDATES)<\/a:t>/; // W-196: eight built-in slides
 
 test('1. the full deck: one slide for each picture, in order, in place of the month\'s slides; a valid file', async () => {
   const { store, w } = reviewedStore();
@@ -41,7 +41,7 @@ test('1. the full deck: one slide for each picture, in order, in place of the mo
   store.dispatch({ type: 'market-pictures', pictures: [A, B, C] });
   const { bytes, slides, ids } = await full(store, w);
   assert.deepEqual(ids, before.ids, 'the same plan slides: the pictures are C-04, after its divider');
-  assert.equal(before.slides.length - slides.length, 3, 'three pictures for six built-in slides');
+  assert.equal(before.slides.length - slides.length, 5, 'three pictures for the eight built-in slides (W-196)');
   assert.ok(!slides.some((s) => BUILT_IN.test(s.xml)), 'no built-in slide');
   assert.deepEqual(picturesOf(slides).map((s) => s.index), [4, 5, 6]);
   assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market update', 'the divider keeps its title');

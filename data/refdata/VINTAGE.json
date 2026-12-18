@@ -98,7 +98,7 @@
       "class": "P",
       "file": "MARKET_UPDATE.json",
       "records": 2,
-      "sha256": "efdda2d67aaacd0835d5f6f5dcfff7332830572f61ff023d04e3f40b32cd1de7",
+      "sha256": "5a34d873587d08e12ad8c5af2051448d4a8bcf7f912da091f35b630cc9167561",
       "source": "DS-M6 Market Update (Monthly Outlook), Centricity research, read by buildtools/build_market.js"
     },
     "MF_BENCHMARKS": {
