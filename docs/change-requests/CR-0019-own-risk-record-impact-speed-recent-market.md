@@ -3,8 +3,7 @@
 - **Asked:** 18 Dec 2026, the owner, in four messages: the points listed for the current dashboard to be changed; the page opens
   slowly; two "Recent Market Updates" slides to be added as editable slides, "last after the current market update slides", with
   one sentence corrected by him ("October 2026").
-- **Status:** built on `feat/live-cr0019`; goes live only on the owner's "publish". The new dashboard's part goes out on his
-  "release".
+- **Status:** published on 18 Dec 2026 on the owner's "Publish and release" (PR #276), on both dashboards.
 - **Review:** one independent review of the figures and the speed changes (code and finance together): go, with follow-ups, all
   taken up in this change.
 
