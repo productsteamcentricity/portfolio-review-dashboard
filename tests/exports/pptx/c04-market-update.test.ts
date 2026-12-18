@@ -109,7 +109,8 @@ const pageCharts = (D: { slides: MarketSlide[] }) => {
 // ---------------- the deck, read back ----------------
 const unx = (s: string): string => s.replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(Number(d))).replace(/&#x([0-9a-f]+);/gi, (_m, d: string) => String.fromCodePoint(parseInt(d, 16))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 const textOf = (xml: string): string[] => (xml.match(/<a:t>[^<]*<\/a:t>/g) ?? []).map((t) => unx(t.slice(5, -6)));
-const isMarket = (s: Slide): boolean => /<a:t>(EQUITY UPDATE|DEBT UPDATE|COMMODITY UPDATE|OVERALL MARKET UPDATE)<\/a:t>/.test(s.xml);
+// W-196: the two Recent Market Updates slides follow the six (their known answers: c04-recent-market.test.ts)
+const isMarket = (s: Slide): boolean => /<a:t>(EQUITY UPDATE|DEBT UPDATE|COMMODITY UPDATE|OVERALL MARKET UPDATE|RECENT MARKET UPDATES)<\/a:t>/.test(s.xml);
 type Ser = { name: string; cats: string[]; vals: number[] };
 /** The series of a chart part: name, category texts, cached values (this file's own reader of c:ser). */
 function seriesOf(xml: string): Ser[] {
@@ -145,9 +146,9 @@ async function screenDeck(store: Store, req: Parameters<typeof buildScreenDeck>[
 
 test('1. the embedded block holds every sentence and number of the six slides (CR-0017 1b to 1f)', () => {
   assert.equal(D0.label, 'Dec 2026');
-  assert.equal(D0.slides.length, 6, '1b');
+  assert.equal(D0.slides.length, 8, '1b: the six, then the two Recent Market Updates slides (W-196)');
   const page = pageMarketUpdate();
-  assert.ok(page && 'data' in page && page.data.slides.length === 6, 'the page reader gives the same six slides');
+  assert.ok(page && 'data' in page && page.data.slides.length === 8, 'the page reader gives the same eight slides');
   KT.forEach((want, i) => {
     const have = strings(D0.slides[i]).filter((s) => s !== '' && !/^\d+$/.test(s) && !MONTHS.includes(s) && !/^MSCI /.test(s) && !/^(1 Month|1 Year|SIP \(Rupee Crore\)|(FII|DII) Net Value.*)$/.test(s));
     assert.deepEqual(sortS([...new Set(have)]), sortS(want), `1c slide ${i + 1}: every sentence equals the deck's (${want.length})`);
@@ -168,8 +169,8 @@ test('2. the full screen deck builds the six slides natively after the title, wi
   const { out, slides, market } = await screenDeck(store);
   assert.deepEqual(out.slideIds.slice(0, 4), ['C-01', 'C-02', 'C-03:market-update', 'C-04'], 'first section after the title, with its divider');
   assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market update');
-  assert.equal(market.length, 6, '2a');
-  assert.deepEqual(slides.slice(3, 9).map((s) => s.index), market.map((s) => s.index), 'the six slides follow the divider');
+  assert.equal(market.length, 8, '2a: the six and the two Recent Market Updates slides (W-196)');
+  assert.deepEqual(slides.slice(3, 11).map((s) => s.index), market.map((s) => s.index), 'the eight slides follow the divider');
   const all = market.flatMap((s) => textOf(s.xml));
   const chartWords = new Set(['Global Indices Performance', 'Nifty 50', '04-Dec-26', '04-Apr-26', 'Gold', 'Brent Crude', 'Residual Maturity in year', 'Prices (hundred USD)', 'Prices (USD/bbl)']);
   const missing = KT.flat().filter((t) => !all.includes(t) && !all.includes(t.trim()) && !chartWords.has(t));
@@ -243,18 +244,18 @@ test('4. a cell that is not a number is refused in words, the old value stays (C
 test('5. where the slides go: full deck, the section download alone, a pick; left out per slide; edits kept across a family (CR-0017 5a to 5c)', async () => {
   const store = storeOf();
   const own = await screenDeck(store, { scope: 'section', sectionId: 'market-update' });
-  assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], '5c the section download: the six slides and the disclaimer');
-  assert.equal(own.market.length, 6);
+  assert.deepEqual(own.out.slideIds, ['C-04', 'C-05'], '5c the section download: the eight slides and the disclaimer');
+  assert.equal(own.market.length, 8);
   const other = await screenDeck(store, { scope: 'section', sectionId: 'portfolio-overview' });
   assert.equal(other.market.length, 0, '5b another section does not carry them');
   const picked = await screenDeck(store, { scope: 'picked', ids: ['C-04', 'C-08'] });
-  assert.equal(picked.market.length, 6, '5a a pick carries them');
+  assert.equal(picked.market.length, 8, '5a a pick carries them');
   // left out of the deck, slide by slide; every slide out: C-04 unavailable with its reason
   store.dispatch({ type: 'market-exclude', index: 1, on: true });
   store.dispatch({ type: 'market-exclude', index: 4, on: true });
   const five = await screenDeck(store);
-  assert.deepEqual(five.market.map((s) => textOf(s.xml)[0]), ['EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE']);
-  for (const i of [0, 2, 3, 5]) store.dispatch({ type: 'market-exclude', index: i, on: true });
+  assert.deepEqual(five.market.map((s) => textOf(s.xml)[0]), ['EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', 'RECENT MARKET UPDATES', 'RECENT MARKET UPDATES']);
+  for (const i of [0, 2, 3, 5, 6, 7]) store.dispatch({ type: 'market-exclude', index: i, on: true });
   const plan = deckPlanOf(deckInputsOf(store.get())!);
   const c04 = plan.manifest.slides.find((s) => s.id === 'C-04')!;
   assert.deepEqual([c04.dataPresent, c04.reason], [false, MARKET_ALL_EXCLUDED]);
@@ -278,7 +279,7 @@ test('6. layout: every shape on the slide; a text half as long again still fits;
   const deck = (d: MarketDeck) => deckOf((pptx) => renderC04(pptx, d, { logo: LOGO, previewMarker: MARKER, measure: cambria }));
   const all = marketDeckOf(D0, NO_MARKET) as MarketDeck;
   const base = await deck(all);
-  assert.deepEqual(base.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1, 1, 1, 1, 1, 1], '6a one logo per slide');
+  assert.deepEqual(base.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1, 1, 1, 1, 1, 1, 1, 1], '6a one logo per slide (eight slides, W-196)');
   for (const s of base.inv.slides) assertContentArea(s);
   const long = copy(all);
   const grow = (o: Record<string, unknown>): void => {
@@ -352,7 +353,7 @@ test('F2 (D201): every C-04 slide says its month in the footnote place, from the
   assert.deepEqual([editionMonth('Dec 2026'), editionMonth('Sept 2026'), editionMonth(null), editionMonth('  ')], ['December 2026', 'September 2026', null, null]);
   assert.equal(marketFootnote('Dec 2026'), 'Market update as of December 2026');
   const { market } = await screenDeck(storeOf());
-  assert.equal(market.length, 6);
+  assert.equal(market.length, 8);
   for (const s of market) {
     const f = s.shapes.filter((o) => o.name === 'chrome footnote');
     assert.deepEqual(f.map((o) => o.text), ['Market update as of December 2026'], `slide ${s.index}`);

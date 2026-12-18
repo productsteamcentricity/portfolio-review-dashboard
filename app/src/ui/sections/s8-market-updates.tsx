@@ -5,6 +5,10 @@
 // (AppState.market): kept when the family changes, lost on reload, read by the deck's C-04. Everything typed is text: Preact
 // places it as text in the fields and the drawing, never as markup.
 //
+// W-196: the two Recent Market Updates slides (the live page's CR-0019) come last: the country table, every heading, label and
+// value cell a text field, each value's arrow a small control; bullets of bold and raised runs, shown formatted and edited as
+// text with the live page's marks (**bold**, ^raised^) while the field has the focus; the source lines and the note.
+//
 // W-183: "Replace with pictures", the live page's "Upload images": the analyst's own PNG or JPEG pictures in place of the month's
 // slides, in the order the file window gives them, each shown as the deck draws it, left out, moved or removed here. They are the
 // store's too (AppState.market.pictures): in memory only. "Back to this month's slides" brings the built-in slides back with the
@@ -17,14 +21,16 @@ import { Group } from '../components/group.tsx';
 import { focusFirst } from '../focus.ts';
 import { pageMarketUpdate } from '../../data/market-update-source.ts';
 import {
-  chartDrawing, marketSlidesOf, marketSourceText, MARKET_NONE, parseChartNumber, PICTURE_LIMITS, pictureStretched, readMarketPictures,
-  withBulletAdded, withBulletRemoved, withValue,
-  type MarketChart, type MarketPath, type MarketPicture, type MarketSlide, type MarketSlideView, type PictureReader,
+  ARROW_CHOICES, ARROW_GLYPH, arrowKeyOf, chartDrawing, marketSlidesOf, marketSourceText, MARKET_NONE, parseChartNumber, PICTURE_LIMITS, pictureStretched,
+  readMarketPictures, richMarks, runsOf, withArrow, withBulletAdded, withBulletRemoved, withRich, withValue,
+  type MarketChart, type MarketPath, type MarketPicture, type MarketRich, type MarketSlide, type MarketSlideView, type MarketValue, type PictureReader,
+  type RecentBulletsSlide, type RecentTableSlide,
 } from '../../views/market-update.ts';
 
 export const MARKET_LEAD = 'Click any title, bullet, box or note to change it; open “Chart data” under a chart to change its labels and numbers, and the chart redraws.';
 export const MARKET_KEPT = 'Edits are kept when you load another family and are lost when the page is reloaded, like the uploaded files.';
 export const MARKET_DECK = 'The slides go into the deck from the Downloads panel: the full deck, or the Market update section alone.';
+export const MARKET_RICH = 'Click a bullet or the note to change it: while you type, **two stars** around words make them bold and ^carets^ raise them (as in 11^th^).';
 
 // W-183: the words of the pictures
 export const PICTURES_HELP = `PNG or JPEG, several at once, up to ${PICTURE_LIMITS.maxPictures} pictures of ${PICTURE_LIMITS.maxBytes / (1024 * 1024)} MB each. They keep the order your computer gives them in, and a new choice replaces all the pictures in use.`;
@@ -56,6 +62,9 @@ const pictures = (n: number): string => `${n} ${n === 1 ? 'picture' : 'pictures'
 
 type Edit = {
   set(path: MarketPath, value: string | number): void;
+  /** W-196: a rich text typed with marks, and an arrow chosen (ARROW_CHOICES key). */
+  rich(path: MarketPath, typed: string): void;
+  arrow(path: MarketPath, key: string): void;
   add(path: MarketPath): void;
   remove(path: MarketPath, j: number): void;
   say(text: string): void;
@@ -150,6 +159,8 @@ export function S8MarketUpdates({ store, state }: { store: Store; state: AppStat
       {views.map((v) => {
         const edit: Edit = {
           set: (path, value) => store.dispatch({ type: 'market-slide', index: v.index, slide: withValue(v.slide, path, value) }),
+          rich: (path, typed) => { const slide = withRich(v.slide, path, typed); if (slide !== v.slide) store.dispatch({ type: 'market-slide', index: v.index, slide }); },
+          arrow: (path, key) => { const slide = withArrow(v.slide, path, key); if (slide !== v.slide) store.dispatch({ type: 'market-slide', index: v.index, slide }); },
           add: (path) => store.dispatch({ type: 'market-slide', index: v.index, slide: withBulletAdded(v.slide, path) }),
           remove: (path, j) => store.dispatch({ type: 'market-slide', index: v.index, slide: withBulletRemoved(v.slide, path, j) }),
           say: setMessage,
@@ -336,6 +347,8 @@ function Body({ d, n, edit }: { d: MarketSlide; n: number; edit: Edit }): Compon
       </>
     );
   }
+  if (d.layout === 'recentTable') return <RecentTable d={d} n={n} edit={edit} />;
+  if (d.layout === 'recentBullets') return <RecentBullets d={d} n={n} edit={edit} />;
   return (
     <>
       {d.sections.map((sec, k) => (
@@ -400,5 +413,114 @@ export function Chart({ c, path, edit, label, title }: { c: MarketChart; path: M
         </table>
       </details>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// W-196: the Recent Market Updates slides
+
+/** A rich text: shown with its bold and raised runs; while it has the focus, a field of plain text with the marks. Leaving
+ * it stores the runs read back from the marks, and only when the text changed (an untouched bullet keeps its runs). */
+export function RichEd({ value, path, edit, label, help }: { value: MarketRich; path: MarketPath; edit: Edit; label: string; help: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (draft !== null && field.current && document.activeElement !== field.current) field.current.focus(); }, [draft !== null]);
+  if (draft === null) {
+    const runs = runsOf(value);
+    return (
+      <span class="mu-rich" tabIndex={0} role="textbox" aria-label={label} aria-describedby={help} onFocus={() => setDraft(richMarks(value))}>
+        {runs.length === 0 ? <span class="mu-empty">(empty)</span> : runs.map((r, i) => {
+          const t = r.sup ? <sup>{r.text}</sup> : r.text;
+          return r.bold ? <b key={i}>{t}</b> : <span key={i}>{t}</span>;
+        })}
+      </span>
+    );
+  }
+  return (
+    <textarea ref={field} class="mu-ed mu-rich-ed" value={draft} aria-label={label} aria-describedby={help} spellcheck={false} rows={Math.max(1, Math.ceil(draft.length / 110))}
+      onInput={(e) => setDraft(e.currentTarget.value)}
+      onBlur={(e) => { const t = e.currentTarget.value; setDraft(null); edit.rich(path, t); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+  );
+}
+
+function RichBullets({ items, path, edit, label, help }: { items: readonly MarketRich[]; path: MarketPath; edit: Edit; label: string; help: string }) {
+  return (
+    <>
+      <ul class="mu-ul mu-rul">
+        {items.map((t, j) => (
+          <li key={`${j}:${items.length}`}>
+            <RichEd value={t} path={[...path, j]} edit={edit} label={`${label}, bullet ${j + 1}`} help={help} />
+            <button type="button" class="mu-x" aria-label={`Remove ${label.toLowerCase()}, bullet ${j + 1}`} title="Remove this bullet" onClick={() => edit.remove(path, j)}>×</button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" class="mu-add" aria-label={`Add a bullet to ${label}`} onClick={() => edit.add(path)}>+ Add a bullet</button>
+    </>
+  );
+}
+
+/** A value's arrow, and the small control that sets it: up or down, green or red, or none (named for a screen reader). */
+function Arrow({ v, path, edit, label }: { v: MarketValue; path: MarketPath; edit: Edit; label: string }) {
+  const key = arrowKeyOf(v);
+  return (
+    <>
+      {v.dir !== 'none' ? <span class={`mu-ra mu-ra-${v.color || 'green'}`} aria-hidden="true">{ARROW_GLYPH[v.dir]}</span> : null}
+      <select class="mu-arw" aria-label={`${label} arrow`} title="Arrow" value={key} onChange={(e) => edit.arrow(path, e.currentTarget.value)}>
+        {ARROW_CHOICES.map((a) => <option key={a.key} value={a.key} selected={a.key === key}>{a.dir === 'none' ? a.words : `${ARROW_GLYPH[a.dir]} ${a.words}`}</option>)}
+      </select>
+    </>
+  );
+}
+
+function RecentTable({ d, n, edit }: { d: RecentTableSlide; n: number; edit: Edit }) {
+  const L = (what: string) => `Slide ${n} ${what}`;
+  const help = `market-rich-help-${n}`;
+  const country = (k: number) => d.head[k + 1] || `column ${k + 1}`;
+  return (
+    <>
+      <table class="mu-rt">
+        <thead>
+          <tr>
+            <th scope="col" colSpan={2}><Ed value={d.head[0] ?? ''} path={['head', 0]} edit={edit} label={L('table heading 1')} /></th>
+            {[1, 2, 3, 4].map((k) => <th scope="col" key={k}><Ed value={d.head[k] ?? ''} path={['head', k]} edit={edit} label={L(`table heading ${k + 1}`)} /></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {d.rows.map((r, i) => (
+            <tr key={i}>
+              {[0, 1].map((j) => <td class="mu-rl" key={j}><Ed value={r.labels[j] ?? ''} path={['rows', i, 'labels', j]} edit={edit} label={L(`row ${i + 1} label ${j + 1}`)} /></td>)}
+              {r.values.map((v, j) => {
+                const what = L(`row ${i + 1} ${r.labels[1] || r.labels[0] || ''}, ${country(j)}`.replace(/\s+,/, ','));
+                return (
+                  <td class="mu-rv" key={j}>
+                    <span class="mu-rv-in">
+                      <Ed value={v.text} path={['rows', i, 'values', j, 'text']} edit={edit} label={`${what} value`} />
+                      <Arrow v={v} path={['rows', i, 'values', j]} edit={edit} label={what} />
+                    </span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="mu-lead" id={help}>{MARKET_RICH}</p>
+      <div class="mu-rb"><RichBullets items={d.bullets} path={['bullets']} edit={edit} label={L('bullets')} help={help} /></div>
+      <div class="mu-rf">
+        <div class="mu-rs">{d.sources.map((t, k) => <Ed key={k} value={t} path={['sources', k]} edit={edit} label={L(`source line ${k + 1}`)} />)}</div>
+        <div class="mu-rn"><RichEd value={d.note} path={['note']} edit={edit} label={L('note')} help={help} /></div>
+      </div>
+    </>
+  );
+}
+
+function RecentBullets({ d, n, edit }: { d: RecentBulletsSlide; n: number; edit: Edit }) {
+  const help = `market-rich-help-${n}`;
+  return (
+    <>
+      <p class="mu-lead" id={help}>{MARKET_RICH}</p>
+      <div class="mu-rb mu-rb2"><RichBullets items={d.bullets} path={['bullets']} edit={edit} label={`Slide ${n} bullets`} help={help} /></div>
+    </>
   );
 }
