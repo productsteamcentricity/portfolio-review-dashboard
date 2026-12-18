@@ -1,0 +1,475 @@
+{
+ "about": "The two Recent Market Updates slides of the month, transcribed from the owner's slides (data as on 11 Dec 2026), with the owner's correction of 18 Dec 2026 (slide 2, bullet 1: \"up from 6.09% in October 2026\"). Read by buildtools/build_market.js --recent.",
+ "slides": [
+  {
+   "layout": "recentTable",
+   "title": "RECENT MARKET UPDATES",
+   "head": [
+    "Country",
+    "India",
+    "United States",
+    "China",
+    "Japan"
+   ],
+   "rows": [
+    {
+     "labels": [
+      "Current (YoY)",
+      "GDP Annual Growth Rate"
+     ],
+     "values": [
+      {
+       "text": "7.90%",
+       "dir": "up",
+       "color": "green"
+      },
+      {
+       "text": "2.30%",
+       "dir": "up",
+       "color": "green"
+      },
+      {
+       "text": "4.50%",
+       "dir": "up",
+       "color": "green"
+      },
+      {
+       "text": "1.10%",
+       "dir": "up",
+       "color": "green"
+      }
+     ]
+    },
+    {
+     "labels": [
+      "Current  (YoY)",
+      "Inflation"
+     ],
+     "values": [
+      {
+       "text": "6.17%",
+       "dir": "up",
+       "color": "red"
+      },
+      {
+       "text": "3.70%",
+       "dir": "up",
+       "color": "red"
+      },
+      {
+       "text": "0.60%",
+       "dir": "down",
+       "color": "green"
+      },
+      {
+       "text": "2.30%",
+       "dir": "up",
+       "color": "red"
+      }
+     ]
+    },
+    {
+     "labels": [
+      "10Y",
+      "Bond Yield"
+     ],
+     "values": [
+      {
+       "text": "7.23%",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "4.87%",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "1.51%",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "2.55%",
+       "dir": "down",
+       "color": "red"
+      }
+     ]
+    },
+    {
+     "labels": [
+      "",
+      "GDP Annual Growth Rate (2024)"
+     ],
+     "values": [
+      {
+       "text": "6.50%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "2.80%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "5.00%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "0.10%",
+       "dir": "none",
+       "color": ""
+      }
+     ]
+    },
+    {
+     "labels": [
+      "",
+      "GDP Annual Growth Rate (2023)"
+     ],
+     "values": [
+      {
+       "text": "9.20%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "2.90%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "5.40%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "1.50%",
+       "dir": "none",
+       "color": ""
+      }
+     ]
+    },
+    {
+     "labels": [
+      "",
+      "GDP Annual Growth Rate (2022)"
+     ],
+     "values": [
+      {
+       "text": "7.60%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "2.50%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "3.10%",
+       "dir": "none",
+       "color": ""
+      },
+      {
+       "text": "0.90%",
+       "dir": "none",
+       "color": ""
+      }
+     ]
+    },
+    {
+     "labels": [
+      "10Y Equity Returns*",
+      "CAGR"
+     ],
+     "values": [
+      {
+       "text": "12.18%",
+       "dir": "up",
+       "color": "green"
+      },
+      {
+       "text": "12.07%",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "(0.10%) ",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "11.58%",
+       "dir": "down",
+       "color": "red"
+      }
+     ]
+    },
+    {
+     "labels": [
+      "10Y USD Returns",
+      "CAGR"
+     ],
+     "values": [
+      {
+       "text": "8.68%",
+       "dir": "up",
+       "color": "green"
+      },
+      {
+       "text": "12.07%",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "0.23%",
+       "dir": "down",
+       "color": "red"
+      },
+      {
+       "text": "7.88%",
+       "dir": "down",
+       "color": "red"
+      }
+     ]
+    }
+   ],
+   "bullets": [
+    [
+     {
+      "text": "Major central banks have maintained a tightening bias amid persistent inflationary pressures. The US Federal Reserve raised interest rates by 25 bps to 4.00%–4.25% in December and signalled further increases in 2027. In India, the RBI raised the repo rate by 50 bps to 6.0%, retaining its calibrated tightening stance as inflation moved above the 6% tolerance threshold."
+     }
+    ],
+    [
+     {
+      "text": "Concerns around the profitability of large-scale AI investments have intensified, triggering volatility in global technology stocks. Increasing reliance on debt financing for data-centre expansion and AI infrastructure is also raising concerns around credit quality and the sustainability of investment returns. This has reinforced the importance of earnings visibility, cash-flow generation and disciplined capital allocation."
+     }
+    ]
+   ],
+   "sources": [
+    "Source : World Bank, Trading Economics, Investing.com, IMF, The Economist",
+    "For 10 Yr Equity Trailing Returns.",
+    "Index Used: India – Nifty 50 , US – S&P 500 (US500), China - Hang Seng (HK50), Japan - Nikkei 225 (JP225)"
+   ],
+   "note": [
+    {
+     "text": "*Data as on December 11"
+    },
+    {
+     "text": "th,",
+     "sup": true
+    },
+    {
+     "text": " 2026"
+    }
+   ]
+  },
+  {
+   "layout": "recentBullets",
+   "title": "RECENT MARKET UPDATES",
+   "bullets": [
+    [
+     {
+      "text": "For November 2026, "
+     },
+     {
+      "text": "India’s CPI inflation",
+      "bold": true
+     },
+     {
+      "text": " (year-on-year) "
+     },
+     {
+      "text": "increased to 6.17%,",
+      "bold": true
+     },
+     {
+      "text": " up from 6.09% in October 2026."
+     }
+    ],
+    [
+     {
+      "text": "India's industrial growth accelerated sharply to "
+     },
+     {
+      "text": "13.2% in October 2026",
+      "bold": true
+     },
+     {
+      "text": " from 6.7% in September, signaling a strong pickup in industrial activity and economic momentum."
+     }
+    ],
+    [
+     {
+      "text": "10-year benchmark government bond yield",
+      "bold": true
+     },
+     {
+      "text": " closed at "
+     },
+     {
+      "text": "7.23%",
+      "bold": true
+     },
+     {
+      "text": " as of 11"
+     },
+     {
+      "text": "th",
+      "sup": true
+     },
+     {
+      "text": " December 2026."
+     }
+    ],
+    [
+     {
+      "text": "The domestic equity markets "
+     },
+     {
+      "text": "(Nifty 50)",
+      "bold": true
+     },
+     {
+      "text": " was "
+     },
+     {
+      "text": "down",
+      "bold": true
+     },
+     {
+      "text": " by "
+     },
+     {
+      "text": "0.87%",
+      "bold": true
+     },
+     {
+      "text": " in December as of 11"
+     },
+     {
+      "text": "th",
+      "sup": true
+     },
+     {
+      "text": " December 2026."
+     }
+    ],
+    [
+     {
+      "text": "The US broader index "
+     },
+     {
+      "text": "(S&P 500)",
+      "bold": true
+     },
+     {
+      "text": " was "
+     },
+     {
+      "text": "down",
+      "bold": true
+     },
+     {
+      "text": " by "
+     },
+     {
+      "text": "3.30%",
+      "bold": true
+     },
+     {
+      "text": " in December as of 11"
+     },
+     {
+      "text": "th",
+      "sup": true
+     },
+     {
+      "text": " December 2026."
+     }
+    ],
+    [
+     {
+      "text": " "
+     },
+     {
+      "text": "Consumer prices",
+      "bold": true
+     },
+     {
+      "text": " in the US stood at "
+     },
+     {
+      "text": "3.70%",
+      "bold": true
+     },
+     {
+      "text": " in November 2026. "
+     },
+     {
+      "text": "US 10Y Yield is at 4.87%",
+      "bold": true
+     },
+     {
+      "text": " as 11"
+     },
+     {
+      "text": "th",
+      "sup": true
+     },
+     {
+      "text": " December 2026."
+     }
+    ],
+    [
+     {
+      "text": " India’s foreign exchange reserves decreased by "
+     },
+     {
+      "text": "$0.80 billion",
+      "bold": true
+     },
+     {
+      "text": " to "
+     },
+     {
+      "text": "$698.59 billion",
+      "bold": true
+     },
+     {
+      "text": " as of 4"
+     },
+     {
+      "text": "th",
+      "sup": true
+     },
+     {
+      "text": " "
+     },
+     {
+      "text": "December 2026",
+      "bold": true
+     },
+     {
+      "text": "."
+     }
+    ],
+    [
+     {
+      "text": " Brent is trading in the range of "
+     },
+     {
+      "text": "$85- 95",
+      "bold": true
+     },
+     {
+      "text": " per barrel."
+     }
+    ]
+   ]
+  }
+ ]
+}

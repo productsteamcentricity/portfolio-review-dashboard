@@ -46,7 +46,11 @@ if (B.STOCK_INFO) { const n = Object.keys(B.STOCK_INFO).length, o = Object.keys(
 if (B.STOCK_RET) { const n = Object.keys(B.STOCK_RET).length; const withR = Object.values(B.STOCK_RET).filter(v => v.r['1Y'] != null).length; ok('STOCK_RET ' + n + ' companies (was ' + Object.keys(REF.STOCK_RET).length + '), ' + withR + ' with a 1Y return'); }
 if (B.MF_ER_TABLE) { const n = Object.keys(B.MF_ER_TABLE).length; const nullR = Object.values(B.MF_ER_TABLE).filter(v => v.r == null).length; ok('MF_ER_TABLE ' + n + ' entries, r null ' + nullR); }
 if (B.FUND_MGR) { const n = Object.keys(B.FUND_MGR).length; const cur = Object.values(B.FUND_MGR).filter(v => v.stints.some(s => s.cur)).length; ok('FUND_MGR ' + n + ' schemes (was ' + Object.keys(REF.FUND_MGR).length + '), ' + cur + ' with a currently-serving manager; meta ' + JSON.stringify(B.FUND_MGR_META)); }
-if (B.MARKET_UPDATE_DATA) { const d = B.MARKET_UPDATE_DATA; if (!d.slides || d.slides.length !== 6) fail('MARKET_UPDATE_DATA holds ' + (d.slides || []).length + ' slides, not 6'); else ok('MARKET_UPDATE_DATA 6 editable slides (' + d.slides.map(x => x.layout).join(', ') + ')' + (d.label ? ', ' + d.label : '')); }
+if (B.MARKET_UPDATE_DATA) { const d = B.MARKET_UPDATE_DATA, n = (d.slides || []).length;
+  /* CR-0019: six monthly slides, or eight with the two Recent Market Updates slides (build_market.js --recent) */
+  let why = ''; if (n === 8) { try { require('./build_market.js').checkRecent(d.slides.slice(6)); } catch (e) { why = e.message; } }
+  if (n !== 6 && n !== 8) fail('MARKET_UPDATE_DATA holds ' + n + ' slides, not 6 or 8'); else if (why) fail('MARKET_UPDATE_DATA slides 7 and 8: ' + why);
+  else ok('MARKET_UPDATE_DATA ' + n + ' editable slides (' + d.slides.map(x => x.layout).join(', ') + ')' + (d.label ? ', ' + d.label : '')); }
 if (B.MARKET_UPDATE_IMAGES) ok('MARKET_UPDATE_IMAGES ' + B.MARKET_UPDATE_IMAGES.length + ' slides, ' + B.MARKET_UPDATE_IMAGES.reduce((t, s) => t + s.length, 0).toLocaleString() + ' bytes');
 console.log('== dates');
 console.log('  was ' + JSON.stringify(REF.DATA_DATES)); console.log('  now ' + JSON.stringify(B.DATA_DATES));
