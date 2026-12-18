@@ -201,7 +201,11 @@ const PAIR_NEW =
 
 const AP = "(function(x,s){ return x&&x.allPct?x.allPct[s]:null; })";
 
-applyPatch('CR-0019 own risk record, impact shares, commodity-sector equity funds', [
+/* Round 1. Round 2 below rewrites text this round wrote (the renamed-scheme table, the end of the matcher), so a page that
+   already carries round 1 (its matcher is there) skips it as a whole; a base page takes it. */
+const ROUND1_PRESENT = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8').indexOf('function mfaRiskMatcher(') >= 0;
+if (ROUND1_PRESENT) console.log('patch  : CR-0019 round 1 already applied (skipped as a whole)');
+else applyPatch('CR-0019 own risk record, impact shares, commodity-sector equity funds', [
   { label: 'parsers: one risk matcher for the screen and the deck', from: GATE_OLD, to: GATE_NEW },
   { label: 'MF Analysis tab: the matcher', from: TAB_OLD, to: TAB_NEW },
   { label: 'MF Analysis tab: a fund by the name it was identified by', from: '      var rd=fuzzyMatch(h.name)||{};\n', to: '      var rd=riskOf(h)||{};\n' },
@@ -273,4 +277,38 @@ applyPatch('CR-0019 own risk record, impact shares, commodity-sector equity fund
   { label: 'overlap reads it',
     from: '      if (isCommodity(h)) return;  // pure commodity funds (gold/silver) excluded per spec\n',
     to: '      if (h.ltCommodity) return;  // CR-0019: funds that hold a commodity itself (gold/silver) excluded per spec\n' },
+]);
+
+/* ---- Round 2 (same change request): one fund, one set of ratios, one age ----
+   a. A renamed scheme is dated by the key its record is found by (its present name), on the tab and the slide, as the
+      new dashboard dates it (mf-analysis.ts ageStatus reads the identified key).
+   b. The drafted rebalancing rationale reads the ratios through the same five-year gate and mask as the tab.
+   c. Line 23 of data/owner/fund-aliases.json (the Moderator's decision D233, 18 Dec 2026): the former ICICI Pru Pharma
+      Healthcare & Diagnostics (P.H.D) Fund is ICICI Pru Healthcare Fund.
+   A separate applyPatch, so a page that carries the edits above takes only these, and a base page takes both. */
+applyPatch('CR-0019 round 2: the age of a renamed scheme, the gate in the rationale, line 23', [
+  { label: 'matcher note: the rule in plain words',
+    from: "a record that shares only part of the name is another fund's and is not used.",
+    to: "a record that shares only part of the name is not used." },
+  { label: 'renamed schemes: line 23',
+    from: '"baroda best in class strategy fund":["Baroda BNP Paribas ESG Best-in-class Strategy Fund-Reg(G)","Baroda BNP Paribas ESG Best-in-class Strategy Fund(G)-Direct Plan"]};\n',
+    to: '"baroda best in class strategy fund":["Baroda BNP Paribas ESG Best-in-class Strategy Fund-Reg(G)","Baroda BNP Paribas ESG Best-in-class Strategy Fund(G)-Direct Plan"],' +
+        '"icici pru pharma healthcare diagnostics p h d fund":["ICICI Pru Healthcare Fund-(G)","ICICI Pru Healthcare Fund-(G)-Direct Plan"]};\n' },
+  { label: 'matcher: the holding as the gate dates it',
+    from: '    return match;\n  }\n  try{ window.MFA_GATE=',
+    to: '    /* the holding as the five-year gate reads it: a renamed scheme is dated by its present name, the key its record\n' +
+        '       is found by; any other holding as it stands */\n' +
+        '    match.gateHolding=function(h){ var t=mfaRenamed(h&&h.name,perf); return t?Object.assign({},h,{perfKey:t}):h; };\n' +
+        '    return match;\n  }\n  try{ window.MFA_GATE=' },
+  { label: 'tab: the gate dates a renamed scheme by its present name',
+    from: "window.MFA_GATE.status(h,rd,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))",
+    to: "window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(h):h),rd,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))" },
+  { label: 'slide: the same',
+    from: "window.MFA_GATE.status(h,rd,REF,(model.meta.dataDates.risk||model.meta.dataDates.performance))",
+    to: "window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(h):h),rd,REF,(model.meta.dataDates.risk||model.meta.dataDates.performance))" },
+  { label: 'rebalancing rationale: the same gate and mask as the tab',
+    from: "        var _r=riskOf(hh);\n        if(!_r){ _mfaMiss[hh.name]=1; return; }\n",
+    to: "        var _r=riskOf(hh);\n        if(!_r){ _mfaMiss[hh.name]=1; return; }\n" +
+        "        /* CR-0019: a fund the tab blanks (under five years, or its age unknown) has no ratios here either */\n" +
+        "        if(window.MFA_GATE && window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(hh):hh),_r,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))!=='ok') _r=window.MFA_GATE.mask(_r);\n" },
 ]);

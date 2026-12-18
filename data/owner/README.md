@@ -5,7 +5,7 @@ enters a table only after the owner's approval; nothing here is generated. See [
 
 | File | Content | Decision | Read by |
 |---|---|---|---|
-| `fund-aliases.json` | Renamed schemes (lines 1 to 17): an old scheme name and the renamed fund's Regular and Direct vendor keys, each line with public evidence and the rename date where known. Lines 18 to 22 are not renames: each is AMFI's official spelling of a scheme the vendor spells differently, tied to the target by the AMFI scheme code | PD-36 (OD-5), approved line by line by the owner: lines 1 to 9 and 11 to 17 on 25 Nov 2026, lines 18 to 22 on 28 Nov 2026 (each of those lines carries its own date and approver) | `app/src/engine/match/owner-aliases.ts` (sprint 2a, KI-050) |
+| `fund-aliases.json` | Renamed schemes (lines 1 to 17): an old scheme name and the renamed fund's Regular and Direct vendor keys, each line with public evidence and the rename date where known. Line 23 (the Moderator's decision D233, 18 Dec 2026, which the owner may overturn) is the P.H.D fund renamed ICICI Pru Healthcare, found from the data (same house and inception date). Lines 18 to 22 are not renames: each is AMFI's official spelling of a scheme the vendor spells differently, tied to the target by the AMFI scheme code | PD-36 (OD-5), approved line by line by the owner: lines 1 to 9 and 11 to 17 on 25 Nov 2026, lines 18 to 22 on 28 Nov 2026 (each of those lines carries its own date and approver) | `app/src/engine/match/owner-aliases.ts` (sprint 2a, KI-050) |
 
 ## Fund aliases: rules
 

@@ -41,16 +41,16 @@ const one = (over: Record<string, unknown> = {}, top: Record<string, unknown> = 
 });
 
 describe('owner fund aliases: the file', () => {
-  test('21 owner-approved lines under PD-36: 16 of 25 Nov 2026 and lines 18 to 22 of 28 Nov 2026; line 10 on hold and absent', () => {
+  test('22 lines: 21 owner-approved under PD-36 (16 of 25 Nov 2026, lines 18 to 22 of 28 Nov 2026) and line 23, the Moderator\'s decision D233 of 18 Dec 2026; line 10 on hold and absent', () => {
     assert.equal(table.decision, 'PD-36');
     assert.equal(table.approved, '2026-11-25');
     const lines = [...table.byKey.values()].map((a) => a.line).sort((a, b) => a - b);
-    assert.deepEqual(lines, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+    assert.deepEqual(lines, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
     // The file's date is that of lines 1 to 17; a later line says when and by whom it was approved.
     for (const a of table.byKey.values()) {
-      assert.deepEqual([a.approved, a.approvedBy], a.line >= 18 ? ['2026-11-28', 'the owner'] : [undefined, undefined], `line ${a.line}`);
+      assert.deepEqual([a.approved, a.approvedBy], a.line === 23 ? ['2026-12-18', 'the Moderator (D233; the owner may overturn it)'] : a.line >= 18 ? ['2026-11-28', 'the owner'] : [undefined, undefined], `line ${a.line}`);
     }
-    for (const raw of FILE.aliases) if ((raw.line as number) >= 18) assert.equal(raw.renamed, null, `line ${String(raw.line)} is a spelling, not a rename`);
+    for (const raw of FILE.aliases) if ((raw.line as number) >= 18 && (raw.line as number) <= 22) assert.equal(raw.renamed, null, `line ${String(raw.line)} is a spelling, not a rename`);
   });
 
   test('a line\'s own approval: both fields or neither, a date on or after the file\'s', () => {
@@ -115,15 +115,15 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
   }
 
   /* Without its alias, what the new build's matcher (NEW_BUILD_MATCHING: KI-036, KI-101, the stricter regime the owner
-   * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Nineteen give no
-   * match (the five AMFI spellings of lines 18 to 22 among them); two (lines 12 and 13, the Multicap renames) still give
+   * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Twenty give no
+   * match (the five AMFI spellings of lines 18 to 22 and line 23 among them); two (lines 12 and 13, the Multicap renames) still give
    * another fund, which their aliases cover. Any change here shows. */
   const WITHOUT_ALIAS: Readonly<Record<number, string | null>> = {
     1: null, 2: null, 3: null, 4: null,
     5: null, 6: null, 7: null,
     8: null, 9: null, 11: null, 12: 'Kotak Multi Cap Fund-Reg(G)', 13: 'Motilal Oswal Multi Cap Fund-Reg(G)', 14: null, 15: null, 16: null,
     17: null,
-    18: null, 19: null, 20: null, 21: null, 22: null,
+    18: null, 19: null, 20: null, 21: null, 22: null, 23: null,
   };
   test('per line: without the alias, the corrected matcher gives no match or the recorded other fund; with it, the right fund', (t) => {
     const corrected = { ...NEW_BUILD_MATCHING };
@@ -465,13 +465,13 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
     assert.equal(lineOf(`${a.oldName} (Formerly Known as Zeta Plan)`, false), undefined, 'the legacy key alone does not find it');
   });
 
-  test('the parser refuses two lines that share one second-normaliser key; today\'s file has 21 distinct ones', () => {
+  test('the parser refuses two lines that share one second-normaliser key; today\'s file has 22 distinct ones', () => {
     const line = (n: number, oldName: string, to: string): Record<string, unknown> => ({ line: n, oldName, key: nameKey(oldName), regular: `${to} Fund-Reg(G)`, direct: `${to} Fund(G)-Direct Plan`, evidence: ['https://example.org/notice'] });
     assert.notEqual(nameKey('Zeta Multicap Fund'), nameKey('Zeta Multi - Cap Fund'));
     const two = { table: 'fund-aliases', decision: 'PD-36', approved: '2026-11-25', aliases: [line(1, 'Zeta Multicap Fund', 'Zeta A'), line(2, 'Zeta Multi - Cap Fund', 'Zeta B')] };
     assert.throws(() => parseOwnerAliases(two), /lines 1 and 2 share the second-normaliser key "zeta multicap fund"/);
-    assert.equal(table.byKeyV2.size, 21);
-    assert.equal(table.byKey.size, 21);
+    assert.equal(table.byKeyV2.size, 22);
+    assert.equal(table.byKey.size, 22);
   });
 
   test('the legacy path is untouched: without options (as the tax engine calls the matcher) the owner\'s list is not asked; with the legacy normaliser there is no second key', () => {
