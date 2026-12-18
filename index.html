@@ -7477,7 +7477,18 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
 (function(){
   var REF = window.REFDATA, E = window.ENGINE;
   try{ if(window.ChartDataLabels) Chart.register(window.ChartDataLabels); }catch(e){}
-  var activeRef = JSON.parse(JSON.stringify(REF));   // mutable working copy (embedded defaults)
+  /* mutable working copy (embedded defaults). CR-0019: each part is copied from REF by the same JSON round trip
+     the first time it is read (or not at all when an upload replaces it first), not all of it while the page opens */
+  var activeRef = (function(src){
+    var o={};
+    Object.keys(src).forEach(function(k){
+      function put(v){ Object.defineProperty(o,k,{value:v,writable:true,enumerable:true,configurable:true}); return v; }
+      Object.defineProperty(o,k,{enumerable:true,configurable:true,
+        get:function(){ return put(JSON.parse(JSON.stringify(src[k]))); },
+        set:function(v){ put(v); }});
+    });
+    return o;
+  })(REF);
   var model=null, charts=[], currentRows=null, currentFamily=null, currentDate=null;
   var anScope=null, anCache={}, anCharts=[];   // Equity/Debt look-through scope (null=Family Level, else client name)
   document.getElementById('ddA').textContent = (REF.DATA_DATES||{}).analytics||'—';
@@ -7881,6 +7892,42 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     if(key==='aia') return !!(mdl.holdings && mdl.holdings.length);
     return true;
   }
+  /* CR-0019 quick pauses: begin */
+  var quickPauses=(function(W){
+    /* while a deck is written, setTimeout(f, 0) runs f through a MessageChannel: its own task, in the same order,
+       without the browser's 4 ms minimum; a pause with a length and every other timer stay the browser's own */
+    var running=0, restore=null;
+    function install(){
+      var Ch=W.MessageChannel; if(!Ch) return null;
+      var ownSet=W.setTimeout, ownClear=W.clearTimeout, waiting={}, order=[], next=-1000000, ch=new Ch();
+      ch.port1.onmessage=function(){ var id=order.shift(); if(id===undefined) return;
+        var f=waiting[id]; delete waiting[id]; if(f) f(); };
+      var set=function(f,ms){
+        if(typeof f!=='function' || (ms!==undefined && ms>0)) return ownSet.apply(W,arguments);
+        var a=Array.prototype.slice.call(arguments,2), id=next--;
+        waiting[id]=function(){ f.apply(W,a); }; order.push(id); ch.port2.postMessage(0); return id; };
+      var clear=function(id){
+        if(typeof id==='number' && Object.prototype.hasOwnProperty.call(waiting,id)){ delete waiting[id]; return; }
+        return ownClear.apply(W,arguments); };
+      W.setTimeout=set; W.clearTimeout=clear;
+      return function(){
+        if(W.setTimeout===set) W.setTimeout=ownSet;
+        if(W.clearTimeout===clear) W.clearTimeout=ownClear;
+        /* what still waits runs by the browser's own timer, in order; then the channel is closed */
+        order.forEach(function(id){ var f=waiting[id]; if(f) ownSet.call(W,f,0); });
+        waiting={}; order=[]; try{ ch.port1.close(); }catch(e){}
+      };
+    }
+    function end(){ if(--running===0){ var r=restore; restore=null; if(r) r(); } }
+    /* work() returns the write's promise; a throw inside work() is thrown on, as before */
+    return function(work){
+      if(running++===0) restore=install();
+      var pr;
+      try{ pr=Promise.resolve(work()); }catch(e){ end(); throw e; }
+      return pr.then(function(v){ end(); return v; }, function(e){ end(); throw e; });
+    };
+  })(window);
+  /* CR-0019 quick pauses: end */
   function slidePPTX(tabKey){
     if(!model){ setStatus('Load a base file first.',true); return; }
     var Ppt=(typeof PptxGenJS!=='undefined')?PptxGenJS:(window.PptxGenJS||window.pptxgen);
@@ -7905,7 +7952,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var p=E.buildPPTX(mdl,Ppt,tabKey);
       /* KI-124: a deck that would hold no slide is never written or downloaded, whatever the tab */
       if(p&&p.slides&&p.slides.length===0){ setStatus('Nothing to download: the <b>'+tabLabel(tabKey)+'</b> tab has no slide.',true); return; }
-      Promise.resolve(p.write({outputType:'blob'})).then(function(blob){
+      quickPauses(function(){ return p.write({outputType:'blob'}); }).then(function(blob){
         triggerDownload(blob, fn);
         setStatus('Slide downloaded: <b>'+fn+'</b>'+(_cvsW?(' <span style="color:#931621">'+_cvsW+'</span>'):''), !!_cvsW);   /* KI-067 */
       }).catch(function(e){ setStatus('Slide generation failed: '+e.message,true); console.error(e); });
@@ -13849,7 +13896,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       }
       var fn='Portfolio Review_'+model.meta.familyName+'_'+model.meta.asOnDate+'.pptx';
       var p=E.buildPPTX(model,Ppt,slidePickArg());
-      Promise.resolve(p.write({outputType:'blob'})).then(function(blob){
+      quickPauses(function(){ return p.write({outputType:'blob'}); }).then(function(blob){
         triggerDownload(blob, fn);
         setStatus('PowerPoint downloaded: <b>'+fn+'</b>'+(_cvsW?(' <span style="color:#931621">'+_cvsW+'</span>'):''), !!_cvsW);   /* KI-067 */
         done();
