@@ -46,12 +46,12 @@ function SectionPicks({ section, onPick, onSection }: { section: PickerSectionVM
   );
 }
 
-export function DeckPicker({ store, state }: { store: Store; state: AppState }) {
+export function DeckPicker({ store, state, open = true }: { store: Store; state: AppState; /** CR-0020: the panel is open (the CIO pages' first run is made then). */ open?: boolean }) {
   // W-56b C4: a message belongs to the picks, the scope and the review it was given for; any change of them clears it.
   const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
-  const inputs = deckInputsOf(state);
+  const inputs = deckInputsOf(state, open ? 'compute' : 'peek');
   const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
-    [state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error]); // W-176: taxOfDeck
+    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error]); // W-176: taxOfDeck
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });

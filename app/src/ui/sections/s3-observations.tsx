@@ -9,6 +9,8 @@
 // Not here yet: the Review Snapshot facts strip and slots (C-07, A35), the slides C-13 and C-14, the Observations sheet.
 // W-185: under the observations, the SWOT of the live page in four boxes (views/swot-vm.ts; the owner's ruling of 7 Dec 2026,
 // item 21), in the mode picked (D211 (b)).
+// CR-0020 (W-202, D239.1): the section opens with Portfolio Observations (the shared insight engine's page 1, views/cio-pages-vm.ts);
+// the glance, the cards and the SWOT stay, unchanged, in the collapsed block "Earlier observation cards".
 
 import type { AppState, Store } from '../store.ts';
 import { rbChecksOf } from '../store.ts'; // W-177: the With Rebalancing checks
@@ -22,6 +24,10 @@ import { dayToIso } from '../../engine/dates.ts';
 import { glanceVM, swotVM, type GlanceVM, type SwotVM } from '../../views/swot-vm.ts';
 import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../observations/glance.ts';
 import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../observations/swot.ts';
+// CR-0020 (D239.1): Portfolio Observations first; the earlier cards and the SWOT in a collapsed block below it
+import { cioRunOfState, cioStateOf } from '../store.ts';
+import { cioEditOf, cioPage1VM } from '../../views/cio-pages-vm.ts';
+import { CioPage1 } from '../components/cio-page1.tsx';
 
 export function S3Observations({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
@@ -46,8 +52,30 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
     const swot = swotVM(sw);
     // W-185 addition: the live page's Current Portfolio sentences at the top, without those a shown card already states
     const glance = glanceVM(sw, new Set(composition.shown.map((c) => c.observation.ruleId)));
+    const run = cioRunOfState(state);
+    const cio = cioStateOf(state);
+    const page1 = run && !('why' in run) ? cioPage1VM(run, cio) : null;
     body = (
       <>
+      {page1
+        ? (
+          <CioPage1
+            vm={page1} scopeLabel={picked?.label ?? ''} open={cioStateOf(state).evidence ?? {}}
+            fns={{
+              onSave: (item, text) => store.dispatch({ type: 'cio-edit', ...cioEditOf(item, page1.scopeKey, text) }),
+              onRevert: (item) => store.dispatch({ type: 'cio-revert', key: item.key }),
+              onTick: (item, on) => store.dispatch({ type: 'cio-tick', key: item.key, on }),
+              onEvidence: (item, open) => store.dispatch({ type: 'cio-evidence', key: item.key, open }),
+            }}
+          />
+        )
+        : <p class="empty-lead" id="cio-page1-none">{run && 'why' in run ? run.why : 'Portfolio Observations: the engine wrote no page for this portfolio (its value is missing).'}</p>}
+      <details class="cio-earlier" id="cio-earlier">
+        <summary>Earlier observation cards</summary>
+        <label class="cio-tick" for="cio-earlier-deck">
+          <input type="checkbox" id="cio-earlier-deck" checked={cio.earlierInDeck} onChange={(e) => store.dispatch({ type: 'cio-earlier-deck', on: (e.currentTarget as HTMLInputElement).checked })} />
+          {' The earlier observation cards and the SWOT in the deck'}
+        </label>
       {glance ? <GlanceBlock vm={glance} /> : null}
       <ObservationList
         vm={vm} lead={lead} scopeLabel={picked?.label ?? ''}
@@ -61,6 +89,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
         }}
       />
       {swot ? <SwotBoxes vm={swot} /> : null}
+      </details>
       </>
     );
   }

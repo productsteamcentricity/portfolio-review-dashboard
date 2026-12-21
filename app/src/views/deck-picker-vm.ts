@@ -59,6 +59,7 @@ import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-1
 import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // W-185
 import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // CR-0025
+import { cioPage1VM, cioPage2VM, type CioRun, type CioState } from './cio-pages-vm.ts'; // CR-0020
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -172,6 +173,10 @@ export type DeckInputs = {
   ipsOverrides?: IpsOverrides;
   /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
   mfa?: Omit<MfaInput, 'holdings'>;
+  /** CR-0020 (D239): the CIO pages: the analyst's edits and ticks, and the engine's run for the deck's scope (the store's
+   * cioRunOfState; null while not computed yet). Left out (callers before W-202): no CIO slide, and the earlier cards and the
+   * SWOT as before. */
+  cio?: { state: CioState; run: CioRun | null };
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
@@ -233,6 +238,31 @@ function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
   if (o.composition.shown.length === 0) { out.set('C-13', noneFiredReason(o.vm)); return out; }
   if (cards.length === 0) out.set('C-13', R_OBS_NONE);
   else if (!cards.some((c) => !('leftOut' in deckTextOf(c)))) out.set('C-13', R_OBS_NO_TEXT);
+  return out;
+}
+
+/** CR-0020 (D239): the reasons of the CIO slides and of the earlier cards left out by default. Defaults awaiting the owner. */
+export const R_CIO_NONE = 'The CIO pages are not computed for this deck';
+export const R_CIO_LATER = 'The CIO pages are computed when section 3 or 4, or this list, is first opened';
+export const R_CIO_UNTICKED = 'No part of Portfolio Observations is ticked for the deck in section 3';
+export const R_EARLIER_OFF = 'The earlier observation cards and the SWOT are in the deck only when ticked in section 3';
+export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45'];
+
+/** CR-0020: why C-44 (Portfolio Observations) and C-45 (how many funds do the same job) are absent, and C-13 and C-14 when the
+ * analyst has not ticked the earlier cards for the deck; nothing when they can be drawn. */
+function cioAbsent(inp: DeckInputs): Map<string, string> {
+  const out = new Map<string, string>();
+  const c = inp.cio;
+  if (!c) { for (const id of CIO_SLIDES) out.set(id, R_CIO_NONE); return out; }
+  if (!c.state.earlierInDeck) { out.set('C-13', R_EARLIER_OFF); out.set('C-14', R_EARLIER_OFF); }
+  const r = c.run;
+  if (!r || 'why' in r) { for (const id of CIO_SLIDES) out.set(id, r && 'why' in r ? r.why.replace(/\.$/, '') : R_CIO_LATER); return out; }
+  const p1 = cioPage1VM(r, c.state);
+  if (!p1) out.set('C-44', R_CIO_NONE);
+  else if (!p1.sections.some((s) => s.items.some((i) => i.inDeck))) out.set('C-44', R_CIO_UNTICKED);
+  const p2 = cioPage2VM(r);
+  if (!p2) out.set('C-45', R_CIO_NONE);
+  else if (p2.mode === 'line') out.set('C-45', p2.text.replace(/\.$/, ''));
   return out;
 }
 
@@ -406,12 +436,13 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const mfa = scope.kind === 'family' ? deckMfaVM(inp) : null;
   for (const id of ['C-18', 'C-19']) if (scope.kind !== 'family') absent.set(id, R_MFA_SCOPE); else if (mfa && !mfa.present) absent.set(id, NO_EQUITY_MF.replace(/\.$/, ''));
   for (const [id, reason] of observationsAbsent(inp, scope.key)) if (isBuilt(id)) absent.set(id, reason);
+  for (const [id, reason] of cioAbsent(inp)) if (isBuilt(id) && !absent.has(id)) absent.set(id, reason); // CR-0020
   for (const [id, reason] of taxAbsent(inp.tax)) absent.set(id, reason); // W-176
   // W-179: C-26 Current vs Sample (Rebalancing section): the family's, as the live tab; absent with the block's own reason
   if (scope.kind !== 'family') absent.set('C-26', R_C26_SCOPE);
   else if (inp.cvs ? !inp.cvs.present : !inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value')) absent.set('C-26', inp.cvs && !inp.cvs.present ? inp.cvs.reason : CVS.noReview);
   else if (inp.cvs?.present && inp.cvs.exportWarning) notes['C-26'] = inp.cvs.exportWarning; // the live page's warning before an export
-  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-18', 'C-19', 'C-26', ...TAX_SLIDES]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  for (const id of ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-21', 'C-22', 'C-24', 'C-11', 'C-13', 'C-14', 'C-15:current', 'C-16:current', 'C-17:current', 'C-20:current', 'C-18', 'C-19', 'C-26', ...CIO_SLIDES, ...TAX_SLIDES]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
   for (const [id, reason] of rb) absent.set(id, reason);
@@ -548,6 +579,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
   const gaps = new Map<string, string[]>();
   for (const s of plan.manifest.slides) {
     if (s.role !== 'content' || !s.built || s.dataPresent) continue;
+    if (s.reason === R_CIO_LATER) continue; // CR-0020: not computed yet is no fact of the scope (the open list computes it)
     const reason = s.reason ?? '';
     gaps.set(reason, [...(gaps.get(reason) ?? []), s.title]);
   }

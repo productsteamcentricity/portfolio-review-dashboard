@@ -4,7 +4,7 @@
 //
 // Differences from the live page, each named in the W-180 report: a missing actual is a dash with its reason (rule 2b, OD-13)
 // where the live page printed "--" or a computed 0; the titles carry no en or em dash (D-029); the note says how the shares
-// are measured (OD-13).
+// are measured (OD-13). CR-0024: the Single Scheme row names the line it reads and a note lists the holdings it adds.
 //
 // CR-0025: the bands come from the one resolved profile (engine/ips-profiles.ts resolveIps: the profile of
 // data/owner/model-portfolios.json with the analyst's overrides on top). A band the analyst overwrote is marked as the
@@ -14,7 +14,7 @@
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, type IpsActual, type IpsKey, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, type IpsActual, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
@@ -51,6 +51,8 @@ export type IpsRowVM = {
   state: IpsState;
   /** Why the actual is a dash; null when it is computed. */
   why: string | null;
+  /** CR-0024: the Single Scheme row's Particulars in parts, so a slide can shorten the name to one line (fitParticulars). */
+  scheme?: { base: string; name: string; suffix: string };
 };
 
 export type IpsVM = {
@@ -163,6 +165,43 @@ function spans(): Array<{ sec: number; sub: number }> {
   return out;
 }
 
+const share = (v: number): string => `${(v * 100).toFixed(2)}%`;
+
+/** CR-0024: the Single Scheme row's particulars name the line it reads, and how many holdings it adds. */
+export function schemeParticulars(base: string, l: IpsSchemeLine | undefined): string {
+  if (!l) return base;
+  return `${base}: ${l.name}${schemeSuffix(l)}`;
+}
+const schemeSuffix = (l: IpsSchemeLine): string => (l.holdings.length > 1 ? ` (${l.holdings.length} holdings)` : '');
+
+/** CR-0024 round 2: the Particulars on one line of a slide: the whole text when it fits, else the scheme's name cut after its
+ * last whole word that fits, with "..." (the count of holdings kept); the screen and the notes keep the whole name. The live
+ * page's slide applies the same rule with its own measure. */
+export function fitParticulars(p: { base: string; name: string; suffix: string }, fits: (text: string) => boolean): string {
+  const whole = `${p.base}: ${p.name}${p.suffix}`;
+  if (fits(whole)) return whole;
+  const words = p.name.split(' ');
+  for (let n = words.length - 1; n >= 1; n--) {
+    const t = `${p.base}: ${words.slice(0, n).join(' ')}...${p.suffix}`;
+    if (fits(t)) return t;
+  }
+  for (let n = p.name.length - 1; n >= 1; n--) {
+    const t = `${p.base}: ${p.name.slice(0, n)}...${p.suffix}`;
+    if (fits(t)) return t;
+  }
+  return `${p.base}${p.suffix}`;
+}
+
+/** CR-0024: the evidence of the Single Scheme row: the line, its share and the holdings added; null without a line. */
+export function schemeEvidence(a: IpsActual): string | null {
+  if (a.v === null || !a.line) return null;
+  const l = a.line;
+  const who = (h: IpsSchemeLine['holdings'][number]): string => `${h.name}${h.client ? ` (${h.client})` : ''} ${share(h.cmv / l.cmv * a.v)}`;
+  const parts = l.holdings.length > 1 ? `, ${l.holdings.length} holdings added together: ${l.holdings.map(who).join('; ')}` : ', one holding';
+  return `Single Scheme exposure: ${l.name}, ${share(a.v)} of the book${parts}. ${SCHEME_RULE}`;
+}
+export const SCHEME_RULE = 'A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a fund not identified joins the line its name gives; a share, a bond, a deposit, a REIT or InvIT is no scheme and is not on this row.';
+
 export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan, overrides: IpsOverrides = NO_IPS_OVERRIDES, allocation: AllocationVM | null = null): IpsVM {
   const resolved = resolveIps(profile, overrides);
   const p = resolved.index;
@@ -179,17 +218,20 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     const a = actuals[r[4]];
     const status = a.v === null ? null : ipsStatusText(a.v, bandRaw, r[5]);
     return {
-      key: r[4], section, sub, particulars: r[2], sectionSpan: sp[i]!.sec, subSpan: sp[i]!.sub,
+      key: r[4], section, sub, particulars: r[4] === 'snScheme' && a.v !== null ? schemeParticulars(r[2], a.line) : r[2], sectionSpan: sp[i]!.sec, subSpan: sp[i]!.sub,
       band: nil(bandRaw), profileBand: nil(lim.profileBand), own: lim.own,
       actual: a.v === null ? MISSING_MARKER : ipsActualText(a.v, r[5]),
       status: status ?? MISSING_MARKER,
       state: status === null ? 'none' : status === WITHIN ? 'within' : 'breach',
       why: a.why,
+      ...(r[4] === 'snScheme' && a.v !== null && a.line ? { scheme: { base: r[2], name: a.line.name, suffix: schemeSuffix(a.line) } } : {}),
     };
   });
   const dashes = rows.filter((r) => r.why !== null).map((r) => `${r.particulars}: not computed (${r.why}).`);
   const adj = adjustedSentence(resolved);
   const adjSlide = adjustedSlideSentence(resolved);
+  const scheme = schemeEvidence(actuals.snScheme);
+  const evidence = scheme === null ? [] : [scheme];
   const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
   return {
     profile: p, profiles: IPS_PROFILES, plan, resolved, label, allocation,
@@ -199,12 +241,14 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
       ...(adj ? [adj] : []),
       'IPS norms per Centricity IPS Profiles. Ranges show the Min to Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer & ratings from Debt Analytics (model groups AA & below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.',
       basis,
+      ...evidence,
       ...dashes,
     ],
     slide: {
       title: `IPS profile compliance: ${label}`,
       subtitle: `Profile: ${label}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
-      notes: [...(adjSlide ? [adjSlide] : []), basis, ...dashes],
+      // CR-0024: after the dashes, so the slide's footnote keeps the reasons it showed; the row names the scheme
+      notes: [...(adjSlide ? [adjSlide] : []), basis, ...dashes, ...evidence],
     },
   };
 }

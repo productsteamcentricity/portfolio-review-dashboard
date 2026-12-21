@@ -63,6 +63,8 @@ export type FamilyInput = {
   familyLabel?: string;
   /** Client labels typed by the analyst, by the client's name in the file. */
   clientLabels?: Record<string, string>;
+  /** CR-0020: tick the earlier observation cards and the SWOT for the deck (default true; the page opens with them off). */
+  earlierCards?: boolean;
   /** Pick this client's scope before the exports (the holdings slide C-21 is drawn for one client). */
   scopeClient?: string;
   /** W-118b2: make the workbook at the family scope after the decks are made at `scopeClient` (the workbook follows the scope). */
@@ -143,7 +145,8 @@ export async function runFamily(f: FamilyInput): Promise<FamilyRun> {
     if (!c) throw new Error(`no client ${f.scopeClient}`);
     store.dispatch({ type: 'scope-picked', key: `client:${c.id}` });
   }
-  acknowledgeAllCatalogue(store);
+  // CR-0020 (D239.1): the decks under test keep C-13 and C-14 beside the CIO pages unless earlierCards is false
+  acknowledgeAllCatalogue(store, { earlierCards: f.earlierCards ?? true });
   const out = await store.exportFrameDeck({ kind: 'full' });
   if (out.kind !== 'deck') throw new Error(`no full deck: ${JSON.stringify(out)}`);
   await store.exportDeck();

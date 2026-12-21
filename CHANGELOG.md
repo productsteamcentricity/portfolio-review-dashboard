@@ -13,7 +13,55 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the analyst's own; a change of profile resets the analyst's values and says which (on screen and in the Audit Log); on slide
   C-12 a band the analyst changed carries a superscript "a" that the footnote explains.
 
-### Changed (CR-0019, on both dashboards; in review)
+### Added (CR-0020, new dashboard; in review)
+- **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
+  section 4 (slide C-45), each with a workbook sheet. An item states what needs attention, what is right or what must be confirmed
+  first, with its figures, base and coverage; it can be edited, opened to its evidence and ticked in or out of the deck. The earlier
+  observation slides stay available and are off by default with these pages. `index.html` unchanged. Record:
+  [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+
+### Changed (CR-0026, new dashboard; live on 21 Dec 2026, PR #279)
+- **Direct rows** of mutual funds with no Regular record, or with no Direct twin, read the Direct record of the holding's own
+  name, as on the current dashboard; "Banking and PSU" reads the same with and without the word "Debt". `index.html` unchanged.
+
+### Changed (CR-0024, on both dashboards; live on 21 Dec 2026, PR #278)
+- **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
+  or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name
+  normalises to, never a guess. Shares, bonds, deposits, REITs and InvITs are not on this row (the single-stock and single-issuer
+  rows read them). The row names the scheme and the holdings added are listed (the new dashboard's notes, the current page's tab);
+  the IPS slide names it on both, on one line. `tools/patches/2026-12-21-cr0024-ips-single-scheme.js`.
+- `index.html` MD5 `81ABA6611D13E468C4382B57FD30A1CC` → `CAE808D0191324B7988F5A180114E5A4` (14,836,381 → 14,841,303 bytes; applied after CR-0023;
+  on main's page alone `C622D597` → `5973DB06`, 14,816,484 bytes). Record:
+  [CR-0024](docs/change-requests/CR-0024-ips-single-scheme.md).
+
+### Changed (CR-0023, current dashboard; live on 21 Dec 2026, PR #278)
+- **Look-through:** a mutual fund's equity, debt or hybrid look-through is a holdings list of its own scheme (a pinned name, its
+  own name, or a list of its performance record's scheme, any plan or option), as on the new dashboard. A fund without a list of
+  its own is listed as not looked through, and the sleeve's figures count only the funds that are. A retirement, pension or
+  children's fund takes only a list of the same kind and plan; a house's own words ("CASE") are not part of a scheme's name.
+- **Fund box:** each sleeve's list of holdings states the market value looked through beside the count ("1 of 2 holdings
+  included in the Equity analysis (CMV 10.00 of 20.00 Cr)").
+- **Open follow-ups:** [KI-533](docs/KNOWN_ISSUES.md) (a scheme name with no record of its own follows its performance match, as on
+  main) and [KI-536](docs/KNOWN_ISSUES.md) (retirement, pension and children's plans with no name match and no performance record).
+- `index.html` MD5 `915A9B7A94DC684942D9D2D8BF1FDA9A` → `81ABA6611D13E468C4382B57FD30A1CC` (14,826,281 → 14,836,381 bytes). Record:
+  [CR-0023](docs/change-requests/CR-0023-own-lookthrough.md).
+
+### Changed (CR-0021, on both dashboards; live on 21 Dec 2026, PR #277)
+- **Fund names** read the same whether an index number is written apart ("Nifty 100") or joined ("Nifty100"), and whether "ETF",
+  "FoF", "Equal Weight" and "Large Midcap" are written short or long.
+- **Name matching:** a holding whose name carries index numbers or names an index family takes only a record with the same
+  numbers and families; otherwise the row shows dashes.
+- **Direct rows** show the holding's own scheme: its Direct record, or, for an ETF or another single-plan scheme, its own record.
+- **An ETF's record** is refused to a holding whose name shows it is not that ETF (a fund of funds, or a plan or an option the
+  ETF's name does not carry); a fund beside the same house's ETF reads the fund's own record, and a bare name may read the ETF.
+- **Retirement, pension and children's funds** read only a record of the same kind and plan, and a PF sub-plan only a PF
+  record; on the current dashboard a Direct row is looked up by the holding's own name where its Regular record was not read by
+  its exact name or a pin.
+- **The renamed-scheme list** is read by the current dashboard in every section, as by the new one.
+- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `915A9B7A94DC684942D9D2D8BF1FDA9A` (14,811,562 → 14,826,281 bytes). Record:
+  [CR-0021](docs/change-requests/CR-0021-index-number-names.md).
+
+### Changed (CR-0019, on both dashboards; live on 18 Dec 2026, PR #276)
 - **MF Analysis** reads a fund's own risk record on the tab, the slide, the verdict and the drafted rebalancing rationale, as the new
   dashboard does; a renamed scheme reads the record of its present name or, where the risk data files it so, of its former name; the
   rationale applies the tab's five-year gate. One more line in the renamed-scheme list (ICICI Pru Healthcare Fund).
