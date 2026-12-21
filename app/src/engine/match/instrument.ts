@@ -275,6 +275,32 @@ export function planWordAbsent(words: readonly string[], cand: string): boolean 
   return words.some((w) => (w.charAt(0) === '(' ? !/\(\s*g\s*\)/.test(c) : !cw.includes(' ' + w + ' ')));
 }
 
+/** CR-0021: a retirement, pension or children's fund (the words the tables use; the live page's SOLUTION_WORD). */
+export const SOLUTION_WORD = /retire|child|bhavishya|pension|young citizen/i;
+
+/** CR-0021: the words that tell one plan of such a scheme from another, as CR-0017's look-through reads them (the income
+ * option's long name is no plan word; the live page's solutionPlanWords). */
+export function solutionPlanWords(s: string): string {
+  const t = (' ' + s.toLowerCase().replace(/(payout of |reinvestment of )?income distribution cum capital withdrawal( option)?/g, ' ').replace(/savings plan/g, 'savingsplan').replace(/[^a-z0-9]+/g, ' ') + ' ')
+    .replace(/ (\d0)s /g, ' $1 ').replace(/ cons /g, ' conservative ').replace(/ mod /g, ' moderate ').replace(/ prog /g, ' progressive ');
+  const o = new Set<string>();
+  for (const w of t.split(' ')) if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\d0)$/.test(w)) o.add(w);
+  return [...o].sort().join(' ');
+}
+
+/** CR-0021, the fuzzy step only: a holding of a retirement, pension or children's fund takes only such a record, of the
+ * same kind and plan (a retirement fund is not a children's fund; "Hybrid Equity Plan" is not "Hybrid Debt Plan", and never the
+ * house's Equity Savings Fund). */
+export function solutionKind(s: string): string {
+  return /retire|pension/i.test(s) ? 'retirement' : SOLUTION_WORD.test(s) ? 'children' : '';
+}
+export function sameSolution(name: string, cand: string): boolean {
+  return solutionKind(cand) === solutionKind(name) && solutionPlanWords(name) === solutionPlanWords(cand);
+}
+
+/** CR-0021: a provident-fund sub-plan ("PF", "Provident Fund") is its own plan with its own NAV history (the live page's PF_WORD). */
+export const PF_WORD = /\bpf\b|provident/i;
+
 /** CR-0021: a normalised name without its form words (ETF, BeES, Fund, Index, FoF), as one sorted key. */
 const FORM_WORDS = new Set(['etf', 'etfs', 'bees', 'fund', 'funds', 'index', 'fof']);
 export function formFreeKey(toks: readonly string[]): string {
@@ -364,6 +390,8 @@ function correctedTail(name: unknown, nt: string[], key: string, amcTok: string,
   const houses = opts?.houseTokens ? houseWords(candidates, cache) : undefined;
   const amcWords = opts?.houseTokens ? new Set(opts.normaliserV2 ? normalizeV2(amc) : normalize(amc)) : undefined;
   const holdingName = String(name ?? '');
+  const ntSol = SOLUTION_WORD.test(holdingName);
+  const ntPf = PF_WORD.test(holdingName);
   const ref = { shared: 0, jaccard: 0, tokens: null as readonly string[] | null }; // CR-0021: the best record refused for its form
   let tied: string[] = [];
   let bestShared = 0;
@@ -374,6 +402,8 @@ function correctedTail(name: unknown, nt: string[], key: string, amcTok: string,
     const isHouse = houses ? (t: string): boolean => amcWords!.has(t) || (own !== undefined && own.has(t)) : undefined;
     const s = fuzzyScore(nt, amcTok, ct, isHouse);
     if (!s) continue;
+    if (ntSol && !sameSolution(holdingName, c)) continue;
+    if (ntPf && !PF_WORD.test(c)) continue; // CR-0021: a PF sub-plan takes only a PF record
     if (!sameForm(notEtfName(holdingName, nt, c), nt, ct)) {
       if ((s.shared > ref.shared || (s.shared === ref.shared && s.jaccard > ref.jaccard))) Object.assign(ref, { shared: s.shared, jaccard: s.jaccard, tokens: ct });
       continue;
@@ -439,6 +469,8 @@ export function matchInstrumentDetail(name: unknown, amc: unknown, candidates: r
   }
   if (isExactOnlyKey(key)) return { key: null, step: 'exact-only-stop' };
   const holdingName = String(name ?? '');
+  const ntSol = SOLUTION_WORD.test(holdingName);
+  const ntPf = PF_WORD.test(holdingName);
   const ref = { shared: 0, jaccard: 0, tokens: null as readonly string[] | null }; // CR-0021: the best record refused for its form
   let best: string | null = null;
   let bestShared = 0;
@@ -446,6 +478,8 @@ export function matchInstrumentDetail(name: unknown, amc: unknown, candidates: r
   for (const c of candidates) {
     const s = fuzzyScore(nt, amcTok, tokensOf(c, cache));
     if (!s) continue;
+    if (ntSol && !sameSolution(holdingName, c)) continue;
+    if (ntPf && !PF_WORD.test(c)) continue; // CR-0021: a PF sub-plan takes only a PF record
     if (!sameForm(notEtfName(holdingName, nt, c), nt, tokensOf(c, cache))) {
       if ((s.shared > ref.shared || (s.shared === ref.shared && s.jaccard > ref.jaccard))) Object.assign(ref, { shared: s.shared, jaccard: s.jaccard, tokens: tokensOf(c, cache) });
       continue;

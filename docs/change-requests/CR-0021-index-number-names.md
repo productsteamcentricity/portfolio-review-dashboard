@@ -20,9 +20,18 @@
    Sensex") may take the ETF's record. A holding that says ETF, BeES or Exchange Traded, unless it names a fund of funds, takes
    only an ETF's record. When a record refused for its form scored better than the best record left, the one left stands only
    if it names the same thing in another form (the same words but for ETF, BeES, Fund, Index and FoF); otherwise no record is
-   read. Where no record passes, the row shows dashes.
-4. **Direct rows.** A holding's Direct row is a record of its own scheme: its exact name, the Direct twin of its Regular record,
-   or a pinned name. A scheme with one plan shows its own record in the Direct list only where the holding's own name states no
+   read. A holding of a retirement, pension or children's fund takes only a record of the same kind and with the same plan
+   words (Equity, Hybrid Equity, Pure Equity, Aggressive, Moderate and the like): never another scheme of the house, such as
+   its Equity Savings Fund. A provident-fund sub-plan ("PF") takes only a PF record. Where no record passes, the row shows
+   dashes.
+4. **Direct rows.** A holding's Direct row is a record of its own scheme: its exact name, a pinned name, or, in this order on
+   the current dashboard: where the Regular record was read by the exact name or a pin and the holding's name does not state
+   Direct, the Direct twin of that record; otherwise the holding's own name is looked up in the Direct table with every guard
+   of rule 3 (the Regular record, or with none the Regular table's ETFs, competing, so that a name that is theirs is not read
+   as another Direct key), and the own-name result wins over the twin; the twin is used when that gives nothing, and only if
+   it passes the same guards against the holding's own name. A former name in brackets is not used for this look-up. A mutual
+   fund with no Regular record is looked up in the Direct table the same way. The new dashboard reads the Direct twin of its
+   Regular record, and shows dashes where it has none. A scheme with one plan shows its own record in the Direct list only where the holding's own name states no
    plan or reads as an ETF. The Cost tab and the proposed-funds block follow the same rule.
 5. The owner's renamed-scheme list (`data/owner/fund-aliases.json`) is pinned on the current dashboard for every section, as the
    new dashboard already reads it: lines 1 to 9, 12, 14 to 16, 18 and 21. Line 17 is not pinned (its former name's key is also
@@ -49,6 +58,11 @@
   listed in the measurement's table: an ETF written with a plan or an option but without "ETF" (no record, or the house's fund
   of the same index), a fund of funds written with "ETF" but without "FoF" (its ETF, or no record), a bare name of an index the
   house runs both as an ETF and as an index fund (the ETF), and Direct rows of schemes without a Direct plan of their own.
+  Since the review's third pass the union also carries, for every key of the Direct table, the registrar's long form
+  ("<scheme> - Direct Plan - Growth", in upper case and with "- Direct Growth"), and, for every scheme with an AMFI name in the
+  repository's committed data (`tests/parity/amfi-names.json`), that name as "- Direct Plan - Growth", "- Regular Plan -
+  Growth", "- Direct Plan - Growth Option", "- Growth" and "- IDCW" (80,385 spellings in all). None of these realistic
+  spellings loses a record it read by its own name. The fund tables carry no other official name.
   `tools/regression/CR-0021-index-number-names.js` and `tests/parity/index-number-names.test.ts` check a fixed sample of it.
 
 ## What this change leaves as it is

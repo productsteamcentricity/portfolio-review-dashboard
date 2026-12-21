@@ -32,8 +32,9 @@ function runLoaded(E, REF, W, spellings) {
   const blockOf = (o, reg) => {
     if (/\b(gold|silver)\b/i.test(o.name)) return null;
     if (o.u && SRC_BLOCK[o.u]) return SRC_BLOCK[o.u];
-    const k = o.src && REF.MF_PERF[o.src] ? o.src : reg;
-    return k && REF.MF_PERF[k] ? blockOfType(REF.MF_PERF[k].type) : null;
+    const own = o.src ? (REF.MF_PERF[o.src] || REF.MF_PERF_DIRECT[o.src]) : null;   /* the scheme's own class, as a base file tags it */
+    if (own) return blockOfType(own.type);
+    return reg && REF.MF_PERF[reg] ? blockOfType(REF.MF_PERF[reg].type) : null;
   };
   const C = {}; for (const u in U) C[u] = {};
   const MFD = Object.keys(REF.MF_PERF_DIRECT), cD = {}, cD2 = {};
@@ -49,9 +50,9 @@ function runLoaded(E, REF, W, spellings) {
     const n = o.name, r = {};
     for (const u in U) r[u] = E.matchInstrument(n, '', U[u], C[u]);
     if (r.R) {
-      if (DO) { r.D = DO.key(n, r.R, MFD, cD2); if (!r.D && (DO.singlePlanFor ? DO.singlePlanFor(n, r.R) : DO.singlePlan(r.R))) r.D = r.R; }
+      if (DO) { r.D = DO.key(n, r.R, MFD, cD2, U.R); if (!r.D && (DO.singlePlanFor ? DO.singlePlanFor(n, r.R) : DO.singlePlan(r.R))) r.D = r.R; }
       else r.D = E.matchInstrument(n, '', MFD, cD);
-    } else r.D = null;
+    } else r.D = DO ? DO.key(n, null, MFD, cD2, U.R) : null;
     const lb = blockOf(o, r.R);
     /* CR-0023: the page's own-scheme rule where the page has it (window.OWN_LOOKTHROUGH), else its name match */
     if (lb) { const k0 = E.matchInstrument(n, '', LT[lb], LTC[lb]); r[lb] = OL ? OL.key(LTX[lb] || (LTX[lb] = OL.index(LT[lb], U.R)), n, k0, r.R) : k0; }

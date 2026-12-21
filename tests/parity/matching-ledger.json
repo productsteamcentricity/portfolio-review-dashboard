@@ -6,10 +6,10 @@
   "test": "tests/parity/matching.parity.test.ts",
   "basis": {
     "main": "0e483b620078c95d7aad0ba41b86b249639065e5",
-    "matcherSliceSha256": "67b0eff29ff34caf9bfad2af2f4ddda7c389bf5c55cc4582c58bf18a233fafd4",
+    "matcherSliceSha256": "10b0573c0f726f5de7636d0c5665e15ac7b5f8e423e6dd07213f6daa8a3ec9fc",
     "matcherSlice": "the engine block from `var AMC_DISPLAY` to the start of the TAXATION section (tests/helpers/legacy-engine.ts matcherSlice): the AMC tables and key, the normaliser, the three name lists, matchInstrument and matchPMS",
-    "engineBlockSha256": "54b41fb8751f7b85384af9e2acf07bffaabf208fcd095fafc0c5ac34f3fa7185",
-    "indexMd5": "B468B31F9F65E87D85E5B5570D783F04",
+    "engineBlockSha256": "cedbd1da133b65783860bfddea8f562ad2316bb66cb819d0d99f71d9da47052d",
+    "indexMd5": "915A9B7A94DC684942D9D2D8BF1FDA9A",
     "names": "tests/parity/matching-basis.json"
   },
   "notes": [

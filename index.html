@@ -758,6 +758,19 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     for(var i=0;i<words.length;i++){ var w=words[i]; if(w.charAt(0)==="(" ? !/\(\s*g\s*\)/.test(c) : cw.indexOf(" "+w+" ")<0) return true; } return false; }
   /* CR-0021: the name is an ETF's (ETF or BeES; "Exchange Traded Fund" already reads "etf"), not an ETF fund of funds */
   function etfForm(toks){ var e=false, f=false; for(var i=0;i<toks.length;i++){ if(toks[i]==="etf"||toks[i]==="bees") e=true; if(toks[i]==="fof") f=true; } return e&&!f; }
+  /* CR-0021: a retirement, pension or children's fund (the words the tables use), and the words that tell one plan of
+     such a scheme from another (as CR-0017's look-through reads them; the income option's long name is no plan word) */
+  var SOLUTION_WORD=/retire|child|bhavishya|pension|young citizen/i;
+  function solutionPlanWords(s){
+    var t=" "+String(s).toLowerCase().replace(/(payout of |reinvestment of )?income distribution cum capital withdrawal( option)?/g," ").replace(/savings plan/g,"savingsplan").replace(/[^a-z0-9]+/g," ")+" ", o={};
+    t.replace(/ (\d0)s /g," $1 ").replace(/ cons /g," conservative ").replace(/ mod /g," moderate ").replace(/ prog /g," progressive ").split(" ").forEach(function(w){
+      if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\d0)$/.test(w)) o[w]=1; });
+    return Object.keys(o).sort().join(" ");
+  }
+  function solutionKind(s){ return /retire|pension/i.test(s) ? "retirement" : SOLUTION_WORD.test(s) ? "children" : ""; }
+  function sameSolution(name, cand){ return solutionKind(cand)===solutionKind(name) && solutionPlanWords(name)===solutionPlanWords(cand); }
+  /* CR-0021: a provident-fund sub-plan ("PF", "Provident Fund") is its own plan with its own NAV history */
+  var PF_WORD=/\bpf\b|provident/i;
   /* CR-0021: a normalised name without its form words (ETF, BeES, Fund, Index, FoF), as one sorted key */
   var FORM_WORD={etf:1,etfs:1,bees:1,fund:1,funds:1,index:1,fof:1};
   function formFreeKey(toks){ var o=[]; for(var i=0;i<toks.length;i++){ if(FORM_WORD[toks[i]]!==1) o.push(toks[i]); } return o.sort().join(" "); }
@@ -768,11 +781,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if(w==="s"&&toks[i+1]==="p"&&toks[i+2]!=="bse") o.sp=1; if(w==="hang"&&toks[i+1]==="seng") o.hangseng=1; if(w==="dow"&&toks[i+1]==="jones") o.dowjones=1; }
     return Object.keys(o).sort().join(" "); }
   /* CR-0021: the Direct key of a holding's own scheme in a Direct table: a pinned alias, else the key of the
-     holding's exact normalised name, else the twin of its Regular record (the key with the same normalised name).
-     A key marked "(Adjusted)" is its scheme's too, after the plain key (as the new dashboard's directTwin). Never a
-     fuzzy candidate; none: null. */
-  function directOwnKey(name, regKey, dirKeys, cache){
+     holding's exact normalised name, else (rule C order, below) its own name through the guarded matcher or the
+     twin of its Regular record (the key with the same normalised name). A key marked "(Adjusted)" is its scheme's
+     too, after the plain key (as the new dashboard's directTwin); none: null. */
+  function directOwnKey(name, regKey, dirKeys, cache, regKeys){
     var ak=normalize(name).join(" "), rk=regKey?normalize(regKey).join(" "):null, exact=null, twin=null, adjE=null, adjT=null, i, k, t, adj;
+    cache=cache||DIRECT_FUZZY_CACHE;   /* the Direct keys' names without "(Adjusted)", for the matcher below too */
     if (Object.prototype.hasOwnProperty.call(ALIASES,ak)){ if(ALIASES[ak]==="") return null; if(dirKeys.indexOf(ALIASES[ak])>=0) return ALIASES[ak]; }
     for (i=0;i<dirKeys.length;i++){
       k=dirKeys[i]; adj=/[(]adjusted[)]/i.test(k); t=cache?cache[k]:null;
@@ -780,8 +794,24 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if (t===ak){ if(!adj && exact===null) exact=k; if(adj && adjE===null) adjE=k; }
       if (rk!==null && t===rk){ if(!adj && twin===null) twin=k; if(adj && adjT===null) adjT=k; }
     }
-    return exact||adjE||twin||adjT;
+    if (exact||adjE) return exact||adjE;
+    /* CR-0021 (rule C order): a holding whose name states Direct, or whose Regular record is none or came from the
+       fuzzy step, is first looked up in the Direct table by its own name (the full matcher, every guard); the twin of
+       its Regular record only if that finds nothing, and only if the Regular record came by the exact name or a pin,
+       or the twin passes the same guards against the holding's own name. */
+    var tw=twin||adjT, regSure=!!regKey && (rk===ak || ALIASES[ak]===regKey);
+    var nm=String(name||"").replace(/[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/gi," ");   /* its own name, not a former one */
+    if (regSure && !/\b(direct|dir)\b/i.test(String(name||""))) return tw;
+    /* the Regular record competes first (with none, the Regular table's ETFs), so a name that is its own (an ETF, or a scheme the Direct table lacks) is never read as another Direct key */
+    var rival=regKey?[regKey]:etfKeysOf(regKeys), own=matchInstrument(nm,"",rival.concat(dirKeys),cache);
+    if (own && rival.indexOf(own)<0) return own;
+    if (!tw) return null;
+    /* the Regular record (fuzzy) won by its own name, but the Direct table holds another plan of that name: the own name wins */
+    if (own===regKey && !regSure){ var own2=matchInstrument(nm,"",dirKeys,cache); if (own2 && own2!==tw) return own2; }
+    return (regSure || matchInstrument(nm,"",[tw],cache)===tw) ? tw : null;
   }
+  var DIRECT_FUZZY_CACHE={}, ETF_KEYS_OF={keys:null, list:[]};
+  function etfKeysOf(keys){ if(!keys) return []; if(ETF_KEYS_OF.keys!==keys){ ETF_KEYS_OF.keys=keys; ETF_KEYS_OF.list=keys.filter(function(k){ return etfForm(normalize(k)); }); } return ETF_KEYS_OF.list; }
   /* CR-0021: a single-plan instrument: an ETF (not a fund of funds), or a key with no plan marker */
   function singlePlanKey(k){
     var s=String(k||"");
@@ -944,7 +974,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if (_et.join(" ")===_ak) return _ec;
     }
     if (Object.prototype.hasOwnProperty.call(EXACT_ONLY,_ak)) return null;   // CR-0010: no fuzzy match for these names
-    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt), ntEtf=etfForm(nt), ntSaysEtf=nt.indexOf("etf")>=0||nt.indexOf("bees")>=0, ntFof=nt.indexOf("fof")>=0, ntPlan=holdingPlanWords(name), refS=0, refJ=0, refCt=null, bestCt=null;   /* CR-0021 */
+    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt), ntEtf=etfForm(nt), ntSaysEtf=nt.indexOf("etf")>=0||nt.indexOf("bees")>=0, ntFof=nt.indexOf("fof")>=0, ntPlan=holdingPlanWords(name), ntSol=SOLUTION_WORD.test(String(name||"")), ntPf=PF_WORD.test(String(name||"")), refS=0, refJ=0, refCt=null, bestCt=null;   /* CR-0021 */
     for (var i=0;i<candidates.length;i++){
       var c = candidates[i];
       var ct = candNormCache ? candNormCache[c] : normalize(c);
@@ -975,6 +1005,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* CR-0021: a holding name that names an index family (Nifty, Sensex, BSE, Nasdaq, MSCI, NYSE, S&P, Hang Seng,
          FTSE, Dow Jones, CRISIL, IBX) takes only a candidate that names the same families. Fuzzy step only. */
       if (ntFam && indexFamilies(ct)!==ntFam) continue;
+      /* CR-0021: a holding of a retirement, pension or children's fund takes only a record of the same kind and plan
+         ("Hybrid Equity Plan" is not "Hybrid Debt Plan", and never the house's Equity Savings Fund). Fuzzy step only. */
+      if (ntSol && !sameSolution(name, c)) continue;
+      if (ntPf && !PF_WORD.test(c)) continue;   /* CR-0021: a PF sub-plan takes only a PF record */
       /* CR-0021: the form: an ETF record (ETF or BeES in its name, not an ETF fund of funds) is refused to a holding
          whose own name shows it is not an ETF (it names a fund of funds, or, without saying ETF, states a plan or an
          option the record's name does not carry); a holding that says ETF, BeES or Exchange Traded, unless it names a
@@ -3151,10 +3185,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if (h.directEquity) return;
         /* direct plans apply to mutual funds only. CR-0010: an EXACT_ONLY mutual fund with no Regular row (Retirement
            Fund-40 / -30) still gets its own Direct row; matchInstrument() allows it only by exact name. */
-        if (h.perfSrc!=="MF" && !(h.perfSrc==null && h.pcls==="MF" && isExactOnly(h.name))) return;
+        if (h.perfSrc!=="MF" && !(h.perfSrc==null && h.pcls==="MF")) return;   /* CR-0021: any mutual fund without a Regular row (directOwnKey: by its own name) */
         /* CR-0021: a Direct record of the holding's own scheme only (directOwnKey); a single-plan instrument with none
            shows its own record, as the Regular list does; any other holding without one stays out of the Direct list */
-        var dk=directOwnKey(h.name,h.perfSrc==="MF"?h.perfKey:null,mfdKeys,cacheMFD);
+        var dk=directOwnKey(h.name,h.perfSrc==="MF"?h.perfKey:null,mfdKeys,cacheMFD,mfKeys);
         if (!dk && h.perfSrc==="MF" && singlePlanFor(h.name,h.perfKey)) dk=h.perfKey;
         if (!dk) return; h.perfKeyDirect=dk;
         var bk=bucketOf(h); (perfByBucketD[bk]||(perfByBucketD[bk]=[])).push(h);
@@ -8989,7 +9023,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
          by the Regular record it matches), or, a single-plan instrument, its own record */
       var rk=null; try{ rk=E.matchInstrument(n,'',IDX.reg.keys,IDX.reg.cache); }catch(e5){ rk=null; }
       if(rk && !ppGuard(n,rk)) rk=null;
-      try{ k=window.DIRECT_OWN.key(n,rk,IDX.mf.keys,IDX.mf.cache); }catch(e6){ k=null; }
+      try{ k=window.DIRECT_OWN.key(n,rk,IDX.mf.keys,IDX.mf.cache,IDX.reg.keys); }catch(e6){ k=null; }
       if(k) return {src:'MF', key:k, rec:IDX.mfSrc[k]};
       if(rk && window.DIRECT_OWN.singlePlanFor(n,rk)) return {src:'MF', key:rk, rec:IDX.regSrc[rk]};
     } else {
