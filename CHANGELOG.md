@@ -4,6 +4,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0026, new dashboard; in review)
+- **Direct rows** of mutual funds with no Regular record, or with no Direct twin, read the Direct record of the holding's own
+  name, as on the current dashboard; "Banking and PSU" reads the same with and without the word "Debt". `index.html` unchanged.
+
 ### Changed (CR-0024, on both dashboards; in review)
 - **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
   or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name
