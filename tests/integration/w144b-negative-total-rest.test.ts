@@ -308,9 +308,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
+// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
+// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
+// only through its Audit Log line about the deck; no other slide or cell moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '8f564939aa01a53e025412afd03e9660b77958713271b360597646db179ebbf1', book: '22679d61b7820475dd0f96dd99473e5adbaff6caf8dab848a069b693f333aeee', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'd008c4767d7b184984e7361c96f7213d95b67569dac8cdfecdf3e0320b37ac28', book: '9946b726b0d72c873974bef346a0b032bd37a9c27258555568a3d219d9577dab', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '1864dc196a732419a82c0457e846b2c181f9037ab6327f0a8a042577cf8c46d5', book: '24d7faf9b1488cf7d1f4f843069a332c3499a23c575e19b5b5a24a4493b00feb', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '9bd7b63060c69d3d6f4e2b56185296b5b7bc3606a3ebdc7b5fd0bd8fc7c58a72', book: '62a3ddd478788cd6b8ed8711a830aa50009bef5da3dc9487529e79f41d7f75cf', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
