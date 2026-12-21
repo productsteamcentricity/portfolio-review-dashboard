@@ -12,6 +12,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **IPS limits (review follow-ups):** a duration is at most 50 years and a cost ceiling from 1 to 1000 bps, in the file and as
   the analyst's own; a change of profile resets the analyst's values and says which (on screen and in the Audit Log); on slide
   C-12 a band the analyst changed carries a superscript "a" that the footnote explains.
+- **CIO observation pages and the IPS profile:** pages 1 and 2 read their IPS limits and bands from the chosen profile with the
+  analyst's own values, as the IPS section and slide C-12 do; once a value is changed they name the profile "<name> (adjusted by
+  the analyst)". With the default profile and nothing changed they print what they printed before.
 
 ### Added (CR-0020, new dashboard; in review)
 - **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
