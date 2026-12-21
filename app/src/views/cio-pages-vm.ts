@@ -33,6 +33,7 @@ import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
+import type { IpsOverrides } from '../engine/ips-profiles.ts'; // W-241 (CR-0025)
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
 export const CIO_PAGE2_TITLE = 'Mutual Funds: how many funds do the same job';
@@ -80,6 +81,9 @@ export type CioInput = {
   performance: PerformanceResult | null;
   irrReturns: ReviewReturns | null;
   ipsProfile: number;
+  /** W-241 (CR-0025): the analyst's own IPS values over the profile (state.ipsAdjust.overrides), so the pages' IPS sentences
+   * read the bands section 2 and slide C-12 read; absent: none. Replaced on every change, never changed in place. */
+  ipsOverrides?: IpsOverrides;
   /** The Screener pack's reading inputs by scheme key; null without a pack (D-026: inputs of the readings only). */
   readings: ReadonlyMap<string, ReadingInput> | null;
   refs: CioRefs;
@@ -113,7 +117,7 @@ export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string)
     ...(r.stocks ? { stocks: r.stocks } : {}),
     fundManagers: r.fundManagers, ...(r.fundManagersAsOf ? { fundManagersAsOf: r.fundManagersAsOf } : {}),
     ...(returns ? { scopeReturns: returns } : { noScopeReturnsWhy: inp.irrReturns ? 'the transactions (IRR) file has no line for this portfolio' : 'no transactions (IRR) file is accepted: no sleeve XIRR' }),
-    ipsProfile: inp.ipsProfile, ...(inp.cost ? { costChoice: inp.cost } : {}),
+    ipsProfile: inp.ipsProfile, ...(inp.ipsOverrides ? { ipsOverrides: inp.ipsOverrides } : {}), ...(inp.cost ? { costChoice: inp.cost } : {}),
   });
 }
 
@@ -126,7 +130,7 @@ export function cioRunOf(inp: CioInput, peek = false): CioRun | undefined {
   if (!scope) return { why: inp.lookthroughError ? `${CIO_NO_LOOKTHROUGH.replace(/\.$/, '')}: ${inp.lookthroughError}.` : CIO_NO_LOOKTHROUGH };
   const r = inp.refs;
   const key = [idOf(inp.review.holdings), idOf(inp.lookthrough), idOf(inp.performance), idOf(inp.irrReturns), idOf(inp.readings),
-    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile, asOn.v, idOf(inp.cost)].join('|');
+    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile, asOn.v, idOf(inp.cost), idOf(inp.ipsOverrides)].join('|');
   const hit = memo.get(scope);
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;

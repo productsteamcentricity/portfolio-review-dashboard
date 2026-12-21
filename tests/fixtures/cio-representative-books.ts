@@ -8,6 +8,27 @@
 // market values (the figures the tests pin).
 
 import type { BookRow } from './make-books.ts';
+import type { IpsKey } from '../../app/src/engine/ips.ts';
+import type { Band } from '../../app/src/engine/ips-profiles.ts';
+
+// W-241 (CR-0025): the books were written against the five profiles of the time. Three remain: Conservative 0, Balanced 1 and
+// Growth 2 (Growth carries the former Aggressive bands). A book written for Aggressive is on Growth, one for Balanced on
+// Balanced. The two profiles that are gone, Moderately Conservative and Moderately Aggressive, are reproduced as Balanced with
+// the analyst's own values on every row where their bands differed from Balanced's, so each book's figures and verdicts stay.
+/** The former Moderately Conservative bands where they differed from Balanced's (percent numbers; bps for the cost). */
+export const FORMER_MOD_CONSERVATIVE: Readonly<Partial<Record<IpsKey, Band>>> = {
+  effEq: { min: 20, max: 40 }, effDebt: { min: 60, max: 80 }, listedOfEq: { min: 90, max: 100 }, unlistedOfEq: { min: 0, max: 10 },
+  lgCap: { min: 60, max: 100 }, mdCap: { min: 0, max: 25 }, smCap: { min: 0, max: 15 }, dirUnlisted: { min: 0, max: 35 },
+  fundUnlisted: { min: 65, max: 100 }, rtAAp: { min: 0, max: 50 }, rtAA: { min: 0, max: 20 }, rtBBB: { min: 0, max: 10 },
+  rtUR: { min: 0, max: 10 }, closedEnded: { min: 0, max: 20 }, portCost: { min: 0, max: 60 },
+};
+/** The former Moderately Aggressive bands where they differed from Balanced's. */
+export const FORMER_MOD_AGGRESSIVE: Readonly<Partial<Record<IpsKey, Band>>> = {
+  effEq: { min: 60, max: 80 }, effDebt: { min: 20, max: 40 }, listedOfEq: { min: 70, max: 100 }, unlistedOfEq: { min: 0, max: 30 },
+  lgCap: { min: 40, max: 100 }, mdCap: { min: 0, max: 35 }, smCap: { min: 0, max: 25 }, dirUnlisted: { min: 0, max: 65 },
+  fundUnlisted: { min: 35, max: 100 }, rtAAp: { min: 0, max: 80 }, rtAA: { min: 0, max: 50 }, rtBBB: { min: 0, max: 20 },
+  rtUR: { min: 0, max: 20 }, closedEnded: { min: 0, max: 30 }, reEstate: { min: 0, max: 5 }, portCost: { min: 0, max: 90 },
+};
 
 const CR = 1e7;
 export type RepCase = {
@@ -19,8 +40,10 @@ export type RepCase = {
   book: BookRow[];
   /** A direct-bonds file (ingest/bonds.ts simple layout) the case uploads, when it holds bonds directly. */
   bonds?: unknown[][];
-  /** The IPS profile the analyst picks for the family (engine/ips.ts IPS_PROFILES index): 0 Conservative to 4 Aggressive. */
+  /** The IPS profile the analyst picks for the family (engine/ips.ts IPS_PROFILES index): 0 Conservative, 1 Balanced, 2 Growth. */
   ipsProfile: number;
+  /** W-241: the analyst's own bands over it (section 2's Adjust), set after the profile; absent: none. */
+  ipsOverrides?: Readonly<Partial<Record<IpsKey, Band>>>;
 };
 
 /** The fund house as a base file writes it, from the scheme name; none for a share, a bond, a PMS or an AIF. */
@@ -56,7 +79,7 @@ export function rep1(): RepCase {
     r('Axis Nifty 50 Index Fund-Reg(G)', 4, 'Index Funds'), r('HDFC Multi Cap Fund-Reg(G)', 3, 'Multi Cap Fund'), r('ICICI Pru Multi Cap Fund(G)', 3, 'Multi Cap Fund', b),
   ];
   return {
-    id: 'rep-1', ipsProfile: 4, title: 'Rs 66 Cr in 22 equity mutual funds over seven categories, two clients, all Regular plans', book,
+    id: 'rep-1', ipsProfile: 2, title: 'Rs 66 Cr in 22 equity mutual funds over seven categories, two clients, all Regular plans', book,
     note: 'Built to show that 22 funds are far fewer independent positions: six large-cap funds, four flexi-cap, three focused and an index fund hold the same leading companies. Hand arithmetic: book = 4.5+4.5+4+3.5+3.5+3+4+3.5+3+2.5+3+2.5+2.5+2.5+2+2.5+2+1.5+1.5+4+3+3 = Rs 66 Cr, every line an equity fund, so the equity funds are 22 of 22 and 100% of the book; the six large-cap funds 4.5+4.5+4+3.5+3.5+3 = Rs 23 Cr. Fund houses: Axis 3.5+3+2.5+2+2.5+1.5+4 = Rs 19 Cr, 28.79% of the Rs 66 Cr fund book; HDFC 4.5+4+3+2.5+3 = Rs 17 Cr, 25.76%; both above the Aggressive profile\'s 25% single-house row.',
   };
 }
@@ -76,7 +99,7 @@ export function rep2(): RepCase {
     aif('ICICI Prudential Alpha Opportunities', 9), aif('Alchemy Leaders of Tomorrow', 8), aif('Carnelian Bharat Amritkaal Fund', 7),
   ];
   return {
-    id: 'rep-2', ipsProfile: 3, title: 'Rs 110 Cr: eight equity funds and two debt funds (Rs 46 Cr), four PMS (Rs 40 Cr) and three AIF (Rs 24 Cr)', book,
+    id: 'rep-2', ipsProfile: 1, ipsOverrides: FORMER_MOD_AGGRESSIVE, title: 'Rs 110 Cr: eight equity funds and two debt funds (Rs 46 Cr), four PMS (Rs 40 Cr) and three AIF (Rs 24 Cr)', book,
     note: 'Built to show managed accounts and funds owning the same companies, and costs that cannot be stated for strategies with no fee on file. Hand arithmetic: funds 6+5+5+5+4+4+3+4+6+4 = Rs 46 Cr; PMS 12+10+9+9 = Rs 40 Cr; AIF 9+8+7 = Rs 24 Cr; book Rs 110 Cr; PMS and AIF together Rs 64 Cr, 58.18% of the book. Equity 110 - 10 = Rs 100 Cr, 90.91%, Rs 12 Cr above the 80% top (Rs 88 Cr) of the Moderately Aggressive band. Cost: the fees the cost section assumes, AIF Rs 24 Cr x 250 bp + PMS Rs 9 Cr x 150 bp = Rs 0.600 + 0.135 = Rs 0.735 Cr a year, 66.8 basis points of Rs 110 Cr, against a 90 basis point ceiling; PMS 12+10+9 = Rs 31 Cr is counted neither as disclosed nor as assumed. One overlap group: 6+5+5+5 = Rs 21 Cr.',
   };
 }
@@ -98,7 +121,7 @@ export function rep3(): RepCase {
     r('HSBC Corporate Bond Fund-Reg(G)', 6, 'Corporate Bond Fund', { asset: 'Debt', xirr: 7.6, bmxirr: 7.3 }),
   ];
   return {
-    id: 'rep-3', ipsProfile: 4, title: 'Rs 45 Cr: 15 directly held shares (Rs 18 Cr), four PMS (Rs 14 Cr), two large-cap funds (Rs 7 Cr), a bond fund (Rs 6 Cr)', book,
+    id: 'rep-3', ipsProfile: 2, title: 'Rs 45 Cr: 15 directly held shares (Rs 18 Cr), four PMS (Rs 14 Cr), two large-cap funds (Rs 7 Cr), a bond fund (Rs 6 Cr)', book,
     note: 'Built to show a direct share book that repeats what the PMS and funds already own. Hand arithmetic: shares 2+2+2+1.5+1.5+1+1+1+1+1+1+1+0.5+0.5+1 = Rs 18 Cr; equity 18+14+7 = Rs 39 Cr, so direct shares are 46.15% of equity and 40.00% of the Rs 45 Cr book. Mutual funds 4+3+6 = Rs 13 Cr, of which the HSBC bond fund Rs 6 Cr is 46.15%.',
   };
 }
@@ -115,7 +138,7 @@ export function rep4(): RepCase {
     r('Axis Liquid Fund-Reg(G)', 3, 'Liquid Fund', { asset: 'Debt', xirr: 6.6, bmxirr: 6.7 }),
   ];
   return {
-    id: 'rep-4', ipsProfile: 2, title: 'Rs 35 Cr: Bajaj Finance and Bajaj Finserv shares (Rs 7 Cr), Bajaj Finance NCDs (Rs 7 Cr), three equity funds, two debt funds', book,
+    id: 'rep-4', ipsProfile: 1, title: 'Rs 35 Cr: Bajaj Finance and Bajaj Finserv shares (Rs 7 Cr), Bajaj Finance NCDs (Rs 7 Cr), three equity funds, two debt funds', book,
     bonds: [BONDS_HEAD, ['Bajaj Finance NCD 2029', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.'], ['Bajaj Finance NCD 2031', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.']],
     note: 'Built to show one company held as a share, as bonds and through funds. Hand arithmetic: Bajaj Finance direct = share Rs 5 Cr + NCDs 4+3 = Rs 12 Cr, 34.29% of the Rs 35 Cr book before the funds\' own holdings of it. Bajaj Finserv (Rs 2 Cr) belongs to the same group, but no group map is on file: the engine can join only the same company. Mutual funds 5+4+4+5+3 = Rs 21 Cr, HDFC 5+4 = Rs 9 Cr, 42.86%. The Finance sector (ticket W223, one rule for debt in a sector): equity Rs 7.76 Cr (the two shares 5+2 and the funds\' Finance weights Rs 0.76 Cr), 38.79% of the Rs 20 Cr of equity looked through; debt through the debt funds 5 x 41.44% + 3 x 34.96% = 2.07 + 1.05 = Rs 3.12 Cr, plus the NCDs 4+3 = Rs 7 Cr, whose issuer Bajaj Finance Ltd. is a Finance company (its share is held directly): Rs 10.12 Cr of Finance debt; the sector 7.76 + 10.12 = Rs 17.88 Cr, 51.08% of the Rs 35 Cr book. Bajaj Finance\'s own Rs 7.25 Cr of debt (NCDs 7.00 and 0.25 through the funds) is inside the 10.12.',
   };
@@ -133,7 +156,7 @@ export function rep5(): RepCase {
     r('HDFC Flexi Cap Fund(G)', 6, 'Flexi Cap Fund'), r('SBI Large Cap Fund-Reg(G)', 5, 'Large Cap Fund'), r('HDFC Mid Cap Fund-Reg(G)', 3, 'Mid Cap Fund'),
   ];
   return {
-    id: 'rep-5', ipsProfile: 1, title: 'Rs 50 Cr, debt Rs 36 Cr: three Bajaj Finance NCDs (Rs 20 Cr), a credit-risk, a corporate-bond and a liquid fund; equity funds Rs 14 Cr', book,
+    id: 'rep-5', ipsProfile: 1, ipsOverrides: FORMER_MOD_CONSERVATIVE, title: 'Rs 50 Cr, debt Rs 36 Cr: three Bajaj Finance NCDs (Rs 20 Cr), a credit-risk, a corporate-bond and a liquid fund; equity funds Rs 14 Cr', book,
     bonds: [BONDS_HEAD, ['Bajaj Finance NCD 2028', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.'], ['Bajaj Finance NCD 2030', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.'], ['Bajaj Finance NCD 2032', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.']],
     note: 'Built to show one issuer carrying most of the debt. Hand arithmetic: debt = NCDs 8+7+5 = 20 plus funds 5+6+5 = 16, Rs 36 Cr (72.00% of the book). Bajaj Finance direct = Rs 20 Cr = 55.56% of the debt before the funds\' own paper of it, against the 15% single-issuer limit. The largest NCD, Rs 8 Cr, is 16.00% of the book.',
   };
@@ -150,7 +173,7 @@ export function rep6(): RepCase {
     r('Axis Liquid Fund-Reg(G)', 1.5, 'Liquid Fund', { asset: 'Debt', xirr: 6.6, bmxirr: 6.7 }),
   ];
   return {
-    id: 'rep-6', ipsProfile: 3, title: 'Rs 15 Cr: four Indian equity funds (Rs 9.5 Cr), two credit-risk funds (Rs 4 Cr), a liquid fund (Rs 1.5 Cr); no gold, nothing overseas', book,
+    id: 'rep-6', ipsProfile: 1, ipsOverrides: FORMER_MOD_AGGRESSIVE, title: 'Rs 15 Cr: four Indian equity funds (Rs 9.5 Cr), two credit-risk funds (Rs 4 Cr), a liquid fund (Rs 1.5 Cr); no gold, nothing overseas', book,
     note: 'Built to show a book tied wholly to the Indian market and Indian credit. Hand arithmetic: equity 3+3+2+1.5 = Rs 9.5 Cr (63.33%), debt 2+2+1.5 = Rs 5.5 Cr (36.67%), gold and overseas Rs 0. With no strategic allocation on file, the absence of gold is a fact to state, never a gap to fill. HDFC funds 3+2+1.5 = Rs 6.5 Cr, 43.33% of the fund book.',
   };
 }
@@ -166,7 +189,7 @@ export function rep7(): RepCase {
     r('ICICI Bank Ltd.', 0.8, '', { product: 'Direct Equity', units: 5000, xirr: 17.6, bmxirr: 12.1 }),
   ];
   return {
-    id: 'rep-7', ipsProfile: 4, title: 'Rs 8 Cr in five products: two banking funds, a bank ETF and two bank shares', book,
+    id: 'rep-7', ipsProfile: 2, title: 'Rs 8 Cr in five products: two banking funds, a bank ETF and two bank shares', book,
     note: 'Built to show that five products can be one bet. Hand arithmetic: book 2.5+2+1.5+1.2+0.8 = Rs 8 Cr; every line is banks or financial services, so the sector is close to the whole equity; HDFC Bank direct Rs 1.2 Cr (15.00% of the book) before the funds\' and the ETF\'s own weight in it. Bank exposure is at least the two shares (Rs 2.0 Cr) and the bank index ETF (Rs 1.5 Cr): Rs 3.5 Cr, 43.75% of the equity, before the two sector funds\' bank weight.',
   };
 }
@@ -182,7 +205,7 @@ export function rep8(): RepCase {
     r('HSBC Corporate Bond Fund-Reg(G)', 5, 'Corporate Bond Fund', { asset: 'Debt', invested: 4.4e7, xirr: 7.5, bmxirr: 7.3 }),
   ];
   return {
-    id: 'rep-8', ipsProfile: 2, title: 'Rs 25 Cr: a gold ETF (Rs 8 Cr) carries the gain; three equity funds trail their benchmarks; a bond fund', book,
+    id: 'rep-8', ipsProfile: 1, title: 'Rs 25 Cr: a gold ETF (Rs 8 Cr) carries the gain; three equity funds trail their benchmarks; a bond fund', book,
     note: 'Built to show a good headline return that one holding earns, and a gold ETF read against a money-market rate. Hand arithmetic: gain = value 25 less cost (3.2+4.7+3.8+2.6+4.4 = 18.7) = Rs 6.3 Cr; the gold ETF\'s gain 8 - 3.2 = Rs 4.8 Cr is 76.19% of it from 32.00% of the book. Commodities 8/25 = 32.00%, 22 points (Rs 5.5 Cr) above the 10% top of the Balanced band; the rest gain 25 - 8 - (18.7 - 3.2) = Rs 1.5 Cr on Rs 15.5 Cr invested, 9.68%.',
   };
 }

@@ -350,7 +350,7 @@ export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek =
   if (!s.review) return null;
   return cioRunOf({
     review: s.review, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, scopeKey: s.scopeKey, performance: s.performance,
-    irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, readings: s.cioReadings ?? null, refs, cost: s.cost,
+    irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, readings: s.cioReadings ?? null, refs, cost: s.cost,
   }, peek) ?? null;
 }
 /** W-175: Regular plan, every distributor, no ratio of the analyst's. */
