@@ -4,6 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0023, current dashboard; in review)
+- **Look-through:** a mutual fund's equity, debt or hybrid look-through is a holdings list of its own scheme (a pinned name, its
+  own name, or a list of its performance record's scheme, any plan or option), as on the new dashboard. A fund without a list of
+  its own is listed as not looked through, and the sleeve's figures count only the funds that are.
+- `index.html` MD5 `B468B31F9F65E87D85E5B5570D783F04` → `A88CB7E8B075B9D83BC9BC14726B3F67` (14,822,508 → 14,828,746 bytes). Record:
+  [CR-0023](docs/change-requests/CR-0023-own-lookthrough.md).
+
 ### Changed (CR-0021, on both dashboards; in review)
 - **Fund names** read the same whether an index number is written apart ("Nifty 100") or joined ("Nifty100"), and whether "ETF",
   "FoF", "Equal Weight" and "Large Midcap" are written short or long.
