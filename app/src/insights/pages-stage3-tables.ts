@@ -19,10 +19,12 @@ import type { GapRecord, MethodologyRecord, SourceRecord } from './stage3/method
 import type { DiscussionPoint } from './stage3/priorities.ts';
 
 const num = (n: number, text: string): Cell => ({ n, text });
+/** W-240 (V-207 F8): a share made from a fraction, so marked in the model (pages-stage2-tables.ts Cell). */
+const frac = (f: number, text = share(f)): Cell => ({ n: f, text, of: 'fraction' });
 const gapC = (why: string): Cell => ({ gap: why });
 const txt = (t: string): Cell => ({ t });
 const cr = (x: number): Cell => num(x, money(x, 'Cr'));
-const shareOf = (x: number, of: number | null): Cell => (of && of > 0 ? num(x / of, share(x / of)) : gapC('no portfolio total'));
+const shareOf = (x: number, of: number | null): Cell => (of && of > 0 ? frac(x / of) : gapC('no portfolio total'));
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** A display of a page: the chart or table its screen shows first, or its numbered list (page 14). */
@@ -49,7 +51,7 @@ export function lookThroughEvidence(x: LookThroughData, notLookedProduct: Readon
   const noBase = !(x.equityBase.cr > 0);
   const cRows: TableRow[] = top.map((c) => ({ cells: {
     company: txt(c.label), gross: cr(c.grossCr), net: cr(c.netCr), portfolio: shareOf(c.netCr, book), equity: noBase ? gapC(NO_EQUITY_BASE) : num(c.pctOfEquity, sharePct(c.pctOfEquity)),
-    direct: cr(c.byWrapper.direct), funds: cr(funds(c)), active: c.netCr > 0 ? num(c.activeShare, share(c.activeShare)) : gapC('no equity net of hedges'),
+    direct: cr(c.byWrapper.direct), funds: cr(funds(c)), active: c.netCr > 0 ? frac(c.activeShare) : gapC('no equity net of hedges'),
     products: num(c.products, String(c.products)), debt: cr(c.debtCr),
   } }));
   if (rest.length > 0) {
@@ -79,7 +81,7 @@ export function lookThroughEvidence(x: LookThroughData, notLookedProduct: Readon
   const secs = [...x.sectors].sort((a, b) => rank(a) - rank(b) || b.cr - a.cr || byText(a.key, b.key));
   const sRows: TableRow[] = secs.map((s) => ({ cells: {
     sector: txt(s.label), gross: cr(s.cr), equity: noBase ? gapC(NO_EQUITY_BASE) : num(s.pctOfEquity, sharePct(s.pctOfEquity)), net: cr(s.netCr), portfolio: shareOf(s.cr, book),
-    products: num(s.products, String(s.products)), active: s.netCr > 0 ? num(s.activeShare, share(s.activeShare)) : gapC('no equity net of hedges'),
+    products: num(s.products, String(s.products)), active: s.netCr > 0 ? frac(s.activeShare) : gapC('no equity net of hedges'),
     note: txt(s.catchAll ? 'a catch-all label: shown, never read as a sector' : s.byWrapper.direct > 0 ? `${money(s.byWrapper.direct, 'Cr')} held directly` : 'all through funds'),
   } }));
   // W-236: a share of the equity needs an equity base: with none looked through (a base of zero) it is not read, with its reason
@@ -142,7 +144,7 @@ export function bucketNote(b: LiquidityBucket, asOf: string): string {
 export function liquidityEvidence(x: LiquidityData, reconcile: LiquidityReconcile | null, asOf: string): PageEvidence & { display: Stage3Display[] } {
   const book = x.bookCr;
   const bRows: TableRow[] = x.buckets.map((b) => ({ cells: {
-    bucket: txt(BUCKET_LABEL[b.bucket]), value: cr(b.cr), portfolio: num(b.share, share(b.share)), holdings: num(b.holdings, String(b.holdings)),
+    bucket: txt(BUCKET_LABEL[b.bucket]), value: cr(b.cr), portfolio: frac(b.share), holdings: num(b.holdings, String(b.holdings)),
     ends: b.earliestEnd === null ? gapC(b.bucket === 'not-placed' ? 'terms not on file' : 'no end date for this bucket') : txt(b.earliestEnd === b.latestEnd ? endText(b.earliestEnd) : `${endText(b.earliestEnd)} to ${endText(b.latestEnd!)}`),
     note: txt(bucketNote(b.bucket, asOf)),
   } }));
@@ -383,7 +385,7 @@ export function methodologyEvidence(m: MethodologyRecord, bookCr: number | null)
   const covRows: TableRow[] = m.coverage.map((c) => ({ cells: {
     analysis: txt(c.analysis), base: txt(c.base),
     baseCr: c.baseCr === null ? why(c, 'not computed') : cr(c.baseCr), covered: c.coveredCr === null ? why(c, 'not computed') : cr(c.coveredCr),
-    share: c.share === null ? why(c, 'no base') : num(c.share, share(c.share)), notCovered: c.notCoveredCr === null ? why(c, 'not computed') : cr(c.notCoveredCr),
+    share: c.share === null ? why(c, 'no base') : frac(c.share), notCovered: c.notCoveredCr === null ? why(c, 'not computed') : cr(c.notCoveredCr),
   } }));
   const coverage: EvidenceTable = { id: 'methodology.coverage', title: 'What each analysis could read, in rupees of its own base', columns: [
     { key: 'analysis', header: 'Analysis', unit: 'text', base: 'the dashboard\'s tests' },
@@ -466,13 +468,13 @@ export function pointsEvidence(points: readonly DiscussionPoint[], labelOf: (p: 
     const k = numberOf(p);
     const nCell = k === null ? gapC(UNNUMBERED) : num(k, String(k));
     const pb = baseOf(p);
-    const portfolio = p.atStake.shareOfPortfolio === null ? gapC(costShare) : num(p.atStake.shareOfPortfolio, share(p.atStake.shareOfPortfolio));
+    const portfolio = p.atStake.shareOfPortfolio === null ? gapC(costShare) : frac(p.atStake.shareOfPortfolio);
     const row: TableRow = { cells: {
       n: nCell, subject: txt(labelOf(p)),
       size: p.size.cr === null ? gapC('no figure prices it') : p.size.perYear ? num(p.size.cr, `${money(p.size.cr, 'rupees')} a year`) : cr(p.size.cr),
       measure: txt(p.size.measure), base: pb ? txt(pb.label) : p.size.base === null ? gapC('no figure prices it') : txt(p.size.base),
       // W-238 (F3): the share of the base named beside it: the portfolio's, or the mutual fund money's for a point on fund houses
-      share: pb ? (pb.share ? num(pb.share.n, pb.share.text) : gapC('no share of the base is given')) : p.size.base === null ? gapC('no figure prices it') : portfolio,
+      share: pb ? (pb.share ? frac(pb.share.n, pb.share.text) : gapC('no share of the base is given')) : p.size.base === null ? gapC('no figure prices it') : portfolio,
       portfolio, beyond: beyondCell(p), tier,
     } };
     // W-236: under the point's row (the subjects together), one line a subject with its own figures
@@ -484,7 +486,7 @@ export function pointsEvidence(points: readonly DiscussionPoint[], labelOf: (p: 
     }
     return [row, ...parts.map((x): TableRow => ({ kind: 'line', cells: {
       n: nCell, subject: txt(x.label), size: cr(x.cr), measure: txt(p.size.measure), base: txt(pb ? pb.label : 'the portfolio'),
-      share: x.share ? num(x.share.n, x.share.text) : shareOf(x.cr, p.atStake.bookCr), portfolio: shareOf(x.cr, p.atStake.bookCr), beyond: cr(x.beyondCr), tier,
+      share: x.share ? frac(x.share.n, x.share.text) : shareOf(x.cr, p.atStake.bookCr), portfolio: shareOf(x.cr, p.atStake.bookCr), beyond: cr(x.beyondCr), tier,
     } }))];
   });
   const title = `The points for the meeting with the figure that sizes each; they overlap, so they are not added${rounded ? `; ${ROUNDING_NOTE}` : ''}`;

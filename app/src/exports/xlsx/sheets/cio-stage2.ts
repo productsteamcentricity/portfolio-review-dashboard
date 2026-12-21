@@ -29,7 +29,10 @@ const NO_RANK = /\brank|\bscore/i;
 const WRAP: StyleSpec = { wrap: true };
 const PCT: StyleSpec = { fmt: 'pct' };
 const MONEY: StyleSpec = { fmt: 'money' };
-export const txt = (s: string | null | undefined): CellSpec => (s === null || s === undefined || s === '' ? null : strCell((NO_RANK.test(s) ? '' : s).slice(0, MAX_CELL_TEXT)));
+/** W-240 (V-207 F8): a text with a rank or score word loses only the sentences (or the parts between semicolons) that carry
+ * it, figures and all, never the rest of the cell; a cell left with nothing is empty. */
+export const withoutRank = (s: string): string => (NO_RANK.test(s) ? s.split(/(?<=[.?!;])\s+/).filter((p) => !NO_RANK.test(p)).join(' ') : s);
+export const txt = (s: string | null | undefined): CellSpec => { const v = s === null || s === undefined ? '' : withoutRank(s); return v === '' ? null : strCell(v.slice(0, MAX_CELL_TEXT)); };
 
 export const S2_HEADERS = { row: 'Row', section: 'Section', inDeck: 'In the Deck', text: 'Text as Printed', engine: 'Engine Text (when edited)', quality: 'Evidence Class', test: 'Test' } as const;
 type Fixed = keyof typeof S2_HEADERS;
@@ -41,11 +44,9 @@ export function valueCell(c: Cell | undefined, col: Column): CellSpec {
   if (!c) return null;
   if ('gap' in c) return strCell(`[${c.code ?? '?'}]`);
   if ('t' in c) return txt(c.t);
-  if (col.unit === '%') {
-    const shown = Number.parseFloat(c.text.replace(/,/g, ''));
-    const asPct = Number.isFinite(shown) && Math.abs(c.n * 100 - shown) < Math.abs(c.n - shown) ? c.n * 100 : c.n;
-    return numCell(asPct, PCT);
-  }
+  // W-240 (V-207 F8): a share as a percent number, its unit read from the model (a fraction is marked so), never guessed from
+  // its printed text
+  if (col.unit === '%') return numCell(c.of === 'fraction' ? c.n * 100 : c.n, PCT);
   if (col.unit === 'Rs Cr') return numCell(c.n, MONEY);
   return numCell(c.n);
 }

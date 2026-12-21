@@ -10,6 +10,9 @@
 //       ("scope=Family; fault=..."), as the stage 3 pages carry it; no fault, no line.
 //   (f) F7: the tracking table's headers name the sign of each gap: "..., negative when behind" on the return against the
 //       index, "..., positive when behind" on the gaps beyond the fee; the figures keep their signs (own = - index gap - fee).
+//   (f) F8: in the workbook a text with a rank or score word loses only the sentence that carries it; a share's unit comes
+//       from the model (a fraction is marked), so every share cell written rounds to the share printed beside it (3,165
+//       cells on the two books, 41 of them under 0.05%, where the printed text cannot tell the unit).
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
@@ -183,5 +186,49 @@ describe('(f) F7: the tracking table names the sign of each gap column in its he
     // the screen's headers carry the words with the unit
     const s = vm.tables.find((x) => x.id === 'quality.tracking')!;
     assert.ok(s.head.includes('Return against its index, one year, negative when behind (basis points)'), s.head.join(' | '));
+  });
+});
+
+const { valueCell, txt: sheetTxt } = await import('../../app/src/exports/xlsx/sheets/cio-stage2.ts');
+describe('(f) F8: the workbook drops only the text that names a rank or score, and takes a share\'s unit from the model', () => {
+  test('a rank or score word: only its sentence (or part between semicolons) goes, figures and all; the rest stays', () => {
+    assert.deepEqual(sheetTxt('The fund is large. Its rank is 3 of 40. It tracks its index.'), { kind: 'str', v: 'The fund is large. It tracks its index.' });
+    assert.deepEqual(sheetTxt('one year read; ranked 2 of 9 by the pack; three years not read'), { kind: 'str', v: 'one year read; three years not read' });
+    assert.equal(sheetTxt('Score 7.5'), null);
+    assert.deepEqual(sheetTxt('Held for five years.'), { kind: 'str', v: 'Held for five years.' });
+    assert.equal(sheetTxt(''), null);
+  });
+  test('a share column: a fraction is marked in the model and written as a percent number, whatever its printed text', () => {
+    const col = { key: 'share', header: 'Share of portfolio', unit: '%', base: 'the portfolio' } as const;
+    // a share of 0.04% printed "0.0%": its text cannot tell a fraction from a percent number; the model can
+    assert.equal((valueCell({ n: 0.0004, text: '0.0%', of: 'fraction' }, col) as { v: number }).v, 0.04);
+    assert.equal((valueCell({ n: 0.04, text: '0.0%' }, col) as { v: number }).v, 0.04);
+    assert.ok(Math.abs((valueCell({ n: 0.2501, text: '25.01%', of: 'fraction' }, col) as { v: number }).v - 25.01) < 1e-9);
+    assert.equal((valueCell({ n: 25.01, text: '25.01%' }, col) as { v: number }).v, 25.01);
+  });
+  test('both books, every scope, every share cell of the eight pages: the number written rounds to the share printed', (t) => {
+    // the rule before W-240 guessed the unit from the text: it is kept here only to count the cells it wrote otherwise
+    const guessed = (c: { n: number; text: string }): number => { const shown = Number.parseFloat(c.text.replace(/,/g, '')); return Number.isFinite(shown) && Math.abs(c.n * 100 - shown) < Math.abs(c.n - shown) ? c.n * 100 : c.n; };
+    let cells = 0; const otherwise: string[] = [];
+    for (const store of Object.values(STORES)) {
+      for (const scope of scopesOf(store)) {
+        const tables = [...STAGE2_IDS.flatMap((p) => cioStage2PageVM(stage2At(store, scope), p).fullTables), ...(['lookthrough', 'liquidity', 'points', 'methodology'] as const).flatMap((p) => cioStage3PageVM(stage3At(store, scope), p).fullTables)];
+        for (const tb of tables) for (const col of tb.columns.filter((c) => c.unit === '%')) for (const r of tb.rows) {
+          const c = r.cells[col.key];
+          if (!c || !('n' in c)) continue;
+          cells++;
+          const v = (valueCell(c, col) as { v: number }).v;
+          const m = /^(-?[\d,]+)(?:\.(\d+))?%$/.exec(c.text);
+          assert.ok(m, `${tb.id} ${col.key}: ${c.text}`);
+          const dp = m[2]?.length ?? 0;
+          assert.equal((Math.round(Math.abs(v) * 10 ** dp + 1e-6) / 10 ** dp) * Math.sign(v || 1), Number(c.text.replace(/[,%]/g, '')) || 0, `${scope} ${tb.id} ${col.key}: ${JSON.stringify(c)} written ${v}`);
+          if (Math.abs(guessed(c) - v) > 1e-9) otherwise.push(`${tb.id} ${c.text}`);
+        }
+      }
+    }
+    assert.ok(cells > 100, `${cells} share cells read`);
+    t.diagnostic(`${cells} share cells; the old guess wrote ${otherwise.length} of them otherwise`);
+    // the guess differed only where the printed share is zero at its decimals (a share under 0.05%)
+    assert.ok(otherwise.length > 0 && otherwise.every((x) => / 0\.0%$/.test(x)), otherwise.join(' | '));
   });
 });

@@ -26,7 +26,9 @@ import rawProductClassRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json
 /** A cell: a number with its printed text, a named gap, or a text. W-208 round 5 (D257 follow-up): a gap carries a short
  * `code` the screen prints in the cell; the reason itself (`gap`, unchanged) is listed once under the table, in the table's
  * `reasons`. */
-export type Cell = { n: number; text: string } | { gap: string; code?: string } | { t: string };
+/** W-240 (V-207 F8): a number cell made from a fraction (0 to 1) printed as a share carries `of: 'fraction'`, so a reader of
+ * the model (the workbook) takes its unit from the model, never from its printed text. */
+export type Cell = { n: number; text: string; of?: 'fraction' } | { gap: string; code?: string } | { t: string };
 export type Column = { key: string; header: string; unit: string; base: string };
 export type TableRow = { cells: Record<string, Cell>; kind?: 'total' | 'line' };
 export type EvidenceTable = {
@@ -64,10 +66,11 @@ export type ChartData = {
 export type PageEvidence = { tables: EvidenceTable[]; charts: ChartData[] };
 
 const num = (n: number, text: string): Cell => ({ n, text });
+const frac = (f: number, text = share(f)): Cell => ({ n: f, text, of: 'fraction' });
 const gapC = (why: string): Cell => ({ gap: why });
 const txt = (t: string): Cell => ({ t });
 const bookOf = (f: PortfolioFacts): number | null => (f.totalValueCr.kind === 'value' && f.totalValueCr.v > 0 ? f.totalValueCr.v : null);
-const shareCell = (cr: number, book: number | null): Cell => (book ? num(cr / book, share(cr / book)) : gapC('no portfolio total'));
+const shareCell = (cr: number, book: number | null): Cell => (book ? frac(cr / book) : gapC('no portfolio total'));
 
 // ------------------------------------------------------------------------------------------------- fund quality and risk
 
@@ -421,7 +424,7 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
       { key: 'year', header: 'Maturity', unit: 'year or line', base: 'the bond\'s name' },
       { key: 'value', header: 'Value', unit: 'Rs Cr', base: 'market value' },
       { key: 'share', header: 'Share of dated bonds', unit: '%', base: 'the bonds held directly with a maturity year' },
-    ], rows: keys.map((k) => ({ kind: /^\d{4}$/.test(k) ? undefined : 'line', cells: { year: txt(k), value: num(by.get(k)!, money(by.get(k)!, 'Cr')), share: /^\d{4}$/.test(k) && datedCr > 0 ? num(by.get(k)! / datedCr, share(by.get(k)! / datedCr)) : gapC('not dated') } })) });
+    ], rows: keys.map((k) => ({ kind: /^\d{4}$/.test(k) ? undefined : 'line', cells: { year: txt(k), value: num(by.get(k)!, money(by.get(k)!, 'Cr')), share: /^\d{4}$/.test(k) && datedCr > 0 ? frac(by.get(k)! / datedCr) : gapC('not dated') } })) });
     const ladder = keys.filter((k) => /^\d{4}$/.test(k));
     if (ladder.length > 0) charts.push({ id: 'debt.ladder', title: 'Maturity ladder of the bonds held directly', kind: 'ladder', x: { label: 'Year', unit: 'year' }, y: { label: 'Value', unit: 'Rs Cr' },
       series: [{ name: 'Bonds held directly', points: ladder.map((k) => ({ label: k, x: Number(k), y: by.get(k)! })) }], leftOut: keys.length > ladder.length ? 'bonds with no maturity, a call date or no year in the name' : null });
