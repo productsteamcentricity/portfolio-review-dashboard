@@ -241,6 +241,28 @@ describe('CR-0025: the resolved profile', () => {
     assert.deepEqual(ipsAuditOf(fresh.get()), []);
   });
 
+  // W-241 (V-204 follow-up): a value equal to the former profile's band is reset with the others but not listed. It was never
+  // the analyst's own on screen: no mark, no "adjusted" header, not on slide C-12, not in the Audit Log. Listing it would
+  // name a change nobody saw and that the reset does not make; the line lists exactly what the screen showed as changed.
+  test('W-241: a value equal to the former profile\'s band is cleared by the change of profile but not listed, and why', () => {
+    const { store } = storeWith();
+    store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 40, max: 60 } }); // Balanced's own band
+    store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 35 } });
+    const vm = vmOf(store);
+    assert.deepEqual(vm.rows.filter((r) => r.own).map((r) => r.key), ['snScheme'], 'the equal value shows as the profile\'s');
+    assert.deepEqual(vm.resolved.changes, ['Single Scheme exposure 0-10% to 0-35%']);
+    store.dispatch({ type: 'ips-profile', profile: 2 });
+    const st = store.get();
+    assert.equal(st.ipsAdjust.overrides, NO_IPS_OVERRIDES, 'both are cleared');
+    assert.equal(st.ipsAdjust.notice, "Changing the profile from Balanced to Growth reset the analyst's own values: Single Scheme exposure 0-35%.");
+    assert.deepEqual(ipsAuditOf(st)[0]!.detail, { field: 'ips-profile', from: 'balanced', to: 'growth', count: 1, reset: 'Single Scheme exposure 0-35%' });
+    // the equal value alone: cleared, and nothing to say
+    const only = storeWith().store;
+    only.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 40, max: 60 } });
+    only.dispatch({ type: 'ips-profile', profile: 0 });
+    assert.deepEqual([only.get().ipsAdjust.overrides, only.get().ipsAdjust.notice, ipsAuditOf(only.get())], [NO_IPS_OVERRIDES, null, []]);
+  });
+
   test('a new family (KI-001) and Remove reset the profile and every value of the analyst\'s', () => {
     const { store } = storeWith();
     store.dispatch({ type: 'ips-profile', profile: 0 });
