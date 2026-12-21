@@ -12,8 +12,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Direct rows** show the holding's own scheme: its Direct record, or, for an ETF or another single-plan scheme, its own record.
 - **An ETF's record** is refused to a holding whose name shows it is not that ETF (a fund of funds, or a plan or an option the
   ETF's name does not carry); a fund beside the same house's ETF reads the fund's own record, and a bare name may read the ETF.
+- **Retirement, pension and children's funds** read only a record of the same kind and plan, and a PF sub-plan only a PF
+  record; on the current dashboard a Direct row is looked up by the holding's own name where its Regular record was not read by
+  its exact name or a pin.
 - **The renamed-scheme list** is read by the current dashboard in every section, as by the new one.
-- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `B468B31F9F65E87D85E5B5570D783F04` (14,811,562 → 14,822,508 bytes). Record:
+- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `915A9B7A94DC684942D9D2D8BF1FDA9A` (14,811,562 → 14,826,281 bytes). Record:
   [CR-0021](docs/change-requests/CR-0021-index-number-names.md).
 
 ### Changed (CR-0019, on both dashboards; live on 18 Dec 2026, PR #276)

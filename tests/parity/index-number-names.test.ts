@@ -15,7 +15,7 @@ import path from 'node:path';
 import { REPO } from '../helpers/sheetjs.ts';
 import { loadLegacyEngine } from '../helpers/legacy-engine.ts';
 import { normalize, normalizeV2, splitIndexNumbers } from '../../app/src/engine/match/normalize.ts';
-import { bigNumbers, etfForm, formFreeKey, holdingPlanWords, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, notEtfName, planWordAbsent, sameBigNumbers, sameForm } from '../../app/src/engine/match/instrument.ts';
+import { bigNumbers, etfForm, formFreeKey, holdingPlanWords, sameSolution, solutionPlanWords, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, notEtfName, planWordAbsent, sameBigNumbers, sameForm } from '../../app/src/engine/match/instrument.ts';
 import { aliasFor } from '../../app/src/engine/match/name-lists.ts';
 import { buildMatchContext } from '../../app/src/engine/match/resolve-holdings.ts';
 import { resolveInstrument } from '../../app/src/engine/match/crosswalk.ts';
@@ -281,5 +281,29 @@ describe('CR-0021 round 5', () => {
     }
     assert.ok(S.appRows.length >= 500 && checks >= 1000, `${S.appRows.length} spellings, ${checks} records`);
     assert.deepEqual(lost, []);
+  });
+});
+
+describe('CR-0021 round 6', () => {
+  test('a retirement or children\'s fund takes only such a record, of the same plan (both dashboards)', () => {
+    const { E } = loadLegacyEngine();
+    assert.equal(solutionPlanWords('HDFC Retirement Savings Fund - Hybrid Equity Plan - Direct Plan - Growth'), solutionPlanWords('HDFC Retirement Fund-Hybrid-Equity Plan-Reg(G)'));
+    assert.equal(sameSolution('HDFC Retirement Savings Fund - Hybrid Equity Plan', 'HDFC Equity Savings Fund-Reg(G)'), false);
+    const cases: [string, string[], string | null][] = [
+      ['Zeta Retirement Fund - Equity Plan - Growth', ['Zeta Equity Savings Fund-Reg(G)', 'Zeta Retirement Fund-Debt Plan-Reg(G)'], null],
+      ['Zeta Retirement Fund - Equity Plan - Growth', ['Zeta Retirement Fund-Debt Plan-Reg(G)', 'Zeta Retirement Fund-Equity Plan-Reg(G)'], 'Zeta Retirement Fund-Equity Plan-Reg(G)'],
+      ['Zephyr Gold ETF Fund of Fund - Direct Plan - Growth', ['Zephyr Silver ETF Fund of Fund - Direct Plan - Growth'], null],
+      ['Quill Harbour Retirement Fund Pure Equity Plan - Direct Plan - Growth', ['Quill Harbour Retirement Fund Hybrid Aggressive Plan - Direct Plan - Growth'], null],
+    ];
+    for (const [n, cands, want] of cases) {
+      for (const opts of [undefined, NEW_BUILD_MATCHING]) assert.equal(matchInstrument(n, '', cands, undefined, opts), want, n);
+      assert.equal(E.matchInstrument(n, '', cands, {}), want, 'page: ' + n);
+    }
+  });
+  test('review V-193 B1 on the new dashboard: the Regular row shows dashes, never HDFC Equity Savings Fund', () => {
+    const ctx = buildMatchContext({ MF_PERF: block('MF_PERF'), SIF_PERF: block('SIF_PERF'), AIF_PERF: block('AIF_PERF'), PMS_PERF: block('PMS_PERF'), STOCK_RET: block('STOCK_RET'), FUND_RANKS_CODES: block('FUND_RANKS_CODES'), PRODUCT_CLASS_RULES: block('PRODUCT_CLASS_RULES') });
+    for (const n of ['HDFC Retirement Savings Fund - Hybrid Equity Plan - Direct Plan - Growth', 'HDFC Retirement Savings Fund - Equity Plan - Direct Plan - Growth']) {
+      assert.equal(resolveInstrument({ name: n, amc: '' }, ctx.universes.MF!, ctx.crosswalk, ctx.options).vendorKey ?? null, null, n);
+    }
   });
 });

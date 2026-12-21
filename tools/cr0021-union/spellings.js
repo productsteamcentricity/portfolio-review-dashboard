@@ -4,7 +4,13 @@
    apart and joined, and once for each element DROPPED or ABBREVIATED (one at a
    time): the word ETF, "Exchange Traded Fund", "Fund", "Index Fund", "Index",
    "FoF" / "Fund of Funds", the plan, the option, "Plan", the fund house's long
-   and short forms, TRI, "- Growth Option", upper case. Extra lists (JSON
+   and short forms, TRI, "- Growth Option", upper case. Then the realistic
+   forms: every Direct key as a base file or a registrar writes it (its scheme
+   with " - Direct Plan - Growth", the house's and the plan's long forms, upper
+   case, " - Direct Growth"), and every official scheme name the repository
+   carries (tests/parity/amfi-names.json: AMFI's names with the vendor key each
+   reads) in five forms: " - Direct Plan - Growth", " - Regular Plan - Growth",
+   " - Direct Plan - Growth Option", " - Growth", " - IDCW". Extra lists (JSON
    arrays of {name, src?}) are added as given.
 
    node tools/cr0021-union/spellings.js <root> <out.json> [extra.json ...]
@@ -63,6 +69,14 @@ function houseSteps(k) {
   return out;
 }
 
+/* the long forms a registrar writes (the review's orphan spellings) */
+const longForm = (s) => s.replace(/\bICICI Pru\b/, 'ICICI Prudential').replace(/\bSL\b/, 'Sun Life').replace(/\bSav\b/, 'Savings').replace(/\bMod\b/, 'Moderate')
+  .replace(/\bProg\b/, 'Progressive').replace(/\bCons\b/, 'Conservative').replace(/HDFC Retirement Fund/, 'HDFC Retirement Savings Fund').replace(/Canara Rob\b/, 'Canara Robeco');
+const directBase = (k) => k.replace(/\(adjusted\)/gi, ' ').replace(/\((g|idcw)\)\s*-\s*direct plan\s*$/i, '').replace(/-\s*direct plan\s*$/i, '').replace(/\((g|idcw)\)/i, '').replace(/\s+/g, ' ').trim();
+/* an official name's scheme: the name before its plan and option words */
+const officialBase = (n) => n.split(/\s*-\s*(?=(?:regular|direct|growth|idcw|dividend|income distribution)\b)|\s+(?=(?:regular|direct)\s+(?:plan|growth)\b)/i)[0].trim();
+const OFFICIAL_FORMS = [' - Direct Plan - Growth', ' - Regular Plan - Growth', ' - Direct Plan - Growth Option', ' - Growth', ' - IDCW'];
+
 function generate(root, extras) {
   const rd = (n) => { const p = path.join(root, 'data', 'refdata', n + '.json'); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {}; };
   const seen = new Map();
@@ -76,6 +90,16 @@ function generate(root, extras) {
       for (const [how, f] of STEPS) { const v = f(k); if (v !== k) add(v, k, u, how); }
       for (const [how, v] of houseSteps(k)) add(v, k, u, how);
     }
+  }
+  for (const k of Object.keys(rd('MF_PERF_DIRECT'))) {
+    const b = directBase(k);
+    for (const n of [b + ' - Direct Plan - Growth', longForm(b) + ' - Direct Plan - Growth', longForm(b).toUpperCase() + ' - DIRECT PLAN - GROWTH', longForm(b.replace(/-/g, ' - ')) + ' - Direct Growth']) add(n, k, 'MF_PERF_DIRECT', 'registrar form');
+  }
+  const amfi = path.join(root, 'tests', 'parity', 'amfi-names.json');
+  if (fs.existsSync(amfi)) for (const p of JSON.parse(fs.readFileSync(amfi, 'utf8')).pairs) {
+    if (!p.vendorKey || !p.amfiName) continue;
+    const b = officialBase(p.amfiName);
+    for (const sfx of OFFICIAL_FORMS) add(b + sfx, p.vendorKey, 'MF_PERF', 'official name');
   }
   for (const file of extras) {
     for (const o of JSON.parse(fs.readFileSync(file, 'utf8'))) add(o.name, o.src || null, o.u || (o.src ? 'MF_PERF' : null), 'listed');

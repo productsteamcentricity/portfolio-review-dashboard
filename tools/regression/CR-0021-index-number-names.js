@@ -245,4 +245,24 @@ const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r
   ok(S.rows.length >= 500 && lost.length === 0, '11.11 union sample: ' + S.rows.length + ' spellings, ' + checks + ' records (' + S.universes.join(', ') + ') that read their own scheme on main read it now' + (lost.length ? ' (' + lost.length + ': ' + lost.slice(0, 3).join('; ') + ')' : ''));
 }
 
+/* ---- 12. round 6: retirement and children's plans, the Direct table by the holding's own name ---- */
+{
+  const M = (nm, cands) => E.matchInstrument(nm, '', cands, {});
+  const c = { r: {}, d: {} };
+  const dirOf = (n) => { const r = E.matchInstrument(n, '', MFP, c.r); let d = OWN.key(n, r, MFD, c.d, MFP); if (!d && r && OWN.singlePlanFor(n, r)) d = r; return [r, d]; };
+  /* review V-193 B1: AMFI's name of a plan whose Regular record the table lacks */
+  const B1 = ['HDFC Retirement Savings Fund - Hybrid Equity Plan - Direct Plan - Growth', 'HDFC RETIREMENT SAVINGS FUND - HYBRID - EQUITY PLAN - DIRECT PLAN - GROWTH'];
+  B1.forEach((n, i) => { const [r, d] = dirOf(n); ok(r === null && d === 'HDFC Retirement Fund-Hybrid-Equity Plan(G)-Direct Plan', '12.' + (1 + i) + ' "' + n + '": Regular dashes, Direct its own plan (' + r + ' / ' + d + ')'); });
+  ok(M('Zeta Retirement Fund - Equity Plan - Growth', ['Zeta Equity Savings Fund-Reg(G)', 'Zeta Retirement Fund-Debt Plan-Reg(G)']) === null
+    && M('Zeta Retirement Fund - Equity Plan - Growth', ['Zeta Retirement Fund-Debt Plan-Reg(G)', 'Zeta Retirement Fund-Equity Plan-Reg(G)']) === 'Zeta Retirement Fund-Equity Plan-Reg(G)',
+    '12.3 a retirement fund takes only a retirement record of the same plan');
+  ok(M('Zeta Retirement Fund - Aggressive Plan - Regular Plan - Income Distribution cum Capital Withdrawal Option (IDCW)', ['Zeta Retirement Fund-Aggressive Plan-Reg(G)']) === 'Zeta Retirement Fund-Aggressive Plan-Reg(G)', '12.4 the income option\'s long name is no plan word');
+  /* rule C order: an ETF written without "ETF" is never read as a Direct key of another form */
+  ok(dirOf('Axis Gold')[1] === 'Axis Gold ETF' && dirOf('Aditya Birla SL Nifty Bank')[1] === 'Aditya Birla SL Nifty Bank ETF' && dirOf('Aditya Birla SL Nifty Bank Growth')[1] === null, '12.5 bare ETF names keep their ETF in the Direct list; a refused one shows dashes');
+  ok(dirOf('Tata Retirement Savings Fund - Moderate Plan - Direct Plan - Growth')[1] === 'Tata Retirement Sav Fund - Mod Plan(G)-Direct Plan', '12.6 the registrar\'s long form reads its own Direct plan');
+  /* the full run's distinct-fund-join case: two different funds of ETFs are not offered to one another */
+  ok(M('Zephyr Gold ETF Fund of Fund - Direct Plan - Growth', ['Zephyr Silver ETF Fund of Fund - Direct Plan - Growth']) === null, '12.7 "Gold ETF Fund of Fund" is not "Silver ETF Fund of Fund"');
+  ok(M('Quill Harbour Retirement Fund Pure Equity Plan - Direct Plan - Growth', ['Quill Harbour Retirement Fund Hybrid Aggressive Plan - Direct Plan - Growth']) === null, '12.8 a retirement fund\'s Pure Equity Plan is not its Hybrid Aggressive Plan');
+}
+
 process.exit(fail ? 1 : 0);
