@@ -17,7 +17,7 @@
 //     (tokens.json "gold"), as wide as the word (from the left of its "C" to the right of its "y"), its top clear of
 //     the descender of the "y". The decks place this logo taller on a dark title band (0.62 in, the others 0.54 in).
 // Text is drawn by headless Edge or Chrome (tests/browser/lib/cdp.mjs) with a font installed with Windows; nothing is
-// downloaded. The PNGs are written by png.js: grey + alpha or RGBA, no metadata.
+// downloaded. The PNGs are written by png.js: palette with alpha (COLOURS entries), no metadata.
 //
 //   node buildtools/logos/make-logos.mjs                     writes buildtools/logos/logos.json
 //   node buildtools/logos/make-logos.mjs --candidates <png>  also draws the tagline in each candidate script face
