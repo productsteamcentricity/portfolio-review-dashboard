@@ -20,10 +20,13 @@ import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 /** W-108d pin 1 and pin 2 as they stood before W-232 (tests/integration/two-plans-no-direct-unchanged.test.ts at 2c399145). */
-const BEFORE_DECKS = '527f0ad543d1684ff1faae8a61fa0782c0d92dcdfb5ea6c9c03607b7e07cc7a1';
+// W-240: re-pinned from the printed values. The stage 2 slides and sheets moved in the release round (the reasons under the C-46
+// table of F08 and F09, the stage 2 sheets), so the reference is now the decks and workbooks with the stage 3 pages unticked as
+// this branch prints them; that every one of the eight pages unticked gives main's bytes is w240-eight-pages-unticked.test.ts.
+const BEFORE_DECKS = 'ad7979caa7b4b5ab5503ed4c3f6e271e33e49b67f6fb48520c288d5cdd3cc9fe';
 const BEFORE_TWO = [
-  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 7be2a883b384212aa9994b60c4cad404c28d8c6c0ab9f4e10574996d7d3cf8f1',
-  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx b92bf1744b22bb6a81c72e09a5a73f08a6b2d4ebc11ff1ac440e7afcd774f65a',
+  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 6b7f1b5acc964eb92f382ee50fb0b89866c0ec6d34209d1737b2165be6b679af',
+  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx 8b888784b69dd516edb62834404d512296020bfb16ec1755113a5b7245d00e60',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

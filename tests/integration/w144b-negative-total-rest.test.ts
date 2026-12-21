@@ -333,9 +333,13 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // W-236: re-pinned from the printed values. Only workbooks move: the look-through sheet's sectors table, on a book with no
 // equity looked through, prints the share of the equity as "not read" with its reason code and a Reason row (it was an empty
 // cell from a not-a-number). No deck and no section 4 (vm) hash moves.
+// W-240 (the release round of the eight further CIO pages): re-pinned from the printed values. Every workbook moves through
+// the stage 2 and stage 3 sheets (a reason printed once after "Not read", the tracking table's headers naming their sign, a
+// share's unit from the model, the rounding note of a point on several fund houses, a share beside a limit); no per-scope deck
+// and no section 4 (vm) hash moves. Of the w115a families, F08 and F09 move, by the reasons under their C-46 table only.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '8a179e1a3c2ef656e1dac2b7694e76a6f78041a86d560abb945afe75f2d94967', book: '305740a014892475898bbd583a72746a9f4fb1abb73a3de0d8ef91628b966458', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001', book: 'bb79f0a9487e902a00182b2d53dd2081bb2e309b4b7f3dbf57f7ed00c4a63761', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '8a179e1a3c2ef656e1dac2b7694e76a6f78041a86d560abb945afe75f2d94967', book: '1db3cabd3d7a5724fbb60e1c40bc0a1ed7630db020f467fa896ec66e51952b01', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001', book: '4561d0ede581838b013bba48e2af027f4cf946646eb6a72d547afde0464cafd9', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
