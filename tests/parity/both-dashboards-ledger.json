@@ -46,9 +46,9 @@
    "id": "BD-04",
    "status": "decided",
    "subject": "ips",
-   "key": "(asset type > (equity|debt|commodities.*)|listed equity|international equity|cash & cash equivalent)$",
+   "key": "cash & cash equivalent$",
    "reference": "OD-13 (CR-0027), LT-23 (the owner's ruling of 3 Dec 2026 on hybrid schemes)",
-   "note": "Both pages measure these rows on the OD-13 basis; the new look-through reads a hybrid's debt sleeve from the vendor's rows, so on some sweep families Debt, the hybrid remainder that Commodities take and the cash row move by about 0.1 point.",
+   "note": "Both pages measure the cash row on the OD-13 basis, the look-through's cash shares weighed by Equity and Debt; the new look-through reads a hybrid's debt mix from the vendor's rows, so on some sweep families its debt cash share, and the cash row, move by about 0.1 point. The allocation rows are equal (CR-0027 round 2, D268).",
    "books": [
     "sweep"
    ]
