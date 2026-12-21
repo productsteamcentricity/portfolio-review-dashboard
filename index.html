@@ -820,8 +820,15 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   }
   /* one block's mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to the MF_PERF key of
      its scheme (the new dashboard's rekeyBlock), and the records by normalised name */
+  var _ltIxs=[];   /* the last indexes built, by block keys and MF_PERF keys (a review is computed several times) */
   function ownLtIndex(keys, mfKeys){
-    var U=ltUniverse(mfKeys), claims={}, order=[], joined={}, byName={};
+    var U=ltUniverse(mfKeys), sig=keys.join("\u0001"), i;
+    for(i=0;i<_ltIxs.length;i++){ if(_ltIxs[i].u===U && _ltIxs[i].sig===sig) return _ltIxs[i].ix; }
+    var ix=ownLtBuild(keys, U); _ltIxs.unshift({u:U, sig:sig, ix:ix}); if(_ltIxs.length>6) _ltIxs.pop();
+    return ix;
+  }
+  function ownLtBuild(keys, U){
+    var claims={}, order=[], joined={}, byName={};
     keys.forEach(function(b){
       var u=null, via="name", same, near, a;
       if(_ltHas(U.set,b)){ u=b; via="exact"; }

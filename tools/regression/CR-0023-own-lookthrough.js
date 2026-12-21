@@ -79,5 +79,21 @@ const EQ = REF.EQUITY_ANALYTICS, DB = REF.DEBT_ANALYTICS, HY = REF.HYBRID_ANALYT
 /* ---- 6. the rule is on window, ENGINE's surface unchanged ---- */
 ok(global.OWN_LOOKTHROUGH && typeof global.OWN_LOOKTHROUGH.key === 'function' && !('OWN_LOOKTHROUGH' in E), '6.1 window.OWN_LOOKTHROUGH (not ENGINE)');
 
-console.log(fail ? fail + ' check(s) FAILED' : 'all checks passed');
-process.exit(fail ? 1 : 0);
+/* ---- 7. the deck: the equity analytics slide counts the Axis fund's stocks only ---- */
+(async () => {
+  const own = 'Axis Nifty 50 Index Fund-Reg(G)', n = EQ[own].stocks.length;
+  const m = review([hold('Kotak Nifty Pharma Index Fund-Reg(G)', 10, 'Equity', 'Index Funds', 'Kotak Mutual Fund'), hold(own, 10, 'Equity', 'Index Funds', 'Axis Mutual Fund')]);
+  ok(m.equityAnalytics.totalStockCount === n, '7.1 Total Number of Stocks on screen is the Axis list\'s ' + n + ' (got ' + m.equityAnalytics.totalStockCount + ')');
+  try {
+    const z = await global.JSZip.loadAsync(await E.buildPPTX(m, global.PptxGenJS, 'analytics').write({ outputType: 'nodebuffer' }));
+    let text = '';
+    for (const f of Object.keys(z.files).filter((f) => /slides\/slide\d+\.xml$/.test(f))) {
+      const x = await z.file(f).async('string');
+      const t = (x.match(/<a:t>[^<]*<\/a:t>/g) || []).map((s) => s.slice(5, -6));
+      if (t.indexOf('Total Number of Stocks') > 0) text = t.slice(0, 4).join(' | ');
+    }
+    ok(text.indexOf(n + ' | Total Number of Stocks') >= 0, '7.2 the deck\'s equity analytics slide says the same (' + text + ')');
+  } catch (e) { ok(false, '7.2 the deck builds: ' + (e && e.message)); }
+  console.log(fail ? fail + ' check(s) FAILED' : 'all checks passed');
+  process.exit(fail ? 1 : 0);
+})();

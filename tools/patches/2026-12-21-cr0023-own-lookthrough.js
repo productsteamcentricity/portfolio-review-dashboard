@@ -75,8 +75,15 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '  }\n' +
         '  /* one block\'s mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to the MF_PERF key of\n' +
         '     its scheme (the new dashboard\'s rekeyBlock), and the records by normalised name */\n' +
+        '  var _ltIxs=[];   /* the last indexes built, by block keys and MF_PERF keys (a review is computed several times) */\n' +
         '  function ownLtIndex(keys, mfKeys){\n' +
-        '    var U=ltUniverse(mfKeys), claims={}, order=[], joined={}, byName={};\n' +
+        '    var U=ltUniverse(mfKeys), sig=keys.join("\\u0001"), i;\n' +
+        '    for(i=0;i<_ltIxs.length;i++){ if(_ltIxs[i].u===U && _ltIxs[i].sig===sig) return _ltIxs[i].ix; }\n' +
+        '    var ix=ownLtBuild(keys, U); _ltIxs.unshift({u:U, sig:sig, ix:ix}); if(_ltIxs.length>6) _ltIxs.pop();\n' +
+        '    return ix;\n' +
+        '  }\n' +
+        '  function ownLtBuild(keys, U){\n' +
+        '    var claims={}, order=[], joined={}, byName={};\n' +
         '    keys.forEach(function(b){\n' +
         '      var u=null, via="name", same, near, a;\n' +
         '      if(_ltHas(U.set,b)){ u=b; via="exact"; }\n' +
