@@ -111,19 +111,6 @@
       "description": "The same case with the AMC column filled: the live page matches the IDCW plan to the Growth plan; the new build matches the IDCW plan."
     },
     {
-      "id": "SB-11",
-      "section": "holdings",
-      "kind": "field",
-      "field": "matched",
-      "key": "sample client m | tata nifty 50 exchange traded fund | syn-5004 | mutual funds | centricity",
-      "fixtures": ["matching-probe"],
-      "legacy": "Tata NIFTY 50 Index Fund-Reg(G)",
-      "new": "Tata Nifty 50 ETF",
-      "class": "correction",
-      "reference": "E-13; the normaliser follow-up of OD-5 option B; tests/parity/matching-corrections-ledger.json stage 4, MF_PERF amfi, other-answer, fixed",
-      "description": "The AMFI-style name \"Exchange Traded Fund\": the live page matches the index fund of the same house; the new build reads it as ETF and matches the ETF."
-    },
-    {
       "id": "SB-12",
       "section": "holdings",
       "kind": "field",
@@ -310,19 +297,6 @@
       "description": "The Direct list keeps an unmatched fund's row (blank); the live page dropped it."
     },
     {
-      "id": "SB-29",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "direct | equity mf | fund | hdfc bse 500 etf",
-      "fixtures": ["sample-family-b"],
-      "legacy": { "type": "number" },
-      "new": { "type": "number" },
-      "class": "correction",
-      "reference": "E-32; PF-06 (KI-054)",
-      "description": "The Direct list keeps an ETF's own figures as a single plan; the live page took another scheme's Direct figures."
-    },
-    {
       "id": "SB-30",
       "section": "performance",
       "kind": "field",
@@ -363,20 +337,6 @@
       "follows": "SB-10",
       "reference": "E-31; E-32; follows SB-10; KI-054",
       "description": "The same case for the SBI ETF (AMC filled): the Growth plan's figures against the IDCW plan's; in the Direct list another scheme's figures against the ETF's own."
-    },
-    {
-      "id": "SB-33",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(regular|direct) \\| equity mf \\| fund \\| (tata nifty 50 exchange traded fund)$/",
-      "fixtures": ["matching-probe"],
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "follows": "SB-11",
-      "reference": "E-31; E-32; follows SB-11; KI-054",
-      "description": "The live page shows the Nifty 50 index fund's figures (Regular and its Direct plan); the new build the ETF's, as a single plan in the Direct list."
     },
     {
       "id": "SB-34",
