@@ -1,0 +1,79 @@
+// covers: CR-0020 D257 CIO-B4 CIO-D6 insights stage 2 and stage 3 page texts, the release round
+// W-240: the points the reviews of the eight further CIO pages left open, closed before a release, through the real store on
+// the two parity books (synthetic) with the page's reference data served as the built page embeds it. Known answers:
+//   (a) a stage 2 table's reason prints once after the slide's and the screen's "Not read" heading: no reason text starts
+//       with "not read", so no slide C-46 to C-49 prints "Not read: [a] Not read: ...".
+// Each test fails on the code before its own change and passes after.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const REPO = path.resolve(import.meta.dirname, '..', '..');
+const FILES: Record<string, string> = { HYBRID_ROWS: 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json', RATING_MAP: 'data/owner/rating-map.json' };
+const blockText = (id: string): string | null => {
+  const n = id.replace(/^refdata-/, '');
+  const p = path.join(REPO, FILES[n] ?? path.join('data', 'refdata', `${n}.json`));
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+};
+(globalThis as { document?: unknown }).document = { getElementById: (id: string) => { const t = blockText(id); return t === null ? null : { textContent: t }; } };
+const { readBlock } = await import('../../app/src/data/refdata.ts');
+for (const n of ['MF_ER_TABLE', 'FUND_MGR', 'FUND_MGR_META', 'STOCK_RET', 'MF_RISK', 'MF_BENCHMARKS', 'MF_PERF', 'VINTAGE'] as const) assert.ok(readBlock(n), `${n} served`);
+
+const { cioStage2OfState, cioStateOf, createStore } = await import('../../app/src/ui/store.ts');
+const { cioStage2PageVM, s2DeckPage, STAGE2_IDS } = await import('../../app/src/views/cio-stage2-vm.ts');
+const { renderC46 } = await import('../../app/src/exports/pptx/components/C-46-cio-reading.ts');
+const { cambria } = await import('../../app/src/exports/pptx/measure.ts');
+const { lintText } = await import('../../app/src/exports/pptx/text-lint.ts');
+const { deckOf, MARKER } = await import('../exports/pptx/sheet-deck.ts');
+const { nodeWiring } = await import('../helpers/node-wiring.ts');
+const { memoryPrefs } = await import('../helpers/sample-review.ts');
+const { bookById } = await import('../parity/both-books.ts');
+
+type Store = ReturnType<typeof createStore>;
+type Bundle = Exclude<ReturnType<typeof cioStage2OfState>, null | undefined | { why: string }>;
+function storeOf(id: string): Store {
+  const b = bookById(id as never);
+  const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+  store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: b.base });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: b.asOn.day });
+  if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: `${id}-irr.xlsx`, bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
+  return store;
+}
+const scopesOf = (store: Store): string[] => ['family', ...store.get().lookthrough.result!.scopes.map((s) => s.basis.key).filter((k) => k !== 'family')];
+function stage2At(store: Store, scope: string): Bundle {
+  store.dispatch({ type: 'scope-picked', key: scope });
+  const r = cioStage2OfState(store.get());
+  assert.ok(r && !('why' in r), `${scope}: no stage-2 pages: ${JSON.stringify(r)}`);
+  return r as Bundle;
+}
+const clean = (t: string): boolean => lintText([{ text: t, context: 'text' }]).length === 0;
+const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Nov 2026' };
+const STORES = { 'family-a': storeOf('family-a'), 'sweep-1': storeOf('sweep-1') } as const;
+const SLIDE: Record<string, string> = { quality: 'C-46', cost: 'C-47', debt: 'C-48', alternates: 'C-49' };
+
+describe('(a) a stage 2 reason prints once after "Not read"', () => {
+  test('both books, every scope, the four pages: no reason starts with "not read"; no slide doubles it', async () => {
+    let notes = 0;
+    let slides = 0;
+    for (const [id, store] of Object.entries(STORES)) {
+      for (const scope of scopesOf(store)) {
+        const b = stage2At(store, scope);
+        for (const p of STAGE2_IDS) {
+          const vm = cioStage2PageVM(b, p, cioStateOf(store.get()));
+          for (const t of vm.tables) for (const n of t.notes) { notes++; assert.doesNotMatch(n.text, /^not read\b/i, `${id} ${scope} ${t.id} [${n.code}]`); }
+          const page = s2DeckPage(vm, clean);
+          if (!page || scope !== 'family') continue;
+          const { inv } = await deckOf((pp) => renderC46(pp, SLIDE[p]!, page, OPTS));
+          slides += inv.slides.length;
+          const texts = inv.slides.flatMap((sl) => [...sl.shapes.map((o) => o.text ?? ''), ...sl.tables.flatMap((x) => x.rows.flatMap((row) => row.cells.map((c) => c.text)))]);
+          for (const x of texts) assert.doesNotMatch(x, /Not read: \[[a-z]+\] Not read/i, `${id} ${p}: ${x}`);
+          assert.ok(texts.filter((x) => x.startsWith('Not read: [')).every((x) => /^Not read: \[[a-z]+\] [A-Z]/.test(x)), `${id} ${p}`);
+        }
+      }
+    }
+    assert.ok(notes > 0 && slides > 0, `${notes} reasons, ${slides} slides read`);
+  });
+});

@@ -98,28 +98,28 @@ export function qualityEvidence(f: PortfolioFacts): PageEvidence {
     const r = readings.get(fd.key);
     const cells: Record<string, Cell> = {
       fund: txt(fundName(fd.label)), value: num(cr, money(cr, 'Cr')), share: shareCell(cr, book), category: fd.category ? txt(fd.category) : gapC('not stated'),
-      reading: r ? txt([READING_LABEL[r.reading], ...r.tags.map((t) => TAG_LABEL[t])].join('; ')) : gapC(book ? 'not read: the reading has no line for this fund' : 'not read: no portfolio total'),
+      reading: r ? txt([READING_LABEL[r.reading], ...r.tags.map((t) => TAG_LABEL[t])].join('; ')) : gapC(book ? 'the reading has no line for this fund' : 'no portfolio total'),
     };
     const perf = fd.perf;
     for (const [k, rk, bk] of [['g1y', 'r1y', 'bm1y'], ['g3y', 'r3y', 'bm3y'], ['g5y', 'r5y', 'bm5y']] as const) {
-      if (perf.kind === 'missing') { cells[k] = gapC(`not read: ${perf.reason}`); continue; }
+      if (perf.kind === 'missing') { cells[k] = gapC(`${perf.reason}`); continue; }
       const a = perf.v[rk]; const b = perf.v[bk];
       // W-208 round 5: an index fund or ETF is read against its own index (the tracking table), not a category benchmark
       if (d6Reads(fd) && !(typeof a === 'number' && typeof b === 'number')) { cells[k] = gapC('an index fund or ETF: read against its own index, in the tracking table'); continue; }
-      cells[k] = typeof a === 'number' && typeof b === 'number' ? num((a - b) * 100, bps((a - b) * 100)) : gapC(perf.v.bench === null ? 'not read: no benchmark identified' : 'not read: no figure for the period');
+      cells[k] = typeof a === 'number' && typeof b === 'number' ? num((a - b) * 100, bps((a - b) * 100)) : gapC(perf.v.bench === null ? 'no benchmark identified' : 'no figure for the period');
     }
     const rec = risk?.kind === 'value' ? risk.v.funds[fd.key] : undefined;
     if (!risk || risk.kind === 'missing') {
       const why = risk?.kind === 'missing' ? risk.reason : 'no risk records';
-      cells.alpha = gapC(`not read: ${why}`); cells.dc = gapC(`not read: ${why}`); cells.asOf = gapC(`not read: ${why}`);
+      cells.alpha = gapC(`${why}`); cells.dc = gapC(`${why}`); cells.asOf = gapC(`${why}`);
     } else if (!rec || rec.kind === 'missing') {
       const why = rec ? rec.reason : 'the MF Analysis section has no record for this fund';
-      cells.alpha = gapC(`not read: ${why}`); cells.dc = gapC(`not read: ${why}`); cells.asOf = gapC(`not read: ${why}`);
+      cells.alpha = gapC(`${why}`); cells.dc = gapC(`${why}`); cells.asOf = gapC(`${why}`);
     } else {
       const v = rec.v;
-      cells.alpha = fd.passive === true ? gapC('not read: an index fund is read on how it tracks its index, not on alpha') : v.alpha === null ? gapC('not read: no three-year alpha') : v.categoryAlpha === null ? gapC('not read: no category figure')
+      cells.alpha = fd.passive === true ? gapC('an index fund is read on how it tracks its index, not on alpha') : v.alpha === null ? gapC('no three-year alpha') : v.categoryAlpha === null ? gapC('no category figure')
         : num((v.alpha - v.categoryAlpha) * 100, bps((v.alpha - v.categoryAlpha) * 100));
-      cells.dc = v.downCapture === null ? gapC('not read: no downside capture') : num(v.downCapture, sharePct(v.downCapture));
+      cells.dc = v.downCapture === null ? gapC('no downside capture') : num(v.downCapture, sharePct(v.downCapture));
       cells.asOf = riskAsOf ? txt(date(riskAsOf)) : gapC('no date on the record');
       const r3 = perf.kind === 'value' ? perf.v.r3y : undefined;
       if (v.sd !== null && typeof r3 === 'number') points.push({ label: fundName(fd.label), x: v.sd, y: r3 });

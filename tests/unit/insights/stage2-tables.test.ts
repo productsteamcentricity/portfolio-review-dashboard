@@ -46,7 +46,7 @@ describe('evidence tables, read by hand', () => {
     assert.equal(n(alpha.cells.dc), 104);
     assert.equal(t(alpha.cells.asOf), '30 Nov 2026');
     // Beta has no category figure: a named gap, never a zero
-    assert.match(gap(rowOf(tb, 'Beta').cells.alpha), /^not read: no category figure/);
+    assert.match(gap(rowOf(tb, 'Beta').cells.alpha), /^no category figure/);
     assert.match(gap(rowOf(tb, 'Index').cells.alpha), /index fund/);
   });
 
