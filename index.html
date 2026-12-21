@@ -809,12 +809,39 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     for(var i=0;i<LT_IDCW.length;i++){ if(w.indexOf(LT_IDCW[i])>=0) return "idcw"; } return w.indexOf(" bonus ")>=0 ? "bonus" : "growth"; }
   function ltName(k,noFund){ var t=normalize(k); if(noFund) t=t.filter(function(w){ return w!=="fund"; }); return t.join(" "); }
   function ltId(k,noFund){ return ltName(k,noFund)+"|"+(ltDirect(k)?"direct":"regular")+"|"+ltOption(k); }
-  function ltSame(a,b){ var x=ltName(a,true); return x!=="" && (ltName(a)===ltName(b) || x===ltName(b,true)); }
+  /* one name, the word "fund" aside and, when both names are of one house, the house's own words aside (its long and
+     short forms: "Zerodha Life Cycle Fund 2031" is "Zerodha CASE Life Cycle Fund 2031") */
+  function ltSame(a,b,U){ var ta=ltName(a,true), tb=ltName(b,true), h, f;
+    if(ta==="") return false; if(ta===tb || ltName(a)===ltName(b)) return true;
+    ta=ta.split(" "); tb=tb.split(" "); h=U&&ta[0]===tb[0]&&_ltHas(U.house,ta[0])?U.house[ta[0]]:null; if(!h) return false;
+    f=function(t){ return t.filter(function(w){ return !_ltHas(h,w); }).join(" "); };
+    return f(ta)!=="" && f(ta)===f(tb); }
+  /* a fund house's words: the first word of its MF_PERF names and each next leading word that at least 90% of them
+     carry (the new dashboard's houseWords); a house of fewer than 3 names keeps its first word */
+  function ltHouses(keys){ var g={}, out={};
+    keys.forEach(function(k){ var t=normalize(k); if(t.length) _ltPush(g,t[0],t); });
+    Object.keys(g).forEach(function(first){ var names=g[first], pre=[first], i, c, top, n;
+      if(names.length>=3) for(i=1;i<6;i++){ c={}; top=""; n=0;
+        names.forEach(function(t){ if(t.length>i && pre.every(function(w,j){ return t[j]===w; })) c[t[i]]=(c[t[i]]||0)+1; });
+        Object.keys(c).forEach(function(w){ if(c[w]>n){ top=w; n=c[w]; } });
+        if(n===0 || n/names.length<0.9) break; pre.push(top); }
+      out[first]={}; pre.forEach(function(w){ out[first][w]=1; }); });
+    return out; }
+  /* a retirement, pension or children's fund, and the words that tell its plans apart (computeReview's planWords): such
+     a fund and its record must both be one, of one house, with the same plan words */
+  var LT_SOL=/retire|child|bhavishya|pension/i;
+  function ltPlanWords(s){ var t=" "+String(s).toLowerCase().replace(/savings plan/g,"savingsplan").replace(/[^a-z0-9]+/g," ")+" ", o={};
+    t.replace(/ (\d0)s /g," $1 ").replace(/ cons /g," conservative ").replace(/ mod /g," moderate ").replace(/ prog /g," progressive ").split(" ").forEach(function(w){
+      if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\d0)$/.test(w)) o[w]=1; });
+    return Object.keys(o).sort().join(" "); }
+  function ltSolKind(s){ var m=String(s).toLowerCase().match(LT_SOL); return m ? (m[0]==="pension"?"retire":m[0]) : ""; }
+  function ltSolOk(name,k){ var a=ltSolKind(name), b=ltSolKind(k); if(!a && !b) return 0;
+    return (a===b && normalize(name)[0]===normalize(k)[0] && ltPlanWords(name)===ltPlanWords(k)) ? 1 : -1; }
   var _ltU=null;
   function ltUniverse(mfKeys){
     var all=mfKeys.join("\u0001");
     if(_ltU && (_ltU.keys===mfKeys || _ltU.all===all)) return _ltU;
-    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}};
+    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}, house:ltHouses(mfKeys)};
     mfKeys.forEach(function(k){ u.set[k]=1; _ltPush(u.id,ltId(k),k); _ltPush(u.idNF,ltId(k,true),k); });
     return (_ltU=u);
   }
@@ -843,7 +870,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     order.forEach(function(u){ var l=claims[u], ex=l.filter(function(x){ return x.via==="exact"; });
       if(l.length===1) joined[u]=l[0].b; else if(ex.length===1) joined[u]=ex[0].b; });
     keys.forEach(function(k){ _ltPush(byName,ltName(k),k); });
-    return {joined:joined, byName:byName, memo:{}};
+    return {joined:joined, byName:byName, keys:keys, U:U, memo:{}};
   }
   /* the record joined to an MF_PERF key: its rekeyed record, else among the records of the key's normalised name the
      key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */
@@ -862,16 +889,30 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     }
     ix.memo[pk]=r; return r;
   }
+  /* the one record of a retirement, pension or children's fund's own plan: of its house and kind, with its plan words
+     (one scheme: its options and plans); none or two schemes: null */
+  function ltSolKey(ix, name){
+    var hits=ix.keys.filter(function(k){ return ltSolOk(name,k)>0; }), n, d, h2, g;
+    if(!hits.length) return null; n=ltName(hits[0]);
+    if(hits.some(function(k){ return ltName(k)!==n; })) return null;
+    d=ltDirect(name); h2=hits.filter(function(k){ return ltDirect(k)===d; }); if(!h2.length) h2=hits;
+    g=h2.filter(function(k){ return ltOption(k)===ltOption(name); });
+    return g.length ? g[0] : h2[0];
+  }
   /* a holding's record, from its name match in the block (k0) and its performance record (pk): k0 when it is a pin, the
-     holding's own name or a record of pk's scheme; no name match: pk's record; else null (another scheme's) */
+     holding's own name or a record of pk's scheme; no name match: pk's record; a retirement, pension or children's
+     fund only a record of its own plan (ltSolOk); else null (no record of its own) */
   function ownLtKey(ix, name, k0, pk){
+    var s, r;
     if(k0){
+      s=ltSolOk(name,k0); if(s>0) return k0;
       var ak=normalize(name).join(" ");
-      if((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0)) return k0;
-      if(pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0))) return k0;
-      return null;
+      if(s===0 && ((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0,ix.U))) return k0;
+      if(s===0 && pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0,ix.U))) return k0;
+      return ltSolKind(name) ? ltSolKey(ix,name) : null;
     }
-    return ownLtRecord(ix,pk);
+    if(ltSolKind(name)) return ltSolKey(ix,name);
+    r=ownLtRecord(ix,pk); return r!==null && ltSolOk(name,r)===0 ? r : null;
   }
   try{ window.OWN_LOOKTHROUGH={index:ownLtIndex, record:ownLtRecord, key:ownLtKey}; }catch(e){}   /* measurement and tests */
   function matchInstrument(name, amc, candidates, candNormCache){
@@ -2331,7 +2372,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     /* CR-0023: a mutual fund's look-through record is one of its own scheme (window.OWN_LOOKTHROUGH above). A record
        uploaded in this session (a key the embedded reference data lacks, or marked uploaded) is tried first by name,
        as before. No record of its own: none, and the holding is listed as not looked through. */
-    var _ltPools=[], _ltRD=null;
+    var _ltPools=[], _ltRD=null, _ltPk={};
     try{ _ltRD=window.REFDATA||null; }catch(e){ _ltRD=null; }
     function ownInClass(h,cand,cache){
       var bn=cand===eqBy.MF?"EQUITY_ANALYTICS":cand===hyBy.MF?"HYBRID_ANALYTICS":cand===dbBy.MF?"DEBT_ANALYTICS":null;
@@ -2342,7 +2383,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         cand.forEach(function(c){ var e=blk[c]; ((e&&e.uploaded===true)||(emb0&&!_ltHas(emb0,c)) ? up : emb).push(c); });
         p={cand:cand, up:up, emb:emb, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }
       if(p.up.length){ k=matchInstrument(h.name,h.amc,p.up,cache); if(k) return k; }
-      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, matchInstrument(h.name,h.amc,mfKeys,cacheMF));
+      var pkk=h.name+"\u0001"+(h.amc||"");   /* the performance match, once per name (the same call as h.perfKey) */
+      if(!_ltHas(_ltPk,pkk)) _ltPk[pkk]=matchInstrument(h.name,h.amc,mfKeys,cacheMF);
+      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, _ltPk[pkk]);
     }
 
     /* KI-007: invested value (and so Total Gain/Loss = CMV - invested) is totalled only over the

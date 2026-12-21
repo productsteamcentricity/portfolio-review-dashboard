@@ -79,6 +79,26 @@ const EQ = REF.EQUITY_ANALYTICS, DB = REF.DEBT_ANALYTICS, HY = REF.HYBRID_ANALYT
 /* ---- 6. the rule is on window, ENGINE's surface unchanged ---- */
 ok(global.OWN_LOOKTHROUGH && typeof global.OWN_LOOKTHROUGH.key === 'function' && !('OWN_LOOKTHROUGH' in E), '6.1 window.OWN_LOOKTHROUGH (not ENGINE)');
 
+/* ---- 8. retirement, pension and children's funds: only a record of their own plan; a house's own words aside ---- */
+{
+  const cases = [
+    ['HDFC Retirement Savings Fund - Hybrid Equity Plan - Regular Plan - Growth', 'HDFC Retirement Fund-Hybrid-Equity Plan-Reg(G)'],
+    ['HDFC Retirement Savings Fund - Equity Plan - Regular Plan - Growth', 'HDFC Retirement Fund-Equity Plan-Reg(G)'],
+    ['ICICI Prudential Retirement Fund - Hybrid Conservative Plan - Growth', 'ICICI Pru Retirement Fund-Hybrid Cons Plan(G)'],
+    ['Tata Retirement Savings Fund - Moderate Plan - Regular Plan - Growth', 'Tata Retirement Sav Fund - Mod Plan(G)'],
+    ['Tata Retirement Savings Fund - Progressive Plan - Regular Plan - Growth', 'Tata Retirement Sav Fund - Prog Plan(G)'],
+    ['Zerodha Life Cycle Fund 2031 - Direct Plan - Growth', 'Zerodha CASE Life Cycle Fund 2031(G)-Direct Plan'],
+    ['Zerodha Life Cycle Fund 2036', 'Zerodha CASE Life Cycle Fund 2036(G)-Direct Plan'],
+    ['Zerodha Life Cycle Fund 2041', 'Zerodha CASE Life Cycle Fund 2041(G)-Direct Plan'],
+    ['UTI Children\'s Hybrid Fund - Regular Plan', null],
+    ['HDFC Hybrid Debt Fund - Regular Plan - Growth', null],
+  ];
+  cases.forEach(([n, own]) => ok(own === null || HY[own], '8.0 ' + (own ? '"' + own + '" is a hybrid record' : '"' + n + '" has no hybrid record of its own')));
+  const rows = cases.map(([n]) => hold(n, 2, 'Hybrid', 'Hybrid'));
+  review(rows);
+  rows.forEach((h, i) => ok(h.hyKey === cases[i][1] && h.eqKey === null, '8.' + (i + 1) + ' "' + h.name + '" reads ' + (cases[i][1] || 'none') + ' (got ' + (h.hyKey || h.eqKey) + '; its performance row: ' + h.perfKey + ')'));
+}
+
 /* ---- 7. the deck: the equity analytics slide counts the Axis fund's stocks only ---- */
 (async () => {
   const own = 'Axis Nifty 50 Index Fund-Reg(G)', n = EQ[own].stocks.length;

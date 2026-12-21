@@ -64,12 +64,39 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    for(var i=0;i<LT_IDCW.length;i++){ if(w.indexOf(LT_IDCW[i])>=0) return "idcw"; } return w.indexOf(" bonus ")>=0 ? "bonus" : "growth"; }\n' +
         '  function ltName(k,noFund){ var t=normalize(k); if(noFund) t=t.filter(function(w){ return w!=="fund"; }); return t.join(" "); }\n' +
         '  function ltId(k,noFund){ return ltName(k,noFund)+"|"+(ltDirect(k)?"direct":"regular")+"|"+ltOption(k); }\n' +
-        '  function ltSame(a,b){ var x=ltName(a,true); return x!=="" && (ltName(a)===ltName(b) || x===ltName(b,true)); }\n' +
+        '  /* one name, the word "fund" aside and, when both names are of one house, the house\'s own words aside (its long and\n' +
+        '     short forms: "Zerodha Life Cycle Fund 2031" is "Zerodha CASE Life Cycle Fund 2031") */\n' +
+        '  function ltSame(a,b,U){ var ta=ltName(a,true), tb=ltName(b,true), h, f;\n' +
+        '    if(ta==="") return false; if(ta===tb || ltName(a)===ltName(b)) return true;\n' +
+        '    ta=ta.split(" "); tb=tb.split(" "); h=U&&ta[0]===tb[0]&&_ltHas(U.house,ta[0])?U.house[ta[0]]:null; if(!h) return false;\n' +
+        '    f=function(t){ return t.filter(function(w){ return !_ltHas(h,w); }).join(" "); };\n' +
+        '    return f(ta)!=="" && f(ta)===f(tb); }\n' +
+        '  /* a fund house\'s words: the first word of its MF_PERF names and each next leading word that at least 90% of them\n' +
+        '     carry (the new dashboard\'s houseWords); a house of fewer than 3 names keeps its first word */\n' +
+        '  function ltHouses(keys){ var g={}, out={};\n' +
+        '    keys.forEach(function(k){ var t=normalize(k); if(t.length) _ltPush(g,t[0],t); });\n' +
+        '    Object.keys(g).forEach(function(first){ var names=g[first], pre=[first], i, c, top, n;\n' +
+        '      if(names.length>=3) for(i=1;i<6;i++){ c={}; top=""; n=0;\n' +
+        '        names.forEach(function(t){ if(t.length>i && pre.every(function(w,j){ return t[j]===w; })) c[t[i]]=(c[t[i]]||0)+1; });\n' +
+        '        Object.keys(c).forEach(function(w){ if(c[w]>n){ top=w; n=c[w]; } });\n' +
+        '        if(n===0 || n/names.length<0.9) break; pre.push(top); }\n' +
+        '      out[first]={}; pre.forEach(function(w){ out[first][w]=1; }); });\n' +
+        '    return out; }\n' +
+        '  /* a retirement, pension or children\'s fund, and the words that tell its plans apart (computeReview\'s planWords): such\n' +
+        '     a fund and its record must both be one, of one house, with the same plan words */\n' +
+        '  var LT_SOL=/retire|child|bhavishya|pension/i;\n' +
+        '  function ltPlanWords(s){ var t=" "+String(s).toLowerCase().replace(/savings plan/g,"savingsplan").replace(/[^a-z0-9]+/g," ")+" ", o={};\n' +
+        '    t.replace(/ (\\d0)s /g," $1 ").replace(/ cons /g," conservative ").replace(/ mod /g," moderate ").replace(/ prog /g," progressive ").split(" ").forEach(function(w){\n' +
+        '      if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\\d0)$/.test(w)) o[w]=1; });\n' +
+        '    return Object.keys(o).sort().join(" "); }\n' +
+        '  function ltSolKind(s){ var m=String(s).toLowerCase().match(LT_SOL); return m ? (m[0]==="pension"?"retire":m[0]) : ""; }\n' +
+        '  function ltSolOk(name,k){ var a=ltSolKind(name), b=ltSolKind(k); if(!a && !b) return 0;\n' +
+        '    return (a===b && normalize(name)[0]===normalize(k)[0] && ltPlanWords(name)===ltPlanWords(k)) ? 1 : -1; }\n' +
         '  var _ltU=null;\n' +
         '  function ltUniverse(mfKeys){\n' +
         '    var all=mfKeys.join("\\u0001");\n' +
         '    if(_ltU && (_ltU.keys===mfKeys || _ltU.all===all)) return _ltU;\n' +
-        '    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}};\n' +
+        '    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}, house:ltHouses(mfKeys)};\n' +
         '    mfKeys.forEach(function(k){ u.set[k]=1; _ltPush(u.id,ltId(k),k); _ltPush(u.idNF,ltId(k,true),k); });\n' +
         '    return (_ltU=u);\n' +
         '  }\n' +
@@ -98,7 +125,7 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    order.forEach(function(u){ var l=claims[u], ex=l.filter(function(x){ return x.via==="exact"; });\n' +
         '      if(l.length===1) joined[u]=l[0].b; else if(ex.length===1) joined[u]=ex[0].b; });\n' +
         '    keys.forEach(function(k){ _ltPush(byName,ltName(k),k); });\n' +
-        '    return {joined:joined, byName:byName, memo:{}};\n' +
+        '    return {joined:joined, byName:byName, keys:keys, U:U, memo:{}};\n' +
         '  }\n' +
         '  /* the record joined to an MF_PERF key: its rekeyed record, else among the records of the key\'s normalised name the\n' +
         '     key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */\n' +
@@ -117,16 +144,30 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    }\n' +
         '    ix.memo[pk]=r; return r;\n' +
         '  }\n' +
+        '  /* the one record of a retirement, pension or children\'s fund\'s own plan: of its house and kind, with its plan words\n' +
+        '     (one scheme: its options and plans); none or two schemes: null */\n' +
+        '  function ltSolKey(ix, name){\n' +
+        '    var hits=ix.keys.filter(function(k){ return ltSolOk(name,k)>0; }), n, d, h2, g;\n' +
+        '    if(!hits.length) return null; n=ltName(hits[0]);\n' +
+        '    if(hits.some(function(k){ return ltName(k)!==n; })) return null;\n' +
+        '    d=ltDirect(name); h2=hits.filter(function(k){ return ltDirect(k)===d; }); if(!h2.length) h2=hits;\n' +
+        '    g=h2.filter(function(k){ return ltOption(k)===ltOption(name); });\n' +
+        '    return g.length ? g[0] : h2[0];\n' +
+        '  }\n' +
         '  /* a holding\'s record, from its name match in the block (k0) and its performance record (pk): k0 when it is a pin, the\n' +
-        '     holding\'s own name or a record of pk\'s scheme; no name match: pk\'s record; else null (another scheme\'s) */\n' +
+        '     holding\'s own name or a record of pk\'s scheme; no name match: pk\'s record; a retirement, pension or children\'s\n' +
+        '     fund only a record of its own plan (ltSolOk); else null (no record of its own) */\n' +
         '  function ownLtKey(ix, name, k0, pk){\n' +
+        '    var s, r;\n' +
         '    if(k0){\n' +
+        '      s=ltSolOk(name,k0); if(s>0) return k0;\n' +
         '      var ak=normalize(name).join(" ");\n' +
-        '      if((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0)) return k0;\n' +
-        '      if(pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0))) return k0;\n' +
-        '      return null;\n' +
+        '      if(s===0 && ((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0,ix.U))) return k0;\n' +
+        '      if(s===0 && pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0,ix.U))) return k0;\n' +
+        '      return ltSolKind(name) ? ltSolKey(ix,name) : null;\n' +
         '    }\n' +
-        '    return ownLtRecord(ix,pk);\n' +
+        '    if(ltSolKind(name)) return ltSolKey(ix,name);\n' +
+        '    r=ownLtRecord(ix,pk); return r!==null && ltSolOk(name,r)===0 ? r : null;\n' +
         '  }\n' +
         '  try{ window.OWN_LOOKTHROUGH={index:ownLtIndex, record:ownLtRecord, key:ownLtKey}; }catch(e){}   /* measurement and tests */\n' },
   { label: 'computeReview: a mutual fund\'s look-through by its own scheme',
@@ -144,7 +185,7 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    /* CR-0023: a mutual fund\'s look-through record is one of its own scheme (window.OWN_LOOKTHROUGH above). A record\n' +
         '       uploaded in this session (a key the embedded reference data lacks, or marked uploaded) is tried first by name,\n' +
         '       as before. No record of its own: none, and the holding is listed as not looked through. */\n' +
-        '    var _ltPools=[], _ltRD=null;\n' +
+        '    var _ltPools=[], _ltRD=null, _ltPk={};\n' +
         '    try{ _ltRD=window.REFDATA||null; }catch(e){ _ltRD=null; }\n' +
         '    function ownInClass(h,cand,cache){\n' +
         '      var bn=cand===eqBy.MF?"EQUITY_ANALYTICS":cand===hyBy.MF?"HYBRID_ANALYTICS":cand===dbBy.MF?"DEBT_ANALYTICS":null;\n' +
@@ -155,6 +196,8 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '        cand.forEach(function(c){ var e=blk[c]; ((e&&e.uploaded===true)||(emb0&&!_ltHas(emb0,c)) ? up : emb).push(c); });\n' +
         '        p={cand:cand, up:up, emb:emb, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }\n' +
         '      if(p.up.length){ k=matchInstrument(h.name,h.amc,p.up,cache); if(k) return k; }\n' +
-        '      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, matchInstrument(h.name,h.amc,mfKeys,cacheMF));\n' +
+        '      var pkk=h.name+"\\u0001"+(h.amc||"");   /* the performance match, once per name (the same call as h.perfKey) */\n' +
+        '      if(!_ltHas(_ltPk,pkk)) _ltPk[pkk]=matchInstrument(h.name,h.amc,mfKeys,cacheMF);\n' +
+        '      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, _ltPk[pkk]);\n' +
         '    }\n' },
 ]);
