@@ -208,12 +208,37 @@ describe('CR-0025: the resolved profile', () => {
     assert.deepEqual([vm.label, vm.resolved.adjusted, rowOf(vm, 'portCost').band], ['Balanced', false, 'Max 75 bps']);
   });
 
-  test('the overrides stay across a change of profile, each marked against the new profile\'s value', () => {
+  test('W-220 (D261): a change of profile resets every value of the analyst\'s, says which on screen and in the Audit Log', async () => {
     const { store } = storeWith();
     store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 35 } });
+    store.dispatch({ type: 'ips-category', id: 'debt-liquid', value: { target: 20, min: null, max: null } });
+    // V-204 F4: a value equal to the new profile's band is reset too, never carried hidden to a third profile
+    store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 80, max: 100 } });
     store.dispatch({ type: 'ips-profile', profile: 2 });
-    const vm = vmOf(store);
-    assert.deepEqual([vm.label, rowOf(vm, 'snScheme').band, rowOf(vm, 'snScheme').profileBand], ['Growth profile, adjusted by the analyst', '0-35%', '0-20%']);
+    const st = store.get();
+    assert.equal(st.ipsProfile, 2);
+    assert.deepEqual([Object.keys(st.ipsAdjust.overrides.limits), Object.keys(st.ipsAdjust.overrides.categories)], [[], []], 'every value gone');
+    const notice = st.ipsAdjust.notice!;
+    assert.equal(notice, "Changing the profile from Balanced to Growth reset the analyst's own values: Equity 80-100%; Single Scheme exposure 0-35%; Debt: overnight, liquid, money market and ultra short 20%.");
+    const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
+    const screen = render(IpsBlock({ vm: vmOf(store), notice, on: { profile: () => {}, plan: () => {} } }));
+    assert.ok(screen.text.includes(notice), 'the one line on screen');
+    // the Audit Log: the reset, and no "adjusted" entry (nothing is adjusted now)
+    const audit = ipsAuditOf(st);
+    assert.deepEqual(audit.map((e) => e.summary), ["IPS: the profile changed from Balanced to Growth; the analyst's own values were reset."]);
+    assert.deepEqual(audit[0]!.detail, { field: 'ips-profile', from: 'balanced', to: 'growth', count: 3, reset: 'Equity 80-100%; Single Scheme exposure 0-35%; Debt: overnight, liquid, money market and ultra short 20%' });
+    // byte-identical to a fresh load put on Growth: the view-model and slide C-12
+    const fresh = storeWith().store;
+    fresh.dispatch({ type: 'ips-profile', profile: 2 });
+    assert.equal(JSON.stringify(vmOf(store)), JSON.stringify(vmOf(fresh)));
+    const c12 = async (s: Store) => { const { inv } = await deckOf((pptx) => renderC12(pptx, vmOf(s), { logo: null, measure: cambria, previewMarker: null })); return inv.slides.map((x) => x.xml).join(''); };
+    assert.equal(await c12(store), await c12(fresh));
+    // the next change of the analyst's clears the line; a change of profile with nothing set resets nothing and says nothing
+    store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 25 } });
+    assert.equal(store.get().ipsAdjust.notice, null);
+    fresh.dispatch({ type: 'ips-profile', profile: 0 });
+    assert.equal(fresh.get().ipsAdjust.notice, null);
+    assert.deepEqual(ipsAuditOf(fresh.get()), []);
   });
 
   test('a new family (KI-001) and Remove reset the profile and every value of the analyst\'s', () => {

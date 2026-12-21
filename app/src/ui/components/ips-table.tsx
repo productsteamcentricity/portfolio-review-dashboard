@@ -25,7 +25,7 @@ export function IpsSection({ store, state }: { store: Store; state: AppState }) 
   const vm = useMemo(() => (review === null ? null : ipsVMOf({ review, lookthrough: lt, choice: state.cost, erTable: readBlock('MF_ER_TABLE'), profile: state.ipsProfile, overrides: state.ipsAdjust.overrides })),
     [review, lt, state.cost, state.ipsProfile, state.ipsAdjust.overrides]);
   if (vm === null) return <Group id="group-ips" title={IPS_TITLE}><p class="muted">{IPS_EMPTY}</p></Group>;
-  return <IpsBlock vm={vm} on={{
+  return <IpsBlock vm={vm} notice={state.ipsAdjust.notice} on={{
     profile: (profile) => store.dispatch({ type: 'ips-profile', profile }),
     plan: (plan) => store.dispatch({ type: 'cost-plan', plan }),
     limit: (key, band) => store.dispatch({ type: 'ips-limit', key, band }),
@@ -158,7 +158,7 @@ export function PlanSwitch({ plan, on, label = 'Plan' }: { plan: CostPlan; on(p:
 }
 
 /** The IPS group. Hook-free, so a test renders it. */
-export function IpsBlock({ vm, on }: { vm: IpsVM; on: IpsHandlers }) {
+export function IpsBlock({ vm, on, notice = null }: { vm: IpsVM; on: IpsHandlers; notice?: string | null }) {
   return (
     <Group id="group-ips" title={IPS_TITLE} note={`${vm.label}, ${PLAN_WORD[vm.plan]} plan`}>
       <p>
@@ -167,6 +167,7 @@ export function IpsBlock({ vm, on }: { vm: IpsVM; on: IpsHandlers }) {
           {vm.profiles.map((p, i) => <option key={p} value={String(i)}>{p}</option>)}
         </select>
       </p>
+      {notice ? <p class="muted" id="ips-reset-notice" role="status">{notice}</p> : null}
       <PlanSwitch plan={vm.plan} on={on.plan} />
       <IpsAdjust vm={vm} on={on} />
       <div class="table-scroll" tabIndex={0} role="region" aria-label={IPS_TITLE}>

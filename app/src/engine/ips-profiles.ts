@@ -272,7 +272,9 @@ export type ResolvedIps = {
 };
 
 export const PROFILE_INDEX_DEFAULT = MODEL_PORTFOLIOS.profiles.findIndex((p) => p.id === MODEL_PORTFOLIOS.defaultProfile);
-const PARTICULARS: Readonly<Record<IpsKey, string>> = Object.fromEntries(IPS_ROW_SHAPES.map((r) => [r[3], r[2]])) as Record<IpsKey, string>;
+/** Each IPS row's particulars (its words in the table). */
+export const IPS_PARTICULARS: Readonly<Record<IpsKey, string>> = Object.fromEntries(IPS_ROW_SHAPES.map((r) => [r[3], r[2]])) as Record<IpsKey, string>;
+const PARTICULARS = IPS_PARTICULARS;
 
 const pctText = (x: number): string => `${Number(x.toFixed(4))}%`;
 /** A category's value as text: "20% (15% to 25%)", "20%", or "not set". */
