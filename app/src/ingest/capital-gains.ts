@@ -34,6 +34,7 @@ import { cellText } from './workbook.ts';
 import { readNumber } from './cells.ts';
 import { dayToYmd, excelSerialToDay } from '../engine/dates.ts';
 import { idFactory, keyOf, normaliseLabel } from '../engine/ids.ts';
+import { precededBy, replaceUnpreceded } from '../model/unpreceded.ts';
 
 export const CG_PARSER_VERSION = 'capital-gains@1';
 /** Rows searched for the header on each sheet (design §2.1: the first 5, as for the base file's legacy reader). */
@@ -160,7 +161,8 @@ const PAN_TOKEN_TEST_RE = /[A-Za-z]{5}[0-9]{4}[A-Za-z]/;
 // one letter, with such a separator after the word, before the letter, or both (a month name in capitals whose fourth
 // letter is C, before a year and a lone letter), is removed too; it is counted, so the analyst is told, never silently.
 // tests/unit/ingest/capital-gains.test.ts ("KI-323") runs this pattern over every reference string and fixture line.
-const PAN_SPACED_RE = /(?<![A-Za-z0-9])[A-Z]{3}[ABCFGHJLPT][A-Z](?:[ \xA0-]{1,3}[0-9]{4}(?:[ \xA0-]{1,3})?|[0-9]{4}[ \xA0-]{1,3})[A-Z](?![A-Za-z0-9])/g;
+// W-221: no lookbehind (model/unpreceded.ts): a token that follows a letter or digit is no token, as before
+const PAN_SPACED_RE = /[A-Z]{3}[ABCFGHJLPT][A-Z](?:[ \xA0-]{1,3}[0-9]{4}(?:[ \xA0-]{1,3})?|[0-9]{4}[ \xA0-]{1,3})[A-Z](?![A-Za-z0-9])/g;
 
 /** True when a text holds a PAN-shaped token (used by the tests' scans too). */
 export function hasPanShape(text: string): boolean {
@@ -176,7 +178,7 @@ export function scrubText(text: string): { text: string; tags: number; tokens: n
   let tokens = 0;
   let out = text.replace(PAN_TAG_RE, () => { tags++; return ''; });
   out = out.replace(PAN_TOKEN_RE, () => { tokens++; return PAN_REPLACEMENT; });
-  out = out.replace(PAN_SPACED_RE, () => { tokens++; return PAN_REPLACEMENT; });
+  out = replaceUnpreceded(out, PAN_SPACED_RE, precededBy(/[A-Za-z0-9]/), () => { tokens++; return PAN_REPLACEMENT; });
   if (tags > 0) out = out.replace(/\s+$/, '');
   return { text: out, tags, tokens };
 }

@@ -1,15 +1,19 @@
 // XML text for the workbook parts: escaping, XML 1.0 illegal characters and Excel's cell-text limit (M1.4).
 // Every string a user or a file supplied passes through cellText before it reaches a part.
 
+import { replaceUnpreceded } from '../../model/unpreceded.ts';
+
 /** Excel's limit on the characters of one cell (UTF-16 code units). */
 export const MAX_CELL_TEXT = 32767;
 
 // Characters XML 1.0 does not allow (section 2.2), and lone surrogate halves.
-const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+// W-221: no lookbehind (model/unpreceded.ts): a low half is lone unless a high half is right before it
+const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|[\uDC00-\uDFFF]/g;
+const PAIRED_LOW = (t: string, at: number, m: RegExpExecArray): boolean => { const c = m[0].charCodeAt(0); return c >= 0xdc00 && c <= 0xdfff && at > 0 && /[\uD800-\uDBFF]/.test(t.charAt(at - 1)); };
 
 /** The text with XML 1.0 illegal characters removed, cut to at most `max` code units without splitting a pair. */
 export function cleanText(s: string, max: number = MAX_CELL_TEXT): string {
-  let t = s.replace(ILLEGAL, '');
+  let t = replaceUnpreceded(s, ILLEGAL, PAIRED_LOW, '');
   if (t.length > max) {
     let cut = max;
     const last = t.charCodeAt(cut - 1);

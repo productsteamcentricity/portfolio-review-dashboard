@@ -23,6 +23,15 @@ export type CellDisplay = {
   negative: boolean;
 };
 
+/** 10 to a whole power as a BigInt, by multiplication (W-221: the "**" operator on a BigInt cannot be lowered to the ES2015
+ * syntax the current dashboard's engine block is built for; the result is the same exact integer). */
+function pow10n(k: number): bigint {
+  let p = BigInt(1);
+  const ten = BigInt(10);
+  for (let i = 0; i < k; i++) p *= ten;
+  return p;
+}
+
 /** Significant digits Excel keeps of a number, and from which it rounds what a cell shows. */
 const EXCEL_DIGITS = 15;
 
@@ -45,9 +54,9 @@ export function excelFixed(v: number, decimals: number): string {
     const digits = BigInt(`${m[1]}${m[2]}`);
     // value = digits x 10^(exp - 14); the shown number is value x 10^decimals, rounded half up.
     const shift = Number(m[3]) - (EXCEL_DIGITS - 1) + decimals;
-    if (shift >= 0) scaled = digits * BigInt(10) ** BigInt(shift);
+    if (shift >= 0) scaled = digits * pow10n(shift);
     else {
-      const unit = BigInt(10) ** BigInt(-shift);
+      const unit = pow10n(-shift);
       const q = digits / unit;
       scaled = (digits % unit) * BigInt(2) >= unit ? q + BigInt(1) : q;
     }
