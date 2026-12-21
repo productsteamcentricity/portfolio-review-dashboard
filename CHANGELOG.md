@@ -4,14 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Changed (CR-0027, current dashboard; in review)
+### Changed (CR-0027, both dashboards; in review)
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
-  decision OD-13, KI-066), as on the new dashboard: Equity (Debt) is the class's market value plus each Hybrid holding's equity
+  decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
   (debt) sleeve; Listed, Unlisted and International Equity divide by that Equity, and the cash row weighs its shares by Equity and
-  Debt; a Hybrid holding with no split on file is the hybrid remainder that REITs and Commodities share. With no unlisted holding
-  the three unlisted rows show a dash. The IPS tab and the IPS slide print these rows. `tools/patches/2026-12-21-cr0027-ips-market-value.js`.
-- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (14,841,303 → 14,842,372 bytes; applied after
-  CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
+  Debt. With no unlisted holding the three unlisted rows show a dash. Round 2 (the Moderator's ruling D268): REITs/InvITs and
+  Commodities are their classes' market values; a Hybrid holding with no equity and debt split on file is on no allocation row, and
+  its amount is stated under the IPS table and on the IPS slide ("Hybrid funds with no equity and debt split on file: Rs X Cr (Y% of
+  the portfolio), on no row."); a Hybrid holding's debt sleeve is at most 100 less its equity weight. Whether an arbitrage fund's
+  hedged equity counts as Equity is the owner's open question (KI-540). `tools/patches/2026-12-21-cr0027-ips-market-value.js`, then
+  `tools/patches/2026-12-21-cr0027-ips-unsplit-hybrid.js`; the new dashboard's `app/src/engine/ips.ts`, `views/ips-vm.ts`, the IPS
+  group and C-12.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (round 1) → `C1F05F3CDF79344549BA01A449757521`
+  (14,841,303 → 14,842,372 → 14,843,219 bytes; applied after CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
 
 ### Changed (CR-0026, new dashboard; in review)
 - **Direct rows** of mutual funds with no Regular record, or with no Direct twin, read the Direct record of the holding's own
