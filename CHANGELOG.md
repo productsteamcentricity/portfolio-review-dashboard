@@ -4,6 +4,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0025, new dashboard only; `index.html` is unchanged; in review)
+- **IPS profiles:** three model profiles, Conservative, Balanced and Growth (the former Aggressive bands), in one data file,
+  `data/owner/model-portfolios.json`; the analyst can adjust any band and any category target for a family, marked as his own,
+  and slide C-12 and the Audit Log then say "adjusted by the analyst" and list the changes; a category allocation table against
+  the model, not loaded until the owner's model portfolios are entered. Record: [CR-0025](docs/change-requests/CR-0025-model-profiles.md).
+
 ### Changed (CR-0019, on both dashboards; in review)
 - **MF Analysis** reads a fund's own risk record on the tab, the slide, the verdict and the drafted rebalancing rationale, as the new
   dashboard does; a renamed scheme reads the record of its present name or, where the risk data files it so, of its former name; the
