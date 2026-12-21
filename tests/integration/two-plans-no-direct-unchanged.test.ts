@@ -61,7 +61,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // only through its Audit Log line about the deck; no other slide or cell moves.
 // Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
 // 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
-const W115A_DECKS = '51a65d06cb0cf9e20f4eb895da5821cabad3c41a0910e88698fdd5c98398014f';
+// CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
+// decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
+// split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
+// and Commodities rows read their classes, 19.58% to 12.23% and 23.89% to 14.93%); every other deck is byte-identical.
+const W115A_DECKS = '247c1a7e3e07d46c16d2776256f06a7b5cdf5c333feb30307921e283f068b5eb';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is

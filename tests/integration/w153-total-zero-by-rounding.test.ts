@@ -542,13 +542,17 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // file with the base's: the new code with the November data gives the old values; every text that moves is a figure, a date, a name
 // or a category of the data, or the PMS and AIF tables' own date, row notes and benchmark line.
 // Re-pinned on 17 Dec 2026 (D230): on the Holdings slides a group that runs over two slides prints its subtotal where it starts.
+// CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
+// decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
+// split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
+// and Commodities rows read their classes, 19.58% to 12.23% and 23.89% to 14.93%); every other deck is byte-identical.
 const PINNED_W115A: Record<string, string> = {
-  "F01-no-fund-matched": "592612e160d021062087533c383673fa8b8d169108a3e2be907998b7774130f9",
+  "F01-no-fund-matched": "eaa8f028342efb06dbd7035e616f0e797d0e7837e76a30f809196a1b341c67ca",
   "F02-only-pms": "e18f865a3554857b920f1d17a89610a943cc220e6b3cba5850c921fc58619812",
   "F03-only-shares": "3eb906b040d9845445bf326e6027515d4c31ab0ca3ca4a1115d400f03aa557c2",
   "F04-one-holding": "0243d5f5428c85a5816b871d50bfef9bf4a1e77503b743d919ca106bd41df8df",
   "F05-two-matched-overlap": "f5c6f91b6fba0a7bd53d81a78b7f7b262c51df59690d01005d23a0db16527212",
-  "F06-no-benchmark": "082ce3f167f170abdde53fe497b03bc5d6c58c8ba4cde1c908007455819a1c63",
+  "F06-no-benchmark": "57a712c637cfbde1df1bb75dfd7238e12f26755a7ea800e1343ccd7451130553",
   "F07-stale-monitors": "c5d35bc336eca93f0bbe1588ee30e036bcfe92de8e050301bd3632d9bf3b4ac7",
   "F08-refused-monitor": "49f38ba4104e51ed45226736a7cef068618829fc0b9d37be9c8bce8e85fd0046",
   "F09-no-monitors": "3ffd00daab2c0ac7f6caa1831954d040a2b903887e3f83228a9c76ad1547c709",
@@ -562,7 +566,7 @@ const PINNED_W115A: Record<string, string> = {
   "F17-shares-three-sectors": "e9ead1caadda5e702ee2ddbf7a21f5d8a2b35e9bea420f5e629f6089f216feb3",
   "F18-low-coverage-many-houses": "4cc0f420d80279960e292a6614175980025f8ae0594ae69e16ef24c26f7f2729",
   "family-a-all-classes": "9d7989a3c0ce629196ab25536c4b8f831f7771150be5014fffb89c33b1a4c6f6",
-  "family-a-fifty": "7dbee5f45af6feb7ac60760c6963b8fd61e32a32631b27313502975e46134890",
+  "family-a-fifty": "a895486cdef7dc4e78eeecce47baa276f477284e0813a08fcceb7bf528c662fe",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
